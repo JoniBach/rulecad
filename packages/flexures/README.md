@@ -44,8 +44,13 @@ A size left out, misspelt or not a number is refused by name, where it would giv
 every limit, so a check would pass it): `leafModel({ length: 40, thick: 1, width: 8 }, pla)` stops with "leafModel:
 thickness is needed, a size in mm above 0 (got nothing)". So does a design that is not an object, a model given no
 material, and geometry that cannot be (a contact leaf's stop at or past its tip, a notch hinge's neck as thick as its
-two notches). A value shown in a message is shown as it is: NaN as NaN, not null. `need(what, sizes, material,
-required)` is that check, for a model of your own, and `said(value)` shows a value as the messages do.
+two notches). A value shown in a message is shown as it is: NaN as "NaN, not a number", not null. `need(what, sizes,
+material, required)` is that check, for a model of your own, and `said(value)` shows a value as the messages do.
+
+Every refusal in the package is thrown by `@rulecad/fea`'s one helper, `refuse`, as an `Error` that carries `code`
+(`flexure.size` above; `flexure.count` for a count, `flexure.material`, `flexure.printer`, `lattice.angle`, ...),
+`field` (the size at fault: `thickness`) and `got` (what was given there), so a program can tell refusals apart by
+`e.code` and `e.field` rather than by their words, which may change.
 
 ## The flexures
 
@@ -118,7 +123,7 @@ the limit. `travelStop` draws the stop where the limit says.
 
 The printer is its values in mm, worked out: `{ line: 0.42, layer: 0.2, wall_min: 0.84 }`. A figure still written as a
 rule (the X1C's rule set says `wall_min` is `line * 2`), or missing, is refused by name (`flexure.printer`), as it is
-by every print check here (`kirigamiFindings`, `latticeFindings`, the four-bars' findings, `splitToothGearModel` and
+by every print check here (the lattice, sheet and four-bar models' findings, `splitToothGearModel` and
 `lamina`, each with its own code): cad works the rules out before a design sees them; outside cad, resolve the rule set
 first. `printerOf(what, printer)` is that check, for a print check of your own.
 
@@ -1066,7 +1071,7 @@ many times more than solid plastic would. Lean the slanted walls inwards (a re-e
 block's sides draw in when it is pressed instead of bulging out, and its walls see less strain for the same travel.
 
 ```js
-import { latticeCell, latticeBlock, latticeBlockModel, latticeFindings, flexureMaterial } from '@rulecad/flexures';
+import { latticeCell, latticeBlock, latticeBlockModel, flexureMaterial } from '@rulecad/flexures';
 
 const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }); // strain limit 1.25%
 const block = { slant: 10, upright: 15, angle: -20, thickness: 0.84, depth: 6, across: 2, rows: 4, plate: 3 };
@@ -1077,7 +1082,7 @@ m.buckling.force;         // 30.3 N: past it the walls buckle and the block soft
 m.poisson;                // -0.45: its sides draw in
 m.grams;                  // 3.72
 latticeBlock(block);      // the shape: 38.4 x 52.3 x 6 mm, every inside corner rounded
-latticeFindings({ ...block, travel: 0.98 }, { line: 0.42, layer: 0.2 }, petg, m); // lines, openings, layers, wall thickness, strain, buckling
+latticeBlockModel({ ...block, travel: 0.98 }, petg, { printer: { line: 0.42, layer: 0.2 } }).findings; // lines, openings, layers, wall thickness, strain, buckling
 ```
 
 The cell is drawn in the bed's plane: upright walls of length h along y, slanted walls of length l at an angle θ to
@@ -1103,7 +1108,7 @@ the cell rows from plate to plate; each plate cuts its row's uprights at their m
 A regular honeycomb (h = l, θ = 30°) has E1 = E2 = 2.31 E (t/l)³ and ν = 1; its buckling stress is 0.22 E (t/l)³.
 The formulas leave out the walls' stretching, so they hold while the walls are thin (t / l under about 0.25), and the
 end-fixity factor n = 0.686 is that of a regular cell, an estimate for others. Past a quarter, `latticeCell`'s
-`findings` and `latticeFindings` warn (`lattice.slender`): use `latticeBlockModel` below, which counts the walls'
+`findings` and the block model's warn (`lattice.slender`): use `latticeBlockModel` below, which counts the walls'
 stretching, and test a printed block.
 
 `latticeBlockModel(block, material)` solves the whole block as a frame of beams in `@rulecad/fea`: each wall a beam
@@ -1120,11 +1125,16 @@ the size, the volume and the grams. `estimate` is E2 over the block's face, b W 
   short, wide block is much stiffer than the estimate: a honeycomb 8 cells wide and 2 rows tall is 4.9 times it. A
   tall, narrow one is a little softer, as its free sides count for more.
 
-`latticeFindings` checks that the walls are whole printed lines (`lattice.lines`), each cell's narrowest opening is at
+`latticeBlockModel`'s `findings` check that the walls are whole printed lines (`lattice.lines`), each cell's narrowest opening is at
 least two lines so its walls print apart (`lattice.gap`), the depth is whole layers (`lattice.layers`), the cells lie
 in the bed's plane (`lattice.direction`), the walls' strain at the travel is within the material's limit
 (`lattice.strain`) and the travel is short of buckling (`lattice.buckle`). A cell whose walls would cross, fill it, or
 lean too little or too far is refused by name (`lattice.cross`, `lattice.thick`, `lattice.angle`).
+
+The print checks come with a printer, `{ printer }` as the model's third argument; the strain and buckling checks
+always. The same goes for the sheet's and the four-bars' models below. `latticeFindings`, `kirigamiFindings`,
+`tubeFourBarFindings` and `coneFourBarFindings` give the same findings from a model already made, and stay for one
+release: they are deprecated.
 
 PETG's strain limit keeps a lattice's travel short: the block above, 52 mm tall, gives 2 mm. A plain honeycomb of the
 same walls gives less, as its walls bend more for a press. A softer, longer spring wants thinner walls against longer
@@ -1140,7 +1150,7 @@ grows both ways at once: a Poisson's ratio of -1 (Grima and Evans). It is also f
 it was cut from. The same cell tiled is the chiral lattice of rotating squares.
 
 ```js
-import { rotatingSquares, rotatingSquaresModel, neckHingeModel, kirigamiFindings, flexureMaterial } from '@rulecad/flexures';
+import { rotatingSquares, rotatingSquaresModel, neckHingeModel, flexureMaterial } from '@rulecad/flexures';
 
 const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }); // strain limit 1.25%
 const sheet = { pitch: 10, neck: 0.84, slot: 1.68, depth: 2, across: 6, rows: 6 };
@@ -1150,7 +1160,7 @@ m.stiffness;    // 12.44 N/mm pulled by its sides
 m.limit;        // { stretch: 0.93 mm, turn: 2.40° at each neck, force: 12.0 N, sheet: 1.54% }
 m.grams;        // 6.64
 rotatingSquares(sheet); // the shape: 60 x 60 x 2 mm, one piece
-kirigamiFindings({ ...sheet, stretch: 0.4 }, { line: 0.42, layer: 0.2 }, petg, m); // necks, slots, layers, strain
+rotatingSquaresModel({ ...sheet, stretch: 0.4 }, petg, { printer: { line: 0.42, layer: 0.2 } }).findings; // necks, slots, layers, strain
 ```
 
 Through every vertex of the square grid runs one slot, along x and along y in turn, `slot` wide with round ends. Each
@@ -1192,7 +1202,7 @@ The formula for E is worked here from the necks' energy over a cell of four squa
 give the rigid squares' Poisson's ratio of -1. Large turns are counted in the pull. The squares are taken as rigid (an
 estimate: their own bending is left out, beyond what the neck's finite elements count round its roots).
 
-`kirigamiFindings` checks that the necks are whole printed lines (`kirigami.neck`), the slots at least two lines wide
+`rotatingSquaresModel`'s `findings` check that the necks are whole printed lines (`kirigami.neck`), the slots at least two lines wide
 (`kirigami.slot`), the thickness whole layers (`kirigami.layers`), the squares in the bed's plane
 (`kirigami.direction`) and the necks' strain at a stretch against the material's limit (`kirigami.strain`). A pitch
 too small for its slots and necks, a slot end outside the table, or fewer than two squares each way is refused by
@@ -1279,7 +1289,7 @@ its links the arcs of wall between them, the rest of the tube its ground. A grip
 fingers, or a tube whose side opens, is one.
 
 ```js
-import { tubeFourBar, tubeFourBarModel, tubeFourBarFindings, flexureMaterial } from '@rulecad/flexures';
+import { tubeFourBar, tubeFourBarModel, flexureMaterial } from '@rulecad/flexures';
 
 const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 });
 const tube = { radius: 20, wall: 2.5, height: 20, joints: [200, 140, 60, -20], hinge: { flex: 8, thickness: 0.84 } };
@@ -1288,7 +1298,7 @@ m.travel;    // [-8.8, 8.8]: the input's turn each way at PETG's strain limit, d
 m.at(-4.4);  // turns, strain 0.63%, torque -89.8 N·mm, how far each link stands out of the tube and in
 m.grams;     // 6.69
 tubeFourBar(tube); // the tube, standing, one piece
-tubeFourBarFindings({ ...tube, turn: -4.4 }, { line: 0.42, layer: 0.2 }, petg, m); // webs, layers, strain, gap, surface
+tubeFourBarModel({ ...tube, turn: -4.4 }, petg, { printer: { line: 0.42, layer: 0.2 } }).findings; // webs, layers, strain, gap, surface
 ```
 
 `joints` gives the four hinges' places round the tube in degrees, in order: the input's hinge on the ground, the input
@@ -1312,7 +1322,7 @@ stiffer than the 8 mm figure (`m.hinge.length`). A positive turn takes the input
 the first layer is the tube's whole ring. A web is straight on a curved wall, so its length is kept under
 √(2 R (wall - t)), where its ends stand a quarter of the pockets' cut off the wall's middle (`developable.hinge`).
 
-`tubeFourBarFindings` checks the webs in whole printed lines (`developable.web`), the length in whole layers
+`tubeFourBarModel`'s `findings` check the webs in whole printed lines (`developable.web`), the length in whole layers
 (`developable.layers`), the hinges' strain at the input's turn (`developable.strain`), the links that are not joined
 apart (`developable.gap`), and says how far each link stands out and in (`developable.surface`). Joints out of order,
 arcs too short for two hinges, or a wall thicker than the radius are refused by name (`developable.*`).
@@ -1325,12 +1335,12 @@ between its two joints' axes. `coneFourBar(p)` draws it standing on its wide end
 half-angle `angle`, each hinge a web down a ruling cut by pockets from both faces with round corners; the inside
 overhangs by that angle and nothing else does. `coneFourBarModel(p, material)` closes the loop on the sphere and gives
 what the tube's model gives, the gap between links not joined among it (every link turns about the apex, so it is the
-least distance between their wall middles, less a wall); `coneFourBarFindings` checks that gap as the tube's do
+least distance between their wall middles, less a wall); its `findings` check that gap as the tube's do
 (`developable.gap`, at least `clearance`, 0.3 mm by default) and adds `developable.overhang`. Turned -135° (far past
 its hinges' limit), the cone below folds two links that are not joined into each other, and `developable.gap` fails.
 
 ```js
-import { coneFourBar, coneFourBarModel, coneFourBarFindings } from '@rulecad/flexures';
+import { coneFourBar, coneFourBarModel } from '@rulecad/flexures';
 
 const cone = { radius: 26, angle: 20, wall: 2.5, height: 20, joints: [200, 140, 60, -20], hinge: { flex: 7, thickness: 0.84 } };
 const c = coneFourBarModel(cone, petg);

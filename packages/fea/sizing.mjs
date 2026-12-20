@@ -89,14 +89,20 @@ const CHOICE_KEYS = ['name', 'section', 'material', 'mass', 'cost', 'roll', 'pro
 const LIMIT_KEYS = { stress: ['margin'], buckling: ['factor', 'euler'], frequency: ['Hz'] },
   DEFLECTION_KEYS = ['node', 'member', 'limit', 'from', 'to', 'along', 'cases', 'held'];
 
-const above0 = (v, what) => {
-  if (!(v > 0) || !Number.isFinite(v)) refuse('input', `${what} is above 0 (got ${said(v)})`);
+// (what: the value as a message names it; field: as a program does, what by default)
+const above0 = (v, what, field = what) => {
+  if (!(v > 0) || !Number.isFinite(v)) refuse('input', `${what} is above 0 (got ${said(v)})`, { field: field, got: v });
   return v;
 };
 // a node named by a deflection limit (or an element's end, when its length is wanted)
 const nodeAt = (base, n) => {
   const p = base.nodes[n];
-  if (!isVec3(p)) refuse('node', `a deflection limit names node ${said(n)}, which is not in nodes`, { node: n });
+  if (!isVec3(p))
+    refuse('node', `a deflection limit names node ${said(n)}, which is not in nodes`, {
+      field: 'limits.deflection',
+      got: n,
+      node: n,
+    });
   return p;
 };
 // which cases each limit is held in: a case's own list, then a deflection limit's
@@ -125,56 +131,82 @@ function readOptions(models, o) {
       'input',
       'sizing takes a frame, { nodes, elements, supports, loads }, or a list of frames: ' +
         'the first the frame, the rest it joined other ways',
+      { field: 'model', got: base },
     );
-  if (!o || typeof o !== 'object') refuse('input', 'sizing takes { groups, choices, limits }');
+  if (!o || typeof o !== 'object')
+    refuse('input', 'sizing takes { groups, choices, limits }', { field: 'options', got: o });
   for (const k of Object.keys(o))
-    if (!SIZE_KEYS.includes(k)) refuse('input', `sizing has no option "${k}": it takes ${SIZE_KEYS.join(', ')}`);
+    if (!SIZE_KEYS.includes(k))
+      refuse('input', `sizing has no option "${k}": it takes ${SIZE_KEYS.join(', ')}`, { field: k, got: o[k] });
   const by = o.by ?? 'mass',
     pieces = o.pieces ?? 4,
     every = o.every ?? 512;
-  if (!['mass', 'cost'].includes(by)) refuse('input', `by is 'mass' or 'cost' (got ${said(o.by)})`);
+  if (!['mass', 'cost'].includes(by))
+    refuse('input', `by is 'mass' or 'cost' (got ${said(o.by)})`, { field: 'by', got: o.by });
   if (!(Number.isInteger(pieces) && pieces >= 1))
-    refuse('input', `pieces is a whole number from 1 (got ${said(o.pieces)})`);
+    refuse('input', `pieces is a whole number from 1 (got ${said(o.pieces)})`, { field: 'pieces', got: o.pieces });
   if (o.search != null && !['every', 'steps'].includes(o.search))
     refuse(
       'input',
       "search is 'every' (rank every design by mass and take the first that meets the limits) or 'steps' " +
         `(got ${said(o.search)})`,
+      { field: 'search', got: o.search },
     );
   return { base, by, pieces, every };
 }
 
 function readChoices(given, by) {
   if (!Array.isArray(given) || !given.length)
-    refuse('input', 'choices is a list of { name, section, material, mass }: the sections a group may be given');
+    refuse('input', 'choices is a list of { name, section, material, mass }: the sections a group may be given', {
+      field: 'choices',
+      got: given,
+    });
   const choices = new Map();
   for (let [i, c] of given.entries()) {
     if (!c || typeof c !== 'object' || typeof c.name !== 'string' || !c.name)
-      refuse('input', `choice ${i + 1} is ${said(c)}: a choice is { name, section, material, mass, cost, roll }`);
-    if (choices.has(c.name)) refuse('input', `choice ${said(c.name)} is listed twice`);
+      refuse('input', `choice ${i + 1} is ${said(c)}: a choice is { name, section, material, mass, cost, roll }`, {
+        field: `choices[${i}]`,
+        got: c,
+      });
+    if (choices.has(c.name))
+      refuse('input', `choice ${said(c.name)} is listed twice`, { field: `choices[${i}].name`, got: c.name });
     // (a misspelt key, `mas` for `mass`, would be passed over and the choice weighed from its density instead)
     onlyKeys(c, CHOICE_KEYS, `choice ${said(c.name)}`);
     if (!c.section || typeof c.section !== 'object')
-      refuse('section', `choice ${said(c.name)} has no section: { A, Iy, Iz, J } in mm² and mm⁴`);
+      refuse('section', `choice ${said(c.name)} has no section: { A, Iy, Iz, J } in mm² and mm⁴`, {
+        field: `choices[${i}].section`,
+        got: c.section,
+      });
     for (const key of ['A', 'Iy', 'Iz', 'J'])
       if (!(c.section[key] > 0))
         refuse(
           'section',
           `choice ${said(c.name)}'s section has ${key} = ${said(c.section[key])}: it needs ${key} above 0`,
+          { field: `choices[${i}].section.${key}`, got: c.section[key] },
         );
     // (a rule set's { modulus, poisson }, or the rule set itself, read as { E, nu }: material())
     if (c.material != null) c = { ...c, material: asMaterial(c.material) };
     if (c.material != null && !(c.material?.E > 0))
-      refuse('material', `choice ${said(c.name)}'s material has no E above 0 (got ${said(c.material)})`);
+      refuse('material', `choice ${said(c.name)}'s material has no E above 0 (got ${said(c.material)})`, {
+        field: `choices[${i}].material`,
+        got: c.material,
+      });
     for (const key of ['mass', 'cost'])
       if (c[key] != null && !(c[key] >= 0))
-        refuse('input', `choice ${said(c.name)}'s ${key} is per metre, 0 or more (got ${said(c[key])})`);
+        refuse('input', `choice ${said(c.name)}'s ${key} is per metre, 0 or more (got ${said(c[key])})`, {
+          field: `choices[${i}].${key}`,
+          got: c[key],
+        });
     if (c.roll != null && !Number.isFinite(c.roll))
-      refuse('axes', `choice ${said(c.name)}'s roll is degrees (got ${said(c.roll)})`);
+      refuse('axes', `choice ${said(c.name)}'s roll is degrees (got ${said(c.roll)})`, {
+        field: `choices[${i}].roll`,
+        got: c.roll,
+      });
     if (by === 'cost' && !(c.cost >= 0))
       refuse(
         'input',
         `sizing by cost, and choice ${said(c.name)} gives no cost per metre: give every choice a cost, or size by mass`,
+        { field: `choices[${i}].cost`, got: c.cost },
       );
     choices.set(c.name, c);
   }
@@ -188,41 +220,54 @@ function readGroups(o, els, choices) {
       'input',
       'groups is { name: [members] }: the members that must take one section, ' +
         'by element id or by the member their pieces came from',
+      { field: 'groups', got: o.groups },
     );
   const whose = new Map(),
     groups = [];
   for (const [name, list] of Object.entries(o.groups)) {
     if (!Array.isArray(list) || !list.length)
-      refuse('input', `group ${said(name)} is a list of members (got ${said(list)})`);
+      refuse('input', `group ${said(name)} is a list of members (got ${said(list)})`, {
+        field: `groups.${name}`,
+        got: list,
+      });
     const idx = [];
     for (const m of list) {
       const mine = els
         .map((e, i) => (String(e.of ?? e.id ?? i) === String(m) || String(e.id ?? i) === String(m) ? i : -1))
         .filter((i) => i >= 0);
       if (!mine.length)
-        refuse('input', `group ${said(name)} names member ${said(m)}, and no element is it or a piece of it`);
+        refuse('input', `group ${said(name)} names member ${said(m)}, and no element is it or a piece of it`, {
+          field: `groups.${name}`,
+          got: m,
+        });
       if (whose.has(String(m)))
         refuse(
           'input',
           `member ${said(m)} is in group ${said(whose.get(String(m)))} and in group ${said(name)}: ` +
             'a member takes one section',
+          { field: `groups.${name}`, got: m },
         );
       whose.set(String(m), name);
       idx.push(...mine);
     }
     const allowed = o.only?.[name] ?? [...choices.keys()];
     if (!Array.isArray(allowed) || !allowed.length)
-      refuse('input', `only.${name} is a list of the choices group ${said(name)} may take`);
+      refuse('input', `only.${name} is a list of the choices group ${said(name)} may take`, {
+        field: `only.${name}`,
+        got: o.only[name],
+      });
     for (const c of allowed)
       if (!choices.has(c))
         refuse(
           'input',
           `only.${name} names ${said(c)}, which is not a choice (choices: ${[...choices.keys()].join(', ')})`,
+          { field: `only.${name}`, got: c },
         );
     groups.push({ name, members: list, idx, allowed });
   }
   for (const k of Object.keys(o.only ?? {}))
-    if (!groups.some((g) => g.name === k)) refuse('input', `only names group ${said(k)}, and there is no such group`);
+    if (!groups.some((g) => g.name === k))
+      refuse('input', `only names group ${said(k)}, and there is no such group`, { field: `only.${k}`, got: k });
   return groups;
 }
 
@@ -233,27 +278,36 @@ function readHooks(o) {
       'input',
       "fits is a function of a design (each group's choice by name) that lists what does not go together, " +
         `each { where, why } (got ${said(o.fits)})`,
+      { field: 'fits', got: o.fits },
     );
   if (o.ends != null && typeof o.ends !== 'function')
     refuse(
       'input',
       "ends is a function of a design (each group's choice by name) that gives the element end springs that " +
         `change with it, { [element id]: { a, b } } (got ${said(o.ends)})`,
+      { field: 'ends', got: o.ends },
     );
 }
 
 // one deflection limit: its direction, and for a member its start, direction and the stretch of it held to the limit
 function readDeflection(d, i, base, g0) {
   if (!d || typeof d !== 'object')
-    refuse('input', `limits.deflection ${i + 1} is { node, limit } or { member, limit, from, to } (got ${said(d)})`);
+    refuse('input', `limits.deflection ${i + 1} is { node, limit } or { member, limit, from, to } (got ${said(d)})`, {
+      field: `limits.deflection[${i}]`,
+      got: d,
+    });
   onlyKeys(d, DEFLECTION_KEYS, `limits.deflection ${i + 1}`);
-  above0(d.limit, `limits.deflection ${i + 1}'s limit (mm)`);
+  above0(d.limit, `limits.deflection ${i + 1}'s limit (mm)`, `limits.deflection[${i}].limit`);
   if (d.along != null && !(isVec3(d.along) && Math.hypot(...d.along) > 0))
-    refuse('input', `limits.deflection ${i + 1}'s along is a direction [x, y, z] (got ${said(d.along)})`);
+    refuse('input', `limits.deflection ${i + 1}'s along is a direction [x, y, z] (got ${said(d.along)})`, {
+      field: `limits.deflection[${i}].along`,
+      got: d.along,
+    });
   if (d.cases != null && !(Array.isArray(d.cases) && d.cases.length && d.cases.every((c) => typeof c === 'string')))
     refuse(
       'input',
       `limits.deflection ${i + 1}'s cases is a list of the load cases it holds in, by label (got ${said(d.cases)})`,
+      { field: `limits.deflection[${i}].cases`, got: d.cases },
     );
   const along = d.along ? d.along.map((v) => v / Math.hypot(...d.along)) : g0;
   if (d.node != null) {
@@ -262,7 +316,10 @@ function readDeflection(d, i, base, g0) {
   }
   const mine = base.elements.filter((e, k) => String(e.of ?? e.id ?? k) === String(d.member));
   if (!mine.length)
-    refuse('input', `limits.deflection ${i + 1} names member ${said(d.member)}, and no element is a piece of it`);
+    refuse('input', `limits.deflection ${i + 1} names member ${said(d.member)}, and no element is a piece of it`, {
+      field: `limits.deflection[${i}].member`,
+      got: d.member,
+    });
   const start = nodeAt(base, mine[0].a),
     end = nodeAt(base, mine[mine.length - 1].b),
     len = Math.hypot(...end.map((v, k) => v - start[k]));
@@ -271,6 +328,7 @@ function readDeflection(d, i, base, g0) {
       'input',
       `limits.deflection ${i + 1}'s held is a list of distances from the member's start where it is held, in mm ` +
         `(got ${said(d.held)})`,
+      { field: `limits.deflection[${i}].held`, got: d.held },
     );
   return {
     ...d,
@@ -286,20 +344,26 @@ function readDeflection(d, i, base, g0) {
 // the limits: each deflection limit read, the others checked
 function readLimits(L, base) {
   if (!L || typeof L !== 'object' || !Object.keys(L).length)
-    refuse('input', `limits is { ${SIZE_LIMITS.join(', ')} }: at least one`);
+    refuse('input', `limits is { ${SIZE_LIMITS.join(', ')} }: at least one`, { field: 'limits', got: L });
   for (const k of Object.keys(L))
-    if (!SIZE_LIMITS.includes(k)) refuse('input', `limits has no "${k}": it takes ${SIZE_LIMITS.join(', ')}`);
+    if (!SIZE_LIMITS.includes(k))
+      refuse('input', `limits has no "${k}": it takes ${SIZE_LIMITS.join(', ')}`, { field: `limits.${k}`, got: L[k] });
   const g0 =
     base.gravity && Math.hypot(...base.gravity) > 0 ? base.gravity.map((v) => v / Math.hypot(...base.gravity)) : null;
   if (L.deflection != null && !Array.isArray(L.deflection))
     refuse(
       'input',
       `limits.deflection is a list of { node, limit } and { member, limit, from, to } (got ${said(L.deflection)})`,
+      { field: 'limits.deflection', got: L.deflection },
     );
   const deflection = (L.deflection ?? []).map((d, i) => readDeflection(d, i, base, g0));
   for (const [k, known] of Object.entries(LIMIT_KEYS))
     if (L[k] != null) {
-      if (typeof L[k] !== 'object') refuse('input', `limits.${k} is { ${known.join(', ')} } (got ${said(L[k])})`);
+      if (typeof L[k] !== 'object')
+        refuse('input', `limits.${k} is { ${known.join(', ')} } (got ${said(L[k])})`, {
+          field: `limits.${k}`,
+          got: L[k],
+        });
       onlyKeys(L[k], known, `limits.${k}`);
     }
   if (L.stress) above0(L.stress.margin, 'limits.stress.margin');
@@ -317,10 +381,15 @@ function readCases(o, deflection) {
     refuse(
       'input',
       `cases is a list of load cases, { label, loads, masses, inertia, gravity, limits } (got ${said(o.cases)})`,
+      { field: 'cases', got: o.cases },
     );
   for (const [i, c] of (o.cases ?? []).entries()) {
     if (!c || typeof c !== 'object')
-      refuse('input', `case ${i + 1} is ${said(c)}: a load case is { label, loads, masses, inertia, gravity, limits }`);
+      refuse(
+        'input',
+        `case ${i + 1} is ${said(c)}: a load case is { label, loads, masses, inertia, gravity, limits }`,
+        { field: `cases[${i}]`, got: c },
+      );
     onlyKeys(c, CASE_KEYS, `case ${c.label != null ? said(c.label) : i + 1}`);
   }
   const cases = (o.cases ?? [{}]).map((c, i) => ({
@@ -331,10 +400,13 @@ function readCases(o, deflection) {
     gravity: c.gravity,
     limits: c.limits,
   }));
-  if (!cases.length) refuse('input', 'cases is a list of load cases, at least one');
+  if (!cases.length) refuse('input', 'cases is a list of load cases, at least one', { field: 'cases', got: o.cases });
   for (const c of cases) {
     if (c.gravity != null && !isVec3(c.gravity))
-      refuse('input', `case ${said(c.label)}'s gravity is [x, y, z] in m/s² (got ${said(c.gravity)})`);
+      refuse('input', `case ${said(c.label)}'s gravity is [x, y, z] in m/s² (got ${said(c.gravity)})`, {
+        field: `cases.${c.label}.gravity`,
+        got: c.gravity,
+      });
     if (
       c.limits != null &&
       !(Array.isArray(c.limits) && c.limits.length && c.limits.every((k) => SIZE_LIMITS.includes(k)))
@@ -343,6 +415,7 @@ function readCases(o, deflection) {
         'input',
         `case ${said(c.label)}'s limits is a list of the limits it is held to: ${SIZE_LIMITS.join(', ')} ` +
           `(got ${said(c.limits)})`,
+        { field: `cases.${c.label}.limits`, got: c.limits },
       );
   }
   for (const [i, d] of deflection.entries())
@@ -352,6 +425,7 @@ function readCases(o, deflection) {
           'input',
           `limits.deflection ${i + 1} names case ${said(c)}, and there is no such case ` +
             `(cases: ${cases.map((q) => q.label).join(', ')})`,
+          { field: `limits.deflection[${i}].cases`, got: c },
         );
   return cases;
 }
@@ -392,7 +466,7 @@ function checkStressable(groups, base) {
           'section',
           `choice ${said(c.name)}'s section has no section modulus, so its stress cannot be held to limits.stress: ` +
             'give it cy and cz (mm from its centre to its furthest fibre each way) or Wy and Wz (mm³)',
-          { choice: c.name, group: g.name },
+          { field: `choices.${c.name}.section`, got: s, choice: c.name, group: g.name },
         );
       for (const i of g.idx) {
         const mat = c.material ?? named(els[i].material, base.materials);
@@ -407,7 +481,7 @@ function checkStressable(groups, base) {
             : `choice ${said(c.name)} has no material of its own, and member ${said(els[i].of ?? els[i].id ?? i)}'s ` +
                 `material, which it takes, has ${got}, so its stress cannot be held to limits.stress: ` +
                 'give either a strength in MPa',
-          { choice: c.name, group: g.name },
+          { field: `choices.${c.name}.material`, got: mat, choice: c.name, group: g.name },
         );
       }
     }
@@ -661,11 +735,19 @@ export function sizingDesigns(req, { frame, subdivide }) {
         'input',
         'ends returns the end springs that change with the design, { [element id]: { a, b } }, ' +
           `empty where none does (got ${said(r)})`,
+        { field: 'ends', got: r },
       );
     for (const [id, v] of Object.entries(r)) {
-      if (!elementIds.has(id)) refuse('input', `ends names element ${said(id)}, and the frame has no such element`);
+      if (!elementIds.has(id))
+        refuse('input', `ends names element ${said(id)}, and the frame has no such element`, {
+          field: `ends.${id}`,
+          got: id,
+        });
       if (!v || typeof v !== 'object' || Array.isArray(v))
-        refuse('input', `ends.${id} is { a, b }: how each end of the element is joined (got ${said(v)})`);
+        refuse('input', `ends.${id} is { a, b }: how each end of the element is joined (got ${said(v)})`, {
+          field: `ends.${id}`,
+          got: v,
+        });
       onlyKeys(v, ['a', 'b'], `ends.${id}`);
     }
     endsMemo.set(key, r);
@@ -757,6 +839,7 @@ export function sizingDesigns(req, { frame, subdivide }) {
           'input',
           'fits returns a list of what does not go together, each { where, why }, empty where the design fits ' +
             `(got ${said(r)})`,
+          { field: 'fits', got: r },
         );
       fitMemo.set(key, r);
     }
@@ -769,7 +852,7 @@ export function sizingDesigns(req, { frame, subdivide }) {
       'fit',
       `no design of these choices goes together: ${m ? `${m.where}: ${m.why}` : 'every one is refused by fits'}. ` +
         'Give the groups choices that fit each other (only), or join them another way',
-      { misfits: misfits(pick) },
+      { field: 'fits', got: undefined, misfits: misfits(pick) },
     );
   };
   return { evaluate, measure, fitting, misfits, noneFits, apply, tried: () => tried };

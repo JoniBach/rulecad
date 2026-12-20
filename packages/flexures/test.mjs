@@ -2344,7 +2344,10 @@ test("models, sizers and lamina states refuse what isn't a size or a number, by 
     () => size.leaf({ travel: 5, force: 0, width: 5, material: pla }, fdm),
     /size\.leaf: force is a size above 0/,
   );
-  assert.throws(() => notchHingeModel({ radius: 2, neck: NaN, width: 5 }, pla), /neck is a size above 0 \(got NaN\)/);
+  assert.throws(
+    () => notchHingeModel({ radius: 2, neck: NaN, width: 5 }, pla),
+    /neck is a size above 0 \(got NaN, not a number\)/,
+  );
   await assert.rejects(
     lamina({
       height: 6,
@@ -4604,10 +4607,10 @@ test("kirigami: a one-sided neck's stiffness and strain are the kit's finite ele
     1e-6,
     'between rows',
   );
-  assert.throws(
-    () => f.neckHingeModel({ neck: 0.84, radius: 0.25, depth: 2 }, petg),
-    /kirigami\.radius: .*0\.298.*from 0\.42 to 5\.04 mm/,
-  );
+  assert.throws(() => f.neckHingeModel({ neck: 0.84, radius: 0.25, depth: 2 }, petg), {
+    code: 'kirigami.radius',
+    message: /0\.298.*from 0\.42 to 5\.04 mm/,
+  });
   assert.throws(() => f.neckHingeModel({ neck: 0, radius: 1, depth: 2 }, petg), {
     code: 'flexure.size',
     message: /^neckHingeModel: neck is the narrowest width, a size above 0/,
@@ -4635,7 +4638,7 @@ test("kirigami: a one-sided neck's stiffness and strain are the kit's finite ele
   near(m.limit.stretch, 0.926, 1e-3, 'by hand');
   near(m.at(m.limit.stretch).strain, petg.strainLimit, 1e-6, 'the necks reach the limit there');
   near(m.stretchFor(m.at(0.5).force), 0.5, 1e-6, 'stretchFor is the force curve read back');
-  assert.throws(() => m.stretchFor(-1), /kirigami\.force/);
+  assert.throws(() => m.stretchFor(-1), { code: 'kirigami.force' });
   // grams: the plate less 36 slots, each π r² + 4r (8.32 - 0.84) = 2.2167 + 25.1328 = 27.3495 mm², half where an edge
   // runs through it and a quarter at a corner: 25 + 20 / 2 + 4 / 4 = 36 whole ones, 984.58 mm², so 2615.42 mm²
   near(m.area, 3600 - 36 * (Math.PI * 0.84 ** 2 + 4 * 0.84 * 7.48), 1e-6, 'area');
@@ -4666,10 +4669,13 @@ test("kirigami: a one-sided neck's stiffness and strain are the kit's finite ele
   assert.equal(by(f.kirigamiFindings({ ...p, neck: 0.6, slot: 1.2 }, printer), 'kirigami.neck').level, 'fail');
   assert.equal(by(f.kirigamiFindings({ ...p, slot: 0.8 }, printer), 'kirigami.slot').level, 'fail');
   assert.equal(by(f.kirigamiFindings({ ...p, depth: 2.1 }, printer), 'kirigami.layers').level, 'warn');
-  assert.throws(() => f.rotatingSquares({ ...p, pitch: 2.5 }), /kirigami\.pitch: .*over 2\.52 mm/);
-  assert.throws(() => f.rotatingSquaresModel({ ...p, rows: 1 }, petg), /kirigami\.count: rotatingSquaresModel: rows/);
+  assert.throws(() => f.rotatingSquares({ ...p, pitch: 2.5 }), { code: 'kirigami.pitch', message: /over 2\.52 mm/ });
+  assert.throws(() => f.rotatingSquaresModel({ ...p, rows: 1 }, petg), {
+    code: 'kirigami.count',
+    message: /rotatingSquaresModel: rows/,
+  });
   // fully open at 45°: 6 s √2 - 60 = 74.93 - 60 = 14.93 mm
-  assert.throws(() => m.at(15), /kirigami\.stretch: .*fully open/);
+  assert.throws(() => m.at(15), { code: 'kirigami.stretch', message: /fully open/ });
   // the bench panel (examples/bench flexures/kirigami): built by its own main, sized for its 6 N pull with twice the margin
   const dir = new URL('../../examples/bench/projects/flexures/objects/', import.meta.url),
     json = JSON.parse(fs.readFileSync(new URL('kirigami.json', dir), 'utf8').replace(/\r\n/g, '\n')),
@@ -4737,14 +4743,14 @@ test("cells: a curved-beam cell's stiffness turns negative past its snap, Qiu's 
   const flat = curvedCellModel({ length: 60, rise: 0.8, thickness: 0.84, width: 6 }, petg);
   assert.equal(flat.negative, null);
   assert.equal(flat.findings.find((x) => x.code === 'cell.negative').level, 'fail');
-  assert.throws(
-    () => balancedCellModel({ length: 60, rise: 0.8, thickness: 0.84, width: 6 }, petg),
-    /cell\.negative: balancedCellModel/,
-  );
-  assert.throws(
-    () => curvedCellModel({ length: 60, rise: 13, thickness: 0.84, width: 6 }, petg),
-    /cell\.rise: .*up to 12\.00 mm/,
-  );
+  assert.throws(() => balancedCellModel({ length: 60, rise: 0.8, thickness: 0.84, width: 6 }, petg), {
+    code: 'cell.negative',
+    message: /balancedCellModel/,
+  });
+  assert.throws(() => curvedCellModel({ length: 60, rise: 13, thickness: 0.84, width: 6 }, petg), {
+    code: 'cell.rise',
+    message: /up to 12\.00 mm/,
+  });
   assert.throws(() => curvedCellModel({ length: 60, rise: 3, thickness: 0, width: 6 }, petg), {
     code: 'flexure.size',
     message: /^curvedCellModel: thickness is each beam's thickness, a size above 0/,
@@ -4871,17 +4877,20 @@ test("developable: a four-bar in a tube's wall moves as the rigid linkage, its l
     'fail',
   );
   assert.equal(by(f.tubeFourBarFindings({ ...p, height: 20.1 }, printer), 'developable.layers').level, 'warn');
-  assert.throws(() => f.tubeFourBarModel({ ...p, joints: [0, 90, 180] }, petg), /developable\.joints: .*four angles/);
-  assert.throws(
-    () => f.tubeFourBarModel({ ...p, joints: [0, 10, 180, 270] }, petg),
-    /developable\.joints: .*the input's arc, 3\.49 mm, is under two hinges' length/,
-  );
+  assert.throws(() => f.tubeFourBarModel({ ...p, joints: [0, 90, 180] }, petg), {
+    code: 'developable.joints',
+    message: /four angles/,
+  });
+  assert.throws(() => f.tubeFourBarModel({ ...p, joints: [0, 10, 180, 270] }, petg), {
+    code: 'developable.joints',
+    message: /the input's arc, 3\.49 mm, is under two hinges' length/,
+  });
   // a straight web on a curved wall: 10 mm on 20 mm stands 100 / 160 = 0.625 mm off, over a quarter of the 1.66 mm cut;
   // the longest is √(2 R (w - t)) = √(40 × 1.66) = 8.149 mm
-  assert.throws(
-    () => f.tubeFourBar({ ...p, hinge: { flex: 10, thickness: 0.84 } }),
-    /developable\.hinge: .*0\.63 mm.*under 8\.15 mm long/,
-  );
+  assert.throws(() => f.tubeFourBar({ ...p, hinge: { flex: 10, thickness: 0.84 } }), {
+    code: 'developable.hinge',
+    message: /0\.63 mm.*under 8\.15 mm long/,
+  });
   // the bench tube (examples/bench flexures/tube): built by its own main, every finding passes, about twice the margin
   const dir = new URL('../../examples/bench/projects/flexures/objects/', import.meta.url),
     V = JSON.parse(fs.readFileSync(new URL('tube.json', dir), 'utf8').replace(/\r\n/g, '\n')).variables;

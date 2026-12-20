@@ -21,6 +21,7 @@ import { beamSystem } from './beams.mjs';
 import { stepTo, n2, rad, sub, add, mul, unit } from './pivots.mjs';
 import { beamOutline, outlineOf } from './outline.mjs';
 import { pointInPolygon } from '@rulecad/fea/geom';
+import { refuse } from '@rulecad/fea';
 
 const { polygon, circle } = jscad.primitives;
 const { hull } = jscad.hulls;
@@ -55,17 +56,27 @@ function sector(r0, r1, a0, a1) {
  *   output's arm reaches past the frame (default the length); hole: the base's two screw holes (default 3.4, an M3
  *   clearance hole, ISO 273 medium)
  */
+// The butterfly's blade angles from the y axis, in radians, refused by name unless 0 < narrow < wide < 75 degrees
+function bladeAngles(p, what) {
+  const g1 = (p.narrow ?? 20) * rad,
+    g2 = (p.wide ?? 45) * rad;
+  if (!(g1 > 0 && g2 > g1 && g2 < (75 * Math.PI) / 180)) {
+    const narrow = g1 > 0 && g2 > g1 ? null : 'narrow';
+    refuse(
+      'flexure.size',
+      `${what}: narrow and wide are angles from the y axis with 0 < narrow < wide < 75 degrees (got ${p.narrow ?? 20} and ${p.wide ?? 45})`,
+      { field: narrow ?? 'wide', got: narrow ? p.narrow : p.wide },
+    );
+  }
+  return [g1, g2];
+}
+
 function butterflyLayout(p, what) {
   need(what, p, ['length', 'thickness', 'width']);
   const L = p.length,
     t = p.thickness,
-    g1 = (p.narrow ?? 20) * rad,
-    g2 = (p.wide ?? 45) * rad,
+    [g1, g2] = bladeAngles(p, what),
     turn = (p.turn ?? 20) * rad;
-  if (!(g1 > 0 && g2 > g1 && g2 < (75 * Math.PI) / 180))
-    throw new Error(
-      `${what}: narrow and wide are angles from the y axis with 0 < narrow < wide < 75 degrees (got ${p.narrow ?? 20} and ${p.wide ?? 45})`,
-    );
   const w = p.width,
     hole = p.hole ?? 3.4,
     B = p.block ?? Math.max(3 * t, hole + 2.4),
@@ -84,22 +95,31 @@ function butterflyLayout(p, what) {
     ['hole', hole],
   ])
     if (!(typeof v === 'number' && v > 0 && Number.isFinite(v)))
-      throw new Error(`${what}: ${k} is a size above 0 (got ${said(v)})`);
-  if (!(r >= 0)) throw new Error(`${what}: fillet is 0 or more (got ${said(p.fillet)})`);
+      refuse('flexure.size', `${what}: ${k} is a size above 0 (got ${said(v)})`, { field: k, got: v });
+  if (!(r >= 0))
+    refuse('flexure.size', `${what}: fillet is 0 or more (got ${said(p.fillet)})`, { field: 'fillet', got: p.fillet });
   if (!(turn > 0 && turn < Math.PI / 2))
-    throw new Error(
+    refuse(
+      'flexure.size',
       `${what}: turn is the most the output turns either way, above 0 and under 90 degrees (got ${p.turn})`,
+      { field: 'turn', got: p.turn },
     );
   if (B < hole + 2.4)
-    throw new Error(`${what}: block (${B} mm) must be at least the hole (${hole} mm) and 1.2 mm either side of it`);
+    refuse(
+      'flexure.geometry',
+      `${what}: block (${B} mm) must be at least the hole (${hole} mm) and 1.2 mm either side of it`,
+      { field: 'block', got: B },
+    );
   const R = a + L,
     foot = t / 2 + r + 1; // a blade's end with its rounds, and a millimetre more
   // Between the narrow and the wide blades where both meet block 1 (the least gap between them, rounds included; the
   // two do not move against each other there)
   const between = a * Math.sin(g2 - g1) - t - 2 * r;
   if (between < gap)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the narrow and wide blades are ${n2(between)} mm apart where they meet block 1, under the gap (${gap} mm): a larger inner, or wide further from narrow`,
+      { field: 'wide', got: p.wide },
     );
   const d1 = foot / a,
     d2 = foot / R,
@@ -107,20 +127,27 @@ function butterflyLayout(p, what) {
     half = turn / 2 + gap / R; // block 2's window either side of y; the margin the base and the output need in it
   const sides = win - half;
   if (sides < g1 + d2)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the base and the output do not fit between the wide blades at the drawn turn (${n2(sides / rad, 1)}° either side, the narrow blades need ${n2((g1 + d2) / rad, 1)}°): wide further from narrow, or a smaller turn`,
+      { field: 'turn', got: p.turn },
     );
   // Blocks 1 and 3 face each other across the x axis, their edges φ from it: at a radius ρ they are 2ρ sin φ apart,
   // less ρ θ/2 at the drawn turn, so they stop short of the axis where that is the gap
   const phi = Math.PI / 2 - g2 - d1,
     spread = 2 * Math.sin(phi) - turn / 2;
   if (!(spread > 0))
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the two inner blocks meet at the drawn turn: wide is too near 90 degrees for the turn (their edges are ${n2(phi / rad, 1)}° from the x axis)`,
+      { field: 'wide', got: p.wide },
     );
   const ri = Math.max(a / 3, a - B, gap / spread + 0.5);
   if (a - ri < 1.5)
-    throw new Error(`${what}: the inner blocks are ${n2(a - ri)} mm deep, under 1.5 mm: a larger inner`);
+    refuse('flexure.geometry', `${what}: the inner blocks are ${n2(a - ri)} mm deep, under 1.5 mm: a larger inner`, {
+      field: 'inner',
+      got: p.inner,
+    });
   // block 2's cap over the base: the gap, and above it the larger of a twentieth of a blade's length (for the drift) and
   // the pocket's top rounds (rc), so those rounds start the gap above the base and its corners, turned, stay clear of them
   const rc = Math.min(B / 2, 2),
@@ -383,15 +410,24 @@ export function butterflyPivotModel(p, m) {
 function xyThetaLayout(p, what) {
   need(what, p, ['length', 'thickness', 'width', 'gap']);
   if (!p.pivot || typeof p.pivot !== 'object')
-    throw new Error(
+    refuse(
+      'flexure.input',
       `${what}: pivot is the cartwheel on the stage, { spoke, thickness?, hub?, rim?, arm?, opening? } (got ${said(p.pivot)})`,
+      { field: 'pivot', got: p.pivot },
     );
   const cw = { ...p.pivot, thickness: p.pivot.thickness ?? p.thickness, width: p.width };
   need(`${what} pivot`, cw);
   for (const key of ['spoke', 'hub', 'rim', 'arm'])
     if (cw[key] !== undefined && !(typeof cw[key] === 'number' && cw[key] > 0 && Number.isFinite(cw[key])))
-      throw new Error(`${what} pivot: ${key} is a size above 0 (got ${said(cw[key])})`);
-  if (cw.spoke === undefined) throw new Error(`${what} pivot: spoke is needed, a size in mm above 0 (got nothing)`);
+      refuse('flexure.size', `${what} pivot: ${key} is a size above 0 (got ${said(cw[key])})`, {
+        field: `pivot.${key}`,
+        got: cw[key],
+      });
+  if (cw.spoke === undefined)
+    refuse('flexure.size', `${what} pivot: spoke is needed, a size in mm above 0 (got nothing)`, {
+      field: 'pivot.spoke',
+      got: cw.spoke,
+    });
   const t = p.thickness,
     end = Math.max(3, 2 * t),
     across = p.gap + 2 * t + 2 * (p.fillet || 0),
@@ -462,14 +498,17 @@ export function xyThetaStageModel(p, m, o = {}) {
     k = xyThetaLayout(p, what);
   m = need(what, {}, m);
   m = materialOf(what, m);
-  if (!o || typeof o !== 'object') throw new Error(`${what}: the options are an object { travel? }`);
+  if (!o || typeof o !== 'object')
+    refuse('flexure.option', `${what}: the options are an object { travel? }`, { field: 'o', got: o });
   const tv = o.travel;
   if (
     tv !== undefined &&
     !(Array.isArray(tv) && tv.length === 3 && tv.every((x) => typeof x === 'number' && Number.isFinite(x)))
   )
-    throw new Error(
+    refuse(
+      'flexure.option',
       `${what}: travel is how far the hub goes, [x, y, turn]: mm along x and y and degrees about z (got ${said(tv)})`,
+      { field: 'travel', got: tv },
     );
   const xy = xyStageModel(p, m),
     pivot = cartwheelModel(k.cw, m),
@@ -563,18 +602,35 @@ function rollingLayout(p, what) {
     ['wall', wall],
   ])
     if (!(typeof v === 'number' && v > 0 && Number.isFinite(v)))
-      throw new Error(`${what}: ${k} is a size above 0 (got ${said(v)})`);
-  if (!(stretch >= 0)) throw new Error(`${what}: stretch is 0 or more (got ${said(p.stretch)})`);
+      refuse('flexure.size', `${what}: ${k} is a size above 0 (got ${said(v)})`, { field: k, got: v });
+  if (!(stretch >= 0))
+    refuse('flexure.size', `${what}: stretch is 0 or more (got ${said(p.stretch)})`, {
+      field: 'stretch',
+      got: p.stretch,
+    });
   if (!(beta >= 30 * rad && beta <= 120 * rad))
-    throw new Error(`${what}: wrap is 30 to 120 degrees round each roller (got ${p.wrap})`);
+    refuse('flexure.size', `${what}: wrap is 30 to 120 degrees round each roller (got ${p.wrap})`, {
+      field: 'wrap',
+      got: p.wrap,
+    });
   if (!(d > t + 2 * c + 0.4))
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: bead (${d} mm) must be over the band and its clearance, ${n2(t + 2 * c + 0.4)} mm, or it pulls out through its slot`,
+      { field: 'bead', got: d },
     );
-  if (arm < R + 3) throw new Error(`${what}: arm (${arm} mm) must reach at least 3 mm past the roller (radius ${R})`);
+  if (arm < R + 3)
+    refuse('flexure.geometry', `${what}: arm (${arm} mm) must reach at least 3 mm past the roller (radius ${R})`, {
+      field: 'arm',
+      got: arm,
+    });
   const wq = (H - f - 2 * g) / 4; // each outer strip a quarter, the middle band half, so the two bands pull alike
   if (!(wq >= 1))
-    throw new Error(`${what}: width (${H} mm) leaves the outer strips ${n2(wq)} mm wide, under 1 mm: a wider joint`);
+    refuse(
+      'flexure.geometry',
+      `${what}: width (${H} mm) leaves the outer strips ${n2(wq)} mm wide, under 1 mm: a wider joint`,
+      { field: 'width', got: H },
+    );
   const rho = R + t / 2,
     rb = d / 2,
     sb = rb + c + 1; // the bands' centreline round a roller; the bead's centre this far on along the band's line from where it leaves the roller
@@ -726,7 +782,10 @@ const innerStrips = (k) => [[k.wq + k.g, k.H - k.f - k.wq - k.g]];
 export function rollingJoint(p, { part = 'all' } = {}) {
   const k = rollingLayout(p, 'rollingJoint');
   if (!['all', 'roller', 'outer', 'inner', 'bands'].includes(part))
-    throw new Error(`rollingJoint: part is all, roller, outer, inner or bands (got ${said(part)})`);
+    refuse('flexure.option', `rollingJoint: part is all, roller, outer, inner or bands (got ${said(part)})`, {
+      field: 'part',
+      got: part,
+    });
   const plan = rollerPlan(k),
     roller = subtract(
       extrudeLinear({ height: k.H }, plan.outline),
@@ -818,8 +877,10 @@ export function rollingJointModel(p, m) {
   const range = 2 * alpha,
     strain = (th) => {
       if (!(Math.abs(th) <= range + 1e-12))
-        throw new Error(
-          `${what}: a turn of ${Number.isFinite(th) ? `${n2(th / rad, 1)}°` : said(th)} is past the joint's range of ${n2(range / rad, 1)}° either way, where a roller meets the other's lug: it can't turn that far`,
+        refuse(
+          'flexure.load',
+          `${what}: a turn of ${Number.isFinite(th) ? `${n2(th / rad, 1)}°` : String(th)} is past the joint's range of ${n2(range / rad, 1)}° either way, where a roller meets the other's lug: it can't turn that far`,
+          { field: 'turn', got: th },
         );
       return each;
     },

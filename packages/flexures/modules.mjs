@@ -3,6 +3,7 @@
 // a latch's plunger where a key's stem pushes, a spring pack's shuttle where a pusher hangs. place() puts a module
 // somewhere, turned, with its names prefixed; combine() joins placed modules into one lamina spec.
 import jscad from '@jscad/modeling';
+import { refuse, said } from '@rulecad/fea';
 
 const rad = (d) => (d * Math.PI) / 180;
 const rot = (a) => {
@@ -33,7 +34,18 @@ function moveShape(g, a, at) {
  *   states?: Record<string, Record<string, number>>, ports?: Record<string, { at: number[], body: string, along?: number[] }> }} m
  * @param {{ name: string, at?: number[], angle?: number }} where
  */
-export function place(m, { name, at = [0, 0], angle = 0 }) {
+export function place(m, where) {
+  if (!m || typeof m !== 'object')
+    refuse('lamina.module', `place: give the module, { ground, bodies, joints, ports } (got ${said(m)})`, {
+      field: 'm',
+      got: m,
+    });
+  if (!where || typeof where !== 'object' || typeof where.name !== 'string')
+    refuse('lamina.module', `place: give where it goes, { name, at, angle }, with a name (got ${said(where)})`, {
+      field: 'where',
+      got: where,
+    });
+  const { name, at = [0, 0], angle = 0 } = where;
   const r = rot(angle),
     pt = (p) => {
       const q = r.p(p);
@@ -84,12 +96,18 @@ export function place(m, { name, at = [0, 0], angle = 0 }) {
  * @param {ReturnType<typeof place>[]} placed @param {object} [extra]
  */
 export function combine(placed, extra = {}) {
+  if (!Array.isArray(placed) || !placed.every((m) => m && typeof m === 'object'))
+    refuse('lamina.module', `combine: give the modules place() made, a list (got ${said(placed)})`, {
+      field: 'placed',
+      got: placed,
+    });
   const spec = { ground: [], bodies: {}, joints: {}, follows: {}, states: {} };
   for (const m of placed) {
     spec.ground.push(...m.ground);
     for (const key of ['bodies', 'joints', 'follows'])
       for (const [n, v] of Object.entries(m[key])) {
-        if (spec[key][n]) throw new Error(`combine: "${n}" is in two modules`);
+        if (spec[key][n])
+          refuse('lamina.module', `combine: "${n}" is in two modules`, { field: `${key}.${n}`, got: n });
         spec[key][n] = v;
       }
     for (const [s, v] of Object.entries(m.states)) spec.states[s] = { ...(spec.states[s] || {}), ...v };

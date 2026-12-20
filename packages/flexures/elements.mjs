@@ -18,6 +18,7 @@ import { beamOutline, spansOf } from './bistables.mjs';
 import { size, n2, rad, cornerRound, torqueNmm } from './pivots.mjs';
 import { rect, outlineOf } from './outline.mjs';
 import { anticlockwise } from '@rulecad/fea/geom';
+import { refuse } from '@rulecad/fea';
 
 const { polygon, roundedRectangle, circle } = jscad.primitives;
 const { hull } = jscad.hulls;
@@ -42,7 +43,10 @@ const solid = (g, W) => extrudeLinear({ height: W }, g),
  */
 function gaugeLayout(p, what) {
   if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the gauge's parameters (length, thickness, width, range, step)`);
+    refuse('flexure.input', `${what}: give the gauge's parameters (length, thickness, width, range, step)`, {
+      field: 'sizes',
+      got: p,
+    });
   const L = size(what, p, 'length'),
     t = size(what, p, 'thickness'),
     W = size(what, p, 'width'),
@@ -57,16 +61,30 @@ function gaugeLayout(p, what) {
     gap = size(what, p, 'gap', 'gap', 0.3),
     r = p.fillet ?? 1;
   if (!(typeof r === 'number' && r >= 0 && 2 * r < L))
-    throw new Error(`${what}: fillet is the leaves' rounds, 0 or more and under half a leaf (got ${said(p.fillet)})`);
+    refuse(
+      'flexure.size',
+      `${what}: fillet is the leaves' rounds, 0 or more and under half a leaf (got ${said(p.fillet)})`,
+      { field: 'fillet', got: p.fillet },
+    );
   if (step > range)
-    throw new Error(`${what}: step ${step} N is more than the range ${range} N: the scale would have no tick but 0`);
+    refuse(
+      'flexure.geometry',
+      `${what}: step ${step} N is more than the range ${range} N: the scale would have no tick but 0`,
+      { field: 'step', got: step },
+    );
   if (range / step > 200)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: range ${range} N in steps of ${step} N is ${Math.round(range / step)} ticks each way: 200 or fewer`,
+      { field: 'step', got: step },
     );
   const pw = t + 2 * r + 2; // a pad's width across a leaf, so the leaf's rounds meet a flat face
   if (a < pw + 2 * gap)
-    throw new Error(`${what}: apart ${a} puts the leaves' rounds into each other: ${n2(pw + 2 * gap)} or more`);
+    refuse(
+      'flexure.geometry',
+      `${what}: apart ${a} puts the leaves' rounds into each other: ${n2(pw + 2 * gap)} or more`,
+      { field: 'apart', got: a },
+    );
   return {
     L,
     t,
@@ -144,8 +162,10 @@ function gaugeSums(k, m) {
   const curve = gaugeCurve(k, m.E, (1.25 * k.range) / stiffness, 30);
   const reach = curve[curve.length - 1].force;
   if (!(reach >= k.range))
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `gauge: the beam solver's guide takes only ${n2(reach)} N at ${n2(curve[curve.length - 1].at)} mm, short of the range ${k.range} N`,
+      { field: 'range', got: k.range },
     );
   const n = Math.floor(k.range / k.step + 1e-9),
     ticks = [];
@@ -245,14 +265,19 @@ export function forceGauge(p, m, { part = 'all' } = {}) {
     k = gaugeLayout(p, what);
   m = need(what, {}, m);
   if (!['all', 'frame', 'platform'].includes(part))
-    throw new Error(`${what}: part is all, frame or platform (got ${said(part)})`);
+    refuse('flexure.option', `${what}: part is all, frame or platform (got ${said(part)})`, {
+      field: 'part',
+      got: part,
+    });
   return gaugeShape(what, k, gaugeSums(k, m), part);
 }
 // The gauge drawn from its sums, which the model has worked out already (the beam solver's run is most of the time)
 function gaugeShape(what, k, s, part) {
   if (s.spacing < 2 * k.tick)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: ticks every ${k.step} N lie ${n2(s.spacing)} mm apart, under two ${k.tick} mm slots: a larger step, softer leaves, or a narrower tick`,
+      { field: 'step', got: k.step },
     );
   const g = gaugeOutline(k, s);
   return part === 'all' ? union(g.frame, g.platform, ...g.leaves) : g[part];
@@ -282,8 +307,10 @@ export function forceGaugeModel(p, m, o = {}) {
   m = materialOf(what, m);
   const cal = o.calibration;
   if (cal !== undefined && !(cal && cal.load > 0 && cal.reading > 0))
-    throw new Error(
+    refuse(
+      'flexure.option',
       `${what}: calibration is { load, reading }: a known load in newtons and what the scale read under it, both above 0 (got ${said(cal)})`,
+      { field: 'calibration', got: cal },
     );
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
@@ -378,7 +405,10 @@ export function forceGaugeModel(p, m, o = {}) {
 const FRICTION_MOST = 0.6;
 function clutchLayout(p, what) {
   if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the clutch's parameters (radius, thickness, width, depth)`);
+    refuse('flexure.input', `${what}: give the clutch's parameters (radius, thickness, width, depth)`, {
+      field: 'sizes',
+      got: p,
+    });
   const R = size(what, p, 'radius'),
     t = size(what, p, 'thickness'),
     W = size(what, p, 'width'),
@@ -392,18 +422,29 @@ function clutchLayout(p, what) {
     gap = size(what, p, 'gap', 'gap', 0.3),
     m = p.notches ?? 4 * n;
   if (!(Number.isInteger(n) && n >= 1))
-    throw new Error(`${what}: arms is a whole number, 1 or more (got ${said(p.arms)})`);
+    refuse('flexure.count', `${what}: arms is a whole number, 1 or more (got ${said(p.arms)})`, {
+      field: 'arms',
+      got: p.arms,
+    });
   if (!(Number.isInteger(m) && m >= n && m % n === 0))
-    throw new Error(
+    refuse(
+      'flexure.count',
       `${what}: notches is a whole number of times the ${n} arms, so every bump finds a notch at once (got ${said(p.notches)})`,
+      { field: 'notches', got: p.notches },
     );
   if (al >= 75)
-    throw new Error(`${what}: angle ${al}° is a flank too steep to ride up: under 75° (at atan(1 / μ) it locks)`);
+    refuse(
+      'flexure.geometry',
+      `${what}: angle ${al}° is a flank too steep to ride up: under 75° (at atan(1 / μ) it locks)`,
+      { field: 'angle', got: al },
+    );
   const rc = R - gap - t / 2,
     rh = rc - t / 2 - y - 2 * gap; // the arms' centreline; the hub, clear of an arm bent in by the depth
   if (rh < bore / 2 + 2)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: radius ${R} leaves the hub ${n2(rh)} mm round a ${bore} mm bore: the hub needs ${n2(bore / 2 + 2)} or more (a larger radius, or a shallower depth)`,
+      { field: 'radius', got: R },
     );
   const flank = (y + gap) / Math.tan(al * rad),
     nf = 0.8,
@@ -412,12 +453,16 @@ function clutchLayout(p, what) {
     pitch = 360 / n,
     free = pitch - sweep - lugAng; // what is left of an arm's share of the turn
   if (free * rad * rc < y + 2 + (bumpAng * rad * R) / 2)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: ${n} arms of ${sweep}° each, with their roots, leave ${n2(free * rad * rc)} mm from a tip to the next root: ${n2(y + 2 + (bumpAng * rad * R) / 2)} or more (fewer arms, or a shorter sweep)`,
+      { field: 'sweep', got: sweep },
     );
   if (360 / m < bumpAng + 2 * (gap / R / rad) + 4)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: ${m} notches ${n2(360 / m, 1)}° apart are too close for notches ${n2(bumpAng, 1)}° wide: fewer notches, a shallower depth or a steeper angle`,
+      { field: 'notches', got: m },
     );
   return {
     R,
@@ -538,7 +583,7 @@ function clutchOutline(k) {
 export function slipClutch(p, { part = 'all' } = {}) {
   const k = clutchLayout(p, 'slipClutch');
   if (!['all', 'hub', 'ring'].includes(part))
-    throw new Error(`slipClutch: part is all, hub or ring (got ${said(part)})`);
+    refuse('flexure.option', `slipClutch: part is all, hub or ring (got ${said(part)})`, { field: 'part', got: part });
   const g = clutchOutline(k);
   return part === 'all' ? union(g.hub, g.ring) : g[part];
 }
@@ -594,12 +639,17 @@ export function slipClutchModel(p, m, o = {}) {
   m = materialOf(what, m);
   const mu = m.friction ?? 0.3;
   if (!(typeof mu === 'number' && mu >= 0 && mu < 1))
-    throw new Error(`${what}: friction is μ, 0 or more and under 1 (got ${said(m.friction)})`);
+    refuse('flexure.material', `${what}: friction is μ, 0 or more and under 1 (got ${said(m.friction)})`, {
+      field: 'material.friction',
+      got: m.friction,
+    });
   if (o.torque !== undefined) torqueNmm(what, 'the most it must carry', o.torque);
   const tan = Math.tan(k.al * rad);
   if (mu * tan >= 1)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: with friction ${mu} a ${k.al}° flank locks (μ tan α ≥ 1): it would never slip. A shallower angle`,
+      { field: 'angle', got: k.al },
     );
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),

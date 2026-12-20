@@ -4,6 +4,8 @@
 // spelling, or a rule set itself, and gives both, so a material from any of them goes into any model unchanged.
 // Plain JavaScript, no dependencies: it runs in browsers and Node alike.
 
+import { refuse } from './refuse.mjs';
+
 const NUMBER_PAIRS = [
   ['E', 'modulus', "Young's modulus, in MPa"],
   ['nu', 'poisson', "Poisson's ratio"],
@@ -37,9 +39,11 @@ export function material(m) {
   for (const [a, b, says] of NUMBER_PAIRS) {
     const x = flat[a] ?? flat[b];
     if (flat[a] != null && flat[b] != null && flat[a] !== flat[b])
-      throw new Error(
+      refuse(
+        'fea.material',
         `material: ${a} and ${b} are the same figure, ${says}, and this material gives two (${a} ${flat[a]}, ` +
           `${b} ${flat[b]}): give one`,
+        { field: a, got: flat[a], also: { [b]: flat[b] } },
       );
     if (x !== undefined) {
       flat[a] = x;

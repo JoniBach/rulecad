@@ -7,6 +7,7 @@ import * as flexures from './core.mjs';
 import { stage } from './cache.mjs';
 import { rad, collide } from './plane.mjs';
 import { strainAndStops } from './strain.mjs';
+import { refuse } from '@rulecad/fea';
 
 /**
  * The states, as every later stage reads them: rest and the spec's own (each travel a number, refused by name if
@@ -22,13 +23,15 @@ export function statesOf(mech) {
   for (const [s, v] of Object.entries(spec.states || {}))
     for (const [k, q] of Object.entries(v || {}))
       if (typeof q !== 'number' || !Number.isFinite(q))
-        throw new Error(
+        refuse(
+          'lamina.state',
           `state ${s}: ${k} is ${flexures.said(q)}, not a number (how far the joint moves, mm or degrees)`,
+          { field: `states.${s}.${k}`, got: q },
         );
   const states = { rest: {}, ...(spec.states || {}) },
     state = (s) => {
       const v = typeof s === 'string' ? states[s] : s;
-      if (!v) throw new Error(`no state "${s}"`);
+      if (!v) refuse('lamina.state', `no state "${s}"`, { field: 'state', got: s });
       return v;
     };
   return Object.assign(mech, {
@@ -248,7 +251,8 @@ function holdsCheck(mech) {
   const { spec, joints, parts, seq, reached, f } = mech;
   for (const [s, list] of Object.entries(spec.holds || {}))
     for (const [jn, by] of list) {
-      if (!joints[jn] || !parts[by]) throw new Error(`holds in ${s}: no joint "${jn}" or part "${by}"`);
+      if (!joints[jn] || !parts[by])
+        refuse('lamina.hold', `holds in ${s}: no joint "${jn}" or part "${by}"`, { field: `holds.${s}`, got: jn });
       if (seq.includes(s) && !reached[s]) {
         f('info', `${s}: the sequence doesn't reach it, so whether ${by} holds isn't checked`, 'lamina.holds', {
           state: s,

@@ -2,13 +2,16 @@
 // overhang filter (printable without supports), the tie filter (symmetry and extrusion), the draw and tool filters (cast
 // and milled parts) and the feature filter (the thinnest member made), each with what carries the gradient back through it.
 import { down2, fmt, got, up2 } from './words.mjs';
+import { refuse } from '@rulecad/fea';
 
 // A build direction ('+z', '-y', …) on a dim-D grid, as its axis and sign, or refused by name
 export function buildAxis(what, up, dim) {
   const ok = typeof up === 'string' && /^[+-][xyz]$/.test(up) && 'xyz'.indexOf(up[1]) < dim;
   if (!ok)
-    throw new Error(
+    refuse(
+      'topopt.process',
       `${what}: the build direction is ${dim === 3 ? '+x, -x, +y, -y, +z or -z' : '+x, -x, +y or -y'} (got ${got(up)})`,
+      { field: what === 'overhang' ? 'overhang' : 'up', got: up },
     );
   return { ax: 'xyz'.indexOf(up[1]), sign: up[0] === '-' ? -1 : 1 };
 }
@@ -284,18 +287,32 @@ export function tieFilter({ nx, ny, nz = 1 }, { mirror = '', turns = 1, axis, ex
     cells = n.reduce((p, c) => p * c, 1),
     names = 'xyz'.slice(0, dim);
   const bad = [...mirror].find((a) => !names.includes(a));
-  if (bad) throw new Error(`symmetry: mirror across ${names.split('').join(', ')} (got "${mirror}")`);
+  if (bad)
+    refuse('topopt.symmetry', `symmetry: mirror across ${names.split('').join(', ')} (got "${mirror}")`, {
+      field: 'symmetry.mirror',
+      got: mirror,
+    });
   if (![1, 2, 4].includes(turns))
-    throw new Error(`symmetry: turns is 2 or 4, the turns a grid of cubes maps onto itself by (got ${turns})`);
+    refuse(
+      'topopt.symmetry',
+      `symmetry: turns is 2 or 4, the turns a grid of cubes maps onto itself by (got ${turns})`,
+      { field: 'symmetry.turns', got: turns },
+    );
   if (extrude != null && !names.includes(extrude))
-    throw new Error(`extrude: along ${names.split('').join(', ')} (got "${extrude}")`);
+    refuse('topopt.symmetry', `extrude: along ${names.split('').join(', ')} (got "${extrude}")`, {
+      field: 'symmetry.extrude',
+      got: extrude,
+    });
   const about = dim === 2 ? 'z' : axis || 'z';
-  if (!'xyz'.includes(about) || about.length !== 1) throw new Error(`symmetry: turns about x, y or z (got "${axis}")`);
+  if (!'xyz'.includes(about) || about.length !== 1)
+    refuse('topopt.symmetry', `symmetry: turns about x, y or z (got "${axis}")`, { field: 'symmetry.axis', got: axis });
   // The plane a turn is in, and a quarter turn needs it square
   const [p, q] = [0, 1, 2].filter((a) => a < dim && a !== 'xyz'.indexOf(about));
   if (turns === 4 && n[p] !== n[q])
-    throw new Error(
+    refuse(
+      'topopt.symmetry',
       `symmetry: a quarter turn about ${about} needs a square grid across it (${n[p]} by ${n[q]} cells): make the space as wide both ways`,
+      { field: 'symmetry.turns', got: turns },
     );
   if (!mirror && turns === 1 && extrude == null) return null;
   const parent = Int32Array.from({ length: cells }, (_, e) => e),
@@ -389,11 +406,16 @@ export function drawFilter({ nx, ny, nz = 1 }, from, parting, { draft } = {}) {
   const two = parting != null,
     sign = from[0] === '-' ? -1 : 1;
   if (ax < 0 || ax >= dim || (!two && !/^[+-]/.test(from)))
-    throw new Error(
+    refuse(
+      'topopt.process',
       `the tool's side is ${dim === 3 ? '+x, -x, +y, -y, +z or -z' : '+x, -x, +y or -y'}${two ? ', or with a parting plane the draw axis, x, y or z' : ''} (got ${from})`,
+      { field: 'side', got: from },
     );
   if (two && !(Number.isInteger(parting) && parting >= 0 && parting <= n[ax]))
-    throw new Error(`the parting plane is a layer from 0 to ${n[ax]} (got ${parting})`);
+    refuse('topopt.process', `the parting plane is a layer from 0 to ${n[ax]} (got ${parting})`, {
+      field: 'parting',
+      got: parting,
+    });
   const strides = [1, nx, nx * ny],
     stride = strides[ax],
     eps = 1e-6;
@@ -401,8 +423,10 @@ export function drawFilter({ nx, ny, nz = 1 }, from, parting, { draft } = {}) {
   const every = draftEvery(draft),
     longest = two ? Math.max(parting, n[ax] - parting) : n[ax];
   if (every && every >= longest)
-    throw new Error(
+    refuse(
+      'topopt.process',
       `a draft of ${fmt(draft)}° steps out a cell every ${every} layers, and this grid has ${longest} along ${'xyz'[ax]}${two ? ' in its deeper half' : ''}: give it more than ${every} layers there (smaller cells), or more draft`,
+      { field: 'draft', got: draft },
     );
   // Each line along the axis as a list of chains, each from the side its tool or mould half comes from inwards
   const chains = [];
@@ -581,12 +605,16 @@ export function toolFilter({ nx, ny, nz = 1 }, from, radius) {
     ax = 'xyz'.indexOf(String(from).at(-1)),
     cells = n.reduce((p, c) => p * c, 1);
   if (ax < 0 || !/^[+-][xyz]$/.test(from))
-    throw new Error(
+    refuse(
+      'topopt.process',
       `the tool's side is +x, -x, +y, -y, +z or -z${dim === 2 ? ' (z: through the plate)' : ''} (got ${from})`,
+      { field: 'side', got: from },
     );
   if (!(radius >= 1))
-    throw new Error(
+    refuse(
+      'topopt.process',
       `a tool's radius under a cell changes nothing on the grid (got ${fmt(radius)} cells): give a bigger tool or smaller cells`,
+      { field: 'tool', got: radius },
     );
   // The layer's own axes (u, and v in 3D or through a plate), padded by R cells each side, and the disc's offsets
   const [ua, va] = [0, 1, 2].filter((a) => a < dim && a !== ax),
@@ -707,7 +735,10 @@ export function toolFilter({ nx, ny, nz = 1 }, from, radius) {
  */
 export function featureFilter({ nx, ny, nz = 1 }, radius) {
   if (!(Number.isInteger(radius) && radius >= 1))
-    throw new Error(`a feature's radius is a whole number of cells from 1 (got ${radius})`);
+    refuse('topopt.size', `a feature's radius is a whole number of cells from 1 (got ${radius})`, {
+      field: 'radius',
+      got: radius,
+    });
   const R = radius,
     dim = nz > 1 ? 3 : 2,
     Rz = dim === 3 ? R : 0,
@@ -802,13 +833,19 @@ export function featureFilter({ nx, ny, nz = 1 }, radius) {
  * @param {number} feature mm @param {number} h mm
  */
 export function featureCells(feature, h) {
-  if (!(feature > 0)) throw new Error(`a feature is the thinnest member, a distance above 0 mm (got ${feature})`);
+  if (!(feature > 0))
+    refuse('topopt.size', `a feature is the thinnest member, a distance above 0 mm (got ${feature})`, {
+      field: 'feature',
+      got: feature,
+    });
   const r = Math.max(0, Math.ceil((feature / h - 1) / 2 - 1e-9));
   // (the cells that hold it are at least a third of it, rounded up, and the feature held is at most three cells,
   // rounded down: rounded to the nearest, 4 mm on 1 mm cells asked for 1.33 mm cells, 3.99 mm across, refused again)
   if (r > 1)
-    throw new Error(
+    refuse(
+      'topopt.size',
       `a feature of ${fmt(feature)} mm is more than three cells (${fmt(3 * h)} mm) across: the optimiser holds members to three cells at most, so give cells of ${fmt(up2(feature / 3))} mm or more, or a feature of ${fmt(down2(3 * h))} mm or less`,
+      { field: 'feature', got: feature },
     );
   return r;
 }
@@ -838,10 +875,16 @@ export function thin(size, density, { radius, iso = 0.5 }) {
  * @param {{ mill?: string | string[], tool?: number, cast?: string | { draw: string, parting: number }, draft?: number }} o
  */
 export function processFilter(size, { mill, tool, cast, draft }) {
-  if (tool && !mill) throw new Error("a tool's radius is for a milled part (mill): a mould has no tool");
+  if (tool && !mill)
+    refuse('topopt.process', "a tool's radius is for a milled part (mill): a mould has no tool", {
+      field: 'tool',
+      got: tool,
+    });
   if (draft && !cast)
-    throw new Error(
+    refuse(
+      'topopt.process',
       `a draft is for a cast or moulded part (cast)${mill ? ": a milled part's walls come out straight down the tool's side" : ''}`,
+      { field: 'draft', got: draft },
     );
   if (!mill && !cast) return null;
   const cells = size.nx * size.ny * (size.nz || 1),
@@ -852,14 +895,20 @@ export function processFilter(size, { mill, tool, cast, draft }) {
       ? drawFilter(size, cast, undefined, { draft })
       : drawFilter(size, cast.draw, cast.parting, { draft });
   const sides = [mill].flat();
-  if (!sides.length) throw new Error("mill: give the side or sides the tool comes from, '+z' or ['+z', '-x']");
+  if (!sides.length)
+    refuse('topopt.process', "mill: give the side or sides the tool comes from, '+z' or ['+z', '-x']", {
+      field: 'mill',
+      got: mill,
+    });
   const twice = sides.find((s, i) => sides.indexOf(s) !== i);
-  if (twice) throw new Error(`mill: the side ${twice} is given twice`);
+  if (twice) refuse('topopt.process', `mill: the side ${twice} is given twice`, { field: 'mill', got: twice });
   // (a plate, 2D, cut through from +z or -z: every cell is a column through it, so no undercuts, only the tool's size)
   const through = (s) => (!size.nz || size.nz === 1 ? /^[+-]z$/.test(s) : false);
   if (sides.some(through) && !tool)
-    throw new Error(
+    refuse(
+      'topopt.process',
       "a plate cut through from +z or -z has no undercuts to keep out: give the tool's radius (tool), the one thing that limits its profile",
+      { field: 'tool', got: tool },
     );
   const paths = sides.map((s) => ({
     draw: through(s) ? null : drawFilter(size, s),
@@ -935,6 +984,9 @@ export function processFilter(size, { mill, tool, cast, draft }) {
 function draftEvery(draft) {
   if (draft == null || draft === 0) return 0;
   if (!(draft > 0 && draft <= 45))
-    throw new Error(`a draft is an angle in degrees, more than 0 and up to 45 (got ${draft})`);
+    refuse('topopt.process', `a draft is an angle in degrees, more than 0 and up to 45 (got ${draft})`, {
+      field: 'draft',
+      got: draft,
+    });
   return Math.max(1, Math.floor(1 / Math.tan((draft * Math.PI) / 180) + 1e-9));
 }

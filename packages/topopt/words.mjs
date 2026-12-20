@@ -1,6 +1,16 @@
+import { refuse } from '@rulecad/fea';
+
 // How topopt writes the values and figures its refusals and warnings give, shared by its modules.
 // A value as a message gives it back: "none given" for a missing one
 export const got = (v) => (v === undefined || v === null ? 'none given' : typeof v === 'string' ? `"${v}"` : String(v));
+
+// A problem, spec or options given as something other than an object, refused by name with a code before any of it is
+// read (so null is not met as JavaScript's own error)
+export function anObject(what, v, field, wanted) {
+  if (v === null || typeof v !== 'object' || Array.isArray(v))
+    refuse('topopt.input', `${what}: give ${wanted} (got ${got(v)})`, { field, got: v });
+  return v;
+}
 
 export const fmt = (n) => String(Number(n.toFixed(2)));
 // (a travel to two significant figures: a mechanism that barely moves may move a hundredth of a millimetre)

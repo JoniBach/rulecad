@@ -78,11 +78,14 @@ test('every printable check in flexures refuses a printer figure that is not a n
     assert.doesNotThrow(() => run(x1c), `${name}: the X1C's values worked out`);
   }
   // the gear's own gap, and the cone's overhang, are numbers too where given
-  assert.throws(() => CHECKS.splitToothGearModel[0]({ ...x1c, gap: 'fit' }), /gear\.printer: .*gap is a number in mm/);
-  assert.throws(
-    () => CHECKS.coneFourBarFindings[0]({ ...x1c, overhang: '45' }),
-    /developable\.printer: .*overhang is a number in degrees/,
-  );
+  assert.throws(() => CHECKS.splitToothGearModel[0]({ ...x1c, gap: 'fit' }), {
+    code: 'gear.printer',
+    message: /gap is a number in mm/,
+  });
+  assert.throws(() => CHECKS.coneFourBarFindings[0]({ ...x1c, overhang: '45' }), {
+    code: 'developable.printer',
+    message: /overhang is a number in degrees/,
+  });
 });
 
 test('a lamina refuses a printer figure still written as a rule before it builds anything', async () => {

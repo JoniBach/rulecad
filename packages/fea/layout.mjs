@@ -21,6 +21,7 @@
 
 import { material as asMaterial } from './material.mjs';
 import { cholesky, choleskySolve, choleskyInverse } from './geom.mjs';
+import { refuse as refuseAny, said } from './refuse.mjs';
 
 /** @typedef {[number, number, number]} Vec3 */
 /** @typedef {{ at: number[], r: number, through?: boolean }} LayoutAvoid a ball (a circle in a flat layout) no node or member may enter: centre, mm, and radius; through: members may pass through it and only nodes are kept out (a wheel that stays straddle) */
@@ -54,11 +55,12 @@ import { cholesky, choleskySolve, choleskyInverse } from './geom.mjs';
 const DIMS = ['x', 'y', 'z'];
 const KEYS = ['nodes', 'grid', 'supports', 'loads', 'cases', 'strength', 'density', 'joint', 'reach', 'avoid', 'plane'];
 const OPTIONS = ['keep', 'start', 'add', 'tolerance', 'adding'];
-/** @returns {never} */
-const refuse = (code, text, more) => {
-  throw Object.assign(new Error(text), { code: `fea.layout.${code}`, ...more });
-};
-const said = (v) => (typeof v === 'string' ? `"${v}"` : (JSON.stringify(v) ?? String(v)));
+// A layout refuses with code fea.layout.<code>, the field refused and the value it got (refuse.mjs)
+/**
+ * @param {string} code @param {string} text @param {import('./refuse.mjs').Refused} more
+ * @returns {never}
+ */
+const refuse = (code, text, more) => refuseAny(`fea.layout.${code}`, text, more);
 const isPoint = (v) => Array.isArray(v) && (v.length === 2 || v.length === 3) && v.every(Number.isFinite);
 const round = (v, d = 6) => Number(v.toPrecision(d));
 
@@ -113,9 +115,13 @@ export function nodeGrid(g, o = {}) {
     refuse(
       'input',
       `grid is { from, to, pitch }: two corners [x, y] or [x, y, z] in mm and a spacing (got ${said(g)})`,
+      { field: 'grid', got: g },
     );
   if (!(g.pitch > 0) || !Number.isFinite(g.pitch))
-    refuse('input', `grid.pitch is the spacing in mm, above 0 (got ${said(g.pitch)})`);
+    refuse('input', `grid.pitch is the spacing in mm, above 0 (got ${said(g.pitch)})`, {
+      field: 'grid.pitch',
+      got: g.pitch,
+    });
   const d = g.from.length,
     reach = o?.reach ?? Infinity,
     countsAt = (pitch) => g.from.map((v, i) => Math.round(Math.abs(g.to[i] - v) / pitch)),
@@ -139,7 +145,7 @@ export function nodeGrid(g, o = {}) {
       nodesOf(counts) > 20000
         ? `grid at pitch ${round(g.pitch)} mm makes ${nodesOf(counts)} nodes: at most 20000. Give a coarser pitch (a pitch of ${suggest} mm or more, with ${reachText}), or a smaller box`
         : `grid at pitch ${round(g.pitch)} mm, with ${reachText}, makes ${nodesOf(counts)} nodes and over 2,000,000 candidate members between them, more than a layout can hold in memory. Give a coarser pitch (a pitch of ${suggest} mm or more), a shorter reach, or a smaller box`,
-      { pitch: g.pitch, reach: Number.isFinite(reach) ? reach : null, suggest },
+      { field: 'grid.pitch', got: g.pitch, pitch: g.pitch, reach: Number.isFinite(reach) ? reach : null, suggest },
     );
   }
   const out = {};
@@ -174,13 +180,22 @@ const crosses = (p, q, c, r) => {
  *   each node in turn; members by node index
  */
 export function groundStructure(nodes, o = {}) {
+  if (!nodes || typeof nodes !== 'object')
+    refuse('input', `groundStructure takes the nodes, { name: [x, y, z] } in mm (got ${said(nodes)})`, {
+      field: 'nodes',
+      got: nodes,
+    });
   const ids = Object.keys(nodes),
     n = ids.length,
     at = new Float64Array(3 * n);
   ids.forEach((id, i) => {
     const p = nodes[id];
     if (!isPoint(p))
-      refuse('node', `node ${said(id)} is at ${said(p)}: a place [x, y] or [x, y, z] in mm`, { node: id });
+      refuse('node', `node ${said(id)} is at ${said(p)}: a place [x, y] or [x, y, z] in mm`, {
+        field: `nodes.${id}`,
+        got: p,
+        node: id,
+      });
     at.set([p[0], p[1], p[2] ?? 0], 3 * i);
   });
   const reach = o.reach ?? Infinity,
@@ -204,7 +219,11 @@ export function groundStructure(nodes, o = {}) {
       const d = [at[3 * b] - at[3 * a], at[3 * b + 1] - at[3 * a + 1], at[3 * b + 2] - at[3 * a + 2]],
         L = Math.hypot(...d);
       if (!(L > 1e-9 * span))
-        refuse('node', `nodes ${said(ids[a])} and ${said(ids[b])} are at the same place`, { nodes: [ids[a], ids[b]] });
+        refuse('node', `nodes ${said(ids[a])} and ${said(ids[b])} are at the same place`, {
+          field: `nodes.${ids[b]}`,
+          got: nodes[ids[b]],
+          nodes: [ids[a], ids[b]],
+        });
       if (L > reach * (1 + 1e-9)) continue; // (then so is any node further that way: the nearest within reach is kept)
       const key = d.map((v) => Math.round((v / L) * 1e6)).join(',');
       const was = nearest.get(key);
@@ -219,7 +238,7 @@ export function groundStructure(nodes, o = {}) {
         refuse(
           'input',
           `the ${n} nodes make over 2,000,000 candidate members${Number.isFinite(reach) ? ` within reach ${round(reach)} mm` : ''}, more than a layout can hold in memory: give fewer nodes (a coarser pitch), or a shorter reach`,
-          { nodes: n, reach: Number.isFinite(reach) ? reach : null },
+          { field: 'nodes', got: n, nodes: n, reach: Number.isFinite(reach) ? reach : null },
         );
       members.push({ a, b, length: L });
     }
@@ -466,11 +485,16 @@ const mul = (c, h, rows, m) => {
  */
 export function layout(problem, o = {}) {
   if (!problem || typeof problem !== 'object')
-    refuse('input', 'layout takes { nodes or grid, supports, loads or cases, strength }');
+    refuse('input', 'layout takes { nodes or grid, supports, loads or cases, strength }', {
+      field: 'problem',
+      got: problem,
+    });
   for (const k of Object.keys(problem))
-    if (!KEYS.includes(k)) refuse('input', `a layout has no "${k}": it takes ${KEYS.join(', ')}`);
+    if (!KEYS.includes(k))
+      refuse('input', `a layout has no "${k}": it takes ${KEYS.join(', ')}`, { field: k, got: problem[k] });
   for (const k of Object.keys(o))
-    if (!OPTIONS.includes(k)) refuse('input', `layout has no option "${k}": it takes ${OPTIONS.join(', ')}`);
+    if (!OPTIONS.includes(k))
+      refuse('input', `layout has no option "${k}": it takes ${OPTIONS.join(', ')}`, { field: k, got: o[k] });
   // the strengths
   const st = problem.strength,
     strength = typeof st === 'number' ? { tension: st, compression: st } : st;
@@ -481,7 +505,10 @@ export function layout(problem, o = {}) {
     !Number.isFinite(strength.tension) ||
     !Number.isFinite(strength.compression)
   )
-    refuse('strength', `strength is MPa above 0, one number or { tension, compression } (got ${said(st)})`);
+    refuse('strength', `strength is MPa above 0, one number or { tension, compression } (got ${said(st)})`, {
+      field: 'strength',
+      got: st,
+    });
   for (const [k, v] of [
     ['density', problem.density],
     ['joint', problem.joint],
@@ -491,28 +518,40 @@ export function layout(problem, o = {}) {
       refuse(
         'input',
         `${k} is ${k === 'density' ? 'g/cm³' : 'mm'}, ${k === 'reach' ? 'above 0' : '0 or more'} (got ${said(v)})`,
+        { field: k, got: v },
       );
   const keep = o.keep ?? 1e-4,
     tolerance = o.tolerance ?? 1e-5;
   if (!(keep >= 0 && keep < 1))
-    refuse('input', `keep is a share of the thickest member, 0 to under 1 (got ${said(o.keep)})`);
+    refuse('input', `keep is a share of the thickest member, 0 to under 1 (got ${said(o.keep)})`, {
+      field: 'keep',
+      got: o.keep,
+    });
   for (const [k, v] of [
     ['start', o.start],
     ['add', o.add],
   ])
     if (v != null && !(Number.isInteger(v) && v >= 1))
-      refuse('input', `${k} is a whole number from 1 (got ${said(v)})`);
+      refuse('input', `${k} is a whole number from 1 (got ${said(v)})`, { field: k, got: v });
   // the nodes: named ones, then the grid's
   if (!problem.nodes && !problem.grid)
-    refuse('input', 'a layout needs candidate nodes: nodes, or a grid of them, or both');
+    refuse('input', 'a layout needs candidate nodes: nodes, or a grid of them, or both', {
+      field: 'nodes',
+      got: problem.nodes,
+    });
   const named = Array.isArray(problem.nodes)
     ? Object.fromEntries(problem.nodes.map((p, i) => [String(i), p]))
     : { ...(problem.nodes ?? {}) };
   for (const [id, p] of Object.entries(named))
     if (!isPoint(p))
-      refuse('node', `node ${said(id)} is at ${said(p)}: a place [x, y] or [x, y, z] in mm`, { node: id });
+      refuse('node', `node ${said(id)} is at ${said(p)}: a place [x, y] or [x, y, z] in mm`, {
+        field: `nodes.${id}`,
+        got: p,
+        node: id,
+      });
   const avoid = problem.avoid ?? [];
-  if (!Array.isArray(avoid)) refuse('input', 'avoid is a list of { at, r }: balls no node or member may enter');
+  if (!Array.isArray(avoid))
+    refuse('input', 'avoid is a list of { at, r }: balls no node or member may enter', { field: 'avoid', got: avoid });
   avoid.forEach((v, i) => {
     if (
       !v ||
@@ -524,6 +563,7 @@ export function layout(problem, o = {}) {
       refuse(
         'input',
         `avoid ${i + 1} is { at, r, through }: a centre in mm, a radius above 0, and through true where members may pass through it (got ${said(v)})`,
+        { field: `avoid[${i}]`, got: v },
       );
   });
   const inside = (p, solid) =>
@@ -534,7 +574,8 @@ export function layout(problem, o = {}) {
     );
   // a named node may sit inside a region members pass through (the axle of a wheel the stays straddle); the grid's may not
   for (const [id, p] of Object.entries(named))
-    if (inside(p, true)) refuse('node', `node ${said(id)} is inside an avoided region`, { node: id });
+    if (inside(p, true))
+      refuse('node', `node ${said(id)} is inside an avoided region`, { field: `nodes.${id}`, got: p, node: id });
   const nodes = /** @type {Record<string, number[]>} */ ({ ...named });
   if (problem.grid) {
     const g = nodeGrid(problem.grid, { reach: problem.reach }),
@@ -550,9 +591,17 @@ export function layout(problem, o = {}) {
   }
   // supports and load cases
   if (!problem.supports || typeof problem.supports !== 'object' || !Object.keys(problem.supports).length)
-    refuse('support', 'supports is { node: "pinned" or { x, y, z } }: at least one');
+    refuse('support', 'supports is { node: "pinned" or { x, y, z } }: at least one', {
+      field: 'supports',
+      got: problem.supports,
+    });
   for (const [id, s] of Object.entries(problem.supports)) {
-    if (!(id in nodes)) refuse('support', `a support names node ${said(id)}, which is not a node`, { node: id });
+    if (!(id in nodes))
+      refuse('support', `a support names node ${said(id)}, which is not a node`, {
+        field: `supports.${id}`,
+        got: id,
+        node: id,
+      });
     if (
       s !== 'pinned' &&
       !(s && typeof s === 'object' && Object.keys(s).every((k) => DIMS.includes(k) && typeof s[k] === 'boolean'))
@@ -560,34 +609,43 @@ export function layout(problem, o = {}) {
       refuse(
         'support',
         `the support at ${said(id)} is ${said(s)}: "pinned", or { x, y, z } each true (held) or false`,
-        { node: id },
+        { field: `supports.${id}`, got: s, node: id },
       );
   }
-  if (problem.loads && problem.cases) refuse('input', 'give loads (one case) or cases, not both');
+  if (problem.loads && problem.cases)
+    refuse('input', 'give loads (one case) or cases, not both', { field: 'cases', got: problem.cases });
   const cases = problem.cases
     ? problem.cases.map((c, i) => ({ label: c?.label ?? `case ${i + 1}`, loads: c?.loads }))
     : [{ label: 'load', loads: problem.loads }];
-  if (!cases.length) refuse('load', 'cases is a list of { label, loads }: at least one');
+  if (!cases.length)
+    refuse('load', 'cases is a list of { label, loads }: at least one', { field: 'cases', got: problem.cases });
   for (const c of cases) {
     if (!Array.isArray(c.loads) || !c.loads.length)
-      refuse('load', `${c.label} has no loads: a list of { node, force }`);
+      refuse('load', `${c.label} has no loads: a list of { node, force }`, { field: `${c.label}.loads`, got: c.loads });
     for (const l of c.loads) {
       if (!l || (typeof l.node !== 'string' && typeof l.node !== 'number') || !(String(l.node) in nodes))
-        refuse('load', `a load in ${c.label} names node ${said(l?.node)}, which is not a node`, { node: l?.node });
+        refuse('load', `a load in ${c.label} names node ${said(l?.node)}, which is not a node`, {
+          field: `${c.label}.loads`,
+          got: l?.node,
+          node: l?.node,
+        });
       if (!isPoint(l.force))
         refuse(
           'load',
           `the load at ${said(l.node)} in ${c.label} has force ${said(l.force)}: [x, y] or [x, y, z] in N`,
-          { node: l.node },
+          { field: `${c.label}.loads`, got: l.force, node: l.node },
         );
     }
   }
   const flat = Object.values(nodes).every((p) => !p[2]) && cases.every((c) => c.loads.every((l) => !l.force[2]));
   if (problem.plane != null && typeof problem.plane !== 'boolean')
-    refuse('input', `plane is true or false (got ${said(problem.plane)})`);
+    refuse('input', `plane is true or false (got ${said(problem.plane)})`, { field: 'plane', got: problem.plane });
   const plane = problem.plane ?? flat;
   if (plane && !flat)
-    refuse('input', 'plane is true, and a node or a load is off z = 0: a flat layout lies in x and y');
+    refuse('input', 'plane is true, and a node or a load is off z = 0: a flat layout lies in x and y', {
+      field: 'plane',
+      got: problem.plane,
+    });
   const dim = plane ? 2 : 3;
 
   // the ground structure, and the free freedoms' rows
@@ -612,11 +670,18 @@ export function layout(problem, o = {}) {
       return f;
     });
   const F0 = Math.max(...forces.map((f) => Math.max(0, ...Array.from(f, Math.abs))));
-  if (!(F0 > 0)) refuse('load', 'every load falls on a support: there is nothing for a frame to carry');
+  if (!(F0 > 0))
+    refuse('load', 'every load falls on a support: there is nothing for a frame to carry', {
+      field: 'loads',
+      got: undefined,
+    });
   const cand = gs.members,
     m = cand.length;
   if (!m)
-    refuse('unstable', "there are no candidate members: two nodes or more, out of each other's way and within reach");
+    refuse('unstable', "there are no candidate members: two nodes or more, out of each other's way and within reach", {
+      field: 'nodes',
+      got: undefined,
+    });
   const L0 = Math.max(...cand.map((c) => c.length)),
     rho = strength.tension / strength.compression,
     joint = problem.joint ?? 0;
@@ -748,7 +813,7 @@ export function layout(problem, o = {}) {
       refuse(
         'unstable',
         'no frame of the candidate members carries the loads to the supports: hold more freedoms, or add nodes and members (a larger reach, a finer grid, or less avoided)',
-        { rounds },
+        { field: 'supports', got: undefined, rounds },
       );
     first = Math.min(2 * first, n);
   }
@@ -771,7 +836,7 @@ export function layout(problem, o = {}) {
       refuse(
         'unstable',
         'the programme did not settle after adding members: the problem may be badly scaled (forces or lengths over many orders)',
-        { rounds },
+        { field: 'loads', got: undefined, rounds },
       );
   }
 
@@ -861,7 +926,7 @@ export function layout(problem, o = {}) {
 
 const isLayout = (r, what) => {
   if (!r || !Array.isArray(r.members) || !r.nodes || !r.loads)
-    refuse('input', `${what} takes a layout's result (what layout() returns)`);
+    refuse('input', `${what} takes a layout's result (what layout() returns)`, { field: 'result', got: r });
   return r;
 };
 const vec3 = (f) => /** @type {Vec3} */ ([f[0] ?? 0, f[1] ?? 0, f[2] ?? 0]);
@@ -887,9 +952,10 @@ export function layoutFrame(result, o = {}) {
     refuse(
       'input',
       `layoutFrame needs the members' material: { E, nu, density, strength } with E in MPa above 0 (got ${said(o.material)})`,
+      { field: 'material', got: o.material },
     );
   if (o.ends != null && !['rigid', 'pinned'].includes(o.ends))
-    refuse('input', `ends is 'rigid' or 'pinned' (got ${said(o.ends)})`);
+    refuse('input', `ends is 'rigid' or 'pinned' (got ${said(o.ends)})`, { field: 'ends', got: o.ends });
   const bar = (A) => {
     const d = Math.sqrt((4 * A) / Math.PI),
       I = (Math.PI * d ** 4) / 64;
@@ -945,13 +1011,18 @@ export function layoutJoints(result, o = {}) {
     refuse(
       'input',
       `layoutJoints needs the joints' material, a rule set's name such as "pla" or "al6061" (got ${said(o.material)})`,
+      { field: 'material', got: o.material },
     );
   for (const k of ['stub', 'cell', 'volume'])
     if (o[k] != null && !(o[k] > 0 && Number.isFinite(o[k]) && (k !== 'volume' || o[k] < 1)))
-      refuse('input', `${k} is ${k === 'volume' ? 'a share above 0 and under 1' : 'mm above 0'} (got ${said(o[k])})`);
+      refuse('input', `${k} is ${k === 'volume' ? 'a share above 0 and under 1' : 'mm above 0'} (got ${said(o[k])})`, {
+        field: k,
+        got: o[k],
+      });
   const dia = (m) => {
     const d = o.diameters?.[m.id];
-    if (d != null && !(d > 0)) refuse('input', `diameters.${m.id} is mm above 0 (got ${said(d)})`);
+    if (d != null && !(d > 0))
+      refuse('input', `diameters.${m.id} is mm above 0 (got ${said(d)})`, { field: `diameters.${m.id}`, got: d });
     return d ?? Math.sqrt((4 * m.area) / Math.PI);
   };
   // each member's force in each case: the layout's (one set the strengths allow), or the frame's own, solved
@@ -960,12 +1031,18 @@ export function layoutJoints(result, o = {}) {
       const f = o.forces?.[m.id];
       if (f == null) return m.forces;
       if (!Array.isArray(f) || f.length !== K || !f.every(Number.isFinite))
-        refuse('input', `forces.${m.id} is its force in each of the ${K} cases, N, tension positive (got ${said(f)})`);
+        refuse('input', `forces.${m.id} is its force in each of the ${K} cases, N, tension positive (got ${said(f)})`, {
+          field: `forces.${m.id}`,
+          got: f,
+        });
       return f.map((v) => round(v, 9));
     };
   for (const id of Object.keys(o.forces ?? {}))
     if (!r.members.some((m) => m.id === id))
-      refuse('input', `forces names member ${said(id)}, which is not in the layout`);
+      refuse('input', `forces names member ${said(id)}, which is not in the layout`, {
+        field: `forces.${id}`,
+        got: id,
+      });
   const meets = new Map();
   for (const m of r.members)
     for (const [here, there] of [
@@ -977,7 +1054,12 @@ export function layoutJoints(result, o = {}) {
     }
   const which = o.nodes ?? [...meets.keys()].filter((id) => meets.get(id).length >= 2);
   for (const id of which)
-    if (!meets.has(id)) refuse('node', `layoutJoints names node ${said(id)}, where no member meets`, { node: id });
+    if (!meets.has(id))
+      refuse('node', `layoutJoints names node ${said(id)}, where no member meets`, {
+        field: 'nodes',
+        got: id,
+        node: id,
+      });
   const dim = r.plane ? 2 : 3,
     fig = (v) => round(v, 6);
   return which.map((id) => {

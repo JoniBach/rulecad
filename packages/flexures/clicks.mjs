@@ -25,6 +25,7 @@ import { beamOutline, spansOf, readCurve } from './bistables.mjs';
 import { size, n2, rad, sub, add, mul, len, wrap, cornerRound } from './pivots.mjs';
 import { pad, rect } from './outline.mjs';
 import { anticlockwise, pointInPolygon, pointSegmentDistance } from '@rulecad/fea/geom';
+import { refuse } from '@rulecad/fea';
 
 const { polygon, circle, cylinder } = jscad.primitives;
 const { hull } = jscad.hulls;
@@ -59,7 +60,10 @@ const moved = (p, at, q) => {
  */
 function youngLayout(p, what) {
   if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the mechanism's parameters (spacing, thickness, width)`);
+    refuse('flexure.input', `${what}: give the mechanism's parameters (spacing, thickness, width)`, {
+      field: 'sizes',
+      got: p,
+    });
   const g = size(what, p, 'spacing'),
     t = size(what, p, 'thickness'),
     W = size(what, p, 'width'),
@@ -77,29 +81,44 @@ function youngLayout(p, what) {
     ['shortAngle', aS],
   ])
     if (!(typeof v === 'number' && v > 0 && v < 180))
-      throw new Error(
+      refuse(
+        'flexure.size',
         `${what}: ${k} is the arm's direction at rest in degrees, above 0 and under 180 (got ${said(p[k])}): both arms stand on the same side of the pins' line`,
+        { field: k, got: p[k] },
       );
   if (!(typeof r === 'number' && r >= 0))
-    throw new Error(`${what}: fillet is the arms' rounds, 0 or more (got ${said(p.fillet)})`);
+    refuse('flexure.size', `${what}: fillet is the arms' rounds, 0 or more (got ${said(p.fillet)})`, {
+      field: 'fillet',
+      got: p.fillet,
+    });
   const pw = t + 2 * r + 2; // a pad's width across an arm
   if (rh < pw / 2)
-    throw new Error(`${what}: hub ${rh} is narrower than an arm's pad (${n2(pw / 2)} mm round): ${n2(pw / 2)} or more`);
+    refuse(
+      'flexure.geometry',
+      `${what}: hub ${rh} is narrower than an arm's pad (${n2(pw / 2)} mm round): ${n2(pw / 2)} or more`,
+      { field: 'hub', got: rh },
+    );
   if (g < 2 * rh + 2 * gap + 2)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: spacing ${g} leaves the two hubs (radius ${rh}) under 2 mm apart: ${n2(2 * rh + 2 * gap + 2)} or more`,
+      { field: 'spacing', got: g },
     );
   if (g < 2 * rh + 8)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: spacing ${g} leaves no room between the hubs (radius ${rh}) for the ground's second foot, 4 mm long and 2 mm off each: ${n2(2 * rh + 8)} or more`,
+      { field: 'spacing', got: g },
     );
   for (const [k, v] of [
     ['long', lL],
     ['short', lS],
   ])
     if (v - rh <= 2 * r + t + 2)
-      throw new Error(
+      refuse(
+        'flexure.geometry',
         `${what}: ${k} ${v} leaves the arm ${n2(v - rh)} mm past its hub: over ${n2(rh + 2 * r + t + 2)}`,
+        { field: k, got: v },
       );
   const A = [0, 0],
     B = [g, 0],
@@ -109,17 +128,27 @@ function youngLayout(p, what) {
     Pb = add(B, mul(uS, lS)),
     H = add(Pt, mul(uL, e));
   if (len(sub(Pt, Pb)) < pw + 2 * gap)
-    throw new Error(`${what}: the arms' ends are ${n2(len(sub(Pt, Pb)))} mm apart, too near to join with a coupler`);
+    refuse(
+      'flexure.geometry',
+      `${what}: the arms' ends are ${n2(len(sub(Pt, Pb)))} mm apart, too near to join with a coupler`,
+      { field: 'coupler', got: undefined },
+    );
   // The pin: through the hub (a slip fit, it turns) into the ground bar (a press fit); its bottom 0.5 above the table
   const pinName = p.pin ?? `filament pin 1.75x${n2(hb + gap + W - 0.5, 1)}`;
   const slip = pinModel(pinName, { fit: 'slip' }),
     press = pinModel(pinName, { fit: 'press' });
   if (slip.length > hb + gap + W + 1e-9)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the pin ${slip.name} is longer than the bar, the gap and the hub (${n2(hb + gap + W)} mm): it would stand on the table`,
+      { field: 'pin', got: slip.name },
     );
   if (slip.hole.diameter > 2 * rh - 2)
-    throw new Error(`${what}: the pin's ${slip.hole.diameter} mm hole leaves under 1 mm of hub round it: a bigger hub`);
+    refuse(
+      'flexure.geometry',
+      `${what}: the pin's ${slip.hole.diameter} mm hole leaves under 1 mm of hub round it: a bigger hub`,
+      { field: 'hub', got: rh },
+    );
   const arm = (from, u, l) => {
     const a = add(from, mul(u, rh)),
       L = l - rh;
@@ -224,7 +253,10 @@ function youngGround(k) {
 export function youngBistable(p, { part = 'all' } = {}) {
   const k = youngLayout(p, 'youngBistable');
   if (!['all', 'mover', 'ground'].includes(part))
-    throw new Error(`youngBistable: part is all, mover or ground (got ${said(part)})`);
+    refuse('flexure.option', `youngBistable: part is all, mover or ground (got ${said(part)})`, {
+      field: 'part',
+      got: part,
+    });
   const f = youngFlat(k),
     mover = extrudeLinear({ height: k.W }, union(...f.hubs, ...f.arms, f.coupler)),
     ground = youngGround(k);
@@ -312,10 +344,15 @@ export function youngBistableModel(p, m, o = {}) {
   const steps = o.steps ?? 80,
     to = o.to ?? 80;
   if (!(Number.isInteger(steps) && steps >= 10))
-    throw new Error(`${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`);
+    refuse('flexure.option', `${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`, {
+      field: 'steps',
+      got: o.steps,
+    });
   if (!(typeof to === 'number' && to > 0 && to <= 180))
-    throw new Error(
+    refuse(
+      'flexure.option',
       `${what}: to is how far the coupler is turned, degrees above 0 and at most 180 (got ${said(o.to)})`,
+      { field: 'to', got: o.to },
     );
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
@@ -560,7 +597,10 @@ const FOOT = 6; // mm: each foot of the compressive segment, along the line
  */
 function tensuralLayout(p, what) {
   if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the bistable's parameters (length, spacing, angle, thickness, width)`);
+    refuse('flexure.input', `${what}: give the bistable's parameters (length, spacing, angle, thickness, width)`, {
+      field: 'sizes',
+      got: p,
+    });
   const a = size(what, p, 'length'),
     c = size(what, p, 'spacing'),
     t = size(what, p, 'thickness'),
@@ -571,22 +611,30 @@ function tensuralLayout(p, what) {
     r = p.fillet ?? 1;
   const al = p.angle;
   if (typeof al !== 'number' || !(al > 0 && al <= 15))
-    throw new Error(
+    refuse(
+      'flexure.size',
       `${what}: angle is the thin segments' tilt from square to the travel, degrees above 0 and at most 15 (got ${said(p.angle)}): steeper, they bend more than they stretch`,
+      { field: 'angle', got: p.angle },
     );
   if (!(typeof r === 'number' && r >= 0 && 2 * r < a))
-    throw new Error(
+    refuse(
+      'flexure.size',
       `${what}: fillet is the thin segments' rounds, 0 or more and under half a segment (got ${said(p.fillet)})`,
+      { field: 'fillet', got: p.fillet },
     );
   const pw = t + 2 * r + 2,
     g0 = 1.5; // a pad's width across the line; half the air between the base's and the shuttle's anchors
   if (c < 2 * g0 + 4)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: spacing ${c} leaves the base's and the shuttle's anchor blocks under 2 mm each along the line: ${2 * g0 + 4} or more`,
+      { field: 'spacing', got: c },
     );
   if (h0 < 2 + gap + 3)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: offset ${h0} leaves the base's stem between the chains under 1.5 mm each side of the axis: ${n2(5 + gap)} or more`,
+      { field: 'offset', got: h0 },
     );
   const A = al * rad,
     ym = h0 + FOOT + c / 2 + a,
@@ -601,7 +649,11 @@ function tensuralLayout(p, what) {
   });
   const notch = Math.min(1.5 * 2 * c * Math.sin(A), D - 6); // how far the slab's face is cut back across from the anchor blocks
   if (notch <= 0)
-    throw new Error(`${what}: depth ${D} leaves no room to cut the slab back across from the anchor blocks: over 6`);
+    refuse(
+      'flexure.geometry',
+      `${what}: depth ${D} leaves no room to cut the slab back across from the anchor blocks: over 6`,
+      { field: 'depth', got: D },
+    );
   const X1 = 12,
     wb = 5,
     X2 = 26; // the base's bar (its right face) and the shuttle's (its right face), both wb wide
@@ -727,7 +779,10 @@ function tensuralFlat(k) {
 export function tensuralBistable(p, { part = 'all' } = {}) {
   const k = tensuralLayout(p, 'tensuralBistable');
   if (!['all', 'base', 'shuttle'].includes(part))
-    throw new Error(`tensuralBistable: part is all, base or shuttle (got ${said(part)})`);
+    refuse('flexure.option', `tensuralBistable: part is all, base or shuttle (got ${said(part)})`, {
+      field: 'part',
+      got: part,
+    });
   const f = tensuralFlat(k);
   return extrudeLinear({ height: k.W }, part === 'all' ? union(f.base, f.shuttle, ...f.slabs, ...f.thin) : f[part]);
 }
@@ -757,7 +812,10 @@ export function tensuralBistableModel(p, m, o = {}) {
   m = materialOf(what, m);
   const steps = o.steps ?? 60;
   if (!(Number.isInteger(steps) && steps >= 10))
-    throw new Error(`${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`);
+    refuse('flexure.option', `${what}: steps is a whole number, 10 or more (got ${said(o.steps)})`, {
+      field: 'steps',
+      got: o.steps,
+    });
   const out = [],
     f = (level, text, code, extra) => out.push({ level, text, code, ...extra }),
     lim = m.strainLimit,

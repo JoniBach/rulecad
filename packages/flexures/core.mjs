@@ -11,7 +11,7 @@
 // import it, and flexures.mjs gathers them all, so no module imports one that imports it back (a loop that a loader
 // without cycle support, such as the JSCAD web app's, goes round until the stack runs out: issue #278).
 import jscad from '@jscad/modeling';
-import { material as asMaterial } from '@rulecad/fea';
+import { material as asMaterial, refuse, said } from '@rulecad/fea';
 import { solve as solveDense } from '@rulecad/fea/geom';
 import { union, subtract } from './booleans.mjs';
 
@@ -55,23 +55,9 @@ const SIZES = [
 // What need() calls a count rather than a size, in its message: how many, not how many mm
 const COUNTS = new Set(['turns', 'teeth', 'series', 'parallel', 'rows', 'columns', 'sides']);
 
-/**
- * A value as a message shows it: NaN, Infinity and -Infinity as they are (JSON would print each as null, so a size
- * worked out wrong read "got null"), "nothing" for a value left out, and never itself an error (a loop of objects or a
- * BigInt can't be JSON).
- * @param {unknown} v
- * @returns {string}
- */
-export function said(v) {
-  if (v === undefined) return 'nothing';
-  if (typeof v === 'number' || typeof v === 'bigint') return String(v);
-  try {
-    const text = JSON.stringify(v, (_, x) => (typeof x === 'number' && !Number.isFinite(x) ? `\u0000${x}` : x));
-    return text === undefined ? String(v) : text.replace(/"\\u0000(NaN|-?Infinity)"/g, '$1');
-  } catch {
-    return typeof v === 'object' ? 'an object it cannot show' : typeof v;
-  }
-}
+// A value as a message shows it (@rulecad/fea's said: NaN as "NaN, not a number", "nothing" for a value left out),
+// offered here as it always was
+export { said };
 
 /**
  * Checks a model's sizes by name, and its material where one is given (materialOf, its limit optional), and gives the
@@ -91,20 +77,26 @@ export function need(what, p, m, required = []) {
   const sizesOnly = arguments.length < 3 || Array.isArray(m);
   if (Array.isArray(m)) [required, m] = [m, undefined];
   if (!p || typeof p !== 'object' || Array.isArray(p))
-    throw new Error(
+    refuse(
+      'flexure.input',
       `${what}: give its sizes as an object${required.length ? `, { ${required.join(', ')} } in mm` : ''} (got ${said(p)})`,
+      { field: 'sizes', got: p },
     );
   const ok = (x) => typeof x === 'number' && Number.isFinite(x) && x > 0,
     kind = (k) => (COUNTS.has(k) ? 'a number above 0' : 'a size above 0');
+  const code = (k) => (COUNTS.has(k) ? 'flexure.count' : 'flexure.size');
   for (const k of required)
     if (p[k] === undefined || p[k] === null)
-      throw new Error(
+      refuse(
+        code(k),
         `${what}: ${k} is needed, ${COUNTS.has(k) ? 'a number above 0' : 'a size in mm above 0'} (got ${said(p[k])})`,
+        { field: k, got: p[k] },
       );
   for (const k of new Set([...SIZES, ...required])) {
     if (!(k in p) || p[k] === undefined) continue;
     const v = p[k];
-    if (Array.isArray(v) ? !v.every(ok) : !ok(v)) throw new Error(`${what}: ${k} is ${kind(k)} (got ${said(v)})`);
+    if (Array.isArray(v) ? !v.every(ok) : !ok(v))
+      refuse(code(k), `${what}: ${k} is ${kind(k)} (got ${said(v)})`, { field: k, got: v });
   }
   // the material's units checked here too (a limit as a percent, a modulus in GPa), the limit itself where it is judged;
   // one left out is refused by name (materialOf: "give the material")
@@ -140,36 +132,49 @@ const E_LEAST = 1,
  * @returns {any} the material as the models read it: its values, with E and nu set from modulus and poisson
  */
 export function materialOf(what, m, { optional = false, code = 'flexure.material', modulus = true } = {}) {
-  const refuse = (text) => Object.assign(new Error(`${what}: ${text}`), { code });
-  if (!m || typeof m !== 'object') throw refuse('give the material, flexureMaterial(rules) makes one');
+  // (field: the material, or the one of its values refused; got: that value as it was given)
+  const no = (text, field = 'material', got = m) => refuse(code, `${what}: ${text}`, { field, got });
+  if (!m || typeof m !== 'object') no('give the material, flexureMaterial(rules) makes one');
   try {
     m = asMaterial(m);
   } catch (e) {
-    throw refuse(String(e.message).replace(/^material: /, ''));
+    no(String(e.message).replace(/^material: /, ''), `material.${e.field ?? 'E'}`, e.got);
   }
   const { E, strainLimit: lim } = m;
   if (!(modulus === false && E === undefined) && !(typeof E === 'number' && E > 0))
-    throw refuse(`the material needs a modulus E above 0 MPa (got ${E})`);
+    no(`the material needs a modulus E above 0 MPa (got ${said(E)})`, 'material.E', E);
   if (lim === undefined || lim === null) {
     if (!optional)
-      throw refuse(
+      no(
         "the material needs a strainLimit, the strain it may see as a fraction (flexureMaterial(rules) gives one; a rubber's is its rule set's flex_strain)",
+        'material.strainLimit',
+        lim,
       );
   } else if (!(typeof lim === 'number' && lim > 0))
-    throw refuse(`the material's strainLimit is the strain it may see, a fraction above 0 (got ${said(lim)})`);
+    no(
+      `the material's strainLimit is the strain it may see, a fraction above 0 (got ${said(lim)})`,
+      'material.strainLimit',
+      lim,
+    );
   else if (lim >= STRAIN_CAP)
-    throw refuse(
+    no(
       `strainLimit is a fraction: 0.02 for 2% (got ${lim}, which is ${lim * 100}%). flexureMaterial(rules) gives the right one`,
+      'material.strainLimit',
+      lim,
     );
   if (E === undefined) return m;
   if (E < E_LEAST || E > E_MOST)
-    throw refuse(
+    no(
       `E is in MPa, between ${E_LEAST} and ${E_MOST.toLocaleString('en-GB')}: 2680 for PLA, 210,000 for steel (got ${E}). flexureMaterial(rules) gives the right one`,
+      'material.E',
+      E,
     );
   const gpa = lim > 0 && GPA.find((g) => E < g.under && lim < g.strain);
   if (gpa)
-    throw refuse(
+    no(
       `E is in MPa: 2680 for PLA, not 2.68 (got ${E} with a strain limit of ${+(lim * 100).toFixed(2)}%, which is ${gpa.as} modulus in GPa: a material that soft in MPa bends further). flexureMaterial(rules) gives the right one`,
+      'material.E',
+      E,
     );
   return m;
 }
@@ -188,9 +193,9 @@ export function materialOf(what, m, { optional = false, code = 'flexure.material
  *   prints, mm (wall_min, or two lines where it is not given)
  */
 export function printerOf(what, printer, { code = 'flexure.printer', also = [] } = {}) {
-  const refuse = (text) => Object.assign(new Error(`${code}: ${what}: ${text}`), { code });
+  const no = (text, field = 'printer', got = printer) => refuse(code, `${what}: ${text}`, { field, got });
   if (!printer || typeof printer !== 'object' || Array.isArray(printer))
-    throw refuse(`give the printer's values, { line: 0.42, layer: 0.2, wall_min: 0.84 } in mm (got ${said(printer)})`);
+    no(`give the printer's values, { line: 0.42, layer: 0.2, wall_min: 0.84 } in mm (got ${said(printer)})`);
   const number = (k, v) => {
     if (typeof v === 'number' && Number.isFinite(v)) return v;
     const hint =
@@ -199,17 +204,24 @@ export function printerOf(what, printer, { code = 'flexure.printer', also = [] }
         : v != null && typeof v === 'object'
           ? ": hand in the rule's value, not the rule"
           : '';
-    throw refuse(`${k} is a number in ${k === 'overhang' ? 'degrees' : 'mm'} (got ${said(v)})${hint}`);
+    return no(`${k} is a number in ${k === 'overhang' ? 'degrees' : 'mm'} (got ${said(v)})${hint}`, `printer.${k}`, v);
   };
   for (const k of ['line', 'layer'])
     if (!(number(k, printer[k]) > 0))
-      throw refuse(
+      no(
         `${k} is the printer's ${k === 'line' ? 'line width' : 'layer height'}, above 0 mm (got ${printer[k]})`,
+        `printer.${k}`,
+        printer[k],
       );
   if (printer.wall_min != null && !(number('wall_min', printer.wall_min) > 0))
-    throw refuse(`wall_min is the thinnest wall that prints, above 0 mm (got ${printer.wall_min})`);
+    no(
+      `wall_min is the thinnest wall that prints, above 0 mm (got ${printer.wall_min})`,
+      'printer.wall_min',
+      printer.wall_min,
+    );
   for (const k of also)
-    if (printer[k] != null && !(number(k, printer[k]) >= 0)) throw refuse(`${k} is 0 or more (got ${printer[k]})`);
+    if (printer[k] != null && !(number(k, printer[k]) >= 0))
+      no(`${k} is 0 or more (got ${printer[k]})`, `printer.${k}`, printer[k]);
   return { line: printer.line, layer: printer.layer, wall: printer.wall_min ?? 2 * printer.line };
 }
 
@@ -309,22 +321,32 @@ function profileSizes(what, p) {
   const given = (k) => p[k] !== undefined && p[k] !== null,
     num = (v) => typeof v === 'number' && Number.isFinite(v);
   if (given('taper') && !(num(p.taper) && p.taper >= 0 && p.taper <= 1))
-    throw new Error(
+    refuse(
+      'flexure.size',
       `${what}: taper is how far the beam follows its moment, from 0 (a bar) to 1 (got ${said(p.taper)})`,
+      { field: 'taper', got: p.taper },
     );
   if (given('fillet') && !(num(p.fillet) && p.fillet >= 0))
-    throw new Error(
+    refuse(
+      'flexure.size',
       `${what}: fillet is the round where the beam meets its block, 0 mm or more (got ${said(p.fillet)})`,
+      { field: 'fillet', got: p.fillet },
     );
   if (given('least') && !(num(p.least) && p.least > 0))
-    throw new Error(`${what}: least is the thinnest the beam may be, a size in mm above 0 (got ${said(p.least)})`);
+    refuse(
+      'flexure.size',
+      `${what}: least is the thinnest the beam may be, a size in mm above 0 (got ${said(p.least)})`,
+      { field: 'least', got: p.least },
+    );
 }
 /**
  * A shaped beam's half-thickness along it, rounds included.
  * @param {ShapedLeaf} p @param {'leaf' | 'guided'} ends
  * @returns {(s: number) => number} at s mm from the root
  */
-export function beamProfile({ length: L, thickness: t, taper = 0, fillet = 0, least, tip = false }, ends = 'leaf') {
+export function beamProfile(p, ends = 'leaf') {
+  need('beamProfile', p, ['length', 'thickness']);
+  const { length: L, thickness: t, taper = 0, fillet = 0, least, tip = false } = p;
   const lo = least ?? t / 2,
     r = fillet;
   const ideal = (s) => (ends === 'leaf' ? Math.sqrt(Math.max(0, 1 - s / L)) : Math.sqrt(Math.abs(1 - (2 * s) / L))); // moment's share, square-rooted
@@ -416,12 +438,16 @@ function profiled(half, L, w, E, ends) {
 // A pivot pair's leaves' directions and how far their tips are from the point (0 or more: the tips at the point itself)
 function pairPoint(what, p) {
   if (!Array.isArray(p.angles) || !p.angles.length || !p.angles.every(Number.isFinite))
-    throw new Error(
+    refuse(
+      'flexure.size',
       `${what}: angles is ${p.angles === undefined ? 'needed, ' : ''}each leaf's direction from the point, a list of degrees (got ${said(p.angles)})`,
+      { field: 'angles', got: p.angles },
     );
   if (!(typeof p.near === 'number' && Number.isFinite(p.near) && p.near >= 0))
-    throw new Error(
+    refuse(
+      'flexure.size',
       `${what}: near is ${p.near === undefined ? 'needed, ' : ''}how far the leaves' tips are from the point, 0 mm or more (got ${said(p.near)})`,
+      { field: 'near', got: p.near },
     );
 }
 /**
@@ -651,8 +677,10 @@ export function notchHingeModel(p, mat) {
   const { radius: R, neck: t, width: w } = p;
   // the formula is for a neck thinner than the notches are round; a neck as thick as both notches together is no hinge
   if (!(t < 2 * R))
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `notchHingeModel: neck (${t} mm) must be under twice the notches' radius (${2 * R} mm): a thicker neck is a bar, not a hinge; give a bigger radius or a thinner neck`,
+      { field: 'neck', got: t },
     );
   const stiffness = (2 * E * w * t ** 2.5) / (9 * Math.PI * Math.sqrt(R)),
     strain = (th) => (concentration * 4 * th * Math.sqrt(t / R)) / (3 * Math.PI);
@@ -768,8 +796,10 @@ const ELASTICA_REACH = 0.85,
 export function elastica(p, mat, load) {
   // what bends it: a force at the tip, or the travel the tip is pushed to
   if (!load || typeof load !== 'object' || (load.force == null && load.travel == null))
-    throw new Error(
+    refuse(
+      'flexure.load',
       `elastica: give what bends the leaf, { force } in N at its tip or { travel } in mm (got ${said(load)})`,
+      { field: 'load', got: load },
     );
   const { force, travel } = load;
   const { E } = need('elastica', p, mat, ['length', 'thickness', 'width']),
@@ -828,19 +858,26 @@ export function elastica(p, mat, load) {
   if (force != null) {
     // a push the other way is the same bend mirrored: give it as a force above 0, and read the travel the other way
     if (!(typeof force === 'number' && Number.isFinite(force) && force >= 0))
-      throw new Error(`elastica: force is the push at the tip in N, 0 or more (got ${said(force)})`);
+      refuse('flexure.load', `elastica: force is the push at the tip in N, 0 or more (got ${said(force)})`, {
+        field: 'force',
+        got: force,
+      });
     const most = (ELASTICA_LOAD * E * I) / (L * L);
     if (force > most)
-      throw new Error(
+      refuse(
+        'flexure.load',
         `elastica: a force of ${force} N curls this leaf past where the model follows it, its tip turned nearly square to the push: give at most ${+most.toPrecision(4)} N (PL²/EI of ${ELASTICA_LOAD}), or a travel`,
+        { field: 'force', got: force },
       );
     return solve(force);
   }
   // A travel: the force that reaches it, by bisection. The leaf can't travel its own length, and close to it the
   // force needed grows without bound past where the shooting holds (ELASTICA_REACH above)
   if (!(typeof travel === 'number' && travel > 0 && travel <= ELASTICA_REACH * L))
-    throw new Error(
+    refuse(
+      'flexure.load',
       `elastica: a leaf ${L} mm long can't travel ${said(travel)} mm at its tip here: give a travel above 0 and at most ${+(ELASTICA_REACH * L).toFixed(3)} mm (${ELASTICA_REACH * 100}% of its length), or a force`,
+      { field: 'travel', got: travel },
     );
   let lo = 0,
     hi = ((E * w * t ** 3) / (4 * L ** 3)) * travel * 2;
@@ -1282,7 +1319,10 @@ const sizesAnd = (args, what, p, m, required) =>
 function refuseHinge(what, p, m) {
   m = sizesAnd(arguments, what, p, m, HINGE_SIZES[what.replace(/Model$/, '')]);
   if (p.concentration !== undefined && !(p.concentration >= 1))
-    throw new Error(`${what}: concentration is a factor of 1 or more (got ${p.concentration})`);
+    refuse('flexure.size', `${what}: concentration is a factor of 1 or more (got ${p.concentration})`, {
+      field: 'concentration',
+      got: p.concentration,
+    });
   return m;
 }
 
@@ -1354,16 +1394,22 @@ function refuseSpiral(what, p, m) {
   m = sizesAnd(arguments, what, p, m, ['hub', 'turns', 'pitch', 'thickness', 'width']);
   const { hub: r0, turns: n, pitch: pt, thickness: t } = p;
   if (!(n >= 1.25))
-    throw new Error(
+    refuse(
+      'flexure.count',
       `${what}: turns is 1.25 or more (got ${n}): each end is thickened over a quarter turn, and with fewer turns the two thickened ends lie side by side, a coil apart, and need more pitch than the 1.5 × thickness allowed for`,
+      { field: 'turns', got: n },
     );
   if (!(r0 > t))
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the hub's radius ${r0} mm must be more than the thickness ${t} mm, so the strip's thickened root can wrap it`,
+      { field: 'hub', got: r0 },
     );
   if (!(pt > 1.5 * t))
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the pitch ${pt} mm must be more than 1.5 × the thickness (${+(1.5 * t).toFixed(3)} mm): the coils, with their ends thickened to twice the strip, need room between them`,
+      { field: 'pitch', got: pt },
     );
   return m;
 }
@@ -1522,8 +1568,10 @@ function pinned(what, p, m) {
     T = p.link ?? Math.max(2, 3 * t),
     e = p.ends ?? Math.max(3, 2 * t);
   if (!(T >= 1.5 * t))
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the link (${T} mm) must be at least 1.5 × the necks' thickness (${t} mm), or it bends as much as they do`,
+      { field: 'link', got: T },
     );
   const r = (T - t) / 2,
     pivot = l + 2 * r,
@@ -1558,13 +1606,22 @@ export function pinnedLeafModel(p, m) {
 function refuseTube(what, p, m) {
   m = sizesAnd(arguments, what, p, m, ['radius', 'thickness', 'length', 'slot']);
   const { radius: r, thickness: t, slot: s } = p;
-  if (!(t < r)) throw new Error(`${what}: the wall (${t} mm) must be thinner than the tube's mean radius (${r} mm)`);
+  if (!(t < r))
+    refuse('flexure.geometry', `${what}: the wall (${t} mm) must be thinner than the tube's mean radius (${r} mm)`, {
+      field: 'thickness',
+      got: t,
+    });
   if (!(s < Math.PI * r))
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the slot (${s} mm) must be under half the tube's round (${+(Math.PI * r).toFixed(2)} mm)`,
+      { field: 'slot', got: s },
     );
   if (m?.nu !== undefined && !(m.nu >= 0 && m.nu < 0.5))
-    throw new Error(`${what}: Poisson's ratio nu is from 0 to under 0.5 (got ${m.nu})`);
+    refuse('flexure.material', `${what}: Poisson's ratio nu is from 0 to under 0.5 (got ${m.nu})`, {
+      field: 'material.nu',
+      got: m.nu,
+    });
   return m;
 }
 /**
@@ -1882,8 +1939,10 @@ export function pinJoint(p, which = 'both') {
 export function pinJointCheck(p, printer) {
   need('pinJointCheck', p, ['width']);
   if (!printer || typeof printer !== 'object')
-    throw new Error(
+    refuse(
+      'flexure.printer',
       `pinJointCheck: give the printer's values, { fit: 0.2, support_gap: 0.2 } in mm (got ${said(printer)})`,
+      { field: 'printer', got: printer },
     );
   const { width: w, clearance = 0.2, lift = 0.2 } = p;
   const out = [],
@@ -1962,12 +2021,17 @@ export function angleStop(p, m, o) {
   need('angleStop', p, ['width']);
   m = materialOf('angleStop', m, { modulus: false });
   if (!o || typeof o !== 'object' || typeof o.model?.angle !== 'function')
-    throw new Error(
+    refuse(
+      'flexure.input',
       "angleStop: give the hinge, { model, pivot, arm }: model is the hinge's (notchHingeModel and the like)",
+      { field: 'o', got: o },
     );
   const { model, pivot, arm, factor = 0.8, post = 3 } = o;
   if (!(Array.isArray(pivot) && pivot.length === 2 && pivot.every(Number.isFinite)))
-    throw new Error(`angleStop: pivot is the hinge's [x, y] in mm (got ${said(pivot)})`);
+    refuse('flexure.size', `angleStop: pivot is the hinge's [x, y] in mm (got ${said(pivot)})`, {
+      field: 'pivot',
+      got: pivot,
+    });
   need('angleStop', { arm }, ['arm']);
   const { width, thickness = 6 } = p;
   const limit = model.angle(m.strainLimit),
@@ -2070,8 +2134,10 @@ export function contactLeafModel(p, m) {
   const { length: L, thickness: t, width: w, stop: a, gap: g } = p;
   // the stop is along the leaf, so it must end short of the tip: one past it would leave an overhang below 0
   if (!(a < L))
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `contactLeafModel: stop (${a} mm) is how far along the leaf the stop reaches, under the length (${L} mm): a stop at or past the tip leaves nothing of the leaf to bend after contact`,
+      { field: 'stop', got: a },
     );
   const one = leafModel({ length: L, thickness: t, width: w }, m),
     EI = (one.stiffness * L ** 3) / 3,

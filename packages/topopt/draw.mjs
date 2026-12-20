@@ -5,6 +5,7 @@
 import { signedArea } from '@rulecad/fea/geom';
 import { buildAxis, processFilter } from './filters.mjs';
 import { got } from './words.mjs';
+import { refuse } from '@rulecad/fea';
 
 // One guard for the helpers that draw and check a result, so a malformed grid or densities are refused by name rather
 // than drawn as nothing or met as JavaScript's own error: whole numbers of cells along each side, a cell size where one
@@ -13,28 +14,42 @@ import { got } from './words.mjs';
 function checkGrid(what, { nx, ny, nz, h }, density, { h: needsH = false, dim } = {}) {
   const solid = nz != null && nz !== 1;
   if (dim === 3 && nz == null)
-    throw new Error(
+    refuse(
+      'topopt.grid',
       `${what} draws a solid (3D) result, and this grid has no nz (cells along z): for a flat (2D) result use outlines`,
+      { field: 'grid.nz', got: nz },
     );
   if (dim === 2 && solid)
-    throw new Error(
+    refuse(
+      'topopt.grid',
       `${what} draws a flat (2D) result, and this grid has ${got(nz)} cells along z: for a solid (3D) result use surface`,
+      { field: 'grid.nz', got: nz },
     );
   for (const [name, n] of [['nx', nx], ['ny', ny], ...(nz != null ? [['nz', nz]] : [])])
     if (!(Number.isInteger(n) && n >= 1))
-      throw new Error(`${what}: the grid's ${name} is a whole number of cells, 1 or more (got ${got(n)})`);
+      refuse('topopt.grid', `${what}: the grid's ${name} is a whole number of cells, 1 or more (got ${got(n)})`, {
+        field: `grid.${name}`,
+        got: n,
+      });
   if (needsH && !(typeof h === 'number' && h > 0 && Number.isFinite(h)))
-    throw new Error(`${what}: the grid's h, its cell size, is in mm above 0 (got ${got(h)})`);
+    refuse('topopt.grid', `${what}: the grid's h, its cell size, is in mm above 0 (got ${got(h)})`, {
+      field: 'grid.h',
+      got: h,
+    });
   const cells = nx * ny * (nz ?? 1),
     across = [nx, ny, ...(nz != null ? [nz] : [])].join(' × ');
   if (!density || density.length !== cells)
-    throw new Error(
+    refuse(
+      'topopt.input',
       `${what}: the densities are one a cell, ${cells} for a ${across} grid (got ${density ? density.length : 'none'})`,
+      { field: 'density', got: density ? density.length : density },
     );
   for (let e = 0; e < cells; e++)
     if (!Number.isFinite(density[e]))
-      throw new Error(
+      refuse(
+        'topopt.input',
         `${what}: cell ${e}'s density is not a number (${got(density[e])}): give each cell a density from 0 to 1`,
+        { field: `density[${e}]`, got: density[e] },
       );
 }
 
@@ -940,8 +955,10 @@ function fill(pts, faces, held, { up }, lo) {
 export function refine({ nx, ny, nz = 1, h }, density, factor, { keep, method = 'linear', smooth = 0 } = {}) {
   checkGrid('refine', { nx, ny, nz, h }, density, { h: true });
   if (!(Number.isInteger(factor) && factor >= 1))
-    throw new Error(
+    refuse(
+      'topopt.size',
       `refine: the factor is a whole number of fine cells along each coarse cell, 1 or more (got ${got(factor)})`,
+      { field: 'factor', got: factor },
     );
   const f = factor,
     dim = nz > 1 ? 3 : 2,
@@ -1177,7 +1194,11 @@ export function printable({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, re
  * @returns {{ vertices: number[][], faces: number[][] }}
  */
 export function reduce({ vertices, faces }, { tolerance, overhang, lo, hi }) {
-  if (!(tolerance > 0)) throw new Error(`reduce: the tolerance is a distance in mm, more than 0 (got ${tolerance})`);
+  if (!(tolerance > 0))
+    refuse('topopt.size', `reduce: the tolerance is a distance in mm, more than 0 (got ${tolerance})`, {
+      field: 'tolerance',
+      got: tolerance,
+    });
   const V = vertices.map((p) => p.slice()),
     F = faces.map((f) => f.slice()),
     alive = new Uint8Array(F.length).fill(1),

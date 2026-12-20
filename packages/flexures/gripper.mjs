@@ -17,6 +17,7 @@ import { union, subtract } from './booleans.mjs';
 import { beamProfile, parallelGuideModel, printable, need, materialOf, strainVerdict, said } from './core.mjs';
 import { torqueNmm, n2, rad, size } from './pivots.mjs';
 import { rect } from './outline.mjs';
+import { refuse } from '@rulecad/fea';
 
 const { roundedRectangle, circle, polygon } = jscad.primitives;
 const { translate, mirrorY } = jscad.transforms;
@@ -68,11 +69,16 @@ function fillet(x, y, sx, sy, r) {
 // Everything the shape and the model share, worked out once, after the parameters are checked by name
 function layout(p, what) {
   if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the gripper's parameters (width, leaf, bar, horn, jaws)`);
+    refuse('flexure.input', `${what}: give the gripper's parameters (width, leaf, bar, horn, jaws)`, {
+      field: 'sizes',
+      got: p,
+    });
   for (const k of ['leaf', 'bar', 'horn', 'jaws'])
     if (!p[k] || typeof p[k] !== 'object')
-      throw new Error(
+      refuse(
+        'flexure.input',
         `${what}: ${k} is an object (see GripperJaws: leaf { length, thickness, apart }, bar { inner, width }, horn { reach, open }, jaws { from, to, gap })`,
+        { field: k, got: p[k] },
       );
   const W = size(what, p, 'width'),
     L = size(what, p.leaf, 'length', 'leaf.length'),
@@ -81,7 +87,10 @@ function layout(p, what) {
   const fillet = p.leaf.fillet ?? 1,
     taper = p.leaf.taper ?? 0;
   if (!(fillet >= 0) || !(taper >= 0 && taper <= 1))
-    throw new Error(`${what}: leaf.fillet is 0 or more and leaf.taper 0 to 1 (got ${fillet}, ${taper})`);
+    refuse('flexure.size', `${what}: leaf.fillet is 0 or more and leaf.taper 0 to 1 (got ${fillet}, ${taper})`, {
+      field: !(fillet >= 0) ? 'leaf.fillet' : 'leaf.taper',
+      got: !(fillet >= 0) ? fillet : taper,
+    });
   const inner = size(what, p.bar, 'inner', 'bar.inner'),
     bw = size(what, p.bar, 'width', 'bar.width'),
     r = size(what, p.horn, 'reach', 'horn.reach'),
@@ -90,18 +99,29 @@ function layout(p, what) {
     round = p.round ?? 1.5,
     base = size(what, p, 'base', 'base', 6);
   if (!(typeof round === 'number' && round >= 0))
-    throw new Error(`${what}: round is the inside corners' radius, 0 or more (got ${said(p.round)})`);
+    refuse('flexure.size', `${what}: round is the inside corners' radius, 0 or more (got ${said(p.round)})`, {
+      field: 'round',
+      got: p.round,
+    });
   const aOpen = p.horn.open;
   if (inner - rt <= 0)
-    throw new Error(`${what}: bar.inner ${inner} is inside the horn's tip (${rt}): the tip must reach out to the bar`);
+    refuse(
+      'flexure.geometry',
+      `${what}: bar.inner ${inner} is inside the horn's tip (${rt}): the tip must reach out to the bar`,
+      { field: 'bar.inner', got: inner },
+    );
   if (inner - rt >= r)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the horn's reach ${r} doesn't get its tip to the bar at ${inner}: a reach over ${n2(inner - rt)} mm, or the bars nearer`,
+      { field: 'horn.reach', got: r },
     );
   const aRest = Math.asin((inner - rt) / r) / rad;
   if (typeof aOpen !== 'number' || !(aOpen > aRest && aOpen < 90))
-    throw new Error(
+    refuse(
+      'flexure.size',
       `${what}: horn.open is the arm's angle with the jaws open, between its rest angle ${n2(aRest, 1)}° (the tip on the bar) and 90° (got ${said(aOpen)})`,
+      { field: 'horn.open', got: aOpen },
     );
   const stroke = r * Math.sin(aOpen * rad) - (inner - rt);
   const jf = p.jaws.from,
@@ -109,18 +129,32 @@ function layout(p, what) {
     g0 = size(what, p.jaws, 'gap', 'jaws.gap'),
     sweep = r * Math.cos(aRest * rad) + rt; // the upper arm reaches furthest forward at rest
   if (!(typeof jf === 'number' && typeof jt === 'number' && jt > jf))
-    throw new Error(`${what}: jaws.from and jaws.to are the jaws' x span, from before to (got ${jf}, ${jt})`);
+    refuse('flexure.size', `${what}: jaws.from and jaws.to are the jaws' x span, from before to (got ${jf}, ${jt})`, {
+      field: 'jaws',
+      got: [jf, jt],
+    });
   if (jf < sweep + gap)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the jaws start at x ${jf}, in the horn's sweep (it reaches x ${n2(sweep)}): start them at ${n2(sweep + gap)} or more`,
+      { field: 'jaws.from', got: jf },
     );
-  if (g0 < gap) throw new Error(`${what}: jaws.gap ${g0} is under the print gap ${gap}: the jaws would print fused`);
+  if (g0 < gap)
+    refuse('flexure.geometry', `${what}: jaws.gap ${g0} is under the print gap ${gap}: the jaws would print fused`, {
+      field: 'jaws.gap',
+      got: g0,
+    });
   if (g0 / 2 >= inner)
-    throw new Error(`${what}: jaws.gap ${g0} puts the jaws' faces outside the bars (inner ${inner})`);
+    refuse('flexure.geometry', `${what}: jaws.gap ${g0} puts the jaws' faces outside the bars (inner ${inner})`, {
+      field: 'jaws.gap',
+      got: g0,
+    });
   const xf = p.guide?.end ?? -(r + rt + 1);
   if (typeof xf !== 'number' || xf > -(r + rt))
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: guide.end ${xf} is in the horn's sweep: the fork's front must be at x -${n2(r + rt)} or further back`,
+      { field: 'guide.end', got: xf },
     );
   const so = p.stop?.open ?? stroke + 0.5,
     sc = p.stop?.close ?? g0 + gap,
@@ -134,19 +168,24 @@ function layout(p, what) {
     ['stop.wall', wall],
     ['stop.tongue', tw],
   ])
-    if (!(typeof v === 'number' && v > 0)) throw new Error(`${what}: ${k} is a size above 0 (got ${said(v)})`);
+    if (!(typeof v === 'number' && v > 0))
+      refuse('flexure.size', `${what}: ${k} is a size above 0 (got ${said(v)})`, { field: k, got: v });
   // the tongue between the leaves keeps clear of each as it bends toward it: the inner leaf comes up by the opening
   // stop, the outer one down by the closing stop. At the fork that leaves apart - t - 2 gap - both stops for the pin
   const least = t + 2 * gap + so + sc + 2 * rp;
   if (apart < least)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: leaf.apart ${apart} leaves no room for the stop's tongue between the leaves as they bend ${n2(so)} mm open and ${n2(sc)} mm closed: ${n2(least)} or more`,
+      { field: 'leaf.apart', got: apart },
     );
   const yg = inner + bw / 2,
     low = yg - apart / 2 - t / 2 - fillet - sc; // the guide centred on its bar; the inner leaf's lowest edge, closed to its stop
   if (low <= gap / 2)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the two guides meet in the middle (the inner leaves come to y ${n2(low)}): move the bars out (bar.inner) or the leaves closer (leaf.apart)`,
+      { field: 'bar.inner', got: inner },
     );
   const drop = (3 * so * so) / (5 * L),
     fx = gap + drop,
@@ -156,7 +195,11 @@ function layout(p, what) {
     xb = xp - rp - 1,
     xr = xb - L; // the slot's front, the pin's middle, the fork's back face, the roots
   const yt = yg + (so - sc) / 2; // the pin's middle: as far from each leaf as that leaf's stop asks
-  if (tw < 2 * rp) throw new Error(`${what}: stop.tongue ${tw} is narrower than its pin (${2 * rp})`);
+  if (tw < 2 * rp)
+    refuse('flexure.geometry', `${what}: stop.tongue ${tw} is narrower than its pin (${2 * rp})`, {
+      field: 'stop.tongue',
+      got: tw,
+    });
   return {
     tw,
     W,
@@ -275,7 +318,10 @@ function halves(k) {
 export function gripperJaws(p, { part = 'all' } = {}) {
   const k = layout(p, 'gripperJaws');
   if (!['all', 'ground', 'upper', 'lower'].includes(part))
-    throw new Error(`gripperJaws: part is all, ground, upper or lower (got ${said(part)})`);
+    refuse('flexure.option', `gripperJaws: part is all, ground, upper or lower (got ${said(part)})`, {
+      field: 'part',
+      got: part,
+    });
   // all in the plane, then one extrusion: the whole print is the same outline from the bed up (JSCAD's 3D unions of
   // parts side by side lose volume; its 2D ones of overlapping outlines don't)
   const { ground, moving } = halves(k),
@@ -336,11 +382,15 @@ export function gripperJawsModel(p, m, o) {
   m = need('gripperJawsModel', {}, m);
   m = materialOf('gripperJawsModel', m);
   if (!o || typeof o !== 'object')
-    throw new Error('gripperJawsModel: give the servo { torque } in N·mm (an SG90: 176.5, sg90.stall_torque × 1000)');
+    refuse(
+      'flexure.input',
+      'gripperJawsModel: give the servo { torque } in N·mm (an SG90: 176.5, sg90.stall_torque × 1000)',
+      { field: 'o', got: o },
+    );
   const num = (key, d, ok, says) => {
     const v = o[key] ?? d;
     if (typeof v !== 'number' || !Number.isFinite(v) || !ok(v))
-      throw new Error(`gripperJawsModel: ${key} ${says} (got ${said(o[key])})`);
+      refuse('flexure.option', `gripperJawsModel: ${key} ${says} (got ${said(o[key])})`, { field: key, got: o[key] });
     return v;
   };
   const torque = torqueNmm('gripperJawsModel', "the servo's stall torque", o.torque);

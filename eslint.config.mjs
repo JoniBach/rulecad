@@ -2,7 +2,8 @@
 // and never used, empty blocks (an empty catch hides a failure: say in a comment why it is safe to ignore), an object
 // with the same key twice (the first value is silently lost), a name that hides one from an outer scope, and a cap on
 // how many paths a function can take (complexity 30), so new functions stay small enough to read and test. In cad's
-// lib, a copy of one of its shared helpers (lib/helpers.mjs: mm, top, isNamed, the vector sums) fails too.
+// lib, a copy of one of its shared helpers (lib/helpers.mjs: mm, top, isNamed, the vector sums) fails too. In fea,
+// flexures and topopt, a refusal thrown as a plain Error, without refuse's code, fails.
 //
 // Code that broke these rules before they came in is listed, per file and rule, in eslint-suppressions.json, so only
 // new code is held to them. The list holds only shadowed names and complexity: the unused names, empty blocks and
@@ -53,6 +54,17 @@ const SHARED_HELPERS = [
   { selector: `Program > ExportNamedDeclaration > FunctionDeclaration[id.name=${TOP_LEVEL}]`, message: copy('the vector sums') },
 ];
 
+// A refusal thrown as a plain Error, with no code for a program to read: `throw new Error(..)`, `throw Error(..)`, and
+// the same of TypeError and RangeError
+const UNCODED = "[callee.name=/^(Error|TypeError|RangeError)$/]",
+  uncoded =
+    "throw through refuse(code, text, { field, got }) from '@rulecad/fea', so the refusal carries a code, the field " +
+    'at fault and what it got, not a plain Error';
+const UNCODED_THROWS = [
+  { selector: `ThrowStatement > NewExpression${UNCODED}`, message: uncoded },
+  { selector: `ThrowStatement > CallExpression${UNCODED}`, message: uncoded },
+];
+
 export default [
   { ignores: prettierIgnores() },
   {
@@ -84,5 +96,22 @@ export default [
     files: ['packages/cad/lib/**/*.mjs'],
     ignores: ['packages/cad/lib/helpers.mjs'],
     rules: { 'no-restricted-syntax': ['error', ...SHARED_HELPERS] },
+  },
+  {
+    // In @rulecad/fea, @rulecad/flexures and @rulecad/topopt every refusal goes through fea's one helper, refuse(code,
+    // text, { field, got }), so a program can tell what was refused and why without matching the words (issue #481):
+    // a plain `throw new Error(..)` in their shipped modules fails. Their tests, and the cases and suite only the tests
+    // read, may throw as they like; refuse.mjs itself makes the error. flexures' seal.mjs is @rulecad/shapes' own, kept
+    // line for line (shapes does not depend on fea), and refuses only a solid the package built itself.
+    files: ['packages/fea/**/*.mjs', 'packages/flexures/**/*.mjs', 'packages/topopt/**/*.mjs'],
+    ignores: [
+      'packages/*/test.mjs',
+      'packages/*/test/**',
+      'packages/fea/backend-suite.mjs',
+      'packages/fea/*-cases.mjs',
+      'packages/fea/refuse.mjs',
+      'packages/flexures/seal.mjs',
+    ],
+    rules: { 'no-restricted-syntax': ['error', ...UNCODED_THROWS] },
   },
 ];

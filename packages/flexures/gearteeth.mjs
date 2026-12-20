@@ -15,6 +15,7 @@ import { gearModel, spurProfile, mesh } from '@rulecad/gears';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { size, n2, rad, torqueNmm } from './pivots.mjs';
 import { materialOf, printerOf, strainVerdict, said } from './core.mjs';
+import { refuse } from '@rulecad/fea';
 
 const { polygon, circle, rectangle } = jscad.primitives;
 const { hull } = jscad.hulls;
@@ -32,7 +33,8 @@ const { measureVolume } = jscad.measurements;
  *   it (default its 0.15), which the halves take up before they preload; bore: the shaft's hole (default none)
  */
 function splitLayout(p, what) {
-  if (!p || typeof p !== 'object') throw new Error(`${what}: give the gear's parameters (module, teeth, width)`);
+  if (!p || typeof p !== 'object')
+    refuse('gear.input', `${what}: give the gear's parameters (module, teeth, width)`, { field: 'sizes', got: p });
   const W = size(what, p, 'width'),
     mod = size(what, p, 'module'),
     w = size(what, p, 'slit', 'slit', 0.4),
@@ -41,7 +43,10 @@ function splitLayout(p, what) {
   if (p.bore != null) size(what, p, 'bore'); // its own name on a bad bore, not the drawing's (spur)
   const mb = p.mateBacklash ?? 0.15;
   if (!(typeof mb === 'number' && mb >= 0))
-    throw new Error(`${what}: mateBacklash is the mate's backlash in mm, 0 or more (got ${said(p.mateBacklash)})`);
+    refuse('gear.size', `${what}: mateBacklash is the mate's backlash in mm, 0 or more (got ${said(p.mateBacklash)})`, {
+      field: 'mateBacklash',
+      got: p.mateBacklash,
+    });
   const spec = {
     module: mod,
     teeth: p.teeth,
@@ -54,9 +59,12 @@ function splitLayout(p, what) {
   try {
     g = gearModel(spec);
   } catch (e) {
-    throw Object.assign(new Error(`${what}: ${String(e.message).replace(/^gearModel: /, '')}`), {
+    const words = String(e.message).replace(/^gearModel: /, '');
+    // (@rulecad/gears gives no code or field of its own yet: the field is the first word of its message, which names it)
+    refuse(e.code ?? 'gear.input', `${what}: ${words}`, {
+      field: e.field ?? words.match(/^[A-Za-z]+/)?.[0] ?? 'gear',
+      got: e.got,
       cause: e,
-      ...(e.code ? { code: e.code } : {}),
     });
   }
   const al = g.pressureAngle * rad,
@@ -70,14 +78,21 @@ function splitLayout(p, what) {
   const grow = pre + (mb / 4) * Math.cos(al),
     rs = rf - depth;
   if (pre >= w)
-    throw new Error(
+    refuse(
+      'gear.geometry',
       `${what}: preload ${pre} is the slit's ${w} or more: the halves would close on each other in mesh, with nothing left to give. A wider slit or less preload`,
+      { field: 'preload', got: pre },
     );
   if (!(rs > 2 * mod))
-    throw new Error(`${what}: depth ${depth} takes the slits to the middle: under ${n2(rf - 2 * mod)}`);
+    refuse('gear.geometry', `${what}: depth ${depth} takes the slits to the middle: under ${n2(rf - 2 * mod)}`, {
+      field: 'depth',
+      got: depth,
+    });
   if (p.bore != null && rs - w / 2 < p.bore / 2 + 2 * mod)
-    throw new Error(
+    refuse(
+      'gear.geometry',
       `${what}: the slits run down to ${n2(2 * (rs - w / 2))} mm across, leaving under two modules of rim over the ${p.bore} mm bore: a shallower depth or a smaller bore`,
+      { field: p.bore != null ? 'bore' : 'depth', got: p.bore ?? depth },
     );
   return { W, mod, w, depth, pre, mb, spec, g, al, r, rb, ra, rf, z, grow, rs };
 }
@@ -185,7 +200,11 @@ export function splitToothGearModel(p, m, o = {}) {
       hw = h(rho),
       I = (k.W * hw ** 3) / 12;
     if (!(hw > 0))
-      throw new Error(`${what}: the slit leaves no half tooth at ${n2(rho)} mm from the centre: a narrower slit`);
+      refuse(
+        'gear.geometry',
+        `${what}: the slit leaves no half tooth at ${n2(rho)} mm from the centre: a narrower slit`,
+        { field: 'slit', got: undefined },
+      );
     bend += ((r - rho) ** 2 / (m.E * I)) * step;
     shear += (1 / ((5 / 6) * G * k.W * hw)) * step;
     toTip += (((r - rho) * (k.ra - rho)) / (m.E * I)) * step;

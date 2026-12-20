@@ -22,7 +22,7 @@
 // flexure drawn bent and its finite-element peak are bent.mjs; a flooded frame is flooded.mjs; the slow stages are
 // kept between builds by cache.mjs.
 
-import { material as asMaterial } from '@rulecad/fea';
+import { material as asMaterial, refuse } from '@rulecad/fea';
 import * as flexures from './core.mjs';
 import { timer } from './cache.mjs';
 import { ready } from './plane.mjs';
@@ -178,6 +178,12 @@ export function resultOf(mech) {
  *   geometry is manifold-3d's WASM, loaded the first time)
  */
 export async function lamina(spec) {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec))
+    refuse(
+      'lamina.input',
+      `lamina: give the mechanism, { ground, bodies, joints, height, gap, material } (got ${flexures.said(spec)})`,
+      { field: 'spec', got: spec },
+    );
   await ready();
   if (spec.flood) return flooded(spec, lamina); // (handed the solver, so flooded.mjs needn't import this module back)
   const mech = readSpec(spec);
@@ -223,22 +229,30 @@ export function flexureMaterial(rules, { safety = 1.5 } = {}) {
   // a safety factor divides the strain a material yields at: under 1 it allows more than that (0 allows any strain at
   // all, and an infinite limit passes every strain check), below 0 it makes a limit no flexure can meet
   if (!(typeof safety === 'number' && Number.isFinite(safety) && safety >= 1))
-    throw new Error(
+    refuse(
+      'flexure.material',
       `flexureMaterial: safety is a factor of 1 or more, the strain it yields at over the strain a flexure may see (got ${flexures.said(safety)}): 1.5 is the default`,
+      { field: 'safety', got: safety },
     );
   const { modulus, strength, name, density, flex_strain } = asMaterial(rules) ?? {};
   if (!(modulus > 0) || !(strength > 0))
-    throw new Error(
+    refuse(
+      'flexure.material',
       `flexureMaterial: a flexure material needs its modulus and strength in MPa, as a rule set gives them (got ${flexures.said(modulus)} and ${flexures.said(strength)})`,
+      { field: modulus > 0 ? 'strength' : 'modulus', got: modulus > 0 ? strength : modulus },
     );
   if (flex_strain !== undefined && !(flex_strain > 0 && flex_strain < flexures.STRAIN_CAP))
-    throw new Error(
+    refuse(
+      'flexure.material',
       `flexureMaterial: a flexure material's flex_strain is the strain a flexure in it is sized to, a fraction above 0 and under ${flexures.STRAIN_CAP}: 0.25 for 25% (got ${flexures.said(flex_strain)})`,
+      { field: 'flex_strain', got: flex_strain },
     );
   const yieldStrain = strength / modulus;
   if (flex_strain === undefined && yieldStrain > flexures.STRAIN_CAP)
-    throw new Error(
+    refuse(
+      'flexure.material',
       `flexureMaterial: a flexure material with a strength over its modulus of ${yieldStrain.toFixed(2)} is a rubber, whose stiffness does not hold that far: give its flex_strain (the rule set's), the strain a flexure in it is sized to`,
+      { field: 'flex_strain', got: flex_strain },
     );
   return {
     E: modulus,

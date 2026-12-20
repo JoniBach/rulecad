@@ -5,7 +5,7 @@
 // mechanism's own frame: the points are where they are (give the joint no `at` or `angle`).
 import jscad from '@jscad/modeling';
 import { union } from './booleans.mjs';
-import { material as asMaterial } from '@rulecad/fea';
+import { material as asMaterial, refuse } from '@rulecad/fea';
 import { anticlockwise } from '@rulecad/fea/geom';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { need, said } from './core.mjs';
@@ -16,10 +16,15 @@ const smoothstep = (a) => a * a * (3 - 2 * a);
 // A curve's design, checked in the name of what was asked for: an object, with two points or more
 function curveIn(what, p) {
   if (!p || typeof p !== 'object' || Array.isArray(p))
-    throw new Error(`${what}: a curve is { points, thickness, width, ... } (got ${said(p)})`);
+    refuse('curve.input', `${what}: a curve is { points, thickness, width, ... } (got ${said(p)})`, {
+      field: 'curve',
+      got: p,
+    });
   if (!(Array.isArray(p.points) && p.points.length >= 2))
-    throw new Error(
+    refuse(
+      'curve.input',
       `${what}: points is ${p.points === undefined ? 'needed, ' : ''}the curve's points [[x, y], ...] in mm, two or more (got ${said(p.points)})`,
+      { field: 'points', got: p.points },
     );
 }
 
@@ -38,10 +43,15 @@ export function curvePath(p) {
   const { points, thickness, start, end, smooth = 10 } = p;
   points.forEach((q, i) => {
     if (!(Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1])))
-      throw new Error(`a curve's point ${i + 1} isn't a place: [x, y] in mm (got ${said(q)})`);
+      refuse('curve.input', `a curve's point ${i + 1} isn't a place: [x, y] in mm (got ${said(q)})`, {
+        field: `points[${i}]`,
+        got: q,
+      });
     if (i && q[0] === points[i - 1][0] && q[1] === points[i - 1][1])
-      throw new Error(
+      refuse(
+        'curve.input',
         `a curve's points ${i} and ${i + 1} are the same place (${said(q)}): give each bend its own point`,
+        { field: `points[${i}]`, got: q },
       );
   });
   // An end given a direction leads off along it for a little (one and a half thicknesses, or `lead` if that's more,

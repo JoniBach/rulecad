@@ -13,6 +13,7 @@ import {
   need,
 } from './core.mjs';
 import { KINDS, kindOf } from './kinds.mjs';
+import { refuse, said } from '@rulecad/fea';
 
 /** @typedef {{ at: number[], dir: number[] }} Port a point on a flexure and the direction a mating part faces from it */
 
@@ -86,10 +87,14 @@ export const size = {
       !model ||
       !['leaf', 'fixedGuided', 'parallelGuide', 'compoundGuide', 'foldedGuide', 'serpentine'].includes(kind)
     )
-      throw new Error(`size.forTravel: no beam model for ${kind}`);
+      refuse('flexure.kind', `size.forTravel: no beam model for ${kind}`, { field: 'kind', got: kind });
     const want = force ?? (energy != null ? (2 * energy) / travel : null),
       target = margin * material.strainLimit;
-    if (!(want > 0)) throw new Error('size.forTravel: give the force at full travel, or the energy to store');
+    if (!(want > 0))
+      refuse('flexure.load', 'size.forTravel: give the force at full travel, or the energy to store', {
+        field: 'force',
+        got: force,
+      });
     const mk = (L, t, w) =>
       model(
         { length: L, thickness: t, width: w, ...(kind === 'serpentine' ? { turns: turns ?? 2 } : {}), ...shape },
@@ -242,6 +247,18 @@ export const size = {
  * @returns {{ findings: (import('./finding-type.mjs').Finding & { part: string })[], worst: { part: string, strain: number } | null, ok: boolean }}
  */
 export function report(parts, printer, material) {
+  if (!Array.isArray(parts))
+    refuse('flexure.input', `report: parts is a list of { name, kind, params } (got ${said(parts)})`, {
+      field: 'parts',
+      got: parts,
+    });
+  parts.forEach((part, i) => {
+    if (!part || typeof part !== 'object')
+      refuse('flexure.input', `report: part ${i + 1} is { name, kind, params } (got ${said(part)})`, {
+        field: `parts[${i}]`,
+        got: part,
+      });
+  });
   const findings = [];
   let worst = null;
   for (const part of parts) {

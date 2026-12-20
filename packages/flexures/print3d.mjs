@@ -22,6 +22,7 @@ import {
   solidOf,
   solidWith,
 } from './plane.mjs';
+import { refuse } from '@rulecad/fea';
 
 // Bridges and straps: the frame (or a body) printed over or under what moves, and what passes them cut back. (From lamina(): it reads the mechanism as solved; what it declares goes back)
 export function bridgesStage({ spec, f, height, inverse, parts, places, printer, reached, seq, solve, state }) {
@@ -46,7 +47,10 @@ export function bridgesStage({ spec, f, height, inverse, parts, places, printer,
   }));
   for (const br of bridges)
     if (!parts[br.owner] || parts[br.owner].kind === 'flexure')
-      throw new Error(`a bridge's body "${br.owner}" is not the ground or a body`);
+      refuse('lamina.bridge', `a bridge's body "${br.owner}" is not the ground or a body`, {
+        field: 'bridges',
+        got: br.owner,
+      });
   const arches = []; // a floor strip's: the parts passing over it arched up at 45°, which prints without support
   const guidesHeld = []; // what guides hold across the plane
   const cuts = [];

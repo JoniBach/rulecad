@@ -29,6 +29,7 @@ import {
   len,
   wrap,
 } from './pivots.mjs';
+import { refuse } from '@rulecad/fea';
 
 const { measureVolume } = jscad.measurements;
 const { rectangle, circle, polygon } = jscad.primitives;
@@ -38,34 +39,46 @@ const STEPS = 48; // poses a travel is swept in, for the clearances and the most
 
 // Common parameters of a linkage, checked by name
 function common(p, what) {
-  if (!p || typeof p !== 'object') throw new Error(`${what}: give the linkage's parameters`);
+  if (!p || typeof p !== 'object')
+    refuse('flexure.input', `${what}: give the linkage's parameters`, { field: 'sizes', got: p });
   const W = size(what, p, 'width'),
     bw = size(what, p, 'bar', 'bar', 6),
     gap = size(what, p, 'gap', 'gap', 0.3);
   const fx = flexOf(what, p.flex, size(what, p, 'knuckle', 'knuckle', bw / 2));
   if (fx.rk < bw / 2)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: knuckle ${fx.rk} is under half the bar (${bw / 2}): the bars would stand proud of their knuckles`,
+      { field: 'knuckle', got: fx.rk },
     );
   if (fx.l - 2 * fx.sink < gap)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: flex.length ${fx.l} leaves the knuckles ${n2(fx.l - 2 * fx.sink)} mm apart, under the print gap ${gap}`,
+      { field: 'flex.length', got: fx.l },
     );
   return { W, bw, gap, fx };
 }
 const angleOf = (what, p, k, d) => {
   const v = p[k] ?? d;
   if (typeof v !== 'number' || !Number.isFinite(v))
-    throw new Error(`${what}: ${k} is an angle in degrees (got ${said(p[k])})`);
+    refuse('flexure.size', `${what}: ${k} is an angle in degrees (got ${said(p[k])})`, { field: k, got: p[k] });
   return v * rad;
 };
 
 // What a model's options ask, checked
 function options(what, o = {}) {
   if (typeof o !== 'object' || o === null)
-    throw new Error(`${what}: the options are an object { travel?, torque?, printer? }`);
+    refuse('flexure.option', `${what}: the options are an object { travel?, torque?, printer? }`, {
+      field: 'o',
+      got: o,
+    });
   if (o.travel != null && !(typeof o.travel === 'number' && o.travel > 0))
-    throw new Error(`${what}: travel is the input's swing each way in degrees, above 0 (got ${said(o.travel)})`);
+    refuse(
+      'flexure.option',
+      `${what}: travel is the input's swing each way in degrees, above 0 (got ${said(o.travel)})`,
+      { field: 'travel', got: o.travel },
+    );
   if (o.torque != null) torqueNmm(what, "the input's torque", o.torque);
   return o;
 }
@@ -138,11 +151,17 @@ function fourBarLayout(p, what) {
     branch = p.branch ?? 1,
     base = size(what, p, 'base', 'base', c.bw);
   if (base > 2 * c.fx.rk)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: base ${base} is wider than the knuckles (${2 * c.fx.rk}) the ground's flexures end in: a base up to ${2 * c.fx.rk}, or larger knuckles`,
+      { field: 'base', got: base },
     );
   if (branch !== 1 && branch !== -1)
-    throw new Error(`${what}: branch is 1 or -1, which way the coupler and rocker close (got ${said(p.branch)})`);
+    refuse(
+      'flexure.option',
+      `${what}: branch is 1 or -1, which way the coupler and rocker close (got ${said(p.branch)})`,
+      { field: 'branch', got: p.branch },
+    );
   const A = [0, 0],
     D = [d, 0];
   const pose = (th) => {
@@ -160,8 +179,10 @@ function fourBarLayout(p, what) {
   };
   const rest = pose(th0);
   if (!rest)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the links don't close at a crank angle of ${p.angle}°: the coupler and rocker (${b} and ${r}) can't reach between B and D, ${n2(len(sub(D, [a * Math.cos(th0), a * Math.sin(th0)])))} mm apart`,
+      { field: 'angle', got: p.angle },
     );
   const { B, C } = rest;
   const joints = [
@@ -394,16 +415,24 @@ function sliderLayout(p, what) {
     e = p.offset ?? 0,
     th0 = angleOf(what, p, 'angle');
   if (typeof e !== 'number' || !Number.isFinite(e))
-    throw new Error(`${what}: offset is the slider line's y in mm (got ${said(p.offset)})`);
+    refuse('flexure.size', `${what}: offset is the slider line's y in mm (got ${said(p.offset)})`, {
+      field: 'offset',
+      got: p.offset,
+    });
   if (!p.guide || typeof p.guide !== 'object')
-    throw new Error(`${what}: guide is an object { length, thickness, apart? }: the slider's parallel guide`);
+    refuse('flexure.input', `${what}: guide is an object { length, thickness, apart? }: the slider's parallel guide`, {
+      field: 'guide',
+      got: p.guide,
+    });
   const Lg = size(what, p.guide, 'length', 'guide.length'),
     tg = size(what, p.guide, 'thickness', 'guide.thickness'),
     apart = size(what, p.guide, 'apart', 'guide.apart', 3 * c.bw),
     gf = p.guide.fillet ?? 1;
   if (!(gf >= 0) || 2 * gf >= Lg)
-    throw new Error(
+    refuse(
+      'flexure.size',
       `${what}: guide.fillet is 0 or more and under half the guide's length (got ${said(p.guide.fillet)})`,
+      { field: 'guide.fillet', got: p.guide.fillet },
     );
   const hb = size(what, p, 'base', 'base', c.bw);
   const xAt = (th) => {
@@ -411,7 +440,11 @@ function sliderLayout(p, what) {
     return Math.abs(s) >= l ? null : r * Math.cos(th) + Math.sqrt(l * l - s * s);
   };
   if (xAt(th0) == null)
-    throw new Error(`${what}: the coupler (${l}) can't reach the slider's line from the crank at ${p.angle}°`);
+    refuse(
+      'flexure.geometry',
+      `${what}: the coupler (${l}) can't reach the slider's line from the crank at ${p.angle}°`,
+      { field: 'angle', got: p.angle },
+    );
   const A = [0, 0],
     B = [r * Math.cos(th0), r * Math.sin(th0)],
     C = [xAt(th0), e];
@@ -435,8 +468,10 @@ function sliderLayout(p, what) {
     y0 = y1 - Lg,
     yb = y0 - hb / 2;
   if (y1 > yTopBlock - 1)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: slider ${sh} is too short for the block under the knuckle and its shoulders: ${n2(KC[1] - yTopBlock + 1)} or more`,
+      { field: 'slider', got: sh },
     );
   const rect = (x0, x1, ya, yb2) => rectangle({ size: [x1 - x0, yb2 - ya], center: [(x0 + x1) / 2, (ya + yb2) / 2] });
   const neck = rect(KC[0] - c.fx.rk, KC[0] + c.fx.rk, ym, ym + 0.01);
@@ -457,8 +492,10 @@ function sliderLayout(p, what) {
   );
   const baseBar = rect(foot, right, yb - hb / 2, yb + hb / 2);
   if (KA[1] - c.fx.rk < yb + hb / 2)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the crank's ground knuckle (y ${n2(KA[1])}) is down in the base (top ${n2(yb + hb / 2)}): a longer guide sits the base lower, or move the slider's line (offset) down`,
+      { field: 'offset', got: p.offset },
     );
   const gl = { length: Lg, thickness: tg, width: c.W, fillet: gf },
     half = beamProfile(gl, 'guided');

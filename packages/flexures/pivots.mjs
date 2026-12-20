@@ -7,6 +7,7 @@
 // The modules that build on this one import it; it imports only core.mjs and beams.mjs, so there is no loop (#278).
 import jscad from '@jscad/modeling';
 import { union } from './booleans.mjs';
+import { refuse } from '@rulecad/fea';
 import { beamProfile, said } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { segmentDistance, sub2 as sub, add2 as add, scale2 as mul, norm2 as len } from '@rulecad/fea/geom';
@@ -55,11 +56,11 @@ export const TORQUE_LEAST = 0.5;
  * @returns {number} the torque, N·mm
  */
 export function torqueNmm(what, says, v) {
-  const refuse = (text) => Object.assign(new Error(`${what}: ${text}`), { code: 'flexure.torque' });
+  const no = (text) => refuse('flexure.torque', `${what}: ${text}`, { field: 'torque', got: v });
   if (!(typeof v === 'number' && Number.isFinite(v) && v > 0))
-    throw refuse(`torque is ${says} in N·mm, above 0 (got ${said(v)})`);
+    no(`torque is ${says} in N·mm, above 0 (got ${said(v)})`);
   if (v < TORQUE_LEAST)
-    throw refuse(
+    no(
       `torque is ${says} in N·mm (newton millimetres): ${v} N·mm shows as 0 N·m, too little to drive ` +
         `anything. A figure in N·m (as a data sheet gives it) is a thousand times this: give ${n2(v * 1000, 3)}`,
     );
@@ -79,10 +80,10 @@ export function size(what, o, k, label = k, d) {
   const { label: name = k, says = '' } = typeof label === 'object' ? label : { label };
   const v = o?.[k] ?? d;
   if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0)
-    throw Object.assign(
-      new Error(`${what}: ${name} is ${says ? `${says}, ` : ''}a size above 0 (got ${said(o?.[k])})`),
-      { code: 'flexure.size' },
-    );
+    refuse('flexure.size', `${what}: ${name} is ${says ? `${says}, ` : ''}a size above 0 (got ${said(o?.[k])})`, {
+      field: name,
+      got: o?.[k],
+    });
   return v;
 }
 
@@ -95,21 +96,30 @@ export function size(what, o, k, label = k, d) {
  */
 export function flexOf(what, flex, knuckle) {
   if (!flex || typeof flex !== 'object')
-    throw new Error(`${what}: flex is an object { length, thickness, fillet? }: each joint's flexure`);
+    refuse('flexure.input', `${what}: flex is an object { length, thickness, fillet? }: each joint's flexure`, {
+      field: 'flex',
+      got: flex,
+    });
   const l = size(what, flex, 'length', 'flex.length'),
     t = size(what, flex, 'thickness', 'flex.thickness'),
     r = flex.fillet ?? 1;
   if (!(typeof r === 'number' && r >= 0))
-    throw new Error(
+    refuse(
+      'flexure.size',
       `${what}: flex.fillet is the round where a joint's flexure meets its knuckle, 0 or more (got ${said(flex.fillet)})`,
+      { field: 'flex.fillet', got: flex.fillet },
     );
   if (2 * r >= l)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: flex.fillet ${r} leaves no flexure between the rounds of a ${l} mm flex.length: a fillet under ${n2(l / 2)}`,
+      { field: 'flex.fillet', got: r },
     );
   if (t / 2 + r >= knuckle)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: the knuckle (${knuckle} mm radius) is narrower than the flexure's rounded end (${n2(t / 2 + r)}): a wider bar, or a smaller flex.fillet`,
+      { field: 'knuckle', got: knuckle },
     );
   const inner = knuckle * Math.cos(Math.PI / KNUCKLE); // the drawn knuckle's sides lie this far from its middle
   const sink = knuckle - Math.sqrt(inner * inner - (t / 2 + r) ** 2),
@@ -144,8 +154,10 @@ export function axisOf(what, name, P, prev, next) {
     b = unit(sub(next, P)),
     d = sub(b, a);
   if (len(d) < 0.05)
-    throw new Error(
+    refuse(
+      'flexure.geometry',
       `${what}: at joint ${name} the two links fold onto each other (they leave it ${n2(Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1])) / rad, 1)}° apart): no room for its flexure`,
+      { field: `joints.${name}`, got: undefined },
     );
   return unit(d);
 }

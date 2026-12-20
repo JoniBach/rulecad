@@ -83,7 +83,11 @@ test('a change to the virtual temperature, to model(), or to any module the solv
     was = optimise.densitiesKey(problem, codeWith());
   const changed = [
     edit('model.mjs', '{ ks = 1e-4, p = 8 } = {}', '{ ks = 2e-4, p = 8 } = {}'),
-    edit('model.mjs', 'export function model(spec, {', 'export function model(spec, { extra, '),
+    edit(
+      'model.mjs',
+      'export function model(spec, options = {}) {',
+      'export function model(spec, options = { extra: 1 }) {',
+    ),
     edit('regions.mjs', 'export function discretise(p) {', 'export function discretise(p, extra) {'),
     edit(
       'mma.mjs',

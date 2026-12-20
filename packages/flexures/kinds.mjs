@@ -70,6 +70,7 @@ import {
   snapHookModel,
   beamProfile,
 } from './core.mjs';
+import { refuse } from '@rulecad/fea';
 
 /** @typedef {{ at: number[], dir: number[] }} Port a point on a flexure and the direction a mating part faces from it */
 /** @typedef {{ path: number[][], thickness: number[] }} Centreline a beam's line and the thickness of each span */
@@ -552,7 +553,8 @@ export const SLOTS = Object.freeze(['shape', 'model', 'ports', 'centrelines', 'o
  */
 export function kindOf(kind, what = 'no flexure kind') {
   if (typeof kind === 'string' && Object.hasOwn(KINDS, kind)) return KINDS[kind];
-  throw Object.assign(new Error(`${what} ${kind}: give a generator's name (${Object.keys(KINDS).join(', ')})`), {
-    code: 'flexure.kind',
+  refuse('flexure.kind', `${what} ${kind}: give a generator's name (${Object.keys(KINDS).join(', ')})`, {
+    field: 'kind',
+    got: kind,
   });
 }

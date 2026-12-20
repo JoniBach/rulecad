@@ -1,14 +1,16 @@
-// How a frame refuses what it is given: the error it throws (code fea.frame.<what>), how a value is shown in a
-// message, and a key it does not know, refused by name with the nearest it does know. frame.mjs and sizing.mjs share
-// them; the package does not offer this module (it is not in package.json's exports).
+// How a frame refuses what it is given: the error it throws (code fea.frame.<what>, through the kit's one refuse()),
+// how a value is shown in a message, and a key it does not know, refused by name with the nearest it does know.
+// frame.mjs and sizing.mjs share them; the package does not offer this module (it is not in package.json's exports).
+import { refuse as refuseAny, said } from './refuse.mjs';
+
+export { said };
 
 /**
- * Throws an error with code fea.frame.<code> and the message given, carrying `more`'s keys too.
- * @param {string} code @param {string} text @param {object} [more] @returns {never}
+ * Throws an error with code fea.frame.<code> and the message given, carrying the field refused, the value it got and
+ * `more`'s other keys too (refuse.mjs).
+ * @param {string} code @param {string} text @param {import('./refuse.mjs').Refused} more @returns {never}
  */
-export const refuse = (code, text, more) => {
-  throw Object.assign(new Error(text), { code: `fea.frame.${code}`, ...more });
-};
+export const refuse = (code, text, more) => refuseAny(`fea.frame.${code}`, text, more);
 /**
  * A point or direction: three finite numbers, in a list or a typed array.
  * @param {any} v @returns {boolean}
@@ -19,11 +21,6 @@ export const isVec3 = (v) =>
   Number.isFinite(v[0]) &&
   Number.isFinite(v[1]) &&
   Number.isFinite(v[2]);
-/**
- * A value as a message shows it: a string in quotes, anything else as JSON.
- * @param {any} v @returns {string}
- */
-export const said = (v) => (typeof v === 'string' ? `"${v}"` : (JSON.stringify(v) ?? String(v)));
 // How many one-letter changes (put in, take out, or swap one for another) turn a into b: Levenshtein's distance
 const edits = (a, b) => {
   let row = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -60,7 +57,7 @@ export const onlyKeys = (o, known, what) => {
       refuse(
         'input',
         `${what} has no "${k}"${guess ? ` (did you mean "${guess}"?)` : ''}: it takes ${known.join(', ')}`,
-        { key: k, ...(guess ? { suggest: guess } : {}) },
+        { field: k, got: o[k], key: k, ...(guess ? { suggest: guess } : {}) },
       );
     }
 };
@@ -71,7 +68,10 @@ export const onlyKeys = (o, known, what) => {
 export const options = (o, known, what) => {
   if (o === undefined) return {};
   if (!o || typeof o !== 'object' || Array.isArray(o))
-    refuse('input', `${what} takes its options as an object, { ${known.join(', ')} }: got ${said(o)}`);
+    refuse('input', `${what} takes its options as an object, { ${known.join(', ')} }: got ${said(o)}`, {
+      field: 'options',
+      got: o,
+    });
   onlyKeys(o, known, what);
   return o;
 };
