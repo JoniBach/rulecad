@@ -401,10 +401,74 @@ export function surface({ nx, ny, nz, h }, density, origin = [0, 0, 0], { smooth
   // Printable: faces past the limit tipped back, and downward bumps filled, in turn until neither finds any (each can
   // make work for the other: a filled bump leaves a face sloping more, a tipped face can leave a corner lowest)
   if (overhang) settle({ vertices: pts, faces }, { overhang, lo, hi, held });
-  // Welded, then rid of the slivers left where a strip of the surface was pressed flat onto a grid face or edge
-  let mesh = weld(pts, faces, h * 1e-7);
-  for (let round = 0; round < 8 && unsliver(mesh, h); round++) mesh = weld(mesh.vertices, mesh.faces, h * 1e-7);
-  return mesh;
+  // Welded, then rid of the slivers left where a strip of the surface was pressed flat onto a grid face or edge; after
+  // each weld, wherever it joined two pieces of the surface along an edge they are parted again (apart), so the surface
+  // stays a closed solid and every sliver can go
+  let mesh = apart(weld(pts, faces, h * 1e-7));
+  for (let round = 0; round < 8 && unsliver(mesh, h); round++) mesh = apart(weld(mesh.vertices, mesh.faces, h * 1e-7));
+  // Last, the pieces that enclose nothing go (a fin of no thickness that the parting left on its own, or a pocket
+  // pressed flat onto a grid face): printed, they are nothing, and in the file they are loose bits
+  return withoutEmpty(mesh, h);
+}
+
+// The surface less its pieces (faces joined by their edges) that enclose no volume: under a billionth of a cell, as a
+// triangle and the same triangle facing the other way do, or a closed pocket whose corners all lie in one plane. Each
+// piece is closed, so taking one whole leaves every other edge as it was. Corners no face uses any more go too.
+// Returns the mesh, as it was when every piece encloses something
+function withoutEmpty({ vertices, faces }, h) {
+  const N = vertices.length,
+    owner = Int32Array.from(faces.keys()),
+    root = (i) => {
+      while (owner[i] !== i) i = owner[i] = owner[owner[i]];
+      return i;
+    },
+    first = new Map();
+  faces.forEach((f, i) => {
+    for (let q = 0; q < 3; q++) {
+      const a = f[q],
+        b = f[(q + 1) % 3],
+        k = Math.min(a, b) * N + Math.max(a, b),
+        j = first.get(k);
+      if (j === undefined) first.set(k, i);
+      else owner[root(i)] = root(j);
+    }
+  });
+  // Each piece's volume (six times it, held at its first face), taken about a corner of its first face so that rounding
+  // stays small far from the origin
+  const volume = new Float64Array(faces.length);
+  faces.forEach((f, i) => {
+    const r = root(i),
+      o = vertices[faces[r][0]],
+      p = vertices[f[0]],
+      q = vertices[f[1]],
+      s = vertices[f[2]],
+      p0 = p[0] - o[0],
+      p1 = p[1] - o[1],
+      p2 = p[2] - o[2],
+      q0 = q[0] - o[0],
+      q1 = q[1] - o[1],
+      q2 = q[2] - o[2],
+      s0 = s[0] - o[0],
+      s1 = s[1] - o[1],
+      s2 = s[2] - o[2];
+    volume[r] += p0 * (q1 * s2 - q2 * s1) - p1 * (q0 * s2 - q2 * s0) + p2 * (q0 * s1 - q1 * s0);
+  });
+  const none = 6e-9 * h ** 3,
+    empty = (i) => Math.abs(volume[root(i)]) <= none;
+  if (!faces.some((_, i) => empty(i))) return { vertices, faces };
+  const index = new Map(),
+    out = [],
+    kept = [];
+  faces.forEach((f, i) => {
+    if (empty(i)) return;
+    kept.push(
+      f.map((v) => {
+        if (!index.has(v)) index.set(v, out.push(vertices[v]) - 1);
+        return index.get(v);
+      }),
+    );
+  });
+  return { vertices: out, faces: kept };
 }
 
 // Slivers: triangles with three distinct corners on one line, so no area. Where the surface reaches the grid's faces,
@@ -417,8 +481,12 @@ export function surface({ nx, ny, nz, h }, density, origin = [0, 0, 0], { smooth
 // three triangles round it, all in one plane with the sliver on a line through it: the three become the one triangle
 // a, b, d (or b, c, d) and that corner goes, which changes neither the surface's shape nor what it encloses. A needle
 // (two corners all but in one place, a millionth of a cell or so apart, too far for the weld) with no area to speak
-// of has its short edge collapsed (needle), the one place a corner moves, by under a hundred-thousandth of a cell.
-// A piece made of slivers alone goes whole first (flatPieces). Any other sliver is left. Edits the faces in place; returns how many slivers it took out
+// of has its short edge collapsed (needle), the one place a corner moves, by under a hundred-thousandth of a cell;
+// where that would fold the surface and its corners are in a line, it is flipped instead. Where b, d is joined by
+// both those triangles, the four close on each other, a flat tetrahedron enclosing nothing, and go whole. A piece made
+// of slivers alone goes whole first (flatPieces). Any other sliver is left. surface() parts the surface where it
+// touches itself along an edge (apart) before each call, so every edge here is taken once each way. Edits the faces
+// in place; returns how many slivers it took out
 function unsliver({ vertices: pts, faces }, h) {
   const d2 = (a, b) => {
     const p = pts[a],
@@ -441,8 +509,9 @@ function unsliver({ vertices: pts, faces }, h) {
       e = [d2(f[1], f[2]), d2(f[2], f[0]), d2(f[0], f[1])],
       long = Math.max(...e),
       short = Math.min(...e);
-    if (area2 <= 1e-8 * h * h && short > 0 && short <= 1e-6 * long) return 'needle';
-    return long > 0 && area2 <= 1e-9 * long ? 'flat' : '';
+    const flat = long > 0 && area2 <= 1e-9 * long;
+    if (area2 <= 1e-8 * h * h && short > 0 && short <= 1e-6 * long) return flat ? 'flat needle' : 'needle';
+    return flat ? 'flat' : '';
   };
   if (!faces.some(sliver)) return 0; // (a surface without slivers: nothing to do)
   const N = pts.length,
@@ -464,8 +533,9 @@ function unsliver({ vertices: pts, faces }, h) {
       faces[i] = null;
     };
   faces.forEach((f, i) => f && join(i));
-  // Edges two faces take the same way round, where the surface touches itself along an edge (the weld can leave it
-  // so): the map above holds one face an edge, so a face with one is left as it is, sliver or not, rather than opened
+  // Edges two faces take the same way round, where the surface touches itself along an edge: the map above holds one
+  // face an edge, so a face with one is left as it is, sliver or not, rather than opened. (A guard: apart() parts every
+  // such edge before this runs, unless it's taken more often one way than the other, which drawing never makes)
   const seen = new Set(),
     twice = new Set();
   for (const f of faces)
@@ -519,6 +589,13 @@ function unsliver({ vertices: pts, faces }, h) {
     if ((joined && lone[0] < 0 && lone[1] < 0) || [i, j, ...lone].some(stuck)) return 0;
     drop(i);
     drop(j);
+    if (lone[0] >= 0 && lone[1] >= 0) {
+      // both there: the four faces close on each other, a flat tetrahedron (a, b, c in a line) touching the rest at its
+      // corners at most, which encloses nothing and goes whole
+      drop(lone[0]);
+      drop(lone[1]);
+      return 1;
+    }
     if (lone[0] >= 0)
       drop(lone[0]); // c goes
     else if (lone[1] >= 0) drop(lone[1]); // a goes
@@ -534,7 +611,8 @@ function unsliver({ vertices: pts, faces }, h) {
   };
   for (let i = 0; i < faces.length; i++) {
     const kind = faces[i] ? sliver(faces[i]) : '';
-    if (kind === 'needle') out += collapse(faces[i]);
+    // (a needle that can't be collapsed without folding the surface, its corners in a line, is flipped instead)
+    if (kind.endsWith('needle')) out += collapse(faces[i]) || (kind === 'flat needle' ? flip(i) : 0);
     else if (kind === 'flat') out += flip(i);
   }
   let n = 0;
@@ -576,6 +654,107 @@ function flatPieces(faces, sliver, N) {
     }
   });
   return out;
+}
+
+// Where the surface touches itself along an edge, two pieces of it meet there: crossings pressed onto a grid face can
+// fall in one place, and the weld joins them, so two faces take the edge a, b the same way round (and two the other
+// way). Slicers read such a file as not a closed solid and mend it each in its own way. Here the two ends of every such
+// edge are parted: round each end, the faces are taken in turn across the edges they share with one face each (a fan),
+// and each face taking the edge one way is paired with one taking it the other way, in the same fan where there is one
+// (so the fan closes on itself: two solids touching stay two solids, not one joined through a line), else in turn. The
+// faces round an end then fall into rings, one for each piece of the surface meeting there; the first ring keeps the
+// corner and each other ring gets a corner of its own in the same place. No corner moves and no face is added or
+// taken away. A surface where nothing touches is returned as it was. Edits the mesh in place and returns it
+function apart(mesh) {
+  const { vertices, faces } = mesh,
+    N = vertices.length,
+    key = (a, b) => a * N + b,
+    keys = new Float64Array(faces.length * 3);
+  // Edges taken twice the same way found by sorting every face's edges (quicker than a map on a large surface)
+  faces.forEach((f, i) => {
+    for (let q = 0; q < 3; q++) keys[i * 3 + q] = key(f[q], f[(q + 1) % 3]);
+  });
+  keys.sort();
+  const doubled = [];
+  for (let n = 1; n < keys.length; n++)
+    if (keys[n] === keys[n - 1] && keys[n] !== doubled.at(-1)) doubled.push(keys[n]);
+  if (!doubled.length) return mesh;
+  // The faces round their ends, by edge: each edge going one way, the faces that take it so
+  const near = new Set(doubled.flatMap((k) => [Math.floor(k / N), k % N])),
+    by = new Map();
+  faces.forEach((f, i) => {
+    if (f.some((v) => near.has(v)))
+      for (let q = 0; q < 3; q++) {
+        const k = key(f[q], f[(q + 1) % 3]);
+        if (by.has(k)) by.get(k).push(i);
+        else by.set(k, [i]);
+      }
+  });
+  const all = (a, b) => by.get(key(a, b)) ?? [],
+    once = (a, b) => all(a, b).length === 1 && all(b, a).length === 1;
+  // Each corner of each face is a slot (3 × face + corner); round each corner of a doubled edge, slots are joined into
+  // fans across the edges that two faces share, one each way
+  const up = Int32Array.from({ length: faces.length * 3 }, (_, s) => s),
+    root = (s) => {
+      while (up[s] !== s) s = up[s] = up[up[s]];
+      return s;
+    },
+    slot = (i, v) => i * 3 + faces[i].indexOf(v);
+  faces.forEach((f, i) => {
+    for (let q = 0; q < 3; q++) {
+      const v = f[q],
+        p = f[(q + 2) % 3]; // the face's edge p, v: the face across it takes v, p
+      if (near.has(v) && once(v, p)) up[root(i * 3 + q)] = root(slot(all(v, p)[0], v));
+    }
+  });
+  // Each doubled edge's faces paired, one each way; each pair then joins the rings round both ends
+  const ends = new Set(),
+    pairs = [],
+    done = new Set();
+  for (const k of doubled) {
+    const x = Math.floor(k / N),
+      y = k % N,
+      a = Math.min(x, y),
+      b = Math.max(x, y);
+    if (done.has(key(a, b))) continue; // (each edge once, whichever way it's doubled)
+    done.add(key(a, b));
+    const fwd = all(a, b),
+      back = all(b, a);
+    if (fwd.length !== back.length) continue; // an open edge: nothing to pair (not met in drawing)
+    const free = new Set(fwd),
+      mate = new Map(); // a face taking b, a: the face taking a, b it's paired with
+    for (const end of [a, b])
+      for (const r of back) {
+        const f = mate.has(r) ? undefined : [...free].find((g) => root(slot(g, end)) === root(slot(r, end)));
+        if (f === undefined) continue;
+        free.delete(f);
+        mate.set(r, f);
+      }
+    for (const r of back)
+      if (!mate.has(r)) {
+        const f = free.values().next().value;
+        free.delete(f);
+        mate.set(r, f);
+      }
+    for (const [r, f] of mate) pairs.push([r, f, a, b]);
+    ends.add(a).add(b);
+  }
+  for (const [r, f, a, b] of pairs) {
+    up[root(slot(r, a))] = root(slot(f, a));
+    up[root(slot(r, b))] = root(slot(f, b));
+  }
+  // The rings round each end: the first keeps the corner, each other one gets a corner of its own in the same place
+  const ring = new Map();
+  faces.forEach((f, i) =>
+    f.forEach((v, q) => {
+      if (!ends.has(v)) return;
+      const rings = ring.get(v) ?? ring.set(v, new Map()).get(v),
+        r = root(i * 3 + q);
+      if (!rings.has(r)) rings.set(r, rings.size ? vertices.push(vertices[v].slice()) - 1 : v);
+      f[q] = rings.get(r);
+    }),
+  );
+  return mesh;
 }
 
 // Corners that ended up in one place (crossings at a grid face, clamped to its corners, then smoothed) merged where a
