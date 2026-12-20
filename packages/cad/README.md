@@ -68,7 +68,10 @@ npx cad check bathroom/soap-tray --json          # findings as data: each with a
 
 `set` and `add` (`fit`, `joint`, `item`, `loop`, `pose`) refuse an edit that leaves the file broken: its JSON, its
 schema, or variables that no longer resolve. Options go before or after the names; a misspelt command or option is
-refused by name. `cad --version` says which cad this is. Two switches for the tool itself: `CAD_NO_CACHE=1` builds
+refused by name, and so is an option the command does not take (`cad status home --torque 5`): `cad help` lists the
+commands, and `cad help <command>` (or `cad <command> --help`) one command's forms and every option it takes; `--json`
+on any command gives a refusal as data. `cad agents` writes AGENTS.md, how an AI agent should design in the workspace.
+`cad --version` says which cad this is. Two switches for the tool itself: `CAD_NO_CACHE=1` builds
 afresh, and `CAD_TRUST=1` runs designs in the tool's own process (see Sandbox).
 
 ### Projects and assemblies, by command
