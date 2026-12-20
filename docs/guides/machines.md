@@ -22,6 +22,10 @@ pen holder clear of the elbow or to carry the flag that trips the elbow's home s
 figures that follow the links are worked out for the sheet as well: what each motor must do (`shoulder_torque`,
 `elbow_torque`) and how far the links bend at the pen (`deflection`), each with its working in its `source`.
 
+The joints' stepper motor is named once, in `rules/arm.json`'s `motor` (a 17HS4401; the leg's is in `rules/leg.json`):
+the housing, the upper arm and the suns read it there, so their mounts and bores follow it. To use another motor, change
+that rule, the `model` of the assembly's motors m1 and m2, and `motor17` to its body length, together.
+
 What comes with it: the whole arm as an assembly (`projects/arm/assemblies/arm.json`), the bought items and the wires in it, a test
 drawing that fits the sheet (`projects/arm/drawings/test.svg`), and the streamer for an Uno (`projects/arm/firmware/arm/arm.ino` and
 `projects/arm/send.mjs`).

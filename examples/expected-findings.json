@@ -197,14 +197,9 @@
     "bench/arm/forearm": {
       "findings": [
         {
-          "code": "print.ledge",
+          "code": "rules.estimate",
           "level": "warn",
-          "reason": "four ledges, up to 1.2 mm, round holes that open on the bed, at z 4.6: they droop a little, which a hole of that size forgives; slanted roofs there are a small redraw not yet done"
-        },
-        {
-          "code": "print.overhang.sliced",
-          "level": "warn",
-          "reason": "2.4 mm² of sliced overhang: small enough for the printer to bridge"
+          "reason": "it reads rule values that are still estimates, not measurements (x1c: the print gap its breakaway plugs stand clear by); clears as each is measured and settled with cad measured"
         }
       ]
     },
@@ -245,13 +240,7 @@
       "findings": []
     },
     "bench/arm/planet": {
-      "findings": [
-        {
-          "code": "print.ledge",
-          "level": "warn",
-          "reason": "three ledges of 0.5 mm at z 8, held on one side: they droop a little, small enough to leave"
-        }
-      ]
+      "findings": []
     },
     "bench/arm/speck": {
       "findings": []
@@ -266,13 +255,7 @@
       ]
     },
     "bench/arm/sun": {
-      "findings": [
-        {
-          "code": "print.ledge",
-          "level": "warn",
-          "reason": "a 0.5 mm ledge at z 3.6, held on one side: it droops a little, small enough to leave"
-        }
-      ]
+      "findings": []
     },
     "bench/arm/upper": {
       "findings": [
@@ -1065,13 +1048,7 @@
       "findings": []
     },
     "bench/leg/planet": {
-      "findings": [
-        {
-          "code": "print.ledge",
-          "level": "warn",
-          "reason": "three ledges of 0.5 mm at z 8, held on one side: they droop a little, small enough to leave"
-        }
-      ]
+      "findings": []
     },
     "bench/leg/scale": {
       "findings": [
@@ -1085,9 +1062,9 @@
     "bench/leg/shin": {
       "findings": [
         {
-          "code": "print.ledge",
+          "code": "rules.estimate",
           "level": "warn",
-          "reason": "four ledges, up to 1.2 mm, round holes that open on the bed, at z 4.4: they droop a little, which a hole of that size forgives"
+          "reason": "it reads rule values that are still estimates, not measurements (x1c: the print gap its breakaway plugs stand clear by); clears as each is measured and settled with cad measured"
         }
       ]
     },
@@ -1107,13 +1084,7 @@
       ]
     },
     "bench/leg/sun": {
-      "findings": [
-        {
-          "code": "print.ledge",
-          "level": "warn",
-          "reason": "a 0.5 mm ledge at z 3.6, held on one side: it droops a little, small enough to leave"
-        }
-      ]
+      "findings": []
     },
     "bench/leg/thigh": {
       "findings": []
