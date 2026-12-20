@@ -31,13 +31,8 @@ import { cutListOf, sheetFile } from './beams.mjs';
 import { orderOf, fastenerText } from './order.mjs';
 import { preloadOf, trappedOf, closuresOf, nutGroupsOf } from './slotnuts.mjs';
 import { baysOf as findBays, joinStations } from './bays.mjs';
+import { mm2 as mm, dot, unit } from './helpers.mjs';
 
-const mm = (x) => String(+Number(x).toFixed(2));
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const norm = (a) => {
-  const l = Math.hypot(...a);
-  return a.map((x) => x / l);
-};
 const list = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
 // A beam's cut tolerance and what it rests on: the assembly's frame.cut.tolerance (the workshop's own saw), else the
@@ -92,7 +87,7 @@ function linesOf(s) {
     out.set(o.id, {
       id: o.id,
       O: [W[3], W[7], W[11]],
-      d: norm([W[2], W[6], W[10]]),
+      d: unit([W[2], W[6], W[10]]),
       X: [W[0], W[4], W[8]],
       Y: [W[1], W[5], W[9]],
       w: p.width,

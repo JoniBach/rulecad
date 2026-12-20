@@ -20,6 +20,7 @@ import { isPlainName } from './names.mjs';
 import { positive, within } from './ranges.mjs';
 import { solidFill } from './optimise.mjs';
 import { axisOf, partMasses, pointMasses, driveLoadAt, countedFor } from './carried.mjs';
+import { sub, add, dot, cross, norm, top } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const n3 = (x, d = 3) => String(Number(x.toFixed(d)));
@@ -445,9 +446,6 @@ export function trainFrom(motion, id) {
 const rowsAt = (W, p) =>
   [0, 1, 2].map((k) => W[4 * k] * p[0] + W[4 * k + 1] * p[1] + W[4 * k + 2] * p[2] + W[4 * k + 3]);
 export { axisOf };
-const sub = (a, b) => a.map((x, i) => x - b[i]),
-  dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 // The worst load on a joint (N m, or N on a slide): at each named pose, and with the motor run through its range. The
 // masses are everything the machine carries (pointMasses: its parts, the declared masses, the task's payload); the loads
@@ -534,7 +532,7 @@ function screwChecks(s, d, j, f, at) {
     kt = m.type === 'brushless' ? 60 / (2 * Math.PI * fig('kv')) : 0,
     hold = atCurrent(m, d.spec, fig('holding_torque') ?? fig('stall_torque') ?? (kt ? kt * fig('rated_current') : 0)),
     thrust = (2 * Math.PI * hold * 1000 * j.slide.efficiency) / j.slide.mmPerTurn, // N: T 2π η / lead
-    top = d.spec.speed ?? performance(m, { supply: d.supply }).limit,
+    fastest = d.spec.speed ?? performance(m, { supply: d.supply }).limit,
     screw = { name: L.screw.set, part: 'leadscrew', rules: { root_diameter: { value: L.screw.root } } },
     o = { length: g.length, fixity: L.support ? 'pinned-pinned' : 'fixed-free' },
     refs = { item: d.id, joint: d.joint, guide: g.id, screw: g.items.screw };
@@ -549,12 +547,12 @@ function screwChecks(s, d, j, f, at) {
       { code: 'screw.buckling', at, refs, values: { ...x.values, torque: hold, lead: j.slide.mmPerTurn } },
     );
   }
-  if (top > 0) {
-    const w = screwWhip(screw, { ...o, rpm: top }),
+  if (fastest > 0) {
+    const w = screwWhip(screw, { ...o, rpm: fastest }),
       [x] = w.findings;
     f(
       x.level,
-      `${g.id}: ${x.text}. ${d.spec.speed != null ? `The speed is the ${n3(top, 1)} rpm the assembly gives ${d.id}` : `The speed is the most ${m.name} turns${d.supply ? ` on ${n3(d.supply, 1)} V` : ''}${x.level === 'pass' ? '' : ': give the motor a "speed" if it never runs that fast'}`}; the screw ${ends}, its whole length taken (an estimate)`,
+      `${g.id}: ${x.text}. ${d.spec.speed != null ? `The speed is the ${n3(fastest, 1)} rpm the assembly gives ${d.id}` : `The speed is the most ${m.name} turns${d.supply ? ` on ${n3(d.supply, 1)} V` : ''}${x.level === 'pass' ? '' : ': give the motor a "speed" if it never runs that fast'}`}; the screw ${ends}, its whole length taken (an estimate)`,
       x.level === 'pass' ? null : `${g.id}: screw whips`,
       { code: 'screw.whip', at, refs, values: { ...x.values, speedGiven: d.spec.speed != null } },
     );
@@ -918,7 +916,6 @@ export function motorChecks(s, f, helpers, materialName, belts) {
 // plate round them (plate), or null where no fit that fastens names the motor
 function mountPlate(s, d, W) {
   const m = d.model,
-    top = (n) => String(n).split(/[.@]/)[0],
     fit = s.fits.find((x) => x.fastens && [top(x.a), top(x.b)].includes(d.id));
   if (!fit || !m.mount.holes.length) return null;
   const other = top(fit.a) === d.id ? top(fit.b) : top(fit.a),
@@ -984,8 +981,7 @@ function screwsFor(d, plate, t = plate) {
  *   tool: what turns them, as the order says it: a hex key in a socket head, a socket or spanner on a hexagon head
  */
 export function motorScrews(s, { placeItems, jointValues }) {
-  const drives = s.motion?.drives || [],
-    top = (n) => String(n).split(/[.@]/)[0];
+  const drives = s.motion?.drives || [];
   if (!drives.length) return [];
   const named = new Set((s.a.fasten || []).flatMap((x) => [...(x.through || []), x.into].map(top)));
   const worlds = placeItems(s.motion, s.jointValues ?? jointValues(s.motion, s.motion.pose ?? undefined)),
@@ -1066,9 +1062,6 @@ function mountCheck(s, d, f, W, avail, materialName, frame) {
 // or at the joint it turns on; failing both, where it stands (its lowest face). Reported: how far the shaft's tip moves,
 // against the printer's fit clearance (what the parts it drives are drawn with), and the peak stress against the
 // material's strength. Kept in .cache, like the other FE checks.
-const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
-  add3 = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const len3 = (a) => Math.hypot(a[0], a[1], a[2]);
 function box3(pts) {
   const lo = [Infinity, Infinity, Infinity],
     hi = [-Infinity, -Infinity, -Infinity];
@@ -1129,7 +1122,7 @@ export function mountFE({
   const kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
   if (kept) return kept;
   const { lo, hi } = box3(tris.flat()),
-    span = sub3(hi, lo);
+    span = sub(hi, lo);
   let cell = Math.max(0.4, plate / 2);
   const count = (h) => span.reduce((t, x) => t * Math.max(1, Math.ceil(x / h)), 1);
   while (count(cell) > budget) cell *= 1.1;
@@ -1138,7 +1131,7 @@ export function mountFE({
   const density = solidFill(tris, gr, lo),
     g = makeGrid(gr),
     at = positions(g),
-    pos = (id) => add3(lo, at[id]),
+    pos = (id) => add(lo, at[id]),
     onPart = new Uint8Array(g.nodes);
   for (let e = 0; e < density.length; e++)
     if (density[e] >= 0.5) for (let k = 0; k < 8; k++) onPart[g.edof[e * 24 + 3 * k] / 3] = 1;
@@ -1149,7 +1142,7 @@ export function mountFE({
   const inHeld = (p) =>
     held.some((b) =>
       b.r != null
-        ? len3(sub3(p, b.at)) <= Math.max(b.r, 2.5 * cell)
+        ? norm(sub(p, b.at)) <= Math.max(b.r, 2.5 * cell)
         : p.every((x, k) => x >= b.lo[k] - cell && x <= b.hi[k] + cell),
     );
   let lowest = Infinity;
@@ -1174,8 +1167,8 @@ export function mountFE({
   if (!clamp.length) return { missing: 'the screws are where it is held', cell };
   // The motor's weight and torque, shared over the clamped nodes as a rigid body would put them there
   const P = clamp.map(pos),
-    c = P.reduce((t, p) => add3(t, p), [0, 0, 0]).map((x) => x / P.length),
-    R = P.map((p) => sub3(p, c));
+    c = P.reduce((t, p) => add(t, p), [0, 0, 0]).map((x) => x / P.length),
+    R = P.map((p) => sub(p, c));
   const J = [
     [0, 0, 0],
     [0, 0, 0],
@@ -1186,7 +1179,7 @@ export function mountFE({
     for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) J[a][b] += (a === b ? rr : 0) - r[a] * r[b];
   }
   const Fw = down.map((x) => x * weight),
-    arm = sub3(centre, c),
+    arm = sub(centre, c),
     Mw = cross(arm, Fw);
   const loads = [1, -1].map((sign) => {
     const M = [Mw[0], Mw[1], Mw[2] + sign * torque],
@@ -1214,9 +1207,9 @@ export function mountFE({
   let base = null;
   if (ref) {
     let best = Infinity;
-    for (let id = 0; id < g.nodes; id++) if (onPart[id]) best = Math.min(best, len3(sub3(pos(id), ref)));
+    for (let id = 0; id < g.nodes; id++) if (onPart[id]) best = Math.min(best, norm(sub(pos(id), ref)));
     base = [];
-    for (let id = 0; id < g.nodes; id++) if (onPart[id] && len3(sub3(pos(id), ref)) <= best + cell) base.push(id);
+    for (let id = 0; id < g.nodes; id++) if (onPart[id] && norm(sub(pos(id), ref)) <= best + cell) base.push(id);
   }
   const rigid = (u) => {
     const A = Array.from({ length: 6 }, () => new Array(6).fill(0)),
@@ -1236,10 +1229,10 @@ export function mountFE({
       });
     });
     const s6 = solveSmall(A, b),
-      moved = add3(s6.slice(0, 3), cross(s6.slice(3), sub3(tip, c)));
-    return len3(
+      moved = add(s6.slice(0, 3), cross(s6.slice(3), sub(tip, c)));
+    return norm(
       base
-        ? sub3(
+        ? sub(
             moved,
             [0, 1, 2].map((q) => base.reduce((t, id) => t + u[3 * id + q], 0) / base.length),
           )
@@ -1256,7 +1249,7 @@ export function mountFE({
   for (const st of a.surface)
     for (let e = 0; e < density.length; e++) {
       if (density[e] < 0.5 || st[e] <= stress) continue;
-      const p = add3(lo, [
+      const p = add(lo, [
         ((e % n[0]) + 0.5) * cell,
         ((Math.floor(e / n[0]) % n[1]) + 0.5) * cell,
         (Math.floor(e / (n[0] * n[1])) + 0.5) * cell,
@@ -1300,7 +1293,6 @@ function printerFit(project) {
 
 function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worlds, mul }) {
   const m = d.model,
-    top = (x) => String(x).split(/[.@]/)[0],
     motion = s.motion,
     ids = motion.items.map((x) => x[0]);
   if (!(mat?.modulus > 0) || !(mat?.strength > 0)) return;
@@ -1418,7 +1410,6 @@ function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worl
 export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeComp = 0.1 }) {
   // (a printed hole comes out holeComp smaller across, so a drawn bore is that much tighter on the real shaft)
   const motion = s.motion,
-    top = (n) => String(n).split(/[.@]/)[0],
     drives = motion?.drives || [],
     d = drives.find((y) => y.id === top(x.a) || y.id === top(x.b)),
     other = d && (top(x.a) === d.id ? top(x.b) : top(x.a)),

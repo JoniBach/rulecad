@@ -11,8 +11,8 @@
 import { bounds } from '@rulecad/printcheck';
 import { ops as booleans } from '@rulecad/shapes';
 import jscad from '@jscad/modeling';
+import { mm2 as mm, fixed } from './helpers.mjs';
 
-const mm = (n, d = 2) => `${Number(n.toFixed(d))}`;
 const BED = 1e-3; // mm: a face this near z = 0 is on the bed
 const LEAST_BED = 1; // mm²: a part's footprint on the bed, at least: a point or an edge on it holds nothing
 
@@ -98,7 +98,7 @@ export async function inPlaceChecks(b, printer, printed = [], o = {}) {
   if (!off.length)
     f(
       'pass',
-      `each of the ${parts.length} parts stands on the bed (${parts.map((p) => `${p.name} ${mm(onBed(p.triangles), 0)} mm²`).join(', ')})`,
+      `each of the ${parts.length} parts stands on the bed (${parts.map((p) => `${p.name} ${fixed(onBed(p.triangles), 0)} mm²`).join(', ')})`,
       'inplace.bed',
       { values: { parts: Object.fromEntries(parts.map((p) => [p.name, onBed(p.triangles)])) } },
     );
@@ -143,7 +143,7 @@ export async function inPlaceChecks(b, printer, printed = [], o = {}) {
     for (const g of near)
       f(
         'fail',
-        `${g.a} and ${g.b} are ${g.gap > 0 ? `${mm(g.gap, 3)} mm apart at their nearest` : 'touching'}, under the ${mm(need)} mm that prints apart (print_gap): printed in place they fuse there. Move them apart, or widen the gap in the design`,
+        `${g.a} and ${g.b} are ${g.gap > 0 ? `${fixed(g.gap, 3)} mm apart at their nearest` : 'touching'}, under the ${mm(need)} mm that prints apart (print_gap): printed in place they fuse there. Move them apart, or widen the gap in the design`,
         'inplace.gap',
         {
           values: { gap: g.gap, need },
@@ -157,7 +157,7 @@ export async function inPlaceChecks(b, printer, printed = [], o = {}) {
       f(
         'pass',
         least
-          ? `every two parts stand ${mm(need)} mm (print_gap) apart or more: the nearest, ${least.a} and ${least.b}, ${mm(least.gap, 3)} mm`
+          ? `every two parts stand ${mm(need)} mm (print_gap) apart or more: the nearest, ${least.a} and ${least.b}, ${fixed(least.gap, 3)} mm`
           : `no two parts come within ${mm(within)} mm of each other`,
         'inplace.gap',
         {
@@ -205,7 +205,7 @@ export async function inPlaceChecks(b, printer, printed = [], o = {}) {
     for (const g of near)
       f(
         'fail',
-        `on the first layer, ${g.a} and ${g.b} are ${mm(g.gap, 3)} mm apart half a layer up, under the ${mm(firstNeed)} mm they need there (print_gap and the first layer's ${mm(foot)} mm spread each side): they print as one. Chamfer their bed edges, or move them apart`,
+        `on the first layer, ${g.a} and ${g.b} are ${fixed(g.gap, 3)} mm apart half a layer up, under the ${mm(firstNeed)} mm they need there (print_gap and the first layer's ${mm(foot)} mm spread each side): they print as one. Chamfer their bed edges, or move them apart`,
         'inplace.first-layer',
         {
           values: { gap: g.gap, need: firstNeed },
@@ -217,7 +217,7 @@ export async function inPlaceChecks(b, printer, printed = [], o = {}) {
     if (!near.length && least)
       f(
         'pass',
-        `on the first layer, every two parts stand ${mm(firstNeed)} mm apart or more half a layer up (print_gap and the ${mm(foot)} mm spread each side): the nearest, ${least.a} and ${least.b}, ${mm(least.gap, 3)} mm`,
+        `on the first layer, every two parts stand ${mm(firstNeed)} mm apart or more half a layer up (print_gap and the ${mm(foot)} mm spread each side): the nearest, ${least.a} and ${least.b}, ${fixed(least.gap, 3)} mm`,
         'inplace.first-layer',
         { values: { gap: least.gap, need: firstNeed }, refs: { parts: [least.a, least.b] } },
       );

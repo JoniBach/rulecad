@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { constants as bufferLimits } from 'node:buffer';
+import { dot, sub } from './helpers.mjs';
 
 export const AXES = ['x', 'y', 'z'];
 export const axisOf = (a) => {
@@ -811,7 +812,6 @@ export function surface(tris) {
   };
   return { nearest, normals };
 }
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 // At an edge or corner the nearest face's normal can point either way: average the normals of the faces that share the
 // nearest point
 function pseudoSign(p, best, tris, normals) {
@@ -829,8 +829,7 @@ function pseudoSign(p, best, tris, normals) {
 export function closest(p, [a, b, c]) {
   const ab = sub(b, a),
     ac = sub(c, a),
-    ap = sub(p, a),
-    dot = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+    ap = sub(p, a);
   const at = (s, t) => [a[0] + ab[0] * s + ac[0] * t, a[1] + ab[1] * s + ac[1] * t, a[2] + ab[2] * s + ac[2] * t];
   const d1 = dot(ab, ap),
     d2 = dot(ac, ap);

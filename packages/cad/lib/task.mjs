@@ -8,9 +8,9 @@ import { paths, ruleSetOf } from './workspace.mjs';
 import { trainFrom, workingSpeed } from './motors.mjs';
 import { placeItems } from '@rulecad/model-link';
 import { writeOutput } from './own-files.mjs';
+import { dot } from './helpers.mjs';
 
 const n3 = (x, d = 2) => String(Number(x.toFixed(d)));
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const CORNERS = ['lower left', 'lower right', 'upper right', 'upper left'];
 
 /** The task as written, checked by name when the assembly is built. */

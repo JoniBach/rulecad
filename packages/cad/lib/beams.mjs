@@ -31,11 +31,11 @@ import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
 import { framesContext as contextIn, givenFor } from './frames.mjs';
 import { writeOutput, removeOutputsNamed } from './own-files.mjs';
+import { mm2 as mm } from './helpers.mjs';
 
 const KEYS = ['profile', 'length', 'printed', 'material', 'ops', 'laid'];
 const OP_NUMBERS = ['angle', 'depth', 'diameter', 'length', 'radius'];
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
-const mm = (x) => String(+Number(x).toFixed(2));
 const strip = (e) => String(e?.message ?? e).replace(/^(beamModel|beamAnchor|profileModel|beam): /, '');
 /**
  * A refusal of an address on a beam (beamAnchor's), said of the assembly's item: an address past the end named with the

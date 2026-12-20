@@ -21,6 +21,7 @@ import { ops as booleans } from '@rulecad/shapes';
 import jscad from '@jscad/modeling';
 import { entryName } from './origin.mjs';
 import { madeName } from './made-names.mjs';
+import { mm2 as mm, dot, sub, cross } from './helpers.mjs';
 
 /**
  * The name a printed levelling foot's pad gets beside its body: an ending after the foot item's id
@@ -488,14 +489,10 @@ function moreBuilt(it, id, m, ops, pose = 'fit') {
 
 // ---------- a join's printed fitting, placed ----------
 const col = (f, k) => [f[k], f[4 + k], f[8 + k]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-  sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const world = (f, p) =>
   [0, 1, 2].map((k) => f[4 * k] * p[0] + f[4 * k + 1] * p[1] + f[4 * k + 2] * p[2] + f[4 * k + 3]);
 const turn = (f, v) => [0, 1, 2].map((k) => f[4 * k] * v[0] + f[4 * k + 1] * v[1] + f[4 * k + 2] * v[2]);
-const mm = (x) => String(+Number(x).toFixed(2)),
-  r3 = (x) => +x.toFixed(3);
+const r3 = (x) => +x.toFixed(3);
 // a place's face as slotSide takes it: top, or top.2 where the face has two slots
 const faceOf = (B, place) => (B.places.filter((q) => q.face === place.face).length > 1 ? place.name : place.face);
 

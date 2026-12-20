@@ -25,23 +25,14 @@ import { nutFor, slotNut, beamAnchor, NUT_KINDS } from '@rulecad/frames';
 import { framesContext, onItem } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { entryName } from './origin.mjs';
+import { mm, mm2, dot, sub, add, scale, cross, unit, top, isNamed } from './helpers.mjs';
 
 const { mat4, vec3 } = jscad.maths;
-const mm = (n) => String(Number(Number(n).toFixed(3))),
-  r3 = (x) => +x.toFixed(3);
-// (lengths along a screw's stack, said to a hundredth: measured off drawn parts, a micron either way is the drawing's
-// grid, not the screw, and "1.999 mm under its head and 10.001 mm" reads as a fault)
-const mm2 = (n) => String(Number(Number(n).toFixed(2)));
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-  add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (v) => {
-  const l = Math.hypot(...v);
-  return v.map((c) => c / l);
-};
+const r3 = (x) => +x.toFixed(3);
+// (mm says a length to a thousandth; mm2, for lengths along a screw's stack, to a hundredth: measured off drawn parts,
+// a micron either way is the drawing's grid, not the screw, and "1.999 mm under its head and 10.001 mm" reads as a fault)
 const fan = (poly) =>
   poly.length === 3 ? [poly] : poly.slice(1, -1).map((_, i) => [poly[0], poly[i + 1], poly[i + 2]]);
-const top = (n) => String(n).split(/[.@]/)[0];
 const EPS = 1e-4; // mm: under this, two lengths read from a mesh are the same
 const READ = 1e-3; // mm: a length read off a part cut by a boolean, whose corners are snapped to its grid, wanders by under this (a seat read 0.0002 mm off on a supply's mount); held against a maker's limit, it is within it
 const an = (t) => (/^(?:[aeiou8]|M\d)/i.test(String(t)) ? 'an' : 'a'); // (an M3 screw, a 6-32 screw)
@@ -1336,7 +1327,6 @@ export function fastenOf(s, worlds, opts = {}) {
   const { F, material, printer } = fixingsOf(s.project),
     parts = s.parts.filter((p) => !p.hardware),
     ids = s.motion.items.map((x) => x[0]);
-  const isNamed = (p, n) => p.name === n || p.leaf === n || p.item === n || p.name.startsWith(`${n}.`);
   const pick = (n) => parts.filter((p) => isNamed(p, n) && p.role !== 'support');
   const world = (k, pt) =>
     [0, 1, 2].map(
@@ -2999,9 +2989,8 @@ export function fastenOf(s, worlds, opts = {}) {
 
 // ---------- fasten.load: what a joint carries, shared between its screws ----------
 const G = 9.80665; // m/s²
-const sub3 = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]],
-  scale3 = (p, k) => p.map((c) => c * k),
-  rowsAt = (W, p) => [0, 1, 2].map((r) => W[4 * r] * p[0] + W[4 * r + 1] * p[1] + W[4 * r + 2] * p[2] + W[4 * r + 3]);
+const rowsAt = (W, p) =>
+  [0, 1, 2].map((r) => W[4 * r] * p[0] + W[4 * r + 1] * p[1] + W[4 * r + 2] * p[2] + W[4 * r + 3]);
 // The items a joint holds up: those left with no way to the ground (the first item) once the joint's own links are cut.
 // Links are the motion's joints, fits that fasten and the other fasten relations; null where both sides keep a way.
 function beyondOf(s, rel, list, ids) {
@@ -3072,7 +3061,7 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
     Mw = [0, 0, 0],
     kg = 0;
   const hang = (mass, X) => {
-    const f = scale3(down, mass * G);
+    const f = scale(down, mass * G);
     Fw = add(Fw, f);
     Mw = add(Mw, cross(X, f));
     kg += mass;
@@ -3092,17 +3081,17 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
     e1 = unit(cross(seed, n)),
     e2 = cross(n, e1);
   const places = ok.map((sc) => {
-      const q = sub3(sc.at, c);
+      const q = sub(sc.at, c);
       return [dot(q, e1), dot(q, e2)];
     }),
     local = (v) => [dot(v, e1), dot(v, e2), dot(v, n)];
-  const Mc = sub3(Mw, cross(c, Fw)),
+  const Mc = sub(Mw, cross(c, Fw)),
     pivot = Math.min(...ok.map((sc) => sc.bear)); // N mm about the centroid
   const torques = drives.map((d) => {
     const W = worlds[d.item],
       T = mountTorque(d),
       axis = [W[2], W[6], W[10]];
-    return { id: d.id, torque: T, about: T * dot(axis, n), M: scale3(axis, T * 1000) };
+    return { id: d.id, torque: T, about: T * dot(axis, n), M: scale(axis, T * 1000) };
   });
   const Mt = torques.reduce((t, q) => add(t, q.M), [0, 0, 0]);
   // the worst of the motor turning either way; each screw against its strength at its share

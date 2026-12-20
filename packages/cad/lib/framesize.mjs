@@ -40,6 +40,7 @@ import { framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { fittingModel, fittedStiffness, plasticOf } from './fittings.mjs';
 import { peekRuleSet } from './rules.mjs';
+import { dot } from './helpers.mjs';
 
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
 const n3 = (x, d = 3) => String(+Number(x).toFixed(d)),
@@ -828,7 +829,6 @@ export function writeSizing(raw, expanded, r) {
       sn = Math.sin((roll * Math.PI) / 180);
     return { X: X.map((v, k) => c * v + sn * Y[k]), Y: Y.map((v, k) => c * v - sn * X[k]), u: b.u };
   };
-  const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
   const was = (id) => {
     const b = r.fm.beams.get(id);
     return { b, profile: modelOf(b.m.profile.name), ax: axes(b, 0) };

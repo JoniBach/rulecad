@@ -8,15 +8,7 @@
 //   the beam both join there.
 // lib/framecheck.mjs puts a node at each corner; lib/framebuild.mjs works out each bay's opening and its diagonals.
 
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (a) => {
-  const l = Math.hypot(...a);
-  return a.map((x) => x / l);
-};
+import { dot, sub, add, scale, cross, unit } from './helpers.mjs';
 
 /**
  * Where each join of beams meets them: a's end on b's axis, as stations along each beam (mm from its end a).

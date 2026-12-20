@@ -8,6 +8,7 @@ import { frameModel, FRAME_KINDS } from '@rulecad/frames';
 import { beamPlace, framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { ORIGIN } from './origin.mjs';
+import { dot } from './helpers.mjs';
 
 /** The keys of "frame" that ask for a generated frame; the rest (supports, limit, rack ..) say how it is solved. */
 export const FRAME_GEN_KEYS = [
@@ -111,8 +112,7 @@ export function frameParts(m, a, num) {
       F = beamPlace(track, num),
       h = m.width / 2;
     const col = (k) => [F[k], F[4 + k], F[8 + k]],
-      o = [F[3], F[7], F[11]],
-      dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+      o = [F[3], F[7], F[11]];
     const local = (v, point = true) => {
       const d = point ? v.map((c, k) => c - o[k]) : v;
       return [0, 1, 2].map((k) => r3(dot(col(k), d)));

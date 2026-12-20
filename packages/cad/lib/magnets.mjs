@@ -6,16 +6,11 @@
 // the shopping list (lib/list.mjs, bought) and the build step (lib/order.mjs) by their names.
 import { jscad } from './design.mjs';
 import { profile, holesIn, fixingsOf } from './fasten.mjs';
+import { mm, unit, top } from './helpers.mjs';
 
 const { vec3 } = jscad.maths;
 
-const mm = (n) => String(Number(Number(n).toFixed(3))),
-  r3 = (x) => +x.toFixed(3);
-const unit = (v) => {
-  const l = Math.hypot(...v);
-  return v.map((c) => c / l);
-};
-const top = (n) => String(n).split(/[.@]/)[0];
+const r3 = (x) => +x.toFixed(3);
 /** How far a pocket as drawn may be from one the magnet's fits draw and still be taken for it, mm across. */
 const TOL = 0.06;
 /** What a fit's magnets may say: the assembly schema's $defs.magnets. */

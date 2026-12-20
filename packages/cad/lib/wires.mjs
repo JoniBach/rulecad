@@ -4,6 +4,7 @@
 import { peekRuleSet as loadRuleSet } from './rules.mjs';
 import { placeItems, jointValues, mul } from '@rulecad/model-link';
 import { positive } from './ranges.mjs';
+import { top } from './helpers.mjs';
 
 /**
  * A wire's id: its own, or w1, w2 .. by its place in the list (`i` from 0), as the build and edit validation both name it.
@@ -100,7 +101,7 @@ export function wiresOf(a, placed, joints, file) {
 }
 
 // What a wire carries: what it's given, or a motor's current at either end, or a signal's
-function currentOf(w, s, top, signal) {
+function currentOf(w, s, signal) {
   if (w.current != null) return { current: Number(w.current), why: 'as given' };
   const motors = s.motion.drives.filter((d) => [top(w.from), top(w.to)].includes(d.id));
   for (const d of motors) {
@@ -139,7 +140,6 @@ export function wireRows(s, helpers) {
     signal = rules.signal_current.value;
   const point = pointer(s, helpers),
     { placeItems, jointValues } = helpers,
-    top = (n) => String(n).split('.')[0],
     poses = samples(motion, jointValues).map((v) => placeItems(motion, v));
   return wires.map((w) => {
     const what = `wire ${w.id}`,
@@ -166,7 +166,7 @@ export function wireRows(s, helpers) {
       }
       shortest = Math.min(shortest, l);
     }
-    const { current, why } = currentOf(w, s, top, signal),
+    const { current, why } = currentOf(w, s, signal),
       gauge = w.gauge ? Number(GAUGE.exec(w.gauge)[1]) : null,
       area = gauge != null ? areaOf(gauge, base) : null,
       capacity = area != null ? area * density : null;

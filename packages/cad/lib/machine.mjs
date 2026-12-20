@@ -17,6 +17,7 @@ import { trainFrom, workingSpeed } from './motors.mjs';
 import { chainOf, accuracyOf, sample, jacobianError } from './task.mjs';
 import { paths } from './workspace.mjs';
 import { writeOutput } from './own-files.mjs';
+import { top } from './helpers.mjs';
 
 // The acceleration a description carries where the task gives none and its motors give no figure to plan on (a rule
 // set with no rotor inertia), and the tool's speed where the task gives none: LOAD_CHECK.accel and LOAD_CHECK.speed
@@ -133,8 +134,7 @@ export function controllerOf(a) {
  * @param {object} a the assembly's JSON @param {{ wired: RegExp }} c a controller (CONTROLLERS) */
 export function slotsOf(a, c) {
   const out = {},
-    motors = new Set((a.items || []).filter((it) => it.motor).map((it) => it.id)),
-    top = (x) => String(x).split('.')[0];
+    motors = new Set((a.items || []).filter((it) => it.motor).map((it) => it.id));
   const driverOf = Object.fromEntries(
     (a.items || []).filter((it) => it.motor?.driver).map((it) => [it.motor.driver, it.id]),
   );
@@ -150,7 +150,7 @@ export function slotsOf(a, c) {
       [String(w.to), String(w.from)],
     ]) {
       const m = c.wired.exec(to),
-        id = from.split('.')[0];
+        id = top(from);
       if (m && from.includes('.')) out[driverOf[id] ?? id] = m[1];
     }
   }
