@@ -1,0 +1,33 @@
+{
+  "$schema": "https://jonibach.github.io/rulecad/schemas/object.schema.json",
+  "name": "bridge",
+  "title": "Bridge: the 6800's seat",
+  "version": "0.1.0",
+  "uses": ["x1c", "gearbox", "bearing-6800"],
+  "engine": "manifold",
+  "orientation": "Upside to the sky, as it goes on: the pocket opens upward and its ledge prints flat",
+  "description": "Three arms across the housing's posts, holding the bearing that takes the output's tipping load.",
+  "anchors": {
+    "s1": {"at": ["post_r * cosd(p1)", "post_r * sind(p1)", "thick"], "axis": [0, 0, 1]},
+    "s2": {"at": ["post_r * cosd(p2)", "post_r * sind(p2)", "thick"], "axis": [0, 0, 1]},
+    "s3": {"at": ["post_r * cosd(p3)", "post_r * sind(p3)", "thick"], "axis": [0, 0, 1]},
+    "seat": {"at": [0, 0, "thick - width"], "axis": [0, 0, 1]},
+    "under": {"at": [0, 0, 0], "axis": [0, 0, 1]}
+  },
+  "variables": {
+    "thick": {"value": "gearbox.bridge", "unit": "mm", "rule": "The bearing's width and a ledge", "interface": true},
+    "bore": {"value": "bearing_6800.bore", "unit": "mm", "rule": "The 6800's bore"},
+    "outer": {"value": "bearing_6800.outer_diameter", "unit": "mm", "rule": "The 6800's outside"},
+    "width": {"value": "bearing_6800.width", "unit": "mm", "rule": "The 6800's width"},
+    "relief": {"value": "thick - width", "unit": "mm", "rule": "Through the ledge, so the seat prints without a bridge"},
+    "hub": {"value": 34, "unit": "mm", "rule": "Round the pocket, three lines and more of wall"},
+    "post_r": {"value": 37, "unit": "mm", "rule": "On the housing's posts", "interface": true},
+    "lobe": {"value": 12, "unit": "mm", "rule": "Each arm's width"},
+    "p1": {"value": 30, "unit": "°", "rule": "First post", "interface": true},
+    "p2": {"value": 150, "unit": "°", "rule": "Second post", "interface": true},
+    "p3": {"value": 270, "unit": "°", "rule": "Third post", "interface": true},
+    "rad": {"value": 0.017453293, "rule": "Radians in a degree"},
+    "sink": {"value": "x1c.layer", "unit": "mm", "rule": "Each screw head sits a layer under the face, so the link passes over"},
+    "segments": {"value": 64, "rule": "Round enough"}
+  }
+}

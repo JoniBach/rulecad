@@ -1,14 +1,17 @@
+// A part of the planetary gearbox at every joint of the arm and the leg, the same file in both; the gearbox's stack and
+// motor are rules/gearbox.json's. rulecad's repository keeps it once, in examples/bench/gearbox/, and copies it into each.
 // The motor plate with the fixed ring and posts standing on it. The motor bolts underneath, its shaft up through the middle.
 // The screws' holes are v.fixings': an M3 pilot in each post for the bridge, and an M3 clearance hole with its cap
-// head's counterbore in each foot, sunk a layer, for the screw down into the base's column.
+// head's counterbore in each foot, sunk a layer, for the screw down into what it stands on (the arm's base, the
+// leg's carriage or the quadruped's side plate).
 import jscad from '@jscad/modeling'
 const { cylinder, cylinderElliptic } = jscad.primitives
 const { translate } = jscad.transforms
 
 export function main (v) {
   const pilot = v.fixings.holeModel('M3', { kind: 'pilot' }).diameter, screw = v.fixings.holeModel('M3').diameter, cb = v.fixings.counterboreModel('M3 cap'), head = cb.diameter, headDepth = cb.depth + v.sink
-  // the joints' stepper, named once for the whole arm: rules/arm.json's motor
-  const motor = v.motors.motorModel(v.arm.motor)
+  // the gearbox's stepper, named once for every joint: rules/gearbox.json's motor
+  const motor = v.motors.motorModel(v.gearbox.motor)
   const at = (r, a) => [r * Math.cos(a), r * Math.sin(a)]
   const posts = [v.p1, v.p2, v.p3].map((a) => a * v.rad), feet = [v.f1, v.f2, v.f3].map((a) => a * v.rad)
   const plate = cylinder({ radius: v.rim / 2, height: v.plate, center: [0, 0, v.plate / 2], segments: v.ring_segments })

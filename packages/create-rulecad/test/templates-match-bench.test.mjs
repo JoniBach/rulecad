@@ -1,15 +1,19 @@
 // The arm and the leg that `npm create rulecad --machine arm` (or leg) copies into a workspace are copies of the bench's
-// (examples/bench/projects/arm and leg, and examples/bench/rules), kept by hand. Every file of the two template machines
-// is held here to its bench twin, byte for byte but for the line ends, so that a fix made to one copy and not the other
-// fails here rather than reaching new makers stale (issue #475). The bench has more than the template (the gripper, the
-// Z axis, the quadruped): those files have no twin to hold, and are left alone.
+// (examples/bench/projects/arm and leg, and examples/bench/rules), written from it by scripts/machines.mjs, which npm
+// runs before it packs (issue #476; until then kept by hand). Every file of the two template machines is held here to
+// its bench twin, byte for byte but for the line ends, so that a fix made to one copy and not the other fails here
+// rather than reaching new makers stale (issue #475). The bench has more than the template (the gripper, the Z axis,
+// the quadruped): those files have no twin to hold, and are left alone.
 //
-// A few files differ on purpose, each named in INTENDED with why and what of it must still agree.
+// A few files differ on purpose, each named in INTENDED with why and what of it must still agree: the same files
+// scripts/machines.mjs makes (its MADE), compared here on their own terms rather than by remaking them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { MADE, differences } from '../scripts/machines.mjs';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const MACHINES = ['arm', 'leg'];
@@ -120,4 +124,14 @@ test('a file that differs on purpose is still held to what must agree', () => {
       { items: [{ id: 'm1', motor: { model: '17HS4401' } }] },
     ),
   );
+});
+
+test('the template machines are as scripts/machines.mjs writes them from the bench', () => {
+  const { differ, extra } = differences();
+  assert.deepEqual(
+    { differ, extra },
+    { differ: [], extra: [] },
+    'run node packages/create-rulecad/scripts/machines.mjs: it copies the gearbox into the bench and writes the templates',
+  );
+  assert.deepEqual(Object.keys(MADE).sort(), Object.keys(INTENDED).sort(), 'the files made differ on purpose here');
 });

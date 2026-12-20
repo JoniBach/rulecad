@@ -3,7 +3,7 @@
   "name": "forearm",
   "title": "Forearm",
   "version": "0.1.0",
-  "uses": ["x1c", "arm"],
+  "uses": ["x1c", "gearbox", "arm"],
   "engine": "manifold",
   "orientation": "The bar flat on the bed, the boss and flag up. A plug in each of the boss's four screw-head seats holds the seat's roof up while it prints: snap them out",
   "parts": {
@@ -28,7 +28,7 @@
     "bar": {"value": 8, "unit": "mm", "rule": "Thickness, sized in the chapter"},
     "wide": {"value": 20, "unit": "mm", "rule": "Width by the boss"},
     "mid": {"value": "arm.arm_mid", "unit": "mm", "rule": "Half the thickness"},
-    "boss": {"value": "arm.boss", "unit": "mm", "rule": "The bar passes under the elbow's clips, the boss above reaches the flange"},
+    "boss": {"value": "gearbox.boss", "unit": "mm", "rule": "The bar passes under the elbow's clips, the boss above reaches the flange"},
     "boss_d": {"value": 48, "unit": "mm", "rule": "Round the 40 mm bolt circle, a millimetre of wall outside each screw head's seat"},
     "sink": {"value": 1.5, "unit": "mm", "rule": "Each screw head sits this far into the boss, so an M3x12 engages the whole flange and its tip stops at the flange's far face, clear of the planets"},
     "bolt": {"value": 20, "unit": "mm", "rule": "The output's bolt circle, radius", "interface": true},

@@ -10,8 +10,8 @@ const { hull } = jscad.hulls
 
 export function main (v) {
   const screw = v.fixings.holeModel('M3').diameter, pilot = v.fixings.holeModel('M3', { kind: 'pilot' }).diameter
-  // the hip's and knee's stepper, named once for the whole leg: rules/leg.json's motor
-  const motor = v.motors.motorModel(v.leg.motor)
+  // the hip's and knee's stepper, named once for every gearbox: rules/gearbox.json's motor
+  const motor = v.motors.motorModel(v.gearbox.motor)
   const at = (r, a) => [v.long + r * Math.cos(a), r * Math.sin(a)]
   const posts = [v.p1, v.p2, v.p3].map((a) => a * v.rad)
   const round = (r, c) => translate([c, 0], circle({ radius: r, segments: v.segments }))

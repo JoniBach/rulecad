@@ -35,7 +35,10 @@ accuracy at the pen (`--accuracy` in mm, default 0.3), with its task, bought ite
 sheet, and the streamer for an Uno. `--machine leg` makes a leg on a test stand, for a robot of `--robot` kg (default 1.5; at most 4.2, the quadruped its stand is checked for), with the same streamer and sender. In a
 terminal with neither given it asks; given a flag, or with no terminal, it uses the defaults without asking. The arm and the leg
 are explained part by part in EXAMPLES chapters 12 and 14, and [the machines guide](https://jonibach.github.io/rulecad/docs/machines/)
-walks the arm from task to drawing.
+walks the arm from task to drawing. Both turn every joint on the same planetary gearbox: its parts are the same files in
+the arm and the leg, and its sizes and its motor are `rules/gearbox.json`, beside the machine's own `rules/arm.json` or
+`rules/leg.json`. The machines are made from the kit's own examples (`examples/bench` in the repository, where the
+gearbox is kept once, in `gearbox/`) each time the package is packed.
 
 ## A frame to start from
 

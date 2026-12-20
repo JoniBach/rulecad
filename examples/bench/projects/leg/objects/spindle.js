@@ -1,6 +1,9 @@
-// A disc on the output's flange and a shaft up through the bearing, a hexagon at its top for the arm.
+// A part of the planetary gearbox at every joint of the arm and the leg, the same file in both; the gearbox's stack and
+// motor are rules/gearbox.json's. rulecad's repository keeps it once, in examples/bench/gearbox/, and copies it into each.
+// A disc on the output's flange and a shaft up through the bearing, a hexagon at its top for the link it turns.
 // The screws are v.fixings': four M3 countersunk screws down through the disc into the output's flange, each hole's
-// countersink as wide as an ISO 10642 head so it sits flush, and an M3 pilot in the hexagon's top for the thigh's screw.
+// countersink as wide as an ISO 10642 head so it sits flush, and an M3 pilot in the hexagon's top for the link's screw
+// (the upper arm's or the thigh's).
 import jscad from '@jscad/modeling'
 const { cylinder } = jscad.primitives
 

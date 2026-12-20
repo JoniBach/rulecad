@@ -3,7 +3,7 @@
   "name": "sun",
   "title": "Sun gear on a motor's shaft",
   "version": "0.1.0",
-  "uses": ["x1c", "leg"],
+  "uses": ["x1c", "gearbox"],
   "engine": "manifold",
   "orientation": "Gear down, the hub up",
   "anchors": {

@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "uses": ["x1c"],
   "orientation": "Flat on the bed",
-  "description": "Holds the knee's output ring from dropping off its posts.",
+  "description": "Holds the next joint's output ring (the elbow's or the knee's) from dropping off its posts.",
   "anchors": {
     "post": {"at": [0, 0, 0], "axis": [0, 0, 1], "ref": [1, 0, 0]}
   },

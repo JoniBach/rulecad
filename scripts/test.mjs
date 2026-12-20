@@ -98,6 +98,7 @@ export const MINUTES = {
   'packages/cad/test/jig-defects.test.mjs': 0.6,
   'packages/cad/test/sandbox-linked-design.test.mjs': 0.6,
   'packages/cad/test/frame-defects.test.mjs': 0.5,
+  'packages/create-rulecad/test/gearbox-shared.test.mjs': 0.5, // (an estimate, new with issue #476: 19 s here, eight parts exported)
   'packages/cad/test/cache-trust.test.mjs': 0.5,
   'packages/cad/test/belt-tension-spans.test.mjs': 0.5,
   'packages/cad/test/release-cases.test.mjs': 0.5,

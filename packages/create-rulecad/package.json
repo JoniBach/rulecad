@@ -6,6 +6,9 @@
   "bin": {
     "create-rulecad": "index.mjs"
   },
+  "scripts": {
+    "prepack": "node scripts/machines.mjs"
+  },
   "files": [
     "index.mjs",
     "frame-sizes.mjs",

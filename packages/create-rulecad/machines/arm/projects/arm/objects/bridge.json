@@ -3,7 +3,7 @@
   "name": "bridge",
   "title": "Bridge: the 6800's seat",
   "version": "0.1.0",
-  "uses": ["x1c", "arm"],
+  "uses": ["x1c", "gearbox", "bearing-6800"],
   "engine": "manifold",
   "orientation": "Upside to the sky, as it goes on: the pocket opens upward and its ledge prints flat",
   "description": "Three arms across the housing's posts, holding the bearing that takes the output's tipping load.",
@@ -15,10 +15,10 @@
     "under": {"at": [0, 0, 0], "axis": [0, 0, 1]}
   },
   "variables": {
-    "thick": {"value": "arm.bridge", "unit": "mm", "rule": "The bearing's width and a ledge", "interface": true},
-    "bore": {"value": "arm.bearing_bore", "unit": "mm", "rule": "The 6800's bore"},
-    "outer": {"value": "arm.bearing_outer", "unit": "mm", "rule": "The 6800's outside"},
-    "width": {"value": "arm.bearing_width", "unit": "mm", "rule": "The 6800's width"},
+    "thick": {"value": "gearbox.bridge", "unit": "mm", "rule": "The bearing's width and a ledge", "interface": true},
+    "bore": {"value": "bearing_6800.bore", "unit": "mm", "rule": "The 6800's bore"},
+    "outer": {"value": "bearing_6800.outer_diameter", "unit": "mm", "rule": "The 6800's outside"},
+    "width": {"value": "bearing_6800.width", "unit": "mm", "rule": "The 6800's width"},
     "relief": {"value": "thick - width", "unit": "mm", "rule": "Through the ledge, so the seat prints without a bridge"},
     "hub": {"value": 34, "unit": "mm", "rule": "Round the pocket, three lines and more of wall"},
     "post_r": {"value": 37, "unit": "mm", "rule": "On the housing's posts", "interface": true},
@@ -27,7 +27,7 @@
     "p2": {"value": 150, "unit": "°", "rule": "Second post", "interface": true},
     "p3": {"value": 270, "unit": "°", "rule": "Third post", "interface": true},
     "rad": {"value": 0.017453293, "rule": "Radians in a degree"},
-    "sink": {"value": "x1c.layer", "unit": "mm", "rule": "Each screw head sits a layer under the face, so the arm passes over"},
+    "sink": {"value": "x1c.layer", "unit": "mm", "rule": "Each screw head sits a layer under the face, so the link passes over"},
     "segments": {"value": 64, "rule": "Round enough"}
   }
 }

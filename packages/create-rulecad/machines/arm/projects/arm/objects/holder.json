@@ -3,7 +3,7 @@
   "name": "holder",
   "title": "Pen holder with lift",
   "version": "0.1.0",
-  "uses": ["x1c", "arm", "petg"],
+  "uses": ["x1c", "gearbox", "arm", "petg"],
   "engine": "manifold",
   "material": "PETG",
   "orientation": "Flat on the bed: the drawing's x and y are the bed's, the pen's axis along y. The leaves bend within their layers. PETG: it creeps less than PLA held bent",

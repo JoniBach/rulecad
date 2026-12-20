@@ -1,9 +1,9 @@
-// The arm and the leg name their joints' stepper motor once, in their rule set's `motor` (rules/arm.json, rules/leg.json),
-// and every part that holds that motor reads it there: the housing's mount, the upper arm's or thigh's mount for the
-// next joint's motor, and the sun's bore on its shaft. Before issue #475 the sun asked for a plain 'nema17' (a 48 mm
-// body) while the other parts and the assemblies said 17HS4401 (40 mm), so changing the motor in one place left the
-// others behind. Held here for the template machines (packages/create-rulecad/machines) and the bench they are copied
-// from (examples/bench/projects/arm and leg).
+// The arm and the leg name their joints' stepper motor once, in the gearbox they share's rule set (rules/gearbox.json's
+// `motor`, issue #476; before it each machine's own, issue #475), and every part that holds that motor reads it there:
+// the housing's mount, the upper arm's or thigh's mount for the next joint's motor, and the sun's bore on its shaft.
+// Before issue #475 the sun asked for a plain 'nema17' (a 48 mm body) while the other parts and the assemblies said
+// 17HS4401 (40 mm), so changing the motor in one place left the others behind. Held here for the template machines
+// (packages/create-rulecad/machines) and the bench they are made from (examples/bench/projects/arm and leg).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -38,17 +38,17 @@ const OWN_MOTOR = {
 
 const read = (file) => fs.readFileSync(path.join(REPO, file), 'utf8');
 const json = (file) => JSON.parse(read(file));
-const rulesOf = (c) => json(`${c.rules}/${c.machine}.json`).rules;
+const rulesOf = (c) => json(`${c.rules}/gearbox.json`).rules;
 const objectsOf = (c) =>
   fs
     .readdirSync(path.join(REPO, c.project, 'objects'))
     .filter((f) => f.endsWith('.js'))
     .map((f) => f.slice(0, -3));
 
-test('each machine names its stepper once, in its rule set, as a motor @rulecad/motors knows', () => {
+test("each machine names its stepper once, in the gearbox's rule set, as a motor @rulecad/motors knows", () => {
   for (const c of COPIES) {
     const rule = rulesOf(c).motor;
-    assert.ok(rule, `${c.rules}/${c.machine}.json has a rule "motor", the joints' stepper`);
+    assert.ok(rule, `${c.rules}/gearbox.json has a rule "motor", the joints' stepper`);
     assert.equal(rule.unit, undefined, `${c.name}'s motor is a name, with no unit`);
     const m = motorModel(rule.value);
     assert.equal(m.type, 'stepper', `${c.name}'s motor ${rule.value} is a stepper`);
@@ -62,7 +62,7 @@ test('no part of the arm or the leg names a motor in its code but the servo and 
     for (const o of objectsOf(c))
       for (const [, , name] of read(`${c.project}/objects/${o}.js`).matchAll(literal))
         if (!Object.hasOwn(OWN_MOTOR, name)) found.push(`${c.name}/${o}.js: motorModel('${name}')`);
-  assert.deepEqual(found, [], `name the motor in the rule set's "motor" and read it there (v.<machine>.motor)`);
+  assert.deepEqual(found, [], `name the motor in the rule set's "motor" and read it there (v.gearbox.motor)`);
 });
 
 test("every part that holds the joints' stepper reads the rule set's motor", () => {
@@ -70,8 +70,8 @@ test("every part that holds the joints' stepper reads the rule set's motor", () 
     for (const o of HOLDERS[c.machine]) {
       const js = read(`${c.project}/objects/${o}.js`),
         uses = json(`${c.project}/objects/${o}.json`).uses ?? [];
-      assert.match(js, new RegExp(`motorModel\\(v\\.${c.machine}\\.motor\\)`), `${c.name}/${o}.js reads the motor`);
-      assert.ok(uses.includes(c.machine), `${c.name}/${o}.json uses ${c.machine}, the rule set that names the motor`);
+      assert.match(js, /motorModel\(v\.gearbox\.motor\)/, `${c.name}/${o}.js reads the motor`);
+      assert.ok(uses.includes('gearbox'), `${c.name}/${o}.json uses gearbox, the rule set that names the motor`);
     }
 });
 
@@ -93,15 +93,15 @@ test("every stepper the assemblies drive a joint with is the rule set's motor", 
   }
 });
 
-test("the arm's stack is as tall as its motor: motor17 is the rule set's motor's body length", () => {
-  for (const c of COPIES.filter((x) => x.machine === 'arm')) {
+test("the gearbox's stack is as tall as its motor: motor_body is the rule set's motor's body length", () => {
+  for (const c of COPIES) {
     const rules = rulesOf(c),
       body = motorModel(rules.motor.value).figures.body_length;
     assert.equal(
-      rules.motor17.value,
+      rules.motor_body.value,
       body.value,
-      `${c.rules}/arm.json: motor17 is ${rules.motor17.value} mm but a ${rules.motor.value}'s body is ${body.value} mm long: set motor17 to it, so the base stands the shoulder motor on the bench`,
+      `${c.rules}/gearbox.json: motor_body is ${rules.motor_body.value} mm but a ${rules.motor.value}'s body is ${body.value} mm long: set motor_body to it, so the arm's base stands the shoulder motor on the bench`,
     );
-    assert.equal(rules.motor17.unit, body.unit, 'in the same unit');
+    assert.equal(rules.motor_body.unit, body.unit, 'in the same unit');
   }
 });
