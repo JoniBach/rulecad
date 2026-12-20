@@ -103,6 +103,12 @@ or say why it does not.
   `workspace()` of its own, nor start `bin/cad.mjs` itself, nor remove a folder with an `fs.rmSync` of its own:
   `split.test.mjs` and `runner.test.mjs` in `packages/cad/test/` fail if one does. To find every
   run that fails at once, run the tests with `CAD_TEST_AUDIT=<file>`: each is listed in the file, with its test's line.
+- A test never writes into the kit's own folders. To run cad on one of the kit's designs (the bench in
+  `examples/bench`, say), copy its workspace, or the parts of it the test needs, into the `workspace()` first: cad
+  copies each kit rule set a design reads into the workspace's `rules/` folder, so a run in `examples/bench` itself
+  leaves files there that later tests and commits pick up (issue #839). After each part of the tests CI runs
+  `node scripts/stray-files.mjs`, which fails the part and names each file under `examples/` or `packages/` that is
+  new, changed or deleted and not in a `.gitignore`; run it yourself after a test you are writing.
 - Run one file's tests alone: `node --test packages/cad/test/fasten.test.mjs`; one test in it:
   `node --test --test-name-pattern="a yoke" packages/cad/test/fasten.test.mjs`.
 - A check is tested on what it should fail as well as on what it should pass. A new check, or a fix to one, adds a
