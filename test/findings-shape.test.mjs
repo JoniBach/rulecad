@@ -173,14 +173,14 @@ test('each typed package that gives findings publishes the type from its main mo
 });
 
 // One finding in the shape: a known level, words, and a code
-const shaped = (where, found, { code = true } = {}) => {
+const shaped = (where, found) => {
   assert.ok(Array.isArray(found) && found.length, `${where} gave no findings`);
   for (const f of found) {
     const said = `${where}: ${JSON.stringify(f).slice(0, 300)}`;
     assert.ok(LEVELS.includes(f.level), `${said}: the level is not one of ${LEVELS.join(', ')}`);
     assert.equal(typeof f.text, 'string', `${said}: no words`);
     assert.ok(f.text.length, `${said}: empty words`);
-    if (code) assert.ok(typeof f.code === 'string' && f.code.length, `${said}: no code`);
+    assert.ok(typeof f.code === 'string' && f.code.length, `${said}: no code`);
   }
 };
 
@@ -277,14 +277,10 @@ test("cad: a design's units", async () => {
   shaped('cad unitFindings', unitFindings({ variables: { width: { value: 10, unit: 'cm' } } }, 'part.json'));
 });
 
-test('pcb: the board check', async (t) => {
+test('pcb: the board check', async () => {
   const { render, checks } = await import('@rulecad/pcb');
   const rules = (await import('@rulecad/rules/jlcpcb.json', { with: { type: 'json' } })).default.rules;
   const jlcpcb = Object.fromEntries(Object.entries(rules).map(([k, r]) => [k, r.value]));
   const { default: c } = await import('./defects/pcb/narrow-slot.good.mjs');
-  const found = await checks(await render(c.board), { jlcpcb });
-  shaped('pcb checks', found, { code: false });
-  await t.test('each board finding has a code', { todo: 'the board check gives codes from #502' }, () =>
-    shaped('pcb checks', found),
-  );
+  shaped('pcb checks', await checks(await render(c.board), { jlcpcb }));
 });

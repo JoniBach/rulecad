@@ -242,6 +242,48 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
   (`silk_line`, `silk_text`); the keyboard recipe takes them from the fab's rules.
 - `checks()` runs `BOARD_CHECKS` in order, each a small function of `boardContext(json, values, matrix, source)` (what
   the checks read, worked out once), so one check can be run or tested on its own.
+- Each finding is in the kit's one shape, `{ level, text, code, values }`: its level (`pass`, `info`, `warn` or `fail`),
+  its words for people, a code that stays the same whatever the words say, and the numbers behind it (lengths in mm).
+  A program, and `cad check --json`, reads the code and the values, never the words. The codes, in the order the checks
+  run:
+
+  | Check | Code | What it says |
+  | --- | --- | --- |
+  | `designRules` | `pcb.drc` | tscircuit's design-rule errors, or none (`errors`) |
+  | | `pcb.drc.unread` | tscircuit's checks could not read the board |
+  | `routed` | `pcb.routed` | connections with no track (`unrouted`), or every one routed |
+  | `planeCopper` | `pcb.plane` | a plane net's vias and holes outside its copper (`net`, `outside`), or all inside |
+  | | `pcb.plane.missing` | a plane net with no copper drawn |
+  | `keptRouting` | `pcb.kept` | a clone's own tracks and vias not where its source has them (`moved`) |
+  | `repairCut` | `pcb.repair.cut` | repairs the clock cut short (`cut`): warn |
+  | `finish` | `pcb.finish` | tracks leaving a pad at an angle, acute corners (`exits`, `acute`): warn, or fail when the board asks for finishing |
+  | | `pcb.finish.source` | the same, as a clone's source has them: warn |
+  | `tracksAndGaps` | `pcb.tracks` | the narrowest track and nearest gap against the fab's least (`width`, `gap`) |
+  | `makeable` | `pcb.makeable` | a board that can't be made: no size, a hole through its edge, two parts of one name |
+  | `ringsAndVias` | `pcb.via.size` | vias under the fab's hole and pad (`hole`, `pad`) |
+  | | `pcb.ring` | the thinnest ring of a via or plated hole (`ring`): fail under the least, warn under what is recommended |
+  | `viaHoleToTrack` | `pcb.via.track` | a track too near a via's hole (`gap`, `at`) |
+  | `silkscreen` | `pcb.silkscreen` | lines and text the fab can't print (`line`, `text`) |
+  | `undrillable` | `pcb.drill.unsized` | holes with no size to drill (`holes`) |
+  | `unplatedHoles` | `pcb.drill.unplated` | an unplated hole under the fab's least for them (`drill`) |
+  | `smallestDrill` | `pcb.drill` | the smallest drill against the fab's least (`drill`) |
+  | `shapedBoard` | `pcb.outline` | pads outside a shaped board's outline (`outside`); info when only its holes are, said by `pcb.makeable` |
+  | `castellatedHoles` | `pcb.castellated` | half holes against the fab's least size and gap (`drill`, `gap`) |
+  | `price` | `pcb.price` | the board's size against the fab's lowest price (`width`, `height`): pass or info |
+  | `wiring` | `pcb.wiring` | the keys' matrix or direct wiring (`wiring`, `keys`, `gpio`) |
+  | `kicadCheck` | `pcb.kicad` | KiCad's design-rule errors, or none (`version`, `errors`) |
+  | | `pcb.kicad.missing` | KiCad isn't installed: info |
+  | | `pcb.kicad.failed` | KiCad's check did not run: warn |
+  | `asTheSource` | `pcb.inherited` | what a clone's source has too, so not failed (`errors`): info |
+  | `sameAsSource` | `pcb.circuit` | a clone joins the pins its source joins, and no others |
+  | | `pcb.circuit.extra` | pins joined to a net the source leaves them out of |
+  | | `pcb.circuit.missing` | nets naming pins the board doesn't have |
+  | | `pcb.circuit.split` | nets split in two or more on the board |
+  | | `pcb.circuit.shorted` | nets joined that the source keeps apart |
+  | | `pcb.placement` | a small part too far from its anchor's pin (`distance`, `max`), or all within reach |
+  | | `pcb.placement.missing` | a part a placement rule names that isn't on the board |
+  | `tscircuitNotes` | `pcb.notes` | tscircuit's warnings, none about the copper (`kinds`): info |
+
 - The board is also a solid, so it takes part in fit checks: switches on the board, plate over it, board in the case.
 - A Pico under the board has its connections autorouted. That takes minutes; then the build cache keeps it.
   Everything else is drawn by rule.

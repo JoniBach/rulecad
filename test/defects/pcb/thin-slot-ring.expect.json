@@ -1,8 +1,8 @@
 {
   "check": "pcb",
   "about": "a slotted plated hole with a 0.1 mm ring beside its long sides: its ring is measured on its narrow side",
-  "code": "pcb.check",
+  "code": "pcb.ring",
   "level": "fail",
   "text": "1 plated holes with a 0.1 mm ring, under JLCPCB's least",
-  "must_not": [{ "code": "pcb.check", "level": "pass", "text": "plated holes (" }]
+  "must_not": [{ "code": "pcb.ring", "level": "pass", "text": "plated holes (" }]
 }

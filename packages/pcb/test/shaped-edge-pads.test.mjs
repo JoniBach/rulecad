@@ -12,9 +12,12 @@ const jlcpcb = Object.fromEntries(
 // A 30 mm round board: shape.circle's 32 points put one at 0° and one at 45°, both 15 mm out
 const round = (parts) => render({ outline: shape.circle(30), thickness: 1.6, track: 0.25, parts, nets: {} });
 const fails = (f) => f.filter((x) => x.level === 'fail' || x.level === 'warn').map((x) => x.text);
-const said = (f) => f.map((x) => `${x.level}: ${x.text}`).join(' | ');
-const outlineFail = (f) => f.find((x) => x.level === 'fail' && /outside the board's outline/.test(x.text));
-const madeFail = (f) => f.find((x) => x.level === 'fail' && /can't be made as drawn/.test(x.text));
+const said = (f) => f.map((x) => `${x.level} ${x.code}: ${x.text}`).join(' | ');
+// A finding by its level and code
+const coded = (level, code) => (f) => f.find((x) => x.level === level && x.code === code);
+const outlineFail = coded('fail', 'pcb.outline'),
+  outlinePass = coded('pass', 'pcb.outline'),
+  madeFail = coded('fail', 'pcb.makeable');
 
 // A 4 mm square surface pad on the 45° line. Centred at 12.67 mm out (8.96, 8.96) its outer corner is 15.5 mm out, past
 // the rim by 0.5 mm, while its centre is well inside
@@ -32,16 +35,13 @@ const corner = 15.5 / Math.SQRT2 - 2,
 test("a square pad whose corner hangs past a round board's rim fails", async () => {
   const f = await checks(await round([squarePad(corner)]), { jlcpcb });
   assert.ok(outlineFail(f), `a fail about the outline (the check said: ${said(f)})`);
-  assert.ok(!f.some((x) => x.level === 'pass' && /pads and holes inside/.test(x.text)), 'no pass for the outline');
+  assert.ok(!outlinePass(f), 'no pass for the outline');
 });
 
 test('the same pad 1 mm further in passes', async () => {
   const f = await checks(await round([squarePad(corner - inward)]), { jlcpcb });
   assert.deepEqual(fails(f), [], 'no fail or warning');
-  assert.ok(
-    f.some((x) => x.level === 'pass' && /all 1 pads and holes inside/.test(x.text)),
-    said(f),
-  );
+  assert.equal(outlinePass(f)?.values.pads, 1, said(f));
 });
 
 // A plated pad with a 1 × 4 mm slot along y in a 1.6 × 4.6 mm rounded copper pad, on the 90° line. Centred at 13.3 mm,
@@ -69,10 +69,7 @@ test("a slot whose end runs out through a round board's rim fails, named, with h
 test('the same slot 1 mm further in passes', async () => {
   const f = await checks(await round([slotted(12.3)]), { jlcpcb });
   assert.deepEqual(fails(f), [], 'no fail or warning');
-  assert.ok(
-    f.some((x) => x.level === 'pass' && /all 1 pads and holes inside/.test(x.text)),
-    said(f),
-  );
+  assert.equal(outlinePass(f)?.values.pads, 1, said(f));
 });
 
 test("a slotted pad's copper end past the rim fails, though its slot is inside", async () => {

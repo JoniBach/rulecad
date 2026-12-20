@@ -34,6 +34,8 @@ const on = (extra = [], { board = {}, matrix, source } = {}) =>
 // One check alone on that board
 const alone = async (name, extra, o) => named[name](await on(extra, o));
 const said = (found) => found.map((f) => `${f.level}: ${f.text}`);
+// A finding's verdict and the numbers behind it, where only those are tested (the words are said()'s)
+const verdict = (found) => found.map((f) => [f.level, f.code, f.values]);
 const wire = (x, y, width = 0.2, layer = 'top') => ({ x, y, width, layer, route_type: 'wire' });
 const trace = (id, route, more = {}) => ({ type: 'pcb_trace', pcb_trace_id: id, route, ...more });
 const via = (x, y, hole, outer, more = {}) => ({
@@ -109,18 +111,15 @@ test("keptRouting: a clone's kept track moved off where its source has it fails"
   assert.deepEqual(said(await alone('keptRouting', [moved], { source })), [
     "fail: 1 of the source's own tracks and vias aren't where the source has them",
   ]);
-  assert.match(
-    said(await alone('keptRouting', [there], { source }))[0],
-    /^pass: the source's own routing as it was: 1 tracks/,
-  );
+  const [laid] = await alone('keptRouting', [there], { source });
+  assert.deepEqual([laid.level, laid.code, laid.values.tracks, laid.values.moved], ['pass', 'pcb.kept', 1, 0]);
   assert.deepEqual(await alone('keptRouting', [there]), []); // (not a clone)
 });
 
 test('repairCut: repairs the clock cut short warn', async () => {
-  assert.match(
-    said(await alone('repairCut', [], { board: { rulecad_repair: { cut: 2 } } }))[0],
-    /^warn: routing: 2 repairs were cut short/,
-  );
+  assert.deepEqual(verdict(await alone('repairCut', [], { board: { rulecad_repair: { cut: 2 } } })), [
+    ['warn', 'pcb.repair.cut', { cut: 2 }],
+  ]);
   assert.deepEqual(await alone('repairCut'), []);
 });
 
@@ -162,10 +161,8 @@ test("ringsAndVias: a via under the fab's sizes fails; one sized as a clone's so
   ]);
   // (the hand-over: asSourceVia, from the source's via sizes)
   const source = { circuit: { via: { hole: 0.1, pad: 0.2 } } };
-  assert.match(
-    said(await alone('ringsAndVias', [via(0, 0, 0.1, 0.2)], { source }))[0],
-    /^pass: 1 vias .*; 1 as the source has them$/,
-  );
+  const [ring] = await alone('ringsAndVias', [via(0, 0, 0.1, 0.2)], { source });
+  assert.deepEqual([ring.level, ring.code, ring.values.vias, ring.values.as_source], ['pass', 'pcb.ring', 1, 1]);
 });
 
 test("viaHoleToTrack: a track of another net too near a via's hole fails", async () => {
@@ -274,7 +271,9 @@ test("kicadCheck: KiCad's errors fail; KiCad not installed, or not run, is said"
   const ctx = await boardContext(structuredClone(empty), { jlcpcb }, null, null, {
     kicadDrc: async (json, rules) => (runs++, { version: 'test', errors: [], warnings: [], rules }),
   });
-  assert.match(said(await named.kicadCheck(ctx))[0], /^pass: KiCad test's design-rule check/);
+  assert.deepEqual(verdict(await named.kicadCheck(ctx)), [
+    ['pass', 'pcb.kicad', { version: 'test', errors: 0, warnings: 0 }],
+  ]);
   await named.asTheSource(ctx);
   assert.equal(runs, 1);
 });
@@ -345,7 +344,9 @@ test("KiCad's hand-over: a kept track as near the edge as the source's own is ta
   const elsewhere = await boardContext([...structuredClone(empty), kept], { jlcpcb }, null, source, {
     kicadDrc: async () => ({ version: 'test', errors: [edgeError(8)], warnings: [] }),
   });
-  assert.match(said(await named.kicadCheck(elsewhere))[0], /^fail: KiCad test's design-rule check: 1 errors/);
+  assert.deepEqual(verdict(await named.kicadCheck(elsewhere)), [
+    ['fail', 'pcb.kicad', { version: 'test', errors: 1, warnings: 0 }],
+  ]);
   assert.deepEqual(await named.asTheSource(elsewhere), []);
 });
 

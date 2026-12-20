@@ -101,7 +101,7 @@ test(
       const r = repaired(json);
       assert.ok(r.cut > 0, `an attempt cut short (${JSON.stringify(r)})`);
       const found = await checks(json, { jlcpcb });
-      const warn = found.find((f) => f.level === 'warn' && /repair/.test(f.text));
+      const warn = found.find((f) => f.level === 'warn' && f.code === 'pcb.repair.cut');
       assert.ok(
         warn,
         `a warning about the repair (the check said: ${found
@@ -109,7 +109,7 @@ test(
           .map((f) => f.text)
           .join(' | ')})`,
       );
-      assert.match(warn.text, /cut short/);
+      assert.equal(warn.values.cut, r.cut);
     } finally {
       if (was !== undefined) process.env.RULECAD_ROUTE_CACHE = was;
     }
