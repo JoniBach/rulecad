@@ -1245,12 +1245,12 @@
       "slow": true,
       "findings": [
         {
-          "code": "(no code) # plated holes with a # mm ring",
+          "code": "pcb.ring",
           "level": "warn",
           "reason": "the module's plated holes keep a 0.2 mm ring: above JLCPCB's least, under what it recommends, as the board was drawn"
         },
         {
-          "code": "(no code) finish, as the source's own routing has them (no room to change without moving other copper)",
+          "code": "pcb.finish.source",
           "level": "warn",
           "reason": "angled and acute track corners as the source board's own routing has them, with no room to change them without moving other copper"
         }
