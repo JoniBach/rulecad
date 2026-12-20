@@ -2703,7 +2703,7 @@ export function checkAssembly(s) {
         f(
           x.level,
           g.planetary ? x.text : `${g.with} and ${g.joint}: ${x.text}`,
-          x.level === 'pass' ? null : `${g.joint}: ${x.code.split('.')[1]}`,
+          x.level === 'pass' || x.level === 'info' ? null : `${g.joint}: ${x.code.split('.')[1]}`,
           {
             code: x.code,
             at: mid,

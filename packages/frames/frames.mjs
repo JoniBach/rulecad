@@ -24,6 +24,15 @@
 // there. A section is drawn in x (across, its width) and y (up, its height), with the middle of its envelope at the
 // origin; a beam runs along z from end a at z = 0. Its faces are top (+y), bottom (-y), front (-x) and back (+x).
 // Units: mm, grams, degrees.
+/**
+ * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
+ * behind it and where it is.
+ * @typedef {import('./finding-type.mjs').Finding} Finding
+ */
+/**
+ * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
+ * @typedef {import('./finding-type.mjs').Level} Level
+ */
 export * from './profile.mjs';
 export { beamModel, beam, beamAnchor, printable, workOrder } from './beam.mjs';
 export { blindKeyBlocked } from './keyreach.mjs';

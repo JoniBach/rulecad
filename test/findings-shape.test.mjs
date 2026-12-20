@@ -114,6 +114,64 @@ test("a strict typed program takes 'info' as a level, and refuses a level that i
   }
 });
 
+test('each typed package that gives findings publishes the type from its main module, as Finding and Level', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finding-type-'));
+  try {
+    // the packages whose declarations are made for editors and typed programs (scripts/types.mjs), that give findings
+    const typed = [
+      'fea',
+      'fixings',
+      'flexures',
+      'frames',
+      'gears',
+      'model-link',
+      'motors',
+      'printcheck',
+      'robots',
+      'variables',
+    ];
+    const lines = typed.flatMap((name, k) => {
+      const pkg = path.join(root, 'packages', name);
+      const { exports } = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8'));
+      const main = path.join(pkg, (exports['.'] ?? exports).default);
+      const at = JSON.stringify(main);
+      return [
+        `/** @type {import(${at}).Finding} */ export const f${k} = { level: 'info', text: '${name}', code: 'x.y' };`,
+        `/** @type {import(${at}).Level} */ export const l${k} = 'warn';`,
+      ];
+    });
+    // only this file is checked (no --checkJs): the packages' own code is read for its types, not judged
+    fs.writeFileSync(path.join(dir, 'uses.mjs'), `// @ts-check\n${lines.join('\n')}\n`);
+    let said = '';
+    try {
+      execFileSync(
+        process.execPath,
+        [
+          path.join(root, 'node_modules/typescript/bin/tsc'),
+          '--noEmit',
+          '--allowJs',
+          '--strict',
+          '--skipLibCheck',
+          '--target',
+          'es2022',
+          '--module',
+          'nodenext',
+          '--types',
+          'node',
+          path.join(dir, 'uses.mjs'),
+        ],
+        { encoding: 'utf8', stdio: 'pipe', cwd: root },
+      );
+    } catch (e) {
+      said = String(e.stdout);
+    }
+    const mine = said.split('\n').filter((l) => l.includes('uses.mjs'));
+    assert.deepEqual(mine, [], 'a typed program names Finding and Level from each package');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // One finding in the shape: a known level, words, and a code
 const shaped = (where, found, { code = true } = {}) => {
   assert.ok(Array.isArray(found) && found.length, `${where} gave no findings`);

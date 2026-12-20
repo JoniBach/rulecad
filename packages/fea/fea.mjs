@@ -19,6 +19,15 @@
 
 import { material as asMaterial } from './material.mjs';
 import { solve as solveDense } from './geom.mjs';
+/**
+ * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
+ * behind it and where it is.
+ * @typedef {import('./finding-type.mjs').Finding} Finding
+ */
+/**
+ * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
+ * @typedef {import('./finding-type.mjs').Level} Level
+ */
 export { material } from './material.mjs';
 
 /** @typedef {{ nx: number, ny: number, nz?: number, h: number }} GridSize cells along x, y (and z for 3D), and their side in mm */

@@ -24,6 +24,15 @@ import { shaftBore, SHAFT_FITS, seal } from '@rulecad/shapes';
 // so a cut drawn from over the face starts where the motor's own cutters always have
 import { r3, isNum, shown, near, mm, fixed, OUT as LIP } from '@rulecad/fixings/internal';
 
+/**
+ * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
+ * behind it and where it is.
+ * @typedef {import('./finding-type.mjs').Finding} Finding
+ */
+/**
+ * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
+ * @typedef {import('./finding-type.mjs').Level} Level
+ */
 export { driver, setting, powerBudget, DRIVER_EFFICIENCY } from './drivers.mjs';
 
 const { cuboid, cylinder, cylinderElliptic, polygon } = jscad.primitives;
