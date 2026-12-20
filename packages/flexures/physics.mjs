@@ -1022,6 +1022,7 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
     out.fire = fire({
       sys,
       extra: grips.length ? both(extra, handTerm(grips)) : extra,
+      contacts: extra, // (the contacts alone, for where the energy is as the disc leaves: not the finger's grip)
       measure: (q) => measure(q, grips),
       meter,
       centre,
@@ -1370,16 +1371,19 @@ function massOf(loops, h, rho) {
  * damping. Units: mm, N, kg, s (so an acceleration is 1000 F / m in mm/s²). A frame is kept every 0.3 ms; a part
  * striking its stop can be on it for less than that, so for each moving body the step of each 0.3 ms where most acts
  * on it (all of it, springs and contacts) is kept as well, in peaks: what the body check loads it with in the shot.
- * Where the stored energy has gone when the disc leaves is in `exit` (J): the disc's (`energy`), the other bodies'
- * (`kinetic`), still in the springs (`spring`), the flexures' own nodes still moving (`nodes`) and taken by the damping
- * on the way (`damped`); what is left is lost in the steps and the contacts. `scaled` is the mass the stability scaling
- * added, a share of the real moving mass.
- * @returns {{ frames: { t: number, q: number[] }[], peaks: Record<string, { t: number, q: number[] }[]>, speeds: Record<string, number>, exit: { body: string, speed: number, energy: number, t: number, kinetic: Record<string, number>, spring: number, nodes: number, damped: number } | null, stored: number, pressed: number, scaled: number }}
+ * Where the stored energy has gone when the disc leaves is in `exit` (J): the disc's along its way (`energy`, what its
+ * speed says) and in its spin (`spin`), the other bodies' (`kinetic`), still in the springs (`spring`), held where
+ * parts are pressed into what they hit (`contacts`: the contacts alone, never a finger's grip), the flexures' own nodes
+ * still moving (`nodes`) and taken by the damping on the way (`damped`); what is left is lost in the steps and the
+ * contacts (or, below nothing, made by them). `scaled` is the mass the stability scaling added, a share of the real
+ * moving mass.
+ * @returns {{ frames: { t: number, q: number[] }[], peaks: Record<string, { t: number, q: number[] }[]>, speeds: Record<string, number>, exit: { body: string, speed: number, energy: number, spin: number, t: number, kinetic: Record<string, number>, spring: number, contacts: number, nodes: number, damped: number } | null, stored: number, pressed: number, scaled: number }}
  */
 function fire({
   sys,
   extra,
   touching,
+  contacts,
   measure,
   outline,
   loose,
@@ -1596,9 +1600,13 @@ function fire({
             body: disc,
             speed: sp,
             energy: 0.5 * mass[d] * sp * sp,
+            // the disc's own spin as it leaves: its energy too, though not its speed (#862)
+            spin: (0.5 * mass[d + 2] * v[d + 2] ** 2) / 1e6,
             t: k * dt,
             kinetic,
             spring: energyOf(sys, q, { hessian: false }).energy / 1000,
+            // held where parts are pressed into what they hit, the contacts alone (the stops, the rails), as `pressed`
+            contacts: (contacts ?? touching ?? extra)(Float64Array.from(q), new Float64Array(n), null) / 1000,
             // the flexures' own nodes still moving, and what the damping took on the way (J)
             nodes: sys.nodes.reduce(
               (a, nd) =>

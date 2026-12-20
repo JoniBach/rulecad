@@ -1098,7 +1098,7 @@ test('firing: let go, a pusher on a spring throws a loose disc, never with more 
   const f = m.findings.find((x) => x.code === 'lamina.fire');
   assert.ok(f && f.level !== 'fail' && f.exit && f.exit.energy > 0 && f.exit.energy <= f.stored * 1.02, f?.text);
   assert.ok(
-    !m.findings.some((x) => x.code === 'lamina.fire' && /pressed/.test(x.text)),
+    !m.findings.some((x) => x.code === 'lamina.fire' && /already pressed into/.test(x.text)),
     'nothing starts pressed into anything',
   );
   // The frame check loads only frame: no spring root or push is moved onto it from where there is no frame

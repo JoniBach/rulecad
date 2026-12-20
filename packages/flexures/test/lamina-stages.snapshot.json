@@ -381,8 +381,8 @@
    {
     "level": "info",
     "code": "lamina.fire",
-    "text": "fired from drawn: pusher reaches 3.5 m/s; disc leaves at 2.6 m/s after 2.4 ms, with 1.7 mJ: 26% of the 6.4 mJ stored. Of what was stored, as it leaves: 26% in disc, 37% in the other parts moving, 3% still in the springs, 11% in the flexures' own motion, 2% taken by the simulation's damping, and 21% lost in its steps and contacts; to keep its steps stable it added 0.5% to the moving mass",
-    "values": "aa54ed6fc41210e9f6e3fe98ecac2226eb6c29f3f40ed750ab77fa713f288cc7"
+    "text": "fired from drawn: pusher reaches 3.5 m/s; disc leaves at 2.6 m/s after 2.4 ms, with 1.7 mJ: 26% of the 6.4 mJ stored. Of what was stored, as it leaves: 26% in disc, 37% in the other parts moving, 3% still in the springs, 20% held where parts are pressed into what they hit, 11% in the flexures' own motion, 2% taken by the simulation's damping, and 2% lost in its steps and contacts; to keep its steps stable it added 0.5% to the moving mass",
+    "values": "16ad58c25bbd8d8a44f18e5409ad0228daba19665b8b10cd8ea20cf1b668da99"
    },
    {
     "level": "fail",
@@ -429,7 +429,7 @@
   },
   "frames": "c6a952ba7c7fb8e3be9f764cd8d754a1d53330ddc7670b4eee196aaa6fd26252",
   "planned": "048a39c6f720ac5369c0313496a585234143eaa58cc2ec1196bcc89f7c71d738",
-  "mechanism": "e068cf87f0d7fb5c5c0d4f2c6ab86e4325d37f7518dfe90ce062db165e6d0ccc"
+  "mechanism": "8e42034b89b886e5ef9d52fd85424597ee0f839c22a112c2e120e31c7eb90152"
  },
  "flooded": {
   "findings": [
