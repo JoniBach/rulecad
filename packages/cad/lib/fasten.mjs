@@ -2449,20 +2449,52 @@ function slotLength({ F, fx, form, washer }, { end, zHead }, grip) {
       none: null,
       need,
     };
-  const under = `${mm2(grip)} mm under its head (${end.slot.part}${washer ? ', the washer' : ''} and ${lipSays(end.slot)})`,
-    shorter = sold.filter((l) => l < lo - EPS).at(-1) ?? null,
-    longer = sold.find((l) => l > hi + EPS);
-  const none = fx.printed
-    ? `no whole millimetre from ${mm2(lo)} to ${mm2(hi)} mm is a length for the printed bolt: ${under} leaves ${mm2(hi - lo)} mm between ${mm2(need)} mm in the nut and ${mm2(FASTEN.floor.value)} mm kept off the slot's floor. A part of another thickness, or a washer under the head`
-    : `no ${fx.thread} ${form} screw is sold from ${mm2(lo)} to ${mm2(hi)} mm long, what ${under} leaves: ${mm2(need)} mm in the nut and ${mm2(FASTEN.floor.value)} mm kept off the slot's floor (${shorter != null ? `${fx.thread}x${shorter} engages too little, ` : ''}${longer != null ? `${fx.thread}x${longer} reaches the floor` : 'none is that long'}). A part of another thickness, or a washer under the head`;
-  return { pick: null, none, need };
+  // none fits: the sold lengths either side of the window, and why none is in it
+  const gap = {
+    lo,
+    hi,
+    need,
+    grip,
+    shorter: sold.filter((l) => l < lo - EPS).at(-1) ?? null,
+    longer: sold.find((l) => l > hi + EPS) ?? null,
+  };
+  return { pick: null, none: slotNoneSays({ fx, form, washer }, end.slot, gap), need };
+}
+// What a screw into a slot nut passes under its head, in words: the part, the washer and the slot's lips
+const slotThrough = (washer, slot) => `(${slot.part}${washer ? ', the washer' : ''} and ${lipSays(slot)})`;
+/**
+ * fasten.length's words where no length into a slot nut is sold (or, for a printed bolt, no whole millimetre) from
+ * the shortest that engages the nut to the longest that stops short of the slot's floor.
+ * @param {{ fx: object, form: string, washer: object | null }} joint
+ * @param {{ part: string }} slot the slot nut's slot (end.slot)
+ * @param {{ lo: number, hi: number, need: number, grip: number, shorter: number | null, longer: number | null }} gap
+ *   the window of lengths, mm; need: the thread in the nut; shorter, longer: the sold lengths either side of it
+ * @returns {string}
+ */
+export function slotNoneSays({ fx, form, washer }, slot, { lo, hi, need, grip, shorter, longer }) {
+  const under = `${mm2(grip)} mm under its head ${slotThrough(washer, slot)}`,
+    offFloor = `${mm2(FASTEN.floor.value)} mm kept off the slot's floor`,
+    cure = 'A part of another thickness, or a washer under the head';
+  if (fx.printed)
+    return (
+      `no whole millimetre from ${mm2(lo)} to ${mm2(hi)} mm is a length for the printed bolt: ${under} leaves ` +
+      `${mm2(hi - lo)} mm between ${mm2(need)} mm in the nut and ${offFloor}. ${cure}`
+    );
+  const either =
+    (shorter != null ? `${fx.thread}x${shorter} engages too little, ` : '') +
+    (longer != null ? `${fx.thread}x${longer} reaches the floor` : 'none is that long');
+  return (
+    `no ${fx.thread} ${form} screw is sold from ${mm2(lo)} to ${mm2(hi)} mm long, what ${under} leaves: ` +
+    `${mm2(need)} mm in the nut and ${offFloor} (${either}). ${cure}`
+  );
 }
 // Into a bought part's own thread: the longest sold length that stops short of its thread's end, as motor.mount chooses
 function motorLength({ F, fx, form, x }, { end }, grip) {
   const sold = fx.figures.lengths?.value || [],
     tipRoom = DEFAULTS.tip_room.value,
     room = end.depth - (end.motor.reach ? 0 : tipRoom),
-    L0 = [...sold].reverse().find((l) => l > grip + EPS && l - grip <= room + (end.motor.reach ? READ : EPS)); // (a maker's reach is the limit itself: no room kept past it, the mesh's grid allowed)
+    // (a maker's reach is the limit itself: no room kept past it, the mesh's grid allowed)
+    L0 = [...sold].reverse().find((l) => l > grip + EPS && l - grip <= room + (end.motor.reach ? READ : EPS));
   if (L0) {
     const pick = {
       name: F.screwModel(fx, { length: L0, head: form }).name,
@@ -2472,9 +2504,11 @@ function motorLength({ F, fx, form, x }, { end }, grip) {
     };
     return { pick, none: null, need: pick.engaged };
   }
-  const none = end.motor.reach
-    ? `no ${fx.thread} ${form} screw that is sold goes ${mm2(grip)} mm under its head into ${x.into} and stops within the ${mm2(end.depth)} mm its maker allows`
-    : `no ${fx.thread} ${form} screw that is sold goes ${mm2(grip)} mm under its head into ${x.into} and stops within its ${mm2(end.depth)} mm of thread, ${mm2(tipRoom)} mm kept at its tip`;
+  const none =
+    `no ${fx.thread} ${form} screw that is sold goes ${mm2(grip)} mm under its head into ${x.into} and stops ` +
+    (end.motor.reach
+      ? `within the ${mm2(end.depth)} mm its maker allows`
+      : `within its ${mm2(end.depth)} mm of thread, ${mm2(tipRoom)} mm kept at its tip`);
   return { pick: null, none, need: null };
 }
 // Into anything else: fixings' lengthFor, from the stack under the head and what the far end is
@@ -2587,31 +2621,19 @@ function threadMostOf({ F, fx }, sc) {
 // (where the thread holds a screw to less than the seat: what it strips at, and the most to tighten to, at torque t)
 const threadSays = ({ threadMost, threadIn }, t) =>
   threadMost && threadMost.torque < t
-    ? `; its thread in ${threadIn} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate, so tighten to ${mm(threadMost.torque)} N m at most, half that`
+    ? `; its thread in ${threadIn} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate, so tighten ` +
+      `to ${mm(threadMost.torque)} N m at most, half that`
     : '';
 // the screw's length, its grip and how far it goes into the far end, as values; and its grip in words
 const lengthValues = ({ L, grip, inEnd }) => ({ length: L, grip: r3(grip), into: r3(inEnd) });
 const underSays = ({ washer }, { grip }) => `${mm2(grip)} mm under its head${washer ? ' (its washer with it)' : ''}`;
 // fasten.length where no length was given: the one chosen, or why none was
 function chosenSays(J, S, say) {
-  const { fx, form, washer, x } = J,
-    { pick, end, none, model, zTip } = S,
-    lenValues = lengthValues(S),
-    under = underSays(J, S);
-  if (pick && end.slot)
-    say(
-      'fasten.length',
-      'pass',
-      `${pick.name} chosen, the shortest ${fx.printed ? 'that fits (a printed bolt is printed to any whole millimetre)' : 'sold that fits'}: ${under} (${end.slot.part}${washer ? ', the washer' : ''} and ${lipSays(end.slot)}), ${mm2(pick.engaged)} mm into its nut, its tip ${mm2(zTip - end.mouth)} mm into the slot and ${mm2(pick.spare)} mm short of its floor`,
-      { ...lenValues, floor: r3(pick.spare) },
-    );
-  else if (pick)
-    say(
-      'fasten.length',
-      'pass',
-      `${pick.name} chosen, the ${end.motor ? (end.motor.reach ? 'longest sold that goes no further than its maker allows' : 'longest sold that stops short of the end of the thread') : fx.printed ? 'shortest that fits (a printed bolt is printed to any whole millimetre)' : 'shortest sold that fits'}: ${under} and ${mm2(pick.engaged)} mm into ${x.into}${end.kind === 'nut' ? "'s nut" : ''}${pick.spare != null ? `, ${mm2(pick.spare)} mm short of bottoming out` : ''}`,
-      lenValues,
-    );
+  const { form } = J,
+    { pick, end, none, model } = S,
+    lenValues = lengthValues(S);
+  if (pick && end.slot) say('fasten.length', 'pass', slotChosenSays(J, S), { ...lenValues, floor: r3(pick.spare) });
+  else if (pick) say('fasten.length', 'pass', chosenSaysWhy(J, S), lenValues);
   else if (none) say('fasten.length', 'fail', `no length chosen: ${none}`, lenValues);
   else if (form !== 'set')
     say(
@@ -2621,47 +2643,74 @@ function chosenSays(J, S, say) {
       lenValues,
     );
 }
+// the shortest that fits, as a printed bolt's or a sold screw's is chosen
+const shortestSays = (fx) =>
+  fx.printed ? 'shortest that fits (a printed bolt is printed to any whole millimetre)' : 'shortest sold that fits';
+// a length chosen into a slot nut: its grip, how far it goes into the nut and the slot, and its room to the floor
+function slotChosenSays(J, S) {
+  const { pick, end, zTip } = S;
+  return (
+    `${pick.name} chosen, the ${shortestSays(J.fx)}: ${underSays(J, S)} ${slotThrough(J.washer, end.slot)}, ` +
+    `${mm2(pick.engaged)} mm into its nut, its tip ${mm2(zTip - end.mouth)} mm into the slot and ` +
+    `${mm2(pick.spare)} mm short of its floor`
+  );
+}
+// a length chosen into anything else: why it is that one, its grip and how far it goes in
+function chosenSaysWhy(J, S) {
+  const { fx, x } = J,
+    { pick, end } = S;
+  const why = end.motor
+    ? end.motor.reach
+      ? 'longest sold that goes no further than its maker allows'
+      : 'longest sold that stops short of the end of the thread'
+    : shortestSays(fx);
+  return (
+    `${pick.name} chosen, the ${why}: ${underSays(J, S)} and ${mm2(pick.engaged)} mm into ${x.into}` +
+    (end.kind === 'nut' ? "'s nut" : '') +
+    (pick.spare != null ? `, ${mm2(pick.spare)} mm short of bottoming out` : '')
+  );
+}
 // fasten.length where the length was given: held to the stack, the far end's depth and the slot's floor
 function givenSays(J, S, say) {
-  const { x } = J,
-    { pick, end, model, zTip, inEnd, L, sold } = S,
+  const { pick, end, zTip, inEnd, L, sold } = S,
     lenValues = lengthValues(S),
-    under = underSays(J, S),
     tipRoom = DEFAULTS.tip_room.value,
-    wouldDo = pick && pick.length !== L ? `${pick.name} would do` : null;
-  if (inEnd <= EPS)
-    say(
-      'fasten.length',
-      'fail',
-      `${model.name} does not reach ${x.into}: it is ${mm2(L)} mm long and there is ${under}${wouldDo ? `. ${wouldDo}` : ''}`,
-      lenValues,
-    );
+    wouldDo = pick && pick.length !== L ? `${pick.name} would do` : null,
+    said = { lenValues, under: underSays(J, S), wouldDo };
+  // the verdicts, in order: short of the far end, into the slot's floor, within the slot, bottomed out, else through
+  const bottoms =
+    end.blind &&
+    inEnd > end.depth - (end.kind === 'insert' || end.motor?.reach ? 0 : tipRoom) + (end.motor?.reach ? READ : EPS);
+  if (inEnd <= EPS) say('fasten.length', 'fail', shortSays(J, S, said), lenValues);
   else if (end.slot && zTip > end.floor - FASTEN.floor.value + EPS)
-    say(
-      'fasten.length',
-      'fail',
-      `${model.name} reaches the slot's floor: with ${under} its tip goes ${mm2(zTip - end.mouth)} mm into ${end.slot.item}'s ${end.slot.place} slot, whose floor is ${mm2(end.depth)} mm under the face, where ${mm2(FASTEN.floor.value)} mm is kept: it presses on the beam's core and not on its nut${wouldDo ? `. ${wouldDo}` : ''}`,
-      { ...lenValues, floor: r3(end.floor - zTip) },
-    );
+    say('fasten.length', 'fail', slotFloorSays(S, said), { ...lenValues, floor: r3(end.floor - zTip) });
   else if (end.slot)
     say(
       'fasten.length',
       sold ? 'pass' : 'info',
-      `${model.name} reaches: ${under}, its tip ${mm2(zTip - end.mouth)} mm into the slot, ${mm2(end.floor - zTip)} mm short of its floor`,
+      `${S.model.name} reaches: ${said.under}, its tip ${mm2(zTip - end.mouth)} mm into the slot, ` +
+        `${mm2(end.floor - zTip)} mm short of its floor`,
       lenValues,
     );
-  else if (
-    end.blind &&
-    inEnd > end.depth - (end.kind === 'insert' || end.motor?.reach ? 0 : tipRoom) + (end.motor?.reach ? READ : EPS)
-  )
-    say(
-      'fasten.length',
-      'fail',
-      `${model.name} bottoms out: with ${under} it goes ${mm2(inEnd)} mm into a hole ${mm2(end.depth)} mm deep${end.kind === 'insert' ? '' : `, where ${mm2(tipRoom)} mm is kept at its tip`}, so it tightens on its tip and not on its head${wouldDo ? `. ${wouldDo}` : `. Deepen the hole to ${mm2(inEnd + tipRoom)} mm, or use a shorter screw`}`,
-      { ...lenValues, depth: r3(end.depth) },
-    );
-  else reachSays(J, S, say, { lenValues, under, wouldDo });
+  else if (bottoms) say('fasten.length', 'fail', bottomsSays(S, said, tipRoom), { ...lenValues, depth: r3(end.depth) });
+  else reachSays(J, S, say, said);
 }
+// a length given that does not reach the far end
+const shortSays = ({ x }, { model, L }, { under, wouldDo }) =>
+  `${model.name} does not reach ${x.into}: it is ${mm2(L)} mm long and there is ${under}` +
+  (wouldDo ? `. ${wouldDo}` : '');
+// a length given whose tip goes into the slot's floor, past what is kept off it
+const slotFloorSays = ({ model, end, zTip }, { under, wouldDo }) =>
+  `${model.name} reaches the slot's floor: with ${under} its tip goes ${mm2(zTip - end.mouth)} mm into ` +
+  `${end.slot.item}'s ${end.slot.place} slot, whose floor is ${mm2(end.depth)} mm under the face, where ` +
+  `${mm2(FASTEN.floor.value)} mm is kept: it presses on the beam's core and not on its nut` +
+  (wouldDo ? `. ${wouldDo}` : '');
+// a length given that bottoms out in a blind hole
+const bottomsSays = ({ model, end, inEnd }, { under, wouldDo }, tipRoom) =>
+  `${model.name} bottoms out: with ${under} it goes ${mm2(inEnd)} mm into a hole ${mm2(end.depth)} mm deep` +
+  (end.kind === 'insert' ? '' : `, where ${mm2(tipRoom)} mm is kept at its tip`) +
+  `, so it tightens on its tip and not on its head` +
+  (wouldDo ? `. ${wouldDo}` : `. Deepen the hole to ${mm2(inEnd + tipRoom)} mm, or use a shorter screw`);
 // a length given that neither falls short nor bottoms out: how far it stands proud of the nut or the far face
 function reachSays({ fx, x }, { end, zTip, model, sold, inEnd }, say, { lenValues, under, wouldDo }) {
   const far = end.kind === 'nut' ? end.nut.z + end.nut.model.height : end.far,
@@ -2671,14 +2720,20 @@ function reachSays({ fx, x }, { end, zTip, model, sold, inEnd }, say, { lenValue
     say(
       'fasten.length',
       'warn',
-      `${model.name} stands ${mm2(out)} mm proud of ${end.kind === 'nut' ? 'its nut' : `${x.into}'s far face`}, more than its own diameter${wouldDo ? `: ${wouldDo}` : ''}`,
+      `${model.name} stands ${mm2(out)} mm proud of ${end.kind === 'nut' ? 'its nut' : `${x.into}'s far face`}, ` +
+        `more than its own diameter${wouldDo ? `: ${wouldDo}` : ''}`,
       { ...lenValues, proud: r3(out) },
     );
   else if (sold)
     say(
       'fasten.length',
       'pass',
-      `${model.name} reaches: ${under}, ${mm2(inEnd)} mm into ${x.into}${end.kind === 'nut' ? "'s nut" : ''}${end.blind ? `, ${mm2(end.depth - inEnd)} mm short of the hole's end` : out > 1e-6 ? `, its tip ${mm2(out)} mm proud` : ''}`,
+      `${model.name} reaches: ${under}, ${mm2(inEnd)} mm into ${x.into}${end.kind === 'nut' ? "'s nut" : ''}` +
+        (end.blind
+          ? `, ${mm2(end.depth - inEnd)} mm short of the hole's end`
+          : out > 1e-6
+            ? `, its tip ${mm2(out)} mm proud`
+            : ''),
       lenValues,
     );
 }
@@ -2709,27 +2764,24 @@ function motorEngagementSays({ F, fx, x }, { end, inEnd }, say) {
     least = r3(F.engagement(fx, { depth: 1, material: 'steel' }).need),
     turns = +(e / fx.pitch).toFixed(1),
     values = { engaged: r3(e), depth: end.depth, turns, least };
-  if (end.motor.reach && e >= Math.min(least, end.depth) - EPS)
-    say(
-      'fasten.engagement',
-      'pass',
-      `${mm(e)} mm into ${x.into}'s own thread, ${mm(turns)} turns: as far as its maker allows (${end.motor.model}.mount_hole_reach, ${mm(end.depth)} mm), its thread rated by its maker`,
-      values,
-    );
-  else if (e >= least - EPS)
-    say(
-      'fasten.engagement',
-      'pass',
-      `${mm(e)} mm of ${x.into}'s own thread, ${mm(turns)} turns of its ${mm(end.depth)} mm: a bought part's thread, held to its depth and to the ${mm(least)} mm engagement.steel gives any metal`,
-      values,
-    );
-  else
-    say(
-      'fasten.engagement',
-      'fail',
-      `${mm(e)} mm of ${x.into}'s own thread, ${mm(turns)} turns of its ${mm(end.depth)} mm: less than the ${mm(least)} mm engagement.steel gives any metal, so the thread strips before the screw holds. A longer screw, or a counterbore to sink its head`,
-      values,
-    );
+  // the verdict: as far as a maker allows, or the least any metal is given, passes; less fails
+  const atReach = end.motor.reach && e >= Math.min(least, end.depth) - EPS,
+    level = atReach || e >= least - EPS ? 'pass' : 'fail';
+  const own = `${x.into}'s own thread, ${mm(turns)} turns`,
+    of = `of its ${mm(end.depth)} mm`,
+    metal = `the ${mm(least)} mm engagement.steel gives any metal`;
+  say(
+    'fasten.engagement',
+    level,
+    atReach
+      ? `${mm(e)} mm into ${own}: as far as its maker allows (${end.motor.model}.mount_hole_reach, ` +
+          `${mm(end.depth)} mm), its thread rated by its maker`
+      : level === 'pass'
+        ? `${mm(e)} mm of ${own} ${of}: a bought part's thread, held to its depth and to ${metal}`
+        : `${mm(e)} mm of ${own} ${of}: less than ${metal}, so the thread strips before the screw holds. A longer ` +
+          `screw, or a counterbore to sink its head`,
+    values,
+  );
 }
 // (held to the micron it is said in: the length was chosen from the stack rounded to the micron)
 function engagementSays(J, S, say) {
@@ -2751,17 +2803,19 @@ function engagementSays(J, S, say) {
     say(
       'fasten.engagement',
       'fail',
-      `${model.name} engages ${mm(engaged)} mm of thread in ${what2}, ${mm(values.turns)} turns, where ${rule}: ${engagementCure(J, S)}`,
+      `${model.name} engages ${mm(engaged)} mm of thread in ${what2}, ${mm(values.turns)} turns, where ${rule}: ` +
+        engagementCure(J, S),
       values,
     );
 }
 // what the thread is engaged in, in words
 function engagedIn({ x }, { end, avail, intoMat }) {
-  return end.kind === 'nut'
-    ? `its ${end.nut.model.name}, ${mm(avail)} mm high`
-    : end.kind === 'insert'
-      ? `the insert, ${mm(avail)} mm long`
-      : `${intoMat.name ? `${intoMat.name}${intoMat.cls && intoMat.known ? ` (a${intoMat.cls === 'aluminium' ? 'n' : ''} ${intoMat.cls})` : ''}` : end.kind === 'pilot' ? 'plastic' : x.into}`;
+  if (end.kind === 'nut') return `its ${end.nut.model.name}, ${mm(avail)} mm high`;
+  if (end.kind === 'insert') return `the insert, ${mm(avail)} mm long`;
+  if (!intoMat.name) return end.kind === 'pilot' ? 'plastic' : x.into;
+  // (a material the kit knows says its class: pla (a plastic), al6061 (an aluminium))
+  const cls = intoMat.cls && intoMat.known ? ` (a${intoMat.cls === 'aluminium' ? 'n' : ''} ${intoMat.cls})` : '';
+  return `${intoMat.name}${cls}`;
 }
 // the rule the engagement is held to, in words
 function engagementRule({ fx }, { end, need, intoMat }) {
@@ -2773,14 +2827,18 @@ function engagementRule({ fx }, { end, need, intoMat }) {
         ? `fixings.insert_engagement asks a diameter of thread or the whole insert, ${mm(need)} mm`
         : end.kind === 'pilot' && fx.figures.pilot_depth
           ? `${fx.set}.pilot_depth asks ${mm(need)} mm`
-          : `engagement.${end.kind === 'pilot' ? 'plastic' : (intoMat.cls ?? 'plastic')} asks ${mm(need / fx.major)} diameters, ${mm(need)} mm`;
+          : `engagement.${end.kind === 'pilot' ? 'plastic' : (intoMat.cls ?? 'plastic')} asks ` +
+            `${mm(need / fx.major)} diameters, ${mm(need)} mm`;
 }
 // what would engage enough thread
 function engagementCure({ x }, { end, need, avail, pick, none, L, grip }) {
   return avail < need - EPS
     ? end.kind === 'insert' || end.kind === 'nut'
       ? `there is only ${mm(avail)} mm of it`
-      : `the hole offers ${mm(avail)} mm: ${end.blind ? `deepen it to ${mm(need + DEFAULTS.tip_room.value)} mm` : `${x.into} wants ${mm(need)} mm of thread on the axis`}`
+      : `the hole offers ${mm(avail)} mm: ` +
+        (end.blind
+          ? `deepen it to ${mm(need + DEFAULTS.tip_room.value)} mm`
+          : `${x.into} wants ${mm(need)} mm of thread on the axis`)
     : pick && pick.length > L
       ? `${pick.name} would do`
       : none

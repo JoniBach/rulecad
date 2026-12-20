@@ -557,6 +557,53 @@ function printPose(f, m, { pose, roof, recess, sunk, pocket, plate, seat }) {
   } else f('pass', `${said}: nothing spans`, 'mount.printable', { values: { pose } });
 }
 
+// mount.plate's words where the boss's pocket is as deep as the plate or deeper
+const pocketSays = (plate, pocketDepth) =>
+  `the plate is ${plate} mm thick and the boss's pocket ${pocketDepth} mm deep: it needs to be thicker than that, ` +
+  `or it's only a hole`;
+// The numbers of mount.engagement: the thread the screws engage past the plate, up to the depth the motor is tapped;
+// the least one diameter asks (engagement.steel); whether they reach the thread at all; and the longest length sold
+// that would engage enough and stop short of the thread's end
+function engagementSums(m, fx, { under, thickest, screwLength, count }) {
+  const least = +(LEAST.value * fx.major).toFixed(3),
+    lengths = fx.figures.lengths?.value ?? [];
+  return {
+    engaged: +Math.max(0, Math.min(screwLength - under, thickest)).toFixed(3),
+    least,
+    count,
+    under,
+    thickest,
+    screwLength,
+    reaches: screwLength - under > 1e-9,
+    name: `${fx.thread}x${+screwLength.toFixed(3)} ${fx.head.form}`,
+    form: fx.head.form,
+    depthRule: `${m.name}.mount_hole_depth`,
+    fits: [...lengths].reverse().find((L) => L - under <= thickest + 1e-9 && L - under >= least - 1e-9),
+  };
+}
+// mount.engagement in words: the screws, what they engage (or that they do not reach), and what would do
+function engagementSays(e, { thread, d, sunk }) {
+  const { engaged, least, count: n, under, thickest, screwLength, name, depthRule, fits } = e;
+  const dia = (x) => `${+x.toFixed(2)} diameter${+x.toFixed(2) === 1 ? '' : 's'}`,
+    An = an(thread).replace(/^a/, 'A'),
+    fix = fits
+      ? ` ${An}x${fits} ${e.form} would engage ${+(fits - under).toFixed(3)} mm`
+      : ` No length sold reaches ${least} mm of thread and stops short of the motor's ${thickest} mm: a ` +
+        `${sunk ? 'deeper counterbore' : 'counterbore'} or a thinner plate at the screws`;
+  const said = `${n} ${name} screw${n > 1 ? 's' : ''} through ${+under.toFixed(3)} mm of plate`,
+    into = `engage ${engaged} mm of the motor's ${thickest} mm of ${thread} thread (${depthRule}), ${dia(engaged / d)}`;
+  if (!e.reaches)
+    return (
+      `${said} do not reach the motor's thread: ${name} ends ` +
+      (under - screwLength > 1e-9 ? `${+(under - screwLength).toFixed(3)} mm short of` : 'at') +
+      ` its face.${fix}`
+    );
+  return engaged < least - 1e-9
+    ? `${said} ${into}: less than the ${least} mm (engagement.steel, ${LEAST.value} diameter, the least any metal ` +
+        `is given), so the thread strips before the screw holds.${fix}`
+    : `${said} ${into}, at least the ${least} mm engagement.steel gives any metal`;
+}
+
 /**
  * What a part needs to hold a motor, as numbers: the pocket, the holes, the screws. mount() cuts it. The screws are
  * @rulecad/fixings' models, their holes and seats its clearance hole and counterbore. Where the motor's holes are
@@ -638,12 +685,7 @@ export function mountModel(m, p) {
     plate,
     seat: cone ? { head: screw.headHeight, cone: r3(cone), deep: r3(screw.headHeight + cone) } : null,
   });
-  if (pocketDepth >= plate && m.mount.side === 1)
-    f(
-      'fail',
-      `the plate is ${plate} mm thick and the boss's pocket ${pocketDepth} mm deep: it needs to be thicker than that, or it's only a hole`,
-      'mount.plate',
-    );
+  if (pocketDepth >= plate && m.mount.side === 1) f('fail', pocketSays(plate, pocketDepth), 'mount.plate');
   const thickest = h.thread ? h.depth : 0;
   // a screw's length: through the plate, into the thread, its head sunk or not; or the one asked for
   const under = plate - (p.counterbore ? screw.headHeight : 0);
@@ -663,44 +705,21 @@ export function mountModel(m, p) {
   // the screw's thread in the motor's: what passes the plate, up to the depth the motor is tapped
   let engaged = null;
   if (m.mount.side === 1 && h.thread && thickest > 0) {
-    engaged = +Math.max(0, Math.min(screwLength - under, thickest)).toFixed(3);
-    const least = +(LEAST.value * d).toFixed(3),
-      n = h.holes.length,
-      name = `${thread}x${+screwLength.toFixed(3)} ${fx.head.form}`,
-      depthRule = `${m.name}.mount_hole_depth`;
-    const lengths = fx.figures.lengths?.value ?? [],
-      fits = [...lengths].reverse().find((L) => L - under <= thickest + 1e-9 && L - under >= least - 1e-9);
-    const dia = (x) => `${+x.toFixed(2)} diameter${+x.toFixed(2) === 1 ? '' : 's'}`,
-      An = an(thread).replace(/^a/, 'A'),
-      fix = fits
-        ? ` ${An}x${fits} ${fx.head.form} would engage ${+(fits - under).toFixed(3)} mm`
-        : ` No length sold reaches ${least} mm of thread and stops short of the motor's ${thickest} mm: a ${p.counterbore ? 'deeper counterbore' : 'counterbore'} or a thinner plate at the screws`;
-    const said = `${n} ${name} screw${n > 1 ? 's' : ''} through ${+under.toFixed(3)} mm of plate`,
-      vals = {
-        values: { engaged, depth: thickest, least, length: screwLength, under: +under.toFixed(3), count: n },
-        refs: { screw: name, rule: depthRule, least: 'engagement.steel', kind: LEAST.kind },
-      };
-    if (screwLength - under <= 1e-9)
-      f(
-        'fail',
-        `${said} do not reach the motor's thread: ${name} ends ${under - screwLength > 1e-9 ? `${+(under - screwLength).toFixed(3)} mm short of` : 'at'} its face.${fix}`,
-        'mount.engagement',
-        vals,
-      );
-    else if (engaged < least - 1e-9)
-      f(
-        'fail',
-        `${said} engage ${engaged} mm of the motor's ${thickest} mm of ${thread} thread (${depthRule}), ${dia(engaged / d)}: less than the ${least} mm (engagement.steel, ${LEAST.value} diameter, the least any metal is given), so the thread strips before the screw holds.${fix}`,
-        'mount.engagement',
-        vals,
-      );
-    else
-      f(
-        'pass',
-        `${said} engage ${engaged} mm of the motor's ${thickest} mm of ${thread} thread (${depthRule}), ${dia(engaged / d)}, at least the ${least} mm engagement.steel gives any metal`,
-        'mount.engagement',
-        vals,
-      );
+    const e = engagementSums(m, fx, { under, thickest, screwLength, count: h.holes.length });
+    engaged = e.engaged;
+    // the verdict: a screw that does not reach the thread, or engages less than one diameter, fails
+    const level = !e.reaches || e.engaged < e.least - 1e-9 ? 'fail' : 'pass';
+    f(level, engagementSays(e, { thread, d, sunk: !!p.counterbore }), 'mount.engagement', {
+      values: {
+        engaged,
+        depth: thickest,
+        least: e.least,
+        length: screwLength,
+        under: +under.toFixed(3),
+        count: e.count,
+      },
+      refs: { screw: e.name, rule: e.depthRule, least: 'engagement.steel', kind: LEAST.kind },
+    });
   }
   return {
     plate,

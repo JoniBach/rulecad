@@ -1,0 +1,34 @@
+{
+ "slotNone": [
+  "no M5 cap screw is sold from 9.23 to 9.61 mm long, what 5.2 mm under its head (plate and the slot's 1.8 mm lip) leaves: 4 mm in the nut and 0.3 mm kept off the slot's floor (M5x8 engages too little, M5x10 reaches the floor). A part of another thickness, or a washer under the head",
+  "no M5 button screw is sold from 12.5 to 12.9 mm long, what 8.3 mm under its head (bracket, the washer and the 3.25 mm down to its nut's seat under the slot's sloped 1.8 mm lips) leaves: 4 mm in the nut and 0.3 mm kept off the slot's floor (M5x12 engages too little, none is that long). A part of another thickness, or a washer under the head",
+  "no M4 cap screw is sold from 5.1 to 5.6 mm long, what 2 mm under its head (plate and the slot's 1.8 mm lip) leaves: 3.2 mm in the nut and 0.3 mm kept off the slot's floor (M4x6 reaches the floor). A part of another thickness, or a washer under the head",
+  "no whole millimetre from 10.2 to 10.8 mm is a length for the printed bolt: 4.12 mm under its head (foot and the slot's 2.2 mm lip) leaves 0.6 mm between 5 mm in the nut and 0.3 mm kept off the slot's floor. A part of another thickness, or a washer under the head"
+ ],
+ "phase": [
+  "planet p2 can't mesh with the sun and the ring at once where it is (120.00° round the sun): planets go every 120.00°, and (S + R) / planets must be whole (72 / 3)",
+  "planet planet-b can't mesh with the sun and the ring at once where it is (90.00° round the sun): planets go every 90.00°, and (S + R) / planets must be whole (81 / 4)",
+  "planet p3 can't mesh with the sun and the ring at once where it is (240.00° round the sun): planets go every 120.00°, and (S + R) / planets must be whole (72 / 3)"
+ ],
+ "ratio": [
+  "the sun drives the carrier and the planets (the ring held): 0.25 turns of the carrier for each turn of the sun, the same way",
+  "the carrier drives the sun and the planets (the ring held): 4 turns of the sun for each turn of the carrier, the same way",
+  "the sun drives the ring (the carrier held): 0.3333 turns of the ring for each turn of the sun, opposite ways"
+ ],
+ "second": [
+  "the second ring turns 0.01235 of the sun's turn, the other way (81:1, about 81% efficient, an estimate)",
+  "the second ring turns 0.05 of the carrier's turn, the same way (20:1, about 60% efficient, an estimate)"
+ ],
+ "fit": [
+  "pin in hole: closest gap 0.21 mm",
+  "lid on box: closest gap 0.6 mm (1 of 2 in range), wanted 0.1 to 0.3 mm (lid#2), 4.25 mm from hinge",
+  "arm apart: not near each other, wanted to 2 mm (arm)",
+  "arm anywhere: not near each other",
+  "peg press: press fit, 0.08 mm deep (about 1.234 mm³)",
+  "peg too deep: may overlap 0.3 mm deep (5 mm³), wanted -0.1 to -0.05 mm (into each other 0.05 to 0.1 mm deep) (peg). \"May overlap\": under 0.5 mm³, measured by JSCAD, which can read the seams its unions and cuts leave as that much overlap. To measure exactly, install Manifold",
+  "clip overlap: overlap 0.5 mm deep (2 mm³), wanted 0 to 1 mm (no overlap) (clip)",
+  "shaft through: overlap 2 mm deep, allowed",
+  "press range: overlap 0.02 mm deep (0.1 mm³), wanted -0.2 to -0.05 mm (into each other 0.05 to 0.2 mm deep) (a)",
+  "press min: overlap 0.4 mm deep (3 mm³) (0 of 2 in range), wanted -0.2 to 0.3 mm (into each other no deeper than 0.2 mm) (b, c)"
+ ]
+}

@@ -1,0 +1,570 @@
+{
+ "nema17 plate 5": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 2.6 mm high, running out of the far face 17.3 mm across: nothing spans"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 4,
+    "depth": 4.5,
+    "least": 3,
+    "length": 9,
+    "under": 5,
+    "count": 4
+   },
+   "text": "4 M3x9 cap screws through 5 mm of plate engage 4 mm of the motor's 4.5 mm of M3 thread (nema17.mount_hole_depth), 1.33 diameters, at least the 3 mm engagement.steel gives any metal"
+  }
+ ],
+ "nema17 plate 5 counterbore": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 2.6 mm high, running out of the far face 17.3 mm across, and the screw heads' counterbores open upward: nothing spans"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 4,
+    "depth": 4.5,
+    "least": 3,
+    "length": 6,
+    "under": 2,
+    "count": 4
+   },
+   "text": "4 M3x6 cap screws through 2 mm of plate engage 4 mm of the motor's 4.5 mm of M3 thread (nema17.mount_hole_depth), 1.33 diameters, at least the 3 mm engagement.steel gives any metal"
+  }
+ ],
+ "nema17 plate 2": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket goes right through the plate, so nothing is over it: nothing spans"
+  },
+  {
+   "level": "fail",
+   "code": "mount.plate",
+   "text": "the plate is 2 mm thick and the boss's pocket 2.4 mm deep: it needs to be thicker than that, or it's only a hole"
+  },
+  {
+   "level": "warn",
+   "code": "mount.plate",
+   "text": "a 2 mm plate is thin for M3 screws: at least 4.5 mm, or the head pulls through"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 4,
+    "depth": 4.5,
+    "least": 3,
+    "length": 6,
+    "under": 2,
+    "count": 4
+   },
+   "text": "4 M3x6 cap screws through 2 mm of plate engage 4 mm of the motor's 4.5 mm of M3 thread (nema17.mount_hole_depth), 1.33 diameters, at least the 3 mm engagement.steel gives any metal"
+  }
+ ],
+ "nema17 plate 2.6": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 0.2 mm high, running out of the far face 22.1 mm across: nothing spans"
+  },
+  {
+   "level": "warn",
+   "code": "mount.plate",
+   "text": "a 2.6 mm plate is thin for M3 screws: at least 4.5 mm, or the head pulls through"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 4.4,
+    "depth": 4.5,
+    "least": 3,
+    "length": 7,
+    "under": 2.6,
+    "count": 4
+   },
+   "text": "4 M3x7 cap screws through 2.6 mm of plate engage 4.4 mm of the motor's 4.5 mm of M3 thread (nema17.mount_hole_depth), 1.47 diameters, at least the 3 mm engagement.steel gives any metal"
+  }
+ ],
+ "nema17 plate 6 M3x6": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 3.6 mm high, running out of the far face 15.3 mm across: nothing spans"
+  },
+  {
+   "level": "fail",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 0,
+    "depth": 4.5,
+    "least": 3,
+    "length": 6,
+    "under": 6,
+    "count": 4
+   },
+   "text": "4 M3x6 cap screws through 6 mm of plate do not reach the motor's thread: M3x6 cap ends at its face. An M3x10 cap would engage 4 mm"
+  }
+ ],
+ "nema17 plate 6 M3x8": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 3.6 mm high, running out of the far face 15.3 mm across: nothing spans"
+  },
+  {
+   "level": "fail",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 2,
+    "depth": 4.5,
+    "least": 3,
+    "length": 8,
+    "under": 6,
+    "count": 4
+   },
+   "text": "4 M3x8 cap screws through 6 mm of plate engage 2 mm of the motor's 4.5 mm of M3 thread (nema17.mount_hole_depth), 0.67 diameters: less than the 3 mm (engagement.steel, 1 diameter, the least any metal is given), so the thread strips before the screw holds. An M3x10 cap would engage 4 mm"
+  }
+ ],
+ "nema17 plate 6 M3x4": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 3.6 mm high, running out of the far face 15.3 mm across: nothing spans"
+  },
+  {
+   "level": "fail",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 0,
+    "depth": 4.5,
+    "least": 3,
+    "length": 4,
+    "under": 6,
+    "count": 4
+   },
+   "text": "4 M3x4 cap screws through 6 mm of plate do not reach the motor's thread: M3x4 cap ends 2 mm short of its face. An M3x10 cap would engage 4 mm"
+  }
+ ],
+ "nema17 plate 6 M3x6 counterbore": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 3.6 mm high, running out of the far face 15.3 mm across, and the screw heads' counterbores open upward: nothing spans"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 3,
+    "depth": 4.5,
+    "least": 3,
+    "length": 6,
+    "under": 3,
+    "count": 4
+   },
+   "text": "4 M3x6 cap screws through 3 mm of plate engage 3 mm of the motor's 4.5 mm of M3 thread (nema17.mount_hole_depth), 1 diameter, at least the 3 mm engagement.steel gives any metal"
+  }
+ ],
+ "nema17 plate 5 M3x12": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 2.6 mm high, running out of the far face 17.3 mm across: nothing spans"
+  },
+  {
+   "level": "warn",
+   "code": "mount.screw",
+   "text": "an M3 × 12 would bottom out in the motor's 4.5 mm of thread"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 4.5,
+    "depth": 4.5,
+    "least": 3,
+    "length": 12,
+    "under": 5,
+    "count": 4
+   },
+   "text": "4 M3x12 cap screws through 5 mm of plate engage 4.5 mm of the motor's 4.5 mm of M3 thread (nema17.mount_hole_depth), 1.5 diameters, at least the 3 mm engagement.steel gives any metal"
+  }
+ ],
+ "nema17 plate 5 M3x8 button": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 2.6 mm high, running out of the far face 17.3 mm across: nothing spans"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 3,
+    "depth": 4.5,
+    "least": 3,
+    "length": 8,
+    "under": 5,
+    "count": 4
+   },
+   "text": "4 M3x8 button screws through 5 mm of plate engage 3 mm of the motor's 4.5 mm of M3 thread (nema17.mount_hole_depth), 1 diameter, at least the 3 mm engagement.steel gives any metal"
+  }
+ ],
+ "nema17 plate 30": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 8.3 mm high, closing on the shaft hole: nothing spans"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 4,
+    "depth": 4.5,
+    "least": 3,
+    "length": 34,
+    "under": 30,
+    "count": 4
+   },
+   "text": "4 M3x34 cap screws through 30 mm of plate engage 4 mm of the motor's 4.5 mm of M3 thread (nema17.mount_hole_depth), 1.33 diameters, at least the 3 mm engagement.steel gives any metal"
+  }
+ ],
+ "nema17 plate 30 counterbore": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 8.3 mm high, closing on the shaft hole, and the screw heads' counterbores open upward: nothing spans"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 4,
+    "depth": 4.5,
+    "least": 3,
+    "length": 31,
+    "under": 27,
+    "count": 4
+   },
+   "text": "4 M3x31 cap screws through 27 mm of plate engage 4 mm of the motor's 4.5 mm of M3 thread (nema17.mount_hole_depth), 1.33 diameters, at least the 3 mm engagement.steel gives any metal"
+  }
+ ],
+ "nema14 plate 4": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 1.6 mm high, running out of the far face 19.3 mm across: nothing spans"
+  },
+  {
+   "level": "warn",
+   "code": "mount.plate",
+   "text": "a 4 mm plate is thin for M3 screws: at least 4.5 mm, or the head pulls through"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 3,
+    "depth": 3.5,
+    "least": 3,
+    "length": 7,
+    "under": 4,
+    "count": 4
+   },
+   "text": "4 M3x7 cap screws through 4 mm of plate engage 3 mm of the motor's 3.5 mm of M3 thread (nema14.mount_hole_depth), 1 diameter, at least the 3 mm engagement.steel gives any metal"
+  }
+ ],
+ "nema14 plate 6 M3x6": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 3.6 mm high, running out of the far face 15.3 mm across: nothing spans"
+  },
+  {
+   "level": "fail",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 0,
+    "depth": 3.5,
+    "least": 3,
+    "length": 6,
+    "under": 6,
+    "count": 4
+   },
+   "text": "4 M3x6 cap screws through 6 mm of plate do not reach the motor's thread: M3x6 cap ends at its face. No length sold reaches 3 mm of thread and stops short of the motor's 3.5 mm: a counterbore or a thinner plate at the screws"
+  }
+ ],
+ "28byj48 plate 6": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 1.8 mm high, closing on the shaft hole: nothing spans"
+  }
+ ],
+ "28byj48 plate 3": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 1.1 mm high, running out of the far face 7.3 mm across: nothing spans"
+  },
+  {
+   "level": "warn",
+   "code": "mount.plate",
+   "text": "a 3 mm plate is thin for M4 screws: at least 6 mm, or the head pulls through"
+  }
+ ],
+ "n20 plate 3": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 0.3 mm high, closing on the shaft hole: nothing spans"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 2,
+    "depth": 2.5,
+    "least": 1.6,
+    "length": 5,
+    "under": 3,
+    "count": 2
+   },
+   "text": "2 M1.6x5 cap screws through 3 mm of plate engage 2 mm of the motor's 2.5 mm of M1.6 thread (n20.mount_hole_depth), 1.25 diameters, at least the 1.6 mm engagement.steel gives any metal"
+  }
+ ],
+ "n20 plate 1": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket goes right through the plate, so nothing is over it: nothing spans"
+  },
+  {
+   "level": "fail",
+   "code": "mount.plate",
+   "text": "the plate is 1 mm thick and the boss's pocket 1.1 mm deep: it needs to be thicker than that, or it's only a hole"
+  },
+  {
+   "level": "warn",
+   "code": "mount.plate",
+   "text": "a 1 mm plate is thin for M1.6 screws: at least 2.4000000000000004 mm, or the head pulls through"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 2,
+    "depth": 2.5,
+    "least": 1.6,
+    "length": 3,
+    "under": 1,
+    "count": 2
+   },
+   "text": "2 M1.6x3 cap screws through 1 mm of plate engage 2 mm of the motor's 2.5 mm of M1.6 thread (n20.mount_hole_depth), 1.25 diameters, at least the 1.6 mm engagement.steel gives any metal"
+  }
+ ],
+ "n20 plate 6": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): the boss's pocket ends in a 45° cone 0.3 mm high, closing on the shaft hole: nothing spans"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 2,
+    "depth": 2.5,
+    "least": 1.6,
+    "length": 8,
+    "under": 6,
+    "count": 2
+   },
+   "text": "2 M1.6x8 cap screws through 6 mm of plate engage 2 mm of the motor's 2.5 mm of M1.6 thread (n20.mount_hole_depth), 1.25 diameters, at least the 1.6 mm engagement.steel gives any metal"
+  }
+ ],
+ "sg90 plate 3": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "prints with either face on the bed: the slot for the body and the screws' holes go straight through"
+  }
+ ],
+ "mg90s plate 3": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "prints with either face on the bed: the slot for the body and the screws' holes go straight through"
+  }
+ ],
+ "bldc2204 plate 3": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): there is no boss pocket to roof: nothing spans"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 2,
+    "depth": 2.5,
+    "least": 2,
+    "length": 5,
+    "under": 3,
+    "count": 4
+   },
+   "text": "4 M2x5 cap screws through 3 mm of plate engage 2 mm of the motor's 2.5 mm of M2 thread (bldc2204.mount_hole_depth), 1 diameter, at least the 2 mm engagement.steel gives any metal"
+  }
+ ],
+ "bldc2204 plate 2": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): there is no boss pocket to roof: nothing spans"
+  },
+  {
+   "level": "warn",
+   "code": "mount.plate",
+   "text": "a 2 mm plate is thin for M2 screws: at least 3 mm, or the head pulls through"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 2,
+    "depth": 2.5,
+    "least": 2,
+    "length": 4,
+    "under": 2,
+    "count": 4
+   },
+   "text": "4 M2x4 cap screws through 2 mm of plate engage 2 mm of the motor's 2.5 mm of M2 thread (bldc2204.mount_hole_depth), 1 diameter, at least the 2 mm engagement.steel gives any metal"
+  }
+ ],
+ "bldc2204 plate 6": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "motor"
+   },
+   "text": "drawn to print with the motor's face on the bed (pose: 'motor'): there is no boss pocket to roof: nothing spans"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 2,
+    "depth": 2.5,
+    "least": 2,
+    "length": 8,
+    "under": 6,
+    "count": 4
+   },
+   "text": "4 M2x8 cap screws through 6 mm of plate engage 2 mm of the motor's 2.5 mm of M2 thread (bldc2204.mount_hole_depth), 1 diameter, at least the 2 mm engagement.steel gives any metal"
+  }
+ ],
+ "bldc2204 plate 6 outside": [
+  {
+   "level": "pass",
+   "code": "mount.printable",
+   "values": {
+    "pose": "outside"
+   },
+   "text": "drawn to print with its outer face on the bed and the motor's face up (pose: 'outside'): the shaft hole goes straight through: nothing spans"
+  },
+  {
+   "level": "pass",
+   "code": "mount.engagement",
+   "values": {
+    "engaged": 2,
+    "depth": 2.5,
+    "least": 2,
+    "length": 8,
+    "under": 6,
+    "count": 4
+   },
+   "text": "4 M2x8 cap screws through 6 mm of plate engage 2 mm of the motor's 2.5 mm of M2 thread (bldc2204.mount_hole_depth), 1 diameter, at least the 2 mm engagement.steel gives any metal"
+  }
+ ]
+}

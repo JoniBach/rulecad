@@ -124,49 +124,27 @@ export function printedBoltModel(m, o = {}) {
   const caps = { tension: tensionLoad, strip: stripLoad, ...(headShear != null ? { head: headShear } : {}) };
   const governs = /** @type {'tension' | 'strip' | 'head'} */ (Object.entries(caps).sort((x, y) => x[1] - y[1])[0][0]),
     breaking = caps[governs];
-  const across =
-    axis === 'z'
-      ? `across its layers (it prints standing on its head)${w.note}`
-      : 'along its layers (it prints lying on a flat)';
+  // (the numbers the sentence reads: the verdict, governs, is chosen above)
+  const sums = { fx, mat, axis, w, root, rootArea, sTension, tensionLoad, depth, nut, sh, t, teeth, stripArea, tau };
+  Object.assign(sums, { stripLoad, headShear, headHeight: sc.headHeight, governs, breaking });
   out.push(
-    finding(
-      'info',
-      `${a(fx.thread)} printed bolt in ${mat.name} breaks at about ${mm(n1(breaking))} N, ` +
-        (governs === 'tension'
-          ? 'pulled apart across its root'
-          : governs === 'strip'
-            ? 'its teeth sheared off in the nut'
-            : 'its head sheared off') +
-        `: its ${mm(root)} mm root, ${mm(n2(rootArea))} mm², pulled ${across} at ${sTension.name} ` +
-        `${mm(sTension.value)} MPa, ${mm(n1(tensionLoad))} N; ${mm(depth)} mm of thread in a ${nut} nut shears ` +
-        `its ` +
-        (nut === 'printed' ? 'weaker teeth' : 'teeth') +
-        ` over ${mm(n2(stripArea))} mm² (π D Le w / P, the teeth as drawn: ` +
-        (teeth === 'bolt'
-          ? `the bolt's ${mm(sh.width)} mm wide on the ${mm(sh.plane)} mm cylinder through the nut's tips`
-          : `the nut's ${mm(sh.mateWidth)} mm wide on the ${mm(sh.matePlane)} mm cylinder through the bolt's tips`) +
-        `, where the flanks overlap ${mm(t.overlap)} mm) at ${mm(n2(tau))} MPa, ${mm(n1(stripLoad))} N` +
-        (headShear != null ? `; its ${mm(sc.headHeight)} mm head shears off at ${mm(n1(headShear))} N` : '') +
-        `. Every strength is an estimate: test one that matters`,
-      'bolt.strength',
-      {
-        values: {
-          breaking: n1(breaking),
-          tension: n1(tensionLoad),
-          strip: n1(stripLoad),
-          head: headShear != null ? n1(headShear) : null,
-          governs,
-          stripArea: n2(stripArea),
-          boltArea: n2(boltArea),
-          nutArea: nutArea != null ? n2(nutArea) : null,
-          overlap: t.overlap,
-          width: sh.width,
-          plane: sh.plane,
-          area: 'π D Le w / P on the drawn teeth',
-        },
-        refs: { thread: fx.thread, material: mat.name, nut, axis, kind: 'estimate' },
+    finding('info', boltStrengthSays(sums), 'bolt.strength', {
+      values: {
+        breaking: n1(breaking),
+        tension: n1(tensionLoad),
+        strip: n1(stripLoad),
+        head: headShear != null ? n1(headShear) : null,
+        governs,
+        stripArea: n2(stripArea),
+        boltArea: n2(boltArea),
+        nutArea: nutArea != null ? n2(nutArea) : null,
+        overlap: t.overlap,
+        width: sh.width,
+        plane: sh.plane,
+        area: 'π D Le w / P on the drawn teeth',
       },
-    ),
+      refs: { thread: fx.thread, material: mat.name, nut, axis, kind: 'estimate' },
+    }),
   );
   const load = o.load != null ? positive(what, 'load (the pull along the bolt, in N)', o.load) : null,
     want = DEFAULTS.load_margin.value;
@@ -177,13 +155,7 @@ export function printedBoltModel(m, o = {}) {
     out.push(
       finding(
         margin >= want ? 'pass' : margin >= 1 ? 'warn' : 'fail',
-        `a pull of ${mm(load)} N on the printed bolt is held ${mm(margin)} times over` +
-          (margin >= want
-            ? ''
-            : margin >= 1
-              ? `, under the ${mm(want)} times fixings.load_margin asks`
-              : ': it breaks') +
-          ` (${governs} first). Do it up by hand: a printed thread takes no wrench's torque`,
+        boltLoadSays({ load, margin, want, governs }),
         'bolt.load',
         { values: { load, margin, breaking: n1(breaking) } },
       ),
@@ -274,4 +246,44 @@ export function printedBolt(m, o = {}, ops) {
   );
   // (turned over onto its head, the head's top on the bed at z = 0 and its tip up)
   return Object.assign(translate([0, 0, g.model.top], rotateX(Math.PI, g)), { model: b, screw: g.model });
+}
+
+// printedBoltModel's findings in words
+// What breaks the bolt first, and the three loads it is the least of: its root pulled apart, its teeth sheared off in
+// the nut, its head sheared off
+function boltStrengthSays(sums) {
+  const { fx, mat, axis, w, root, rootArea, sTension, tensionLoad, depth, nut, sh, t, teeth } = sums,
+    { stripArea, tau, stripLoad, headShear, headHeight, governs, breaking } = sums;
+  const first =
+    governs === 'tension'
+      ? 'pulled apart across its root'
+      : governs === 'strip'
+        ? 'its teeth sheared off in the nut'
+        : 'its head sheared off';
+  const across =
+    axis === 'z'
+      ? `across its layers (it prints standing on its head)${w.note}`
+      : 'along its layers (it prints lying on a flat)';
+  const tooth =
+    teeth === 'bolt'
+      ? `the bolt's ${mm(sh.width)} mm wide on the ${mm(sh.plane)} mm cylinder through the nut's tips`
+      : `the nut's ${mm(sh.mateWidth)} mm wide on the ${mm(sh.matePlane)} mm cylinder through the bolt's tips`;
+  return (
+    `${a(fx.thread)} printed bolt in ${mat.name} breaks at about ${mm(n1(breaking))} N, ${first}: ` +
+    `its ${mm(root)} mm root, ${mm(n2(rootArea))} mm², pulled ${across} at ${sTension.name} ` +
+    `${mm(sTension.value)} MPa, ${mm(n1(tensionLoad))} N; ${mm(depth)} mm of thread in a ${nut} nut shears ` +
+    `its ${nut === 'printed' ? 'weaker teeth' : 'teeth'} over ${mm(n2(stripArea))} mm² (π D Le w / P, the teeth ` +
+    `as drawn: ${tooth}, where the flanks overlap ${mm(t.overlap)} mm) at ${mm(n2(tau))} MPa, ` +
+    `${mm(n1(stripLoad))} N` +
+    (headShear != null ? `; its ${mm(headHeight)} mm head shears off at ${mm(n1(headShear))} N` : '') +
+    `. Every strength is an estimate: test one that matters`
+  );
+}
+// A pull on the bolt, against fixings.load_margin
+function boltLoadSays({ load, margin, want, governs }) {
+  return (
+    `a pull of ${mm(load)} N on the printed bolt is held ${mm(margin)} times over` +
+    (margin >= want ? '' : margin >= 1 ? `, under the ${mm(want)} times fixings.load_margin asks` : ': it breaks') +
+    ` (${governs} first). Do it up by hand: a printed thread takes no wrench's torque`
+  );
 }

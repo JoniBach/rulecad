@@ -281,6 +281,7 @@ export function stripping(m, o = {}) {
     screw = proofOf(what, fx, o),
     hole = holeOf(what, fx, o.hole);
   if (o.load != null) positive(what, 'load (in N)', o.load);
+  // the numbers
   const { f, note } = weakest(mat),
     ratio = DEFAULTS.shear_ratio,
     line = DEFAULTS.thread_overlap,
@@ -289,74 +290,32 @@ export function stripping(m, o = {}) {
     strip = shear * area,
     margin = strip / screw.load,
     depthFor = depth / margin;
+  const sums = { fx, depth, mat, screw, hole, f, note, line, shear, area, strip, margin, depthFor };
+  // the verdicts, then the findings in words
   const out = [
-    finding(
-      'info',
-      `${a(fx.thread)} screw ${mm(depth)} mm into ${mat.name} strips its thread at about ${mm(n1(strip))} N: ` +
-        `a shear area of ${mm(n2(area))} mm² (0.875 π d Le` +
-        (hole
-          ? hole.share < 1
-            ? `, times ${mm(n2(hole.share))} for the tooth ${hole.says} leaves`
-            : `: ${hole.says} leaves the standard's full tooth`
-          : '') +
-        `) at ${mm(n2(shear))} MPa, ${mm(f.value)} MPa over √3${note}. ` +
-        (hole
-          ? ''
-          : `No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which ` +
-            `strips sooner (give { hole }). `) +
-        `The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it`,
-      'stripping.load',
-      {
-        values: { strip: n1(strip), area: n2(area), shear: n2(shear), share: hole ? n2(hole.share) : null },
-        refs: { thread: fx.thread, material: mat.name, kind: 'estimate', hole: hole ? 'given' : 'not given' },
-      },
-    ),
+    finding('info', strippingLoadSays(sums), 'stripping.load', {
+      values: { strip: n1(strip), area: n2(area), shear: n2(shear), share: hole ? n2(hole.share) : null },
+      refs: { thread: fx.thread, material: mat.name, kind: 'estimate', hole: hole ? 'given' : 'not given' },
+    }),
   ];
   if (hole && hole.share < line.value - 1e-9)
     out.push(
-      finding(
-        'warn',
-        `${hole.says} leaves teeth ${mm(hole.engaged)} mm deep on the radius, ${mm(n1(hole.share * 100))}% of ` +
-          `the standard's ${mm(hole.standard)} mm, under the ${mm(line.value * 100)}% fixings.thread_overlap asks ` +
-          `(an estimate): the thread strips at about ${mm(n1(strip))} N and may skip. ` +
-          (hole.diameter != null
-            ? `A smaller hole holds more, so long as the screw still goes in straight without splitting the part`
-            : `A thread drawn for a bought screw ({ mate: 'bought' }) or with the standard's flanks ` +
-              `({ flanks: 'standard' }) holds more`) +
-          `; test one that matters`,
-        'stripping.hole',
-        {
-          values: { diameter: hole.diameter, engaged: hole.engaged, standard: hole.standard, share: n2(hole.share) },
-          refs: { rule: 'fixings.thread_overlap', kind: line.kind },
-        },
-      ),
+      finding('warn', strippingHoleSays(sums), 'stripping.hole', {
+        values: { diameter: hole.diameter, engaged: hole.engaged, standard: hole.standard, share: n2(hole.share) },
+        refs: { rule: 'fixings.thread_overlap', kind: line.kind },
+      }),
     );
   out.push(
-    finding(
-      margin >= 1 ? 'pass' : 'info',
-      margin >= 1
-        ? `the thread outlasts the screw: its ${mm(n1(strip))} N is ${mm(n2(margin))} times the screw's proof ` +
-            `load of ${mm(n1(screw.load))} N (${screw.says}, ${mm(n2(screw.area))} mm² at ${mm(screw.stress)} ` +
-            `MPa)`
-        : `the thread strips before the screw yields: ${mm(n1(strip))} N is ${mm(n2(margin))} of the screw's ` +
-            `proof load, ${mm(n1(screw.load))} N (${screw.says}, ${mm(n2(screw.area))} mm² at ${mm(screw.stress)}` +
-            ` MPa). ${mm(n1(depthFor))} mm of thread would match the screw`,
-      'stripping.margin',
-      { values: { strip: n1(strip), proof: n1(screw.load), margin: n2(margin), depthFor: n1(depthFor) } },
-    ),
+    finding(margin >= 1 ? 'pass' : 'info', strippingMarginSays(sums), 'stripping.margin', {
+      values: { strip: n1(strip), proof: n1(screw.load), margin: n2(margin), depthFor: n1(depthFor) },
+    }),
   );
   if (o.load != null) {
-    const k = strip / o.load,
-      want = DEFAULTS.load_margin.value;
+    const held = { load: o.load, k: strip / o.load, want: DEFAULTS.load_margin.value, depth };
     out.push(
-      finding(
-        k >= want ? 'pass' : k >= 1 ? 'warn' : 'fail',
-        `a load of ${mm(o.load)} N is held ${mm(n2(k))} times over by the thread, where the kit asks ${want} ` +
-          `times` +
-          (k >= want ? '' : `: ${mm(n1(depth * (want / k)))} mm of thread would do`),
-        'stripping.held',
-        { values: { load: o.load, margin: n2(k), want } },
-      ),
+      finding(held.k >= held.want ? 'pass' : held.k >= 1 ? 'warn' : 'fail', strippingHeldSays(held), 'stripping.held', {
+        values: { load: o.load, margin: n2(held.k), want: held.want },
+      }),
     );
   }
   return {
@@ -382,6 +341,54 @@ export function stripping(m, o = {}) {
     ],
     findings: out,
   };
+}
+// stripping's findings in words, each from the sums it reads (stripping's `sums`)
+// The load that strips the thread, and what it rests on
+function strippingLoadSays({ fx, depth, mat, hole, f, note, shear, area, strip }) {
+  const tooth = !hole
+    ? ''
+    : hole.share < 1
+      ? `, times ${mm(n2(hole.share))} for the tooth ${hole.says} leaves`
+      : `: ${hole.says} leaves the standard's full tooth`;
+  const noHole = hole
+    ? ''
+    : `No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which ` +
+      `strips sooner (give { hole }). `;
+  return (
+    `${a(fx.thread)} screw ${mm(depth)} mm into ${mat.name} strips its thread at about ${mm(n1(strip))} N: ` +
+    `a shear area of ${mm(n2(area))} mm² (0.875 π d Le${tooth}) at ${mm(n2(shear))} MPa, ${mm(f.value)} MPa over ` +
+    `√3${note}. ${noHole}The shear strength is an estimate from the tensile strength, so halve it for a load that ` +
+    `matters, or test it`
+  );
+}
+// A hole that leaves teeth shallower than fixings.thread_overlap asks
+function strippingHoleSays({ hole, line, strip }) {
+  const cure =
+    hole.diameter != null
+      ? `A smaller hole holds more, so long as the screw still goes in straight without splitting the part`
+      : `A thread drawn for a bought screw ({ mate: 'bought' }) or with the standard's flanks ` +
+        `({ flanks: 'standard' }) holds more`;
+  return (
+    `${hole.says} leaves teeth ${mm(hole.engaged)} mm deep on the radius, ${mm(n1(hole.share * 100))}% of ` +
+    `the standard's ${mm(hole.standard)} mm, under the ${mm(line.value * 100)}% fixings.thread_overlap asks ` +
+    `(an estimate): the thread strips at about ${mm(n1(strip))} N and may skip. ${cure}; test one that matters`
+  );
+}
+// The thread against the screw: which goes first
+function strippingMarginSays({ screw, strip, margin, depthFor }) {
+  const proof = `${mm(n1(screw.load))} N (${screw.says}, ${mm(n2(screw.area))} mm² at ${mm(screw.stress)} MPa)`;
+  return margin >= 1
+    ? `the thread outlasts the screw: its ${mm(n1(strip))} N is ${mm(n2(margin))} times the screw's proof ` +
+        `load of ${proof}`
+    : `the thread strips before the screw yields: ${mm(n1(strip))} N is ${mm(n2(margin))} of the screw's ` +
+        `proof load, ${proof}. ${mm(n1(depthFor))} mm of thread would match the screw`;
+}
+// A load given, against fixings.load_margin
+function strippingHeldSays({ load, k, want, depth }) {
+  return (
+    `a load of ${mm(load)} N is held ${mm(n2(k))} times over by the thread, where the kit asks ${want} times` +
+    (k >= want ? '' : `: ${mm(n1(depth * (want / k)))} mm of thread would do`)
+  );
 }
 
 /**
@@ -417,31 +424,17 @@ export function preload(m, o = {}) {
       o.torque != null ? torqueGiven(what, o.torque, K * d * full) : K * d * positive(what, 'force (in N)', o.force),
     force = o.force ?? torque / (K * d),
     share = force / screw.load;
+  // the verdict: within 90% of proof, a permanent joint's most; to all of it, warned of; past it, the screw yields
+  const level = share <= 0.9 + 1e-9 ? 'pass' : share <= 1 + 1e-9 ? 'warn' : 'fail';
   const out = [
-    finding(
-      'info',
-      `${saysTorque(torque)} on ${a(fx.thread)} screw gives a clamp force of about ${mm(n1(force))} N (T = ` +
-        `K d F, K = ${mm(K)}` +
-        (o.K == null ? ', an estimate: a torque wrench scatters the force by a quarter to a third' : ', as given') +
-        `)`,
-      'preload.force',
-      {
-        values: { torque: n0(torque), force: n1(force), K },
-        refs: { thread: fx.thread, kind: o.K == null ? 'estimate' : 'given' },
-      },
-    ),
+    finding('info', preloadForceSays({ fx, torque, force, K, givenK: o.K != null }), 'preload.force', {
+      values: { torque: n0(torque), force: n1(force), K },
+      refs: { thread: fx.thread, kind: o.K == null ? 'estimate' : 'given' },
+    }),
+    finding(level, preloadProofSays({ screw, share, full, fullTorque: K * d * full }), 'preload.proof', {
+      values: { share: r3(share), proof: n1(screw.load) },
+    }),
   ];
-  out.push(
-    finding(
-      share <= 0.9 + 1e-9 ? 'pass' : share <= 1 + 1e-9 ? 'warn' : 'fail',
-      `that is ${mm(n1(share * 100))}% of the screw's proof load, ${mm(n1(screw.load))} N (${screw.says})` +
-        (share > 1 ? ': the screw yields first' : share > 0.9 ? ': past the 90% a permanent joint is taken to' : '') +
-        `. A screw tightened fully, to ${mm(DEFAULTS.preload_share.value * 100)}% of proof, carries ` +
-        `${mm(n1(full))} N at ${saysTorque(K * d * full)}`,
-      'preload.proof',
-      { values: { share: r3(share), proof: n1(screw.load) } },
-    ),
-  );
   return {
     thread: fx.thread,
     torque: n0(torque),
@@ -457,6 +450,25 @@ export function preload(m, o = {}) {
     ],
     findings: out,
   };
+}
+// preload's findings in words
+// The clamp force a torque gives, by T = K d F
+function preloadForceSays({ fx, torque, force, K, givenK }) {
+  return (
+    `${saysTorque(torque)} on ${a(fx.thread)} screw gives a clamp force of about ${mm(n1(force))} N (T = ` +
+    `K d F, K = ${mm(K)}` +
+    (givenK ? ', as given' : ', an estimate: a torque wrench scatters the force by a quarter to a third') +
+    `)`
+  );
+}
+// The clamp force as a share of the screw's proof load, and a screw tightened fully
+function preloadProofSays({ screw, share, full, fullTorque: T }) {
+  return (
+    `that is ${mm(n1(share * 100))}% of the screw's proof load, ${mm(n1(screw.load))} N (${screw.says})` +
+    (share > 1 ? ': the screw yields first' : share > 0.9 ? ': past the 90% a permanent joint is taken to' : '') +
+    `. A screw tightened fully, to ${mm(DEFAULTS.preload_share.value * 100)}% of proof, carries ` +
+    `${mm(n1(full))} N at ${saysTorque(T)}`
+  );
 }
 /**
  * The tightening torque for a clamp force: preload the other way round.
@@ -553,16 +565,6 @@ export function seating(m, o = {}) {
   };
   // the most to tighten to: half what the seat takes, rounded down to the N·mm (rounded up, it would warn of itself)
   const safe = Math.floor((K * fx.major * limit * area) / want + 1e-9),
-    takesSays =
-      `The seat takes ${mm(most.force)} N bare (${bracketTorque(most.torque)})` +
-      (w ? ` and ${mm(most.washerForce)} N on the washer (${bracketTorque(most.washerTorque)})` : '') +
-      `: tighten to ${saysTorque(safe)} at most, half what it takes bare`,
-    washerSays = w
-      ? `the ${fx.thread} washer, ${mm(w.diameter)} mm across, ` +
-        (w.within
-          ? `brings it to ${mm(w.pressure)} MPa, under half`
-          : `only brings it to ${mm(w.pressure)} MPa, ${w.pressure <= limit ? 'more than half of it' : 'too much'}`)
-      : 'the thread has no washer in its rule set',
     values = {
       pressure: n1(pressure),
       limit,
@@ -570,56 +572,21 @@ export function seating(m, o = {}) {
       area: n2(area),
       ...(w ? { washer: w.pressure } : {}),
     };
-  const load = given
-    ? `${mm(n1(force))} N`
-    : `${mm(n1(force))} N, a screw tightened fully (${mm(DEFAULTS.preload_share.value * 100)}% of its proof load)`;
-  const text =
-    `${a(fx.thread)} ${form} head, ` +
-    (onFace
-      ? `its bearing face ${mm(across)} mm across (${cite(fx, head.faceFigure)}, dw),`
-      : form === 'countersunk'
-        ? `${mm(across)} mm across its cone (a countersunk head bears on its cone: a bearing face, dw, does not apply)`
-        : fx.printed
-          ? `${mm(across)} mm across${head.flats ? ' its flats' : ''} as printed`
-          : `${mm(across)} mm across${head.flats ? ' its flats' : ''}`) +
-    ` on a ` +
-    `${mm(h.diameter)} mm hole, bears on ${mm(n2(area))} mm²: at ${load}, ${mm(n1(pressure))} MPa on ` +
-    `${mat.name}, whose strength is ${mm(limit)} MPa (${f.name}, taken as what it bears: an estimate)`;
+  const sums = { fx, form, head, mat, h, f, onFace, across, area, force, given, pressure, limit, w, most, safe };
+  // the verdict: at or under half the strength passes, under all of it warns, over it fails
+  const level = within ? 'pass' : holds ? 'warn' : 'fail';
   const out = [
-    within
-      ? finding('pass', `${text}: within, at most half of it (fixings.load_margin)`, 'seating.pressure', {
-          values: { pressure: n1(pressure), limit, force: n1(force), area: n2(area) },
-        })
-      : holds
-        ? finding(
-            'warn',
-            `${text}: more than half of it, and a torque's clamp scatters by a quarter to a third ` +
-              `(fixings.load_margin), so the head may crush the part under it as it is done up. ${takesSays}` +
-              (w?.within ? `; or ${washerSays}` : ''),
-            'seating.pressure',
-            { values },
-          )
-        : finding(
-            'fail',
-            `${text}: too much, ${w?.within ? 'but' : 'and'} ${washerSays}. ${takesSays}, or spread the load wider`,
-            'seating.pressure',
-            { values },
-          ),
+    finding(level, seatingPressureSays(level, sums), 'seating.pressure', {
+      values: within ? { pressure: n1(pressure), limit, force: n1(force), area: n2(area) } : values,
+    }),
   ];
   const faceName = HEAD_FACES[form];
   if (!onFace && faceName && !fx.printed)
     out.push(
-      finding(
-        'warn',
-        `${fx.set} gives no ${faceName}, the flat face under ${a(fx.thread)} ${form} head that bears on the part ` +
-          `(its bearing diameter, dw, from the head's standard), so the load is spread across the head's ` +
-          `${mm(across)} mm ${head.flats ? 'flats' : 'outline'}: that takes the seat as wider than it is, so the ` +
-          `pressure under it may be half as much again as shown here, or twice it under a small hexagon head. ` +
-          `Add the ` +
-          `standard's dw (at least) to the rule set as ${faceName}`,
-        'seating.face',
-        { values: { across }, refs: { missing: `${fx.set}.${faceName}` } },
-      ),
+      finding('warn', seatingFaceSays({ fx, form, head, across, faceName }), 'seating.face', {
+        values: { across },
+        refs: { missing: `${fx.set}.${faceName}` },
+      }),
     );
   return {
     thread: fx.thread,
@@ -644,6 +611,61 @@ export function seating(m, o = {}) {
     ],
     findings: out,
   };
+}
+
+// seating's findings in words, each from the sums it reads (seating's `sums`)
+// The head, what it bears on and the pressure there, then the verdict's words: within, more than half, or too much
+function seatingPressureSays(level, sums) {
+  const { fx, form, head, mat, h, f, onFace, across, area, force, given, pressure, limit } = sums;
+  const bears = onFace
+    ? `its bearing face ${mm(across)} mm across (${cite(fx, head.faceFigure)}, dw),`
+    : form === 'countersunk'
+      ? `${mm(across)} mm across its cone (a countersunk head bears on its cone: a bearing face, dw, does not apply)`
+      : `${mm(across)} mm across${head.flats ? ' its flats' : ''}${fx.printed ? ' as printed' : ''}`;
+  const load = given
+    ? `${mm(n1(force))} N`
+    : `${mm(n1(force))} N, a screw tightened fully (${mm(DEFAULTS.preload_share.value * 100)}% of its proof load)`;
+  const text =
+    `${a(fx.thread)} ${form} head, ${bears} on a ${mm(h.diameter)} mm hole, bears on ${mm(n2(area))} mm²: at ` +
+    `${load}, ${mm(n1(pressure))} MPa on ${mat.name}, whose strength is ${mm(limit)} MPa (${f.name}, taken as what ` +
+    `it bears: an estimate)`;
+  if (level === 'pass') return `${text}: within, at most half of it (fixings.load_margin)`;
+  const { w } = sums,
+    takes = seatTakesSays(sums),
+    washer = seatWasherSays(sums);
+  return level === 'warn'
+    ? `${text}: more than half of it, and a torque's clamp scatters by a quarter to a third ` +
+        `(fixings.load_margin), so the head may crush the part under it as it is done up. ${takes}` +
+        (w?.within ? `; or ${washer}` : '')
+    : `${text}: too much, ${w?.within ? 'but' : 'and'} ${washer}. ${takes}, or spread the load wider`;
+}
+// The most the seat takes, bare and on the washer, and the torque to tighten to
+function seatTakesSays({ w, most, safe }) {
+  return (
+    `The seat takes ${mm(most.force)} N bare (${bracketTorque(most.torque)})` +
+    (w ? ` and ${mm(most.washerForce)} N on the washer (${bracketTorque(most.washerTorque)})` : '') +
+    `: tighten to ${saysTorque(safe)} at most, half what it takes bare`
+  );
+}
+// What the thread's washer brings the pressure to, or that it has none
+function seatWasherSays({ fx, w, limit }) {
+  if (!w) return 'the thread has no washer in its rule set';
+  return (
+    `the ${fx.thread} washer, ${mm(w.diameter)} mm across, ` +
+    (w.within
+      ? `brings it to ${mm(w.pressure)} MPa, under half`
+      : `only brings it to ${mm(w.pressure)} MPa, ${w.pressure <= limit ? 'more than half of it' : 'too much'}`)
+  );
+}
+// A rule set with no bearing face for the head, so its outline is taken
+function seatingFaceSays({ fx, form, head, across, faceName }) {
+  return (
+    `${fx.set} gives no ${faceName}, the flat face under ${a(fx.thread)} ${form} head that bears on the part ` +
+    `(its bearing diameter, dw, from the head's standard), so the load is spread across the head's ` +
+    `${mm(across)} mm ${head.flats ? 'flats' : 'outline'}: that takes the seat as wider than it is, so the ` +
+    `pressure under it may be half as much again as shown here, or twice it under a small hexagon head. ` +
+    `Add the standard's dw (at least) to the rule set as ${faceName}`
+  );
 }
 
 /** What a screw can end in, for lengthFor. */
@@ -1080,68 +1102,33 @@ export function screwLoad(m, o = {}) {
   const threadK = !st ? null : Fp + T > 0 ? st.strip / (Fp + T) : Infinity,
     slipK = S > 0 ? (mu * Fp) / (S + mu * T) : null;
   const margin = Math.min(screwK, threadK ?? Infinity),
-    governs = threadK != null && threadK <= screwK ? 'thread' : 'screw',
-    k2 = (x) => (x === Infinity ? 'any number of' : mm(n2(x)));
+    governs = threadK != null && threadK <= screwK ? 'thread' : 'screw';
+  // the verdicts: under 1 the joint fails, under fixings.load_margin it warns; the slip by friction likewise
   const level = margin < 1 ? 'fail' : margin < want ? 'warn' : 'pass',
-    load = `${mm(n1(T))} N of pull and ${mm(n1(S))} N of shear`;
-  const clamp =
-    `clamped with ${mm(Fp)} N (${bracketTorque(pre.torque)}` +
-    (pre.given ? '' : ', the torque to tighten to') +
-    `, T = K d F with K = ${mm(K)}${o.K == null ? ', an estimate' : ''}; the clamp a torque gives scatters by ` +
-    `a quarter to a third` +
-    (pre.given || !st
-      ? ''
-      : ", so the preload is held to at most the thread's stripping load over fixings.load_margin") +
-    `)`;
-  const threadSays = st
-    ? `its thread in ${st.material} strips at about ${mm(st.strip)} N (an estimate: ${st.shear} MPa in shear` +
-      (st.hole ? '' : ", over the standard's full tooth as no hole was given") +
-      `), ` +
-      (Fp >= st.strip ? 'under the preload alone' : `${k2(threadK)} times the preload and this pull together`)
-    : o.end === 'insert'
-      ? "its thread is in a brass insert, whose hold in the plastic is its maker's figure and not checked here"
-      : o.end === 'nut'
-        ? "its thread is in a steel nut, not checked here: the screw's proof load stands for it"
-        : 'nothing says what its thread is in, so the thread is not checked';
+    slipLevel = slipK != null && slipK >= want ? 'pass' : 'warn';
+  const sums = { fx, o, T, S, K, P, pre, st, screwK, threadK, margin, governs, want, level };
   const out = [
-    finding(
-      level,
-      `${a(fx.thread)} screw with ${load}, ${clamp}: ${threadSays}; the screw yields at ${k2(screwK)} times ` +
-        `it (proof load ${mm(P)} N). ` +
-        (margin === Infinity
-          ? 'Nothing pulls on it'
-          : `It holds ${k2(margin)} times ` +
-            (governs === 'thread' ? 'the preload and the load' : 'the load') +
-            `, the ${governs} first`) +
-        (level === 'pass' ? '' : `, where the kit asks ${want} times`),
-      'screwLoad.margin',
-      {
-        values: {
-          tension: n1(T),
-          shear: n1(S),
-          preload: Fp,
-          torque: pre.torque,
-          proof: P,
-          strip: st?.strip ?? null,
-          screw: screwK === Infinity ? null : n2(screwK),
-          thread: threadK == null || threadK === Infinity ? null : n2(threadK),
-          margin: margin === Infinity ? null : n2(margin),
-        },
+    finding(level, screwLoadSays(sums), 'screwLoad.margin', {
+      values: {
+        tension: n1(T),
+        shear: n1(S),
+        preload: pre.force,
+        torque: pre.torque,
+        proof: P,
+        strip: st?.strip ?? null,
+        screw: screwK === Infinity ? null : n2(screwK),
+        thread: threadK == null || threadK === Infinity ? null : n2(threadK),
+        margin: margin === Infinity ? null : n2(margin),
       },
-    ),
+    }),
   ];
   // (a hole that leaves shallow teeth, as stripping says)
   if (st) out.push(...st.findings.filter((f) => f.code === 'stripping.hole'));
   if (slipK != null)
     out.push(
-      finding(
-        slipK >= want ? 'pass' : 'warn',
-        `the clamp of ${mm(Fp)} N, eased by the pull, holds the ${mm(n1(S))} N of shear by friction ` +
-          `${mm(n2(slipK))} times over (fixings.clamp_friction ${mm(mu)}, an estimate)` +
-          (slipK >= want ? '' : `: under ${want} times the parts may slip until the screw bears on its hole`),
-        'screwLoad.slip',
-        { values: { slip: n2(slipK), friction: mu } },
-      ),
+      finding(slipLevel, screwSlipSays({ Fp: pre.force, S, slipK, mu, want }), 'screwLoad.slip', {
+        values: { slip: n2(slipK), friction: mu },
+      }),
     );
   return {
     thread: fx.thread,
@@ -1165,4 +1152,61 @@ export function screwLoad(m, o = {}) {
     ],
     findings: out,
   };
+}
+
+// screwLoad's findings in words, each from the sums it reads (screwLoad's `sums`)
+// A margin as said: a number, or "any number of" where nothing loads it
+const timesSays = (x) => (x === Infinity ? 'any number of' : mm(n2(x)));
+// The joint's load, its clamp, its thread and its screw, and how many times over it holds
+function screwLoadSays(sums) {
+  const { fx, T, S, P, screwK, margin, governs, want, level } = sums;
+  const holds =
+    margin === Infinity
+      ? 'Nothing pulls on it'
+      : `It holds ${timesSays(margin)} times ` +
+        (governs === 'thread' ? 'the preload and the load' : 'the load') +
+        `, the ${governs} first`;
+  return (
+    `${a(fx.thread)} screw with ${mm(n1(T))} N of pull and ${mm(n1(S))} N of shear, ${screwClampSays(sums)}: ` +
+    `${screwThreadSays(sums)}; the screw yields at ${timesSays(screwK)} times it (proof load ${mm(P)} N). ` +
+    holds +
+    (level === 'pass' ? '' : `, where the kit asks ${want} times`)
+  );
+}
+// The clamp force, the torque for it and what it rests on
+function screwClampSays({ o, K, pre, st }) {
+  return (
+    `clamped with ${mm(pre.force)} N (${bracketTorque(pre.torque)}` +
+    (pre.given ? '' : ', the torque to tighten to') +
+    `, T = K d F with K = ${mm(K)}${o.K == null ? ', an estimate' : ''}; the clamp a torque gives scatters by ` +
+    `a quarter to a third` +
+    (pre.given || !st
+      ? ''
+      : ", so the preload is held to at most the thread's stripping load over fixings.load_margin") +
+    `)`
+  );
+}
+// What the thread is in, and how many times over it holds the preload and the pull
+function screwThreadSays({ o, pre, st, threadK }) {
+  if (st)
+    return (
+      `its thread in ${st.material} strips at about ${mm(st.strip)} N (an estimate: ${st.shear} MPa in shear` +
+      (st.hole ? '' : ", over the standard's full tooth as no hole was given") +
+      `), ` +
+      (pre.force >= st.strip
+        ? 'under the preload alone'
+        : `${timesSays(threadK)} times the preload and this pull together`)
+    );
+  if (o.end === 'insert')
+    return "its thread is in a brass insert, whose hold in the plastic is its maker's figure and not checked here";
+  if (o.end === 'nut') return "its thread is in a steel nut, not checked here: the screw's proof load stands for it";
+  return 'nothing says what its thread is in, so the thread is not checked';
+}
+// The clamp against the shear, by friction
+function screwSlipSays({ Fp, S, slipK, mu, want }) {
+  return (
+    `the clamp of ${mm(Fp)} N, eased by the pull, holds the ${mm(n1(S))} N of shear by friction ` +
+    `${mm(n2(slipK))} times over (fixings.clamp_friction ${mm(mu)}, an estimate)` +
+    (slipK >= want ? '' : `: under ${want} times the parts may slip until the screw bears on its hole`)
+  );
 }
