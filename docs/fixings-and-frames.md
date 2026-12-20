@@ -223,9 +223,9 @@ Three guards make this safe:
   however it is written: as a radius or a diameter (`cylinder({ radius: 1.25 })`), with the short keys in a call that
   makes a round or a hole (`cylinder({ r: 1.25 })`, `hole({ d: 2.9 })`), as a default parameter (`radius = 1.25`), in
   a name that says it is a hole (`const pilot_d = 2.5`, a table's `clearance: 3.4`), or held in any other name and read
-  as a radius or a diameter (`const SMALL = 2.5`, then `radius: SMALL / 2`). Each variable is judged on its own: one
+  as a radius or a diameter (`const SMALL = 2.5`, then `radius: SMALL / 2`, or `(r = 1.25) => cylinder({ r })`). Each variable is judged on its own: one
   the design passes into a `v.fixings` call is counted as moved, directly, through a name it gives it (as many names
-  deep as it likes) or taken apart from `v` (`const { thick } = v`), and a mention of `v.fixings` elsewhere, a comment
+  deep as it likes) or taken apart from `v` (`const { thick } = v`, and `const { fixings: f } = v` calls it too), and a mention of `v.fixings` elsewhere, a comment
   included, moves nothing else. The kit's own size tables (`@rulecad/rules`, `@rulecad/fixings` and the generated catalogues) are not read as
   code. Since Hardening 5.9 the count is zero: what stays typed is listed in the script's `DELIBERATE`, each with its
   reason (a pilot's depth, a position, a count, the plastic round a hole, a round, a pin of filament, a picture of a

@@ -241,3 +241,31 @@ test('a design reading its sizes through destructuring or a chain of names it gi
     ['typed', 'thick'],
   ]);
 });
+
+test('a size typed short, as a radius named in camel case, or read by a key written short, is caught', () => {
+  // (pilotR = 1.25 is a 2.5 mm hole: a radius, though its name ends in a capital R)
+  assert.deepEqual(codeIn({ 'packages/shapes/peg.mjs': 'const pilotR = 1.25\n' }), [
+    ['packages/shapes', 'code', 'pilotR = 1.25'],
+  ]);
+  assert.deepEqual(
+    codeIn({ 'packages/shapes/peg.mjs': 'export const peg = (r = 1.25) => cylinder({ r, height: 3 })\n' }),
+    [['packages/shapes', 'code', '{ r }']],
+  );
+  assert.deepEqual(codeIn({ 'packages/shapes/peg.mjs': 'const d = 2.9\nexport const peg = () => hole({ d })\n' }), [
+    ['packages/shapes', 'code', '{ d }'],
+  ]);
+  // a call whose name only holds a hole word inside another word (spin, string) makes no round, and a short name
+  // passed by position is no key
+  assert.deepEqual(codeIn({ 'packages/shapes/peg.mjs': 'spin({ r: 3 })\nconst d = 2\nfmt(x, d, 1)\n' }), []);
+});
+
+test('a design that takes v.fixings apart from v passes its sizes through it', () => {
+  const pilot = { thick: { value: 2.5, unit: 'mm', rule: "Pilot for the lid's screws" } };
+  const counted = (body) =>
+    inventory(boxWith(`export function main (v) {\n  ${body}\n}\n`, pilot)).items.map((x) => [x.kind, x.name]);
+  for (const body of [
+    "const { fixings, thick } = v\n  return fixings.hole('M3', { depth: thick })",
+    "const { fixings: f, thick } = v\n  return f.hole('M3', { depth: thick })",
+  ])
+    assert.deepEqual(counted(body), [], body);
+});

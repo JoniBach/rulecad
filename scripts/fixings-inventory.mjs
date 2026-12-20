@@ -17,11 +17,11 @@
 //          (cylinder({ radius: 1.25 })), as r or d in a call that makes a round or a hole (cylinder({ r: 1.25 }),
 //          hole({ d: 2.9 })), as a default parameter (radius = 1.25), in a name or a key that says it is a hole
 //          (const pilot_d = 2.5, a table's clearance: 3.4), or held in any other name and read as a radius or a
-//          diameter (const SMALL = 2.5, then radius: SMALL / 2)
+//          diameter (const SMALL = 2.5, then radius: SMALL / 2; (r = 1.25) => cylinder({ r }))
 //   table  a thread set imported by a package other than rules and fixings: a private screw table
 // A variable an object's design passes into a v.fixings call (v.fixings.hole('M3', { depth: v.pilot_depth })) is
 // counted as moved, judged one by one, whether passed directly, through names the design gives it (as many deep as
-// it likes) or taken apart from v (const { thick } = v): a mention of v.fixings elsewhere in the design, a comment
+// it likes) or taken apart from v (const { thick } = v; const { fixings: f } = v calls it too): a mention of v.fixings elsewhere in the design, a comment
 // included, moves no other variable. A document's JSON block for an object whose design, in the same section, reads
 // v.fixings is passed over whole (a document's design is an illustration, read in its section).
 //
@@ -215,7 +215,7 @@ function bracketed(code, i) {
  * The variables a design passes into a v.fixings call: each v.<name> written in its arguments, directly or through
  * names the design gave it, as many deep as it likes (const t = v.thick, u = t + 1, then v.fixings.hole('M3',
  * { depth: u })), or taken apart from v (const { thick, pilot: p } = v). A name bound to v.fixings
- * (const f = v.fixings) calls it too. Comments and strings are left out.
+ * (const f = v.fixings, const { fixings: f } = v) calls it too. Comments and strings are left out.
  * @param {string} js an object's design (.js) @returns {Set<string>} the variables' names
  */
 export function fixingsInputs(js) {
@@ -240,7 +240,9 @@ export function fixingsInputs(js) {
   for (const m of code.matchAll(/\b(?:const|let|var)\s*\{([^{}]*)\}\s*=\s*v\b(?!\s*\.)/g))
     for (const part of m[1].split(',')) {
       const p = part.match(/^\s*([\w$]+)\s*(?::\s*([\w$]+))?/);
-      if (p) give(p[2] || p[1], [p[1]]);
+      // (const { fixings: f } = v names a caller, as const f = v.fixings does)
+      if (p && p[1] === 'fixings') callers.push(p[2] || p[1]);
+      else if (p) give(p[2] || p[1], [p[1]]);
     }
   // every variable a name reads, through as many names as lead to it
   const reads = (name, seen = new Set()) => {
@@ -272,9 +274,13 @@ const SIZE_NAME =
 // hole({ d: 2.9 })), or when a figure held in one is read as a radius or a diameter. Elsewhere they are a figure's
 // decimal places (toFixed(d)), a side (r: right) or a loop's count.
 const SHORT_NAME = /^[rd]$/;
-const ROUND_CALL = /cylinder|circle|hole|bore|disc|ring|pin|peg|boss|pilot|clearance|counter|sink|tap/i;
-// Of the names, the ones that give a radius, half the hole across: r, radius, pilot_r, holeRadius
-const RADIUS_NAME = /(?:^r|_r|radius)$/i;
+// A call makes a round or a hole when a word of its name says so (cylinder, cylinderElliptic, drillHole, pilot_hole):
+// whole words, so spin, string or discard are not read as pin, ring or disc
+const ROUND_WORD =
+  /^(?:cylinders?|circles?|holes?|bores?|discs?|disks?|rings?|pins?|pegs?|boss(?:es)?|pilots?|clearances?|counterbores?|countersinks?|counter|sinks?|taps?)$/i;
+const roundName = (call) => call.split(/[_$]|(?<=[a-z0-9])(?=[A-Z])/).some((w) => ROUND_WORD.test(w));
+// Of the names, the ones that give a radius, half the hole across: r, radius, pilot_r, holeRadius, pilotR
+const isRadius = (name) => /(?:^r|_r|radius)$/i.test(name) || /[a-z0-9]R$/.test(name);
 // A name given a value in code (const r = 1.25, let a = 2, b = 3), a default parameter ((radius = 1.25) =>) or a
 // default in a name taken apart ({ pin = 1.75 } = p): its name, = and the figure, the name not a member's (o.r = 1)
 const BINDING = new RegExp(String.raw`(?<![\w.$])([A-Za-z_$][\w$]*)\s*=(?![=>])\s*` + FIGURE, 'g');
@@ -283,6 +289,20 @@ const KEY = new RegExp(String.raw`(?<![\w.$])([A-Za-z_$][\w$]*)\s*:\s*` + FIGURE
 // An object's key reading a name, alone or halved (radius: PILOT / 2)
 const KEY_NAME =
   /(?<![\w.$])([A-Za-z_$][\w$]*)\s*:\s*([A-Za-z_$][\w$]*)(?![\w$.(])(\s*\/\s*2(?![\w.]))?(?=\s*(?:[,;})\]\n+-]|$))/g;
+
+// The innermost bracket open round the place i in code ('{' for the r in cylinder({ r })), or ''
+function openerOf(code, i) {
+  let depth = 0;
+  for (let j = i - 1; j >= 0; j--) {
+    const c = code[j];
+    if (c === ')' || c === '}' || c === ']') depth++;
+    else if (c === '(' || c === '{' || c === '[') {
+      if (depth === 0) return c;
+      depth--;
+    }
+  }
+  return '';
+}
 
 // The name of the call whose brackets hold the place i in code, as written ('cylinder' for the r in
 // cylinder({ r: 1 }), 'v.fixings.hole' for the d in v.fixings.hole('M3', { d: 3 })), or ''
@@ -316,7 +336,7 @@ export function codeSizes(js) {
     held = new Map(); // each name that says nothing of holes, its figures on their own: const PILOT = 2.5
   const lineOf = (i) => code.slice(0, i).split('\n').length;
   // the hole's size across, which is what the range is for: radius: 1.25 is a 2.5 mm hole
-  const across = (name, value, halved) => (RADIUS_NAME.test(name) && !halved ? 2 * value : value);
+  const across = (name, value, halved) => (isRadius(name) && !halved ? 2 * value : value);
   const add = (name, value, halved, at, written) => {
     if (inRange(across(name, value, halved))) out.push({ name: written, value, line: lineOf(at) });
   };
@@ -330,7 +350,7 @@ export function codeSizes(js) {
   // (a short key in a v.fixings call is none of its options: the thread sizes the hole)
   const roundCall = (at) => {
     const call = callAround(code, at);
-    return ROUND_CALL.test(call.split('.').pop()) && !/\bfixings\s*\./.test(call);
+    return roundName(call.split('.').pop()) && !/\bfixings\s*\./.test(call);
   };
   const sizeKey = (name, at) => SIZE_NAME.test(name) || (SHORT_NAME.test(name) && roundCall(at));
   for (const m of code.matchAll(KEY))
@@ -344,6 +364,16 @@ export function codeSizes(js) {
     if (read.has(h) || !inRange(across(m[1], h.value, m[3]))) continue;
     read.add(h);
     out.push({ name: written(m, ': '), value: h.value, line: lineOf(h.at) });
+  }
+  // (a key written short, reading a name of the same spelling: const r = 1.25 or (r = 1.25) =>, then cylinder({ r }))
+  for (const m of code.matchAll(/[{,]\s*([A-Za-z_$][\w$]*)(?=\s*[,}])/g)) {
+    const at = m.index + m[0].length - m[1].length,
+      all = held.get(m[1]);
+    if (!all || openerOf(code, at) !== '{' || !sizeKey(m[1], at)) continue;
+    const h = all.findLast((b) => b.at < at) || all[0];
+    if (read.has(h) || !inRange(across(m[1], h.value, false))) continue;
+    read.add(h);
+    out.push({ name: `{ ${m[1]} }`, value: h.value, line: lineOf(h.at) });
   }
   return out.sort((a, b) => a.line - b.line);
 }
