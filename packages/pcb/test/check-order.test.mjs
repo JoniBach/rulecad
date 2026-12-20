@@ -1,7 +1,8 @@
 // What a board's checks say, held as it was before checks() became a loop over BOARD_CHECKS (#487). Every board pcb's
 // own tests gave checks() (as of 18 December 2026: the board's circuit JSON, its values, its matrix and a clone's
-// source), with every finding it gave each, in order, level and words. Splitting the checks must change none of it: a
-// finding moved, lost or reworded is a fault in the split, not a new expectation.
+// source), with every finding it gave each, in order: level and words, and since #502 its code and values (re-recorded
+// then, with only those two fields added). Splitting the checks must change none of it: a finding moved, lost or
+// reworded is a fault in the split, not a new expectation.
 //
 // KiCad's check is the one that differs by machine (CI has no KiCad): the findings were held without it, and the
 // boards are checked here with KiCad's check given as not installed (boardContext's kicadDrc), on every machine.
@@ -43,39 +44,41 @@ test('checks() is BOARD_CHECKS run in order: the same findings, KiCad apart', as
   const small = cases
     .filter((c) => !c.input[3])
     .reduce((a, b) => (JSON.stringify(a.input).length <= JSON.stringify(b.input).length ? a : b));
-  const kicadless = (list) => list.map((f) => (/^KiCad/.test(f.text) ? 'KiCad' : f));
+  const kicadless = (list) => list.map((f) => (/^pcb\.kicad\b/.test(f.code) ? 'KiCad' : f));
   assert.deepEqual(
     kicadless(plain(await checks(...structuredClone(small.input)))),
     kicadless(await run(structuredClone(small.input))),
   );
 });
 
-test('the held boards reach the checks that say something on most boards', () => {
-  const said = cases.flatMap((c) => c.findings.map((f) => f.text));
-  for (const re of [
-    /^tscircuit's design checks/,
-    /design-rule errors/,
-    /every connection is routed/,
-    /^plane /,
-    /^the source's own routing/,
-    /^finish: /,
-    /^tracks .* mm or wider/,
-    /can't be made as drawn/,
-    /vias \(rings/,
-    /^every via's hole/,
-    /^silkscreen/,
-    /no size to drill/,
-    /holes, smallest/,
-    /^shaped board/,
-    /castellated holes/,
-    /JLCPCB's lowest price|priced by quote/,
-    /^matrix: |^direct wiring/,
-    /^KiCad isn't installed/,
-    /^as the source has them/,
-    /^same circuit as the source/,
+test('the held boards reach the checks that say something on most boards, and every finding has a pcb. code', () => {
+  const said = cases.flatMap((c) => c.findings);
+  for (const f of said) assert.match(f.code ?? '', /^pcb\./, `a finding with no code: ${f.text}`);
+  // (each check by its code, and the level where the check can say more than one thing)
+  for (const [code, level] of [
+    ['pcb.drc', 'pass'],
+    ['pcb.drc', 'fail'],
+    ['pcb.routed', 'pass'],
+    ['pcb.plane'],
+    ['pcb.kept', 'pass'],
+    ['pcb.finish'],
+    ['pcb.tracks', 'pass'],
+    ['pcb.makeable', 'fail'],
+    ['pcb.ring', 'pass'],
+    ['pcb.via.track', 'pass'],
+    ['pcb.silkscreen'],
+    ['pcb.drill.unsized', 'fail'],
+    ['pcb.drill', 'pass'],
+    ['pcb.outline'],
+    ['pcb.castellated'],
+    ['pcb.price'],
+    ['pcb.wiring'],
+    ['pcb.kicad.missing', 'info'],
+    ['pcb.inherited', 'info'],
+    ['pcb.circuit', 'pass'],
   ])
     assert.ok(
-      said.some((t) => re.test(t)),
-      `no held board says ${re}`,
+      said.some((f) => f.code === code && (!level || f.level === level)),
+      `no held board says ${level ?? 'anything'} ${code}`,
     );
 });

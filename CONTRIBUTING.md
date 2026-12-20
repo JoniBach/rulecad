@@ -64,6 +64,13 @@ or say why it does not.
   in pieces joined by `+` (a test's title may run on, as the formatter keeps it on its line).
 - A small package is one `.mjs` file, or a few, each documented at the top and with JSDoc on what it exports (types
   are made from that: `npm run types` fails on a module whose declarations wouldn't be published).
+- A check gives findings in the kit's one shape, `{ level, text, code, values?, refs?, ... }`, its level `pass`, `info`
+  (a note, neither a pass nor a fault), `warn` or `fail`. The type is written once, in `scripts/finding-type.mjs`, and
+  `npm run types` copies it into each package that gives findings as `finding-type.mjs` (committed and shipped, so no
+  package depends on another for it). Name it in JSDoc, `import('./finding-type.mjs').Finding`, rather than writing
+  the shape out; a package that comes to give findings is added to the list in `scripts/types.mjs`, and
+  `test/findings-shape.test.mjs` fails when a copy differs from the source. A test or filter that looks for faults
+  reads `warn` and `fail`, not "anything but `pass`", which would count the notes.
 - The small packages depend on nothing but each other, and run in browsers as well as Node: `npm test` checks that
   in every module they ship.
 - Every package, and the root, states one lowest Node in its `engines`: `>=22.13`, which CI tests exactly (Node

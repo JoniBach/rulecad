@@ -19,6 +19,15 @@
 
 import { material as asMaterial } from './material.mjs';
 import { solve as solveDense } from './geom.mjs';
+/**
+ * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
+ * behind it and where it is.
+ * @typedef {import('./finding-type.mjs').Finding} Finding
+ */
+/**
+ * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
+ * @typedef {import('./finding-type.mjs').Level} Level
+ */
 export { material } from './material.mjs';
 
 /** @typedef {{ nx: number, ny: number, nz?: number, h: number }} GridSize cells along x, y (and z for 3D), and their side in mm */
@@ -1474,7 +1483,7 @@ function coarsePeak(g, density, surface, centre, load, loads) {
  * E × 1e-9 so empty cells don't leave the matrix singular), supports and loads. In 2D the part is a plate of the given
  * thickness; in 3D thickness is not used.
  * @param {{ grid: Grid, density: Float64Array, material: Material, thickness?: number, fixed: Uint8Array, loads: Float64Array[], penal?: number, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} o
- * @returns {{ u: Float64Array[], thin: { share: number, cells: number }, adrift: number[], compliance: number[], stress: Float64Array[], surface: Float64Array[], findings: { level: 'warn', text: string, code: string, values: { surface: number, centre: number, cells: number, need: number, load: number }, at: number[], box: { lo: number[], hi: number[] } }[], deflection: { most: number, at: number[] }[], warning?: string }}
+ * @returns {{ u: Float64Array[], thin: { share: number, cells: number }, adrift: number[], compliance: number[], stress: Float64Array[], surface: Float64Array[], findings: import('./finding-type.mjs').Finding[], deflection: { most: number, at: number[] }[], warning?: string }}
  *   warning: the solver's (solve()), handed on: multigrid on a grid it couldn't halve far, so slow. compliance: f · u per load (N·mm): the work the load does; lower is stiffer. stress: each cell's von Mises stress
  *   (MPa) at its centre, which reads bending stress low by about one cell's share of the member's depth (27% at 4
  *   cells through, 10% at 10). surface: each solid cell's von Mises stress at its surface, the largest of its corners'

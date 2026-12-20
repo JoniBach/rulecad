@@ -94,7 +94,7 @@ export function rawNumbers(d, b) {
  * cad check's findings from rawNumbers: a fail for each file with numbers, naming the file and each number's line, or
  * one pass.
  * @param {ReturnType<typeof rawNumbers>} files
- * @returns {{ level: string, text: string, code: string, refs: object }[]}
+ * @returns {import('../finding-type.mjs').Finding[]}
  */
 export function rawFindings(files) {
   const [own, ...imported] = files,

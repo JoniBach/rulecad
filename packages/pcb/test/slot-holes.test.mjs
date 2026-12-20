@@ -40,11 +40,12 @@ for (const slot of [
   test(`a ${slot[0]} x ${slot[1]} mm slot fails the least drill, by its 0.1 mm side`, async () => {
     const json = await board(slot),
       f = await checks(json, { jlcpcb });
-    assert.ok(
-      f.some((x) => x.level === 'fail' && x.text.includes("a hole 0.1 mm across, under JLCPCB's 0.15 mm")),
-      `a fail for the 0.1 mm drill (the check said: ${f.map((x) => `${x.level}: ${x.text}`).join(' | ')})`,
+    const drill = f.find((x) => x.code === 'pcb.drill');
+    assert.deepEqual(
+      [drill?.level, drill?.values.drill, drill?.values.least],
+      ['fail', 0.1, 0.15],
+      `a fail for the 0.1 mm drill (the check said: ${f.map((x) => `${x.level} ${x.code}: ${x.text}`).join(' | ')})`,
     );
-    assert.ok(!f.some((x) => x.level === 'pass' && /holes, smallest/.test(x.text)), 'no pass for the drill');
     // KiCad's project takes the board's smallest hole the same way
     const { pro } = kicadProject(json);
     assert.equal(JSON.parse(pro).board.design_settings.rules.min_through_hole_diameter, 0.1);

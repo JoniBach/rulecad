@@ -75,7 +75,8 @@ variable says which rule it comes from. Follow these steps; they're what makes a
    the checks. `cad remove` refuses to take out what other entries name and lists them; add `--with-refs` only once
    the person agrees those go too. `npx cad values` lists an object's numbers; `npx cad why <project>/<object>.<name>` shows what a
    value depends on, down to the rules (estimates marked). `--json` on check, values and why gives data to act on:
-   each finding has a code, its numbers and where it is.
+   each finding has a level, a code, its numbers and where it is. The level is `pass`, `info` (a note to read, such
+   as a weight or a figure used because none was given: not a fault), `warn` or `fail`; report `warn` and `fail`.
 3. `npx cad release <project>/<object> -m "what changed, for the person" --dry-run` shows the bump and why. If it's
    major, tell the person which interface values changed: earlier prints may no longer fit.
 4. Release only when the person agrees. Don't use `--force` without asking.

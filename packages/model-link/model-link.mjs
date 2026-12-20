@@ -35,6 +35,15 @@
 // against it), fab-zip.mjs (a board's fab zip), motion.mjs (joints), files.mjs (names, STL and 3MF), mesh.mjs (a part
 // mended), bambu3mf.mjs (Bambu Studio's 3MF) and zip.mjs. This file gathers what they give.
 
+/**
+ * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
+ * behind it and where it is.
+ * @typedef {import('./finding-type.mjs').Finding} Finding
+ */
+/**
+ * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
+ * @typedef {import('./finding-type.mjs').Level} Level
+ */
 export { LIMITS, fromTriangles, fromParts, fromShapes, triangles, partsOf, posesOf } from './model.mjs';
 export { VERSION, encode, parseHash, fromGist, decode, compactSteps } from './codec.mjs';
 export { FIELDS } from './fields.mjs';

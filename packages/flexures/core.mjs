@@ -218,7 +218,7 @@ export function printerOf(what, printer, { code = 'flexure.printer', also = [] }
  * (a margin of 2 or more: a print is often weaker than its data sheet, and a flexure bends many times), a warning from
  * there to the limit, and a fail over it. The margin is the limit over the strain.
  * @param {number} strain @param {number} limit
- * @returns {{ level: 'pass' | 'warn' | 'fail', margin: number, says: string }} says: a few words for the finding, with
+ * @returns {{ level: import('./finding-type.mjs').Level, margin: number, says: string }} says: a few words for the finding, with
  *   the limit as a percent ('within the limit of 1.0% (2.4 times)'; 'within the limit of 1.0% but only 1.5 times
  *   under it, where twice is asked'; 'over the limit of 1.0%')
  */
@@ -1600,7 +1600,7 @@ export function splitTube(p) {
  * The collars hold the slot's ends from warping, which stiffens a short tube: the model is the least it is.
  * @param {{ radius: number, thickness: number, length: number, slot: number }} p
  * @param {Material & { nu?: number }} m nu: Poisson's ratio (default 0.35)
- * @returns {Model & { angle: (strain: number) => number, closed: number, findings: { level: string, text: string, code: string }[] }}
+ * @returns {Model & { angle: (strain: number) => number, closed: number, findings: import('./finding-type.mjs').Finding[] }}
  *   stiffness in N·mm a radian; closed: the same tube unslotted, for comparison
  */
 export function splitTubeModel(p, m) {
@@ -1877,7 +1877,7 @@ export function pinJoint(p, which = 'both') {
  * support gap (a gap one support gap high breaks free; a bigger one starts in mid-air), and the ring's play.
  * @param {{ pin: number, width: number, clearance?: number, lift?: number }} p
  * @param {{ fit?: number, support_gap?: number, layer?: number }} printer
- * @returns {{ level: 'pass' | 'warn' | 'fail', text: string, code: string }[]}
+ * @returns {import('./finding-type.mjs').Finding[]}
  */
 export function pinJointCheck(p, printer) {
   need('pinJointCheck', p, ['width']);
@@ -2240,7 +2240,7 @@ export function tweezersModel(p, m) {
  * @param {{ line: number, layer: number, wall_min?: number }} printer
  * @param {Material & { name?: string }} [material] with strainLimit, to check the travel
  * @param {Model} [model]
- * @returns {{ level: 'pass' | 'warn' | 'fail', text: string, code: string }[]}
+ * @returns {import('./finding-type.mjs').Finding[]}
  */
 export function printable(p, printer, material, model) {
   // its thickness and width checked as sizes (its stop may be false, for a flexure with none, so it is left out)

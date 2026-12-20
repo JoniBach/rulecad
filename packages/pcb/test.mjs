@@ -80,6 +80,16 @@ const build = async (v, rows, cols) => {
   return { json: await render(board), matrix };
 };
 const failures = (found) => found.filter((f) => f.level === 'fail').map((f) => f.text);
+// A finding by its level and code, holding these values: how a test asks for a verdict, never by the words (#502)
+const finds = (found, level, code, want = {}) =>
+  found.some(
+    (f) =>
+      f.level === level &&
+      f.code === code &&
+      Object.entries(want).every(([k, x]) => JSON.stringify(f.values?.[k]) === JSON.stringify(x)),
+  );
+// The findings, for a failure's message
+const listed = (found) => found.map((f) => `${f.level} ${f.code}: ${f.text}`).join('\n');
 
 test('a keyboard board with no framework: every track drawn by rule, the checks pass, the fab files and drawings come out', async () => {
   const v = values({ controller: { value: 'beside', choice: ['beside', 'under'] } });
@@ -146,12 +156,8 @@ test("the Pico beside the keys, every size from one key up: the lanes to its pin
 test("the fab's sizes are measured from the board: a via's hole, pad and ring, a plated hole's ring, silkscreen lines and text", async () => {
   const v = values({ controller: { value: 'beside', choice: ['beside', 'under'] } });
   const { json, matrix } = await build(v, 2, 2);
-  const texts = (found) => found.map((f) => `${f.level} ${f.text}`);
-  const clean = texts(await checks(json, v, matrix));
-  assert.ok(
-    clean.some((t) => /^pass .*plated holes \(/.test(t)) && clean.some((t) => /^pass silkscreen: lines/.test(t)),
-    clean.join('\n'),
-  );
+  const clean = await checks(json, v, matrix);
+  assert.ok(finds(clean, 'pass', 'pcb.ring') && finds(clean, 'pass', 'pcb.silkscreen'), listed(clean));
   const via = (hole, pad) => ({
     type: 'pcb_via',
     pcb_via_id: 'via_test',
@@ -164,23 +170,14 @@ test("the fab's sizes are measured from the board: a via's hole, pad and ring, a
     to_layer: 'bottom',
   });
   assert.ok(
-    texts(await checks([...json, via(0.2, 0.25)], v, matrix)).some((t) =>
-      /^fail 1 vias with a 0\.025 mm ring, under JLCPCB's least \(0\.05 mm for vias\)/.test(t),
-    ),
+    finds(await checks([...json, via(0.2, 0.25)], v, matrix), 'fail', 'pcb.ring', { vias: 1, ring: 0.025 }),
     "a via's pad under 0.1 mm wider than its hole",
   );
   assert.ok(
-    texts(await checks([...json, via(0.2, 0.3)], v, matrix)).some((t) =>
-      /^warn 1 vias with a 0\.05 mm ring: above JLCPCB's least, under what it recommends \(0\.075 mm for vias\)/.test(
-        t,
-      ),
-    ),
+    finds(await checks([...json, via(0.2, 0.3)], v, matrix), 'warn', 'pcb.ring', { vias: 1, ring: 0.05 }),
     "tscircuit's own via, 0.2 in 0.3: fine, with a word",
   );
-  assert.ok(
-    !texts(await checks([...json, via(0.3, 0.7)], v, matrix)).some((t) => /^(fail|warn) .*ring/.test(t)),
-    'a common 0.3 in 0.7 via',
-  );
+  assert.ok(finds(await checks([...json, via(0.3, 0.7)], v, matrix), 'pass', 'pcb.ring'), 'a common 0.3 in 0.7 via');
   // a chip's thermal via, a plated hole in its exposed pad (the same pin): a via's figures, not a plated hole's
   const pad = {
     type: 'pcb_smtpad',
@@ -207,19 +204,20 @@ test("the fab's sizes are measured from the board: a via's hole, pad and ring, a
     layers: ['top', 'bottom'],
   };
   assert.ok(
-    !texts(await checks([...json, pad, thermal], v, matrix)).some((t) => /^fail .*ring/.test(t)),
+    !finds(await checks([...json, pad, thermal], v, matrix), 'fail', 'pcb.ring'),
     'a 0.125 mm ring in a pad: fine for a via',
   );
   assert.ok(
-    texts(await checks([...json, { ...thermal, port_hints: ['unnamed_platedhole1', 'pin9'] }], v, matrix)).some((t) =>
-      /^fail .*plated holes with a 0\.125 mm ring/.test(t),
+    finds(
+      await checks([...json, { ...thermal, port_hints: ['unnamed_platedhole1', 'pin9'] }], v, matrix),
+      'fail',
+      'pcb.ring',
+      { vias: 0, ring: 0.125 },
     ),
     "the same hole for a pin of its own: a plated hole's figures",
   );
   assert.ok(
-    texts(await checks([...json, via(0.1, 0.8)], v, matrix)).some((t) =>
-      /^fail 1 vias under JLCPCB's 0\.15 mm hole/.test(t),
-    ),
+    finds(await checks([...json, via(0.1, 0.8)], v, matrix), 'fail', 'pcb.via.size', { hole: 0.1, via_hole: 0.15 }),
     'a hole too small to drill',
   );
   const text = {
@@ -234,9 +232,7 @@ test("the fab's sizes are measured from the board: a via's hole, pad and ring, a
     ccw_rotation: 0,
   };
   assert.ok(
-    texts(await checks([...json, text], v, matrix)).some((t) =>
-      /^fail silkscreen the fab can't print: 1 texts under 1 mm high \(0\.5\)/.test(t),
-    ),
+    finds(await checks([...json, text], v, matrix), 'fail', 'pcb.silkscreen', { texts: 1, text: 0.5, silk_text: 1 }),
     "text the fab can't print",
   );
   const bars = json.filter((e) => e.type === 'pcb_silkscreen_rect');
@@ -311,28 +307,23 @@ test("mount: a board's mounting hole named by its thread and sized from the thre
 test("tracks and gaps measured from the board as drawn; a board that can't be made is refused or failed", async () => {
   const v = values({ controller: { value: 'beside', choice: ['beside', 'under'] } });
   const { board: kb, matrix } = keyboard(v, grid(2, 2, v.mx.pitch));
-  const texts = async (b, vv = v) => (await checks(await render(b), vv, matrix)).map((f) => `${f.level} ${f.text}`);
-  const found = await texts(kb);
+  const said = async (b, vv = v) => checks(await render(b), vv, matrix);
+  const found = await said(kb);
   assert.ok(
-    found.some((t) => /^pass tracks 0\.25 mm or wider, [\d.]+ mm or more apart, measured on the board/.test(t)),
-    found.join('\n'),
+    finds(found, 'pass', 'pcb.tracks', { width: 0.25 }) &&
+      found.find((f) => f.code === 'pcb.tracks').values.gap >= v.jlcpcb.gap_min,
+    listed(found),
   );
   // Tracks drawn thinner than the fab makes, whatever the design's variables say
   const thin = { ...kb, traces: kb.traces.map((t, i) => (i === 0 ? { ...t, width: 0.05 } : t)) };
-  assert.ok(
-    (await texts(thin, { ...v, track: 0.5 })).some((t) =>
-      /^fail a track 0\.05 mm wide, under JLCPCB's 0\.1 mm/.test(t),
-    ),
-  );
-  // Two parts of one name, a hole through the edge
+  assert.ok(finds(await said(thin, { ...v, track: 0.5 }), 'fail', 'pcb.tracks', { width: 0.05, track_min: 0.1 }));
+  // Two parts of one name, a hole through the edge (the hole's name and how far it breaks through: the words are what
+  // is tested)
   const odd = { ...kb, holes: [...kb.holes, { x: kb.center.x + kb.width / 2, y: kb.center.y, d: 2 }] };
-  assert.ok(
-    (await texts(odd)).some((t) =>
-      /^fail the board can't be made as drawn: mounting hole \d+ \(2 mm\) breaks through the board's edge by 1 mm at /.test(
-        t,
-      ),
-    ),
-  );
+  const unmade = (await said(odd)).find((f) => f.code === 'pcb.makeable');
+  assert.equal(unmade?.level, 'fail');
+  assert.deepEqual(unmade.values.edge_holes, 1);
+  assert.match(unmade.text, /mounting hole \d+ \(2 mm\) breaks through the board's edge by 1 mm at /);
   // A pin in two nets: refused as the board is built
   const pins = [
     { name: 'R1', ftype: 'simple_resistor', footprint: '0603', x: 0, y: 0, layer: 'top' },
@@ -575,10 +566,7 @@ test(
     assert.ok(Math.abs(b.width - 30) < 1e-9 && Math.abs(b.center.x) < 1e-9, 'centre and size from the outline');
     const found = await checks(json, { jlcpcb: values({}).jlcpcb, track: 0.3 });
     assert.deepEqual(failures(found), []);
-    assert.ok(
-      found.some((f) => f.level === 'pass' && /shaped board \(48 points\)/.test(f.text)),
-      'pads inside',
-    );
+    assert.ok(finds(found, 'pass', 'pcb.outline', { points: 48 }), 'pads inside');
     assert.equal(json.filter((e) => e.type === 'pcb_trace').length, 2, 'both nets routed');
     assert.match((await fabFiles(json, 'disc'))['disc.GKO'], /X/, 'an edge cut');
     assert.equal(outputs(json).board_outline.length, 48);
@@ -721,11 +709,13 @@ test('sameCircuit: a board that joins other pins than the source says which', as
       stub,
     );
   const moved = await board({ ...k.nets, A: k.nets.A.slice(0, 2), C: [...k.nets.C, 'J1.pin1'] }); // J1's pad moved from A to C
-  const found = failures(sameCircuit(moved, c)).join(' | ');
-  assert.match(found, /J1\.pin1 in C/);
-  assert.match(found, /pins the board doesn't have|split/);
+  const found = sameCircuit(moved, c);
+  assert.match(found.find((f) => f.code === 'pcb.circuit.extra')?.text ?? '', /J1\.pin1 in C/, 'the pin, named');
+  assert.ok(finds(found, 'fail', 'pcb.circuit.missing') || finds(found, 'fail', 'pcb.circuit.split'), listed(found));
   const missing = await board({ ...k.nets, B: k.nets.B.slice(0, 3) }); // R4's pad left out of B
-  assert.match(failures(sameCircuit(missing, c)).join(' | '), /split in two or more on the board: B/);
+  const split = sameCircuit(missing, c).find((f) => f.code === 'pcb.circuit.split');
+  assert.deepEqual([split?.level, split?.values.nets], ['fail', 1]);
+  assert.match(split.text, /: B$/, 'the net, named');
 });
 
 test('a route that changes layer inside a plated hole becomes two routes; through anything else, an error', () => {
@@ -826,8 +816,8 @@ test('placement learnt from the source: small parts by the pins they serve, move
   );
   const far = placementChecks(arrange(c, { C1: { x: -1, y: 6 } }, rules), rules);
   assert.deepEqual(
-    far.map((f) => f.text),
-    ['placement: C1 is 4.5 mm from U1 pin 1 (V): at most 1.5 (1 on the source)'],
+    far.map((f) => [f.level, f.code, f.values]),
+    [['fail', 'pcb.placement', { part: 'C1', anchor: 'U1', pin: '1', net: 'V', distance: 4.5, max: 1.5, source: 1 }]],
   );
   assert.throws(() => arrange(c, { U9: { x: 0 } }), /no part U9/);
 });
@@ -870,9 +860,9 @@ test('4 layers: a plane net reaches its inner layer through a via per pad, its c
       : {},
     track: 0.2,
   });
-  assert.match(
-    found.map((f) => `${f.level}: ${f.text}`).join(' | '),
-    /pass: plane B on inner1: all 4 pads reach it \(4 vias and holes inside its copper\)/,
+  assert.ok(
+    finds(found, 'pass', 'pcb.plane', { net: 'B', layer: 'inner1', outside: 0, pads: 4, holes: 4 }),
+    listed(found),
   );
   // (a stub route leaves pads unjoined, which KiCad refuses to plot: this is the Gerber writer's own inner layers)
   const fab = await fabFiles(
@@ -919,18 +909,13 @@ test("castellated and oval pads: a half hole on the edge, checked by the fab's r
     [1.7, 3, 0.85, 0, 0.7],
   );
   const jlc = Object.fromEntries(Object.entries(loadRuleSet('jlcpcb').rules).map(([n, r]) => [n, r.value]));
-  const text = (await checks(json, { jlcpcb: jlc, track: 0.2 })).map((f) => `${f.level}: ${f.text}`).join(' | ');
-  assert.match(text, /pass: 1 castellated holes on the edge, 1 mm or more/);
-  assert.doesNotMatch(text, /outside the board's outline/, 'a half hole is meant to be on the edge');
-  assert.doesNotMatch(
-    text,
-    /breaks through the board's edge|outside the board's edge/,
-    'nor is it a hole through the edge',
-  );
+  const found = await checks(json, { jlcpcb: jlc, track: 0.2 });
+  assert.ok(finds(found, 'pass', 'pcb.castellated', { holes: 1, drill: 1 }), listed(found));
+  assert.ok(!finds(found, 'fail', 'pcb.outline'), 'a half hole is meant to be on the edge');
+  assert.ok(!finds(found, 'fail', 'pcb.makeable'), 'nor is it a hole through the edge');
   const small = json.map((e) => (e === half ? { ...e, hole_diameter: 0.5 } : e));
-  assert.match(
-    (await checks(small, { jlcpcb: jlc, track: 0.2 })).map((f) => f.text).join(' | '),
-    /castellated holes: 1 under JLCPCB's 0.6 mm/,
+  assert.ok(
+    finds(await checks(small, { jlcpcb: jlc, track: 0.2 }), 'fail', 'pcb.castellated', { under: 1, drill_min: 0.6 }),
   );
 });
 
@@ -979,18 +964,17 @@ test("a clone's edge findings that the source has too are said, not failed; new 
       stub,
     );
   };
-  const text = async (c) =>
-    (await checks(await build(c), { jlcpcb: jlc, track: 0.2 }, null, { circuit: src, arranged: c }))
-      .map((f) => `${f.level}: ${f.text}`)
-      .join(' | ');
-  const kept = await text(src);
-  assert.match(
-    kept,
-    /info: as the source has them, so not failed: SMT pad R1\.pin1 violates copper-to-board-edge clearance/,
+  const found = async (c) => checks(await build(c), { jlcpcb: jlc, track: 0.2 }, null, { circuit: src, arranged: c });
+  // (which pad, and tscircuit's own words for what is wrong with it: the text is what is tested, under a code)
+  const naming = (list, code, re) => list.some((f) => f.code === code && re.test(f.text));
+  const kept = await found(src);
+  assert.ok(naming(kept, 'pcb.inherited', /SMT pad R1\.pin1 violates copper-to-board-edge clearance/), listed(kept));
+  assert.ok(
+    !kept.some((f) => f.level === 'fail' && /R1\.pin1 violates copper-to-board-edge/.test(f.text)),
+    listed(kept),
   );
-  assert.doesNotMatch(kept, /fail: [^|]*R1\.pin1 violates copper-to-board-edge/);
-  const fresh = await text(arrange(src, { R2: { x: 4.4, y: 4.1 } })); // R2 now against the top right corner: new
-  assert.match(fresh, /fail: [^|]*R2\.pin\d violates copper-to-board-edge clearance/);
+  const fresh = await found(arrange(src, { R2: { x: 4.4, y: 4.1 } })); // R2 now against the top right corner: new
+  assert.ok(naming(fresh, 'pcb.drc', /R2\.pin\d violates copper-to-board-edge clearance/), listed(fresh));
 });
 
 test("keeping the source's routing: copper wholly within a moved block comes with it; nothing routes it again", async () => {
@@ -1178,10 +1162,7 @@ test("smoothing: the router's tracks pulled tight; the source's kept routing sta
   );
   assert.ok(kept(plain).length > 2);
   const found = await checks(smoothed, values({}), null, { circuit: src, arranged: moved });
-  assert.match(
-    found.map((f) => f.text).join(' | '),
-    /the source's own routing as it was: \d+ tracks and 1 vias exactly where the source has them/,
-  );
+  assert.ok(finds(found, 'pass', 'pcb.kept', { moved: 0, vias: 1 }), listed(found));
 });
 
 test("a routed track's kept escape: followed back from the joint along its own net, to a via or a branch", () => {
@@ -1584,14 +1565,15 @@ test('pins added to a clone: on a source net, or a new net to a pin the source l
     { route: async () => ({ traces: [] }) },
   );
   {
-    const plain = sameCircuit(json, c, { layers: 4, planes: ['B'] })
-      .map((x) => x.text)
-      .join(' | ');
-    assert.match(plain, /pins joined to nets the source leaves them out of: J1\.pin9/, 'undeclared, the new pin fails');
-    const told = sameCircuit(json, c, { layers: 4, planes: ['B'] }, a.added)
-      .map((x) => x.text)
-      .join(' | ');
-    assert.doesNotMatch(told, /J1\.pin9 in/, 'declared, it is expected');
+    // (the pin, named in the words of pcb.circuit.extra)
+    const extra = (list) => list.find((f) => f.code === 'pcb.circuit.extra')?.text ?? '';
+    assert.match(
+      extra(sameCircuit(json, c, { layers: 4, planes: ['B'] })),
+      /: J1\.pin9/,
+      'undeclared, the new pin fails',
+    );
+    const told = sameCircuit(json, c, { layers: 4, planes: ['B'] }, a.added);
+    assert.doesNotMatch(extra(told), /J1\.pin9 in/, 'declared, it is expected');
   }
 });
 

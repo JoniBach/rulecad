@@ -1049,7 +1049,7 @@ export function profileChoices(model) {
  * section figures on the sheet that the drawn outline does not bear out. 'fail' is a set that cannot be right, 'warn' one to look at, 'info' something to know (a bore that leaves a thin thread). An empty list is a clean pass.
  * @param {Profile} model
  * @param {{ torsion?: boolean, cells?: number }} [o] as section() takes
- * @returns {{ level: 'fail' | 'warn' | 'info', code: string, text: string, rule?: string, at?: number[], values?: Record<string, number | string> }[]}
+ * @returns {import('./finding-type.mjs').Finding[]}
  */
 export function profileFindings(model, o = {}) {
   const m = isModel('profileFindings', model),

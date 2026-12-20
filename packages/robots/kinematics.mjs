@@ -33,8 +33,13 @@ export function refuse(code, text) {
  */
 /** @typedef {{ joints: Joint[], tool: Vec3, base: Rigid, dof: number, names: string[] }} Chain a validated chain: plain data, JSON-able */
 /**
- * A finding, as across rulecad: level and words, for programs a code and the numbers, and where it is.
- * @typedef {{ level: 'pass' | 'warn' | 'fail' | 'info', text: string, code?: string, values?: Record<string, any>, at?: number[], box?: { lo: number[], hi: number[] }, between?: number[][], refs?: Record<string, any> }} Finding
+ * A finding, in the kit's one shape (finding-type.mjs): level (pass, info, warn or fail) and words, for programs a code
+ * and the numbers, and where it is.
+ * @typedef {import('./finding-type.mjs').Finding} Finding
+ */
+/**
+ * A finding's level: pass, info, warn or fail.
+ * @typedef {import('./finding-type.mjs').Level} Level
  */
 
 function mul(m, n) {

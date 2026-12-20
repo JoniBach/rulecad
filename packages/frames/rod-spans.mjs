@@ -94,7 +94,7 @@ const positive = (what, k, v, says) => {
  * @param {{ span: number, fixity?: 'pinned' | 'clamped', limit?: number, weight?: number }} o span: the rods' length
  *   between their holders, mm; fixity: how their ends are held (SPAN_DEFAULTS.fixity, pinned); limit: the most sag
  *   allowed, mm (SPAN_DEFAULTS.sag, 0.1); weight: the share of a rod's own weight that lies across it, 0 to 1 (0)
- * @returns {{ sag: number, limit: number, span: number, fixity: string, load: number, level: 'pass' | 'fail', findings: object[] }}
+ * @returns {{ sag: number, limit: number, span: number, fixity: string, load: number, level: import('./finding-type.mjs').Level, findings: import('./finding-type.mjs').Finding[] }}
  *   sag: the most loaded rod's, mm; load: the force on that rod, N
  */
 export function rodSag(layout, load, o = {}) {
@@ -191,7 +191,7 @@ function screwInputs(what, screw, o, k, says) {
  * @param {{ length: number, thrust: number, fixity?: 'pinned-pinned' | 'fixed-pinned' | 'fixed-fixed' | 'fixed-free', given?: object }} o
  *   length: between its supports, mm; thrust: N; fixity: its ends (pinned-pinned, a bearing at each); given: sets of
  *   one's own ({ sets: { name: set } })
- * @returns {{ critical: number, thrust: number, margin: number, fixity: string, level: 'pass' | 'warn' | 'fail', findings: object[] }}
+ * @returns {{ critical: number, thrust: number, margin: number, fixity: string, level: import('./finding-type.mjs').Level, findings: import('./finding-type.mjs').Finding[] }}
  *   critical: Euler's load, N; margin: critical over thrust
  */
 export function screwBuckling(screw, o = {}) {
@@ -235,7 +235,7 @@ export function screwBuckling(screw, o = {}) {
  * @param {{ length: number, rpm: number, fixity?: 'pinned-pinned' | 'fixed-pinned' | 'fixed-fixed' | 'fixed-free', given?: object }} o
  *   length: between its supports, mm; rpm: the speed it turns at; fixity: its ends (pinned-pinned); given: sets of
  *   one's own
- * @returns {{ critical: number, rpm: number, margin: number, fixity: string, level: 'pass' | 'warn' | 'fail', findings: object[] }}
+ * @returns {{ critical: number, rpm: number, margin: number, fixity: string, level: import('./finding-type.mjs').Level, findings: import('./finding-type.mjs').Finding[] }}
  *   critical: its first critical speed, rpm; margin: critical over rpm
  */
 export function screwWhip(screw, o = {}) {

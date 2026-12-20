@@ -1072,7 +1072,7 @@ function couponFigures(mat, pose) {
  * @param {{ stress?: number, moment?: number, sag?: number, limit?: number }} o stress: MPa, the peak bending stress the
  *   sustained load causes; or moment: N·mm, bending it up and down (stress = moment over the printed section's modulus);
  *   sag: mm under the sustained load, short-term; limit: mm, the sag allowed
- * @returns {{ level: 'pass' | 'fail', code: 'beam.creep', text: string, values: Record<string, number>, refs: Record<string, any> }}
+ * @returns {import('./finding-type.mjs').Finding & { code: 'beam.creep', values: Record<string, number> }}
  */
 export function beamCreep(b, o = {}) {
   const what = 'beamCreep';

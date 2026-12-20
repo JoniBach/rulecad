@@ -2156,8 +2156,9 @@ function islands(circuit, refs) {
 }
 
 /**
- * Are the small parts still near their anchors? Findings ({ level, text }): one fail per broken rule, naming the part,
- * the pin and the distances, or a pass.
+ * Are the small parts still near their anchors? Findings ({ level, text, code, values }): one fail per broken rule
+ * (pcb.placement, or pcb.placement.missing for a part not on the board), naming the part, the pin and the distances, or
+ * a pass (pcb.placement).
  * @param {object} circuit @param {object[]} [rules]
  */
 export function placementChecks(circuit, rules = circuit.placement || learnPlacement(circuit)) {
@@ -2167,29 +2168,50 @@ export function placementChecks(circuit, rules = circuit.placement || learnPlace
     const p = byRef.get(r.part),
       a = byRef.get(r.anchor);
     if (!p || !a) {
-      out.push({ level: 'fail', text: `placement: ${!p ? r.part : r.anchor} isn't on the board` });
+      out.push(
+        finding('fail', 'pcb.placement.missing', `placement: ${!p ? r.part : r.anchor} isn't on the board`, {
+          part: !p ? r.part : r.anchor,
+        }),
+      );
       continue;
     }
     const pin = padsOnBoard(a).filter((q) => q.pin === r.pin),
       mine = padsOnBoard(p).filter((q) => q.net === r.net);
     const d = Math.min(...mine.flatMap((q) => pin.map((x) => Math.hypot(x.bx - q.bx, x.by - q.by))));
     if (!(d <= r.max + 1e-6))
-      out.push({
-        level: 'fail',
-        text: `placement: ${r.part} is ${mm(d)} mm from ${r.anchor} pin ${r.pin} (${r.net}): at most ${mm(r.max)} (${mm(r.source)} on the source)`,
-      });
+      out.push(
+        finding(
+          'fail',
+          'pcb.placement',
+          `placement: ${r.part} is ${mm(d)} mm from ${r.anchor} pin ${r.pin} (${r.net}): at most ${mm(r.max)} (${mm(r.source)} on the source)`,
+          {
+            part: r.part,
+            anchor: r.anchor,
+            pin: r.pin,
+            net: r.net,
+            distance: measured(d),
+            max: r.max,
+            source: r.source,
+          },
+        ),
+      );
   }
   if (!out.length)
-    out.push({
-      level: 'pass',
-      text: `placement: all ${rules.length} small parts within reach of their anchors, as the source has them`,
-    });
+    out.push(
+      finding(
+        'pass',
+        'pcb.placement',
+        `placement: all ${rules.length} small parts within reach of their anchors, as the source has them`,
+        { parts: rules.length },
+      ),
+    );
   return out;
 }
 
 /**
  * Does the board join exactly the pins the circuit joins? Each of the circuit's nets (but planes) must be one group of
- * pins on the board, with no other net's pins in it. Findings as checks() gives them ({ level, text }).
+ * pins on the board, with no other net's pins in it. Findings as checks() gives them ({ level, text, code, values }):
+ * pcb.circuit when it is the same, else pcb.circuit.extra, .missing, .split and .shorted, one for each kind of fault.
  * @param {object[]} json Circuit JSON (render's) @param {object} circuit @param {{ planes?: string[] }} [o]
  */
 export function sameCircuit(json, circuit, o = {}, added = []) {
@@ -2261,31 +2283,51 @@ export function sameCircuit(json, circuit, o = {}, added = []) {
     if (net && !nets[net].includes(pin)) extra.push(`${pin} in ${net}`);
   }
   if (extra.length)
-    out.push({
-      level: 'fail',
-      text: `${extra.length} pins joined to nets the source leaves them out of: ${extra.slice(0, 5).join(', ')}`,
-    });
+    out.push(
+      finding(
+        'fail',
+        'pcb.circuit.extra',
+        `${extra.length} pins joined to nets the source leaves them out of: ${extra.slice(0, 5).join(', ')}`,
+        { pins: extra.length },
+      ),
+    );
   const n = Object.keys(nets).length;
   if (missing.length)
-    out.push({
-      level: 'fail',
-      text: `${missing.length} nets name pins the board doesn't have: ${missing.slice(0, 3).join('; ')}`,
-    });
+    out.push(
+      finding(
+        'fail',
+        'pcb.circuit.missing',
+        `${missing.length} nets name pins the board doesn't have: ${missing.slice(0, 3).join('; ')}`,
+        { nets: missing.length },
+      ),
+    );
   if (split.length)
-    out.push({
-      level: 'fail',
-      text: `${split.length} nets are split in two or more on the board: ${split.slice(0, 5).join(', ')}`,
-    });
+    out.push(
+      finding(
+        'fail',
+        'pcb.circuit.split',
+        `${split.length} nets are split in two or more on the board: ${split.slice(0, 5).join(', ')}`,
+        { nets: split.length },
+      ),
+    );
   if (shorted.length)
-    out.push({
-      level: 'fail',
-      text: `nets joined that the source keeps apart: ${[...new Set(shorted)].slice(0, 5).join('; ')}`,
-    });
+    out.push(
+      finding(
+        'fail',
+        'pcb.circuit.shorted',
+        `nets joined that the source keeps apart: ${[...new Set(shorted)].slice(0, 5).join('; ')}`,
+        { pairs: new Set(shorted).size },
+      ),
+    );
   if (!out.length)
-    out.push({
-      level: 'pass',
-      text: `same circuit as the source: all ${n} nets join the same pins, and no others${Object.keys(all).length > n ? ` (${Object.keys(all).length - n} left to planes)` : ''}${added.length ? `, plus ${added.length} pins added: ${added.map((a) => `${a.pin} (${a.net.replace(/^\//, '')})`).join(', ')}` : ''}`,
-    });
+    out.push(
+      finding(
+        'pass',
+        'pcb.circuit',
+        `same circuit as the source: all ${n} nets join the same pins, and no others${Object.keys(all).length > n ? ` (${Object.keys(all).length - n} left to planes)` : ''}${added.length ? `, plus ${added.length} pins added: ${added.map((a) => `${a.pin} (${a.net.replace(/^\//, '')})`).join(', ')}` : ''}`,
+        { nets: n, planes: Object.keys(all).length - n, added: added.length },
+      ),
+    );
   return out;
 }
 
@@ -2783,6 +2825,13 @@ export const holes = (json) =>
 
 // ---------- checks ----------
 const mm = (x) => String(Number(x.toFixed(3))); // 0.30000000000000004 reads as 0.3
+// A board finding in the kit's one shape (finding-type.mjs): its level, its words, its code (pcb.<what was checked>, the
+// same whatever the words say; the README lists them beside each check) and the numbers behind it (values: lengths in
+// mm, to the micron)
+const finding = (level, code, text, values = {}) => ({ level, text, code, values });
+// A length for values: to the micron, or null where there is none to give (no pad to measure to, a board with no size),
+// as JSON can't hold Infinity or NaN
+const measured = (x) => (Number.isFinite(x) ? r4(x) : null);
 export { viaHoleGaps }; // (in circuit.mjs, which repairs by it)
 
 // A source board's nearest track to its edge, copper to edge (mm): what its own layout allows there
@@ -2851,7 +2900,7 @@ async function sourceErrors(json, source) {
  * @param {{ jlcpcb: object }} v the design's values: jlcpcb, the fab's limits
  * @param {object} [matrix] the keys' matrix ({ keys, rows, cols }) or direct wiring ({ direct })
  * @param {{ circuit: object, arranged?: object }} [source] a clone's source (its own checks join these)
- * @returns {Promise<{ level: 'pass' | 'warn' | 'fail' | 'info', text: string }[]>}
+ * @returns {Promise<import('./finding-type.mjs').Finding[]>}
  */
 export async function checks(json, v, matrix, source) {
   const ctx = await boardContext(json, v, matrix, source),
@@ -3089,19 +3138,29 @@ function designRules({ json, drc: { found, unread } }) {
     errors = problems.filter((e) => !seen.has(e.message) && seen.add(e.message));
   if (unread)
     return [
-      { level: 'fail', text: `tscircuit's design checks couldn't read the board (${unread.message}): see below` },
+      finding(
+        'fail',
+        'pcb.drc.unread',
+        `tscircuit's design checks couldn't read the board (${unread.message}): see below`,
+      ),
     ];
   if (errors.length)
     return [
-      {
-        level: 'fail',
-        text: `${errors.length} design-rule errors: ${errors
+      finding(
+        'fail',
+        'pcb.drc',
+        `${errors.length} design-rule errors: ${errors
           .slice(0, 3)
           .map((e) => e.message)
           .join('; ')}`,
-      },
+        { errors: errors.length },
+      ),
     ];
-  return [{ level: 'pass', text: "tscircuit's design checks: no errors (traces, clearances, holes, board edge)" }];
+  return [
+    finding('pass', 'pcb.drc', "tscircuit's design checks: no errors (traces, clearances, holes, board edge)", {
+      errors: 0,
+    }),
+  ];
 }
 
 // Connections between pads: as many tracks as connections (the router names a net's pieces after its connections). To
@@ -3120,13 +3179,15 @@ function routed({ json, traces }) {
     planeIds.size -
     traces.filter((t) => !planeIds.has(t.source_trace_id)).length +
     toPlane.filter((t) => !tracked.has(t.source_trace_id) && !holePorts.has(t.connected_source_port_ids[0])).length;
+  const vias = json.filter((e) => e.type === 'pcb_via').length;
   return [
     unrouted > 0
-      ? { level: 'fail', text: `${unrouted} connections have no track` }
-      : {
-          level: 'pass',
-          text: `every connection is routed (${traces.length} tracks, ${json.filter((e) => e.type === 'pcb_via').length} vias)`,
-        },
+      ? finding('fail', 'pcb.routed', `${unrouted} connections have no track`, { unrouted })
+      : finding('pass', 'pcb.routed', `every connection is routed (${traces.length} tracks, ${vias} vias)`, {
+          unrouted: 0,
+          tracks: traces.length,
+          vias,
+        }),
   ];
 }
 
@@ -3160,14 +3221,27 @@ function keptRouting({ source, traces }) {
     total = cutBy.reduce((n, d) => n + d, 0);
   return [
     moved.length || strays.length
-      ? {
-          level: 'fail',
-          text: `${moved.length + strays.length} of the source's own tracks and vias aren't where the source has them`,
-        }
-      : {
-          level: 'pass',
-          text: `the source's own routing as it was: ${laid.length - vias - short} tracks and ${vias} vias exactly where the source has them${cutBy.length ? `, but for ${escapes} escapes cut back where a routed track turned straight back on them (${gone.length} segments gone, ${short} shortened: ${mm(total)} mm of track in all)` : ''} ${squared ? `; ${squared} of them redrawn by the finish (to leave a pad square, or rejoined)` : ''} (only the router's tracks are tidied)`,
-        },
+      ? finding(
+          'fail',
+          'pcb.kept',
+          `${moved.length + strays.length} of the source's own tracks and vias aren't where the source has them`,
+          { moved: moved.length + strays.length },
+        )
+      : finding(
+          'pass',
+          'pcb.kept',
+          `the source's own routing as it was: ${laid.length - vias - short} tracks and ${vias} vias exactly where the source has them${cutBy.length ? `, but for ${escapes} escapes cut back where a routed track turned straight back on them (${gone.length} segments gone, ${short} shortened: ${mm(total)} mm of track in all)` : ''} ${squared ? `; ${squared} of them redrawn by the finish (to leave a pad square, or rejoined)` : ''} (only the router's tracks are tidied)`,
+          {
+            moved: 0,
+            tracks: laid.length - vias - short,
+            vias,
+            escapes,
+            gone: gone.length,
+            shortened: short,
+            cut: r4(total),
+            squared,
+          },
+        ),
   ];
 }
 
@@ -3224,10 +3298,12 @@ function repairCut({ board }) {
   const cut = board?.rulecad_repair?.cut;
   if (!cut) return [];
   return [
-    {
-      level: 'warn',
-      text: `routing: ${cut} ${cut === 1 ? 'repair was' : 'repairs were'} cut short by the clock (this machine was too slow to finish ${cut === 1 ? 'it' : 'them'} in time), so this board may come out otherwise on another machine: build it again on a less busy one`,
-    },
+    finding(
+      'warn',
+      'pcb.repair.cut',
+      `routing: ${cut} ${cut === 1 ? 'repair was' : 'repairs were'} cut short by the clock (this machine was too slow to finish ${cut === 1 ? 'it' : 'them'} in time), so this board may come out otherwise on another machine: build it again on a less busy one`,
+      { cut },
+    ),
   ];
 }
 
@@ -3252,22 +3328,31 @@ async function finish({ json, board }) {
     ]
       .filter(Boolean)
       .join('; ');
+  const counts = (x) => ({ exits: x.exits.length, acute: x.acute.length });
   const out = [
     !ours.exits.length && !ours.acute.length
-      ? {
-          level: 'pass',
-          text: `finish: every track leaves its SMD pad square to the pad's edge, and no tracks meet at an acute angle${theirs.exits.length || theirs.acute.length ? ", but where the source's own routing has them" : ''}`,
-        }
-      : {
-          level: asked ? 'fail' : 'warn',
-          text: `finish: ${say(ours)}${asked ? '' : ' (finish: true on the board squares and fills them)'}`,
-        },
+      ? finding(
+          'pass',
+          'pcb.finish',
+          `finish: every track leaves its SMD pad square to the pad's edge, and no tracks meet at an acute angle${theirs.exits.length || theirs.acute.length ? ", but where the source's own routing has them" : ''}`,
+          { ...counts(ours), asked },
+        )
+      : finding(
+          asked ? 'fail' : 'warn',
+          'pcb.finish',
+          `finish: ${say(ours)}${asked ? '' : ' (finish: true on the board squares and fills them)'}`,
+          { ...counts(ours), asked },
+        ),
   ];
   if (theirs.exits.length || theirs.acute.length)
-    out.push({
-      level: 'warn',
-      text: `finish, as the source's own routing has them (no room to change without moving other copper): ${say(theirs)}`,
-    });
+    out.push(
+      finding(
+        'warn',
+        'pcb.finish.source',
+        `finish, as the source's own routing has them (no room to change without moving other copper): ${say(theirs)}`,
+        counts(theirs),
+      ),
+    );
   return out;
 }
 
@@ -3291,22 +3376,33 @@ function tracksAndGaps({ json, traces, jlcpcb: jlc }) {
   const tight = nearestTracks(json, segs);
   const thinTrack = narrow < jlc.track_min - 1e-9,
     closeGap = tight && tight.d < jlc.gap_min - 1e-9;
+  const values = {
+    width: r4(narrow),
+    gap: tight ? r4(tight.d) : null,
+    track_min: jlc.track_min,
+    gap_min: jlc.gap_min,
+    ...(closeGap && { at: tight.at.map(r4) }),
+  };
   return [
     thinTrack || closeGap
-      ? {
-          level: 'fail',
-          text: [
+      ? finding(
+          'fail',
+          'pcb.tracks',
+          [
             thinTrack && `a track ${mm(narrow)} mm wide, under JLCPCB's ${jlc.track_min} mm`,
             closeGap &&
               `two tracks ${mm(tight.d)} mm apart near (${mm(tight.at[0])}, ${mm(tight.at[1])}), under JLCPCB's ${jlc.gap_min} mm`,
           ]
             .filter(Boolean)
             .join('; '),
-        }
-      : {
-          level: 'pass',
-          text: `tracks ${mm(narrow)} mm or wider${tight ? `, ${mm(tight.d)} mm or more apart` : ''}, measured on the board: over JLCPCB's ${jlc.track_min} / ${jlc.gap_min} mm`,
-        },
+          values,
+        )
+      : finding(
+          'pass',
+          'pcb.tracks',
+          `tracks ${mm(narrow)} mm or wider${tight ? `, ${mm(tight.d)} mm or more apart` : ''}, measured on the board: over JLCPCB's ${jlc.track_min} / ${jlc.gap_min} mm`,
+          values,
+        ),
   ];
 }
 
@@ -3383,7 +3479,16 @@ function makeable({ json, board, edgeHoles, holeName }) {
         : `${edgeHoles.length} holes break through the board's edge: ${edgeHoles.slice(0, 3).map(holeText).join(', ')}${edgeHoles.length > 3 ? ', …' : ''}`),
     twice.length && `two parts named ${[...new Set(twice)].join(', ')}`,
   ].filter(Boolean);
-  return broken.length ? [{ level: 'fail', text: `the board can't be made as drawn: ${broken.join('; ')}` }] : [];
+  return broken.length
+    ? [
+        finding('fail', 'pcb.makeable', `the board can't be made as drawn: ${broken.join('; ')}`, {
+          width: measured(board.width),
+          height: measured(board.height),
+          edge_holes: edgeHoles.length,
+          named_twice: [...new Set(twice)],
+        }),
+      ]
+    : [];
 }
 
 // Vias and plated holes against the fab's sizes, each measured from the board: the hole, the pad, and the ring
@@ -3416,24 +3521,43 @@ function ringsAndVias({ json, jlcpcb: jlc, asSourceVia }) {
     smallRings = rings.filter((h) => !asSourceVia(h.e) && h.ring >= leastOf(h) - 1e-9 && h.ring < wantOf(h) - 1e-9);
   if (badVias.length)
     return [
-      {
-        level: 'fail',
-        text: `${badVias.length} vias under JLCPCB's ${jlc.via_hole} mm hole in a ${jlc.via_pad} mm pad (${mm(badVias[0].e.hole_diameter)} in ${mm(badVias[0].e.outer_diameter)})`,
-      },
+      finding(
+        'fail',
+        'pcb.via.size',
+        `${badVias.length} vias under JLCPCB's ${jlc.via_hole} mm hole in a ${jlc.via_pad} mm pad (${mm(badVias[0].e.hole_diameter)} in ${mm(badVias[0].e.outer_diameter)})`,
+        {
+          vias: badVias.length,
+          hole: badVias[0].e.hole_diameter,
+          pad: badVias[0].e.outer_diameter,
+          via_hole: jlc.via_hole,
+          via_pad: jlc.via_pad,
+        },
+      ),
     ];
   if (thinRings.length) return [thinRingsFinding(thinRings, jlc)];
   if (smallRings.length) return [smallRingsFinding(smallRings, jlc)];
   const inherited = rings.filter((h) => asSourceVia(h.e) && h.ring < wantOf(h)).length;
+  const vias = rings.filter((h) => h.via),
+    plated = rings.filter((h) => !h.via);
   return [
-    {
-      level: 'pass',
-      text: `${rings.filter((h) => h.via).length} vias (rings ${rings.some((h) => h.via) ? leastRing(rings.filter((h) => h.via)) : '-'} mm or more) and ${rings.filter((h) => !h.via).length} plated holes (${rings.some((h) => !h.via) ? leastRing(rings.filter((h) => !h.via)) : '-'} mm or more): JLCPCB recommends ${jlc.via_annular ?? jlc.annular} and ${jlc.annular}${inherited ? `; ${inherited} as the source has them` : ''}`,
-    },
+    finding(
+      'pass',
+      'pcb.ring',
+      `${vias.length} vias (rings ${vias.length ? leastRing(vias) : '-'} mm or more) and ${plated.length} plated holes (${plated.length ? leastRing(plated) : '-'} mm or more): JLCPCB recommends ${jlc.via_annular ?? jlc.annular} and ${jlc.annular}${inherited ? `; ${inherited} as the source has them` : ''}`,
+      {
+        vias: vias.length,
+        via_ring: vias.length ? leastRingOf(vias) : null,
+        plated: plated.length,
+        plated_ring: plated.length ? leastRingOf(plated) : null,
+        as_source: inherited,
+      },
+    ),
   ];
 }
 const ringKind = (list) =>
   list.every((h) => h.via) ? 'vias' : list.every((h) => !h.via) ? 'plated holes' : 'vias and plated holes';
-const leastRing = (list) => mm(Math.min(...list.map((h) => h.ring)));
+const leastRingOf = (list) => r4(Math.min(...list.map((h) => h.ring))),
+  leastRing = (list) => mm(Math.min(...list.map((h) => h.ring)));
 // Rings under JLCPCB's least (below 0 there is no ring: a hole set off its pad's centre, or wider than its pad, breaks
 // out of it)
 function thinRingsFinding(list, jlc) {
@@ -3446,17 +3570,21 @@ function thinRingsFinding(list, jlc) {
           : `${jlc.annular_min} mm for plated holes`,
       )
       .join(', ');
-  return {
-    level: 'fail',
-    text: `${list.length} ${ringKind(list)} with ${thin}, under JLCPCB's least (${figures})`,
-  };
+  return finding(
+    'fail',
+    'pcb.ring',
+    `${list.length} ${ringKind(list)} with ${thin}, under JLCPCB's least (${figures})`,
+    { holes: list.length, vias: list.filter((h) => h.via).length, ring: r4(t) },
+  );
 }
 // Rings above JLCPCB's least, under what it recommends
 function smallRingsFinding(list, jlc) {
-  return {
-    level: 'warn',
-    text: `${list.length} ${ringKind(list)} with a ${leastRing(list)} mm ring: above JLCPCB's least, under what it recommends (${[...new Set(list.map((h) => (h.via ? `${jlc.via_annular ?? jlc.annular} mm for vias` : `${jlc.annular} mm for plated holes`)))].join(', ')})`,
-  };
+  return finding(
+    'warn',
+    'pcb.ring',
+    `${list.length} ${ringKind(list)} with a ${leastRing(list)} mm ring: above JLCPCB's least, under what it recommends (${[...new Set(list.map((h) => (h.via ? `${jlc.via_annular ?? jlc.annular} mm for vias` : `${jlc.annular} mm for plated holes`)))].join(', ')})`,
+    { holes: list.length, vias: list.filter((h) => h.via).length, ring: leastRingOf(list) },
+  );
 }
 
 // A via's hole to a track of another net (JLCPCB measures it from the hole's edge, not the via's pad: a small via's
@@ -3467,14 +3595,23 @@ function viaHoleToTrack({ json, jlcpcb: jlc, asSourceVia }) {
   const own = close.filter((g) => !(g.kept && asSourceVia(g.via)));
   return [
     own.length
-      ? {
-          level: 'fail',
-          text: `${own.length} tracks closer than JLCPCB's ${jlc.via_hole_track} mm to a via's hole (${mm(Math.min(...own.map((g) => g.gap)))} mm at ${mm(own[0].at.x)}, ${mm(own[0].at.y)})`,
-        }
-      : {
-          level: 'pass',
-          text: `every via's hole ${jlc.via_hole_track} mm or more from tracks of other nets${close.length ? `, but ${close.length} as the source has them` : ''}`,
-        },
+      ? finding(
+          'fail',
+          'pcb.via.track',
+          `${own.length} tracks closer than JLCPCB's ${jlc.via_hole_track} mm to a via's hole (${mm(Math.min(...own.map((g) => g.gap)))} mm at ${mm(own[0].at.x)}, ${mm(own[0].at.y)})`,
+          {
+            tracks: own.length,
+            gap: r4(Math.min(...own.map((g) => g.gap))),
+            at: [r4(own[0].at.x), r4(own[0].at.y)],
+            least: jlc.via_hole_track,
+          },
+        )
+      : finding(
+          'pass',
+          'pcb.via.track',
+          `every via's hole ${jlc.via_hole_track} mm or more from tracks of other nets${close.length ? `, but ${close.length} as the source has them` : ''}`,
+          { tracks: 0, least: jlc.via_hole_track, as_source: close.length },
+        ),
   ];
 }
 
@@ -3493,16 +3630,28 @@ function silkscreen({ json, jlcpcb: jlc }) {
   const silkTexts = json.filter(
     (e) => e.type === 'pcb_silkscreen_text' && e.font_size != null && e.font_size < jlc.silk_text,
   );
+  const values = {
+    lines: silkLines.length,
+    texts: silkTexts.length,
+    line: silkLines.length ? r4(Math.min(...silkLines.map((e) => e.stroke_width))) : null,
+    text: silkTexts.length ? r4(Math.min(...silkTexts.map((e) => e.font_size))) : null,
+    silk_line: jlc.silk_line,
+    silk_text: jlc.silk_text,
+  };
   return [
     silkLines.length || silkTexts.length
-      ? {
-          level: 'fail',
-          text: `silkscreen the fab can't print: ${[silkLines.length && `${silkLines.length} lines under ${jlc.silk_line} mm (${mm(Math.min(...silkLines.map((e) => e.stroke_width)))})`, silkTexts.length && `${silkTexts.length} texts under ${jlc.silk_text} mm high (${mm(Math.min(...silkTexts.map((e) => e.font_size)))})`].filter(Boolean).join(', ')}`,
-        }
-      : {
-          level: 'pass',
-          text: `silkscreen: lines ${jlc.silk_line} mm or wider, text ${jlc.silk_text} mm or taller (JLCPCB's least)`,
-        },
+      ? finding(
+          'fail',
+          'pcb.silkscreen',
+          `silkscreen the fab can't print: ${[silkLines.length && `${silkLines.length} lines under ${jlc.silk_line} mm (${mm(Math.min(...silkLines.map((e) => e.stroke_width)))})`, silkTexts.length && `${silkTexts.length} texts under ${jlc.silk_text} mm high (${mm(Math.min(...silkTexts.map((e) => e.font_size)))})`].filter(Boolean).join(', ')}`,
+          values,
+        )
+      : finding(
+          'pass',
+          'pcb.silkscreen',
+          `silkscreen: lines ${jlc.silk_line} mm or wider, text ${jlc.silk_text} mm or taller (JLCPCB's least)`,
+          values,
+        ),
   ];
 }
 
@@ -3512,10 +3661,12 @@ function undrillable({ drilled: { unsized }, holeName }) {
   if (!unsized.length) return [];
   const which = unsized.map((e) => (e.type === 'pcb_via' ? `a via at (${mm(e.x)}, ${mm(e.y)})` : holeName(e)));
   return [
-    {
-      level: 'fail',
-      text: `${unsized.length} ${unsized.length === 1 ? 'hole has' : 'holes have'} no size to drill (or no size for the copper round it), so the fab can't make it: ${which.slice(0, 3).join(', ')}${which.length > 3 ? ', …' : ''}. Give each its hole's size, and a plated hole or via its pad's`,
-    },
+    finding(
+      'fail',
+      'pcb.drill.unsized',
+      `${unsized.length} ${unsized.length === 1 ? 'hole has' : 'holes have'} no size to drill (or no size for the copper round it), so the fab can't make it: ${which.slice(0, 3).join(', ')}${which.length > 3 ? ', …' : ''}. Give each its hole's size, and a plated hole or via its pad's`,
+      { holes: unsized.length },
+    ),
   ];
 }
 
@@ -3525,24 +3676,36 @@ function unplatedHoles({ drilled: { sized }, jlcpcb: jlc }) {
     npth = jlc.npth_min ?? 0.5;
   if (!(unplated.length && Math.min(...unplated) < npth - 1e-9)) return [];
   return [
-    {
-      level: 'fail',
-      text: `an unplated hole of ${mm(Math.min(...unplated))} mm, under JLCPCB's ${npth} mm for unplated holes`,
-    },
+    finding(
+      'fail',
+      'pcb.drill.unplated',
+      `an unplated hole of ${mm(Math.min(...unplated))} mm, under JLCPCB's ${npth} mm for unplated holes`,
+      { drill: r4(Math.min(...unplated)), least: npth },
+    ),
   ];
 }
 
 // The smallest drill on the board against the fab's least. No tick while a hole has no size (undrillable says so)
 function smallestDrill({ drilled: { sized, unsized }, jlcpcb: jlc }) {
   const drills = sized.map(leastDrill);
+  const values = () => ({ holes: drills.length, drill: r4(Math.min(...drills)), least: jlc.drill_min });
   if (drills.length && Math.min(...drills) < jlc.drill_min)
-    return [{ level: 'fail', text: `a hole ${mm(Math.min(...drills))} mm across, under JLCPCB's ${jlc.drill_min} mm` }];
+    return [
+      finding(
+        'fail',
+        'pcb.drill',
+        `a hole ${mm(Math.min(...drills))} mm across, under JLCPCB's ${jlc.drill_min} mm`,
+        values(),
+      ),
+    ];
   if (drills.length && !unsized.length)
     return [
-      {
-        level: 'pass',
-        text: `${drills.length} holes, smallest ${mm(Math.min(...drills))} mm (JLCPCB: ${jlc.drill_min} mm)`,
-      },
+      finding(
+        'pass',
+        'pcb.drill',
+        `${drills.length} holes, smallest ${mm(Math.min(...drills))} mm (JLCPCB: ${jlc.drill_min} mm)`,
+        values(),
+      ),
     ];
   return [];
 }
@@ -3567,25 +3730,34 @@ function shapedBoard({ json, board, halves, reaching, edgeHoles }) {
   // is, its rounded corners as rounded, a pill as a slot, a polygon by its corners and sides; the copper of a plated
   // hole in a rectangular or pill pad the same (its hole is makeable's)
   const outside = pads.filter((e) => !circles.has(e) && reachPast(board.outline, copperShape(e)) > 1e-6);
-  if (outside.length)
+  if (outside.length) {
+    const x = outside[0].x ?? outside[0].points[0].x,
+      y = outside[0].y ?? outside[0].points[0].y;
     return [
-      {
-        level: 'fail',
-        text: `${outside.length} pads or holes outside the board's outline (first at ${mm(outside[0].x ?? outside[0].points[0].x)}, ${mm(outside[0].y ?? outside[0].points[0].y)} mm)`,
-      },
+      finding(
+        'fail',
+        'pcb.outline',
+        `${outside.length} pads or holes outside the board's outline (first at ${mm(x)}, ${mm(y)} mm)`,
+        { outside: outside.length, at: [r4(x), r4(y)], points: board.outline.length },
+      ),
     ];
+  }
   if (edgeHoles.length)
     return [
-      {
-        level: 'info',
-        text: `shaped board (${board.outline.length} points): its pads are inside it, but not its holes (above)`,
-      },
+      finding(
+        'info',
+        'pcb.outline',
+        `shaped board (${board.outline.length} points): its pads are inside it, but not its holes (above)`,
+        { outside: 0, edge_holes: edgeHoles.length, points: board.outline.length },
+      ),
     ];
   return [
-    {
-      level: 'pass',
-      text: `shaped board (${board.outline.length} points): all ${pads.length} pads and holes inside it`,
-    },
+    finding(
+      'pass',
+      'pcb.outline',
+      `shaped board (${board.outline.length} points): all ${pads.length} pads and holes inside it`,
+      { outside: 0, pads: pads.length, points: board.outline.length },
+    ),
   ];
 }
 
@@ -3597,26 +3769,44 @@ function castellatedHoles({ castellated, jlcpcb: jlc }) {
   for (const a of castellated)
     for (const c of castellated)
       if (a !== c) gap = Math.min(gap, Math.hypot(a.x - c.x, a.y - c.y) - (a.hole_diameter + c.hole_diameter) / 2);
+  const values = {
+    holes: castellated.length,
+    under: small.length,
+    drill: r4(Math.min(...castellated.map((e) => e.hole_diameter))),
+    gap: Number.isFinite(gap) ? r4(gap) : null, // (one hole alone: no gap)
+    drill_min: jlc.castellated_drill_min ?? 0.6,
+    gap_min: jlc.castellated_gap_min ?? 0.6,
+  };
   return [
     small.length || gap < (jlc.castellated_gap_min ?? 0.6)
-      ? {
-          level: 'fail',
-          text: `castellated holes: ${small.length ? `${small.length} under JLCPCB's ${jlc.castellated_drill_min ?? 0.6} mm` : `${mm(gap)} mm apart, under JLCPCB's ${jlc.castellated_gap_min ?? 0.6} mm`}`,
-        }
-      : {
-          level: 'pass',
-          text: `${castellated.length} castellated holes on the edge, ${mm(Math.min(...castellated.map((e) => e.hole_diameter)))} mm or more, ${mm(gap)} mm apart (JLCPCB: ${jlc.castellated_drill_min ?? 0.6} / ${jlc.castellated_gap_min ?? 0.6} mm). Order with castellated holes`,
-        },
+      ? finding(
+          'fail',
+          'pcb.castellated',
+          `castellated holes: ${small.length ? `${small.length} under JLCPCB's ${jlc.castellated_drill_min ?? 0.6} mm` : `${mm(gap)} mm apart, under JLCPCB's ${jlc.castellated_gap_min ?? 0.6} mm`}`,
+          values,
+        )
+      : finding(
+          'pass',
+          'pcb.castellated',
+          `${castellated.length} castellated holes on the edge, ${mm(Math.min(...castellated.map((e) => e.hole_diameter)))} mm or more, ${mm(gap)} mm apart (JLCPCB: ${jlc.castellated_drill_min ?? 0.6} / ${jlc.castellated_gap_min ?? 0.6} mm). Order with castellated holes`,
+          values,
+        ),
   ];
 }
 
 // The board's size against JLCPCB's lowest price
 function price({ board, jlcpcb: jlc }) {
-  const size = `${board.width.toFixed(1)} × ${board.height.toFixed(1)} mm`;
+  const size = `${board.width.toFixed(1)} × ${board.height.toFixed(1)} mm`,
+    values = { width: r4(board.width), height: r4(board.height), cheap_size: jlc.cheap_size };
   return [
     Math.max(board.width, board.height) <= jlc.cheap_size
-      ? { level: 'pass', text: `${size}: within JLCPCB's lowest price (${jlc.cheap_size} × ${jlc.cheap_size} mm)` }
-      : { level: 'info', text: `${size}: over ${jlc.cheap_size} × ${jlc.cheap_size} mm, priced by quote` },
+      ? finding(
+          'pass',
+          'pcb.price',
+          `${size}: within JLCPCB's lowest price (${jlc.cheap_size} × ${jlc.cheap_size} mm)`,
+          values,
+        )
+      : finding('info', 'pcb.price', `${size}: over ${jlc.cheap_size} × ${jlc.cheap_size} mm, priced by quote`, values),
   ];
 }
 
@@ -3625,27 +3815,40 @@ function price({ board, jlcpcb: jlc }) {
 function wiring({ matrix }) {
   if (matrix?.direct) {
     const gpio = Object.values(matrix.direct);
+    const values = { wiring: 'direct', keys: gpio.length, gpio: new Set(gpio).size };
     return [
       new Set(gpio).size === gpio.length
-        ? {
-            level: 'pass',
-            text: `direct wiring: ${gpio.length} keys, each on a GPIO of its own (${Object.entries(matrix.direct)
+        ? finding(
+            'pass',
+            'pcb.wiring',
+            `direct wiring: ${gpio.length} keys, each on a GPIO of its own (${Object.entries(matrix.direct)
               .map(([k, g]) => `${k} ${g}`)
               .join(', ')})`,
-          }
-        : { level: 'fail', text: 'direct wiring: two keys share a GPIO' },
+            values,
+          )
+        : finding('fail', 'pcb.wiring', 'direct wiring: two keys share a GPIO', values),
     ];
   }
   if (!matrix) return [];
   const cells = new Set(matrix.keys.map((k) => `${k.row},${k.col}`)),
     gpio = [...Object.values(matrix.rows), ...Object.values(matrix.cols)];
+  const values = {
+    wiring: 'matrix',
+    keys: matrix.keys.length,
+    cells: cells.size,
+    rows: Object.keys(matrix.rows).length,
+    cols: Object.keys(matrix.cols).length,
+    gpio: new Set(gpio).size,
+  };
   return [
     cells.size === matrix.keys.length && new Set(gpio).size === gpio.length
-      ? {
-          level: 'pass',
-          text: `matrix: ${matrix.keys.length} keys on ${Object.keys(matrix.rows).length} rows × ${Object.keys(matrix.cols).length} columns, ${gpio.length} GPIO (rows ${Object.values(matrix.rows).join(' ')}; columns ${Object.values(matrix.cols).join(' ')})`,
-        }
-      : { level: 'fail', text: 'matrix: two keys share a row and column, or a GPIO is used twice' },
+      ? finding(
+          'pass',
+          'pcb.wiring',
+          `matrix: ${matrix.keys.length} keys on ${Object.keys(matrix.rows).length} rows × ${Object.keys(matrix.cols).length} columns, ${gpio.length} GPIO (rows ${Object.values(matrix.rows).join(' ')}; columns ${Object.values(matrix.cols).join(' ')})`,
+          values,
+        )
+      : finding('fail', 'pcb.wiring', 'matrix: two keys share a row and column, or a GPIO is used twice', values),
   ];
 }
 
@@ -3653,13 +3856,16 @@ function wiring({ matrix }) {
 async function kicadCheck(ctx) {
   const kicad = await ctx.kicad();
   if (!kicad)
-    return [{ level: 'info', text: "KiCad isn't installed: its design-rule check, a second opinion, skipped" }];
+    return [
+      finding('info', 'pcb.kicad.missing', "KiCad isn't installed: its design-rule check, a second opinion, skipped"),
+    ];
   if (kicad.failed)
     return [
-      {
-        level: 'warn',
-        text: `KiCad's design-rule check didn't run: ${String(kicad.failed.message || kicad.failed).split('\n')[0]}`,
-      },
+      finding(
+        'warn',
+        'pcb.kicad.failed',
+        `KiCad's design-rule check didn't run: ${String(kicad.failed.message || kicad.failed).split('\n')[0]}`,
+      ),
     ];
   const by = (list) =>
     Object.entries(
@@ -3667,16 +3873,21 @@ async function kicadCheck(ctx) {
     )
       .map(([t, n]) => `${n} ${t}`)
       .join(', ');
+  const values = { version: kicad.version, errors: kicad.errors.length, warnings: kicad.warnings.length };
   return [
     kicad.errors.length
-      ? {
-          level: 'fail',
-          text: `KiCad ${kicad.version}'s design-rule check: ${kicad.errors.length} errors (${by(kicad.errors)}); first: ${kicad.errors[0].description}`,
-        }
-      : {
-          level: 'pass',
-          text: `KiCad ${kicad.version}'s design-rule check, its own planes poured: no errors${kicad.warnings.length ? ` (warnings: ${by(kicad.warnings)})` : ''}`,
-        },
+      ? finding(
+          'fail',
+          'pcb.kicad',
+          `KiCad ${kicad.version}'s design-rule check: ${kicad.errors.length} errors (${by(kicad.errors)}); first: ${kicad.errors[0].description}`,
+          values,
+        )
+      : finding(
+          'pass',
+          'pcb.kicad',
+          `KiCad ${kicad.version}'s design-rule check, its own planes poured: no errors${kicad.warnings.length ? ` (warnings: ${by(kicad.warnings)})` : ''}`,
+          values,
+        ),
   ];
 }
 
@@ -3686,10 +3897,12 @@ async function asTheSource(ctx) {
     inherited = [...ctx.drc.inherited, ...(kicad?.inherited ?? [])];
   if (!inherited.length) return [];
   return [
-    {
-      level: 'info',
-      text: `as the source has them, so not failed: ${[...new Set(inherited.map((e) => e.message.replace(/ \(.*$/, '').replace(/\. Try moving.*$/, '')))].slice(0, 4).join('; ')}${inherited.length > 4 ? ` (${inherited.length} in all)` : ''}`,
-    },
+    finding(
+      'info',
+      'pcb.inherited',
+      `as the source has them, so not failed: ${[...new Set(inherited.map((e) => e.message.replace(/ \(.*$/, '').replace(/\. Try moving.*$/, '')))].slice(0, 4).join('; ')}${inherited.length > 4 ? ` (${inherited.length} in all)` : ''}`,
+      { errors: inherited.length },
+    ),
   ];
 }
 
@@ -3710,7 +3923,11 @@ function tscircuitNotes({ json, drc: { found } }) {
       .map((e) => e.type.replace(/^(source|pcb)_|_warning$/g, '').replace(/_/g, ' ')),
   );
   return notes.size
-    ? [{ level: 'info', text: `tscircuit notes, none about the copper: ${[...notes].join(', ')}` }]
+    ? [
+        finding('info', 'pcb.notes', `tscircuit notes, none about the copper: ${[...notes].join(', ')}`, {
+          kinds: [...notes],
+        }),
+      ]
     : [];
 }
 
@@ -3718,7 +3935,7 @@ function tscircuitNotes({ json, drc: { found } }) {
  * The board checks, in the order checks() runs them. Each takes the board's context (boardContext) and returns its
  * findings, or a promise of them. Frozen: checks() runs this list, so a change to it would change checks() for
  * everything that imports pcb.
- * @type {readonly ((ctx: BoardContext) => { level: string, text: string }[] | Promise<{ level: string, text: string }[]>)[]}
+ * @type {readonly ((ctx: BoardContext) => import('./finding-type.mjs').Finding[] | Promise<import('./finding-type.mjs').Finding[]>)[]}
  */
 export const BOARD_CHECKS = Object.freeze([
   designRules,
@@ -3824,16 +4041,20 @@ function planeChecks(json) {
     const miss = pts.filter((p) => !covered(pours, p));
     out.push(
       !pours.length
-        ? { level: 'fail', text: `plane ${n.name}: no copper drawn` }
+        ? finding('fail', 'pcb.plane.missing', `plane ${n.name}: no copper drawn`, { net: n.name })
         : miss.length
-          ? {
-              level: 'fail',
-              text: `plane ${n.name}: ${miss.length} of its vias and holes are outside its copper (first at ${mm(miss[0].x)}, ${mm(miss[0].y)} mm)`,
-            }
-          : {
-              level: 'pass',
-              text: `plane ${n.name} on ${pours[0].layer}: all ${st.length} pads reach it (${pts.length} vias and holes inside its copper)`,
-            },
+          ? finding(
+              'fail',
+              'pcb.plane',
+              `plane ${n.name}: ${miss.length} of its vias and holes are outside its copper (first at ${mm(miss[0].x)}, ${mm(miss[0].y)} mm)`,
+              { net: n.name, layer: pours[0].layer, outside: miss.length, at: [r4(miss[0].x), r4(miss[0].y)] },
+            )
+          : finding(
+              'pass',
+              'pcb.plane',
+              `plane ${n.name} on ${pours[0].layer}: all ${st.length} pads reach it (${pts.length} vias and holes inside its copper)`,
+              { net: n.name, layer: pours[0].layer, outside: 0, pads: st.length, holes: pts.length },
+            ),
     );
   }
   return out;

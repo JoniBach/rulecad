@@ -285,7 +285,7 @@ export function tubeFourBar(p) {
  * @param {{ strainLimit?: number, name?: string }} [material]
  * @param {ReturnType<typeof tubeFourBarModel>} [model]
  * @param {{ clearance?: number }} [o] the least gap between links (default 0.3)
- * @returns {{ level: 'pass' | 'warn' | 'fail' | 'info', text: string, code: string, values?: object }[]}
+ * @returns {import('./finding-type.mjs').Finding[]}
  */
 export function tubeFourBarFindings(p, printer, material, model, o = {}) {
   if (material != null)
@@ -681,7 +681,7 @@ export function coneFourBar(p) {
  * @param {{ strainLimit?: number, name?: string }} [material]
  * @param {ReturnType<typeof coneFourBarModel>} [model]
  * @param {{ clearance?: number }} [o] the least gap between links (default 0.3)
- * @returns {{ level: 'pass' | 'warn' | 'fail' | 'info', text: string, code: string, values?: object }[]}
+ * @returns {import('./finding-type.mjs').Finding[]}
  */
 export function coneFourBarFindings(p, printer, material, model, o = {}) {
   const k = coneLayout('coneFourBarFindings', p);

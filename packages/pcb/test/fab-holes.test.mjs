@@ -21,10 +21,11 @@ const board = (pad) =>
     parts: [{ name: 'J1', x: 0, y: 0, layer: 'top', courtyard: null, pads: [{ pin: '1', x: 0, y: 0, ...pad }] }],
     nets: {},
   });
-const said = (f) => f.map((x) => `${x.level}: ${x.text}`).join(' | ');
-const ringFail = (f) =>
-  f.find((x) => x.level === 'fail' && /plated holes with a .* mm ring, under JLCPCB's least/.test(x.text));
-const ringPass = (f) => f.find((x) => x.level === 'pass' && /vias \(rings .* and \d+ plated holes/.test(x.text));
+const said = (f) => f.map((x) => `${x.level} ${x.code}: ${x.text}`).join(' | ');
+// The ring check's finding, by its code (pcb.ring) and level
+const ring = (level) => (f) => f.find((x) => x.level === level && x.code === 'pcb.ring');
+const ringFail = ring('fail'),
+  ringPass = ring('pass');
 
 // a pill-shaped plated hole in a pill-shaped pad (as tscircuit and KiCad give one): its sizes by width and height
 const pill = async (outer, hole) => {
@@ -64,22 +65,22 @@ const cases = [
     '0.3',
   ],
 ];
-for (const [what, thin, good, ring] of cases) {
+for (const [what, thin, good, least] of cases) {
   test(`${what}: a 0.1 mm ring fails the ring check, a good one passes and is counted`, async () => {
     const bad = await checks(await thin(), { jlcpcb });
     assert.ok(ringFail(bad), `a ring failure (the check said: ${said(bad)})`);
-    assert.match(ringFail(bad).text, /^1 plated holes with a 0\.1 mm ring/);
+    assert.deepEqual(ringFail(bad).values, { holes: 1, vias: 0, ring: 0.1 });
     const ok = await checks(await good(), { jlcpcb });
     assert.ok(!ringFail(ok), `no ring failure (the check said: ${said(ok)})`);
     const pass = ringPass(ok);
     assert.ok(pass, `a ring pass (the check said: ${said(ok)})`);
-    assert.match(pass.text, new RegExp(`and 1 plated holes \\(${ring.replace('.', '\\.')} mm or more\\)`));
+    assert.deepEqual([pass.values.plated, pass.values.plated_ring], [1, Number(least)]);
   });
 }
 
 test('a round hole in a round pad is measured as before', async () => {
   const f = await checks(await board({ hole: 0.6, outer: 1.2 }), { jlcpcb });
-  assert.match(ringPass(f)?.text ?? said(f), /and 1 plated holes \(0\.3 mm or more\)/);
+  assert.deepEqual([ringPass(f)?.values.plated, ringPass(f)?.values.plated_ring], [1, 0.3], said(f));
 });
 
 for (const [what, unsize] of [
@@ -117,8 +118,8 @@ for (const [what, unsize] of [
     unsize(json);
     const f = await checks(json, { jlcpcb });
     assert.ok(!f.some((x) => /NaN/.test(x.text)), `nothing says NaN (the check said: ${said(f)})`);
-    assert.ok(!f.some((x) => x.level === 'pass' && /holes, smallest/.test(x.text)), 'no pass for the drill');
-    const fail = f.find((x) => x.level === 'fail' && /no size/.test(x.text));
+    assert.ok(!f.some((x) => x.level === 'pass' && x.code === 'pcb.drill'), 'no pass for the drill');
+    const fail = f.find((x) => x.level === 'fail' && x.code === 'pcb.drill.unsized');
     assert.ok(fail, `a failure for the hole with no size (the check said: ${said(f)})`);
     assert.match(
       fail.text,
@@ -129,15 +130,17 @@ for (const [what, unsize] of [
 
 test("the drill check's pass line prints the smallest drill rounded", async () => {
   const f = await checks(await board({ hole: 0.1 + 0.2, outer: 0.9 }), { jlcpcb });
-  const pass = f.find((x) => x.level === 'pass' && /holes, smallest/.test(x.text));
+  const pass = f.find((x) => x.level === 'pass' && x.code === 'pcb.drill');
   assert.ok(pass, said(f));
+  assert.equal(pass.values.drill, 0.3);
   assert.match(pass.text, /^1 holes, smallest 0\.3 mm \(JLCPCB: 0\.15 mm\)$/);
 });
 
 test('a hole set off its pad far enough to break out of it is said to have no ring, by how far it breaks out', async () => {
   const f = await checks(await board({ hole: 1, rect: { w: 1.2, h: 1.2, corner: 0, offset: [0.6, 0] } }), { jlcpcb });
-  const fail = f.find((x) => x.level === 'fail' && /plated holes with no ring/.test(x.text));
+  const fail = ringFail(f);
   assert.ok(fail, `a ring failure (the check said: ${said(f)})`);
+  assert.equal(fail.values.ring, -0.5);
   assert.match(
     fail.text,
     /^1 plated holes with no ring \(a hole breaks out of its pad by 0\.5 mm\), under JLCPCB's least/,
@@ -166,23 +169,23 @@ test('an off-centre hole in a part turned a quarter is measured on its thin side
       nets: {},
     });
     const f = await checks(json, { jlcpcb });
-    assert.match(ringFail(f)?.text ?? said(f), /^1 plated holes with a 0\.1 mm ring/, `turned ${rotation}°`);
+    assert.equal(ringFail(f)?.values.ring, 0.1, `turned ${rotation}°: ${said(f)}`);
   }
 });
 
 test("a pad turned on its part (a clone's pad at 45 or 30 degrees) is measured in its own turn", async () => {
   // (a turned pad is Circuit JSON's rotated_pill_hole_with_rect_pad: its rectangle and its hole turned together)
-  for (const [what, pad, ring] of [
+  for (const [what, pad, thin] of [
     ['an off-centre round hole at 45°', { hole: 1, rect: { w: 2, h: 2, corner: 0, offset: [0.4, 0], turn: 45 } }, 0.1],
     ['a slot at 30°', { hole: 0.6, rect: { w: 0.8, h: 4.6, corner: 0, slot: [0.6, 4], turn: 30 } }, 0.1],
   ]) {
     const json = await board(pad);
     assert.equal(json.find((x) => x.type === 'pcb_plated_hole').shape, 'rotated_pill_hole_with_rect_pad', what);
     const f = await checks(json, { jlcpcb });
-    assert.match(ringFail(f)?.text ?? said(f), new RegExp(`^1 plated holes with a ${ring} mm ring`), what);
+    assert.equal(ringFail(f)?.values.ring, thin, `${what}: ${said(f)}`);
   }
   const ok = await checks(await board({ hole: 0.6, rect: { w: 1.2, h: 4.6, corner: 0, slot: [0.6, 4], turn: 30 } }), {
     jlcpcb,
   });
-  assert.match(ringPass(ok)?.text ?? said(ok), /and 1 plated holes \(0\.3 mm or more\)/);
+  assert.deepEqual([ringPass(ok)?.values.plated, ringPass(ok)?.values.plated_ring], [1, 0.3], said(ok));
 });

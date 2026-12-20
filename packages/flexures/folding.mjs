@@ -610,7 +610,7 @@ export function foldSheetModel(S, m) {
  *   as fold.material: a fold with no limit would go unchecked)
  * @param {{ poses: Record<string, Record<string, number>>, clearance?: number, steps?: number }} o poses: name to
  *   { hinge: degrees }; clearance: the least gap between bodies (default 0.2 mm); steps: stages from flat (default 6)
- * @returns {Promise<{ ok: boolean, findings: { level: 'pass' | 'warn' | 'fail', text: string, code: string, between?: string[], values?: object, refs?: object }[], poses: Record<string, { gap: number, between: string[] | null, strain: Record<string, number> }> }>}
+ * @returns {Promise<{ ok: boolean, findings: import('./finding-type.mjs').Finding[], poses: Record<string, { gap: number, between: string[] | null, strain: Record<string, number> }> }>}
  *   per pose: the least gap between two bodies on the way (below 0: they overlap) and the pair, each hinge's strain
  */
 export async function foldCheck(S, m, { poses, clearance = 0.2, steps = 6 } = {}) {

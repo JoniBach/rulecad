@@ -239,7 +239,7 @@ export const size = {
  * that turn (`moves: 'turn'` in ports).
  * @param {{ name: string, kind: string, params: object, travel?: number, angle?: number, stop?: number | false }[]} parts
  * @param {{ line: number, layer: number, wall_min?: number }} printer @param {{ E: number, strainLimit?: number, name?: string }} material
- * @returns {{ findings: { level: string, text: string, code: string, part: string }[], worst: { part: string, strain: number } | null, ok: boolean }}
+ * @returns {{ findings: (import('./finding-type.mjs').Finding & { part: string })[], worst: { part: string, strain: number } | null, ok: boolean }}
  */
 export function report(parts, printer, material) {
   const findings = [];

@@ -72,8 +72,9 @@ export const near = (a, b) => {
  */
 export const up = (x, step) => Math.ceil(x / step - 1e-9) * step;
 /**
- * A finding in the kit's one shape.
- * @param {string} level @param {string} text @param {string} code @param {object} [extra] @returns {object}
+ * A finding in the kit's one shape (finding-type.mjs).
+ * @param {import('./finding-type.mjs').Level} level @param {string} text @param {string} code @param {object} [extra]
+ * @returns {import('./finding-type.mjs').Finding}
  */
 export const finding = (level, text, code, extra = {}) => ({ level, text, code, ...extra });
 /**

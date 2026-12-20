@@ -18,6 +18,15 @@
 // An error with a code (var.unknown, set.range, …) and, where known, the JSON path to fix (variables.cap_h.value)
 const fail = (code, message, path) => Object.assign(new Error(message), { code, ...(path ? { path } : {}) });
 
+/**
+ * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
+ * behind it and where it is.
+ * @typedef {import('./finding-type.mjs').Finding} Finding
+ */
+/**
+ * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
+ * @typedef {import('./finding-type.mjs').Level} Level
+ */
 export const ANCHORS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
 // A variable that holds a name or text, and the names it may hold (null: any text)
 export const isName = (d) => !!(d.choice || ['text', 'anchor', 'layout', 'problem'].includes(d.type));
@@ -800,7 +809,7 @@ function rangeFindings(name, r, range, units, f) {
 /**
  * @param {RuleSet & { part?: string, interface?: Record<string, string> }} set
  * @param {{ units: string[], prefixes: string[], fields: Record<string, { unit?: string, choice?: string[], list?: boolean, points?: number }>, parts: Record<string, string[]>, checks?: Record<string, { when?: Record<string, unknown>, ascending?: string[], near?: string, to?: string, within?: string, says: string }[]>, ranges?: Record<string, { unit: string | null, low: number, high: number, says: string }> }} vocabulary
- * @returns {{ level: 'fail', code: string, text: string, rule?: string, values?: Record<string, number> }[]} what's wrong with it: nothing, if it passes
+ * @returns {import('./finding-type.mjs').Finding[]} what's wrong with it: nothing, if it passes
  */
 export function checkRuleSet(set, vocabulary) {
   const out = [],

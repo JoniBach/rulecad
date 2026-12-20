@@ -373,7 +373,7 @@ export function carriage(m) {
  * @param {object} m railModel's
  * @param {{ force: number[], moment: number[] }} load in the carriage's frame: force [along, across, out of the face] in N; moment [roll about x, pitch about y, yaw about z] in N m
  * @param {{ duty?: number, factor?: number }} [o] duty: the travel it must last, km; factor: the load factor fw, 1 or more (1.5)
- * @returns {{ ratios: { normal: number, roll: number, pitch: number, yaw: number }, sum: number, margin: number, level: 'pass' | 'warn' | 'fail', worst: string, life_km: number | null, findings: object[] }}
+ * @returns {{ ratios: { normal: number, roll: number, pitch: number, yaw: number }, sum: number, margin: number, level: import('./finding-type.mjs').Level, worst: string, life_km: number | null, findings: import('./finding-type.mjs').Finding[] }}
  */
 export function carriageMargin(m, load, o = {}) {
   const what = 'carriageMargin';

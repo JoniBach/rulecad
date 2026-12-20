@@ -8,6 +8,15 @@
 // this way has its teeth in the layers, where the filament is strongest, and needs no supports. Units: mm, degrees.
 //
 // The package's main module: it only gathers the others. The code shared by all of them is in core.mjs.
+/**
+ * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
+ * behind it and where it is.
+ * @typedef {import('./finding-type.mjs').Finding} Finding
+ */
+/**
+ * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
+ * @typedef {import('./finding-type.mjs').Level} Level
+ */
 export * from './core.mjs';
 // Planetary gearboxes, plain and compound
 export {

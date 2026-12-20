@@ -153,7 +153,7 @@ export { satisfies }; // from @rulecad/versions
  * Items, joints and wires that share an id in an assembly as written, as failing findings naming both entries: a pose
  * would turn two joints of one name together, and a joint to an item of a doubled name would find the wrong one. cad add
  * refuses a second; a file written by hand or by an agent is held to the same here (issue #523).
- * @param {any} a the assembly as read @param {string} file as said @returns {{ level: string, text: string, code: string, refs: object }[]}
+ * @param {any} a the assembly as read @param {string} file as said @returns {import('../finding-type.mjs').Finding[]}
  */
 export function duplicateIds(a, file) {
   const out = [];
@@ -1737,7 +1737,7 @@ function gearMeshes(joints, items, num) {
  * gear's frame is its origin and axes in the world (its own axis up Z; a rack along X, teeth up Y). The share of the
  * narrower face passes from 80 %, warns from 50 % and fails below; a gear with no corners found has no stretch (null).
  * @param {{ module: number, along: { O: number[], Z: number[] }, a: FaceGear, b: FaceGear }} o
- * @returns {{ a: number[] | null, b: number[] | null, overlap: number, narrower: number, share: number, level: 'pass' | 'warn' | 'fail' }}
+ * @returns {{ a: number[] | null, b: number[] | null, overlap: number, narrower: number, share: number, level: import('../finding-type.mjs').Level }}
  * @typedef {{ triangles: number[][][], frame: { O: number[], X: number[], Y: number[] }, tip?: number, tipLine?: number }} FaceGear
  */
 export function meshFaces({ module, along, a, b }) {
@@ -2703,7 +2703,7 @@ export function checkAssembly(s) {
         f(
           x.level,
           g.planetary ? x.text : `${g.with} and ${g.joint}: ${x.text}`,
-          x.level === 'pass' ? null : `${g.joint}: ${x.code.split('.')[1]}`,
+          x.level === 'pass' || x.level === 'info' ? null : `${g.joint}: ${x.code.split('.')[1]}`,
           {
             code: x.code,
             at: mid,

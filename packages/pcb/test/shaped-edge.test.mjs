@@ -26,7 +26,9 @@ const findings = async (shapeOf, x) =>
     }),
     { jlcpcb },
   );
-const edgeFail = (f) => f.find((x) => x.level === 'fail' && /edge/.test(x.text));
+// The board can't be made (makeable: a hole through its edge), and the shaped board's own pass, by their codes
+const edgeFail = (f) => f.find((x) => x.level === 'fail' && x.code === 'pcb.makeable');
+const outlinePass = (f) => f.find((x) => x.level === 'pass' && x.code === 'pcb.outline');
 
 // mount('M3') is a 3.4 mm hole; centred at x = 14.5 on a 30 mm board, 1.2 mm of it is past the rim (15 - 14.5 = 0.5 mm
 // inside, its radius 1.7 mm)
@@ -38,17 +40,14 @@ for (const name of ['round', 'rounded', 'rectangular']) {
       fail,
       `a fail about the edge (the check said: ${f
         .filter((x) => x.level !== 'pass')
-        .map((x) => `${x.level}: ${x.text}`)
+        .map((x) => `${x.level} ${x.code}: ${x.text}`)
         .join(' | ')})`,
     );
     assert.match(
       fail.text,
       /mounting hole 1 \(3\.4 mm\) breaks through the board's edge by 1\.2\d* mm at \(14\.5, 0\)/,
     );
-    assert.ok(
-      !f.some((x) => x.level === 'pass' && /all \d+ pads and holes inside/.test(x.text)),
-      'no pass saying every hole is inside the board',
-    );
+    assert.ok(!outlinePass(f), 'no pass saying every hole is inside the board');
   });
   test(`the same hole 2 mm inside the edge of a ${name} board passes`, async () => {
     const f = await findings(boards[name], 15 - 1.7 - 2),
@@ -59,10 +58,7 @@ for (const name of ['round', 'rounded', 'rectangular']) {
       'no fail or warning',
     );
     if (name !== 'rectangular')
-      assert.ok(
-        f.some((x) => x.level === 'pass' && /all 3 pads and holes inside/.test(x.text)),
-        'the outline test passes its pads and hole',
-      );
+      assert.equal(outlinePass(f)?.values.pads, 3, 'the outline test passes its pads and hole');
   });
 }
 
@@ -82,13 +78,10 @@ test("a part's plated hole whose copper crosses a round board's rim fails, named
     }),
     { jlcpcb },
   );
-  const made = f.find((x) => x.level === 'fail' && /can't be made as drawn/.test(x.text));
+  const made = edgeFail(f);
   assert.match(
     made?.text ?? '',
     /J1\.pin2's hole \([\d.]+ mm across its copper\) breaks through the board's edge by [\d.]+ mm at /,
   );
-  assert.ok(
-    !f.some((x) => x.level === 'pass' && /all \d+ pads and holes inside/.test(x.text)),
-    'no pass saying every hole is inside the board',
-  );
+  assert.ok(!outlinePass(f), 'no pass saying every hole is inside the board');
 });

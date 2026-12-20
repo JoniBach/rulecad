@@ -93,7 +93,7 @@ test("clone: the clearance check measures a turned pad's real copper", async () 
     (pad "1" thru_hole circle (at 0 0) (size 1.7 1.7) (drill 1) (layers *.Cu *.Mask) (net 1 "A"))
     (pad "2" thru_hole circle (at 2.54 0) (size 1.7 1.7) (drill 1) (layers *.Cu *.Mask) (net 2 "B")))`);
   const f = await checks(await build(text, { nets: true, autoroute: true }), { jlcpcb });
-  const fail = f.find((x) => x.level === 'fail' && /design-rule errors/.test(x.text));
+  const fail = f.find((x) => x.level === 'fail' && x.code === 'pcb.drc'); // (tscircuit's own words name the pins)
   assert.match(fail?.text ?? '', /J2\.pin1 and J2\.pin2 are too close \(clearance: 0\.05mm/);
 });
 

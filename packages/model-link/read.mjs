@@ -287,7 +287,7 @@ const finding = (bad) => ({
  * ({ level: 'fail', text, code: 'link.data', values: { path } }, path naming the field, such as
  * 'motion.joints[3].dofs'), then a warning for each field a link doesn't have (level 'warn': decode() leaves those out,
  * encode() refuses them). Empty when it's sound. Takes a model or its placed-shapes form.
- * @param {any} m @returns {{ level: 'fail' | 'warn', text: string, code: string, values: { path: string } }[]}
+ * @param {any} m @returns {(import('./finding-type.mjs').Finding & { values: { path: string } })[]}
  */
 export function check(m) {
   return inspect(m).findings;

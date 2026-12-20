@@ -49,6 +49,15 @@ import {
   tubeRing,
 } from './snaps.mjs';
 
+/**
+ * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
+ * behind it and where it is.
+ * @typedef {import('./finding-type.mjs').Finding} Finding
+ */
+/**
+ * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
+ * @typedef {import('./finding-type.mjs').Level} Level
+ */
 export { fixingModel, parseName, threads, GRAMMAR, HEADS, HEAD_KEYS, NUTS, DEFAULTS } from './model.mjs';
 export { holeModel, hole, HOLE_KINDS } from './holes.mjs';
 export {

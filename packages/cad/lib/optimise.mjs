@@ -1250,7 +1250,7 @@ function measures(name, force, moment, a, c, density, { nx, ny, h }, origin, mar
  * @param {string} problem the problem's name @param {string} name the load case's
  * @param {{ stiffness: number, stress: number, cell: number }} change each as a fraction (0.05 is 5%), cell the coarser cells' size
  * @param {boolean} strength whether the peak stress is judged too (min_safety was given)
- * @returns {{ level: 'pass' | 'warn', code: 'fea.settled', values: { stiffness: number, stress: number, cell: number }, text: string }}
+ * @returns {import('../finding-type.mjs').Finding & { code: 'fea.settled', values: { stiffness: number, stress: number, cell: number } }}
  */
 export function settledFinding(problem, name, change, strength) {
   const pct = (x) => `${x >= 0 ? '+' : ''}${fmt(x * 100)}%`,
