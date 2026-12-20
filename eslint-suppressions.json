@@ -593,10 +593,36 @@
   },
   "packages/pcb/circuit.mjs": {
     "complexity": {
-      "count": 3
+      "count": 1
     },
     "no-shadow": {
-      "count": 7
+      "count": 1
+    }
+  },
+  "packages/pcb/clone.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "packages/pcb/footprints.mjs": {
+    "no-shadow": {
+      "count": 2
+    }
+  },
+  "packages/pcb/keyboard.mjs": {
+    "complexity": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "packages/pcb/kicad-board.mjs": {
+    "complexity": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 2
     }
   },
   "packages/pcb/kicad.mjs": {
@@ -604,12 +630,45 @@
       "count": 1
     }
   },
-  "packages/pcb/pcb.mjs": {
+  "packages/pcb/models.mjs": {
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "packages/pcb/parts.mjs": {
     "complexity": {
-      "count": 4
+      "count": 1
     },
     "no-shadow": {
-      "count": 18
+      "count": 2
+    }
+  },
+  "packages/pcb/planes.mjs": {
+    "complexity": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "packages/pcb/repair.mjs": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "packages/pcb/route-input.mjs": {
+    "no-shadow": {
+      "count": 2
+    }
+  },
+  "packages/pcb/router.mjs": {
+    "no-shadow": {
+      "count": 1
+    }
+  },
+  "packages/pcb/schematic.mjs": {
+    "no-shadow": {
+      "count": 1
     }
   },
   "packages/pcb/test.mjs": {

@@ -295,6 +295,6 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
 
 ## Licence
 
-MIT (see [LICENSE](LICENSE)). `fixedTraces` in circuit.mjs follows tscircuit's MIT-licensed `withFixedTraces`, and
+MIT (see [LICENSE](LICENSE)). `fixedTraces` in route-input.mjs follows tscircuit's MIT-licensed `withFixedTraces`, and
 the Gerber and drill writer in `vendor/` is tscircuit's MIT-licensed `circuit-json-to-gerber`: their copyright notices
 are in [THIRD-PARTY.md](THIRD-PARTY.md), which goes with any copy of the package.

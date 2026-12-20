@@ -1,0 +1,319 @@
+// The context the board checks read (boardContext), measured from the board once, and what it takes from a clone's
+// source: its own design-rule errors and its tracks by the edge, which the checks then say rather than fail.
+import { copperShape, copperSized, holeShape, inside, reachPast, toEdge } from './board-shape.mjs';
+import { leastDrill, smtBounds } from './board-basics.mjs';
+import { padsOnBoard } from './placement.mjs';
+import { toSegment } from './geometry.mjs';
+
+// A source board's nearest track to its edge, copper to edge (mm): what its own layout allows there
+export function sourceEdgeGap(circuit) {
+  const edges = [circuit.outline, ...(circuit.cutouts || [])]
+    .filter((o) => o?.length)
+    .flatMap((o) => o.map((p, i) => [p, o[(i + 1) % o.length]]));
+  const ps = toSegment;
+  const gaps = (circuit.routing?.tracks || []).map(
+    (g) =>
+      Math.min(...edges.map(([a, b]) => Math.min(ps(g.a, a, b), ps(g.b, a, b), ps(a, g.a, g.b), ps(b, g.a, g.b)))) -
+      g.width / 2,
+  );
+  return gaps.length && edges.length ? Math.min(...gaps) : null;
+}
+
+// The rules KiCad checks a board by: its own clearance, and a clone's pads by the edge where the source has them
+// (inherited: the design-rule errors already said to be the source's)
+export function kicadRules(json, inherited) {
+  const edgeExempt = [...new Set(inherited.map((e) => e.message?.match(/^SMT pad (\w+)\./)?.[1]).filter(Boolean))].map(
+    (ref) => ({ ref, edge: 0 }),
+  );
+  return { clearance: json.find((e) => e.type === 'pcb_board')?.min_trace_to_pad_edge_clearance, edgeExempt };
+}
+// A KiCad finding that is the source's own: a kept track by the edge no nearer than the source's nearest (KiCad's place
+// is 100 mm in, y down)
+export function kicadSourceEdge(json, source) {
+  const srcEdge = source?.circuit ? sourceEdgeGap(source.circuit) : null;
+  const keptSegs = json
+    .filter((e) => e.type === 'pcb_trace' && e.rulecad_kept)
+    .flatMap((t) => t.route.slice(1).map((q, i) => [t.route[i], q]));
+  const onKept = (pos) => keptSegs.some(([a, b]) => toSegment({ x: pos.x - 100, y: 100 - pos.y }, a, b) < 0.02);
+  return (x) =>
+    x.type === 'copper_edge_clearance' &&
+    srcEdge != null &&
+    x.items.some((i) => /^Track /.test(i.description) && onKept(i.pos)) &&
+    Number(x.description.match(/actual ([\d.]+) mm/)?.[1]) >= srcEdge - 1e-3;
+}
+// The design-rule errors a clone has where its source has them, for kicadRules
+export async function sourceErrors(json, source) {
+  if (!source?.circuit) return [];
+  const { runAllChecks } = await import('@tscircuit/checks'),
+    same = asSource(json, source.circuit, source.arranged?.kept);
+  return (await runAllChecks(structuredClone(json))).filter((e) => same(e));
+}
+
+// ---------- the context the board checks read ----------
+// Where one check leaves something to another, the context carries it by name: the half holes (halves) and the parts
+// that reach past the edge as a clone's source has them (reaching) are on the edge by design, and every check that
+// tests the edge leaves them out; the design-rule errors the source has too (drc.inherited, and KiCad's in kicad())
+// are said, not failed, by asTheSource; the holes through the edge (edgeHoles) are said by makeable, and shapedBoard
+// says it leaves them to it.
+
+/**
+ * What the board checks read: the board and its values, and what is measured from it once. A check reads it and
+ * changes nothing in it.
+ * @typedef {object} BoardContext
+ * @property {object[]} json the board's circuit JSON
+ * @property {object} jlcpcb the fab's limits (the design's values' jlcpcb)
+ * @property {object} [matrix] the keys' matrix or direct wiring
+ * @property {{ circuit: object, arranged?: object }} [source] a clone's source
+ * @property {object} board the board (its pcb_board)
+ * @property {object[]} traces its tracks (pcb_trace)
+ * @property {object[]} castellated its castellated pads' half holes
+ * @property {Set<string>} halves every plated hole of a castellated pin, by id: on the edge by design
+ * @property {Set<string>} reaching the parts that reach past a shaped board's edge as the source has them, by id
+ * @property {{ x: number, y: number }[]} edge the board's outline (a rectangular board's four corners)
+ * @property {(e: object) => string} holeName a hole's name in words
+ * @property {object[]} edgeHoles the holes (and round plated pads' copper) through the board's edge
+ * @property {(via: object) => boolean} asSourceVia whether a via or plated hole is sized as the source's vias are
+ * @property {{ unsized: object[], sized: object[] }} drilled the holes, vias and plated holes, without and with sizes
+ * @property {{ found: object[], inherited: object[], unread: Error | null }} drc tscircuit's design-rule findings:
+ *   those to judge (found), those the source has too (inherited), and why its checks could not read the board
+ * @property {() => Promise<null | { failed: any } | { version: string, errors: object[], warnings: object[], inherited: object[] }>} kicad
+ *   KiCad's design-rule check, run once when first asked: null when KiCad isn't installed, { failed } when it did not
+ *   run; its errors the source has too are taken out into inherited
+ */
+
+/**
+ * The context the board checks read (see BoardContext), for running a check alone.
+ * @param {object[]} json @param {{ jlcpcb: object }} v @param {object} [matrix]
+ * @param {{ circuit: object, arranged?: object }} [source]
+ * @param {{ kicadDrc?: (json: object[], rules: object) => Promise<any> }} [options] kicadDrc: KiCad's check in place
+ *   of kicad.mjs's (a test's, to run without KiCad)
+ * @returns {Promise<BoardContext>}
+ */
+export async function boardContext(json, v, matrix, source, { kicadDrc } = {}) {
+  const board = json.find((e) => e.type === 'pcb_board');
+  // Castellated pads sit on the edge by design: half holes the fab cuts through. They're checked against its rules for
+  // them (castellatedHoles), with the other pads of their pins: a header pad beside a half hole runs into it, as on a Pico
+  const castellated = json.filter((e) => e.type === 'pcb_plated_hole' && e.port_hints?.includes('castellated'));
+  const pinOf = (e) => `${e.pcb_component_id}:${e.port_hints?.[1]}`,
+    edgePins = new Set(castellated.map(pinOf));
+  const halves = new Set(
+    json.filter((e) => e.type === 'pcb_plated_hole' && edgePins.has(pinOf(e))).map((e) => e.pcb_plated_hole_id),
+  );
+  // A clone's pads as close to the edge as the source has them, and parts that reach past it as they do there, are the
+  // source's design (a mid-mount socket in its notch): said, not failed. Anything else near the edge fails as usual
+  const same = source?.circuit ? asSource(json, source.circuit, source.arranged?.kept) : null;
+  const drc = await designRuleErrors(json, source, board, halves, same);
+  const edge =
+    board.outline ||
+    [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].map(([sx, sy]) => ({ x: board.center.x + (sx * board.width) / 2, y: board.center.y + (sy * board.height) / 2 }));
+  const reaching = same && board.outline ? same.reaching : new Set(); // (on a shaped board only, as before: a rectangle has no notch to reach into)
+  const holeName = holeNamer(json);
+  // A clone's vias as its source has them are the source's design: said, not failed
+  const srcVia = source?.circuit?.via,
+    asSourceVia = (e) =>
+      !!srcVia && Math.abs(e.hole_diameter - srcVia.hole) < 1e-6 && Math.abs(e.outer_diameter - srcVia.pad) < 1e-6;
+  let kicad = null;
+  return {
+    json,
+    jlcpcb: v.jlcpcb,
+    matrix,
+    source,
+    board,
+    traces: json.filter((e) => e.type === 'pcb_trace'),
+    castellated,
+    halves,
+    reaching,
+    edge,
+    holeName,
+    edgeHoles: holesThroughEdge(json, edge, halves, reaching),
+    asSourceVia,
+    drilled: drilledHoles(json),
+    drc,
+    kicad: () => (kicad ??= kicadOpinion(json, source, drc.inherited, kicadDrc)),
+  };
+}
+
+// tscircuit's design-rule errors and warnings, sorted: those the checks here judge in their place (a part's box past a
+// curved edge when its pads are inside, a castellated pin's pads, a plane's connections, which planeChecks checks pad
+// by pad) are left out; those a clone's source has too (same, keptByEdge) are inherited, said and not failed.
+// (tscircuit's checks throw on what they can't read, such as a hole with no size: unread, said as a failure, and the
+// checks after still run, so that the fault is named)
+async function designRuleErrors(json, source, board, halves, same) {
+  const { runAllChecks } = await import('@tscircuit/checks');
+  // On a shaped board, a part's box can reach past a curved edge when its copper doesn't (a ring on a round disc): that
+  // part is checked pad by pad against the outline instead (shapedBoard)
+  const padsOf = (id) =>
+    json.filter(
+      (e) =>
+        e.pcb_component_id === id &&
+        ['pcb_smtpad', 'pcb_plated_hole'].includes(e.type) &&
+        !halves.has(e.pcb_plated_hole_id),
+    );
+  const fits = (id) =>
+    board.outline && padsOf(id).every((e) => (e.points || [e]).every((q) => inside(board.outline, q.x, q.y)));
+  const onEdge = (e) => {
+    const t = JSON.stringify(e);
+    return [...halves].some((id) => new RegExp(`${id}(?!\\d)`).test(t));
+  };
+  const keptByEdge = keptTrackByEdge(json, source),
+    planeNames = new Set(json.filter((e) => e.type === 'source_net').map((e) => e.name));
+  let unread = null;
+  const all = await runAllChecks(json).catch((e) => {
+    unread = e;
+    return [];
+  });
+  const judged = all.filter(
+    (e) => !(e.type === 'pcb_component_outside_board_error' && fits(e.pcb_component_id)) && !onEdge(e),
+  );
+  const isInherited = (e) => !!(same?.(e) || keptByEdge(e)),
+    inherited = judged.filter(isInherited);
+  const found = judged
+    .filter((e) => !isInherited(e))
+    .filter((e) => !planeNames.has(e.message?.match(/is not connected to net \[(.+)\] by a PCB trace/)?.[1])); // planes join these: checked by planeChecks, pad by pad
+  return { found, inherited, unread };
+}
+
+// A clone's own kept tracks as near the edge as the source's own come (its tracks by its USB-C notch): the source's
+// nearest track to its edge, copper to edge, measured on the source -> a test for a design-rule error
+function keptTrackByEdge(json, source) {
+  const srcEdge = source?.circuit ? sourceEdgeGap(source.circuit) : null,
+    keptIds = new Set(json.filter((e) => e.type === 'pcb_trace' && e.rulecad_kept).map((e) => e.pcb_trace_id));
+  return (e) => {
+    const m = e.message?.match(/^Trace too close to board edge \(([\d.]+)mm/),
+      id = JSON.stringify(e).match(/pcb_trace_\d+/)?.[0];
+    if (!m || srcEdge == null || !keptIds.has(id)) return false;
+    const t = json.find((x) => x.pcb_trace_id === id),
+      w = Math.max(...t.route.map((q) => q.width ?? 0));
+    return Number(m[1]) - w / 2 >= srcEdge - 1e-3;
+  };
+}
+
+// A hole's name in words: a part's pin's hole, a part's hole, or a mounting hole by its number
+function holeNamer(json) {
+  const refOf = new Map(
+    json
+      .filter((e) => e.type === 'pcb_component')
+      .map((e) => [
+        e.pcb_component_id,
+        json.find((c) => c.type === 'source_component' && c.source_component_id === e.source_component_id)?.name,
+      ]),
+  );
+  const boardHoles = json.filter((e) => e.type === 'pcb_hole' && !e.pcb_component_id);
+  return (e) =>
+    e.type === 'pcb_plated_hole'
+      ? `${refOf.get(e.pcb_component_id) ?? 'a part'}.${e.port_hints?.[1] ?? 'pin'}'s hole`
+      : e.pcb_component_id
+        ? `${refOf.get(e.pcb_component_id) ?? 'a part'}'s hole`
+        : `mounting hole ${boardHoles.indexOf(e) + 1}`;
+}
+
+// A hole through the edge: every hole, and the copper round a round plated one, tested by its whole shape against the
+// board's outline (a rectangular board's is its four corners), so a shaped board and a rectangular one are held to one
+// test: a round hole as a circle, a slot as its two end circles and the band between them, turned as it is, a square
+// or rectangular hole by its corners (holeShape, reachPast). Half holes and parts that reach past the edge as a
+// clone's source has them are on the edge by design (halves, reaching)
+function holesThroughEdge(json, edge, halves, reaching) {
+  return json
+    .filter(
+      (e) =>
+        (e.type === 'pcb_hole' || e.type === 'pcb_plated_hole') &&
+        !halves.has(e.pcb_plated_hole_id) &&
+        !reaching.has(e.pcb_component_id),
+    )
+    .map((e) => {
+      const copper = e.shape === 'circle' && e.outer_diameter != null,
+        s = copper ? { ...copperShape(e), kind: 'circle', w: e.outer_diameter } : holeShape(e);
+      // outside: every part of it beyond the edge (each point of its core at least its radius out)
+      const outside = s.pts.every((q) => !inside(edge, q.x, q.y) && toEdge(edge, q.x, q.y) >= s.r - 1e-6);
+      return {
+        e,
+        s,
+        x: e.x + (copper ? 0 : (e.hole_offset_x ?? 0)),
+        y: e.y + (copper ? 0 : (e.hole_offset_y ?? 0)),
+        copper,
+        outside,
+        past: reachPast(edge, s), // how far it reaches beyond the edge
+      };
+    })
+    .filter((h) => h.past > 1e-6);
+}
+
+// The holes, vias and plated holes, split: those with no size for their drill (or a via's or plated hole's for its
+// pad), which can't be drilled as drawn (their missing size used to make the smallest drill NaN, which passed), and
+// the rest. Each hole by its narrowest drill (leastDrill): a slot 4 mm long and 0.1 mm wide is a 0.1 mm drill, whichever
+// way it lies (taking its width along x passed a slot the fab can't drill)
+function drilledHoles(json) {
+  const drilled = json.filter((e) => e.type === 'pcb_hole' || e.type === 'pcb_plated_hole' || e.type === 'pcb_via'),
+    unsized = drilled.filter((e) => !(leastDrill(e) > 0) || (e.type !== 'pcb_hole' && !copperSized(e)));
+  return { unsized, sized: drilled.filter((e) => !unsized.includes(e)) };
+}
+
+// KiCad's own design-rule check, when KiCad is installed: the board as KiCad reads it, its planes poured by KiCad. A
+// clone's pads by the edge where the source has them are allowed there (kicadRules, from the inherited design-rule
+// errors), and its kept tracks as near the edge as the source's are taken out of the errors into inherited
+async function kicadOpinion(json, source, inherited, kicadDrc) {
+  const run = kicadDrc ?? (await import('./kicad.mjs')).kicadDrc;
+  const kicad = await (async () => run(json, kicadRules(json, inherited)))().catch((e) => ({ failed: e }));
+  if (!kicad || kicad.failed) return kicad;
+  const asSrcEdge = kicadSourceEdge(json, source);
+  return {
+    ...kicad,
+    errors: kicad.errors.filter((x) => !asSrcEdge(x)),
+    inherited: kicad.errors.filter(asSrcEdge).map((x) => ({ message: `KiCad: ${x.description}` })),
+  };
+}
+
+// A clone's findings that the source has too: a pad whose centre is as far from the edge as on the source (to 0.02 mm),
+// a part that reaches past the outline there too, and the source's own vias, kept, where they touch its pads. Returns a test for a design-rule error, with .reaching:
+// the board's components that reach past it as on the source.
+function asSource(json, circuit, kept) {
+  const src = new Map(),
+    past = new Set(),
+    so = circuit.outline;
+  if (!so) return null;
+  for (const p of circuit.parts) {
+    for (const q of padsOnBoard(p)) {
+      src.set(`${p.ref}.pin${q.pin}`, toEdge(so, q.bx, q.by));
+      if (!inside(so, q.bx, q.by)) past.add(p.ref);
+    }
+    for (const h of padsOnBoard({ ...p, pads: p.holes || [] })) if (!inside(so, h.bx, h.by)) past.add(p.ref); // its unplated holes too
+  }
+  const b = json.find((e) => e.type === 'pcb_board'),
+    bo = b.outline;
+  const comp = new Map(
+    json
+      .filter((e) => e.type === 'pcb_component')
+      .map((e) => [
+        e.pcb_component_id,
+        json.find((c) => c.source_component_id === e.source_component_id && c.type === 'source_component')?.name,
+      ]),
+  );
+  const reaching = new Set([...comp].filter(([, n]) => past.has(n)).map(([id]) => id));
+  const sp = new Map(json.filter((e) => e.type === 'source_port').map((e) => [e.source_port_id, e]));
+  const at = new Map();
+  for (const e of json.filter((x) => (x.type === 'pcb_smtpad' || x.type === 'pcb_plated_hole') && x.pcb_port_id)) {
+    const port = json.find((x) => x.type === 'pcb_port' && x.pcb_port_id === e.pcb_port_id),
+      name = `${comp.get(e.pcb_component_id)}.${sp.get(port?.source_port_id)?.name}`;
+    const c = e.type === 'pcb_smtpad' ? smtBounds(e) : e;
+    if (!at.has(name)) at.set(name, c);
+  }
+  const test = (e) => {
+    const m = e.message?.match(/^(?:SMT pad|Plated hole) (\S+) violates copper-to-board-edge/);
+    if (m) {
+      const c = at.get(m[1]),
+        d = src.get(m[1]);
+      return c != null && d != null && bo && Math.abs(toEdge(bo, c.x, c.y) - d) <= 0.02;
+    }
+    const k = e.message?.match(/^Component (\S+) extends outside board/);
+    if (k) return past.has(k[1]);
+    const v = e.message?.match(/^Via hole at \(([-\d.]+)mm, ([-\d.]+)mm\)/); // the source's own via, kept where it was
+    return !!(v && kept?.vias.some((q) => Math.abs(q.x - Number(v[1])) < 0.01 && Math.abs(q.y - Number(v[2])) < 0.01));
+  };
+  test.reaching = reaching;
+  return test;
+}

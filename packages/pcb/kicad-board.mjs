@@ -1,0 +1,404 @@
+// Whole boards read from KiCad (.kicad_pcb, KiCad 6 or later), for clones: a size-limited reader of KiCad's text, then
+// the board's parts, pads, nets, planes, outline and its own routing.
+import { r4, turnOf } from './geometry.mjs';
+
+// A published board (a .kicad_pcb, KiCad 6 or later) read as a circuit: its parts with their pads, its nets, its planes and
+// its outline. Keep the result in a rule set's "circuit" (cad clone writes it, with the source and its licence), and
+// build boards from it with clone(): the circuit stays the source's, and the layout is redrawn by rules. sameCircuit()
+// checks that a board still joins exactly the pins the source joins.
+
+// KiCad's files from elsewhere (a board cad clone downloads, its parts' models) are read whole, so each reader stops
+// at a size first: past 64 MB of text (a large board is a few MB, KiCad's largest models about as much), the file is
+// refused, named, before it is parsed into many times its size.
+const KICAD_TEXT_MB = 64;
+export function notTooLong(text, what) {
+  if (typeof text === 'string' && text.length > KICAD_TEXT_MB * 1024 * 1024)
+    throw new Error(`${what} is more than ${KICAD_TEXT_MB} MB of text, the most @rulecad/pcb reads`);
+}
+
+// Text within that size can still be made to unfold: every bracketed list takes 60 bytes or more once read, however
+// short it is in the text ("(a)" is three characters), and took some 200 as lists were first read here, so that 20 MB
+// of them filled the memory. A large board has a few hundred thousand lists, and 64 MB of a filled zone's corners as
+// KiCad writes them some three million: past four million the file is refused, the limit said.
+const KICAD_LISTS = 4_000_000;
+export const counted = (n) => n.toLocaleString('en-GB'); // 4,000,000
+
+// Where the quoted string that starts at text[at] stops: at its closing quote or, if it has none, where it can't go on
+// (the text's end, or a backslash with no character on its line to take with it)
+function quoteEnd(text, at) {
+  let i = at + 1;
+  for (; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c === 34) break; // "
+    if (c === 92) {
+      const next = text.charCodeAt(i + 1); // (NaN at the text's end)
+      if (!(next >= 0) || next === 10 || next === 13 || next === 0x2028 || next === 0x2029) break;
+      i++;
+    }
+  }
+  return i;
+}
+
+// A KiCad file's words, one at a time: "(", ")", a quoted string (its quotes kept) or a run of other characters. A
+// quote that is never closed is passed over, as it always was, and so is every quote up to where reading it stopped:
+// none of those can close either. (As one pattern for all four, each such quote read on to that place again: a board
+// of 256 KB of them took a minute, and one of the most that is read weeks.)
+function* kicadWords(text) {
+  const word = /"|\(|\)|[^\s()"]+/g;
+  let unclosed = 0; // quotes before here don't close
+  for (let m; (m = word.exec(text));) {
+    if (m[0] !== '"') yield m[0];
+    else if (m.index >= unclosed) {
+      const end = quoteEnd(text, m.index);
+      if (text[end] === '"') {
+        yield text.slice(m.index, end + 1);
+        word.lastIndex = end + 1;
+      } else unclosed = end;
+    }
+  }
+}
+
+// KiCad's files are S-expressions: (name value (child ...) ...) as nested arrays, strings unquoted
+function sexpr(text) {
+  // What is read and not yet in a closed list, and where in it each list still open starts. A list is cut out of it
+  // when it closes, at exactly its size: an array added to an item at a time keeps room for many more than it holds.
+  const read = [],
+    open = [];
+  let lists = 0;
+  // (word by word, not all the words at once: those are an array several times the text's size)
+  for (const t of kicadWords(text)) {
+    if (t === '(') {
+      if (++lists > KICAD_LISTS)
+        throw new Error(
+          `the KiCad file has more than ${counted(KICAD_LISTS)} bracketed lists, the most @rulecad/pcb reads`,
+        );
+      open.push(read.length);
+    } else if (t === ')') {
+      if (!open.length) throw new Error('not a KiCad file: a ")" closes nothing');
+      read.push(read.splice(open.pop()));
+    } else read.push(t[0] === '"' ? t.slice(1, -1).replace(/\\(.)/g, '$1') : t);
+  }
+  if (open.length) throw new Error('not a KiCad file: a "(" is never closed');
+  return read[0];
+}
+const kidsOf = (l, name) => l.filter((c) => Array.isArray(c) && c[0] === name);
+const kidOf = (l, name) => kidsOf(l, name)[0];
+
+// Edge.Cuts pieces ({ a, b } lines, arcs already cut into lines) joined end to end into closed loops
+function loops(pieces, tol = 0.005) {
+  const same = (p, q) => Math.abs(p.x - q.x) < tol && Math.abs(p.y - q.y) < tol,
+    out = [],
+    left = [...pieces];
+  while (left.length) {
+    const loop = [left[0].a, left[0].b];
+    left.shift();
+    for (let found = true; found && !same(loop[0], loop.at(-1));) {
+      found = false;
+      for (let i = 0; i < left.length; i++) {
+        const s = left[i],
+          end = loop.at(-1);
+        if (same(s.a, end) || same(s.b, end)) {
+          loop.push(same(s.a, end) ? s.b : s.a);
+          left.splice(i, 1);
+          found = true;
+          break;
+        }
+      }
+    }
+    if (same(loop[0], loop.at(-1)) && loop.length > 3) out.push(loop.slice(0, -1));
+    else return null; // an open edge: the outline isn't one closed shape
+  }
+  return out;
+}
+const area = (pts) =>
+  pts.reduce((s, p, i) => {
+    const q = pts[(i + 1) % pts.length];
+    return s + p.x * q.y - q.x * p.y;
+  }, 0) / 2;
+
+// The source's own tracks and vias, with their nets, in the circuit's frame: { tracks: [{ a, b, width, layer, net }],
+// vias: [{ x, y, pad, hole, net }] }. Layers as boards here name them (top, inner1, ..., bottom)
+function sourceCopper(root, to) {
+  const names = new Map(kidsOf(root, 'net').map((n) => [n[1], n[2]])),
+    layer = (l) => (l === 'F.Cu' ? 'top' : l === 'B.Cu' ? 'bottom' : `inner${l.match(/\d+/)[0]}`);
+  const pt = (l) => to({ x: Number(l[1]), y: Number(l[2]) }),
+    netOf = (e) => {
+      const n = kidOf(e, 'net');
+      return n ? (n[2] ?? names.get(n[1]) ?? null) : null;
+    };
+  return {
+    tracks: kidsOf(root, 'segment').map((g) => ({
+      a: pt(kidOf(g, 'start')),
+      b: pt(kidOf(g, 'end')),
+      width: Number(kidOf(g, 'width')[1]),
+      layer: layer(kidOf(g, 'layer')[1]),
+      net: netOf(g),
+    })),
+    vias: kidsOf(root, 'via').map((v) => ({
+      ...pt(kidOf(v, 'at')),
+      pad: Number(kidOf(v, 'size')[1]),
+      hole: Number(kidOf(v, 'drill')[1]),
+      net: netOf(v),
+    })),
+  };
+}
+
+// The sizes the source uses most: its vias ({ via: { pad, hole } }), its narrowest track, its zones' clearance
+function commonest(root) {
+  const most = (list) => {
+    const n = new Map();
+    for (const k of list) n.set(k, (n.get(k) || 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
+  const via = most(kidsOf(root, 'via').map((v) => `${kidOf(v, 'size')?.[1]} ${kidOf(v, 'drill')?.[1]}`));
+  const widths = kidsOf(root, 'segment')
+    .map((g) => Number(kidOf(g, 'width')?.[1]))
+    .filter((w) => w > 0);
+  const clear = most(
+    kidsOf(root, 'zone')
+      .map((z) => kidOf(kidOf(z, 'connect_pads') || [], 'clearance')?.[1])
+      .filter(Boolean),
+  );
+  return {
+    ...(via ? { via: { pad: Number(via.split(' ')[0]), hole: Number(via.split(' ')[1]) } } : {}),
+    ...(widths.length ? { track: Math.min(...widths) } : {}),
+    ...(clear ? { clearance: Number(clear) } : {}),
+  };
+}
+
+/**
+ * A KiCad board (.kicad_pcb text, KiCad 6 or later) as a circuit, in mm, y up, centred on the outline's bounds:
+ * { layers, width, height, outline, parts, nets, planes, holes, source }. Each part keeps its place on the source
+ * board ({ ref, footprint, value, mpn, lcsc, x, y, rotation, layer }) and its pads in its own frame, as seen from
+ * the side it's on ({ pin, x, y, w, h, angle, smd, shape, net } and, for holes, hole, hole_offset, castellated), and its
+ * unplated holes (holes: [{ x, y, d }], a socket's locating pegs). The board's own holes (a mounting hole) are in holes.
+ * nets: { name: ['U1.3', 'C4.1'] }, part and pad, for nets joining two pads or more. planes: nets the source fills on
+ * whole layers ({ GND: ['In1.Cu', 'B.Cu'] }). routing: the source's own tracks and vias (for keeping its layout of an
+ * area: moveGroup with keep). source: what the file says beyond the circuit (counts, its commonest via and clearance).
+ * Text of more than 64 MB is refused, with that limit said: a large board is a few MB. So is text that holds more than
+ * 4 million bracketed lists (a large board has a few hundred thousand).
+ * @param {string} text @returns {object}
+ */
+export function fromKicadPcb(text) {
+  notTooLong(text, 'the KiCad board');
+  const root = sexpr(text);
+  if (root?.[0] !== 'kicad_pcb') throw new Error('not a KiCad board: a .kicad_pcb starts with (kicad_pcb');
+  if (!kidOf(root, 'footprint'))
+    throw new Error(
+      'no footprints in this board: KiCad 6 or later is needed (older files call them "module": open and save it in KiCad 6+)',
+    );
+  const layers = kidOf(root, 'layers')
+    .slice(1)
+    .filter((l) => l[2] === 'signal')
+    .map((l) => l[1]);
+  const num = Number,
+    pieces = [],
+    holes = [],
+    raw = [];
+  const edge = (l, place) => {
+    // a line or an arc on Edge.Cuts, as straight pieces in the board's frame
+    if (kidOf(l, 'layer')?.[1] !== 'Edge.Cuts') return;
+    const pt = (k) => {
+      const p = kidOf(l, k);
+      return p && place(num(p[1]), num(p[2]));
+    };
+    const a = pt('start'),
+      b = pt('end'),
+      m = pt('mid');
+    if (!a || !b) return;
+    if (!m) return pieces.push({ a, b });
+    const ax = b.x - a.x,
+      ay = b.y - a.y,
+      bx = m.x - a.x,
+      by = m.y - a.y,
+      d = 2 * (ax * by - ay * bx); // the circle through a, m, b
+    const cx = a.x + (by * (ax * ax + ay * ay) - ay * (bx * bx + by * by)) / d,
+      cy = a.y + (ax * (bx * bx + by * by) - bx * (ax * ax + ay * ay)) / d;
+    const r = Math.hypot(a.x - cx, a.y - cy),
+      at = (p) => Math.atan2(p.y - cy, p.x - cx),
+      t0 = at(a);
+    let t1 = at(b),
+      tm = at(m);
+    const norm = (t) => (((t - t0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    t1 = norm(t1);
+    tm = norm(tm);
+    const sweep = tm < t1 ? t1 : t1 - 2 * Math.PI,
+      n = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 16)));
+    let prev = a;
+    for (let i = 1; i <= n; i++) {
+      const t = t0 + (sweep * i) / n,
+        q = i === n ? b : { x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) };
+      pieces.push({ a: prev, b: q });
+      prev = q;
+    }
+  };
+  for (const g of root) if (Array.isArray(g) && ['gr_line', 'gr_arc'].includes(g[0])) edge(g, (x, y) => ({ x, y }));
+  for (const g of kidsOf(root, 'gr_rect'))
+    if (kidOf(g, 'layer')?.[1] === 'Edge.Cuts') {
+      const s = kidOf(g, 'start'),
+        e = kidOf(g, 'end'),
+        [x0, y0, x1, y1] = [s[1], s[2], e[1], e[2]].map(num);
+      pieces.push(
+        { a: { x: x0, y: y0 }, b: { x: x1, y: y0 } },
+        { a: { x: x1, y: y0 }, b: { x: x1, y: y1 } },
+        { a: { x: x1, y: y1 }, b: { x: x0, y: y1 } },
+        { a: { x: x0, y: y1 }, b: { x: x0, y: y0 } },
+      );
+    }
+  for (const f of kidsOf(root, 'footprint')) {
+    const at = kidOf(f, 'at'),
+      fx = num(at[1]),
+      fy = num(at[2]),
+      deg = num(at[3] || 0),
+      t = (deg * Math.PI) / 180,
+      c = Math.cos(t),
+      s = Math.sin(t);
+    const bottom = kidOf(f, 'layer')?.[1] === 'B.Cu';
+    const place = (x, y) => ({ x: fx + x * c + y * s, y: fy - x * s + y * c }); // KiCad's frame: y down, angles counter-clockwise on screen
+    for (const l of [...kidsOf(f, 'fp_line'), ...kidsOf(f, 'fp_arc')]) edge(l, place);
+    const props = Object.fromEntries(kidsOf(f, 'property').map((p) => [String(p[1]).trim(), p[2]]));
+    const ref = props.Reference ?? kidsOf(f, 'fp_text').find((x) => x[1] === 'reference')?.[2];
+    const pads = [],
+      own = []; // own: the part's unplated holes (a socket's locating pegs), in its frame
+    for (const p of kidsOf(f, 'pad')) {
+      const [, name, kind, shape] = p,
+        pa = kidOf(p, 'at'),
+        sz = kidOf(p, 'size'),
+        drill = kidOf(p, 'drill');
+      if (kind === 'np_thru_hole') {
+        own.push({
+          x: r4(bottom ? -num(pa[1]) : num(pa[1])),
+          y: r4(-num(pa[2])),
+          d: num(drill[1]),
+          at: place(num(pa[1]), num(pa[2])),
+        });
+        continue;
+      }
+      if (!name) continue; // unnamed pads are mechanical: no net
+      // A pad's place in the part's frame, y up, seen from the side the part is on: (x, -y) on top; a part on the back
+      // is stored mirrored by KiCad, and turned the other way, so (-x, -y) with the turn negated (see rotation below)
+      const px = num(pa[1]),
+        py = num(pa[2]),
+        angle = turnOf((num(pa[3] || 0) - deg) * (bottom ? -1 : 1));
+      const pad = {
+        pin: name,
+        x: r4(bottom ? -px : px),
+        y: r4(-py),
+        w: num(sz[1]),
+        h: num(sz[2]),
+        angle,
+        smd: kind === 'smd',
+        shape,
+        net: kidOf(p, 'net')?.[2] || null,
+      };
+      const ratio = kidOf(p, 'roundrect_rratio'); // rounded corners, as a share of the shorter side
+      if (shape === 'roundrect' && ratio) pad.corner = r4(num(ratio[1]) * Math.min(pad.w, pad.h));
+      if (shape === 'oval' && pad.w !== pad.h) pad.corner = r4(Math.min(pad.w, pad.h) / 2); // an oval: round ends, a rectangle's corners rounded all the way
+      if (drill) {
+        const d = drill.slice(1),
+          oval = d[0] === 'oval',
+          ds = d.filter((x) => !Array.isArray(x) && x !== 'oval').map(num),
+          off = kidOf(drill, 'offset');
+        pad.hole = Math.min(...ds);
+        if (oval && ds.length > 1 && ds[0] !== ds[1]) pad.hole_size = [ds[0], ds[1]];
+        if (off && (num(off[1]) || num(off[2]))) {
+          // KiCad drills at the pad's position and moves its copper by the offset (turned with the pad)
+          const t = ((num(pa[3] || 0) - deg) * Math.PI) / 180,
+            ox = num(off[1]),
+            oy = -num(off[2]); // y up
+          const o = [(ox * Math.cos(t) - oy * Math.sin(t)) * (bottom ? -1 : 1), ox * Math.sin(t) + oy * Math.cos(t)];
+          pad.x = r4(pad.x + o[0]);
+          pad.y = r4(pad.y + o[1]);
+          pad.hole_offset = [r4(-o[0]), r4(-o[1])]; // the copper's centre, and the hole from it
+        }
+      }
+      if (p.some((x) => Array.isArray(x) && x[0] === 'property' && x[1] === 'pad_prop_castellated'))
+        pad.castellated = true;
+      pads.push(pad);
+    }
+    if (!pads.length) {
+      holes.push(...own.map((h) => ({ ...h.at, d: h.d })));
+      continue;
+    } // a mounting hole (a board's), a logo: nothing to connect
+    const attr = kidOf(f, 'attr') || []; // parts the source keeps off its BOM and placement files (edge pads, test points)
+    const m3 = kidOf(f, 'model'),
+      xyz = (k) => {
+        const v = kidOf(kidOf(m3, k) || [], 'xyz');
+        return v ? v.slice(1).map(Number) : null;
+      };
+    const model = m3 && {
+      path: m3[1],
+      offset: xyz('offset') || [0, 0, 0],
+      scale: xyz('scale') || [1, 1, 1],
+      rotate: xyz('rotate') || [0, 0, 0],
+    }; // its 3D model, as KiCad finds it
+    raw.push({
+      ref,
+      footprint: f[1],
+      value: props.Value,
+      mpn: props.MPN ?? props['Manufacturer Part Number'],
+      lcsc: props.LCSC,
+      x: fx,
+      y: fy,
+      rotation: turnOf(bottom ? -deg : deg),
+      layer: bottom ? 'bottom' : 'top',
+      pads,
+      ...(model ? { model } : {}),
+      ...(attr.includes('exclude_from_bom') ? { bom: false } : {}),
+      ...(attr.includes('exclude_from_pos_files') ? { place: false } : {}),
+      ...(own.length ? { holes: own.map(({ at, ...h }) => h) } : {}),
+    });
+  }
+  // The outline: the loops on Edge.Cuts, the biggest outside (counter-clockwise, y up); without one closed loop, its bounds
+  const found = loops(pieces);
+  const all = pieces.flatMap((p) => [p.a, p.b]);
+  if (!all.length) throw new Error('no board outline: nothing is drawn on Edge.Cuts');
+  const xs = all.map((p) => p.x),
+    ys = all.map((p) => p.y),
+    cx = (Math.min(...xs) + Math.max(...xs)) / 2,
+    cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const to = (p) => ({ x: r4(p.x - cx), y: r4(cy - p.y) }); // into the circuit's frame: centred, y up
+  let outline = null,
+    cutouts = [];
+  if (found) {
+    const shapes = found
+      .map((l) => l.map(to))
+      .map((l) => (area(l) < 0 ? l.reverse() : l))
+      .sort((a, b) => area(b) - area(a));
+    [outline, ...cutouts] = shapes;
+  }
+  const parts = raw.map((p) => ({ ...p, ...to(p) }));
+  const nets = {};
+  for (const p of parts) for (const q of p.pads) if (q.net) (nets[q.net] ||= new Set()).add(`${p.ref}.${q.pin}`);
+  const planes = {};
+  for (const z of kidsOf(root, 'zone')) {
+    const net = kidOf(z, 'net_name')?.[1],
+      on = [...(kidOf(z, 'layers')?.slice(1) || []), ...(kidOf(z, 'layer') ? [kidOf(z, 'layer')[1]] : [])];
+    if (net) planes[net] = [...new Set([...(planes[net] || []), ...on])];
+  }
+  return {
+    layers: layers.length,
+    copper: layers,
+    width: r4(Math.max(...xs) - Math.min(...xs)),
+    height: r4(Math.max(...ys) - Math.min(...ys)),
+    thickness: num(kidOf(kidOf(root, 'general') || [], 'thickness')?.[1]) || null,
+    outline,
+    cutouts,
+    parts,
+    nets: Object.fromEntries(
+      Object.entries(nets)
+        .filter(([, s]) => s.size > 1)
+        .map(([k, s]) => [k, [...s]]),
+    ),
+    planes,
+    holes: holes.map((h) => ({ ...to(h), d: h.d })),
+    routing: sourceCopper(root, to),
+    source: {
+      generator: kidOf(root, 'generator')?.[1],
+      version: kidOf(root, 'version')?.[1],
+      tracks: kidsOf(root, 'segment').length + kidsOf(root, 'arc').length,
+      vias: kidsOf(root, 'via').length,
+      ...commonest(root),
+    },
+  };
+}

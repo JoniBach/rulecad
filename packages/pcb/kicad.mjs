@@ -18,7 +18,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { leastDrill } from './circuit.mjs'; // (a hole's narrowest drill: a slot's narrow side)
+import { leastDrill } from './board-basics.mjs'; // (a hole's narrowest drill: a slot's narrow side)
+import { unionFind } from './geometry.mjs';
 
 const KICAD_CENTRE = 100; // where the converter puts the design's (0, 0) on KiCad's page (mm)
 
@@ -29,18 +30,7 @@ const KICAD_CENTRE = 100; // where the converter puts the design's (0, 0) on KiC
  */
 export function kicadNets(json) {
   const out = structuredClone(json);
-  const up = new Map(),
-    find = (a) => {
-      while (up.get(a) !== a) {
-        up.set(a, up.get(up.get(a)));
-        a = up.get(a);
-      }
-      return a;
-    };
-  const join = (a, b) => {
-    for (const x of [a, b]) if (!up.has(x)) up.set(x, x);
-    up.set(find(a), find(b));
-  };
+  const { find, join, has } = unionFind();
   for (const e of out)
     if (e.type === 'source_trace') {
       const ids = [...(e.connected_source_port_ids || []), ...(e.connected_source_net_ids || [])];
@@ -110,7 +100,7 @@ export function kicadNets(json) {
       e.subcircuit_connectivity_map_key = key(e.source_port_id);
   }
   for (const e of out)
-    if (e.type === 'pcb_trace' && e.source_trace_id && up.has(e.source_trace_id)) {
+    if (e.type === 'pcb_trace' && e.source_trace_id && has(e.source_trace_id)) {
       e.subcircuit_connectivity_map_key = key(e.source_trace_id);
       traceKey.set(e.pcb_trace_id, e.subcircuit_connectivity_map_key);
     }
