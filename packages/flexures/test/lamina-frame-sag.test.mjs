@@ -101,7 +101,7 @@ test('a hold over a spot of the frame is told from one over an area or along a l
 });
 
 test('a frame held at a spot is warned about, and so is a bend larger than the frame; held by its back quarter, neither', async () => {
-  // Held by a 0.4 mm square at its back corner, and pulled by a stiff leaf (3.5 mm thick, 28 N bent 4 mm) 50 mm away,
+  // Held by a 0.3 mm square at its back corner, and pulled by a stiff leaf (3.5 mm thick, 28 N bent 4 mm) 50 mm away,
   // the frame turns about the spot: the plate says it bends some 120 mm, more than the frame's 65 mm
   const spot = await lamina(leafFrame({ grip: [rect(-10, -20, -9.7, -19.7)], thickness: 3.5 }));
   const frame = spot.findings.filter((x) => x.code === 'lamina.frame');
@@ -181,6 +181,11 @@ test("the flat launcher's frame bends less than the frame's size, its blows kept
   assert.ok(shown?.kept, `the blows kept to the shot's energy: ${bends.text}`);
   assert.ok(Math.abs(shown.kept.energy - 54.5) < 1, JSON.stringify(shown.kept));
   assert.ok(shown.kept.work > 100 * shown.kept.energy, JSON.stringify(shown.kept));
+  // in words: a held push's energy in joules (some 458 J), more than the millijoules the shot stores
+  assert.match(
+    bends.text,
+    /held as steady pushes would put \d+\.\d J into the frame, more than the 5\d\.\d mJ the shot stores/,
+  );
   // it still fails, as the print did
   assert.equal(bends.level, 'fail', bends.text);
 });

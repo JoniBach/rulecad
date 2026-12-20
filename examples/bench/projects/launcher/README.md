@@ -62,8 +62,8 @@ flexure stopped before it breaks. `npx cad animate launcher/flat` plays the sequ
 It no longer passes: the checks the kit has gained since (December 2026) find what the print below found. The catch
 doesn't hold (`lamina.held`), the pusher bends far out of the plane and past its strain in the shot (`lamina.across`,
 `lamina.body`), nothing holds the disc from above (`lamina.carried`), the frame bends up to 18 mm in the shot and
-closes on the disc (`lamina.frame`), and the
-disc takes 10% of what is stored (`lamina.fire`). It is kept as a record, not redrawn.
+closes on the disc (`lamina.frame`), and the disc takes 10% of what is stored (`lamina.fire`). It is kept as a record,
+not redrawn.
 
 **What the physics says (2 November).** Solved as it would behave, with large-deflection beams and contact:
 
@@ -113,8 +113,8 @@ all round, and the frame stops it both ways on broad faces, at rest and a slidin
 `npx cad check launcher/inline` passed everything when this was written. The checks the kit has gained since
 (December 2026) fail it four ways: the shuttle is not trapped across the plane and bends far out of it, and past its
 strain in the shot (`lamina.across`, `lamina.body`), nothing holds the disc from above where it is loaded
-(`lamina.carried`), and the frame bends up to 16 mm in the shot and closes on the slide (`lamina.frame`). Putting those right is the next
-version's work. Still to know:
+(`lamina.carried`), and the frame bends up to 16 mm in the shot and closes on the slide (`lamina.frame`). Putting
+those right is the next version's work. Still to know:
 
 - **The shot is weak: 2.7 m/s and 2.9 mJ, 6% of what's stored.** The solid pusher is heavy against a 0.8 g disc. A
   lighter pusher that is still stiff is the next job.

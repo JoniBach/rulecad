@@ -935,7 +935,7 @@ export async function checksStage({
                   )}${w.loads.length > 3 ? ' and more' : ''}${w.hand ? ` (the hand's ${w.hand.toFixed(2)} N comes back to the frame where it is held)` : ''}`;
               // When the most it bends is under blows kept to the shot's energy, by how much they were kept back
               const keptNote = shown?.kept
-                ? ` (where it bends most, the blows on it held as steady pushes would put ${shown.kept.work.toFixed(0)} mJ into the frame, more than the ${shown.kept.energy.toFixed(1)} mJ the shot stores, so they bend it as far as that energy does)`
+                ? ` (where it bends most, the blows on it held as steady pushes would put ${shown.kept.work >= 1000 ? `${(shown.kept.work / 1000).toFixed(1)} J` : `${shown.kept.work.toFixed(0)} mJ`} into the frame, more than the ${shown.kept.energy.toFixed(1)} mJ the shot stores, so they bend it as far as that energy does)`
                 : '';
               if (most > 0) {
                 const w = worst,
