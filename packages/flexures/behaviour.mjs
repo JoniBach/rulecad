@@ -329,13 +329,43 @@ function shotText({ spec, sim }, fr, ex, { share, least, weak, ledger }) {
           .sort((a, b) => b[1] - a[1])
           .map(([b, e]) => `${b} still moving with ${(e * 1000).toFixed(1)} mJ`)
       : [];
+  const pressed =
+    ex && weak && ex.contacts > 0.01 * fr.stored
+      ? `${(ex.contacts * 1000).toFixed(1)} mJ held where parts are pressed into what they hit`
+      : null;
   return (
     (ex && weak
-      ? `fired from ${spec.fire.from}: ${spec.fire.disc} leaves at ${ex.speed.toFixed(1)} m/s with ${(ex.energy * 1000).toFixed(1)} mJ, ${Math.round(share * 100)}% of the ${(fr.stored * 1000).toFixed(1)} mJ stored, under the ${Math.round(least * 100)}% it should get. As it leaves, ${[...rest, ex.spring > 0.01 * fr.stored ? `${(ex.spring * 1000).toFixed(1)} mJ still in the springs` : null].filter(Boolean).join(', ') || 'the rest has gone into what the pusher hit'}: lighten what moves with the disc, let the springs bring it to rest rather than a stop, keep the disc on the nose to the end of the stroke`
+      ? `fired from ${spec.fire.from}: ${spec.fire.disc} leaves at ${ex.speed.toFixed(1)} m/s with ${(ex.energy * 1000).toFixed(1)} mJ, ${Math.round(share * 100)}% of the ${(fr.stored * 1000).toFixed(1)} mJ stored, under the ${Math.round(least * 100)}% it should get. As it leaves, ${[...rest, ex.spring > 0.01 * fr.stored ? `${(ex.spring * 1000).toFixed(1)} mJ still in the springs` : null, pressed].filter(Boolean).join(', ') || 'the rest has gone into what the pusher hit'}: lighten what moves with the disc, let the springs bring it to rest rather than a stop, keep the disc on the nose to the end of the stroke`
       : ex
         ? `fired from ${spec.fire.from}${sim.trip ? ' (from the moment the trigger lets go)' : ''}: ${quick ? `${quick[0]} reaches ${quick[1].toFixed(1)} m/s; ` : ''}${spec.fire.disc} leaves at ${ex.speed.toFixed(1)} m/s after ${(ex.t * 1000).toFixed(1)} ms, with ${(ex.energy * 1000).toFixed(1)} mJ: ${Math.round(share * 100)}% of the ${(fr.stored * 1000).toFixed(1)} mJ stored${spec.fire.most != null ? (ex.energy > spec.fire.most ? `, over the ${spec.fire.most * 1000} mJ allowed` : `, within the ${spec.fire.most * 1000} mJ allowed`) : ''}`
         : `fired from ${spec.fire.from}: ${spec.fire.disc} never leaves`) + ledger
   );
+}
+
+// Where the stored energy is when the disc leaves, as shares of it: the disc (its spin as well as its flight), the
+// other bodies, the springs, the parts pressed into what they hit, the flexures' own nodes, the damping (a fixed 10 a
+// second, to settle the steps), and the rest, lost in the steps and the contacts; a rest below nothing is energy the
+// steps made, and said so (#862). And how much mass the stability scaling added to the moving parts, which slows the
+// shot (#532)
+function shotLedger(spec, fr, ex, added) {
+  if (!ex) return { unaccounted: null, ledger: '' };
+  const pc = (x) => Math.round((x / fr.stored) * 100),
+    bodies = Object.values(ex.kinetic || {}).reduce((a, x) => a + x, 0),
+    disc = ex.energy + (ex.spin ?? 0),
+    unaccounted =
+      fr.stored - disc - bodies - (ex.spring ?? 0) - (ex.contacts ?? 0) - (ex.nodes ?? 0) - (ex.damped ?? 0),
+    spin = ex.spin && pc(ex.spin) > 0 ? ` (${pc(ex.spin)}% of it in its spin)` : '',
+    rest =
+      pc(unaccounted) < 0
+        ? `the simulation's steps gained ${-pc(unaccounted)}% more than was stored, which no design does: read its figures with care`
+        : `${pc(unaccounted)}% lost in its steps and contacts`;
+  return {
+    unaccounted,
+    ledger:
+      fr.stored > 0 && ex.damped != null
+        ? `. Of what was stored, as it leaves: ${pc(disc)}% in ${spec.fire.disc}${spin}, ${pc(bodies)}% in the other parts moving, ${pc(ex.spring)}% still in the springs, ${pc(ex.contacts ?? 0)}% held where parts are pressed into what they hit, ${pc(ex.nodes)}% in the flexures' own motion, ${pc(ex.damped)}% taken by the simulation's damping, and ${rest}; to keep its steps stable it added ${(added * 100).toFixed(1)}% to the moving mass`
+        : '',
+  };
 }
 
 // The shot, once it starts clear: the disc's exit, its share of what was stored, and where the rest went (lamina.fire)
@@ -345,17 +375,8 @@ function shotFindings(mech, fr) {
     share = ex && fr.stored > 0 ? ex.energy / fr.stored : 0;
   const least = spec.fire.least ?? 0.25,
     weak = ex && share < least; // (the disc must get a fair share of what the spring stored: the rest is a thud)
-  // Where the stored energy is when the disc leaves, as shares of it: the disc, the other bodies, the springs, the
-  // flexures' own nodes, the damping (a fixed 10 a second, to settle the steps), and the rest, lost in the steps and
-  // the contacts. And how much mass the stability scaling added to the moving parts, which slows the shot (#532)
-  const pc = (x) => Math.round((x / fr.stored) * 100),
-    bodies = ex ? Object.values(ex.kinetic || {}).reduce((a, x) => a + x, 0) : 0,
-    unaccounted = ex ? fr.stored - ex.energy - bodies - (ex.spring ?? 0) - (ex.nodes ?? 0) - (ex.damped ?? 0) : null,
-    added = fr.scaled ?? 0,
-    ledger =
-      ex && fr.stored > 0 && ex.damped != null
-        ? `. Of what was stored, as it leaves: ${pc(ex.energy)}% in ${spec.fire.disc}, ${pc(bodies)}% in the other parts moving, ${pc(ex.spring)}% still in the springs, ${pc(ex.nodes)}% in the flexures' own motion, ${pc(ex.damped)}% taken by the simulation's damping, and ${pc(unaccounted)}% lost in its steps and contacts; to keep its steps stable it added ${(added * 100).toFixed(1)}% to the moving mass`
-        : '';
+  const added = fr.scaled ?? 0,
+    { unaccounted, ledger } = shotLedger(spec, fr, ex, added);
   f(
     ex ? (spec.fire.most != null && ex.energy > spec.fire.most ? 'fail' : weak ? 'fail' : 'info') : 'fail',
     shotText(mech, fr, ex, { share, least, weak, ledger }),

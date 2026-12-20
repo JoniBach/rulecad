@@ -61,9 +61,10 @@ test('a shot says where all its stored energy went, and how much mass the simula
   const ex = f.exit,
     bodies = Object.values(ex.kinetic).reduce((a, x) => a + x, 0);
   // every share is there, none below nothing, and with the rest they make up what was stored
-  for (const x of [ex.energy, bodies, ex.spring, ex.nodes, ex.damped]) assert.ok(x >= 0, `${x}`);
+  // (the disc's spin and the parts pressed together counted too, #862)
+  for (const x of [ex.energy, ex.spin, bodies, ex.spring, ex.contacts, ex.nodes, ex.damped]) assert.ok(x >= 0, `${x}`);
   assert.ok(f.damped > 0, 'the damping takes something on the way');
-  const sum = ex.energy + bodies + ex.spring + ex.nodes + ex.damped + f.unaccounted;
+  const sum = ex.energy + ex.spin + bodies + ex.spring + ex.contacts + ex.nodes + ex.damped + f.unaccounted;
   assert.ok(Math.abs(sum - f.stored) < 1e-12, `${sum} against ${f.stored}`);
   // nothing is made from nothing: what the steps and contacts lose is a loss, and smaller than the shot's own share
   assert.ok(f.unaccounted > -0.02 * f.stored && f.unaccounted < ex.energy, `unaccounted ${f.unaccounted}`);
