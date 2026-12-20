@@ -86,6 +86,8 @@ test('one beam outline, one rectangle, one pad: bistables.mjs exports the one ou
     if (/^(?:const|function) size\b/m.test(text)) copies.push(`${file} size`);
     if (/\b\w+\[1\] > \w+ !== \w+\[1\] > \w+|\by\w? > y !== \w+ > y\b/.test(text))
       copies.push(`${file} point in polygon`);
+    // a loop's area summed by hand to turn it anticlockwise (geom's signedArea and anticlockwise do it)
+    if (/\w+\[0\] \* \w+\[1\] - \w+\[0\] \* \w+\[1\]/.test(text)) copies.push(`${file} signed area`);
   }
   assert.deepEqual(copies, []);
 });

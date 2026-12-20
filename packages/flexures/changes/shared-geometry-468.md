@@ -10,9 +10,12 @@ bump: patch
   The curved-beam cell, the tube and cone four-bars, the kirigami necks and sheet, the lattice cells and blocks and the
   gripper's jaws each had a copy of their own, with codes `cell.size`, `developable.size`, `kirigami.size` and
   `lattice.size` (and none, for the gripper's); the linkages, amplifiers, bistables, clicks, elements and gear teeth,
-  which shared one, gave no code. A lattice block's fillet below 0 is now `lattice.fillet`. A gap between a curved cell's beams of Infinity is now refused, as every other size is.
+  which shared one, gave no code. A lattice block's fillet below 0 is now `lattice.fillet`. A gap between a curved
+  cell's beams of Infinity is now refused, as every other size is. `neckFE`'s grid cell (`h`), a share and not a size,
+  is still refused with `kirigami.size`.
 - A beam's outline, the pad at its end, a rectangle and an outline turned anticlockwise are written once
-  (`outline.mjs`); `beamOutline` is still exported from bistables.mjs. The even-odd point in a polygon test, the fills
+  (`outline.mjs`); `beamOutline` is still exported from bistables.mjs. The flooded lamina's fillets and a folding
+  sheet's panels and lands are turned anticlockwise by the shared `anticlockwise`. The even-odd point in a polygon test, the fills
   of a raster row by row, the distances to segments and the small dense solves (the beam solver's banded elimination,
   the out-of-plane solve, the spiral spring's three by three) are the kit's shared ones (`@rulecad/fea/geom`).
 - The answers are the same but for the last digit in a few places: a spiral spring's stiffness (6.158570823494593 N·mm
