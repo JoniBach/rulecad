@@ -56,7 +56,7 @@ test("cad rules draft --from reads a plastic's sheet in its own units, and no un
         [12.2, '%'],
         [55, '%'],
         [26.6, 'kJ/m²'],
-        [2.68, 'GPa'],
+        [2680, 'MPa'], // (the sheet's 2.68 GPa, written in MPa as the kit's sets write a modulus: issue #861)
       ],
     );
     assert.ok(

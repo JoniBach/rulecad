@@ -1,0 +1,7 @@
+{
+  "check": "variable-units",
+  "about": "the same modulus written as 210000 MPa, as the kit's sets write one, is in the unit the design says",
+  "code": "units.agree",
+  "level": "pass",
+  "must_not": ["units"]
+}

@@ -232,9 +232,16 @@ const setNames = (sets) => sets.filter((n) => !PLAIN.test(n)).sort((a, b) => b.l
 // "mm4" (mm⁴, mm^4) millimetres to the fourth. A unit with any part that is not physical (rpm, teeth, EUR) is unknown.
 const SUP = { '²': 2, '³': 3, '⁴': 4 },
   ALIAS = { '°': 'deg', degrees: 'deg', degree: 'deg' },
-  // Units that are others combined: a megapascal is a newton per square millimetre, so a force over an area is a stress
-  DERIVED = { MPa: { N: 1, mm: -2 } },
-  NAMED = [['MPa', DERIVED.MPa]]; // (and shown by its name when a sum comes to it)
+  // Units that are others combined: a megapascal is a newton per square millimetre, so a force over an area is a stress,
+  // and a pascal a newton per square metre (a stress, but a million times smaller: m and mm are units apart here)
+  DERIVED = { MPa: { N: 1, mm: -2 }, Pa: { N: 1, m: -2 } },
+  NAMED = [
+    ['MPa', DERIVED.MPa],
+    ['Pa', DERIVED.Pa],
+  ]; // (and shown by its name when a sum comes to it)
+// Stresses of other sizes, each a unit of its own: a modulus in GPa used as MPa is a thousand times off, so a sum mixing
+// them with MPa is refused by name, never scaled without a word (issue #861)
+const SIZED = new Set(['GPa', 'kPa']);
 // Physical units only: counts (keys, u, rows, %) are plain numbers, so 12 keys × 19.05 mm is a length
 const PHYSICAL = new Set([
   'mm',
@@ -255,14 +262,14 @@ const PHYSICAL = new Set([
   'mAh',
   'Wh',
 ]);
-// One part of a unit, with its power: mm, mm², mm4, mm^4, MPa; null when it is not a physical unit
+// One part of a unit, with its power: mm, mm², mm4, mm^4, MPa, GPa; null when it is not a physical unit
 function unitPart(part, sign) {
   const m = /^([a-zA-Z°]+)(?:([²³⁴])|\^?(-?\d+))?$/.exec(part);
   if (!m) return null;
   const base = ALIAS[m[1]] || m[1],
     power = sign * (m[2] ? SUP[m[2]] : m[3] ? Number(m[3]) : 1);
   if (DERIVED[base]) return Object.fromEntries(Object.entries(DERIVED[base]).map(([k, n]) => [k, n * power]));
-  return PHYSICAL.has(base) && power ? { [base]: power } : null;
+  return (PHYSICAL.has(base) || SIZED.has(base)) && power ? { [base]: power } : null;
 }
 function parseUnit(u) {
   if (u == null || u === '') return null;
@@ -310,7 +317,8 @@ const combine = (a, b, sign) => {
 
 /**
  * The unit an expression comes to, and any mixing of units on the way (mm added to degrees, a sine of millimetres).
- * Units of several parts are read part by part ("N m", "N/mm", "mm⁴"), and MPa is a newton per square millimetre.
+ * Units of several parts are read part by part ("N m", "N/mm", "mm⁴"), and MPa is a newton per square millimetre;
+ * Pa a newton per square metre, and GPa and kPa each a unit of its own, so a sum mixing them with MPa is listed.
  * @param {string | number} src @param {(name: string) => string | undefined} unitOf a name's unit
  * @param {{ sets?: string[] }} [options] sets: rule sets' names read as written, as evaluate's
  * @returns {{ unit: string | null, problems: string[] }}

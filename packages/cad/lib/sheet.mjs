@@ -1351,9 +1351,10 @@ export function drawing(set, vocab, g = { load: () => undefined, problems: [] })
 // is read whole (mm/s, g/cm³, kJ/m²); one the list has no whole for ("g/10 min", "mm/" at a line's end) is no figure,
 // never the unit before the slash: "300 mm/s" is a speed, not a length (issue #528). The longer spellings come first,
 // so °C is a temperature and only a bare ° an angle. Written as the sheet spells it, but a power spelled as a plain
-// digit (g/cm3) is written as the kit's sets write it (g/cm³). Suited to the text of a part's sheet (a motor, a
-// bearing, a profile) and a plastic's (strengths, moduli, temperatures, density); a sheet that is a picture of its
-// tables has no text to read.
+// digit (g/cm3) is written as the kit's sets write it (g/cm³), and a figure in a unit the kit's sets don't use as
+// theirs do (issue #861): GPa and kPa as MPa (2.1 GPa is 2100 MPa), Ω as ohm. Suited to the text of a part's sheet
+// (a motor, a bearing, a profile) and a plastic's (strengths, moduli, temperatures, density); a sheet that is a
+// picture of its tables has no text to read.
 const UNIT_NAMES = [
   'g/cm³',
   'g/cm3',
@@ -1377,6 +1378,7 @@ const UNIT_NAMES = [
   'A',
   'mH',
   'Ω',
+  '\u2126',
   'ohm',
   'rpm',
   'RPM',
@@ -1387,32 +1389,45 @@ const UNIT_NAMES = [
 ];
 // A spread is "± 130", "+/- 130" or "+- 130". A figure is never the spread of one ("2,680 ± 130 MPa" is not 130 MPa),
 // nor what follows a slash or a comma: "2,680 MPa" and "1,24 g/cm³" are read as nothing, never as 680 MPa or 24
-// g/cm³ (a comma in a figure is a thousands mark on one sheet and a decimal point on another).
-const SPREAD = String.raw`(?:±|\+\/-|\+-)`;
+// g/cm³ (a comma in a figure is a thousands mark on one sheet and a decimal point on another). A range is two figures
+// joined by a dash or "to" before one unit: "190-230 °C", "190 – 230 °C", "-40 to 85 °C" (issue #861).
+const SPREAD = String.raw`(?:±|\+\/-|\+-)`,
+  FIGURE = String.raw`(-?\d+(?:\.\d+)?)(?![\d,]\d)`,
+  TO = String.raw`\s*(?:[-–—~]|to(?=\s))\s*`;
 const UNITS = new RegExp(
-  String.raw`(?<![\d.,]|[±\/]-?\s*|\+-\s*|\+(?=-))(-?\d+(?:\.\d+)?)(?![\d,]\d)(?:\s*${SPREAD}\s*(\d+(?:\.\d+)?))?\s*(?:(%)(?!\/)|(${UNIT_NAMES.join('|')})(?![\p{L}\d\/²³]))`,
+  String.raw`(?<![\d.,]|[±\/]-?\s*|\+-\s*|\+(?=-))${FIGURE}(?:${TO}${FIGURE}|\s*${SPREAD}\s*(\d+(?:\.\d+)?))?\s*(?:(%)(?!\/)|(${UNIT_NAMES.join('|')})(?![\p{L}\d\/²³]))`,
   'gu',
 );
-const SPELLED = { 'g/cm3': 'g/cm³', 'kg/m3': 'kg/m³', 'kJ/m2': 'kJ/m²' };
+const SPELLED = { 'g/cm3': 'g/cm³', 'kg/m3': 'kg/m³', 'kJ/m2': 'kJ/m²', Ω: 'ohm', '\u2126': 'ohm' },
+  // a unit written as another, by the power of ten it is multiplied by: 2.1 GPa is 2100 MPa, 350 kPa 0.35 MPa
+  SCALED = { GPa: ['MPa', 3], kPa: ['MPa', -3] };
+const placesOf = (t) => (t.split('.')[1] ?? '').length;
 /**
- * Every figure in lines of text, with its unit; low and high where the sheet gives a spread (± 130), to the figure's
- * own places (12.2 ± 0.4 is 11.8 to 12.6, not 11.799999999999999).
- * @param {string[]} lines @returns {{ value: number, unit: string, low?: number, high?: number, line: string }[]}
+ * Every figure in lines of text, with its unit; low and high where the sheet gives a spread (± 130) or a range
+ * (190-230, whose value is then its middle), to the figure's own places (12.2 ± 0.4 is 11.8 to 12.6, not
+ * 11.799999999999999). A figure in GPa or kPa comes as MPa and one in Ω as ohm, with "read" saying what the sheet had.
+ * @param {string[]} lines
+ * @returns {{ value: number, unit: string, low?: number, high?: number, read?: string, line: string }[]}
  */
 export function figuresIn(lines) {
   const out = [];
   for (const line of lines)
     for (const m of line.matchAll(UNITS)) {
-      const unit = m[3] ?? m[4],
-        value = Number(m[1]),
-        x = { value, unit: SPELLED[unit] ?? unit, line };
+      const written = m[4] ?? m[5],
+        [unit, power] = SCALED[written] ?? [SPELLED[written] ?? written, 0],
+        places = Math.max(...[m[1], m[2], m[3]].filter((t) => t != null).map(placesOf)),
+        // a number in the unit written, to the places it has there (one more for a range's middle, 22.5)
+        at = (n, more = 0) => Number((n * 10 ** power).toFixed(Math.max(0, places + more - power)));
+      let x;
       if (m[2] != null) {
-        const places = Math.max(...[m[1], m[2]].map((t) => (t.split('.')[1] ?? '').length)),
-          at = (n) => Number(n.toFixed(places));
-        x.low = at(value - Number(m[2]));
-        x.high = at(value + Number(m[2]));
-      }
-      out.push(x);
+        const [low, high] = [Number(m[1]), Number(m[2])].sort((a, b) => a - b);
+        x = { value: at((low + high) / 2, 1), unit, low: at(low), high: at(high) };
+      } else if (m[3] != null) {
+        const value = Number(m[1]);
+        x = { value: at(value), unit, low: at(value - Number(m[3])), high: at(value + Number(m[3])) };
+      } else x = { value: at(Number(m[1])), unit };
+      if (power || (unit === 'ohm' && written !== 'ohm')) x.read = m[0].trim(); // (what the sheet wrote, for the rule to say)
+      out.push({ ...x, line });
     }
   return out;
 }
@@ -1529,13 +1544,13 @@ export function draftSet(name, file) {
     stamp = new Date().toISOString().slice(0, 10),
     source = path.basename(file);
   let i = 0;
-  for (const { value, unit, low, high, line } of figuresIn(lines)) {
+  for (const { value, unit, low, high, read, line } of figuresIn(lines)) {
     i += 1;
     rules[`figure_${String(i).padStart(3, '0')}`] = {
       value,
       unit,
       ...(low != null ? { low, high } : {}),
-      rule: `DRAFT: name and check me. From: "${line.slice(0, 120)}"`,
+      rule: `DRAFT: name and check me${read ? ` (the sheet's ${read}, written in ${unit})` : ''}. From: "${line.slice(0, 120)}"`,
       kind: 'estimate',
       source,
       checked: stamp,
