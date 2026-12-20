@@ -1,0 +1,7 @@
+{
+  "check": "variable-units",
+  "about": "a steel's modulus written as 210 GPa, read by a design that says MPa: it once matched anything and was used a thousand times low",
+  "code": "units",
+  "level": "warn",
+  "text": "comes to GPa, but its unit says MPa"
+}

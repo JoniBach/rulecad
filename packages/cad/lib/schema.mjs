@@ -244,6 +244,8 @@ export const UNITS = [
   'N/mm',
   'MPa',
   'GPa',
+  'kPa',
+  'Pa',
   'J',
   'mJ',
   'W',

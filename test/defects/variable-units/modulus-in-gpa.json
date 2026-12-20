@@ -1,0 +1,4 @@
+{
+  "object": { "uses": ["steel"], "variables": { "E": { "value": "steel.modulus", "unit": "MPa" } } },
+  "sets": { "steel": { "name": "steel", "rules": { "modulus": { "value": 210, "unit": "GPa" } } } }
+}

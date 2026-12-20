@@ -47,7 +47,9 @@ entries               // every variable and rule with its value, source and whet
 - **Units:** an expression's names are held to their units: mixing millimetres and degrees, or a value that comes to
   another unit than it says, is listed. A unit of several parts is read part by part (`N m`, `N/mm`, `g/cm³`), a power
   as `mm²`, `mm4` or `mm^4`, and `MPa` is a newton per square millimetre, so a force over an area is a stress and a
-  stress plus a length is listed. A unit that starts with a part that isn't physical (`rpm`, `teeth`, `EUR`) is not
+  stress plus a length is listed. `Pa` is a newton per square metre, and `GPa`, `kPa`, `psi` and `ksi` are each a unit
+  of their own: a stiffness of 2.1 GPa added to a figure in MPa, or used where a value says MPa, is listed by both names, never
+  scaled to fit (a modulus in GPa read as MPa is a thousand times out). A unit that starts with a part that isn't physical (`rpm`, `teeth`, `EUR`) is not
   checked; one that starts with a physical unit but has another part the check doesn't know (`mm/min`, `W/mK`) is held
   whole, as a unit of its own.
 - **Lists:** a rule may hold a list, `"value": [5, 6, 8, 10]` with one `unit` for all of it (the lengths a screw is

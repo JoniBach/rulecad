@@ -204,8 +204,9 @@ const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
                                     compare with its datasheet [--out file]
   cad rules draft <name> --from <file.pdf>   the figures in a datasheet's text, into rules/<name>.json for you to name and
                                     check (all kind estimate). For a PDF with text in it: a part's sheet (a motor, a bearing, a
-                                    profile) or a plastic's (MPa, GPa, °C, g/cm³, mm/s, %; a figure ± its spread gets that range).
-                                    A scanned sheet has no text to read
+                                    profile) or a plastic's (MPa, GPa, °C, g/cm³, mm/s, %; a figure ± its spread, or a range
+                                    190-230, gets that range). GPa and kPa are written as MPa, Ω as ohm. A scanned sheet has
+                                    no text to read
   cad rules draft profile|slot|slot_nut <name>   every field a beam's profile, a slot family or a slot nut has, to fill from its sheet
   cad rules draft printer <name>    a printer of your own, rules/<name>.json: the X1C's rules, every figure an estimate to
                                     set from your printer's specification and the coupons (docs/guides/your-printer.md)
