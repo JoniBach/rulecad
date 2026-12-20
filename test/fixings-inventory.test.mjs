@@ -141,3 +141,103 @@ test('a screw size kept on purpose has its reason, names a variable still in its
     [['examples/bench/projects/bench', 'named', 1]],
   );
 });
+
+// Hardening 10.110 (#873): every way a size can be typed in code is caught, and a design that reads its sizes through
+// destructuring or a chain of its own names is not flagged.
+const BOX_DIR = 'packages/create-rulecad/template/projects/home/objects';
+function boxWith(js, variables = {}) {
+  const box = JSON.parse(fs.readFileSync(`${ROOT}/${BOX_DIR}/box.json`, 'utf8'));
+  const text = {
+    'projects/home/objects/box.json': JSON.stringify({ ...box, variables: { ...box.variables, ...variables } }),
+    'projects/home/objects/box.js': js,
+  };
+  return { files: Object.keys(text), read: (f) => text[f] ?? null };
+}
+const codeIn = (text) =>
+  inventory({ files: Object.keys(text), read: (f) => text[f] ?? null }).items.map((x) => [x.place, x.kind, x.name]);
+
+test('a size typed with a short key, d: or r:, is caught', () => {
+  assert.deepEqual(
+    codeIn({ 'packages/shapes/peg.mjs': 'export const peg = () => cylinder({ r: 1.25, height: 4 })\n' }),
+    [['packages/shapes', 'code', 'r: 1.25']],
+  );
+  assert.deepEqual(codeIn({ 'projects/home/objects/peg.js': 'export const hole = () => circle({ d: 2.9 })\n' }), [
+    ['projects/home', 'code', 'd: 2.9'],
+  ]);
+  // a short key read from a variable, or a size outside a screw's range, is not
+  assert.deepEqual(codeIn({ 'packages/shapes/peg.mjs': 'cylinder({ r: v.pilot / 2, d: 40 })\n' }), []);
+});
+
+test('a size typed as a default parameter is caught', () => {
+  assert.deepEqual(
+    codeIn({
+      'packages/shapes/peg.mjs': 'export const peg = (radius = 1.25, height = 4) => cylinder({ radius, height })\n',
+    }),
+    [['packages/shapes', 'code', 'radius = 1.25']],
+  );
+  assert.deepEqual(
+    codeIn({
+      'packages/shapes/peg.mjs':
+        'export function pilot(h, pilot_d = 2.5) { return cylinder({ radius: pilot_d / 2, height: h }) }\n',
+    }),
+    [['packages/shapes', 'code', 'pilot_d = 2.5']],
+  );
+});
+
+test('a size held in a const and read as a radius or a diameter is caught', () => {
+  const js = 'const SMALL = 2.5, H = 4\nexport const peg = () => cylinder({ radius: SMALL / 2, height: H })\n';
+  assert.deepEqual(codeIn({ 'packages/shapes/peg.mjs': js }), [['packages/shapes', 'code', 'radius: SMALL / 2']]);
+  // a const whose name says it is a hole is counted where it is typed, read or not
+  assert.deepEqual(codeIn({ 'packages/shapes/peg.mjs': 'const PILOT_D = 2.5\n' }), [
+    ['packages/shapes', 'code', 'PILOT_D = 2.5'],
+  ]);
+  assert.deepEqual(
+    codeIn({ 'packages/shapes/peg.mjs': 'let r = 1.45\nexport const peg = () => cylinder({ radius: r })\n' }),
+    [['packages/shapes', 'code', 'radius: r']],
+  );
+  // each figure so held is counted once, where it is typed, however often it is read
+  assert.deepEqual(
+    codeIn({ 'packages/shapes/peg.mjs': 'const P = 2.9\nhole({ diameter: P })\ncylinder({ diameter: P })\n' }).length,
+    1,
+  );
+  // a const that is no screw's size (a length, read as a height) is not
+  assert.deepEqual(codeIn({ 'packages/shapes/peg.mjs': 'const L = 8\ncylinder({ height: L, radius: v.r })\n' }), []);
+});
+
+test('a literal screw table in a package is caught', () => {
+  assert.deepEqual(
+    codeIn({ 'packages/shapes/screws.mjs': 'export const M3 = { clearance: 3.4, pilot: 2.5, head: 5.5 }\n' }),
+    [
+      ['packages/shapes', 'code', 'clearance: 3.4'],
+      ['packages/shapes', 'code', 'pilot: 2.5'],
+    ],
+  );
+});
+
+test("the docs' own demos are read with the rest", () => {
+  assert.deepEqual(codeIn({ 'docs/src/demos/peg.mjs': 'export const peg = () => cylinder({ radius: 1.25 })\n' }), [
+    ['docs/src', 'code', 'radius: 1.25'],
+  ]);
+  assert.deepEqual(codeIn({ 'docs/src/demos/screws.mjs': "import m3 from '@rulecad/rules/m3.json'\n" }), [
+    ['docs/src', 'table', 'm3'],
+  ]);
+});
+
+test('a design reading its sizes through destructuring or a chain of names it gives them is not flagged', () => {
+  const pilot = { thick: { value: 2.5, unit: 'mm', rule: "Pilot for the lid's screws" } };
+  const counted = (body) =>
+    inventory(boxWith(`export function main (v) {\n  ${body}\n}\n`, pilot)).items.map((x) => [x.kind, x.name]);
+  // (not passed into v.fixings: counted, so the cases below are moved by what they pass, not by chance)
+  assert.deepEqual(counted('const { thick } = v\n  return cylinder({ radius: thick / 2 })'), [['typed', 'thick']]);
+  for (const body of [
+    "const { thick } = v\n  return v.fixings.hole('M3', { depth: thick })",
+    "const { thick: t, height = 3 } = v\n  return v.fixings.hole('M3', { depth: t + height })",
+    "const { width, thick } = v, f = v.fixings\n  return f.hole('M3', { depth: thick })",
+    "const t = v.thick\n  const u = t + 1\n  const w = u * 2\n  return v.fixings.hole('M3', { depth: w })",
+  ])
+    assert.deepEqual(counted(body), [], body);
+  // a destructured name that is not passed stays counted
+  assert.deepEqual(counted("const { thick, width } = v\n  return v.fixings.hole('M3', { depth: width })"), [
+    ['typed', 'thick'],
+  ]);
+});

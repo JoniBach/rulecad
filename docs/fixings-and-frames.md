@@ -217,15 +217,20 @@ Three guards make this safe:
 - **An inventory test.** A script (`scripts/fixings-inventory.mjs`) counts every screw dimension typed by hand across
   packages, examples, templates and docs. The count is recorded, each migration step lowers it, and a test fails if it
   rises. It reads an object's variables and its own rules, a workspace's rule sets (`rules/*.json`), the JSON in the
-  docs, and the code of projects and packages. It counts a variable whose rule names a thread (`M3`, `M3x8`, `6-32`),
+  docs, and the code of projects, packages and the docs' own demos (`docs/src`). It counts a variable whose rule names a thread (`M3`, `M3x8`, `6-32`),
   one that reads a thread's rule set by hand (`m3.clearance`), a figure from 1.4 to 13 mm under a rule that says it is
-  a screw's hole (on its own or at the start of a sum, `2.4 + x1c.hole_comp`), and in code a hole of that size typed as
-  a radius or a diameter (`cylinder({ radius: 1.25 })`). Each variable is judged on its own: one the design passes into
-  a `v.fixings` call is counted as moved, and a mention of `v.fixings` elsewhere, a comment included, moves nothing
-  else. The kit's own size tables (`@rulecad/rules`, `@rulecad/fixings` and the generated catalogues) are not read as
+  a screw's hole (on its own or at the start of a sum, `2.4 + x1c.hole_comp`), and in code a hole of that size typed
+  however it is written: as a radius or a diameter (`cylinder({ radius: 1.25 })`), with the short keys in a call that
+  makes a round or a hole (`cylinder({ r: 1.25 })`, `hole({ d: 2.9 })`), as a default parameter (`radius = 1.25`), in
+  a name that says it is a hole (`const pilot_d = 2.5`, a table's `clearance: 3.4`), or held in any other name and read
+  as a radius or a diameter (`const SMALL = 2.5`, then `radius: SMALL / 2`). Each variable is judged on its own: one
+  the design passes into a `v.fixings` call is counted as moved, directly, through a name it gives it (as many names
+  deep as it likes) or taken apart from `v` (`const { thick } = v`), and a mention of `v.fixings` elsewhere, a comment
+  included, moves nothing else. The kit's own size tables (`@rulecad/rules`, `@rulecad/fixings` and the generated catalogues) are not read as
   code. Since Hardening 5.9 the count is zero: what stays typed is listed in the script's `DELIBERATE`, each with its
-  reason (a pilot's depth, a position, a count, the plastic round a hole, a picture of a bought part), and
-  `test/fixings-inventory-seeds.test.mjs` holds each way of typing a size to being counted.
+  reason (a pilot's depth, a position, a count, the plastic round a hole, a round, a pin of filament, a picture of a
+  bought part), and `test/fixings-inventory-seeds.test.mjs` and `test/fixings-inventory.test.mjs` hold each way of
+  typing a size to being counted.
 - **A dimension diff.** Each pull request's example objects are built at its base and at its own commit, and what
   differs is listed in the run's summary: each variable, each part's volume, size and place, each hole and seat
   `v.fixings` drew, and where each part of an assembly sits. The table is advisory: it fails nothing, unless the pull
