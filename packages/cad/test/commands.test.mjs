@@ -33,6 +33,11 @@ test('every command has one row, with its usage, its help, a run function and a 
     assert.ok(keys.has(r.name), `${r.name}: a run function in the command's RUN`);
     assert.ok(readme.includes(`cad ${r.name}`), `${r.name}: the README mentions cad ${r.name}`);
     for (const k of r.options) assert.ok(OPTIONS[k], `${r.name}: its option --${k} is in OPTIONS`);
+    assert.equal(
+      r.options.includes('dry-run'),
+      !!r.dryRun,
+      `${r.name}: takes --dry-run where its row says it runs dry`,
+    );
     assert.equal(new Set(r.options).size, r.options.length, `${r.name}: each option once`);
   }
   assert.deepEqual(
@@ -85,6 +90,17 @@ test('an option the command does not take is refused by name, with a code; one n
   assert.equal(e.code, 'command.unknown');
   assert.match(e.message, /^no command "chekc" \(did you mean "check"\?\)/);
   assert.equal(refusal(['--json']).code, 'command.unknown', 'options with no command');
+  // one dash: only -m is written so, and any other is no option, not a word of the command passed over
+  e = refusal(['check', 'demo/block', '-x']);
+  assert.equal(e.code, 'option.unknown');
+  assert.match(e.message, /^no option -x: cad help check lists/);
+  assert.match(refusal(['check', 'demo/block', '-json']).message, /^no option -json \(did you mean --json\?\)/);
+  assert.equal(refusal(['status', '-m', 'hi']).code, 'option.not-taken', '-m is an option, of release');
+  assert.deepEqual(
+    parse(['add', 'fit', 'a/b', 'min=-5', '--note', '-x']).pos,
+    ['add', 'fit', 'a/b', 'min=-5'],
+    'a value may start with a dash',
+  );
   e = refusal(['check', 'demo/block', '--set']);
   assert.equal(e.code, 'option.value');
   assert.match(e.message, /--set needs a value after it/);

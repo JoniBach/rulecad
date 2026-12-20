@@ -819,8 +819,9 @@ function notTaken(row, k, o, pos) {
 
 /**
  * A command line read against the table: its row, its words (the command's first) and its options, each read once by
- * its kind. A word that is no command, an option no command takes, one this command does not take, an option with no
- * value where it needs one, and --dry-run where the command would pass it over are each refused by name, with a code
+ * its kind. A word that is no command, an option no command takes (or one written with one dash, -x: only -m is), one
+ * this command does not take, an option with no value where it needs one, and --dry-run where the command would pass
+ * it over are each refused by name, with a code
  * (command.unknown, option.unknown, option.not-taken, option.value). Words and options may come in any order: cad
  * check --json keyboard/case.
  * @param {string[]} args the command line after `cad`
@@ -838,9 +839,12 @@ export function parse(args) {
     );
   }
   for (const k of given) {
-    const name = k === 'm' ? '-m' : `--${k}`;
-    if (!OPTIONS[k]) {
-      const guess = near(k, row.options) ?? near(k, Object.keys(OPTIONS));
+    const dash = /^-[^-]/.test(k), // (a word of one dash, -x, as it was given)
+      name = dash ? k : k === 'm' ? '-m' : `--${k}`;
+    if (dash || !OPTIONS[k]) {
+      const bare = dash ? k.slice(1) : k,
+        guess =
+          dash && OPTIONS[bare] ? bare : (near(bare, row.options) ?? (dash ? null : near(bare, Object.keys(OPTIONS))));
       throw new CadError(
         'option.unknown',
         `no option ${name}${guess ? ` (did you mean --${guess}?)` : ''}: cad help ${row.name.split(' ')[0]} lists the options of cad ${row.name}`,
@@ -863,6 +867,11 @@ function read(args) {
     given = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
+    // one dash and a letter, as -x or -json: no option but -m is written so (refused once the command is known)
+    if (/^-[a-z]/i.test(a) && a !== '-m') {
+      given.push(a);
+      continue;
+    }
     if (!a.startsWith('--') && a !== '-m') {
       pos.push(a);
       continue;
