@@ -67,7 +67,8 @@ import {
   wireTubesOf,
 } from '../lib/assembly.mjs';
 import { valuesOf, why } from '../lib/explain.mjs';
-import { CadError, errorData, near } from '../lib/errors.mjs';
+import { CadError, errorData } from '../lib/errors.mjs';
+import { parse, helpText, commandHelp, rowOf as commandRow } from '../lib/commands.mjs';
 import { nameClash } from '../lib/name-clash.mjs';
 import { schemaFindings, ruleSetSchemaFindings, stopsBuild } from '../lib/schema.mjs';
 import { rawNumbers, rawFindings, rawTexts } from '../lib/raw-numbers.mjs';
@@ -177,406 +178,19 @@ const openInSlicer = (f) =>
           : 'xdg-open, which opens a file in its program,',
       );
 
-const HELP = `cad: JSCAD designs you can trace, check, share and print (rulecad)
-
-  cad new <project>/<object>        start a design from the template (makes the project if needed)
-  cad new <project>                 a project: its project.json [--title …] [--description …] [--material PLA] [--printer x1c]
-  cad new <project>/<assembly> --assembly   an empty assembly that checks [--title …] (makes the project if needed); with
-                                    --frame box|portal|table|gantry|shelf --inside 300,300,350 (or --outside) --profile <set>
-                                    [--join blind] [--fitting printed] [--estimate] [--feet levelling] [--caps false]: a generated frame
-  cad coupons                       the kit's test prints as projects/coupons: the fixings, holds and slot coupons, and
-                                    MEASURE.md, which says how to read each and the cad measured command that writes it back
-  cad import-kle <file> <project>/<name>   a keyboard layout from keyboard-layout-editor.com, into layouts/
-  cad clone <board.kicad_pcb | GitHub link> <name>   a published circuit board into rules/<name>.json, to redraw by rules [--source, --licence]
-  cad agents                        AGENTS.md: how an AI agent should design in this workspace
-  cad trust                         allow what this workspace's cad.config.json asks (no sandbox, its own targets)
-  cad rules <project>/<object>      every variable and each rule it reads: value, the rule behind it, its source
-                                    [--all: every rule of the sets it uses too]
-  cad rules check [set …]           rule sets held to what makes them traceable (exit 1 on a failure) [--json]; notes,
-                                    never failures: an alias in "interface", what the kit's set has that your copy lacks or
-                                    has newer, and a copy that is the kit's word for word
-  cad rules update <set>            your copy in rules/ brought up to the kit's: its newer figures and new rules, keeping
-                                    your measured figures, those you checked since, and rules of your own [--dry-run] [--json]
-  cad rules list [word]             the rule sets there are, yours in rules/ and the kit's: name, part, what each is, its rules
-                                    by kind; a word keeps those with it in their name, part or description [--part motor] [--json]
-  cad rules find <word>             the same, for a word: cad rules find nema --part motor
-  cad rules draw <set>              a dimension drawing of what a set says a part mounts by, .preview/rules/<set>.svg, to
-                                    compare with its datasheet [--out file]
-  cad rules draft <name> --from <file.pdf>   the figures in a datasheet's text, into rules/<name>.json for you to name and
-                                    check (all kind estimate). For a PDF with text in it: a part's sheet (a motor, a bearing, a
-                                    profile) or a plastic's (MPa, GPa, °C, g/cm³, mm/s, %; a figure ± its spread, or a range
-                                    190-230, gets that range). GPa and kPa are written as MPa, Ω as ohm. A scanned sheet has
-                                    no text to read
-  cad rules draft profile|slot|slot_nut <name>   every field a beam's profile, a slot family or a slot nut has, to fill from its sheet
-  cad rules draft printer <name>    a printer of your own, rules/<name>.json: the X1C's rules, every figure an estimate to
-                                    set from your printer's specification and the coupons (docs/guides/your-printer.md)
-  cad values <project>/<object> [names…]   the object's variables, resolved [--json]
-  cad set <project>/<object> name=value …   change variables, keeping the file's layout [--unit, --rule, --label, --new to add one] [--dry-run]
-  cad set <project>/<assembly> <address>=<value> …   change an assembly's fields: an entry's by its id or place (x1.at=[0,0,20],
-                                    joins.3.kind=bracket), or its own (title=…, frame.join.fitting=printed, frame.inside=[300,300,400]);
-                                    a value is JSON, a [list, of, names] or text
-  cad set <project> field=value …   change a project's own fields: title, description, material, printer, filaments.<name>.slot
-  cad add fit|joint|item|beam|loop|pose|guide|load|wire <project>/<assembly> --a … --b … --min … [field=value …]
-                                    add to an assembly, keeping its layout; any field as field=value (motor.model=nema17);
-                                    a pose by its name, --name open or id=open, then its joints' values (hinge=90)
-  cad move <project>/<assembly> <id> --at x,y,z | --to x1.top@50% [--rotate 0,0,90]   move an item (a beam by its ends
-                                    moves both) or a guide (--to x3.top, --at 100 along it)
-  cad remove <project>/<assembly> <id | list.n | id.field>   take an entry or a field out; refused, naming them, while other
-                                    entries name it, unless --with-refs takes them out too
-  cad remove <project>/<object> <variable>   take a variable out of an object; refused, naming them, while anything reads it
-  Every edit (new, set, add, move, remove): checked against the schema and what it could break before it is written,
-  refused by name with nothing written; --dry-run shows it without writing (also add fasten --from-fits, frame --expand and
-  frame --size --write; any other command refuses --dry-run); --json says what changed, and the checks
-  cad add fasten <project>/<assembly> --screw "M3 cap" --through bracket --into base --at bracket.h1,bracket.h2
-                                    a screwed joint (or --holes bracket.body for the part's own holes) [--nut [hex|square|lock]]
-                                    [--washer] [--length 12] [--torque 0.5] [--note …]
-  cad add fasten <project>/<assembly> --from-fits   a fasten in place of a holes fit and a fit that fastens the same parts
-                                    (the screw read from them, or --screw "M2 cap")
-  cad add join <project>/<assembly> --kind blind --a y1.a --b x1.back@120   two beams joined: the end of a against b's face
-                                    [--screw "M5 button"] [--fitting printed|<bought set>] [--note …]
-  cad why <project>/<object>.<name>  what a value reads, down to the rules and their sources [--json] [--depth N]
-  cad check <project>/<object>      raw numbers in the design, then printability (exit 1 on a failure) [--json: findings as data]
-  cad preview <project>/<object>    six views as a PNG in .preview/ (prints the path); an assembly with a motor also gets
-                                    its curve and its train as SVGs, and --check labels the torque at each joint it drives
-  cad animate <project>/<object>    a lamina mechanism's sequence, or an assembly's gait, start to finish, in .preview/: an animated SVG, the
-                                    data (shapes, forces, energies, strains each frame, JSON) and a page that plays it; an
-                                    assembly with a motor or gears: the drive turning them, cut across the shafts [--turns n]
-  cad optimise <project>/<problem>  the stiffest layout for a problem in the project's problems/ (name:variant for a
-                                    variant): a picture in .preview/, the result kept for designs [--fresh] [--json]
-                                    [--watch [port]: a live view of it at http://127.0.0.1:8090/, with a stop button]
-                                    [--allow-host <name>: open the live view by that name too, a Tailscale name say];
-                                    each run is kept to watch again: <problem>-run.html in .preview/
-  cad preview <project>/problems/<problem>  a problem's result and its run, step by step, as a page that needs no
-                                    server (or the run live, with --watch [port], and --allow-host as for cad optimise)
-  cad export <project>/<object>     a 3MF for Bambu Studio in exports/ (any slicer opens it), centred on the bed, its
-                                    material named [--stl: an STL instead, for PrusaSlicer, Cura and the like]
-                                    [--open: open it in Bambu Studio]
-  cad show <project>/<object>       the model on display through your show target, with its rules [--ttl 10m]
-  cad link <project>/<object>       links to open the model in a browser, and to download its STL or 3MF
-                                    [--md: one labelled Markdown link, for chat (the page downloads any parts): short unless --long]
-                                    [--short: the model's data in a secret GitHub Gist, so links are ~80 characters]
-                                    [--no-rules: leave out the Rules panel's list of values and their sources]
-                                    [--steps file.steps.json | --no-steps: the drawing a machine's link carries, by default the newest cad plot wrote]
-  Assemblies with joints: check checks every pose; --pose <name> picks one (check, preview, show, link)
-                                    [--sweep [joint]: move each joint (or one) through its range, looking for collisions]
-                                    [--steps 24: how many steps a sweep takes]
-
-  cad status [project]              each object's version, and whether it has changes since its last release
-  cad release <project>/<object> -m "what changed" [--bump major|minor|patch] [--dry-run] [--push]
-      check it, compare with the last release, suggest the bump, then commit, tag and log it in CHANGELOG.md
-  cad release <project> -m "…"      a project release: records the version of each object
-  cad history <project>[/<object>]  releases, with what changed and what was printed (cad history alone: the figures
-                                    written with no assembly)
-  cad diff <project>/<object> <from> [<to>]   what changed between two releases (or a release and now)
-  cad printed <project>/<object> --result ok|failed [--note "…"] [--material PETG] [--version 0.1.0]
-  cad release <project> --all -m "…"   release every object that changed (each with this message), then the project
-
-  cad machine <project>/<assembly>  the machine as plain data: axes, steps, limits, homing, the task, in exports/
-  cad plot <project>/<assembly> <drawing.svg>   plans a drawing on the machine: a step file in exports/, an animation in
-                                    .preview/, and any stroke refused [--calibrate: the calibration drawing] [--tol 0.1] [--json]
-  cad plot <project>/<assembly>     on an assembly with a gait: its cycle as a step file in exports/ for the streamer, from a pose and
-                                    back to it, and a picture of each axis through the run in .preview/ [--cycles 3] [--period s] [--pose <start>] [--json]
-  cad order <project>/<assembly>    the order it goes together in, each step with its fasteners; a frame from bars to square: cut, drill, sides built flat, nuts to load, joins with their torque, diagonals [--preview: an exploded picture of each step in .preview/]
-  cad plates <project>/<assembly>   every printed part on beds, by material and filament, spaced by the first-layer rule: written as plate assemblies and checked; a changed part re-packs only its plate; a frame's jigs on plates of their own [--gap mm] [--no-jigs] [--json]
-  cad kit <project>/<assembly>      the folder to build it from without the model, in exports/: README.md (checks, what to buy and print, cut list, drilling, the build step by step), buy.csv, the plates' 3MFs, the jigs, each beam's sheet [--pictures] [--json]
-  cad list <project>/<assembly>     what it takes to build: bought parts by set, the beams' cut list and bars to buy, every screw, nut and insert in packs, wire, printed parts in grams
-  cad frame <project>/<assembly>    a generated frame ("frame": { "kind": "box", "inside": [..] }): its size, its beams by length, its joins and ends
-                                     --expand: written into the assembly as its beams, joins and end fittings, to edit by hand [--json] [--dry-run]
-                                     --size: any frame's beams, by group, each given the lightest profile from frame.size.profiles that meets
-                                     its limits, as a table naming the limit that set each; --write writes the profiles in [--json] [--dry-run]
-  cad beams <project>/<assembly>    a cut-and-drill sheet for each mark of beam (beams that are the same share one), to scale, written to exports/ [--json]
-                                     --jigs: the jigs its beams take, as a plate in exports/ (a drill guide per distinct hole across a beam, a tap
-                                     guide per tapped end, a cut-length stop per length, a squaring corner per square join), each marked with its beam [--preview]
-  cad wires <project>/<assembly>    the wiring sheet: each wire's length, gauge and ends, written to exports/ [--out wiring.md]
-  cad measured <project>/<assembly> <name>=<value> …   a measurement, where the estimate was: a rule (x1c.press=0.08) or a
-                                    check's prediction (task.accuracy=0.8): says what moved, and keeps a ledger of predicted
-                                    against measured, shown by cad history [--unit mm] [--source "how"] [--rule "what it is"]
-                                    [--force: a figure of the other sign, or under half or over twice the one it replaces (a tenth
-                                    to ten times, an estimate's), refused as a slip without it]
-                                    [--table: every estimate, community figure and default the assembly still rests on, the coupon
-                                    that measures each, and its predictions, as Markdown; --json: as data; --out MEASURE.md: kept there]
-                                    [--strike <date> <name>[=<figure>]: a row taken out of the ledger; the rule set it went into is
-                                    left as it is, and the command says what it still holds]
-  cad measured <name>=<value> …     the same with no assembly: a rule measured on a coupon (x1c.pilot_m3=2.9), written to
-                                    your copy of its set and kept in the workspace's ledger, shown by cad history alone
-                                    (--strike <date> <name> takes a row out of it)
-  cad measured --export             every figure measured here that the kit lacks, as a diff of the kit's rule sets
-                                    (packages/rules/<set>.json), to send to the kit [--json]
-                                    The fixings coupon's rules need no --rule: x1c.pilot_m4, x1c.insert_m3 (and _petg for one
-                                    plastic), x1c.nut_fit, x1c.nut_slip, x1c.thread_gap, x1c.thread_flank (45 or 60)
-                                    The slot coupon's need no --rule: x1c.slot_fit, x1c.printed_slot_fit; a slot measured by
-                                    caliper goes in your copy of its set (slot-8.opening=8.1), checked as a slot
-  cad measure <model.stl|3mf>       a model from elsewhere, measured: size, the stretches along its length with the same
-                                    cross-section, and each section's shape, with a drawing in .preview/measure/
-                                    [--along x|y|z] [--at 10,50: sections there too] [--line 0.6,2.5;4.6,2.5: where lines
-                                    along it are inside] [--rules <name> --source <url> --licence "…": draft rules]
-  cad measure <beam.stl|3mf|section.dxf> --profile <name>   a beam's profile from a model of it, or a DXF of its
-                                    section: its outline to rules/outlines/<name>.json, its slots (opening, lip, width,
-                                    depth) and bores as a draft profile set, each slot matched to a known slot family or
-                                    drafted as a new one, and a drawing of what was found [--source <url> --licence "…"]
-                                    [--tol 0.1: how close a slot must be to a family, mm] [--along x|y|z] [--force]
-  cad match <project>/<object> <model.stl|3mf>   how closely the design matches a model: both ways, signed, with the
-                                    worst places and sections through them [--tol 0.2 (default: the printer's fit)]
-                                    [--place "rz90 t1,2,3": how to lay the model over the design, else it is fitted]
-                                    [--at 10,50: sections there too] [--samples 20000]
-  --no-pictures                     measure, match: the report only, no drawings (no Chrome needed)
-
-  cad variants <project>/<object>   the object's variants: named sets of inputs, built as <project>/<object>:<variant>
-  cad compare <project>/<object> <a> <b>   two variants (or releases, 1.2.0) side by side in one preview
-
-  <project>/<object>:<variant>      any command works on a variant: cad export keyboard/keycap:legend-f
-
-  <project>/<object>@<version>      any command but release works on a release: cad export keyboard/keycap@0.1.0
-  --set name=value,name=value       change variables that have a tweak range (any command)
-  --set item.name=value             on an assembly: that item's variable (check, preview, export, show, link, list)
-  --part <name>                     only that part (check, preview, export, link): e.g. --part cap
-  --explode                         preview: parts moved apart, so each can be seen
-  --trailer "Co-Authored-By: …"     added to release commits (for agents)
-  cad --version                     this tool's version`;
-
-// Every command and option there is: a misspelt one is refused by name, not passed over
-const COMMANDS = [
-  'new',
-  'coupons',
-  'remove',
-  'move',
-  'import-kle',
-  'clone',
-  'agents',
-  'trust',
-  'rules',
-  'values',
-  'set',
-  'add',
-  'why',
-  'check',
-  'preview',
-  'animate',
-  'optimise',
-  'optimize',
-  'export',
-  'show',
-  'link',
-  'status',
-  'release',
-  'history',
-  'diff',
-  'printed',
-  'measure',
-  'measured',
-  'list',
-  'beams',
-  'frame',
-  'wires',
-  'machine',
-  'plot',
-  'plates',
-  'order',
-  'kit',
-  'match',
-  'variants',
-  'compare',
-  'help',
-];
-const OPTIONS = [
-  'table',
-  'stl',
-  'export',
-  'strike',
-  'calibrate',
-  'check',
-  'turns',
-  'preview',
-  'gap',
-  'no-steps',
-  'all',
-  'along',
-  'at',
-  'bump',
-  'depth',
-  'dry-run',
-  'explode',
-  'force',
-  'fresh',
-  'json',
-  'licence',
-  'license',
-  'long',
-  'm',
-  'material',
-  'md',
-  'name',
-  'new',
-  'no-models',
-  'no-pictures',
-  'no-rules',
-  'note',
-  'open',
-  'part',
-  'place',
-  'pose',
-  'profile',
-  'progress',
-  'push',
-  'result',
-  'rules',
-  'samples',
-  'set',
-  'short',
-  'source',
-  'steps',
-  'sweep',
-  'tol',
-  'trailer',
-  'ttl',
-  'version',
-  'watch',
-  'allow-host',
-  'line',
-  'unit',
-  'rule',
-  'label',
-  'from',
-  'out',
-  'jigs',
-  'no-jigs',
-  'expand',
-  'size',
-  'write',
-  'pictures',
-  'cycles',
-  'period', // cad set, cad rules, cad beams, cad frame, cad plates, cad kit, cad plot
-  'a',
-  'b',
-  'min',
-  'max',
-  'poses',
-  'id',
-  'type',
-  'parent',
-  'child',
-  'follow',
-  'value',
-  'ratio',
-  'object',
-  'assembly',
-  'variant',
-  'rotate',
-  'to',
-  'roll', // cad add
-  'screw',
-  'through',
-  'into',
-  'holes',
-  'nut',
-  'washer',
-  'length',
-  'torque',
-  'from-fits', // cad add fasten
-  'kind',
-  'fitting', // cad add join
-  'title',
-  'description',
-  'printer',
-  'frame',
-  'inside',
-  'outside',
-  'join',
-  'estimate',
-  'feet',
-  'caps',
-  'with-refs',
-  'mass',
-  'joint',
-]; // cad new, cad remove, cad add load
-// The commands that take --dry-run (each checks its edit and writes nothing); any other is refused with it, as a flag
-// it passed over would let the command write
-const takesDryRun = (cmd) =>
-  ['new', 'set', 'add', 'remove', 'move', 'release'].includes(cmd) ||
-  (cmd === 'rules' && positional()[1] === 'update') ||
-  (cmd === 'frame' && (opt('expand') || (opt('size') && opt('write'))));
-const DRY_RUNS =
-  'the commands that take one are cad new, set, add, remove, move, release, rules update, frame --expand and frame --size --write';
-// What a command takes, where that isn't <project>/<object>
-const USAGE = {
-  add: 'fit|joint|item|beam|loop|pose|fasten|join|guide|load|wire <project>/<assembly> --key value … [field=value …]',
-  why: '<project>/<object>.<variable>',
-  set: '<project>/<object> name=value …, <project>/<assembly> <address>=<value> …, or <project> field=value …',
-  remove:
-    '<project>/<assembly> <id | list.n | id.field> [--with-refs] [--dry-run], or <project>/<object> <variable> [--dry-run]',
-  move: '<project>/<assembly> <id> --at x,y,z | --to <address> [--rotate x,y,z] [--dry-run]',
-  optimise: '<project>/<problem>',
-  optimize: '<project>/<problem>',
-  history: '<project>[/<object>]',
-  release: '<project>[/<object>] -m "what changed"',
-  diff: '<project>/<object> <from> [<to>]',
-  compare: '<project>/<object> <a> <b>',
-  match: '<project>/<object> <model.stl|model.3mf>',
-  clone: '<board.kicad_pcb | GitHub link> <name>',
-};
-
+// The command line, read once against the table of commands (lib/commands.mjs) when main starts: its row, its words
+// (the command's first: cad values keyboard/case depth width --json) and its options, each read by its kind. An option
+// the command does not take was refused there, by name, so what the run reads here is only what its row declares.
 const args = process.argv.slice(2);
-// Options that stand alone. Every other takes the value after it: --name value, or -m for one-letter names
-// (--sweep, --watch and --nut take one or not).
-const FLAGS = [
-  'with-refs',
-  'stl',
-  'table',
-  'export',
-  'calibrate',
-  'check',
-  'preview',
-  'no-steps',
-  'all',
-  'dry-run',
-  'explode',
-  'force',
-  'fresh',
-  'json',
-  'long',
-  'md',
-  'new',
-  'no-models',
-  'no-pictures',
-  'no-rules',
-  'open',
-  'progress',
-  'push',
-  'short',
-  'washer',
-  'from-fits',
-  'jigs',
-  'no-jigs',
-  'pictures',
-  'expand',
-  'size',
-  'write',
-  'estimate',
-];
-// The options whose value may be left out; a field=value after one is a field to set, not its value (cad new
-// frame/box --assembly title=Box)
-const OPTIONAL = ['sweep', 'watch', 'nut', 'assembly'];
-const opt = (k) => {
-  const i = args.findIndex((a) => a === `--${k}` || (k.length === 1 && a === `-${k}`));
-  if (i < 0) return undefined;
-  if (FLAGS.includes(k)) return true;
-  if (args[i + 1] && !args[i + 1].startsWith('--') && !(OPTIONAL.includes(k) && args[i + 1].includes('=')))
-    return args[i + 1];
-  if (OPTIONAL.includes(k)) return true;
-  throw new Error(`${args[i]} needs a value after it`);
-};
-// The arguments that aren't options or an option's value: cad values keyboard/case depth width --json
-const takesValue = (a, next) =>
-  a === '-m' ||
-  (a.startsWith('--') && !FLAGS.includes(a.slice(2)) && !(OPTIONAL.includes(a.slice(2)) && String(next).includes('=')));
-const positional = () =>
-  args.filter((a, i) => !a.startsWith('--') && a !== '-m' && !(i > 0 && takesValue(args[i - 1], a)));
+let given = null;
+const opt = (k) => given?.o[k];
+const positional = () => given?.pos ?? [];
 // --allow-host name[,name …], as often as wanted: the names a live view (--watch) answers to beside this computer's own
 // (lib/live-guard.mjs), such as a Tailscale name. A name only: a scheme, a path or a port is refused, as a typo.
 const allowedHosts = () => {
-  const names = args
-    .flatMap((a, i) => (a === '--allow-host' ? [args[i + 1]] : []))
-    .flatMap((v) => (v === undefined || v.startsWith('--') ? [undefined] : v.split(',').map((n) => n.trim())));
+  const names = (opt('allow-host') ?? []).flatMap((v) =>
+    v === undefined ? [undefined] : v.split(',').map((n) => n.trim()),
+  );
   if (names.length && !opt('watch'))
     throw new Error('--allow-host goes with --watch: it names the live view by another name, so watch the run too');
   for (const n of names)
@@ -1387,174 +1001,197 @@ function ruleSheets(what, names) {
 }
 
 async function main() {
-  const first = args[0],
-    pos = positional(),
-    [cmd = first, ref] = pos; // names first or options first: cad check --json keyboard/case
-  if (!first || ['help', '--help', '-h'].includes(first)) return console.log(HELP);
+  const first = args[0];
+  if (!first || ['--help', '-h'].includes(first)) return console.log(helpText());
   if (['--version', '-v', 'version'].includes(first))
     return console.log(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
-  if (!COMMANDS.includes(cmd)) {
-    const guess = near(cmd, COMMANDS);
-    throw new Error(`no command "${cmd}"${guess ? ` (did you mean "${guess}"?)` : ''}: cad help lists them`);
-  }
-  const odd = args.find((a) => a.startsWith('--') && !OPTIONS.includes(a.slice(2)));
-  if (odd) {
-    const guess = near(odd.slice(2), OPTIONS);
-    throw new Error(`no option ${odd}${guess ? ` (did you mean --${guess}?)` : ''}: cad help lists them`);
-  }
+  // cad <command> --help: that command's forms and options, as cad help <command> gives them
+  if (args.some((a) => a === '--help' || a === '-h'))
+    return console.log(commandHelp(args.find((a) => !a.startsWith('-')) ?? first));
+  given = parse(args); // (a command, an option or a value that isn't there is refused by name: lib/commands.mjs)
   if (configError) throw configError;
-  if (opt('dry-run') && !takesDryRun(cmd))
-    throw new Error(`cad ${cmd}${opt('size') ? ' --size' : ''} takes no --dry-run, so nothing is run: ${DRY_RUNS}`);
-
-  if (cmd === 'new' && (opt('assembly') || !String(ref || '').includes('/')))
-    return newCommand(ref ?? (typeof opt('assembly') === 'string' ? opt('assembly') : undefined));
-  if (cmd === 'new') {
-    // an object, from the template; --dry-run and --json as the other edits
-    const r = newObject(ref, { dryRun: !!opt('dry-run') }),
-      [project, name] = String(ref).split('/');
-    return edited(r, 'new', {}, `${r.dryRun ? 'would make' : 'made'} projects/${project}/objects/${name}.{js,json}`);
-  }
-
-  if (cmd === 'rules' && ['check', 'draw', 'draft', 'update', 'list', 'find'].includes(ref))
-    return ruleSheets(ref, pos.slice(2));
-
-  if (cmd === 'trust') {
-    // this workspace may do what its cad.config.json asks (designs outside the sandbox, its own targets)
-    const what = asks();
-    if (!what.length) return console.log('this workspace asks for nothing outside the sandbox: nothing to trust');
-    trust();
-    return console.log(
-      `trusted ${WS} for ${what.join(' and ')} (kept in your own list; a workspace that asks for more is asked again)`,
-    );
-  }
-
-  if (cmd === 'agents') {
-    // the notes for AI agents, into this workspace (AGENTS.md, and CLAUDE.md pointing at it): neither written through
-    // a link, which in a workspace from someone else could lead to a file of the user's elsewhere (rules.mjs)
-    const to = insideWorkspace(path.join(WS, 'AGENTS.md')),
-      ours = fs.readFileSync(path.join(TOOL, 'AGENTS.md'), 'utf8'),
-      record = paths.cache('agents.md');
-    insideWorkspace(path.join(WS, 'CLAUDE.md'));
-    // An AGENTS.md as cad agents last wrote it (or, with no record of that, one that is an earlier copy of ours) is
-    // brought up to date; one edited here is kept, unless --force
-    const mine = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : null,
-      last = readCacheText(record) ?? null; // (never read through a link out, and only a record this user's cad kept)
-    const ourCopy =
-      mine === null || mine === ours || (last !== null ? mine === last : mine.startsWith(ours.split('\n')[0]));
-    if (!ourCopy && !opt('force'))
-      throw new Error(
-        "AGENTS.md here has been edited (or isn't rulecad's): it is kept as it is (cad agents --force replaces it)",
-      );
-    writeDesign(to, ours); // (whole, never through a link: own-files.mjs)
-    writeCacheFile(record, ours);
-    const claude = path.join(WS, 'CLAUDE.md');
-    if (!fs.existsSync(claude)) writeDesign(claude, '@AGENTS.md\n');
-    else {
-      const said = fs.readFileSync(claude, 'utf8');
-      if (!said.includes('@AGENTS.md')) writeDesign(claude, `${said}\n@AGENTS.md\n`);
-    }
-    return console.log(
-      `wrote ${path.relative(process.cwd(), to) || 'AGENTS.md'}: how an AI agent should design here (CLAUDE.md includes it)`,
-    );
-  }
-  if (cmd === 'import-kle') {
-    // a layout from keyboard-layout-editor.com into a project's layouts/
-    const [project, name] = String(pos[2] || '').split('/');
-    if (!ref || !fs.existsSync(ref) || !project || !/^[a-z][a-z0-9-]*$/.test(name || ''))
-      throw new Error(
-        'usage: cad import-kle <layout.json> <project>/<name> (the JSON download, or a file with its Raw data)',
-      );
-    const { layout, notes } = fromKLE(fs.readFileSync(ref, 'utf8'));
-    const to = path.join(paths.project(project), 'layouts', `${name}.json`);
-    checkDesign(to); // (never through a link, a dangling one included: own-files.mjs)
-    if (fs.existsSync(to) && !opt('force'))
-      throw new Error(`${path.relative(WS, to)} already exists (--force to replace it)`);
-    writeDesign(to, `${JSON.stringify({ title: layout.title || name, ...layout }, null, 1)}\n`);
-    console.log(
-      `made ${path.relative(WS, to)}: ${layout.rows.length} rows, ${layout.rows.flat().filter((k) => !k.gap).length} keys`,
-    );
-    for (const n of notes) console.log(`  note: ${n}`);
-    return;
-  }
-  if (cmd === 'clone')
-    return cloneBoard(ref, pos[2], {
-      source: opt('source'),
-      licence: opt('licence') || opt('license'),
-      force: !!opt('force'),
-      noModels: !!opt('no-models'),
-    });
-  if (cmd === 'status') return status(ref);
-  if (cmd === 'measure') {
-    if (!ref)
-      throw new Error(
-        'usage: cad measure <model.stl|model.3mf> [--along x] [--at 10,50] [--line 0.6,2.5] [--rules <name> --source <url>], or cad measure <beam.stl|3mf|section.dxf> --profile <name>',
-      );
-    if (opt('profile')) {
-      const { measureProfile } = await import('../lib/profilemeasure.mjs');
-      return measureProfile(ref, {
-        profile: opt('profile'),
-        along: opt('along'),
-        tol: opt('tol') && opt('tol') !== true ? opt('tol') : undefined,
-        source: opt('source'),
-        licence: opt('licence') || opt('license'),
-        force: !!opt('force'),
-        pictures: !opt('no-pictures'),
-      });
-    }
-    if (/\.dxf$/i.test(ref))
-      throw new Error(
-        "a DXF is a drawing of a section, not a model: cad measure <section.dxf> --profile <name> reads a beam's profile from it",
-      );
-    const list = (k) =>
-      opt(k) && opt(k) !== true
-        ? String(opt(k))
-            .split(k === 'line' ? ';' : ',')
-            .filter(Boolean)
-        : [];
-    return measure(ref, {
-      along: opt('along'),
-      at: list('at'),
-      line: list('line'),
-      rules: opt('rules'),
-      source: opt('source'),
-      licence: opt('licence') || opt('license'),
-      force: !!opt('force'),
-      pictures: !opt('no-pictures'),
-    });
-  }
-  if (cmd === 'coupons') return couponsCommand();
-  // (cad measured with no assembly: --export, or a figure written as it is; cad history alone: those figures)
-  if (cmd === 'measured' && !ref) return measuredCommand(null);
-  if (cmd === 'history' && !ref) return history(null);
-  if (!ref || (cmd === 'add' && !pos[2])) throw new Error(`usage: cad ${cmd} ${USAGE[cmd] || '<project>/<object>'}`);
+  const { row, pos, o } = given,
+    words = row.name.split(' ').length,
+    ref = pos[words];
+  if (pos.length - words < (row.min ?? 0))
+    throw new CadError('command.usage', `usage: cad ${row.name} ${row.usage}`.trimEnd());
   // A name that is both an assembly and an object of its project is refused by both files, whatever the command: either
   // would be read in place of the other (issue #428)
-  const clash = nameClash(ref);
+  const clash = row.clash && ref !== undefined ? nameClash(ref) : null;
   if (clash) throw clash;
-  if (cmd === 'release')
-    return ref.includes('/') ? releaseObject(locate(ref)) : opt('all') ? releaseAll(ref) : releaseProject(ref);
-  if (cmd === 'variants') return variants(locate(ref));
-  if (cmd === 'compare') return compareVariants(locate(ref), pos[2], pos[3]);
-  // These build an assembly as its file says: a --set would be passed over, so it is refused by name
-  if (opt('set') !== undefined && ['measured', 'frame', 'machine', 'plot', 'plates', 'order', 'kit'].includes(cmd))
+  return RUN[row.name]({ cmd: row.name, o, pos, ref });
+}
+
+// What runs each command of the table (lib/commands.mjs), by its row's name: each is given the command's name, its
+// options as one object, its words (the command's first) and the first word after the command's own (ref)
+const RUN = {
+  new: newRun,
+  coupons: couponsCommand,
+  'import-kle': importKle,
+  clone: ({ o, pos, ref }) =>
+    cloneBoard(ref, pos[2], {
+      source: o.source,
+      licence: o.licence || o.license,
+      force: !!o.force,
+      noModels: !!o['no-models'],
+    }),
+  agents: agentsCommand,
+  trust: trustCommand,
+  rules: designCommand,
+  'rules check': ({ pos }) => ruleSheets('check', pos.slice(2)),
+  'rules update': ({ pos }) => ruleSheets('update', pos.slice(2)),
+  'rules list': ({ pos }) => ruleSheets('list', pos.slice(2)),
+  'rules find': ({ pos }) => ruleSheets('find', pos.slice(2)),
+  'rules draw': ({ pos }) => ruleSheets('draw', pos.slice(2)),
+  'rules draft': ({ pos }) => ruleSheets('draft', pos.slice(2)),
+  values: designCommand,
+  set: ({ ref }) => (isAssembly(ref) ? editFields(ref) : !ref.includes('/') ? editProject(ref) : editVariables(ref)),
+  add: ({ pos }) => editAssembly(pos[1], pos[2]),
+  move: ({ pos, ref }) => removeOrMove('move', ref, pos[2]),
+  remove: ({ pos, ref }) => removeOrMove('remove', ref, pos[2]),
+  why: ({ ref }) => explainValue(ref),
+  check: designCommand,
+  preview: designCommand,
+  animate: designCommand,
+  optimise: ({ ref }) => optimiseProblem(ref),
+  export: designCommand,
+  show: designCommand,
+  link: designCommand,
+  status: ({ ref }) => status(ref),
+  release: ({ o, ref }) =>
+    ref.includes('/') ? releaseObject(locate(ref)) : o.all ? releaseAll(ref) : releaseProject(ref),
+  // (cad history alone: the figures written with no assembly)
+  history: ({ ref }) => history(ref ?? null),
+  diff: ({ pos, ref }) => diff(locate(ref), pos[2], pos[3] || null),
+  printed: ({ ref }) => printed(locate(ref)),
+  machine: ({ ref }) => machineCommand('machine', ref),
+  plot: ({ ref }) => machineCommand('plot', ref),
+  order: ({ ref }) => platesCommand('order', ref),
+  plates: ({ ref }) => platesCommand('plates', ref),
+  kit: ({ ref }) => kitCommand(ref),
+  list: ({ ref }) => listCommand('list', ref),
+  frame: ({ ref }) => frameCommand(ref),
+  beams: ({ ref }) => listCommand('beams', ref),
+  wires: ({ ref }) => listCommand('wires', ref),
+  // (cad measured with no assembly: --export, or a figure written as it is)
+  measured: ({ ref }) => measuredCommand(ref ?? null),
+  measure: measureCommand,
+  match: designCommand,
+  variants: ({ ref }) => variants(locate(ref)),
+  compare: ({ pos, ref }) => compareVariants(locate(ref), pos[2], pos[3]),
+  help: ({ ref }) => console.log(ref ? commandHelp(ref) : helpText()),
+};
+
+// cad new: a project, an assembly (--assembly) or an object, from the template; --dry-run and --json as the other edits
+function newRun({ o, ref }) {
+  if (o.assembly || !String(ref || '').includes('/'))
+    return newCommand(ref ?? (typeof o.assembly === 'string' ? o.assembly : undefined));
+  const r = newObject(ref, { dryRun: !!o['dry-run'] }),
+    [project, name] = String(ref).split('/');
+  return edited(r, 'new', {}, `${r.dryRun ? 'would make' : 'made'} projects/${project}/objects/${name}.{js,json}`);
+}
+
+// cad trust: this workspace may do what its cad.config.json asks (designs outside the sandbox, its own targets)
+function trustCommand() {
+  const what = asks();
+  if (!what.length) return console.log('this workspace asks for nothing outside the sandbox: nothing to trust');
+  trust();
+  return console.log(
+    `trusted ${WS} for ${what.join(' and ')} (kept in your own list; a workspace that asks for more is asked again)`,
+  );
+}
+
+// cad agents: the notes for AI agents, into this workspace (AGENTS.md, and CLAUDE.md pointing at it): neither written
+// through a link, which in a workspace from someone else could lead to a file of the user's elsewhere (rules.mjs)
+function agentsCommand({ o }) {
+  const to = insideWorkspace(path.join(WS, 'AGENTS.md')),
+    ours = fs.readFileSync(path.join(TOOL, 'AGENTS.md'), 'utf8'),
+    record = paths.cache('agents.md');
+  insideWorkspace(path.join(WS, 'CLAUDE.md'));
+  // An AGENTS.md as cad agents last wrote it (or, with no record of that, one that is an earlier copy of ours) is
+  // brought up to date; one edited here is kept, unless --force
+  const mine = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : null,
+    last = readCacheText(record) ?? null; // (never read through a link out, and only a record this user's cad kept)
+  const ourCopy =
+    mine === null || mine === ours || (last !== null ? mine === last : mine.startsWith(ours.split('\n')[0]));
+  if (!ourCopy && !o.force)
     throw new Error(
-      `cad ${cmd} builds ${ref} as its file says and takes no --set: try the value with cad check ${ref} --set <item>.<variable>=<value>, then write it into the file with cad set`,
+      "AGENTS.md here has been edited (or isn't rulecad's): it is kept as it is (cad agents --force replaces it)",
     );
-  if (cmd === 'measured') return measuredCommand(ref);
-  if (cmd === 'list' || cmd === 'wires' || cmd === 'beams') return listCommand(cmd, ref);
-  if (cmd === 'frame') return frameCommand(ref);
-  if (cmd === 'machine' || cmd === 'plot') return machineCommand(cmd, ref);
-  if (cmd === 'plates' || cmd === 'order') return platesCommand(cmd, ref);
-  if (cmd === 'kit') return kitCommand(ref);
-  if (cmd === 'history') return history(ref);
-  if (cmd === 'diff') return diff(locate(ref), pos[2], pos[3] || null);
-  if (cmd === 'printed') return printed(locate(ref));
-  if (cmd === 'why') return explainValue(ref);
-  if (cmd === 'set')
-    return isAssembly(ref) ? editFields(ref) : !ref.includes('/') ? editProject(ref) : editVariables(ref);
-  if (cmd === 'add') return editAssembly(pos[1], pos[2]);
-  if (cmd === 'remove' || cmd === 'move') return removeOrMove(cmd, ref, pos[2]);
-  if (cmd === 'optimise' || cmd === 'optimize') return await optimiseProblem(ref);
+  writeDesign(to, ours); // (whole, never through a link: own-files.mjs)
+  writeCacheFile(record, ours);
+  const claude = path.join(WS, 'CLAUDE.md');
+  if (!fs.existsSync(claude)) writeDesign(claude, '@AGENTS.md\n');
+  else {
+    const said = fs.readFileSync(claude, 'utf8');
+    if (!said.includes('@AGENTS.md')) writeDesign(claude, `${said}\n@AGENTS.md\n`);
+  }
+  return console.log(
+    `wrote ${path.relative(process.cwd(), to) || 'AGENTS.md'}: how an AI agent should design here (CLAUDE.md includes it)`,
+  );
+}
+
+// cad import-kle: a layout from keyboard-layout-editor.com into a project's layouts/
+function importKle({ o, pos, ref }) {
+  const [project, name] = String(pos[2] || '').split('/');
+  if (!ref || !fs.existsSync(ref) || !project || !/^[a-z][a-z0-9-]*$/.test(name || ''))
+    throw new Error(
+      'usage: cad import-kle <layout.json> <project>/<name> (the JSON download, or a file with its Raw data)',
+    );
+  const { layout, notes } = fromKLE(fs.readFileSync(ref, 'utf8'));
+  const to = path.join(paths.project(project), 'layouts', `${name}.json`);
+  checkDesign(to); // (never through a link, a dangling one included: own-files.mjs)
+  if (fs.existsSync(to) && !o.force) throw new Error(`${path.relative(WS, to)} already exists (--force to replace it)`);
+  writeDesign(to, `${JSON.stringify({ title: layout.title || name, ...layout }, null, 1)}\n`);
+  console.log(
+    `made ${path.relative(WS, to)}: ${layout.rows.length} rows, ${layout.rows.flat().filter((k) => !k.gap).length} keys`,
+  );
+  for (const n of notes) console.log(`  note: ${n}`);
+}
+
+// cad measure: a model from elsewhere measured, or a beam's profile read from a model or a DXF of its section (--profile)
+async function measureCommand({ o, ref }) {
+  if (!ref)
+    throw new Error(
+      'usage: cad measure <model.stl|model.3mf> [--along x] [--at 10,50] [--line 0.6,2.5] [--rules <name> --source <url>], or cad measure <beam.stl|3mf|section.dxf> --profile <name>',
+    );
+  if (o.profile) {
+    const { measureProfile } = await import('../lib/profilemeasure.mjs');
+    return measureProfile(ref, {
+      profile: o.profile,
+      along: o.along,
+      tol: o.tol && o.tol !== true ? o.tol : undefined,
+      source: o.source,
+      licence: o.licence || o.license,
+      force: !!o.force,
+      pictures: !o['no-pictures'],
+    });
+  }
+  if (/\.dxf$/i.test(ref))
+    throw new Error(
+      "a DXF is a drawing of a section, not a model: cad measure <section.dxf> --profile <name> reads a beam's profile from it",
+    );
+  const list = (k) =>
+    o[k] && o[k] !== true
+      ? String(o[k])
+          .split(k === 'line' ? ';' : ',')
+          .filter(Boolean)
+      : [];
+  return measure(ref, {
+    along: o.along,
+    at: list('at'),
+    line: list('line'),
+    rules: o.rules,
+    source: o.source,
+    licence: o.licence || o.license,
+    force: !!o.force,
+    pictures: !o['no-pictures'],
+  });
+}
+
+// The commands that build a design, an object or an assembly, and do what they do with it: check, preview, export,
+// show, link, animate, match, values and rules (an object's); an assembly's go to assembly()
+async function designCommand({ cmd, pos, ref }) {
   // A problem file's preview: its result drawn, and its run to watch again (or live, with --watch)
   const problemRef = /^(?:projects[\\/])?([^\\/]+)[\\/]problems[\\/]([^\\/:]+?)(?:\.json)?(:[^\\/]+)?$/.exec(ref || '');
   if (cmd === 'preview' && problemRef)
@@ -1810,8 +1447,7 @@ async function main() {
     return await printLinks(await links(d, b, set));
   }
 
-  console.log(HELP);
-  process.exitCode = 1;
+  throw new Error(`cad ${cmd} doesn't work on an object`); // (no row sends another command here: RUN)
 }
 
 // ---------- boards ----------
@@ -2164,7 +1800,7 @@ async function removeOrMove(cmd, ref, what) {
     return edited(await removeVariable(ref, what, { dryRun: !!opt('dry-run') }), 'remove');
   if (!what || !isAssembly(ref))
     throw new Error(
-      `usage: cad ${cmd} ${USAGE[cmd]}${ref && !isAssembly(ref) ? ` (there is no ${cmd === 'remove' ? 'assembly or object' : 'assembly'} ${ref})` : ''}`,
+      `usage: cad ${cmd} ${commandRow([cmd]).usage}${ref && !isAssembly(ref) ? ` (there is no ${cmd === 'remove' ? 'assembly or object' : 'assembly'} ${ref})` : ''}`,
     );
   if (cmd === 'remove')
     return edited(removeFromAssembly(ref, what, { withRefs: !!opt('with-refs'), dryRun: !!opt('dry-run') }), 'remove');
@@ -3638,7 +3274,7 @@ async function measuredCommand(ref) {
     }
     return console.log(table);
   }
-  if (args.includes('--strike')) return strikeCommand(onto, strikeLedger);
+  if (opt('strike') !== undefined) return strikeCommand(onto, strikeLedger);
   const values = Object.fromEntries(
     positional()
       .slice(onto ? 2 : 1)
@@ -3824,7 +3460,7 @@ function printed(d) {
 // How long a command that failed waits for work still in hand to finish before it lets it go, in milliseconds
 const LET_GO = 5000;
 main().catch(async (e) => {
-  if (opt('json'))
+  if (given ? opt('json') : args.includes('--json'))
     console.log(
       JSON.stringify(
         { error: errorData({ ...e, message: e.message, code: e.code, file: e.file && path.relative(WS, e.file) }) },

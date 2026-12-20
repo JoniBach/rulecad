@@ -85,13 +85,16 @@ or say why it does not.
   own (`packages/<name>/test/<topic>.test.mjs`, or `test/<topic>.test.mjs` across packages) rather than at the end of a
   package's `test.mjs`, so two pull requests don't add at the same place.
 - The `cad` command's tests are a file per command or topic in `packages/cad/test/`: `rules`, `start` (the quick
-  start, `cad new`, the command line), `check`, `edit` (`cad set`, `add`, `move`, `remove`), `links`, `clone`,
-  `fasten`, `measure`, `sandbox`, `assembly`, `mechanisms`, `holds`, `optimise`, `motors`, `gears`, `machine`, `build`
-  (`cad order`, `plates`, `kit`), `examples` (TUTORIAL.md and EXAMPLES.md replayed), `versions`, `frame`, `fittings`,
+  start, `cad new`, the command line), `commands` (the table of commands in `lib/commands.mjs`: help, and the
+  options each command takes), `check`, `edit` (`cad set`, `add`, `move`, `remove`), `links`, `clone`, `fasten`,
+  `measure`, `sandbox`, `assembly`, `mechanisms`, `holds`, `optimise`, `motors`, `gears`, `machine`, `build` (`cad
+  order`, `plates`, `kit`), `examples` (TUTORIAL.md and EXAMPLES.md replayed), `versions`, `frame`, `fittings`,
   `guides`, `frame-checks`, `frame-sizing` and `printed-beams`, each `<name>.test.mjs`. Add a test to the file of its
-  command, or start a new file for a new one. Every file starts the command through `packages/cad/test/helpers.mjs`:
-  `workspace()` makes a fresh workspace and gives its `cad()` runner, `write()` puts a file in a workspace, `object()`
-  writes an object, and `CAD` is the URL of `packages/cad/` for reading the kit's own files. `cad(...)` is for a run
+  command, or start a new file for a new one. A new command is a row in the table of commands
+  (`packages/cad/lib/commands.mjs`: its usage, its help, the options it takes) and its run function in `RUN` in
+  `packages/cad/bin/cad.mjs`; `cad help` and the check of its options follow from the row. Every file starts the
+  command through `packages/cad/test/helpers.mjs`: `workspace()` makes a fresh workspace and gives its `cad()`
+  runner, `write()` puts a file in a workspace, `object()` writes an object, and `CAD` is the URL of `packages/cad/` for reading the kit's own files. `cad(...)` is for a run
   that should succeed: it fails the test, with the command, its exit status and its output, on any other exit. A run
   that should fail is `cad.refused(want, ...)`, `want` being the finding or refusal code, or the words, it should print;
   a check whose findings are read pass or fail is `cad.findings('check', ..., '--json')`, which fails the test when the

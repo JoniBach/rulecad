@@ -2,7 +2,8 @@
 
 This project designs physical things with the `cad` command (rulecad). Every measurement is a variable, and every
 variable says which rule it comes from. Follow these steps; they're what makes a design traceable and printable.
-(`npx cad help` lists the commands; the full guide is @rulecad/cad's README.)
+(`npx cad help` lists the commands, and `npx cad help <command>` the options each takes: an option a command does
+not take is refused by name. The full guide is @rulecad/cad's README.)
 
 ## A new part
 1. **Rules first.** Find the facts the part depends on: standards, the thing it fits, the printer. Put shared ones in
