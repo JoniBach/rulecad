@@ -30,11 +30,8 @@
 import { frame as solveFrame, subdivide } from '@rulecad/fea/frame';
 import { PRINTED_SERIES, PRINTED_DEFAULTS, JOINS, beamCreep, printerFigures } from '@rulecad/frames';
 import { beamOf } from './beams.mjs';
+import { dot, sub, add, scale } from './helpers.mjs';
 
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-  sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
-  scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const n3 = (x, d = 3) => String(+Number(x).toFixed(d)),
   r3 = (x) => (x == null || !Number.isFinite(x) ? null : +Number(x).toFixed(3)),
   r4 = (p) => p.map((x) => +Number(x).toFixed(3));

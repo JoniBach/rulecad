@@ -21,8 +21,8 @@ import { withPreload } from './slotnuts.mjs';
 import { threemf, slotOf } from './threemf.mjs';
 import { companions } from './fittings.mjs';
 import { writeOutput, copyOutput, removeOutputFolder } from './own-files.mjs';
+import { mm2 as mm } from './helpers.mjs';
 
-const mm = (x) => String(+Number(x).toFixed(2));
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const cell = (x) =>
   String(x ?? '')

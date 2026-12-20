@@ -1,7 +1,8 @@
 // The lint rules for rulecad's own code (`npm run lint`, run in CI after the format check). A small set: names declared
 // and never used, empty blocks (an empty catch hides a failure: say in a comment why it is safe to ignore), an object
 // with the same key twice (the first value is silently lost), a name that hides one from an outer scope, and a cap on
-// how many paths a function can take (complexity 30), so new functions stay small enough to read and test.
+// how many paths a function can take (complexity 30), so new functions stay small enough to read and test. In cad's
+// lib, a copy of one of its shared helpers (lib/helpers.mjs: mm, top, isNamed, the vector sums) fails too.
 //
 // Code that broke these rules before they came in is listed, per file and rule, in eslint-suppressions.json, so only
 // new code is held to them. The list holds only shadowed names and complexity: the unused names, empty blocks and
@@ -34,6 +35,24 @@ export function prettierIgnores(text = readFileSync(new URL('./.prettierignore',
     });
 }
 
+// cad's shared helpers (packages/cad/lib/helpers.mjs), as the lint finds a copy of one: a function declared, or a
+// name given a function, with one of their names
+const ANYWHERE = '/^(mm|mm2|isNamed|top|dot)$/',
+  TOP_LEVEL = '/^(sub|add|scale|cross|unit|norm)$/',
+  FN = "[init.type=/^(ArrowFunctionExpression|FunctionExpression)$/]",
+  copy = (name) => `cad's lib takes ${name} from lib/helpers.mjs: import it from there rather than writing a copy`;
+const SHARED_HELPERS = [
+  { selector: `FunctionDeclaration[id.name=${ANYWHERE}]`, message: copy('it') },
+  { selector: `VariableDeclarator[id.name=${ANYWHERE}]${FN}`, message: copy('it') },
+  { selector: `Program > FunctionDeclaration[id.name=${TOP_LEVEL}]`, message: copy('the vector sums') },
+  { selector: `Program > VariableDeclaration > VariableDeclarator[id.name=${TOP_LEVEL}]${FN}`, message: copy('the vector sums') },
+  {
+    selector: `Program > ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=${TOP_LEVEL}]${FN}`,
+    message: copy('the vector sums'),
+  },
+  { selector: `Program > ExportNamedDeclaration > FunctionDeclaration[id.name=${TOP_LEVEL}]`, message: copy('the vector sums') },
+];
+
 export default [
   { ignores: prettierIgnores() },
   {
@@ -55,5 +74,15 @@ export default [
     // line, as the formatter would otherwise move the whole test in.
     files: ['packages/fixings/**/*.mjs'],
     rules: { 'max-len': ['error', { code: 120, ignorePattern: '^\\s*(test|describe|it)\\(' }] },
+  },
+  {
+    // cad's small shared helpers are written once, in packages/cad/lib/helpers.mjs (issue #469): copies in single files
+    // had drifted apart. A function of one of their names anywhere else in cad's lib fails: mm, mm2, isNamed, top and
+    // dot in any scope, and the vector sums at a module's top level (inside a function, add, scale or cross name
+    // other things: a list's adder, a bar's scale, a 2D turn). A plain value of the name (const top = path.resolve(..))
+    // is not a copy and passes.
+    files: ['packages/cad/lib/**/*.mjs'],
+    ignores: ['packages/cad/lib/helpers.mjs'],
+    rules: { 'no-restricted-syntax': ['error', ...SHARED_HELPERS] },
   },
 ];

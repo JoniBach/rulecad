@@ -20,6 +20,7 @@ import { isPlainName } from './names.mjs';
 import { positive, within } from './ranges.mjs';
 import { solidFill } from './optimise.mjs';
 import { axisOf, partMasses, pointMasses, driveLoadAt, countedFor } from './carried.mjs';
+import { sub, dot, cross, top } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const n3 = (x, d = 3) => String(Number(x.toFixed(d)));
@@ -445,9 +446,6 @@ export function trainFrom(motion, id) {
 const rowsAt = (W, p) =>
   [0, 1, 2].map((k) => W[4 * k] * p[0] + W[4 * k + 1] * p[1] + W[4 * k + 2] * p[2] + W[4 * k + 3]);
 export { axisOf };
-const sub = (a, b) => a.map((x, i) => x - b[i]),
-  dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 // The worst load on a joint (N m, or N on a slide): at each named pose, and with the motor run through its range. The
 // masses are everything the machine carries (pointMasses: its parts, the declared masses, the task's payload); the loads
@@ -534,7 +532,7 @@ function screwChecks(s, d, j, f, at) {
     kt = m.type === 'brushless' ? 60 / (2 * Math.PI * fig('kv')) : 0,
     hold = atCurrent(m, d.spec, fig('holding_torque') ?? fig('stall_torque') ?? (kt ? kt * fig('rated_current') : 0)),
     thrust = (2 * Math.PI * hold * 1000 * j.slide.efficiency) / j.slide.mmPerTurn, // N: T 2π η / lead
-    top = d.spec.speed ?? performance(m, { supply: d.supply }).limit,
+    fastest = d.spec.speed ?? performance(m, { supply: d.supply }).limit,
     screw = { name: L.screw.set, part: 'leadscrew', rules: { root_diameter: { value: L.screw.root } } },
     o = { length: g.length, fixity: L.support ? 'pinned-pinned' : 'fixed-free' },
     refs = { item: d.id, joint: d.joint, guide: g.id, screw: g.items.screw };
@@ -549,12 +547,12 @@ function screwChecks(s, d, j, f, at) {
       { code: 'screw.buckling', at, refs, values: { ...x.values, torque: hold, lead: j.slide.mmPerTurn } },
     );
   }
-  if (top > 0) {
-    const w = screwWhip(screw, { ...o, rpm: top }),
+  if (fastest > 0) {
+    const w = screwWhip(screw, { ...o, rpm: fastest }),
       [x] = w.findings;
     f(
       x.level,
-      `${g.id}: ${x.text}. ${d.spec.speed != null ? `The speed is the ${n3(top, 1)} rpm the assembly gives ${d.id}` : `The speed is the most ${m.name} turns${d.supply ? ` on ${n3(d.supply, 1)} V` : ''}${x.level === 'pass' ? '' : ': give the motor a "speed" if it never runs that fast'}`}; the screw ${ends}, its whole length taken (an estimate)`,
+      `${g.id}: ${x.text}. ${d.spec.speed != null ? `The speed is the ${n3(fastest, 1)} rpm the assembly gives ${d.id}` : `The speed is the most ${m.name} turns${d.supply ? ` on ${n3(d.supply, 1)} V` : ''}${x.level === 'pass' ? '' : ': give the motor a "speed" if it never runs that fast'}`}; the screw ${ends}, its whole length taken (an estimate)`,
       x.level === 'pass' ? null : `${g.id}: screw whips`,
       { code: 'screw.whip', at, refs, values: { ...x.values, speedGiven: d.spec.speed != null } },
     );
@@ -918,7 +916,6 @@ export function motorChecks(s, f, helpers, materialName, belts) {
 // plate round them (plate), or null where no fit that fastens names the motor
 function mountPlate(s, d, W) {
   const m = d.model,
-    top = (n) => String(n).split(/[.@]/)[0],
     fit = s.fits.find((x) => x.fastens && [top(x.a), top(x.b)].includes(d.id));
   if (!fit || !m.mount.holes.length) return null;
   const other = top(fit.a) === d.id ? top(fit.b) : top(fit.a),
@@ -984,8 +981,7 @@ function screwsFor(d, plate, t = plate) {
  *   tool: what turns them, as the order says it: a hex key in a socket head, a socket or spanner on a hexagon head
  */
 export function motorScrews(s, { placeItems, jointValues }) {
-  const drives = s.motion?.drives || [],
-    top = (n) => String(n).split(/[.@]/)[0];
+  const drives = s.motion?.drives || [];
   if (!drives.length) return [];
   const named = new Set((s.a.fasten || []).flatMap((x) => [...(x.through || []), x.into].map(top)));
   const worlds = placeItems(s.motion, s.jointValues ?? jointValues(s.motion, s.motion.pose ?? undefined)),
@@ -1300,7 +1296,6 @@ function printerFit(project) {
 
 function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worlds, mul }) {
   const m = d.model,
-    top = (x) => String(x).split(/[.@]/)[0],
     motion = s.motion,
     ids = motion.items.map((x) => x[0]);
   if (!(mat?.modulus > 0) || !(mat?.strength > 0)) return;
@@ -1418,7 +1413,6 @@ function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worl
 export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeComp = 0.1 }) {
   // (a printed hole comes out holeComp smaller across, so a drawn bore is that much tighter on the real shaft)
   const motion = s.motion,
-    top = (n) => String(n).split(/[.@]/)[0],
     drives = motion?.drives || [],
     d = drives.find((y) => y.id === top(x.a) || y.id === top(x.b)),
     other = d && (top(x.a) === d.id ? top(x.b) : top(x.a)),

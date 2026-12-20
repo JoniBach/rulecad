@@ -25,23 +25,14 @@ import { nutFor, slotNut, beamAnchor, NUT_KINDS } from '@rulecad/frames';
 import { framesContext, onItem } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { entryName } from './origin.mjs';
+import { mm, mm2, dot, add, cross, unit, top, isNamed } from './helpers.mjs';
 
 const { mat4, vec3 } = jscad.maths;
-const mm = (n) => String(Number(Number(n).toFixed(3))),
-  r3 = (x) => +x.toFixed(3);
-// (lengths along a screw's stack, said to a hundredth: measured off drawn parts, a micron either way is the drawing's
-// grid, not the screw, and "1.999 mm under its head and 10.001 mm" reads as a fault)
-const mm2 = (n) => String(Number(Number(n).toFixed(2)));
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-  add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (v) => {
-  const l = Math.hypot(...v);
-  return v.map((c) => c / l);
-};
+const r3 = (x) => +x.toFixed(3);
+// (mm says a length to a thousandth; mm2, for lengths along a screw's stack, to a hundredth: measured off drawn parts,
+// a micron either way is the drawing's grid, not the screw, and "1.999 mm under its head and 10.001 mm" reads as a fault)
 const fan = (poly) =>
   poly.length === 3 ? [poly] : poly.slice(1, -1).map((_, i) => [poly[0], poly[i + 1], poly[i + 2]]);
-const top = (n) => String(n).split(/[.@]/)[0];
 const EPS = 1e-4; // mm: under this, two lengths read from a mesh are the same
 const READ = 1e-3; // mm: a length read off a part cut by a boolean, whose corners are snapped to its grid, wanders by under this (a seat read 0.0002 mm off on a supply's mount); held against a maker's limit, it is within it
 const an = (t) => (/^(?:[aeiou8]|M\d)/i.test(String(t)) ? 'an' : 'a'); // (an M3 screw, a 6-32 screw)
@@ -1336,7 +1327,6 @@ export function fastenOf(s, worlds, opts = {}) {
   const { F, material, printer } = fixingsOf(s.project),
     parts = s.parts.filter((p) => !p.hardware),
     ids = s.motion.items.map((x) => x[0]);
-  const isNamed = (p, n) => p.name === n || p.leaf === n || p.item === n || p.name.startsWith(`${n}.`);
   const pick = (n) => parts.filter((p) => isNamed(p, n) && p.role !== 'support');
   const world = (k, pt) =>
     [0, 1, 2].map(

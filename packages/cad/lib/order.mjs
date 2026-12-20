@@ -11,9 +11,9 @@ import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { paths } from './workspace.mjs';
 import { motorScrews } from './motors.mjs';
 import jscad from '@jscad/modeling';
+import { top, dot } from './helpers.mjs';
 const { geom3 } = jscad.geometries;
 
-const top = (n) => String(n).split(/[.@]/)[0];
 const round = (v) => v.map((x) => (Math.abs(x) < 1e-9 ? 0 : +x.toFixed(6)));
 const SIDES = [
   [0, 0, 1],
@@ -23,7 +23,6 @@ const SIDES = [
   [0, 1, 0],
   [0, -1, 0],
 ];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const fan = (poly) => poly.slice(1, -1).map((_, i) => [poly[0], poly[i + 1], poly[i + 2]]);
 function basis(d) {
   const a = Math.abs(d[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0],

@@ -81,6 +81,7 @@ import { slotNutChecks } from './slotnuts.mjs';
 import { frameSquareChecks, frameBuild } from './framebuild.mjs';
 import { entryName } from './origin.mjs';
 import { madeName } from './made-names.mjs';
+import { mm, mm2, isNamed, top, dot, sub, add, scale, cross, norm, unit } from './helpers.mjs';
 let pinning = null; // lib/pins.mjs, loaded with the first assembly whose fits name pins
 let fastening = null; // lib/fasten.mjs, loaded with the first assembly that has a fasten: the rest start as fast as before
 
@@ -120,14 +121,14 @@ export function assemblyOverrides(ref, set) {
     out = {};
   for (const [k, v] of Object.entries(set)) {
     const said = `--set ${k}${v === undefined ? '' : `=${v}`}`,
-      dot = k.indexOf('.');
-    if (dot < 0)
+      at = k.indexOf('.');
+    if (at < 0)
       throw new Error(
         `${said}: on an assembly, name an item's variable as <item>.<variable> (items: ${items.map((it) => it.id).join(', ') || 'none'})`,
       );
     if (v === undefined || v === '') throw new Error(`${said}: give the value after an =, as ${k}=…`);
-    const id = k.slice(0, dot),
-      name = k.slice(dot + 1),
+    const id = k.slice(0, at),
+      name = k.slice(at + 1),
       it = items.find((x) => x.id === id);
     if (!it)
       throw new Error(`${said}: ${ref} has no item "${id}" (items: ${items.map((x) => x.id).join(', ') || 'none'})`);
@@ -373,13 +374,13 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
         ).mirror || {},
       ))
         delete set[k];
-    const sub = it.assembly ? extra : {}; // a component's values go to its items: { cap: { units: 1.5 } }
-    const key = JSON.stringify([it.object, it.variant, it.assembly, set, sub]);
+    const given = it.assembly ? extra : {}; // a component's values go to its items: { cap: { units: 1.5 } }
+    const key = JSON.stringify([it.object, it.variant, it.assembly, set, given]);
     if (!built.has(key)) {
       if (it.assembly)
         built.set(key, {
           key,
-          sub: await buildAssembly(`${project}/${it.assembly}`, [...stack, ref], sub, {
+          sub: await buildAssembly(`${project}/${it.assembly}`, [...stack, ref], given, {
             ...opts,
             pose: undefined,
             assembly: undefined,
@@ -560,13 +561,13 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
     const src = c.src,
       id = c.id;
     if (src.sub) {
-      const sub = src.sub;
-      for (const o of sub.objects) objects.push({ ...o, id: `${id}.${o.id}` });
-      for (const x of sub.fits)
+      const inner = src.sub;
+      for (const o of inner.objects) objects.push({ ...o, id: `${id}.${o.id}` });
+      for (const x of inner.fits)
         fits.push({ ...x, a: `${id}.${x.a}`, b: `${id}.${x.b}`, label: x.label && `${x.label} (${id})` });
-      requires.push(...sub.requires);
-      for (const n of sub.seen) seen.add(n);
-      items.push({ ...it, id, sub, role: 'part' });
+      requires.push(...inner.requires);
+      for (const n of inner.seen) seen.add(n);
+      items.push({ ...it, id, sub: inner, role: 'part' });
     } else {
       objects.push({
         id,
@@ -847,10 +848,10 @@ function motionOf(a, placed, num, ref, file) {
     for (; i < bits.length - 1 && !src.beam; i++) {
       // into a component: its item's place there
       const n = bits[i],
-        sub = src.sub?.items.find((x) => x.id === n);
-      if (!sub) throw new Error(`${what}: ${bits.slice(0, i).join('.')} has no item "${n}"`);
-      pre = mul(pre, rows(sub.m));
-      src = sub.sub ? { sub: sub.sub } : { b: sub.built, objName: sub.objName, beam: sub.beam };
+        child = src.sub?.items.find((x) => x.id === n);
+      if (!child) throw new Error(`${what}: ${bits.slice(0, i).join('.')} has no item "${n}"`);
+      pre = mul(pre, rows(child.m));
+      src = child.sub ? { sub: child.sub } : { b: child.built, objName: child.objName, beam: child.beam };
     }
     // A beam's address, the rest of the name: an end (a, b), an end's bore (a.1), a face with a distance (top.2@120)
     if (src.beam)
@@ -1099,16 +1100,12 @@ function planetaries(list, joints, items, num) {
     DEG = Math.PI / 180;
   const col = (W, k) => [W[k], W[4 + k], W[8 + k]],
     org = (W) => [W[3], W[7], W[11]];
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-    sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-  const crossP = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const flat = (v, z) =>
-      sub(
-        v,
-        z.map((x) => x * dot(v, z)),
-      ),
-    len = (v) => Math.hypot(...v);
-  const ang = (v, x0, z) => Math.atan2(dot(crossP(x0, v), z), dot(x0, v)); // radians
+    sub(
+      v,
+      z.map((x) => x * dot(v, z)),
+    );
+  const ang = (v, x0, z) => Math.atan2(dot(cross(x0, v), z), dot(x0, v)); // radians
   list.forEach((g, n) => {
     const what = `planetary ${n + 1}`,
       index = (id, role) => {
@@ -1193,7 +1190,7 @@ function planetaries(list, joints, items, num) {
     for (const m of ['carrier', 'ring']) {
       const c = org(W(idx[m])),
         z = col(W(idx[m]), 2);
-      if (len(flat(sub(c, O), Z)) > 1e-4 || Math.abs(Math.abs(dot(z, Z)) - 1) > 1e-6)
+      if (norm(flat(sub(c, O), Z)) > 1e-4 || Math.abs(Math.abs(dot(z, Z)) - 1) > 1e-6)
         throw new Error(`${what}: the ${m} turns about the sun's axis: centre it there`);
     }
     const gr = ang(flat(col(W(idx.ring), 0), Z), X0, Z) * (dot(col(W(idx.ring), 2), Z) > 0 ? 1 : -1);
@@ -1203,7 +1200,7 @@ function planetaries(list, joints, items, num) {
       return {
         id: items[k][0],
         joint: planetJoints[i],
-        r: len(c),
+        r: norm(c),
         beta: ang(c, X0, Z),
         gamma: ang(flat(col(W(k), 0), Z), X0, Z),
         s: sign(planetJoints[i]),
@@ -1381,14 +1378,7 @@ function bevelDrive(j, lead, spec, teeth, common, joints, items) {
     DEG = Math.PI / 180;
   const col = (W, k) => [W[k], W[4 + k], W[8 + k]],
     org = (W) => [W[3], W[7], W[11]];
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-    sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
-    add = (a, b) => a.map((x, i) => x + b[i]),
-    times = (a, k) => a.map((x) => x * k);
-  const crossP = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
-    len = (v) => Math.hypot(...v),
-    unit = (v) => times(v, 1 / len(v));
-  const ang = (v, x0, z) => Math.atan2(dot(crossP(x0, v), z), dot(x0, v));
+  const ang = (v, x0, z) => Math.atan2(dot(cross(x0, v), z), dot(x0, v));
   const v = jointValues({ joints, poses: {} }, {});
   v[lead.id] = [0];
   v[j.id] = [0];
@@ -1410,10 +1400,10 @@ function bevelDrive(j, lead, spec, teeth, common, joints, items) {
     throw new Error(`${what}: ${e.message}`);
   }
   // each cone's apex: along its axis, its cone distance × cos δ from its back end
-  const A1 = add(O1, times(Z1, g1.coneDistance * Math.cos(g1.pitchAngle * DEG))),
-    A2 = add(O2, times(Z2, g2.coneDistance * Math.cos(g2.pitchAngle * DEG)));
+  const A1 = add(O1, scale(Z1, g1.coneDistance * Math.cos(g1.pitchAngle * DEG))),
+    A2 = add(O2, scale(Z2, g2.coneDistance * Math.cos(g2.pitchAngle * DEG)));
   const findings = [];
-  const apart = len(sub(A1, A2));
+  const apart = norm(sub(A1, A2));
   if (apart > 0.01)
     findings.push({
       level: 'fail',
@@ -1421,20 +1411,20 @@ function bevelDrive(j, lead, spec, teeth, common, joints, items) {
       code: 'mesh.bevel',
     });
   // where the pitch cones touch: from the apex, δ1 from the first's axis toward the second's (both pointing away)
-  const out1 = times(Z1, -1),
-    out2 = times(Z2, -1),
-    across = unit(sub(out2, times(out1, dot(out1, out2))));
-  const g = add(times(out1, Math.cos(g1.pitchAngle * DEG)), times(across, Math.sin(g1.pitchAngle * DEG))),
-    P = add(A1, times(g, g1.coneDistance));
+  const out1 = scale(Z1, -1),
+    out2 = scale(Z2, -1),
+    across = unit(sub(out2, scale(out1, dot(out1, out2))));
+  const g = add(scale(out1, Math.cos(g1.pitchAngle * DEG)), scale(across, Math.sin(g1.pitchAngle * DEG))),
+    P = add(A1, scale(g, g1.coneDistance));
   const radial = (Z, X) => {
-    const r = sub(g, times(Z, dot(g, Z)));
+    const r = sub(g, scale(Z, dot(g, Z)));
     return ang(r, X, Z);
   };
   const b1 = radial(Z1, X1),
     b2 = radial(Z2, X2);
   // the second turns so the surface speeds match where they touch: ω2 = ω1 (Z1 × P)·(Z2 × P) / |Z2 × P|², P from the apex
   const p = sub(P, A1),
-    r = dot(crossP(Z1, p), crossP(Z2, p)) / dot(crossP(Z2, p), crossP(Z2, p));
+    r = dot(cross(Z1, p), cross(Z2, p)) / dot(cross(Z2, p), cross(Z2, p));
   const sgn = (jt, Z) =>
     Math.sign(dot(col(mul(jt.parent < 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : worlds[jt.parent], jt.a), 2), Z));
   const s1 = sgn(lead, Z1),
@@ -1468,11 +1458,7 @@ function wormDrive(j, lead, spec, teeth, common, joints, items, num) {
     DEG = Math.PI / 180;
   const col = (W, k) => [W[k], W[4 + k], W[8 + k]],
     org = (W) => [W[3], W[7], W[11]];
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-    sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-  const crossP = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
-    len = (v) => Math.hypot(...v);
-  const ang = (v, x0, z) => Math.atan2(dot(crossP(x0, v), z), dot(x0, v));
+  const ang = (v, x0, z) => Math.atan2(dot(cross(x0, v), z), dot(x0, v));
   const ws = spec.worm === true ? {} : spec.worm,
     wormSpec = {
       ...common,
@@ -1512,9 +1498,9 @@ function wormDrive(j, lead, spec, teeth, common, joints, items, num) {
       ),
       Z2.map((x) => x * dot(rel, Z2)),
     ),
-    dist = len(toWheel),
+    dist = norm(toWheel),
     Y = toWheel.map((x) => x / dist),
-    Zr = crossP(U, Y);
+    Zr = cross(U, Y);
   const sense = w.hand === 'left' ? -1 : 1,
     sw = Math.sign(
       dot(col(mul(lead.parent < 0 ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] : worlds[lead.parent], lead.a), 2), U),
@@ -1570,16 +1556,12 @@ function gearMeshes(joints, items, num) {
     list = (x) => (x == null ? [] : [].concat(x));
   const col = (W, k) => [W[k], W[4 + k], W[8 + k]],
     org = (W) => [W[3], W[7], W[11]];
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-    sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-  const crossP = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const along = (v, axis) =>
-      sub(
-        v,
-        axis.map((x) => x * dot(v, axis)),
-      ),
-    len = (v) => Math.hypot(...v);
-  const angleIn = (v, x0, z) => Math.atan2(dot(crossP(x0, v), z), dot(x0, v)) / (Math.PI / 180); // v's angle from x0 about z, degrees
+    sub(
+      v,
+      axis.map((x) => x * dot(v, axis)),
+    );
+  const angleIn = (v, x0, z) => Math.atan2(dot(cross(x0, v), z), dot(x0, v)) / (Math.PI / 180); // v's angle from x0 about z, degrees
   // Is an item held still relative to another: every joint between it and the world fixed (or no joint at all)?
   const byChild = new Map(joints.map((j) => [j.child, j]));
   const still = (i) => {
@@ -1668,7 +1650,7 @@ function gearMeshes(joints, items, num) {
       Z1 = col(W1, 2),
       ax1 = axisOf(lead);
     // the driver turns about its own centre and axis, or its teeth wander
-    if (Math.abs(Math.abs(dot(ax1.dir, Z1)) - 1) > 1e-6 || len(along(sub(O1, ax1.at), ax1.dir)) > 1e-4)
+    if (Math.abs(Math.abs(dot(ax1.dir, Z1)) - 1) > 1e-6 || norm(along(sub(O1, ax1.at), ax1.dir)) > 1e-4)
       throw new Error(
         `${what}: ${lead.id} doesn't turn its gear about the gear's own centre and axis: anchor the gear's joint at its centre, along its axis`,
       );
@@ -1712,7 +1694,7 @@ function gearMeshes(joints, items, num) {
         X2 = col(W2, 0),
         Z2 = col(W2, 2),
         ax2 = axisOf(j);
-      if (Math.abs(Math.abs(dot(ax2.dir, Z2)) - 1) > 1e-6 || len(along(sub(O2, ax2.at), ax2.dir)) > 1e-4)
+      if (Math.abs(Math.abs(dot(ax2.dir, Z2)) - 1) > 1e-6 || norm(along(sub(O2, ax2.at), ax2.dir)) > 1e-4)
         throw new Error(
           `${what}: ${j.id} doesn't turn its gear about the gear's own centre and axis: anchor the gear's joint at its centre, along its axis`,
         );
@@ -1724,12 +1706,12 @@ function gearMeshes(joints, items, num) {
         d = along(sub(O2, O1), Z1),
         beta = angleIn(d, X1, Z1),
         g2 = angleIn(along(X2, Z1), X1, Z1);
-      const m = meshOf(A, B, { centre: len(d) });
+      const m = meshOf(A, B, { centre: norm(d) });
       m.findings.push(
         ...measured(
           { ...common, teeth: teeth[0], shift: shift[0] },
           { ...common, teeth: teeth[1], shift: shift[1] ?? 0, kind },
-          len(d),
+          norm(d),
         ).findings,
       );
       // b's angle in the driver's frame is ratio × a's + phase; its joint measures about its own z (the other way when flipped)
@@ -1759,8 +1741,7 @@ function gearMeshes(joints, items, num) {
  * @typedef {{ triangles: number[][][], frame: { O: number[], X: number[], Y: number[] }, tip?: number, tipLine?: number }} FaceGear
  */
 export function meshFaces({ module, along, a, b }) {
-  const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2],
-    tol = module / 4;
+  const tol = module / 4;
   const span = (gear) => {
     const F = gear.frame;
     let lo = Infinity,
@@ -2115,8 +2096,7 @@ export function checkAssembly(s) {
   if (!s.fastened && s.a.fasten?.length && fastening)
     s = { ...s, fastened: fastening.fastenOf(s, placeItems(s.motion, s.jointValues)) };
   const out = [],
-    f = (level, text, card, extra) => out.push({ level, text, ...(card && { card }), ...extra }),
-    mm = (n) => `${Number(n.toFixed(3))}`;
+    f = (level, text, card, extra) => out.push({ level, text, ...(card && { card }), ...extra });
   // Versions: every pin, from this assembly and its components, against every copy of that object
   const pins = new Map();
   for (const r of s.requires) pins.set(`${r.object} ${r.range}`, r);
@@ -2447,8 +2427,7 @@ export function checkAssembly(s) {
   // stretches overlap is how far one is on the other. An arm resting on a shaft's end touches it face to face, as a
   // seated one does, and nothing overlaps either way: only this tells them apart.
   function engageFit(x) {
-    const top = (n) => String(n).split(/[.@]/)[0],
-      ids = s.motion?.items.map((i) => i[0]) || [],
+    const ids = s.motion?.items.map((i) => i[0]) || [],
       a = top(x.a),
       b = top(x.b),
       label = x.note || `${x.a} onto ${x.b}`;
@@ -2631,8 +2610,7 @@ export function checkAssembly(s) {
     // through a chain of fits with "fastens", to the first. A part only placed somewhere stays there in the model and
     // nowhere else: a ring gear resting on its case turns with the planets; a pawl resting on its post walks off it.
     if (s.motion.joints.some((j) => j.type !== 'fixed')) {
-      const ids = s.motion.items.map((x) => x[0]),
-        top = (n) => String(n).split(/[.@]/)[0];
+      const ids = s.motion.items.map((x) => x[0]);
       // (a beam placed by its ends is the frame, held where it is drawn: what is screwed to it is held by it)
       const held = new Set([
           ids[0],
@@ -2833,8 +2811,8 @@ export function loopGaps(s) {
     const A = mul(l.a.item < 0 ? I : worlds[l.a.item], l.a.frame),
       B = mul(l.b.item < 0 ? I : worlds[l.b.item], l.b.frame);
     const gap = Math.hypot(A[3] - B[3], A[7] - B[7], A[11] - B[11]),
-      dot = Math.abs(A[2] * B[2] + A[6] * B[6] + A[10] * B[10]);
-    const angle = Math.acos(Math.min(1, dot)) / (Math.PI / 180);
+      aligned = Math.abs(A[2] * B[2] + A[6] * B[6] + A[10] * B[10]);
+    const angle = Math.acos(Math.min(1, aligned)) / (Math.PI / 180);
     return { label: l.label, gap, angle, ok: gap <= l.tolerance && angle <= 0.05 };
   });
 }
@@ -2859,14 +2837,12 @@ function clashesOf(s, named) {
     }
   return out;
 }
-const isNamed = (p, n) => p.name === n || p.leaf === n || p.item === n || p.name.startsWith(`${n}.`);
 
 // sweep(s, { joint, steps }) -> findings: each free joint (or the one named) moved through its range, the others held
 // at the assembly's pose, looking for parts that collide and loops that come apart on the way
 export function sweep(s, { joint, steps = 24, progress } = {}) {
   const out = [],
-    f = (level, text, card, extra) => out.push({ level, text, ...(card && { card }), ...extra }),
-    mm = (n) => `${Number(n.toFixed(2))}`;
+    f = (level, text, card, extra) => out.push({ level, text, ...(card && { card }), ...extra });
   const free = s.motion.joints.filter((j) => !j.follow && j.dofs.length && (!joint || j.id === joint));
   if (joint && !free.length)
     throw new Error(
@@ -2880,7 +2856,7 @@ export function sweep(s, { joint, steps = 24, progress } = {}) {
   const base = s.jointValues;
   for (const j of free)
     j.dofs.forEach(([lo, hi], d) => {
-      const unit = DOFS[j.type][d] === 'angle' ? '°' : ' mm',
+      const suffix = DOFS[j.type][d] === 'angle' ? '°' : ' mm',
         name = `${j.id}${j.dofs.length > 1 ? ` ${'xyz'[d] && j.type === 'ball' ? 'xyz'[d] : DOFS[j.type][d]}` : ''}`;
       const bad = []; // [value, what, sure]
       // a door with its latch shut: also tried just off shut, finer than a step, so a hit within the first degree is seen
@@ -2897,7 +2873,7 @@ export function sweep(s, { joint, steps = 24, progress } = {}) {
           gaps = loopGaps(t).filter((l) => !l.ok);
         const what = [
           ...clashes.map(([a, b, , seam]) => `${a} ${seam ? 'may hit' : 'hits'} ${b}`),
-          ...gaps.map((l) => `${l.label} apart by ${mm(l.gap)} mm`),
+          ...gaps.map((l) => `${l.label} apart by ${mm2(l.gap)} mm`),
         ];
         // (sure: more than JSCAD's small measures, which are in doubt: a sweep with only those warns, as the overlap
         // check does of the same pair standing still)
@@ -2917,8 +2893,8 @@ export function sweep(s, { joint, steps = 24, progress } = {}) {
         doubt = bad.some(([, what]) => what.some((w) => w.includes(' may hit ')))
           ? `. "May hit": under ${SEAM_SMALL} mm³, measured by JSCAD, which can read the seams its unions and cuts leave as that much overlap. ${seamAdvice()}`
           : '';
-      const span = `${mm(lo)} to ${mm(hi)}${unit}`,
-        note = held ? ` (${held.latch} shut over ${held.id}: also tried ${mm(probe)}${unit} off shut)` : '';
+      const span = `${mm2(lo)} to ${mm2(hi)}${suffix}`,
+        note = held ? ` (${held.latch} shut over ${held.id}: also tried ${mm2(probe)}${suffix} off shut)` : '';
       if (!ranges.length)
         f('pass', `sweep ${name}, ${span} in ${steps} steps${note}: nothing collides`, `${name}: clear ${span}`, {
           code: 'sweep',
@@ -2928,8 +2904,8 @@ export function sweep(s, { joint, steps = 24, progress } = {}) {
       else
         f(
           sure ? 'fail' : 'warn',
-          `sweep ${name}, ${span} in ${steps} steps${note}: ${ranges.map((r) => `${r.from === r.to ? `at ${mm(r.from)}` : `${mm(r.from)} to ${mm(r.to)}`}${unit.trim()}: ${r.what.slice(0, 3).join('; ')}${r.what.length > 3 ? `; and ${r.what.length - 3} more` : ''}`).join(' | ')}${doubt}`,
-          `${name}: ${sure ? 'collides' : 'may collide'} ${ranges.map((r) => (r.from === r.to ? mm(r.from) : `${mm(r.from)}-${mm(r.to)}`)).join(', ')}${unit.trim()}`,
+          `sweep ${name}, ${span} in ${steps} steps${note}: ${ranges.map((r) => `${r.from === r.to ? `at ${mm2(r.from)}` : `${mm2(r.from)} to ${mm2(r.to)}`}${suffix.trim()}: ${r.what.slice(0, 3).join('; ')}${r.what.length > 3 ? `; and ${r.what.length - 3} more` : ''}`).join(' | ')}${doubt}`,
+          `${name}: ${sure ? 'collides' : 'may collide'} ${ranges.map((r) => (r.from === r.to ? mm2(r.from) : `${mm2(r.from)}-${mm2(r.to)}`)).join(', ')}${suffix.trim()}`,
           {
             code: 'sweep',
             values: { from: lo, to: hi, steps, ...(held ? { probe } : {}) },

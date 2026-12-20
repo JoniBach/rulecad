@@ -8,18 +8,13 @@
 import { jscad } from './design.mjs';
 import { profile, holesIn, fixingsOf, FASTEN } from './fasten.mjs';
 import { magnetOfFit } from './magnets.mjs';
+import { mm, unit, top } from './helpers.mjs';
 
 export { magnetFit } from './magnets.mjs';
 
 const { vec3 } = jscad.maths;
 
-const mm = (n) => String(Number(Number(n).toFixed(3))),
-  r3 = (x) => +x.toFixed(3);
-const unit = (v) => {
-  const l = Math.hypot(...v);
-  return v.map((c) => c / l);
-};
-const top = (n) => String(n).split(/[.@]/)[0];
+const r3 = (x) => +x.toFixed(3);
 /** How far a hole as drawn may be from the pin's hole and still be taken for it (mm across): fasten's own tolerance, at most. */
 const TOL = FASTEN.size.value;
 /**

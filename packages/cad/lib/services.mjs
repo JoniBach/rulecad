@@ -12,6 +12,7 @@ import { fittingModel } from './fittings.mjs';
 import { boughtSets } from './bought.mjs';
 import { madeName } from './made-names.mjs';
 import { WIRE_NAMES, wireId } from './wires.mjs';
+import { mm2 as mm } from './helpers.mjs';
 
 /**
  * The name a mounted board's or supply's build gives its printed mount: an ending after the item's id
@@ -22,8 +23,7 @@ export const MOUNT_NAMES = { items: { mount: 'mount' }, renumbered: true };
 const MOUNT_KEYS = ['on', 'turn', 'offset', 'standoff', 'load', 'nut', 'head', 'screw'];
 const RUN_KEYS = ['along', 'from', 'to', 'pitch', 'cable'];
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
-const mm = (x) => String(+Number(x).toFixed(2)),
-  r3 = (x) => +x.toFixed(3);
+const r3 = (x) => +x.toFixed(3);
 
 // a slotted place on a beam by its face's name (top, top.2) and the beam's model, refused by name
 function slotPlace(what, id, B, name) {

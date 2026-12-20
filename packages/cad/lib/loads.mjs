@@ -19,14 +19,10 @@ import { sample, chainOf } from './task.mjs';
 import { carriageChecks } from './guides.mjs';
 import { loadsOn } from './belts.mjs';
 import * as modelLink from '@rulecad/model-link';
+import { sub, dot, scale, cross, norm } from './helpers.mjs';
 
-const G = 9.80665,
-  sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
-  dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const scale = (a, k) => a.map((x) => x * k),
-  cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm = (a) => Math.hypot(a[0], a[1], a[2]),
-  n3 = (x, d = 2) => String(Number(x.toFixed(d)));
+const G = 9.80665;
+const n3 = (x, d = 2) => String(Number(x.toFixed(d)));
 const rowsAt = (W, p) =>
   [0, 1, 2].map((k) => W[4 * k] * p[0] + W[4 * k + 1] * p[1] + W[4 * k + 2] * p[2] + W[4 * k + 3]);
 const invAt = (W, p) => {

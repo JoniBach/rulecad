@@ -13,14 +13,11 @@ import { beamOf, beamPlace, framesContext } from './beams.mjs';
 import { joinFitting, fittedStiffness } from './fittings.mjs';
 import { entryName } from './origin.mjs';
 import { joinDropOf } from './framecheck.mjs';
+import { mm2 as mm, dot, sub, cross } from './helpers.mjs';
 
 const KEYS = ['kind', 'a', 'b', 'fitting', 'screw', 'brace', 'load', 'nut', 'face', 'shape', 'note'];
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
-const mm = (x) => String(+Number(x).toFixed(2)),
-  r3 = (x) => +x.toFixed(3);
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-  sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const r3 = (x) => +x.toFixed(3);
 
 /** The working figures of the join checks, each with what it rests on. */
 export const JOIN_CHECK = {

@@ -30,14 +30,10 @@ import { tipOf, tipCheck, tipsWay } from './frametip.mjs';
 import { baysOf as findBays } from './bays.mjs';
 import { writeOutput, removeOutput } from './own-files.mjs';
 import { positive } from './ranges.mjs';
+import { dot, sub, add, scale, cross } from './helpers.mjs';
 
 const G = 9.80665;
 const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-  sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
-  scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const rowsAt = (W, p) =>
   [0, 1, 2].map((k) => W[4 * k] * p[0] + W[4 * k + 1] * p[1] + W[4 * k + 2] * p[2] + W[4 * k + 3]);
 const n3 = (x, d = 3) => String(+Number(x).toFixed(d)),

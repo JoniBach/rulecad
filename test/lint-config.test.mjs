@@ -138,3 +138,34 @@ test("the lint's failure says to run the formatter first, and how to take a fixe
     /format[\s\S]*prune/,
   );
 });
+
+test("a copy of cad's shared helpers in cad's lib fails; helpers.mjs itself, a plain value and other packages pass", async () => {
+  const rules = async (code, file = 'packages/cad/lib/new.mjs') => (await lint(code, file)).map((m) => m.ruleId);
+  const copies = [
+    'export const mm = (x) => String(+Number(x).toFixed(2));\n',
+    'export function mm2(x) {\n  return x;\n}\n',
+    "export const top = (n) => String(n).split('.')[0];\n",
+    'export const isNamed = (p, n) => p.name === n;\n',
+    'export const f = (a) => {\n  const dot = (u, v) => u[0] * v[0];\n  return dot(a, a);\n};\n',
+    'const sub = (a, b) => [a[0] - b[0]];\nexport { sub };\n',
+    'export const cross = (a, b) => a + b,\n  unit = (v) => v;\n',
+    'export function norm(a) {\n  return Math.hypot(...a);\n}\n',
+  ];
+  for (const code of copies) assert.ok((await rules(code)).includes('no-restricted-syntax'), `a copy fails:\n${code}`);
+  const [message] = await lint(copies[0], 'packages/cad/lib/new.mjs');
+  assert.match(message.message, /lib\/helpers\.mjs/);
+  // the one place they are written, a name for something else, and the rest of the repository
+  assert.deepEqual(await rules(copies[0], 'packages/cad/lib/helpers.mjs'), []);
+  assert.deepEqual(
+    await rules(
+      "import path from 'node:path';\nexport const f = (d) => {\n  const top = path.resolve(d);\n  return top;\n};\n",
+    ),
+    [],
+  );
+  assert.deepEqual(
+    await rules('export const f = (xs) => {\n  const add = (x) => xs.push(x);\n  add(1);\n};\n'),
+    [],
+    'inside a function, add, scale and cross may name other things',
+  );
+  assert.deepEqual(await rules(copies[0], 'packages/frames/new.mjs'), []);
+});

@@ -16,11 +16,8 @@
 // and are not checked for tipping.
 // Units: mm, N, N·mm.
 
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-  sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
-  scale = (a, k) => [a[0] * k, a[1] * k, a[2] * k],
-  cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
-  unit = (v) => scale(v, 1 / Math.hypot(...v));
+import { dot, sub, scale, cross, unit } from './helpers.mjs';
+
 const n3 = (x, d = 3) => String(+Number(x).toFixed(d)),
   r3 = (x) => +Number(x).toFixed(3),
   fig = (x) => String(+Number(x).toPrecision(3));

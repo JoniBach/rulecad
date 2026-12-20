@@ -25,6 +25,7 @@ import { referenceBuilt } from './bought.mjs';
 import { THROUGH } from './slotnuts.mjs';
 import { ops as booleans } from '@rulecad/shapes';
 import { madeName } from './made-names.mjs';
+import { mm2 as mm, dot, sub, add, cross, unit } from './helpers.mjs';
 
 /**
  * The names a panel's build gives the items and joints it makes: each an ending after the panel item's id
@@ -48,16 +49,7 @@ export const PANEL_NAMES = {
 const KEYS = ['sheet', 'thickness', 'bay', 'out', 'pitch', 'nut', 'load', 'door'];
 const DOOR_KEYS = ['hinge', 'open', 'handle', 'catch', 'latch', 'load'];
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
-const mm = (x) => String(+Number(x).toFixed(2)),
-  r3 = (x) => +x.toFixed(3);
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-  sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
-  add = (a, b, k = 1) => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit = (v) => {
-  const l = Math.hypot(...v);
-  return v.map((c) => c / l);
-};
+const r3 = (x) => +x.toFixed(3);
 const col = (f, k) => [f[k], f[4 + k], f[8 + k]],
   org = (f) => [f[3], f[7], f[11]];
 const world = (f, p) =>

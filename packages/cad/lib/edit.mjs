@@ -25,6 +25,7 @@ import { GUIDE_NAMES, expandGuides } from './guides.mjs';
 import { WIRE_NAMES, wireId } from './wires.mjs';
 import { checkDesign, writeDesign } from './own-files.mjs';
 import { nameClash, newNameClash } from './name-clash.mjs';
+import { top as rootOf } from './helpers.mjs';
 
 // A value from the command line: a number if it is one, otherwise an expression (or a name) as text
 export const parseValue = (s) =>
@@ -356,7 +357,6 @@ export const LIST_OF = {
 const ID_LISTS = ['items', 'joints', 'guides', 'wires'];
 const LISTS = [...new Set([...Object.values(LIST_OF), 'planetary'])];
 const idOf = (list, x, i) => x?.id ?? (list === 'guides' ? `g${i + 1}` : undefined);
-const rootOf = (n) => String(n).split(/[.@]/)[0];
 
 // Numbers in an assembly's expressions, from the rule sets it uses (read, never copied in): enough for a frame's size.
 // "printer" reads the project's printer (cad.config.json's where no project is given)

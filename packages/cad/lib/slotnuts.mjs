@@ -11,9 +11,9 @@ import { nutFor } from '@rulecad/frames';
 import { fixingModel } from '@rulecad/fixings';
 import { framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
+import { mm2 as mm } from './helpers.mjs';
 
-const mm = (x) => String(+Number(x).toFixed(2)),
-  r3 = (x) => +x.toFixed(3);
+const r3 = (x) => +x.toFixed(3);
 const EPS = 1e-3; // mm: a closure this near a nut is where the nut is, not beside it
 /** The slot nut kinds that go in through a slot's opening anywhere along it, in the order one is offered or chosen. */
 export const THROUGH = ['drop-in', 'roll-in', 'hammer', 't-bolt'];

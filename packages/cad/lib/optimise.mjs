@@ -42,6 +42,7 @@ import { section, loops, slabLevels } from './mesh.mjs';
 import { codeOnly } from './code-text.mjs';
 import { backendFor } from '@rulecad/fea/threads'; // the solver's work shared over the machine's cores, on grids big enough to pay
 import { grid as makeGrid, analyse, positions, besideHolds } from '@rulecad/fea';
+import { isNamed } from './helpers.mjs';
 
 const VERSION = 2;
 // A module's text by its name, for the keys of the slow results below (a change to the code makes them again): a
@@ -287,8 +288,7 @@ async function readOne(project, ref, link) {
     const { s, k, W0 } = await inAssembly(`the sweep of "${r.sweep}"`),
       item = p.in.item,
       cell = ev(p.cell);
-    const isNamed = (q, n) => q.name === n || q.leaf === n || q.item === n || q.name.startsWith(`${n}.`),
-      moving = s.parts.filter((q) => isNamed(q, r.sweep));
+    const moving = s.parts.filter((q) => isNamed(q, r.sweep));
     if (!moving.length)
       throw new Error(
         `${fileName}: ${p.in.assembly} has no item or part "${r.sweep}" to sweep (items: ${s.motion.items.map((x) => x[0]).join(', ')})`,
@@ -1011,20 +1011,6 @@ export async function optimised(project, ref, { onStep, onRun, fresh = false } =
   return result;
 }
 
-// A closed mesh's volume (mm³), by the divergence theorem
-function meshVolume(vertices, faces) {
-  let v = 0;
-  for (const [i, j, k] of faces) {
-    const a = vertices[i],
-      b = vertices[j],
-      c = vertices[k];
-    v +=
-      (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) /
-      6;
-  }
-  return v;
-}
-
 // Where a flat problem's region is, to draw its mark and to sum a case's loads about: its place, or a polygon's (which
 // has none) the middle of its box
 const placeOf = (r) => {
@@ -1143,7 +1129,7 @@ export async function analysePart(triangles, project, ref, { cell } = {}) {
     cases,
     findings: caseFindings(a.findings, names, [x0, y0]),
     thin: a.thin,
-    volume: volume(triangles),
+    volume: Math.abs(meshVolume(triangles)),
     grid: { nx, ny, h },
     origin: [x0, y0],
     density,
@@ -1181,7 +1167,7 @@ function analyseSolid(triangles, r, cell) {
       spec.origin,
     ),
     thin: a.thin,
-    volume: volume(triangles),
+    volume: Math.abs(meshVolume(triangles)),
     grid: spec.grid,
     origin: spec.origin,
     density,
@@ -1358,14 +1344,21 @@ function fill(triangles, { nx, ny, h, origin }, thickness) {
   return length.map((l) => Math.min(1, Math.max(0, l / thickness)));
 }
 
-// A closed mesh's volume (mm³), by the divergence theorem
-function volume(triangles) {
+/**
+ * A closed mesh's volume (mm³), by the divergence theorem: signed, more than 0 when its faces wind outward (take
+ * Math.abs where the winding is not known). Of a list of triangles ([[a, b, c], ...]), or of points and the faces that
+ * index them (meshVolume(vertices, faces)).
+ * @param {number[][][] | number[][]} mesh @param {number[][]} [faces] @returns {number}
+ */
+function meshVolume(mesh, faces) {
   let v = 0;
-  for (const [a, b, c] of triangles)
+  for (const t of faces ?? mesh) {
+    const [a, b, c] = faces ? [mesh[t[0]], mesh[t[1]], mesh[t[2]]] : t;
     v +=
       (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) /
       6;
-  return Math.abs(v);
+  }
+  return v;
 }
 
 const round = (n, d = 4) => Number(n.toFixed(d));

@@ -41,6 +41,7 @@ import { massesCounted } from './carried.mjs';
 import { MOTOR_CHECK } from './motors.mjs';
 import { fittingModel } from './fittings.mjs';
 import { madeName } from './made-names.mjs';
+import { mm2 as mm } from './helpers.mjs';
 
 const KEYS = {
   rail: ['id', 'kind', 'rail', 'carriage', 'on', 'from', 'length', 'carriages', 'nut', 'note'],
@@ -87,8 +88,7 @@ const { cylinder, cuboid, polygon } = jscad.primitives,
   { subtract, union } = jscad.booleans,
   { extrudeRotate } = jscad.extrusions;
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
-const mm = (x) => String(+Number(x).toFixed(2)),
-  r3 = (x) => +x.toFixed(3),
+const r3 = (x) => +x.toFixed(3),
   n3 = (x, d = 2) => String(Number(Number(x).toFixed(d)));
 const strip = (e) =>
   String(e?.message ?? e).replace(
