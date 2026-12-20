@@ -1060,27 +1060,7 @@ function slotEnd(s, at, n, { B, O, D, x, fx, cl, clr, say, sc }) {
     say('fasten.slot', 'fail', `${item} is not placed, so its slots are nowhere`);
     return null;
   }
-  const inv = mat4.invert(mat4.create(), pm),
-    Ol = vec3.transform([0, 0, 0], O, inv),
-    El = vec3.transform([0, 0, 0], add(O, D), inv),
-    Dl = unit([El[0] - Ol[0], El[1] - Ol[1], El[2] - Ol[2]]);
-  const hits = at.places
-    .map((p) => {
-      const nrm = [p.normal[0], p.normal[1], 0],
-        dn = dot(Dl, nrm);
-      if (dn > -1e-6) return null; // (pointing out of the face, or along it)
-      const t = ((p.at[0] - Ol[0]) * nrm[0] + (p.at[1] - Ol[1]) * nrm[1]) / dn,
-        Q = add(Ol, Dl, t);
-      return {
-        p,
-        t,
-        across: (Q[0] - p.at[0]) * p.along[0] + (Q[1] - p.at[1]) * p.along[1],
-        along: Q[2],
-        angle: (Math.acos(Math.min(1, -dn)) * 180) / Math.PI,
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => Math.abs(a.across) - Math.abs(b.across));
+  const hits = slotHits(at, pm, O, D);
   const face = `${item}'s ${at.face} face`;
   if (!hits.length) {
     say('fasten.slot', 'fail', `the screw does not go into ${face}: its axis points along it or away from it`);
@@ -1129,6 +1109,36 @@ function slotEnd(s, at, n, { B, O, D, x, fx, cl, clr, say, sc }) {
     `over the centre line of ${slot} (${h.p.slot})${off > 1e-3 ? `, ${mm(off)} mm off it, within the ${mm(play)} mm its ${mm(d)} mm hole gives` : ''}, ${mm(h.along)} mm from ${item}'s end a`,
     values,
   );
+  return slotNutEnd(at, n, { h, pm, fx, sc, item, part, named, span, play, slot });
+}
+// Where the screw's axis (O, D) meets each slot of the face, read in the beam's own frame (pm, the beam's place):
+// nearest a slot's centre line first; none where the axis points out of the face or along it
+function slotHits(at, pm, O, D) {
+  const inv = mat4.invert(mat4.create(), pm),
+    Ol = vec3.transform([0, 0, 0], O, inv),
+    El = vec3.transform([0, 0, 0], add(O, D), inv),
+    Dl = unit([El[0] - Ol[0], El[1] - Ol[1], El[2] - Ol[2]]);
+  return at.places
+    .map((p) => {
+      const nrm = [p.normal[0], p.normal[1], 0],
+        dn = dot(Dl, nrm);
+      if (dn > -1e-6) return null; // (pointing out of the face, or along it)
+      const t = ((p.at[0] - Ol[0]) * nrm[0] + (p.at[1] - Ol[1]) * nrm[1]) / dn,
+        Q = add(Ol, Dl, t);
+      return {
+        p,
+        t,
+        across: (Q[0] - p.at[0]) * p.along[0] + (Q[1] - p.at[1]) * p.along[1],
+        along: Q[2],
+        angle: (Math.acos(Math.min(1, -dn)) * 180) / Math.PI,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => Math.abs(a.across) - Math.abs(b.across));
+}
+// The slot nut under the lips where the screw meets the slot (h, slotHits'), as the far end (slotEnd's); the slot
+// noted on sc for slotPlaced and the frame's checks
+function slotNutEnd(at, n, { h, pm, fx, sc, item, part, named: placeName, span, play, slot }) {
   // the nut's top seats under the lips, lower where their undersides slope and it is wider than the opening (nutFit's
   // slot_nut.seat): its thread, its tongue's with it, starts there
   const sm = h.p.slotModel,
@@ -1139,7 +1149,7 @@ function slotEnd(s, at, n, { B, O, D, x, fx, cl, clr, say, sc }) {
   sc.slot = {
     item,
     place: h.p.name,
-    named,
+    named: placeName,
     face: at.face,
     slot: h.p.slot,
     distance: r3(h.along),
@@ -1155,7 +1165,7 @@ function slotEnd(s, at, n, { B, O, D, x, fx, cl, clr, say, sc }) {
   return {
     slot: {
       item,
-      place: named,
+      place: placeName,
       face: at.face,
       slot: h.p.slot,
       opening: sm.opening,
@@ -1327,1664 +1337,2014 @@ export function fastenOf(s, worlds, opts = {}) {
   const { F, material, printer } = fixingsOf(s.project),
     parts = s.parts.filter((p) => !p.hardware),
     ids = s.motion.items.map((x) => x[0]);
-  const pick = (n) => parts.filter((p) => isNamed(p, n) && p.role !== 'support');
-  const world = (k, pt) =>
-    [0, 1, 2].map(
-      (r) =>
-        worlds[k][4 * r] * pt[0] + worlds[k][4 * r + 1] * pt[1] + worlds[k][4 * r + 2] * pt[2] + worlds[k][4 * r + 3],
-    );
-  const turned = (k, v) =>
-    [0, 1, 2].map((r) => worlds[k][4 * r] * v[0] + worlds[k][4 * r + 1] * v[1] + worlds[k][4 * r + 2] * v[2]);
-  const rowsToMat4 = (r) => [r[0], r[4], r[8], 0, r[1], r[5], r[9], 0, r[2], r[6], r[10], 0, r[3], r[7], r[11], 1];
+  const ctx = { s, worlds, opts, F, material, printer, parts, ids };
   const relations = [],
     hardware = [],
     fits = [];
-
   list.forEach((x, k) => {
-    const what = entryName(x, 'fasten', k),
-      through = x.through || [];
-    // Refused by name before anything is measured: the screw, the parts, where the screws go
-    let fx;
-    try {
-      fx = F.fixingModel(String(x.screw), {}, { anyLength: true });
-    } catch (e) {
-      throw new Error(`${what}: ${e.message}`);
-    }
-    if (!['screw', 'thread'].includes(fx.item))
-      throw new Error(
-        `${what}: "screw" names a screw by its thread and head ("M3 cap", "M4x12 button"): ${x.screw} is ${/^[aeiou]/.test(fx.item) ? 'an' : 'a'} ${fx.item}`,
-      );
-    // a printed bolt ("M8x20 hex printed"): refused by name where its thread is finer than the printer prints
-    if (fx.printed) {
-      try {
-        F.printedBoltModel(fx, { length: fx.length ?? 20, material });
-      } catch (e) {
-        throw new Error(`${what}: ${e.message.replace(/^printedBoltModel: /, '')}`);
-      }
-    }
-    const form = fx.head?.form ?? (fx.made.heads.includes('cap') ? 'cap' : fx.made.heads[0]);
-    if (!Array.isArray(through))
-      throw new Error(
-        `${what}: "through" lists the parts the screw passes, in order from under its head (["bracket"])`,
-      );
-    if (typeof x.into !== 'string' || !x.into) throw new Error(`${what}: "into" names the part the screw ends in`);
-    const slotAt = slotInto(s, x.into, what); // (into a slot on a beam: a slot nut under its lips)
-    const members = [...through, x.into].map((n, j) => {
-      const ps = pick(slotAt && j === through.length ? slotAt.item : n);
-      if (!ps.length) throw new Error(`${what}: no part "${n}" (items: ${ids.join(', ')})`);
-      return { name: n, parts: ps };
-    });
-    // A yoke (a screw through one cheek, what lies between, into the other) or a split clamp (across its own slot)
-    const yoke = through.length > 0 && through[0] === x.into;
-    if (yoke && x.holes != null)
-      throw new Error(
-        `${what}: a screw that ends in ${x.into}, the part under its head, is placed with "at": an anchor on each screw's axis, pointing from the head into the part`,
-      );
-    if ((x.at == null) === (x.holes == null))
-      throw new Error(
-        `${what}: give "at" (an anchor for each screw: ["${top(through[0] ?? x.into)}.h1"]) or "holes" (a part whose holes are the screws' places), one of the two`,
-      );
-    if (slotAt && x.nut != null && x.nut !== true && !NUT_KINDS.includes(x.nut))
-      throw new Error(
-        `${what}: into a slot, "nut" is the slot nut's kind, ${NUT_KINDS.join(', ')}, or true for the strongest made for the slot (got ${JSON.stringify(x.nut)})`,
-      );
-    if (!slotAt && x.nut != null && x.nut !== false && x.nut !== true && !NUTS.includes(x.nut))
-      throw new Error(
-        `${what}: "nut" is true (a hexagon nut) or ${NUTS.join(', ')} (got ${JSON.stringify(x.nut)})${NUT_KINDS.includes(x.nut) ? `: a ${x.nut} nut goes in a beam's slot, so "into" names the slot (x1.top)` : ''}`,
-      );
-    const wantNut = slotAt ? null : x.nut === true ? 'hex' : x.nut || null;
-    if (form === 'set' && (through.length || wantNut || x.washer))
-      throw new Error(
-        `${what}: a set screw goes into one part whole: give it "into" alone (no through, nut or washer)`,
-      );
-    if (form !== 'set' && !through.length)
-      throw new Error(
-        `${what}: "through" names what the screw holds down, the part under its head: only a set screw has none`,
-      );
-    const given = fx.length ?? (x.length != null ? s.num(x.length) : null);
-    if (fx.length != null && x.length != null && Math.abs(s.num(x.length) - fx.length) > 1e-9)
-      throw new Error(`${what}: ${x.screw} gives the length, and "length" says ${s.num(x.length)}: give it once`);
-    if (given != null && !(given > 0))
-      throw new Error(`${what}: "length" is the screw's length, above 0 mm (got ${given})`);
-    const torque = x.torque != null ? s.num(x.torque) : null;
-    if (torque != null && !(torque > 0))
-      throw new Error(`${what}: "torque" is the tightening torque, above 0 N m (got ${torque})`);
-    // @rulecad/fixings refuses a tightening under a hundredth of a full one (under 0.0005 N m where the screw has no
-    // proof load) as a figure in the wrong unit (issue #493): held to it here, in N m, so the design is told in its own
-    // unit, not left with its seat unchecked or a load check stopped by fixings' sentence in N·mm
-    if (torque != null) {
-      const full = fx.printed || fx.form === 'plastic' ? null : fullOf(F, fx).torque,
-        least = Math.max(0.0005, full == null ? 0 : full / 100);
-      if (torque < least)
-        throw new Error(
-          `${what}: "torque" is the tightening torque in N m, and ${torque} N m is under ` +
-            (full == null
-              ? 'half a thousandth of one (0.0005 N m), too little to tighten anything'
-              : `a hundredth of the ${mm(full)} N m that tightens the ${fx.thread} screw fully: even finger tight is more`) +
-            `. Give it in N m (a figure in N·mm is a thousand times the N m)`,
-        );
-    }
-    let head = null,
-      washer = null;
-    if (form !== 'set') {
-      const m = F.screwModel(fx, { length: fx.length ?? 10, head: form, anyLength: true });
-      head = {
-        form,
-        across: m.headDiameter,
-        height: m.headHeight,
-        angle: fx.head?.angle ?? fx.figures.countersunk_angle?.value ?? 90,
-      };
-    }
-    if (x.washer) {
-      try {
-        washer = F.washerModel(fx.thread);
-      } catch (e) {
-        throw new Error(`${what}: ${e.message}`);
-      }
-    }
-    const nutModel = (kind) => F.nutModel(fx.thread, { kind });
-    if (wantNut) {
-      try {
-        nutModel(wantNut);
-      } catch (e) {
-        throw new Error(`${what}: ${e.message}`);
-      }
-    }
-    // the slot nut: the one made for the slot's family and the thread, of the kind asked (the strongest where none is)
-    let slotNutM = null;
-    if (slotAt) {
-      if (form === 'set')
-        throw new Error(
-          `${what}: a set screw goes into one part whole: into a slot, give a screw with a head ("${fx.thread} button")`,
-        );
-      try {
-        slotNutM = nutFor(slotAt.beam.profile, slotAt.places[0].name, fx.thread, {
-          ...(typeof x.nut === 'string' ? { kind: x.nut } : {}),
-          given: givenFor(framesContext(), slotAt.beam.profile.name),
-        });
-      } catch (e) {
-        throw new Error(`${what}: ${String(e.message).replace(/^nutFor: /, '')}`);
-      }
-    }
-    const R = Math.max(head?.across ?? fx.major, washer?.diameter ?? 0, fx.major * 2.2) / 2 + 1.5;
-
-    // A motor item ends the screws in its own tapped mounting holes, which its light solid does not draw; so does a bought
-    // part whose rule set gives tapped mounting holes (a supply's), held to the reach its maker allows
-    const boughtMount = (() => {
-      const o = s.objects.find((q) => q.id === top(x.into) && q.bought?.mount?.thread),
-        k2 = o ? ids.indexOf(o.id) : -1;
-      return o && k2 >= 0
-        ? {
-            id: o.id,
-            item: k2,
-            model: {
-              name: o.bought.set,
-              mount: {
-                thread: o.bought.mount.thread,
-                holes: o.bought.mount.holes,
-                depth: o.bought.mount.reach,
-                reach: true,
-              },
-            },
-          }
-        : null;
-    })();
-    const drive = (s.motion.drives || []).find((d) => d.id === top(x.into)) ?? boughtMount,
-      Wm = drive ? worlds[drive.item] : null;
-    const onMount = (O, D) => {
-      if (!drive?.model.mount?.thread || !drive.model.mount.holes?.length) return null;
-      const q = [O[0] - Wm[3], O[1] - Wm[7], O[2] - Wm[11]],
-        l = [Wm[0] * q[0] + Wm[4] * q[1] + Wm[8] * q[2], Wm[1] * q[0] + Wm[5] * q[1] + Wm[9] * q[2]];
-      if (Math.abs(Math.abs(dot(unit(D), [Wm[2], Wm[6], Wm[10]])) - 1) > 1e-6) return null;
-      const h = drive.model.mount.holes.find(([hx, hy]) => Math.hypot(l[0] - hx, l[1] - hy) <= FASTEN.align.value);
-      return h
-        ? {
-            at: h,
-            thread: drive.model.mount.thread,
-            depth: drive.model.mount.depth,
-            model: drive.model.name,
-            reach: !!drive.model.mount.reach,
-          }
-        : null;
-    };
-
-    // The screws' axes: an anchor each, or the holes of a part
-    const axes = [];
-    if (x.at)
-      s.motion.fasten[k].forEach((an, i) => {
-        const fr = an.frame,
-          P = [fr[3], fr[7], fr[11]],
-          Z = [fr[2], fr[6], fr[10]];
-        axes.push({
-          name: an.name ?? `screw ${i + 1}`,
-          O: an.item < 0 ? P : world(an.item, P),
-          D: unit(an.item < 0 ? Z : turned(an.item, Z)),
-        });
-      });
-    else {
-      const ps = pick(x.holes);
-      if (!ps.length) throw new Error(`${what}: "holes" names a part: no part "${x.holes}" (items: ${ids.join(', ')})`);
-      const others = members.filter((m) => !m.parts.some((p) => ps.includes(p)));
-      for (const p of ps) {
-        const board = s.objects.find((o) => o.id === p.leaf)?.built?.circuit;
-        const local = board
-          ? board
-              .filter((e) => e.type === 'pcb_hole' && !e.pcb_component_id)
-              .map((h) => ({ at: [h.x, h.y, 0], axis: [0, 0, 1], d: h.hole_diameter }))
-          : holesIn(p).filter(
-              (h) => h.d >= fx.major * 0.6 && h.d <= Math.max((head?.across ?? fx.major * 2) + 1, fx.major * 1.6),
-            );
-        for (const h of local) {
-          const O = vec3.transform([0, 0, 0], h.at, p.m),
-            e = vec3.transform([0, 0, 0], add(h.at, h.axis), p.m),
-            D = unit([e[0] - O[0], e[1] - O[1], e[2] - O[2]]);
-          // a hole of this part is a screw's place where its axis goes on to another part of the joint
-          if (others.length && !others.some((m) => reach(along(m.parts, O, D, R, false)))) continue;
-          if (drive && !onMount(O, D)) continue; // (into a motor: only its mounting holes, not the hole its boss sits in)
-          axes.push({
-            name: `hole at ${mm(h.at[0])}, ${mm(h.at[1])}${Math.abs(h.at[2]) > 1e-6 && !board ? `, ${mm(h.at[2])}` : ''}`,
-            O,
-            D,
-          });
-        }
-      }
-    }
-    const label = x.note || (through.length ? `${through.join(' and ')} to ${x.into}` : `in ${x.into}`);
-    const rel = {
-      index: k,
-      what,
-      label,
-      screw: String(x.screw),
-      thread: fx.thread,
-      form,
-      through,
-      into: x.into,
-      screws: [],
-      general: [],
-    };
-    if (!axes.length)
-      rel.general.push({
-        code: 'fasten.holes',
-        level: 'fail',
-        text: `no holes found in ${x.holes} that lead on to ${[...through, x.into].filter((n) => n !== x.holes).join(' or ') || 'another part'}: draw them with v.fixings, or place each screw with "at"`,
-      });
-
-    const matOf = (m) => {
-      // what a member is made of: the project's plastic for a printed part, its own word for a reference
-      const p = m.parts[0],
-        bm = s.objects.find((o) => o.id === p.leaf)?.beam;
-      if (bm) {
-        return { name: bm.material?.name ?? null, cls: classOfStock(bm.material), known: false };
-      } // (a beam: its alloy, by the class of its modulus)
-      const own = s.objects.find((o) => o.id === p.leaf)?.built?.object?.material;
-      const name = own ? String(own).trim().toLowerCase() : p.role === 'reference' ? null : material;
-      if (!name) return { name: null, cls: null, known: false };
-      const got = materialRead(F, fx, name);
-      if (got) return { ...got, known: true };
-      // (a name nobody can read: a printed part is taken for plastic, a reference for nothing, and an own name is
-      // said in the relation's findings, once for each part, rather than judged as plastic without a word)
-      if (own && !unread.has(m.name)) {
-        unread.add(m.name);
-        rel.general.push({
-          code: 'fasten.material',
-          level: 'warn',
-          text: `${m.name} is said to be made of "${own}", which is no material the screw check knows, so ${p.role === 'reference' ? 'its thread and seat are not judged' : 'its thread and seat are judged as plastic'}: name a material the kit has (${MATERIALS.join(', ')}), its class (${MATERIAL_CLASSES.join(', ')}), or a rule set of the workspace's`,
-        });
-      }
-      return { name, cls: p.role === 'reference' ? null : 'plastic', known: false };
-    };
-    const unread = new Set(); // (the members whose own material name was said unknown)
-    const drawn = (kind) => {
-      try {
-        return F.holeModel(fx, { kind });
-      } catch {
-        return null;
-      }
-    };
-    const clr = { close: drawn('close'), normal: drawn('clearance'), loose: drawn('loose') },
-      clrOf = clr,
-      sizeTol = FASTEN.size.value;
-    // the printer's hole_comp, as a printed clearance hole rests on it (null where the printer's is 0)
-    const compRest = (clr.normal ?? drawn('tap'))?.rests.find((q) => /hole_comp$/.test(q.name)) ?? null;
-    // A circuit board's holes are drilled by its fab, not printed: held to the thread's clearance holes as they stand
-    const drilled = (n) =>
-      typeof fx.figures[n]?.value === 'number'
-        ? { diameter: fx.figures[n].value, nominal: fx.figures[n].value, comp: 0, basis: { rule: `${fx.set}.${n}` } }
-        : null;
-    const clrDrilled = {
-      close: drilled('clearance_close'),
-      normal: drilled('clearance'),
-      loose: drilled('clearance_loose'),
-    };
-    const isBoard = (m) =>
-      m.parts.some((p) => {
-        const o = s.objects.find((q) => q.id === p.leaf);
-        return o?.built?.circuit || o?.bought?.part === 'board' || o?.role === 'reference';
-      }); // (a circuit's holes, a bought board's, or any reference's, are drilled, not printed: v.fixings draws a
-    // reference's holes with no hole compensation, lib/fixings.mjs)
-
-    axes.forEach((ax, i) => {
-      const sc = { index: i, name: ax.name, found: {}, hardware: [] },
-        say = (code, level, text, values) => {
-          (sc.found[code] ||= []).push({ level, text, ...(values ? { values } : {}) });
-        };
-      rel.screws.push(sc);
-      // Which way the screw goes: from the part under its head towards the part it ends in (a set screw: against its anchor).
-      // A yoke or a split clamp ends the screw in the part under its head: its first stretch of material from the head is
-      // that side, the rest the far side, and the anchor's axis says the way (from the head into the part)
-      const side = (j, segs) => {
-        if (!yoke || (j !== 0 && j !== members.length - 1)) return segs;
-        const on = (seg) => seg.solid || seg.hole,
-          i = segs.findIndex(on);
-        let e = i;
-        while (e >= 0 && e < segs.length && on(segs[e])) e++;
-        return i < 0 ? segs : j === 0 ? segs.slice(0, e) : segs.slice(e);
-      };
-      // (a beam is open along the axis where a slot, its bore and an access hole meet: it is on the axis where any of it lies within R)
-      const isBeam = (m) => m.parts.some((p) => s.objects.find((o) => o.id === p.leaf)?.beam),
-        reachOf = (m, segs) =>
-          isBeam(m)
-            ? reach(segs.map((g) => (Math.min(g.a.free, g.b.free) < R - 1e-6 ? { ...g, solid: true } : g)))
-            : reach(segs);
-      const raw = members.map((m, j) => reachOf(m, side(j, along(m.parts, ax.O, ax.D, R, false))));
-      const missing = members.filter((_, j) => !raw[j]);
-      sc.at = ax.O;
-      sc.between = [ax.O, ax.O];
-      if (missing.length)
-        return say(
-          'fasten.holes',
-          'fail',
-          `${missing.map((m) => m.name).join(' and ')} ${missing.length > 1 ? 'are' : 'is'} nowhere on the screw's axis (nothing of ${missing.length > 1 ? 'them' : 'it'} within ${mm(R)} mm of it)${yoke ? `: a screw that ends in ${x.into}, the part under its head, goes through one side of it and into the other, along its anchor's axis` : ': the parts are not where the joint needs them'}`,
-        );
-      const mid = (r) => (r[0] + r[1]) / 2,
-        flip = yoke ? false : members.length > 1 ? screwFlips(raw[0], raw.at(-1)) : true;
-      const D = flip ? ax.D.map((c) => -c) : ax.D,
-        O = ax.O,
-        at = (z) => add(O, D, z);
-      const runs = members.map((m, j) => ({ ...m, segs: side(j, along(m.parts, O, ax.D, R, flip)) }));
-      for (const r of runs) r.reach = reachOf(r, r.segs);
-      const order = runs.slice(1).find((r, j) => mid(r.reach) < mid(runs[j].reach));
-      if (order)
-        return say(
-          'fasten.holes',
-          'fail',
-          `${order.name} lies before ${runs[runs.indexOf(order) - 1].name} along the screw: "through" lists the parts in order from under the head, and "into" comes last`,
-        );
-      // (a beam that is not one of the members, whose material within R runs the whole way from one face to the next)
-      const beamAcross = (z0, z1) => {
-        for (const id of new Set(parts.filter((p) => s.objects.find((o) => o.id === p.leaf)?.beam).map((p) => p.item)))
-          if (!members.some((m) => m.parts.some((p) => p.item === id))) {
-            const segs = along(
-              parts.filter((p) => p.item === id),
-              O,
-              ax.D,
-              R,
-              flip,
-            ).filter((g) => g.solid || Math.min(g.a.free, g.b.free) < R - 1e-6);
-            let z = z0 + FASTEN.stack.value;
-            for (const g of segs) if (g.z0 <= z + EPS && g.z1 > z) z = g.z1;
-            if (z >= z1 - FASTEN.stack.value) return id;
-          }
-        return null;
-      };
-      if (!yoke) stackSays(runs, R, s.a.fits, s.num, say, beamAcross);
-      const tol = 1e-3,
-        B = runs.at(-1),
-        A = through.length ? runs[0] : null,
-        headR = head ? head.across / 2 : 0;
-      const offAxis = (seg) => (seg.a.loop?.offset != null && seg.a.loop.shape === 'round' ? seg.a.loop.offset : null);
-      const solidSays = (r, seg) => {
-        const o = offAxis(seg);
-        return `the axis meets solid ${r.name} ${mm(seg.z1 - seg.z0)} mm deep${o != null ? `: its nearest hole is ${mm(o)} mm from the axis` : ': no hole lies near'}`;
-      };
-      let bad = false,
-        worst = 0;
-      const size = (seg) =>
-        seg.a.loop.shape === 'round' && seg.a.loop.d != null
-          ? Math.min(seg.a.loop.d, seg.b.loop?.d ?? Infinity)
-          : 2 * Math.min(seg.a.free, seg.b.free);
-
-      // The seat: where the hole first comes in under the head's width
-      let zSeat = A ? null : B.reach[0],
-        cone = null,
-        flat = true,
-        proud = 0,
-        bore0 = 0;
-      const lips = x.lips ? lipsOf(s, x.lips, fx) : null;
-      if (A && lips?.inside) {
-        // a head inside a beam's slot (a blind join): it sits under the lips, the last narrow stretch of the part before the far end
-        const narrow = (seg) => !seg.solid && Math.min(seg.a.free, seg.b.free) < headR - tol; // (between the lips: open along the beam, so not a hole)
-        let n = A.segs.length - 1;
-        while (n >= 0 && !narrow(A.segs[n])) n--;
-        while (n > 0 && narrow(A.segs[n - 1])) n--;
-        if (n >= 0) {
-          bore0 = n;
-          zSeat = A.segs[n].z0;
-        } else {
-          say('fasten.holes', 'fail', `${A.name}'s slot has no lips on the screw's axis for its head to sit under`);
-          bad = true;
-        }
-      } else if (A && lips) {
-        // a head on a beam's slot from outside (an end-tap join): it sits on the lips, the first narrow stretch from the head
-        const n = A.segs.findIndex((seg) => !seg.solid && Math.min(seg.a.free, seg.b.free) < headR - tol);
-        if (n >= 0 && !A.segs.slice(0, n).some((seg) => seg.solid)) {
-          bore0 = n;
-          zSeat = A.segs[n].z0;
-        } else {
-          say('fasten.holes', 'fail', `${A.name}'s slot has no lips on the screw's axis for its head to sit on`);
-          bad = true;
-        }
-      } else if (A) {
-        for (const [n, seg] of A.segs.entries()) {
-          if (seg.solid) {
-            say('fasten.holes', 'fail', solidSays(A, seg));
-            bad = true;
-            break;
-          }
-          if (!seg.hole) continue;
-          const fa = seg.a.free,
-            fb = seg.b.free;
-          if (fa >= headR - tol && fb >= headR - tol) continue; // (a counterbore: the head goes down it)
-          bore0 = n;
-          if (fa >= headR - tol) {
-            zSeat = seg.z0 + ((fa - headR) / (fa - fb)) * (seg.z1 - seg.z0);
-            cone = seg;
-            flat = false;
-          } // (a cone that narrows past the head's width: a countersink)
-          else if (form === 'countersunk') {
-            // a countersunk head on a hole narrower than itself: it rides high
-            const slope = fa > fb + tol ? (fa - fb) / (seg.z1 - seg.z0) : Math.tan(((head.angle / 2) * Math.PI) / 180);
-            if (fa > fb + tol) cone = seg;
-            proud = (headR - fa) / slope;
-            zSeat = seg.z0 - proud;
-            flat = false;
-          } else zSeat = seg.z0;
-          break;
-        }
-        if (zSeat == null && !bad) {
-          say('fasten.holes', 'fail', `${A.name} has no hole on the screw's axis for its head to sit on`);
-          bad = true;
-        }
-      }
-      if (bad) return;
-      const wt = washer ? washer.thickness : 0,
-        zHead = zSeat - wt;
-      sc.at = at(zHead);
-      sc.between = [at(zHead), at(zHead + (given ?? fx.major * 3))];
-
-      // Each part passed through: a hole all the way, wide enough for the thread, on the axis
-      const cl = [];
-      for (const [j, r] of runs.slice(0, -1).entries()) {
-        const segs = r.segs.filter((seg, n) => (j ? true : n >= bore0) && seg !== cone && seg.z1 > zSeat + tol),
-          stop = segs.find((seg) => seg.solid);
-        if (stop) {
-          say('fasten.holes', 'fail', solidSays(r, stop));
-          bad = true;
-          continue;
-        }
-        if (j === 0 && lips) {
-          cl.push({ name: r.name, d: lips.opening, lips });
-          continue;
-        } // (between a slot's lips: open along the beam)
-        const holes = segs.filter((seg) => seg.hole);
-        if (!holes.length) {
-          say('fasten.holes', 'fail', `${r.name} has no hole on the screw's axis`);
-          bad = true;
-          continue;
-        }
-        const narrow = holes.reduce((m, seg) => (size(seg) < size(m) ? seg : m), holes[0]),
-          d = size(narrow);
-        for (const seg of holes) {
-          const o = offAxis(seg);
-          if (o != null && o > worst) worst = o;
-          if (o != null && o > FASTEN.align.value) {
-            say(
-              'fasten.holes',
-              'fail',
-              `${r.name}'s hole is ${mm(o)} mm off the screw's axis: the holes do not line up`,
-              { distance: r3(o) },
-            );
-            bad = true;
-            break;
-          }
-        }
-        cl.push({ name: r.name, d, free: 2 * Math.min(narrow.a.free, narrow.b.free), board: isBoard(r) });
-      }
-      // The far end: the hole in the last part, from its mouth; or, into a slot, the slot nut under its lips
-      const first = B.segs.find((seg) => seg.solid || seg.hole);
-      let end = null;
-      const mh = !slotAt && (first?.solid || (first?.hole && drive && drive === boughtMount)) ? onMount(O, D) : null; // (a bought part may draw its tapped holes: a rail's carriage)
-      if (slotAt) end = slotEnd(s, slotAt, slotNutM, { B, O, D, x, fx, cl, clr, say, sc });
-      else if (mh) {
-        if (mh.thread !== fx.thread) {
-          say(
-            'fasten.end',
-            'fail',
-            `${x.into}'s mounting holes are ${mh.thread} threads, and the screw is ${fx.thread}: use ${an(mh.thread)} ${mh.thread} screw`,
-          );
-          bad = true;
-        } else
-          end = {
-            mouth: first.z0,
-            d: fx.major,
-            free: fx.major,
-            depth: mh.depth,
-            blind: true,
-            far: first.z0 + mh.depth,
-            pocket: null,
-            main: first,
-            motor: mh,
-          };
-      } else if (first.solid) {
-        const o = offAxis(first);
-        say(
-          'fasten.holes',
-          'fail',
-          `${solidSays(B, first)}${o != null ? ': the holes do not line up' : ''}`,
-          o != null ? { distance: r3(o) } : undefined,
-        );
-        bad = true;
-      } else {
-        const n0 = B.segs.indexOf(first),
-          mouth = first.z0;
-        let n = n0;
-        while (B.segs[n]?.hole && B.segs[n].a.free > B.segs[n].b.free + tol) n++; // (a lead-in at the mouth)
-        const main = B.segs[n]?.hole ? B.segs[n] : first,
-          d = size(main),
-          free = Math.min(main.a.free, main.b.free);
-        let stop = main.z1,
-          pocket = null,
-          blind = false,
-          m = B.segs.indexOf(main) + 1;
-        for (; m < B.segs.length; m++) {
-          const seg = B.segs[m];
-          if (seg.solid) {
-            blind = true;
-            break;
-          }
-          if (!seg.hole) {
-            // a slot open to the side across the screw, the hole going on past it: a nut's slot (v.fixings.nutTrap)
-            if (!pocket && seg.a.free > free + 0.3 && same(seg.a, seg.b) && B.segs.slice(m + 1).some((s) => s.hole))
-              pocket = seg;
-            continue;
-          }
-          if (Math.min(seg.a.free, seg.b.free) < free - tol) {
-            blind = true;
-            break;
-          } // (it narrows: a hole's point, a step)
-          if (seg.a.free > free + 0.3 && same(seg.a, seg.b) && !pocket) pocket = seg; // (it widens to a seat on the far side)
-          if (!pocket) stop = seg.z1;
-        }
-        const o = offAxis(main);
-        if (o != null && o > worst) worst = o;
-        if (o != null && o > FASTEN.align.value) {
-          say(
-            'fasten.holes',
-            'fail',
-            `${B.name}'s hole is ${mm(o)} mm off the screw's axis: the holes do not line up`,
-            { distance: r3(o) },
-          );
-          bad = true;
-        }
-        end = {
-          mouth,
-          d,
-          free: 2 * free,
-          depth: (blind ? B.segs[m].z0 : stop) - mouth,
-          blind,
-          far: B.reach[1],
-          pocket,
-          main,
-        };
-      }
-      if (!bad)
-        say(
-          'fasten.holes',
-          'pass',
-          `one axis from under the head ${through.length ? `through ${through.join(', ')} ` : ''}into ${x.into}${worst > 1e-4 ? ` (the holes within ${mm(worst)} mm of it)` : ''}`,
-          { distance: r3(worst) },
-        );
-
-      // fasten.clearance: what each hole passed measures, against the thread's clearance hole as drawn on this printer
-      if (cl.length) {
-        if (!clr.normal)
-          say(
-            'fasten.clearance',
-            'info',
-            `${fx.thread} has no clearance hole in its rule set (${fx.set}): the holes it passes are not held to one`,
-          );
-        else
-          for (const c of cl) {
-            if (c.lips) {
-              // a slot's opening: the screw passes between its lips, so it is a slot, not a clearance hole, by design
-              const values = { opening: c.lips.opening, major: fx.major };
-              if (c.lips.opening < fx.major)
-                say(
-                  'fasten.clearance',
-                  'fail',
-                  `${c.name}'s slot opens ${mm(c.lips.opening)} mm, narrower than ${an(fx.thread)} ${fx.thread} screw (${mm(fx.major)} mm): it does not pass between the lips`,
-                  values,
-                );
-              else
-                say(
-                  'fasten.clearance',
-                  'pass',
-                  `${an(fx.thread)} ${fx.thread} screw passes between the lips of ${c.name}'s slot, ${mm(c.lips.opening)} mm apart (${c.lips.slot}.opening): it slides along the slot until tightened`,
-                  values,
-                );
-              continue;
-            }
-            const clr = c.board && clrDrilled.normal ? clrDrilled : clrOf,
-              as = c.board && clrDrilled.normal ? 'as drilled' : 'as drawn';
-            const lo = (clr.close ?? clr.normal).diameter,
-              hi = (clr.loose ?? clr.normal).diameter,
-              want = clr.normal,
-              basis = `${want.basis.rule} ${mm(want.nominal)} mm${want.comp ? ` and ${printer}.hole_comp ${mm(want.comp)} mm` : ''}`;
-            const values = { diameter: r3(c.d), wanted: want.diameter, least: lo, most: hi };
-            if (c.d < lo - sizeTol)
-              say(
-                'fasten.clearance',
-                'fail',
-                `${c.name}'s hole measures ${mm(c.d)} mm where ${an(fx.thread)} ${fx.thread} screw passes through: a clearance hole should be ${mm(want.diameter)} mm ${as} (${basis}), ${mm(lo)} mm at the closest`,
-                values,
-              );
-            else if (c.d > hi + sizeTol)
-              say(
-                'fasten.clearance',
-                'warn',
-                `${c.name}'s hole measures ${mm(c.d)} mm, wider than the loosest clearance hole for ${fx.thread}, ${mm(hi)} mm ${as}: the screw does not place the part, and the head has less to sit on (${mm(want.diameter)} mm is the normal hole)`,
-                values,
-              );
-            else
-              say(
-                'fasten.clearance',
-                'pass',
-                `${c.name}'s hole measures ${mm(c.d)} mm, ${an(fx.thread)} ${fx.thread} clearance hole ${as} (${Math.abs(c.d - want.diameter) <= sizeTol ? basis : `between the close ${mm(lo)} mm and the loose ${mm(hi)} mm; the normal hole is ${mm(want.diameter)} mm`})`,
-                values,
-              );
-          }
-      }
-      if (!end) return;
-
-      // fasten.end: what holds the screw there
-      const kinds = [
-        ['pilot', 'a pilot the screw forms its own thread in'],
-        ['tap', 'a hole to tap'],
-        ['insert', "a heat-set insert's hole"],
-      ]
-        .map(([kind, says]) => ({ kind, says, hole: drawn(kind) }))
-        .filter((c) => c.hole);
-      const isClearance =
-        clr.normal &&
-        end.d >= (clr.close ?? clr.normal).diameter - sizeTol &&
-        end.d <= (clr.loose ?? clr.normal).diameter + sizeTol;
-      const options = () =>
-        [
-          ...kinds.map((c) => `${c.says} (${mm(c.hole.diameter)} mm)`),
-          ...(fx.made.nuts.length ? ['a nut\'s seat on a clearance hole, or a clearance hole with "nut"'] : []),
-        ].join(', ');
-      const endValues = { diameter: r3(end.d), depth: r3(end.depth) };
-      let seatNut = null;
-      if (end.pocket && !end.blind) {
-        // a seat drawn on the far side: whose nut is it
-        const sh = end.pocket.a.loop.shape,
-          across = sh === 'hex' || sh === 'square' ? end.pocket.a.loop.flats : 2 * end.pocket.a.free;
-        for (const kind of sh === 'square' ? ['square'] : ['hex', 'lock']) {
-          try {
-            const n = nutModel(kind);
-            if (across >= n.flats - 0.05 && across <= n.flats + 1 && (!seatNut || wantNut === kind))
-              seatNut = { kind, model: n, across };
-          } catch {
-            // (not a nut the fixings know: no nut seat of this kind)
-          }
-        }
-      }
-      if (end.slot) {
-        const n = end.nut.model,
-          warns = n.fits.filter((q) => q.level === 'warn' || q.level === 'fail'),
-          notes = n.fits.filter((q) => q.level === 'info'),
-          where = `${end.slot.item}'s ${end.slot.place} slot`;
-        if (end.slot.opening < fx.major)
-          say(
-            'fasten.clearance',
-            'fail',
-            `${where} opens ${mm(end.slot.opening)} mm, narrower than ${an(fx.thread)} ${fx.thread} screw (${mm(fx.major)} mm): it does not pass between the lips`,
-            { opening: end.slot.opening, major: fx.major },
-          );
-        else
-          say(
-            'fasten.clearance',
-            'pass',
-            `${an(fx.thread)} ${fx.thread} screw passes between the lips of ${where}, ${mm(end.slot.opening)} mm apart`,
-            { opening: end.slot.opening, major: fx.major },
-          );
-        say(
-          'fasten.end',
-          warns.length ? 'warn' : 'pass',
-          `ends in ${an(n.nutKind)} ${n.nutKind} nut under the lips of ${where}: ${n.name}, ${mm(end.thread)} mm of ${n.thread} thread from ${mm(end.zThr - end.mouth)} to ${mm(end.zThr - end.mouth + end.thread)} mm under the face, the slot's floor at ${mm(end.depth)} mm${n.entry === 'end' ? '. It goes in from an open end of the slot (frame.nut)' : '. It goes in through the opening, anywhere along the slot'}${warns.length || notes.length ? `. ${[...warns, ...notes].map((q) => q.text).join('; ')}` : ''}`,
-          { thread: end.thread, floor: end.depth, height: n.height, tongue: n.tongueHeight },
-        );
-      } else if (end.motor) {
-        end.kind = 'tap';
-        say(
-          'fasten.end',
-          'pass',
-          end.motor.reach
-            ? `ends in ${x.into}'s own ${fx.thread} thread, which its maker allows a screw ${mm(end.depth)} mm into (${end.motor.model}.mount_hole_reach)`
-            : `ends in ${x.into}'s own ${fx.thread} thread, ${mm(end.depth)} mm deep (${end.motor.model}.mount_hole_depth)`,
-          endValues,
-        );
-      } else if (wantNut || seatNut) {
-        const kind = wantNut ?? seatNut.kind,
-          nm = nutModel(kind);
-        if (end.blind)
-          say(
-            'fasten.end',
-            'fail',
-            `a nut is given, and ${x.into}'s hole is blind, ${mm(end.depth)} mm deep: a nut holds a screw that comes out of the far side`,
-            endValues,
-          );
-        else if (!isClearance)
-          say(
-            'fasten.end',
-            'fail',
-            `a nut holds this screw, so ${x.into} is passed through: its hole measures ${mm(end.d)} mm, and a clearance hole should be ${mm(clr.normal?.diameter ?? fx.major)} mm as drawn`,
-            endValues,
-          );
-        else {
-          const zNut = end.pocket && seatNut ? end.pocket.z0 : end.far;
-          end.kind = 'nut';
-          end.nut = {
-            kind,
-            model: nm,
-            z: zNut,
-            seated: !!(end.pocket && seatNut),
-            corner:
-              end.pocket && seatNut && (end.pocket.a.loop.corner || end.pocket.a.loop.along)
-                ? { seg: end.pocket }
-                : null,
-          };
-          say(
-            'fasten.end',
-            'pass',
-            `ends in ${an(nm.name)} ${nm.name} ${end.nut.seated ? `in its seat in ${x.into}, ${mm(seatNut.across)} mm across the flats for the nut's ${mm(nm.flats)} mm` : `on the far face of ${x.into}`}, past a ${mm(end.d)} mm clearance hole`,
-            { ...endValues, flats: nm.flats },
-          );
-        }
-      } else {
-        const bt = beamTap(s, B, O, D),
-          pe = bt ? null : printedEnd(s, B, O, D);
-        if (pe && pe.thread !== fx.thread) {
-          say(
-            'fasten.end',
-            'fail',
-            `${x.into}'s end ${pe.end} is printed with ${an(pe.thread)} ${pe.thread} ${pe.kind === 'nut' ? 'captive nut' : 'heat-set insert'} in place of a tap, and the screw is ${fx.thread}: use ${an(pe.thread)} ${pe.thread} screw (a printed foot takes it as "thread": "${pe.thread}")`,
-            { thread: pe.thread },
-          );
-          bad = true;
-          return;
-        }
-        if (bt && bt.thread !== fx.thread) {
-          say(
-            'fasten.end',
-            'fail',
-            `${x.into}'s bore ${bt.bore} is tapped ${bt.thread}, and the screw is ${fx.thread}: use ${an(bt.thread)} ${bt.thread} screw, or tap it ${fx.thread}`,
-          );
-          bad = true;
-          return;
-        }
-        if (bt) {
-          end.kind = 'tap';
-          end.blind = bt.depth < bt.length - 1e-6;
-          end.depth = Math.min(bt.depth, bt.length);
-          end.beamTap = bt;
-        }
-        const hit = bt
-          ? null
-          : kinds
-              .filter((c) => Math.abs(end.d - c.hole.diameter) <= sizeTol)
-              .sort((p, q) => Math.abs(end.d - p.hole.diameter) - Math.abs(end.d - q.hole.diameter))[0];
-        let threaded = null;
-        if (!hit && end.main.a.loop.shape !== 'round') {
-          try {
-            const t = F.threadModel(fx, { internal: true, length: Math.max(end.depth, fx.pitch * 2) });
-            if (end.free > fx.major - 2 * fx.pitch && end.free < fx.major + 1) threaded = t;
-          } catch {
-            // (no thread the fixings know for it: the hole is read as plain)
-          }
-        }
-        if (bt)
-          say(
-            'fasten.end',
-            'pass',
-            `ends in ${x.into}'s own ${bt.thread} thread, tapped ${mm(end.depth)} mm into its end bore ${bt.bore} (a machined tap, on its cut-and-drill sheet)`,
-            { ...endValues, depth: r3(end.depth) },
-          );
-        else if (hit && fx.printed && hit.kind === 'pilot') {
-          // (a plastic bolt forms no thread in plastic: a pilot is for a bought thread-forming screw)
-          say(
-            'fasten.end',
-            'fail',
-            `${x.into}'s hole is ${hit.says} (${mm(end.d)} mm as drawn), and ${fx.name} is a printed bolt: a plastic thread cannot form its own thread in plastic. Print the thread in ${x.into} (v.fixings.hole('${fx.thread}', { kind: 'thread' })), or end it in a nut or a heat-set insert`,
-            endValues,
-          );
-          bad = true;
-          return;
-        } else if (hit) {
-          end.kind = hit.kind;
-          const basis = hit.hole.basis,
-            trust =
-              basis.kind === 'measured'
-                ? 'measured'
-                : basis.kind === 'spec'
-                  ? "a standard's figure"
-                  : `${/^[aeiou]/.test(basis.kind) ? 'an' : 'a'} ${basis.kind} figure`;
-          // (a bought screw's thread in the hole: a printed bolt's strength is its own, printedBoltModel's)
-          if (hit.kind !== 'insert' && !fx.printed)
-            end.hole = threadHole(F, fx, {
-              kind: hit.kind,
-              d: end.d,
-              drilled: isBoard(B),
-              comp: compRest,
-              tol: sizeTol,
-            });
-          say(
-            'fasten.end',
-            'pass',
-            `ends in ${x.into}, in ${hit.says}: ${mm(end.d)} mm as drawn (${basis.rule}, ${trust}), ${end.blind ? `${mm(end.depth)} mm deep` : `through its ${mm(end.depth)} mm`}${end.hole ? `. The thread's strength is worked on ${end.hole.says}` : ''}`,
-            end.hole ? { ...endValues, hole: end.hole.diameter } : endValues,
-          );
-          if (hit.kind === 'insert') {
-            try {
-              end.insert = F.insertModel(fx.thread);
-            } catch {
-              end.insert = null;
-            }
-          }
-        } else if (threaded && end.free >= fx.major - 1e-9) {
-          // (a thread drawn for a larger screw: its tips stand clear of this one's crests, so its teeth hold nothing,
-          // and fixings' stripping refuses the hole: issue #710. A printed bolt's crests are no wider than a bought
-          // screw's, so its teeth reach nothing either: issue #749)
-          say(
-            'fasten.end',
-            'fail',
-            `${x.into}'s hole is a thread drawn to print whose tips are ${mm(end.free)} mm across, as wide as the ${fx.thread} screw (${mm(fx.major)} mm) or wider: its teeth do not reach the screw's thread, so nothing holds it. Draw the thread for this screw (v.fixings.hole('${fx.thread}', { kind: 'thread'${fx.printed ? '' : ", mate: 'bought'"} })), or use the screw the thread is drawn for${seenFor(drawnFor(F, s.project, end.free, sizeTol, fx.thread))}`,
-            endValues,
-          );
-          bad = true;
-          return;
-        } else if (threaded && end.free < Math.min(...printedThreads(F, fx).map((m) => m.drawn.minor)) - sizeTol) {
-          // (a thread drawn for a smaller screw: its tips stand in the way of this one's thread, which would cut the
-          // plastic away to go in, so the thread is not the one drawn and its strength is not known: issue #749. The
-          // narrowest thread drawn for this screw, less FASTEN.size, is the least taken, so a thread drawn for a
-          // printed bolt, a little narrower than one for a bought screw, still passes)
-          const own = printedThreads(F, fx)
-              .map((m) => `${mm(m.drawn.minor)} mm for ${m.mate === 'bought' ? 'a bought screw' : 'a printed bolt'}`)
-              .join(', '),
-            like = drawnFor(F, s.project, end.free, sizeTol, fx.thread);
-          say(
-            'fasten.end',
-            'fail',
-            `${x.into}'s hole is a thread drawn to print whose tips are ${mm(end.free)} mm across, narrower than the ${fx.thread} screw's own thread is drawn (its tips ${own}): the screw would cut the plastic away to go in, so nothing is known of what holds it${seenFor(like)}. ${like.length ? `Use ${an(like[0].thread)} ${like[0].thread} screw, or draw the thread for this one` : 'Draw the thread for this screw'} (v.fixings.hole('${fx.thread}', { kind: 'thread'${fx.printed ? '' : ", mate: 'bought'"} }))`,
-            endValues,
-          );
-          bad = true;
-          return;
-        } else if (threaded) {
-          end.kind = 'thread';
-          end.hole = fx.printed ? null : threadHole(F, fx, { kind: 'thread', free: end.free, tol: sizeTol });
-          say(
-            'fasten.end',
-            'pass',
-            `ends in ${x.into}, in a thread drawn to print, ${mm(end.free)} mm across its crests, ${end.blind ? `${mm(end.depth)} mm deep` : `through its ${mm(end.depth)} mm`}${end.hole ? `. The thread's strength is worked on ${end.hole.says}` : ''}`,
-            end.hole ? { ...endValues, hole: end.hole.diameter } : endValues,
-          );
-        } else if (isClearance)
-          say(
-            'fasten.end',
-            'fail',
-            `nothing holds the screw in ${x.into}: its hole measures ${mm(end.d)} mm, a clearance hole. The far end should be ${options()}`,
-            endValues,
-          );
-        else
-          say(
-            'fasten.end',
-            'fail',
-            `${x.into}'s hole measures ${mm(end.d)} mm, which is no hole for ${fx.thread}: the far end should be ${options()}`,
-            endValues,
-          );
-      }
-
-      // fasten.length: the length chosen, or the one given held to the stack as measured
-      const zGrip = end.kind === 'nut' ? end.nut.z : end.mouth,
-        grip = zGrip - zHead,
-        stack = zGrip - zSeat,
-        intoMat = matOf(B),
-        tipRoom = DEFAULTS.tip_room.value;
-      sc.grip = r3(grip);
-      let pick = null,
-        none = null,
-        need = null;
-      if (end.slot) {
-        // the shortest sold length with a hex nut's height of thread in the slot nut, its tip short of the slot's floor
-        const hexH = fx.figures.nut_height?.value;
-        need = r3(hexH ? Math.min(end.thread, hexH) : end.thread);
-        const lo = end.zThr + need - zHead,
-          hi = end.floor - FASTEN.floor.value - zHead;
-        // (a printed bolt is printed to any whole millimetre: every one from the shortest up is "sold")
-        const sold = fx.printed
-            ? Array.from(
-                { length: Math.max(0, Math.floor(hi + EPS) - Math.ceil(lo - EPS) + 1) },
-                (_, i) => Math.ceil(lo - EPS) + i,
-              )
-            : fx.figures.lengths?.value || [],
-          L0 = sold.find((l) => l >= lo - EPS && l <= hi + EPS);
-        end.need = need;
-        end.window = [r3(lo), r3(hi)];
-        if (L0)
-          pick = {
-            name: F.screwModel(fx, { length: L0, head: form }).name,
-            length: L0,
-            engaged: r3(Math.min(end.thread, zHead + L0 - end.zThr)),
-            spare: r3(end.floor - zHead - L0),
-          };
-        else if (fx.printed)
-          none = `no whole millimetre from ${mm2(lo)} to ${mm2(hi)} mm is a length for the printed bolt: ${mm2(grip)} mm under its head (${end.slot.part}${washer ? ', the washer' : ''} and ${lipSays(end.slot)}) leaves ${mm2(hi - lo)} mm between ${mm2(need)} mm in the nut and ${mm2(FASTEN.floor.value)} mm kept off the slot's floor. A part of another thickness, or a washer under the head`;
-        else
-          none = `no ${fx.thread} ${form} screw is sold from ${mm2(lo)} to ${mm2(hi)} mm long, what ${mm2(grip)} mm under its head (${end.slot.part}${washer ? ', the washer' : ''} and ${lipSays(end.slot)}) leaves: ${mm2(need)} mm in the nut and ${mm2(FASTEN.floor.value)} mm kept off the slot's floor (${(sold.filter((l) => l < lo - EPS).at(-1) ?? null) != null ? `${fx.thread}x${sold.filter((l) => l < lo - EPS).at(-1)} engages too little, ` : ''}${sold.find((l) => l > hi + EPS) != null ? `${fx.thread}x${sold.find((l) => l > hi + EPS)} reaches the floor` : 'none is that long'}). A part of another thickness, or a washer under the head`;
-      } else if (end.motor && form !== 'set') {
-        // the longest sold length that stops short of the motor's thread's end, as motor.mount chooses
-        const sold = fx.figures.lengths?.value || [],
-          room = end.depth - (end.motor.reach ? 0 : tipRoom),
-          L0 = [...sold].reverse().find((l) => l > grip + EPS && l - grip <= room + (end.motor.reach ? READ : EPS)); // (a maker's reach is the limit itself: no room kept past it, the mesh's grid allowed)
-        if (L0)
-          pick = {
-            name: F.screwModel(fx, { length: L0, head: form }).name,
-            length: L0,
-            engaged: r3(L0 - grip),
-            spare: r3(room - (L0 - grip)),
-          };
-        else
-          none = end.motor.reach
-            ? `no ${fx.thread} ${form} screw that is sold goes ${mm2(grip)} mm under its head into ${x.into} and stops within the ${mm2(end.depth)} mm its maker allows`
-            : `no ${fx.thread} ${form} screw that is sold goes ${mm2(grip)} mm under its head into ${x.into} and stops within its ${mm2(end.depth)} mm of thread, ${mm2(tipRoom)} mm kept at its tip`;
-        need = pick ? pick.engaged : null;
-      } else if (end.kind && form !== 'set' && stack > 1e-6) {
-        const into = {
-          kind: end.kind,
-          ...(end.kind === 'nut'
-            ? { nut: end.nut.kind }
-            : end.blind
-              ? end.kind === 'insert'
-                ? { room: Math.max(end.depth - tipRoom, end.insert?.length ?? 0) }
-                : { depth: end.depth }
-              : { through: true }),
-          ...(['tap', 'thread'].includes(end.kind) && intoMat.cls
-            ? { material: intoMat.known ? intoMat.name : intoMat.cls }
-            : {}),
-        };
-        try {
-          pick = F.lengthFor(r3(stack), fx, { into, head: form, ...(washer ? { washer: true } : {}) });
-          need = pick.need;
-        } catch (e) {
-          none = e.message.replace(/^lengthFor: /, '');
-        }
-      }
-      // how much thread the far end offers, and how much the rule for it asks
-      const avail = !end.kind
-        ? 0
-        : end.slot
-          ? end.thread
-          : end.kind === 'nut'
-            ? end.nut.model.height
-            : end.kind === 'insert'
-              ? Math.min(end.insert?.length ?? end.depth, end.depth)
-              : end.depth;
-      if (need == null && end.kind) {
-        if (end.kind === 'nut') need = end.nut.model.height;
-        else if (end.kind === 'insert')
-          need = Math.min(DEFAULTS.insert_engagement.value * fx.major, end.insert?.length ?? Infinity);
-        else if (end.kind === 'pilot' && fx.figures.pilot_depth) need = fx.figures.pilot_depth.value;
-        else {
-          try {
-            need = F.engagement(fx, {
-              depth: 1,
-              material: end.kind === 'pilot' ? 'plastic' : intoMat.known ? intoMat.name : (intoMat.cls ?? 'plastic'),
-            }).need;
-          } catch {
-            need = null;
-          }
-        }
-      }
-      let L = given ?? pick?.length ?? null,
-        sold = true;
-      if (form === 'set' && L == null) L = Math.max(1, Math.floor(end.depth));
-      if (L == null) {
-        const want = grip + (need ?? fx.major),
-          listed = fx.figures.lengths?.value;
-        L = (Array.isArray(listed) && listed.find((l) => l >= want - 1e-9)) || Math.ceil(want);
-      } // (none fits: drawn at the nearest, so the picture still shows the joint)
-      let model;
-      try {
-        model = F.screwModel(fx, { length: L, head: form });
-      } catch (e) {
-        sold = false;
-        model = F.screwModel(fx, { length: L, head: form, anyLength: true });
-        if (given != null) say('fasten.length', 'fail', e.message.replace(/^screw: /, ''));
-      }
-      const inEnd = L - grip,
-        zTip = zHead + L,
-        inThread = end.slot ? zTip - end.zThr : inEnd; // (a slot nut's thread starts in its tongue, in the opening)
-      sc.dir = D;
-      sc.engaged = end.kind ? r3(Math.max(0, Math.min(inThread, avail))) : 0;
-      sc.endKind = end.kind ?? null;
-      sc.intoMaterial = intoMat.known ? intoMat.name : null;
-      sc.hole = end.hole ?? null; // (the hole the thread is in, as fixings' stripping takes it: threadHole)
-      sc.bear = (washer ? washer.diameter : (head?.across ?? fx.major * 2)) / 2;
-      sc.length = L;
-      sc.model = model;
-      sc.between = [at(zHead), at(zTip)];
-      sc.end = end.kind ?? null;
-      // a screw into a thread in plastic (a pilot, a tapped or a printed thread): the most torque to tighten it to keeps its
-      // preload to the thread's stripping load over fixings.load_margin, as screwLoad does. A stripping load is an estimate
-      // and a torque's clamp scatters by a quarter to a third, so the seat alone may ask more than the thread takes
-      let threadMost = null; // { torque, strip }: rounded down to the hundredth, as screwLoad's
-      // (what the thread is in, said with the hole that sets the depth of its tooth: issue #710)
-      const threadIn = `${sc.intoMaterial}${sc.hole ? `, in ${sc.hole.short},` : ''}`;
-      if (!fx.printed && ['pilot', 'tap', 'thread'].includes(sc.endKind) && sc.intoMaterial && sc.engaged > 0) {
-        try {
-          const strip = F.stripping(fx, {
-            depth: sc.engaged,
-            material: sc.intoMaterial,
-            ...(sc.hole ? { hole: sc.hole.hole } : {}),
-          }).strip;
-          threadMost = {
-            strip,
-            torque:
-              Math.floor(
-                ((DEFAULTS.nut_factor.value * fx.major * strip) / DEFAULTS.load_margin.value / 1000) * 100 + 1e-9,
-              ) / 100,
-          };
-        } catch {
-          threadMost = null;
-        }
-      }
-      const threadSays = (t) =>
-        threadMost && threadMost.torque < t
-          ? `; its thread in ${threadIn} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate, so tighten to ${mm(threadMost.torque)} N m at most, half that`
-          : ''; // (where the thread holds a screw to less than the seat)
-      const lenValues = { length: L, grip: r3(grip), into: r3(inEnd) },
-        under = `${mm2(grip)} mm under its head${washer ? ' (its washer with it)' : ''}`;
-      const wouldDo = pick && pick.length !== L ? `${pick.name} would do` : null;
-      if (given == null) {
-        if (pick && end.slot)
-          say(
-            'fasten.length',
-            'pass',
-            `${pick.name} chosen, the shortest ${fx.printed ? 'that fits (a printed bolt is printed to any whole millimetre)' : 'sold that fits'}: ${under} (${end.slot.part}${washer ? ', the washer' : ''} and ${lipSays(end.slot)}), ${mm2(pick.engaged)} mm into its nut, its tip ${mm2(zTip - end.mouth)} mm into the slot and ${mm2(pick.spare)} mm short of its floor`,
-            { ...lenValues, floor: r3(pick.spare) },
-          );
-        else if (pick)
-          say(
-            'fasten.length',
-            'pass',
-            `${pick.name} chosen, the ${end.motor ? (end.motor.reach ? 'longest sold that goes no further than its maker allows' : 'longest sold that stops short of the end of the thread') : fx.printed ? 'shortest that fits (a printed bolt is printed to any whole millimetre)' : 'shortest sold that fits'}: ${under} and ${mm2(pick.engaged)} mm into ${x.into}${end.kind === 'nut' ? "'s nut" : ''}${pick.spare != null ? `, ${mm2(pick.spare)} mm short of bottoming out` : ''}`,
-            lenValues,
-          );
-        else if (none) say('fasten.length', 'fail', `no length chosen: ${none}`, lenValues);
-        else if (form !== 'set')
-          say(
-            'fasten.length',
-            'info',
-            `no length chosen until the far end is one a screw holds in: ${model.name} is drawn`,
-            lenValues,
-          );
-      } else if (inEnd <= EPS)
-        say(
-          'fasten.length',
-          'fail',
-          `${model.name} does not reach ${x.into}: it is ${mm2(L)} mm long and there is ${under}${wouldDo ? `. ${wouldDo}` : ''}`,
-          lenValues,
-        );
-      else if (end.slot && zTip > end.floor - FASTEN.floor.value + EPS)
-        say(
-          'fasten.length',
-          'fail',
-          `${model.name} reaches the slot's floor: with ${under} its tip goes ${mm2(zTip - end.mouth)} mm into ${end.slot.item}'s ${end.slot.place} slot, whose floor is ${mm2(end.depth)} mm under the face, where ${mm2(FASTEN.floor.value)} mm is kept: it presses on the beam's core and not on its nut${wouldDo ? `. ${wouldDo}` : ''}`,
-          { ...lenValues, floor: r3(end.floor - zTip) },
-        );
-      else if (end.slot)
-        say(
-          'fasten.length',
-          sold ? 'pass' : 'info',
-          `${model.name} reaches: ${under}, its tip ${mm2(zTip - end.mouth)} mm into the slot, ${mm2(end.floor - zTip)} mm short of its floor`,
-          lenValues,
-        );
-      else if (
-        end.blind &&
-        inEnd > end.depth - (end.kind === 'insert' || end.motor?.reach ? 0 : tipRoom) + (end.motor?.reach ? READ : EPS)
-      )
-        say(
-          'fasten.length',
-          'fail',
-          `${model.name} bottoms out: with ${under} it goes ${mm2(inEnd)} mm into a hole ${mm2(end.depth)} mm deep${end.kind === 'insert' ? '' : `, where ${mm2(tipRoom)} mm is kept at its tip`}, so it tightens on its tip and not on its head${wouldDo ? `. ${wouldDo}` : `. Deepen the hole to ${mm2(inEnd + tipRoom)} mm, or use a shorter screw`}`,
-          { ...lenValues, depth: r3(end.depth) },
-        );
-      else {
-        const far = end.kind === 'nut' ? end.nut.z + end.nut.model.height : end.far,
-          out = end.blind ? 0 : zTip - far,
-          most = FASTEN.proud.value * fx.major;
-        if (out > most + EPS)
-          say(
-            'fasten.length',
-            'warn',
-            `${model.name} stands ${mm2(out)} mm proud of ${end.kind === 'nut' ? 'its nut' : `${x.into}'s far face`}, more than its own diameter${wouldDo ? `: ${wouldDo}` : ''}`,
-            { ...lenValues, proud: r3(out) },
-          );
-        else if (sold)
-          say(
-            'fasten.length',
-            'pass',
-            `${model.name} reaches: ${under}, ${mm2(inEnd)} mm into ${x.into}${end.kind === 'nut' ? "'s nut" : ''}${end.blind ? `, ${mm2(end.depth - inEnd)} mm short of the hole's end` : out > 1e-6 ? `, its tip ${mm2(out)} mm proud` : ''}`,
-            lenValues,
-          );
-      }
-
-      wallSays(end, { x, fx, flip, R, intoMat, say });
-
-      // fasten.engagement: thread engaged at the far end, against the rule for what it is in
-      if (end.motor && form !== 'set') {
-        // a bought part's thread: held to its depth, and to the least engagement any metal is given (engagement.steel), as motor.mount is
-        const e = Math.max(0, Math.min(inEnd, end.depth)),
-          least = r3(F.engagement(fx, { depth: 1, material: 'steel' }).need),
-          turns = +(e / fx.pitch).toFixed(1),
-          values = { engaged: r3(e), depth: end.depth, turns, least };
-        if (end.motor.reach && e >= Math.min(least, end.depth) - EPS)
-          say(
-            'fasten.engagement',
-            'pass',
-            `${mm(e)} mm into ${x.into}'s own thread, ${mm(turns)} turns: as far as its maker allows (${end.motor.model}.mount_hole_reach, ${mm(end.depth)} mm), its thread rated by its maker`,
-            values,
-          );
-        else if (e >= least - EPS)
-          say(
-            'fasten.engagement',
-            'pass',
-            `${mm(e)} mm of ${x.into}'s own thread, ${mm(turns)} turns of its ${mm(end.depth)} mm: a bought part's thread, held to its depth and to the ${mm(least)} mm engagement.steel gives any metal`,
-            values,
-          );
-        else
-          say(
-            'fasten.engagement',
-            'fail',
-            `${mm(e)} mm of ${x.into}'s own thread, ${mm(turns)} turns of its ${mm(end.depth)} mm: less than the ${mm(least)} mm engagement.steel gives any metal, so the thread strips before the screw holds. A longer screw, or a counterbore to sink its head`,
-            values,
-          );
-      } else if (end.kind && need != null && form !== 'set') {
-        // (held to the micron it is said in: the length was chosen from the stack rounded to the micron)
-        const engaged = Math.max(0, Math.min(inThread, avail)),
-          ok = r3(engaged) >= need - EPS,
-          values = { engaged: r3(engaged), need: r3(need), turns: +(engaged / fx.pitch).toFixed(1) };
-        const what2 =
-          end.kind === 'nut'
-            ? `its ${end.nut.model.name}, ${mm(avail)} mm high`
-            : end.kind === 'insert'
-              ? `the insert, ${mm(avail)} mm long`
-              : `${intoMat.name ? `${intoMat.name}${intoMat.cls && intoMat.known ? ` (a${intoMat.cls === 'aluminium' ? 'n' : ''} ${intoMat.cls})` : ''}` : end.kind === 'pilot' ? 'plastic' : x.into}`;
-        const rule = end.slot
-          ? `${fx.set}.nut_height asks ${mm(need)} mm, a hexagon nut's height of thread`
-          : end.kind === 'nut'
-            ? 'a nut wants its whole height engaged'
-            : end.kind === 'insert'
-              ? `fixings.insert_engagement asks a diameter of thread or the whole insert, ${mm(need)} mm`
-              : end.kind === 'pilot' && fx.figures.pilot_depth
-                ? `${fx.set}.pilot_depth asks ${mm(need)} mm`
-                : `engagement.${end.kind === 'pilot' ? 'plastic' : (intoMat.cls ?? 'plastic')} asks ${mm(need / fx.major)} diameters, ${mm(need)} mm`;
-        if (ok)
-          say(
-            'fasten.engagement',
-            'pass',
-            `${mm(engaged)} mm of thread in ${what2}, ${mm(values.turns)} turns: ${rule}`,
-            values,
-          );
-        else {
-          const cure =
-            avail < need - EPS
-              ? end.kind === 'insert' || end.kind === 'nut'
-                ? `there is only ${mm(avail)} mm of it`
-                : `the hole offers ${mm(avail)} mm: ${end.blind ? `deepen it to ${mm(need + tipRoom)} mm` : `${x.into} wants ${mm(need)} mm of thread on the axis`}`
-              : pick && pick.length > L
-                ? `${pick.name} would do`
-                : none
-                  ? none
-                  : `a screw ${mm(grip + need)} mm or longer would do`;
-          say(
-            'fasten.engagement',
-            'fail',
-            `${model.name} engages ${mm(engaged)} mm of thread in ${what2}, ${mm(values.turns)} turns, where ${rule}: ${cure}`,
-            values,
-          );
-        }
-      } else if (end.kind && form !== 'set')
-        say(
-          'fasten.engagement',
-          'info',
-          `nothing says what ${x.into} is made of, so the thread engaged in it is not held to a rule: give its object a "material"`,
-        );
-
-      // fasten.seat: a flat seat under the head, as wide as the head and square to the axis, and what it takes
-      if (A && lips) {
-        // a head on a slot's lips: held where it spans the opening, and, inside the slot, where it fits in the cavity
-        const across = washer ? washer.diameter : head.across,
-          values = {
-            across,
-            opening: lips.opening,
-            ...(lips.inside ? { cavity: lips.cavityWidth, room: lips.room, height: head.height } : {}),
-          },
-          of = `${A.name}'s slot (${lips.slot})`;
-        if (form === 'countersunk' || across <= lips.opening + 1e-9)
-          say(
-            'fasten.seat',
-            'fail',
-            `the ${form} head, ${mm(across)} mm across, ${form === 'countersunk' ? 'has no cone to sit in on' : 'pulls through'} ${of}, whose lips are ${mm(lips.opening)} mm apart: a head wider than the opening, a button or a cap, holds`,
-            values,
-          );
-        else if (lips.inside && across > lips.cavityWidth + 1e-9)
-          say(
-            'fasten.seat',
-            'fail',
-            `the head, ${mm(across)} mm across, does not go into ${of}, ${mm(lips.cavityWidth)} mm wide under its lips: a smaller head, or a join that puts the head outside the beam`,
-            values,
-          );
-        else if (lips.inside && head.height > lips.room + 1e-9)
-          say(
-            'fasten.seat',
-            'fail',
-            `the head, ${mm(head.height)} mm high, does not fit under the lips of ${of}, which has ${mm(lips.room)} mm at its full width: a lower head (a button)`,
-            values,
-          );
-        else {
-          // what the lips take: the head's circle less the strip of the opening across it, against the beam's alloy;
-          // the tightening is the least of that and a screw tightened fully (three quarters of its proof load)
-          const bt = lipsTake(F, s, x.lips.item, fx, across, lips.opening),
-            v2 = bt ? { ...values, area: bt.area, limit: bt.limit, force: bt.force, torque: bt.torque } : values;
-          if (bt) {
-            sc.most = bt.most;
-            sc.seatForce = bt.force;
-          }
-          // a torque given: its clamp held to what the lips take fixings.load_margin times over, as on a flat seat
-          // (issue #639): past half of it a warning naming the most to tighten to, past all of it a failure
-          const want = DEFAULTS.load_margin.value,
-            clamp = torque != null && bt ? (torque * 1000) / (DEFAULTS.nut_factor.value * fx.major) : null,
-            lipsMost = bt ? Math.min(bt.most, threadMost?.torque ?? Infinity) : null,
-            level =
-              clamp == null || clamp * want <= bt.force + 1e-9 ? 'pass' : clamp <= bt.force + 1e-9 ? 'warn' : 'fail',
-            clampSays =
-              clamp == null
-                ? ''
-                : `. At ${mm(torque)} N m the screw clamps with ${mm(+clamp.toFixed(1))} N${level === 'pass' ? `, ${mm(+(bt.force / clamp).toFixed(2))} times under what the lips take` : level === 'warn' ? `: more than half what the lips take, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the head may crush the lips as it is done up. Tighten to ${mm(lipsMost)} N m at most` : `: more than the lips take, so tightening it that far crushes them. Tighten to ${mm(lipsMost)} N m at most`}`;
-          say(
-            'fasten.seat',
-            level,
-            `the head, ${mm(across)} mm across, bears on the lips of ${of} ${lips.inside ? `from inside, in its ${mm(lips.cavityWidth)} mm cavity (${mm(head.height)} mm of the ${mm(lips.room)} mm under the lips)` : 'from outside'}, on each side of its ${mm(lips.opening)} mm opening${bt ? `; ${bt.text}${threadSays(bt.most)}` : ''}${clampSays}`,
-            clamp == null ? v2 : { ...v2, clamp: +clamp.toFixed(1), most: lipsMost },
-          );
-        }
-      } else if (A) {
-        const seatPart = A.segs[bore0],
-          near = seatPart.of.near,
-          zLocal = (z) => (flip ? -z : z),
-          bearR = (washer ? washer.diameter : head.across) / 2,
-          boreR = seatPart.a.free,
-          seatMat = matOf(A); // (boreR: the hole's mouth at the seat, a lead-in with it)
-        const e = 0.02;
-        if (form === 'countersunk') {
-          if (!cone)
-            say(
-              'fasten.seat',
-              'fail',
-              `a countersunk head sits in a ${mm(head.angle)}° countersink, and ${A.name}'s hole has a square edge: the head stands ${mm(proud)} mm proud on a line of contact. Draw it with v.fixings.countersink`,
-              { proud: r3(proud) },
-            );
-          else {
-            const ang = (2 * Math.atan((cone.a.free - cone.b.free) / (cone.z1 - cone.z0)) * 180) / Math.PI,
-              okAngle = Math.abs(ang - head.angle) <= FASTEN.countersink.value;
-            if (!okAngle)
-              say(
-                'fasten.seat',
-                'fail',
-                `${A.name}'s countersink is ${mm(+ang.toFixed(1))}°, and ${fx.thread}'s countersunk head is ${mm(head.angle)}°: the head bears on a line, not on its cone`,
-                { angle: +ang.toFixed(1), wanted: head.angle },
-              );
-            else if (proud > 0.05)
-              say(
-                'fasten.seat',
-                'warn',
-                `${A.name}'s countersink is ${mm(2 * cone.a.free)} mm across at its mouth, and the head is ${mm(head.across)} mm: the head stands ${mm(proud)} mm proud`,
-                { proud: r3(proud), angle: +ang.toFixed(1) },
-              );
-            else
-              say(
-                'fasten.seat',
-                'pass',
-                `the countersunk head sits in a ${mm(+ang.toFixed(1))}° countersink in ${A.name}, its top ${zSeat - A.reach[0] > 0.01 ? `${mm(zSeat - A.reach[0])} mm under the face` : 'flush with the face'}`,
-                { angle: +ang.toFixed(1), sunk: r3(zSeat - A.reach[0]) },
-              );
-          }
-        } else {
-          const under = Math.min(
-              ring(near, zLocal(zSeat + e), boreR + 0.6 * (bearR - boreR), false),
-              ring(near, zLocal(zSeat + e), bearR - e, false),
-            ),
-            over = Math.max(
-              ring(near, zLocal(zSeat - e), boreR + 0.6 * (bearR - boreR), false),
-              ring(near, zLocal(zSeat - e), bearR - e, false),
-            );
-          const whole = under > 1 - 1e-9 && over < 1e-9,
-            values = { under: r3(under), across: 2 * bearR, hole: r3(2 * boreR) };
-          if (!flat || !whole)
-            say(
-              'fasten.seat',
-              'fail',
-              flat && washer && over > 1e-9 && zSeat - A.reach[0] > 0.01
-                ? `the washer, ${mm(2 * bearR)} mm across, does not go down ${A.name}'s counterbore to the seat: the counterbore is drawn for the head alone (${mm(head.across)} mm)`
-                : !flat || over > 1e-9
-                  ? `the ${washer ? 'washer' : 'head'} has no flat seat on ${A.name}: the face under it is not square to the screw (${cone ? 'a cone' : `material stands above the seat on ${Math.round(over * 100)}% of the way round`})`
-                  : `the ${washer ? 'washer' : 'head'} overhangs its seat on ${A.name}: there is material under ${Math.round(under * 100)}% of the ring out to its ${mm(2 * bearR)} mm, where a flat seat as wide as the ${washer ? 'washer' : 'head'} is asked`,
-              values,
-            );
-          else {
-            // what the seat takes: the ring under the head as drawn, against the strength of what it sits on
-            let st = null;
-            if (seatMat.name && seatMat.known) {
-              try {
-                st = F.seating(fx, {
-                  head: form,
-                  material: seatMat.name,
-                  ...(torque != null ? { torque: torque * 1000 } : fx.printed ? { force: 1 } : {}),
-                });
-              } catch {
-                st = null;
-              }
-            } // (a printed bolt has no proof load to tighten to: only what the seat takes is read)
-            const sunk = zSeat - A.reach[0],
-              where = `a flat seat on ${A.name}${sunk > 0.01 ? `, ${mm(sunk)} mm down its counterbore` : ''}, whole out to the ${washer ? 'washer' : 'head'}'s ${mm(2 * bearR)} mm`;
-            if (!st)
-              say(
-                'fasten.seat',
-                'pass',
-                `${where}${seatMat.name ? ` (no strength is known for ${seatMat.name}, so the pressure under it is not checked)` : ''}`,
-                values,
-              );
-            else {
-              // (the head bears on the flat face under it, its bearing diameter dw, where its rule set gives it:
-              // seating says which it took)
-              const outline = st.head === 'hex' ? head.across * Math.cos(Math.PI / 6) : head.across,
-                D2 = st.bearing ?? outline,
-                faceSays =
-                  !washer && Math.abs(D2 - outline) > 0.01 ? `, out to the head's ${mm(r3(D2))} mm bearing face,` : '',
-                area = (d) => (Math.PI / 4) * (d * d - (2 * boreR) ** 2),
-                bare = area(D2),
-                onWasher = st.washer ? area(st.washer.diameter) : null,
-                mine = washer ? onWasher : bare;
-              const takes = st.limit * mine,
-                K = DEFAULTS.nut_factor.value,
-                torqueOf = (N) => (K * fx.major * N) / 1000,
-                v2 = {
-                  ...values,
-                  area: +mine.toFixed(2),
-                  limit: st.limit,
-                  force: +takes.toFixed(1),
-                  ...(fx.printed ? {} : { torque: +torqueOf(takes).toFixed(3) }),
-                }; // (a printed bolt: no tightening torque)
-              // the most to tighten to: half what the seat takes, within a screw tightened fully (seatMost), with a load
-              // on the joint or without
-              const seatSafe = fx.printed ? null : seatMost(fx, takes, fullOf(F, fx).torque),
-                takesSays = `takes ${mm(+takes.toFixed(0))} N, a tightening of ${mm(+torqueOf(takes).toFixed(2))} N m`,
-                safeSays =
-                  seatSafe == null
-                    ? ''
-                    : seatSafe < hundredthDown(torqueOf(takes) / DEFAULTS.load_margin.value)
-                      ? `, more than the screw tightened fully: tighten to ${mm(seatSafe)} N m at most, three quarters of its proof load`
-                      : `, so tighten to ${mm(seatSafe)} N m at most, ${HALF_THAT}`;
-              // a washer, where there is none, would let the screw be tightened further: the most it allows, held to half
-              // what a thread in plastic strips at, where that is more than without it
-              const onIt =
-                  !washer && onWasher && sunk <= 0.01 && seatSafe != null
-                    ? Math.min(seatMost(fx, st.limit * onWasher, fullOf(F, fx).torque), threadMost?.torque ?? Infinity)
-                    : null,
-                washerMost = onIt != null && onIt > Math.min(seatSafe, threadMost?.torque ?? Infinity) ? onIt : null;
-              if (!fx.printed) {
-                sc.most = seatSafe;
-                sc.seatForce = takes;
-              } // (a printed bolt is done up by hand: no torque to tighten to)
-              if (torque == null && fx.printed)
-                say(
-                  'fasten.seat',
-                  'pass',
-                  `${where}; on ${st.material} (${mm(st.limit)} MPa) its ${mm(+mine.toFixed(1))} mm²${faceSays} takes ${mm(+takes.toFixed(0))} N. A printed bolt is done up by hand, with no torque to tighten to`,
-                  v2,
-                );
-              else if (torque == null)
-                say(
-                  'fasten.seat',
-                  'pass',
-                  `${where}; on ${st.material} (${mm(st.limit)} MPa) its ${mm(+mine.toFixed(1))} mm²${faceSays} ${takesSays}${safeSays}${washerMost != null ? `; the ${fx.thread} washer would raise what it takes to ${mm(+(st.limit * onWasher).toFixed(0))} N, so it could be tightened to ${mm(washerMost)} N m` : ''}${threadSays(seatSafe)}`,
-                  v2,
-                );
-              else {
-                // A torque given: its clamp held to what the seat takes fixings.load_margin times over, as a torque into
-                // a thread in plastic is (fasten.torque, issue #582). Past half of it the seat warns, naming the most to
-                // tighten to; past all of it, it fails (issue #639)
-                const p = st.force / mine,
-                  want = DEFAULTS.load_margin.value,
-                  within = p <= st.limit + 1e-9,
-                  spare = p * want <= st.limit + 1e-9,
-                  pw = onWasher ? st.force / onWasher : null,
-                  // (where the washer brings a failing seat within, but not under half, following it alone still warns:
-                  // say so, with the most to tighten to on it)
-                  washerHint =
-                    pw == null
-                      ? ''
-                      : pw * want <= st.limit + 1e-9
-                        ? 'under half its strength: give "washer": true'
-                        : `within its strength but more than half of it, so it still warns: give "washer": true${onIt != null ? ` and tighten to ${mm(onIt)} N m at most` : ''}`,
-                  // the most to tighten to: the no-torque branch's figure, or for a printed bolt half the seat's take
-                  most = fx.printed
-                    ? hundredthDown(torqueOf(takes) / want)
-                    : Math.min(seatSafe, threadMost?.torque ?? Infinity);
-                // A printed bolt turned to a torque by hand: the clamp is T = K d F with steel's nut factor, an estimate for a
-                // plastic thread, and held against what the bolt itself breaks at, since a printed bolt breaks long before a seat gives
-                const turned = fx.printed
-                  ? `turned by hand to ${mm(torque)} N m, it clamps with about ${mm(st.force)} N (T = K d F, fixings.nut_factor ${mm(K)} for steel threads: an estimate for a printed one)`
-                  : null;
-                if (fx.printed) {
-                  const bolt = F.printedBoltModel(fx, { length: L, head: form, material, nut: boltMate(sc) }),
-                    ok = st.force * want <= bolt.breaking + 1e-9,
-                    safe = Math.floor(torqueOf(bolt.breaking / want) * 100 + 1e-9) / 100; // (down to the hundredth: rounded up, the most named would fail its own check)
-                  say(
-                    'fasten.torque',
-                    ok ? 'pass' : st.force <= bolt.breaking ? 'warn' : 'fail',
-                    `${turned}: ${ok ? `${mm(+(bolt.breaking / st.force).toFixed(2))} times under the ${mm(bolt.breaking)} N it breaks at (${bolt.governs})` : `${st.force <= bolt.breaking ? `under the ${mm(bolt.breaking)} N it breaks at (${bolt.governs}), but not ${mm(want)} times (fixings.load_margin)` : `more than the ${mm(bolt.breaking)} N it breaks at (${bolt.governs}): turning it that far breaks it`}. Turn it to ${mm(safe)} N m at most, or snug by hand with no torque given`}`,
-                    {
-                      torque,
-                      force: st.force,
-                      breaking: bolt.breaking,
-                      margin: +(bolt.breaking / st.force).toFixed(2),
-                      most: safe,
-                    },
-                  );
-                }
-                if (spare)
-                  say(
-                    'fasten.seat',
-                    'pass',
-                    `${where}; ${turned ?? `at ${mm(torque)} N m the screw clamps with ${mm(st.force)} N`}, ${mm(+p.toFixed(1))} MPa under the ${washer ? 'washer' : 'head'} on ${st.material}, whose strength is ${mm(st.limit)} MPa`,
-                    { ...v2, pressure: +p.toFixed(1) },
-                  );
-                else if (within)
-                  say(
-                    'fasten.seat',
-                    'warn',
-                    `${where}; ${turned ?? `at ${mm(torque)} N m the screw clamps with ${mm(st.force)} N`}, ${mm(+p.toFixed(1))} MPa under the ${washer ? 'washer' : 'head'} on ${st.material}, whose strength is ${mm(st.limit)} MPa: more than half of it, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the ${washer ? 'washer' : 'head'} may crush the plastic under it as it is done up. ${fx.printed ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m): turn it to ${mm(most)} N m at most, half that` : `The seat ${takesSays}${safeSays}${threadSays(seatSafe)}`}${!washer && pw != null && pw * want <= st.limit + 1e-9 && sunk <= 0.01 && !(threadMost && threadMost.torque < torque) ? `; or the ${fx.thread} washer, ${mm(st.washer.diameter)} mm across, brings it to ${mm(+pw.toFixed(1))} MPa, under half: give "washer": true` : ''}`,
-                    { ...v2, pressure: +p.toFixed(1), most, ...(pw != null ? { washer: +pw.toFixed(1) } : {}) },
-                  );
-                else
-                  say(
-                    'fasten.seat',
-                    'fail',
-                    `${turned ?? `at ${mm(torque)} N m the screw clamps with ${mm(st.force)} N`}: ${mm(+p.toFixed(1))} MPa under the ${washer ? 'washer' : 'head'} on ${st.material}, whose strength is ${mm(st.limit)} MPa. ${!washer && pw != null && pw <= st.limit && sunk <= 0.01 && !(threadMost && threadMost.torque < torque) ? `The ${fx.thread} washer, ${mm(st.washer.diameter)} mm across, brings it to ${mm(+pw.toFixed(1))} MPa, ${washerHint}` : threadMost && threadMost.torque < seatSafe ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m), and its thread in ${threadIn} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate: tighten to ${mm(threadMost.torque)} N m at most, half that` : fx.printed ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m): turn it no further than that, or spread the load wider` : `The seat ${takesSays}${safeSays}, or spread the load wider`}`,
-                    { ...v2, pressure: +p.toFixed(1), ...(pw != null ? { washer: +pw.toFixed(1) } : {}) },
-                  );
-              }
-            }
-          }
-        }
-      }
-      // the torque to tighten to: half the seat's take, held to half what a thread in plastic strips at
-      if (sc.most != null && threadMost && threadMost.torque < sc.most) {
-        sc.most = threadMost.torque;
-        sc.mostBy = 'thread';
-      }
-      // a torque given for a steel screw into a thread in plastic, with a load on the joint or without: its clamp held
-      // against what the thread is estimated to strip at, fixings.load_margin times over (issue #582)
-      if (torque != null && threadMost) {
-        const K = DEFAULTS.nut_factor.value,
-          want = DEFAULTS.load_margin.value,
-          force = (torque * 1000) / (K * fx.major),
-          strip = threadMost.strip,
-          level = force * want <= strip + 1e-9 ? 'pass' : force <= strip + 1e-9 ? 'warn' : 'fail',
-          of = `the ${mm(+strip.toFixed(0))} N its thread in ${threadIn} is estimated to strip at`;
-        say(
-          'fasten.torque',
-          level,
-          `at ${mm(torque)} N m the screw clamps with about ${mm(+force.toFixed(1))} N (T = K d F, fixings.nut_factor ${mm(K)}, an estimate)${
-            level === 'pass'
-              ? `, ${mm(+(strip / force).toFixed(2))} times under ${of}`
-              : level === 'warn'
-                ? `: more than half ${of}, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the thread may strip as it is done up. Tighten to ${mm(threadMost.torque)} N m at most`
-                : `: more than ${of}, so tightening it that far strips the thread. Tighten to ${mm(threadMost.torque)} N m at most`
-          }`,
-          {
-            torque,
-            force: +force.toFixed(1),
-            strip: +strip.toFixed(1),
-            margin: +(strip / force).toFixed(2),
-            most: threadMost.torque,
-          },
-        );
-      }
-
-      // The hardware, each piece where it sits: its own frame, the item it moves with, the way it comes out, what it may overlap
-      const host = (r) => r.parts[0],
-        up = D.map((c) => -c),
-        piece = (kind, m, o, P, Z, r, lift, allow, X) =>
-          sc.hardware.push({ kind, shape: shapeOf(F, kind, m, o), M: standing(P, Z, X), host: host(r), lift, allow });
-      // (a printed nut carrier stands in a beam's slot, inside the beam's envelope, which the overlap check measures: the
-      // screw and nut in it may overlap that beam)
-      const carrierIn = (() => {
-        const it = (s.a.items || []).find((q) => q.id === top(x.into));
-        if (it?.fitting?.kind !== 'nut-carrier' || typeof it.at !== 'string') return [];
-        const b = it.at.split('.')[0];
-        return [...new Set(s.parts.filter((p) => p.item === b && !p.hardware).map((p) => p.leaf))];
-      })();
-      const ends = [...new Set([...B.parts.map((p) => p.leaf), ...carrierIn])];
-      if (A)
-        piece(
-          'screw',
-          fx,
-          { length: L, head: form, anyLength: true },
-          at(zHead),
-          up,
-          A,
-          up,
-          A.parts.some((p) => s.objects.find((o) => o.id === p.leaf)?.beam)
-            ? [...ends, ...new Set(A.parts.map((p) => p.leaf))]
-            : ends,
-        ); // (a screw through a beam, or its head in a slot, is inside the beam's envelope, which the overlap check measures)
-      else piece('screw', fx, { length: L, head: form, anyLength: true }, at(zSeat), up, B, up, ends);
-      if (washer) piece('washer', fx.thread, {}, at(zSeat), up, A, up, []);
-      if (end.slot)
-        sc.hardware.push({
-          kind: 'nut',
-          shape: slotNutShape(end.nut.model),
-          M: standing(at(end.mouth), up, end.slot.along),
-          host: host(B),
-          lift: end.slot.along,
-          allow: ends,
-        });
-      else if (end.kind === 'nut') {
-        let X = null;
-        if (end.nut.corner) {
-          const lp = end.nut.corner.seg.a.loop,
-            pr = end.nut.corner.seg.of,
-            v = lp.corner ? [lp.corner[0] - lp.c[0], lp.corner[1] - lp.c[1]] : lp.along,
-            local = add(
-              pr.x.map((c) => c * v[0]),
-              pr.y,
-              v[1],
-            ),
-            pm = end.nut.corner.seg.part.m;
-          X = pm ? [0, 1, 2].map((r) => pm[r] * local[0] + pm[4 + r] * local[1] + pm[8 + r] * local[2]) : local;
-        }
-        piece('nut', fx.thread, { kind: end.nut.kind }, at(end.nut.z), D, B, D, carrierIn, X);
-      }
-      if (end.kind === 'insert' && end.insert) piece('insert', fx.thread, {}, at(end.mouth), up, B, up, ends);
-      // fasten.access: the key's way to the head, along its axis, with every other part in place (said by fastenChecks, with the order)
-      const tool0 = toolFor(model, form, fx),
-        tool = tool0 && fx.printed ? { ...tool0, name: `${tool0.name} turned by hand` } : tool0; // (a printed bolt takes no wrench's torque)
-      sc.tool = tool?.name ?? null;
-      if (opts.access && tool) sc.access = accessOf(parts, tool, add(A ? at(zHead) : at(zSeat), up, model.top), up);
-    });
-
-    if (slotAt?.distance != null) slotPlaced(rel, slotAt, x);
+    const J = jointOf(ctx, x, k),
+      rel = J.rel;
+    J.axes.forEach((ax, i) => screwOf(J, ax, i));
+    if (J.slotAt?.distance != null) slotPlaced(rel, J.slotAt, x);
     // The pieces of this relation, named, and the fits it stands for
-    const count = { screw: 0, nut: 0, washer: 0, insert: 0 };
-    for (const sc of rel.screws)
-      for (const h of sc.hardware) {
-        const id = `fasten-${k + 1}-${h.kind}-${sc.index + 1}`,
-          hostIndex = ids.indexOf(h.host.item),
-          hostWorld = rowsToMat4(worlds[hostIndex]);
-        count[h.kind]++;
-        const others = sc.hardware.filter((o) => o !== h).map((o) => `fasten-${k + 1}-${o.kind}-${sc.index + 1}`); // (a screw in its own nut, washer and insert)
-        const hm = h.shape.model,
-          bolt =
-            h.kind === 'screw' && fx.printed
-              ? F.printedBoltModel(fx, { length: hm.length, head: hm.head, material, nut: boltMate(sc) })
-              : null; // (a printed bolt: by its name, in plastic)
-        hardware.push({
-          id,
-          kind: h.kind,
-          name: bolt ? bolt.name : hm.name,
-          thread: fx.thread,
-          fasten: k,
-          screw: sc.index,
-          grams: bolt ? bolt.grams : hm.mass,
-          label,
-          ...(bolt ? { printed: true } : {}),
-          length: hm.length ?? null,
-          head: h.kind === 'screw' ? hm.head : h.kind === 'nut' ? hm.kind : null,
-          shape: h.shape,
-          host: hostIndex,
-          hostItem: h.host.item,
-          with: h.host.object || h.host.item,
-          local: mat4.multiply(mat4.create(), mat4.invert(mat4.create(), hostWorld), h.M),
-          lift: vec3.transform([0, 0, 0], h.lift, mat4.invert(mat4.create(), [...hostWorld.slice(0, 12), 0, 0, 0, 1])),
-          allow: [...h.allow, ...others],
-        });
-      }
-    const names = new Map();
-    for (const h of hardware.filter((o) => o.fasten === k)) names.set(h.name, (names.get(h.name) ?? 0) + 1);
-    // the screws' lines carry the key that turns them and how tight: the torque given, or the most the seat under the head
-    // takes, held to half what a thread in plastic strips at
-    const keys = [...new Set(rel.screws.map((sc) => sc.tool).filter(Boolean))],
-      most = rel.screws.map((sc) => sc.most).filter((t) => t != null);
-    const least = most.length ? Math.min(...most) : null,
-      byThread = least != null && rel.screws.some((sc) => sc.most === least && sc.mostBy === 'thread'); // (the least of the seats' and the threads' takes)
-    const tighten =
-      torque != null
-        ? { torque, given: true, ...(fx.printed ? { hand: true } : {}) }
-        : least != null
-          ? { torque: least, given: false, ...(byThread ? { thread: true } : {}) }
-          : null;
-    const lines = [...names].map(([fastener, n]) => ({
-      fastener,
-      count: n,
-      ...(rel.screws.some((sc) => sc.model?.name === fastener)
-        ? { ...(keys.length ? { key: keys.join(' or ') } : {}), ...(tighten ? { tighten } : {}) }
-        : {}),
-    }));
-    through.forEach((t, j) =>
-      fits.push({
-        a: t,
-        b: slotAt ? slotAt.item : x.into,
-        fastens: true,
-        silent: true,
-        fasten: k,
-        note: x.note || `${t} fastened to ${x.into}`,
-        ...(j === 0 && lines[0] ? lines[0] : {}),
-      }),
-    );
-    if (!through.length && lines[0])
-      fits.push({ a: x.into, b: x.into, silent: true, fasten: k, note: label, ...lines[0] });
-    for (const l of lines.slice(1))
-      fits.push({
-        a: through[0] ?? x.into,
-        b: slotAt ? slotAt.item : x.into,
-        silent: true,
-        fasten: k,
-        note: x.note || `${through[0] ?? x.into} fastened to ${x.into}`,
-        ...l,
-      });
-    rel.count = count;
-    rel.torque = torque;
-    rel.load = loadOf(s, worlds, rel, list, { F, fx, ids, material });
-    if (rel.load?.tighten != null && torque == null)
-      for (const ft of fits.filter((q) => q.fasten === k && q.tighten))
+    const own = relationHardware(J),
+      lines = relationLines(J, own),
+      held = relationFits(J, lines);
+    hardware.push(...own);
+    fits.push(...held);
+    rel.count = J.count;
+    rel.torque = J.torque;
+    rel.load = loadOf(s, worlds, rel, list, { F, fx: J.fx, ids, material });
+    if (rel.load?.tighten != null && J.torque == null)
+      for (const ft of held.filter((q) => q.tighten))
         ft.tighten = { torque: rel.load.tighten, given: false, load: true };
     relations.push(rel);
   });
   return { relations, hardware, fits };
+}
+
+// ---------- the screw check, stage by stage ----------
+// fastenOf reads each entry of "fasten" into a joint (jointOf: the screw, the parts it joins, its hardware, where its
+// screws go), then follows each screw of it through SCREW_STAGES, in order (screwOf). A stage takes the joint and what
+// the stages before it found for that screw (plain data: the parts along its axis, where the head sits, the holes
+// passed, the far end, the length), says its findings under its own codes, and gives back what it found, or
+// { stop: true } where the screw's check ends with it.
+const HOLE_TOL = 1e-3; // mm: a hole's width read off a mesh, held against a head's or a thread's
+// A motion item's place (3 × 4 by rows): a direction turned by it, and the place as a 4 × 4 matrix by columns
+const rowsTurn = (W, v) => [0, 1, 2].map((r) => W[4 * r] * v[0] + W[4 * r + 1] * v[1] + W[4 * r + 2] * v[2]);
+const rowsToMat4 = (r) => [r[0], r[4], r[8], 0, r[1], r[5], r[9], 0, r[2], r[6], r[10], 0, r[3], r[7], r[11], 1];
+
+// One entry of "fasten", refused by name before anything is measured, then read into the joint its screws are followed
+// through: the screw, its parts, its hardware, the part it ends in when that is bought, the screws' axes, the holes
+// the thread is held to
+function jointOf(ctx, x, k) {
+  const { F } = ctx,
+    what = entryName(x, 'fasten', k),
+    { fx, form } = screwNamed(ctx, x, what),
+    entry = entryRead(ctx, x, what, fx, form),
+    figures = figuresGiven(ctx, x, what, fx),
+    kit = hardwareGiven(ctx, x, what, { fx, form, ...entry });
+  const R = Math.max(kit.head?.across ?? fx.major, kit.washer?.diameter ?? 0, fx.major * 2.2) / 2 + 1.5;
+  const J = { ...ctx, k, x, what, fx, form, ...entry, ...figures, ...kit, R, ...mountOf(ctx, x) };
+  J.axes = axesOf(J);
+  const through = entry.through;
+  J.label = x.note || (through.length ? `${through.join(' and ')} to ${x.into}` : `in ${x.into}`);
+  J.rel = {
+    index: k,
+    what,
+    label: J.label,
+    screw: String(x.screw),
+    thread: fx.thread,
+    form,
+    through,
+    into: x.into,
+    screws: [],
+    general: [],
+  };
+  if (!J.axes.length)
+    J.rel.general.push({
+      code: 'fasten.holes',
+      level: 'fail',
+      text: `no holes found in ${x.holes} that lead on to ${[...through, x.into].filter((n) => n !== x.holes).join(' or ') || 'another part'}: draw them with v.fixings, or place each screw with "at"`,
+    });
+  J.unread = new Set(); // (the members whose own material name was said unknown)
+  const drawn = (kind) => holeDrawn(F, fx, kind);
+  J.clr = { close: drawn('close'), normal: drawn('clearance'), loose: drawn('loose') };
+  J.sizeTol = FASTEN.size.value;
+  // the printer's hole_comp, as a printed clearance hole rests on it (null where the printer's is 0)
+  J.compRest = (J.clr.normal ?? drawn('tap'))?.rests.find((q) => /hole_comp$/.test(q.name)) ?? null;
+  // A circuit board's holes are drilled by its fab, not printed: held to the thread's clearance holes as they stand
+  const drilled = (n) =>
+    typeof fx.figures[n]?.value === 'number'
+      ? { diameter: fx.figures[n].value, nominal: fx.figures[n].value, comp: 0, basis: { rule: `${fx.set}.${n}` } }
+      : null;
+  J.clrDrilled = { close: drilled('clearance_close'), normal: drilled('clearance'), loose: drilled('clearance_loose') };
+  return J;
+}
+// The hole @rulecad/fixings draws for the screw's thread, of a kind, or null where its rule set has none
+function holeDrawn(F, fx, kind) {
+  try {
+    return F.holeModel(fx, { kind });
+  } catch {
+    return null;
+  }
+}
+// The screw, by its name: refused where it is no screw, or a printed bolt finer than the printer prints. Its head's form
+function screwNamed({ F, material }, x, what) {
+  let fx;
+  try {
+    fx = F.fixingModel(String(x.screw), {}, { anyLength: true });
+  } catch (e) {
+    throw new Error(`${what}: ${e.message}`);
+  }
+  if (!['screw', 'thread'].includes(fx.item))
+    throw new Error(
+      `${what}: "screw" names a screw by its thread and head ("M3 cap", "M4x12 button"): ${x.screw} is ${/^[aeiou]/.test(fx.item) ? 'an' : 'a'} ${fx.item}`,
+    );
+  // a printed bolt ("M8x20 hex printed"): refused by name where its thread is finer than the printer prints
+  if (fx.printed) {
+    try {
+      F.printedBoltModel(fx, { length: fx.length ?? 20, material });
+    } catch (e) {
+      throw new Error(`${what}: ${e.message.replace(/^printedBoltModel: /, '')}`);
+    }
+  }
+  return { fx, form: fx.head?.form ?? (fx.made.heads.includes('cap') ? 'cap' : fx.made.heads[0]) };
+}
+// The parts the screw joins, in order from under its head, refused by name where they are not there or the entry
+// contradicts itself: { through, slotAt, members, yoke, wantNut }
+function entryRead({ s, ids, parts }, x, what, fx, form) {
+  const through = x.through || [];
+  if (!Array.isArray(through))
+    throw new Error(`${what}: "through" lists the parts the screw passes, in order from under its head (["bracket"])`);
+  if (typeof x.into !== 'string' || !x.into) throw new Error(`${what}: "into" names the part the screw ends in`);
+  const slotAt = slotInto(s, x.into, what); // (into a slot on a beam: a slot nut under its lips)
+  const members = [...through, x.into].map((n, j) => {
+    const ps = pickParts(parts, slotAt && j === through.length ? slotAt.item : n);
+    if (!ps.length) throw new Error(`${what}: no part "${n}" (items: ${ids.join(', ')})`);
+    return { name: n, parts: ps };
+  });
+  // A yoke (a screw through one cheek, what lies between, into the other) or a split clamp (across its own slot)
+  const yoke = through.length > 0 && through[0] === x.into;
+  if (yoke && x.holes != null)
+    throw new Error(
+      `${what}: a screw that ends in ${x.into}, the part under its head, is placed with "at": an anchor on each screw's axis, pointing from the head into the part`,
+    );
+  if ((x.at == null) === (x.holes == null))
+    throw new Error(
+      `${what}: give "at" (an anchor for each screw: ["${top(through[0] ?? x.into)}.h1"]) or "holes" (a part whose holes are the screws' places), one of the two`,
+    );
+  if (slotAt && x.nut != null && x.nut !== true && !NUT_KINDS.includes(x.nut))
+    throw new Error(
+      `${what}: into a slot, "nut" is the slot nut's kind, ${NUT_KINDS.join(', ')}, or true for the strongest made for the slot (got ${JSON.stringify(x.nut)})`,
+    );
+  if (!slotAt && x.nut != null && x.nut !== false && x.nut !== true && !NUTS.includes(x.nut))
+    throw new Error(
+      `${what}: "nut" is true (a hexagon nut) or ${NUTS.join(', ')} (got ${JSON.stringify(x.nut)})${NUT_KINDS.includes(x.nut) ? `: a ${x.nut} nut goes in a beam's slot, so "into" names the slot (x1.top)` : ''}`,
+    );
+  const wantNut = slotAt ? null : x.nut === true ? 'hex' : x.nut || null;
+  if (form === 'set' && (through.length || wantNut || x.washer))
+    throw new Error(`${what}: a set screw goes into one part whole: give it "into" alone (no through, nut or washer)`);
+  if (form !== 'set' && !through.length)
+    throw new Error(
+      `${what}: "through" names what the screw holds down, the part under its head: only a set screw has none`,
+    );
+  return { through, slotAt, members, yoke, wantNut };
+}
+// The placed parts a name stands for, a support among them passed over
+const pickParts = (parts, n) => parts.filter((p) => isNamed(p, n) && p.role !== 'support');
+// The length and the torque the entry gives, refused where they are no length or torque: { given, torque }
+function figuresGiven({ s, F }, x, what, fx) {
+  const given = fx.length ?? (x.length != null ? s.num(x.length) : null);
+  if (fx.length != null && x.length != null && Math.abs(s.num(x.length) - fx.length) > 1e-9)
+    throw new Error(`${what}: ${x.screw} gives the length, and "length" says ${s.num(x.length)}: give it once`);
+  if (given != null && !(given > 0))
+    throw new Error(`${what}: "length" is the screw's length, above 0 mm (got ${given})`);
+  const torque = x.torque != null ? s.num(x.torque) : null;
+  if (torque != null && !(torque > 0))
+    throw new Error(`${what}: "torque" is the tightening torque, above 0 N m (got ${torque})`);
+  // @rulecad/fixings refuses a tightening under a hundredth of a full one (under 0.0005 N m where the screw has no
+  // proof load) as a figure in the wrong unit (issue #493): held to it here, in N m, so the design is told in its own
+  // unit, not left with its seat unchecked or a load check stopped by fixings' sentence in N·mm
+  if (torque != null) {
+    const full = fx.printed || fx.form === 'plastic' ? null : fullOf(F, fx).torque,
+      least = Math.max(0.0005, full == null ? 0 : full / 100);
+    if (torque < least)
+      throw new Error(
+        `${what}: "torque" is the tightening torque in N m, and ${torque} N m is under ` +
+          (full == null
+            ? 'half a thousandth of one (0.0005 N m), too little to tighten anything'
+            : `a hundredth of the ${mm(full)} N m that tightens the ${fx.thread} screw fully: even finger tight is more`) +
+          `. Give it in N m (a figure in N·mm is a thousand times the N m)`,
+      );
+  }
+  return { given, torque };
+}
+// The head, the washer, the nut and the slot nut the entry asks for, refused by name where fixings has none:
+// { head, washer, nutModel, slotNutM }
+function hardwareGiven({ F }, x, what, { fx, form, slotAt, wantNut }) {
+  let head = null,
+    washer = null;
+  if (form !== 'set') {
+    const m = F.screwModel(fx, { length: fx.length ?? 10, head: form, anyLength: true });
+    head = {
+      form,
+      across: m.headDiameter,
+      height: m.headHeight,
+      angle: fx.head?.angle ?? fx.figures.countersunk_angle?.value ?? 90,
+    };
+  }
+  if (x.washer) {
+    try {
+      washer = F.washerModel(fx.thread);
+    } catch (e) {
+      throw new Error(`${what}: ${e.message}`);
+    }
+  }
+  const nutModel = (kind) => F.nutModel(fx.thread, { kind });
+  if (wantNut) {
+    try {
+      nutModel(wantNut);
+    } catch (e) {
+      throw new Error(`${what}: ${e.message}`);
+    }
+  }
+  return { head, washer, nutModel, slotNutM: slotNutAt(x, what, fx, form, slotAt) };
+}
+// the slot nut: the one made for the slot's family and the thread, of the kind asked (the strongest where none is)
+function slotNutAt(x, what, fx, form, slotAt) {
+  if (!slotAt) return null;
+  if (form === 'set')
+    throw new Error(
+      `${what}: a set screw goes into one part whole: into a slot, give a screw with a head ("${fx.thread} button")`,
+    );
+  try {
+    return nutFor(slotAt.beam.profile, slotAt.places[0].name, fx.thread, {
+      ...(typeof x.nut === 'string' ? { kind: x.nut } : {}),
+      given: givenFor(framesContext(), slotAt.beam.profile.name),
+    });
+  } catch (e) {
+    throw new Error(`${what}: ${String(e.message).replace(/^nutFor: /, '')}`);
+  }
+}
+// A motor item ends the screws in its own tapped mounting holes, which its light solid does not draw; so does a bought
+// part whose rule set gives tapped mounting holes (a supply's), held to the reach its maker allows:
+// { drive, boughtMount, Wm } (Wm: the drive's place, null where the screw goes into neither)
+function mountOf({ s, ids, worlds }, x) {
+  const o = s.objects.find((q) => q.id === top(x.into) && q.bought?.mount?.thread),
+    k2 = o ? ids.indexOf(o.id) : -1;
+  const boughtMount =
+    o && k2 >= 0
+      ? {
+          id: o.id,
+          item: k2,
+          model: {
+            name: o.bought.set,
+            mount: {
+              thread: o.bought.mount.thread,
+              holes: o.bought.mount.holes,
+              depth: o.bought.mount.reach,
+              reach: true,
+            },
+          },
+        }
+      : null;
+  const drive = (s.motion.drives || []).find((d) => d.id === top(x.into)) ?? boughtMount;
+  return { drive, boughtMount, Wm: drive ? worlds[drive.item] : null };
+}
+// The drive's tapped mounting hole a screw's axis (O, D) goes into, or null
+function onMount({ drive, Wm }, O, D) {
+  if (!drive?.model.mount?.thread || !drive.model.mount.holes?.length) return null;
+  const q = [O[0] - Wm[3], O[1] - Wm[7], O[2] - Wm[11]],
+    l = [Wm[0] * q[0] + Wm[4] * q[1] + Wm[8] * q[2], Wm[1] * q[0] + Wm[5] * q[1] + Wm[9] * q[2]];
+  if (Math.abs(Math.abs(dot(unit(D), [Wm[2], Wm[6], Wm[10]])) - 1) > 1e-6) return null;
+  const h = drive.model.mount.holes.find(([hx, hy]) => Math.hypot(l[0] - hx, l[1] - hy) <= FASTEN.align.value);
+  return h
+    ? {
+        at: h,
+        thread: drive.model.mount.thread,
+        depth: drive.model.mount.depth,
+        model: drive.model.name,
+        reach: !!drive.model.mount.reach,
+      }
+    : null;
+}
+// The screws' axes: an anchor each, or the holes of a part. Each { name, O, D }: a point on it and its way
+function axesOf(J) {
+  const { s, x, k, worlds } = J;
+  if (x.at)
+    return s.motion.fasten[k].map((anchor, i) => {
+      const fr = anchor.frame,
+        P = [fr[3], fr[7], fr[11]],
+        Z = [fr[2], fr[6], fr[10]];
+      return {
+        name: anchor.name ?? `screw ${i + 1}`,
+        O: anchor.item < 0 ? P : rowsAt(worlds[anchor.item], P),
+        D: unit(anchor.item < 0 ? Z : rowsTurn(worlds[anchor.item], Z)),
+      };
+    });
+  const ps = pickParts(J.parts, x.holes);
+  if (!ps.length) throw new Error(`${J.what}: "holes" names a part: no part "${x.holes}" (items: ${J.ids.join(', ')})`);
+  const others = J.members.filter((m) => !m.parts.some((p) => ps.includes(p)));
+  return ps.flatMap((p) => holeAxes(J, p, others));
+}
+// The holes of one part that are screws' places: those whose axis goes on to another part of the joint
+function holeAxes(J, p, others) {
+  const { s, fx, head, R, drive } = J,
+    board = s.objects.find((o) => o.id === p.leaf)?.built?.circuit;
+  const local = board
+    ? board
+        .filter((e) => e.type === 'pcb_hole' && !e.pcb_component_id)
+        .map((h) => ({ at: [h.x, h.y, 0], axis: [0, 0, 1], d: h.hole_diameter }))
+    : holesIn(p).filter(
+        (h) => h.d >= fx.major * 0.6 && h.d <= Math.max((head?.across ?? fx.major * 2) + 1, fx.major * 1.6),
+      );
+  const axes = [];
+  for (const h of local) {
+    const O = vec3.transform([0, 0, 0], h.at, p.m),
+      e = vec3.transform([0, 0, 0], add(h.at, h.axis), p.m),
+      D = unit([e[0] - O[0], e[1] - O[1], e[2] - O[2]]);
+    // a hole of this part is a screw's place where its axis goes on to another part of the joint
+    if (others.length && !others.some((m) => reach(along(m.parts, O, D, R, false)))) continue;
+    if (drive && !onMount(J, O, D)) continue; // (into a motor: only its mounting holes, not the hole its boss sits in)
+    axes.push({
+      name: `hole at ${mm(h.at[0])}, ${mm(h.at[1])}${Math.abs(h.at[2]) > 1e-6 && !board ? `, ${mm(h.at[2])}` : ''}`,
+      O,
+      D,
+    });
+  }
+  return axes;
+}
+// What a member is made of: the project's plastic for a printed part, its own word for a reference
+function materialOf(J, m) {
+  const { s, F, fx, material } = J,
+    p = m.parts[0],
+    bm = s.objects.find((o) => o.id === p.leaf)?.beam;
+  if (bm) {
+    return { name: bm.material?.name ?? null, cls: classOfStock(bm.material), known: false };
+  } // (a beam: its alloy, by the class of its modulus)
+  const own = s.objects.find((o) => o.id === p.leaf)?.built?.object?.material;
+  const name = own ? String(own).trim().toLowerCase() : p.role === 'reference' ? null : material;
+  if (!name) return { name: null, cls: null, known: false };
+  const got = materialRead(F, fx, name);
+  if (got) return { ...got, known: true };
+  // (a name nobody can read: a printed part is taken for plastic, a reference for nothing, and an own name is
+  // said in the relation's findings, once for each part, rather than judged as plastic without a word)
+  if (own && !J.unread.has(m.name)) {
+    J.unread.add(m.name);
+    J.rel.general.push({
+      code: 'fasten.material',
+      level: 'warn',
+      text: `${m.name} is said to be made of "${own}", which is no material the screw check knows, so ${p.role === 'reference' ? 'its thread and seat are not judged' : 'its thread and seat are judged as plastic'}: name a material the kit has (${MATERIALS.join(', ')}), its class (${MATERIAL_CLASSES.join(', ')}), or a rule set of the workspace's`,
+    });
+  }
+  return { name, cls: p.role === 'reference' ? null : 'plastic', known: false };
+}
+// A circuit's holes, a bought board's, or any reference's, are drilled, not printed: v.fixings draws a reference's holes
+// with no hole compensation (lib/fixings.mjs)
+const isBoard = (s, m) =>
+  m.parts.some((p) => {
+    const o = s.objects.find((q) => q.id === p.leaf);
+    return o?.built?.circuit || o?.bought?.part === 'board' || o?.role === 'reference';
+  });
+
+// One screw of a joint, along one axis (an anchor's, or a hole's), followed through the stages: what each finds is
+// kept for the next, and its findings go in sc.found under their codes
+function screwOf(J, ax, i) {
+  const sc = { index: i, name: ax.name, found: {}, hardware: [] };
+  J.rel.screws.push(sc);
+  const S = { sc, ax };
+  for (const stage of SCREW_STAGES) {
+    const got = stage.run(J, S, stageSay(sc, stage));
+    if (got?.stop) return;
+    Object.assign(S, got);
+  }
+}
+/**
+ * The say a stage is given for one screw: `say(code, level, text, values)` puts a finding in sc.found under its code,
+ * which must be one of the stage's own (SCREW_STAGES), so that no finding is said under a code CODES lacks.
+ * @param {{ found: object }} sc the screw @param {{ name: string, codes: string[] }} stage
+ * @returns {(code: string, level: string, text: string, values?: object) => void}
+ */
+export function stageSay(sc, stage) {
+  return (code, level, text, values) => {
+    if (!stage.codes.includes(code))
+      throw new Error(`fasten: the ${stage.name} stage says ${code}, which is not among its codes (SCREW_STAGES)`);
+    (sc.found[code] ||= []).push({ level, text, ...(values ? { values } : {}) });
+  };
+}
+const STOP = { stop: true };
+const onAxis = (S, z) => add(S.O, S.D, z); // (the point z along the screw from O, the way it goes)
+// a stretch's hole off the screw's axis, by the distance to its centre, where it is round and that is known
+const offAxis = (seg) => (seg.a.loop?.offset != null && seg.a.loop.shape === 'round' ? seg.a.loop.offset : null);
+const solidSays = (r, seg) => {
+  const o = offAxis(seg);
+  return `the axis meets solid ${r.name} ${mm(seg.z1 - seg.z0)} mm deep${o != null ? `: its nearest hole is ${mm(o)} mm from the axis` : ': no hole lies near'}`;
+};
+// a hole's width in a stretch: a round hole's diameter as drawn, else twice the room round the axis
+const holeSize = (seg) =>
+  seg.a.loop.shape === 'round' && seg.a.loop.d != null
+    ? Math.min(seg.a.loop.d, seg.b.loop?.d ?? Infinity)
+    : 2 * Math.min(seg.a.free, seg.b.free);
+
+// Stage "axis": which way the screw goes, from the part under its head towards the part it ends in (a set screw: against
+// its anchor). A yoke or a split clamp ends the screw in the part under its head: its first stretch of material from the
+// head is that side, the rest the far side, and the anchor's axis says the way (from the head into the part).
+// Gives { flip, O, D, runs, A, B }: runs the members in order, each with its stretches along the axis (segs) and its
+// reach; A the part under the head (null for a set screw), B the part it ends in
+function axisStage(J, S, say) {
+  const { members, yoke, x, R } = J,
+    { sc, ax } = S;
+  const raw = members.map((m, j) => reachOf(J, m, yokeSide(J, j, along(m.parts, ax.O, ax.D, R, false))));
+  const missing = members.filter((_, j) => !raw[j]);
+  sc.at = ax.O;
+  sc.between = [ax.O, ax.O];
+  if (missing.length) {
+    say(
+      'fasten.holes',
+      'fail',
+      `${missing.map((m) => m.name).join(' and ')} ${missing.length > 1 ? 'are' : 'is'} nowhere on the screw's axis (nothing of ${missing.length > 1 ? 'them' : 'it'} within ${mm(R)} mm of it)${yoke ? `: a screw that ends in ${x.into}, the part under its head, goes through one side of it and into the other, along its anchor's axis` : ': the parts are not where the joint needs them'}`,
+    );
+    return STOP;
+  }
+  const mid = (r) => (r[0] + r[1]) / 2,
+    flip = yoke ? false : members.length > 1 ? screwFlips(raw[0], raw.at(-1)) : true;
+  const D = flip ? ax.D.map((c) => -c) : ax.D,
+    O = ax.O;
+  const runs = members.map((m, j) => ({ ...m, segs: yokeSide(J, j, along(m.parts, O, ax.D, R, flip)) }));
+  for (const r of runs) r.reach = reachOf(J, r, r.segs);
+  const order = runs.slice(1).find((r, j) => mid(r.reach) < mid(runs[j].reach));
+  if (order) {
+    say(
+      'fasten.holes',
+      'fail',
+      `${order.name} lies before ${runs[runs.indexOf(order) - 1].name} along the screw: "through" lists the parts in order from under the head, and "into" comes last`,
+    );
+    return STOP;
+  }
+  return { flip, O, D, runs, A: J.through.length ? runs[0] : null, B: runs.at(-1) };
+}
+// (a yoke's end parts: the first member's side is its first stretch of material from the head, the last's the rest)
+function yokeSide({ yoke, members }, j, segs) {
+  if (!yoke || (j !== 0 && j !== members.length - 1)) return segs;
+  const on = (seg) => seg.solid || seg.hole,
+    i = segs.findIndex(on);
+  let e = i;
+  while (e >= 0 && e < segs.length && on(segs[e])) e++;
+  return i < 0 ? segs : j === 0 ? segs.slice(0, e) : segs.slice(e);
+}
+// (a beam is open along the axis where a slot, its bore and an access hole meet: it is on the axis where any of it lies within R)
+const isBeam = (s, m) => m.parts.some((p) => s.objects.find((o) => o.id === p.leaf)?.beam);
+function reachOf({ s, R }, m, segs) {
+  return isBeam(s, m)
+    ? reach(segs.map((g) => (Math.min(g.a.free, g.b.free) < R - 1e-6 ? { ...g, solid: true } : g)))
+    : reach(segs);
+}
+
+// Stage "stack": the parts held face to face along the screw (stackSays); a yoke holds what lies between its cheeks
+function stackStage(J, S, say) {
+  const { s, yoke } = J;
+  if (!yoke) stackSays(S.runs, J.R, s.a.fits, s.num, say, (z0, z1) => beamAcross(J, S, z0, z1));
+}
+// The beam that is not one of the members whose material within R runs the whole way from one face (z0) to the next (z1)
+function beamAcross({ s, parts, members, R }, { O, ax, flip }, z0, z1) {
+  for (const id of new Set(parts.filter((p) => s.objects.find((o) => o.id === p.leaf)?.beam).map((p) => p.item)))
+    if (!members.some((m) => m.parts.some((p) => p.item === id))) {
+      const segs = along(
+        parts.filter((p) => p.item === id),
+        O,
+        ax.D,
+        R,
+        flip,
+      ).filter((g) => g.solid || Math.min(g.a.free, g.b.free) < R - 1e-6);
+      let z = z0 + FASTEN.stack.value;
+      for (const g of segs) if (g.z0 <= z + EPS && g.z1 > z) z = g.z1;
+      if (z >= z1 - FASTEN.stack.value) return id;
+    }
+  return null;
+}
+
+// Stage "head": where the head sits, the first place the hole comes in under the head's width (on a beam's slot: on or
+// under its lips). Gives { lips, zSeat, cone, flat, proud, bore0, zHead }: zSeat where the head (or its washer) bears,
+// cone the countersink's stretch, flat whether the seat is square to the axis, proud how far a countersunk head
+// stands over a hole too narrow for it, bore0 the stretch of A the seat is on, zHead the underside of the head
+function headStage(J, S, say) {
+  const { s, x, fx, washer, given } = J,
+    { A, B, sc } = S;
+  const lips = x.lips ? lipsOf(s, x.lips, fx) : null;
+  const seat = !A
+    ? { zSeat: B.reach[0], cone: null, flat: true, proud: 0, bore0: 0 }
+    : lips
+      ? seatOnLips(J, S, say, lips)
+      : seatInHole(J, S, say);
+  if (!seat) return STOP;
+  const wt = washer ? washer.thickness : 0,
+    zHead = seat.zSeat - wt;
+  sc.at = onAxis(S, zHead);
+  sc.between = [onAxis(S, zHead), onAxis(S, zHead + (given ?? fx.major * 3))];
+  return { lips, ...seat, zHead };
+}
+// (a stretch between a slot's lips, narrower than the head: open along the beam, so not a hole)
+const narrowFor = (headR) => (seg) => !seg.solid && Math.min(seg.a.free, seg.b.free) < headR - HOLE_TOL;
+// A head in or on a beam's slot: { zSeat, cone, flat, proud, bore0 }, or null where the slot has no lips there (said)
+function seatOnLips(J, S, say, lips) {
+  const { A } = S,
+    narrow = narrowFor(J.head.across / 2);
+  if (lips.inside) {
+    // a head inside a beam's slot (a blind join): it sits under the lips, the last narrow stretch of the part before the far end
+    let n = A.segs.length - 1;
+    while (n >= 0 && !narrow(A.segs[n])) n--;
+    while (n > 0 && narrow(A.segs[n - 1])) n--;
+    if (n >= 0) return { zSeat: A.segs[n].z0, cone: null, flat: true, proud: 0, bore0: n };
+    say('fasten.holes', 'fail', `${A.name}'s slot has no lips on the screw's axis for its head to sit under`);
+    return null;
+  }
+  // a head on a beam's slot from outside (an end-tap join): it sits on the lips, the first narrow stretch from the head
+  const n = A.segs.findIndex(narrow);
+  if (n >= 0 && !A.segs.slice(0, n).some((seg) => seg.solid))
+    return { zSeat: A.segs[n].z0, cone: null, flat: true, proud: 0, bore0: n };
+  say('fasten.holes', 'fail', `${A.name}'s slot has no lips on the screw's axis for its head to sit on`);
+  return null;
+}
+// A head on a part's own hole: { zSeat, cone, flat, proud, bore0 }, or null where the axis meets solid first or no hole
+// lies under the head (said)
+function seatInHole(J, S, say) {
+  const { form, head } = J,
+    { A } = S,
+    headR = head.across / 2;
+  for (const [n, seg] of A.segs.entries()) {
+    if (seg.solid) {
+      say('fasten.holes', 'fail', solidSays(A, seg));
+      return null;
+    }
+    if (!seg.hole) continue;
+    const fa = seg.a.free,
+      fb = seg.b.free;
+    if (fa >= headR - HOLE_TOL && fb >= headR - HOLE_TOL) continue; // (a counterbore: the head goes down it)
+    // (a cone that narrows past the head's width: a countersink)
+    if (fa >= headR - HOLE_TOL)
+      return {
+        zSeat: seg.z0 + ((fa - headR) / (fa - fb)) * (seg.z1 - seg.z0),
+        cone: seg,
+        flat: false,
+        proud: 0,
+        bore0: n,
+      };
+    if (form === 'countersunk') {
+      // a countersunk head on a hole narrower than itself: it rides high
+      const slope = fa > fb + HOLE_TOL ? (fa - fb) / (seg.z1 - seg.z0) : Math.tan(((head.angle / 2) * Math.PI) / 180),
+        proud = (headR - fa) / slope;
+      return { zSeat: seg.z0 - proud, cone: fa > fb + HOLE_TOL ? seg : null, flat: false, proud, bore0: n };
+    }
+    return { zSeat: seg.z0, cone: null, flat: true, proud: 0, bore0: n };
+  }
+  say('fasten.holes', 'fail', `${A.name} has no hole on the screw's axis for its head to sit on`);
+  return null;
+}
+
+// Stage "passed": each part passed through has a hole all the way, wide enough for the thread, on the axis. Gives
+// { cl, worst, bad }: cl each part's hole (its name, its narrowest width d and the room in it, or the slot's lips),
+// worst the farthest any hole lies off the axis, bad whether any part fails
+function passedStage(J, S, say) {
+  const cl = [];
+  let worst = 0,
+    bad = false;
+  for (const [j, r] of S.runs.slice(0, -1).entries()) {
+    const segs = r.segs.filter((seg, n) => (j ? true : n >= S.bore0) && seg !== S.cone && seg.z1 > S.zSeat + HOLE_TOL),
+      stop = segs.find((seg) => seg.solid);
+    if (stop) {
+      say('fasten.holes', 'fail', solidSays(r, stop));
+      bad = true;
+      continue;
+    }
+    if (j === 0 && S.lips) {
+      cl.push({ name: r.name, d: S.lips.opening, lips: S.lips });
+      continue;
+    } // (between a slot's lips: open along the beam)
+    const holes = segs.filter((seg) => seg.hole);
+    if (!holes.length) {
+      say('fasten.holes', 'fail', `${r.name} has no hole on the screw's axis`);
+      bad = true;
+      continue;
+    }
+    const narrow = holes.reduce((m, seg) => (holeSize(seg) < holeSize(m) ? seg : m), holes[0]),
+      d = holeSize(narrow);
+    for (const seg of holes) {
+      const o = offAxis(seg);
+      if (o != null && o > worst) worst = o;
+      if (o != null && o > FASTEN.align.value) {
+        say('fasten.holes', 'fail', `${r.name}'s hole is ${mm(o)} mm off the screw's axis: the holes do not line up`, {
+          distance: r3(o),
+        });
+        bad = true;
+        break;
+      }
+    }
+    cl.push({ name: r.name, d, free: 2 * Math.min(narrow.a.free, narrow.b.free), board: isBoard(J.s, r) });
+  }
+  return { cl, worst, bad };
+}
+
+// Stage "far end": the hole in the part the screw ends in, from its mouth; or, into a slot, the slot nut under its lips
+// (slotEnd); or a bought part's own tapped mounting hole. Then the axis is passed where every part was found on it.
+// Gives { end, worst, bad, refused }: end what holds the screw there as measured (its mouth, width d, depth, whether it
+// is blind, a seat on its far side), or null; refused, where the mounting hole is of another thread, what the end
+// stage says of it
+function farEndStage(J, S, say) {
+  const { x, fx, through, slotAt, drive, boughtMount } = J,
+    { B, O, D } = S,
+    first = B.segs.find((seg) => seg.solid || seg.hole);
+  let { worst, bad } = S,
+    end = null,
+    refused = null;
+  const mh = !slotAt && (first?.solid || (first?.hole && drive && drive === boughtMount)) ? onMount(J, O, D) : null; // (a bought part may draw its tapped holes: a rail's carriage)
+  if (slotAt) end = slotEnd(J.s, slotAt, J.slotNutM, { B, O, D, x, fx, cl: S.cl, clr: J.clr, say, sc: S.sc });
+  else if (mh) {
+    if (mh.thread !== fx.thread) {
+      refused = `${x.into}'s mounting holes are ${mh.thread} threads, and the screw is ${fx.thread}: use ${an(mh.thread)} ${mh.thread} screw`;
+      bad = true;
+    } else
+      end = {
+        mouth: first.z0,
+        d: fx.major,
+        free: fx.major,
+        depth: mh.depth,
+        blind: true,
+        far: first.z0 + mh.depth,
+        pocket: null,
+        main: first,
+        motor: mh,
+      };
+  } else if (first.solid) {
+    const o = offAxis(first);
+    say(
+      'fasten.holes',
+      'fail',
+      `${solidSays(B, first)}${o != null ? ': the holes do not line up' : ''}`,
+      o != null ? { distance: r3(o) } : undefined,
+    );
+    bad = true;
+  } else {
+    end = holeEnd(B, first);
+    const o = offAxis(end.main);
+    if (o != null && o > worst) worst = o;
+    if (o != null && o > FASTEN.align.value) {
+      say('fasten.holes', 'fail', `${B.name}'s hole is ${mm(o)} mm off the screw's axis: the holes do not line up`, {
+        distance: r3(o),
+      });
+      bad = true;
+    }
+  }
+  if (!bad)
+    say(
+      'fasten.holes',
+      'pass',
+      `one axis from under the head ${through.length ? `through ${through.join(', ')} ` : ''}into ${x.into}${worst > 1e-4 ? ` (the holes within ${mm(worst)} mm of it)` : ''}`,
+      { distance: r3(worst) },
+    );
+  return { end, worst, bad, refused };
+}
+// The far end as a hole in B, from its first stretch with a hole: past a lead-in at its mouth, its main stretch, how deep
+// it goes before it narrows or meets solid, and a seat drawn on its far side for a nut (pocket)
+function holeEnd(B, first) {
+  const n0 = B.segs.indexOf(first),
+    mouth = first.z0;
+  let n = n0;
+  while (B.segs[n]?.hole && B.segs[n].a.free > B.segs[n].b.free + HOLE_TOL) n++; // (a lead-in at the mouth)
+  const main = B.segs[n]?.hole ? B.segs[n] : first,
+    d = holeSize(main),
+    free = Math.min(main.a.free, main.b.free);
+  let stop = main.z1,
+    pocket = null,
+    blind = false,
+    m = B.segs.indexOf(main) + 1;
+  for (; m < B.segs.length; m++) {
+    const seg = B.segs[m];
+    if (seg.solid) {
+      blind = true;
+      break;
+    }
+    if (!seg.hole) {
+      // a slot open to the side across the screw, the hole going on past it: a nut's slot (v.fixings.nutTrap)
+      if (!pocket && seg.a.free > free + 0.3 && same(seg.a, seg.b) && B.segs.slice(m + 1).some((s) => s.hole))
+        pocket = seg;
+      continue;
+    }
+    if (Math.min(seg.a.free, seg.b.free) < free - HOLE_TOL) {
+      blind = true;
+      break;
+    } // (it narrows: a hole's point, a step)
+    if (seg.a.free > free + 0.3 && same(seg.a, seg.b) && !pocket) pocket = seg; // (it widens to a seat on the far side)
+    if (!pocket) stop = seg.z1;
+  }
+  return {
+    mouth,
+    d,
+    free: 2 * free,
+    depth: (blind ? B.segs[m].z0 : stop) - mouth,
+    blind,
+    far: B.reach[1],
+    pocket,
+    main,
+  };
+}
+
+// Stage "clearance": what each hole passed measures, against the thread's clearance hole as drawn on this printer (as
+// drilled, on a circuit board), or between a slot's lips
+function clearanceStage(J, S, say) {
+  const { fx, clr } = J,
+    { cl } = S;
+  if (!cl.length) return;
+  if (!clr.normal) {
+    say(
+      'fasten.clearance',
+      'info',
+      `${fx.thread} has no clearance hole in its rule set (${fx.set}): the holes it passes are not held to one`,
+    );
+    return;
+  }
+  for (const c of cl) {
+    if (c.lips) lipsClearanceSays(J, c, say);
+    else holeClearanceSays(J, c, say);
+  }
+}
+// a slot's opening: the screw passes between its lips, so it is a slot, not a clearance hole, by design
+function lipsClearanceSays({ fx }, c, say) {
+  const values = { opening: c.lips.opening, major: fx.major };
+  if (c.lips.opening < fx.major)
+    say(
+      'fasten.clearance',
+      'fail',
+      `${c.name}'s slot opens ${mm(c.lips.opening)} mm, narrower than ${an(fx.thread)} ${fx.thread} screw (${mm(fx.major)} mm): it does not pass between the lips`,
+      values,
+    );
+  else
+    say(
+      'fasten.clearance',
+      'pass',
+      `${an(fx.thread)} ${fx.thread} screw passes between the lips of ${c.name}'s slot, ${mm(c.lips.opening)} mm apart (${c.lips.slot}.opening): it slides along the slot until tightened`,
+      values,
+    );
+}
+function holeClearanceSays(J, c, say) {
+  const { fx, printer, sizeTol } = J,
+    clr = c.board && J.clrDrilled.normal ? J.clrDrilled : J.clr,
+    as = c.board && J.clrDrilled.normal ? 'as drilled' : 'as drawn';
+  const lo = (clr.close ?? clr.normal).diameter,
+    hi = (clr.loose ?? clr.normal).diameter,
+    want = clr.normal,
+    basis = `${want.basis.rule} ${mm(want.nominal)} mm${want.comp ? ` and ${printer}.hole_comp ${mm(want.comp)} mm` : ''}`;
+  const values = { diameter: r3(c.d), wanted: want.diameter, least: lo, most: hi };
+  if (c.d < lo - sizeTol)
+    say(
+      'fasten.clearance',
+      'fail',
+      `${c.name}'s hole measures ${mm(c.d)} mm where ${an(fx.thread)} ${fx.thread} screw passes through: a clearance hole should be ${mm(want.diameter)} mm ${as} (${basis}), ${mm(lo)} mm at the closest`,
+      values,
+    );
+  else if (c.d > hi + sizeTol)
+    say(
+      'fasten.clearance',
+      'warn',
+      `${c.name}'s hole measures ${mm(c.d)} mm, wider than the loosest clearance hole for ${fx.thread}, ${mm(hi)} mm ${as}: the screw does not place the part, and the head has less to sit on (${mm(want.diameter)} mm is the normal hole)`,
+      values,
+    );
+  else
+    say(
+      'fasten.clearance',
+      'pass',
+      `${c.name}'s hole measures ${mm(c.d)} mm, ${an(fx.thread)} ${fx.thread} clearance hole ${as} (${Math.abs(c.d - want.diameter) <= sizeTol ? basis : `between the close ${mm(lo)} mm and the loose ${mm(hi)} mm; the normal hole is ${mm(want.diameter)} mm`})`,
+      values,
+    );
+}
+
+// Stage "end": what holds the screw at the far end: a slot nut, a bought part's own thread, a nut given or seated, a
+// beam's tapped end, or a hole drawn for the thread (a pilot, a hole to tap, an insert's, a thread drawn to print).
+// The far end as found is completed in place (its kind, its nut, its insert, the hole the thread is in); the screw's
+// check stops here where nothing is known to hold it, or the far end could not be followed
+function endStage(J, S, say) {
+  const { end } = S;
+  if (S.refused) {
+    say('fasten.end', 'fail', S.refused);
+    return STOP;
+  }
+  if (!end) return STOP;
+  const kinds = endKinds(J),
+    isClearance = isClearanceHole(J, end.d),
+    endValues = { diameter: r3(end.d), depth: r3(end.depth) };
+  const seatNut = end.pocket && !end.blind ? seatNutOf(J, end) : null;
+  if (end.slot) endInSlot(J, end, say);
+  else if (end.motor) {
+    end.kind = 'tap';
+    say(
+      'fasten.end',
+      'pass',
+      end.motor.reach
+        ? `ends in ${J.x.into}'s own ${J.fx.thread} thread, which its maker allows a screw ${mm(end.depth)} mm into (${end.motor.model}.mount_hole_reach)`
+        : `ends in ${J.x.into}'s own ${J.fx.thread} thread, ${mm(end.depth)} mm deep (${end.motor.model}.mount_hole_depth)`,
+      endValues,
+    );
+  } else if (J.wantNut || seatNut) endOnNut(J, S, say, { seatNut, isClearance, endValues });
+  else return endInHole(J, S, say, { kinds, isClearance, endValues });
+}
+// The holes fixings draws for a screw to end in, each with the words for it
+function endKinds({ F, fx }) {
+  return [
+    ['pilot', 'a pilot the screw forms its own thread in'],
+    ['tap', 'a hole to tap'],
+    ['insert', "a heat-set insert's hole"],
+  ]
+    .map(([kind, says]) => ({ kind, says, hole: holeDrawn(F, fx, kind) }))
+    .filter((c) => c.hole);
+}
+// Whether a hole d mm across is the thread's clearance hole, as drawn
+const isClearanceHole = ({ clr, sizeTol }, d) =>
+  clr.normal && d >= (clr.close ?? clr.normal).diameter - sizeTol && d <= (clr.loose ?? clr.normal).diameter + sizeTol;
+// What the far end should be, in words: the holes fixings draws for the screw to end in, and a nut where it has one
+const endOptions = (J, kinds) =>
+  [
+    ...kinds.map((c) => `${c.says} (${mm(c.hole.diameter)} mm)`),
+    ...(J.fx.made.nuts.length ? ['a nut\'s seat on a clearance hole, or a clearance hole with "nut"'] : []),
+  ].join(', ');
+// a seat drawn on the far side: whose nut is it. { kind, model, across }, or null
+function seatNutOf({ nutModel, wantNut }, end) {
+  const sh = end.pocket.a.loop.shape,
+    across = sh === 'hex' || sh === 'square' ? end.pocket.a.loop.flats : 2 * end.pocket.a.free;
+  let seatNut = null;
+  for (const kind of sh === 'square' ? ['square'] : ['hex', 'lock']) {
+    try {
+      const n = nutModel(kind);
+      if (across >= n.flats - 0.05 && across <= n.flats + 1 && (!seatNut || wantNut === kind))
+        seatNut = { kind, model: n, across };
+    } catch {
+      // (not a nut the fixings know: no nut seat of this kind)
+    }
+  }
+  return seatNut;
+}
+// A slot nut under a beam's lips (slotEnd): the screw between the lips, and the nut
+function endInSlot({ fx }, end, say) {
+  const n = end.nut.model,
+    warns = n.fits.filter((q) => q.level === 'warn' || q.level === 'fail'),
+    notes = n.fits.filter((q) => q.level === 'info'),
+    where = `${end.slot.item}'s ${end.slot.place} slot`;
+  if (end.slot.opening < fx.major)
+    say(
+      'fasten.clearance',
+      'fail',
+      `${where} opens ${mm(end.slot.opening)} mm, narrower than ${an(fx.thread)} ${fx.thread} screw (${mm(fx.major)} mm): it does not pass between the lips`,
+      { opening: end.slot.opening, major: fx.major },
+    );
+  else
+    say(
+      'fasten.clearance',
+      'pass',
+      `${an(fx.thread)} ${fx.thread} screw passes between the lips of ${where}, ${mm(end.slot.opening)} mm apart`,
+      { opening: end.slot.opening, major: fx.major },
+    );
+  say(
+    'fasten.end',
+    warns.length ? 'warn' : 'pass',
+    `ends in ${an(n.nutKind)} ${n.nutKind} nut under the lips of ${where}: ${n.name}, ${mm(end.thread)} mm of ${n.thread} thread from ${mm(end.zThr - end.mouth)} to ${mm(end.zThr - end.mouth + end.thread)} mm under the face, the slot's floor at ${mm(end.depth)} mm${n.entry === 'end' ? '. It goes in from an open end of the slot (frame.nut)' : '. It goes in through the opening, anywhere along the slot'}${warns.length || notes.length ? `. ${[...warns, ...notes].map((q) => q.text).join('; ')}` : ''}`,
+    { thread: end.thread, floor: end.depth, height: n.height, tongue: n.tongueHeight },
+  );
+}
+// A nut given, or seated in a pocket on the far side: it holds a screw that comes out of a clearance hole
+function endOnNut(J, S, say, { seatNut, isClearance, endValues }) {
+  const { x, wantNut, nutModel, clr, fx } = J,
+    { end } = S,
+    kind = wantNut ?? seatNut.kind,
+    nm = nutModel(kind);
+  if (end.blind)
+    say(
+      'fasten.end',
+      'fail',
+      `a nut is given, and ${x.into}'s hole is blind, ${mm(end.depth)} mm deep: a nut holds a screw that comes out of the far side`,
+      endValues,
+    );
+  else if (!isClearance)
+    say(
+      'fasten.end',
+      'fail',
+      `a nut holds this screw, so ${x.into} is passed through: its hole measures ${mm(end.d)} mm, and a clearance hole should be ${mm(clr.normal?.diameter ?? fx.major)} mm as drawn`,
+      endValues,
+    );
+  else {
+    const zNut = end.pocket && seatNut ? end.pocket.z0 : end.far;
+    end.kind = 'nut';
+    end.nut = {
+      kind,
+      model: nm,
+      z: zNut,
+      seated: !!(end.pocket && seatNut),
+      corner:
+        end.pocket && seatNut && (end.pocket.a.loop.corner || end.pocket.a.loop.along) ? { seg: end.pocket } : null,
+    };
+    say(
+      'fasten.end',
+      'pass',
+      `ends in ${an(nm.name)} ${nm.name} ${end.nut.seated ? `in its seat in ${x.into}, ${mm(seatNut.across)} mm across the flats for the nut's ${mm(nm.flats)} mm` : `on the far face of ${x.into}`}, past a ${mm(end.d)} mm clearance hole`,
+      { ...endValues, flats: nm.flats },
+    );
+  }
+}
+// A hole in the part itself: a beam's tapped end bore, a printed beam's end, or a hole drawn for the thread
+function endInHole(J, S, say, { kinds, isClearance, endValues }) {
+  const { s, x, fx } = J,
+    { end, B, O, D } = S;
+  const bt = beamTap(s, B, O, D),
+    pe = bt ? null : printedEnd(s, B, O, D);
+  if (pe && pe.thread !== fx.thread) {
+    say(
+      'fasten.end',
+      'fail',
+      `${x.into}'s end ${pe.end} is printed with ${an(pe.thread)} ${pe.thread} ${pe.kind === 'nut' ? 'captive nut' : 'heat-set insert'} in place of a tap, and the screw is ${fx.thread}: use ${an(pe.thread)} ${pe.thread} screw (a printed foot takes it as "thread": "${pe.thread}")`,
+      { thread: pe.thread },
+    );
+    return STOP;
+  }
+  if (bt && bt.thread !== fx.thread) {
+    say(
+      'fasten.end',
+      'fail',
+      `${x.into}'s bore ${bt.bore} is tapped ${bt.thread}, and the screw is ${fx.thread}: use ${an(bt.thread)} ${bt.thread} screw, or tap it ${fx.thread}`,
+    );
+    return STOP;
+  }
+  if (bt) {
+    end.kind = 'tap';
+    end.blind = bt.depth < bt.length - 1e-6;
+    end.depth = Math.min(bt.depth, bt.length);
+    end.beamTap = bt;
+    say(
+      'fasten.end',
+      'pass',
+      `ends in ${x.into}'s own ${bt.thread} thread, tapped ${mm(end.depth)} mm into its end bore ${bt.bore} (a machined tap, on its cut-and-drill sheet)`,
+      { ...endValues, depth: r3(end.depth) },
+    );
+    return;
+  }
+  const hit = kinds
+    .filter((c) => Math.abs(end.d - c.hole.diameter) <= J.sizeTol)
+    .sort((p, q) => Math.abs(end.d - p.hole.diameter) - Math.abs(end.d - q.hole.diameter))[0];
+  if (hit) return endInDrawnHole(J, S, say, { hit, endValues });
+  const threaded = threadedEnd(J, end);
+  if (threaded) return endInThread(J, S, say, endValues);
+  if (isClearance)
+    say(
+      'fasten.end',
+      'fail',
+      `nothing holds the screw in ${x.into}: its hole measures ${mm(end.d)} mm, a clearance hole. The far end should be ${endOptions(J, kinds)}`,
+      endValues,
+    );
+  else
+    say(
+      'fasten.end',
+      'fail',
+      `${x.into}'s hole measures ${mm(end.d)} mm, which is no hole for ${fx.thread}: the far end should be ${endOptions(J, kinds)}`,
+      endValues,
+    );
+}
+// A hole that is not round, its tips about the thread's size: a thread drawn to print (fixings' internal thread), or null
+function threadedEnd({ F, fx }, end) {
+  if (end.main.a.loop.shape === 'round') return null;
+  try {
+    const t = F.threadModel(fx, { internal: true, length: Math.max(end.depth, fx.pitch * 2) });
+    if (end.free > fx.major - 2 * fx.pitch && end.free < fx.major + 1) return t;
+  } catch {
+    // (no thread the fixings know for it: the hole is read as plain)
+  }
+  return null;
+}
+// A hole drawn as fixings draws one for the screw to end in (hit: a pilot, a hole to tap, an insert's hole)
+function endInDrawnHole(J, S, say, { hit, endValues }) {
+  const { F, x, fx } = J,
+    { end, B } = S;
+  if (fx.printed && hit.kind === 'pilot') {
+    // (a plastic bolt forms no thread in plastic: a pilot is for a bought thread-forming screw)
+    say(
+      'fasten.end',
+      'fail',
+      `${x.into}'s hole is ${hit.says} (${mm(end.d)} mm as drawn), and ${fx.name} is a printed bolt: a plastic thread cannot form its own thread in plastic. Print the thread in ${x.into} (v.fixings.hole('${fx.thread}', { kind: 'thread' })), or end it in a nut or a heat-set insert`,
+      endValues,
+    );
+    return STOP;
+  }
+  end.kind = hit.kind;
+  const basis = hit.hole.basis,
+    trust =
+      basis.kind === 'measured'
+        ? 'measured'
+        : basis.kind === 'spec'
+          ? "a standard's figure"
+          : `${/^[aeiou]/.test(basis.kind) ? 'an' : 'a'} ${basis.kind} figure`;
+  // (a bought screw's thread in the hole: a printed bolt's strength is its own, printedBoltModel's)
+  if (hit.kind !== 'insert' && !fx.printed)
+    end.hole = threadHole(F, fx, {
+      kind: hit.kind,
+      d: end.d,
+      drilled: isBoard(J.s, B),
+      comp: J.compRest,
+      tol: J.sizeTol,
+    });
+  say(
+    'fasten.end',
+    'pass',
+    `ends in ${x.into}, in ${hit.says}: ${mm(end.d)} mm as drawn (${basis.rule}, ${trust}), ${end.blind ? `${mm(end.depth)} mm deep` : `through its ${mm(end.depth)} mm`}${end.hole ? `. The thread's strength is worked on ${end.hole.says}` : ''}`,
+    end.hole ? { ...endValues, hole: end.hole.diameter } : endValues,
+  );
+  if (hit.kind === 'insert') {
+    try {
+      end.insert = F.insertModel(fx.thread);
+    } catch {
+      end.insert = null;
+    }
+  }
+}
+// A thread drawn to print: for this screw, or for a larger or a smaller one, whose teeth hold nothing known
+function endInThread(J, S, say, endValues) {
+  const { F, s, x, fx, sizeTol } = J,
+    { end } = S,
+    mate = fx.printed ? '' : ", mate: 'bought'";
+  if (end.free >= fx.major - 1e-9) {
+    // (a thread drawn for a larger screw: its tips stand clear of this one's crests, so its teeth hold nothing,
+    // and fixings' stripping refuses the hole: issue #710. A printed bolt's crests are no wider than a bought
+    // screw's, so its teeth reach nothing either: issue #749)
+    say(
+      'fasten.end',
+      'fail',
+      `${x.into}'s hole is a thread drawn to print whose tips are ${mm(end.free)} mm across, as wide as the ${fx.thread} screw (${mm(fx.major)} mm) or wider: its teeth do not reach the screw's thread, so nothing holds it. Draw the thread for this screw (v.fixings.hole('${fx.thread}', { kind: 'thread'${mate} })), or use the screw the thread is drawn for${seenFor(drawnFor(F, s.project, end.free, sizeTol, fx.thread))}`,
+      endValues,
+    );
+    return STOP;
+  }
+  if (end.free < Math.min(...printedThreads(F, fx).map((m) => m.drawn.minor)) - sizeTol) {
+    // (a thread drawn for a smaller screw: its tips stand in the way of this one's thread, which would cut the
+    // plastic away to go in, so the thread is not the one drawn and its strength is not known: issue #749. The
+    // narrowest thread drawn for this screw, less FASTEN.size, is the least taken, so a thread drawn for a
+    // printed bolt, a little narrower than one for a bought screw, still passes)
+    const own = printedThreads(F, fx)
+        .map((m) => `${mm(m.drawn.minor)} mm for ${m.mate === 'bought' ? 'a bought screw' : 'a printed bolt'}`)
+        .join(', '),
+      like = drawnFor(F, s.project, end.free, sizeTol, fx.thread);
+    say(
+      'fasten.end',
+      'fail',
+      `${x.into}'s hole is a thread drawn to print whose tips are ${mm(end.free)} mm across, narrower than the ${fx.thread} screw's own thread is drawn (its tips ${own}): the screw would cut the plastic away to go in, so nothing is known of what holds it${seenFor(like)}. ${like.length ? `Use ${an(like[0].thread)} ${like[0].thread} screw, or draw the thread for this one` : 'Draw the thread for this screw'} (v.fixings.hole('${fx.thread}', { kind: 'thread'${mate} }))`,
+      endValues,
+    );
+    return STOP;
+  }
+  end.kind = 'thread';
+  end.hole = fx.printed ? null : threadHole(F, fx, { kind: 'thread', free: end.free, tol: sizeTol });
+  say(
+    'fasten.end',
+    'pass',
+    `ends in ${x.into}, in a thread drawn to print, ${mm(end.free)} mm across its crests, ${end.blind ? `${mm(end.depth)} mm deep` : `through its ${mm(end.depth)} mm`}${end.hole ? `. The thread's strength is worked on ${end.hole.says}` : ''}`,
+    end.hole ? { ...endValues, hole: end.hole.diameter } : endValues,
+  );
+}
+
+// Stage "length": the length chosen from what is sold (or printed), or the one given held to the stack as measured,
+// and the screw as drawn. Gives { grip, intoMat, pick, none, need, avail, L, model, inEnd, zTip, inThread, threadMost,
+// threadIn }: grip the length under the head to where the thread starts to hold, intoMat what B is made of, pick the
+// length chosen (null where none fits, `none` saying why), need the thread the far end's rule asks, avail what it
+// offers, L the length drawn, inEnd and inThread how far the screw goes into the far end and its thread, threadMost
+// the most torque its thread in plastic takes
+function lengthStage(J, S, say) {
+  const { form, given } = J,
+    { end, zHead, zSeat, sc } = S;
+  const zGrip = end.kind === 'nut' ? end.nut.z : end.mouth,
+    grip = zGrip - zHead,
+    stack = zGrip - zSeat,
+    intoMat = materialOf(J, S.B);
+  sc.grip = r3(grip);
+  const chosen = end.slot
+    ? slotLength(J, S, grip)
+    : end.motor && form !== 'set'
+      ? motorLength(J, S, grip)
+      : end.kind && form !== 'set' && stack > 1e-6
+        ? soldLength(J, S, stack, intoMat)
+        : { pick: null, none: null, need: null };
+  const { pick, none } = chosen,
+    avail = threadOffered(end),
+    need = chosen.need ?? (end.kind ? needOf(J, end, intoMat) : null);
+  const { L, sold, model } = lengthDrawn(J, S, say, { grip, pick, need });
+  const inEnd = L - grip,
+    zTip = zHead + L,
+    inThread = end.slot ? zTip - end.zThr : inEnd; // (a slot nut's thread starts in its tongue, in the opening)
+  screwFacts(J, S, { intoMat, avail, inThread, L, model, zTip });
+  const threadMost = threadMostOf(J, sc),
+    // (what the thread is in, said with the hole that sets the depth of its tooth: issue #710)
+    threadIn = `${sc.intoMaterial}${sc.hole ? `, in ${sc.hole.short},` : ''}`;
+  const got = { grip, intoMat, pick, none, need, avail, L, sold, model, inEnd, zTip, inThread, threadMost, threadIn };
+  if (given == null) chosenSays(J, { ...S, ...got }, say);
+  else givenSays(J, { ...S, ...got }, say);
+  return got;
+}
+// Into a slot nut: the shortest sold length with a hex nut's height of thread in the slot nut, its tip short of the
+// slot's floor (a printed bolt is printed to any whole millimetre: every one from the shortest up is "sold")
+function slotLength({ F, fx, form, washer }, { end, zHead }, grip) {
+  const hexH = fx.figures.nut_height?.value,
+    need = r3(hexH ? Math.min(end.thread, hexH) : end.thread);
+  const lo = end.zThr + need - zHead,
+    hi = end.floor - FASTEN.floor.value - zHead;
+  const sold = fx.printed
+      ? Array.from(
+          { length: Math.max(0, Math.floor(hi + EPS) - Math.ceil(lo - EPS) + 1) },
+          (_, i) => Math.ceil(lo - EPS) + i,
+        )
+      : fx.figures.lengths?.value || [],
+    L0 = sold.find((l) => l >= lo - EPS && l <= hi + EPS);
+  end.need = need;
+  end.window = [r3(lo), r3(hi)];
+  if (L0)
+    return {
+      pick: {
+        name: F.screwModel(fx, { length: L0, head: form }).name,
+        length: L0,
+        engaged: r3(Math.min(end.thread, zHead + L0 - end.zThr)),
+        spare: r3(end.floor - zHead - L0),
+      },
+      none: null,
+      need,
+    };
+  const under = `${mm2(grip)} mm under its head (${end.slot.part}${washer ? ', the washer' : ''} and ${lipSays(end.slot)})`,
+    shorter = sold.filter((l) => l < lo - EPS).at(-1) ?? null,
+    longer = sold.find((l) => l > hi + EPS);
+  const none = fx.printed
+    ? `no whole millimetre from ${mm2(lo)} to ${mm2(hi)} mm is a length for the printed bolt: ${under} leaves ${mm2(hi - lo)} mm between ${mm2(need)} mm in the nut and ${mm2(FASTEN.floor.value)} mm kept off the slot's floor. A part of another thickness, or a washer under the head`
+    : `no ${fx.thread} ${form} screw is sold from ${mm2(lo)} to ${mm2(hi)} mm long, what ${under} leaves: ${mm2(need)} mm in the nut and ${mm2(FASTEN.floor.value)} mm kept off the slot's floor (${shorter != null ? `${fx.thread}x${shorter} engages too little, ` : ''}${longer != null ? `${fx.thread}x${longer} reaches the floor` : 'none is that long'}). A part of another thickness, or a washer under the head`;
+  return { pick: null, none, need };
+}
+// Into a bought part's own thread: the longest sold length that stops short of its thread's end, as motor.mount chooses
+function motorLength({ F, fx, form, x }, { end }, grip) {
+  const sold = fx.figures.lengths?.value || [],
+    tipRoom = DEFAULTS.tip_room.value,
+    room = end.depth - (end.motor.reach ? 0 : tipRoom),
+    L0 = [...sold].reverse().find((l) => l > grip + EPS && l - grip <= room + (end.motor.reach ? READ : EPS)); // (a maker's reach is the limit itself: no room kept past it, the mesh's grid allowed)
+  if (L0) {
+    const pick = {
+      name: F.screwModel(fx, { length: L0, head: form }).name,
+      length: L0,
+      engaged: r3(L0 - grip),
+      spare: r3(room - (L0 - grip)),
+    };
+    return { pick, none: null, need: pick.engaged };
+  }
+  const none = end.motor.reach
+    ? `no ${fx.thread} ${form} screw that is sold goes ${mm2(grip)} mm under its head into ${x.into} and stops within the ${mm2(end.depth)} mm its maker allows`
+    : `no ${fx.thread} ${form} screw that is sold goes ${mm2(grip)} mm under its head into ${x.into} and stops within its ${mm2(end.depth)} mm of thread, ${mm2(tipRoom)} mm kept at its tip`;
+  return { pick: null, none, need: null };
+}
+// Into anything else: fixings' lengthFor, from the stack under the head and what the far end is
+function soldLength({ F, fx, form, washer }, { end }, stack, intoMat) {
+  const into = {
+    kind: end.kind,
+    ...(end.kind === 'nut'
+      ? { nut: end.nut.kind }
+      : end.blind
+        ? end.kind === 'insert'
+          ? { room: Math.max(end.depth - DEFAULTS.tip_room.value, end.insert?.length ?? 0) }
+          : { depth: end.depth }
+        : { through: true }),
+    ...(['tap', 'thread'].includes(end.kind) && intoMat.cls
+      ? { material: intoMat.known ? intoMat.name : intoMat.cls }
+      : {}),
+  };
+  try {
+    const pick = F.lengthFor(r3(stack), fx, { into, head: form, ...(washer ? { washer: true } : {}) });
+    return { pick, none: null, need: pick.need };
+  } catch (e) {
+    return { pick: null, none: e.message.replace(/^lengthFor: /, ''), need: null };
+  }
+}
+// how much thread the far end offers
+const threadOffered = (end) =>
+  !end.kind
+    ? 0
+    : end.slot
+      ? end.thread
+      : end.kind === 'nut'
+        ? end.nut.model.height
+        : end.kind === 'insert'
+          ? Math.min(end.insert?.length ?? end.depth, end.depth)
+          : end.depth;
+// how much thread the rule for the far end asks, where the length chosen did not say
+function needOf({ F, fx }, end, intoMat) {
+  if (end.kind === 'nut') return end.nut.model.height;
+  if (end.kind === 'insert')
+    return Math.min(DEFAULTS.insert_engagement.value * fx.major, end.insert?.length ?? Infinity);
+  if (end.kind === 'pilot' && fx.figures.pilot_depth) return fx.figures.pilot_depth.value;
+  try {
+    return F.engagement(fx, {
+      depth: 1,
+      material: end.kind === 'pilot' ? 'plastic' : intoMat.known ? intoMat.name : (intoMat.cls ?? 'plastic'),
+    }).need;
+  } catch {
+    return null;
+  }
+}
+// The length drawn: the one given, or chosen; a set screw's from its hole; else the nearest that would do, so the
+// picture still shows the joint. { L, sold, model }: sold whether fixings sells it (a length given that is not sold
+// fails fasten.length)
+function lengthDrawn({ F, fx, form, given }, { end }, say, { grip, pick, need }) {
+  let L = given ?? pick?.length ?? null,
+    sold = true;
+  if (form === 'set' && L == null) L = Math.max(1, Math.floor(end.depth));
+  if (L == null) {
+    const want = grip + (need ?? fx.major),
+      listed = fx.figures.lengths?.value;
+    L = (Array.isArray(listed) && listed.find((l) => l >= want - 1e-9)) || Math.ceil(want);
+  } // (none fits: drawn at the nearest, so the picture still shows the joint)
+  let model;
+  try {
+    model = F.screwModel(fx, { length: L, head: form });
+  } catch (e) {
+    sold = false;
+    model = F.screwModel(fx, { length: L, head: form, anyLength: true });
+    if (given != null) say('fasten.length', 'fail', e.message.replace(/^screw: /, ''));
+  }
+  return { L, sold, model };
+}
+// What the screw is, for the checks after (fasten.load, the hardware, the lines): set on sc, in this order
+function screwFacts({ fx, head, washer }, S, { intoMat, avail, inThread, L, model, zTip }) {
+  const { sc, end, D, zHead } = S;
+  sc.dir = D;
+  sc.engaged = end.kind ? r3(Math.max(0, Math.min(inThread, avail))) : 0;
+  sc.endKind = end.kind ?? null;
+  sc.intoMaterial = intoMat.known ? intoMat.name : null;
+  sc.hole = end.hole ?? null; // (the hole the thread is in, as fixings' stripping takes it: threadHole)
+  sc.bear = (washer ? washer.diameter : (head?.across ?? fx.major * 2)) / 2;
+  sc.length = L;
+  sc.model = model;
+  sc.between = [onAxis(S, zHead), onAxis(S, zTip)];
+  sc.end = end.kind ?? null;
+}
+// a screw into a thread in plastic (a pilot, a tapped or a printed thread): the most torque to tighten it to keeps its
+// preload to the thread's stripping load over fixings.load_margin, as screwLoad does. A stripping load is an estimate
+// and a torque's clamp scatters by a quarter to a third, so the seat alone may ask more than the thread takes.
+// { torque, strip }: rounded down to the hundredth, as screwLoad's; null where the thread is none of those
+function threadMostOf({ F, fx }, sc) {
+  if (fx.printed || !['pilot', 'tap', 'thread'].includes(sc.endKind) || !sc.intoMaterial || !(sc.engaged > 0))
+    return null;
+  try {
+    const strip = F.stripping(fx, {
+      depth: sc.engaged,
+      material: sc.intoMaterial,
+      ...(sc.hole ? { hole: sc.hole.hole } : {}),
+    }).strip;
+    return {
+      strip,
+      torque:
+        Math.floor(((DEFAULTS.nut_factor.value * fx.major * strip) / DEFAULTS.load_margin.value / 1000) * 100 + 1e-9) /
+        100,
+    };
+  } catch {
+    return null;
+  }
+}
+// (where the thread holds a screw to less than the seat: what it strips at, and the most to tighten to, at torque t)
+const threadSays = ({ threadMost, threadIn }, t) =>
+  threadMost && threadMost.torque < t
+    ? `; its thread in ${threadIn} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate, so tighten to ${mm(threadMost.torque)} N m at most, half that`
+    : '';
+// the screw's length, its grip and how far it goes into the far end, as values; and its grip in words
+const lengthValues = ({ L, grip, inEnd }) => ({ length: L, grip: r3(grip), into: r3(inEnd) });
+const underSays = ({ washer }, { grip }) => `${mm2(grip)} mm under its head${washer ? ' (its washer with it)' : ''}`;
+// fasten.length where no length was given: the one chosen, or why none was
+function chosenSays(J, S, say) {
+  const { fx, form, washer, x } = J,
+    { pick, end, none, model, zTip } = S,
+    lenValues = lengthValues(S),
+    under = underSays(J, S);
+  if (pick && end.slot)
+    say(
+      'fasten.length',
+      'pass',
+      `${pick.name} chosen, the shortest ${fx.printed ? 'that fits (a printed bolt is printed to any whole millimetre)' : 'sold that fits'}: ${under} (${end.slot.part}${washer ? ', the washer' : ''} and ${lipSays(end.slot)}), ${mm2(pick.engaged)} mm into its nut, its tip ${mm2(zTip - end.mouth)} mm into the slot and ${mm2(pick.spare)} mm short of its floor`,
+      { ...lenValues, floor: r3(pick.spare) },
+    );
+  else if (pick)
+    say(
+      'fasten.length',
+      'pass',
+      `${pick.name} chosen, the ${end.motor ? (end.motor.reach ? 'longest sold that goes no further than its maker allows' : 'longest sold that stops short of the end of the thread') : fx.printed ? 'shortest that fits (a printed bolt is printed to any whole millimetre)' : 'shortest sold that fits'}: ${under} and ${mm2(pick.engaged)} mm into ${x.into}${end.kind === 'nut' ? "'s nut" : ''}${pick.spare != null ? `, ${mm2(pick.spare)} mm short of bottoming out` : ''}`,
+      lenValues,
+    );
+  else if (none) say('fasten.length', 'fail', `no length chosen: ${none}`, lenValues);
+  else if (form !== 'set')
+    say(
+      'fasten.length',
+      'info',
+      `no length chosen until the far end is one a screw holds in: ${model.name} is drawn`,
+      lenValues,
+    );
+}
+// fasten.length where the length was given: held to the stack, the far end's depth and the slot's floor
+function givenSays(J, S, say) {
+  const { x } = J,
+    { pick, end, model, zTip, inEnd, L, sold } = S,
+    lenValues = lengthValues(S),
+    under = underSays(J, S),
+    tipRoom = DEFAULTS.tip_room.value,
+    wouldDo = pick && pick.length !== L ? `${pick.name} would do` : null;
+  if (inEnd <= EPS)
+    say(
+      'fasten.length',
+      'fail',
+      `${model.name} does not reach ${x.into}: it is ${mm2(L)} mm long and there is ${under}${wouldDo ? `. ${wouldDo}` : ''}`,
+      lenValues,
+    );
+  else if (end.slot && zTip > end.floor - FASTEN.floor.value + EPS)
+    say(
+      'fasten.length',
+      'fail',
+      `${model.name} reaches the slot's floor: with ${under} its tip goes ${mm2(zTip - end.mouth)} mm into ${end.slot.item}'s ${end.slot.place} slot, whose floor is ${mm2(end.depth)} mm under the face, where ${mm2(FASTEN.floor.value)} mm is kept: it presses on the beam's core and not on its nut${wouldDo ? `. ${wouldDo}` : ''}`,
+      { ...lenValues, floor: r3(end.floor - zTip) },
+    );
+  else if (end.slot)
+    say(
+      'fasten.length',
+      sold ? 'pass' : 'info',
+      `${model.name} reaches: ${under}, its tip ${mm2(zTip - end.mouth)} mm into the slot, ${mm2(end.floor - zTip)} mm short of its floor`,
+      lenValues,
+    );
+  else if (
+    end.blind &&
+    inEnd > end.depth - (end.kind === 'insert' || end.motor?.reach ? 0 : tipRoom) + (end.motor?.reach ? READ : EPS)
+  )
+    say(
+      'fasten.length',
+      'fail',
+      `${model.name} bottoms out: with ${under} it goes ${mm2(inEnd)} mm into a hole ${mm2(end.depth)} mm deep${end.kind === 'insert' ? '' : `, where ${mm2(tipRoom)} mm is kept at its tip`}, so it tightens on its tip and not on its head${wouldDo ? `. ${wouldDo}` : `. Deepen the hole to ${mm2(inEnd + tipRoom)} mm, or use a shorter screw`}`,
+      { ...lenValues, depth: r3(end.depth) },
+    );
+  else reachSays(J, S, say, { lenValues, under, wouldDo });
+}
+// a length given that neither falls short nor bottoms out: how far it stands proud of the nut or the far face
+function reachSays({ fx, x }, { end, zTip, model, sold, inEnd }, say, { lenValues, under, wouldDo }) {
+  const far = end.kind === 'nut' ? end.nut.z + end.nut.model.height : end.far,
+    out = end.blind ? 0 : zTip - far,
+    most = FASTEN.proud.value * fx.major;
+  if (out > most + EPS)
+    say(
+      'fasten.length',
+      'warn',
+      `${model.name} stands ${mm2(out)} mm proud of ${end.kind === 'nut' ? 'its nut' : `${x.into}'s far face`}, more than its own diameter${wouldDo ? `: ${wouldDo}` : ''}`,
+      { ...lenValues, proud: r3(out) },
+    );
+  else if (sold)
+    say(
+      'fasten.length',
+      'pass',
+      `${model.name} reaches: ${under}, ${mm2(inEnd)} mm into ${x.into}${end.kind === 'nut' ? "'s nut" : ''}${end.blind ? `, ${mm2(end.depth - inEnd)} mm short of the hole's end` : out > 1e-6 ? `, its tip ${mm2(out)} mm proud` : ''}`,
+      lenValues,
+    );
+}
+
+// Stage "wall": the plastic round the far hole (wallSays)
+function wallStage(J, S, say) {
+  wallSays(S.end, { x: J.x, fx: J.fx, flip: S.flip, R: J.R, intoMat: S.intoMat, say });
+}
+
+// Stage "engagement": thread engaged at the far end, against the rule for what it is in
+function engagementStage(J, S, say) {
+  const { form, x } = J,
+    { end, need } = S;
+  if (form === 'set' || !end.kind) return;
+  if (end.motor) motorEngagementSays(J, S, say);
+  else if (need != null) engagementSays(J, S, say);
+  else
+    say(
+      'fasten.engagement',
+      'info',
+      `nothing says what ${x.into} is made of, so the thread engaged in it is not held to a rule: give its object a "material"`,
+    );
+}
+// a bought part's thread: held to its depth, and to the least engagement any metal is given (engagement.steel), as
+// motor.mount is
+function motorEngagementSays({ F, fx, x }, { end, inEnd }, say) {
+  const e = Math.max(0, Math.min(inEnd, end.depth)),
+    least = r3(F.engagement(fx, { depth: 1, material: 'steel' }).need),
+    turns = +(e / fx.pitch).toFixed(1),
+    values = { engaged: r3(e), depth: end.depth, turns, least };
+  if (end.motor.reach && e >= Math.min(least, end.depth) - EPS)
+    say(
+      'fasten.engagement',
+      'pass',
+      `${mm(e)} mm into ${x.into}'s own thread, ${mm(turns)} turns: as far as its maker allows (${end.motor.model}.mount_hole_reach, ${mm(end.depth)} mm), its thread rated by its maker`,
+      values,
+    );
+  else if (e >= least - EPS)
+    say(
+      'fasten.engagement',
+      'pass',
+      `${mm(e)} mm of ${x.into}'s own thread, ${mm(turns)} turns of its ${mm(end.depth)} mm: a bought part's thread, held to its depth and to the ${mm(least)} mm engagement.steel gives any metal`,
+      values,
+    );
+  else
+    say(
+      'fasten.engagement',
+      'fail',
+      `${mm(e)} mm of ${x.into}'s own thread, ${mm(turns)} turns of its ${mm(end.depth)} mm: less than the ${mm(least)} mm engagement.steel gives any metal, so the thread strips before the screw holds. A longer screw, or a counterbore to sink its head`,
+      values,
+    );
+}
+// (held to the micron it is said in: the length was chosen from the stack rounded to the micron)
+function engagementSays(J, S, say) {
+  const { fx } = J,
+    { need, avail, inThread, model } = S;
+  const engaged = Math.max(0, Math.min(inThread, avail)),
+    ok = r3(engaged) >= need - EPS,
+    values = { engaged: r3(engaged), need: r3(need), turns: +(engaged / fx.pitch).toFixed(1) };
+  const what2 = engagedIn(J, S),
+    rule = engagementRule(J, S);
+  if (ok)
+    say(
+      'fasten.engagement',
+      'pass',
+      `${mm(engaged)} mm of thread in ${what2}, ${mm(values.turns)} turns: ${rule}`,
+      values,
+    );
+  else
+    say(
+      'fasten.engagement',
+      'fail',
+      `${model.name} engages ${mm(engaged)} mm of thread in ${what2}, ${mm(values.turns)} turns, where ${rule}: ${engagementCure(J, S)}`,
+      values,
+    );
+}
+// what the thread is engaged in, in words
+function engagedIn({ x }, { end, avail, intoMat }) {
+  return end.kind === 'nut'
+    ? `its ${end.nut.model.name}, ${mm(avail)} mm high`
+    : end.kind === 'insert'
+      ? `the insert, ${mm(avail)} mm long`
+      : `${intoMat.name ? `${intoMat.name}${intoMat.cls && intoMat.known ? ` (a${intoMat.cls === 'aluminium' ? 'n' : ''} ${intoMat.cls})` : ''}` : end.kind === 'pilot' ? 'plastic' : x.into}`;
+}
+// the rule the engagement is held to, in words
+function engagementRule({ fx }, { end, need, intoMat }) {
+  return end.slot
+    ? `${fx.set}.nut_height asks ${mm(need)} mm, a hexagon nut's height of thread`
+    : end.kind === 'nut'
+      ? 'a nut wants its whole height engaged'
+      : end.kind === 'insert'
+        ? `fixings.insert_engagement asks a diameter of thread or the whole insert, ${mm(need)} mm`
+        : end.kind === 'pilot' && fx.figures.pilot_depth
+          ? `${fx.set}.pilot_depth asks ${mm(need)} mm`
+          : `engagement.${end.kind === 'pilot' ? 'plastic' : (intoMat.cls ?? 'plastic')} asks ${mm(need / fx.major)} diameters, ${mm(need)} mm`;
+}
+// what would engage enough thread
+function engagementCure({ x }, { end, need, avail, pick, none, L, grip }) {
+  return avail < need - EPS
+    ? end.kind === 'insert' || end.kind === 'nut'
+      ? `there is only ${mm(avail)} mm of it`
+      : `the hole offers ${mm(avail)} mm: ${end.blind ? `deepen it to ${mm(need + DEFAULTS.tip_room.value)} mm` : `${x.into} wants ${mm(need)} mm of thread on the axis`}`
+    : pick && pick.length > L
+      ? `${pick.name} would do`
+      : none
+        ? none
+        : `a screw ${mm(grip + need)} mm or longer would do`;
+}
+
+// Stage "seat": a flat seat under the head, as wide as the head and square to the axis, and what it takes; sets on sc
+// the most to tighten the screw to (sc.most) and the force the seat takes (sc.seatForce)
+function seatStage(J, S, say) {
+  const { form } = J,
+    { A, lips } = S;
+  if (!A) return;
+  if (lips) return lipsSeatSays(J, S, say);
+  const seatMat = materialOf(J, A); // (what the head sits on: said unknown, where it is, for any head on a hole)
+  if (form === 'countersunk') countersinkSays(J, S, say);
+  else flatSeatSays(J, S, say, seatMat);
+}
+// a head on a slot's lips: held where it spans the opening, and, inside the slot, where it fits in the cavity
+function lipsSeatSays(J, S, say) {
+  const { form, washer, head } = J,
+    { A, lips } = S;
+  const across = washer ? washer.diameter : head.across,
+    values = {
+      across,
+      opening: lips.opening,
+      ...(lips.inside ? { cavity: lips.cavityWidth, room: lips.room, height: head.height } : {}),
+    },
+    of = `${A.name}'s slot (${lips.slot})`;
+  if (form === 'countersunk' || across <= lips.opening + 1e-9)
+    say(
+      'fasten.seat',
+      'fail',
+      `the ${form} head, ${mm(across)} mm across, ${form === 'countersunk' ? 'has no cone to sit in on' : 'pulls through'} ${of}, whose lips are ${mm(lips.opening)} mm apart: a head wider than the opening, a button or a cap, holds`,
+      values,
+    );
+  else if (lips.inside && across > lips.cavityWidth + 1e-9)
+    say(
+      'fasten.seat',
+      'fail',
+      `the head, ${mm(across)} mm across, does not go into ${of}, ${mm(lips.cavityWidth)} mm wide under its lips: a smaller head, or a join that puts the head outside the beam`,
+      values,
+    );
+  else if (lips.inside && head.height > lips.room + 1e-9)
+    say(
+      'fasten.seat',
+      'fail',
+      `the head, ${mm(head.height)} mm high, does not fit under the lips of ${of}, which has ${mm(lips.room)} mm at its full width: a lower head (a button)`,
+      values,
+    );
+  else lipsTakeSays(J, S, say, { across, values, of });
+}
+// what the lips take: the head's circle less the strip of the opening across it, against the beam's alloy; the
+// tightening is the least of that and a screw tightened fully (three quarters of its proof load)
+function lipsTakeSays(J, S, say, { across, values, of }) {
+  const { F, s, x, fx, torque, head } = J,
+    { sc, lips, threadMost } = S;
+  const bt = lipsTake(F, s, x.lips.item, fx, across, lips.opening),
+    v2 = bt ? { ...values, area: bt.area, limit: bt.limit, force: bt.force, torque: bt.torque } : values;
+  if (bt) {
+    sc.most = bt.most;
+    sc.seatForce = bt.force;
+  }
+  // a torque given: its clamp held to what the lips take fixings.load_margin times over, as on a flat seat
+  // (issue #639): past half of it a warning naming the most to tighten to, past all of it a failure
+  const want = DEFAULTS.load_margin.value,
+    clamp = torque != null && bt ? (torque * 1000) / (DEFAULTS.nut_factor.value * fx.major) : null,
+    lipsMost = bt ? Math.min(bt.most, threadMost?.torque ?? Infinity) : null,
+    level = clamp == null || clamp * want <= bt.force + 1e-9 ? 'pass' : clamp <= bt.force + 1e-9 ? 'warn' : 'fail',
+    clampSays =
+      clamp == null
+        ? ''
+        : `. At ${mm(torque)} N m the screw clamps with ${mm(+clamp.toFixed(1))} N${level === 'pass' ? `, ${mm(+(bt.force / clamp).toFixed(2))} times under what the lips take` : level === 'warn' ? `: more than half what the lips take, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the head may crush the lips as it is done up. Tighten to ${mm(lipsMost)} N m at most` : `: more than the lips take, so tightening it that far crushes them. Tighten to ${mm(lipsMost)} N m at most`}`;
+  say(
+    'fasten.seat',
+    level,
+    `the head, ${mm(across)} mm across, bears on the lips of ${of} ${lips.inside ? `from inside, in its ${mm(lips.cavityWidth)} mm cavity (${mm(head.height)} mm of the ${mm(lips.room)} mm under the lips)` : 'from outside'}, on each side of its ${mm(lips.opening)} mm opening${bt ? `; ${bt.text}${threadSays(S, bt.most)}` : ''}${clampSays}`,
+    clamp == null ? v2 : { ...v2, clamp: +clamp.toFixed(1), most: lipsMost },
+  );
+}
+// a countersunk head in its countersink: the cone's angle against the head's, and how far the head stands proud
+function countersinkSays({ fx, head }, { A, cone, proud, zSeat }, say) {
+  if (!cone) {
+    say(
+      'fasten.seat',
+      'fail',
+      `a countersunk head sits in a ${mm(head.angle)}° countersink, and ${A.name}'s hole has a square edge: the head stands ${mm(proud)} mm proud on a line of contact. Draw it with v.fixings.countersink`,
+      { proud: r3(proud) },
+    );
+    return;
+  }
+  const ang = (2 * Math.atan((cone.a.free - cone.b.free) / (cone.z1 - cone.z0)) * 180) / Math.PI,
+    okAngle = Math.abs(ang - head.angle) <= FASTEN.countersink.value;
+  if (!okAngle)
+    say(
+      'fasten.seat',
+      'fail',
+      `${A.name}'s countersink is ${mm(+ang.toFixed(1))}°, and ${fx.thread}'s countersunk head is ${mm(head.angle)}°: the head bears on a line, not on its cone`,
+      { angle: +ang.toFixed(1), wanted: head.angle },
+    );
+  else if (proud > 0.05)
+    say(
+      'fasten.seat',
+      'warn',
+      `${A.name}'s countersink is ${mm(2 * cone.a.free)} mm across at its mouth, and the head is ${mm(head.across)} mm: the head stands ${mm(proud)} mm proud`,
+      { proud: r3(proud), angle: +ang.toFixed(1) },
+    );
+  else
+    say(
+      'fasten.seat',
+      'pass',
+      `the countersunk head sits in a ${mm(+ang.toFixed(1))}° countersink in ${A.name}, its top ${zSeat - A.reach[0] > 0.01 ? `${mm(zSeat - A.reach[0])} mm under the face` : 'flush with the face'}`,
+      { angle: +ang.toFixed(1), sunk: r3(zSeat - A.reach[0]) },
+    );
+}
+// a flat seat: material all round under the head (or its washer) out to its width, nothing standing over it
+function flatSeatSays(J, S, say, seatMat) {
+  const { washer, head } = J,
+    { A, bore0, flip, zSeat, flat, cone } = S;
+  const seatPart = A.segs[bore0],
+    near = seatPart.of.near,
+    zLocal = (z) => (flip ? -z : z),
+    bearR = (washer ? washer.diameter : head.across) / 2,
+    boreR = seatPart.a.free; // (boreR: the hole's mouth at the seat, a lead-in with it)
+  const e = 0.02;
+  const under = Math.min(
+      ring(near, zLocal(zSeat + e), boreR + 0.6 * (bearR - boreR), false),
+      ring(near, zLocal(zSeat + e), bearR - e, false),
+    ),
+    over = Math.max(
+      ring(near, zLocal(zSeat - e), boreR + 0.6 * (bearR - boreR), false),
+      ring(near, zLocal(zSeat - e), bearR - e, false),
+    );
+  const whole = under > 1 - 1e-9 && over < 1e-9,
+    values = { under: r3(under), across: 2 * bearR, hole: r3(2 * boreR) },
+    what = washer ? 'washer' : 'head';
+  if (flat && whole) return seatTakesSays(J, S, say, { bearR, boreR, values, seatMat });
+  say(
+    'fasten.seat',
+    'fail',
+    flat && washer && over > 1e-9 && zSeat - A.reach[0] > 0.01
+      ? `the washer, ${mm(2 * bearR)} mm across, does not go down ${A.name}'s counterbore to the seat: the counterbore is drawn for the head alone (${mm(head.across)} mm)`
+      : !flat || over > 1e-9
+        ? `the ${what} has no flat seat on ${A.name}: the face under it is not square to the screw (${cone ? 'a cone' : `material stands above the seat on ${Math.round(over * 100)}% of the way round`})`
+        : `the ${what} overhangs its seat on ${A.name}: there is material under ${Math.round(under * 100)}% of the ring out to its ${mm(2 * bearR)} mm, where a flat seat as wide as the ${what} is asked`,
+    values,
+  );
+}
+// what the seat takes: the ring under the head as drawn, against the strength of what it sits on
+function seatTakesSays(J, S, say, { bearR, boreR, values, seatMat }) {
+  const { F, fx, form, torque, washer } = J,
+    { A, zSeat, sc } = S;
+  let st = null;
+  if (seatMat.name && seatMat.known) {
+    try {
+      st = F.seating(fx, {
+        head: form,
+        material: seatMat.name,
+        ...(torque != null ? { torque: torque * 1000 } : fx.printed ? { force: 1 } : {}),
+      });
+    } catch {
+      st = null;
+    }
+  } // (a printed bolt has no proof load to tighten to: only what the seat takes is read)
+  const sunk = zSeat - A.reach[0],
+    where = `a flat seat on ${A.name}${sunk > 0.01 ? `, ${mm(sunk)} mm down its counterbore` : ''}, whole out to the ${washer ? 'washer' : 'head'}'s ${mm(2 * bearR)} mm`;
+  if (!st) {
+    say(
+      'fasten.seat',
+      'pass',
+      `${where}${seatMat.name ? ` (no strength is known for ${seatMat.name}, so the pressure under it is not checked)` : ''}`,
+      values,
+    );
+    return;
+  }
+  const seat = seatFigures(J, S, st, { boreR, values, sunk, where });
+  if (!fx.printed) {
+    sc.most = seat.seatSafe;
+    sc.seatForce = seat.takes;
+  } // (a printed bolt is done up by hand: no torque to tighten to)
+  if (torque == null && fx.printed)
+    say(
+      'fasten.seat',
+      'pass',
+      `${where}; on ${st.material} (${mm(st.limit)} MPa) its ${mm(+seat.mine.toFixed(1))} mm²${seat.faceSays} takes ${mm(+seat.takes.toFixed(0))} N. A printed bolt is done up by hand, with no torque to tighten to`,
+      seat.v2,
+    );
+  else if (torque == null)
+    say(
+      'fasten.seat',
+      'pass',
+      `${where}; on ${st.material} (${mm(st.limit)} MPa) its ${mm(+seat.mine.toFixed(1))} mm²${seat.faceSays} ${seat.takesSays}${seat.safeSays}${seat.washerMost != null ? `; the ${fx.thread} washer would raise what it takes to ${mm(+(st.limit * seat.onWasher).toFixed(0))} N, so it could be tightened to ${mm(seat.washerMost)} N m` : ''}${threadSays(S, seat.seatSafe)}`,
+      seat.v2,
+    );
+  else seatTorqueSays(J, S, say, seat);
+}
+// The figures of a flat seat on a known material (st, fixings' seating): the area under the head (or the washer it
+// has, or the one it could have), what that takes, the most to tighten to, and the words for them
+function seatFigures(J, S, st, { boreR, values, sunk, where }) {
+  const { F, fx, head, washer } = J,
+    { threadMost } = S;
+  // (the head bears on the flat face under it, its bearing diameter dw, where its rule set gives it: seating says which
+  // it took)
+  const outline = st.head === 'hex' ? head.across * Math.cos(Math.PI / 6) : head.across,
+    D2 = st.bearing ?? outline,
+    faceSays = !washer && Math.abs(D2 - outline) > 0.01 ? `, out to the head's ${mm(r3(D2))} mm bearing face,` : '',
+    area = (d) => (Math.PI / 4) * (d * d - (2 * boreR) ** 2),
+    bare = area(D2),
+    onWasher = st.washer ? area(st.washer.diameter) : null,
+    mine = washer ? onWasher : bare;
+  const takes = st.limit * mine,
+    K = DEFAULTS.nut_factor.value,
+    torqueOf = (N) => (K * fx.major * N) / 1000,
+    v2 = {
+      ...values,
+      area: +mine.toFixed(2),
+      limit: st.limit,
+      force: +takes.toFixed(1),
+      ...(fx.printed ? {} : { torque: +torqueOf(takes).toFixed(3) }),
+    }; // (a printed bolt: no tightening torque)
+  // the most to tighten to: half what the seat takes, within a screw tightened fully (seatMost), with a load on the
+  // joint or without
+  const seatSafe = fx.printed ? null : seatMost(fx, takes, fullOf(F, fx).torque),
+    takesSays = `takes ${mm(+takes.toFixed(0))} N, a tightening of ${mm(+torqueOf(takes).toFixed(2))} N m`,
+    safeSays =
+      seatSafe == null
+        ? ''
+        : seatSafe < hundredthDown(torqueOf(takes) / DEFAULTS.load_margin.value)
+          ? `, more than the screw tightened fully: tighten to ${mm(seatSafe)} N m at most, three quarters of its proof load`
+          : `, so tighten to ${mm(seatSafe)} N m at most, ${HALF_THAT}`;
+  // a washer, where there is none, would let the screw be tightened further: the most it allows, held to half what a
+  // thread in plastic strips at, where that is more than without it
+  const onIt =
+      !washer && onWasher && sunk <= 0.01 && seatSafe != null
+        ? Math.min(seatMost(fx, st.limit * onWasher, fullOf(F, fx).torque), threadMost?.torque ?? Infinity)
+        : null,
+    washerMost = onIt != null && onIt > Math.min(seatSafe, threadMost?.torque ?? Infinity) ? onIt : null;
+  return {
+    st,
+    where,
+    sunk,
+    faceSays,
+    onWasher,
+    mine,
+    takes,
+    K,
+    torqueOf,
+    v2,
+    seatSafe,
+    takesSays,
+    safeSays,
+    onIt,
+    washerMost,
+  };
+}
+// A torque given: its clamp held to what the seat takes fixings.load_margin times over, as a torque into a thread in
+// plastic is (fasten.torque, issue #582). Past half of it the seat warns, naming the most to tighten to; past all of
+// it, it fails (issue #639)
+function seatTorqueSays(J, S, say, seat) {
+  const { fx, torque, washer } = J,
+    { threadMost } = S,
+    { st, onWasher, mine, takes, K, torqueOf, onIt, seatSafe } = seat;
+  const p = st.force / mine,
+    want = DEFAULTS.load_margin.value,
+    pw = onWasher ? st.force / onWasher : null,
+    // (where the washer brings a failing seat within, but not under half, following it alone still warns: say so,
+    // with the most to tighten to on it)
+    washerHint =
+      pw == null
+        ? ''
+        : pw * want <= st.limit + 1e-9
+          ? 'under half its strength: give "washer": true'
+          : `within its strength but more than half of it, so it still warns: give "washer": true${onIt != null ? ` and tighten to ${mm(onIt)} N m at most` : ''}`,
+    // the most to tighten to: the no-torque branch's figure, or for a printed bolt half the seat's take
+    most = fx.printed ? hundredthDown(torqueOf(takes) / want) : Math.min(seatSafe, threadMost?.torque ?? Infinity);
+  // A printed bolt turned to a torque by hand: the clamp is T = K d F with steel's nut factor, an estimate for a
+  // plastic thread, and held against what the bolt itself breaks at, since a printed bolt breaks long before a seat gives
+  const turned = fx.printed
+    ? `turned by hand to ${mm(torque)} N m, it clamps with about ${mm(st.force)} N (T = K d F, fixings.nut_factor ${mm(K)} for steel threads: an estimate for a printed one)`
+    : null;
+  if (fx.printed) printedTorqueSays(J, S, say, { st, want, torqueOf, turned });
+  const clamps = { ...seat, p, want, pw, washerHint, most, turned, under: washer ? 'washer' : 'head' };
+  if (p * want <= st.limit + 1e-9) seatPressureSays(J, S, say, clamps);
+  else if (p <= st.limit + 1e-9) seatWarnSays(J, S, say, clamps);
+  else seatFailSays(J, S, say, clamps);
+}
+// a printed bolt turned to a torque: its clamp held to what the bolt breaks at, fixings.load_margin times over
+function printedTorqueSays({ F, fx, form, material, torque }, { L, sc }, say, { st, want, torqueOf, turned }) {
+  const bolt = F.printedBoltModel(fx, { length: L, head: form, material, nut: boltMate(sc) }),
+    ok = st.force * want <= bolt.breaking + 1e-9,
+    safe = Math.floor(torqueOf(bolt.breaking / want) * 100 + 1e-9) / 100; // (down to the hundredth: rounded up, the most named would fail its own check)
+  say(
+    'fasten.torque',
+    ok ? 'pass' : st.force <= bolt.breaking ? 'warn' : 'fail',
+    `${turned}: ${ok ? `${mm(+(bolt.breaking / st.force).toFixed(2))} times under the ${mm(bolt.breaking)} N it breaks at (${bolt.governs})` : `${st.force <= bolt.breaking ? `under the ${mm(bolt.breaking)} N it breaks at (${bolt.governs}), but not ${mm(want)} times (fixings.load_margin)` : `more than the ${mm(bolt.breaking)} N it breaks at (${bolt.governs}): turning it that far breaks it`}. Turn it to ${mm(safe)} N m at most, or snug by hand with no torque given`}`,
+    {
+      torque,
+      force: st.force,
+      breaking: bolt.breaking,
+      margin: +(bolt.breaking / st.force).toFixed(2),
+      most: safe,
+    },
+  );
+}
+// the clamp under half what the seat takes
+function seatPressureSays({ torque }, S, say, { where, turned, st, p, under, v2 }) {
+  say(
+    'fasten.seat',
+    'pass',
+    `${where}; ${turned ?? `at ${mm(torque)} N m the screw clamps with ${mm(st.force)} N`}, ${mm(+p.toFixed(1))} MPa under the ${under} on ${st.material}, whose strength is ${mm(st.limit)} MPa`,
+    { ...v2, pressure: +p.toFixed(1) },
+  );
+}
+// the clamp within what the seat takes but over half of it
+function seatWarnSays({ fx, torque, washer }, S, say, c) {
+  const { threadMost } = S,
+    { where, turned, st, p, under, v2, takes, torqueOf, most, takesSays, safeSays, seatSafe, pw, want, sunk } = c;
+  say(
+    'fasten.seat',
+    'warn',
+    `${where}; ${turned ?? `at ${mm(torque)} N m the screw clamps with ${mm(st.force)} N`}, ${mm(+p.toFixed(1))} MPa under the ${under} on ${st.material}, whose strength is ${mm(st.limit)} MPa: more than half of it, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the ${under} may crush the plastic under it as it is done up. ${fx.printed ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m): turn it to ${mm(most)} N m at most, half that` : `The seat ${takesSays}${safeSays}${threadSays(S, seatSafe)}`}${!washer && pw != null && pw * want <= st.limit + 1e-9 && sunk <= 0.01 && !(threadMost && threadMost.torque < torque) ? `; or the ${fx.thread} washer, ${mm(st.washer.diameter)} mm across, brings it to ${mm(+pw.toFixed(1))} MPa, under half: give "washer": true` : ''}`,
+    { ...v2, pressure: +p.toFixed(1), most, ...(pw != null ? { washer: +pw.toFixed(1) } : {}) },
+  );
+}
+// the clamp past what the seat takes
+function seatFailSays({ fx, torque, washer }, S, say, c) {
+  const { threadMost, threadIn } = S,
+    { turned, st, p, under, v2, takes, torqueOf, takesSays, safeSays, seatSafe, pw, washerHint, sunk } = c;
+  say(
+    'fasten.seat',
+    'fail',
+    `${turned ?? `at ${mm(torque)} N m the screw clamps with ${mm(st.force)} N`}: ${mm(+p.toFixed(1))} MPa under the ${under} on ${st.material}, whose strength is ${mm(st.limit)} MPa. ${!washer && pw != null && pw <= st.limit && sunk <= 0.01 && !(threadMost && threadMost.torque < torque) ? `The ${fx.thread} washer, ${mm(st.washer.diameter)} mm across, brings it to ${mm(+pw.toFixed(1))} MPa, ${washerHint}` : threadMost && threadMost.torque < seatSafe ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m), and its thread in ${threadIn} strips at about ${mm(+threadMost.strip.toFixed(0))} N, an estimate: tighten to ${mm(threadMost.torque)} N m at most, half that` : fx.printed ? `The seat takes ${mm(+takes.toFixed(0))} N (${mm(+torqueOf(takes).toFixed(2))} N m): turn it no further than that, or spread the load wider` : `The seat ${takesSays}${safeSays}, or spread the load wider`}`,
+    { ...v2, pressure: +p.toFixed(1), ...(pw != null ? { washer: +pw.toFixed(1) } : {}) },
+  );
+}
+
+// Stage "torque": the torque to tighten to, half the seat's take, held to half what a thread in plastic strips at
+// (sc.most, sc.mostBy); and a torque given for a steel screw into a thread in plastic, with a load on the joint or
+// without: its clamp held against what the thread is estimated to strip at, fixings.load_margin times over (issue #582)
+function torqueStage({ fx, torque }, { sc, threadMost, threadIn }, say) {
+  if (sc.most != null && threadMost && threadMost.torque < sc.most) {
+    sc.most = threadMost.torque;
+    sc.mostBy = 'thread';
+  }
+  if (torque == null || !threadMost) return;
+  const K = DEFAULTS.nut_factor.value,
+    want = DEFAULTS.load_margin.value,
+    force = (torque * 1000) / (K * fx.major),
+    strip = threadMost.strip,
+    level = force * want <= strip + 1e-9 ? 'pass' : force <= strip + 1e-9 ? 'warn' : 'fail',
+    of = `the ${mm(+strip.toFixed(0))} N its thread in ${threadIn} is estimated to strip at`;
+  say(
+    'fasten.torque',
+    level,
+    `at ${mm(torque)} N m the screw clamps with about ${mm(+force.toFixed(1))} N (T = K d F, fixings.nut_factor ${mm(K)}, an estimate)${
+      level === 'pass'
+        ? `, ${mm(+(strip / force).toFixed(2))} times under ${of}`
+        : level === 'warn'
+          ? `: more than half ${of}, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the thread may strip as it is done up. Tighten to ${mm(threadMost.torque)} N m at most`
+          : `: more than ${of}, so tightening it that far strips the thread. Tighten to ${mm(threadMost.torque)} N m at most`
+    }`,
+    {
+      torque,
+      force: +force.toFixed(1),
+      strip: +strip.toFixed(1),
+      margin: +(strip / force).toFixed(2),
+      most: threadMost.torque,
+    },
+  );
+}
+
+// Stage "hardware": each piece where it sits (sc.hardware: its own frame, the item it moves with, the way it comes out,
+// what it may overlap), and the key that turns the screw (sc.tool) with, where asked, its way to the head along the
+// axis with every other part in place (sc.access, said as fasten.access by fastenChecks, with the order of assembly)
+function hardwareStage(J, S) {
+  const { F, s, x, fx, form, washer, opts, parts } = J,
+    { sc, A, B, D, end, L, zHead, zSeat, model } = S;
+  const host = (r) => r.parts[0],
+    up = D.map((c) => -c),
+    piece = (kind, m, o, P, Z, r, lift, allow, X) =>
+      sc.hardware.push({ kind, shape: shapeOf(F, kind, m, o), M: standing(P, Z, X), host: host(r), lift, allow });
+  const carrierIn = carrierOf(s, x),
+    ends = [...new Set([...B.parts.map((p) => p.leaf), ...carrierIn])];
+  if (A)
+    piece(
+      'screw',
+      fx,
+      { length: L, head: form, anyLength: true },
+      onAxis(S, zHead),
+      up,
+      A,
+      up,
+      A.parts.some((p) => s.objects.find((o) => o.id === p.leaf)?.beam)
+        ? [...ends, ...new Set(A.parts.map((p) => p.leaf))]
+        : ends,
+    ); // (a screw through a beam, or its head in a slot, is inside the beam's envelope, which the overlap check measures)
+  else piece('screw', fx, { length: L, head: form, anyLength: true }, onAxis(S, zSeat), up, B, up, ends);
+  if (washer) piece('washer', fx.thread, {}, onAxis(S, zSeat), up, A, up, []);
+  if (end.slot)
+    sc.hardware.push({
+      kind: 'nut',
+      shape: slotNutShape(end.nut.model),
+      M: standing(onAxis(S, end.mouth), up, end.slot.along),
+      host: host(B),
+      lift: end.slot.along,
+      allow: ends,
+    });
+  else if (end.kind === 'nut')
+    piece('nut', fx.thread, { kind: end.nut.kind }, onAxis(S, end.nut.z), D, B, D, carrierIn, nutCorner(end));
+  if (end.kind === 'insert' && end.insert) piece('insert', fx.thread, {}, onAxis(S, end.mouth), up, B, up, ends);
+  // fasten.access: the key's way to the head, along its axis, with every other part in place (said by fastenChecks,
+  // with the order)
+  const tool0 = toolFor(model, form, fx),
+    tool = tool0 && fx.printed ? { ...tool0, name: `${tool0.name} turned by hand` } : tool0; // (a printed bolt takes no wrench's torque)
+  sc.tool = tool?.name ?? null;
+  if (opts.access && tool)
+    sc.access = accessOf(parts, tool, add(A ? onAxis(S, zHead) : onAxis(S, zSeat), up, model.top), up);
+}
+// (a printed nut carrier stands in a beam's slot, inside the beam's envelope, which the overlap check measures: the
+// screw and nut in it may overlap that beam)
+function carrierOf(s, x) {
+  const it = (s.a.items || []).find((q) => q.id === top(x.into));
+  if (it?.fitting?.kind !== 'nut-carrier' || typeof it.at !== 'string') return [];
+  const b = it.at.split('.')[0];
+  return [...new Set(s.parts.filter((p) => p.item === b && !p.hardware).map((p) => p.leaf))];
+}
+// The way a nut's flats face in its seat, where the seat has a corner or a way along (a nut trap's slot), or null
+function nutCorner(end) {
+  if (!end.nut.corner) return null;
+  const lp = end.nut.corner.seg.a.loop,
+    pr = end.nut.corner.seg.of,
+    v = lp.corner ? [lp.corner[0] - lp.c[0], lp.corner[1] - lp.c[1]] : lp.along,
+    local = add(
+      pr.x.map((c) => c * v[0]),
+      pr.y,
+      v[1],
+    ),
+    pm = end.nut.corner.seg.part.m;
+  return pm ? [0, 1, 2].map((r) => pm[r] * local[0] + pm[4 + r] * local[1] + pm[8 + r] * local[2]) : local;
+}
+
+/**
+ * The stages a screw is followed through, in order (fastenOf, screwOf): each its name, the codes its findings are said
+ * under, and `run(joint, screw, say)`, which takes the joint (the fasten entry read: the screw, its parts and hardware)
+ * and what the stages before it found for this screw, says its findings with `say(code, level, text, values)`, and
+ * gives back what it found (or `{ stop: true }`, where the screw's check ends with it). A stage may say only its own
+ * codes: say refuses any other. fasten.access is said by fastenChecks, from the way to the head the hardware stage
+ * finds, with the order of assembly.
+ * @type {{ name: string, codes: string[], run: (J: object, S: object, say: Function) => object | void }[]}
+ */
+export const SCREW_STAGES = [
+  { name: 'axis', codes: ['fasten.holes'], run: axisStage },
+  { name: 'stack', codes: ['fasten.stack'], run: stackStage },
+  { name: 'head', codes: ['fasten.holes'], run: headStage },
+  { name: 'passed', codes: ['fasten.holes'], run: passedStage },
+  { name: 'far end', codes: ['fasten.holes', 'fasten.slot'], run: farEndStage },
+  { name: 'clearance', codes: ['fasten.clearance'], run: clearanceStage },
+  { name: 'end', codes: ['fasten.clearance', 'fasten.end'], run: endStage },
+  { name: 'length', codes: ['fasten.length'], run: lengthStage },
+  { name: 'wall', codes: ['fasten.wall'], run: wallStage },
+  { name: 'engagement', codes: ['fasten.engagement'], run: engagementStage },
+  { name: 'seat', codes: ['fasten.seat', 'fasten.torque'], run: seatStage },
+  { name: 'torque', codes: ['fasten.torque'], run: torqueStage },
+  { name: 'hardware', codes: ['fasten.access'], run: hardwareStage },
+];
+/**
+ * Every code a screw's findings are said under, in the order fastenChecks says them: the stages' codes, in the order
+ * of the stages (SCREW_STAGES), so that no stage says a code this list lacks.
+ * @type {string[]}
+ */
+export const CODES = [...new Set(SCREW_STAGES.flatMap((st) => st.codes))];
+
+// The hardware of one relation, each piece named and placed in the item it moves with; counted by kind in J.count
+function relationHardware(J) {
+  const { F, fx, k, material, ids, worlds, rel, label } = J,
+    count = { screw: 0, nut: 0, washer: 0, insert: 0 },
+    out = [];
+  for (const sc of rel.screws)
+    for (const h of sc.hardware) {
+      const id = `fasten-${k + 1}-${h.kind}-${sc.index + 1}`,
+        hostIndex = ids.indexOf(h.host.item),
+        hostWorld = rowsToMat4(worlds[hostIndex]);
+      count[h.kind]++;
+      const others = sc.hardware.filter((o) => o !== h).map((o) => `fasten-${k + 1}-${o.kind}-${sc.index + 1}`); // (a screw in its own nut, washer and insert)
+      const hm = h.shape.model,
+        bolt =
+          h.kind === 'screw' && fx.printed
+            ? F.printedBoltModel(fx, { length: hm.length, head: hm.head, material, nut: boltMate(sc) })
+            : null; // (a printed bolt: by its name, in plastic)
+      out.push({
+        id,
+        kind: h.kind,
+        name: bolt ? bolt.name : hm.name,
+        thread: fx.thread,
+        fasten: k,
+        screw: sc.index,
+        grams: bolt ? bolt.grams : hm.mass,
+        label,
+        ...(bolt ? { printed: true } : {}),
+        length: hm.length ?? null,
+        head: h.kind === 'screw' ? hm.head : h.kind === 'nut' ? hm.kind : null,
+        shape: h.shape,
+        host: hostIndex,
+        hostItem: h.host.item,
+        with: h.host.object || h.host.item,
+        local: mat4.multiply(mat4.create(), mat4.invert(mat4.create(), hostWorld), h.M),
+        lift: vec3.transform([0, 0, 0], h.lift, mat4.invert(mat4.create(), [...hostWorld.slice(0, 12), 0, 0, 0, 1])),
+        allow: [...h.allow, ...others],
+      });
+    }
+  J.count = count;
+  return out;
+}
+// The lines of one relation's hardware, each fastener counted: the screws' lines carry the key that turns them and how
+// tight, the torque given or the most the seat under the head takes, held to half what a thread in plastic strips at
+function relationLines(J, own) {
+  const { fx, torque, rel } = J,
+    names = new Map();
+  for (const h of own) names.set(h.name, (names.get(h.name) ?? 0) + 1);
+  const keys = [...new Set(rel.screws.map((sc) => sc.tool).filter(Boolean))],
+    most = rel.screws.map((sc) => sc.most).filter((t) => t != null);
+  const least = most.length ? Math.min(...most) : null,
+    byThread = least != null && rel.screws.some((sc) => sc.most === least && sc.mostBy === 'thread'); // (the least of the seats' and the threads' takes)
+  const tighten =
+    torque != null
+      ? { torque, given: true, ...(fx.printed ? { hand: true } : {}) }
+      : least != null
+        ? { torque: least, given: false, ...(byThread ? { thread: true } : {}) }
+        : null;
+  return [...names].map(([fastener, n]) => ({
+    fastener,
+    count: n,
+    ...(rel.screws.some((sc) => sc.model?.name === fastener)
+      ? { ...(keys.length ? { key: keys.join(' or ') } : {}), ...(tighten ? { tighten } : {}) }
+      : {}),
+  }));
+}
+// The "fastens" fits one relation stands for, its lines on them
+function relationFits(J, lines) {
+  const { x, k, through, slotAt, label } = J,
+    out = [];
+  through.forEach((t, j) =>
+    out.push({
+      a: t,
+      b: slotAt ? slotAt.item : x.into,
+      fastens: true,
+      silent: true,
+      fasten: k,
+      note: x.note || `${t} fastened to ${x.into}`,
+      ...(j === 0 && lines[0] ? lines[0] : {}),
+    }),
+  );
+  if (!through.length && lines[0])
+    out.push({ a: x.into, b: x.into, silent: true, fasten: k, note: label, ...lines[0] });
+  for (const l of lines.slice(1))
+    out.push({
+      a: through[0] ?? x.into,
+      b: slotAt ? slotAt.item : x.into,
+      silent: true,
+      fasten: k,
+      note: x.note || `${through[0] ?? x.into} fastened to ${x.into}`,
+      ...l,
+    });
+  return out;
 }
 
 // ---------- fasten.load: what a joint carries, shared between its screws ----------
@@ -3292,21 +3652,6 @@ export function hardwarePart(h, hostWorld) {
   };
 }
 
-// Every code a screw's findings are said under, in the order said: a code missing here has its findings dropped
-// (test/fasten-gaps.test.mjs holds this list to the codes said in this file)
-export const CODES = [
-  'fasten.holes',
-  'fasten.stack',
-  'fasten.slot',
-  'fasten.clearance',
-  'fasten.end',
-  'fasten.length',
-  'fasten.wall',
-  'fasten.engagement',
-  'fasten.seat',
-  'fasten.torque',
-  'fasten.access',
-];
 // fasten.access for one screw, with the order of assembly: a part over the head that goes on later is no trouble
 function accessSays(sc, rel, order, numbered = null) {
   const acc = sc.access,
@@ -3525,7 +3870,9 @@ export function fastenChecks(s, f, { placeItems }) {
         code: g.code,
         refs: { fasten: rel.index, through: rel.through, into: rel.into },
       });
-    for (const code of CODES) {
+    // (each code in CODES' order; a code a screw was found under that CODES lacks is said after them, never dropped)
+    const codes = [...new Set([...CODES, ...rel.screws.flatMap((sc) => Object.keys(sc.found))])];
+    for (const code of codes) {
       const groups = new Map();
       for (const sc of rel.screws)
         for (const x of (code === 'fasten.access' ? access.get(sc) : sc.found[code]) || []) {

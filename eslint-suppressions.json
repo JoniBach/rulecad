@@ -50,10 +50,10 @@
   },
   "packages/cad/lib/fasten.mjs": {
     "complexity": {
-      "count": 4
+      "count": 2
     },
     "no-shadow": {
-      "count": 16
+      "count": 8
     }
   },
   "packages/cad/lib/fittings.mjs": {
