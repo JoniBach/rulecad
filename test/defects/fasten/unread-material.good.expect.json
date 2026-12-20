@@ -1,0 +1,8 @@
+{
+  "check": "fasten",
+  "about": "the same base of mild steel, read by its whole name as steel: its tapped thread is held to engagement.steel, and nothing is said unknown (before, its first word, mild, was read and it was judged as plastic)",
+  "code": "fasten.engagement",
+  "level": "pass",
+  "text": "in mild steel (a steel)",
+  "must_not": ["fasten.material"]
+}
