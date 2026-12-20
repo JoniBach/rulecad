@@ -23,7 +23,8 @@
 //   nets   { GND: ['U1.GND', 'J1.1', 'J2.1'] } or { GND: { pins: [...], width } }: each net's pins are joined by the
 //            shortest set of connections between them (a minimum spanning tree), left to the autorouter, at the net's
 //            width or board.track; pins are named part.pin, by the pin's label, its name or its number
-//   silk   { rect: { x, y, w, h }, layer } | { text, x, y, size, layer, rotation } (rotation: degrees, counter-clockwise)
+//   silk   { rect: { x, y, w, h }, layer } | { text, x, y, size, layer, rotation } (layer: 'top' | 'bottom', default
+//            'top'; any other is refused; rotation: degrees, counter-clockwise)
 //   effort how hard the autorouter searches (default its own, 1): more for a crowded board, at more time
 //   pipeline the autorouter's pipeline to try first (a class it exports, e.g. 'AutoroutingPipelineSolver4'); unset, its
 //            own. If one fails, the next in PIPELINES is tried
@@ -215,6 +216,14 @@ function checkBoard(board) {
   (board.traces || []).forEach((t, i) =>
     (t?.path || []).forEach((q, j) => place(`trace ${i + 1}, its point ${j + 1}`, { x: q?.x, y: q?.y })),
   );
+  // silkscreen goes on the top or the bottom (unset: the top); any other layer is plotted by no Gerber, so the label
+  // would pass the checks and be missing from the board the fab makes (issue #858)
+  (board.silk || []).forEach((s, i) => {
+    if (s?.layer != null && s.layer !== 'top' && s.layer !== 'bottom')
+      throw new Error(
+        `the board's silkscreen ${i + 1} (${s.rect ? 'a bar' : JSON.stringify(String(s.text))}): its layer is ${JSON.stringify(s.layer)}, and it must be 'top' or 'bottom' (or left out, for the top)`,
+      );
+  });
 }
 
 // A plated pad turned on its part (rect.turn, degrees: not a quarter turn, as a clone's part at 45° has them), as Circuit
@@ -753,7 +762,7 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
     if (s.rect)
       add('pcb_silkscreen_rect', {
         pcb_component_id: null,
-        layer: s.layer,
+        layer: s.layer ?? 'top',
         center: { x: s.rect.x, y: s.rect.y },
         width: s.rect.w,
         height: s.rect.h,
@@ -767,7 +776,7 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
         anchor_position: { x: s.x, y: s.y },
         font: 'tscircuit2024',
         font_size: s.size,
-        layer: s.layer,
+        layer: s.layer ?? 'top',
         text: s.text,
         ccw_rotation: s.rotation ?? 0,
         pcb_component_id: null,

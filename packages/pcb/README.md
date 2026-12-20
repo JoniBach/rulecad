@@ -58,6 +58,9 @@ export function main(v) {
 - **Parts:** `xiao`, `qwiic`, `jstph` and `header` take their sizes and pinouts from rule sets in @rulecad/rules (each
   value with its source); `part(name, footprint, x, y)` takes any footprinter name: `soic8`, `0603`, `sot23`,
   `jst4_sh`, `pinrow4` (SMD or through-hole). Options: `rotation` (0, 90, 180, 270), `layer`, `mpn`, `labels`.
+- **Silkscreen:** each entry of a board's `silk` is a label, `{ text, x, y, size, layer, rotation }`, or a solid bar,
+  `{ rect: { x, y, w, h }, layer }`. Its `layer` is `'top'` or `'bottom'`; left out, it goes on the top. Any other
+  layer is refused, naming the entry, as no fab file would print it.
 - **Mounting holes, by thread:** `mount('M2', x, y)` is a board's own hole for an M2 screw, sized from the thread's
   rule set through @rulecad/fixings: `m2.clearance`, 2.4 mm (ISO 273's normal clearance hole). The fab drills it, so
   nothing is added for a printer. `{ fit: 'close' }` or `{ fit: 'loose' }` take ISO 273's other two holes; `{ d: 2.1 }`
