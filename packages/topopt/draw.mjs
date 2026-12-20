@@ -406,7 +406,69 @@ export function surface({ nx, ny, nz, h }, density, origin = [0, 0, 0], { smooth
   // stays a closed solid and every sliver can go
   let mesh = apart(weld(pts, faces, h * 1e-7));
   for (let round = 0; round < 8 && unsliver(mesh, h); round++) mesh = apart(weld(mesh.vertices, mesh.faces, h * 1e-7));
-  return mesh;
+  // Last, the pieces that enclose nothing go (a fin of no thickness that the parting left on its own, or a pocket
+  // pressed flat onto a grid face): printed, they are nothing, and in the file they are loose bits
+  return withoutEmpty(mesh, h);
+}
+
+// The surface less its pieces (faces joined by their edges) that enclose no volume: under a billionth of a cell, as a
+// triangle and the same triangle facing the other way do, or a closed pocket whose corners all lie in one plane. Each
+// piece is closed, so taking one whole leaves every other edge as it was. Corners no face uses any more go too.
+// Returns the mesh, as it was when every piece encloses something
+function withoutEmpty({ vertices, faces }, h) {
+  const N = vertices.length,
+    owner = Int32Array.from(faces.keys()),
+    root = (i) => {
+      while (owner[i] !== i) i = owner[i] = owner[owner[i]];
+      return i;
+    },
+    first = new Map();
+  faces.forEach((f, i) => {
+    for (let q = 0; q < 3; q++) {
+      const a = f[q],
+        b = f[(q + 1) % 3],
+        k = Math.min(a, b) * N + Math.max(a, b),
+        j = first.get(k);
+      if (j === undefined) first.set(k, i);
+      else owner[root(i)] = root(j);
+    }
+  });
+  // Each piece's volume (six times it, held at its first face), taken about a corner of its first face so that rounding
+  // stays small far from the origin
+  const volume = new Float64Array(faces.length);
+  faces.forEach((f, i) => {
+    const r = root(i),
+      o = vertices[faces[r][0]],
+      p = vertices[f[0]],
+      q = vertices[f[1]],
+      s = vertices[f[2]],
+      p0 = p[0] - o[0],
+      p1 = p[1] - o[1],
+      p2 = p[2] - o[2],
+      q0 = q[0] - o[0],
+      q1 = q[1] - o[1],
+      q2 = q[2] - o[2],
+      s0 = s[0] - o[0],
+      s1 = s[1] - o[1],
+      s2 = s[2] - o[2];
+    volume[r] += p0 * (q1 * s2 - q2 * s1) - p1 * (q0 * s2 - q2 * s0) + p2 * (q0 * s1 - q1 * s0);
+  });
+  const none = 6e-9 * h ** 3,
+    empty = (i) => Math.abs(volume[root(i)]) <= none;
+  if (!faces.some((_, i) => empty(i))) return { vertices, faces };
+  const index = new Map(),
+    out = [],
+    kept = [];
+  faces.forEach((f, i) => {
+    if (empty(i)) return;
+    kept.push(
+      f.map((v) => {
+        if (!index.has(v)) index.set(v, out.push(vertices[v]) - 1);
+        return index.get(v);
+      }),
+    );
+  });
+  return { vertices: out, faces: kept };
 }
 
 // Slivers: triangles with three distinct corners on one line, so no area. Where the surface reaches the grid's faces,

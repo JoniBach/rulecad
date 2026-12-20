@@ -90,8 +90,38 @@ test('surface: the clean-up never opens a surface, and leaves no sliver, even wh
   }
 });
 
+// Each piece of the surface (faces joined by their edges) and the volume it encloses: once parted, a fin of no
+// thickness (a triangle and the same one facing the other way) or a pocket pressed flat is a piece of its own, a loose
+// bit in the file that prints as nothing, so it must go
+const empty = (s, h, what) => {
+  const owner = s.faces.map((_, i) => i),
+    root = (i) => {
+      while (owner[i] !== i) i = owner[i] = owner[owner[i]];
+      return i;
+    },
+    first = new Map();
+  s.faces.forEach((f, i) => {
+    for (let q = 0; q < 3; q++) {
+      const k = [f[q], f[(q + 1) % 3]].sort((a, b) => a - b).join();
+      if (first.has(k)) owner[root(i)] = root(first.get(k));
+      else first.set(k, i);
+    }
+  });
+  const volume = new Map();
+  s.faces.forEach((f, i) => {
+    // (about a corner of the piece's own, so rounding stays small)
+    const o = s.vertices[s.faces[root(i)][0]],
+      [a, b, c] = f.map((v) => s.vertices[v].map((x, k) => x - o[k])),
+      t = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    volume.set(root(i), (volume.get(root(i)) ?? 0) + t / 6);
+  });
+  const none = [...volume.values()].filter((v) => Math.abs(v) <= 1e-9 * h ** 3).length;
+  assert.equal(none, 0, `${none} pieces of the surface enclose nothing (${what})`);
+};
+
 // Twenty seeded grids each way, solid-or-empty and grey: before, 15 of the all-or-nothing ones and 1 of the grey ones
-// drew edges taken twice the same way round (up to 14 a grid), with slivers left beside them
+// drew edges taken twice the same way round (up to 14 a grid), with slivers left beside them; and once parted, fins of
+// no thickness were left as pieces of their own
 test('surface: every edge is taken once each way on seeded solid-or-empty and grey grids', () => {
   for (let s = 0; s < 20; s++) {
     let seed = s * 7907 + 1;
@@ -107,6 +137,7 @@ test('surface: every edge is taken once each way on seeded solid-or-empty and gr
       const m = surface(size, density, [0, 0, 0]),
         what = `${kind}, seed ${s}`;
       closed(m, what);
+      empty(m, size.h, what);
       const flat = m.faces.filter((f) => area2(m.vertices, f) < 1e-9 * size.h * size.h);
       assert.equal(flat.length, 0, `${flat.length} faces have no area (${what})`);
     }

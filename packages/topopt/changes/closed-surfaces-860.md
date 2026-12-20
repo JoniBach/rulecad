@@ -14,7 +14,11 @@ bump: patch
   face each way round, and the slivers beside them are taken out like any other. A flat sliver whose short edge
   can't be collapsed without folding the surface is flipped instead, and a flat tetrahedron left by itself, which
   encloses nothing, goes whole.
+- A piece of the surface that encloses nothing is taken out: a fin of no thickness (a triangle and the same triangle
+  facing the other way, common on an all-or-nothing result where pieces met along an edge) or a pocket
+  pressed flat onto a grid face. Printed they were nothing; in the file they were loose bits.
 
 Upgrading: nothing to do. No corner moves, so nothing printed moves; the mesh can have a few more corners (one more
-for each piece that met another at a point), and pieces that met only along an edge are now separate
-pieces of the mesh, as they are when printed.
+at each end of an edge where two pieces met), and pieces that met only along an edge are now separate pieces of the
+mesh, as they are when printed. So `@rulecad/cad`'s optimise can now list such a piece among the loose pieces it
+drops (`dropped`) when it is far from every fixed region.

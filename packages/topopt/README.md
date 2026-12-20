@@ -177,7 +177,8 @@ by flipping its long edge (no corner moves), and a pocket made of them alone, wh
 surface has none. Where the part touches itself along an edge (two solid cells meeting only at an edge on the grid's
 faces, common on an all-or-nothing result), the two pieces of surface that meet there are kept apart, each with its
 own corners in the same place, so every edge is taken by one face each way round: a closed solid, as slicers expect,
-not one they mend each in their own way. With `overhang`, the smoothed surface is made
+not one they mend each in their own way. A piece that then encloses nothing (a fin of no thickness, or a pocket pressed
+flat onto a grid face) goes. With `overhang`, the smoothed surface is made
 printable: tips left hanging in mid-air (the lowest point of a dip under an edge, which a printer has nothing to lay
 down on) are lifted level with their neighbours,
 so nothing starts in mid-air when it is sliced. Faces left steeper than the limit stay as they are by default: on the 3D
