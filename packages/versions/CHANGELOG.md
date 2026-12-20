@@ -1,5 +1,11 @@
 # Changelog: @rulecad/versions
 
+## 0.4.3: follows @rulecad/variables 0.8.0
+
+### Changed
+
+- Takes @rulecad/variables 0.8.0.
+
 ## 0.4.2: follows @rulecad/variables 0.7.0
 
 ### Changed

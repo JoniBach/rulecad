@@ -5,6 +5,166 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.18.0: An option a command does not take is refused by name, and cad help is made from one table of commands; The screw check reads a part's whole material name, and says when it does not know it; The screw check is cut into stages, and the codes its findings are said under come from them; cad's commands share one set of small helpers for lengths, names and vectors; EXAMPLES chapter 12 no longer says a rule set holding words cannot be read through uses; The live view runs on three.js 0.187; cad rules draft writes GPa and kPa as MPa, Ω as ohm, and keeps both ends of a range; A cad command, and a design's sandbox, no longer hang at their very end on Node 24; findings are typed with the kit's one Finding type, its level pass, info, warn or fail; A board builds where pcb is installed without the autorouter, and its engine reads the same; Kept results are keyed by the shared geometry too, and a board's by all of the board engine's code; cad check knows kPa and Pa as units
+
+### Changed
+
+- Every option used to be taken by every command, and passed over without a word where it meant nothing:
+  `cad status home --torque 5` printed the status as if the option were not there, so a script with a stray or
+  misplaced option never knew it was ignored (issue #497). Now each command takes only its own options, and any other
+  is refused by name with the code `option.not-taken`, saying which commands do take it and which this one takes:
+  `cad status takes no --torque (cad add takes it): it takes --json`.
+- `--json` is taken by every command: where the command gives no data, a refusal still comes out as data
+  (`{ "error": { "code", "message" } }`), as before.
+- `cad help` is made from one table of commands (`lib/commands.mjs`), which also checks each command line and says
+  which function runs it. `cad help <command>`, or `cad <command> --help`, is new: the command's forms, its usage and
+  every option it takes. The help is grouped a little differently (each command's forms together) and lists
+  `cad help` itself.
+- The refusals of the command line now carry codes, as other refusals do, for `--json` and for scripts:
+  `command.unknown` (no such command), `command.usage` (a word missing), `option.unknown` (no such option; the guess
+  is now from the command's own options first), `option.not-taken` and `option.value` (an option given no value). The
+  value an option needs is now asked for when the command starts, not only where the command reads it.
+- A word of one dash other than `-m` (`-x`, `-json`) is refused as no option (`option.unknown`), where before it was
+  taken as a word of the command and passed over.
+
+Upgrading: a script that passes an option its command never used now fails, naming it: take the option out. The
+options each command takes are in `cad help <command>`. Among those now refused: `--progress`, `--pose` and
+`--part` outside the design commands that use them (check, preview, export, show, link, animate and match; `--part`
+also on rules list and rules find, where it names a kind of part), `--set`
+on `cad release`, `status`, `history`, `diff` and `why`, which built nothing with it, and `--dry-run` as before on any
+command that would pass it over. Nothing printed or made moves.
+
+- The check that follows each screw of a `fasten` (`fastenOf` in `lib/fasten.mjs`) was one function of about 1,700
+  lines. It now reads each entry into a joint (the screw, the parts it joins, its hardware, where its screws go) and
+  follows each screw through named stages, in order: the axis, the stack, where the head sits, the parts passed, the
+  far end, the clearance holes, what holds the screw at the far end, the length, the wall round the far hole, the
+  thread engaged, the seat under the head, the torque and the hardware. Each stage takes and gives back plain data
+  and can be tested alone (`SCREW_STAGES`, `test/fasten-stages.test.mjs`).
+- The list of codes a screw's findings are said under (`CODES`) is made from the stages' own codes, and a stage that
+  says a code it does not list is refused, so a new stage cannot have its findings dropped. A finding under a code the
+  list lacks is reported after the rest rather than dropped.
+
+Upgrading: nothing to do. `cad check` says the same findings, in the same order and the same words, with the same
+figures. No printed size moves.
+
+- The small helpers `cad`'s commands use to say a length (`mm`, to three decimals, and `mm2`, to two), to read the
+  item a part's name or address is on (`top`), to tell whether a part answers to a name (`isNamed`) and to sum 3D
+  vectors (dot and cross products, sums, lengths, unit vectors) are written once, in `lib/helpers.mjs`, rather than
+  copied into about thirty files. The lint (`npm run lint`) fails on a new copy of one in `packages/cad/lib`.
+  `cad optimise` measured a mesh's volume with two copies of one sum: they are one function.
+- Every message keeps the decimals it printed before: a check that said a length to two places still does, and one
+  that said three still does. No printed size moves.
+
+- cad's live view and its preview pictures now use three.js 0.187 (was 0.186). Nothing they draw with changed in
+  that release: the parts that did (reflections, virtual reality, the newer WebGPU renderer, drawing into an image
+  held in memory) are ones cad does not use.
+
+Upgrading: nothing to do. Nothing printed or made moves.
+
+- The package now ships `finding-type.mjs`, the kit's one `Finding` type (a level, its text, a code, values, refs, where
+  it is), and its JSDoc names that type wherever it described findings or a level in its own words. The level is one of
+  four: `pass`, `info` (a note, neither a pass nor a fault), `warn` or `fail`. A typed program that read the level as
+  only pass, warn or fail now sees `info` too, which some findings already gave. The check's findings in `--json` are as
+  before; AGENTS.md now lists the four levels and says `info` is a note to read, not a fault.
+
+### Fixed
+
+- `cad check`'s screw check (`fasten`) read only the first word of a part's own material name: a base of
+  "mild steel" was read as "mild", which is no material, and was then judged as plastic without a word, so its tapped
+  thread was held to 2.5 diameters of engagement and its seat to a plastic's strength. It now reads the whole name
+  ("mild steel" is steel), then any word in it ("aluminium 6061" and "aluminium-6061" are al6061, "Stainless steel
+  304" is ss304), a word that names a material ahead of one that names only a class.
+
+- `cad machine`'s motor slots and the wire checks' current read the item at a wire's end up to its first '.' only;
+  every other check reads a name up to its first '.' or '@'. They now read it the same way. A wire end written as
+  `<item>.<anchor>`, as wires are given, reads as before; only an end with an '@' ahead of its first '.' now reads as
+  the item before the '@'.
+
+Upgrading: nothing to do. Two checks, bevel gears' mesh and a frame's tipping (`frame.tip`), now make a direction one
+long by dividing by its length rather than multiplying by the inverse, as the rest of the kit does: a figure can move
+in its sixteenth digit, far below anything printed. Kept finite-element results of a bent link and of a motor's mount
+(.cache) are worked out once again, as the code they are keyed by has moved to `lib/helpers.mjs`.
+
+- EXAMPLES chapter 12's `rules/arm.json` said of the endstop's screw spacing that `endstop-10t85` could not be read
+  through `uses` because the set holds words among its figures. It can: `@rulecad/variables` reads such a set, its
+  words as text. The note now says so; the figure and the chapter's arm are unchanged.
+
+Upgrading: nothing to do; no printed size moves.
+
+- `cad rules draft <name> --from <sheet.pdf>` wrote a figure in the unit the sheet gave it, so a modulus of 2.1 GPa,
+  a pressure in kPa or a resistance in Ω went into the draft in a unit the kit's rule sets don't use, and every fresh
+  draft was flagged until a person converted it. It now writes GPa and kPa as MPa (2.1 GPa is 2100 MPa, to the
+  figure's own places) and Ω as ohm; the draft's rule says what the sheet had ("the sheet's 2.1 GPa, written in MPa").
+- A range on a sheet, "190-230 °C", "190 – 230 °C" or "-40 to 85 °C", was read as its upper end alone. It is now
+  drafted with low and high as its two ends and its middle as the value, as a spread (± 130) already was.
+
+If you compare a draft's figures with an earlier draft of the same sheet, a figure in GPa or kPa is now in MPa and a
+range has a middle value and both ends. Published rule sets are not changed. No printed size moves.
+
+- On Node 24, a process that ends by `process.exit` can wait for ever: Node waits for its helper threads, and one of
+  them can be waiting for the main thread, which no longer answers (a fault in Node, nodejs/node#64274). It came most
+  often to a process that ended a moment after loading WASM (Manifold, the copper pour solver), on a busy machine. Two
+  of cad's processes ended that way. A command that failed (a refused `cad check`, say) printed its message and then
+  could sit there until it was stopped from outside. And a design's sandbox, which since 0.14 loads its WASM before
+  every design runs, could sit there after sending its reply, so the command waited the design's whole time limit,
+  an hour, and printed nothing. CI met it in its tests five times on main in two days (issue #798).
+- Now a command that fails ends as one that succeeds does, when it has nothing left to do, still with exit code 1 and
+  its message; work still in hand five seconds on is let go as before. The sandbox's process, and the guard that ends
+  it with the command, stop themselves outright once their work is sent: what they send is written in full first.
+- An error a design throws outside what its `main` returns (from a timer, or a promise it didn't wait for) ended its
+  sandbox by Node's own ending for an uncaught error, which can wait for ever in the same way. It is now the design's
+  error, said with its line as any other, and the sandbox stops outright.
+
+Upgrading: nothing to do. A design that calls `process.exit` itself now ends its sandbox outright, so where it sent
+no reply the message says the sandbox stopped on a signal (SIGKILL) rather than its exit code. A design that throws
+from a timer now fails with its own message and line, not "the design's sandbox stopped (exit code 1)". Nothing printed
+or made moves.
+
+- A gear mesh's notes (such as a worm's ratio, or how its printed flanks drive) no longer put a line on the card
+  `cad show` sends to the mirror, nor a `card` on the finding in `--json`: the card lists what is worth a look, and
+  these notes, at `info`, are neither a pass nor a fault. The findings themselves are as before.
+
+Upgrading: nothing to do unless you read the types: the findings themselves do not change, and no printed size moves.
+
+- The board engine's identity, which a board's build cache keys on and a board's release records, names the versions
+  of the libraries that build a board, the autorouter among them. @rulecad/pcb 0.12 leaves the autorouter to be
+  installed on its own, and where it was not installed, every board's build stopped on a package that could not be
+  found, even a board that needs no routing. The identity now names the autorouter at the version pcb names as its
+  peer, the only version pcb routes with, so it is the same whether the autorouter is installed or not: a board
+  released on a machine with it does not read as "board engine changed" on one without it. A board that does need the
+  autorouter says so when it is built, with the line that installs it. The README's Boards section gives that line,
+  and AGENTS.md says the autorouter is installed on its own.
+
+Upgrading: where the autorouter is installed, the identity is made as before; like every new pcb, 0.12's own code moves
+it, so boards are built afresh once. Nothing printed or made moves.
+
+- A board's build is kept by the board engine's code (`engineId`), which read only the top-level modules of
+  @rulecad/pcb and @rulecad/smooth: a change to the Gerber writer pcb ships in its `vendor/` folder kept every board
+  built by the old one. It now reads every module of pcb, its folders too, every module of smooth, and the geometry
+  both take from @rulecad/fea (`geom.mjs`), each by its path and its text.
+- An optimisation's kept densities and shape, a part's kept analysis, a clip's, a link's and a motor mount's kept
+  finite elements, and a frame fitting's are now keyed by @rulecad/fea's shared geometry and small solves
+  (`@rulecad/fea/geom`) as well as by fea.mjs: fea.mjs and topopt's solver take code from it, so a change there would
+  have kept results made by the old code.
+
+Upgrading: each kept result of these kinds is worked out again once, the first time it is asked for, and a board's
+engine reads as changed once. No printed size moves.
+
+- A design variable in `kPa` or `Pa` was warned of as "not a unit cad knows (did you mean MPa?)" and read as a plain
+  number, though the unit check now holds both as stresses of their own size (a sum mixing them with MPa is listed).
+  They are now known, as `GPa` already was. No printed size moves.
+
+### Added
+
+- `fasten.material` warns, once for each part, where a part's own material name is none the screw check knows, or its
+  words name two classes ("aluminium on steel"): it says the part's thread and seat are judged as plastic, and which
+  names it knows.
+
+Upgrading: a part whose material name was read by its first word alone may now be judged as the metal it is: its
+screw may be chosen shorter (steel asks one diameter of thread, plastic two and a half) and its engagement passes
+where it warned. A design with an unknown material name gets a new warning. The project's own plastic is read as
+before. No printed size moves.
+
 ## 0.17.0: AGENTS.md says to check every opening by fitting what passes through it; cad rules list and find, a short answer for a misspelt set, and drafts that read a plastic's sheet; kept optimisation results follow every module of topopt's solver; the edit commands refuse what the next cad check would refuse, cad new --assembly uses the printer, and two small commands; edits accept the names of the parts a build makes, read from the parts of cad that make them; An assembly named like an object is refused by both names; cad rules lists what a design reads; the tutorial and worked examples leave the new workspace's designs as they were; clip, link and motor-mount checks no longer take minutes on a part whose size gives an odd count of cells; optimisations and motor-mount checks use threads only on grids where they pay; parts meeting at a corner on a surface are no longer measured as overlapping; fastening checks tell a material's class the one way the kit does; designs name the printer as printer, cad rules draft printer, and three more printers; cad link refuses a long link no browser can open, and keeps the largest models for short links
 
 ### Changed

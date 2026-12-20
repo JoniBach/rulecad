@@ -4,6 +4,12 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.9.1: follows @rulecad/variables 0.8.0
+
+### Changed
+
+- Takes @rulecad/variables 0.8.0.
+
 ## 0.9.0: plug() draws a cable's plug to check a port against; where wallOpening's at sits
 
 ### Added

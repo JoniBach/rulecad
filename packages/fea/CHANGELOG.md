@@ -2,6 +2,61 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.8.0: findings are typed with the kit's one Finding type, its level pass, info, warn or fail; every refusal carries a code, the field at fault and what it got, through one helper, refuse; The kit's shared geometry and small solves, as @rulecad/fea/geom
+
+### Changed
+
+- The package now ships `finding-type.mjs`, the kit's one `Finding` type (a level, its text, a code, values, refs, where
+  it is), and its JSDoc names that type wherever it described findings or a level in its own words. The level is one of
+  four: `pass`, `info` (a note, neither a pass nor a fault), `warn` or `fail`. A typed program that read the level as
+  only pass, warn or fail now sees `info` too, which some findings already gave.
+- The package's main module gives the type by name, as `Finding` and `Level`, so a typed program can write
+  `import('@rulecad/fea').Finding` (or `import type { Finding } from '@rulecad/fea'`) rather than spell the shape out.
+
+Upgrading: nothing to do unless you read the types: the findings themselves do not change, and no printed size moves.
+
+- Every refusal the package gave already (the frame's and sizing's, `fea.frame.*`, the layout's, `fea.layout.*`, and
+  the solver's) now names its `field` and `got` too. The codes are: `fea.grid`, `fea.input`,
+  `fea.solver`, `fea.stiffness`, `fea.load`, `fea.supports` (nothing held), `fea.unheld` (held, but not still),
+  `fea.material`, `fea.density`, `fea.threads`, and the frame's and layout's own.
+- A solve that finds the part not held still (the direct solver's and conjugate gradients') now throws with the code
+  `fea.unheld`, the code `analyse` already gave for a part it found loose. A caller that reads that code (cad's motors
+  say "it isn't held still"; flexures' bodies hand back `{ unheld: true }`) now meets these too, where before it met a
+  plain Error.
+- A NaN in a refusal reads `NaN, not a number` where it read `NaN`, and some messages read a little differently:
+  match on `code` and `field`, not on the words.
+
+Upgrading: nothing to do unless you matched refusals' words; read `e.code` and `e.field` instead. No figure the
+package computes changes, so no printed size moves.
+
+- fea.mjs, frame.mjs and layout.mjs take their small solves from it: the code is the code they had, moved, so every
+  answer is the same to the last digit.
+
+Upgrading: nothing to do. gears, frames, flexures, topopt and smooth now import `@rulecad/fea/geom`, so they need this
+release of fea or a later one. No printed size moves.
+
+### Added
+
+- `refuse(code, text, { field, got, ...more })`, from the package's main entry: it throws an `Error` with the text as
+  its message and `code` (such as `fea.grid`), `field` (the input at fault, such as `nx` or `material.E`) and `got`
+  (what was given there) on it, so a program can tell what was refused without matching the words. `said(value)` writes
+  a value as a refusal gives it back: `NaN, not a number` for NaN, `nothing` for a missing one, and at most 200
+  characters of anything longer. `@rulecad/flexures` and `@rulecad/topopt` refuse through the same helper.
+- Bad input to `grid`, `solve`, `analyse`, `cellStiffness`, `centreStress`, `vonMises`, `stress`, `surfaceStress`,
+  `pattern`, `assemble`, `blockInverses`, `positions`, `besideHolds`, `thinShare`, `backendFor`, `groundStructure` and
+  `elementMatrices` (null, an empty object, a NaN size, an array of the wrong length) is refused by name with a code,
+  rather than met as JavaScript's own `TypeError` or solved into NaN. `grid` now refuses a NaN `nz` (null or 0 still
+  makes a flat grid).
+
+- A new path of the package, `@rulecad/fea/geom` (`geom.mjs`): the geometry and small solves the kit's libraries had
+  each written for themselves, written once and tested on their own. Vectors in the plane and in space (`add2`,
+  `sub2`, `scale2`, `dot2`, `cross2`, `norm2`, `unit2` and the same ending in 3), `bounds`, a loop's `signedArea`,
+  `anticlockwise`, `pointInPolygon` (even-odd, so a loop inside another is a hole), `pointWhere` (inside, on an edge or
+  outside), `rowCrossings` (where a row crosses a polygon, as a raster is filled), `pointSegmentDistance`,
+  `segmentDistance`, and the small dense solves: `solve` (Gaussian elimination with partial pivoting, several
+  right-hand sides, a band), `invert` (Gauss-Jordan), and `cholesky`, `choleskySolve` and `choleskyInverse`. Plain
+  JavaScript with no dependencies, for browsers and Node alike.
+
 ## 0.7.0: odd grids padded for multigrid, so it no longer drops to the slow direct solve; frame sizing cut into named stages, and pattern and assemble typed and documented; threads backend smooths and fails cleanly
 
 ### Fixed

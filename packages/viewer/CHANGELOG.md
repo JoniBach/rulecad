@@ -2,6 +2,22 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.6.0: Newer build tools; The page's print check reports a half-millimetre ledge however it is cut into triangles
+
+### Changed
+
+- The tools the viewer's page is built with move on: esbuild 0.28 (was 0.25) and three.js 0.187 (was 0.186). They
+  are used only when the bundled copy of three.js is rebuilt; the page and its files are the same as before.
+
+Upgrading: nothing to do.
+
+- The page checks a model with the print check of @rulecad/printcheck 0.8, which it carries in its own files. That
+  check now reads an underside's width to within 0.01 mm however the surface is cut into triangles, so a ledge just over
+  a print line wide (half a millimetre, say) that the page passed before is now reported as needing support.
+
+Upgrading: if you host the page, copy the whole `site/` folder as before. A model that passed the page's check may now
+show a ledge warning. Nothing printed moves.
+
 ## 0.5.0: the model page can be used by keyboard and screen reader, and its muted text is easier to read; the page shows dropped STLs past a link's size, makes downloads beside the page, and says how long a link is; the page's code is split into modules, one for each part of the page; the page works as before
 
 ### Added

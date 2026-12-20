@@ -2,6 +2,31 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.7.1: findings are typed with the kit's one Finding type, its level pass, info, warn or fail; frames takes its polygon geometry from @rulecad/fea/geom
+
+### Changed
+
+- The package now ships `finding-type.mjs`, the kit's one `Finding` type (a level, its text, a code, values, refs, where
+  it is), and its JSDoc names that type wherever it described findings or a level in its own words. The level is one of
+  four: `pass`, `info` (a note, neither a pass nor a fault), `warn` or `fail`. A typed program that read the level as
+  only pass, warn or fail now sees `info` too, which some findings already gave.
+- The package's main module gives the type by name, as `Finding` and `Level`, so a typed program can write
+  `import('@rulecad/frames').Finding` (or `import type { Finding } from '@rulecad/frames'`) rather than spell the shape out.
+
+Upgrading: nothing to do unless you read the types: the findings themselves do not change, and no printed size moves.
+
+- Four copies of the even-odd point in a polygon test (a section's raster and its outlines' gap, a fitting's finite
+  elements, the holes and pockets on a face, a printed section), the area of a loop, the distance between segments
+  and the distance from a point to a segment are now the kit's shared ones (`@rulecad/fea/geom`), as is the turn
+  anticlockwise of the free space cut for a V track along a beam and of a slot nut carrier's section. `signedArea` is
+  still exported, as before. The answers are the same: a section's area, second moments and torsion constant, and a
+  printed section's figures, are the same to the last digit on the kit's own profiles. A point exactly on a slanted
+  edge may read the other way, a rounding apart.
+- `fittingCode`, the code a fitting's kept results are keyed by, now holds the shared point in a polygon test in place
+  of frames' own, so a fitting's results kept by an earlier release are worked out again once.
+
+Upgrading: needs the release of @rulecad/fea that has `@rulecad/fea/geom`. No printed size moves.
+
 ## 0.7.0: each beam operation is one table entry, and an access hole serves a set screw's key; frames takes its small helpers from @rulecad/fixings, so they no longer drift apart
 
 ### Changed

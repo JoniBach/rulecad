@@ -5,6 +5,83 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.9.0: The workspace's AGENTS.md says cad help <command> lists each command's options; The arm and the leg share one gearbox and one rule set for it, and read the 6800 bearing from the kit's set; the template's AGENTS.md lists the four levels a finding can have; The arm and the leg name their stepper motor once, and stay the same as the bench's; The new workspace's AGENTS.md says the autorouter is installed on its own; new workspaces get cad 0.18
+
+### Changed
+
+- A new workspace now asks for `@rulecad/cad` 0.18 (`^0.18.0`), which refuses an option a command does not take, reads
+  a part's whole material name in its screw check, no longer hangs at its end on Node 24, and gives board findings with
+  codes; with it come @rulecad/printcheck 0.8, which reports a half-millimetre ledge it passed before, @rulecad/variables
+  0.8, which no longer takes a modulus in GPa or kPa as MPa, and @rulecad/pcb 0.13, which installs without tscircuit
+  and leaves the autorouter to be installed on its own. Upgrading: a workspace made before keeps the cad it asked for;
+  raise `@rulecad/cad` in its `package.json` to `^0.18.0` and run `npm install`. A design that passed may then be
+  refused or warned about where cad's changelog says. No printed size moves.
+
+- The AGENTS.md a new workspace gets says that `npx cad help <command>` lists the options each command takes, and
+  that an option a command does not take is refused by name, as cad now does (issue #497).
+
+Upgrading: nothing to do; `npx cad agents` brings an existing workspace's AGENTS.md up to date. Nothing printed or
+made moves.
+
+- The planetary gearbox at every joint of the arm and the leg (the housing, sun, planets, carrier, output, spindle,
+  bridge and clips) is now the same files in both machines, and its sizes and its motor are one new rule set,
+  `rules/gearbox.json`: the plate, the gear faces, the gaps, the flange, the spindle's disc, the bridge, the thickness
+  of the link it turns (`link`, the upper arm or the thigh), the forearm's or shin's `boss`, the stack's heights
+  (`output_top`, `bridge_low`, `next_flange`, each from the motor's mounting face), the stepper `motor` (17HS4401) and
+  its body length `motor_body` (40 mm, before the arm's `motor17`). `rules/arm.json` and `rules/leg.json` keep only
+  their machine's own figures; the arm's heights above the bench read the gearbox's (`face + gearbox.bridge_low`), so
+  every part and assembly of the arm lists `gearbox` in its `uses` beside `arm`.
+- The bridge and the spindle read the 6800 bearing's bore, outside diameter and width from the kit's `bearing-6800`
+  rule set through their `uses` (`bearing_6800.bore`). The hand copies in the machines' rule sets (`bearing_bore`,
+  `bearing_outer`, `bearing_width`) are gone, with their note that a rule set holding words could not be read through
+  `uses`: it can, and its words are read as text. The first `cad check` copies the set into the workspace's `rules/`,
+  as it does every kit set a design reads. The arm's `switch_pitch` (the endstop's screw spacing) stays in
+  `rules/arm.json`, an estimate to measure on your switch, its source note corrected the same way.
+- The template machines are written from the kit's own examples (`examples/bench`) when the package is packed, so
+  a change to the gearbox is made once, in the repository's `examples/bench/gearbox/`, and reaches the arm, the leg and
+  both templates.
+
+Nothing printed moves: every part of a new arm or leg has the same volume and size as before (each part exported and
+measured, before and after). Upgrading: an existing workspace keeps its own copies and needs nothing. To take up the
+shared gearbox there, copy `rules/gearbox.json` and the eight gearbox parts from a new workspace's machine, and the
+`rules/arm.json` (or `leg.json`) and the files that read it, or make a new workspace and move your own changes into it.
+
+- The AGENTS.md that a new project is given now says a finding's level is `pass`, `info` (a note to read, such as a
+  weight or a figure used because none was given: not a fault), `warn` or `fail`, and that `warn` and `fail` are the ones
+  to report. It is the same text as the cad package's AGENTS.md.
+
+Upgrading: nothing to do in an existing project; copy the new AGENTS.md over yours if you want the wording. No printed size moves.
+
+- A new workspace's AGENTS.md (a copy of cad's) now says, under Circuit boards, that the autorouter is installed on its
+  own beside @rulecad/pcb (from pcb 0.12), and that a board that needs it, built without it, gives the `npm install`
+  line to run. Nothing else changes.
+
+### Fixed
+
+- The arm's and the leg's stepper motor is named once, in a new rule `motor` in `rules/arm.json` and `rules/leg.json`
+  (`17HS4401`). The housings, the arm's upper arm, the leg's thigh and both suns read it there
+  (`v.motors.motorModel(v.arm.motor)`), so changing the motor moves every mount and bore that holds it. Before, the
+  suns asked for a plain `nema17`, a different motor with a 48 mm body, while every other part said 17HS4401; the
+  sun's bore is the same for both, so nothing printed changes. The sun's `uses` now lists the machine's rule set.
+- The arm's `motor17`, the motor's body length that sets the shoulder motor's height on the bench, stays 40 mm (a
+  rule's figure cannot read a motor's), and its source is now the 17HS4401 in `@rulecad/rules` rather than a shop's
+  page. A test holds it, and every stepper motor item in the assemblies, to the motor named in `motor`: change all
+  three together.
+- The arm's and the leg's parts mark the sizes other parts mate with as `"interface": true` (the posts', columns' and
+  feet's radii and angles, the bolt circles and counts, the hexagons), as the bench's copies already did, so
+  `cad release` counts a change to one as a change other parts depend on. Nothing printed changes.
+
+The template's arm and leg are copies of the kit's bench (`examples/bench`, not published), and a test now holds every
+file of the two to its bench twin, but for the few that differ on purpose (the bench's arm assembly marks the parts its
+builder has; its projects list the gripper, the Z axis and the quadruped). The bench takes the template's printable sun,
+planet, forearm and shin (the arm template fix of 0.7.0), so its checks of them no longer warn of ledges (`print.ledge` on
+`arm/sun`, `arm/planet`, `leg/sun`, `leg/planet`, `arm/forearm`, `leg/shin`, and `print.overhang.sliced` on
+`arm/forearm`); the forearm and shin now read the printer's print gap, an estimate, for their plugs (`rules.estimate`).
+
+Upgrading: nothing printed moves; every part of a new arm or leg is the same shape as before. In an existing workspace,
+to have the motor named once, add the `motor` rule to your `rules/arm.json` (or `leg.json`) from a new workspace and
+copy `housing.js`, `upper.js` (on a leg, `thigh.js`), `sun.js` and `sun.json` from a new workspace's machine project.
+
 ## 0.8.0: The new workspace's AGENTS.md says what the edit commands check; The new workspace's AGENTS.md says to check every opening by fitting what passes through it; the starter designs name the printer as printer, so they follow whichever printer the workspace names; The new workspace's README links the tutorial and the worked examples; new workspaces get cad 0.17
 
 ### Changed

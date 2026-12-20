@@ -2,6 +2,51 @@
 
 What changed in each release, for someone upgrading.
 
+## 0.8.0: A 3D result's surface is a closed solid even where the part touches itself along an edge; every refusal carries a code, the field at fault and what it got, with its words kept; topopt takes its point in a polygon, its loop area and its small solve from @rulecad/fea/geom
+
+### Fixed
+
+- Where a solid result touched itself along an edge (two solid cells meeting only at an edge on the grid's faces,
+  common on an all-or-nothing result), `surface` joined the two pieces of surface that meet there: two faces took
+  the edge the same way round, and the slivers beside it (triangles with no area) were left in place. Slicers read
+  such a file as not a closed solid and mend it each in their own way, so what printed could differ from what was
+  checked. Of 20 seeded all-or-nothing grids, 15 drew such edges (issue #860).
+- Now the two pieces are kept apart, each with corners of its own in the same place, so every edge is taken by one
+  face each way round, and the slivers beside them are taken out like any other. A flat sliver whose short edge
+  can't be collapsed without folding the surface is flipped instead, and a flat tetrahedron left by itself, which
+  encloses nothing, goes whole.
+- A piece of the surface that encloses nothing is taken out: a fin of no thickness (a triangle and the same triangle
+  facing the other way, common on an all-or-nothing result where pieces met along an edge) or a pocket
+  pressed flat onto a grid face. Printed they were nothing; in the file they were loose bits.
+
+Upgrading: nothing to do. No corner moves, so nothing printed moves; the mesh can have a few more corners (one more
+at each end of an edge where two pieces met), and pieces that met only along an edge are now separate pieces of the
+mesh, as they are when printed. So `@rulecad/cad`'s optimise can now list such a piece among the loose pieces it
+drops (`dropped`) when it is far from every fixed region.
+
+### Changed
+
+- Every refusal goes through `@rulecad/fea`'s `refuse`: the `Error` it throws keeps its words and carries `code`
+  (`topopt.size`, `topopt.count`, `topopt.material`, `topopt.load`, `topopt.region`, `topopt.option`,
+  `topopt.process`, `topopt.symmetry`, `topopt.grid`, `topopt.input` or `topopt.mma`), `field` (such as `filter`,
+  `material.E`, `cases.lod`, `grid.nx` or `density[4]`) and `got` (what was given there). `optimise({})` still says
+  "filter: the filter's radius is a distance above 0 mm, …", now with the code `topopt.size` and the field `filter`.
+- `optimise`, `model` and `discretise` refuse null, or anything else that is not an object, as their spec, problem or
+  options with the code `topopt.input`, and `discretise` refuses a problem with no space (`topopt.region`, field
+  `space`), where before they met JavaScript's own `TypeError`.
+
+Upgrading: nothing to do; read `e.code` and `e.field` rather than the words if you tell refusals apart. No figure
+changes, so no printed size moves. (`@rulecad/cad` keeps an optimisation's densities by the code that made them, so a
+kept result is optimised again once.)
+
+- A region drawn as a polygon (`points`) tests a point inside it with the kit's shared even-odd test, `area()` is
+  `@rulecad/fea/geom`'s `signedArea`, and the method of moving asymptotes solves its small Newton step with the
+  shared Gaussian elimination. The same answers as before (the repository's kept optimisation histories are the same
+  to the last digit); a point exactly on a slanted edge of a polygon region may now read the other way, a rounding
+  apart. Where the step's curvature has no solution the slope is taken, as before.
+
+Upgrading: needs the release of @rulecad/fea that has `@rulecad/fea/geom`. No printed size moves.
+
 ## 0.7.0: bad input refused by name, evaluate gives its penalty, surfaces without slivers; the code split into modules by concern, every result unchanged; each optimise strategy is its own step over one loop, every result unchanged
 
 ### Changed

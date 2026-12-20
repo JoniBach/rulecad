@@ -2,6 +2,28 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.8.0: findings are typed with the kit's one Finding type, its level pass, info, warn or fail; A modulus in GPa, kPa or Pa is never taken as MPa
+
+### Changed
+
+- The package now ships `finding-type.mjs`, the kit's one `Finding` type (a level, its text, a code, values, refs, where
+  it is), and its JSDoc names that type wherever it described findings or a level in its own words. The level is one of
+  four: `pass`, `info` (a note, neither a pass nor a fault), `warn` or `fail`. A typed program that read the level as
+  only pass, warn or fail now sees `info` too, which some findings already gave.
+- The package's main module gives the type by name, as `Finding` and `Level`, so a typed program can write
+  `import('@rulecad/variables').Finding` (or `import type { Finding } from '@rulecad/variables'`) rather than spell the shape out.
+
+Upgrading: nothing to do unless you read the types: the findings themselves do not change, and no printed size moves.
+
+### Fixed
+
+- The unit check knew MPa as its only stress, and a unit it didn't know matched anything, so a rule of 2.1 GPa could be
+  used where a design said MPa, a thousand times out, with nothing said. GPa and kPa (and an American sheet's psi and
+  ksi) are now each a unit of their own, and Pa a newton per square metre: a sum that mixes one of them with MPa, or a
+  value in GPa whose unit says MPa, is listed with both units named (`adds GPa to MPa`, `"E" comes to GPa, but its unit
+  says MPa`). Nothing is scaled for you: write the figure in MPa (2100 for 2.1 GPa). If a design of yours now lists such
+  a mix, it was using a figure a thousand (or a million) times out. No printed size moves.
+
 ## 0.7.0: "printer" names the project's printer, so one design reads printer.line on any printer; a typo in a rule's expression is refused, any rule set can be read by its name, and loose values are refused
 
 ### Added

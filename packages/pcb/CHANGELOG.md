@@ -3,6 +3,101 @@
 What changed in each release, for someone upgrading a workspace. A **drilled size** here is a dimension the fab
 makes (a hole's diameter in the drill file). Each release says whether any drilled or printed size moved, and why.
 
+## 0.13.0: Shape geometry library 1.7.1; board findings carry codes and values; findings are typed with the kit's one Finding type, its level pass, info, warn or fail; Installing pcb brings 90 packages and 110 MB, not 363 and 850 MB; the autorouter is installed on its own; Silkscreen given without a layer is printed on the top of the board; any layer but top or bottom is refused; pcb split into modules, with one copy of each geometry helper
+
+### Changed
+
+- pcb, and the board checks it uses, now get @flatten-js/core 1.7.1 (was 1.6.14), the library that measures pads,
+  tracks and outlines against each other. Its new releases fix how it tells whether a point is inside a shape where a
+  shape's edge runs along the line it measures on, or has very short edges: a rounded pad could make it stop with an
+  error. Boards come out as before: the 70 boards of pcb's tests give the same findings, their Gerbers are byte for
+  byte the same, and the thin-picro module exports as the same board (its recorded fingerprint).
+
+Upgrading: nothing to do. No board or printed size moves.
+
+- The package now ships `finding-type.mjs`, the kit's one `Finding` type (a level, its text, a code, values, refs, where
+  it is), and its JSDoc names that type wherever it described findings or a level in its own words. The level is one of
+  four: `pass`, `info` (a note, neither a pass nor a fault), `warn` or `fail`. A typed program that read the level as
+  only pass, warn or fail now sees `info` too, which some findings already gave.
+
+Upgrading: nothing to do unless you read the types: the findings themselves do not change, and no printed size moves.
+
+- Installing @rulecad/pcb no longer installs tscircuit. pcb named it only because the Gerber and drill writer it uses,
+  `circuit-json-to-gerber`, asks for the whole of tscircuit beside it, although it never loads it. That writer is now
+  copied into pcb as it was published (version 0.0.113, its files unchanged, with its MIT licence: `vendor/README.md`
+  and THIRD-PARTY.md), and what it imports is in pcb's own dependencies. A fresh install measured in December 2026:
+  90 packages, about 110 MB, 12 seconds, every package from npm and none running a script as it installs, against 363
+  packages, about 850 MB, a library fetched from GitHub and an image library that builds itself as it installs.
+  `npm audit` lists 8 advisories in it, against 24.
+- The autorouter (`@tscircuit/capacity-autorouter`) is now an optional add-on, installed on its own: most boards are
+  drawn whole by rule, and it brings about 50 packages and 160 MB more, React and a library from GitHub among them. A
+  board that leaves connections to it (a keyboard with its Pico under the board, or any board with `autoroute: true`)
+  built without it stops with: "this board has connections left for the autorouter to draw, and the autorouter isn't
+  installed (it comes separately from @rulecad/pcb): run  npm install @tscircuit/capacity-autorouter@0.0.982  in the
+  same folder you installed @rulecad/pcb, and build again". A different version of the autorouter installed in its
+  place (npm only warns about one) is refused the same way, with the version found and the same install line: its
+  tracks are not the ones pcb's boards were checked with.
+- Three packages tscircuit's libraries import without naming them, which tscircuit used to bring, are now named by pcb
+  at the versions they had: `@tscircuit/solver-utils` (the design checks and the copper pour), `kicadts` (the KiCad
+  files) and `graphics-debug` (the drawings the design checks make when debugging, at 0.0.99 rather than 0.0.95: the
+  one function the checks use from it is the same, and 0.0.99 does not install an image library with a build script).
+  React is still installed, unused, by way of `graphics-debug`; it is never loaded.
+
+Upgrading: if your boards use the autorouter, run `npm install @tscircuit/capacity-autorouter@0.0.982` beside
+@rulecad/pcb once (in a workspace made by `create-rulecad`, in the workspace's folder). Nothing printed or made moves:
+every board in pcb's tests and the board paths writes the same Gerbers and drill files, byte for byte but for the time
+each file was made, as with the writer installed from npm. The board pictures (`views`) may draw the letters `i` and
+`l` of silkscreen text as the Gerbers do, where a fresh install used to give the pictures a newer copy of tscircuit's
+lettering than the Gerbers.
+
+- pcb's code is in modules by what each does, where before it was two long files (pcb.mjs, over 4,000 lines, and
+  circuit.mjs, nearly 3,000): parts, the keyboard, KiCad footprints and boards, clones, placement, 3D models, board
+  shapes, the board checks (their context, the copper checks, the making checks, and the ordered list), the files,
+  and under circuit.mjs the routing, repair, planes, kept copper and schematic. pcb.mjs is the entry and gives every
+  name it gave before, and no more; circuit.mjs and kicad.mjs give the same names as before too. No module is much
+  over 600 lines.
+- The geometry the modules had written again and again is written once: the distance from a point to a segment (nine
+  copies), whether a point is inside a polygon (three), the gap between two segments, where a row crosses an outline,
+  and union-find (seven copies, for joining tracks and pins into nets) now come from geometry.mjs, which takes the
+  shared ones from @rulecad/fea/geom, as @rulecad/smooth does. pcb now depends on @rulecad/fea (already installed
+  with smooth). The four copies of the repairs' "which design-rule errors are new" helper are one, designErrors.
+- `inside(points, x, y)` is fea's even-odd test. It reaches the same answer by working each edge's crossing from its
+  other end, so for a point exactly on an edge, or a hair from one, the last digit of that sum can differ and the
+  point can read the other way. The same goes for the strips a shaped board's outline gives the router, and the gap
+  between a board's edge and a pad. pcb's tests pass unchanged, and the docs' macropad (on its rectangle and on a
+  rounded outline), an autorouted board with its repairs and a four-layer board with a plane give the same Circuit
+  JSON and the same findings, KiCad's check among them, to the byte.
+
+Upgrading: nothing to do. No board or printed size moves. A cached board is built again once, as the board engine's
+code changed.
+
+### Added
+
+- Every finding the board checks give (`checks()`, each of `BOARD_CHECKS`, `sameCircuit` and `placementChecks`) now
+  carries a code and values, in the kit's one shape `{ level, text, code, values }`. The code is `pcb.` and what was
+  checked (`pcb.drill`, `pcb.ring`, `pcb.outline`, `pcb.circuit.split`, ...), the same whatever the words say; the
+  values are the numbers behind it (the narrowest track, the thinnest ring, how far a part is from its pin, in mm). The
+  README lists every code beside its check. `cad check --json` on a board shows them, so a program can act on a board's
+  findings without reading the sentences.
+
+Upgrading: nothing to do. The sentences, the levels and the order of the findings are as they were, and no printed or
+drilled size moves; each finding only gains the two fields. A program that matched a finding's words to learn which
+check it was can match its code instead.
+
+### Fixed
+
+- A silkscreen label or bar in a board's `silk` list given without a `layer` was passed on with no layer at all. No
+  fab file printed it, so the board passed its checks and came back from the fab without the label. It now goes on
+  the top silkscreen, as a part does when it names no side.
+- A silkscreen entry naming a layer other than `'top'` or `'bottom'` (`'front'`, `'F.SilkS'`) was lost the same way. It
+  is now refused before anything is built, with a message naming the entry and its text: "the board's silkscreen 2
+  ("HELLO"): its layer is "front", and it must be 'top' or 'bottom' (or left out, for the top)".
+
+Upgrading: a board whose silkscreen names its layer, as the kit's own boards do, makes the same files as before. A
+board with silkscreen that named no layer now has those labels on its top silkscreen file, and its pictures show them;
+nothing else printed or made moves. A board naming another layer stops with the message above: give it `'top'` or
+`'bottom'`. cad builds such boards again rather than reading a kept build, as the board engine has changed.
+
 ## 0.12.0: The board checks run as an ordered list of small checks, each of which can be run alone; The README says how large a board install is, and that one library comes from GitHub; A board part with rectangular or oval plated pads gets a real place, never NaN
 
 ### Changed

@@ -4,6 +4,102 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.14.0: findings are typed with the kit's one Finding type, its level pass, info, warn or fail; The firing report counts the disc's spin and the parts pressed into their stops, and calls a gain a gain; The frame check gives a bend a printed frame can have, and says when a frame is held too little to give one; every refusal carries a code, the field at fault and what it got; the sheet, tube and lattice models give their findings; One size check, one module of outlines, and the shared geometry and solves in flexures
+
+### Changed
+
+- The package now ships `finding-type.mjs`, the kit's one `Finding` type (a level, its text, a code, values, refs, where
+  it is), and its JSDoc names that type wherever it described findings or a level in its own words. The level is one of
+  four: `pass`, `info` (a note, neither a pass nor a fault), `warn` or `fail`. A typed program that read the level as
+  only pass, warn or fail now sees `info` too, which some findings already gave.
+- The package's main module gives the type by name, as `Finding` and `Level`, so a typed program can write
+  `import('@rulecad/flexures').Finding` (or `import type { Finding } from '@rulecad/flexures'`) rather than spell the shape out.
+
+Upgrading: nothing to do unless you read the types: the findings themselves do not change, and no printed size moves.
+
+- Every refusal goes through `@rulecad/fea`'s one helper, `refuse`: the `Error` it throws carries `code` (such as
+  `flexure.size`, `flexure.count`, `flexure.material`, `lattice.angle`, `kirigami.radius`, `fold.thickness`,
+  `lamina.joint`), `field` (the size or option at fault, such as `width`, `material.strainLimit` or `printer.line`)
+  and `got` (what was given there). Before, most of the package's refusals were plain Errors with only words.
+  The package's own refusal helpers (in core, cells, developable, kirigami, lattices, origami, folding and synth) are
+  gone; origami and folding throw as before.
+- Messages no longer begin with their code: `kirigami.radius: neckHingeModel: …` now reads `neckHingeModel: …`, the
+  code being on the error. A NaN reads `NaN, not a number` where it read `NaN`, a value given back is cut at 200
+  characters, and some messages read a little differently. `said` is now `@rulecad/fea`'s, passed on.
+- `latticeFindings`, `kirigamiFindings`, `tubeFourBarFindings` and `coneFourBarFindings` are now thin wrappers over the
+  models' findings, and are deprecated: they stay for one release.
+
+Upgrading: if you matched a refusal's words, or its leading code, read `e.code` and `e.field` instead. If you called
+one of the four `*Findings`, pass `{ printer }` to its model and read the model's `findings`. No size the package
+works out changes, so no printed size moves.
+
+- Every model that checks a size refuses one of 0 or less (or not a number) alike: code `flexure.size`, saying the
+  model, the size and what it is, as `curvedCellModel: thickness is each beam's thickness, a size above 0 (got 0)`.
+  The curved-beam cell, the tube and cone four-bars, the kirigami necks and sheet, the lattice cells and blocks and the
+  gripper's jaws each had a copy of their own, with codes `cell.size`, `developable.size`, `kirigami.size` and
+  `lattice.size` (and none, for the gripper's); the linkages, amplifiers, bistables, clicks, elements and gear teeth,
+  which shared one, gave no code. A lattice block's fillet below 0 is now `lattice.fillet`. A gap between a curved
+  cell's beams of Infinity is now refused, as every other size is. `neckFE`'s grid cell (`h`), a share and not a size,
+  is still refused with `kirigami.size`.
+- A beam's outline, the pad at its end, a rectangle and an outline turned anticlockwise are written once
+  (`outline.mjs`); `beamOutline` is still exported from bistables.mjs. The flooded lamina's fillets and a folding
+  sheet's panels and lands are turned anticlockwise by the shared `anticlockwise`. The even-odd point in a polygon test, the fills
+  of a raster row by row, the distances to segments and the small dense solves (the beam solver's banded elimination,
+  the out-of-plane solve, the spiral spring's three by three) are the kit's shared ones (`@rulecad/fea/geom`).
+- The answers are the same but for the last digit in a few places: a spiral spring's stiffness (6.158570823494593 N·mm
+  a radian now reads 6.158570823494591, solved by elimination where it was by Cramer's rule) and a tensural bistable's
+  least clearance over its swing (0.9330477463361365 mm now 0.9330477463361366). A lamina's kept stages, its physics
+  and finite elements, are the same to the last digit.
+
+Upgrading: a design that read a size refusal's code (`cell.size`, `developable.size`, `kirigami.size`,
+`lattice.size`) reads `flexure.size` now; a message matched by its words reads the same but for the code no longer
+written before it and "a size above 0" without "mm". Needs the release of @rulecad/fea that has `@rulecad/fea/geom`.
+No printed size moves.
+
+### Fixed
+
+- The firing check (`lamina.fire`) says where the stored energy is as the disc leaves. It left out the energy still
+  held where parts are pressed into what they hit (a pusher against its stop, a disc against its rails), and printed
+  that as "lost in its steps and contacts": on the kit's flat launcher 62% of what was stored, and 21% on the test
+  shot, when the simulation itself lost under 2%. That energy is now a share of its own, "held where parts are pressed
+  into what they hit", and a weak shot names it among where the rest went.
+- The disc's spin is counted in the disc's share; when it is a point or more of what was stored, the report splits the
+  disc's share into its flight and its spin. The disc's speed, and its energy against `fire.least` and `fire.most`,
+  are its flight alone, as before.
+- When the shares add to more than was stored, the rest is no longer printed as a loss below nothing: the report says
+  the simulation's steps gained that much, which no design does, so its figures are to be read with care.
+
+For someone upgrading: `lamina.fire` lines read differently, and the finding's `exit` gains `spin` and `contacts`
+(joules). No check passes or fails where it did not before, no speed or energy figure moves, and no printed size
+moves. Kept physics stages are worked out again once.
+
+- The frame check (`lamina.frame`) no longer bends a frame with more energy than the shot stores. A blow lasts a few
+  hundredths of a millisecond, but the frame is solved as if each push were held: on a frame held far from where it is
+  struck, that put far more energy into it than the shot has, and gave impossible figures (the kit's flat launcher's
+  frame was said to bend 1,697 mm, putting some 480 J into it from a shot storing 54.5 mJ). The blows of each moment of
+  the shot now bend the frame only as far as the shot's stored energy can; the springs' pull bends it as before. The
+  finding says when its blows were kept back, and by how much (`kept`), and gives the frame's size (`size`).
+
+### Added
+
+- `lamina.frame` warns when the frame is held only at a spot (under a tenth of its longest side across): it turns
+  about it, and how far it bends is not to be trusted. Say where it is held with `grip`, over more of the frame.
+- `lamina.frame` warns when the frame is said to bend further than its own longest side: it is held too little, or too
+  far from what loads it, for the figure to mean anything.
+
+For someone upgrading: a frame struck in the shot can give a smaller bend than before, and a design whose frame bent
+so far that its walls swung clean past what moves (and so closed no gap) can now fail, as the smaller bend closes on
+it. The kit's flat launcher's frame now bends 18.00 mm, not 1,697.15 mm, and the in-line launcher's 15.61 mm, its
+shuttle's blow kept to the 40.7 mJ its shot stores; both still fail, closing on what moves, as before. A grip
+that holds the frame at a spot now warns. No printed size moves. Kept frame stages are worked out again once.
+
+- `latticeBlockModel`, `rotatingSquaresModel`, `tubeFourBarModel` and `coneFourBarModel` take options as a third
+  argument, `{ printer }`, and give their findings with the model, as the catalogue's models do: the strain and
+  buckling checks always, the print checks (lines, layers, gaps, overhang) when a printer is given.
+- Bad input to `beamSystem`, `equilibrium`, `energyOf`, `fixedLoads`, `shapeOf`, `snapCurve`, `combine`, `place`,
+  `report`, `lamina`, `meander` and the internal `beamProfile` (null, a system with no bodies or beams, a state of
+  the wrong length) is refused by name with a code, rather than met as JavaScript's own `TypeError`.
+
 ## 0.13.0: the beam solver's steps are solved as a band, with the moving bodies set apart; flexures exports a stated list of names and keeps its own helpers inside; flexures keeps every flexure kind in one registry that every stage reads; lamina() is a pipeline of named stages over one mechanism object, with no change to what it finds; flexures reports travel and firing energy fully, and its README figures match the defaults; the flat-mechanism frame check loads the frame only where a push truly bears on the print
 
 ### Changed

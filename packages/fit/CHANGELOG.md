@@ -1,5 +1,11 @@
 # Changelog: @rulecad/fit
 
+## 0.5.4: follows @rulecad/printcheck 0.8.0
+
+### Changed
+
+- Takes @rulecad/printcheck 0.8.0.
+
 ## 0.5.3: the overlap test is fast for nested parts and long panels, and a corner on a surface is a touch
 
 ### Fixed
