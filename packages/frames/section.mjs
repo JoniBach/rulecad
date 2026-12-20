@@ -2,16 +2,9 @@
 // formulas, and the torsion constant by solving Prandtl's stress function over a raster of the section. Loops are
 // closed outlines as [x, y] points in mm: the outside counter-clockwise, each hole clockwise (signedArea says which).
 
-/** Twice-signed area's half: positive for a counter-clockwise loop. @param {number[][]} loop @returns {number} */
-export function signedArea(loop) {
-  let a = 0;
-  for (let i = 0, n = loop.length; i < n; i++) {
-    const [x0, y0] = loop[i],
-      [x1, y1] = loop[(i + 1) % n];
-    a += x0 * y1 - x1 * y0;
-  }
-  return a / 2;
-}
+import { signedArea, rowCrossings, segmentDistance, pointInPolygon } from '@rulecad/fea/geom';
+/** A loop's area, signed: positive for a counter-clockwise loop (@rulecad/fea/geom's). */
+export { signedArea };
 
 /**
  * Area, centroid and second moments of area of a section, by the polygon (Green's theorem) formulas, summed over its
@@ -57,14 +50,7 @@ export function polygonSection(loops) {
 // The cells of a raster whose centres lie inside a loop, row by row (even-odd along each row)
 function fill(loop, x0, y0, h, nx, ny, mark) {
   for (let j = 0; j < ny; j++) {
-    const y = y0 + (j + 0.5) * h,
-      xs = [];
-    for (let i = 0, n = loop.length; i < n; i++) {
-      const [ax, ay] = loop[i],
-        [bx, by] = loop[(i + 1) % n];
-      if ((ay <= y && by > y) || (by <= y && ay > y)) xs.push(ax + ((y - ay) * (bx - ax)) / (by - ay));
-    }
-    xs.sort((p, q) => p - q);
+    const xs = rowCrossings(loop, y0 + (j + 0.5) * h);
     for (let k = 0; k + 1 < xs.length; k += 2) {
       const from = Math.max(0, Math.ceil((xs[k] - x0) / h - 0.5)),
         to = Math.min(nx - 1, Math.floor((xs[k + 1] - x0) / h - 0.5));
@@ -132,22 +118,10 @@ export function torsionConstant(loops, o = {}) {
   // Where each row and each column of cell centres crosses the loops, so a wall is put where it is: a cell's grid steps
   // past a thin wall by up to a cell, and a wall taken half a cell from the last centre (weighing 2, as it once was)
   // made a 2 mm strip about 2% too stiff, a 1 mm one 4% (issue #402)
+  // (a column is a row of the loops with x and y swapped)
   const crossings = (along, across, count) => {
-    const out = [];
-    for (let k = 0; k < count; k++) {
-      const c = across + (k + 0.5) * h,
-        xs = [];
-      for (const loop of loops)
-        for (let i = 0, m = loop.length; i < m; i++) {
-          const p = loop[i],
-            q = loop[(i + 1) % m],
-            [pa, pc] = along ? [p[0], p[1]] : [p[1], p[0]],
-            [qa, qc] = along ? [q[0], q[1]] : [q[1], q[0]];
-          if ((pc <= c && qc > c) || (qc <= c && pc > c)) xs.push(pa + ((c - pc) * (qa - pa)) / (qc - pc));
-        }
-      out.push(Float64Array.from(xs).sort());
-    }
-    return out;
+    const shape = along ? loops : loops.map((loop) => loop.map(([x, y]) => [y, x]));
+    return Array.from({ length: count }, (_, k) => Float64Array.from(rowCrossings(shape, across + (k + 0.5) * h)));
   };
   const rows = crossings(true, y0, ny),
     cols = crossings(false, x0, nx);
@@ -271,33 +245,6 @@ export function torsionConstant(loops, o = {}) {
 }
 
 // ---------- outlines against each other: what a check of a section asks ----------
-const cross = (ax, ay, bx, by) => ax * by - ay * bx;
-/** Whether a point is inside a loop (even-odd). @param {number[]} p @param {number[][]} loop @returns {boolean} */
-export function inside([x, y], loop) {
-  let inn = false;
-  for (let i = 0, n = loop.length; i < n; i++) {
-    const [ax, ay] = loop[i],
-      [bx, by] = loop[(i + 1) % n];
-    if (ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) inn = !inn;
-  }
-  return inn;
-}
-function segmentDistance(a, b, c, d) {
-  // the least distance between segments ab and cd (0 where they cross)
-  const d1 = cross(b[0] - a[0], b[1] - a[1], c[0] - a[0], c[1] - a[1]),
-    d2 = cross(b[0] - a[0], b[1] - a[1], d[0] - a[0], d[1] - a[1]);
-  const d3 = cross(d[0] - c[0], d[1] - c[1], a[0] - c[0], a[1] - c[1]),
-    d4 = cross(d[0] - c[0], d[1] - c[1], b[0] - c[0], b[1] - c[1]);
-  if (d1 * d2 < 0 && d3 * d4 < 0) return 0;
-  const to = (p, s, e) => {
-    const vx = e[0] - s[0],
-      vy = e[1] - s[1],
-      L = vx * vx + vy * vy,
-      t = L ? Math.max(0, Math.min(1, ((p[0] - s[0]) * vx + (p[1] - s[1]) * vy) / L)) : 0;
-    return Math.hypot(p[0] - s[0] - t * vx, p[1] - s[1] - t * vy);
-  };
-  return Math.min(to(a, c, d), to(b, c, d), to(c, a, b), to(d, a, b));
-}
 /**
  * The gap between two closed outlines: the least distance between them, or a negative number when they overlap (one
  * crossing or inside the other), whose size is not a depth.
@@ -308,5 +255,5 @@ export function gap(p, q) {
   for (let i = 0; i < p.length; i++)
     for (let j = 0; j < q.length; j++)
       least = Math.min(least, segmentDistance(p[i], p[(i + 1) % p.length], q[j], q[(j + 1) % q.length]));
-  return least === 0 || inside(p[0], q) || inside(q[0], p) ? -1 : least;
+  return least === 0 || pointInPolygon(p[0], q) || pointInPolygon(q[0], p) ? -1 : least;
 }

@@ -4,38 +4,7 @@
 // soft, since a thin strip twists easily (G h t³ / 3 (1 - 0.63 t / h)). The bodies are rigid, each with a lift and two
 // tips; the frame holds still, and anything trapping a body across the plane (a guide, a bridge) is a stiff spring.
 // Linear, at rest: a measure of how laminar a mechanism stays, not a large-deflection solve.
-
-const luDense = (A, b, n) => {
-  // Gaussian elimination with partial pivoting (small systems)
-  const x = Float64Array.from(b);
-  for (let k = 0; k < n; k++) {
-    let m = k;
-    for (let i = k + 1; i < n; i++) if (Math.abs(A[i * n + k]) > Math.abs(A[m * n + k])) m = i;
-    if (Math.abs(A[m * n + k]) < 1e-300) return null;
-    if (m !== k) {
-      for (let j = 0; j < n; j++) {
-        const t = A[k * n + j];
-        A[k * n + j] = A[m * n + j];
-        A[m * n + j] = t;
-      }
-      const t = x[k];
-      x[k] = x[m];
-      x[m] = t;
-    }
-    for (let i = k + 1; i < n; i++) {
-      const f = A[i * n + k] / A[k * n + k];
-      if (!f) continue;
-      for (let j = k; j < n; j++) A[i * n + j] -= f * A[k * n + j];
-      x[i] -= f * x[k];
-    }
-  }
-  for (let i = n - 1; i >= 0; i--) {
-    let s = x[i];
-    for (let j = i + 1; j < n; j++) s -= A[i * n + j] * x[j];
-    x[i] = s / A[i * n + i];
-  }
-  return x;
-};
+import { solve } from '@rulecad/fea/geom'; // (Gaussian elimination with partial pivoting: small systems)
 
 /**
  * How a beam system's bodies move out of the plane under loads across it.
@@ -176,7 +145,7 @@ export function outOfPlane(sys, { nu = 0.38, loads = [], springs = [] }) {
         b[i] += s.k * sg * (s.gap || 0) * ci;
       }
     });
-    x = luDense(A, b, n) || new Float64Array(n);
+    x = solve(A, b, n, { overwrite: true }) || new Float64Array(n);
     let changed = false;
     springs.forEach((s, k) => {
       if (!(s.gap > 0) || !rows[k]) return;

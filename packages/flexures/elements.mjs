@@ -16,13 +16,14 @@ import { beamProfile, printable, need, materialOf, strainVerdict, said } from '.
 import { beamSystem, equilibrium } from './beams.mjs';
 import { beamOutline, spansOf } from './bistables.mjs';
 import { size, n2, rad, cornerRound, torqueNmm } from './pivots.mjs';
+import { rect, outlineOf } from './outline.mjs';
+import { anticlockwise } from '@rulecad/fea/geom';
 
-const { polygon, rectangle, roundedRectangle, circle } = jscad.primitives;
+const { polygon, roundedRectangle, circle } = jscad.primitives;
 const { hull } = jscad.hulls;
 const { extrudeLinear } = jscad.extrusions;
 const { measureVolume } = jscad.measurements;
 
-const rect = (x0, x1, y0, y1) => rectangle({ size: [x1 - x0, y1 - y0], center: [(x0 + x1) / 2, (y0 + y1) / 2] });
 // Holes and slots are cut in 3D, through and past both faces: JSCAD's 2D cuts leave open outlines on these shapes
 const solid = (g, W) => extrudeLinear({ height: W }, g),
   cutter = (g, W) => jscad.transforms.translate([0, 0, -1], extrudeLinear({ height: W + 2 }, g));
@@ -451,11 +452,7 @@ function veePoints(r0, h, flank, nf, angle) {
     w1 = nf / 2,
     base = r0 - 0.5;
   const pts = [at(-w0 - 0.5, base), at(w0 + 0.5, base), at(w0, r0), at(w1, r0 + h), at(-w1, r0 + h), at(-w0, r0)];
-  const area = pts.reduce((a, q, i) => {
-    const r = pts[(i + 1) % pts.length];
-    return a + q[0] * r[1] - r[0] * q[1];
-  }, 0);
-  return area > 0 ? pts : pts.reverse();
+  return anticlockwise(pts);
 }
 const arc = (r0, r1, a0, a1, n = 96) => {
   const pts = [];
@@ -483,11 +480,7 @@ function roundIn(P, ex, ey, r) {
   }
   loc.push([-e, r]);
   const pts = loc.map(([x, y]) => [P[0] + x * ex[0] + y * ey[0], P[1] + x * ex[1] + y * ey[1]]);
-  const area = pts.reduce((a, q, i) => {
-    const w = pts[(i + 1) % pts.length];
-    return a + q[0] * w[1] - w[0] * q[1];
-  }, 0);
-  return polygon({ points: area > 0 ? pts : pts.reverse() });
+  return outlineOf(pts);
 }
 const polar = (r, a) => [r * Math.cos(a), r * Math.sin(a)],
   er = (a) => [Math.cos(a), Math.sin(a)],

@@ -20,6 +20,7 @@
 // its virtual strain past the limit, which is the test members are added by.
 
 import { material as asMaterial } from './material.mjs';
+import { cholesky, choleskySolve, choleskyInverse } from './geom.mjs';
 
 /** @typedef {[number, number, number]} Vec3 */
 /** @typedef {{ at: number[], r: number, through?: boolean }} LayoutAvoid a ball (a circle in a flat layout) no node or member may enter: centre, mm, and radius; through: members may pass through it and only nodes are kept out (a wheel that stays straddle) */
@@ -295,7 +296,7 @@ function interior({ cost, start, rows, vals, G, blockOf, blocks, b, tol = 1e-9, 
       }
     }
     // each block's inverse, and its part of the Schur complement S − C H⁻¹ Cᵀ
-    const Hinv = H.map((h, k) => invert(h, blocks[k].length)),
+    const Hinv = H.map((h, k) => choleskyInverse(h, blocks[k].length)),
       W = C.map((c, k) => mul(c, Hinv[k], touched[k].size, blocks[k].length));
     blocks.forEach((rowsOf, k) => {
       const m = rowsOf.length,
@@ -321,7 +322,7 @@ function interior({ cost, start, rows, vals, G, blockOf, blocks, b, tol = 1e-9, 
           t[r] -= s;
         });
       });
-      const yG = cholSolve(L, t, G),
+      const yG = choleskySolve(L, t, G),
         y = new Float64Array(R);
       y.set(yG);
       blocks.forEach((rowsOf, k) => {
@@ -427,18 +428,6 @@ function interior({ cost, start, rows, vals, G, blockOf, blocks, b, tol = 1e-9, 
   // else the best point, if it met a looser test (a millionth): its value is good to about that share
   return { x: best.x, y: best.y, z: best.z, value: best.value, iterations: best.iterations, ok: best.err <= loose };
 }
-// a small symmetric positive definite matrix's inverse (m × m, row by row)
-function invert(h, m) {
-  const L = cholesky(Float64Array.from(h), m),
-    out = new Float64Array(m * m);
-  for (let c = 0; c < m; c++) {
-    const e = new Float64Array(m);
-    e[c] = 1;
-    const v = cholSolve(L, e, m);
-    for (let r = 0; r < m; r++) out[r * m + c] = v[r];
-  }
-  return out;
-}
 const mul = (c, h, rows, m) => {
   const out = new Float64Array(rows * m);
   for (let i = 0; i < rows; i++)
@@ -449,47 +438,6 @@ const mul = (c, h, rows, m) => {
     }
   return out;
 };
-// Cholesky of a dense symmetric matrix from its lower triangle, in place. A pivot that is nothing beside its own
-// row's diagonal (a row no column reaches, or one that depends on the rows before it, so all but rounding cancelled)
-// is made huge, so that direction is solved as 0 (as Zhang's LIPSOL does). The test is against the row's own
-// diagonal, not the matrix's largest: near the optimum the diagonal spans many orders (a lightly loaded joint beside
-// a main member), and a small but sound pivot dropped there leaves its equilibrium error unmended for good.
-function cholesky(S, n) {
-  for (let j = 0; j < n; j++) {
-    const rj = j * n;
-    let d = S[rj + j];
-    const own = d;
-    for (let k = 0; k < j; k++) d -= S[rj + k] * S[rj + k];
-    if (!(d > 1e-30 + 1e-13 * own)) {
-      S[rj + j] = 1e64;
-      for (let i = j + 1; i < n; i++) S[i * n + j] = 0;
-      continue;
-    }
-    const p = Math.sqrt(d);
-    S[rj + j] = p;
-    for (let i = j + 1; i < n; i++) {
-      const ri = i * n;
-      let s = S[ri + j];
-      for (let k = 0; k < j; k++) s -= S[ri + k] * S[rj + k];
-      S[ri + j] = s / p;
-    }
-  }
-  return S;
-}
-function cholSolve(L, b, n) {
-  const y = Float64Array.from(b);
-  for (let i = 0; i < n; i++) {
-    let s = y[i];
-    for (let k = 0; k < i; k++) s -= L[i * n + k] * y[k];
-    y[i] = s / L[i * n + i];
-  }
-  for (let i = n - 1; i >= 0; i--) {
-    let s = y[i];
-    for (let k = i + 1; k < n; k++) s -= L[k * n + i] * y[k];
-    y[i] = s / L[i * n + i];
-  }
-  return y;
-}
 
 // ---- the layout ----
 

@@ -408,20 +408,60 @@ export function engineLibs(pcb = import.meta.resolve('@rulecad/pcb'), version = 
 }
 const engineHash = (code) =>
   crypto.createHash('sha256').update(`${code.trimEnd()}\n${engineLibs()}`).digest('hex').slice(0, 16);
-// The board engine's code: @rulecad/pcb's modules, and @rulecad/smooth's, which a board's build runs too (smoothing its
-// tracks, finishing them): a change to either is a change to what a board builds, so it must miss the cache
-const sources = (dir) =>
-  fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith('.mjs') && f !== 'test.mjs' && !f.startsWith('.'))
-    .sort()
-    .map((f) => fs.readFileSync(path.join(dir, f), 'utf8'))
+// The board engine's code: @rulecad/pcb's modules, every one in its folders too (vendor/ holds the Gerber writer it
+// ships, as .js), and @rulecad/smooth's, which a board's build runs too (smoothing its tracks, finishing them), and
+// the shared geometry both take from @rulecad/fea (geom.mjs): a change to any of them is a change to what a board
+// builds, so it must miss the cache. Each file is named with its text, so a module moved from one folder to another is
+// a change too. Not their tests (test.mjs, test/, *.test.mjs), nor a dot-file (a test's scratch module, there for a
+// moment), nor anything under node_modules.
+/**
+ * The files of a package that are the board engine's code, by their path from its folder, in order.
+ * @param {string} dir the package's folder @returns {string[]}
+ */
+export const engineFiles = (dir) => {
+  const out = [],
+    walk = (sub) => {
+      for (const e of fs
+        .readdirSync(path.join(dir, sub), { withFileTypes: true })
+        .sort((a, b) => (a.name < b.name ? -1 : 1))) {
+        const file = sub ? `${sub}/${e.name}` : e.name;
+        if (e.name.startsWith('.') || e.name === 'node_modules' || (e.isDirectory() && e.name === 'test')) continue;
+        if (e.isDirectory()) walk(file);
+        else if (/\.m?js$/.test(e.name) && e.name !== 'test.mjs' && !/\.test\.m?js$/.test(e.name)) out.push(file);
+      }
+    };
+  walk('');
+  return out;
+};
+const readText = (/** @type {string} */ file) => fs.readFileSync(file, 'utf8');
+const sources = (dir, read) =>
+  engineFiles(dir)
+    .map((f) => `${f}\n${read(path.join(dir, f))}`)
     .join('\n');
-export const engineId = () => {
+// fea's geom.mjs as pcb finds it, or as smooth does where pcb has no @rulecad/fea of its own
+const geomOf = (read, ...from) => {
+  for (const f of from) {
+    let file;
+    try {
+      file = createRequire(f).resolve('@rulecad/fea/geom');
+    } catch {
+      continue; // (not there for this one: the next)
+    }
+    return read(file);
+  }
+  return '';
+};
+/**
+ * The board engine's identity: a hash of its code (engineFiles of @rulecad/pcb and @rulecad/smooth, and fea's
+ * geom.mjs) and the libraries it routes with (engineLibs).
+ * @param {(file: string) => string} [read] reads a file's text by its path (a test reads an edited copy)
+ * @returns {string}
+ */
+export const engineId = (read = readText) => {
   const pcb = import.meta.resolve('@rulecad/pcb'),
     dir = path.dirname(fileURLToPath(pcb));
-  const smooth = path.dirname(createRequire(pcb).resolve('@rulecad/smooth'));
-  return engineHash(`${sources(dir)}\n${sources(smooth)}`);
+  const smooth = createRequire(pcb).resolve('@rulecad/smooth');
+  return engineHash(`${sources(dir, read)}\n${sources(path.dirname(smooth), read)}\n${geomOf(read, pcb, smooth)}`);
 };
 // From a tag's message, or for releases before tags recorded it, from the engine's code in the repo at the tag
 function taggedEngine(tag) {

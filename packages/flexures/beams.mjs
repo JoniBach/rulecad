@@ -7,6 +7,7 @@
 //
 // The unknowns: for each moving body its shift and turn (x, y, φ) about its reference point; for each node inside a
 // flexure its shift and turn (u, v, θ). The ground doesn't move. A beam's end on a body moves with the body.
+import { solve } from '@rulecad/fea/geom';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -395,52 +396,10 @@ function bandOf(A, n) {
   return bw;
 }
 
-// Solve A x = b, A dense n × n (overwritten), by LU with partial pivoting
-// Gaussian elimination with partial pivoting, kept to the matrix's band: a chain of beam elements couples each node
-// only to its neighbours, so its stiffness is banded and the work is n·bw² rather than n³. Pivoting keeps the band
-// below the diagonal and at most doubles it above, so this is exact for any matrix (a dense one has a band of n).
-function luSolve(A, b, n, bw = bandOf(A, n)) {
-  const x = Float64Array.from(b);
-  for (let k = 0; k < n; k++) {
-    const below = Math.min(n, k + bw + 1),
-      right = Math.min(n, k + 2 * bw + 1);
-    let m = k,
-      best = Math.abs(A[k * n + k]);
-    for (let i = k + 1; i < below; i++) {
-      const v = Math.abs(A[i * n + k]);
-      if (v > best) {
-        best = v;
-        m = i;
-      }
-    }
-    if (best < 1e-300) return null;
-    if (m !== k) {
-      for (let j = k; j < right; j++) {
-        const t = A[k * n + j];
-        A[k * n + j] = A[m * n + j];
-        A[m * n + j] = t;
-      }
-      const t = x[k];
-      x[k] = x[m];
-      x[m] = t;
-    }
-    const d = A[k * n + k];
-    for (let i = k + 1; i < below; i++) {
-      const f = A[i * n + k] / d;
-      if (!f) continue;
-      A[i * n + k] = f;
-      for (let j = k + 1; j < right; j++) A[i * n + j] -= f * A[k * n + j];
-      x[i] -= f * x[k];
-    }
-  }
-  for (let i = n - 1; i >= 0; i--) {
-    let s = x[i];
-    const right = Math.min(n, i + 2 * bw + 1);
-    for (let j = i + 1; j < right; j++) s -= A[i * n + j] * x[j];
-    x[i] = s / A[i * n + i];
-  }
-  return x;
-}
+// Solve A x = b, A dense n × n (overwritten), by Gaussian elimination with partial pivoting kept to the matrix's band
+// (@rulecad/fea/geom's solve): a chain of beam elements couples each node only to its neighbours, so its stiffness is
+// banded and the work is n·bw² rather than n³. Null where A is singular
+const luSolve = (A, b, n, bw = bandOf(A, n)) => solve(A, b, n, { band: bw, overwrite: true });
 
 // A banded matrix of p rows kept as its band alone: row i holds columns i − bw to i + 2bw (the extra bw above is
 // the room partial pivoting needs), at i × (3bw + 1) + (j − i + bw). bandLU factors it in place, as luSolve does a

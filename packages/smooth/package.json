@@ -39,5 +39,8 @@
   },
   "scripts": {
     "test": "node --test"
+  },
+  "dependencies": {
+    "@rulecad/fea": "^0.7.0"
   }
 }

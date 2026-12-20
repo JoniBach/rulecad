@@ -2,6 +2,7 @@
 // its figures checked by name, and discretise, which puts it on a grid of cells as the spec optimise takes; with the
 // helpers for regions that the kit uses elsewhere too (inside, bounds, growRegion, dimension, resultant).
 import { material as asMaterial, grid as makeGrid, positions } from '@rulecad/fea';
+import { pointInPolygon } from '@rulecad/fea/geom';
 import { featureCells, processFilter } from './filters.mjs';
 import { down2, fmt, got } from './words.mjs';
 
@@ -527,17 +528,7 @@ function insider(r) {
       mid = (b[2] + b[5]) / 2;
     return ([x, y]) => test([x, y, mid]);
   }
-  if (r.points)
-    return (pt) => {
-      let c = false; // even-odd ray crossing
-      const P = r.points,
-        [x, y] = pt;
-      for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
-        if (P[i][1] > y !== P[j][1] > y && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0])
-          c = !c;
-      }
-      return c;
-    };
+  if (r.points) return (pt) => pointInPolygon(pt, r.points); // (even-odd)
   if (r.size) return (pt) => r.size.every((s, a) => Math.abs(pt[a] - r.at[a]) <= s / 2);
   if (r.length != null) {
     const ax = 'xyz'.indexOf(r.axis || 'z'),

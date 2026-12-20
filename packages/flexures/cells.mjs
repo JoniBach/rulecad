@@ -10,15 +10,11 @@
 import { beamSystem, equilibrium } from './beams.mjs';
 import { snapCurve } from './bistables.mjs';
 import { materialOf, strainVerdict, said } from './core.mjs';
+import { size } from './pivots.mjs';
 
 /** @returns {never} */
 const refuse = (code, text) => {
   throw Object.assign(new Error(`${code}: ${text}`), { code });
-};
-const size = (what, p, k, text) => {
-  if (!(typeof p[k] === 'number' && Number.isFinite(p[k]) && p[k] > 0))
-    refuse('cell.size', `${what}: ${k} is ${text}, a size above 0 mm (got ${said(p[k])})`);
-  return p[k];
 };
 
 /**
@@ -30,13 +26,11 @@ const size = (what, p, k, text) => {
 function archOf(what, p) {
   if (!p || typeof p !== 'object')
     refuse('cell.input', `${what}: give the arch as { length, rise, thickness, width } (got ${said(p)})`);
-  const L = size(what, p, 'length', 'the span between the clamped ends'),
-    h = size(what, p, 'rise', "the arch's height at the middle"),
-    t = size(what, p, 'thickness', "each beam's thickness"),
-    w = size(what, p, 'width', "each beam's width up z");
-  const g = p.gap ?? 4 * t;
-  if (!(typeof g === 'number' && g > 0))
-    refuse('cell.size', `${what}: gap is between the two beams, a size above 0 mm (got ${said(p.gap)})`);
+  const L = size(what, p, 'length', { says: 'the span between the clamped ends' }),
+    h = size(what, p, 'rise', { says: "the arch's height at the middle" }),
+    t = size(what, p, 'thickness', { says: "each beam's thickness" }),
+    w = size(what, p, 'width', { says: "each beam's width up z" });
+  const g = size(what, p, 'gap', { says: 'between the two beams' }, 4 * t);
   if (h > 0.2 * L)
     refuse(
       'cell.rise',

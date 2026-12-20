@@ -6,6 +6,7 @@
 import jscad from '@jscad/modeling';
 import { union } from './booleans.mjs';
 import { material as asMaterial } from '@rulecad/fea';
+import { anticlockwise } from '@rulecad/fea/geom';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { need, said } from './core.mjs';
 
@@ -144,11 +145,7 @@ function outline({ path, at }, into, r = 0) {
     dirs = [d0, ...path.map((_, i) => dir(i)), d1];
   const side = (k) => pts.map((p, i) => [p[0] - (k * dirs[i][1] * ts[i]) / 2, p[1] + (k * dirs[i][0] * ts[i]) / 2]);
   const loop = [...side(-1), ...side(1).reverse()];
-  const area = loop.reduce((s, p, i) => {
-    const q = loop[(i + 1) % loop.length];
-    return s + p[0] * q[1] - q[0] * p[1];
-  }, 0);
-  return area < 0 ? loop.reverse() : loop;
+  return anticlockwise(loop);
 }
 
 /**

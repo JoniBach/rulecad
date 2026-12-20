@@ -46,7 +46,8 @@ import { isNamed } from './helpers.mjs';
 
 const VERSION = 2;
 // A module's text by its name, for the keys of the slow results below (a change to the code makes them again): a
-// package's main module ('@rulecad/fea'), one of its exported paths ('@rulecad/fea/threads'), or one of topopt's
+// package's main module ('@rulecad/fea'), one of its exported paths ('@rulecad/fea/threads', '@rulecad/fea/geom': fea's
+// main module imports the second, so each key that reads fea.mjs reads geom.mjs too), or one of topopt's
 // modules by its file name ('@rulecad/topopt/model.mjs', read from beside its main module, as it is not exported).
 // topopt by its name alone is every one of its modules, each file's name with its text: its main module only gathers
 // the others, so its own text would not change with theirs
@@ -771,13 +772,15 @@ export const ownResults = () => noLinksOut([paths.cache('optimise'), paths.cache
 /**
  * The code an optimisation's densities are made by, each piece by name: this file's VERSION, topopt's solver (each of
  * its modules that decide the densities, by file name: regions.mjs and optimise.mjs and every module they import,
- * cache-salts.test.mjs holds it so), the FE's code and its threads backend (the solver's products), and cad's own code
+ * cache-salts.test.mjs holds it so), the FE's code and its threads backend (the solver's products), the geometry and
+ * small solves both of those take from @rulecad/fea/geom (regions.mjs's point in a polygon, mma.mjs's and fea.mjs's
+ * small solves), and cad's own code
  * that readies the problem for the solver (holdEmpty, and optimised, which calls it). Drawing a shape from the
  * densities (topopt's draw.mjs) is not in it. Each is the code without its comment lines and blank lines (codeOnly),
  * so rewording a comment keeps the densities, and any change to the code optimises again.
  * @param {(module: string) => string} [read] reads a module's text by its name, as '@rulecad/fea' or
  *   '@rulecad/topopt/model.mjs' (tests read an edited copy)
- * @returns {{ version: number, solver: string, fea: string, threads: string, cad: string }}
+ * @returns {{ version: number, solver: string, fea: string, threads: string, geom: string, cad: string }}
  */
 export const densityCode = (read = source) => ({
   version: VERSION,
@@ -786,6 +789,7 @@ export const densityCode = (read = source) => ({
     .join('\n'),
   fea: codeOnly(read('@rulecad/fea')),
   threads: codeOnly(read('@rulecad/fea/threads')),
+  geom: codeOnly(read('@rulecad/fea/geom')),
   cad: codeOnly(`${holdEmpty.toString()}\n${optimised.toString()}`),
 });
 /**
@@ -799,7 +803,7 @@ export const densityCode = (read = source) => ({
  * @param {object} problem readProblem's problem @param {ReturnType<typeof densityCode>} [code] @returns {string}
  */
 export const densitiesKey = (problem, code = densityCode()) =>
-  digest(['kept 1', code.version, problem, code.solver, code.fea, code.threads, code.cad]);
+  digest(['kept 1', code.version, problem, code.solver, code.fea, code.threads, code.geom, code.cad]);
 export async function optimised(project, ref, { onStep, onRun, fresh = false } = {}) {
   const r = await readProblem(project, ref),
     topopt = source('@rulecad/topopt');
@@ -813,6 +817,7 @@ export async function optimised(project, ref, { onStep, onRun, fresh = false } =
       r.voids,
       topopt,
       source('@rulecad/fea'),
+      source('@rulecad/fea/geom'),
       fs.readFileSync(new URL(import.meta.url), 'utf8'),
     ]),
     file = paths.cache('optimise', `${hash}.json`);
@@ -1048,6 +1053,7 @@ export async function analysePart(triangles, project, ref, { cell } = {}) {
             h,
             source('@rulecad/topopt'),
             source('@rulecad/fea'),
+            source('@rulecad/fea/geom'),
             fs.readFileSync(new URL(import.meta.url), 'utf8'),
           ]),
         )

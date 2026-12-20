@@ -20,6 +20,7 @@ import jscad from '@jscad/modeling';
 import { subtract, union } from './booleans.mjs';
 import { grid, analyse } from '@rulecad/fea';
 import { materialOf, printerOf, said } from './core.mjs';
+import { size } from './pivots.mjs';
 
 const { cuboid, polygon } = jscad.primitives;
 const { translate } = jscad.transforms;
@@ -30,11 +31,6 @@ const refuse = (code, text) => {
   throw Object.assign(new Error(`${code}: ${text}`), { code });
 };
 const DEG = Math.PI / 180;
-const size = (what, p, k, text) => {
-  if (!(typeof p[k] === 'number' && Number.isFinite(p[k]) && p[k] > 0))
-    refuse('kirigami.size', `${what}: ${k} is ${text}, a size above 0 mm (got ${said(p[k])})`);
-  return p[k];
-};
 
 // The one-sided neck, solved by the kit's plane-stress elements: rho = r / w; k = the stiffness over E b w² (the turn
 // read 1 w out beyond the round end, either side), on a grid of w / 25 (neckFE at h = 0.04 for w = 1), where it has
@@ -160,9 +156,9 @@ export function neckFE(rho, h = 0.04) {
 export function neckHingeModel(p, m) {
   if (!p || typeof p !== 'object')
     refuse('kirigami.input', `neckHingeModel: a neck is { neck, radius, depth } (got ${said(p)})`);
-  const w = size('neckHingeModel', p, 'neck', 'the narrowest width'),
-    r = size('neckHingeModel', p, 'radius', "the slot end's radius"),
-    b = size('neckHingeModel', p, 'depth', "the sheet's thickness");
+  const w = size('neckHingeModel', p, 'neck', { says: 'the narrowest width' }),
+    r = size('neckHingeModel', p, 'radius', { says: "the slot end's radius" }),
+    b = size('neckHingeModel', p, 'depth', { says: "the sheet's thickness" });
   if (!(m && m.E > 0))
     refuse('kirigami.material', `neckHingeModel: the material needs a modulus E above 0 MPa (got ${said(m?.E)})`);
   m = materialOf('neckHingeModel', m, { optional: true, code: 'kirigami.material' });
@@ -192,10 +188,10 @@ export function neckHingeModel(p, m) {
 function sheetOf(what, p) {
   if (!p || typeof p !== 'object')
     refuse('kirigami.input', `${what}: a sheet is { pitch, neck, slot, depth, across, rows } (got ${said(p)})`);
-  const a = size(what, p, 'pitch', "the squares' size"),
-    w = size(what, p, 'neck', "each neck's width"),
-    g = size(what, p, 'slot', "every slot's width"),
-    b = size(what, p, 'depth', "the sheet's thickness");
+  const a = size(what, p, 'pitch', { says: "the squares' size" }),
+    w = size(what, p, 'neck', { says: "each neck's width" }),
+    g = size(what, p, 'slot', { says: "every slot's width" }),
+    b = size(what, p, 'depth', { says: "the sheet's thickness" });
   for (const k of ['across', 'rows'])
     if (!(Number.isInteger(p[k]) && p[k] >= 2))
       refuse('kirigami.count', `${what}: ${k} is a whole number of squares, 2 or more (got ${said(p[k])})`);

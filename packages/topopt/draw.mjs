@@ -2,6 +2,7 @@
 // reduced, and checked for undercuts and enclosed voids. Nothing here decides the densities, and none of the modules that
 // do imports this one: cad keeps an optimisation's densities by the code of regions.mjs and optimise.mjs and of every
 // module they import (its densityCode), so a change here draws a kept result again without optimising it again.
+import { signedArea } from '@rulecad/fea/geom';
 import { buildAxis, processFilter } from './filters.mjs';
 import { got } from './words.mjs';
 
@@ -200,19 +201,10 @@ export function outlines(
 }
 
 /**
- * The area of a closed loop in mm², positive if counter-clockwise.
- * @param {[number, number][]} loop
- * @returns {number}
+ * The area of a closed loop in mm², positive if counter-clockwise (@rulecad/fea/geom's signedArea).
+ * @type {(loop: [number, number][]) => number}
  */
-export function area(loop) {
-  let s = 0;
-  for (let i = 0; i < loop.length; i++) {
-    const [x0, y0] = loop[i],
-      [x1, y1] = loop[(i + 1) % loop.length];
-    s += x0 * y1 - x1 * y0;
-  }
-  return s / 2;
-}
+export const area = signedArea;
 
 // Taubin smoothing on a closed loop: a shrinking step then a growing one, so corners round without the loop shrinking
 function taubin(loop, passes, lambda = 0.5, mu = -0.53) {

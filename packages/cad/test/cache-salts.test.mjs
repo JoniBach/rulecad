@@ -541,3 +541,74 @@ test("a module's top-level declarations are found by each name they declare, and
   );
   assert.throws(() => declarations(text, ['h'], 'm.mjs'), /m\.mjs has no top-level declaration called h/);
 });
+
+// Issue #468. The geometry and small solves the kit's libraries share are one module, @rulecad/fea/geom (geom.mjs):
+// fea.mjs takes its small solve from it, topopt's regions.mjs its point in a polygon and mma.mjs its small solve, and
+// smooth (which a board's build runs) its geometry. A key that read fea.mjs, topopt's solver or smooth alone would keep
+// results made by geom.mjs's old code. And a board engine's key read only the top-level modules of @rulecad/pcb, so a
+// change to the Gerber writer it ships in vendor/ (issue #853) kept every board built by the old one.
+const geomFile = () => fs.realpathSync(fileURLToPath(import.meta.resolve('@rulecad/fea/geom'))),
+  geomEdited = () => {
+    const text = fs.readFileSync(geomFile(), 'utf8'),
+      changed = text.replace('if (!(best >= 1e-300)) return null;', 'if (!(best >= 1e-200)) return null;');
+    assert.notEqual(changed, text, "geom.mjs's solve is found");
+    return changed;
+  };
+
+test("a change to the shared geometry (@rulecad/fea/geom) moves the densities key and every FE result's", async () => {
+  assert.match(topoptFile('regions.mjs'), /from '@rulecad\/fea\/geom'/, 'the solver takes geometry from it');
+  assert.match(topoptFile('mma.mjs'), /from '@rulecad\/fea\/geom'/);
+  const problem = { size: [40, 20], volume: 0.4 },
+    was = optimise.densitiesKey(problem, codeWith()),
+    geomNow = geomEdited();
+  const withGeom = optimise.densityCode((m) => (m === '@rulecad/fea/geom' ? geomNow : optimise.moduleSource(m)));
+  assert.notEqual(optimise.densitiesKey(problem, withGeom), was, 'the densities');
+  const reworded = fs.readFileSync(geomFile(), 'utf8').replace(/\n(\s*)\/\/ ([^\n]*)/, '\n$1// reworded: $2');
+  assert.equal(
+    optimise.densitiesKey(
+      problem,
+      optimise.densityCode((m) => (m === '@rulecad/fea/geom' ? reworded : optimise.moduleSource(m))),
+    ),
+    was,
+    'a comment reworded keeps them',
+  );
+  const fe = await import('../lib/fe-key.mjs'),
+    inputs = [[[0, 0, 0]], 1, 2];
+  for (const kind of ['clip', 'link', 'mount'])
+    assert.notEqual(
+      fe.feKey(kind, inputs, 24, feaWith(fe, '@rulecad/fea/geom', geomNow)),
+      fe.feKey(kind, inputs),
+      `${kind}: geom.mjs changed`,
+    );
+});
+
+test("a board engine's key reads every module of @rulecad/pcb (its vendor/ folder too), smooth's and the shared geometry", async () => {
+  const { engineId, engineFiles } = await import('../lib/versions.mjs');
+  const pcbDir = fs.realpathSync(path.dirname(fileURLToPath(import.meta.resolve('@rulecad/pcb')))),
+    files = engineFiles(pcbDir);
+  assert.ok(files.includes('pcb.mjs'));
+  const vendored = files.filter((f) => f.startsWith('vendor/'));
+  assert.ok(vendored.length > 0, `the Gerber writer pcb ships is in it: ${files.join(', ')}`);
+  assert.ok(!files.some((f) => /(^|\/)test(\/|\.mjs$)|\.test\.m?js$/.test(f)), `no tests: ${files.join(', ')}`);
+  const was = engineId(),
+    readWith = (file, text) => (f) => (fs.realpathSync(f) === file ? text : fs.readFileSync(f, 'utf8'));
+  assert.equal(
+    engineId((f) => fs.readFileSync(f, 'utf8')),
+    was,
+    'the same as from the files',
+  );
+  const vendor = path.join(pcbDir, vendored[0]);
+  assert.notEqual(
+    engineId(readWith(vendor, `${fs.readFileSync(vendor, 'utf8')}\n// changed`)),
+    was,
+    'a change in vendor/',
+  );
+  assert.notEqual(engineId(readWith(geomFile(), geomEdited())), was, "a change to fea's geom.mjs");
+  const smooth = fs.realpathSync(createRequire(import.meta.resolve('@rulecad/pcb')).resolve('@rulecad/smooth')),
+    core = path.join(path.dirname(smooth), 'core.mjs');
+  assert.notEqual(
+    engineId(readWith(core, `${fs.readFileSync(core, 'utf8')}\n// changed`)),
+    was,
+    "a change to smooth's",
+  );
+});

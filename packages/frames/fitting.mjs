@@ -12,6 +12,7 @@
 import jscad from '@jscad/modeling';
 import { hole, holeModel, counterbore, fixingModel, seating, DEFAULTS as FIX } from '@rulecad/fixings';
 import * as fea from '@rulecad/fea';
+import { anticlockwise, pointInPolygon } from '@rulecad/fea/geom';
 import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
 import pla from '@rulecad/rules/pla.json' with { type: 'json' };
 import petg from '@rulecad/rules/petg.json' with { type: 'json' };
@@ -323,19 +324,8 @@ export function roundConcave(loop, r, only = null, steps = 10) {
   }
   return out;
 }
-const area2 = (pts) =>
-  pts.reduce((s, p, i) => s + p[0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * p[1], 0) / 2;
-/** @internal A loop turned counter-clockwise. @param {number[][]} pts @returns {number[][]} */
-export const ccw = (pts) => (area2(pts) > 0 ? pts : [...pts].reverse());
-function inPoly(pts, x, y) {
-  let c = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [xi, yi] = pts[i],
-      [xj, yj] = pts[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
-  }
-  return c;
-}
+/** @internal A loop turned counter-clockwise (@rulecad/fea/geom's anticlockwise). @type {typeof anticlockwise} */
+export const ccw = anticlockwise;
 // A prism: a loop in (u, v) extruded h along w, the frame's axes named by a cyclic turn (so the solid stays outside out)
 const TURNS = {
   xyz: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
@@ -541,7 +531,7 @@ export const fittingCode = hash53(
   [
     fittingFE,
     r3,
-    inPoly,
+    pointInPolygon,
     bracketModel,
     plateModel,
     ...Object.entries(fea)
@@ -849,7 +839,7 @@ export function bracketModel(profile, o = {}) {
         ((Math.hypot(x - s, z - c) < G.pocket && y > t) || (Math.hypot(y - s, z - c) < G.pocket && x > t))
       )
         return false; // the heads' pockets in the brace
-      if (inPoly(section, x, y)) return true;
+      if (pointInPolygon([x, y], section)) return true;
       if (y < 0 && y > -dB && x >= 0 && x <= L && z >= c - tw(sb) / 2 - y && z <= c + tw(sb) / 2) return true;
       return x < 0 && x > -dA && y >= 0 && y <= L && z >= c - tw(sa) / 2 - x && z <= c + tw(sa) / 2;
     };
@@ -1417,7 +1407,10 @@ export function plateModel(profile, o = {}) {
       loadAt = screws.filter((x) => x.leg === 'a' && Math.abs(Math.hypot(...x.at) - far) < 1e-6);
     const along = shape === 'splice' ? [0, 1] : [1, 0]; // across beam a, in the plane
     const inside = ([x, y, z]) =>
-      z >= 0 && z <= t && inPoly(outline, x, y) && !screws.some((q) => Math.hypot(x - q.at[0], y - q.at[1]) < r);
+      z >= 0 &&
+      z <= t &&
+      pointInPolygon([x, y], outline) &&
+      !screws.some((q) => Math.hypot(x - q.at[0], y - q.at[1]) < r);
     const held = ([x, y]) => screws.some((q) => q.leg === 'b' && Math.hypot(x - q.at[0], y - q.at[1]) <= grip);
     const loaded = ([x, y]) => loadAt.some((q) => Math.hypot(x - q.at[0], y - q.at[1]) <= grip);
     const near = ([x, y]) => screws.some((q) => Math.hypot(x - q.at[0], y - q.at[1]) <= grip + t / 2);

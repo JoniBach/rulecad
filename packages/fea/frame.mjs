@@ -23,6 +23,7 @@
 
 import { material as asMaterial } from './material.mjs';
 import { refuse, isVec3, said, onlyKeys, options } from './frame-refuse.mjs';
+import { invert } from './geom.mjs'; // (Gauss-Jordan with pivoting; null where there is no inverse)
 import { readSizing, sizingDesigns, searchEvery, searchSteps, explainSizing } from './sizing.mjs';
 
 /** @typedef {[number, number, number]} Vec3 */
@@ -261,45 +262,6 @@ export function elementMatrices(section, material, L, { shear = true } = {}) {
   return { k, kg, m, phi: [phiY, phiZ] };
 }
 
-// The inverse of a small matrix (n ≤ 6) by Gauss-Jordan with pivoting; null if it has none
-function invert(A, n) {
-  const a = Float64Array.from(A),
-    inv = new Float64Array(n * n);
-  let big = 0;
-  for (let i = 0; i < n; i++) {
-    inv[i * n + i] = 1;
-    big = Math.max(big, Math.abs(a[i * n + i]));
-  }
-  for (let c = 0; c < n; c++) {
-    let p = c;
-    for (let r = c + 1; r < n; r++) if (Math.abs(a[r * n + c]) > Math.abs(a[p * n + c])) p = r;
-    if (!(Math.abs(a[p * n + c]) > 1e-12 * big)) return null;
-    if (p !== c)
-      for (let j = 0; j < n; j++) {
-        let t = a[c * n + j];
-        a[c * n + j] = a[p * n + j];
-        a[p * n + j] = t;
-        t = inv[c * n + j];
-        inv[c * n + j] = inv[p * n + j];
-        inv[p * n + j] = t;
-      }
-    const d = a[c * n + c];
-    for (let j = 0; j < n; j++) {
-      a[c * n + j] /= d;
-      inv[c * n + j] /= d;
-    }
-    for (let r = 0; r < n; r++)
-      if (r !== c) {
-        const f = a[r * n + c];
-        if (f)
-          for (let j = 0; j < n; j++) {
-            a[r * n + j] -= f * a[c * n + j];
-            inv[r * n + j] -= f * inv[c * n + j];
-          }
-      }
-  }
-  return inv;
-}
 const mul12 = (A, B) => {
   const C = new Float64Array(144);
   for (let i = 0; i < 12; i++)

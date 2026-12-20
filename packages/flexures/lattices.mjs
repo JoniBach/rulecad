@@ -14,7 +14,9 @@
 import jscad from '@jscad/modeling';
 import { subtract, union } from './booleans.mjs';
 import { frame, subdivide } from '@rulecad/fea/frame';
+import { signedArea, anticlockwise } from '@rulecad/fea/geom';
 import { materialOf, printerOf, said } from './core.mjs';
+import { size } from './pivots.mjs';
 
 const { cuboid, polygon } = jscad.primitives;
 const { translate } = jscad.transforms;
@@ -25,9 +27,7 @@ const refuse = (code, text) => {
   throw Object.assign(new Error(`${code}: ${text}`), { code });
 };
 const positive = (what, p, keys) => {
-  for (const k of keys)
-    if (!(typeof p[k] === 'number' && Number.isFinite(p[k]) && p[k] > 0))
-      refuse('lattice.size', `${what}: ${k} is a size above 0 mm (got ${said(p[k])})`);
+  for (const k of keys) size(what, p, k);
 };
 const whole = (what, p, k, least) => {
   if (!(Number.isInteger(p[k]) && p[k] >= least))
@@ -164,12 +164,10 @@ function blockOf(what, p) {
   whole(what, p, 'across', 1);
   whole(what, p, 'rows', 1);
   const { l, h, t, s, dx } = cell,
-    plate = p.plate ?? 3,
+    plate = size(what, p, 'plate', { says: "each plate's thickness" }, 3),
     fillet = p.fillet ?? t / 2;
-  if (!(typeof plate === 'number' && Number.isFinite(plate) && plate > 0))
-    refuse('lattice.size', `${what}: plate is each plate's thickness, a size above 0 mm (got ${said(plate)})`);
   if (!(typeof fillet === 'number' && fillet >= 0))
-    refuse('lattice.size', `${what}: fillet is the inside corners' radius, 0 mm or more (got ${said(fillet)})`);
+    refuse('lattice.fillet', `${what}: fillet is the inside corners' radius, 0 mm or more (got ${said(fillet)})`);
   const R = p.rows,
     nx = p.across,
     step = h + l * s,
@@ -347,11 +345,6 @@ function roundCorners(pts, r, x0, x1) {
   });
   return out;
 }
-const area = (pts) =>
-  pts.reduce((sum, a, i) => {
-    const b = pts[(i + 1) % pts.length];
-    return sum + (a[0] * b[1] - b[0] * a[1]) / 2;
-  }, 0);
 
 /**
  * A lattice spring block: cells of honeycomb (or re-entrant honeycomb) between two solid plates, drawn flat with the
@@ -366,10 +359,8 @@ export function latticeBlock(p) {
     b = p.depth;
   const solid = cuboid({ center: [(X0 + X1) / 2, (Y0 + Y1) / 2, b / 2], size: [X1 - X0, Y1 - Y0, b] });
   const cuts = B.holes
-    .filter((o) => o.length >= 3 && Math.abs(area(o)) > 1e-9)
-    .map((o) =>
-      translate([0, 0, -1], extrudeLinear({ height: b + 2 }, polygon({ points: area(o) > 0 ? o : [...o].reverse() }))),
-    );
+    .filter((o) => o.length >= 3 && Math.abs(signedArea(o)) > 1e-9)
+    .map((o) => translate([0, 0, -1], extrudeLinear({ height: b + 2 }, polygon({ points: anticlockwise(o) }))));
   return subtract(solid, union(cuts));
 }
 
@@ -473,7 +464,7 @@ export function latticeBlockModel(p, m) {
     W = B.x1 - B.x0;
   const poisson = L && Rt ? (d[Rt][0] - d[L][0]) / W / (press / H) : NaN;
   const [X0, Y0, X1, Y1] = B.box,
-    open = B.holes.reduce((sum, o) => sum + Math.abs(area(clipX(o, X0, X1))), 0),
+    open = B.holes.reduce((sum, o) => sum + Math.abs(signedArea(clipX(o, X0, X1))), 0),
     A = (X1 - X0) * (Y1 - Y0) - open;
   return {
     cell,

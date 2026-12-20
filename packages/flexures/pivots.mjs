@@ -9,6 +9,7 @@ import jscad from '@jscad/modeling';
 import { union } from './booleans.mjs';
 import { beamProfile, said } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
+import { segmentDistance, sub2 as sub, add2 as add, scale2 as mul, norm2 as len } from '@rulecad/fea/geom';
 
 const { circle, polygon } = jscad.primitives;
 const { hull } = jscad.hulls;
@@ -17,11 +18,11 @@ const { extrudeLinear } = jscad.extrusions;
 export const KNUCKLE = 96; // sides to a knuckle's disc: fine, so a flexure's rounds meet it smoothly
 export const n2 = (x, d = 2) => String(Number(Number(x).toFixed(d)));
 export const rad = Math.PI / 180;
-export const sub = (a, b) => [a[0] - b[0], a[1] - b[1]],
-  add = (a, b) => [a[0] + b[0], a[1] + b[1]],
-  mul = (a, k) => [a[0] * k, a[1] * k];
-export const len = (a) => Math.hypot(a[0], a[1]),
-  unit = (a) => mul(a, 1 / len(a));
+// the vector sums in the plane, the kit's shared ones (@rulecad/fea/geom) by the names the catalogue knows them by
+export { sub2 as sub, add2 as add, scale2 as mul, norm2 as len } from '@rulecad/fea/geom';
+// (a direction's unit times the reciprocal of its length, as the catalogue's outlines were always drawn: geom's unit2
+// divides, which can move a drawn point by a rounding)
+export const unit = (a) => mul(a, 1 / len(a));
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 /**
  * A round for an inside corner at (x, y): the r × r square in the empty quarter (sx, sy) less a circle, as one outline.
@@ -66,13 +67,22 @@ export function torqueNmm(what, says, v) {
 }
 
 /**
- * A size checked by name: a number above 0, or the default when none is given.
- * @param {string} what @param {object} o @param {string} k @param {string} label @param {number} [d]
+ * A size checked by name: a number above 0 (mm), or the default when none is given; refused otherwise, by name (code
+ * flexure.size). The catalogue's one size check (issue #468): every model's sizes are refused alike.
+ * @param {string} what the model's name @param {object} o what holds it @param {string} k its key
+ * @param {string | { label?: string, says?: string }} [label] what to call it in the message (k); or { label, says },
+ *   says being what it is ("the span between the clamped ends")
+ * @param {number} [d] the default
+ * @returns {number}
  */
 export function size(what, o, k, label = k, d) {
+  const { label: name = k, says = '' } = typeof label === 'object' ? label : { label };
   const v = o?.[k] ?? d;
   if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0)
-    throw new Error(`${what}: ${label} is a size above 0 (got ${said(o?.[k])})`);
+    throw Object.assign(
+      new Error(`${what}: ${name} is ${says ? `${says}, ` : ''}a size above 0 (got ${said(o?.[k])})`),
+      { code: 'flexure.size' },
+    );
   return v;
 }
 
@@ -224,19 +234,6 @@ export function moveOf(rest, now) {
   return (p) => add(now[0], rot(sub(p, rest[0]), phi));
 }
 
-// The least distance between two segments
-function segDist(a, b, c, d) {
-  const pt = (p, q, r) => {
-    const qr = sub(r, q),
-      L2 = qr[0] ** 2 + qr[1] ** 2,
-      u = L2 ? Math.max(0, Math.min(1, ((p[0] - q[0]) * qr[0] + (p[1] - q[1]) * qr[1]) / L2)) : 0;
-    return len(sub(p, add(q, mul(qr, u))));
-  };
-  const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
-  if (o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0) return 0;
-  return Math.min(pt(a, c, d), pt(b, c, d), pt(c, a, b), pt(d, a, b));
-}
-
 /**
  * How near the parts come to each other in one pose: each body as capsules (its bars and knuckles), each flexure as
  * one between its knuckles; every pair that no flexure joins directly is measured (a flexure against bodies other
@@ -277,7 +274,7 @@ export function clearance(k, moves = {}) {
       const fl = p.joint ?? q.joint,
         other = p.joint ? q : p;
       if (fl && (other.joint || other.owner === fl.prev || other.owner === fl.next)) continue; // a flexure and its own bodies, or two flexures
-      const g = segDist(p.a, p.b, q.a, q.b) - p.r - q.r;
+      const g = segmentDistance(p.a, p.b, q.a, q.b) - p.r - q.r;
       if (g < best.gap)
         best = { gap: g, between: [p.owner, q.owner], at: mul(add(add(p.a, p.b), add(q.a, q.b)), 0.25) };
     }

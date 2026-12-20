@@ -110,13 +110,16 @@ const strip = (e) => String(e?.message ?? e).replace(/^(bracketModel|plateModel|
 
 // The code of @rulecad/fea that frames' fittings are worked out with, as frames finds it, without comments or blank
 // lines: frames keys its results by its own code and fea's exported functions (fittingCode), which it can read in a
-// browser; on disk they are kept by all of fea's code as well, the functions it does not export among them
+// browser; on disk they are kept by all of fea's code as well, the functions it does not export among them, and the
+// shared geometry and small solves fea.mjs and frames take from @rulecad/fea/geom (geom.mjs)
 const feaCode = (() => {
   const framesDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/frames'))),
-    entry = createRequire(pathToFileURL(path.join(framesDir, 'package.json')).href).resolve('@rulecad/fea');
+    find = createRequire(pathToFileURL(path.join(framesDir, 'package.json')).href);
   return crypto
     .createHash('sha256')
-    .update(codeOnly(fs.readFileSync(entry, 'utf8')))
+    .update(
+      ['@rulecad/fea', '@rulecad/fea/geom'].map((m) => codeOnly(fs.readFileSync(find.resolve(m), 'utf8'))).join('\n'),
+    )
     .digest('hex');
 })();
 const fittingFile = (key) =>

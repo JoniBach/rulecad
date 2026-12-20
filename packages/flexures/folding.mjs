@@ -12,6 +12,7 @@ import jscad from '@jscad/modeling';
 import { union, subtract } from './booleans.mjs';
 import { letJointModel, need, materialOf, said } from './core.mjs';
 import { ready, subtract as cut2, union as union2, apart, area, solidOf } from './plane.mjs';
+import { anticlockwise } from '@rulecad/fea/geom';
 
 const { cuboid, cylinder, polygon } = jscad.primitives;
 const { extrudeLinear } = jscad.extrusions;
@@ -544,15 +545,8 @@ export async function foldSheet(S, folds = {}) {
     ...Object.values(lands).map(({ T: t, hinge: g, k }) => transform(toMat4(t), slab(orient(landOf(g, k))))),
   );
 }
-const orient = (pts) => {
-  let a = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i],
-      q = pts[(i + 1) % pts.length];
-    a += p[0] * q[1] - q[0] * p[1];
-  }
-  return a < 0 ? [...pts].reverse() : pts;
-};
+// a panel's outline anticlockwise, as JSCAD and manifold's cross-sections want it
+const orient = anticlockwise;
 
 /**
  * A folding sheet's model: each hinge's (an LET array's, or a living hinge's, Howell's small-length flexural pivot:

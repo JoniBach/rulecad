@@ -12,6 +12,7 @@
 import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
 import { fixingModel } from '@rulecad/fixings';
 import { SETS } from './catalogue.mjs';
+import { pointInPolygon } from '@rulecad/fea/geom';
 import { outline, section } from './profile.mjs';
 import { isNum, shown, mm2 as mm, r3, up as stepUp, finding } from '@rulecad/fixings/internal';
 
@@ -552,9 +553,7 @@ export function printedSection(p, o = {}) {
   const inside = (x, y) => {
     if (x < cut[0] || x > cut[1] || holes.some(([x0, x1, y0, y1]) => x > x0 && x < x1 && y > y0 && y < y1))
       return false;
-    let c = false;
-    for (const [x1, y1, x2, y2] of segs) if (y1 > y !== y2 > y && x < x1 + ((y - y1) * (x2 - x1)) / (y2 - y1)) c = !c;
-    return c;
+    return pointInPolygon([x, y], loops);
   };
   const dist = (x, y) => {
     let d = Infinity;

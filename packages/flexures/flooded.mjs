@@ -23,6 +23,7 @@ import {
   box,
   all,
 } from './plane.mjs';
+import { anticlockwise } from '@rulecad/fea/geom';
 
 /**
  * A lamina whose frame is flooded: everything inside `flood.outline` is solid but the room the moving parts need (where
@@ -151,12 +152,7 @@ export async function flooded(spec, lamina) {
                   const th = (Math.PI / 2) * (i / 8);
                   return at(h + r - r * Math.cos(th), r - r * Math.sin(th));
                 }); // round from the leaf's side to the block's face
-                const loop = [at(h, -pad / 4), at(h + r, -pad / 4), ...arc.slice().reverse()];
-                const signed = loop.reduce((a, p, i) => {
-                  const q = loop[(i + 1) % loop.length];
-                  return a + p[0] * q[1] - q[0] * p[1];
-                }, 0);
-                return [signed < 0 ? loop.reverse() : loop]; // (anticlockwise)
+                return [anticlockwise([at(h, -pad / 4), at(h + r, -pad / 4), ...arc.slice().reverse()])];
               })
             : [];
       return subtract(union([block, mirror, ...fillets]), others);

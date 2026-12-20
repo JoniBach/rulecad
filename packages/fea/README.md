@@ -7,6 +7,8 @@ and Node alike. Units are millimetres and newtons, so Young's modulus is in MPa 
 Frames of beams joined at nodes have their own solver, `@rulecad/fea/frame`: see [Frames of beams](#frames-of-beams).
 Which members such a frame should have, and how thick, is found by `@rulecad/fea/layout`: see
 [Frame layout](#frame-layout-which-members-and-how-thick).
+The geometry and small solves the kit's libraries share are `@rulecad/fea/geom`: see
+[Shared geometry and small solves](#shared-geometry-and-small-solves).
 
 ```js
 import { grid, analyse } from '@rulecad/fea';
@@ -479,6 +481,37 @@ three cases) about 4 seconds.
 - A flat layout's members may cross without meeting (a node is needed where they cross to join them).
 - The joints' problems carry the members' forces as point loads at the stubs' ends, held at one stub: the joint's own
   stiffness against the frame's is not modelled.
+
+## Shared geometry and small solves
+
+`@rulecad/fea/geom` holds the geometry and the small solves the kit's libraries share (gears, frames, flexures,
+topopt and smooth take theirs from it), written once and tested on their own. Plain numbers and arrays, no
+dependencies, for browsers and Node alike.
+
+```js
+import { pointInPolygon, signedArea, solve } from '@rulecad/fea/geom';
+
+const plate = [
+  [[0, 0], [10, 0], [10, 10], [0, 10]], // the outline
+  [[3, 3], [7, 3], [7, 7], [3, 7]], // a hole: a loop inside another, either way round
+];
+pointInPolygon([1, 1], plate); // true
+pointInPolygon([5, 5], plate); // false: in the hole
+signedArea(plate[0]); // 100: positive, as the loop runs anticlockwise
+solve([2, 1, 1, 3], [3, 5], 2); // Float64Array [0.8, 1.4]: 2x + y = 3, x + 3y = 5
+```
+
+- **Vectors:** `add2`, `sub2`, `scale2`, `dot2`, `cross2` (the z of the cross product), `norm2`, `unit2`, and the same
+  in space ending in 3 (`cross3` a vector); `bounds(points)` is `{ lo, hi }`.
+- **Polygons:** a polygon is one loop of `[x, y]` points (the last joins the first) or several, read even-odd, so a
+  loop inside another is a hole. `signedArea(loop)` (positive anticlockwise), `anticlockwise(loop)`,
+  `pointInPolygon(p, polygon)`, `pointWhere(p, polygon, tolerance)` (1 inside, 0 on an edge, −1 outside: a point on an
+  edge may read either way in `pointInPolygon`), `rowCrossings(polygon, y)` (where a row enters and leaves it, as a
+  raster is filled), `pointSegmentDistance(p, a, b)` and `segmentDistance(a, b, c, d)`.
+- **Small solves:** matrices row by row in one array. `solve(A, B, n, { m, band, overwrite })` is Gaussian elimination
+  with partial pivoting (m right-hand sides; a band, for a chain's matrix, gives the same answer with less work; null
+  for a singular matrix); `invert(A, n)` is Gauss-Jordan (null for a singular one); `cholesky(S, n)`,
+  `choleskySolve(L, b, n)` and `choleskyInverse(S, n)` factor a symmetric matrix, solving a direction it lacks as 0.
 
 ## Sources
 

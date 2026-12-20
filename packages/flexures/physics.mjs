@@ -14,6 +14,7 @@
 // Letting go is gradual: the hand's spring softens to nothing over the step, so the mechanism finds where it rests.
 import { beamSystem, equilibrium, shapeOf, energyOf, fixedLoads } from './beams.mjs';
 import { kindOf } from './kinds.mjs';
+import { rowCrossings } from '@rulecad/fea/geom';
 
 // PHYS_DEBUG=1 (in Node): the solver's steps on stderr. Asked of globalThis, so a browser, which has no process, runs the same
 const DEBUG = !!globalThis.process?.env?.PHYS_DEBUG;
@@ -61,9 +62,7 @@ function sdfOf(loops, h, margin) {
   }
   for (let j = 0; j < ny; j++) {
     const y = y0 + j * h,
-      xs = [];
-    for (const [a, b] of edges) if (a[1] > y !== b[1] > y) xs.push(a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]));
-    xs.sort((p, q) => p - q);
+      xs = rowCrossings(loops, y);
     for (let i = 0; i < nx; i++) {
       const x = x0 + i * h,
         bi = Math.floor(x / B),

@@ -12,6 +12,7 @@
 // without cycle support, such as the JSCAD web app's, goes round until the stack runs out: issue #278).
 import jscad from '@jscad/modeling';
 import { material as asMaterial } from '@rulecad/fea';
+import { solve as solveDense } from '@rulecad/fea/geom';
 import { union, subtract } from './booleans.mjs';
 
 const { cuboid, cylinder } = jscad.primitives;
@@ -335,7 +336,7 @@ export function beamProfile({ length: L, thickness: t, taper = 0, fillet = 0, le
   return (s) => Math.max(core(s), r ? round(s, 0) : 0, r && (ends === 'guided' || tip) ? round(s, L) : 0);
 }
 function beam(p, ends) {
-  return jscad.extrusions.extrudeLinear({ height: p.width }, beamOutline(p, ends));
+  return jscad.extrusions.extrudeLinear({ height: p.width }, straightBeamOutline(p, ends));
 }
 // Where a shaped beam's outline has its corners along it: every quarter mm or closer, and closer still in its rounds
 function xsOf({ length: L, fillet: r = 0 }) {
@@ -351,7 +352,7 @@ function xsOf({ length: L, fillet: r = 0 }) {
     .sort((a, b) => a - b);
 }
 // A shaped beam's outline in the plane (x along it, y across), as beam() extrudes it
-function beamOutline(p, ends) {
+function straightBeamOutline(p, ends) {
   const { length: L } = p,
     half = beamProfile(p, ends),
     into = p.into ?? 0,
@@ -1472,15 +1473,7 @@ export function spiralSpringModel(p, m) {
     a = 0,
     b = 0;
   if (p.floating) T = 1 / S[0];
-  else
-    [T, a, b] = solve3(
-      [
-        [S[0], S[1], S[2]],
-        [S[1], S[3], S[4]],
-        [S[2], S[4], S[5]],
-      ],
-      [1, 0, 0],
-    );
+  else [T, a, b] = solveDense([S[0], S[1], S[2], S[1], S[3], S[4], S[2], S[4], S[5]], [1, 0, 0], 3) ?? [NaN, NaN, NaN]; // (none: a spiral drawn on a line)
   const per = Math.max(...seg.map((g) => (Math.abs(T + a * g.x + b * g.y) * g.h) / (2 * g.EI))),
     strain = (th) => per * Math.abs(th),
     angle = (e) => e / per;
@@ -1506,15 +1499,6 @@ function spiralGap(path, thickness, turns) {
         Math.hypot(path[i][0] - path[j][0], path[i][1] - path[j][1]) - (thickness[i] + thickness[j]) / 2,
       );
   return least;
-}
-function solve3(A, v) {
-  // Cramer's rule, for a small symmetric system
-  const det = (M) =>
-    M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) -
-    M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) +
-    M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
-  const D = det(A);
-  return [0, 1, 2].map((j) => det(A.map((row, i) => row.map((x, k) => (k === j ? v[i] : x)))) / D);
 }
 
 // ---------- the pinned-pinned leaf ----------

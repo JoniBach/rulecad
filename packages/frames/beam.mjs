@@ -10,6 +10,7 @@ import { profileModel, section, beamFigures, outline, DEFAULTS } from './profile
 import { opsOf, opCutters } from './ops.mjs';
 import { printOptions, printedOf } from './printing.mjs';
 import { isNum, shown, mm2 as mm } from '@rulecad/fixings/internal';
+import { anticlockwise } from '@rulecad/fea/geom';
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -382,21 +383,16 @@ function trackCutters(p, L) {
       const n = q.normal,
         u = [-n[1], n[0]],
         at = (w, v) => [q.at[0] + u[0] * w - n[0] * v, q.at[1] + u[1] * w - n[1] * v];
-      let loop = [
-        [-(s.trackWidth / 2 + e * t), -e],
-        [-s.opening / 2, deep],
-        [-s.opening / 2, D],
-        [s.opening / 2, D],
-        [s.opening / 2, deep],
-        [s.trackWidth / 2 + e * t, -e],
-      ].map(([w, v]) => at(w, v));
-      if (
-        loop.reduce((a, P, i) => {
-          const Q = loop[(i + 1) % loop.length];
-          return a + P[0] * Q[1] - Q[0] * P[1];
-        }, 0) < 0
-      )
-        loop = loop.reverse();
+      const loop = anticlockwise(
+        [
+          [-(s.trackWidth / 2 + e * t), -e],
+          [-s.opening / 2, deep],
+          [-s.opening / 2, D],
+          [s.opening / 2, D],
+          [s.opening / 2, deep],
+          [s.trackWidth / 2 + e * t, -e],
+        ].map(([w, v]) => at(w, v)),
+      );
       out.push(jscad.transforms.translate([0, 0, -1], extrudeLinear({ height: L + 2 }, polygon({ points: loop }))));
     }
   return out;

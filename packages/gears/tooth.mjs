@@ -2,25 +2,11 @@
 // stress), the rim's cut edges held, the load at the tip along the line of action. The peak stress at the root, with
 // the fillet and the printed shape as they are, against Lewis's number, which leaves the fillet's concentration out.
 import { grid, analyse, positions, material as asMaterial } from '@rulecad/fea';
+import { pointInPolygon, pointSegmentDistance } from '@rulecad/fea/geom';
 import { torqueNmm } from './torque.mjs';
 import { gearModel, spurProfile, lewisFactor } from './core.mjs';
 
 const fmt = (x, d = 1) => String(+x.toFixed(d));
-const inside = ([x, y], pts) => {
-  let c = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [xi, yi] = pts[i],
-      [xj, yj] = pts[j];
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
-  }
-  return c;
-};
-const toSeg = ([px, py], [ax, ay], [bx, by]) => {
-  const dx = bx - ax,
-    dy = by - ay,
-    t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
-};
 
 /**
  * A tooth's root stress by finite elements, at a torque on the gear.
@@ -90,7 +76,8 @@ function solveTooth(p, { width, torque, material, cells }) {
     for (let i = 0; i < nx; i++) {
       let n = 0;
       for (let s = 0; s < 3; s++)
-        for (let t = 0; t < 3; t++) if (inside([x0 + (i + (s + 0.5) / 3) * h, y0 + (j + (t + 0.5) / 3) * h], poly)) n++;
+        for (let t = 0; t < 3; t++)
+          if (pointInPolygon([x0 + (i + (s + 0.5) / 3) * h, y0 + (j + (t + 0.5) / 3) * h], poly)) n++;
       density[j * nx + i] = n / 9;
     }
   // held: the rim's cut edges (the two radial cuts and the arc under them)
@@ -108,8 +95,8 @@ function solveTooth(p, { width, torque, material, cells }) {
     const q = at[n],
       r = Math.hypot(...q),
       near =
-        toSeg(q, ...cutA) < 0.75 * h ||
-        toSeg(q, ...cutB) < 0.75 * h ||
+        pointSegmentDistance(q, ...cutA) < 0.75 * h ||
+        pointSegmentDistance(q, ...cutB) < 0.75 * h ||
         (Math.abs(r - rr) < 0.75 * h && Math.abs(Math.atan2(q[1], q[0])) <= half);
     if (near) fixed[2 * n] = fixed[2 * n + 1] = 1;
   }

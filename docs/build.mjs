@@ -68,8 +68,9 @@ const browser = {
   printcheck: ['printcheck.mjs'],
   'keyboard-layout': ['keyboard-layout.mjs'],
   versions: ['versions.mjs'],
-  fea: ['fea.mjs', 'material.mjs'],
-}; // (fea: frames bends a printed fitting with it; fea.mjs reads its materials through material.mjs)
+  fea: ['fea.mjs', 'material.mjs', 'geom.mjs'],
+}; // (fea: frames bends a printed fitting with it; fea.mjs reads its materials through material.mjs; geom.mjs is the
+// geometry and small solves the kit's libraries share, @rulecad/fea/geom, which fea.mjs uses too)
 for (const [dir, files] of Object.entries(browser))
   for (const f of files) copy(path.join(ROOT, 'packages', dir, f), path.join(ASSETS, 'lib', f));
 // A package whose modules share names with another's (fixings has a seats.mjs, as shapes has) goes in a folder of its own.
@@ -96,13 +97,18 @@ for (const [dir, files] of Object.entries(nested)) {
   browser[dir] = files;
 }
 // topopt, every module of it, in a folder of its own too. It runs in a worker on its page, and a worker cannot use the
-// page's import map: its modules' imports of @rulecad/fea point at the copy in the folder above instead, and a copy
-// left importing any package by its name would stop the worker, so the build stops first
+// page's import map: its modules' imports of @rulecad/fea (and of its shared geometry, @rulecad/fea/geom) point at the
+// copies in the folder above instead, and a copy left importing any package by its name would stop the worker, so the
+// build stops first
 const fromFea = "from '@rulecad/fea';",
+  fromGeom = "from '@rulecad/fea/geom';",
   byName = /(?:\bfrom|^import|\bimport\()\s*'(?![./])/m,
   topopt = modules('topopt');
 for (const f of topopt) {
-  const text = fs.readFileSync(path.join(ROOT, 'packages/topopt', f), 'utf8').replaceAll(fromFea, "from '../fea.mjs';");
+  const text = fs
+    .readFileSync(path.join(ROOT, 'packages/topopt', f), 'utf8')
+    .replaceAll(fromFea, "from '../fea.mjs';")
+    .replaceAll(fromGeom, "from '../geom.mjs';");
   if (byName.test(text))
     throw new Error(
       `docs: topopt's ${f} imports a package by its name, which its page's worker cannot load: point its copy at the file, as @rulecad/fea's imports are pointed at fea.mjs`,
@@ -116,6 +122,8 @@ const importMap = {
     '@rulecad/rules/': '../assets/data/rules/',
     // the internal helpers fixings shares with frames and motors (a subpath of the package, not a module of its own)
     '@rulecad/fixings/internal': '../assets/lib/fixings/util.mjs',
+    // the geometry and small solves the kit's libraries share (a subpath of @rulecad/fea, beside its fea.mjs)
+    '@rulecad/fea/geom': '../assets/lib/geom.mjs',
     ...Object.fromEntries(
       Object.entries(browser).map(([dir, [f]]) => [
         `@rulecad/${dir}`,

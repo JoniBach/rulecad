@@ -6,7 +6,8 @@
 // there. A section is drawn in x (across, its width) and y (up, its height), with the middle of its envelope at the
 // origin; the beam runs along z. Its faces are top (+y), bottom (-y), front (-x) and back (+x). Units: mm, degrees.
 import { SETS, FIELDS, OUTLINES } from './catalogue.mjs';
-import { polygonSection, torsionConstant, signedArea, gap, inside } from './section.mjs';
+import { polygonSection, torsionConstant, signedArea, gap } from './section.mjs';
+import { pointInPolygon } from '@rulecad/fea/geom';
 import { isNum, shown, near, mm2 } from '@rulecad/fixings/internal';
 
 export { polygonSection, torsionConstant, signedArea } from './section.mjs';
@@ -333,7 +334,7 @@ export function readOutline(data) {
     return loop.map(([x, y]) => [x, y]);
   });
   const turned = loops.map((loop, i) => {
-    const depth = loops.filter((other, j) => j !== i && inside(loop[0], other)).length,
+    const depth = loops.filter((other, j) => j !== i && pointInPolygon(loop[0], other)).length,
       ccw = signedArea(loop) > 0;
     return (depth % 2 === 0) === ccw ? loop : loop.slice().reverse();
   });

@@ -12,6 +12,7 @@ import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
 import pla from '@rulecad/rules/pla.json' with { type: 'json' };
 import petg from '@rulecad/rules/petg.json' with { type: 'json' };
 import { SETS, FIELDS } from './catalogue.mjs';
+import { anticlockwise } from '@rulecad/fea/geom';
 import { profileModel, slotModel, slotPath, slotNuts } from './profile.mjs';
 import {
   isNum,
@@ -861,10 +862,8 @@ function offsetLoopSide(loop, i) {
 const a = (t) => (/^[aeiouAEFHILMNORSX]/.test(t) ? `an ${t}` : `a ${t}`);
 
 function carrierSolid(m, fx) {
-  const pts = m.section,
-    area = pts.reduce((s, p, i) => s + p[0] * pts[(i + 1) % pts.length][1] - pts[(i + 1) % pts.length][0] * p[1], 0);
   // the section drawn in x, y as (y across, z up), extruded the strip's length along z, then turned so that its z runs along x
-  const prism = extrudeLinear({ height: m.total }, polygon({ points: area > 0 ? pts : [...pts].reverse() }));
+  const prism = extrudeLinear({ height: m.total }, polygon({ points: anticlockwise(m.section) }));
   const solid = transform([0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1], prism);
   const cuts = [];
   for (const x of m.at) {
