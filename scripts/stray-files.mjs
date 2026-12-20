@@ -28,11 +28,15 @@ export const FOLDERS = ['examples', 'packages'];
  * @returns {{ status: string, file: string }[]} status: git's two letters ("??" new, " M" changed, " D" deleted)
  */
 export function strayFiles(root, folders = FOLDERS) {
-  const r = spawnSync('git', ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...folders], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 64 << 20,
-  });
+  const r = spawnSync(
+    'git',
+    ['-c', 'core.fileMode=false', 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...folders],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 64 << 20,
+    },
+  );
   if (r.error) throw new Error(`git could not be run in ${root}: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`git status failed in ${root}: ${r.stderr.trim()}`);
   const out = [];
