@@ -1588,9 +1588,10 @@ test("cad's share of the densities key is pinned, so a change to holdEmpty or op
   // lines: cad's change notes say so; and by #633, which reads and writes the kept results through cache-file.mjs, so a
   // file cut short is a miss and none is written through a link: its change note says so; and by #519, which picks the
   // solver's backend by the grid's size: the threads backend's code changed there too, so every kept result is worked
-  // out again either way, and cad's change note says so.)
+  // out again either way, and cad's change note says so; and by #468, which adds geom.mjs to the densities key: the
+  // same change note.)
   assert.equal(
     crypto.createHash('sha256').update(densityCode().cad.replace(/\r\n/g, '\n')).digest('hex'),
-    '908e8d47ae01effb6c930a437c6a9499435fd7ac79e6bbd100b0c683ec8e52c8',
+    '9fd6bb08c800c0287809954187989c3f810700f1d8c7c14a7bff9001691cae01',
   );
 });
