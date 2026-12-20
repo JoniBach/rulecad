@@ -73,6 +73,10 @@ jobs:
             examples-sweep-${{ runner.os }}-node${{ matrix.platform.node }}-
             examples-sweep-${{ runner.os }}-
       - run: npm test -- --slow
+      # (as in test.yml: no test may leave a file in the kit's own folders or change one, issue #872)
+      - name: no test left a file in examples/ or packages/ (scripts/stray-files.mjs)
+        if: ${{ !cancelled() }}
+        run: node scripts/stray-files.mjs
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() }}
         with:

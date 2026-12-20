@@ -47,6 +47,12 @@ jobs:
           git fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF:-main}"
           node scripts/check-codes.mjs --base FETCH_HEAD
       - run: npm test -- --quick
+      # No test may leave a file in the kit's own folders or change one (issue #872): a test that ran cad in
+      # examples/bench left the kit's rule sets in its rules/ folder, and the fixings inventory failed whenever it ran
+      # later in the same part (#839). Run when the tests failed too, so the files are named either way.
+      - name: no test left a file in examples/ or packages/ (scripts/stray-files.mjs)
+        if: ${{ !cancelled() }}
+        run: node scripts/stray-files.mjs
   test:
     # Every test file, in three parts run side by side on each platform (scripts/test.mjs shares the files out by how long
     # each took, so the parts take about as long as each other): one job that ran the whole suite took 50 to 85 minutes.
@@ -75,6 +81,9 @@ jobs:
           node-version: ${{ matrix.platform.node }}
       - run: npm ci
       - run: npm test -- --shard ${{ matrix.shard }}/3
+      - name: no test left a file in examples/ or packages/ (scripts/stray-files.mjs)
+        if: ${{ !cancelled() }}
+        run: node scripts/stray-files.mjs
       - if: matrix.shard == 1
         run: npm run types # the JSDoc must make valid declarations (once a platform: it doesn't depend on the part)
   test-macos:
@@ -97,6 +106,9 @@ jobs:
           node-version: 24
       - run: npm ci
       - run: npm test -- --shard ${{ matrix.shard }}/3
+      - name: no test left a file in examples/ or packages/ (scripts/stray-files.mjs)
+        if: ${{ !cancelled() }}
+        run: node scripts/stray-files.mjs
       - if: matrix.shard == 1
         run: npm run types
   change-notes:
