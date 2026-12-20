@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { unitsOf, resolve } from '@rulecad/variables';
 
-const UNITS = { s: 'MPa', g: 'GPa', k: 'kPa', p: 'Pa', f: 'N', a: 'mm²', am: 'm²', g2: 'GPa' };
+const UNITS = { s: 'MPa', g: 'GPa', k: 'kPa', p: 'Pa', f: 'N', a: 'mm²', am: 'm²', g2: 'GPa', ps: 'psi', ks: 'ksi' };
 const of = (n) => UNITS[n];
 
 test('a sum of MPa with GPa, kPa or Pa is refused, naming both units', () => {
@@ -14,6 +14,8 @@ test('a sum of MPa with GPa, kPa or Pa is refused, naming both units', () => {
   assert.deepEqual(unitsOf('s + k', of).problems, ['adds kPa to MPa']);
   assert.deepEqual(unitsOf('s + p', of).problems, ['adds Pa to MPa']);
   assert.deepEqual(unitsOf('g + k', of).problems, ['adds kPa to GPa']);
+  assert.deepEqual(unitsOf('s + ps', of).problems, ['adds psi to MPa'], "an American sheet's psi");
+  assert.deepEqual(unitsOf('s + ks', of).problems, ['adds ksi to MPa']);
   assert.deepEqual(unitsOf('max(s, g)', of).problems, ['adds GPa to MPa']);
   // a number in the sum doesn't make one the other: no silent scaling
   assert.deepEqual(unitsOf('g * 1000 + s', of).problems, ['adds MPa to GPa']);

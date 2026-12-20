@@ -240,8 +240,8 @@ const SUP = { '²': 2, '³': 3, '⁴': 4 },
     ['Pa', DERIVED.Pa],
   ]; // (and shown by its name when a sum comes to it)
 // Stresses of other sizes, each a unit of its own: a modulus in GPa used as MPa is a thousand times off, so a sum mixing
-// them with MPa is refused by name, never scaled without a word (issue #861)
-const SIZED = new Set(['GPa', 'kPa']);
+// them with MPa is refused by name, never scaled without a word (issue #861). An American sheet's psi and ksi too.
+const SIZED = new Set(['GPa', 'kPa', 'psi', 'ksi']);
 // Physical units only: counts (keys, u, rows, %) are plain numbers, so 12 keys × 19.05 mm is a length
 const PHYSICAL = new Set([
   'mm',
@@ -262,7 +262,7 @@ const PHYSICAL = new Set([
   'mAh',
   'Wh',
 ]);
-// One part of a unit, with its power: mm, mm², mm4, mm^4, MPa, GPa; null when it is not a physical unit
+// One part of a unit, with its power: mm, mm², mm4, mm^4, MPa, GPa, psi; null when it is not a physical unit
 function unitPart(part, sign) {
   const m = /^([a-zA-Z°]+)(?:([²³⁴])|\^?(-?\d+))?$/.exec(part);
   if (!m) return null;
@@ -318,7 +318,7 @@ const combine = (a, b, sign) => {
 /**
  * The unit an expression comes to, and any mixing of units on the way (mm added to degrees, a sine of millimetres).
  * Units of several parts are read part by part ("N m", "N/mm", "mm⁴"), and MPa is a newton per square millimetre;
- * Pa a newton per square metre, and GPa and kPa each a unit of its own, so a sum mixing them with MPa is listed.
+ * Pa a newton per square metre, and GPa, kPa, psi and ksi each a unit of its own, so a sum mixing them with MPa is listed.
  * @param {string | number} src @param {(name: string) => string | undefined} unitOf a name's unit
  * @param {{ sets?: string[] }} [options] sets: rule sets' names read as written, as evaluate's
  * @returns {{ unit: string | null, problems: string[] }}
