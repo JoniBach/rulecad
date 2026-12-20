@@ -1,3 +1,5 @@
+// A part of the planetary gearbox at every joint of the arm and the leg, the same file in both; the gearbox's stack and
+// motor are rules/gearbox.json's. rulecad's repository keeps it once, in examples/bench/gearbox/, and copies it into each.
 // A three-armed plate over the gearbox, the bearing's seat in the middle.
 // Each post's screw: an M3 clearance hole and its cap head's counterbore, sunk a layer, both v.fixings'.
 import jscad from '@jscad/modeling'

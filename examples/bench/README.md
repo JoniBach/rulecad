@@ -269,3 +269,9 @@ warning. What it reports, and what each figure rests on:
 
 Set the driver's current from `cad check` once a driver is named: at 1.2 A the motor's case stays under PLA's softening
 point (`motor.heat`).
+
+## The arm's and the leg's gearbox
+
+The drawing arm (`projects/arm`) and the leg (`projects/leg`) turn every joint on the same compound planetary gearbox.
+Its parts are kept once, in `gearbox/objects/`, and its sizes and motor in `rules/gearbox.json`; a script copies the
+parts into both projects and into the machines `npm create rulecad` makes. `gearbox/README.md` says how to change it.

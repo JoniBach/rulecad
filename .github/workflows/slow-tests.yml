@@ -31,6 +31,7 @@ on:
       - test/examples-sweep.test.mjs
       - examples/bench/projects/leg/**
       - examples/bench/rules/leg.json
+      - examples/bench/rules/gearbox.json # the leg's gearbox (issue #476)
       - scripts/test.mjs
       - .github/workflows/slow-tests.yml
 concurrency:

@@ -12,6 +12,6 @@
   },
   "variables": {
     "r": {"value": 0.2, "unit": "mm", "rule": "A speck, so the planets' joints have something to hang from"},
-    "far": {"value": 110, "unit": "mm", "rule": "Out of the way, above the arm"}
+    "far": {"value": 110, "unit": "mm", "rule": "Out of the way, past the arm or the leg"}
   }
 }

@@ -46,8 +46,8 @@ test('every rule set in the kit resolves, and is read from an expression by its 
     for (const { file, name } of setsIn(folder)) {
       const set = read(file);
       if (!set.rules) continue; // (not a rule set)
-      // (with the other sets its rules read, x1c.layer, as a design that uses it names them too)
-      const others = [...JSON.stringify(set.rules).matchAll(/"value":\s*"([\w-]+)\.[a-z_]/gi)]
+      // (with the other sets its rules read, x1c.layer, as a design that uses it names them too, anywhere in an expression: face + gearbox.bridge_low)
+      const others = [...JSON.stringify(set.rules).matchAll(/(?<![\w.-])([a-z][\w-]*)\.[a-z_]/gi)]
           .map((m) => m[1])
           .filter(
             (n) =>

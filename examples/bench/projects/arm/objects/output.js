@@ -1,3 +1,5 @@
+// A part of the planetary gearbox at every joint of the arm and the leg, the same file in both; the gearbox's stack and
+// motor are rules/gearbox.json's. rulecad's repository keeps it once, in examples/bench/gearbox/, and copies it into each.
 // The output ring, drawn as it prints: its flange on the bed, the teeth standing on it; it goes on upside down.
 // Its four holes are v.fixings' M3 pilots, through the flange: the spindle's screws cut their thread in them.
 import jscad from '@jscad/modeling'
