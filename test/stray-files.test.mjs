@@ -125,7 +125,7 @@ test('a file changed or deleted by a test is listed too, each file by itself, in
   }
 });
 
-test('the guard runs after every part of the tests in CI, the slow tests included, when the tests failed too', () => {
+test('the guard runs after every part of the tests in CI, the slow and browser tests included, when the tests failed too', () => {
   // Each job that runs the tests: the step that runs them, then the guard, which runs unless the run was cancelled
   const jobs = {
     'test.yml': ['--quick', '--shard ${{ matrix.shard }}/3', '--shard ${{ matrix.shard }}/3'],
@@ -149,4 +149,12 @@ test('the guard runs after every part of the tests in CI, the slow tests include
       assert.equal(m[4], '${{ !cancelled() }}', `${name}: the guard runs when the tests failed too`);
     }
   }
+  // and the browser tests (npm run test:browser), the other part that runs test files: the guard follows their step
+  const browser = workflow('test.yml').match(
+    /^ {6}- run: (?:.* && )?npm run test:browser\n(?: {8}.*\n)*((?: {6}#.*\n)*)( {6}- name: .*\n {8}if: (.*)\n {8}run: (.*)\n)?/m,
+  );
+  assert.ok(browser, 'test.yml runs the browser tests');
+  assert.ok(browser[2], 'npm run test:browser is followed by the guard');
+  assert.equal(browser[4], 'node scripts/stray-files.mjs', 'the guard after the browser tests');
+  assert.equal(browser[3], '${{ !cancelled() }}', 'the guard runs when the browser tests failed too');
 });

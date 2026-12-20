@@ -330,6 +330,10 @@ jobs:
       - run: mkdir -p test/docs-shots && npm run test:browser
         env:
           DOCS_SHOTS: test/docs-shots
+      # (the viewer's build above writes only what .gitignore lists; the screenshots go in test/)
+      - name: no test left a file in examples/ or packages/ (scripts/stray-files.mjs)
+        if: ${{ !cancelled() }}
+        run: node scripts/stray-files.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
