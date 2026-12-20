@@ -5,7 +5,8 @@ import jscad from '@jscad/modeling'
 const { cylinder, cylinderElliptic } = jscad.primitives
 
 export function main (v) {
-  const motor = v.motors.motorModel('nema17')
+  // the joints' stepper, named once for the whole arm: rules/arm.json's motor
+  const motor = v.motors.motorModel(v.arm.motor)
   const gear = v.gears.spur({ module: v.module, teeth: v.teeth, width: v.width })
   const hub = cylinder({ radius: v.hub / 2, height: v.tall, center: [0, 0, v.tall / 2], segments: v.segments })
   const fit = { depth: v.tall, tip: v.tip }, bore = v.motors.bore(motor, fit, v.ops), b = v.motors.boreModel(motor, fit)

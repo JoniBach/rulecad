@@ -7,7 +7,8 @@ const { translate } = jscad.transforms
 
 export function main (v) {
   const pilot = v.fixings.holeModel('M3', { kind: 'pilot' }).diameter, screw = v.fixings.holeModel('M3').diameter, cb = v.fixings.counterboreModel('M3 cap'), head = cb.diameter, headDepth = cb.depth + v.sink
-  const motor = v.motors.motorModel('17HS4401')
+  // the hip's and knee's stepper, named once for the whole leg: rules/leg.json's motor
+  const motor = v.motors.motorModel(v.leg.motor)
   const at = (r, a) => [r * Math.cos(a), r * Math.sin(a)]
   const posts = [v.p1, v.p2, v.p3].map((a) => a * v.rad), feet = [v.f1, v.f2, v.f3].map((a) => a * v.rad)
   const plate = cylinder({ radius: v.rim / 2, height: v.plate, center: [0, 0, v.plate / 2], segments: v.ring_segments })

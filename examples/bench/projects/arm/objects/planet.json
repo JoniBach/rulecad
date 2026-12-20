@@ -15,6 +15,6 @@
     "low": {"value": 18, "rule": "On the sun and the held ring"},
     "high": {"value": 21, "rule": "On the output ring"},
     "width": {"value": 8, "unit": "mm", "rule": "Each stage"},
-    "low_chamfer": {"value": 0.25, "unit": "mm", "rule": "The top step's tooth tips slanted in at their root, so they do not overhang the step below"}
+    "segments": {"value": 128, "rule": "The 45 degree cone under the top step's teeth: fine enough that it stays on the wider step's root"}
   }
 }
