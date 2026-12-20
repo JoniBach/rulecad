@@ -46,10 +46,27 @@ export function strayFiles(root, folders = FOLDERS) {
     const e = entries[i];
     if (e.length < 4) continue;
     const status = e.slice(0, 2);
-    out.push({ status, file: e.slice(3) });
+    const file = e.slice(3);
+    if (status === ' M' && !contentDiffers(root, file)) continue;
+    out.push({ status, file });
     if (/[RC]/.test(status)) i++; // a rename's or copy's old name follows it: the new name is the one to list
   }
   return out;
+}
+
+/**
+ * Whether a tracked file's content differs from the commit's, not counting line endings: on Windows npm rewrites the
+ * bin scripts it links (packages/cad/bin/cad.mjs, packages/create-rulecad/index.mjs) with other line endings, which
+ * git status lists as a change although no test touched them.
+ * @param {string} root the checkout's top folder
+ * @param {string} file the file, relative to root
+ * @returns {boolean}
+ */
+function contentDiffers(root, file) {
+  const r = spawnSync('git', ['-c', 'core.fileMode=false', 'diff', '--ignore-cr-at-eol', '--quiet', '--', file], {
+    cwd: root,
+  });
+  return r.status !== 0;
 }
 
 const WORDS = { '??': 'new', ' M': 'changed', 'M ': 'changed', MM: 'changed', ' D': 'deleted', 'D ': 'deleted' };
