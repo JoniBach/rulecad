@@ -18,6 +18,7 @@
 // it; plain JavaScript in 64-bit floats is the reference.
 
 import { material as asMaterial } from './material.mjs';
+import { solve as solveDense } from './geom.mjs';
 export { material } from './material.mjs';
 
 /** @typedef {{ nx: number, ny: number, nz?: number, h: number }} GridSize cells along x, y (and z for 3D), and their side in mm */
@@ -1295,7 +1296,7 @@ function balancedCorners(nu, dim) {
       for (let a = 0; a < m; a++) t += G[i * m + a] * ke[a * m + b];
       GK[i * m + b] = t;
     }
-  const R = solveDense(A, GK, n, m);
+  const R = solveDense(A, GK, n, { m }); // (A is symmetric positive definite: never singular)
   const out = CORNERS[dim].map((c) => {
     const S = new Float64Array((dim === 3 ? 6 : 3) * m);
     termsAt(
@@ -1308,33 +1309,6 @@ function balancedCorners(nu, dim) {
   });
   balanced.set(key, out);
   return out;
-}
-// A X = B for a small dense A (n × n, symmetric positive definite) and B (n × m), by Gaussian elimination
-function solveDense(A, B, n, m) {
-  const a = Float64Array.from(A),
-    x = Float64Array.from(B);
-  for (let k = 0; k < n; k++) {
-    let piv = k;
-    for (let i = k + 1; i < n; i++) if (Math.abs(a[i * n + k]) > Math.abs(a[piv * n + k])) piv = i;
-    if (piv !== k) {
-      for (let j = 0; j < n; j++) [a[k * n + j], a[piv * n + j]] = [a[piv * n + j], a[k * n + j]];
-      for (let j = 0; j < m; j++) [x[k * m + j], x[piv * m + j]] = [x[piv * m + j], x[k * m + j]];
-    }
-    for (let i = k + 1; i < n; i++) {
-      const f = a[i * n + k] / a[k * n + k];
-      if (!f) continue;
-      for (let j = k; j < n; j++) a[i * n + j] -= f * a[k * n + j];
-      for (let j = 0; j < m; j++) x[i * m + j] -= f * x[k * m + j];
-    }
-  }
-  for (let k = n - 1; k >= 0; k--) {
-    for (let j = 0; j < m; j++) {
-      let t = x[k * m + j];
-      for (let i = k + 1; i < n; i++) t -= a[k * n + i] * x[i * m + j];
-      x[k * m + j] = t / a[k * n + k];
-    }
-  }
-  return x;
 }
 
 // How much of the force-balanced reading (balancedCorners) goes into the surface stress; the rest is the strain

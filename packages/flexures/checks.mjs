@@ -19,6 +19,7 @@ import { fixedLoads } from './beams.mjs';
 import { outOfPlane } from './outofplane.mjs';
 import { stage } from './cache.mjs';
 import { grid as feaGrid, solve as feaSolve, cellStiffness } from '@rulecad/fea';
+import { pointInPolygon, pointSegmentDistance } from '@rulecad/fea/geom';
 
 // A shape's middle: its box's. (Before this was its own module, the across-the-plane check called a centroid that only
 // existed inside the strain check, so a moving body with no beam ends to push at threw instead of being checked)
@@ -28,20 +29,12 @@ const centroid = (a) => {
 };
 
 // How far a point is from a shape (its loops, holes in them as the loops say by even and odd): 0 inside it
-function distanceTo(shape, [x, y]) {
-  let inside = false,
-    d = Infinity;
+function distanceTo(shape, p) {
+  if (pointInPolygon(p, shape)) return 0;
+  let d = Infinity;
   for (const l of shape)
-    for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
-      const [ax, ay] = l[j],
-        [bx, by] = l[i];
-      if (ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) inside = !inside;
-      const ex = bx - ax,
-        ey = by - ay,
-        u = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1)));
-      d = Math.min(d, Math.hypot(ax + u * ex - x, ay + u * ey - y));
-    }
-  return inside ? 0 : d;
+    for (let i = 0, j = l.length - 1; i < l.length; j = i++) d = Math.min(d, pointSegmentDistance(p, l[j], l[i]));
+  return d;
 }
 
 // The room check's measure: in each frame, what moves (a flexure, a body, a loose part) and runs into the frame deeper

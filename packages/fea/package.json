@@ -19,6 +19,10 @@
     "./layout": {
       "types": "./layout.d.mts",
       "default": "./layout.mjs"
+    },
+    "./geom": {
+      "types": "./geom.d.mts",
+      "default": "./geom.mjs"
     }
   },
   "files": [

@@ -11,7 +11,8 @@ places where a track doubles back on itself. `smooth()` straightens them:
   still be tidied, and nothing ends up closer than before.
 
 A track's ends and vias stay exactly where they were, so it still starts and finishes on the same pads and changes
-layer in the same places. Tracks you don't pass in are never moved, only kept clear of. No dependencies.
+layer in the same places. Tracks you don't pass in are never moved, only kept clear of. No dependencies but
+[@rulecad/fea](../fea), for its shared geometry (`@rulecad/fea/geom`, which has none).
 
 **Lead-ins:** a track may carry on from copper you keep, such as a stub of an earlier board's routing. Pass it as the
 track's `leads` (`{ start, end }`, points from the stub's root to the track's end). Where the track turns straight back

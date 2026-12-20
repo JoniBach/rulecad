@@ -15,17 +15,15 @@
 import jscad from '@jscad/modeling';
 import { union, subtract } from './booleans.mjs';
 import { beamProfile, parallelGuideModel, printable, need, materialOf, strainVerdict, said } from './core.mjs';
-import { torqueNmm } from './pivots.mjs';
+import { torqueNmm, n2, rad, size } from './pivots.mjs';
+import { rect } from './outline.mjs';
 
-const { rectangle, roundedRectangle, circle, polygon } = jscad.primitives;
+const { roundedRectangle, circle, polygon } = jscad.primitives;
 const { translate, mirrorY } = jscad.transforms;
 const { extrudeLinear } = jscad.extrusions;
 const { measureVolume } = jscad.measurements;
 
-const G = 9.80665,
-  rad = Math.PI / 180,
-  n2 = (x, d = 2) => String(Number(x.toFixed(d)));
-const rect = (x0, x1, y0, y1) => rectangle({ size: [x1 - x0, y1 - y0], center: [(x0 + x1) / 2, (y0 + y1) / 2] });
+const G = 9.80665;
 // A round for an inside corner at (x, y): the r × r square in the empty quarter (sx, sy) less a circle, as one outline.
 // (Added to the parts, not grown and shrunk: JSCAD's 2D offsets leave outlines its booleans then lose.) Its straight
 // sides run on a hundredth of a mm into the two parts it fills between, so the union overlaps them: laid edge to edge,
@@ -76,27 +74,21 @@ function layout(p, what) {
       throw new Error(
         `${what}: ${k} is an object (see GripperJaws: leaf { length, thickness, apart }, bar { inner, width }, horn { reach, open }, jaws { from, to, gap })`,
       );
-  const pos = (o, k, label = k, d) => {
-    const v = o[k] ?? d;
-    if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0)
-      throw new Error(`${what}: ${label} is a size above 0 (got ${said(o[k])})`);
-    return v;
-  };
-  const W = pos(p, 'width'),
-    L = pos(p.leaf, 'length', 'leaf.length'),
-    t = pos(p.leaf, 'thickness', 'leaf.thickness'),
-    apart = pos(p.leaf, 'apart', 'leaf.apart');
+  const W = size(what, p, 'width'),
+    L = size(what, p.leaf, 'length', 'leaf.length'),
+    t = size(what, p.leaf, 'thickness', 'leaf.thickness'),
+    apart = size(what, p.leaf, 'apart', 'leaf.apart');
   const fillet = p.leaf.fillet ?? 1,
     taper = p.leaf.taper ?? 0;
   if (!(fillet >= 0) || !(taper >= 0 && taper <= 1))
     throw new Error(`${what}: leaf.fillet is 0 or more and leaf.taper 0 to 1 (got ${fillet}, ${taper})`);
-  const inner = pos(p.bar, 'inner', 'bar.inner'),
-    bw = pos(p.bar, 'width', 'bar.width'),
-    r = pos(p.horn, 'reach', 'horn.reach'),
-    rt = pos(p.horn, 'tip', 'horn.tip', 2.25),
-    gap = pos(p, 'gap', 'gap', 0.3),
+  const inner = size(what, p.bar, 'inner', 'bar.inner'),
+    bw = size(what, p.bar, 'width', 'bar.width'),
+    r = size(what, p.horn, 'reach', 'horn.reach'),
+    rt = size(what, p.horn, 'tip', 'horn.tip', 2.25),
+    gap = size(what, p, 'gap', 'gap', 0.3),
     round = p.round ?? 1.5,
-    base = pos(p, 'base', 'base', 6);
+    base = size(what, p, 'base', 'base', 6);
   if (!(typeof round === 'number' && round >= 0))
     throw new Error(`${what}: round is the inside corners' radius, 0 or more (got ${said(p.round)})`);
   const aOpen = p.horn.open;
@@ -114,7 +106,7 @@ function layout(p, what) {
   const stroke = r * Math.sin(aOpen * rad) - (inner - rt);
   const jf = p.jaws.from,
     jt = p.jaws.to,
-    g0 = pos(p.jaws, 'gap', 'jaws.gap'),
+    g0 = size(what, p.jaws, 'gap', 'jaws.gap'),
     sweep = r * Math.cos(aRest * rad) + rt; // the upper arm reaches furthest forward at rest
   if (!(typeof jf === 'number' && typeof jt === 'number' && jt > jf))
     throw new Error(`${what}: jaws.from and jaws.to are the jaws' x span, from before to (got ${jf}, ${jt})`);

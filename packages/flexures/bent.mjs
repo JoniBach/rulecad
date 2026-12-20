@@ -2,6 +2,7 @@
 // the share of its joint's motion its place along the flexure gives it; the peak is a plane-stress solution of the
 // flexure and a band of the bodies it joins, scaled to the travel.
 import { grid as feaGrid, solve as feaSolve, cellStiffness } from '@rulecad/fea';
+import { rowCrossings } from '@rulecad/fea/geom';
 import { AREA, FE_MOST, union, intersect, grow, area, box } from './plane.mjs';
 
 // ---------- drawing a flexure bent ----------
@@ -16,13 +17,9 @@ export function shares(shape, root, tip, cell) {
     at = (i, j) => [x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell];
   const fill = (g) => {
     // which cells' centres are inside: crossings along each row, even-odd
-    const inside = new Uint8Array(nx * ny),
-      edges = g.flatMap((l) => l.map((p, k) => [p, l[(k + 1) % l.length]]));
+    const inside = new Uint8Array(nx * ny);
     for (let j = 0; j < ny; j++) {
-      const y = y0 + (j + 0.5) * cell,
-        xs = [];
-      for (const [[ax, ay], [bx, by]] of edges) if (ay > y !== by > y) xs.push(ax + ((y - ay) * (bx - ax)) / (by - ay));
-      xs.sort((p, q) => p - q);
+      const xs = rowCrossings(g, y0 + (j + 0.5) * cell);
       for (let k = 0; k + 1 < xs.length; k += 2)
         for (
           let i = Math.max(0, Math.ceil((xs[k] - x0) / cell - 0.5));
@@ -110,14 +107,10 @@ export const smooth = (s) => s * s * (3 - 2 * s);
 // reentrant() finds the corners where the outline turns into the material, and a peak within two cells of one is sharp.
 export function coverage(shape, g, x0, y0, sub = 3) {
   const { nx, ny, h } = g,
-    out = new Float64Array(nx * ny),
-    edges = shape.flatMap((l) => l.map((p, k) => [p, l[(k + 1) % l.length]]));
+    out = new Float64Array(nx * ny);
   for (let j = 0; j < ny; j++)
     for (let b = 0; b < sub; b++) {
-      const y = y0 + (j + (b + 0.5) / sub) * h,
-        xs = [];
-      for (const [[ax, ay], [bx, by]] of edges) if (ay > y !== by > y) xs.push(ax + ((y - ay) * (bx - ax)) / (by - ay));
-      xs.sort((p, q) => p - q);
+      const xs = rowCrossings(shape, y0 + (j + (b + 0.5) / sub) * h);
       for (let k = 0; k + 1 < xs.length; k += 2)
         for (let i = 0; i < nx; i++)
           for (let a = 0; a < sub; a++) {

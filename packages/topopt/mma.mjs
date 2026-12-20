@@ -1,6 +1,7 @@
 // The method of moving asymptotes (Svanberg 1987): the step the optimiser takes under limits (a stress limit, a
 // mechanism, voids prevented), and one for other problems with limits.
 import { got } from './words.mjs';
+import { solve } from '@rulecad/fea/geom';
 
 /**
  * The method of moving asymptotes (Svanberg 1987): a step of an optimiser for the least of f0(x) under limits
@@ -189,7 +190,7 @@ function dualAt({ n, m, lower, upper, from, to, p, q, b, x }, lambda) {
 // The dual's curvature at the x dualAt last placed, less its Hessian (positive definite, m × m): through each variable,
 // through each amount let go, and from each multiplier's barrier
 function curvature({ n, m, lower, upper, from, to, p, q, x }, lambda) {
-  const H = Array.from({ length: m }, () => new Float64Array(m)),
+  const H = new Float64Array(m * m), // row by row
     slopes = new Float64Array(m);
   for (let j = 0; j < n; j++) {
     const toUpper = upper[j] - x[j],
@@ -204,11 +205,11 @@ function curvature({ n, m, lower, upper, from, to, p, q, x }, lambda) {
       slopes[i] = p[i + 1][j] / (toUpper * toUpper) - q[i + 1][j] / (toLower * toLower);
     }
     const bend = (2 * pj) / toUpper ** 3 + (2 * qj) / toLower ** 3 + EASE / (room * room) + EASE / (left * left);
-    for (let i = 0; i < m; i++) for (let k = 0; k < m; k++) H[i][k] += (slopes[i] * slopes[k]) / bend;
+    for (let i = 0; i < m; i++) for (let k = 0; k < m; k++) H[i * m + k] += (slopes[i] * slopes[k]) / bend;
   }
   for (let i = 0; i < m; i++) {
     const y = letGo(lambda[i]);
-    H[i][i] += 1 / (1 + EASE / (y * y)) + EASE / (lambda[i] * lambda[i]);
+    H[i * m + i] += 1 / (1 + EASE / (y * y)) + EASE / (lambda[i] * lambda[i]);
   }
   return H;
 }
@@ -223,8 +224,8 @@ function maximiseDual(sub) {
   const tol = 1e-10 * (1 + Math.max(...Array.from(b, Math.abs)));
   for (let round = 0; round < 100; round++) {
     if (Math.max(...Array.from(here.slope, Math.abs)) <= tol) break;
-    const next =
-      climb(sub, lambda, here, solveSmall(curvature(sub, lambda), here.slope)) ?? climb(sub, lambda, here, here.slope);
+    const newton = solve(curvature(sub, lambda), here.slope, m), // (null where the curvature is singular)
+      next = (newton && climb(sub, lambda, here, newton)) ?? climb(sub, lambda, here, here.slope);
     if (!next) break;
     const moved = next.lambda.some((l, i) => Math.abs(l - lambda[i]) > 1e-15 * l);
     lambda.set(next.lambda);
@@ -232,28 +233,6 @@ function maximiseDual(sub) {
     if (!moved) break;
   }
   dualAt(sub, lambda); // (so sub.x is the answer for these multipliers)
-}
-
-// Solves H d = r for a small dense H, by Gaussian elimination with partial pivoting
-function solveSmall(H, r) {
-  const k = r.length,
-    A = H.map((row, i) => [...row, r[i]]);
-  for (let c = 0; c < k; c++) {
-    let best = c;
-    for (let i = c + 1; i < k; i++) if (Math.abs(A[i][c]) > Math.abs(A[best][c])) best = i;
-    [A[c], A[best]] = [A[best], A[c]];
-    for (let i = c + 1; i < k; i++) {
-      const f = A[i][c] / A[c][c];
-      for (let cc = c; cc <= k; cc++) A[i][cc] -= f * A[c][cc];
-    }
-  }
-  const d = new Float64Array(k);
-  for (let i = k - 1; i >= 0; i--) {
-    let s = A[i][k];
-    for (let c = i + 1; c < k; c++) s -= A[i][c] * d[c];
-    d[i] = s / A[i][i];
-  }
-  return d;
 }
 
 // Along a direction from lambda: the point where the dual stops rising, or null if it does not rise that way. No

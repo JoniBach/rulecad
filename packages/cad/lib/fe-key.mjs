@@ -16,13 +16,13 @@ import { codeOnly, declarations } from './code-text.mjs';
 export const FE_CACHE_VERSIONS = Object.freeze({ clip: 2, link: 2, mount: 5 });
 
 /**
- * The modules of @rulecad/fea each kind is solved with: all three on its grid (fea.mjs's grid, analyse, positions); a
- * motor mount on its threads backend too (motors.mjs).
+ * The modules of @rulecad/fea each kind is solved with: all three on its grid (fea.mjs's grid, analyse, positions,
+ * and the small solves fea.mjs takes from geom.mjs); a motor mount on its threads backend too (motors.mjs).
  */
 export const FE_MODULES = Object.freeze({
-  clip: ['@rulecad/fea'],
-  link: ['@rulecad/fea'],
-  mount: ['@rulecad/fea', '@rulecad/fea/threads'],
+  clip: ['@rulecad/fea', '@rulecad/fea/geom'],
+  link: ['@rulecad/fea', '@rulecad/fea/geom'],
+  mount: ['@rulecad/fea', '@rulecad/fea/geom', '@rulecad/fea/threads'],
 });
 /**
  * cad's own share of each kind's sum, by module and top-level declaration (code-text.mjs topLevel): the function that

@@ -23,8 +23,10 @@ import { beamProfile, printable, need, materialOf, strainVerdict, said } from '.
 import { beamSystem, equilibrium } from './beams.mjs';
 import { beamOutline, spansOf, readCurve } from './bistables.mjs';
 import { size, n2, rad, sub, add, mul, len, wrap, cornerRound } from './pivots.mjs';
+import { pad, rect } from './outline.mjs';
+import { anticlockwise, pointInPolygon, pointSegmentDistance } from '@rulecad/fea/geom';
 
-const { polygon, rectangle, circle, cylinder } = jscad.primitives;
+const { polygon, circle, cylinder } = jscad.primitives;
 const { hull } = jscad.hulls;
 const { extrudeLinear } = jscad.extrusions;
 const { translate, mirrorZ } = jscad.transforms;
@@ -33,25 +35,6 @@ const { measureVolume } = jscad.measurements;
 const SEG = 64;
 const M3 = () => holeModel('M3', { kind: 'clearance' }).diameter; // a screw hole to fix a ground to a board
 const dir = (deg) => [Math.cos(deg * rad), Math.sin(deg * rad)];
-const rect = (x0, x1, y0, y1) => rectangle({ size: [x1 - x0, y1 - y0], center: [(x0 + x1) / 2, (y0 + y1) / 2] });
-// A pad at a beam's end, square to the beam, so the beam's rounds meet a flat face (as in bistables.mjs)
-const pad = (at, u, along, across) => {
-  const n = [-u[1], u[0]],
-    c = add(at, mul(u, along / 2));
-  return polygon({
-    points: [
-      add(sub(c, mul(u, along / 2)), mul(n, across / 2)),
-      sub(sub(c, mul(u, along / 2)), mul(n, across / 2)),
-      sub(add(c, mul(u, along / 2)), mul(n, across / 2)),
-      add(add(c, mul(u, along / 2)), mul(n, across / 2)),
-    ],
-  });
-};
-const segDist = (p, a, b) => {
-  const ab = sub(b, a),
-    t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / (ab[0] ** 2 + ab[1] ** 2)));
-  return len(sub(p, add(a, mul(ab, t))));
-};
 const moved = (p, at, q) => {
   const c = Math.cos(q[2]),
     s = Math.sin(q[2]),
@@ -455,7 +438,7 @@ export function youngBistableModel(p, m, o = {}) {
         `the ${n.beam} and the ${n.beam === 'long arm' ? 'short' : 'long'} hub`,
       );
       if (len(sub(at, own)) > k.pw + 2)
-        note(segDist(at, Hm, Pbm) - k.pw / 2 - k.t / 2, `the ${n.beam} and the coupler`);
+        note(pointSegmentDistance(at, Hm, Pbm) - k.pw / 2 - k.t / 2, `the ${n.beam} and the coupler`);
       note(footDist(at) - k.t / 2, `the ${n.beam} and the ground's feet`);
     }
     for (const pt of cpts) {
@@ -553,30 +536,16 @@ export function youngBistableModel(p, m, o = {}) {
 
 // ---------------------------------------------------------------------------------------------- tensural bistable
 
-// The least distance from a point to an outline's edges (0 inside it)
+// The least distance from a point to the outlines' edges (0 inside any of them)
 function outlineDist(pt, outlines) {
+  if (outlines.some((o) => pointInPolygon(pt, o))) return 0;
   let best = Infinity;
-  for (const o of outlines) {
-    let inside = false;
-    for (let i = 0, j = o.length - 1; i < o.length; j = i++) {
-      const a = o[i],
-        b = o[j];
-      if (a[1] > pt[1] !== b[1] > pt[1] && pt[0] < ((b[0] - a[0]) * (pt[1] - a[1])) / (b[1] - a[1]) + a[0])
-        inside = !inside;
-      best = Math.min(best, segDist(pt, a, b));
-    }
-    if (inside) return 0;
-  }
+  for (const o of outlines)
+    for (let i = 0, j = o.length - 1; i < o.length; j = i++)
+      best = Math.min(best, pointSegmentDistance(pt, o[i], o[j]));
   return best;
 }
 const FOOT = 6; // mm: each foot of the compressive segment, along the line
-const ccw = (pts) =>
-  pts.reduce((a, q, i) => {
-    const r = pts[(i + 1) % pts.length];
-    return a + q[0] * r[1] - r[0] * q[1];
-  }, 0) > 0
-    ? pts
-    : pts.slice().reverse();
 
 /**
  * @typedef {{ length: number, spacing: number, angle: number, thickness: number, width: number, depth?: number,
@@ -678,7 +647,7 @@ function tensuralFlat(k) {
     // anchor blocks: from the pad across the line out to the bar (the base's on s from -c/2 to -g0, the shuttle's from g0 to c/2)
     const block = (sa, sb, X) =>
       polygon({
-        points: ccw([
+        points: anticlockwise([
           P(sa, pw / 2),
           P(sa, -pw / 2),
           [X, P(sa, -pw / 2)[1]],
@@ -696,7 +665,7 @@ function tensuralFlat(k) {
     shuttle.push(cornerRound(X2 - wb, lowS, -1, -sy, fr));
     // the compressive segment: a slab from o1 out to o1 + D beside the line, with a foot 4 mm long at each end back
     // across the line to the thin segment's end; the window between the feet rounded where it meets the slab
-    const L = (pts) => polygon({ points: ccw(pts.map(([s, m]) => P(s, m))) });
+    const L = (pts) => polygon({ points: anticlockwise(pts.map(([s, m]) => P(s, m))) });
     const outer = L([
       [s0 - FOOT, -pw / 2],
       [s1 + FOOT, -pw / 2],

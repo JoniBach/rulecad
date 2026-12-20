@@ -11,6 +11,7 @@
 import jscad from '@jscad/modeling';
 import { subtract, union } from './booleans.mjs';
 import { livingHingeModel, materialOf, printerOf, said } from './core.mjs';
+import { size } from './pivots.mjs';
 
 const { circle, polygon, rectangle } = jscad.primitives;
 const { extrudeLinear } = jscad.extrusions;
@@ -22,11 +23,6 @@ const refuse = (code, text) => {
 };
 const DEG = Math.PI / 180;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const size = (what, p, k, text) => {
-  if (!(typeof p[k] === 'number' && Number.isFinite(p[k]) && p[k] > 0))
-    refuse('developable.size', `${what}: ${k} is ${text}, a size above 0 mm (got ${said(p[k])})`);
-  return p[k];
-};
 
 /**
  * @typedef {{ radius: number, wall: number, height: number, joints: number[], hinge: { flex: number, thickness: number }, segments?: number }} TubeFourBar
@@ -38,9 +34,9 @@ const size = (what, p, k, text) => {
 function layoutOf(what, p) {
   if (!p || typeof p !== 'object')
     refuse('developable.input', `${what}: a tube four-bar is { radius, wall, height, joints, hinge } (got ${said(p)})`);
-  const R = size(what, p, 'radius', "the wall's middle radius"),
-    w = size(what, p, 'wall', "the wall's thickness"),
-    H = size(what, p, 'height', "the tube's length");
+  const R = size(what, p, 'radius', { says: "the wall's middle radius" }),
+    w = size(what, p, 'wall', { says: "the wall's thickness" }),
+    H = size(what, p, 'height', { says: "the tube's length" });
   if (!(w < R)) refuse('developable.wall', `${what}: a wall ${w} mm thick is over the ${R} mm radius`);
   const j = p.joints;
   if (!(Array.isArray(j) && j.length === 4 && j.every((x) => typeof x === 'number' && Number.isFinite(x))))
@@ -48,8 +44,8 @@ function layoutOf(what, p) {
   const hg = p.hinge;
   if (!hg || typeof hg !== 'object')
     refuse('developable.hinge', `${what}: hinge is { flex, thickness }, each joint's web (got ${said(hg)})`);
-  const l = size(`${what}: hinge`, hg, 'flex', "the web's length round the wall"),
-    t = size(`${what}: hinge`, hg, 'thickness', "the web's thickness");
+  const l = size(`${what}: hinge`, hg, 'flex', { says: "the web's length round the wall" }),
+    t = size(`${what}: hinge`, hg, 'thickness', { says: "the web's thickness" });
   if (!(t < w)) refuse('developable.hinge', `${what}: a web ${t} mm thick is not thinner than the ${w} mm wall`);
   // the joints going round one way: each moving link's arc from one to the next, the ground the rest
   const a = j.map((x) => x * DEG),
@@ -405,8 +401,8 @@ function coneLayout(what, p) {
       'developable.angle',
       `${what}: angle is the cone's half-angle, above 0 and at most 60 degrees (got ${said(kap)}); at 0 it is a tube: tubeFourBar`,
     );
-  const R = size(what, p, 'radius', "the wall's middle radius at the bottom"),
-    H = size(what, p, 'height', "the part's height");
+  const R = size(what, p, 'radius', { says: "the wall's middle radius at the bottom" }),
+    H = size(what, p, 'height', { says: "the part's height" });
   const top = R - H * Math.tan(kap * DEG);
   if (!(top >= R / 3))
     refuse(

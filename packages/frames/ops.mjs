@@ -8,6 +8,7 @@
 // The beam's frame is beam.mjs's: end a at z = 0, end b at z = length, the section in x and y. Units: mm, degrees.
 import jscad from '@jscad/modeling';
 import { fixingModel, holeModel, counterboreModel, engagement, HEAD_KEYS } from '@rulecad/fixings';
+import { pointWhere, pointSegmentDistance } from '@rulecad/fea/geom';
 import { outline } from './profile.mjs';
 import { isNum, shown, mm2 as mm, r3, OUT, classOfStock } from '@rulecad/fixings/internal';
 
@@ -790,24 +791,11 @@ function crossings(b, cuts, findings) {
       return { i, op, name, poly: pocketOutline(op).map(([u, v]) => [op.distance + u, c + v]) };
     });
   const edges = (s) => s.poly.map((q, k) => [q, s.poly[(k + 1) % s.poly.length]]);
-  const toSeg = (p, [a, q]) => {
-    const dx = q[0] - a[0],
-      dy = q[1] - a[1],
-      k = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-    return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy);
-  };
   const side = (a, q, p) =>
     Math.sign(Math.round(((q[0] - a[0]) * (p[1] - a[1]) - (q[1] - a[1]) * (p[0] - a[0])) * 1e9));
   const meet = ([a, q], [c, d]) => side(a, q, c) * side(a, q, d) < 0 && side(c, d, a) * side(c, d, q) < 0;
   // where a point is to a polygon: 1 inside, -1 outside, 0 on its edge
-  const where = (p, s) => {
-    if (edges(s).some((e) => toSeg(p, e) < 1e-6)) return 0;
-    let inside = false;
-    for (const [a, q] of edges(s))
-      if (a[1] > p[1] !== q[1] > p[1] && p[0] < a[0] + ((p[1] - a[1]) * (q[0] - a[0])) / (q[1] - a[1]))
-        inside = !inside;
-    return inside ? 1 : -1;
-  };
+  const where = (p, s) => pointWhere(p, s.poly, 1e-6);
   // x's edge both inside y and outside it: they overlap, and neither holds the other (edges that lie along one line,
   // as two square-cornered outlines side by side, cross at no point but overlap all the same)
   const straddles = (x, y) => {
@@ -828,7 +816,7 @@ function crossings(b, cuts, findings) {
         p = [o[0], o[1]];
       return edges(s).some(
         (e) =>
-          toSeg(p, e) < o[2] - 1e-6 &&
+          pointSegmentDistance(p, e[0], e[1]) < o[2] - 1e-6 &&
           Math.max(Math.hypot(e[0][0] - p[0], e[0][1] - p[1]), Math.hypot(e[1][0] - p[0], e[1][1] - p[1])) >
             o[2] + 1e-6,
       );

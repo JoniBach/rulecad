@@ -19,6 +19,8 @@ import {
 } from './core.mjs';
 import { beamSystem } from './beams.mjs';
 import { stepTo, n2, rad, sub, add, mul, unit } from './pivots.mjs';
+import { beamOutline, outlineOf } from './outline.mjs';
+import { pointInPolygon } from '@rulecad/fea/geom';
 
 const { polygon, circle } = jscad.primitives;
 const { hull } = jscad.hulls;
@@ -27,17 +29,6 @@ const { translate, rotateZ } = jscad.transforms;
 const { measureVolume } = jscad.measurements;
 
 const polar = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
-// An outline from points either way round, as JSCAD wants it: anticlockwise
-const ccw = (pts) =>
-  polygon({
-    points:
-      pts.reduce((s, q, i) => {
-        const n = pts[(i + 1) % pts.length];
-        return s + q[0] * n[1] - n[0] * q[1];
-      }, 0) > 0
-        ? pts
-        : pts.slice().reverse(),
-  });
 // An annular sector, r0 to r1, from angle a0 to a1 (radians), as one outline
 function sector(r0, r1, a0, a1) {
   const n = Math.max(8, Math.ceil(((a1 - a0) * r1) / 0.4)),
@@ -49,29 +40,6 @@ function sector(r0, r1, a0, a1) {
     back.push(polar(r0, a));
   }
   return polygon({ points: [...out, ...back.reverse()] }); // anticlockwise: out along the outer arc, back along the inner
-}
-// A beam's outline from a to b, its profile's half-thickness along it, running on `into` past both ends
-function beamOutline(a, b, half, L, t, into, r = 0) {
-  const u = unit(sub(b, a)),
-    n = [-u[1], u[0]],
-    m = 120,
-    top = [],
-    bottom = [],
-    fine = r ? Array.from({ length: 33 }, (_, i) => (r * i) / 32) : [];
-  const ss = [
-    -into,
-    ...[...new Set([...Array.from({ length: m + 1 }, (_, i) => (L * i) / m), ...fine, ...fine.map((x) => L - x)])].sort(
-      (x, y) => x - y,
-    ),
-    L + into,
-  ];
-  for (const s of ss) {
-    const h = s < 0 || s > L ? t / 2 : half(s);
-    const c = add(a, mul(u, s));
-    top.push(add(c, mul(n, h)));
-    bottom.push(sub(c, mul(n, h)));
-  }
-  return polygon({ points: [...bottom, ...top.reverse()] });
 }
 
 // ---------- the butterfly pivot ----------
@@ -640,9 +608,9 @@ function rollerPlan(k) {
     const bead = at(k.sb, k.t - Math.SQRT1_2 * k.rb); // the bead's centre: its flat face is the band's outer face (the face it prints on)
     const reach = (k.sb + k.rb + k.c + k.wall) / k.R,
       arc = Array.from({ length: 17 }, (_, i) => polar(k.R, a + (s * reach * i) / 16));
-    lugs.push(hull(ccw(arc), circle({ radius: k.rb + k.c + k.wall, center: bead, segments: 48 })));
+    lugs.push(hull(outlineOf(arc), circle({ radius: k.rb + k.c + k.wall, center: bead, segments: 48 })));
     const slot = [at(-0.2, -k.c), at(k.sb, -k.c), at(k.sb, k.t + k.c), at(-0.2, k.t + k.c)];
-    cuts.push(ccw(slot), circle({ radius: k.rb + k.c, center: bead, segments: 48 }));
+    cuts.push(outlineOf(slot), circle({ radius: k.rb + k.c, center: bead, segments: 48 }));
   }
   return { outline: union(body, ...lugs), cuts: union(...cuts) };
 }
@@ -724,7 +692,7 @@ function roundPolygon(x, y, sx, sy, r) {
     pts.push([x + sx * r - sx * r * Math.sin(a), y + sy * r - sy * r * Math.cos(a)]);
   }
   pts.push([x - sx * 0.01, y + sy * r]);
-  return ccw(pts);
+  return outlineOf(pts);
 }
 
 // The bands' places up z when fitted, from the pocket's floor: the outer band's two strips at the bottom and top, the
@@ -829,15 +797,6 @@ export function rollingJointModel(p, m) {
   const plan = rollerPlan(k),
     outline = (g) => jscad.geometries.geom2.toOutlines(g).sort((x, y) => y.length - x.length)[0];
   const A = outline(plan.outline).map((q) => [q[0] - k.rho, q[1]]);
-  const inside = (q, poly) => {
-    let ok = false;
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const [xi, yi] = poly[i],
-        [xj, yj] = poly[j];
-      if (yi > q[1] !== yj > q[1] && q[0] < ((xj - xi) * (q[1] - yi)) / (yj - yi) + xi) ok = !ok;
-    }
-    return ok;
-  };
   const Bat = (alpha) => {
     const C = polar(2 * k.rho, alpha),
       turn = Math.PI + 2 * alpha;
@@ -853,7 +812,7 @@ export function rollingJointModel(p, m) {
   for (let i = 1; i <= 360; i++) {
     const a = i * 0.5 * rad,
       B = Bat(a);
-    if (B.some((q) => inside(q, A)) || A.some((q) => inside(q, B))) break;
+    if (B.some((q) => pointInPolygon(q, A)) || A.some((q) => pointInPolygon(q, B))) break;
     alpha = a;
   }
   const range = 2 * alpha,

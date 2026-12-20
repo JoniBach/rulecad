@@ -3765,7 +3765,7 @@ test("latticeCell: a honeycomb's and a re-entrant honeycomb's moduli, Poisson's 
   );
   assert.equal(
     code(() => latticeCell({ ...cell, slant: -1 }, pet)),
-    'lattice.size',
+    'flexure.size',
   );
   assert.equal(
     code(() => latticeCell(cell, {})),
@@ -4608,7 +4608,10 @@ test("kirigami: a one-sided neck's stiffness and strain are the kit's finite ele
     () => f.neckHingeModel({ neck: 0.84, radius: 0.25, depth: 2 }, petg),
     /kirigami\.radius: .*0\.298.*from 0\.42 to 5\.04 mm/,
   );
-  assert.throws(() => f.neckHingeModel({ neck: 0, radius: 1, depth: 2 }, petg), /kirigami\.size: neckHingeModel: neck/);
+  assert.throws(() => f.neckHingeModel({ neck: 0, radius: 1, depth: 2 }, petg), {
+    code: 'flexure.size',
+    message: /^neckHingeModel: neck is the narrowest width, a size above 0/,
+  });
   // The sheet: pitch 10, necks 0.84, slots 1.68 (r 0.84), 2 thick, 6 by 6. Each square's necks sit d = r + w / 2 = 1.26
   // from its corners, going round, so they make a square of side s = √(8.74² + 1.26²) = √77.9752 = 8.830357, turned
   // α0 = atan(1.26 / 8.74) = 8.2035°; s (cos α0 + sin α0) = 8.74 + 1.26 = 10, the pitch
@@ -4742,10 +4745,10 @@ test("cells: a curved-beam cell's stiffness turns negative past its snap, Qiu's 
     () => curvedCellModel({ length: 60, rise: 13, thickness: 0.84, width: 6 }, petg),
     /cell\.rise: .*up to 12\.00 mm/,
   );
-  assert.throws(
-    () => curvedCellModel({ length: 60, rise: 3, thickness: 0, width: 6 }, petg),
-    /cell\.size: curvedCellModel: thickness/,
-  );
+  assert.throws(() => curvedCellModel({ length: 60, rise: 3, thickness: 0, width: 6 }, petg), {
+    code: 'flexure.size',
+    message: /^curvedCellModel: thickness is each beam's thickness, a size above 0/,
+  });
   // The balanced cell: 80 mm, rise 2.5, two lines thick, 6 wide. A spring as stiff as the beams' least slope (about
   // -1.32 N/mm at 2.57 mm pushed) cancels it there: the pair's force is the beams' plus k × push, its slope theirs plus k
   const p = { length: 80, rise: 2.5, thickness: 0.84, width: 6 },

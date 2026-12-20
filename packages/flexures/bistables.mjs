@@ -15,50 +15,17 @@ import { union, subtract } from './booleans.mjs';
 import { beamProfile, printable, need, materialOf, strainVerdict, said } from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { size, n2, rad, sub, add, mul, unit } from './pivots.mjs';
+import { beamOutline, pad, rect, outlineOf } from './outline.mjs';
 
-const { polygon, rectangle, roundedRectangle, circle } = jscad.primitives;
+// A beam's outline (written once, in outline.mjs; exported here as before)
+export { beamOutline };
+
+const { roundedRectangle, circle } = jscad.primitives;
 const { hull } = jscad.hulls;
 const { extrudeLinear } = jscad.extrusions;
 const { measureVolume } = jscad.measurements;
 
 const STEM = 2; // mm: the knob's stem, across
-const rect = (x0, x1, y0, y1) => rectangle({ size: [x1 - x0, y1 - y0], center: [(x0 + x1) / 2, (y0 + y1) / 2] });
-// A beam's outline from a to b, its profile's half-thickness along it, running on `into` past both ends
-export function beamOutline(a, b, half, L, t, into, r = 0) {
-  const u = unit(sub(b, a)),
-    n = [-u[1], u[0]],
-    m = 120,
-    top = [],
-    bottom = [],
-    fine = r ? Array.from({ length: 33 }, (_, i) => (r * i) / 32) : []; // the rounds, finely
-  const ss = [
-    -into,
-    ...[...new Set([...Array.from({ length: m + 1 }, (_, i) => (L * i) / m), ...fine, ...fine.map((x) => L - x)])].sort(
-      (x, y) => x - y,
-    ),
-    L + into,
-  ];
-  for (const s of ss) {
-    const h = s < 0 || s > L ? t / 2 : half(s);
-    const c = add(a, mul(u, s));
-    top.push(add(c, mul(n, h)));
-    bottom.push(sub(c, mul(n, h)));
-  }
-  return polygon({ points: [...bottom, ...top.reverse()] });
-}
-// A pad at a beam's end, square to the beam, so the beam's rounds meet a flat face
-const pad = (at, u, along, across) => {
-  const n = [-u[1], u[0]],
-    c = add(at, mul(u, along / 2));
-  return polygon({
-    points: [
-      add(sub(c, mul(u, along / 2)), mul(n, across / 2)),
-      sub(sub(c, mul(u, along / 2)), mul(n, across / 2)),
-      sub(add(c, mul(u, along / 2)), mul(n, across / 2)),
-      add(add(c, mul(u, along / 2)), mul(n, across / 2)),
-    ],
-  });
-};
 // The beam as the solver's spans, its thickness from the rounded profile
 export const spansOf = (a, b, half, L, n = 16) => ({
   path: Array.from({ length: n + 1 }, (_, i) => add(a, mul(sub(b, a), i / n))),
@@ -161,11 +128,7 @@ function tiltedLeaves(s, h, run, pw, yLow, blk) {
 // A root block's outline: from the leaf's root face down at 45° to the bar's top, out to the frame's end
 function rootBlock(lf, yLow) {
   const pts = [lf.hi, lf.lo, lf.foot, [lf.outer, yLow], [lf.outer, lf.hi[1]]];
-  const area = pts.reduce((a, q, i) => {
-    const r = pts[(i + 1) % pts.length];
-    return a + q[0] * r[1] - r[0] * q[1];
-  }, 0);
-  return polygon({ points: area > 0 ? pts : pts.slice().reverse() }); // anticlockwise, as JSCAD's outlines run
+  return outlineOf(pts);
 }
 
 function tiltedLayout(p, what) {

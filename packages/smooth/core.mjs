@@ -10,6 +10,7 @@
 // This is the package's core, the code finish.mjs builds on: finish.mjs imports it, and smooth.mjs gathers both, so no
 // module imports one that imports it back (a loop that a loader without cycle support, such as the JSCAD web app's,
 // goes round until the stack runs out: issue #278).
+import { pointInPolygon, pointSegmentDistance, segmentDistance } from '@rulecad/fea/geom';
 
 /**
  * Tracks pulled tight, round everything in their way.
@@ -326,34 +327,20 @@ function segmentsOf(route) {
 }
 
 // ---- geometry ----
-const sub = (p, q) => ({ x: p.x - q.x, y: p.y - q.y });
-const cross = (u, v) => u.x * v.y - u.y * v.x;
-function pointSeg(p, a, b) {
-  const dx = b.x - a.x,
-    dy = b.y - a.y,
-    l = dx * dx + dy * dy;
-  const t = l ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l)) : 0;
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
-}
-// The distance between two segments (0 if they cross)
-export function segSeg(a, b, c, d) {
-  const d1 = cross(sub(b, a), sub(c, a)),
-    d2 = cross(sub(b, a), sub(d, a)),
-    d3 = cross(sub(d, c), sub(a, c)),
-    d4 = cross(sub(d, c), sub(b, c));
-  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return 0;
-  return Math.min(pointSeg(a, c, d), pointSeg(b, c, d), pointSeg(c, a, b), pointSeg(d, a, b));
-}
-export function inside(poly, p) {
-  let n = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
-    if (
-      poly[i].y > p.y !== poly[j].y > p.y &&
-      p.x < ((poly[j].x - poly[i].x) * (p.y - poly[i].y)) / (poly[j].y - poly[i].y) + poly[i].x
-    )
-      n = !n;
-  return n;
-}
+// The kit's shared geometry (@rulecad/fea/geom) takes points as [x, y]; a board's are { x, y }, as Circuit JSON has them
+const xy = (p) => [p.x, p.y];
+const pointSeg = (p, a, b) => pointSegmentDistance(xy(p), xy(a), xy(b));
+/**
+ * The distance between the segments a-b and c-d (0 if they cross).
+ * @param {{ x: number, y: number }} a @param {{ x: number, y: number }} b @param {{ x: number, y: number }} c
+ * @param {{ x: number, y: number }} d @returns {number}
+ */
+export const segSeg = (a, b, c, d) => segmentDistance(xy(a), xy(b), xy(c), xy(d));
+/**
+ * Whether a point is inside a polygon (even-odd).
+ * @param {{ x: number, y: number }[]} poly @param {{ x: number, y: number }} p @returns {boolean}
+ */
+export const inside = (poly, p) => pointInPolygon(xy(p), poly.map(xy));
 // The distance from the segment a-b to a shape's edge (0 if it reaches inside)
 export function distance(a, b, shape) {
   if (shape.circle) return Math.max(0, pointSeg(shape.circle, a, b) - shape.circle.r);
