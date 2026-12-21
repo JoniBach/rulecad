@@ -11,6 +11,10 @@
     "./internal": {
       "types": "./util.d.mts",
       "default": "./util.mjs"
+    },
+    "./check": {
+      "types": "./check.d.mts",
+      "default": "./check.mjs"
     }
   },
   "types": "./fixings.d.mts",

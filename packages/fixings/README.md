@@ -578,6 +578,77 @@ as `petg`, `abs`, `asa` and `pa_cf` have), the weaker of the two is taken; where
 a torque scatters by a quarter to a third either way. Take the results as a first check, keep a working load to half
 of what they give, and test a joint that matters.
 
+## Checking a screwed joint as drawn
+
+`@rulecad/fixings/check` checks a screwed joint from plain data: the parts as drawn and where each screw goes. It is
+the check the `cad` command runs for an assembly's `fasten` (cad reads the assembly into this input and says what it
+finds), so a web page or your own program gets the same findings without the `cad` command. It imports nothing of
+Node's own, so it runs in a browser.
+
+```js
+import jscad from '@jscad/modeling';
+import { hole } from '@rulecad/fixings';
+import { checkJoint } from '@rulecad/fixings/check';
+
+const { cuboid } = jscad.primitives,
+  { subtract } = jscad.booleans,
+  { translate } = jscad.transforms;
+// a 3 mm bracket with a clearance hole, on a 12 mm base with a pilot 9 mm deep, both 20 mm square
+const bracket = subtract(
+    translate([0, 0, 13.5], cuboid({ size: [20, 20, 3] })),
+    hole('M3', { kind: 'clearance', at: [0, 0, 15], depth: 3 }),
+  ),
+  base = subtract(
+    translate([0, 0, 6], cuboid({ size: [20, 20, 12] })),
+    hole('M3', { kind: 'pilot', at: [0, 0, 12], depth: 9 }),
+  );
+
+const { findings, relation } = checkJoint({
+  screw: 'M3 cap', // no length: the shortest sold that fits is chosen
+  through: ['bracket'],
+  into: 'base',
+  parts: { bracket, base },
+  axes: [{ O: [0, 0, 20], D: [0, 0, -1] }], // a point on the screw's axis, and its way from the head into the parts
+});
+for (const x of findings) console.log(x.level, x.code, x.text);
+console.log(relation.screws[0].length); // the length chosen, mm
+```
+
+What it takes:
+
+| Field | What |
+|---|---|
+| `screw` | The screw by its thread and head (`'M3 cap'`); with a length (`'M3x10 cap'`) it is checked, without one it is chosen |
+| `through` | The parts the screw passes through, in order from under its head (none for a set screw) |
+| `into` | The part it ends in |
+| `parts` | Each part by name: a JSCAD solid, `{ triangles }` (its faces, each a list of points in mm), or a list of them, placed as they stand |
+| `axes` | Each screw: `O` a point on its axis, `D` its way from the head into the parts |
+| `materials` | What a part is made of where it is not the printed plastic (`{ base: 'al6061' }`) |
+| `material` | The plastic printed parts are made of (`'pla'`) |
+| `fixings` | `{ sets, printer }` to bind the thread sets and printer to, as `fixingsFor` takes them (the kit's and the X1C by default) |
+| `length`, `torque`, `washer`, `nut`, `note` | The screw's length in mm, the tightening torque in N m, a washer under the head, a nut on the far side (`true` or `'hex'`, `'square'`, `'lock'`), the joint's name in the words |
+
+It gives `findings`, in the kit's finding shape (`level`, `text`, `code`, `values`, `at` under the head, `between`
+head to tip, `refs`, and `card`, the name of the card a fault goes on), and `relation`, the joint with each screw
+followed: the length chosen (`length`), the thread engaged (`engaged`), the most to tighten to (`most`) and the
+hardware to place (`hardware`: each piece's `make`, what `fixings[kind](m, o)` draws, and its place `M`, a JSCAD
+matrix).
+
+The codes, in the order they are said (`CODES`): `fasten.holes` (one axis through every hole), `fasten.stack` (the
+parts meet along the screw), `fasten.slot` (into a beam's slot), `fasten.clearance` (each hole passed is the
+thread's clearance hole), `fasten.end` (what holds the screw at the far end: a pilot, a hole to tap, an insert's
+hole, a printed thread, a nut), `fasten.length`, `fasten.wall` (the plastic round the far hole), `fasten.engagement`
+(the thread engaged against the rule for what it is in), `fasten.seat` (a flat seat under the head, and what it
+takes), `fasten.torque` (a torque given, against what the thread strips at) and `fasten.access` (the key's way to the
+head, which the `cad` command says with the order of assembly). A joint that is no joint (no such part, a nut that
+is not one, a length or torque that is no figure) is refused with an Error whose message starts `fasten:`.
+
+The finer pieces are there too, for a program that reads its own input: `jointOf` (a joint read from the plain data
+the `cad` command gives, beams' slots, slot nuts and a motor's tapped holes with it), `screwOf` (one screw followed
+through `SCREW_STAGES`), `jointFindings` (a joint's findings, said together where its screws agree), `profile` (a part
+measured along an axis), `holesIn` (the round holes of a part) and `FASTEN` (the working figures the checks rest on,
+each with its source). Slot nuts and beams come in as data from `@rulecad/frames`: this package does not depend on it.
+
 ## Pins
 
 A pin holds two printed parts together with no thread. Four kinds are drawn and sized here:
