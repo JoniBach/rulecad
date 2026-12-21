@@ -478,7 +478,11 @@ test("every write and removal under exports/ and .preview/ goes through lib/own-
       .map((f) => `${d}/${f.split(path.sep).join('/')}`),
   );
   // the command's own file is named in parts, so runner.test.mjs does not take this for a test starting the command
-  assert.ok(files.includes('lib/kit.mjs') && files.includes(['bin', 'cad.mjs'].join('/')));
+  assert.ok(
+    files.includes('lib/kit.mjs') &&
+      files.includes('lib/cad-command.mjs') &&
+      files.includes(['bin', 'cad.mjs'].join('/')),
+  );
   const texts = Object.fromEntries(files.map((f) => [f, fs.readFileSync(path.join(cadDir, f), 'utf8')]));
   // the functions that return such a path, known across files by name
   const known = Object.values(texts).flatMap(outputFunctionsIn);
