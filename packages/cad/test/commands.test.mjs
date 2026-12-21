@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { BIN, CAD, workspace } from './helpers.mjs';
+import { CAD, workspace } from './helpers.mjs';
 import { COMMANDS, OPTIONS, EVERY, parse, helpText, commandHelp, dryRunsText } from '../lib/commands.mjs';
 
 const text = (f) => fs.readFileSync(new URL(f, CAD), 'utf8');
@@ -23,8 +23,8 @@ test('every command has one row, with its usage, its help, a run function and a 
   const names = COMMANDS.map((r) => r.name);
   assert.equal(new Set(names).size, names.length, 'each row once');
   const readme = text('README.md'),
-    bin = fs.readFileSync(BIN, 'utf8');
-  // the run functions: the keys of RUN in the command's own file
+    bin = text('lib/cad-command.mjs');
+  // the run functions: the keys of RUN in the command's own module (loaded for a command that does work)
   const run = bin.slice(bin.indexOf('const RUN = {'), bin.indexOf('\n};', bin.indexOf('const RUN = {')));
   const keys = new Set([...run.matchAll(/^ {2}(?:'([^']+)'|([\w-]+)):/gm)].map((m) => m[1] ?? m[2]));
   for (const r of COMMANDS) {

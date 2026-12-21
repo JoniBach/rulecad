@@ -323,8 +323,11 @@ export function buildInputs(read = source) {
  * @param {ReturnType<typeof buildInputs>} inputs @returns {string}
  */
 export const buildSaltOf = (inputs) => crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
-// (as one digest, so each build's key hashes a line and not a megabyte of source)
-const own = buildSaltOf(buildInputs()); // every shapes module, not just its entry
+// (as one digest, so each build's key hashes a line and not a megabyte of source; worked out on the first build of a
+// run and kept, not as this module loads: a command that builds nothing, cad status or cad set, never reads the
+// helper packages' sources, issue #515)
+let own = null;
+const buildSalt = () => (own ??= buildSaltOf(buildInputs())); // every shapes module, not just its entry
 // A lamina's slow stages (the physics, the flood's probe) are kept apart from the builds, keyed by the library's code
 // and their own inputs, so a build that changes only what comes after them (a strap, a check, a rule's words) has them
 // at once: .cache/stages/. A design in the sandbox can't write them, so the sandbox hands them back and the tool writes
@@ -374,8 +377,10 @@ export function stageInputs() {
  * @param {ReturnType<typeof stageInputs>} inputs @returns {string}
  */
 export const stageSaltOf = (inputs) => crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
-const STAGES = paths.cache('stages'),
-  stageSalt = stageSaltOf(stageInputs());
+const STAGES = paths.cache('stages');
+// (worked out the first time a design's stages are looked up, and kept for the run: as buildSalt)
+let stageSaltKept = null;
+const stageSalt = () => (stageSaltKept ??= stageSaltOf(stageInputs()));
 // (a cache file is written only where it and every folder between it and the workspace are a plain file and plain
 // folders, or not there yet, and whole: cache-file.mjs ownCacheFile and writeCacheFile)
 // The files of the workspace a design imported (its project's helpers: lid.js's ./box.js), as each reads now: { path in
@@ -567,7 +572,7 @@ function stageStore(d, code, held) {
   };
   return {
     dir,
-    salt: stageSalt,
+    salt: stageSalt(),
     // (stageFile: a key that would put its file anywhere but directly in the design's folder has none, a second guard
     // after the sandbox's own check of the keys a design hands back)
     // (only a file this user's cad made, as it made it: cache-file.mjs readCacheText; the sandbox's runner is handed the
@@ -1115,7 +1120,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     .update(
       JSON.stringify([
         CACHE_VERSION,
-        own,
+        buildSalt(),
         framed.hash,
         object.engine === 'pcb' ? engineId() : booleans(object),
         readOwnText(d.js),

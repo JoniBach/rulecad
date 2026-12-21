@@ -650,7 +650,7 @@ function lastWords(said) {
 // refused now and then (EPERM, issue #687). The design's own process was always waited for (runSandboxed settles when
 // it has closed); the guard and a look in flight were not. So before this command returns it ends each one and waits
 // until it has gone (endSandbox): when Node has nothing left to do ('beforeExit', in whatever script uses this
-// library), and from the command itself before it exits on an error (bin/cad.mjs), which 'beforeExit' never sees.
+// library), and from the command itself before it exits on an error (lib/cad-command.mjs), which 'beforeExit' never sees.
 // A command killed from outside can do none of this: there the guard ends the design's process, as before.
 const ours = new Map(); // (each with how it is asked to end: 'kill', or 'close' for one that ends when its input closes)
 function ourOwn(child, how = 'kill') {

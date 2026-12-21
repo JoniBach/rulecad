@@ -34,7 +34,7 @@ published value to these.
 git clone https://github.com/JoniBach/rulecad && cd rulecad
 npm install
 npm test               # every package, with node:test (scripts/test.mjs; the slowest few are skipped, see below)
-npm run test:browser   # the model page in headless Chrome (needs Chrome or Chromium)
+npm run test:browser   # the model page, the docs site and every package's entries in headless Chrome (needs Chrome or Chromium)
 test/fresh-install.sh  # the packages installed as a stranger gets them: no lockfile
 ```
 
@@ -71,8 +71,15 @@ or say why it does not.
   the shape out; a package that comes to give findings is added to the list in `scripts/types.mjs`, and
   `test/findings-shape.test.mjs` fails when a copy differs from the source. A test or filter that looks for faults
   reads `warn` and `fail`, not "anything but `pass`", which would count the notes.
-- The small packages depend on nothing but each other, and run in browsers as well as Node: `npm test` checks that
-  in every module they ship.
+- The small packages depend on nothing but each other, and run in browsers as well as Node. Two tests hold that
+  promise. `test/zero-deps.test.mjs` (in `npm test`) reads every module they ship, subpaths included, for anything of
+  Node's (`node:` imports, `require`, `process`, `Buffer`, `__dirname`, `__filename`, `import.meta.resolve`), and for
+  packages that depend on each other in a loop. `test/exports.browser.mjs` (in `npm run test:browser`) loads every
+  entry and subpath in headless Chrome and runs the first JavaScript block of each package's README there, so that
+  block must run as written. A block that cannot (it needs Node, or something only the reader has) says why on the
+  line before it: `<!-- not run in a browser: needs a routed board's Circuit JSON -->`. A Node-only extra, offered
+  under a path of its own and never imported by its package's main entry, is named in `NODE_ONLY` in
+  `test/browser-promise.mjs` (today only `@rulecad/fea/threads`).
 - Every package, and the root, states one lowest Node in its `engines`: `>=22.13`, which CI tests exactly (Node
   22.13.0) beside the newest 24. Below 22.13 the sandbox that `cad` runs designs in cannot start, so no `cad` command
   works there: `cad` says so in one line and stops (`packages/cad/lib/node-version.mjs` reads the floor from cad's
@@ -92,7 +99,9 @@ or say why it does not.
   `guides`, `frame-checks`, `frame-sizing` and `printed-beams`, each `<name>.test.mjs`. Add a test to the file of its
   command, or start a new file for a new one. A new command is a row in the table of commands
   (`packages/cad/lib/commands.mjs`: its usage, its help, the options it takes) and its run function in `RUN` in
-  `packages/cad/bin/cad.mjs`; `cad help` and the check of its options follow from the row. Every file starts the
+  `packages/cad/lib/cad-command.mjs`; `cad help` and the check of its options follow from the row. The command itself,
+  `packages/cad/bin/cad.mjs`, answers `cad --version` and `cad help` from the table alone and loads the rest only for a
+  command that does work, so those answer at once: keep its imports to the table (`startup.test.mjs` holds it). Every file starts the
   command through `packages/cad/test/helpers.mjs`: `workspace()` makes a fresh workspace and gives its `cad()`
   runner, `write()` puts a file in a workspace, `object()` writes an object, and `CAD` is the URL of `packages/cad/` for reading the kit's own files. `cad(...)` is for a run
   that should succeed: it fails the test, with the command, its exit status and its output, on any other exit. A run

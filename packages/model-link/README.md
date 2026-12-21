@@ -8,6 +8,7 @@ browser's own `CompressionStream`, which Node 22.13 or later has too.
 ```js
 import { fromParts, encode, decode, stl, threemf } from '@rulecad/model-link';
 
+const triangles = [[[0, 0, 0], [40, 0, 0], [0, 30, 0]]], logoTriangles = [[[5, 5, 0], [15, 5, 0], [5, 15, 0]]]; // yours
 const model = {
   title: 'Soap tray', version: '1.0.0',
   ...fromParts([

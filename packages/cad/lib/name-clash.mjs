@@ -2,7 +2,7 @@
 // beside projects/home/objects/box.json). cad finds a name as an assembly first, so the object was hidden: `cad values
 // home/box` said it "doesn't work on an assembly", and a check of home/box checked the assembly (issue #428, where
 // EXAMPLES chapter 3 made such a pair in the workspace npm create rulecad makes). So a name that is both is refused,
-// naming both files, by every command given it (bin/cad.mjs), and cad new and the edits of an assembly (lib/edit.mjs)
+// naming both files, by every command given it (lib/cad-command.mjs), and cad new and the edits of an assembly (lib/edit.mjs)
 // refuse to make or change one.
 import path from 'node:path';
 import { CadError } from './errors.mjs';

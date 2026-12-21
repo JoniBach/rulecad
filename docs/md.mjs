@@ -36,6 +36,12 @@ export function markdown(src, { link, shift = 0 } = {}) {
   };
   while (i < lines.length) {
     const l = lines[i];
+    // a line that is only a comment is for the tools that read the file (a README block's "not run in a browser"), not the page
+    if (/^<!--.*-->\s*$/.test(l)) {
+      flush();
+      i++;
+      continue;
+    }
     if (/^```/.test(l)) {
       flush();
       const lang = l.slice(3).trim(),
