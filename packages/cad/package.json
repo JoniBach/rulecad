@@ -22,7 +22,8 @@
     "./explain": "./lib/explain.mjs",
     "./schema": "./lib/schema.mjs",
     "./errors": "./lib/errors.mjs",
-    "./optimise": "./lib/optimise.mjs"
+    "./optimise": "./lib/optimise.mjs",
+    "./check": "./lib/check.mjs"
   },
   "files": [
     "bin",

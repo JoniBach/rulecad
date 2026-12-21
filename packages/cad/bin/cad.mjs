@@ -5,15 +5,13 @@ import '../lib/node-version.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { runProgram } from '../lib/programs.mjs';
-import { fmt, loadRuleSet, insideWorkspace } from '../lib/rules.mjs';
-import { estimatesFinding } from '../lib/estimates.mjs';
+import { fmt, insideWorkspace } from '../lib/rules.mjs';
 import {
   WS,
   TOOL,
   paths,
   configError,
   printerOf,
-  ruleSetOf,
   refusePrinterAsSetName,
   asks,
   trust,
@@ -31,7 +29,6 @@ import {
   printer,
   pcbEngine,
   objectSets,
-  boardChecks,
   readTexts,
 } from '../lib/design.mjs';
 import {
@@ -50,8 +47,6 @@ import {
   printsFile,
   engineId,
 } from '../lib/versions.mjs';
-import { check } from '@rulecad/printcheck';
-import { printFindings } from '../lib/print-cache.mjs';
 import { preview } from '../lib/preview.mjs';
 import { measure, match } from '../lib/meshcmd.mjs';
 import { cloneBoard } from '../lib/clone.mjs';
@@ -63,15 +58,14 @@ import {
   assemblyOverrides,
   checkAssembly,
   shapes,
-  sweep,
   wireTubesOf,
 } from '../lib/assembly.mjs';
 import { valuesOf, why } from '../lib/explain.mjs';
 import { CadError, errorData } from '../lib/errors.mjs';
 import { parse, helpText, commandHelp, rowOf as commandRow } from '../lib/commands.mjs';
 import { nameClash } from '../lib/name-clash.mjs';
-import { schemaFindings, ruleSetSchemaFindings, stopsBuild } from '../lib/schema.mjs';
-import { rawNumbers, rawFindings, rawTexts } from '../lib/raw-numbers.mjs';
+import { schemaFindings, stopsBuild } from '../lib/schema.mjs';
+import { rawNumbers, rawTexts } from '../lib/raw-numbers.mjs';
 import { readJson, readOwnText } from '../lib/host.mjs';
 import { writeCacheFile, readCacheJson, readCacheText } from '../lib/cache-file.mjs';
 import {
@@ -82,17 +76,15 @@ import {
   removeDesign,
   copyDesignFolder,
 } from '../lib/own-files.mjs';
+import { optimised, ownResults, readProblem, picture, problemFile, densitiesKey } from '../lib/optimise.mjs';
+import { sig, howFar } from '../lib/analyses.mjs';
 import {
-  optimised,
-  ownResults,
-  readProblem,
-  analysePart,
-  picture,
-  problemFile,
-  densitiesKey,
-  settledFinding,
-} from '../lib/optimise.mjs';
-import { evaluate } from '../lib/rules.mjs';
+  checkObject,
+  checkAssembly as checkAssemblyAll,
+  assemblyFindings,
+  fileFindings,
+  setSuffix,
+} from '../lib/check.mjs';
 import {
   setVariables,
   addToAssembly,
@@ -211,11 +203,7 @@ const sets = () =>
         return i < 0 ? [p.trim(), undefined] : [p.slice(0, i).trim(), p.slice(i + 1).trim()];
       }),
   );
-const suffix = (set) =>
-  Object.entries(set)
-    .map(([k, v]) => `-${k}=${v}`)
-    .join('')
-    .replace(/[^\w.=+-]/g, '_'); // in file names: nothing that could name another folder
+const suffix = setSuffix; // in file names: nothing that could name another folder (lib/check.mjs)
 
 // --progress: what a long build or sweep is doing, on one line of stderr
 const showProgress = (e) => {
@@ -225,30 +213,6 @@ const showProgress = (e) => {
   );
 };
 // Findings: as text (a mark and the words), or with --json as data: { ...about, findings: [{ level, text, code, values, refs, at }] }
-// Every measurement says why it is what it is, and every object its name: a variable with a value and no rule (or an
-// object with no name) is a warning, not a failure, so an older design still builds
-function unruled(object, file) {
-  const out = [],
-    none = Object.entries(object.variables || {})
-      .filter(([, v]) => v && v.value !== undefined && !v.type && !v.rule)
-      .map(([n]) => n);
-  if (none.length)
-    out.push({
-      level: 'warn',
-      text: `${none.length === 1 ? 'a variable has' : `${none.length} variables have`} no rule saying why ${none.length === 1 ? 'it is' : 'they are'} what ${none.length === 1 ? 'it is' : 'they are'}: ${none.slice(0, 6).join(', ')}${none.length > 6 ? ', …' : ''}`,
-      code: 'var.no-rule',
-      refs: { file, variables: none },
-    });
-  if (!object.name)
-    out.push({
-      level: 'warn',
-      text: 'the object has no "name": give it the file\'s name, so links and releases say what it is',
-      code: 'object.no-name',
-      refs: { file },
-    });
-  return out;
-}
-
 function report(findings, about = {}) {
   if (opt('json')) console.log(JSON.stringify({ ...about, findings }, null, 2));
   else {
@@ -261,34 +225,6 @@ const say = (...a) => {
   if (!opt('json')) console.log(...a);
 }; // text output that --json leaves out
 
-const sig = (n) => (Number.isFinite(n) ? String(Number(n.toPrecision(3))) : String(n)); // three significant figures
-// A case's stiffness, and in words: a twist turns (degrees under N·m, N·m a degree), anything else moves along its load
-const stiffOf = (c) => (c.moment ? c.torsion : c.stiffness);
-const howFar = (c) =>
-  c.moment
-    ? `turns ${sig((c.angle * 180) / Math.PI)}° under ${sig(c.moment / 1000)} N·m, ${sig(((c.torsion / 1000) * Math.PI) / 180)} N·m a degree`
-    : `moves ${sig(c.deflection)} mm along its load, ${sig(c.stiffness)} N/mm`;
-// How an analysed case's strength finding (fea.strength) is judged, from its least safety factor (strength or fatigue
-// strength over the peak stress): held to min_safety where the object gives one (pass or fail); a factor under 1 says
-// the part breaks, so it warns where nothing fails it: with no min_safety, or one under 1 that lets it pass (issue
-// #750). Anything else is information. Gives the level and the words to add to the finding's text.
-function strengthJudged(least, minSafety, safety) {
-  const held = minSafety != null ? ` (at least ${fmt(minSafety)}×)` : '';
-  if (minSafety != null && !(least >= minSafety)) return { level: 'fail', say: held };
-  if (!(least < 1)) return { level: minSafety != null ? 'pass' : 'info', say: held };
-  const over =
-    safety != null && safety < 1
-      ? 'its peak stress is over its strength'
-      : 'its peak stress is over its fatigue strength, so a load that comes and goes breaks it in time';
-  const hold =
-    minSafety != null
-      ? `give the analysis a min_safety of 1 or more (such as 2): ${fmt(minSafety)} lets a part that breaks pass`
-      : 'give the analysis a min_safety (such as 2) to hold it to a safety factor';
-  return {
-    level: 'warn',
-    say: `${held}. Predicted to break: ${over}. Make the part stronger there, or the load smaller, and ${hold}`,
-  };
-}
 // cad optimise: run a problem (with a progress line), then report it and draw it: a 2D layout as an SVG of its
 // densities, a 3D one as the preview's views of its surface
 async function optimiseProblem(ref, { preview: previewing = false } = {}) {
@@ -505,310 +441,6 @@ function greyLine(r) {
 // Enclosed voids, refused by the problem (powder that can't get out, a trapped core)
 function voidsLine(r) {
   return `${r.voids.length} enclosed ${r.voids.length === 1 ? 'void' : 'voids'} (${r.voids.map((v) => `${sig(v.volume)} ${r.dim === 3 ? 'mm³' : 'mm²'} at ${v.at.map(fmt).join(', ')}`).join('; ')})${r.vented ? ', left though voids were prevented (a keep region or the space walls it in)' : ''}: powder or a core can't get out: open ${r.voids.length === 1 ? 'it' : 'each'} to the outside with an avoid region (an escape hole), or allow voids`;
-}
-
-// An object's analyses for cad check: each problem's load cases on the part, and its volume against a target
-function place(triangles, [rx, ry, rz], move) {
-  const [cx, sx, cy, sy, cz, sz] = [rx, ry, rz].flatMap((deg) => [
-    Math.cos((deg * Math.PI) / 180),
-    Math.sin((deg * Math.PI) / 180),
-  ]);
-  return triangles.map((t) =>
-    t.map((p) => {
-      let [x, y, z = 0] = p;
-      [y, z] = [y * cx - z * sx, y * sx + z * cx];
-      [x, z] = [x * cy + z * sy, -x * sy + z * cy];
-      [x, y] = [x * cz - y * sz, x * sz + y * cz];
-      return [x + move[0], y + move[1], z + (move[2] || 0)].slice(0, p.length);
-    }),
-  );
-}
-
-// A part's analysis report, in Markdown: what was analysed, how, each load case's numbers and where, and what it
-// doesn't cover
-function reportText({
-  turn,
-  object,
-  title,
-  version,
-  a,
-  r,
-  m,
-  strength,
-  weaker,
-  grid,
-  limit,
-  minSafety,
-  records,
-  found,
-}) {
-  const at = (p) => `(${p.map(fmt).join(', ')})`;
-  const pct = (x) => `${x >= 0 ? '+' : ''}${fmt(x * 100)}%`;
-  const rows = r.cases.map(
-    (c) =>
-      `| ${c.name} | ${c.moment ? `${sig(c.moment / 1000)} N·m | ${sig((c.angle * 180) / Math.PI)}° | ${sig(((c.torsion / 1000) * Math.PI) / 180)} N·m/°` : `${fmt(c.force)} | ${sig(c.deflection)} | ${sig(c.stiffness)}`}${c.change ? ` (${pct(c.change.stiffness)})` : ''} | ${sig(c.stress)}${c.change ? ` (${pct(c.change.stress)})` : ''} at ${at(c.stressAt)}${c.beside ? `, beside ${c.beside === 'support' ? 'a support' : 'the load'}${c.away ? `; ${sig(c.away.stress)} away from them, at ${at(c.away.at)}` : ''}` : ''} | ${strength ? `${sig(strength / c.stress)}×` : '–'}${m.fatigue ? ` (fatigue ${sig(m.fatigue / c.stress)}×)` : ''} | ${sig(c.movement)} at ${at(c.movementAt)} |`,
-  );
-  return [
-    `# ${title}: analysed under ${a.problem}`,
-    '',
-    `${object} ${version || ''}. Analysed on ${grid}, ${m.name} (modulus ${fmt(m.modulus)} MPa${strength ? `, strength ${fmt(strength)} MPa${weaker ? ' across its layers' : ''}` : ''}${m.fatigue ? `, fatigue strength ${fmt(m.fatigue)} MPa` : ''}). Positions are in mm, in the problem's frame${turn ? ' (the part turned back from how it prints)' : ''}.${r.cases[0]?.change ? ` In brackets: the change from ${fmt(r.cases[0].change.cell)} mm cells. Stiffness that changes by 5% or less has settled${minSafety != null ? ', and with a least safety factor asked, the peak stress must too' : ''}; peak stress at a sharp inside corner, or beside a support or load held at a few points, keeps rising as cells shrink, so read it with its change.` : " On the problem's own cells: a quick check. Give the analysis a smaller cell to verify it."}`,
-    '',
-    '| Load case | Force (N) | Moves its load (mm) | Stiffness (N/mm) | Peak stress (MPa) | Safety factor | Largest movement (mm) |',
-    '|---|---|---|---|---|---|---|',
-    ...rows,
-    '',
-    `Volume ${fmt(r.volume)} mm³.${limit != null ? ` Limit on movement: ${fmt(limit)} mm.` : ''}${minSafety != null ? ` Least safety factor: ${fmt(minSafety)}×.` : ''}`,
-    '',
-    '## Findings',
-    '',
-    ...found.map((f) => `- ${f.level}: ${f.text}`),
-    '',
-    '## Verification',
-    '',
-    ...(records.length
-      ? records.map(
-          (v) => `- ${v.kind}, ${v.date}${v.by ? `, by ${v.by}` : ''}: ${v.summary}${v.source ? ` (${v.source})` : ''}`,
-        )
-      : [
-          r.critical
-            ? '**Unverified.** This part is safety-critical: do not rely on it until a test or an independent analysis is recorded.'
-            : 'None recorded.',
-        ]),
-    '',
-    "## What this doesn't cover",
-    '',
-    '- The analysis is linear and static, on cubes: a design aid, not engineering sign-off. Stress at sharp inside corners, and where supports and loads are applied, depends on the cell size; compare a finer cell before trusting a peak.',
-    '- Material values are data-sheet figures. Printed parts vary with the printer, settings and spool, and are weaker across their layers; measure your own.',
-    '- Buckling, impact, creep, heat and wear are not checked.',
-    '',
-  ].join('\n');
-}
-
-async function analyses(b, d, tag) {
-  const lookup = (n) => {
-    const v = n.split('.').reduce((o, k) => (o == null ? o : o[k]), b.values);
-    if (typeof v !== 'number') throw new Error(`analysis: "${n}" isn't a number`);
-    return v;
-  };
-  const all = [];
-  for (const a of b.object.analysis || [])
-    all.push(
-      ...(await (async () => {
-        const part = a.part ? b.parts.find((p) => p.name === a.part) : b.parts.find((p) => p.role !== 'support');
-        if (!part) return [{ level: 'fail', text: `analysis: no part "${a.part}"`, code: 'fea.part' }];
-        // A part drawn in its print orientation, turned back into the problem's frame: rotated (degrees about x, then y,
-        // then z, as JSCAD's rotate), then moved
-        const turn =
-          (a.rotate || []).map((x) => evaluate(x, lookup)).some(Boolean) ||
-          (a.move || []).map((x) => evaluate(x, lookup)).some(Boolean);
-        const turned = turn
-          ? place(
-              part.triangles,
-              (a.rotate || [0, 0, 0]).map((x) => evaluate(x, lookup)),
-              (a.move || [0, 0, 0]).map((x) => evaluate(x, lookup)),
-            )
-          : part.triangles;
-        const cell = a.cell != null ? evaluate(a.cell, lookup) : undefined;
-        const r = await analysePart(turned, d.project, a.problem, { cell }),
-          m = r.material;
-        // A check of the check: with a cell given, the part is analysed again on cells a quarter bigger, and how much each
-        // number changes says whether the cells are small enough (settledFinding). The peak stress is judged only where
-        // the part is held to a safety factor (min_safety): at a sharp inside corner it never settles (in theory it's
-        // endless there), so elsewhere it's reported, not judged.
-        if (cell) {
-          const coarser = await analysePart(turned, d.project, a.problem, { cell: cell * 1.25 });
-          r.cases.forEach((c, n) => {
-            const o = coarser.cases[n];
-            c.change = {
-              stiffness: stiffOf(c) / stiffOf(o) - 1,
-              stress: c.stress / o.stress - 1,
-              cell: coarser.grid.h,
-            };
-          });
-        }
-        const limit = a.max_deflection != null ? evaluate(a.max_deflection, lookup) : null;
-        const minSafety = a.min_safety != null ? evaluate(a.min_safety, lookup) : null;
-        let out = null;
-        if (r.dim !== 3) {
-          // a flat part's picture: its cells as analysed, with the supports and loads
-          out = paths.preview(d.project, `${d.name}${tag}-analysis-${a.problem.replace(':', '-')}.svg`);
-          writeOutput(
-            out,
-            picture(
-              { ...r, ...(await readProblem(d.project, a.problem)).problem },
-              {
-                title: `${b.object.title || d.name}: ${a.problem}`,
-                lines: r.cases.map(
-                  (c) =>
-                    `${c.name}: ${sig(c.deflection)} mm, ${sig(c.stiffness)} N/mm, peak stress ${sig(c.stress)} MPa`,
-                ),
-              },
-            ),
-          );
-        }
-        // Safety factors: against the material's strength (its weaker one across a print's layers, where it has one), and
-        // its fatigue strength where it has one
-        const strength = m.strength ? Math.min(m.strength, m.strength_z ?? Infinity) : null,
-          weaker = m.strength_z != null && m.strength_z < m.strength;
-        const grid = `${[r.grid.nx, r.grid.ny, r.grid.nz].filter(Boolean).join(' × ')} cells of ${fmt(r.grid.h)} mm`;
-        const at = (p) => `(${p.map(fmt).join(', ')})`;
-        const found = r.cases.flatMap((c) => {
-          const safety = strength ? strength / c.stress : null,
-            fatigue = m.fatigue ? m.fatigue / c.stress : null;
-          const text = c.moment
-            ? `${a.problem} ${c.name}: ${howFar(c)}`
-            : `${a.problem} ${c.name}: moves ${sig(c.deflection)} mm under ${fmt(c.force)} N, ${sig(c.stiffness)} N/mm`;
-          const values = {
-            ...(c.moment
-              ? { angle: c.angle, moment: c.moment, torsion: c.torsion }
-              : { deflection: c.deflection, force: c.force, stiffness: c.stiffness }),
-            stress: c.stress,
-            ...(limit != null ? { limit } : {}),
-          };
-          const refs = { problem: a.problem, part: part.name, ...(out ? { picture: path.relative(WS, out) } : {}) };
-          const least = Math.min(safety ?? Infinity, fatigue ?? Infinity),
-            judged = strengthJudged(least, minSafety, safety);
-          // A peak beside a support or load is said, with the peak away from the cells beside them: there a hold on a few
-          // points reads higher the smaller the cells. The peak beside it stays the one judged, as the cautious one,
-          // against min_safety and, without it, for the warning that a part is predicted to break (issue #750)
-          const away = c.beside
-            ? `, beside ${c.beside === 'support' ? 'a support' : 'the load'}, where stress at a support or load acting on a few points reads higher the smaller the cells (away from supports and loads: ${c.away ? `${sig(c.away.stress)} MPa at ${at(c.away.at)}` : 'every cell is beside one'})${safety != null ? (judged.level !== 'info' ? '; judged on the peak beside it' : '; the safety factor is for the peak beside it') : ''}`
-            : '';
-          const strong = `peak stress ${sig(c.stress)} MPa at ${at(c.stressAt)}${away}${safety != null ? `: ${sig(safety)}× under ${m.name}'s ${weaker ? 'strength across its layers' : 'strength'}${fatigue != null ? `, ${sig(fatigue)}× under its fatigue strength` : ''}` : ''}`;
-          const settled = c.change ? [settledFinding(a.problem, c.name, c.change, minSafety != null)] : [];
-          return [
-            {
-              level: limit == null || c.moment ? 'info' : c.deflection <= limit ? 'pass' : 'fail',
-              text: limit == null ? text : `${text} (at most ${fmt(limit)})`,
-              code: 'fea.deflection',
-              values,
-              refs,
-            },
-            ...settled,
-            {
-              level: judged.level,
-              text: `${a.problem} ${c.name}: ${strong}${judged.say}`,
-              code: 'fea.strength',
-              values: {
-                stress: c.stress,
-                at: c.stressAt,
-                ...(c.beside ? { beside: c.beside, away: c.away } : {}),
-                ...(safety != null ? { safety } : {}),
-                ...(fatigue != null ? { fatigue } : {}),
-                ...(minSafety != null ? { min: minSafety } : {}),
-              },
-              refs,
-            },
-          ];
-        });
-        // fea's own warnings (fea.coarse-stress: a peak in a member too few cells thick to read stress closely), each
-        // with its problem and load case named
-        for (const f of r.findings || [])
-          found.push({
-            ...f,
-            text: `${a.problem} ${f.text}`,
-            refs: { problem: a.problem, part: part.name, case: f.case },
-          });
-        // Members the grid is too coarse for: under four cells thick, a cell's stiffness is a rough figure
-        if (r.thin && r.thin.share > 0.05)
-          found.push({
-            level: 'warn',
-            code: 'fea.coarse',
-            values: { share: r.thin.share, cells: r.thin.cells, cell: r.grid.h },
-            refs: { problem: a.problem, part: part.name },
-            text: `${a.problem}: ${fmt(r.thin.share * 100)}% of the part is in members under ${r.thin.cells} cells (${fmt(r.thin.cells * r.grid.h)} mm) thick, where the stiffness is rough: use a smaller cell (${fmt(r.grid.h / 2)} mm) and see that it settles`,
-          });
-        const grams = m.density ? ` (${fmt((r.volume / 1000) * m.density)} g of ${m.name})` : '';
-        if (a.volume != null) {
-          const want = evaluate(a.volume, lookup),
-            tol = a.tolerance ?? 0.01,
-            off = (r.volume - want) / want;
-          found.push({
-            level: Math.abs(off) <= tol ? 'pass' : 'fail',
-            text: `volume ${fmt(r.volume)} mm³${grams}: ${off >= 0 ? '+' : ''}${fmt(off * 100)}% from ${fmt(want)} (within ${fmt(tol * 100)}%)`,
-            code: 'fea.volume',
-            values: { volume: r.volume, target: want, off },
-          });
-        } else
-          found.push({
-            level: 'info',
-            text: `volume ${fmt(r.volume)} mm³${grams}`,
-            code: 'fea.volume',
-            values: { volume: r.volume },
-          });
-        // A safety-critical part stays unverified until a test or an independent analysis is recorded against it
-        const records = b.object.verification || [];
-        if (r.critical)
-          found.push(
-            records.length
-              ? {
-                  level: 'pass',
-                  text: `${a.problem} is safety-critical: verified by ${records.map((v) => `${v.kind} (${v.date})`).join(', ')}`,
-                  code: 'fea.verified',
-                  values: { records },
-                }
-              : {
-                  level: 'warn',
-                  text: `${a.problem} is safety-critical and unverified: rulecad's analysis is a design aid. Test it, or have it analysed independently, and record that under "verification"`,
-                  code: 'fea.unverified',
-                },
-          );
-        // The report: everything above, with where, written next to the previews
-        const report = paths.preview(d.project, `${d.name}${tag}-report-${a.problem.replace(':', '-')}.md`);
-        writeOutput(
-          report,
-          reportText({
-            turn,
-            object: `${d.project}/${d.name}${tag}`,
-            title: b.object.title || d.name,
-            version: b.object.version,
-            a,
-            r,
-            m,
-            strength,
-            weaker,
-            grid,
-            limit,
-            minSafety,
-            records,
-            found,
-          }),
-        );
-        writeOutput(
-          report.replace(/\.md$/, '.json'),
-          JSON.stringify(
-            {
-              object: `${d.project}/${d.name}${tag}`,
-              version: b.object.version,
-              problem: a.problem,
-              critical: r.critical,
-              verification: records,
-              material: {
-                name: m.name,
-                modulus: m.modulus,
-                strength: m.strength,
-                ...(m.strength_z != null ? { strength_z: m.strength_z } : {}),
-                ...(m.fatigue != null ? { fatigue: m.fatigue } : {}),
-              },
-              grid: r.grid,
-              volume: r.volume,
-              cases: r.cases,
-              findings: found.map(({ level, code, text }) => ({ level, code, text })),
-            },
-            null,
-            2,
-          ) + '\n',
-        );
-        found.push({
-          level: 'info',
-          text: `report (${grid}): ${path.relative(WS, report)}`,
-          code: 'fea.report',
-          refs: { report: path.relative(WS, report) },
-        });
-        return found;
-      })()),
-    );
-  return all;
 }
 
 // cad rules update <set>: the workspace's copy of a kit set given the kit's newer figures and new rules (sheet.mjs
@@ -1285,61 +917,8 @@ async function designCommand({ cmd, pos, ref }) {
 
   if (cmd === 'check') {
     say(`${title} ${version}${Object.keys(set).length ? ` (${suffix(set).slice(1)})` : ''}`);
-    const raw = rawNumbers(d, b),
-      printHow = {}; // (whether printcheck's findings were kept from an earlier check: said in --json's refs)
-    // The files first: the object's JSON, the workspace's own rule sets it uses and its problems, against their schemas
-    const own = (f) => path.relative(WS, f),
-      schemaProblems = fileFindings(d, readJson(d.json)); // (the file as written: the build adds to the object it reads)
-    const failed = report(
-      [
-        ...(schemaProblems.some((x) => x.code === 'schema')
-          ? schemaProblems
-          : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }, ...schemaProblems]),
-        ...(b.units || []).map((u) => ({
-          level: 'warn',
-          text: `units: ${u.message}`,
-          code: 'units',
-          refs: { file: own(d.json), path: u.path, variable: u.name },
-        })),
-        ...unruled(b.object, own(d.json)),
-        ...rawFindings(raw),
-        ...(b.object.role === 'reference'
-          ? [
-              {
-                level: 'pass',
-                text: `a reference (${(await import('@rulecad/printcheck')).bounds(b.triangles).size.map(fmt).join(' × ')} mm), not printed: no print checks`,
-                code: 'print.reference',
-              },
-            ]
-          : await printChecks(b, d, printHow)),
-        ...(b.mechanism?.findings || []), // a lamina mechanism's own: it prints free, stops, holds, clears in every state
-        ...(b.fixings || []), // what v.fixings drew: each hole and seat, what it was drawn to and the rule it rests on
-        ...(b.seats || []), // what v.shapes' seat helpers drew (a shaft's bore, a bearing's pocket), as v.fixings's
-        // each snap pin the design drew itself, held to the strain a named pin is (issue #752)
-        ...(b.pins
-          ? (await import('../lib/drawn-pins.mjs')).drawnPins(
-              b.pins,
-              (await import('../lib/fasten.mjs')).fixingsOf(d.project),
-            )
-          : []),
-        ...(await analyses(b, d, tag)),
-        // what rests on estimates, as an assembly's check says it (an object's check is where one looks first)
-        ...[estimatesFinding([b], { ref: `${d.project}/${d.name}` })]
-          .filter(Boolean)
-          .map(({ short, ...x }) => ({ ...x, card: short })),
-      ],
-      {
-        object: `${d.project}/${d.name}`,
-        title,
-        version,
-        ...(Object.keys(set).length ? { set } : {}),
-        orientation: b.object.orientation,
-        parts: b.parts.map((p) => ({ name: p.name, role: p.role || 'part' })),
-        ...(printHow.cached != null
-          ? { refs: { print: printHow.cached ? 'print checks: cached' : 'print checks: sliced' } }
-          : {}),
-      },
-    );
+    const { about, findings } = await checkObject(d, b, { set, tag }); // (lib/check.mjs: one list, for any program)
+    const failed = report(findings, about);
     if (b.object.orientation) say(`  orientation: ${b.object.orientation}`);
     if (b.parts.length > 1)
       say(`  parts: ${b.parts.map((p) => `${p.name}${p.role === 'support' ? ' (support)' : ''}`).join(', ')}`);
@@ -1892,26 +1471,9 @@ async function board(cmd, d, b, { title, version, tag }) {
     name = `${d.name}@${version}${tag}`;
   if (cmd === 'check') {
     say(`${title} ${version}`);
-    const raw = rawNumbers(d, b);
-    // The files first: the object's JSON, the workspace's own rule sets it uses and its problems, against their schemas
-    const own = (f) => path.relative(WS, f),
-      schemaProblems = fileFindings(d, readJson(d.json)); // (the file as written: the build adds to the object it reads)
-    const failed = report(
-      [
-        ...(schemaProblems.some((x) => x.code === 'schema')
-          ? schemaProblems
-          : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }, ...schemaProblems]),
-        ...(b.units || []).map((u) => ({
-          level: 'warn',
-          text: `units: ${u.message}`,
-          code: 'units',
-          refs: { file: own(d.json), path: u.path, variable: u.name },
-        })),
-        ...rawFindings(raw),
-        ...(await boardChecks(b, d)),
-      ],
-      { object: `${d.project}/${d.name}`, title, version },
-    );
+    // (lib/check.mjs: a board's findings are put together where an object's are, so it gets the same warnings)
+    const { about, findings } = await checkObject(d, b);
+    const failed = report(findings, about);
     if (b.object.orientation) say(`  ${b.object.orientation}`);
     process.exitCode = failed ? 1 : 0;
     return;
@@ -1991,32 +1553,22 @@ async function assembly(cmd, ref) {
     a = s.a,
     title = `${a.title || s.name}${pose ? ` (${pose})` : ''}${setTag ? ` (${setTag.slice(1)})` : ''}`;
   const versions = [...new Map(s.objects.map((o) => [o.objName, `${o.objName} ${o.version}`])).values()].join(', ');
-  const rules = (ns) => Object.fromEntries(Object.keys(loadRuleSet(ns).rules).map((k) => [k, s.num(`${ns}.${k}`)]));
   const printed = s.parts.filter((p) => p.role !== 'reference');
 
   if (cmd === 'check') {
     say(`${title} (${a.kind || 'fit'}: ${versions})`);
     // Each pose (or the one asked for): what's the same in every pose is said once, the rest under the pose's name
-    const findings = assemblyFindings(s, a, pose);
-    if (opt('sweep'))
-      findings.push(
-        ...sweep(s, {
-          joint: typeof opt('sweep') === 'string' ? opt('sweep') : undefined,
-          steps: sweepSteps(),
-          progress: showProgress,
-        }),
-      );
-    if (a.kind === 'plate')
-      findings.push(
-        ...check(
-          printed.flatMap((p) => p.triangles),
-          rules(printerOf(s.project)),
-          { parts: printed },
-        ),
-      );
-    process.exitCode = report(findings, { assembly: ref, title, kind: a.kind || 'fit', ...(pose ? { pose } : {}) })
-      ? 1
-      : 0;
+    // (lib/check.mjs checkAssembly: the sweep and a plate's print checks with them)
+    const sweepAll = opt('sweep'),
+      { about, findings } = await checkAssemblyAll(s, {
+        ref,
+        pose,
+        set,
+        sweep: sweepAll ? (typeof sweepAll === 'string' ? sweepAll : true) : false,
+        steps: sweepAll ? sweepSteps() : undefined,
+        progress: showProgress,
+      });
+    process.exitCode = report(findings, about) ? 1 : 0;
     return;
   }
   if (cmd === 'animate') {
@@ -2457,30 +2009,17 @@ function changelog(dir, heading, message, reasons) {
   return logFile; // (git's terms: forward slashes)
 }
 
-// An object's print checks: printcheck's (kept by the build and the printer, lib/print-cache.mjs: `how.cached` says
-// whether they were), and for parts printed in place, theirs (lib/inplace.mjs, run every time)
-async function printChecks(b, d, how = {}) {
-  const pr = printer(b, d),
-    { findings: printed, cached: kept } = printFindings(b, pr);
-  how.cached = kept;
-  return b.object.printInPlace
-    ? [...printed, ...(await (await import('../lib/inplace.mjs')).inPlaceChecks(b, pr, printed))]
-    : printed;
-}
-
 async function releaseObject(d, { batch = false } = {}) {
   const message = opt('m');
   if (!message || message === true) throw new Error('say what changed: -m "Wider slot for a looser fit"');
   const object = readObject(d),
     b = await build(d);
-  const raw = rawTexts(rawNumbers(d, b)),
-    fails = (
-      b.circuit
-        ? await boardChecks(b, d) // boards: the board's checks (under the design's limits, where it is sandboxed)
-        : b.object.role === 'reference'
-          ? []
-          : [...(await printChecks(b, d)), ...(b.mechanism?.findings || [])]
-    ).filter((r) => r.level === 'fail'); // references aren't printed; a mechanism's own checks count
+  // What cad check would fail (lib/check.mjs checkObject, a board's checks included), the raw numbers named one by one
+  const numbers = rawNumbers(d, b),
+    raw = rawTexts(numbers),
+    fails = (await checkObject(d, b, { raw: numbers })).findings.filter(
+      (r) => r.level === 'fail' && r.code !== 'lint.numbers',
+    );
   if (raw.length || fails.length)
     throw new Error(`fix the check first: ${[...raw, ...fails.map((f) => f.text)].join('; ')}`);
   let { last, kind, reasons } = await since(d);
@@ -2885,46 +2424,6 @@ async function platesCommand(what, ref) {
   process.exitCode = fails ? 1 : 0;
 }
 
-// The files a check of an object reads against their schemas: the object's JSON, the workspace's own rule sets it uses
-// (for "printer", the project's printer's) and the problems it reads (rules: false leaves the rule sets out, for the
-// check made before the build)
-function fileFindings(d, object, { rules = true } = {}) {
-  const own = (f) => path.relative(WS, f),
-    names = (list) => (Array.isArray(list) ? list : []),
-    setOf = (u) => {
-      try {
-        return ruleSetOf(u, d.project);
-      } catch {
-        return null; // (a printer that can't be named: the build says why)
-      }
-    },
-    ruleFiles = rules
-      ? names(object.uses)
-          .filter((u) => typeof u === 'string' && !u.includes('/'))
-          .map(setOf)
-          .filter(Boolean)
-          .map((u) => path.join(WS, 'rules', `${u}.json`))
-          .filter((f) => fs.existsSync(f))
-      : [];
-  const problemFiles = [
-    ...new Set(
-      [
-        ...Object.values(object.variables && typeof object.variables === 'object' ? object.variables : {})
-          .filter((v) => v?.type === 'problem')
-          .flatMap((v) => v.choice || [v.value]),
-        ...names(object.analysis).map((a) => a?.problem),
-      ]
-        .filter((n) => isPlainName(String(n).split(':')[0]))
-        .map((n) => problemFile(d.project, String(n).split(':')[0])),
-    ),
-  ].filter((f) => fs.existsSync(f));
-  return [
-    ...schemaFindings(object, 'object', own(d.json)),
-    ...ruleFiles.flatMap((f) => ruleSetSchemaFindings(readJson(f), own(f))),
-    ...problemFiles.flatMap((f) => schemaFindings(readJson(f), 'problem', own(f))),
-  ];
-}
-
 // cad check --sweep --steps <n>: how many steps each joint is swept in, a whole number 1 or more (24 when not given)
 function sweepSteps() {
   const v = opt('steps');
@@ -2937,47 +2436,6 @@ function sweepSteps() {
   return n;
 }
 
-// An assembly's findings as cad check gives them: each pose (or the one asked for), what is the same in every pose
-// said once and the rest under the pose's name, after its files' schema check. cad kit counts the same list
-// (raw: the assembly as it would be written, checked in place of its file's)
-function assemblyFindings(s, a, pose, raw) {
-  const poses = pose ? [pose] : Object.keys(s.motion.poses);
-  const file = path.join(paths.project(s.project), 'assemblies', `${s.name}.json`),
-    layouts = new Set((a.items || []).map((i) => i.repeat?.layout).filter((l) => isPlainName(l))); // (object/name is a layout kept in an object; a name that is not plain is refused where the layout is read)
-  const schemaProblems = [
-    ...(raw || fs.existsSync(file) ? schemaFindings(raw ?? readJson(file), 'assembly', path.relative(WS, file)) : []),
-    ...[...layouts]
-      .map((l) => path.join(paths.project(s.project), 'layouts', `${l}.json`))
-      .filter((f) => fs.existsSync(f))
-      .flatMap((f) => schemaFindings(readJson(f), 'layout', path.relative(WS, f))),
-  ];
-  let findings = checkAssembly(s);
-  if (poses.length > 1) {
-    const each = poses.map((p) => [p, checkAssembly(s.at(p))]),
-      same = (x) => each.every(([, list]) => list.some((y) => y.text === x.text && y.level === x.level));
-    findings = [
-      { level: 'pass', text: `${poses.length} poses checked: ${poses.join(', ')}`, code: 'poses', refs: { poses } },
-      ...each[0][1].filter(same),
-      ...each.flatMap(([p, list]) =>
-        list
-          .filter((x) => !same(x))
-          .map((x) => ({
-            ...x,
-            text: `${p}: ${x.text}`,
-            ...(x.card ? { card: `${p}: ${x.card}` } : {}),
-            refs: { ...x.refs, pose: p },
-          })),
-      ),
-    ];
-  }
-  findings.unshift(
-    ...(schemaProblems.length
-      ? schemaProblems
-      : [{ level: 'pass', text: 'files match their schemas', code: 'schema' }]),
-  );
-  return findings;
-}
-
 // cad kit: the folder to build an assembly from, without the model (lib/kit.mjs)
 async function kitCommand(ref) {
   if (!isAssembly(ref))
@@ -2988,7 +2446,7 @@ async function kitCommand(ref) {
     had = new Set(fs.existsSync(rulesDir) ? fs.readdirSync(rulesDir) : []);
   const s = await buildAssembly(ref),
     { writeKit } = await import('../lib/kit.mjs');
-  const r = await writeKit(s, assemblyFindings(s, s.a, undefined), { pictures: !!opt('pictures'), preview });
+  const r = await writeKit(s, assemblyFindings(s), { pictures: !!opt('pictures'), preview });
   const copied = (fs.existsSync(rulesDir) ? fs.readdirSync(rulesDir) : [])
     .filter((f) => f.endsWith('.json') && !had.has(f))
     .map((f) => `rules/${f}`);
@@ -3037,7 +2495,7 @@ async function kitCommand(ref) {
 // failing checks (each code and how many, the first three in full), where any check would fail
 async function refuseFailing(ref, next) {
   const n = await buildAssembly(ref, [], {}, { assembly: next }),
-    failing = assemblyFindings(n, n.a, undefined, next).filter((x) => x.level === 'fail');
+    failing = assemblyFindings(n, { raw: next }).filter((x) => x.level === 'fail');
   if (!failing.length) return;
   const count = new Map();
   for (const x of failing) count.set(x.code ?? 'check', (count.get(x.code ?? 'check') ?? 0) + 1);
