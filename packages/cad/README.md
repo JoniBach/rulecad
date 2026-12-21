@@ -387,7 +387,8 @@ fixings now read is a change to the part (`rules/m3.json changed`, `now reads ru
 it reads counts through the numbers it takes from it. A release made before releases recorded this is rebuilt with
 the files its code imports by a path (`./box.js`), and its rule sets as its tag holds them.
 
-A lower `--bump` than the changes need is refused (`--force` overrides). Releases are logged in the project's
+A release is refused while `cad check` fails: it runs the same checks (`@rulecad/cad/check`) and names each that
+fails. A lower `--bump` than the changes need is refused (`--force` overrides). Releases are logged in the project's
 `CHANGELOG.md`. A project release (`cad release keyboard`) records the version of each object, and its bump is the
 biggest of theirs: it writes `version` and `release` (each object's version) into the project's `project.json`, and
 `cad set <project>` goes on working after it. A release is a git commit and tag, so the workspace must be in a git
@@ -597,7 +598,23 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   and, later, a browser. `useHost(h)` switches. The model-link building (`lib/links.mjs`) and the joints' data for the
   page (`motionData`) are in the library too, so other programs make the same links without the CLI:
   `import { memoryHost, useHost } from '@rulecad/cad/host'`, and likewise `/design`, `/assembly`, `/links`, `/edit`,
-  `/explain`, `/schema`, `/errors`, `/optimise`, `/rules`, `/workspace`, `/versions`, `/layout`, `/preview`, `/targets`, `/threemf`.
+  `/explain`, `/schema`, `/errors`, `/optimise`, `/rules`, `/workspace`, `/versions`, `/layout`, `/preview`, `/targets`, `/threemf`,
+  `/check`.
+- **Checks as a library:** what `cad check` finds is put together in one place, `@rulecad/cad/check`, which the
+  command uses for an object, a board and an assembly, and which `cad release` uses to decide whether a release may
+  go ahead (it is refused on any finding that fails). A program gets the same findings without running the command:
+  `checkObject(d, b, { set })`, given an object as `locate` finds it and `build` builds it (`@rulecad/cad/design`),
+  and `checkAssembly(s, { pose, sweep })`, given an assembly as `buildAssembly` builds it (`@rulecad/cad/assembly`),
+  each give `{ about, findings }`, the same as `cad check --json` prints (`about` is the rest of what it prints: the
+  object or assembly, its title and version). They print nothing; an object's analyses write their reports next to
+  the previews, as `cad check` does.
+
+  ```js
+  import { locate, build } from '@rulecad/cad/design';
+  import { checkObject } from '@rulecad/cad/check';
+  const d = locate('home/box');
+  const { about, findings } = await checkObject(d, await build(d, {}));
+  ```
 - **Engines:** designs get `v.ops` (union, subtract, intersect): Manifold's (faster, watertight; `npm install
   manifold-3d`) with `"engine": "manifold"` in the object's JSON, `CAD_ENGINE=manifold` for one run, or `"engine":
   "manifold"` in cad.config.json for the workspace (a new workspace has it, and manifold-3d in its package.json);

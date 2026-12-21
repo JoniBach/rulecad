@@ -1,0 +1,138 @@
+{
+  "object": "home/box",
+  "title": "Box",
+  "version": "0.1.0",
+  "orientation": "Open side up on the bed. Walls and corner posts are straight up, so it prints without supports.",
+  "parts": [
+    {
+      "name": "body",
+      "role": "part"
+    }
+  ],
+  "refs": {
+    "print": "print checks: sliced"
+  },
+  "findings": [
+    {
+      "level": "pass",
+      "text": "files match their schemas",
+      "code": "schema"
+    },
+    {
+      "level": "pass",
+      "text": "every measurement is a variable",
+      "code": "lint.numbers",
+      "refs": {
+        "file": "projects/home/objects/box.js"
+      }
+    },
+    {
+      "level": "pass",
+      "text": "60 × 40 × 20 mm, fits the bed",
+      "code": "print.bed",
+      "values": {
+        "size": [
+          60,
+          40,
+          20
+        ],
+        "bed": 256
+      }
+    },
+    {
+      "level": "pass",
+      "text": "2400 mm² flat on the bed",
+      "code": "print.base",
+      "values": {
+        "area": 2400
+      }
+    },
+    {
+      "level": "pass",
+      "text": "no sloped overhangs past 45°; flat undersides are checked on their own",
+      "code": "print.overhang",
+      "values": {
+        "area": 0,
+        "angle": 45
+      }
+    },
+    {
+      "level": "pass",
+      "text": "one piece",
+      "code": "print.pieces",
+      "values": {
+        "pieces": 1
+      }
+    },
+    {
+      "level": "pass",
+      "text": "nothing starts in mid-air",
+      "code": "print.island",
+      "values": {
+        "points": []
+      }
+    },
+    {
+      "level": "pass",
+      "text": "on the first layer, nothing printed in place stands within 0.6 mm of another part (the first layer spreads 0.15 mm each side)",
+      "code": "print.first-layer",
+      "values": {
+        "need": 0.6
+      }
+    },
+    {
+      "level": "pass",
+      "text": "every layer lies within 45° and a line of the one below (sliced at 0.2 mm; flat undersides are checked on their own)",
+      "code": "print.overhang.sliced",
+      "values": {
+        "area": 0,
+        "facets": 0
+      }
+    },
+    {
+      "level": "pass",
+      "text": "no islands in 100 layers of 0.2 mm",
+      "code": "print.islands",
+      "values": {
+        "islands": []
+      }
+    },
+    {
+      "level": "pass",
+      "text": "closed solid",
+      "code": "print.closed",
+      "values": {
+        "gaps": 0,
+        "tjunctions": 0,
+        "hairlines": 0
+      }
+    },
+    {
+      "level": "info",
+      "text": "an M3 pilot drawn 2.9 mm: it rests on x1c.pilot_m3 (2.9 mm), a measured rule, as drawn (the figure is already sized for printing, so no hole compensation is added)",
+      "code": "hole.drawn",
+      "values": {
+        "diameter": 2.9,
+        "nominal": 2.9,
+        "comp": 0,
+        "count": 4
+      },
+      "refs": {
+        "thread": "M3",
+        "set": "m3",
+        "rule": "x1c.pilot_m3",
+        "kind": "measured"
+      }
+    },
+    {
+      "level": "pass",
+      "text": "going down from a top face, a round hole prints as drawn",
+      "code": "hole.printable",
+      "values": {
+        "into": "-z",
+        "point": 0,
+        "count": 4
+      }
+    }
+  ]
+}

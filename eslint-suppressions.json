@@ -6,10 +6,15 @@
   },
   "packages/cad/bin/cad.mjs": {
     "complexity": {
-      "count": 6
+      "count": 5
     },
     "no-shadow": {
-      "count": 8
+      "count": 5
+    }
+  },
+  "packages/cad/lib/analyses.mjs": {
+    "complexity": {
+      "count": 1
     }
   },
   "packages/cad/lib/assembly.mjs": {
