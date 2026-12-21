@@ -294,7 +294,7 @@ test('a host that writes to disk is held to the guard against links whatever it 
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-outside-'));
   try {
     cad('new', 'home/tray');
-    fs.rmSync(path.join(ws, 'rules'), { recursive: true, force: true });
+    remove(path.join(ws, 'rules'));
     fs.mkdirSync(path.join(outside, 'rules'));
     fs.writeFileSync(path.join(outside, 'keep.json'), 'kept');
     fs.mkdirSync(path.join(ws, 'projects', 'shed'), { recursive: true });
