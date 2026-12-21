@@ -26,10 +26,11 @@ import {
   printedInPlace,
 } from '@rulecad/frames';
 import { frame } from '@rulecad/model-link';
-import { RULE_DIRS, paths } from './workspace.mjs';
+import { paths } from './workspace.mjs';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
-import { framesContext as contextIn, givenFor } from './frames.mjs';
+import { givenFor } from './frames.mjs';
+import { framesContext } from './frames-context.mjs';
 import { writeOutput, removeOutputsNamed } from './own-files.mjs';
 import { mm2 as mm } from './helpers.mjs';
 
@@ -48,8 +49,8 @@ export const onItem = (e, id) =>
     /^"([^"]*)" is past the end of (.+?): it is/,
     (_, address, name) => `"${id}.${address}" is past the end of ${id} (${name}): it is`,
   );
-/** This workspace's frames sets (lib/frames.mjs framesContext over its rules/) */
-export const framesContext = () => contextIn(RULE_DIRS[0]);
+// This workspace's frames sets: lib/frames-context.mjs's framesContext, passed on for the modules that read beams from here
+export { framesContext };
 
 /**
  * The beam an item names, its length worked out: { model, length }. A length may be an expression; left out, it is the

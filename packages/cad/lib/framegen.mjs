@@ -65,7 +65,11 @@ export function frameOf(a, num, context = framesContext()) {
       .filter((b) => Math.min(b.from[2], b.to[2]) < 1e-6)
       .map((b) => `"${b.id}.${b.from[2] <= b.to[2] ? 'a' : 'b'}": "fixed"`);
     throw new Error(
-      `frame: a portal stands in one plane (x-z) on its two feet, and a foot stops an upright's end moving but not turning, so nothing holds the portal out of that plane: on its feet alone it tips over sideways (frame.buckling fails it, frame.rack finds it free along y). Say how its feet are held down, bolted to a bench or a wall: "supports": { ${feet.join(', ')} }; or, to stand free, generate a table or a box`,
+      `frame: a portal stands in one plane (x-z) on its two feet, and a foot stops an upright's ` +
+        `end moving but not turning, so nothing holds the portal out of that plane: on its feet ` +
+        `alone it tips over sideways (frame.buckling fails it, frame.rack finds it free along y). ` +
+        `Say how its feet are held down, bolted to a bench or a wall: "supports": { ` +
+        `${feet.join(', ')} }; or, to stand free, generate a table or a box`,
     );
   }
   return m;
@@ -186,8 +190,12 @@ export function frameText(m) {
   const s = (v) => v.map((x) => +x.toFixed(2)).join(' x ');
   const size = m.kind === 'portal' ? (v) => s([v[0], v[2]]) : s;
   const lines = [
-    `a ${m.kind} of ${m.profile} (${m.width} mm), joined ${m.join.kind}${m.join.fitting ? ` (${m.join.fitting})` : ''}: ${m.arrangement === 'face' ? 'the upright beams run through and the rest butt against their faces' : 'every beam butts into a corner node'}`,
-    `inside ${size(m.inside)} mm, outside ${size(m.outside)} mm${m.shelves ? `; ${m.shelves} shelves, each bay ${+m.bay.toFixed(2)} mm clear` : ''}${m.lift ? `; the bottom ring stands ${+m.lift.toFixed(2)} mm up the uprights, so its joins' holes clear the feet's tapped ends` : ''}`,
+    `a ${m.kind} of ${m.profile} (${m.width} mm), joined ${m.join.kind}` +
+      `${m.join.fitting ? ` (${m.join.fitting})` : ''}: ` +
+      `${m.arrangement === 'face' ? 'the upright beams run through and the rest butt against their faces' : 'every beam butts into a corner node'}`,
+    `inside ${size(m.inside)} mm, outside ${size(m.outside)} mm` +
+      `${m.shelves ? `; ${m.shelves} shelves, each bay ${+m.bay.toFixed(2)} mm clear` : ''}` +
+      `${m.lift ? `; the bottom ring stands ${+m.lift.toFixed(2)} mm up the uprights, so its joins' holes clear the feet's tapped ends` : ''}`,
   ];
   for (const l of m.lengths) lines.push(`  ${l.count} x ${+l.length.toFixed(2)} mm: ${l.ids.join(', ')}`);
   // the whole frame with its feet and end caps (an outside asked for is this envelope's), where it is more than the beams
@@ -195,7 +203,8 @@ export function frameText(m) {
   const overall = !env
     ? "overall: not known, as a castor plate's castor is bought and not drawn: add its height from its maker's drawing"
     : env.size.some((v, k) => Math.abs(v - m.outside[k]) > 1e-6)
-      ? `overall, its feet and end caps fitted: ${size(env.size)} mm${env.from[2] < 0 ? `, standing ${+(-env.from[2]).toFixed(2)} mm below the beams on its ${m.ends.some((e) => e.role === 'foot') ? 'feet' : 'end caps'}` : ''}`
+      ? `overall, its feet and end caps fitted: ${size(env.size)} mm` +
+        `${env.from[2] < 0 ? `, standing ${+(-env.from[2]).toFixed(2)} mm below the beams on its ${m.ends.some((e) => e.role === 'foot') ? 'feet' : 'end caps'}` : ''}`
       : null;
   // (a brace is a printed bracket added beside the join asked for at each corner of a braced side, or, where the join is
   // a printed bracket already, its web)
@@ -203,7 +212,12 @@ export function frameText(m) {
     webbed = m.join.kind === 'bracket' && m.join.fitting === 'printed',
     asked = m.joins.length - (webbed ? 0 : braced);
   lines.push(
-    `${asked} joins (${m.join.kind}${m.join.estimate ? ', taken by their estimate' : ''})${braced ? (webbed ? `, ${braced} of them braced: their brackets drawn with a web across the inside corner` : `, ${braced} braced with printed brackets`) : ''}; ${m.ends.length} end fittings${m.ends.length ? ` (${[...new Set(m.ends.map((e) => e.fitting ?? e.bought))].join(', ')})` : ''}${m.panels.length ? `; ${m.panels.length} panels` : ''}${m.moving ? `; g rides ${m.moving.track} through ${m.moving.travel} mm on the joint gantry` : ''}`,
+    `${asked} joins (${m.join.kind}${m.join.estimate ? ', taken by their estimate' : ''})` +
+      `${braced ? (webbed ? `, ${braced} of them braced: their brackets drawn with a web across the inside corner` : `, ${braced} braced with printed brackets`) : ''}` +
+      `; ${m.ends.length} end fittings` +
+      `${m.ends.length ? ` (${[...new Set(m.ends.map((e) => e.fitting ?? e.bought))].join(', ')})` : ''}` +
+      `${m.panels.length ? `; ${m.panels.length} panels` : ''}` +
+      `${m.moving ? `; g rides ${m.moving.track} through ${m.moving.travel} mm on the joint gantry` : ''}`,
   );
   if (overall) lines.push(overall);
   return lines;

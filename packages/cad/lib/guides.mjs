@@ -214,7 +214,9 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
       );
     if (!(travel > 0))
       throw new Error(
-        `${what}: its ${wheels ? 'carriage' : 'slider'} is ${mm(own)} mm long${wheels ? ' over its wheels' : ''}, so a ${mm(length)} mm stretch leaves it no travel: make length more than ${mm(own)} mm`,
+        `${what}: its ${wheels ? 'carriage' : 'slider'} is ${mm(own)} mm long` +
+          `${wheels ? ' over its wheels' : ''}, so a ${mm(length)} mm stretch leaves it no travel: ` +
+          `make length more than ${mm(own)} mm`,
       );
     const N = GUIDE_NAMES[g.kind],
       cid = madeName(id, N.items.carriage, 1),
@@ -444,7 +446,9 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
       c0 = from + hA.thickness + gap + cm.length / 2;
     if (!(travel0 > 0))
       throw new Error(
-        `${what}: its holders (${mm(hA.thickness)} mm each) and carriage (${mm(cm.own)} mm) take ${mm(2 * hA.thickness + 2 * gap + cm.own)} mm of the ${mm(length)} mm stretch, which leaves no travel: make length longer`,
+        `${what}: its holders (${mm(hA.thickness)} mm each) and carriage (${mm(cm.own)} mm) take ` +
+          `${mm(2 * hA.thickness + 2 * gap + cm.own)} mm of the ${mm(length)} mm stretch, which ` +
+          `leaves no travel: make length longer`,
       );
     // where the flag meets the lever: the travel's lower end, and the joint's home
     let lo = 0;
@@ -458,7 +462,13 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
           least = r3(from + hA.legs + gap - es.model.outline[0][0]);
         const place = Math.max(best, least);
         throw new Error(
-          `${what}: endstop at ${es.at}: ${!ok ? `its mount reaches back over ${ha}'s leg (to ${mm(from + hA.legs)} mm along ${bid})` : home < 0 ? `the carriage stops at ${ha} ${mm(-home)} mm before its flag reaches the switch's lever` : `the flag only reaches the lever ${mm(home)} mm along a ${mm(travel0)} mm travel`}: at ${bid}.${es.side}@${mm(place)} it trips ${mm(r3(place - best))} mm from the travel's start`,
+          `${what}: endstop at ${es.at}: ` +
+            (!ok
+              ? `its mount reaches back over ${ha}'s leg (to ${mm(from + hA.legs)} mm along ${bid})`
+              : home < 0
+                ? `the carriage stops at ${ha} ${mm(-home)} mm before its flag reaches the switch's lever`
+                : `the flag only reaches the lever ${mm(home)} mm along a ${mm(travel0)} mm travel`) +
+            `: at ${bid}.${es.side}@${mm(place)} it trips ${mm(r3(place - best))} mm from the travel's start`,
         );
       }
       lo = home;
@@ -579,7 +589,9 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
       const xm = r3(from - before);
       if (xm < 0)
         throw new Error(
-          `${sc.what}: the motor plate and ${L.coupler.set} take ${mm(before)} mm before the stretch, and it starts ${mm(from)} mm along ${bid}: give the rods guide a "from" of at least ${mm(before)}`,
+          `${sc.what}: the motor plate and ${L.coupler.set} take ${mm(before)} mm before the ` +
+            `stretch, and it starts ${mm(from)} mm along ${bid}: give the rods guide a "from" of at ` +
+            `least ${mm(before)}`,
         );
       const S = GUIDE_NAMES.screw.items,
         plate = ids_(madeName(sc.id, S.plate)),
@@ -720,7 +732,11 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
       );
     if (!KEYS[g.kind])
       throw new Error(
-        `${what}: kind is rail (a miniature linear rail), wheels (a plate on V-wheels in a V-slot's tracks), slider (a printed slider in or over a slot), rods (two rods in printed holders, a printed carriage on linear bearings) screw (a lead screw and its motor driving a rods guide's carriage) or belt (a timing belt and its motor driving a rail guide's carriage) (got ${shown(g.kind)})`,
+        `${what}: kind is rail (a miniature linear rail), wheels (a plate on V-wheels in a ` +
+          `V-slot's tracks), slider (a printed slider in or over a slot), rods (two rods in printed ` +
+          `holders, a printed carriage on linear bearings) screw (a lead screw and its motor driving ` +
+          `a rods guide's carriage) or belt (a timing belt and its motor driving a rail guide's ` +
+          `carriage) (got ${shown(g.kind)})`,
       );
     if (g.kind === 'screw' || g.kind === 'belt') return; // (a screw worked out with the rods guide it drives, a belt once the rail it drives is)
     for (const k of Object.keys(g))
@@ -1383,10 +1399,17 @@ export function guideBudgetFindings(s, f, frame = null) {
       ),
       sag = t.find((x) => x.term === 'beam sag');
     const worst = t.reduce((a, x) => a + x.value, 0);
+    const stiffnessWord = (rests) =>
+      rests === 'estimate'
+        ? 'their stiffness an estimate'
+        : rests === 'measured'
+          ? 'their stiffness measured'
+          : 'no joins';
     const said = !sag
       ? ''
       : solved
-        ? ` The beam's sag is the frame's own, as frame.deflection gives it, with the joins' springs (${solved.restsOn === 'estimate' ? 'their stiffness an estimate' : solved.restsOn === 'measured' ? 'their stiffness measured' : 'no joins'})`
+        ? ` The beam's sag is the frame's own, as frame.deflection gives it, with the joins' springs ` +
+          `(${stiffnessWord(solved.restsOn)})`
         : ` The beam's sag is an estimate (${GUIDE_DEFAULTS.sag.rule.split(':')[0].toLowerCase()}): the frame is not solved, so frame.deflection gives none`;
     f(
       'info',
@@ -1431,7 +1454,11 @@ export function guideFindings(s, f, belts) {
         };
       f(
         'info',
-        `${r.id}: two ${whose(L.rod.set, L.own)} rods ${mm(L.spacing)} mm apart, ${mm(L.height)} mm over ${r.beam}'s ${r.face} face, in printed holders from ${mm(r.from)} to ${mm(r.from + r.length)} mm along it; a printed carriage on two ${whose(L.bearing.set, L.own)} (${mm(m.own)} mm long with what it carries) slides ${mm(r.travel)} mm${r.lo ? `, from its home ${mm(r.lo)} mm along` : ''}`,
+        `${r.id}: two ${whose(L.rod.set, L.own)} rods ${mm(L.spacing)} mm apart, ${mm(L.height)} ` +
+          `mm over ${r.beam}'s ${r.face} face, in printed holders from ${mm(r.from)} to ` +
+          `${mm(r.from + r.length)} mm along it; a printed carriage on two ` +
+          `${whose(L.bearing.set, L.own)} (${mm(m.own)} mm long with what it carries) slides ` +
+          `${mm(r.travel)} mm${r.lo ? `, from its home ${mm(r.lo)} mm along` : ''}`,
         null,
         {
           code: 'guide.travel',
@@ -1449,14 +1476,19 @@ export function guideFindings(s, f, belts) {
       );
       f(
         'info',
-        `${r.id}: the rods are ${mm(r.length)} mm of ${whose(L.rod.set, L.own)}, cut to length; each ${whose(L.bearing.set, L.own)} is rated ${mm(L.bearing.C0)} N static and ${mm(L.bearing.C)} N dynamic (${SETS_KIND(L)})`,
+        `${r.id}: the rods are ${mm(r.length)} mm of ${whose(L.rod.set, L.own)}, cut to length; ` +
+          `each ${whose(L.bearing.set, L.own)} is rated ${mm(L.bearing.C0)} N static and ` +
+          `${mm(L.bearing.C)} N dynamic (${SETS_KIND(L)})`,
         null,
         { code: 'guide.rating', values: { static: L.bearing.C0, dynamic: L.bearing.C }, refs },
       );
       if (r.endstop)
         f(
           'info',
-          `${r.id}: ${r.endstop.switch} (${whose(r.endstop.model.switch, r.endstop.model.own)}) on its printed mount at ${r.endstop.at}; the carriage's flag meets its lever ${mm(r.endstop.home)} mm along the travel, where the joint homes (the lever's place is an estimate: measure your switch's lever and its pretravel)`,
+          `${r.id}: ${r.endstop.switch} (${whose(r.endstop.model.switch, r.endstop.model.own)}) on ` +
+            `its printed mount at ${r.endstop.at}; the carriage's flag meets its lever ` +
+            `${mm(r.endstop.home)} mm along the travel, where the joint homes (the lever's place is an ` +
+            `estimate: measure your switch's lever and its pretravel)`,
           null,
           {
             code: 'guide.endstop',
@@ -1475,7 +1507,12 @@ export function guideFindings(s, f, belts) {
         refs = { guide: r.id, drives: r.guide, motor: r.motor, ...r.items, ...ownRefs(L) };
       f(
         'info',
-        `${r.id}: ${whose(L.motor.set, L.own)} on a printed plate ${mm(r.from)} mm along ${r.beam}, through ${whose(L.coupler.set, L.own)} to ${mm(r.length)} mm of ${whose(L.screw.set, L.own)} (a ${mm(r.lead)} mm lead${L.support ? `, in a ${whose(L.support.set, L.own)} at each holder` : ''}), the ${whose(L.nut.set, L.own)} on ${r.guide}'s carriage; the lead and the nut's friction μ ${n3(r.friction, 3)} (${r.frictionKind ?? 'default'}) go to the motor's checks as a lead screw`,
+        `${r.id}: ${whose(L.motor.set, L.own)} on a printed plate ${mm(r.from)} mm along ${r.beam}` +
+          `, through ${whose(L.coupler.set, L.own)} to ${mm(r.length)} mm of ` +
+          `${whose(L.screw.set, L.own)} (a ${mm(r.lead)} mm lead` +
+          `${L.support ? `, in a ${whose(L.support.set, L.own)} at each holder` : ''}), the ` +
+          `${whose(L.nut.set, L.own)} on ${r.guide}'s carriage; the lead and the nut's friction μ ` +
+          `${n3(r.friction, 3)} (${r.frictionKind ?? 'default'}) go to the motor's checks as a lead screw`,
         null,
         {
           code: 'guide.drive',
@@ -1487,7 +1524,11 @@ export function guideFindings(s, f, belts) {
         want = L.motor.shaft.d;
       f(
         engaged >= want - 1e-9 ? 'pass' : 'warn',
-        `${r.id}: the motor's shaft reaches ${mm(engaged)} mm into ${whose(L.coupler.set, L.own)} (the plate ${mm(r.plate.thickness)} mm${r.plate.recess ? `, the coupler ${mm(r.plate.recess.depth)} mm into it` : ''}), ${engaged >= want - 1e-9 ? 'at least' : 'less than'} its ${mm(want)} mm diameter${engaged >= want - 1e-9 ? '' : ': a thinner plate at the shaft, or a motor with a longer shaft'}`,
+        `${r.id}: the motor's shaft reaches ${mm(engaged)} mm into ${whose(L.coupler.set, L.own)} ` +
+          `(the plate ${mm(r.plate.thickness)} mm` +
+          `${r.plate.recess ? `, the coupler ${mm(r.plate.recess.depth)} mm into it` : ''}), ` +
+          `${engaged >= want - 1e-9 ? 'at least' : 'less than'} its ${mm(want)} mm diameter` +
+          `${engaged >= want - 1e-9 ? '' : ': a thinner plate at the shaft, or a motor with a longer shaft'}`,
         engaged >= want - 1e-9 ? null : `${r.id}: shaft short`,
         { code: 'guide.coupler', values: { engaged, want }, refs },
       );
@@ -1498,7 +1539,12 @@ export function guideFindings(s, f, belts) {
         refs = { guide: r.id, beam: r.beam, carriages: r.carriages, ...(r.wheels.length ? { wheels: r.wheels } : {}) };
       f(
         'info',
-        `${r.id}: ${r.kind === 'wheels' ? `a plate on ${m.count} ${m.wheel} wheels over ${r.beam}'s ${r.face} face, ${mm(m.length)} mm long over its wheels, rolls` : `a printed slider ${mm(m.length)} mm long in ${r.beam}'s ${r.face} slot slides`} from ${mm(r.from)} to ${mm(r.from + r.length)} mm along ${r.beam}: travel ${mm(r.travel)} mm`,
+        `${r.id}: ` +
+          (r.kind === 'wheels'
+            ? `a plate on ${m.count} ${m.wheel} wheels over ${r.beam}'s ${r.face} face, ` +
+              `${mm(m.length)} mm long over its wheels, rolls`
+            : `a printed slider ${mm(m.length)} mm long in ${r.beam}'s ${r.face} slot slides`) +
+          ` from ${mm(r.from)} to ${mm(r.from + r.length)} mm along ${r.beam}: travel ${mm(r.travel)} mm`,
         null,
         { code: 'guide.travel', values: { from: r.from, length: r.length, own: m.length, travel: r.travel }, refs },
       );
@@ -1521,7 +1567,10 @@ export function guideFindings(s, f, belts) {
     else if (r.jig)
       f(
         'info',
-        `${r.id}: a printed jig centres the rail on ${r.beam} while its screws are tightened: ${n3(r.jig.grams)} g, ${n3(r.jig.margin)}× its load. Print one as an item: { "fitting": { "kind": "rail-jig", "profile": "${r.jig.profile.replace(/^profile-/, '')}", "rail": "${r.model.set}" } }`,
+        `${r.id}: a printed jig centres the rail on ${r.beam} while its screws are tightened: ` +
+          `${n3(r.jig.grams)} g, ${n3(r.jig.margin)}× its load. Print one as an item: { "fitting": { ` +
+          `"kind": "rail-jig", "profile": "${r.jig.profile.replace(/^profile-/, '')}", "rail": "` +
+          `${r.model.set}" } }`,
         null,
         { code: 'guide.jig', values: { grams: r.jig.grams, margin: r.jig.margin }, refs },
       );
@@ -1586,7 +1635,8 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
       ci = ids.indexOf(spec._guide.carriage),
       on = masses.filter((q) => q.item === ci || beyond(motion, j, q.item)),
       counted = massesCounted(on);
-    const o = rods ? m.anchors.slide.at : wheels ? [0, 0, 0] : [0, 0, m.rail.height]; // (about the carriage's middle: a rail's on its top, a wheel plate's on the face, a rod carriage's on its rods' line)
+    // (about the carriage's middle: a rail's on its top, a wheel plate's on the face, a rod carriage's on its rods' line)
+    const o = rods ? m.anchors.slide.at : wheels ? [0, 0, 0] : [0, 0, m.rail.height];
     let worst = null;
     const seen = []; // (each pose's load on the carriage, for the rods' sag)
     for (const p of poses) {
@@ -1629,7 +1679,13 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
       [Mx, My, Mz] = load.moment;
     if (rods) {
       const b = r.bearings.find((x) => x.name === r.worst);
-      const text = `${spec._guide.carriage} on ${spec._guide.id}: ${n3(kg * 1000, 0)} g carried (${counted.text}), worst ${p.label}: ${n3(Math.hypot(Fy, Fz), 1)} N across the rods, roll ${n3(Mx, 3)}, pitch ${n3(My, 3)} and yaw ${n3(Mz, 3)} N m; its most loaded bearing, ${r.worst}, takes ${n3(b.radial, 1)} N against ${m.bearing}'s ${n3(r.rating, 0)} N static rating: ${n3(r.margin, 1)} times over${r.level === 'fail' ? ', past its rating' : ''} (a moment on a bush as a couple along it: an estimate)`;
+      const text =
+        `${spec._guide.carriage} on ${spec._guide.id}: ${n3(kg * 1000, 0)} g carried (` +
+        `${counted.text}), worst ${p.label}: ${n3(Math.hypot(Fy, Fz), 1)} N across the rods, roll ` +
+        `${n3(Mx, 3)}, pitch ${n3(My, 3)} and yaw ${n3(Mz, 3)} N m; its most loaded bearing, ` +
+        `${r.worst}, takes ${n3(b.radial, 1)} N against ${m.bearing}'s ${n3(r.rating, 0)} N static ` +
+        `rating: ${n3(r.margin, 1)} times over${r.level === 'fail' ? ', past its rating' : ''} (a ` +
+        `moment on a bush as a couple along it: an estimate)`;
       f(r.level, text, r.level === 'pass' ? null : `${j.id}: bearings ${n3(r.margin, 1)}×`, {
         code: 'joint.moment',
         at: O,
@@ -1651,7 +1707,14 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
     if (wheels) {
       const w = r.wheels.find((x) => x.name === r.worst),
         rt = m.ratings;
-      const text = `${spec._guide.carriage} on ${spec._guide.id}: ${n3(kg * 1000, 0)} g carried (${counted.text}), worst ${p.label}: ${n3(Math.hypot(Fy, Fz), 1)} N on the plate, roll ${n3(Mx, 3)}, pitch ${n3(My, 3)} and yaw ${n3(Mz, 3)} N m; its most loaded wheel, ${r.worst}, takes ${n3(w.radial, 1)} N across and ${n3(w.axial, 1)} N along its axle against ${n3(rt.radial, 1)} and ${n3(rt.axial, 1)} N: ${n3(r.margin, 2)} times over${r.level === 'fail' ? ', past its rating' : ''} (each wheel's rating from its plastic's contact pressure, and the loads shared out among the wheels: estimates)`;
+      const text =
+        `${spec._guide.carriage} on ${spec._guide.id}: ${n3(kg * 1000, 0)} g carried (` +
+        `${counted.text}), worst ${p.label}: ${n3(Math.hypot(Fy, Fz), 1)} N on the plate, roll ` +
+        `${n3(Mx, 3)}, pitch ${n3(My, 3)} and yaw ${n3(Mz, 3)} N m; its most loaded wheel, ` +
+        `${r.worst}, takes ${n3(w.radial, 1)} N across and ${n3(w.axial, 1)} N along its axle ` +
+        `against ${n3(rt.radial, 1)} and ${n3(rt.axial, 1)} N: ${n3(r.margin, 2)} times over` +
+        `${r.level === 'fail' ? ', past its rating' : ''} (each wheel's rating from its plastic's ` +
+        `contact pressure, and the loads shared out among the wheels: estimates)`;
       f(r.level, text, r.level === 'pass' ? null : `${j.id}: wheels ${n3(r.margin, 1)}×`, {
         code: 'joint.moment',
         at: O,
@@ -1671,7 +1734,13 @@ export function carriageChecks(s, f, helpers, { masses, beyond, poses }) {
       continue;
     }
     const c = m.carriage.ratings;
-    const text = `${spec._guide.carriage} (${m.carriage.variant}) on ${spec._guide.id}: ${n3(kg * 1000, 0)} g carried (${counted.text}), worst ${p.label}: ${n3(Math.hypot(Fy, Fz), 1)} N across the rail, roll ${n3(Mx, 3)}, pitch ${n3(My, 3)} and yaw ${n3(Mz, 3)} N m, against C0 ${c.C0} N, MR ${c.MR}, MP ${c.MP} and MY ${c.MY} N m: ${n3(r.margin, 2)} times over${r.level === 'fail' ? `, past its ${r.worst} rating` : ''} (each load over its rating, summed: an estimate of how they combine)`;
+    const text =
+      `${spec._guide.carriage} (${m.carriage.variant}) on ${spec._guide.id}: ${n3(kg * 1000, 0)} ` +
+      `g carried (${counted.text}), worst ${p.label}: ${n3(Math.hypot(Fy, Fz), 1)} N across the ` +
+      `rail, roll ${n3(Mx, 3)}, pitch ${n3(My, 3)} and yaw ${n3(Mz, 3)} N m, against C0 ${c.C0} ` +
+      `N, MR ${c.MR}, MP ${c.MP} and MY ${c.MY} N m: ${n3(r.margin, 2)} times over` +
+      `${r.level === 'fail' ? `, past its ${r.worst} rating` : ''} (each load over its rating, ` +
+      `summed: an estimate of how they combine)`;
     f(r.level, text, r.level === 'pass' ? null : `${j.id}: carriage ${n3(r.margin, 1)}×`, {
       code: 'joint.moment',
       at: O,
@@ -1707,7 +1776,11 @@ function beltFindings(r, f) {
     T = L.tension;
   f(
     'info',
-    `${r.id}: ${S.pulley.set} on ${r.motor} under its printed plate past ${r.on}'s end a, ${B.set} round ${S.idler.set} on its printed block at ${mm(L.idler.block)} mm, both ends in the clamp on ${r.carriage}: ${S.pulley.teeth} teeth × ${mm(B.pitch)} mm is ${mm(L.mmPerTurn)} mm of travel a turn, the belt ${mm(L.height)} mm over the face; the motor's checks read it as a belt`,
+    `${r.id}: ${S.pulley.set} on ${r.motor} under its printed plate past ${r.on}'s end a, ` +
+      `${B.set} round ${S.idler.set} on its printed block at ${mm(L.idler.block)} mm, both ends ` +
+      `in the clamp on ${r.carriage}: ${S.pulley.teeth} teeth × ${mm(B.pitch)} mm is ` +
+      `${mm(L.mmPerTurn)} mm of travel a turn, the belt ${mm(L.height)} mm over the face; the ` +
+      `motor's checks read it as a belt`,
     null,
     {
       code: 'guide.drive',
@@ -1717,7 +1790,11 @@ function beltFindings(r, f) {
   );
   f(
     'info',
-    `${r.id}: the belt's path is ${mm(L.length)} mm by its pitch line (the working runs, ${mm(L.pulley.r * 2)} and ${mm(L.idler.r * 2)} mm pitch circles, the return run and the ends in the clamp); cut it ${mm(L.cut)} mm, ${mm(L.cut / B.pitch)} teeth, which stretches ${mm(L.stretch)} mm at ${mm(T)} N; buy ${mm(L.buy / 1000)} m (${BELT_DEFAULTS.sold.rule.split(':')[0].toLowerCase()}: an estimate)`,
+    `${r.id}: the belt's path is ${mm(L.length)} mm by its pitch line (the working runs, ` +
+      `${mm(L.pulley.r * 2)} and ${mm(L.idler.r * 2)} mm pitch circles, the return run and the ` +
+      `ends in the clamp); cut it ${mm(L.cut)} mm, ${mm(L.cut / B.pitch)} teeth, which stretches ` +
+      `${mm(L.stretch)} mm at ${mm(T)} N; buy ${mm(L.buy / 1000)} m (` +
+      `${BELT_DEFAULTS.sold.rule.split(':')[0].toLowerCase()}: an estimate)`,
     null,
     {
       code: 'belt.length',
@@ -1738,7 +1815,17 @@ function beltFindings(r, f) {
     side = sp.span === 'a' ? "the pulley's side a" : "the idler's side b";
   f(
     ok ? 'pass' : 'fail',
-    `${r.id}: each span at ${mm(T)} N (${r.tensionGiven ? 'given' : 'BELT_DEFAULTS.tension, an estimate'}); pushing ${r.carried != null ? `${n3(r.carried * 1000, 0)} g at ${n3(r.accelUsed, 0)} mm/s²` : 'the carriage'} takes ${n3(push, 2)} N${W ? `, and its weight along the travel ${n3(W, 2)} N more` : ''}. The motor holds the pulley, so the two spans share that by their lengths, the shorter taking the more: at its worst, with the carriage at ${mm(sp.at)} mm along ${r.on}, ${side} is ${mm(Math.min(sp.a, sp.b))} mm of belt against ${mm(Math.max(sp.a, sp.b))} mm and takes ${n3(sp.share * 100, 0)}% of it, so the spans run from ${n3(slack, 2)} to ${n3(tight, 2)} N, ${ok ? 'within' : 'outside'} ${B.set}'s ${mm(lo)} N least static and ${mm(hi)} N rated tension${ok ? '' : slack < lo ? `: more tension, or less ${W ? 'weight or ' : ''}acceleration` : `: less tension or less ${W ? 'weight or ' : ''}acceleration`}`,
+    `${r.id}: each span at ${mm(T)} N (` +
+      `${r.tensionGiven ? 'given' : 'BELT_DEFAULTS.tension, an estimate'}); pushing ` +
+      `${r.carried != null ? `${n3(r.carried * 1000, 0)} g at ${n3(r.accelUsed, 0)} mm/s²` : 'the carriage'}` +
+      ` takes ${n3(push, 2)} N${W ? `, and its weight along the travel ${n3(W, 2)} N more` : ''}` +
+      `. The motor holds the pulley, so the two spans share that by their lengths, the shorter ` +
+      `taking the more: at its worst, with the carriage at ${mm(sp.at)} mm along ${r.on}, ${side}` +
+      ` is ${mm(Math.min(sp.a, sp.b))} mm of belt against ${mm(Math.max(sp.a, sp.b))} mm and ` +
+      `takes ${n3(sp.share * 100, 0)}% of it, so the spans run from ${n3(slack, 2)} to ` +
+      `${n3(tight, 2)} N, ${ok ? 'within' : 'outside'} ${B.set}'s ${mm(lo)} N least static and ` +
+      `${mm(hi)} N rated tension` +
+      `${ok ? '' : slack < lo ? `: more tension, or less ${W ? 'weight or ' : ''}acceleration` : `: less tension or less ${W ? 'weight or ' : ''}acceleration`}`,
     ok ? null : `${r.id}: belt tension`,
     {
       code: 'belt.tension',
@@ -1769,8 +1856,14 @@ function beltFindings(r, f) {
     f(
       'fail',
       x.carried
-        ? `${r.id}: ${x.run} rubs ${x.part}, which ${r.carriage} carries, ${mm(x.depth)} mm into its box with the carriage at ${mm(x.at)} mm along ${r.on}: the belt's band is ${mm(under)} mm over the carriage's top. Raise the belt over it with "height": ${mm(raise(x.top))} (1 mm clear of its ${mm(x.top)} mm top), or keep the part under the band or clear of the run across the carriage`
-        : `${r.id}: ${x.run} rubs ${x.part}, ${mm(x.depth)} mm into it with the carriage at ${mm(x.at)} mm along ${r.on}: move the idler or the pulley back onto the belt's square line, or the part out of its way`,
+        ? `${r.id}: ${x.run} rubs ${x.part}, which ${r.carriage} carries, ${mm(x.depth)} mm into its ` +
+            `box with the carriage at ${mm(x.at)} mm along ${r.on}: the belt's band is ${mm(under)} mm ` +
+            `over the carriage's top. Raise the belt over it with "height": ${mm(raise(x.top))} (1 mm ` +
+            `clear of its ${mm(x.top)} mm top), or keep the part under the band or clear of the run ` +
+            `across the carriage`
+        : `${r.id}: ${x.run} rubs ${x.part}, ${mm(x.depth)} mm into it with the carriage at ` +
+            `${mm(x.at)} mm along ${r.on}: move the idler or the pulley back onto the belt's square ` +
+            `line, or the part out of its way`,
       `${r.id}: belt rubs ${x.part}`,
       {
         code: 'belt.rub',
@@ -1781,7 +1874,12 @@ function beltFindings(r, f) {
   if (!r.rub.rubs.length)
     f(
       'pass',
-      `${r.id}: through the carriage's travel the belt's runs clear the beam, the rail, the carriage${carried.length ? `, the clamp and what the carriage carries (${carried.join(', ')}, by their boxes)` : ' and the clamp'}, by ${mm(r.rub.least.clearance)} mm at least (${r.rub.least.run} and ${r.rub.least.part}, the carriage at ${mm(r.rub.least.at)} mm; the belt ${mm(B.thickness)} mm thick, an estimate). The return run passes ${mm(under)} mm over the carriage's top: a part screwed to its free holes stays under that, or the belt goes higher ("height")`,
+      `${r.id}: through the carriage's travel the belt's runs clear the beam, the rail, the carriage` +
+        `${carried.length ? `, the clamp and what the carriage carries (${carried.join(', ')}, by their boxes)` : ' and the clamp'}` +
+        `, by ${mm(r.rub.least.clearance)} mm at least (${r.rub.least.run} and ${r.rub.least.part}` +
+        `, the carriage at ${mm(r.rub.least.at)} mm; the belt ${mm(B.thickness)} mm thick, an ` +
+        `estimate). The return run passes ${mm(under)} mm over the carriage's top: a part screwed ` +
+        `to its free holes stays under that, or the belt goes higher ("height")`,
       null,
       {
         code: 'belt.rub',
@@ -1801,7 +1899,12 @@ function beltFindings(r, f) {
   }
   f(
     'info',
-    `${r.id}: the belt holds the carriage on two spans, the pulley's side a and the idler's side b; at its least stiff they act as ${mm(L.span)} mm of belt (a·b/(a+b), the most of it through the travel); at ${n3(B.k, 0)} N a unit of strain (${B.set}'s stiffness, ${B.kKind ?? 'its kind not given'}), ${n3(F, 2)} N${W ? ` (the push and the weight along the travel)` : ''} stretches it ${n3((F * L.span) / B.k, 4)} mm: the belt stretch term of the error budget where a task is given`,
+    `${r.id}: the belt holds the carriage on two spans, the pulley's side a and the idler's ` +
+      `side b; at its least stiff they act as ${mm(L.span)} mm of belt (a·b/(a+b), the most of ` +
+      `it through the travel); at ${n3(B.k, 0)} N a unit of strain (${B.set}'s stiffness, ` +
+      `${B.kKind ?? 'its kind not given'}), ${n3(F, 2)} N` +
+      `${W ? ` (the push and the weight along the travel)` : ''} stretches it ` +
+      `${n3((F * L.span) / B.k, 4)} mm: the belt stretch term of the error budget where a task is given`,
     null,
     { code: 'belt.stretch', values: { span: L.span, stiffness: B.k, force: F, stretch: (F * L.span) / B.k }, refs },
   );

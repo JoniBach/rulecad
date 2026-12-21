@@ -31,13 +31,13 @@ import { baysOf as findBays } from './bays.mjs';
 import { writeOutput, removeOutput } from './own-files.mjs';
 import { positive } from './ranges.mjs';
 import { dot, sub, add, scale, cross } from './helpers.mjs';
+import { n3, andList, solveText } from './frame-text.mjs';
 
 const G = 9.80665;
 const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'];
 const rowsAt = (W, p) =>
   [0, 1, 2].map((k) => W[4 * k] * p[0] + W[4 * k + 1] * p[1] + W[4 * k + 2] * p[2] + W[4 * k + 3]);
-const n3 = (x, d = 3) => String(+Number(x).toFixed(d)),
-  r3 = (x) => +Number(x).toFixed(3),
+const r3 = (x) => +Number(x).toFixed(3),
   r4 = (p) => p.map(r3);
 const fig = (x) => String(+Number(x).toPrecision(3));
 // a sag in mm to three places, or where that gives fewer than three figures (under 0.1 mm), to three figures: a stiff
@@ -61,10 +61,15 @@ export const FRAME_CHECK = {
   sag: {
     value: 360,
     unit: 'span per mm',
-    rule: "Where nothing else sets a limit, a beam may sag by its span over this much: a floor member's limit under the load it carries, a starting figure for a frame that holds things still. A guide's own tolerance, the assembly's frame.limit or its task's accuracy set a tighter one",
+    rule:
+      'Where nothing else sets a limit, a beam may sag by its span over this much: a floor ' +
+      "member's limit under the load it carries, a starting figure for a frame that holds things " +
+      `still. A guide's own tolerance, the assembly's frame.limit or its task's accuracy set a tighter one`,
     kind: 'default',
     source:
-      "International Building Code, Table 1604.3, floor members under live load, l/360 (as reproduced in 780 CMR 1604.3, Massachusetts State Building Code); a building's serviceability figure taken as a frame's starting point",
+      'International Building Code, Table 1604.3, floor members under live load, l/360 (as ' +
+      "reproduced in 780 CMR 1604.3, Massachusetts State Building Code); a building's " +
+      "serviceability figure taken as a frame's starting point",
     checked: '2026-11-17',
   },
   margin: {
@@ -86,7 +91,13 @@ export const FRAME_CHECK = {
   euler: {
     value: 1,
     unit: '',
-    rule: "A beam in compression is checked against Euler's load for its length with both ends pinned (effective length factor 1). That rests on its ends being held from moving sideways, as in a braced bay or on fixed feet, where a join holding an end more than a pin does only raises the load. A post of a frame free to sway (an open frame on pinned feet) buckles sooner, at an effective length factor of 2 or more: that is left to the whole frame's own buckling factor, frame.buckling's second finding, solved with the joins' springs",
+    rule:
+      "A beam in compression is checked against Euler's load for its length with both ends " +
+      'pinned (effective length factor 1). That rests on its ends being held from moving ' +
+      'sideways, as in a braced bay or on fixed feet, where a join holding an end more than a ' +
+      'pin does only raises the load. A post of a frame free to sway (an open frame on pinned ' +
+      'feet) buckles sooner, at an effective length factor of 2 or more: that is left to the ' +
+      "whole frame's own buckling factor, frame.buckling's second finding, solved with the joins' springs",
     kind: 'default',
     source:
       "Euler's column, P = π² E I / (K L)², K = 1 for both ends pinned (Roark's Formulas for Stress and Strain, 7th ed., table 15.1, case 1a)",
@@ -95,7 +106,10 @@ export const FRAME_CHECK = {
   push: {
     value: 20,
     unit: 'N',
-    rule: 'Where the assembly gives no frame.rack.load, the side push a frame is racked by at its top: a hand steadying it, or a bump while working at it. The stiffness it reports does not depend on this figure; only the sway against the limit does',
+    rule:
+      'Where the assembly gives no frame.rack.load, the side push a frame is racked by at its ' +
+      'top: a hand steadying it, or a bump while working at it. The stiffness it reports does ' +
+      'not depend on this figure; only the sway against the limit does',
     kind: 'estimate',
     source: 'A working figure of @rulecad/cad, with no measurement behind it',
     checked: '2026-11-17',
@@ -103,7 +117,11 @@ export const FRAME_CHECK = {
   sway: {
     value: 400,
     unit: 'height per mm',
-    rule: "Where nothing else sets a limit, a frame may sway at its top by its height over this much under the side push: the lenient end of the drift limits in common use for buildings under wind, taken as a frame's starting point. The task's accuracy or frame.rack.limit set a tighter one",
+    rule:
+      'Where nothing else sets a limit, a frame may sway at its top by its height over this much ' +
+      'under the side push: the lenient end of the drift limits in common use for buildings ' +
+      "under wind, taken as a frame's starting point. The task's accuracy or frame.rack.limit " +
+      'set a tighter one',
     kind: 'default',
     source:
       'ASCE/SEI 7-22, Commentary to Appendix C, section CC.2.2: drift limits in common usage are on the order of 1/600 to 1/400 of the building or storey height',
@@ -112,7 +130,11 @@ export const FRAME_CHECK = {
   order: {
     value: ['gusset', 'brace', 'panel'],
     unit: '',
-    rule: "The changes that stiffen a bay against racking, cheapest first: gussets at its corners (four printed or bought plates), one diagonal brace (a length of the bay's own profile and two fittings), a panel (a sheet and its clips). The first in this order that brings the sway under the limit is advised, in one bay before every bay that way",
+    rule:
+      'The changes that stiffen a bay against racking, cheapest first: gussets at its corners ' +
+      "(four printed or bought plates), one diagonal brace (a length of the bay's own profile " +
+      'and two fittings), a panel (a sheet and its clips). The first in this order that brings ' +
+      'the sway under the limit is advised, in one bay before every bay that way',
     kind: 'default',
     source: 'A working order of @rulecad/cad, by the parts each needs; cad list prices them',
     checked: '2026-11-17',
@@ -120,7 +142,10 @@ export const FRAME_CHECK = {
   reach: {
     value: 50,
     unit: 'mm',
-    rule: "A foot placed by a point, not at a beam's end, stands under the beam end nearest it where that end's axis is within this distance of the point: a foot's own height and a profile's half width, with room to spare. Farther off, it is matched to no end, and said to be",
+    rule:
+      "A foot placed by a point, not at a beam's end, stands under the beam end nearest it where " +
+      "that end's axis is within this distance of the point: a foot's own height and a profile's " +
+      'half width, with room to spare. Farther off, it is matched to no end, and said to be',
     kind: 'default',
     source:
       "A working figure of @rulecad/cad: the kit's feet stand at most about 40 mm below the end they are screwed into",
@@ -129,7 +154,10 @@ export const FRAME_CHECK = {
   clip: {
     value: 200,
     unit: 'N/mm',
-    rule: "How stiffly one panel clip holds the sheet's edge from sliding along the beam: the clip grips the sheet by friction and its edge sits half a millimetre off the step, so this is a guess at the friction's stiffness, the weak link of a panel as a shear web",
+    rule:
+      "How stiffly one panel clip holds the sheet's edge from sliding along the beam: the clip " +
+      'grips the sheet by friction and its edge sits half a millimetre off the step, so this is ' +
+      "a guess at the friction's stiffness, the weak link of a panel as a shear web",
     kind: 'estimate',
     source: 'A working guess of @rulecad/cad, with no measurement behind it: a panel on the joint rig would measure it',
     checked: '2026-11-17',
@@ -146,7 +174,13 @@ export const FRAME_CHECK = {
   together: {
     value: 32,
     unit: 'poses',
-    rule: "Where two or more moving joints are mounted on the frame's beams, they are also swept together: every joint at each end and each step of frame.sweep, all combined, where that makes no more than this many poses; else each at its ends and middle combined, where that makes no more than this many; else every joint at the same share of its travel at once, and at its ends in every combination that fits under this many. So a gantry's carriage at the middle of a beam that is itself at the middle of its travel is found",
+    rule:
+      "Where two or more moving joints are mounted on the frame's beams, they are also swept " +
+      'together: every joint at each end and each step of frame.sweep, all combined, where that ' +
+      'makes no more than this many poses; else each at its ends and middle combined, where that ' +
+      'makes no more than this many; else every joint at the same share of its travel at once, ' +
+      "and at its ends in every combination that fits under this many. So a gantry's carriage at " +
+      'the middle of a beam that is itself at the middle of its travel is found',
     kind: 'default',
     source:
       'A working figure of @rulecad/cad: each pose is a solve of the whole frame, so the combinations are held to a number a check takes seconds over',
@@ -155,7 +189,10 @@ export const FRAME_CHECK = {
   sweep: {
     value: 4,
     unit: 'steps',
-    rule: 'A moving joint mounted on a beam is solved at each end of its travel and at this many equal steps of it between (its quarters), so a worst place between the ends is found: a carriage between two supports at its middle, an arm on a hinge where it lies level',
+    rule:
+      'A moving joint mounted on a beam is solved at each end of its travel and at this many ' +
+      'equal steps of it between (its quarters), so a worst place between the ends is found: a ' +
+      'carriage between two supports at its middle, an arm on a hinge where it lies level',
     kind: 'default',
     source:
       'A working figure of @rulecad/cad: quarters hold a middle and the quarter points, each step one more solve of every check',
@@ -385,201 +422,237 @@ const restsWord = (k) =>
         ? `${k.bought.set}'s own figures, ${k.kind}`
         : 'an estimate';
 
+// ---- The frame model, step by step ----
+// frameModelOf reads a built assembly in named steps, each a function of plain data (test/frame-model.test.mjs calls
+// each on a small frame): the setting (the assembly's motion at its drawn pose, and which way is down), the beams, the
+// poses it is solved in, the loads on it, its supports and feet, its joins, and the mesh solved: nodes, elements,
+// springs, bays, webs and the supports guessed. A step that places something on a beam adds a station there
+// (snapStation), so the steps run in this order and no other: each element ends at every station.
+
+const FRAME_KEYS = ['supports', 'limit', 'points', 'rack', 'cut', 'heat', 'printed', 'size'];
+
 /**
- * The frame of a built assembly as @rulecad/fea/frame's model, with what it rests on: the beams it holds, its nodes and
- * elements (with the joins' springs, and a copy with the joins rigid), its supports, and each load case. Null where the
- * assembly has no beams. Refused by name: frame.supports that name no beam or say neither pinned nor fixed.
- * @param {object} s a built assembly @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
+ * The assembly's "frame" options, checked: refused by name where one is not an object, or names a key it has not.
+ * @param {object} s a built assembly @returns {object} the options ({} where none are given)
  */
-export function frameModelOf(s, helpers) {
-  const motion = s.motion;
-  if (!motion || !s.objects.some((o) => o.beam && !o.unplaced)) return null;
-  // beams with no joins and nothing said of their supports are parts held by other means (fastened to a plate, a lone
-  // upright on a printed base): not a frame to solve
-  if (
-    !s.joins?.length &&
-    !['supports', 'limit', 'points', 'rack', 'printed', 'size'].some((k) => s.a.frame?.[k] != null)
-  )
-    return null;
-  const { placeItems, jointValues, mul } = helpers,
-    ids = motion.items.map((x) => x[0]),
-    base = jointValues(motion, motion.pose ?? undefined),
-    worlds = placeItems(motion, base);
+export function frameOptions(s) {
   const opts = s.a.frame ?? {};
   if (typeof opts !== 'object' || Array.isArray(opts))
     throw new Error(
       `frame is { "supports", "limit", "points", "rack", "cut", "heat", "printed", "size" } (got ${shown(opts)})`,
     );
   for (const k of Object.keys(opts))
-    if (!['supports', 'limit', 'points', 'rack', 'cut', 'heat', 'printed', 'size'].includes(k))
+    if (!FRAME_KEYS.includes(k))
       throw new Error(`frame has no "${k}": it takes supports, limit, points, rack, cut, heat, printed, size`);
   printedOption(opts.printed);
-  if (opts.rack != null) {
-    if (typeof opts.rack !== 'object' || Array.isArray(opts.rack))
-      throw new Error(
-        `frame.rack is { "load": 20, "limit": 1 }: the side push in N and the sway allowed in mm (got ${shown(opts.rack)})`,
-      );
-    for (const k of Object.keys(opts.rack))
-      if (!['load', 'limit'].includes(k)) throw new Error(`frame.rack has no "${k}": it takes load (N) and limit (mm)`);
-    for (const k of ['load', 'limit'])
-      if (opts.rack[k] != null && !(frameOption(s, opts.rack[k], `frame.rack.${k}`) > 0))
-        throw new Error(
-          `${frameWhere(s)}frame.rack.${k} is ${k === 'load' ? 'the side push in N' : 'the sway allowed in mm'}, above 0 (got ${shown(opts.rack[k])})`,
-        );
-  }
+  if (opts.rack != null) rackOption(s, opts.rack);
   // (the sag allowed, held above 0 beside rack's: a limit of 0 gave "Infinity times over", and -1 a negative margin)
   if (opts.limit != null) frameLimit(s);
-  const byChild = new Map(motion.joints.map((j) => [j.child, j])),
-    moving = (j) => !j.at && j.type !== 'fixed';
-  const movesWith = (k) => {
-    for (let i = k, n = 0; n < 99; n++) {
-      const j = byChild.get(i);
-      if (!j) return false;
-      if (moving(j)) return true;
-      i = j.parent;
-    }
-    return false;
+  return opts;
+}
+
+function rackOption(s, rack) {
+  if (typeof rack !== 'object' || Array.isArray(rack))
+    throw new Error(
+      `frame.rack is { "load": 20, "limit": 1 }: the side push in N and the sway allowed in mm (got ${shown(rack)})`,
+    );
+  for (const k of Object.keys(rack))
+    if (!['load', 'limit'].includes(k)) throw new Error(`frame.rack has no "${k}": it takes load (N) and limit (mm)`);
+  for (const k of ['load', 'limit'])
+    if (rack[k] != null && !(frameOption(s, rack[k], `frame.rack.${k}`) > 0))
+      throw new Error(
+        `${frameWhere(s)}frame.rack.${k} is ${k === 'load' ? 'the side push in N' : 'the sway allowed in mm'}, ` +
+          `above 0 (got ${shown(rack[k])})`,
+      );
+}
+
+/**
+ * The setting every step reads: the assembly's motion, its items' ids and their places at the drawn pose, its
+ * "frame" options (frameOptions), which way is down, and each joint by the item it carries.
+ * @param {object} s a built assembly @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
+ */
+export function frameSetting(s, helpers) {
+  const motion = s.motion,
+    ids = motion.items.map((x) => x[0]),
+    base = helpers.jointValues(motion, motion.pose ?? undefined),
+    worlds = helpers.placeItems(motion, base),
+    opts = frameOptions(s);
+  const g = motion.gravity || [0, 0, -1],
+    l = Math.hypot(...g) || 1;
+  return {
+    s,
+    motion,
+    ids,
+    base,
+    worlds,
+    opts,
+    helpers,
+    down: g.map((c) => c / l),
+    byChild: new Map(motion.joints.map((j) => [j.child, j])),
   };
-  const down = (() => {
-    const g = motion.gravity || [0, 0, -1],
-      l = Math.hypot(...g) || 1;
-    return g.map((c) => c / l);
-  })();
-  // the beams: still ones only (a beam on a carriage is a load, not the frame: its weight is carried below)
-  const beams = new Map(),
-    left = [],
-    riding = [],
-    loose = [];
-  for (const o of s.objects) {
-    if (!o.beam || o.unplaced) continue;
-    const k = ids.indexOf(o.id);
-    if (k < 0) continue;
-    if (movesWith(k)) {
-      riding.push({ o, k });
-      continue;
-    }
-    const W = worlds[k],
-      m = o.beam,
-      L = m.length,
-      A = rowsAt(W, [0, 0, 0]),
-      u = [W[2], W[6], W[10]],
-      top = [W[1], W[5], W[9]];
-    const mat = m.profile.material,
-      F = m.figures,
-      E = m.material?.modulus ?? mat?.modulus,
-      nu = mat?.poisson ?? mat?.figures?.poisson?.value;
-    const Gs = mat?.figures?.shear_modulus?.value ?? (E && nu != null ? E / (2 * (1 + nu)) : null),
-      grams = m.weight?.sheet ?? m.mass ?? 0;
+}
+
+// a joint that moves: not fixed, and not one placed by an address
+const moving = (j) => !j.at && j.type !== 'fixed';
+// whether item k rides a moving joint somewhere up its chain of mounts
+function movesWith(set, k) {
+  for (let i = k, n = 0; n < 99; n++) {
+    const j = set.byChild.get(i);
+    if (!j) return false;
+    if (moving(j)) return true;
+    i = j.parent;
+  }
+  return false;
+}
+
+// one still beam of the frame: its place, axis and section, and the stations elements will end at (its two ends so far)
+function frameBeam(o, k, W) {
+  const m = o.beam,
+    L = m.length,
+    mat = m.profile.material,
+    F = m.figures,
+    E = m.material?.modulus ?? mat?.modulus,
+    nu = mat?.poisson ?? mat?.figures?.poisson?.value;
+  return {
+    id: o.id,
+    k,
+    m,
+    L,
+    W,
+    A: rowsAt(W, [0, 0, 0]),
+    u: [W[2], W[6], W[10]],
+    top: [W[1], W[5], W[9]],
+    E,
+    G: mat?.figures?.shear_modulus?.value ?? (E && nu != null ? E / (2 * (1 + nu)) : null),
     // a printed beam's strength is the plastic's for its pose: along its layers lying down, across them standing up
-    const strength = m.printed?.strength ?? mat?.strength ?? mat?.figures?.strength?.value ?? null;
-    beams.set(o.id, {
-      id: o.id,
-      k,
-      m,
-      L,
-      W,
-      A,
-      u,
-      top,
-      E,
-      G: Gs,
-      strength,
-      alloy: m.material?.name ?? mat?.name ?? null,
-      grams,
-      section: {
-        A: F.area.value,
-        Iy: F.inertiaX.value,
-        Iz: F.inertiaY.value,
-        J: F.torsion.value,
-        Wy: F.modulusX.value,
-        Wz: F.modulusY.value,
-      },
-      stations: new Set([0, L]),
-    });
+    strength: m.printed?.strength ?? mat?.strength ?? mat?.figures?.strength?.value ?? null,
+    alloy: m.material?.name ?? mat?.name ?? null,
+    grams: m.weight?.sheet ?? m.mass ?? 0,
+    section: {
+      A: F.area.value,
+      Iy: F.inertiaX.value,
+      Iz: F.inertiaY.value,
+      J: F.torsion.value,
+      Wy: F.modulusX.value,
+      Wz: F.modulusY.value,
+    },
+    stations: new Set([0, L]),
+  };
+}
+
+/**
+ * The beams step: each placed beam that no moving joint carries is a beam of the frame (a beam on a carriage is a
+ * load, not the frame: its weight is carried below, `riding`). A beam with no modulus, shear modulus or second moments
+ * is left out, by name (`missing`, and in `left`).
+ * @param {object} set frameSetting's
+ * @returns {{ beams: Map<string, object>, left: string[], riding: { o: object, k: number }[], missing: string[] }}
+ */
+export function frameBeams(set) {
+  const beams = new Map(),
+    riding = [];
+  for (const o of set.s.objects) {
+    if (!o.beam || o.unplaced) continue;
+    const k = set.ids.indexOf(o.id);
+    if (k < 0) continue;
+    if (movesWith(set, k)) riding.push({ o, k });
+    else beams.set(o.id, frameBeam(o, k, set.worlds[k]));
   }
   const missing = [...beams.values()]
     .filter((b) => !(b.E > 0 && b.G > 0 && b.section.Iy > 0 && b.section.J > 0))
     .map((b) => b.id);
-  for (const id of missing) {
-    beams.delete(id);
-    left.push(id);
+  for (const id of missing) beams.delete(id);
+  return { beams, left: [...missing], riding, missing };
+}
+
+// a place along a beam, in the world
+const beamPoint = (b, z) => add(b.A, scale(b.u, z));
+// a station on a beam: one already there within 0.05 mm, else z, added
+function snapStation(b, z) {
+  for (const q of b.stations) if (Math.abs(q - z) < 0.05) return q;
+  b.stations.add(z);
+  return z;
+}
+// where an item's chain of mounts meets a still beam: that joint, and whether anything on the way moves
+function mountOf(set, beams, k) {
+  let mover = null;
+  for (let i = k, n = 0; n < 99; n++) {
+    const j = set.byChild.get(i);
+    if (!j) return null;
+    if (moving(j)) mover = mover ?? j;
+    if (beams.has(set.ids[j.parent])) return { beam: beams.get(set.ids[j.parent]), joint: j, mover };
+    i = j.parent;
   }
-  if (!beams.size) return { beams, left, missing, empty: true };
-  const at = (b, z) => add(b.A, scale(b.u, z));
-  const snap = (b, z) => {
-    for (const q of b.stations) if (Math.abs(q - z) < 0.05) return q;
-    b.stations.add(z);
-    return z;
-  };
-  // where an item's chain of mounts meets a still beam: that joint, and whether anything on the way moves
-  const mountOf = (k) => {
-    let mover = null;
-    for (let i = k, n = 0; n < 99; n++) {
-      const j = byChild.get(i);
-      if (!j) return null;
-      if (moving(j)) mover = mover ?? j;
-      if (beams.has(ids[j.parent])) return { beam: beams.get(ids[j.parent]), joint: j, mover };
-      i = j.parent;
-    }
-    return null;
-  };
-  // a mount's station on its beam at a set of joint values: a slide along the beam moves it
-  // (a beam a riding beam also rests on, parallel to its joint's beam: the same station there, turned by sign and moved by shift)
-  const mountStation = (mt, values) => {
-    const j = mt.joint,
-      z = j.a[11],
-      v = j.type === 'prismatic' ? (values[j.id]?.[0] ?? 0) : 0;
-    return Math.max(0, Math.min(mt.beam.L, (mt.shift ?? 0) + (mt.sign ?? 1) * (z + v * j.a[10])));
-  };
+  return null;
+}
+/**
+ * A mount's station on its beam at a set of joint values: a slide along the beam moves it (a beam a riding beam also
+ * rests on, parallel to its joint's beam: the same station there, turned by sign and moved by shift).
+ * @param {{ joint: object, beam: { L: number }, sign?: number, shift?: number }} mt @param {Record<string, number[]>} values
+ */
+export function mountStation(mt, values) {
+  const j = mt.joint,
+    z = j.a[11],
+    v = j.type === 'prismatic' ? (values[j.id]?.[0] ?? 0) : 0;
+  return Math.max(0, Math.min(mt.beam.L, (mt.shift ?? 0) + (mt.sign ?? 1) * (z + v * j.a[10])));
+}
 
-  // the beams a riding beam o (item k, its joint mt on a still beam) lies on: its joint's beam, at the joint's anchor
-  // along o, and one other still beam parallel to it, square to o, its axis as far below o's and under o's length.
-  // Each takes the share of o's weight the lever rule gives (o's weight at its middle); null where there is no other
-  // such beam, more than one, or o's middle is not between them (then its joint's beam carries it all)
-  const restsOn = (o, k, mt) => {
-    const W = worlds[k],
-      u = [W[2], W[6], W[10]],
-      O = rowsAt(W, [0, 0, 0]),
-      L = o.beam.length,
-      T = mt.beam;
-    if (Math.abs(dot(u, T.u)) > 1e-3) return null;
-    const s1 = mt.joint.b[11],
-      P1 = rowsAt(W, [0, 0, s1]),
-      drop = dot(sub(add(T.A, scale(T.u, dot(sub(P1, T.A), T.u))), P1), down);
-    const others = [...beams.values()]
-      .filter((b) => b !== T && Math.abs(Math.abs(dot(b.u, T.u)) - 1) < 1e-6)
-      .map((b) => {
-        const s2 = dot(sub(b.A, O), u),
-          P2 = add(O, scale(u, s2)),
-          foot = add(b.A, scale(b.u, dot(sub(P2, b.A), b.u)));
-        return {
-          b,
-          s2,
-          gap: Math.hypot(...sub(sub(foot, P2), scale(down, dot(sub(foot, P2), down)))),
-          drop: dot(sub(foot, P2), down),
-        };
-      })
-      .filter(
-        (x) => x.s2 >= -1e-6 && x.s2 <= L + 1e-6 && Math.abs(x.s2 - s1) > 1 && x.gap < 1 && Math.abs(x.drop - drop) < 1,
-      );
-    if (others.length !== 1) return null;
-    const { b, s2 } = others[0],
-      c = L / 2,
-      p1 = (s2 - c) / (s2 - s1);
-    if (!(p1 >= 0 && p1 <= 1)) return null;
-    const sign = Math.sign(dot(b.u, T.u)),
-      shift = dot(sub(T.A, b.A), b.u);
-    return [
-      { mount: mt, part: p1, s: s1 },
-      { mount: { ...mt, beam: b, sign, shift }, part: 1 - p1, s: s2 },
-    ];
+// the beams a riding beam o (item k, its joint mt on a still beam) lies on: its joint's beam, at the joint's anchor
+// along o, and one other still beam parallel to it, square to o, its axis as far below o's and under o's length.
+// Each takes the share of o's weight the lever rule gives (o's weight at its middle); null where there is no other
+// such beam, more than one, or o's middle is not between them (then its joint's beam carries it all)
+function restsAcross(set, beams, o, k, mt) {
+  const W = set.worlds[k],
+    u = [W[2], W[6], W[10]],
+    O = rowsAt(W, [0, 0, 0]),
+    L = o.beam.length,
+    T = mt.beam,
+    down = set.down;
+  if (Math.abs(dot(u, T.u)) > 1e-3) return null;
+  const s1 = mt.joint.b[11],
+    P1 = rowsAt(W, [0, 0, s1]),
+    drop = dot(sub(add(T.A, scale(T.u, dot(sub(P1, T.A), T.u))), P1), down);
+  const under = (b) => {
+    const s2 = dot(sub(b.A, O), u),
+      P2 = add(O, scale(u, s2)),
+      foot = add(b.A, scale(b.u, dot(sub(P2, b.A), b.u)));
+    return {
+      b,
+      s2,
+      gap: Math.hypot(...sub(sub(foot, P2), scale(down, dot(sub(foot, P2), down)))),
+      drop: dot(sub(foot, P2), down),
+    };
   };
+  const others = [...beams.values()]
+    .filter((b) => b !== T && Math.abs(Math.abs(dot(b.u, T.u)) - 1) < 1e-6)
+    .map(under)
+    .filter(
+      (x) => x.s2 >= -1e-6 && x.s2 <= L + 1e-6 && Math.abs(x.s2 - s1) > 1 && x.gap < 1 && Math.abs(x.drop - drop) < 1,
+    );
+  if (others.length !== 1) return null;
+  const { b, s2 } = others[0],
+    c = L / 2,
+    p1 = (s2 - c) / (s2 - s1);
+  if (!(p1 >= 0 && p1 <= 1)) return null;
+  const sign = Math.sign(dot(b.u, T.u)),
+    shift = dot(sub(T.A, b.A), b.u);
+  return [
+    { mount: mt, part: p1, s: s1 },
+    { mount: { ...mt, beam: b, sign, shift }, part: 1 - p1, s: s2 },
+  ];
+}
 
-  // the poses: as drawn, each named pose, and each moving joint mounted on a beam swept through its travel: each end and
-  // frame.sweep steps between (a step where it is drawn is the drawn pose)
+/**
+ * The poses step: as drawn, each named pose, and each moving joint mounted on a beam swept through its travel: each
+ * end and frame.sweep steps between (a step where it is drawn is the drawn pose); then swept together (togetherPoses).
+ * @param {object} set frameSetting's @param {Map<string, object>} beams frameBeams'
+ * @returns {{ poses: { label: string, values: object }[], movers: object[], together: { joints: string[], how: string | null } }}
+ */
+export function framePoses(set, beams) {
+  const { motion, base } = set;
   const poses = [{ label: 'as drawn', values: base }];
-  for (const p of Object.keys(motion.poses || {})) poses.push({ label: `pose ${p}`, values: jointValues(motion, p) });
-  const movers = motion.joints.filter((j) => moving(j) && beams.has(ids[j.parent]) && j.dofs?.length === 1),
+  for (const p of Object.keys(motion.poses || {}))
+    poses.push({ label: `pose ${p}`, values: set.helpers.jointValues(motion, p) });
+  const movers = motion.joints.filter((j) => moving(j) && beams.has(set.ids[j.parent]) && j.dofs?.length === 1),
     steps = FRAME_CHECK.sweep.value;
   for (const j of movers) {
     const [lo, hi] = j.dofs[0],
@@ -590,46 +663,56 @@ export function frameModelOf(s, helpers) {
     for (const v of [lo, hi, ...between])
       poses.push({ label: `${j.id} at ${n3(v, 1)}`, values: { ...base, [j.id]: [v] } });
   }
-  // and swept together (frame.together): every combination of their steps, else of their ends and middles, else all at
-  // one share of their travel at once and their ends combined; a combination already solved is not solved again
   const together = { joints: movers.map((j) => j.id), how: null };
-  if (movers.length > 1) {
-    const cap = FRAME_CHECK.together.value,
-      at = (j, share) => j.dofs[0][0] + (j.dofs[0][1] - j.dofs[0][0]) * share;
-    const shares = (n) => Array.from({ length: n + 1 }, (_, k) => k / n),
-      grid = (sh) => movers.reduce((acc, j) => acc.flatMap((c) => sh.map((x) => [...c, [j, at(j, x)]])), [[]]);
-    let combos;
-    if ((steps + 1) ** movers.length <= cap) {
-      combos = grid(shares(steps));
-      together.how = `every combination of their ${steps + 1} places each`;
-    } else if (3 ** movers.length <= cap) {
-      combos = grid(shares(2));
-      together.how = 'every combination of their ends and middles';
-    } else {
-      combos = shares(steps).map((x) => movers.map((j) => [j, at(j, x)]));
-      if (2 ** movers.length <= cap) combos.push(...grid([0, 1]));
-      together.how = `all at one share of their travel at once, in ${steps} steps${2 ** movers.length <= cap ? ', and their ends in every combination' : ''} (too many joints to combine every place: ${3 ** movers.length} poses for their ends and middles alone)`;
-    }
-    const seen = new Set(poses.map((c) => JSON.stringify(movers.map((j) => r3(c.values[j.id]?.[0] ?? 0)))));
-    for (const c of combos) {
-      const key = JSON.stringify(c.map(([, v]) => r3(v)));
-      if (seen.has(key)) continue;
-      seen.add(key);
-      poses.push({
-        label: c.map(([j, v]) => `${j.id} at ${n3(v, 1)}`).join(', '),
-        values: { ...base, ...Object.fromEntries(c.map(([j, v]) => [j.id, [v]])) },
-      });
-    }
+  if (movers.length > 1) togetherPoses(set, movers, poses, together);
+  return { poses, movers, together };
+}
+
+// the movers swept together (frame.together): every combination of their steps, else of their ends and middles, else
+// all at one share of their travel at once and their ends combined; a combination already solved is not solved again
+function togetherPoses(set, movers, poses, together) {
+  const steps = FRAME_CHECK.sweep.value,
+    cap = FRAME_CHECK.together.value,
+    at = (j, share) => j.dofs[0][0] + (j.dofs[0][1] - j.dofs[0][0]) * share;
+  const shares = (n) => Array.from({ length: n + 1 }, (_, k) => k / n),
+    grid = (sh) => movers.reduce((acc, j) => acc.flatMap((c) => sh.map((x) => [...c, [j, at(j, x)]])), [[]]);
+  let combos;
+  if ((steps + 1) ** movers.length <= cap) {
+    combos = grid(shares(steps));
+    together.how = `every combination of their ${steps + 1} places each`;
+  } else if (3 ** movers.length <= cap) {
+    combos = grid(shares(2));
+    together.how = 'every combination of their ends and middles';
+  } else {
+    combos = shares(steps).map((x) => movers.map((j) => [j, at(j, x)]));
+    const ends = 2 ** movers.length <= cap;
+    if (ends) combos.push(...grid([0, 1]));
+    together.how =
+      `all at one share of their travel at once, in ${steps} steps${ends ? ', and their ends in every combination' : ''}` +
+      ` (too many joints to combine every place: ${3 ** movers.length} poses for their ends and middles alone)`;
   }
-  // what a joint must push or turn against ("loads" on joints: a force on a slide, a torque on a hinge, and a belt's
-  // push at its carriage's acceleration), carried through the joint, held by its motor, into the beam its chain is
-  // mounted on: each in every pose, one way and then the other (none says which way it acts). A belt's share of its
-  // carriage's own weight along the travel is that weight, already on the frame, so it is not counted again
-  const onJoints = [];
-  for (const l of loadsOn(s)) {
+  const seen = new Set(poses.map((c) => JSON.stringify(movers.map((j) => r3(c.values[j.id]?.[0] ?? 0)))));
+  for (const c of combos) {
+    const key = JSON.stringify(c.map(([, v]) => r3(v)));
+    if (seen.has(key)) continue;
+    seen.add(key);
+    poses.push({
+      label: c.map(([j, v]) => `${j.id} at ${n3(v, 1)}`).join(', '),
+      values: { ...set.base, ...Object.fromEntries(c.map(([j, v]) => [j.id, [v]])) },
+    });
+  }
+}
+
+// What a joint must push or turn against ("loads" on joints: a force on a slide, a torque on a hinge, and a belt's
+// push at its carriage's acceleration), carried through the joint, held by its motor, into the beam its chain is
+// mounted on: each in every pose, one way and then the other (none says which way it acts). A belt's share of its
+// carriage's own weight along the travel is that weight, already on the frame, so it is not counted again
+function jointLoads(set, beams, onJoints, loose) {
+  const { motion } = set;
+  for (const l of loadsOn(set.s)) {
     if (l.joint == null || l.beltWeight || !(Math.abs(l.value) > 0)) continue;
     const j = motion.joints.find((x) => x.id === l.joint),
-      mt = j ? mountOf(j.child) : null;
+      mt = j ? mountOf(set, beams, j.child) : null;
     if (!j) continue;
     if (!mt) {
       loose.push(`the load on ${j.id}`);
@@ -644,19 +727,23 @@ export function frameModelOf(s, helpers) {
       mount: mt,
     });
   }
-  // a motor turning a joint mounted on a beam, the motor itself on a still beam: what it does to the frame. Driving a
-  // hinge, the torque it turns the arm with is held at its own mount (the arm's inertia pushes back through it): its
-  // most torque at its working speed, through its gearing, one way and the other in every pose, as a joint's load at the
-  // motor's mount. Run into a hard stop at an end of the travel, it stalls there with its holding torque: the stop and
-  // the motor's mount take that push (or turn) equal and opposite, a pair inside the frame, along the joint's line
-  const stalls = [];
+}
+
+// A motor turning a joint mounted on a beam, the motor itself on a still beam: what it does to the frame. Driving a
+// hinge, the torque it turns the arm with is held at its own mount (the arm's inertia pushes back through it): its
+// most torque at its working speed, through its gearing, one way and the other in every pose, as a joint's load at the
+// motor's mount. Run into a hard stop at an end of the travel, it stalls there with its holding torque: the stop and
+// the motor's mount take that push (or turn) equal and opposite, a pair inside the frame, along the joint's line
+function motorLoads(set, beams, onJoints, stalls, loose) {
+  const { motion } = set;
+  const driven = motion.joints.filter(
+    (x) => moving(x) && x.dofs?.length === 1 && !motion.joints.some((y) => y.follow?.[0] === x.id),
+  );
   for (const d of motion.drives || []) {
     if (!d.joint) continue;
     const fg = (x) => d.model?.figures?.[x]?.value,
       hold = atCurrent(d.model, d.spec, fg('holding_torque') ?? fg('stall_torque') ?? 0);
-    for (const j of motion.joints.filter(
-      (x) => moving(x) && x.dofs?.length === 1 && !motion.joints.some((y) => y.follow?.[0] === x.id),
-    )) {
+    for (const j of driven) {
       let t;
       try {
         t = trainFrom(motion, j.id);
@@ -664,182 +751,186 @@ export function frameModelOf(s, helpers) {
         continue;
       }
       if (t.root !== d.joint) continue;
-      const mt = mountOf(j.child),
-        mm = mountOf(d.item);
+      const mt = mountOf(set, beams, j.child),
+        mm = mountOf(set, beams, d.item);
       if (!mt) continue;
       if (!mm || mm.mover) {
         loose.push(`${d.id}'s push on ${j.id} (the motor moves with what it drives, or is on no beam)`);
         continue;
       }
-      const out = (T) =>
-          t.slide != null
-            ? (T * t.ratio * t.efficiency * 1000 * Math.PI) / (180 * t.slide)
-            : T * t.ratio * t.efficiency,
-        unit = t.slide != null ? 'N' : 'N m';
-      if (j.type === 'revolute') {
-        let avail = 0;
-        try {
-          avail = mountTorque(d);
-        } catch {
-          avail = 0;
-        }
-        if (avail > 0)
-          onJoints.push({
-            joint: j,
-            value: out(avail),
-            unit,
-            note: `${d.id}'s reaction, the most torque it turns ${j.id} with`,
-            belt: null,
-            mount: mm,
-            motor: d.id,
-          });
-      }
-      if (hold > 0)
-        for (const [end, sign] of [
-          [j.dofs[0][0], -1],
-          [j.dofs[0][1], 1],
-        ])
-          stalls.push({
-            joint: j,
-            motor: d.id,
-            value: out(hold),
-            unit,
-            sign,
-            end,
-            mount: mt,
-            motorMount: mm,
-            hold,
-            label: `${j.id} at ${n3(end, 1)}, ${d.id} stalled against its stop`,
-          });
+      motorOnJoint({ d, j, t, mt, mm, hold }, onJoints, stalls);
     }
   }
-  const cases = [
+}
+
+// one motor d driving joint j through its train t: its reaction at its mount mm (a hinge), and its stall at each end
+function motorOnJoint({ d, j, t, mt, mm, hold }, onJoints, stalls) {
+  const out = (T) =>
+      t.slide != null ? (T * t.ratio * t.efficiency * 1000 * Math.PI) / (180 * t.slide) : T * t.ratio * t.efficiency,
+    unit = t.slide != null ? 'N' : 'N m';
+  if (j.type === 'revolute') {
+    let avail = 0;
+    try {
+      avail = mountTorque(d);
+    } catch {
+      avail = 0;
+    }
+    if (avail > 0)
+      onJoints.push({
+        joint: j,
+        value: out(avail),
+        unit,
+        note: `${d.id}'s reaction, the most torque it turns ${j.id} with`,
+        belt: null,
+        mount: mm,
+        motor: d.id,
+      });
+  }
+  if (hold > 0)
+    for (const [end, sign] of [
+      [j.dofs[0][0], -1],
+      [j.dofs[0][1], 1],
+    ])
+      stalls.push({
+        joint: j,
+        motor: d.id,
+        value: out(hold),
+        unit,
+        sign,
+        end,
+        mount: mt,
+        motorMount: mm,
+        hold,
+        label: `${j.id} at ${n3(end, 1)}, ${d.id} stalled against its stop`,
+      });
+}
+
+// the load cases: each pose, twice where joints carry loads (one way, then the other), and each motor's stall
+function frameCases(set, poses, onJoints, stalls) {
+  return [
     ...(onJoints.length
       ? poses.flatMap((c) => [
           { ...c, label: `${c.label}, joint loads +`, push: 1 },
           { ...c, label: `${c.label}, joint loads -`, push: -1 },
         ])
       : poses),
-    ...stalls.map((x) => ({ label: x.label, values: { ...base, [x.joint.id]: [x.end] }, stall: x })),
+    ...stalls.map((x) => ({ label: x.label, values: { ...set.base, [x.joint.id]: [x.end] }, stall: x })),
   ];
+}
 
-  // what weighs on the frame: items (beams' own weight is the elements'), and the masses of "loads"
-  const masses = massesOf(s, { placeItems, jointValues }),
-    carried = [],
-    unknown = [];
-  // a panel (not a door) on a bay of frame beams is a shear web of the frame: its weight goes to its bay's corners; on
-  // beams that make no bay, its weight is spread along those of the frame
-  const sheets = (s.panels ?? [])
+// What weighs on the frame: items (beams' own weight is the elements'), each carried where its chain of mounts meets a
+// still beam. A panel (not a door) on a bay of frame beams is a shear web of the frame (`sheets`): its weight goes to
+// its bay's corners; on beams that make no bay, its weight is spread along those of the frame
+function carriedItems(set, beams, left, riding, out) {
+  const masses = massesOf(set.s, { placeItems: set.helpers.placeItems, jointValues: set.helpers.jointValues });
+  out.sheets = (set.s.panels ?? [])
     .filter((p) => !p.door && p.bay?.some((id) => beams.has(id)))
     .map((p) => ({ ...p, kg: (p.model?.grams ?? 0) / 1000 }));
+  const skip = (id) =>
+    beams.has(id) || left.includes(id) || riding.some((x) => x.o.id === id) || out.sheets.some((p) => p.id === id);
   for (const q of masses) {
-    if (
-      beams.has(q.id) ||
-      left.includes(q.id) ||
-      riding.some((x) => x.o.id === q.id) ||
-      sheets.some((p) => p.id === q.id)
-    )
-      continue;
+    if (skip(q.id)) continue;
     if (!q.known) {
-      unknown.push(q.id);
+      out.unknown.push(q.id);
       continue;
     }
     if (!(q.kg > 0)) continue;
-    const mt = mountOf(q.item);
+    const mt = mountOf(set, beams, q.item);
     if (!mt) {
-      loose.push(q.id);
+      out.loose.push(q.id);
       continue;
     }
-    carried.push({ id: q.id, item: q.item, kg: q.kg, centre: q.centre, mount: mt });
+    out.carried.push({ id: q.id, item: q.item, kg: q.kg, centre: q.centre, mount: mt });
   }
-  // a beam riding a moving joint (a gantry's cross beam on its carriages): its sheet's weight at its middle, carried
-  // where its chain of mounts meets a still beam, like any mounted item
-  // A riding beam lying across two parallel beams at one level (a gantry's beam on its two side beams) rests on both,
-  // though its joint is on one: its weight is shared between them by the lever rule, as a beam on two supports
-  const rides = [];
+}
+
+// A beam riding a moving joint (a gantry's cross beam on its carriages): its sheet's weight at its middle, carried
+// where its chain of mounts meets a still beam, like any mounted item. A riding beam lying across two parallel beams
+// at one level (a gantry's beam on its two side beams) rests on both, though its joint is on one: its weight is shared
+// between them by the lever rule, as a beam on two supports
+function ridingBeams(set, beams, riding, out) {
   for (const { o, k } of riding) {
     const kg = (o.beam.weight?.sheet ?? o.beam.mass ?? 0) / 1000,
-      mt = mountOf(k),
-      on = byChild.get(k);
+      mt = mountOf(set, beams, k),
+      on = set.byChild.get(k);
     if (!(kg > 0)) {
-      unknown.push(o.id);
+      out.unknown.push(o.id);
       continue;
     }
     if (!mt) {
-      loose.push(o.id);
+      out.loose.push(o.id);
       continue;
     }
-    const share = mt.joint.child === k ? restsOn(o, k, mt) : null;
+    const share = mt.joint.child === k ? restsAcross(set, beams, o, k, mt) : null;
     if (share)
-      for (const x of share) carried.push({ id: o.id, item: k, kg: kg * x.part, centre: [0, 0, x.s], mount: x.mount });
-    else carried.push({ id: o.id, item: k, kg, centre: [0, 0, o.beam.length / 2], mount: mt });
-    rides.push({
+      for (const x of share)
+        out.carried.push({ id: o.id, item: k, kg: kg * x.part, centre: [0, 0, x.s], mount: x.mount });
+    else out.carried.push({ id: o.id, item: k, kg, centre: [0, 0, o.beam.length / 2], mount: mt });
+    out.rides.push({
       id: o.id,
       joint: (mt.mover ?? on)?.id ?? null,
       kg,
       on: share ? share.map((x) => ({ beam: x.mount.beam.id, share: x.part })) : [{ beam: mt.beam.id, share: 1 }],
     });
   }
-  const loads = [];
-  (motion.loads || []).forEach((l, i) => {
+}
+
+// where the assembly's load i is said to be, in words: its address, or its item and point
+function loadWhere(set, i, l) {
+  const said = set.s.a.loads?.[i]?.at;
+  if (typeof said === 'string') return said;
+  if (!said?.item) return set.ids[l.item];
+  return `${said.item}${said.at ? ` at (${said.at.map((x) => n3(set.s.num(x), 1)).join(', ')})` : ''}`;
+}
+
+// the assembly's "loads" that are masses: on a beam of the frame at their place along it, else where their item's
+// chain of mounts meets one
+function massLoads(set, beams, out) {
+  (set.motion.loads || []).forEach((l, i) => {
     if (l.mass == null) return;
-    const said = s.a.loads?.[i]?.at,
-      where =
-        typeof said === 'string'
-          ? said
-          : said?.item
-            ? `${said.item}${said.at ? ` at (${said.at.map((x) => n3(s.num(x), 1)).join(', ')})` : ''}`
-            : ids[l.item],
-      point = [l.frame[3], l.frame[7], l.frame[11]];
-    if (beams.has(ids[l.item])) {
-      const b = beams.get(ids[l.item]);
-      loads.push({
-        index: i,
-        kg: l.mass,
-        where,
-        item: l.item,
-        point,
-        beam: b,
-        z: snap(b, Math.max(0, Math.min(b.L, point[2]))),
-        note: l.note,
-      });
+    const where = loadWhere(set, i, l),
+      point = [l.frame[3], l.frame[7], l.frame[11]],
+      b = beams.get(set.ids[l.item]);
+    if (b) {
+      const z = snapStation(b, Math.max(0, Math.min(b.L, point[2])));
+      out.loads.push({ index: i, kg: l.mass, where, item: l.item, point, beam: b, z, note: l.note });
       return;
     }
-    const mt = mountOf(l.item);
+    const mt = mountOf(set, beams, l.item);
     if (!mt) {
-      loose.push(`load ${i + 1} (${where})`);
+      out.loose.push(`load ${i + 1} (${where})`);
       return;
     }
-    loads.push({ index: i, kg: l.mass, where, item: l.item, point, mount: mt, note: l.note });
+    out.loads.push({ index: i, kg: l.mass, where, item: l.item, point, mount: mt, note: l.note });
   });
-  for (const c of [...carried, ...loads.filter((l) => l.mount), ...onJoints])
-    for (const cs of poses) snap(c.mount.beam, mountStation(c.mount, cs.values));
-  for (const x of stalls) {
-    const v = { ...base, [x.joint.id]: [x.end] };
-    snap(x.mount.beam, mountStation(x.mount, v));
-    snap(x.motorMount.beam, mountStation(x.motorMount, v));
-  }
-  // named points, and every guide's travel
-  const points = (opts.points ?? []).map((p, i) => {
+}
+
+// named points (frame.points), each a station on its beam
+function namedPoints(set, beams) {
+  return (set.opts.points ?? []).map((p, i) => {
     const t = String(p),
-      id = t.split('.')[0],
-      b = beams.get(id);
+      b = beams.get(t.split('.')[0]);
     if (!b)
       throw new Error(
-        `frame.points ${i + 1}: ${shown(p)} is on a beam of the frame, as x1.top@50% (beams: ${[...beams.keys()].join(', ')})`,
+        `frame.points ${i + 1}: ${shown(p)} is on a beam of the frame, as x1.top@50% ` +
+          `(beams: ${[...beams.keys()].join(', ')})`,
       );
-    const r = motion.address(t, `frame.points ${i + 1}`);
-    return { where: t, beam: b, z: snap(b, Math.max(0, Math.min(b.L, r.frame[11]))) };
+    const r = set.motion.address(t, `frame.points ${i + 1}`);
+    return { where: t, beam: b, z: snapStation(b, Math.max(0, Math.min(b.L, r.frame[11]))) };
   });
-  const guides = (s.guides || [])
+}
+
+// every guide's travel on a beam of the frame: its ends and middle are stations
+function guideTravels(set, beams) {
+  return (set.s.guides || [])
     .filter((g) => beams.has(g.beam))
     .map((g) => {
       const b = beams.get(g.beam),
         from = Math.max(0, g.from),
         to = Math.min(b.L, g.from + g.length);
-      snap(b, from);
-      snap(b, to);
-      snap(b, (from + to) / 2);
+      snapStation(b, from);
+      snapStation(b, to);
+      snapStation(b, (from + to) / 2);
       return {
         id: g.id,
         kind: g.kind,
@@ -849,28 +940,63 @@ export function frameModelOf(s, helpers) {
         tolerance: (g.terms ?? g.model?.terms ?? []).find((x) => x.term === 'rail parallelism') ?? null,
       };
     });
+}
 
-  // the frame's feet (a foot, a levelling foot, a castor plate or a stacking foot, printed or bought), each with the
-  // beam end it stands under: by its address (z1.a), or for one placed by a point (or any other address), the beam end
-  // whose axis is nearest where it stands, to be taken within FRAME_CHECK.reach
-  const endOf = (b, e) => ({ where: `${b.id}.${e}`, beam: b, z: e === 'a' ? 0 : b.L });
-  const footItems = [],
+/**
+ * The loads step: what weighs on the frame and pushes on it, each at a station on a beam. Loads on joints and motors'
+ * reactions and stalls (onJoints, stalls), the load cases they make of the poses, the items carried and the beams
+ * riding moving joints (carried, rides), the assembly's masses (loads), the panels on its bays (sheets), and the named
+ * points and guides' travels, which are stations too. What is on no beam is named in `loose`, what has no mass in
+ * `unknown`.
+ * @param {object} set frameSetting's @param {{ beams: Map<string, object>, left: string[], riding: object[] }} fb
+ *   frameBeams' @param {{ poses: object[] }} fp framePoses'
+ */
+export function frameLoads(set, { beams, left, riding }, { poses }) {
+  const out = { onJoints: [], stalls: [], carried: [], rides: [], loads: [], unknown: [], loose: [], sheets: [] };
+  jointLoads(set, beams, out.onJoints, out.loose);
+  motorLoads(set, beams, out.onJoints, out.stalls, out.loose);
+  out.cases = frameCases(set, poses, out.onJoints, out.stalls);
+  carriedItems(set, beams, left, riding, out);
+  ridingBeams(set, beams, riding, out);
+  massLoads(set, beams, out);
+  // each mount's station in every pose, and a stall's at its stop and its motor's mount
+  for (const c of [...out.carried, ...out.loads.filter((l) => l.mount), ...out.onJoints])
+    for (const cs of poses) snapStation(c.mount.beam, mountStation(c.mount, cs.values));
+  for (const x of out.stalls) {
+    const v = { ...set.base, [x.joint.id]: [x.end] };
+    snapStation(x.mount.beam, mountStation(x.mount, v));
+    snapStation(x.motorMount.beam, mountStation(x.motorMount, v));
+  }
+  out.points = namedPoints(set, beams);
+  out.guides = guideTravels(set, beams);
+  return out;
+}
+
+// The frame's feet (a foot, a levelling foot, a castor plate or a stacking foot, printed or bought), each with the
+// beam end it stands under: by its address (z1.a), or for one placed by a point (or any other address), the beam end
+// whose axis is nearest where it stands, to be taken within FRAME_CHECK.reach
+const endOf = (b, e) => ({ where: `${b.id}.${e}`, beam: b, z: e === 'a' ? 0 : b.L });
+function footKind(it, boughtSets) {
+  // (a bought item is the kind of foot its set says it is, whatever the set is named; a set that says nothing is
+  // taken for a foot by its name, as before)
+  const set = it.bought ? boughtSets.get(it.id) : null;
+  const named = it.bought && /foot|castor/i.test(it.bought) && !set ? 'foot' : null;
+  return { set, kind: it.fitting?.kind ?? (FEET.includes(set) ? set : named) };
+}
+function footItemsOf(set, beams) {
+  const { s, ids, worlds } = set,
+    out = [],
     boughtSets = new Map(s.objects.filter((o) => o.bought).map((o) => [o.id, o.bought.fitting?.fitting]));
   for (const it of s.a.items || []) {
-    // (a bought item is the kind of foot its set says it is, whatever the set is named; a set that says nothing is
-    // taken for a foot by its name, as before)
-    const set = it.bought ? boughtSets.get(it.id) : null,
-      kind =
-        it.fitting?.kind ??
-        (FEET.includes(set) ? set : it.bought && /foot|castor/i.test(it.bought) && !set ? 'foot' : null);
+    const { set: fitting, kind } = footKind(it, boughtSets);
     if (!FEET.includes(kind)) continue;
     const m = typeof it.at === 'string' ? /^([\w-]+)\.([ab])(\.\d+)?$/.exec(it.at.trim()) : null;
     if (m) {
-      if (beams.has(m[1])) footItems.push({ id: it.id, kind, end: endOf(beams.get(m[1]), m[2]) });
+      if (beams.has(m[1])) out.push({ id: it.id, kind, end: endOf(beams.get(m[1]), m[2]) });
       continue;
     }
     // (a bought item placed by a point is a foot only where its set says it is one: a levelling foot)
-    if (it.bought && set !== 'levelling-foot') continue;
+    if (it.bought && fitting !== 'levelling-foot') continue;
     const k = ids.indexOf(it.id);
     if (k < 0 || !worlds[k]) continue;
     const p = [worlds[k][3], worlds[k][7], worlds[k][11]];
@@ -878,70 +1004,83 @@ export function frameModelOf(s, helpers) {
     for (const b of beams.values())
       for (const e of ['a', 'b']) {
         const x = endOf(b, e),
-          d = Math.hypot(...sub(at(b, x.z), p));
+          d = Math.hypot(...sub(beamPoint(b, x.z), p));
         if (!near || d < near.distance) near = { ...x, distance: d };
       }
-    footItems.push({ id: it.id, kind, at: p, near });
+    out.push({ id: it.id, kind, at: p, near });
   }
+  return out;
+}
 
-  // supports
-  const supports = [];
-  if (opts.supports != null) {
-    if (typeof opts.supports !== 'object' || Array.isArray(opts.supports))
-      throw new Error(`frame.supports is { "z1.a": "pinned", "z2.a": "fixed" } (got ${shown(opts.supports)})`);
-    if (!Object.keys(opts.supports).length)
+// the supports the assembly says, in "frame": { "supports" }: refused by name where one is not on a beam of the frame
+// or says neither pinned, fixed nor resting
+function saidSupports(set, beams, given) {
+  if (typeof given !== 'object' || Array.isArray(given))
+    throw new Error(`frame.supports is { "z1.a": "pinned", "z2.a": "fixed" } (got ${shown(given)})`);
+  if (!Object.keys(given).length)
+    throw new Error(
+      'frame.supports names no support: give at least one place the frame is held, as { "z1.a": "pinned" }, ' +
+        'or leave supports out to stand the frame on its feet or its lowest ends',
+    );
+  const out = [];
+  for (const [addr, how] of Object.entries(given)) {
+    const id = addr.split('.')[0],
+      b = beams.get(id);
+    if (!b)
       throw new Error(
-        'frame.supports names no support: give at least one place the frame is held, as { "z1.a": "pinned" }, or leave supports out to stand the frame on its feet or its lowest ends',
+        `frame.supports: "${addr}" is on a beam of the frame, as z1.a or x1.bottom@50% ` +
+          `(beams: ${[...beams.keys()].join(', ')})`,
       );
-    for (const [addr, how] of Object.entries(opts.supports)) {
-      const id = addr.split('.')[0],
-        b = beams.get(id);
-      if (!b)
-        throw new Error(
-          `frame.supports: "${addr}" is on a beam of the frame, as z1.a or x1.bottom@50% (beams: ${[...beams.keys()].join(', ')})`,
-        );
-      if (!['pinned', 'fixed', 'resting'].includes(how))
-        throw new Error(
-          `frame.supports: "${addr}" is held pinned (from moving), fixed (from turning too) or resting (from moving and from twisting about the beam's length: a beam lying across a round bar) (got ${shown(how)})`,
-        );
-      const k = b.u.findIndex((c) => Math.abs(Math.abs(c) - 1) < 1e-6);
-      if (how === 'resting' && k < 0)
-        throw new Error(
-          `frame.supports: "${addr}" rests on a bar, held from twisting about its length, and ${id} does not run along x, y or z: hold it pinned or fixed`,
-        );
-      const r = motion.address(addr, 'frame.supports');
-      supports.push({
-        where: addr,
-        beam: b,
-        z: snap(b, Math.max(0, Math.min(b.L, r.frame[11]))),
-        how,
-        why: 'frame.supports',
-        said: true,
-        ...(how === 'resting' ? { twist: `r${'xyz'[k]}` } : {}),
-      });
-    }
-  } else {
-    for (const ft of footItems) {
-      const e = ft.end ?? (ft.near && ft.near.distance <= FRAME_CHECK.reach.value ? ft.near : null);
-      if (!e) continue;
-      if (!supports.some((x) => x.beam === e.beam && x.z === e.z))
-        supports.push({ where: e.where, beam: e.beam, z: e.z, how: 'pinned', why: `${ft.id}, a ${ft.kind}` });
-    }
-    if (!supports.length) {
-      const ends = [...beams.values()].flatMap((b) =>
-        [
-          ['a', 0],
-          ['b', b.L],
-        ].map(([e, z]) => ({ b, e, z, h: -dot(at(b, z), down) })),
+    if (!['pinned', 'fixed', 'resting'].includes(how))
+      throw new Error(
+        `frame.supports: "${addr}" is held pinned (from moving), fixed (from turning too) or resting (from moving ` +
+          `and from twisting about the beam's length: a beam lying across a round bar) (got ${shown(how)})`,
       );
-      const low = Math.min(...ends.map((x) => x.h));
-      for (const x of ends)
-        if (x.h <= low + 1)
-          supports.push({ where: `${x.b.id}.${x.e}`, beam: x.b, z: x.z, how: 'pinned', why: 'a lowest end' });
-    }
+    const k = b.u.findIndex((c) => Math.abs(Math.abs(c) - 1) < 1e-6);
+    if (how === 'resting' && k < 0)
+      throw new Error(
+        `frame.supports: "${addr}" rests on a bar, held from twisting about its length, and ${id} does not run ` +
+          'along x, y or z: hold it pinned or fixed',
+      );
+    const r = set.motion.address(addr, 'frame.supports');
+    out.push({
+      where: addr,
+      beam: b,
+      z: snapStation(b, Math.max(0, Math.min(b.L, r.frame[11]))),
+      how,
+      why: 'frame.supports',
+      said: true,
+      ...(how === 'resting' ? { twist: `r${'xyz'[k]}` } : {}),
+    });
   }
-  // each foot and the place the frame stands on it: its beam end, or for a foot placed by a point the support nearest
-  // it within FRAME_CHECK.reach; else why it is matched to none (footFindings reads the frame's reaction there)
+  return out;
+}
+
+// with no supports said: the beam ends its feet stand under, else its lowest beam ends, each pinned
+function footSupports(set, beams, footItems) {
+  const out = [];
+  for (const ft of footItems) {
+    const e = ft.end ?? (ft.near && ft.near.distance <= FRAME_CHECK.reach.value ? ft.near : null);
+    if (!e) continue;
+    if (!out.some((x) => x.beam === e.beam && x.z === e.z))
+      out.push({ where: e.where, beam: e.beam, z: e.z, how: 'pinned', why: `${ft.id}, a ${ft.kind}` });
+  }
+  if (out.length) return out;
+  const ends = [...beams.values()].flatMap((b) =>
+    [
+      ['a', 0],
+      ['b', b.L],
+    ].map(([e, z]) => ({ b, e, z, h: -dot(beamPoint(b, z), set.down) })),
+  );
+  const low = Math.min(...ends.map((x) => x.h));
+  for (const x of ends)
+    if (x.h <= low + 1) out.push({ where: `${x.b.id}.${x.e}`, beam: x.b, z: x.z, how: 'pinned', why: 'a lowest end' });
+  return out;
+}
+
+// each foot and the place the frame stands on it: its beam end, or for a foot placed by a point the support nearest
+// it within FRAME_CHECK.reach; else why it is matched to none (footFindings reads the frame's reaction there)
+function footPlaces(set, footItems, supports) {
   const reach = FRAME_CHECK.reach.value,
     feet = new Map();
   for (const ft of footItems) {
@@ -951,33 +1090,61 @@ export function frameModelOf(s, helpers) {
     }
     let best = null;
     for (const sp of supports) {
-      const d = Math.hypot(...sub(at(sp.beam, sp.z), ft.at));
+      const d = Math.hypot(...sub(beamPoint(sp.beam, sp.z), ft.at));
       if (!best || d < best.distance) best = { where: sp.where, beam: sp.beam, z: sp.z, distance: d };
     }
     feet.set(
       ft.id,
-      best && best.distance <= reach
-        ? { ...best, by: 'point' }
-        : {
-            miss: best
-              ? `it is placed by a point, and the support nearest it, ${best.where}, is ${n3(best.distance, 1)} mm from where it stands, more than the ${reach} mm a foot is matched to a support within (frame.reach)${opts.supports != null ? '' : `: no beam end of the frame is that near it, so it holds nothing up. Place it at a beam's end by its address, as "at": "${ft.near?.where ?? 'z1.a'}"`}`
-              : 'it is placed by a point, and the frame has no support to match it to',
-          },
+      best && best.distance <= reach ? { ...best, by: 'point' } : { miss: footMissed(set, ft, best, reach) },
     );
   }
+  return feet;
+}
+// why a foot placed by a point holds nothing up
+function footMissed(set, ft, best, reach) {
+  if (!best) return 'it is placed by a point, and the frame has no support to match it to';
+  const away =
+    `it is placed by a point, and the support nearest it, ${best.where}, is ${n3(best.distance, 1)} mm from where ` +
+    `it stands, more than the ${reach} mm a foot is matched to a support within (frame.reach)`;
+  if (set.opts.supports != null) return away;
+  return (
+    `${away}: no beam end of the frame is that near it, so it holds nothing up. ` +
+    `Place it at a beam's end by its address, as "at": "${ft.near?.where ?? 'z1.a'}"`
+  );
+}
 
-  // joins between beams of the frame
+/**
+ * The supports step: where the frame is held, and its feet. The supports said in "frame": { "supports" }, else the
+ * beam ends its feet stand under, else its lowest beam ends, pinned (as a foot on a floor is); and each foot with the
+ * place it stands under, or why it holds nothing up.
+ * @param {object} set frameSetting's @param {Map<string, object>} beams frameBeams'
+ * @returns {{ supports: object[], feet: Map<string, object> }}
+ */
+export function frameSupports(set, beams) {
+  const footItems = footItemsOf(set, beams),
+    supports =
+      set.opts.supports != null ? saidSupports(set, beams, set.opts.supports) : footSupports(set, beams, footItems);
+  return { supports, feet: footPlaces(set, footItems, supports) };
+}
+
+/**
+ * The joins step: each join between two beams of the frame, a's end on its station on b; then only what a support
+ * holds through joins stays in the frame: a beam held by none is taken out of `beams` and named in `left`.
+ * @param {object} set frameSetting's @param {{ beams: Map<string, object>, left: string[] }} fb frameBeams' (changed)
+ * @param {object[]} supports frameSupports'
+ * @returns {object[]} the joins: { j, A, B, e, za, zb, k }
+ */
+export function frameJoins(set, { beams, left }, supports) {
   const joins = [];
-  for (const j of s.joins || []) {
+  for (const j of set.s.joins || []) {
     const [ai, bi] = j.items,
       A = beams.get(ai),
       B = beams.get(bi);
     if (!A || !B) continue;
     const e = j.end[0],
       zb = j.model.b.end != null ? (j.model.b.end === 'a' ? 0 : B.L) : j.model.b.distance;
-    joins.push({ j, A, B, e, za: e === 'a' ? 0 : A.L, zb: snap(B, zb), k: j.model.stiffness });
+    joins.push({ j, A, B, e, za: e === 'a' ? 0 : A.L, zb: snapStation(B, zb), k: j.model.stiffness });
   }
-  // only what a support holds through joins: the rest is left out, by name
   const group = new Map([...beams.keys()].map((id) => [id, id])),
     root = (x) => {
       while (group.get(x) !== x) x = group.get(x);
@@ -990,13 +1157,38 @@ export function frameModelOf(s, helpers) {
       left.push(id);
       beams.delete(id);
     }
-  const keep = (x) => beams.has(x.beam?.id ?? x.mount?.beam.id);
+  return joins;
+}
 
-  // nodes and elements
-  const nodes = {},
-    elements = [],
-    sections = {},
-    materials = {},
+/**
+ * The mesh: each beam cut into elements at its stations (a node at each), a rigid link from b's place to a's end for
+ * each join (with the join's spring at a's element end), the bays four joined beams make, and each panel on a bay as a
+ * shear web (one on beams that make no bay lies on them, `laid`).
+ * @param {Map<string, object>} beams @param {object[]} joins frameJoins' @param {object[]} sheets frameLoads'
+ */
+export function frameMesh(beams, joins, sheets) {
+  const mesh = { nodes: {}, elements: [], sections: {}, materials: {}, springs: [], loose: [] };
+  const nameAt = beamElements(beams, mesh);
+  mesh.nodeAt = (b, z) => {
+    for (const q of b.stations) if (Math.abs(q - z) < 0.05) return nameAt.get(`${b.id}|${q}`);
+    return undefined;
+  };
+  joinLinks(joins, beams, mesh);
+  // bays: four beams joined round a rectangle in one plane, two each way; each corner the node where two of their
+  // axes cross (the station a join put on the beam it lands on)
+  mesh.bays = baysOf(
+    beams,
+    joins.filter((x) => beams.has(x.A.id) && beams.has(x.B.id)),
+    mesh.nodes,
+    mesh.nodeAt,
+  );
+  Object.assign(mesh, panelWebs(beams, sheets, mesh));
+  return mesh;
+}
+
+// each beam's nodes, elements, section and material; the stiffest beam sets the rigid link's stiffness
+function beamElements(beams, mesh) {
+  const { nodes, elements, sections, materials } = mesh,
     nameAt = new Map();
   const nodeName = (b, z) => (z === 0 ? `${b.id}.a` : z === b.L ? `${b.id}.b` : `${b.id}@${n3(z)}`);
   let stiffest = 0;
@@ -1004,7 +1196,7 @@ export function frameModelOf(s, helpers) {
     const zs = [...b.stations].sort((p, q) => p - q);
     for (const z of zs) {
       const n = nodeName(b, z);
-      nodes[n] = at(b, z);
+      nodes[n] = beamPoint(b, z);
       nameAt.set(`${b.id}|${z}`, n);
     }
     sections[b.id] = b.section;
@@ -1021,15 +1213,15 @@ export function frameModelOf(s, helpers) {
         up: b.top,
       });
   }
-  const nodeAt = (b, z) => {
-    for (const q of b.stations) if (Math.abs(q - z) < 0.05) return nameAt.get(`${b.id}|${q}`);
-    return undefined;
-  };
-  const big = FRAME_CHECK.link.value,
-    rigidE = (stiffest * big) / 1e6;
+  const rigidE = (stiffest * FRAME_CHECK.link.value) / 1e6;
   materials.link = { E: rigidE, G: rigidE / 2.6 };
   sections.link = { A: 1e6 / 1e3, Iy: 1e6, Iz: 1e6, J: 1e6 }; // (E × these: the link a thousand times the stiffest beam's EI and EA)
-  const springs = [];
+  return nameAt;
+}
+
+// each join: a rigid link from b's place to a's end, and its spring at a's element end
+function joinLinks(joins, beams, mesh) {
+  const { nodes, elements, nodeAt } = mesh;
   for (const x of joins) {
     if (!beams.has(x.A.id)) continue;
     const an = nodeAt(x.A, x.za),
@@ -1039,195 +1231,208 @@ export function frameModelOf(s, helpers) {
     if (gap > 1e-6 && !elements.some((q) => q.section === 'link' && q.a === bn && q.b === an))
       elements.push({ id: `join ${x.j.index + 1}`, a: bn, b: an, section: 'link', material: 'link' });
     const el = elements.find((q) => q.of === x.A.id && (x.e === 'a' ? q.a === an : q.b === an));
-    springs.push({ x, el, end: x.e === 'a' ? 'a' : 'b' });
+    mesh.springs.push({ x, el, end: x.e === 'a' ? 'a' : 'b' });
   }
-  // bays: four beams joined round a rectangle in one plane, two each way; each corner the node where two of their axes
-  // cross (the station a join put on the beam it lands on)
-  const bays = baysOf(
-    beams,
-    joins.filter((x) => beams.has(x.A.id) && beams.has(x.B.id)),
-    nodes,
-    nodeAt,
-  );
-  // each panel on a bay as a shear web: one diagonal bar, free to bend at both ends, as stiff along it as the sheet in shear in
-  // series with its clips' grip
-  // a panel whose beams make no bay (not joined round it) is no web, but it lies on its beams: its weight is spread
-  // along each of them, a quarter each
+}
+
+// each panel on a bay as a shear web: one diagonal bar, free to bend at both ends, as stiff along it as the sheet in
+// shear in series with its clips' grip. A panel whose beams make no bay (not joined round it) is no web, but it lies
+// on its beams: its weight is spread along each of them, a quarter each
+function panelWebs(beams, sheets, mesh) {
   const webs = [],
     heldSheets = [],
     laid = [];
   for (const p of sheets) {
-    const bay = bays.find((b) => b.beams.length === p.bay.length && p.bay.every((id) => b.beams.includes(id)));
+    const bay = mesh.bays.find((b) => b.beams.length === p.bay.length && p.bay.every((id) => b.beams.includes(id)));
     if (!bay) {
       const on = p.bay.filter((id) => beams.has(id));
       if (p.kg > 0 && on.length) laid.push({ id: p.id, kg: p.kg, beams: on });
-      else if (!on.length) loose.push(p.id);
+      else if (!on.length) mesh.loose.push(p.id);
       continue;
     }
     const w = webOf(bay, p.sheet, p.thickness, p.items.length, p.id);
     webs.push(w);
-    heldSheets.push({ ...p, bay: bays.indexOf(bay) });
-    elements.push(w.element);
+    heldSheets.push({ ...p, bay: mesh.bays.indexOf(bay) });
+    mesh.elements.push(w.element);
   }
-  const supportMap = {},
-    mapSupports = () => {
-      for (const sp of supports.filter(keep))
-        supportMap[nodeAt(sp.beam, sp.z)] =
-          sp.how === 'fixed' ? 'fixed' : { x: true, y: true, z: true, ...(sp.twist ? { [sp.twist]: true } : {}) };
-    };
-  mapSupports();
-  // (a freedom nothing holds, which the loads do not move, is held for the solve and named in frame.solve: a frame in
-  // one plane on pinned feet sways out of it, a beam pinned at both ends spins on its axis)
-  const withSprings = (rigid) => ({
-    nodes,
-    sections,
-    materials,
+  return { webs, heldSheets, laid };
+}
+
+// the model @rulecad/fea/frame solves: the mesh on its supports, under gravity, with the joins' springs or rigid.
+// (a freedom nothing holds, which the loads do not move, is held for the solve and named in frame.solve: a frame in
+// one plane on pinned feet sways out of it, a beam pinned at both ends spins on its axis)
+function solveModel(mesh, supportMap, down, rigid) {
+  return {
+    nodes: mesh.nodes,
+    sections: mesh.sections,
+    materials: mesh.materials,
     supports: supportMap,
     gravity: scale(down, G),
     loose: 'hold',
-    elements: elements.map((q) => {
-      const sp = rigid ? [] : springs.filter((p) => p.el === q);
-      return sp.length
-        ? {
-            ...q,
-            ends: endSprings(sp.map((p) => ({ end: p.end, k: p.x.k }))),
-          }
-        : q;
+    elements: mesh.elements.map((q) => {
+      const sp = rigid ? [] : mesh.springs.filter((p) => p.el === q);
+      return sp.length ? { ...q, ends: endSprings(sp.map((p) => ({ end: p.end, k: p.x.k }))) } : q;
     }),
-  });
+  };
+}
+// each support kept as the node it holds, and how: fixed, or its three movements (and its twist, resting)
+function supportsMap(supports, keep, nodeAt, into = {}) {
+  for (const sp of supports.filter(keep))
+    into[nodeAt(sp.beam, sp.z)] =
+      sp.how === 'fixed' ? 'fixed' : { x: true, y: true, z: true, ...(sp.twist ? { [sp.twist]: true } : {}) };
+  return into;
+}
 
-  // Supports guessed at the lowest ends are pinned. Where that leaves the frame free to move (two posts and a rail
-  // leaning over out of their plane, a beam on the floor rolling on its axis with a post on it), the guess takes
-  // what a beam on the floor has: a beam with both ends lowest lies on its face and rests (held from twisting about
-  // its length, as "resting" holds it), and a beam standing on its lowest end stands on its end face, held from
-  // turning (fixed). Supports said in "frame": { "supports" } or by feet are never changed.
-  const axisOfBeam = (b) => b.u.findIndex((c) => Math.abs(Math.abs(c) - 1) < 1e-6);
-  // (the guess is said: frame.solve warns that the frame would be free on pinned feet, so every figure rests on ends
-  // held that nobody gave, and frame.rack, frame.buckling and frame.frequency say they rest on it: fm.guess)
+/**
+ * Supports guessed at the lowest ends are pinned. Where that leaves the frame free to move (two posts and a rail
+ * leaning over out of their plane, a beam on the floor rolling on its axis with a post on it), the guess takes what a
+ * beam on the floor has: a beam with both ends lowest lies on its face and rests (held from twisting about its length,
+ * as "resting" holds it), and a beam standing on its lowest end stands on its end face, held from turning (fixed).
+ * Supports said in "frame": { "supports" } or by feet are never changed. The guess is said: frame.solve warns that the
+ * frame would be free on pinned feet, so every figure rests on ends held that nobody gave, and frame.rack,
+ * frame.buckling and frame.frequency say they rest on it (fm.guess). Changes the supports guessed, and supportMap.
+ * @returns {{ free: object[], ways: object[], supports: object[] } | null} null where nothing is guessed or changed
+ */
+export function guessSupports({ supports, keep, mesh, supportMap, down }) {
   const guessed = supports.filter((x) => x.why === 'a lowest end' && keep(x));
-  let guess = null;
-  if (guessed.length && supports.every((x) => x.why === 'a lowest end')) {
-    let free = [];
-    // (in the model as solved and in the pieces modes and buckling are solved in, where a freedom can show that
-    // rounding hid in the whole: either says the frame is free)
-    for (const rigid of [false, true])
-      for (const m of [withSprings(rigid), subdivide(withSprings(rigid), 4)])
-        try {
-          free.push(...solveFrame(m).mechanisms);
-        } catch {
-          /* refused: said by the solve itself */
-        }
-    if (free.length) {
-      for (const x of guessed) {
-        const lies = supports.some((y) => y !== x && y.beam === x.beam) && axisOfBeam(x.beam) >= 0,
-          stands = Math.abs(dot(x.beam.u, down)) > 1 - 1e-6;
-        if (lies)
-          Object.assign(x, {
-            how: 'resting',
-            why: 'a lowest end of a beam lying on its face',
-            twist: `r${'xyz'[axisOfBeam(x.beam)]}`,
-          });
-        else if (stands) Object.assign(x, { how: 'fixed', why: 'a lowest end, standing on its end face' });
+  if (!guessed.length || !supports.every((x) => x.why === 'a lowest end')) return null;
+  const free = [];
+  // (in the model as solved and in the pieces modes and buckling are solved in, where a freedom can show that
+  // rounding hid in the whole: either says the frame is free)
+  for (const rigid of [false, true])
+    for (const m of [
+      solveModel(mesh, supportMap, down, rigid),
+      subdivide(solveModel(mesh, supportMap, down, rigid), 4),
+    ])
+      try {
+        free.push(...solveFrame(m).mechanisms);
+      } catch {
+        /* refused: said by the solve itself */
       }
-      mapSupports();
-      const seen = new Set();
-      const ways = free.filter((l) => {
-        const k = `${l.node} ${l.freedom}`;
-        return !seen.has(k) && seen.add(k);
+  if (!free.length) return null;
+  const axisOfBeam = (b) => b.u.findIndex((c) => Math.abs(Math.abs(c) - 1) < 1e-6);
+  for (const x of guessed) {
+    const lies = supports.some((y) => y !== x && y.beam === x.beam) && axisOfBeam(x.beam) >= 0,
+      stands = Math.abs(dot(x.beam.u, down)) > 1 - 1e-6;
+    if (lies)
+      Object.assign(x, {
+        how: 'resting',
+        why: 'a lowest end of a beam lying on its face',
+        twist: `r${'xyz'[axisOfBeam(x.beam)]}`,
       });
-      guess = {
-        free: ways.map(({ node, freedom }) => ({ node, freedom })),
-        ways,
-        supports: guessed
-          .filter((x) => x.why !== 'a lowest end')
-          .map((x) => ({ where: x.where, how: x.how, why: x.why })),
-      };
-      if (!guess.supports.length) guess = null; // (nothing changed: the guess stays pinned, and the solve says what is free)
-    }
+    else if (stands) Object.assign(x, { how: 'fixed', why: 'a lowest end, standing on its end face' });
   }
-  // the loads at each pose: every carried item's and load's weight as a force and a moment at its node
-  const nodeLoads = (values, only, push, stall) => {
-    const W = placeItems(motion, values),
+  supportsMap(supports, keep, mesh.nodeAt, supportMap);
+  const seen = new Set();
+  const ways = free.filter((l) => {
+    const k = `${l.node} ${l.freedom}`;
+    return !seen.has(k) && seen.add(k);
+  });
+  const changed = guessed
+    .filter((x) => x.why !== 'a lowest end')
+    .map((x) => ({ where: x.where, how: x.how, why: x.why }));
+  // (nothing changed: the guess stays pinned, and the solve says what is free)
+  return changed.length
+    ? { free: ways.map(({ node, freedom }) => ({ node, freedom })), ways, supports: changed }
+    : null;
+}
+
+// The loads at a pose: every carried item's and load's weight as a force and a moment at its node, each panel's at
+// its bay's corners or along its beams, each joint's load one way (push 1) or the other (-1), and a motor's stall
+function nodeLoadsOf(fr) {
+  const { motion, mesh, keep } = fr,
+    { nodes, nodeAt, elements } = mesh;
+  return (values, only, push, stall) => {
+    const W = fr.helpers.placeItems(motion, values),
       out = [];
     const put = (b, z, C, kg) => {
       const n = nodeAt(b, z);
       if (!n)
         throw new Error(`frame: no node on ${b.id} at ${n3(z)} mm for a load (a pose this check did not foresee)`);
-      const F = scale(down, kg * G);
+      const F = scale(fr.down, kg * G);
       out.push({ node: n, force: F, moment: cross(sub(C, nodes[n]), F) });
     };
-    for (const c of only ? [] : carried.filter(keep))
+    for (const c of only ? [] : fr.carried.filter(keep))
       put(c.mount.beam, mountStation(c.mount, values), rowsAt(W[c.item], c.centre), c.kg);
-    for (const l of loads.filter(keep)) {
+    for (const l of fr.loads.filter(keep)) {
       if (only && only !== l) continue;
       const C = rowsAt(W[l.item], l.point);
       if (l.beam) put(l.beam, l.z, C, l.kg);
       else put(l.mount.beam, mountStation(l.mount, values), C, l.kg);
     }
-    for (const p of only ? [] : heldSheets)
-      for (const n of bays[p.bay].corners) out.push({ node: n, force: scale(down, (p.kg / 4) * G), moment: [0, 0, 0] });
-    for (const p of only ? [] : laid)
+    for (const p of only ? [] : mesh.heldSheets)
+      for (const n of mesh.bays[p.bay].corners)
+        out.push({ node: n, force: scale(fr.down, (p.kg / 4) * G), moment: [0, 0, 0] });
+    for (const p of only ? [] : mesh.laid)
       for (const id of p.beams) {
-        const b = beams.get(id),
-          w = scale(down, ((p.kg / p.beams.length) * G) / b.L);
+        const b = fr.beams.get(id),
+          w = scale(fr.down, ((p.kg / p.beams.length) * G) / b.L);
         for (const q of elements) if (q.of === id) out.push({ element: q.id, spread: w });
       }
-    // a joint's load, one way (push 1) or the other (-1): a slide's force along its axis through the joint's place, a
-    // hinge's torque about its axis, each at the node where its chain meets the beam
-    for (const x of only || !push ? [] : onJoints.filter(keep)) {
-      const n = nodeAt(x.mount.beam, mountStation(x.mount, values));
-      if (!n)
-        throw new Error(
-          `frame: no node on ${x.mount.beam.id} for the load on ${x.joint.id} (a pose this check did not foresee)`,
-        );
-      const { O, Z } = axisOf(motion, W, x.joint, mul),
-        F = x.unit === 'N' ? scale(Z, push * x.value) : [0, 0, 0];
-      out.push({
-        node: n,
-        force: F,
-        moment: x.unit === 'N' ? cross(sub(O, nodes[n]), F) : scale(Z, push * x.value * 1000),
-      });
-    }
-    // a motor stalled against a stop: the push (or turn) on the stop at the joint's place, and back on the motor's mount,
-    // both along the joint's line, so they cancel in the whole and load the frame between them
-    if (stall && !only && keep(stall) && keep({ mount: stall.motorMount })) {
-      const { O, Z } = axisOf(motion, W, stall.joint, mul);
-      for (const [mt, k] of [
-        [stall.mount, 1],
-        [stall.motorMount, -1],
-      ]) {
-        const n = nodeAt(mt.beam, mountStation(mt, values));
-        if (!n)
-          throw new Error(
-            `frame: no node on ${mt.beam.id} for ${stall.motor}'s stall (a pose this check did not foresee)`,
-          );
-        const F = stall.unit === 'N' ? scale(Z, k * stall.sign * stall.value) : [0, 0, 0];
-        out.push({
-          node: n,
-          force: F,
-          moment: stall.unit === 'N' ? cross(sub(O, nodes[n]), F) : scale(Z, k * stall.sign * stall.value * 1000),
-        });
-      }
-    }
+    if (!only && push) jointPushes(fr, W, values, push, out);
+    if (stall && !only && keep(stall) && keep({ mount: stall.motorMount })) stallPushes(fr, W, values, stall, out);
     return out;
   };
-  // the same masses for a modal solve: each at the node it is carried at, in kg (its offset's rotary inertia left out)
-  const nodeMasses = (values) => {
+}
+// a joint's load, one way (push 1) or the other (-1): a slide's force along its axis through the joint's place, a
+// hinge's torque about its axis, each at the node where its chain meets the beam
+function jointPushes(fr, W, values, push, out) {
+  const { nodes, nodeAt } = fr.mesh;
+  for (const x of fr.onJoints.filter(fr.keep)) {
+    const n = nodeAt(x.mount.beam, mountStation(x.mount, values));
+    if (!n)
+      throw new Error(
+        `frame: no node on ${x.mount.beam.id} for the load on ${x.joint.id} (a pose this check did not foresee)`,
+      );
+    const { O, Z } = axisOf(fr.motion, W, x.joint, fr.helpers.mul),
+      F = x.unit === 'N' ? scale(Z, push * x.value) : [0, 0, 0];
+    out.push({
+      node: n,
+      force: F,
+      moment: x.unit === 'N' ? cross(sub(O, nodes[n]), F) : scale(Z, push * x.value * 1000),
+    });
+  }
+}
+// a motor stalled against a stop: the push (or turn) on the stop at the joint's place, and back on the motor's mount,
+// both along the joint's line, so they cancel in the whole and load the frame between them
+function stallPushes(fr, W, values, stall, out) {
+  const { nodes, nodeAt } = fr.mesh;
+  const { O, Z } = axisOf(fr.motion, W, stall.joint, fr.helpers.mul);
+  for (const [mt, k] of [
+    [stall.mount, 1],
+    [stall.motorMount, -1],
+  ]) {
+    const n = nodeAt(mt.beam, mountStation(mt, values));
+    if (!n)
+      throw new Error(`frame: no node on ${mt.beam.id} for ${stall.motor}'s stall (a pose this check did not foresee)`);
+    const F = stall.unit === 'N' ? scale(Z, k * stall.sign * stall.value) : [0, 0, 0];
+    out.push({
+      node: n,
+      force: F,
+      moment: stall.unit === 'N' ? cross(sub(O, nodes[n]), F) : scale(Z, k * stall.sign * stall.value * 1000),
+    });
+  }
+}
+// the same masses for a modal solve: each at the node it is carried at, in kg (its offset's rotary inertia left out)
+function nodeMassesOf(fr) {
+  const { mesh, keep } = fr,
+    { nodes, nodeAt, elements } = mesh;
+  return (values) => {
     const out = {},
       put = (b, z, kg) => {
         const n = nodeAt(b, z);
         out[n] = (out[n] ?? 0) + kg;
       };
-    for (const c of carried.filter(keep)) put(c.mount.beam, mountStation(c.mount, values), c.kg);
-    for (const l of loads.filter(keep)) {
+    for (const c of fr.carried.filter(keep)) put(c.mount.beam, mountStation(c.mount, values), c.kg);
+    for (const l of fr.loads.filter(keep)) {
       if (l.beam) put(l.beam, l.z, l.kg);
       else put(l.mount.beam, mountStation(l.mount, values), l.kg);
     }
-    for (const p of heldSheets) for (const n of bays[p.bay].corners) out[n] = (out[n] ?? 0) + p.kg / 4;
+    for (const p of mesh.heldSheets) for (const n of mesh.bays[p.bay].corners) out[n] = (out[n] ?? 0) + p.kg / 4;
     // (a panel laid on its beams: each beam's share at its elements' ends, half an element's length each)
-    for (const p of laid)
+    for (const p of mesh.laid)
       for (const id of p.beams) {
-        const b = beams.get(id);
+        const b = fr.beams.get(id);
         for (const q of elements)
           if (q.of === id) {
             const share = ((p.kg / p.beams.length) * Math.hypot(...sub(nodes[q.b], nodes[q.a]))) / b.L / 2;
@@ -1237,11 +1442,43 @@ export function frameModelOf(s, helpers) {
       }
     return out;
   };
-  const kept = new Set(carried.filter(keep).map((c) => c.id));
+}
+
+/**
+ * The frame of a built assembly as @rulecad/fea/frame's model, with what it rests on: the beams it holds, its nodes and
+ * elements (with the joins' springs, and a copy with the joins rigid), its supports, and each load case. Null where the
+ * assembly has no beams. Refused by name: frame.supports that name no beam or say neither pinned nor fixed. Read in
+ * steps, in this order (each a station-adding step before the mesh): frameSetting (with frameOptions), frameBeams,
+ * framePoses, frameLoads, frameSupports, frameJoins, frameMesh, guessSupports.
+ * @param {object} s a built assembly @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
+ */
+export function frameModelOf(s, helpers) {
+  if (!s.motion || !s.objects.some((o) => o.beam && !o.unplaced)) return null;
+  // beams with no joins and nothing said of their supports are parts held by other means (fastened to a plate, a lone
+  // upright on a printed base): not a frame to solve
+  if (
+    !s.joins?.length &&
+    !['supports', 'limit', 'points', 'rack', 'printed', 'size'].some((k) => s.a.frame?.[k] != null)
+  )
+    return null;
+  const set = frameSetting(s, helpers),
+    fb = frameBeams(set),
+    { beams, left, missing } = fb;
+  if (!beams.size) return { beams, left, missing, empty: true };
+  const fp = framePoses(set, beams),
+    fl = frameLoads(set, fb, fp),
+    { supports, feet } = frameSupports(set, beams),
+    joins = frameJoins(set, fb, supports);
+  const keep = (x) => beams.has(x.beam?.id ?? x.mount?.beam.id);
+  const mesh = frameMesh(beams, joins, fl.sheets),
+    supportMap = supportsMap(supports, keep, mesh.nodeAt),
+    guess = guessSupports({ supports, keep, mesh, supportMap, down: set.down });
+  const fr = { ...set, ...fl, beams, mesh, keep };
+  const kept = new Set(fl.carried.filter(keep).map((c) => c.id));
   // what is mounted only on beams left out (not held by a support through joins): not weighed, and named
   const off = [
     ...new Map(
-      [...carried, ...loads]
+      [...fl.carried, ...fl.loads]
         .filter((c) => !keep(c) && !kept.has(c.id))
         .map((c) => [c.id ?? `load ${c.index + 1} at ${c.where}`, (c.mount?.beam ?? c.beam).id]),
     ),
@@ -1250,39 +1487,39 @@ export function frameModelOf(s, helpers) {
     beams,
     left,
     missing,
-    loose,
-    unknown,
+    loose: [...fl.loose, ...mesh.loose],
+    unknown: fl.unknown,
     off,
-    riding: rides.filter((x) => kept.has(x.id)),
-    carried: carried.filter(keep),
-    loads: loads.filter(keep),
-    points,
-    guides: guides.filter(keep),
+    riding: fl.rides.filter((x) => kept.has(x.id)),
+    carried: fl.carried.filter(keep),
+    loads: fl.loads.filter(keep),
+    points: fl.points,
+    guides: fl.guides.filter(keep),
     supports: supports.filter(keep),
     feet, // (each foot item's id and the place it stands under: { where, beam, z, by, distance? }, or { miss })
     joins: joins.filter((x) => beams.has(x.A.id)),
-    cases,
-    poses,
-    onJoints: onJoints.filter(keep),
-    stalls: stalls.filter((x) => keep(x) && keep({ mount: x.motorMount })),
-    together,
-    down,
-    nodes,
-    nodeAt,
+    cases: fl.cases,
+    poses: fp.poses,
+    onJoints: fl.onJoints.filter(keep),
+    stalls: fl.stalls.filter((x) => keep(x) && keep({ mount: x.motorMount })),
+    together: fp.together,
+    down: set.down,
+    nodes: mesh.nodes,
+    nodeAt: mesh.nodeAt,
     guess,
-    model: withSprings(false),
-    rigid: withSprings(true),
-    springs, // (each join's spring: the join, the element at a's end and which end of it; frame sizing rebuilds them)
-    nodeLoads,
-    nodeMasses,
-    bays,
-    webs,
-    sheets: heldSheets,
-    laid,
-    elements,
+    model: solveModel(mesh, supportMap, set.down, false),
+    rigid: solveModel(mesh, supportMap, set.down, true),
+    springs: mesh.springs, // (each join's spring: the join, the element at a's end and which end of it; frame sizing rebuilds them)
+    nodeLoads: nodeLoadsOf(fr),
+    nodeMasses: nodeMassesOf(fr),
+    bays: mesh.bays,
+    webs: mesh.webs,
+    sheets: mesh.heldSheets,
+    laid: mesh.laid,
+    elements: mesh.elements,
     mountStation,
-    worlds,
-    axisOf: (j) => axisOf(motion, worlds, j, mul),
+    worlds: set.worlds,
+    axisOf: (j) => axisOf(s.motion, set.worlds, j, helpers.mul),
   };
 }
 
@@ -1437,7 +1674,9 @@ export function frameChecks(s, f, helpers) {
     const guessed = fm.supports.every((x) => x.why.startsWith('a lowest end'));
     f(
       guessed ? 'info' : 'warn',
-      `the frame is not solved: ${solved.error}. Its supports: ${fm.supports.map((x) => `${x.where} (${x.why})`).join(', ') || 'none'}${guessed ? '. Say where it is held: "frame": { "supports": { "z1.a": "pinned" } }, or fit its feet' : ''}`,
+      `the frame is not solved: ${solved.error}. Its supports: ` +
+        `${fm.supports.map((x) => `${x.where} (${x.why})`).join(', ') || 'none'}` +
+        `${guessed ? '. Say where it is held: "frame": { "supports": { "z1.a": "pinned" } }, or fit its feet' : ''}`,
       guessed ? null : 'frame: not solved',
       { code: 'frame.solve', refs: { supports: fm.supports.map((x) => x.where), code: solved.code } },
     );
@@ -1471,13 +1710,14 @@ export function frameChecks(s, f, helpers) {
   }));
   // supports guessed and changed from pinned (fm.guess): the solve warns, and racking, buckling and the modes say they rest on it
   const guess = fm.guess;
-  const and = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : (xs[0] ?? ''));
   const posts = guess ? guess.supports.filter((x) => x.how === 'fixed').map((x) => x.where) : [],
     lying = guess ? guess.supports.filter((x) => x.how !== 'fixed').map((x) => x.where) : [];
   const guessHeld = [
-    posts.length ? `${and(posts)} fixed, standing on ${posts.length > 1 ? 'their end faces' : 'its end face'}` : null,
+    posts.length
+      ? `${andList(posts)} fixed, standing on ${posts.length > 1 ? 'their end faces' : 'its end face'}`
+      : null,
     lying.length
-      ? `${and(lying)} resting, held from twisting as ${lying.length > 1 ? 'ends of beams' : 'an end of a beam'} lying on its face`
+      ? `${andList(lying)} resting, held from twisting as ${lying.length > 1 ? 'ends of beams' : 'an end of a beam'} lying on its face`
       : null,
   ]
     .filter(Boolean)
@@ -1501,7 +1741,17 @@ export function frameChecks(s, f, helpers) {
   }
   f(
     guessedOnly ? 'warn' : 'info',
-    `the frame is solved as ${fm.beams.size} beam${fm.beams.size > 1 ? 's' : ''} on ${Object.keys(fm.nodes).length} nodes, held at ${fm.supports.map((x) => `${x.where} (${x.how}, ${x.why})`).join(', ')}, under its own weight${fm.carried.length ? `, ${new Set(fm.carried.map((c) => c.id)).size} item${new Set(fm.carried.map((c) => c.id)).size > 1 ? 's' : ''} mounted on it` : ''}${fm.loads.length ? ` and ${fm.loads.length} load${fm.loads.length > 1 ? 's' : ''}` : ''}${fm.onJoints.length ? `, with ${fm.onJoints.map((x) => `${n3(x.value, 3)} ${x.unit} on ${x.joint.id}${x.belt || x.motor ? ` (${x.note})` : ''}`).join(', ')} carried into ${[...new Set(fm.onJoints.map((x) => x.mount.beam.id))].join(', ')} through ${fm.onJoints.length > 1 ? 'their joints, each' : 'its joint,'} one way and then the other` : ''}${fm.stalls.length ? `, and ${[...new Map(fm.stalls.map((x) => [`${x.motor} ${x.joint.id}`, x])).values()].map((x) => `${x.motor} stalled against ${x.joint.id}'s stop at each end of its travel (${n3(x.value, 3)} ${x.unit} from its ${n3(x.hold, 3)} N m holding torque, on the stop and back on its mount on ${x.motorMount.beam.id})`).join(', ')}` : ''}, in ${fm.poses.length} pose${fm.poses.length > 1 ? 's' : ''}${fm.together.how ? ` (${fm.together.joints.join(', ')} each swept and then together: ${fm.together.how})` : ''}${fm.onJoints.length || fm.stalls.length ? ` (${fm.cases.length} cases)` : ''}; ${restsJoins}${estimates ? `, ${estimates} of them an estimate until the joint rig (issue 264) measures it, so each figure is given with the joins rigid too` : ''}${fm.riding.length ? `. ${fm.riding.map((x) => `${x.id} rides on ${x.joint}, its ${n3(x.kg, 3)} kg weighed on the frame${x.on.length > 1 ? `, shared as it lies: ${x.on.map((q) => `${n3(q.share * 100, 0)}% on ${q.beam}`).join(', ')}` : `, all of it on ${x.on[0].beam}, the beam its joint is on`}`).join('; ')}` : ''}${fm.webs.length ? `. ${fm.webs.map((w) => `${w.id} is a shear web on its bay, ${n3(w.k, 0)} N/mm along its diagonal (${w.clips} clips, their grip an estimate)`).join('; ')}` : ''}${fm.laid.length ? `. ${fm.laid.map((p) => `${p.id} lies on ${p.beams.join(', ')}, which are not joined round it as a bay: its ${n3(p.kg, 3)} kg is spread along them, and it is no shear web`).join('; ')}` : ''}${held.length ? `. Nothing holds it one way: ${heldSaid}, with nothing resisting. Its loads do not move it that way, so it is held there for the sag and the stresses; its modes and buckling count it free (frame.frequency, frame.buckling), and a push that way finds it free (frame.rack). Hold it with "frame": { "supports" } fixed or resting, or join it into a box` : ''}${fm.left.length ? `. Left out: ${fm.left.join(', ')} (not held by a support through joins)` : ''}${fm.off.length ? `. Not weighed on the frame, as the beam carrying it is left out: ${fm.off.map((x) => `${x.id} (on ${x.on})`).join(', ')}` : ''}${fm.loose.length ? `. Not on a beam, so not weighed on the frame: ${fm.loose.join(', ')}` : ''}${fm.unknown.length ? `. No mass known for ${fm.unknown.join(', ')}` : ''}${guess ? `. Its supports are guessed: nothing says where it is held (no feet, no "frame": { "supports" }), and on its lowest ends pinned, as a foot stands on a floor, nothing would hold it: ${guessSaid}. So it is solved with ${guessHeld}${pinnedGuess.length ? ` (${and(pinnedGuess)} pinned, a guess too)` : ''}, and every sag, rack, buckling and frequency figure rests on those ends held from turning, which nothing in the assembly gives. Give it feet, or say how it is held in "frame": { "supports" }` : guessedOnly ? `. Its supports are guessed: nothing says where it is held (no feet, no "frame": { "supports" }), so it stands on its lowest ends, ${and(pinnedGuess)}, pinned, as feet stand on a floor, and every figure rests on that. Give it feet, or say how it is held in "frame": { "supports" }` : ''}`,
+    solveText(fm, {
+      restsJoins,
+      estimates,
+      held: held.length > 0,
+      heldSaid,
+      guess: !!guess,
+      guessSaid,
+      guessHeld,
+      pinnedGuess,
+      guessedOnly,
+    }),
     guessedOnly ? 'frame: supports guessed' : null,
     {
       code: 'frame.solve',
@@ -1592,9 +1842,19 @@ export function frameChecks(s, f, helpers) {
       level = sagHeld > lim.value ? 'fail' : 'pass',
       soft = estimates && w.sag > w.rigid * 1.001;
     const creepSaid = long
-      ? `; after creep (estimate): ${sagN(long.sag)} mm${fm.cases.length > 1 && long.case.label !== w.case.label ? `, worst ${long.case.label}` : ''}, ${crept.said} under a load held for months (PRINTED_DEFAULTS.creep_modulus, a working figure with no long test behind it), held to the limit as the worse`
+      ? `; after creep (estimate): ${sagN(long.sag)} mm` +
+        `${fm.cases.length > 1 && long.case.label !== w.case.label ? `, worst ${long.case.label}` : ''}` +
+        `, ${crept.said} under a load held for months (PRINTED_DEFAULTS.creep_modulus, a working ` +
+        `figure with no long test behind it), held to the limit as the worse`
       : '';
-    const text = `${what} sags ${sagN(w.sag)} mm${fm.cases.length > 1 ? `, worst ${w.case.label}` : ''}, with the joins' springs; ${sagN(w.rigid)} mm with the joins rigid${alone ? ` (of these, ${sagN(alone.sag)} and ${sagN(alone.rigid)} mm from ${alone.what} alone)` : ''}${creepSaid}. ${soft ? `The first rests on ${restsJoins}, so the true sag lies near it, and the rigid figure is the least it can be` : `It rests on ${restsJoins}`}: against ${n3(lim.value)} mm, ${lim.from}${level === 'fail' ? `: ${n3(sagHeld / lim.value, 2)} times over${long ? ' after creep' : ''}. Stiffen the beam (a deeper profile), shorten its span, or stiffen its joins` : ''}`;
+    const text =
+      `${what} sags ${sagN(w.sag)} mm${fm.cases.length > 1 ? `, worst ${w.case.label}` : ''}, ` +
+      `with the joins' springs; ${sagN(w.rigid)} mm with the joins rigid` +
+      `${alone ? ` (of these, ${sagN(alone.sag)} and ${sagN(alone.rigid)} mm from ${alone.what} alone)` : ''}` +
+      `${creepSaid}. ` +
+      `${soft ? `The first rests on ${restsJoins}, so the true sag lies near it, and the rigid figure is the least it can be` : `It rests on ${restsJoins}`}` +
+      `: against ${n3(lim.value)} mm, ${lim.from}` +
+      `${level === 'fail' ? `: ${n3(sagHeld / lim.value, 2)} times over${long ? ' after creep' : ''}. Stiffen the beam (a deeper profile), shorten its span, or stiffen its joins` : ''}`;
     f(level, text, level === 'fail' ? `${where}: sags ${n3(sagHeld, 2)} mm${long ? ' after creep' : ''}` : null, {
       code: 'frame.deflection',
       at: r4(P),
@@ -1690,7 +1950,9 @@ export function frameChecks(s, f, helpers) {
     report(
       spanOver.length
         ? `${b.id} along its length (its own bending, from where it is held), at its worst ${n3(w.z, 1)} mm from its end a,`
-        : `of the ${spans.length} beam${spans.length > 1 ? 's' : ''}, the nearest its limit is ${b.id}: along its length (its own bending, from where it is held), at its worst ${n3(w.z, 1)} mm from its end a, it`,
+        : `of the ${spans.length} beam${spans.length > 1 ? 's' : ''}, the nearest its limit is ` +
+            `${b.id}: along its length (its own bending, from where it is held), at its worst ` +
+            `${n3(w.z, 1)} mm from its end a, it`,
       `${b.id} along its length`,
       b,
       w,
@@ -1729,7 +1991,11 @@ export function frameChecks(s, f, helpers) {
     const P = add(b.A, scale(b.u, (w.e._from ?? 0) + w.x));
     f(
       level,
-      `${b.id}: ${n3(w.peak, 2)} MPa at worst (${n3(w.bending, 2)} of it bending), ${w.model === 'rigid' ? 'with the joins rigid' : "with the joins' springs"}${fm.cases.length > 1 ? `, ${w.case.label}` : ''}, against ${b.alloy}'s ${b.strength} MPa: ${n3(m, 1)} times under it${level !== 'pass' ? `, where about ${margin} is wanted. A deeper profile or a shorter span` : ''}`,
+      `${b.id}: ${n3(w.peak, 2)} MPa at worst (${n3(w.bending, 2)} of it bending), ` +
+        `${w.model === 'rigid' ? 'with the joins rigid' : "with the joins' springs"}` +
+        `${fm.cases.length > 1 ? `, ${w.case.label}` : ''}, against ${b.alloy}'s ${b.strength} ` +
+        `MPa: ${n3(m, 1)} times under it` +
+        `${level !== 'pass' ? `, where about ${margin} is wanted. A deeper profile or a shorter span` : ''}`,
       level === 'pass' ? null : `${b.id}: stress ${n3(m, 1)}×`,
       {
         code: 'frame.stress',
@@ -1745,7 +2011,9 @@ export function frameChecks(s, f, helpers) {
     const low = passing.reduce((p, q) => (q.margin < p.margin ? q : p));
     f(
       'pass',
-      `${passing.length === beamRows.length ? 'every beam' : `${passing.length} beams`} stays under its alloy's strength with ${margin} times to spare: the most stressed is ${low.b.id}, ${n3(low.w.peak, 2)} MPa against ${low.b.strength} MPa, ${n3(low.margin, 1)} times under`,
+      `${passing.length === beamRows.length ? 'every beam' : `${passing.length} beams`} stays ` +
+        `under its alloy's strength with ${margin} times to spare: the most stressed is ${low.b.id}` +
+        `, ${n3(low.w.peak, 2)} MPa against ${low.b.strength} MPa, ${n3(low.margin, 1)} times under`,
       null,
       {
         code: 'frame.stress',
@@ -1799,7 +2067,14 @@ export function frameChecks(s, f, helpers) {
     if (level === 'pass' && rated.length > 1) continue;
     f(
       level,
-      `${q.x.j.label}: ${n3(q.M / 1000, 3)} N·m bending at ${q.x.A.id}'s end ${q.x.e} (${q.at.model === 'rigid' ? 'joins rigid' : "joins' springs"}${fm.cases.length > 1 ? `, ${q.at.case.label}` : ''}), against about ${n3(q.cap / 1000, 2)} N·m ${q.x.j.fitted.item} takes: its ${q.fit.load.force} N at ${n3(Math.hypot(...q.fit.load.at), 1)} mm from the corner, ${n3(q.fit.margin, 1)} times under its plastic's strength by finite elements, scaled as the load grows: ${n3(q.margin, 1)} times under it${level !== 'pass' ? `, where about ${margin} is wanted. A larger design load on the join ("load") sizes a stouter fitting` : ''}`,
+      `${q.x.j.label}: ${n3(q.M / 1000, 3)} N·m bending at ${q.x.A.id}'s end ${q.x.e} (` +
+        `${q.at.model === 'rigid' ? 'joins rigid' : "joins' springs"}` +
+        `${fm.cases.length > 1 ? `, ${q.at.case.label}` : ''}), against about ` +
+        `${n3(q.cap / 1000, 2)} N·m ${q.x.j.fitted.item} takes: its ${q.fit.load.force} N at ` +
+        `${n3(Math.hypot(...q.fit.load.at), 1)} mm from the corner, ${n3(q.fit.margin, 1)} times ` +
+        `under its plastic's strength by finite elements, scaled as the load grows: ` +
+        `${n3(q.margin, 1)} times under it` +
+        `${level !== 'pass' ? `, where about ${margin} is wanted. A larger design load on the join ("load") sizes a stouter fitting` : ''}`,
       level === 'pass' ? null : `${q.x.j.label}: ${n3(q.margin, 1)}×`,
       {
         code: 'frame.stress',
@@ -1814,7 +2089,9 @@ export function frameChecks(s, f, helpers) {
     const low = okRated.reduce((p, q) => (q.margin < p.margin ? q : p));
     f(
       'pass',
-      `${okRated.length} joins with printed fittings each take their moment with ${margin} times to spare: the nearest is ${low.x.j.label}, ${n3(low.M / 1000, 3)} N·m against about ${n3(low.cap / 1000, 2)} N·m, ${n3(low.margin, 1)} times under`,
+      `${okRated.length} joins with printed fittings each take their moment with ${margin} times ` +
+        `to spare: the nearest is ${low.x.j.label}, ${n3(low.M / 1000, 3)} N·m against about ` +
+        `${n3(low.cap / 1000, 2)} N·m, ${n3(low.margin, 1)} times under`,
       null,
       {
         code: 'frame.stress',
@@ -1829,7 +2106,10 @@ export function frameChecks(s, f, helpers) {
       kindsOf = [...new Set(unrated.map((q) => q.x.j.kind))];
     f(
       'info',
-      `${unrated.length} join${unrated.length > 1 ? 's' : ''} (${kindsOf.join(', ')}) ha${unrated.length > 1 ? 've' : 's'} no strength in the kit to check against: the largest moment is ${n3(most.M / 1000, 3)} N·m bending and ${n3(most.T / 1000, 3)} N·m twist at ${most.x.j.label}`,
+      `${unrated.length} join${unrated.length > 1 ? 's' : ''} (${kindsOf.join(', ')}) ha` +
+        `${unrated.length > 1 ? 've' : 's'} no strength in the kit to check against: the largest ` +
+        `moment is ${n3(most.M / 1000, 3)} N·m bending and ${n3(most.T / 1000, 3)} N·m twist at ` +
+        `${most.x.j.label}`,
       null,
       {
         code: 'frame.stress',
@@ -1877,7 +2157,9 @@ export function frameChecks(s, f, helpers) {
     const low = okSq.reduce((p, q) => (q.margin < p.margin ? q : p));
     f(
       'pass',
-      `${okSq.length} beam${okSq.length > 1 ? 's are' : ' is'} in compression, each far under its buckling load with both ends pinned: the nearest is ${low.b.id}, ${n3(low.N, 2)} N against ${n3(low.Pcr, 0)} N, ${n3(low.margin, 1)} times under`,
+      `${okSq.length} beam${okSq.length > 1 ? 's are' : ' is'} in compression, each far under ` +
+        `its buckling load with both ends pinned: the nearest is ${low.b.id}, ${n3(low.N, 2)} N ` +
+        `against ${n3(low.Pcr, 0)} N, ${n3(low.margin, 1)} times under`,
       null,
       {
         code: 'frame.buckling',
@@ -1906,7 +2188,10 @@ export function frameChecks(s, f, helpers) {
       const how = howFree(fm, waysAt(fine, bk.tipped));
       f(
         'fail',
-        `the whole frame tips over under its load as drawn before anything buckles: nothing holds it one way, ${how.length ? howSaid(how) : `free at ${listed(bk.tipped)}`}, and its squeezed beams lean it further that way, ${beam} moving most. Its buckling factor is 0. Hold it with "frame": { "supports" } fixed, brace it out of its plane, or join it into a box`,
+        `the whole frame tips over under its load as drawn before anything buckles: nothing holds ` +
+          `it one way, ${how.length ? howSaid(how) : `free at ${listed(bk.tipped)}`}, and its ` +
+          `squeezed beams lean it further that way, ${beam} moving most. Its buckling factor is 0. ` +
+          `Hold it with "frame": { "supports" } fixed, brace it out of its plane, or join it into a box`,
         'frame tips over',
         {
           code: 'frame.buckling',
@@ -1920,7 +2205,11 @@ export function frameChecks(s, f, helpers) {
         rests = bk.rests ?? [];
       f(
         level,
-        `the whole frame, with the joins' springs, buckles first at ${rests.length ? 'no more than ' : ''}${n3(factor, 1)} times its load as drawn, ${beam} moving most: ${level === 'pass' ? 'far from it' : 'too near it: brace it, or a stiffer profile'} (rests on ${restsJoins})${rests.length ? `. Nothing holds it at ${listed(rests)}, where its loads pull it back as a hanging frame's do: the figure is with it held there, so the true one may be lower` : ''}`,
+        `the whole frame, with the joins' springs, buckles first at ` +
+          `${rests.length ? 'no more than ' : ''}${n3(factor, 1)} times its load as drawn, ${beam} moving most: ` +
+          `${level === 'pass' ? 'far from it' : 'too near it: brace it, or a stiffer profile'} ` +
+          `(rests on ${restsJoins})` +
+          `${rests.length ? `. Nothing holds it at ${listed(rests)}, where its loads pull it back as a hanging frame's do: the figure is with it held there, so the true one may be lower` : ''}`,
         level === 'pass' ? null : `frame buckles at ${n3(factor, 1)}×`,
         {
           code: 'frame.buckling',
@@ -2148,7 +2437,10 @@ function rackCheck(s, fm, f, { restsJoins, restsOn, tip }) {
         how = howFree(fm, waysAt(solveFrame(base), e.loose));
       f(
         'warn',
-        `racked ${name}: nothing holds the frame that way, ${how.length ? howSaid(how) : `free at ${at}`}, so ${n3(F, 1)} N pushed at the top (${loadFrom}) moves it with nothing resisting. Fix its feet ("frame": { "supports" } fixed), or join beams across it to make a bay that way and brace it`,
+        `racked ${name}: nothing holds the frame that way, ` +
+          `${how.length ? howSaid(how) : `free at ${at}`}, so ${n3(F, 1)} N pushed at the top (` +
+          `${loadFrom}) moves it with nothing resisting. Fix its feet ("frame": { "supports" } ` +
+          `fixed), or join beams across it to make a bay that way and brace it`,
         `racks ${name}: nothing holds it`,
         {
           code: 'frame.rack',
@@ -2198,18 +2490,32 @@ function rackCheck(s, fm, f, { restsJoins, restsOn, tip }) {
         .find((o) => o.sway <= lim.value);
     const say = (o) =>
       `${o.every ? `${what[o.kind].replace(/^one /, 'a ')} each of ${o.bays.map((b) => b.name).join(', ')}` : `${what[o.kind]} ${o.bays[0].name}`}`;
-    const text = `racked ${name}: ${n3(F, 1)} N pushed at the top (${loadFrom}) sways it ${n3(sway)} mm with the joins' springs, ${fig(k)} N/mm${loose ? ` (low: its open bays hold the push by their joins' bending alone)` : ''}; ${n3(rigid)} mm, ${fig(k0)} N/mm, with the joins rigid. It rests on ${restsJoins}: against ${n3(lim.value)} mm, ${lim.from}${over ? `, ${n3(sway / lim.value, 2)} times over` : ''}. ${
-      open.length
-        ? `Solved with each change: ${singles.map((o) => `${say(o)} makes it ${fig(o.stiffness)} N/mm (${n3(o.gain, 1)} times)`).join('; ')}${
-            options.some((o) => o.every)
-              ? `; in every open bay ${name} (${open.length}): ${options
-                  .filter((o) => o.every)
-                  .map((o) => `${o.kind}s ${n3(o.gain, 1)} times`)
-                  .join(', ')}`
-              : ''
-          }. ${over ? (pick ? `The cheapest that brings it under the limit: ${say(pick)}, ${n3(pick.sway)} mm` : 'None of these alone brings it under the limit: stiffer joins, a stiffer profile, or bracing and panels together') : 'It stands within the limit as it is'}`
-        : `There is no open bay of four joined beams ${name} to brace${over ? ': join beams round the sides to make one, then brace it' : ''}`
-    }${tipSaid}`;
+    // each change solved, the open bays all braced each way, and the cheapest that brings it under the limit
+    const everyBay = options.some((o) => o.every)
+      ? `; in every open bay ${name} (${open.length}): ` +
+        options
+          .filter((o) => o.every)
+          .map((o) => `${o.kind}s ${n3(o.gain, 1)} times`)
+          .join(', ')
+      : '';
+    const cheapest = !over
+      ? 'It stands within the limit as it is'
+      : pick
+        ? `The cheapest that brings it under the limit: ${say(pick)}, ${n3(pick.sway)} mm`
+        : 'None of these alone brings it under the limit: stiffer joins, a stiffer profile, or bracing and panels together';
+    const changes = open.length
+      ? `Solved with each change: ` +
+        singles.map((o) => `${say(o)} makes it ${fig(o.stiffness)} N/mm (${n3(o.gain, 1)} times)`).join('; ') +
+        `${everyBay}. ${cheapest}`
+      : `There is no open bay of four joined beams ${name} to brace` +
+        (over ? ': join beams round the sides to make one, then brace it' : '');
+    const text =
+      `racked ${name}: ${n3(F, 1)} N pushed at the top (${loadFrom}) sways it ${n3(sway)} mm ` +
+      `with the joins' springs, ${fig(k)} N/mm` +
+      `${loose ? ` (low: its open bays hold the push by their joins' bending alone)` : ''}; ` +
+      `${n3(rigid)} mm, ${fig(k0)} N/mm, with the joins rigid. It rests on ${restsJoins}: ` +
+      `against ${n3(lim.value)} mm, ${lim.from}` +
+      `${over ? `, ${n3(sway / lim.value, 2)} times over` : ''}. ${changes}${tipSaid}`;
     f(over ? 'warn' : 'pass', text, over ? `racks ${name}: ${n3(sway, 2)} mm` : null, {
       code: 'frame.rack',
       at: r4(fm.nodes[top[0]]),
@@ -2336,18 +2642,38 @@ function frequencyCheck(s, fm, f, { restsJoins, restsOn, heldSaid }) {
   const advice = free
     ? `. Hold it there with "frame": { "supports" } fixed, brace it, or join it into a box: then it has a mode to lift`
     : level === 'warn' || level === 'fail'
-      ? `. To lift it to ${n3(target, 1)} Hz takes about ${n3((target / low) ** 2, 2)} times the stiffness where ${beam} moves (a deeper profile, a shorter span, stiffer joins or a brace), or as many times less mass moving with it`
+      ? `. To lift it to ${n3(target, 1)} Hz takes about ${n3((target / low) ** 2, 2)} times the ` +
+        `stiffness where ${beam} moves (a deeper profile, a shorter span, stiffer joins or a ` +
+        `brace), or as many times less mass moving with it`
       : '';
-  const text = `the lowest mode is ${n3(low, 1)} Hz${free ? `: nothing holds the frame one way${heldSaid ? `, ${heldSaid}` : ''}, so it moves that way with nothing resisting${free > 1 ? ` (${free} such modes)` : ''}` : ''}${fm.poses.length > 1 ? `, worst ${worst.c.label}` : ''}, ${beam} moving most${fm.joins.length ? `, with the joins' springs; ${n3(rigid, 1)} Hz with the joins rigid` : ''}. Its next: ${hz
-    .slice(1)
-    .map((h) => `${n3(h, 1)} Hz`)
-    .join(
-      ', ',
-    )}. With ${n3(own, 3)} kg of beams and ${n3(carried, 3)} kg carried, each item's mass at the node it is carried at (its rotary inertia left out); it rests on ${restsJoins}. ${
-    excites.length
-      ? `The machine excites: ${excites.map((x) => `${x.what}, ${n3(x.Hz, 1)} Hz`).join('; ')}. ${near.length ? `A mode within ${band * 100}% of ${near.map((x) => `${x.what} (the mode${x.modes.length > 1 ? 's' : ''} at ${x.modes.join(' and ')} Hz)`).join(', ')}: it rings while the motor runs at that speed` : ''}${near.length && moves.length ? '; ' : ''}${moves.length ? (low < need ? `under ${margin} times the moves' ${n3(need / margin, 1)} Hz` : `${n3(low / (need / margin), 1)} times over the moves' ${n3(need / margin, 1)} Hz, where ${margin} is wanted`) : ''}`
-      : 'Nothing named excites it: no stepper drives a joint and the assembly has no task'
-  }${advice}`;
+  // what the machine excites it with: a stepper's speeds the modes ring at, and the moves' frequency against the lowest
+  const ringing = near.length
+    ? `A mode within ${band * 100}% of ` +
+      near
+        .map((x) => `${x.what} (the mode${x.modes.length > 1 ? 's' : ''} at ${x.modes.join(' and ')} Hz)`)
+        .join(', ') +
+      ': it rings while the motor runs at that speed'
+    : '';
+  const against = !moves.length
+    ? ''
+    : low < need
+      ? `under ${margin} times the moves' ${n3(need / margin, 1)} Hz`
+      : `${n3(low / (need / margin), 1)} times over the moves' ${n3(need / margin, 1)} Hz, where ${margin} is wanted`;
+  const excited = excites.length
+    ? `The machine excites: ${excites.map((x) => `${x.what}, ${n3(x.Hz, 1)} Hz`).join('; ')}. ` +
+      `${ringing}${near.length && moves.length ? '; ' : ''}${against}`
+    : 'Nothing named excites it: no stepper drives a joint and the assembly has no task';
+  const text =
+    `the lowest mode is ${n3(low, 1)} Hz` +
+    `${free ? `: nothing holds the frame one way${heldSaid ? `, ${heldSaid}` : ''}, so it moves that way with nothing resisting${free > 1 ? ` (${free} such modes)` : ''}` : ''}` +
+    `${fm.poses.length > 1 ? `, worst ${worst.c.label}` : ''}, ${beam} moving most` +
+    `${fm.joins.length ? `, with the joins' springs; ${n3(rigid, 1)} Hz with the joins rigid` : ''}. Its next: ` +
+    `${hz
+      .slice(1)
+      .map((h) => `${n3(h, 1)} Hz`)
+      .join(', ')}. With ` +
+    `${n3(own, 3)} kg of beams and ${n3(carried, 3)} kg carried, each item's mass at the node ` +
+    `it is carried at (its rotary inertia left out); it rests on ${restsJoins}. ${excited}${advice}`;
   f(level, text.replace(/\. $/, ''), level === 'warn' || level === 'fail' ? `frame mode ${n3(low, 1)} Hz` : null, {
     code: 'frame.frequency',
     at: r4(fm.nodes[lead[0]] ?? fm.nodes[Object.keys(fm.nodes)[0]]),
@@ -2441,14 +2767,25 @@ export function frameModeSvg(md, o = {}) {
       pts(l.a, l.b),
       pts(add(l.a, l.da), add(l.b, l.db)),
     ].join(';');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="system-ui, sans-serif">
-<rect width="100%" height="100%" fill="#fff"/>
-${md.lines.map((l) => `<polyline points="${pts(l.a, l.b)}" fill="none" stroke="#ddd" stroke-width="6" stroke-linecap="round"/>`).join('\n')}
-${md.lines.map((l) => `<polyline points="${pts(add(l.a, l.da), add(l.b, l.db))}" fill="none" stroke="#2c6fbb" stroke-width="2" stroke-linecap="round"><animate attributeName="points" values="${swing(l)}" dur="1.6s" repeatCount="indefinite"/></polyline>`).join('\n')}
-${o.title ? `<text x="${pad}" y="${H - 40}" font-size="13" font-weight="600">${esc(o.title)}</text>` : ''}
-<text x="${pad}" y="${H - 23}" font-size="12">${esc(md.label)}</text>
-<text x="${pad}" y="${H - 6}" font-size="11" fill="#666">grey: as drawn; blue: the mode, swinging (slowed down, scaled). A check view only, not the model</text>
-</svg>`;
+  const stillLine = (l) =>
+      `<polyline points="${pts(l.a, l.b)}" fill="none" stroke="#ddd" stroke-width="6" stroke-linecap="round"/>`,
+    swingLine = (l) =>
+      `<polyline points="${pts(add(l.a, l.da), add(l.b, l.db))}" fill="none" stroke="#2c6fbb" stroke-width="2" ` +
+      `stroke-linecap="round"><animate attributeName="points" values="${swing(l)}" dur="1.6s" ` +
+      'repeatCount="indefinite"/></polyline>',
+    title = o.title ? `<text x="${pad}" y="${H - 40}" font-size="13" font-weight="600">${esc(o.title)}</text>` : '';
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" ` +
+      'font-family="system-ui, sans-serif">',
+    '<rect width="100%" height="100%" fill="#fff"/>',
+    md.lines.map(stillLine).join('\n'),
+    md.lines.map(swingLine).join('\n'),
+    title,
+    `<text x="${pad}" y="${H - 23}" font-size="12">${esc(md.label)}</text>`,
+    `<text x="${pad}" y="${H - 6}" font-size="11" fill="#666">grey: as drawn; blue: the mode, swinging (slowed down, ` +
+      'scaled). A check view only, not the model</text>',
+    '</svg>',
+  ].join('\n');
 }
 
 /**
@@ -2479,7 +2816,9 @@ export function writeFrameMode(s) {
     inner = (t) => t.replace(/^<svg[^>]*>\n?/, '').replace(/<\/svg>\s*$/, '');
   writeOutput(
     file,
-    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="${h(front) + h(side)}" viewBox="0 0 640 ${h(front) + h(side)}" font-family="system-ui, sans-serif">\n${inner(front)}\n<g transform="translate(0 ${h(front)})">${inner(side)}</g>\n</svg>\n`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="${h(front) + h(side)}" ` +
+      `viewBox="0 0 640 ${h(front) + h(side)}" font-family="system-ui, sans-serif">\n` +
+      `${inner(front)}\n<g transform="translate(0 ${h(front)})">${inner(side)}</g>\n</svg>\n`,
   );
   return { file, Hz: md.Hz, beam: md.beam };
 }
@@ -2685,7 +3024,9 @@ export function writeFrameShape(s) {
     inner = (t) => t.replace(/^<svg[^>]*>\n?/, '').replace(/<\/svg>\s*$/, '');
   writeOutput(
     file,
-    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="${h(front) + h(side)}" viewBox="0 0 640 ${h(front) + h(side)}" font-family="system-ui, sans-serif">\n${inner(front)}\n<g transform="translate(0 ${h(front)})">${inner(side)}</g>\n</svg>\n`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="${h(front) + h(side)}" ` +
+      `viewBox="0 0 640 ${h(front) + h(side)}" font-family="system-ui, sans-serif">\n` +
+      `${inner(front)}\n<g transform="translate(0 ${h(front)})">${inner(side)}</g>\n</svg>\n`,
   );
   return { file, scale: sh.scale, most: sh.most };
 }
