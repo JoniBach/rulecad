@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { workspace, write, runNode, CAD } from './helpers.mjs';
 
 // The hook: registered by --import before cad loads, it hands each module's address to the main thread, which writes
@@ -101,7 +101,7 @@ test("design.mjs reads no helper package's source as it loads, only when a build
     '--input-type=module',
     '-e',
     PROBE,
-    fileURLToPath(new URL('lib/design.mjs', CAD)),
+    new URL('lib/design.mjs', CAD).href,
   ]);
   const { atLoad, asked } = JSON.parse(out.trim().split('\n').at(-1));
   assert.equal(atLoad, 0, 'no helper source is read as design.mjs loads');
