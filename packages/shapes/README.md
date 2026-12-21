@@ -18,6 +18,7 @@ const line = 0.42;                                                           // 
 const legend = text({ text: 'Esc', height: 3.5, stroke: line * 2 });         // a 2D outline
 const [x, y] = anchor({ width: 18, depth: 18 }, [8, 4], 'tl');               // where it goes on an 18 mm face
 const inlay = jscad.transforms.translate([x, y, 0], jscad.extrusions.extrudeLinear({ height: 0.6 }, legend));
+const body = jscad.primitives.cuboid({ size: [18, 18, 8], center: [0, 0, -3.4] }); // a block, its top face at z 0.6
 const cap = cut(body, inlay);                                                // only the faces near the legend are cut
 ```
 

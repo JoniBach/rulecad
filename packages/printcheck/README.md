@@ -7,9 +7,13 @@ words. No dependencies; browsers and Node 22.13 or later.
 import { check } from '@rulecad/printcheck';
 
 const printer = { bed: 256, overhang: 45, layer: 0.2, support_gap: 0.2, bridge: 5, line: 0.42, print_gap: 0.3, foot: 0.15 };
+const triangles = [                                // a 20 × 4 × 12 mm wedge; yours come from an STL or from JSCAD
+  [[0, 0, 0], [0, 4, 0], [20, 0, 0]], [[0, 0, 0], [20, 0, 0], [0, 0, 12]],
+  [[0, 0, 0], [0, 0, 12], [0, 4, 0]], [[20, 0, 0], [0, 4, 0], [0, 0, 12]],
+];
 const findings = check(triangles, printer);
-// [{ level: 'pass', text: '20 × 4 × 12 mm, fits the bed' },
-//  { level: 'warn', text: 'an underside at z 10 starts in mid-air: needs support …' }, …]
+// [{ level: 'pass', text: '20 × 4 × 12 mm, fits the bed' }, { level: 'pass', text: '40 mm² flat on the bed' }, …]
+// and where a part needs it: { level: 'warn', text: 'an underside at z 10 starts in mid-air: needs support …' }
 ```
 
 Each finding is in the kit's one shape: a `level`, its `text`, and for programs a `code` (`print.bridge`, …), the

@@ -14,6 +14,7 @@ depend on, like a keycap's stem slot or a case's screw holes.
 import { compare, bump } from '@rulecad/versions';
 import { resolve } from '@rulecad/variables';
 
+const shapeCode = 'export const main = () => cuboid({ size: [20, 10, 4.2] });'; // the design's own code, as text
 const snapshot = (object, js) => ({ object, entries: resolve(object).entries, js });
 const before = snapshot({ variables: { slot: { value: 4.2, interface: true } } }, shapeCode);
 const after  = snapshot({ variables: { slot: { value: 4.25, interface: true } } }, shapeCode);

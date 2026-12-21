@@ -16,6 +16,13 @@ all take their positions from one file. No dependencies; browsers and Node 22.13
 ```js
 import { keys, width, depth } from '@rulecad/keyboard-layout';
 
+const layout = {                                  // the layout above, as read from its file
+  defaults: { legend: '@label' },
+  rows: [
+    { row: 'R1', keys: ['Esc', 'Q', 'W', 'E'] },
+    { row: 'R2', keys: [['Tab', 1.5], 'A', { label: 'F', homing: true }] },
+  ],
+};
 keys(layout)   // [{ label: 'Esc', u: 1, row: 'R1', legend: 'Esc', x: -1.5, y: 0.5, … }, …]
 width(layout)  // 4: the widest row, in key units
 depth(layout)  // 2 rows

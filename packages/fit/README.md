@@ -7,8 +7,12 @@ dependency: `@rulecad/printcheck`'s `bounds`.
 ```js
 import { closest } from '@rulecad/fit';
 
+// two meshes as triangles, [[[x, y, z] ×3], …] in mm: here two 10 mm squares, one 0.05 mm above the other
+const square = (z) => [[[0, 0, z], [10, 0, z], [10, 10, z]], [[0, 0, z], [10, 10, z], [0, 10, z]]];
+const capTriangles = square(0.05), stemTriangles = square(0);
+
 const gap = closest(capTriangles, stemTriangles);   // 0.05: a press fit? a slide fit? compare with your printer's rules
-closest(a, b, 5);                                   // look up to 5 mm away (default 2); farther is Infinity
+closest(capTriangles, stemTriangles, 5);            // look up to 5 mm away (default 2); farther is Infinity
 ```
 
 It measures from each mesh's corners to the other's faces, and from each mesh's edges to the other's edges (Ericson,
