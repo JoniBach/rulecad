@@ -29,6 +29,7 @@ prints what they give, so a program (an editor, a web page) gets the same answer
 - A workspace in memory keeps no git, so its objects all read as unreleased, rather than cad trying to run git there.
 
 Upgrading: nothing to do. `cad status`, `cad release`, `cad history`, `cad diff`, `cad link` and `cad show` print
-the same text and end the same way as before. One small difference: where `cad status` meets a fault part way through
-a workspace (an object it can't read), it now says the fault without first printing the projects before it. No
-printed size moves.
+the same text and end the same way as before. Two small differences, both only when something goes wrong: where
+`cad status` meets a fault part way through a workspace (an object it can't read), it now says the fault without first
+printing the projects before it; and where an assembly's link can't be made, `cad link` no longer says first that the
+link carries its drawing. No printed size moves.

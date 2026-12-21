@@ -74,6 +74,16 @@ result.set = (await edit.setVariables('home/box', { width: { value: 30 } })).cha
 result.project = edit.setProject('home', { material: 'PETG' }).written;
 result.assembly = edit.newAssembly('home/pair').written;
 result.added = edit.addToAssembly('home/pair', 'item', { id: 'a', object: 'box' }).written;
+// (the rest of the edits too: each writes in memory)
+result.rest = [
+  (await edit.setVariables('home/box', { spare: { value: 2, unit: 'mm', rule: 'A spare' } }, { create: true })).written,
+  (await edit.removeVariable('home/box', 'spare')).written,
+  edit.addToAssembly('home/pair', 'item', { id: 'b', object: 'box', at: [0, 0, 30] }).written,
+  edit.setInAssembly('home/pair', { title: 'A pair' }).written,
+  edit.moveInAssembly('home/pair', 'b', { at: [0, 0, 40] }).written,
+  edit.removeFromAssembly('home/pair', 'b').written,
+];
+result.pair = JSON.parse(h.files.get(${JSON.stringify(path.join(ws, 'projects', 'home', 'assemblies', 'pair.json'))}));
 result.projects = projects();
 result.status = await status();
 result.since = await since(locate('home/box'));
@@ -90,6 +100,12 @@ result.material = JSON.parse(h.files.get(${JSON.stringify(path.join(ws, 'project
   assert.deepEqual(r.set, ['width']);
   assert.equal(r.box, 30, 'the edit is in the workspace in memory');
   assert.equal(r.material, 'PETG');
+  assert.deepEqual(r.rest, [true, true, true, true, true, true], 'every edit writes in memory');
+  assert.equal(r.pair.title, 'A pair');
+  assert.deepEqual(
+    r.pair.items.map((i) => i.id),
+    ['a'],
+  );
   for (const f of [
     'projects/home/project.json',
     'projects/home/objects/box.js',
