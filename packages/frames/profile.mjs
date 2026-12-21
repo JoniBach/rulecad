@@ -117,7 +117,7 @@ export const slotNuts = () => ofPart('slot_nut');
  *   measured: MeasuredOutline | null, rests: string[] }} Profile
  */
 
-const finder = (given) => (name) => given.sets?.[name] ?? given.load?.(name) ?? SETS[name];
+const finder = (given) => (name) => given?.sets?.[name] ?? given?.load?.(name) ?? SETS[name];
 function figuresOf(what, set, change) {
   if (change === null || typeof change !== 'object' || Array.isArray(change))
     refuse('frames.input', `${what}: change is figures by their rules' names ({ width: 20 }), not ${shown(change)}`, {
@@ -755,7 +755,7 @@ export function profileModel(which, change = {}, given = {}) {
     twist: num('twist_per_metre', null),
   };
   // a measured outline: the one handed in, or the kit's own beside the set (rules/outlines/<name>.json)
-  const drawn = given.outline ?? OUTLINES[name];
+  const drawn = given?.outline ?? OUTLINES[name];
   if (family === 'custom' && !drawn)
     refuse(
       'frames.input',
@@ -817,6 +817,14 @@ function isModel(what, m) {
       got: m,
     });
   return m;
+}
+// section's and profileFindings' options, refused by name where they are not an object (null threw a TypeError)
+function sectionOptions(what, o) {
+  if (o === null || typeof o !== 'object' || Array.isArray(o))
+    refuse('frames.input', `${what}: the options are an object, { torsion, cells } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
 }
 // A circle as a polygon of the same area, so a bore takes away what a round hole does
 function circle([cx, cy], d, clockwise) {
@@ -1032,8 +1040,9 @@ export function outline(model) {
  *   sheet: Record<string, { sheet: number, computed: number, difference: number }> }} mm², mm, mm⁴, mm³, kg/m
  */
 export function section(model, o = {}) {
-  const m = isModel('section', model),
-    { loops, measured } = outline(m),
+  const m = isModel('section', model);
+  sectionOptions('section', o);
+  const { loops, measured } = outline(m),
     p = polygonSection(loops);
   let xa = Infinity,
     xb = -Infinity,
@@ -1180,8 +1189,9 @@ export function profileChoices(model) {
  * @returns {import('./finding-type.mjs').Finding[]}
  */
 export function profileFindings(model, o = {}) {
-  const m = isModel('profileFindings', model),
-    out = [],
+  const m = isModel('profileFindings', model);
+  sectionOptions('profileFindings', o);
+  const out = [],
     f2 = (x) => String(+x.toFixed(2));
   const say = (level, code, text, extra = {}) => out.push({ level, code, text, ...extra });
   if (!m.measured && !['round-bar', 'round-tube', 'angle', 'channel'].includes(m.family)) {

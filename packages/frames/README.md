@@ -1598,8 +1598,8 @@ Every refusal is an `Error` whose message says, in words, what is wrong and what
 carries, for a program, a `code` (what kind of fault), the `field` refused (the option's name, such as `length`, or
 `input`, `options`, `name`, `sizes` or `rules` for the input as a whole) and the value it `got` where there is one.
 Branch on `code` and `field`, never on the words, which may change between releases. The errors are made by
-`@rulecad/fea`'s `refuse()`, so they have the shape its refusals have, and the codes are `@rulecad/fixings`' with
-`frames.` for `fixings.`, and two of frames' own:
+`@rulecad/fea`'s `refuse()`, so they have the shape its refusals have. Five of the codes are `@rulecad/fixings`' with
+`frames.` for `fixings.` (all but its magnets' `fixings.pull`), and two are frames' own:
 
 | Code | The fault | An example |
 |---|---|---|
@@ -1614,8 +1614,9 @@ Branch on `code` and `field`, never on the words, which may change between relea
 A refusal frames passes on from a function it called, its own or `@rulecad/fixings`' (a profile read for a fitting, a
 screw chosen for a join), keeps that refusal's code, field and value: only its words are the caller's, as they always
 were. So `bracketModel('nonsense')` is refused with `frames.name`, as `profileModel('nonsense')` is, and a screw
-`@rulecad/fixings` cannot read carries `fixings.name`. An error with no code is no refusal but a fault in the kit:
-report it.
+`@rulecad/fixings` cannot read carries `fixings.name`. A refusal from `@rulecad/fea`, which works out the sums of the
+fittings frames prints, carries one of fea's codes (`fea.` and the kind of fault, listed in fea's README). An error
+with no code is no refusal but a fault in the kit: report it.
 
 ## Formulas
 

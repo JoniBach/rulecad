@@ -503,6 +503,14 @@ export function printedProfile(series, o = {}) {
   };
 }
 
+// printedSection's options, refused by name where they are not an object (null threw a TypeError)
+function sectionOptions(what, o) {
+  if (o === null || typeof o !== 'object' || Array.isArray(o))
+    refuse('frames.input', `${what}: the options are an object, { walls, infill, line } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
+}
 /**
  * What a printed section is worth, from the walls and infill it is printed with: a shell of `walls` lines inside every
  * outline (solid plastic) and infill of share `infill` within, found on a raster of the outline. Stiffness and strength
@@ -525,6 +533,7 @@ export function printedSection(p, o = {}) {
       field: 'model',
       got: p,
     });
+  sectionOptions(what, o);
   const walls = o.walls ?? PRINTED_DEFAULTS.walls.value,
     infill = o.infill ?? PRINTED_DEFAULTS.infill.value,
     line = o.line ?? x1c.rules.line.value;

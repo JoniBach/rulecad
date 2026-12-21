@@ -1003,8 +1003,9 @@ Bad input is refused by name before any geometry is made, with what would be acc
 Every refusal is an `Error` whose message says, in words, what is wrong and what to give instead. Beside the words it
 carries, for a program, a `code` (what kind of fault), the `field` refused (the option's name, such as `depth`, or
 `input`, `name`, `sizes` or `rules` for the input as a whole) and the value it `got` where there is one. Branch on
-`code` and `field`, never on the words, which may change between releases. The same codes, with `frames.` for
-`fixings.`, are `@rulecad/frames`' (its README), and the error has the shape `@rulecad/fea`'s refusals have.
+`code` and `field`, never on the words, which may change between releases. The same codes but `fixings.pull`, with
+`frames.` for `fixings.`, are `@rulecad/frames`' (its README), and the error has the shape `@rulecad/fea`'s refusals
+have.
 
 | Code | The fault | An example |
 |---|---|---|

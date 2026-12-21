@@ -138,3 +138,55 @@ test('everything frames exports refuses wrong input with a listed code, null inc
   assert.ok(refusals > 1000, `the wrong inputs are refused (${refusals})`);
   assert.deepEqual(uncoded, []);
 });
+
+test('options of null in third place are refused by name, and a null workspace is read as none', () => {
+  // (the fuzz above hands null as the second argument; these take their options third, after a model and an operation)
+  const b = frames.beamModel('2020-misumi-hfs5', {
+    length: 300,
+    ops: [
+      { op: 'drill', at: 'top@100', thread: 'M5' },
+      { op: 'tap', at: 'a' },
+    ],
+  });
+  const rail = frames.railModel('rail-mgn12', { length: 200 });
+  for (const [name, f] of [
+    ['lengthStopModel', () => frames.lengthStopModel('2020-misumi-hfs5', 200, null)],
+    ['squareCornerModel', () => frames.squareCornerModel({ beam: b, end: 'a' }, { beam: b, end: 'b' }, null)],
+    ['drillGuideModel', () => frames.drillGuideModel(b, 0, null)],
+    ['tapGuideModel', () => frames.tapGuideModel(b, 1, null)],
+    ['guideFit', () => frames.guideFit(rail, '2020-misumi-hfs5', null)],
+    ['railTerms', () => frames.railTerms(rail, '2020-misumi-hfs5', null)],
+  ]) {
+    const e = caught(f);
+    assert.deepEqual([e.code, e.field, e.got], ['frames.input', 'options', null], `${name}: ${e.message}`);
+    assert.match(e.message, new RegExp(`^${name}: options are \\{`));
+  }
+  // the workspace's figures given as null are none, as slotNutModel has always read them
+  assert.equal(frames.profileModel('2020-misumi-hfs5', {}, null).name, frames.profileModel('2020-misumi-hfs5').name);
+  assert.equal(frames.slotModel('slot-6-8020', {}, null).name, 'slot-6-8020');
+});
+
+test('a right first argument with options of null or of the wrong kind is refused with a listed code', () => {
+  // (the fuzz above leads with a name, which the functions that take a model refuse before reading their options:
+  // beamSheet, boughtFitting, printedSection, section and profileFindings read into options of null, and slotNut drew
+  // a beam's model as a nut)
+  const models = [
+    frames.beamModel('2020-misumi-hfs5', { length: 300 }),
+    frames.railModel('rail-mgn12', { length: 200 }),
+    frames.profileModel('2020-misumi-hfs5'),
+    frames.slotNutModel('slot-nut-6-misumi-m5-slide-in'),
+    frames.boughtFittingModel('fitting-motedis-bracket-20-b6', {}),
+  ];
+  const uncoded = [];
+  for (const [name, f] of Object.entries(frames)) {
+    if (typeof f !== 'function' || f === signedArea) continue;
+    for (const m of models)
+      for (const o of [null, 'nonsense', -1, []])
+        try {
+          f(m, o);
+        } catch (e) {
+          if (!known(e?.code)) uncoded.push(`${name}(<${m.kind ?? m.name}>, ${JSON.stringify(o)}): ${e}`);
+        }
+  }
+  assert.deepEqual(uncoded, []);
+});

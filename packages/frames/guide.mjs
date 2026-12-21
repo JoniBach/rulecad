@@ -440,7 +440,7 @@ export function guideFit(m, profile, o = {}) {
   const what = 'guideFit';
   if (m?.guide !== 'rail')
     refuse('frames.kind', `${what}: give a rail's model (railModel), not ${shown(m)}`, { field: 'model', got: m });
-  options(what, o ?? {}, ['face', 'from', 'beam', 'nut', 'keep', 'given']);
+  options(what, o, ['face', 'from', 'beam', 'nut', 'keep', 'given']);
   const given = o.given ?? {},
     p = profileOf(what, profile, given),
     face = o.face ?? 'top',
@@ -613,7 +613,7 @@ export function railTerms(m, profile, o = {}) {
   const what = 'railTerms';
   if (m?.guide !== 'rail')
     refuse('frames.kind', `${what}: give a rail's model (railModel), not ${shown(m)}`, { field: 'model', got: m });
-  options(what, o ?? {}, ['beam', 'carried', 'face', 'given']);
+  options(what, o, ['beam', 'carried', 'face', 'given']);
   const p = profileOf(what, profile, o.given ?? {}),
     L = o.beam;
   if (!(isNum(L) && L > 0))

@@ -5,7 +5,7 @@
 import { outline } from './profile.mjs';
 import { CUT_DEFAULTS } from './cutlist.mjs';
 import { workOrder } from './beam.mjs';
-import { mm2 as mm } from '@rulecad/fixings/internal';
+import { mm2 as mm, shown } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
 
 const d1 = (x) => Number(x).toFixed(1);
@@ -64,6 +64,11 @@ export function beamSheet(b, o = {}) {
       `beamSheet: give a beam's model (beamModel) (got ${b === undefined ? 'nothing' : typeof b})`,
       { field: 'input' },
     );
+  if (o === null || typeof o !== 'object' || Array.isArray(o))
+    refuse('frames.input', `beamSheet: the options are an object, { mark, items, grams } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
   const p = b.profile,
     L = b.length,
     mark = o.mark ?? null,

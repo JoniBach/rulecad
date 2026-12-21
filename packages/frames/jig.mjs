@@ -237,7 +237,7 @@ const opOf = (what, b, op, kinds) => {
  */
 export function drillGuideModel(b, op, o = {}) {
   const what = 'drillGuideModel';
-  options(what, o ?? {}, ['from', 'load', 'printer', 'material']);
+  options(what, o, ['from', 'load', 'printer', 'material']);
   const { x, i } = opOf(what, b, op, JIG_KINDS['drill-guide'].ops),
     p = b.profile,
     L = b.length,
@@ -446,7 +446,7 @@ function markCut(label, mark) {
  */
 export function tapGuideModel(b, op, o = {}) {
   const what = 'tapGuideModel';
-  options(what, o ?? {}, ['shank', 'load', 'printer', 'material']);
+  options(what, o, ['shank', 'load', 'printer', 'material']);
   const { x, i } = opOf(what, b, op, JIG_KINDS['tap-guide'].ops),
     p = b.profile,
     k = partSetup(what, o),
@@ -588,7 +588,7 @@ export function tapGuide(m, o = {}) {
  */
 export function lengthStopModel(profile, length, o = {}) {
   const what = 'lengthStopModel';
-  options(what, o ?? {}, ['load', 'printer', 'material', 'given']);
+  options(what, o, ['load', 'printer', 'material', 'given']);
   const p = profileOf(what, profile, o.given ?? {}),
     k = partSetup(what, o),
     g = cleanFigures(k),
@@ -734,7 +734,7 @@ export function lengthStop(m, o = {}) {
  */
 export function squareCornerModel(a, b, o = {}) {
   const what = 'squareCornerModel';
-  options(what, o ?? {}, ['hand', 'load', 'printer', 'material', 'given']);
+  options(what, o, ['hand', 'load', 'printer', 'material', 'given']);
   const k = partSetup(what, o),
     g = cleanFigures(k),
     F = loadOf(what, o.load),

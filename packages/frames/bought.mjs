@@ -379,6 +379,11 @@ export function boughtFitting(m, o = {}) {
       field: 'model',
       got: m,
     });
+  if (o === null || typeof o !== 'object' || Array.isArray(o))
+    refuse('frames.input', `boughtFitting: the options are an object, { pose } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
   if (o.pose != null && o.pose !== 'fit')
     refuse('frames.input', `boughtFitting: a bought fitting is drawn as fitted: pose is fit (got ${shown(o.pose)})`, {
       field: 'pose',

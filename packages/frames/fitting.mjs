@@ -1303,6 +1303,16 @@ export function bracket(m, o = {}) {
   const { pose = 'print', tongues = true, ops = null, ...rest } = o ?? {};
   if (!['print', 'fit'].includes(pose))
     refuse('frames.input', `bracket: pose is print or fit (got ${shown(pose)})`, { field: 'pose', got: pose });
+  // (a bought corner bracket's model is a bracket too, but not one the kit prints: boughtFitting draws it)
+  if (m?.bought)
+    refuse(
+      'frames.kind',
+      `bracket: give a printed bracket's model (bracketModel), not a bought one (boughtFitting draws it)`,
+      {
+        field: 'model',
+        got: m,
+      },
+    );
   const model = m?.fitting === 'bracket' ? m : bracketModel(m, rest),
     solid = bracketSolid(model, printerOf('bracket', rest.printer), tongues !== false, ops);
   return Object.assign(pose === 'fit' ? translate([0, 0, -model.width / 2], solid) : solid, { model });

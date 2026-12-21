@@ -24,7 +24,13 @@ bump: minor
 
 - Every exported function refuses null, a name or a number where an object goes (options of null, a belt's layout,
   a cut list, a fitting's figures, a section's loops, `profileModel`'s change) by name, where about fifty of them
-  threw a raw `TypeError`.
+  threw a raw `TypeError`. That includes options of null given third (`lengthStopModel`, `squareCornerModel`,
+  `drillGuideModel`, `tapGuideModel`, `guideFit`, `railTerms`).
+- `beamSheet`, `boughtFitting`, `printedSection`, `section` and `profileFindings` refuse options that are not an object
+  (null, a name, a list) by name, where options of null threw a raw `TypeError`. `slotNut` refuses a model of another
+  kind (a beam's) and `bracket` a bought bracket's model (`boughtFitting` draws that), where they failed while drawing.
+- `profileModel` and `slotModel` read the workspace's figures given as null as none, as `slotNutModel` always has,
+  where they threw a raw `TypeError`.
 
 Upgrading: a program that matched a refusal's words can match its `code` instead; the words have not changed. Options
 of null, which threw a `TypeError` before, are now refused by name. No printed size moves.

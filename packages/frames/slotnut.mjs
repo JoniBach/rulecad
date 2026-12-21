@@ -383,6 +383,11 @@ export function slotNut(nut, o = {}) {
       field: 'options',
       got: o,
     });
+  if (nut?.kind != null && nut.kind !== 'slot-nut')
+    refuse('frames.kind', `slotNut: give a slot nut's name or model (slotNutModel), not ${shown(nut)}`, {
+      field: 'nut',
+      got: nut,
+    });
   const n = typeof nut === 'string' || !nut?.kind ? slotNutModel(nut, {}, o.given) : nut,
     at = o.at ?? [0, 0, 0],
     display = o.display ?? 'preview';
