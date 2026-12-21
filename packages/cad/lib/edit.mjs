@@ -3,13 +3,16 @@
 // its schema, an object's variables must still resolve, and an assembly must still read as the next cad check reads
 // it (its names, its numbers and the build's own first steps: issue #529). Used by cad set, cad add and cad remove; a
 // program can call them too.
-import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { setAt, appendAt, getAt, removeAt } from './jsonedit.mjs';
 import { validate, schema, unitFindings } from './schema.mjs';
 import { CadError, near } from './errors.mjs';
 import { paths, printerOf, ruleSetOf, RULE_DIRS } from './workspace.mjs';
-import { readOwnText } from './host.mjs'; // (a file of the workspace only where it really is inside it, never through a link out)
+// Every file is read and written through the host (host.mjs), so the edits run on a workspace in memory too; a file of
+// the workspace is read only where it really is inside it (readOwnText), and written only through own-files.mjs's
+// writeDesign, never through a link
+import { host, readOwnText } from './host.mjs';
 import { plainName, isPlainName } from './names.mjs';
 import { locate, readObject, objectSets } from './design.mjs';
 import { resolve, evaluate, peekRuleSet, isName } from './rules.mjs';
@@ -235,7 +238,7 @@ export async function removeVariable(ref, name, { dryRun = false } = {}) {
 const assemblyFile = (ref) => {
   const [project, name] = ref.split('/'),
     file = path.join(paths.project(project), 'assemblies', `${plainName(name, 'assembly name')}.json`); // (from the command line: never ../, nor ..\ on Windows)
-  if (!fs.existsSync(file))
+  if (!host.exists(file))
     throw new CadError('assembly.missing', `no assembly at ${path.relative(paths.project(project), file)}`, { file });
   return file;
 };
@@ -477,13 +480,13 @@ function ownNames(project, kind) {
   const dir = path.join(paths.project(project), kind);
   let names = [];
   try {
-    names = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+    names = host.list(dir).filter((f) => f.endsWith('.json'));
   } catch {
     // (no such folder: the project has none of them)
   }
   return names
     .map((f) => f.slice(0, -'.json'.length))
-    .filter((n) => kind !== 'objects' || fs.existsSync(path.join(dir, `${n}.js`)))
+    .filter((n) => kind !== 'objects' || host.exists(path.join(dir, `${n}.js`)))
     .sort();
 }
 
@@ -560,8 +563,7 @@ function entryProblems(what, entry, { ref, file, known, self, at }) {
         const [project] = ref.split('/'),
           own = String(it.object).split(/[@:]/)[0],
           obj = isPlainName(own) && path.join(paths.project(project), 'objects', `${own}.json`); // (a name from the assembly's file: read only where it is plain)
-        const parts =
-          obj && fs.existsSync(obj) ? Object.keys(JSON.parse(readOwnText(obj)).parts || { body: {} }) : null;
+        const parts = obj && host.exists(obj) ? Object.keys(JSON.parse(readOwnText(obj)).parts || { body: {} }) : null;
         if (parts && !parts.includes(part))
           throw new CadError(
             'edit.part',
@@ -1474,12 +1476,12 @@ const projectFile = (project) => path.join(paths.project(project), 'project.json
 function kitPrinters() {
   const dir = RULE_DIRS.at(-1),
     out = [];
-  for (const f of fs
-    .readdirSync(dir)
+  for (const f of host
+    .list(dir)
     .filter((n) => n.endsWith('.json'))
     .sort()) {
     try {
-      const r = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).rules;
+      const r = JSON.parse(host.readText(path.join(dir, f))).rules;
       if (['bed', 'nozzle', 'line'].every((k) => typeof r?.[k]?.value === 'number'))
         out.push(f.slice(0, -'.json'.length));
     } catch {
@@ -1535,7 +1537,7 @@ export function newProject(name, { dryRun = false, ...fields } = {}) {
     throw new CadError('edit.name', `a project's name is lower case, with dashes (got ${JSON.stringify(name)})`);
   const file = projectFile(name);
   const given = Object.fromEntries(Object.entries(fields).filter(([, v]) => v != null));
-  if (fs.existsSync(file)) {
+  if (host.exists(file)) {
     if (!Object.keys(given).length)
       throw new CadError(
         'project.exists',
@@ -1599,7 +1601,7 @@ function sameProject(name, given) {
  */
 export function setProject(project, changes, { dryRun = false } = {}) {
   const file = projectFile(project);
-  if (!fs.existsSync(file))
+  if (!host.exists(file))
     throw new CadError(
       'project.missing',
       `there is no project ${project} (projects/${project}/project.json): make it with cad new ${project}`,
@@ -1670,7 +1672,7 @@ export function newObject(ref, { dryRun = false } = {}) {
   const objects = path.join(paths.project(project), 'objects'),
     pj = projectFile(project);
   const files = ['js', 'json'].map((ext) => path.join(objects, `${name}.${ext}`));
-  const there = files.find((f) => fs.existsSync(f));
+  const there = files.find((f) => host.exists(f));
   if (there)
     throw new CadError(
       'object.exists',
@@ -1678,7 +1680,7 @@ export function newObject(ref, { dryRun = false } = {}) {
       { file: there },
     );
   const texts = ['js', 'json'].map((ext) =>
-    fs.readFileSync(new URL(`../templates/object.${ext}`, import.meta.url), 'utf8').replaceAll('NAME', name),
+    host.readText(fileURLToPath(new URL(`../templates/object.${ext}`, import.meta.url))).replaceAll('NAME', name),
   );
   const object = JSON.parse(texts[1]);
   const problems = validate(object, schema('object'));
@@ -1688,7 +1690,7 @@ export function newObject(ref, { dryRun = false } = {}) {
       path: problems[0].path,
     });
   // its project: made where there is none, else the object added to its list (keeping the file's layout)
-  const made = fs.existsSync(pj) ? null : newProject(project, { dryRun: true });
+  const made = host.exists(pj) ? null : newProject(project, { dryRun: true });
   const before = made ? '' : readOwnText(pj);
   let text = made ? laidOut(made.changes[0].after) : before,
     listed = [];
@@ -1750,14 +1752,14 @@ export function newAssembly(
   const file = path.join(paths.project(project), 'assemblies', `${name}.json`);
   const clash = newNameClash(project, name, 'assembly'); // (one that would hide an object of its name, issue #428)
   if (clash) throw clash;
-  if (fs.existsSync(file))
+  if (host.exists(file))
     throw new CadError(
       'assembly.exists',
       `projects/${project}/assemblies/${name}.json is already there: change it with cad set, cad add, cad move and cad remove`,
       { file },
     );
   const projectFields = Object.fromEntries(Object.entries(forProject || {}).filter(([, v]) => v != null)),
-    hasProject = fs.existsSync(projectFile(project));
+    hasProject = host.exists(projectFile(project));
   const same = hasProject && Object.keys(projectFields).length ? sameProject(project, projectFields) : null; // refused where one differs
   if (!hasProject) newProject(project, { ...projectFields, dryRun: true }); // its material and printer refused before anything is written
   if (kind !== 'fit')

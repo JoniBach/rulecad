@@ -13,6 +13,8 @@
     "./layout": "./lib/layout.mjs",
     "./assembly": "./lib/assembly.mjs",
     "./versions": "./lib/versions.mjs",
+    "./status": "./lib/status.mjs",
+    "./releases": "./lib/releases.mjs",
     "./preview": "./lib/preview.mjs",
     "./targets": "./lib/targets.mjs",
     "./threemf": "./lib/threemf.mjs",
