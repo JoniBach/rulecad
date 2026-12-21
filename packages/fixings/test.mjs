@@ -2719,7 +2719,8 @@ test("fixingsFor: a workspace's rule sets and printer in hand, so a design names
 
 test('the README: its examples run as written, the first prints what it says, and the grammar in it is the one the code reads', async () => {
   const { execFileSync } = await import('node:child_process'),
-    { fileURLToPath } = await import('node:url');
+    os = await import('node:os'),
+    path = await import('node:path');
   // (git on Windows checks it out with CRLF)
   const readme = fs.readFileSync(new URL('./README.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   // every example, with the output printed under it where it shows one (a text block straight after the code)
@@ -2732,19 +2733,28 @@ test('the README: its examples run as written, the first prints what it says, an
       'strength and refusals',
   );
   assert.ok(found.filter((b) => b[2] != null).length >= 5, 'five of them show what they print');
+  // each example runs from a folder of its own in the system's temporary folder, never beside this package's sources
+  // (other tests list them, and npm would pack a file left there), with the repository's node_modules linked in
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-readme-'));
+  fs.symlinkSync(
+    fileURLToPath(new URL('../../node_modules', import.meta.url)),
+    path.join(dir, 'node_modules'),
+    'junction',
+  );
   const run = (js, i) => {
-    const file = new URL(`./.readme-example-${i}.mjs`, import.meta.url);
+    const file = path.join(dir, `example-${i}.mjs`);
     fs.writeFileSync(file, js);
-    try {
-      return execFileSync(process.execPath, [fileURLToPath(file)], { encoding: 'utf8' }).replace(/\r\n/g, '\n');
-    } finally {
-      fs.rmSync(file);
-    }
+    return execFileSync(process.execPath, [file], { encoding: 'utf8' }).replace(/\r\n/g, '\n');
   };
-  assert.equal(run(blocks[0], 0), expected);
-  for (let i = 1; i < blocks.length; i++) {
-    const said = run(blocks[i], i);
-    if (found[i][2] != null) assert.equal(said, found[i][2], `example ${i + 1} prints what the README shows under it`);
+  try {
+    assert.equal(run(blocks[0], 0), expected);
+    for (let i = 1; i < blocks.length; i++) {
+      const said = run(blocks[i], i);
+      if (found[i][2] != null)
+        assert.equal(said, found[i][2], `example ${i + 1} prints what the README shows under it`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
   // the part of "Start here" is what its ticket asks a newcomer to be able to draw: four counterbored M3 holes and an
   // insert boss

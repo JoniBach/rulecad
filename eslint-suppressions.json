@@ -353,7 +353,7 @@
   },
   "packages/fixings/test.mjs": {
     "no-shadow": {
-      "count": 9
+      "count": 8
     }
   },
   "packages/fixings/threads.mjs": {
