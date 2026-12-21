@@ -20,7 +20,7 @@ import {
   ENGAGEMENT,
 } from './model.mjs';
 import { along, bore, OUT, DIRECTIONS } from './draw.mjs';
-import { materialClass } from './util.mjs';
+import { materialClass, refuse } from './util.mjs';
 import { threadedHoleModel, threadedHole } from './threads.mjs';
 
 /**
@@ -51,20 +51,30 @@ export function directionOf(what, { into, axis } = {}, fallback = '-z') {
   if (into != null) oneOf(what, 'into', into, DIRECTIONS);
   if (axis != null) oneOf(what, 'axis', axis, ['x', 'y', 'z']);
   if (into != null && axis != null && into[1] !== axis)
-    throw new Error(`${what}: into ${into} runs along ${into[1]} and axis says ${axis}: give one, or make them agree`);
+    refuse(
+      'fixings.input',
+      `${what}: into ${into} runs along ${into[1]} and axis says ${axis}: give one, or make them agree`,
+      { field: 'input' },
+    );
   const dir = into ?? (axis == null ? fallback : axis === 'z' ? '-z' : `+${axis}`);
   return { into: dir, axis: /** @type {'x' | 'y' | 'z'} */ (dir[1]), across: dir[1] !== 'z' };
 }
 /** A point [x, y, z] in mm, refused by name where it is not one. */
 export function pointOf(what, at = [0, 0, 0]) {
   if (!Array.isArray(at) || at.length !== 3 || !at.every(isNum))
-    throw new Error(`${what}: at is a point on the part's face, [x, y, z] in mm (got ${shown(at)})`);
+    refuse('fixings.input', `${what}: at is a point on the part's face, [x, y, z] in mm (got ${shown(at)})`, {
+      field: 'at',
+      got: at,
+    });
   return at;
 }
 /** The options object every function here takes, refused where it is not one. */
 export function optionsOf(what, o, example) {
   if (o == null || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: the second argument is its options (${example}), not ${shown(o)}`);
+    refuse('fixings.input', `${what}: the second argument is its options (${example}), not ${shown(o)}`, {
+      field: 'options',
+      got: o,
+    });
   return o;
 }
 /**
@@ -77,9 +87,11 @@ export function inPart(what, o, deep, says) {
   if (o.thickness == null) return null;
   positive(what, 'thickness', o.thickness);
   if (deep > o.thickness - 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: ${says} goes ${mm(deep)} mm into a part ${mm(o.thickness)} mm thick there: it is deeper than ` +
         `the part, and would break out of its far face. Make it shallower, or the part thicker`,
+      { field: 'sizes' },
     );
   return o.thickness;
 }
@@ -158,7 +170,8 @@ export function holeModel(m, o = {}) {
   const own = !!basis;
   if (!basis) {
     if (!fx.figures[spec.figure])
-      throw new Error(
+      refuse(
+        'fixings.rule',
         `${what}: ${fx.thread} has no ${spec.figure} in its rule set (${fx.set}), so no ${kind} hole: it has ` +
           `figures for ` +
           `${
@@ -166,15 +179,23 @@ export function holeModel(m, o = {}) {
               .filter((k) => fx.figures[HOLES[k].figure])
               .join(', ') || 'none'
           }`,
+        { field: 'rules' },
       );
     basis = { ...fx.figures[spec.figure], name: cite(fx, spec.figure) };
   }
   if (!(isNum(basis.value) && basis.value > 0))
-    throw new Error(`${what}: ${basis.name} is a diameter above 0 mm (got ${shown(basis.value)})`);
+    refuse('fixings.input', `${what}: ${basis.name} is a diameter above 0 mm (got ${shown(basis.value)})`, {
+      field: basis.name,
+      got: basis.value,
+    });
   // printed: false, a part that is not printed (a reference: a bought board, drilled by its maker): its holes are as
   // the figure says, with nothing added for a printer
   if (o.printed != null && typeof o.printed !== 'boolean')
-    throw new Error(`${what}: printed is true or false, whether the part is printed (got ${shown(o.printed)})`);
+    refuse(
+      'fixings.input',
+      `${what}: printed is true or false, whether the part is printed (got ${shown(o.printed)})`,
+      { field: 'printed', got: o.printed },
+    );
   const notPrinted = o.printed === false,
     nominal = basis.value,
     comp = spec.printed && !notPrinted ? pr.n('hole_comp') : 0,
@@ -236,7 +257,11 @@ export function holeModel(m, o = {}) {
     );
 
   const through = o.through ?? !spec.blind;
-  if (typeof through !== 'boolean') throw new Error(`${what}: through is true or false (got ${shown(o.through)})`);
+  if (typeof through !== 'boolean')
+    refuse('fixings.input', `${what}: through is true or false (got ${shown(o.through)})`, {
+      field: 'through',
+      got: o.through,
+    });
   let depth = o.depth ?? null,
     need = null;
   const depthFrom = (n) => {
@@ -264,10 +289,15 @@ export function holeModel(m, o = {}) {
     );
 
   if (o.lead != null && !(isNum(o.lead) && o.lead >= 0))
-    throw new Error(`${what}: lead is the lead-in chamfer, 0 mm or more (got ${shown(o.lead)})`);
+    refuse('fixings.input', `${what}: lead is the lead-in chamfer, 0 mm or more (got ${shown(o.lead)})`, {
+      field: 'lead',
+      got: o.lead,
+    });
   if (o.lead > 0 && dir.across)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: a lead-in on a hole lying on its side would overhang at its top: leave lead out (into ${dir.into})`,
+      { field: 'sizes' },
     );
   let lead = o.lead ?? (spec.blind && !dir.across ? pr.n('chamfer') : 0);
   if (lead && depth != null) lead = Math.min(lead, depth / 2);
@@ -350,7 +380,9 @@ export function hole(m, o = {}) {
     at = pointOf('hole', o.at);
   if (h.kind === 'thread') return threadedHole(h, at);
   if (h.depth == null)
-    throw new Error(`hole: ${a(h.thread)} ${h.kind} hole needs depth, the thickness it passes through, in mm`);
+    refuse('fixings.input', `hole: ${a(h.thread)} ${h.kind} hole needs depth, the thickness it passes through, in mm`, {
+      field: 'input',
+    });
   if (h.teardrop)
     return Object.assign(teardropHole({ d: h.diameter, length: h.depth, at, into: h.into, through: h.through }), {
       model: h,

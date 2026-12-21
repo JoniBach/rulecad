@@ -30,6 +30,7 @@ import {
 import { partSetup, weigh, closingFindings, bendT, bendMargin } from './panel.mjs';
 import { guideLoad, finiteRatios, lifeOptions, ratedLife } from './guide-loads.mjs';
 import { isNum, shown, mm2 as mm, r3, up, finding, fig, keep, ruleAt } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -140,8 +141,10 @@ const setOf = (what, key, part, name, given) => {
   const mine = given?.sets?.[name] ?? given?.load?.(name),
     s = mine ?? SETS[String(name ?? '').toLowerCase()];
   if (!s || s.part !== part)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${key} is a ${part.replace('_', ' ')}'s rule set, one of ${known(part).join(', ') || 'none'}, or a rule set of your own whose part is ${part} (got ${shown(name)})`,
+      { field: key, got: name },
     );
   if (mine && typeof mine === 'object') OWN_SETS.add(mine);
   return s;
@@ -157,8 +160,10 @@ function motorFigures(what, s) {
     sp = fig(s, 'mount_hole_spacing'),
     off = fig(s, 'boss_offset') ?? 0;
   if (!['pair', 'square'].includes(pattern) || !isNum(sp))
-    throw new Error(
+    refuse(
+      'frames.rule',
       `${what}: ${s.name} has no mounting holes a plate can take (mount_pattern pair or square, and mount_hole_spacing): a plate for it needs them in its set`,
+      { field: 'rules' },
     );
   const holes =
     pattern === 'square'
@@ -178,7 +183,10 @@ function motorFigures(what, s) {
     // plain holes (a geared motor's ears): the largest metric thread whose major fits the hole, through it to a nut
     const d = fig(s, 'mount_hole_diameter');
     thread = ['M5', 'M4', 'M3', 'M2.5', 'M2'].find((t) => fixingModel(t).major <= d - 0.15 + 1e-9);
-    if (!thread) throw new Error(`${what}: ${s.name}'s ${mm(d)} mm mounting holes take no metric screw from M2 up`);
+    if (!thread)
+      refuse('frames.fit', `${what}: ${s.name}'s ${mm(d)} mm mounting holes take no metric screw from M2 up`, {
+        field: 'sizes',
+      });
     tapped = false;
   }
   const shape = fig(s, 'body_shape'),
@@ -207,9 +215,13 @@ function motorFigures(what, s) {
 function faceOf(what, p, face) {
   const name = String(face ?? 'top');
   if (!['top', 'bottom', 'front', 'back'].includes(name))
-    throw new Error(`${what}: face is the face the rods run over: top, bottom, front or back (got ${shown(face)})`);
+    refuse(
+      'frames.input',
+      `${what}: face is the face the rods run over: top, bottom, front or back (got ${shown(face)})`,
+      { field: 'face', got: face },
+    );
   const place = p.faces[name]?.[0];
-  if (!place) throw new Error(`${what}: ${p.name} has no ${name} face`);
+  if (!place) refuse('frames.name', `${what}: ${p.name} has no ${name} face`, { field: 'name' });
   const n = place.normal,
     ydir = [n[1], -n[0]],
     half = (v) => Math.abs(v[0]) * (p.width / 2) + Math.abs(v[1]) * (p.height / 2);
@@ -249,7 +261,7 @@ function faceOf(what, p, face) {
  */
 export function rodsLayout(profile, o = {}) {
   const what = 'rodsLayout';
-  options(what, o ?? {}, [
+  options(what, o, [
     'face',
     'rod',
     'bearing',
@@ -271,30 +283,43 @@ export function rodsLayout(profile, o = {}) {
     D = fig(bearing, 'outer_diameter'),
     Lb = fig(bearing, 'length');
   if (Math.abs(fig(bearing, 'bore') - d) > 1e-6)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${bearing.name}'s ${mm(fig(bearing, 'bore'))} mm bore does not run on ${rod.name}'s ${mm(d)} mm rod`,
+      { field: 'sizes' },
     );
   const screw = o.screw != null ? setOf(what, 'screw', 'leadscrew', o.screw, o.given) : null,
     nut = screw ? setOf(what, 'nut', 'nut', o.nut ?? 't8-nut', o.given) : null;
   if (screw && Math.abs(fig(nut, 'diameter') - fig(screw, 'diameter')) > 1e-6)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${nut.name} is for a ${mm(fig(nut, 'diameter'))} mm screw and ${screw.name} is ${mm(fig(screw, 'diameter'))} mm`,
+      { field: 'sizes' },
     );
   const support =
     screw && o.support !== null ? setOf(what, 'support', 'bearing', o.support ?? 'bearing-608', o.given) : null;
   if (support && fig(support, 'bore') < fig(screw, 'diameter') - 1e-6)
-    throw new Error(`${what}: ${support.name}'s ${mm(fig(support, 'bore'))} mm bore is smaller than ${screw.name}`);
+    refuse(
+      'frames.fit',
+      `${what}: ${support.name}'s ${mm(fig(support, 'bore'))} mm bore is smaller than ${screw.name}`,
+      { field: 'sizes' },
+    );
   const coupler = o.motor != null ? setOf(what, 'coupler', 'coupler', o.coupler ?? 'coupler-5-8', o.given) : null,
     motorSet = o.motor != null ? setOf(what, 'motor', 'motor', o.motor, o.given) : null,
     motor = motorSet ? motorFigures(what, motorSet) : null;
-  if (motor && !screw) throw new Error(`${what}: a motor drives the carriage through a screw: give screw (t8-screw)`);
+  if (motor && !screw)
+    refuse('frames.input', `${what}: a motor drives the carriage through a screw: give screw (t8-screw)`, {
+      field: 'input',
+    });
   if (
     coupler &&
     (Math.abs(fig(coupler, 'bore_a') - motor.shaft.d) > 1e-6 ||
       Math.abs(fig(coupler, 'bore_b') - fig(screw, 'diameter')) > 1e-6)
   )
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${coupler.name} joins ${mm(fig(coupler, 'bore_a'))} mm to ${mm(fig(coupler, 'bore_b'))} mm, and the motor's shaft is ${mm(motor.shaft.d)} mm and the screw ${mm(fig(screw, 'diameter'))} mm`,
+      { field: 'sizes' },
     );
   const wall = ROD_DEFAULTS.wall.value,
     gap = ROD_DEFAULTS.gap.value,
@@ -303,8 +328,10 @@ export function rodsLayout(profile, o = {}) {
     s = o.spacing ?? 2 * half;
   const fewest = D + (nut ? Fd + 2 * ROD_DEFAULTS.web.value : wall);
   if (!(isNum(s) && s >= fewest - 1e-9))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: spacing is the rods' distance apart, mm, at least ${mm(fewest)} (two ${bearing.name} pockets${nut ? ` and ${nut.name}'s flange` : ''} between) (got ${shown(o.spacing)})`,
+      { field: 'spacing', got: o.spacing },
     );
   // the rods' and the screw's height over the face: whatever needs most room under them
   const needs = [
@@ -319,8 +346,10 @@ export function rodsLayout(profile, o = {}) {
   const least = Math.max(...needs.map((x) => x[1])),
     h = o.height ?? r3(up(least, 0.5));
   if (!(isNum(h) && h >= least - 1e-9))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: height is the rods' and screw's height over the face, mm, at least ${mm(least)} for ${needs.reduce((a, x) => (x[1] > a[1] ? x : a))[0]} (got ${shown(o.height)})`,
+      { field: 'height', got: o.height },
     );
   const Lc = r3(up(Lb + ROD_DEFAULTS.floor.value, 1)),
     Wc = r3(s + D + 2 * wall),
@@ -465,15 +494,19 @@ function legScrews(what, p, F, o, k) {
   const head = o.head ?? 'cap',
     sds = F.sides.map((x) => {
       if (!x.slot)
-        throw new Error(
+        refuse(
+          'frames.fit',
           `${what}: ${p.name}'s ${x.side} face beside the ${F.name} face is closed: a saddle's legs screw into slots either side`,
+          { field: 'sizes' },
         );
       return slotSide(what, p, x.name, o.thread, o.nut, k.fit, o.given ?? {});
     });
   const thread = sds[0].thread;
   if (sds[1].thread !== thread)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: the slots either side of the ${F.name} face take different threads (${sds[0].thread}, ${sds[1].thread}): give thread`,
+      { field: 'sizes' },
     );
   const sc = screwOf(what, thread, head, k.pr),
     least = up(FITTING_DEFAULTS.least.value * sc.major, k.layer),
@@ -500,7 +533,7 @@ function legScrews(what, p, F, o, k) {
  */
 export function rodHolderModel(profile, o = {}) {
   const what = 'rodHolderModel';
-  options(what, o ?? {}, [
+  options(what, o, [
     'face',
     'end',
     'rod',
@@ -520,8 +553,10 @@ export function rodHolderModel(profile, o = {}) {
   ]);
   const end = o.end ?? 'a';
   if (!['a', 'b'].includes(end))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: end is a or b, the end of the stretch it holds: at b it is turned to face a (got ${shown(o.end)})`,
+      { field: 'end', got: o.end },
     );
   const L = rodsLayout(profile, {
     face: o.face,
@@ -672,7 +707,10 @@ export function rodHolderModel(profile, o = {}) {
 /** A rod holder's solid: as it prints (on its outer face) or in its fitted frame. @param {object} m rodHolderModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
 export function rodHolder(m, o = {}) {
   if (m?.fitting !== 'rod-holder')
-    throw new Error(`rodHolder: give a rod holder's model (rodHolderModel), not ${shown(m)}`);
+    refuse('frames.kind', `rodHolder: give a rod holder's model (rodHolderModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   // print frame: X = y, Y = z, Z = x (its outer face on the bed)
   const pr = printerOf('rodHolder', m.pr ?? null),
     F = m.frame,
@@ -757,7 +795,7 @@ export function rodHolder(m, o = {}) {
  */
 export function motorPlateModel(profile, o = {}) {
   const what = 'motorPlateModel';
-  options(what, o ?? {}, [
+  options(what, o, [
     'motor',
     'face',
     'height',
@@ -770,7 +808,10 @@ export function motorPlateModel(profile, o = {}) {
     'material',
     'given',
   ]);
-  if (o.motor == null) throw new Error(`${what}: motor is the motor's rule set, one of ${known('motor').join(', ')}`);
+  if (o.motor == null)
+    refuse('frames.input', `${what}: motor is the motor's rule set, one of ${known('motor').join(', ')}`, {
+      field: 'motor',
+    });
   const p = profileOf(what, profile, o.given ?? {}),
     F = faceOf(what, p, o.face),
     k = partSetup(what, o),
@@ -781,8 +822,10 @@ export function motorPlateModel(profile, o = {}) {
   const least = r3(mo.body.size / 2 - mo.offset + gap),
     h = o.height ?? r3(up(least, 0.5));
   if (!(isNum(h) && h >= least - 1e-9))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: height is the shaft's height over the face, mm, at least ${mm(least)} so ${mo.set}'s body clears it (got ${shown(o.height)})`,
+      { field: 'height', got: o.height },
     );
   // (the default coupler read as any other set: given's copy of coupler-5-8 before the kit's)
   const c58 = o.coupler == null ? setOf(what, 'coupler', 'coupler', 'coupler-5-8', o.given) : null,
@@ -792,7 +835,10 @@ export function motorPlateModel(profile, o = {}) {
         ? { length: fig(c58, 'length'), D: fig(c58, 'outer_diameter') }
         : null);
   if (cs != null && !(isNum(cs.length) && cs.length > 0 && isNum(cs.D) && cs.D > 0))
-    throw new Error(`${what}: coupler is { length, D } in mm (got ${shown(o.coupler)})`);
+    refuse('frames.input', `${what}: coupler is { length, D } in mm (got ${shown(o.coupler)})`, {
+      field: 'coupler',
+      got: o.coupler,
+    });
   const S = loadOf(what, o.load, ROD_DEFAULTS.load.value),
     ls = legScrews(what, p, F, o, k),
     comp = k.pr.rules?.hole_comp?.value ?? 0.1;
@@ -828,8 +874,10 @@ export function motorPlateModel(profile, o = {}) {
     t - recess.depth < pocketDepth + pocket / 2 - shaftHole / 2 - 1e-9 + 2 * k.layer &&
     t - recess.depth < 2 * k.layer
   )
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${mo.set}'s ${mm(mo.shaft.length)} mm shaft is too short to reach a coupler through a ${mm(t)} mm plate`,
+      { field: 'sizes' },
     );
   // the screws into the slots: two a leg along the beam, the legs reaching in from its outer face
   const legs = r3(Math.max(t, 2 * ls.along)),
@@ -941,7 +989,10 @@ export function motorPlateModel(profile, o = {}) {
 /** A motor plate's solid: as it prints (on its outer face) or in its fitted frame. @param {object} m motorPlateModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
 export function motorPlate(m, o = {}) {
   if (m?.fitting !== 'motor-plate')
-    throw new Error(`motorPlate: give a motor plate's model (motorPlateModel), not ${shown(m)}`);
+    refuse('frames.kind', `motorPlate: give a motor plate's model (motorPlateModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   // print frame: X = y, Y = z, Z = x (its outer face on the bed, the legs reaching up)
   const pr = printerOf('motorPlate', m.pr ?? null),
     F = m.frame,
@@ -1041,7 +1092,7 @@ export function motorPlate(m, o = {}) {
  */
 export function rodCarriageModel(profile, o = {}) {
   const what = 'rodCarriageModel';
-  options(what, o ?? {}, [
+  options(what, o, [
     'face',
     'rod',
     'bearing',
@@ -1110,15 +1161,19 @@ export function rodCarriageModel(profile, o = {}) {
       },
     ];
     if (Ls == null || depth > Lc - wall)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: no ${th} screw sold holds ${nut.set}'s flange with ${mm(need)} mm in the carriage's ${mm(Lc)} mm`,
+        { field: 'sizes' },
       );
     for (const [y, z] of pilots.at)
       if (
         Math.abs(y - F.yc) > s / 2 - B.D / 2 - holeModel(th, { kind: 'pilot', printer: k.pr }).diameter / 2 - 0.5 &&
         Math.abs(z - h) < B.D / 2 + 2
       )
-        throw new Error(`${what}: ${nut.set}'s flange screws reach the bearings' pockets: a wider spacing`);
+        refuse('frames.fit', `${what}: ${nut.set}'s flange screws reach the bearings' pockets: a wider spacing`, {
+          field: 'sizes',
+        });
   }
   // the flag: from the carriage's underside at its far end down beside the beam to the switch's lever
   let flag = null;
@@ -1126,15 +1181,23 @@ export function rodCarriageModel(profile, o = {}) {
     const fl = o.flag,
       fd = ROD_DEFAULTS.flag.value;
     if (!fl || !isNum(fl.y) || !isNum(fl.z))
-      throw new Error(
+      refuse(
+        'frames.input',
         `${what}: flag is where its tip reaches, { y, z } in the carriage's frame (got ${shown(o.flag)})`,
+        { field: 'flag', got: o.flag },
       );
     if (Math.abs(fl.y - F.yc) + fd.width / 2 > Wc / 2 - 1e-9)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: the flag would hang ${mm(Math.abs(fl.y - F.yc))} mm from the middle, past the carriage's ${mm(Wc / 2)} mm: give a wider spacing, or mount the switch closer`,
+        { field: 'input' },
       );
     if (fl.z > zb - 1e-9)
-      throw new Error(`${what}: the flag's tip at ${mm(fl.z)} mm is not under the carriage's underside (${mm(zb)} mm)`);
+      refuse(
+        'frames.fit',
+        `${what}: the flag's tip at ${mm(fl.z)} mm is not under the carriage's underside (${mm(zb)} mm)`,
+        { field: 'sizes' },
+      );
     flag = { y: r3(fl.y), z: r3(fl.z), width: fd.width, thickness: fd.thickness };
   }
   // its loop in (y, z): a block, and the flag under it where there is one
@@ -1246,7 +1309,10 @@ export function rodCarriageModel(profile, o = {}) {
 /** A rod carriage's solid: as it prints (on its far end) or in its fitted frame. @param {object} m rodCarriageModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
 export function rodCarriage(m, o = {}) {
   if (m?.fitting !== 'rod-carriage')
-    throw new Error(`rodCarriage: give a rod carriage's model (rodCarriageModel), not ${shown(m)}`);
+    refuse('frames.kind', `rodCarriage: give a rod carriage's model (rodCarriageModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   // print frame: X = -y, Y = z, Z = length / 2 - x (its far end on the bed)
   const P = flat2(-1),
     Lc = m.length,
@@ -1317,14 +1383,16 @@ export function rodCarriage(m, o = {}) {
  */
 export function endstopMountModel(profile, o = {}) {
   const what = 'endstopMountModel';
-  options(what, o ?? {}, ['switch', 'face', 'toward', 'load', 'thread', 'nut', 'printer', 'material', 'given']);
+  options(what, o, ['switch', 'face', 'toward', 'load', 'thread', 'nut', 'printer', 'material', 'given']);
   const p = profileOf(what, profile, o.given ?? {}),
     sw = setOf(what, 'switch', 'switch', o.switch ?? 'endstop-10t85', o.given),
     k = partSetup(what, o),
     toward = o.toward ?? 1;
   if (![1, -1].includes(toward))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: toward is 1 or -1, which way across the face the switch's lever reaches (got ${shown(o.toward)})`,
+      { field: 'toward', got: o.toward },
     );
   const w = fig(sw, 'body_width'),
     dep = fig(sw, 'body_depth'),
@@ -1332,21 +1400,26 @@ export function endstopMountModel(profile, o = {}) {
     sp = fig(sw, 'mount_hole_spacing'),
     hd = fig(sw, 'mount_hole_diameter');
   if (![w, dep, len, sp, hd].every(isNum))
-    throw new Error(
+    refuse(
+      'frames.rule',
       `${what}: ${sw.name} needs body_width, body_depth, body_length, mount_hole_spacing and mount_hole_diameter to be mounted`,
+      { field: 'sizes' },
     );
   const sd = slotSide(what, p, o.face, o.thread, o.nut, k.fit, o.given ?? {}),
     sc = screwOf(what, sd.thread, 'cap', k.pr),
     S = loadOf(what, o.load, ROD_DEFAULTS.switchLoad.value);
   // the switch's screws: the largest metric thread through its holes, through its body into pilots in the block
   const th = ['M3', 'M2.5', 'M2'].find((x) => fixingModel(x).major <= hd - 0.3 + 1e-9);
-  if (!th) throw new Error(`${what}: ${sw.name}'s ${mm(hd)} mm holes take no screw from M2 up`);
+  if (!th)
+    refuse('frames.fit', `${what}: ${sw.name}'s ${mm(hd)} mm holes take no screw from M2 up`, { field: 'sizes' });
   const need = engagement(th, { depth: 1, material: k.mat.name }).need,
     lens = [...(fixingModel(th).figures.lengths?.value ?? [])].sort((a, b) => a - b),
     Ls = lens.find((x) => x - dep >= need - 1e-9);
   if (Ls == null)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: no ${th} screw sold passes ${sw.name}'s ${mm(dep)} mm and ${mm(need)} mm into ${k.mat.name}`,
+      { field: 'sizes' },
     );
   const pilot = r3(up(Ls - dep + FIX.tip_room.value + k.layer, k.layer)),
     cb = counterboreModelOf(sd.thread, k),
@@ -1469,7 +1542,10 @@ const counterboreModelOf = (thread, k) => {
 /** An endstop mount's solid, in its fitted frame (which is how it prints). @param {object} m endstopMountModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
 export function endstopMount(m, o = {}) {
   if (m?.fitting !== 'endstop-mount')
-    throw new Error(`endstopMount: give an endstop mount's model (endstopMountModel), not ${shown(m)}`);
+    refuse('frames.kind', `endstopMount: give an endstop mount's model (endstopMountModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const t = m.thickness,
     pr = printerOf('endstopMount', m.pr ?? null),
     body = prismZ(m.outline, 0, t),
@@ -1495,7 +1571,11 @@ export function endstopMount(m, o = {}) {
 // a load in N, the default where none is given; refused by name
 function loadOf(what, F, dflt) {
   if (F == null) return dflt;
-  if (!(isNum(F) && F > 0)) throw new Error(`${what}: load is the part's design load, in N, above 0 (got ${shown(F)})`);
+  if (!(isNum(F) && F > 0))
+    refuse('frames.input', `${what}: load is the part's design load, in N, above 0 (got ${shown(F)})`, {
+      field: 'load',
+      got: F,
+    });
   return F;
 }
 const screwFinding = (ls, where) =>
@@ -1521,8 +1601,10 @@ function bearingOf(what, m, given) {
   const name = m.bearing,
     s = given?.sets?.[name] ?? given?.load?.(name) ?? SETS[String(name ?? '').toLowerCase()];
   if (!s?.rules || s.part !== 'linear_bearing')
-    throw new Error(
+    refuse(
+      'frames.name',
       `${what}: ${shown(name)} is no linear bearing's rule set: one of ${known('linear_bearing').join(', ')}, or a set of your own: give it in given.sets`,
+      { field: 'input' },
     );
   return s;
 }
@@ -1543,7 +1625,10 @@ function bearingOf(what, m, given) {
 export function rodMargin(m, load, o = {}) {
   const what = 'rodMargin';
   if (m?.fitting !== 'rod-carriage')
-    throw new Error(`${what}: give a rod carriage's model (rodCarriageModel), not ${shown(m)}`);
+    refuse('frames.kind', `${what}: give a rod carriage's model (rodCarriageModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   guideLoad(what, load);
   options(what, o ?? {}, ['duty', 'factor', 'given']);
   const { duty, factor } = lifeOptions(what, o ?? {});

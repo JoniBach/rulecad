@@ -26,7 +26,7 @@ import {
   ENGAGEMENT,
 } from './model.mjs';
 import { along, lathe, OUT, SEGMENTS, UP } from './draw.mjs';
-import { materialClass } from './util.mjs';
+import { materialClass, refuse } from './util.mjs';
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -44,10 +44,12 @@ export const THREAD_FORMS = ['metric', 'unified', 'trapezoidal'];
 // ISO 2904's crest clearance by pitch, as DIN 103 tabulates it (https://en.wikipedia.org/wiki/Trapezoidal_thread_form)
 const crestClearance = (what, P) => {
   if (P >= 1.5 - 1e-9 && P <= 12 + 1e-9) return P < 2 - 1e-9 ? 0.15 : P <= 5 + 1e-9 ? 0.25 : 0.5;
-  throw new Error(
+  refuse(
+    'fixings.fit',
     `${what}: a trapezoidal pitch of ${mm(P)} mm is outside the crest clearances this package holds (ISO ` +
       `2904, pitches from 1.5 to 12 mm): give the thread as { form: 'trapezoidal', diameter, pitch, ac } with ` +
       `its own`,
+    { field: 'sizes' },
   );
 };
 
@@ -76,9 +78,11 @@ function basisOf(what, spec, o) {
       P = t[3] ? Number(t[3]) : lead,
       starts = lead / P;
     if (!(d > 0 && P > 0) || Math.abs(starts - Math.round(starts)) > 1e-9)
-      throw new Error(
+      refuse(
+        'fixings.input',
         `${what}: "${text}" is a trapezoidal thread as diameter x lead (P pitch), the lead a whole number of ` +
           `pitches: Tr8x2, Tr8x8(P2) (got a lead of ${mm(lead)} mm on a ${mm(P)} mm pitch)`,
+        { field: 'input' },
       );
     return {
       ...trapezoid(
@@ -103,9 +107,11 @@ function basisOf(what, spec, o) {
     if (o.variant != null) {
       const v = Object.keys(set.variants ?? {}).find((k) => k.toLowerCase() === String(o.variant).toLowerCase());
       if (!v)
-        throw new Error(
+        refuse(
+          'fixings.name',
           `${what}: ${set.name} has no variant "${o.variant}" (` +
             `${Object.keys(set.variants ?? {}).join(', ') || 'none'})`,
+          { field: 'name' },
         );
       rules = {
         ...rules,
@@ -125,14 +131,18 @@ function basisOf(what, spec, o) {
     const text = rules.thread?.value,
       b = typeof text === 'string' ? designation(text, [rest(`${set.name}.thread`, rules.thread)]) : null;
     if (!b)
-      throw new Error(
+      refuse(
+        'fixings.rule',
         `${what}: ${set.name ?? 'the rule set'} names no trapezoidal thread: its thread rule is ` +
           `${shown(text)}, where a lead screw's says Tr8x8(P2). For a screw thread, give its name ('M10')`,
+        { field: 'sizes' },
       );
     if (isNum(rules.starts?.value) && rules.starts.value !== b.starts)
-      throw new Error(
+      refuse(
+        'fixings.rule',
         `${what}: ${set.name} says ${rules.starts.value} starts and its thread ${b.said} has ${b.starts}: ` +
           `one of the two rules is wrong`,
+        { field: 'input' },
       );
     for (const k of ['pitch', 'lead', 'starts']) if (rules[k]) b.rests.push(rest(`${set.name}.${k}`, rules[k]));
     return b;
@@ -142,9 +152,11 @@ function basisOf(what, spec, o) {
   if (typeof spec === 'string' && /^tr/i.test(spec.trim())) {
     const b = designation(spec);
     if (!b)
-      throw new Error(
+      refuse(
+        'fixings.name',
         `${what}: "${spec}" does not read as a trapezoidal thread: Tr8x2 (8 mm, 2 mm pitch), Tr8x8(P2) (8 mm ` +
           `lead on a 2 mm pitch: four starts)`,
+        { field: 'name' },
       );
     return b;
   }
@@ -156,8 +168,10 @@ function basisOf(what, spec, o) {
       P = positive(what, 'pitch', spec.pitch),
       starts = spec.starts ?? 1;
     if (spec.ac != null && !(isNum(spec.ac) && spec.ac >= 0))
-      throw new Error(
+      refuse(
+        'fixings.input',
         `${what}: ac is the crest clearance of a trapezoidal thread, 0 mm or more (got ${shown(spec.ac)})`,
+        { field: 'ac', got: spec.ac },
       );
     const rests = [given('diameter', d, 'given to threadModel'), given('pitch', P, 'given to threadModel')];
     return spec.form === 'trapezoidal'
@@ -165,16 +179,20 @@ function basisOf(what, spec, o) {
       : { form: spec.form, said: `${mm(d)} x ${mm(P)}`, d, P, starts, alpha: 30, rests, fx: null };
   }
   if (typeof spec !== 'string' && !(spec && spec.kind === 'fixing'))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: give a thread: a fixing's name or model ('M10', '1/4-20'), a trapezoidal thread ('Tr8x2', ` +
         `'Tr8x8(P2)', or 'T8' for the catalogue's lead screw), a lead screw's rule set, or { form, diameter, ` +
         `pitch }, not ${shown(spec)}`,
+      { field: 'spec', got: spec },
     );
   const fx = fixingOf(what, spec, o);
   if (fx.form === 'plastic')
-    throw new Error(
+    refuse(
+      'fixings.kind',
       `${what}: ${fx.thread} is a thread-forming screw for plastic: it makes its own thread in a pilot (hole ` +
         `kind 'pilot'), and there is no thread to print for it`,
+      { field: 'name' },
     );
   let P = fx.pitch;
   const rests = [rest(cite(fx, 'major_diameter'), fx.figures.major_diameter)];
@@ -275,7 +293,11 @@ function drawnMember(b, internal, shift, beta, least) {
 export function threadModel(spec, o = {}) {
   const what = o?.what ?? 'threadModel';
   if (o == null || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: the second argument is its options ({ length: 20, internal: true }), not ${shown(o)}`);
+    refuse(
+      'fixings.input',
+      `${what}: the second argument is its options ({ length: 20, internal: true }), not ${shown(o)}`,
+      { field: 'options', got: o },
+    );
   const b = basisOf(what, spec, o),
     pr = printerOf(what, o.printer),
     out = [],
@@ -290,8 +312,10 @@ export function threadModel(spec, o = {}) {
     axis = o.axis ?? 'z',
     segments = o.segments ?? SEGMENTS;
   if (typeof internal !== 'boolean')
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: internal is true (a nut's thread, a threaded hole) or false (a screw's) (got ${shown(o.internal)})`,
+      { field: 'internal', got: o.internal },
     );
   oneOf(what, 'hand', hand, ['right', 'left']);
   oneOf(what, 'flanks', flanks, ['printed', 'standard']);
@@ -300,16 +324,27 @@ export function threadModel(spec, o = {}) {
   oneOf(what, 'top', top, ['+z', '-z']);
   oneOf(what, 'axis', axis, ['x', 'y', 'z']);
   if (!(Number.isInteger(starts) && starts >= 1))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: starts is how many threads run side by side, a whole number of 1 or more (got ${shown(starts)})`,
+      { field: 'starts', got: starts },
     );
   if (!(Number.isInteger(segments) && segments >= 12 && segments <= 144 && segments % 4 === 0))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: segments is how many faces go round, a multiple of 4 from 12 to 144 (got ${shown(segments)})`,
+      { field: 'segments', got: segments },
     );
   if (o.flat != null && typeof o.flat !== 'boolean')
-    throw new Error(`${what}: flat is true or false: a flat along a thread lying on its side (got ${shown(o.flat)})`);
-  if (o.length == null) throw new Error(`${what}: give a length, the thread's along its axis, in mm ({ length: 20 })`);
+    refuse(
+      'fixings.input',
+      `${what}: flat is true or false: a flat along a thread lying on its side (got ${shown(o.flat)})`,
+      { field: 'flat', got: o.flat },
+    );
+  if (o.length == null)
+    refuse('fixings.input', `${what}: give a length, the thread's along its axis, in mm ({ length: 20 })`, {
+      field: 'input',
+    });
   const length = positive(what, 'length', o.length),
     { P, d } = b,
     lead = P * starts;
@@ -335,7 +370,8 @@ export function threadModel(spec, o = {}) {
           .filter((m) => m && m.form === b.fx.form && m.pitch >= least - 1e-9)
           .sort((x, y) => x.major - y.major)[0]
       : null;
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: ${b.said} has a ${mm(P)} mm pitch, finer than ${pr.name} prints: a thread needs ` +
         `${DEFAULTS.thread_layers.value} layers to a pitch (${mm(byLayers)} mm at ${pr.cite('layer')} ` +
         `${mm(layer)} mm) and a tooth a line deep (a pitch of ${mm(r3(byLine))} mm at ${pr.cite('line')} ` +
@@ -348,15 +384,19 @@ export function threadModel(spec, o = {}) {
             ? `For ${b.said} use a pilot the screw forms its own thread in, an insert, or a nut (hole kind 'pilot' ` +
               `or 'insert', nutPocket)`
             : 'Use a coarser thread, or a finer layer')),
+      { field: 'sizes' },
     );
   }
   if (!(limit > 0 && limit < 90))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: ${pr.cite('overhang')} is the steepest overhang from upright that prints, between 0° and 90° ` +
         `(got ${shown(limit)})`,
+      { field: 'limit', got: limit },
     );
   if (axis !== 'z' && !o.flat)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: a thread lying on its side (axis ${axis}) has ` +
         (internal
           ? 'the crests of its top turns hanging in the hole with nothing under them'
@@ -364,15 +404,24 @@ export function threadModel(spec, o = {}) {
         `: no printer lays that without support. Stand it up (axis z), or give { flat: true }: ` +
         (internal ? 'a pointed roof over the hole, as a teardrop has' : 'a flat along the thread for it to lie on') +
         `, which leaves thread on about three quarters of each turn`,
+      { field: 'sizes' },
     );
   if (axis === 'z' && o.flat)
-    throw new Error(`${what}: flat is for a thread lying on its side (axis x or y): standing up, it needs none`);
+    refuse(
+      'fixings.input',
+      `${what}: flat is for a thread lying on its side (axis x or y): standing up, it needs none`,
+      {
+        field: 'flat',
+      },
+    );
 
   // The gap, and this member's share of it
   const gapRule = o.gap == null;
   if (!gapRule && !(isNum(o.gap) && o.gap >= 0))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: gap is the gap between this thread and its mate on the radius, 0 mm or more (got ${shown(o.gap)})`,
+      { field: 'gap', got: o.gap },
     );
   const clearance = gapRule ? pr.n('thread_gap') : o.gap,
     gap = r3(mate === 'printed' ? clearance / 2 : clearance),
@@ -412,9 +461,11 @@ export function threadModel(spec, o = {}) {
       ? { plane: r3(2 * other.tip), width: r3(widthIn(me)), matePlane: r3(2 * me.tip), mateWidth: r3(widthIn(other)) }
       : null;
   if (!(me.crest > 1e-9 && me.h > 1e-9))
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: ${b.said} leaves no tooth once its flank is laid back to ${mm(limit)}° (a crest of ` +
         `${mm(me.crest)} mm): use { flanks: 'standard' }, or a coarser thread`,
+      { field: 'sizes' },
     );
 
   // The outline of the solid over one pitch, going up z: a flat at its low radius, a flank out, a flat at its high
@@ -433,15 +484,19 @@ export function threadModel(spec, o = {}) {
   };
   const slope = Math.min(1, Math.tan(rad(limit)));
   if (o.leadIn != null && !(isNum(o.leadIn) && o.leadIn >= 0))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: leadIn is the lead-in's size at each end, on the radius, 0 mm or more (got ${shown(o.leadIn)})`,
+      { field: 'leadIn', got: o.leadIn },
     );
   const leadIn = r3(o.leadIn ?? me.h),
     run = r3(leadIn / slope);
   if (length < 2 * run + P - 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: a ${b.said} thread ${mm(length)} mm long is shorter than its two lead-ins and one pitch (` +
         `${mm(r3(2 * run + P))} mm): make it longer, or give a smaller { leadIn }`,
+      { field: 'input' },
     );
 
   // Lying on its side: a flat where the root's underside would pass the overhang, snapped to a face of the solid
@@ -847,7 +902,11 @@ export function threadSurface(t, o) {
  */
 export function thread(spec, o = {}) {
   if (o == null || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`thread: the second argument is its options ({ length: 20, internal: true }), not ${shown(o)}`);
+    refuse(
+      'fixings.input',
+      `thread: the second argument is its options ({ length: 20, internal: true }), not ${shown(o)}`,
+      { field: 'options', got: o },
+    );
   const t = threadModel(spec, { ...o, what: o.what ?? 'thread' });
   const g = t.internal
     ? cutter(t, {
@@ -938,7 +997,11 @@ export function threadedHoleModel(what, fx, o, dir) {
     e = materialClass(what, o.material ?? 'plastic', o.sets).cls,
     need = r3(ENGAGEMENT[e].value * fx.major),
     through = o.through ?? false;
-  if (typeof through !== 'boolean') throw new Error(`${what}: through is true or false (got ${shown(o.through)})`);
+  if (typeof through !== 'boolean')
+    refuse('fixings.input', `${what}: through is true or false (got ${shown(o.through)})`, {
+      field: 'through',
+      got: o.through,
+    });
   const depth =
     o.depth != null
       ? positive(what, 'depth', o.depth)
@@ -946,7 +1009,10 @@ export function threadedHoleModel(what, fx, o, dir) {
         ? positive(what, 'thickness', o.thickness)
         : need;
   if (o.lead != null && !(isNum(o.lead) && o.lead >= 0))
-    throw new Error(`${what}: lead is the lead-in chamfer, 0 mm or more (got ${shown(o.lead)})`);
+    refuse('fixings.input', `${what}: lead is the lead-in chamfer, 0 mm or more (got ${shown(o.lead)})`, {
+      field: 'lead',
+      got: o.lead,
+    });
   const t = threadModel(fx, {
     what,
     length: depth,
@@ -971,11 +1037,13 @@ export function threadedHoleModel(what, fx, o, dir) {
   if (o.thickness != null) {
     positive(what, 'thickness', o.thickness);
     if (!through && depth + point > o.thickness - 1e-9)
-      throw new Error(
+      refuse(
+        'fixings.fit',
         `${what}: a blind threaded hole ${mm(depth)} mm deep` +
           (point ? ` with its ${mm(point)} mm point` : '') +
           ` goes ${mm(r3(depth + point))} mm into a part ${mm(o.thickness)} mm thick there: it is deeper than ` +
           `the part, and would break out of its far face. Make it shallower, or the part thicker`,
+        { field: 'sizes' },
       );
   }
   if (depth < need - 1e-9)

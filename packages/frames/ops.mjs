@@ -10,7 +10,8 @@ import jscad from '@jscad/modeling';
 import { fixingModel, holeModel, counterboreModel, engagement, HEAD_KEYS } from '@rulecad/fixings';
 import { pointWhere, pointSegmentDistance } from '@rulecad/fea/geom';
 import { outline } from './profile.mjs';
-import { isNum, shown, mm2 as mm, r3, OUT, classOfStock } from '@rulecad/fixings/internal';
+import { isNum, shown, mm2 as mm, r3, OUT, classOfStock, passOn, reason } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { cylinder, cuboid, polygon, roundedRectangle } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -166,10 +167,15 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
     L = b.length,
     MADE = printed ? undefined : MACHINED; // (printed: the printer's holes, @rulecad/fixings' X1C, compensated as a printed hole comes out small)
   if (!Array.isArray(list))
-    throw new Error(`${what} is a list of operations, [{ op: 'tap', at: 'a' }] (got ${shown(list)})`);
+    refuse('frames.input', `${what} is a list of operations, [{ op: 'tap', at: 'a' }] (got ${shown(list)})`, {
+      field: 'ops',
+      got: list,
+    });
   if (list.length && p.family === 'printed' && !printed)
-    throw new Error(
+    refuse(
+      'frames.kind',
       `${what}: ${p.name} is a printed profile: a beam of it is printed ({ printed: true }), and its operations are features of the print`,
+      { field: 'sizes' },
     );
   const loops = outline(p).loops,
     cls = classOfStock(b.material);
@@ -177,35 +183,56 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
   list.forEach((o, i) => {
     const w = `${what}[${i}]`;
     if (!o || typeof o !== 'object' || Array.isArray(o))
-      throw new Error(`${w} is an operation, { op, at } (got ${shown(o)})`);
+      refuse('frames.input', `${w} is an operation, { op, at } (got ${shown(o)})`, { field: 'options', got: o });
     const spec = typeof o.op === 'string' && Object.hasOwn(OPS, o.op) ? OPS[o.op] : null;
-    if (!spec) throw new Error(`${w}: no operation ${shown(o.op)}: there are ${Object.keys(OPS).join(', ')}`);
+    if (!spec)
+      refuse('frames.name', `${w}: no operation ${shown(o.op)}: there are ${Object.keys(OPS).join(', ')}`, {
+        field: 'name',
+      });
     const ow = `${w} (${o.op})`;
     for (const k of Object.keys(o))
       if (!['op', 'at', ...spec.keys].includes(k))
-        throw new Error(`${ow}: no "${k}": ${o.op} takes at${spec.keys.length ? `, ${spec.keys.join(', ')}` : ''}`);
+        refuse(
+          'frames.input',
+          `${ow}: no "${k}": ${o.op} takes at${spec.keys.length ? `, ${spec.keys.join(', ')}` : ''}`,
+          { field: k },
+        );
     if (typeof o.at !== 'string')
-      throw new Error(
+      refuse(
+        'frames.input',
         `${ow}: at is an address on the beam: ${spec.at === 'face' ? 'a face with a distance, top@120, top@-20 or top@50%' : spec.at === 'bore' ? 'an end (a, b) or one of its bores (a.1)' : 'an end, a or b'} (got ${shown(o.at)})`,
+        { field: 'at', got: o.at },
       );
     const at = o.at.trim(),
       end = /^[ab](\.|$)/.test(at) ? at[0] : null;
     if (spec.at === 'face' && end)
-      throw new Error(
+      refuse(
+        'frames.input',
         `${ow}: ${o.op} is on a face, not an end: at is a face's place with a distance (top@120), and ${at} is an end`,
+        { field: 'sizes' },
       );
     if (spec.at === 'end' && !/^[ab]$/.test(at))
-      throw new Error(`${ow}: ${o.op} is at an end: at is a or b (got ${shown(o.at)})`);
+      refuse('frames.input', `${ow}: ${o.op} is at an end: at is a or b (got ${shown(o.at)})`, {
+        field: 'at',
+        got: o.at,
+      });
     if (spec.at === 'bore' && !end)
-      throw new Error(`${ow}: a tap is in an end bore: at is an end (a, b) or a bore (a.1) (got ${shown(o.at)})`);
+      refuse(
+        'frames.input',
+        `${ow}: a tap is in an end bore: at is an end (a, b) or a bore (a.1) (got ${shown(o.at)})`,
+        { field: 'at', got: o.at },
+      );
     const num = (k, { min = 0, open = true, need = false } = {}) => {
       const v = o[k];
       if (v == null) {
-        if (need) throw new Error(`${ow}: give ${k}`);
+        if (need) refuse('frames.input', `${ow}: give ${k}`, { field: 'input' });
         return null;
       }
       if (!isNum(v) || (open ? v <= min : v < min))
-        throw new Error(`${ow}: ${k} is a number ${open ? 'above' : 'of at least'} ${min} (got ${shown(v)})`);
+        refuse('frames.input', `${ow}: ${k} is a number ${open ? 'above' : 'of at least'} ${min} (got ${shown(v)})`, {
+          field: k,
+          got: v,
+        });
       return v;
     };
     const op = { op: o.op, at, end, face: null, place: null, distance: end === 'a' ? 0 : end === 'b' ? L : null };
@@ -221,7 +248,7 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
     const at = out.filter((x) => x.end === e),
       mitres = at.filter((x) => x.op === 'mitre');
     if (mitres.length > 1 || (mitres.length && at.some((x) => x.op === 'cut')))
-      throw new Error(`${what}: end ${e} is cut once: one mitre or one square cut`);
+      refuse('frames.input', `${what}: end ${e} is cut once: one mitre or one square cut`, { field: 'sizes' });
     if (mitres.length && at.some((x) => x.op === 'tap'))
       findings.push({
         level: 'warn',
@@ -246,12 +273,16 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
   if (mitres.length) {
     const short = L - mitres.reduce((s, m) => s + m.cut, 0);
     if (mitres.length === 2 && mitres[0].axis === mitres[1].axis && mitres[0].long !== mitres[1].long)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: the mitres at a and b are measured on different sides (${mitres[0].long}, ${mitres[1].long}): the length is on one side, the long one, so give both the same long`,
+        { field: 'sizes' },
       );
     if (short <= 1e-9)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: mitred so, the short side would be ${mm(short)} mm long: the beam is ${mm(L)} mm on its long side, and the mitres take ${mitres.map((m) => mm(m.cut)).join(' and ')} mm off the other`,
+        { field: 'sizes' },
       );
     for (const m of mitres) {
       m.length = L;
@@ -298,14 +329,24 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
 // An end cut at an angle, about a named face
 function mitreOp(o, op, { ow, num, p }) {
   const angle = num('angle', { need: true });
-  if (!(angle < 90)) throw new Error(`${ow}: angle is from square, above 0 and under 90 degrees (got ${shown(angle)})`);
+  if (!(angle < 90))
+    refuse('frames.input', `${ow}: angle is from square, above 0 and under 90 degrees (got ${shown(angle)})`, {
+      field: 'angle',
+      got: angle,
+    });
   if (!FACES.includes(o.about))
-    throw new Error(`${ow}: about names the face the angle is seen on: ${FACES.join(', ')} (got ${shown(o.about)})`);
+    refuse(
+      'frames.input',
+      `${ow}: about names the face the angle is seen on: ${FACES.join(', ')} (got ${shown(o.about)})`,
+      { field: 'about', got: o.about },
+    );
   const across = ['top', 'bottom'].includes(o.about) ? ['front', 'back'] : ['bottom', 'top'],
     long = o.long ?? across[1];
   if (!across.includes(long))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${ow}: long is the side the length is measured on, square to ${o.about}: ${across.join(' or ')} (got ${shown(o.long)})`,
+      { field: 'long', got: o.long },
     );
   const k = across[0] === 'front' ? 0 : 1,
     wide = k === 0 ? p.width : p.height,
@@ -325,8 +366,10 @@ function mitreOp(o, op, { ow, num, p }) {
 // A thread tapped in an end's bores
 function tapOp(o, op, { p, b, L, i, at, end, ow, num, MADE, cls, findings }) {
   if (!p.bores.length)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${ow}: ${p.name} has no bore in its ends to tap (no bore_diameter): a tap is cut in an end bore, so this profile takes none. Fasten into a slot, or drill and tap across it`,
+      { field: 'sizes' },
     );
   // (a whole end's tap goes in the bores made for a thread, where it has any: MISUMI's 3030 taps its M8 centre bore,
   // not its four 4.2 mm corner holes; with none named, in every bore of the end)
@@ -334,24 +377,33 @@ function tapOp(o, op, { p, b, L, i, at, end, ow, num, MADE, cls, findings }) {
     threaded = inEnd.filter((x) => x.thread);
   const which = at.length > 1 ? b.bores.filter((x) => x.name === at) : threaded.length ? threaded : inEnd;
   if (!which.length)
-    throw new Error(`${ow}: ${b.name} has no bore ${at}: it has ${b.bores.map((x) => x.name).join(', ')}`);
+    refuse('frames.name', `${ow}: ${b.name} has no bore ${at}: it has ${b.bores.map((x) => x.name).join(', ')}`, {
+      field: 'name',
+    });
   const thread = o.thread ?? which[0].thread;
   if (thread == null)
-    throw new Error(`${ow}: ${p.name}'s bores name no thread (bore_thread): give one, { thread: 'M5' }`);
+    refuse('frames.rule', `${ow}: ${p.name}'s bores name no thread (bore_thread): give one, { thread: 'M5' }`, {
+      field: 'sizes',
+    });
   if (typeof thread !== 'string')
-    throw new Error(`${ow}: thread is a thread's name, such as M5 (got ${shown(thread)})`);
+    refuse('frames.input', `${ow}: thread is a thread's name, such as M5 (got ${shown(thread)})`, {
+      field: 'thread',
+      got: thread,
+    });
   let h;
   try {
     h = holeModel(thread, { kind: 'tap', material: cls, printer: MADE, lead: 0 });
   } catch (e) {
-    throw new Error(`${ow}: ${String(e.message).replace(/^hole: /, '')}`);
+    passOn(e, `${ow}: ${reason(e, 'hole')}`);
   }
   const fig = fixFigures(thread);
   const depth = num('depth') ?? h.depth,
     bore = which[0].diameter;
   if (bore >= fig.major - 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${ow}: ${p.name}'s bore is Ø${mm(bore)} mm, as wide as an ${thread} thread (Ø${mm(fig.major)}): no thread can be cut in it. Give a smaller thread, or leave the end cut`,
+      { field: 'sizes' },
     );
   Object.assign(op, {
     thread,
@@ -419,8 +471,13 @@ export const HOLE_OPS = Object.freeze({
     seated: false,
     size: (o, { thread, diameter, deep, MADE }) => {
       const kind = o.kind ?? 'clearance';
-      if (!DRILL_KINDS.includes(kind)) throw new Error(`kind is ${DRILL_KINDS.join(', ')} (got ${shown(o.kind)})`);
-      if (thread == null && kind !== 'clearance') throw new Error(`a ${kind} hole is sized by its thread: give thread`);
+      if (!DRILL_KINDS.includes(kind))
+        refuse('frames.input', `kind is ${DRILL_KINDS.join(', ')} (got ${shown(o.kind)})`, {
+          field: 'kind',
+          got: o.kind,
+        });
+      if (thread == null && kind !== 'clearance')
+        refuse('frames.input', `a ${kind} hole is sized by its thread: give thread`, { field: 'input' });
       if (thread == null || diameter != null) return { kind, diameter };
       const h = holeModel(thread, { kind, printer: MADE, lead: 0, depth: deep, through: true });
       return { kind, diameter: h.diameter, rest: h.basis.rule };
@@ -435,13 +492,17 @@ export const HOLE_OPS = Object.freeze({
       const head = o.head ?? 'cap',
         figure = Object.hasOwn(HEAD_KEYS, head) ? HEAD_KEYS[head] : null;
       if (!figure)
-        throw new Error(
+        refuse(
+          'frames.input',
           `head is the screw's head the key turns, ${Object.keys(HEAD_KEYS).join(', ')} (got ${shown(o.head)})`,
+          { field: 'head', got: o.head },
         );
       const key = fig ? (isNum(fig.figures[figure]?.value) ? fig.figures[figure].value : null) : null;
       if (diameter == null && key == null)
-        throw new Error(
+        refuse(
+          'frames.rule',
           `${thread}'s set names no hex key for a ${head} head (${figure}) to size an access hole for: give a diameter`,
+          { field: 'input' },
         );
       if (diameter != null) return { key, diameter };
       // the hole only passes the key: a clearance drill of the thread's where one is wider than the key's corners
@@ -489,12 +550,18 @@ function holeOp(o, op, c) {
     H = HOLE_OPS[o.op];
   const thread = o.thread ?? null;
   if (thread != null && typeof thread !== 'string')
-    throw new Error(`${ow}: thread is a thread's name, such as M5 (got ${shown(thread)})`);
-  if (thread == null && o.diameter == null) throw new Error(`${ow}: give a thread (M5) or a diameter in mm`);
+    refuse('frames.input', `${ow}: thread is a thread's name, such as M5 (got ${shown(thread)})`, {
+      field: 'thread',
+      got: thread,
+    });
+  if (thread == null && o.diameter == null)
+    refuse('frames.input', `${ow}: give a thread (M5) or a diameter in mm`, { field: 'input' });
   const through = o.through ?? 'wall';
   if (!H.seated && !['wall', 'beam'].includes(through))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${ow}: through is wall (through one wall, the default) or beam (${H.beam}) (got ${shown(o.through)})`,
+      { field: 'through', got: o.through },
     );
   const deep = num('depth') ?? sideOf(H.seated ? 'wall' : through),
     given = num('diameter');
@@ -503,7 +570,7 @@ function holeOp(o, op, c) {
     const fig = thread != null ? fixFigures(thread) : null;
     sized = H.size(o, { thread, fig, diameter: given, deep, through, MADE, b, p, place });
   } catch (e) {
-    throw new Error(`${ow}: ${String(e.message).replace(/^(hole|counterbore): /, '')}`);
+    passOn(e, `${ow}: ${reason(e, 'hole', 'counterbore')}`);
   }
   const { diameter, kind = null, rest = null, key = null, seat = null } = sized;
   const depth = H.seated ? Math.max(wall, seat.depth) : deep;
@@ -552,9 +619,16 @@ function pocketOp(o, op, { b, i, at, ow, num, findings, cuts, place, z, thru, c0
   const depth = num('depth', { need: true }),
     radius = o.radius != null ? num('radius', { min: 0, open: false }) : OP_DEFAULTS.radius.value;
   if ((o.size == null) === (o.outline == null))
-    throw new Error(`${ow}: give size, [along, across] in mm, or outline, points [along, across] about the address`);
+    refuse(
+      'frames.input',
+      `${ow}: give size, [along, across] in mm, or outline, points [along, across] about the address`,
+      { field: 'input' },
+    );
   if (o.size != null && !(Array.isArray(o.size) && o.size.length === 2 && o.size.every((v) => isNum(v) && v > 0)))
-    throw new Error(`${ow}: size is [along, across] in mm, each above 0 (got ${shown(o.size)})`);
+    refuse('frames.input', `${ow}: size is [along, across] in mm, each above 0 (got ${shown(o.size)})`, {
+      field: 'size',
+      got: o.size,
+    });
   if (
     o.outline != null &&
     !(
@@ -563,12 +637,16 @@ function pocketOp(o, op, { b, i, at, ow, num, findings, cuts, place, z, thru, c0
       o.outline.every((q) => Array.isArray(q) && q.length === 2 && q.every(isNum))
     )
   )
-    throw new Error(
+    refuse(
+      'frames.input',
       `${ow}: outline is three or more points [along, across] in mm, about the address (got ${shown(o.outline)})`,
+      { field: 'outline', got: o.outline },
     );
   if (o.size && radius * 2 > Math.min(...o.size) + 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${ow}: radius ${mm(radius)} mm is more than half the pocket's narrower side (${mm(Math.min(...o.size))} mm)`,
+      { field: 'sizes' },
     );
   const along = o.size ? o.size[0] : Math.max(...o.outline.map((q) => q[0])) - Math.min(...o.outline.map((q) => q[0]));
   Object.assign(op, {
@@ -604,8 +682,10 @@ function pocketOp(o, op, { b, i, at, ow, num, findings, cuts, place, z, thru, c0
 // A slot's lips cut away, to load a nut mid-span
 function notchOp(o, op, { p, i, ow, num, cuts, place, z }) {
   if (!place.slot)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${ow}: a notch cuts a slot's lips away, and ${place.name} is a closed face: name a face's place with a slot`,
+      { field: 'sizes' },
     );
   const s = p.slots[place.slot],
     length = num('length', { need: true }),

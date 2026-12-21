@@ -27,7 +27,7 @@ import pt_k35 from '@rulecad/rules/pt_k35.json' with { type: 'json' };
 import pt_k40 from '@rulecad/rules/pt_k40.json' with { type: 'json' };
 import pt_k50 from '@rulecad/rules/pt_k50.json' with { type: 'json' };
 import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
-import { r3, mm, isNum, shown, near, finding } from './util.mjs';
+import { r3, mm, isNum, shown, near, finding, refuse } from './util.mjs';
 import engagementSet from '@rulecad/rules/engagement.json' with { type: 'json' };
 import s275 from '@rulecad/rules/s275.json' with { type: 'json' };
 import ss304 from '@rulecad/rules/ss304.json' with { type: 'json' };
@@ -420,12 +420,16 @@ export const DEFAULTS = {
 // (r3, mm, isNum, shown, near and finding are shared with frames and motors: util.mjs)
 export { r3, mm, isNum, shown, near, finding };
 export function positive(what, k, v) {
-  if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is a number above 0, in mm (got ${shown(v)})`);
+  if (!(isNum(v) && v > 0))
+    refuse('fixings.input', `${what}: ${k} is a number above 0, in mm (got ${shown(v)})`, { field: k, got: v });
   return v;
 }
 export function oneOf(what, k, v, list) {
   if (!list.includes(v))
-    throw new Error(`${what}: ${k} is ${list.slice(0, -1).join(', ')} or ${list.at(-1)} (got ${shown(v)})`);
+    refuse('fixings.input', `${what}: ${k} is ${list.slice(0, -1).join(', ')} or ${list.at(-1)} (got ${shown(v)})`, {
+      field: k,
+      got: v,
+    });
   return v;
 }
 /** What a result rests on: a figure's name, value, kind and source, without its whole rule. */
@@ -504,7 +508,8 @@ export function parseName(name) {
     help =
       `A name is a thread, then a length and what it is where it has them: 'M3', 'M3x12 cap', '1/4-20 x 1/2 ` +
       `button', 'M4 lock nut', 'M3 insert'`;
-  if (typeof name !== 'string' || !name.trim()) throw new Error(`${what}: give a name, not ${shown(name)}. ${help}`);
+  if (typeof name !== 'string' || !name.trim())
+    refuse('fixings.input', `${what}: give a name, not ${shown(name)}. ${help}`, { field: 'name', got: name });
   const s = name.trim();
   let t, thread, form;
   if ((t = /^m\s*(\d+(?:\.\d+)?)/i.exec(s))) {
@@ -516,7 +521,10 @@ export function parseName(name) {
   } else if ((t = /^#?\s*(\d+\/\d+|\d+)\s*-\s*(\d+)(?:\s*(unc|unf)\b)?/i.exec(s))) {
     thread = `${t[1]}-${t[2]}${t[3] ? ` ${t[3].toUpperCase()}` : ''}`;
     form = 'unified';
-  } else throw new Error(`${what}: "${name}" does not start with a thread (M3, M2.5, 6-32, 1/4-20, K30). ${help}`);
+  } else
+    refuse('fixings.name', `${what}: "${name}" does not start with a thread (M3, M2.5, 6-32, 1/4-20, K30). ${help}`, {
+      field: 'name',
+    });
   let tail = s.slice(t[0].length),
     length = null,
     unit = null;
@@ -525,9 +533,12 @@ export function parseName(name) {
     length = inches(l[1]);
     unit = l[2] ? (/mm/i.test(l[2]) ? 'mm' : 'in') : null;
     tail = tail.slice(l[0].length);
-    if (!(length > 0)) throw new Error(`${what}: "${name}": a length is above 0 (got ${l[1]})`);
+    if (!(length > 0))
+      refuse('fixings.input', `${what}: "${name}": a length is above 0 (got ${l[1]})`, { field: 'length', got: l[1] });
   } else if (/^\s*[x×*]/.test(tail))
-    throw new Error(`${what}: "${name}": after the x comes a length (M3x12, 1/4-20 x 1/2). ${help}`);
+    refuse('fixings.name', `${what}: "${name}": after the x comes a length (M3x12, 1/4-20 x 1/2). ${help}`, {
+      field: 'sizes',
+    });
   const all = tail
       .toLowerCase()
       .split(/[\s,]+/)
@@ -536,25 +547,30 @@ export function parseName(name) {
     printed = all.includes('printed'),
     words = all.filter((w) => w !== 'printed');
   const items = words.filter((w) => ITEMS.includes(w));
-  if (items.length > 1) throw new Error(`${what}: "${name}" names ${items.join(' and ')}: one thing at a time`);
+  if (items.length > 1)
+    refuse('fixings.name', `${what}: "${name}" names ${items.join(' and ')}: one thing at a time`, { field: 'sizes' });
   const item = items[0] ?? null,
     others = words.filter((w) => !ITEMS.includes(w)),
     table = item === 'nut' ? NUT_WORDS : item ? {} : HEAD_WORDS;
   const forms = [...new Set(others.filter((w) => w in table).map((w) => table[w]))],
     extra = others.filter((w) => !(w in table));
   if (forms.length > 1)
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: "${name}" says ${forms.join(' and ')}: ` +
         (item === 'nut' ? 'a nut is one of' : 'a head is one of') +
         ` ${(item === 'nut' ? NUTS : HEADS).join(', ')}`,
+      { field: 'input' },
     );
   if (item === 'nut' || item === 'washer') {
-    if (length != null) throw new Error(`${what}: "${name}": a ${item} has no length`);
+    if (length != null) refuse('fixings.name', `${what}: "${name}": a ${item} has no length`, { field: 'sizes' });
   }
   if (printed && (item === 'washer' || item === 'insert' || form === 'plastic'))
-    throw new Error(
+    refuse(
+      'fixings.name',
       `${what}: "${name}": only a screw or a nut is printed with its thread` +
         (form === 'plastic' ? ' (a screw for plastic forms its own thread, and is bought)' : ''),
+      { field: 'sizes' },
     );
   return {
     thread,
@@ -589,8 +605,10 @@ const OWN = new WeakMap();
 function ownIndex(what, sets) {
   if (sets == null) return new Map();
   if (typeof sets !== 'object')
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: sets is the workspace's rule sets, by name ({ m3: { name, rules } }) or as a list, not ${shown(sets)}`,
+      { field: 'sets', got: sets },
     );
   if (OWN.has(sets)) return OWN.get(sets);
   const out = new Map();
@@ -669,11 +687,13 @@ export const cite = (m, n) => `${m.set}.${n}`;
  */
 export function figure(what, m, n) {
   const f = m.figures[n];
-  if (!f) throw new Error(`${what}: ${m.thread} has no ${n} in its rule set (${m.set})`);
+  if (!f) refuse('fixings.rule', `${what}: ${m.thread} has no ${n} in its rule set (${m.set})`, { field: 'rules' });
   if (!isNum(f.value))
-    throw new Error(
+    refuse(
+      'fixings.rule',
       `${what}: ${cite(m, n)} is written as ${shown(f.value)}: a number is needed here (hand in the rule set ` +
         `with its values worked out)`,
+      { field: 'rules' },
     );
   return f.value;
 }
@@ -686,9 +706,11 @@ export function figure(what, m, n) {
 export function headOf(what, m, form) {
   oneOf(what, 'head', form, HEADS);
   if (!m.made.heads.includes(form))
-    throw new Error(
+    refuse(
+      'fixings.name',
       `${what}: ${m.thread} is not made with a ${form} head, by its rule set (${m.set}): it comes as ` +
         `${list(m.made.heads)}`,
+      { field: 'name' },
     );
   const names = HEAD_FIGURES[form],
     h = { form, diameter: 0, height: 0, across: 0, figures: Object.values(names).filter((n) => m.figures[n]) };
@@ -712,8 +734,10 @@ export function headOf(what, m, form) {
 export function nutOf(what, m, kind) {
   oneOf(what, 'kind', kind, NUTS);
   if (!m.made.nuts.includes(kind))
-    throw new Error(
+    refuse(
+      'fixings.rule',
       `${what}: ${m.thread} has no ${kind} nut in its rule set (${m.set}): its nuts are ${list(m.made.nuts)}`,
+      { field: 'rules' },
     );
   const names = NUT_FIGURES[kind],
     flats = figure(what, m, names.flats);
@@ -754,19 +778,24 @@ export function lengthOf(what, m, length, allow = false) {
   const f = m.figures.lengths;
   if (!f) return { length, sold: null };
   if (!Array.isArray(f.value) || !f.value.every(isNum))
-    throw new Error(`${what}: ${cite(m, 'lengths')} is a list of numbers in mm (got ${shown(f.value)})`);
+    refuse('fixings.input', `${what}: ${cite(m, 'lengths')} is a list of numbers in mm (got ${shown(f.value)})`, {
+      field: 'value',
+      got: f.value,
+    });
   const hit = f.value.find((x) => Math.abs(x - length) < 1e-3);
   if (hit != null) return { length: hit, sold: true };
   if (allow) return { length, sold: false };
   const below = f.value.filter((x) => x < length).at(-1),
     above = f.value.find((x) => x > length),
     nearest = [below, above].filter((x) => x != null).map((x) => said(m, x));
-  throw new Error(
+  refuse(
+    'fixings.name',
     `${what}: ${a(m.thread)} screw is not sold ${said(m, length)} long: the nearest ` +
       `${nearest.length > 1 ? 'are' : 'is'} ${nearest.join(' and ')} (${cite(m, 'lengths')}: ` +
       `${f.value.map((x) => (m.form === 'unified' ? frac(x / INCH) : mm(x))).join(', ')}` +
       `${m.form === 'unified' ? ' in' : ' mm'}, the socket cap screw's). For a length you know you can buy, ` +
       `pass { anyLength: true }`,
+    { field: 'name' },
   );
 }
 
@@ -808,7 +837,11 @@ export function fixingModel(name, change = {}, opts = {}) {
   const what = 'fixingModel',
     p = parseName(name);
   if (change == null || typeof change !== 'object')
-    throw new Error(`${what}: change is figures by their rules' names ({ clearance: 3.3 }), not ${shown(change)}`);
+    refuse(
+      'fixings.input',
+      `${what}: change is figures by their rules' names ({ clearance: 3.3 }), not ${shown(change)}`,
+      { field: 'change', got: change },
+    );
   const key = squash(p.thread),
     own = ownIndex(what, opts?.sets).get(key),
     kit = KIT_INDEX.get(key);
@@ -816,10 +849,12 @@ export function fixingModel(name, change = {}, opts = {}) {
     const all = threads(opts),
       // (one near miss is a slip: 10-32 UNC; several, as round M7, are no help)
       close = all.filter((t) => keysOf(t).some((k) => near(key, k) <= 1));
-    throw new Error(
+    refuse(
+      'fixings.name',
       `${what}: no thread "${p.thread}"` +
         (close.length === 1 ? ` (did you mean ${close[0]}?)` : '') +
         `. There are: ${all.join(', ')}. For another thread, hand in its rule set ({ sets })`,
+      { field: 'name', got: name },
     );
   }
   const set = own ?? kit,
@@ -843,16 +878,21 @@ export function fixingModel(name, change = {}, opts = {}) {
   let variant = null;
   if (opts?.variant != null) {
     const v = find(opts.variant);
-    if (!v) throw new Error(`${what}: ${set.name} has no variant "${opts.variant}" (${list(variantNames)})`);
+    if (!v)
+      refuse('fixings.name', `${what}: ${set.name} has no variant "${opts.variant}" (${list(variantNames)})`, {
+        field: 'name',
+      });
     variant = apply(v);
   }
   for (const w of p.extra) {
     const v = find(w);
     if (!v)
-      throw new Error(
+      refuse(
+        'fixings.name',
         `${what}: "${name}": nothing is called "${w}". A head form is one of ${HEADS.join(', ')}; a nut is ` +
           `'hex nut', 'square nut' or 'lock nut'; and there are 'washer' and 'insert'` +
           (variantNames.length ? `. ${set.name}'s variants: ${list(variantNames)}` : ''),
+        { field: 'input' },
       );
     variant = apply(v);
   }
@@ -861,21 +901,26 @@ export function fixingModel(name, change = {}, opts = {}) {
       const guess = Object.keys(figures)
         .map((k) => [near(n, k), k])
         .sort((x, y) => x[0] - y[0])[0];
-      throw new Error(
+      refuse(
+        'fixings.rule',
         `${what}: ${set.name} has no figure "${n}"${guess[0] <= 3 ? ` (did you mean ${guess[1]}?)` : ''}`,
+        { field: 'rules' },
       );
     }
     figures[n] =
       typeof c === 'object' && c && !Array.isArray(c)
         ? { ...figures[n], ...c }
         : { ...figures[n], value: c, kind: 'given', source: 'given to fixingModel' };
-    if (figures[n].value == null) throw new Error(`${what}: ${n} needs a value (got ${shown(c)})`);
+    if (figures[n].value == null)
+      refuse('fixings.input', `${what}: ${n} needs a value (got ${shown(c)})`, { field: n, got: c });
   }
   for (const n of ['thread', 'thread_form', 'major_diameter', 'pitch'])
     if (!figures[n])
-      throw new Error(
+      refuse(
+        'fixings.kind',
         `${what}: ${set.name} is no thread's rule set: it has no ${n} (a thread needs thread, thread_form, ` +
           `major_diameter and pitch)`,
+        { field: 'name' },
       );
   const form = oneOf(`${what}: ${set.name}.thread_form`, 'the form', figures.thread_form.value, [
     'metric',
@@ -921,9 +966,13 @@ export function fixingModel(name, change = {}, opts = {}) {
     else if (given != null) Object.assign(m, lengthOf(what, m, given, !!opts?.anyLength || !!p.printed));
   } else if (p.item === 'nut') m.nut = nutOf(what, m, p.nut);
   else if (p.item === 'washer') {
-    if (!m.made.washer) throw new Error(`${what}: ${m.thread} has no washer in its rule set (${set.name})`);
+    if (!m.made.washer)
+      refuse('fixings.rule', `${what}: ${m.thread} has no washer in its rule set (${set.name})`, { field: 'rules' });
   } else if (p.item === 'insert') {
-    if (!m.made.insert) throw new Error(`${what}: ${m.thread} has no heat-set insert in its rule set (${set.name})`);
+    if (!m.made.insert)
+      refuse('fixings.rule', `${what}: ${m.thread} has no heat-set insert in its rule set (${set.name})`, {
+        field: 'rules',
+      });
     if (given != null && Math.abs(given - figure(what, m, 'insert_length')) > 1e-3) {
       const fits = variantNames.filter((v) => Math.abs((variants[v].values?.insert_length ?? NaN) - given) < 1e-3);
       if (!fits.length) {
@@ -934,9 +983,11 @@ export function fixingModel(name, change = {}, opts = {}) {
           .filter(isNum)
           .map(mm)
           .join(', ');
-        throw new Error(
+        refuse(
+          'fixings.name',
           `${what}: ${a(m.thread)} insert is not listed ${mm(given)} mm long: its rule set (${set.name}) has ` +
             `${listed} mm`,
+          { field: 'name' },
         );
       }
       m.variant = apply(fits[0]);
@@ -969,7 +1020,11 @@ export function fixingModel(name, change = {}, opts = {}) {
 export function fixingOf(what, m, o = {}) {
   if (typeof m === 'string') return fixingModel(m, {}, { sets: o?.sets, anyLength: o?.anyLength });
   if (!m || m.kind !== 'fixing')
-    throw new Error(`${what}: give a fixing's model (fixingModel) or its name ('M3', 'M3x12 cap'), not ${shown(m)}`);
+    refuse(
+      'fixings.kind',
+      `${what}: give a fixing's model (fixingModel) or its name ('M3', 'M3x12 cap'), not ${shown(m)}`,
+      { field: 'model', got: m },
+    );
   return m;
 }
 
@@ -1013,9 +1068,11 @@ export function printerOf(what, p) {
     own = x1c.rules;
   if (p != null) {
     if (typeof p !== 'object' || Array.isArray(p))
-      throw new Error(
+      refuse(
+        'fixings.input',
         `${what}: printer is the printer's rule set ({ name, rules }) or its values ({ hole_comp: 0.1, fit: ` +
           `0.2, layer: 0.2 }), not ${shown(p)}`,
+        { field: 'printer', got: p },
       );
     if (isSet(p)) {
       name = p.name ?? 'the printer';
@@ -1037,10 +1094,12 @@ export function printerOf(what, p) {
   const basic = (k) => figure(k) ?? (BASICS.includes(k) ? { ...x1c.rules[k], name: `x1c.${k}`, borrowed: true } : null);
   const n = (k) => {
     const f = basic(k);
-    if (!f) throw new Error(`${what}: the printer (${name}) has no ${k}`);
+    if (!f) refuse('fixings.rule', `${what}: the printer (${name}) has no ${k}`, { field: 'rules' });
     if (!isNum(f.value) || f.value < 0)
-      throw new Error(
+      refuse(
+        'fixings.input',
         `${what}: ${f.name} is a number of 0 or more (got ${shown(f.value)}): hand in the printer's values worked out`,
+        { field: f.name, got: f.value },
       );
     return f.value;
   };
