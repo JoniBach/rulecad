@@ -598,7 +598,8 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   and, later, a browser. `useHost(h)` switches. The model-link building (`lib/links.mjs`) and the joints' data for the
   page (`motionData`) are in the library too, so other programs make the same links without the CLI:
   `import { memoryHost, useHost } from '@rulecad/cad/host'`, and likewise `/design`, `/assembly`, `/links`, `/edit`,
-  `/explain`, `/schema`, `/errors`, `/optimise`, `/rules`, `/workspace`, `/versions`, `/layout`, `/preview`, `/targets`, `/threemf`.
+  `/explain`, `/schema`, `/errors`, `/optimise`, `/rules`, `/workspace`, `/versions`, `/layout`, `/preview`, `/targets`, `/threemf`,
+  `/check`.
 - **Checks as a library:** what `cad check` finds is put together in one place, `@rulecad/cad/check`, which the
   command uses for an object, a board and an assembly, and which `cad release` uses to decide whether a release may
   go ahead (it is refused on any finding that fails). A program gets the same findings without running the command:
