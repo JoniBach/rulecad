@@ -557,6 +557,12 @@ function printPose(f, m, { pose, roof, recess, sunk, pocket, plate, seat }) {
   } else f('pass', `${said}: nothing spans`, 'mount.printable', { values: { pose } });
 }
 
+// mount.screw's words where the screw is longer than the plate and the motor's thread together
+const bottomsSays = (thread, length, thickest) =>
+  `an ${thread} × ${length} would bottom out in the motor's ${thickest} mm of thread`;
+// mount.plate's words where the plate is thinner than one and a half of the screws' diameters (thinnest)
+const thinPlateSays = (plate, thread, thinnest) =>
+  `a ${plate} mm plate is thin for ${thread} screws: at least ${thinnest} mm, or the head pulls through`;
 // mount.plate's words where the boss's pocket is as deep as the plate or deeper
 const pocketSays = (plate, pocketDepth) =>
   `the plate is ${plate} mm thick and the boss's pocket ${pocketDepth} mm deep: it needs to be thicker than that, ` +
@@ -694,14 +700,12 @@ export function mountModel(m, p) {
     (h.thread
       ? Math.floor(under + Math.min(thickest, 2.5 * d))
       : Math.ceil(plate + (h.earThickness || h.tabThickness) + 2));
-  if (m.mount.side === 1 && h.thread && under + thickest < screwLength)
-    f('warn', `an ${thread} × ${screwLength} would bottom out in the motor's ${thickest} mm of thread`, 'mount.screw');
-  if (plate < 1.5 * d)
-    f(
-      'warn',
-      `a ${plate} mm plate is thin for ${thread} screws: at least ${1.5 * d} mm, or the head pulls through`,
-      'mount.plate',
-    );
+  // the screw's reach past the plate against the motor's thread, and the plate against one and a half diameters
+  // (the verdicts: a screw longer than both bottoms out, a thinner plate lets the head pull through; each warns)
+  const bottoms = m.mount.side === 1 && h.thread && under + thickest < screwLength,
+    thinnest = 1.5 * d;
+  if (bottoms) f('warn', bottomsSays(thread, screwLength, thickest), 'mount.screw');
+  if (plate < thinnest) f('warn', thinPlateSays(plate, thread, thinnest), 'mount.plate');
   // the screw's thread in the motor's: what passes the plate, up to the depth the motor is tapped
   let engaged = null;
   if (m.mount.side === 1 && h.thread && thickest > 0) {

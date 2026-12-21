@@ -39,7 +39,7 @@ test("railModel: its holes at the rail's pitch, its end holes against half the p
   assert.ok(Math.abs(two.travel - (150 - two.length)) < 1e-6, `${two.travel} = 150 - ${two.length}`);
 });
 
-test("guideFit: no slot nut of the rail's thread fails, with the threads the slot's nuts take and a printed carrier", () => {
+test("guideFit: no slot nut of the rail's thread fails, naming the threads its nuts take and a printed carrier", () => {
   const f = of(guideFit(railModel('rail-mgn7', { length: 200 }), '2020-misumi-hfs5'), 'guide.fit');
   assert.deepEqual(
     f.map((x) => x.level),
