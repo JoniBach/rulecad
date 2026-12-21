@@ -1,0 +1,568 @@
+{
+ "mgn12 300": [
+  {
+   "level": "info",
+   "code": "guide.holes",
+   "values": {
+    "holes": 12,
+    "pitch": 25,
+    "end": 12.5
+   },
+   "text": "rail-mgn12 cut to 300 mm: 12 holes 25 mm apart, the first and last 12.5 mm from its ends (its maker's standard end is 10 mm), each an M3 cap screw in a 6 mm counterbore"
+  },
+  {
+   "level": "info",
+   "code": "guide.travel",
+   "values": {
+    "carriages": 1,
+    "lane": 300,
+    "travel": 264.9,
+    "length": 35.1
+   },
+   "text": "1 MGN12C, 35.1 mm long with its seals, travel 264.9 mm"
+  }
+ ],
+ "mgn12 305": [
+  {
+   "level": "info",
+   "code": "guide.holes",
+   "values": {
+    "holes": 12,
+    "pitch": 25,
+    "end": 15
+   },
+   "text": "rail-mgn12 cut to 305 mm: 12 holes 25 mm apart, the first and last 15 mm from its ends (its maker's standard end is 10 mm), each an M3 cap screw in a 6 mm counterbore"
+  },
+  {
+   "level": "warn",
+   "code": "guide.end",
+   "values": {
+    "end": 15,
+    "pitch": 25,
+    "standard": 10
+   },
+   "text": "its end holes are 15 mm from its ends, more than half the 25 mm pitch: HIWIN advises no more, so its ends stay steady. Cut it to 295 or 320 mm for its standard 10 mm ends"
+  },
+  {
+   "level": "info",
+   "code": "guide.travel",
+   "values": {
+    "carriages": 1,
+    "lane": 305,
+    "travel": 269.9,
+    "length": 35.1
+   },
+   "text": "1 MGN12C, 35.1 mm long with its seals, travel 269.9 mm"
+  }
+ ],
+ "mgn12 300 two carriages": [
+  {
+   "level": "info",
+   "code": "guide.holes",
+   "values": {
+    "holes": 12,
+    "pitch": 25,
+    "end": 12.5
+   },
+   "text": "rail-mgn12 cut to 300 mm: 12 holes 25 mm apart, the first and last 12.5 mm from its ends (its maker's standard end is 10 mm), each an M3 cap screw in a 6 mm counterbore"
+  },
+  {
+   "level": "info",
+   "code": "guide.travel",
+   "values": {
+    "carriages": 2,
+    "lane": 150,
+    "travel": 114.9,
+    "length": 35.1
+   },
+   "text": "2 MGN12Cs, 35.1 mm long with their seals, each in its own 150 mm of the rail, travel 114.9 mm"
+  }
+ ],
+ "mgn12 300 MGN12H": [
+  {
+   "level": "info",
+   "code": "guide.holes",
+   "values": {
+    "holes": 12,
+    "pitch": 25,
+    "end": 12.5
+   },
+   "text": "rail-mgn12 cut to 300 mm: 12 holes 25 mm apart, the first and last 12.5 mm from its ends (its maker's standard end is 10 mm), each an M3 cap screw in a 6 mm counterbore"
+  },
+  {
+   "level": "info",
+   "code": "guide.travel",
+   "values": {
+    "carriages": 1,
+    "lane": 300,
+    "travel": 254.2,
+    "length": 45.8
+   },
+   "text": "1 MGN12H, 45.8 mm long with its seals, travel 254.2 mm"
+  }
+ ],
+ "mgn12 350 MGN12C": [
+  {
+   "level": "info",
+   "code": "guide.holes",
+   "values": {
+    "holes": 14,
+    "pitch": 25,
+    "end": 12.5
+   },
+   "text": "rail-mgn12 cut to 350 mm: 14 holes 25 mm apart, the first and last 12.5 mm from its ends (its maker's standard end is 10 mm), each an M3 cap screw in a 6 mm counterbore"
+  },
+  {
+   "level": "info",
+   "code": "guide.travel",
+   "values": {
+    "carriages": 1,
+    "lane": 350,
+    "travel": 314.9,
+    "length": 35.1
+   },
+   "text": "1 MGN12C, 35.1 mm long with its seals, travel 314.9 mm"
+  }
+ ],
+ "mgn9 340 MGN9C": [
+  {
+   "level": "info",
+   "code": "guide.holes",
+   "values": {
+    "holes": 17,
+    "pitch": 20,
+    "end": 10
+   },
+   "text": "rail-mgn9 cut to 340 mm: 17 holes 20 mm apart, the first and last 10 mm from its ends (its maker's standard end is 7.5 mm), each an M3 cap screw in a 6 mm counterbore"
+  },
+  {
+   "level": "info",
+   "code": "guide.travel",
+   "values": {
+    "carriages": 1,
+    "lane": 340,
+    "travel": 310.1,
+    "length": 29.9
+   },
+   "text": "1 MGN9C, 29.9 mm long with its seals, travel 310.1 mm"
+  }
+ ],
+ "mgn7 200": [
+  {
+   "level": "info",
+   "code": "guide.holes",
+   "values": {
+    "holes": 13,
+    "pitch": 15,
+    "end": 10
+   },
+   "text": "rail-mgn7 cut to 200 mm: 13 holes 15 mm apart, the first and last 10 mm from its ends (its maker's standard end is 5 mm), each an M2 cap screw in a 4.2 mm counterbore"
+  },
+  {
+   "level": "warn",
+   "code": "guide.end",
+   "values": {
+    "end": 10,
+    "pitch": 15,
+    "standard": 5
+   },
+   "text": "its end holes are 10 mm from its ends, more than half the 15 mm pitch: HIWIN advises no more, so its ends stay steady. Cut it to 190 or 205 mm for its standard 5 mm ends"
+  },
+  {
+   "level": "info",
+   "code": "guide.travel",
+   "values": {
+    "carriages": 1,
+    "lane": 200,
+    "travel": 176.9,
+    "length": 23.1
+   },
+   "text": "1 MGN7C, 23.1 mm long with its seals, travel 176.9 mm"
+  }
+ ],
+ "mgn15 200": [
+  {
+   "level": "info",
+   "code": "guide.holes",
+   "values": {
+    "holes": 5,
+    "pitch": 40,
+    "end": 20
+   },
+   "text": "rail-mgn15 cut to 200 mm: 5 holes 40 mm apart, the first and last 20 mm from its ends (its maker's standard end is 15 mm), each an M3 cap screw in a 6 mm counterbore"
+  },
+  {
+   "level": "info",
+   "code": "guide.travel",
+   "values": {
+    "carriages": 1,
+    "lane": 200,
+    "travel": 157.3,
+    "length": 42.7
+   },
+   "text": "1 MGN15C, 42.7 mm long with its seals, travel 157.3 mm"
+  }
+ ],
+ "fit mgn12 2020 top": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 12,
+    "opening": 6,
+    "face": 20
+   },
+   "text": "rail-mgn12's 12 mm rail bridges slot-6-misumi's 6 mm opening on the 20 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "screws": 12,
+    "pitch": 25
+   },
+   "text": "its 12 M3 screws go into slot-nut-6-misumi-m3-slide-in (slide-in), one at each hole 25 mm apart"
+  }
+ ],
+ "fit mgn12 2020 from 20 on 400": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 12,
+    "opening": 6,
+    "face": 20
+   },
+   "text": "rail-mgn12's 12 mm rail bridges slot-6-misumi's 6 mm opening on the 20 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "screws": 12,
+    "pitch": 25
+   },
+   "text": "its 12 M3 screws go into slot-nut-6-misumi-m3-slide-in (slide-in), one at each hole 25 mm apart"
+  },
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "from": 20,
+    "to": 320
+   },
+   "text": "its ends, 20 and 320 mm along the beam, are on it and clear of anything crossing its face"
+  }
+ ],
+ "fit mgn12 2020 past its end": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 12,
+    "opening": 6,
+    "face": 20
+   },
+   "text": "rail-mgn12's 12 mm rail bridges slot-6-misumi's 6 mm opening on the 20 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "screws": 12,
+    "pitch": 25
+   },
+   "text": "its 12 M3 screws go into slot-nut-6-misumi-m3-slide-in (slide-in), one at each hole 25 mm apart"
+  },
+  {
+   "level": "fail",
+   "code": "guide.fit",
+   "values": {
+    "from": 200,
+    "to": 500,
+    "beam": 400
+   },
+   "text": "the rail runs from 200 to 500 mm along a beam 400 mm long: past its end"
+  }
+ ],
+ "fit mgn7 2020": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 7,
+    "opening": 6,
+    "face": 20
+   },
+   "text": "rail-mgn7's 7 mm rail bridges slot-6-misumi's 6 mm opening on the 20 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "fail",
+   "code": "guide.fit",
+   "values": {
+    "thread": "M2"
+   },
+   "text": "no M2 slot nut is made for slot-6-misumi: rail-mgn7's holes take M2, and the nuts there take M3, M4, M5. no M2 nut is made for profile-2020-misumi-hfs5's top face (slot-6-misumi, nut family slot-6-misumi). Made for it: M3 drop-in (slot-nut-6-misumi-m3-drop-in), M3 roll-in (slot-nut-6-misumi-m3-roll-in), M3 slide-in (slot-nut-6-misumi-m3-slide-in), M3 square (slot-nut-6-misumi-m3-square), M4 drop-in (slot-nut-6-misumi-m4-drop-in), M4 roll-in (slot-nut-6-misumi-m4-roll-in), M4 slide-in (slot-nut-6-misumi-m4-slide-in), M4 square (slot-nut-6-misumi-m4-square), M5 roll-in (slot-nut-6-misumi-m5-roll-in), M5 slide-in (slot-nut-6-misumi-m5-slide-in), M5 square (slot-nut-6-misumi-m5-square). A rule set of your own (part slot_nut) for a nut in hand goes in given.sets. A printed carrier holding M2 hex nuts fits slot-6-misumi: carrierModel('slot-6-misumi', { thread: 'M2', count: 13, pitch: 15 }), 0.4 g a nut, holding about 905 N each (an estimate); give it as a slot nut set of your own in given.sets, or ask for it with nut: 'printed'"
+  }
+ ],
+ "fit mgn7 2020 printed": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 7,
+    "opening": 6,
+    "face": 20
+   },
+   "text": "rail-mgn7's 7 mm rail bridges slot-6-misumi's 6 mm opening on the 20 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "screws": 13,
+    "pitch": 15,
+    "grams": 9.138,
+    "hold": 904.814
+   },
+   "text": "its 13 M2 screws go into hex nuts in a printed carrier strip in slot-6-misumi (carrier-6-misumi-m2-nut-x13), one at each hole 15 mm apart: 189 mm long, 9.14 g, slid in from the beam's end; each nut holds about 905 N straight out of the slot (an estimate)"
+  },
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "from": 100,
+    "to": 300
+   },
+   "text": "its ends, 100 and 300 mm along the beam, are on it and clear of anything crossing its face"
+  }
+ ],
+ "fit mgn12 1515 printed": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 12,
+    "opening": 3.2,
+    "face": 15
+   },
+   "text": "rail-mgn12's 12 mm rail bridges slot-3-openbeam's 3.2 mm opening on the 15 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "fail",
+   "code": "guide.fit",
+   "values": {
+    "thread": "M3"
+   },
+   "text": "no printed carrier for an M3 hex nut fits slot-3-openbeam: an M3 hex nut does not fit a carrier in slot-3-openbeam: drawn with its slip it is 5.7 mm across the flats and 6.58 across the corners, and 2.8 mm high in its slot under a 0.85 mm roof; the carrier is 4.75 mm deep and at most 5.4 mm wide, and it needs 0.6 mm under the nut, 0.84 over it and 0.42 beside it (a strip takes its nuts from the side, corners across). A smaller thread, an insert ({ holds: 'insert' }) or a larger slot will do"
+  }
+ ],
+ "fit mgn12 1515": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 12,
+    "opening": 3.2,
+    "face": 15
+   },
+   "text": "rail-mgn12's 12 mm rail bridges slot-3-openbeam's 3.2 mm opening on the 15 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "screws": 8,
+    "pitch": 25
+   },
+   "text": "its 8 M3 screws go into slot-nut-3-openbeam-m3-hex (hex), one at each hole 25 mm apart"
+  }
+ ],
+ "fit mgn15 4040": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 15,
+    "opening": 10,
+    "face": 40
+   },
+   "text": "rail-mgn15's 15 mm rail bridges slot-10-misumi's 10 mm opening on the 40 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "fail",
+   "code": "guide.fit",
+   "values": {
+    "thread": "M3"
+   },
+   "text": "no M3 slot nut is made for slot-10-misumi: rail-mgn15's holes take M3, and the nuts there take M4, M5, M6, M8. no M3 nut is made for profile-4040-misumi-hfs8's top face (slot-10-misumi, nut family slot-10-misumi). Made for it: M4 drop-in (slot-nut-10-misumi-m4-drop-in), M4 slide-in (slot-nut-10-misumi-m4-slide-in), M5 drop-in (slot-nut-10-misumi-m5-drop-in), M5 slide-in (slot-nut-10-misumi-m5-slide-in), M6 drop-in (slot-nut-10-misumi-m6-drop-in), M6 slide-in (slot-nut-10-misumi-m6-slide-in), M8 drop-in (slot-nut-10-misumi-m8-drop-in), M8 slide-in (slot-nut-10-misumi-m8-slide-in). Of other families' nuts, these fit its slot by their sizes, though their makers do not promise it: M3 roll-in (slot-nut-6-bosch-m3-roll-in), M3 drop-in (slot-nut-8-misumi-m3-drop-in), M3 roll-in (slot-nut-8-misumi-m3-roll-in), M3 slide-in (slot-nut-8-misumi-m3-slide-in). A rule set of your own (part slot_nut) for a nut in hand goes in given.sets. A printed carrier holding M3 hex nuts fits slot-10-misumi: carrierModel('slot-10-misumi', { thread: 'M3', count: 5, pitch: 40 }), 1.65 g a nut, holding about 2254 N each (an estimate); give it as a slot nut set of your own in given.sets, or ask for it with nut: 'printed'"
+  }
+ ],
+ "fit mgn15 4040 printed": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 15,
+    "opening": 10,
+    "face": 40
+   },
+   "text": "rail-mgn15's 15 mm rail bridges slot-10-misumi's 10 mm opening on the 40 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "screws": 5,
+    "pitch": 40,
+    "grams": 32.557,
+    "hold": 2253.501
+   },
+   "text": "its 5 M3 screws go into hex nuts in a printed carrier strip in slot-10-misumi (carrier-10-misumi-m3-nut-x5), one at each hole 40 mm apart: 170 mm long, 32.56 g, slid in from the beam's end; each nut holds about 2254 N straight out of the slot (an estimate)"
+  }
+ ],
+ "fit mgn15 2020": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 15,
+    "opening": 6,
+    "face": 20
+   },
+   "text": "rail-mgn15's 15 mm rail bridges slot-6-misumi's 6 mm opening on the 20 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "screws": 5,
+    "pitch": 40
+   },
+   "text": "its 5 M3 screws go into slot-nut-6-misumi-m3-slide-in (slide-in), one at each hole 40 mm apart"
+  }
+ ],
+ "fit mgn9 2020": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 9,
+    "opening": 6,
+    "face": 20
+   },
+   "text": "rail-mgn9's 9 mm rail bridges slot-6-misumi's 6 mm opening on the 20 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "screws": 10,
+    "pitch": 20
+   },
+   "text": "its 10 M3 screws go into slot-nut-6-misumi-m3-slide-in (slide-in), one at each hole 20 mm apart"
+  }
+ ],
+ "fit mgn12 2020 drop-in": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 12,
+    "opening": 6,
+    "face": 20
+   },
+   "text": "rail-mgn12's 12 mm rail bridges slot-6-misumi's 6 mm opening on the 20 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "screws": 8,
+    "pitch": 25
+   },
+   "text": "its 8 M3 screws go into slot-nut-6-misumi-m3-drop-in (drop-in), one at each hole 25 mm apart"
+  }
+ ],
+ "fit mgn12 2020 hammer": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 12,
+    "opening": 6,
+    "face": 20
+   },
+   "text": "rail-mgn12's 12 mm rail bridges slot-6-misumi's 6 mm opening on the 20 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "fail",
+   "code": "guide.fit",
+   "values": {
+    "thread": "M3"
+   },
+   "text": "no M3 hammer slot nut is made for slot-6-misumi: rail-mgn12's holes take M3, and the nuts there take M3, M4, M5. no M3 hammer nut is made for profile-2020-misumi-hfs5's top face (slot-6-misumi, nut family slot-6-misumi). Made for it: M3 drop-in (slot-nut-6-misumi-m3-drop-in), M3 roll-in (slot-nut-6-misumi-m3-roll-in), M3 slide-in (slot-nut-6-misumi-m3-slide-in), M3 square (slot-nut-6-misumi-m3-square), M4 drop-in (slot-nut-6-misumi-m4-drop-in), M4 roll-in (slot-nut-6-misumi-m4-roll-in), M4 slide-in (slot-nut-6-misumi-m4-slide-in), M4 square (slot-nut-6-misumi-m4-square), M5 roll-in (slot-nut-6-misumi-m5-roll-in), M5 slide-in (slot-nut-6-misumi-m5-slide-in), M5 square (slot-nut-6-misumi-m5-square). A rule set of your own (part slot_nut) for a nut in hand goes in given.sets. A printed carrier holding M3 hex nuts fits slot-6-misumi: carrierModel('slot-6-misumi', { thread: 'M3', count: 8, pitch: 25 }), 0.36 g a nut, holding about 579 N each (an estimate); give it as a slot nut set of your own in given.sets, or ask for it with nut: 'printed'"
+  }
+ ],
+ "fit mgn12 1515 hammer": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 12,
+    "opening": 3.2,
+    "face": 15
+   },
+   "text": "rail-mgn12's 12 mm rail bridges slot-3-openbeam's 3.2 mm opening on the 15 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "fail",
+   "code": "guide.fit",
+   "values": {
+    "thread": "M3"
+   },
+   "text": "no M3 hammer slot nut is made for slot-3-openbeam: rail-mgn12's holes take M3, and the nuts there take M3. no M3 hammer nut is made for profile-1515-openbeam's top face (slot-3-openbeam, nut family slot-3-openbeam). Made for it: M3 hex (slot-nut-3-openbeam-m3-hex). A rule set of your own (part slot_nut) for a nut in hand goes in given.sets; carrierModel prints one"
+  }
+ ],
+ "fit mgn7 1515": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 7,
+    "opening": 3.2,
+    "face": 15
+   },
+   "text": "rail-mgn7's 7 mm rail bridges slot-3-openbeam's 3.2 mm opening on the 15 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "fail",
+   "code": "guide.fit",
+   "values": {
+    "thread": "M2"
+   },
+   "text": "no M2 slot nut is made for slot-3-openbeam: rail-mgn7's holes take M2, and the nuts there take M3. no M2 nut is made for profile-1515-openbeam's top face (slot-3-openbeam, nut family slot-3-openbeam). Made for it: M3 hex (slot-nut-3-openbeam-m3-hex). A rule set of your own (part slot_nut) for a nut in hand goes in given.sets; carrierModel prints one"
+  }
+ ],
+ "fit mgn15 1515": [
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "width": 15,
+    "opening": 3.2,
+    "face": 15
+   },
+   "text": "rail-mgn15's 15 mm rail bridges slot-3-openbeam's 3.2 mm opening on the 15 mm face, its holes on the slot's centre line"
+  },
+  {
+   "level": "pass",
+   "code": "guide.fit",
+   "values": {
+    "screws": 5,
+    "pitch": 40
+   },
+   "text": "its 5 M3 screws go into slot-nut-3-openbeam-m3-hex (hex), one at each hole 40 mm apart"
+  }
+ ]
+}

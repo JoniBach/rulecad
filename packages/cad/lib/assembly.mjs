@@ -1247,16 +1247,10 @@ function planetaries(list, joints, items, num) {
       free(p.joint);
       // and with the ring: in phase with it too, or it can't go there
       const ringTooth = (P / R) * tooth(0) + p.beta * (1 - P / R) - Math.PI / R,
-        pitch = (2 * Math.PI) / R;
-      const miss = ((((ringTooth - gr) % pitch) + pitch * 1.5) % pitch) - pitch / 2;
+        miss = toothMiss(ringTooth - gr, (2 * Math.PI) / R);
       const centre = org(W(planets[i]));
       if (Math.abs(miss) > 1e-6)
-        f(
-          'fail',
-          `planet ${p.id} can't mesh with the sun and the ring at once where it is (${(p.beta / DEG).toFixed(2)}° round the sun): planets go every ${(360 / planets.length).toFixed(2)}°, and (S + R) / planets must be whole (${S + R} / ${planets.length})`,
-          'planetary.phase',
-          [O, centre],
-        );
+        f('fail', planetPhaseSays(p.id, p.beta / DEG, planets.length, S + R), 'planetary.phase', [O, centre]);
       const m = meshOf(sun, planet, { centre: p.r });
       for (const x of m.findings) f(x.level, `sun and ${p.id}: ${x.text}`, x.code, [O, centre]);
       if (i === 0) {
@@ -1266,7 +1260,13 @@ function planetaries(list, joints, items, num) {
           f(x.level, `${p.id} and the ring: ${x.text}`, x.code, [O, centre]);
       }
     });
-    const ratioText = `the ${drive} drives the ${third}${held[0] === 'carrier' ? '' : ' and the planets'} (the ${held[0]} held): ${Number(Math.abs(k3).toFixed(4))} turns of the ${third} for each turn of the ${drive}, ${k3 * sg[drive] * sg[third] < 0 ? 'opposite ways' : 'the same way'}`;
+    const ratioText = planetaryRatioSays({
+      drive,
+      third,
+      held: held[0],
+      k: k3,
+      opposite: k3 * sg[drive] * sg[third] < 0,
+    });
     out.push({
       joint: follower.id,
       with: lead.id,
@@ -1322,29 +1322,23 @@ function planetaries(list, joints, items, num) {
       // Each planet's second step in phase with the output ring. A planet meshes the sun as well a whole tooth of its
       // first step on (2π/P), and that turns its second step too: the first of those turns that puts it in phase with
       // the ring is the one it takes (none, where every planet is in phase as it stands, as chapter 11's are)
+      // (planet 0's second step, where the output ring is set in phase with it)
+      const t20 = (P2 / R2) * (-(S / P) * sigma0 + p0.beta * (1 + S / P) + Math.PI - Math.PI / P);
       pl.forEach((p, i) => {
-        const pitch2 = (2 * Math.PI) / R2,
-          missAt = (m) => {
-            const t2 =
-              (P2 / R2) * (-(S / P) * sigma0 + p.beta * (1 + S / P) + Math.PI - Math.PI / P + (2 * Math.PI * m) / P) +
-              p.beta * (1 - P2 / R2) -
-              ps;
-            return (
-              ((((t2 -
-                (P2 / R2) * (-(S / P) * sigma0 + p0.beta * (1 + S / P) + Math.PI - Math.PI / P) -
-                p0.beta * (1 - P2 / R2) +
-                ps) %
-                pitch2) +
-                pitch2 * 1.5) %
-                pitch2) -
-              pitch2 / 2
-            );
-          };
+        // planet p's second step with its first m teeth on from the sun's mesh, against planet 0's
+        const missAt = (m) => {
+          const t2 =
+            (P2 / R2) * (-(S / P) * sigma0 + p.beta * (1 + S / P) + Math.PI - Math.PI / P + (2 * Math.PI * m) / P) +
+            p.beta * (1 - P2 / R2) -
+            ps;
+          return toothMiss(t2 - t20 - p0.beta * (1 - P2 / R2) + ps, (2 * Math.PI) / R2);
+        };
         const m = i === 0 ? 0 : Array.from({ length: P }, (_, k) => k).find((k) => Math.abs(missAt(k)) <= 1e-6);
         if (m == null)
           ff(
             'fail',
-            `planet ${p.id} can't mesh with the output ring where it is, whichever tooth of its first step meets the sun: every tooth count a multiple of the planets puts them all in phase`,
+            `planet ${p.id} can't mesh with the output ring where it is, whichever tooth of its first step meets the ` +
+              `sun: every tooth count a multiple of the planets puts them all in phase`,
             'planetary.phase',
           );
         else if (m)
@@ -1359,7 +1353,7 @@ function planetaries(list, joints, items, num) {
         with: lead.id,
         kind: 'planetary',
         efficiency: eff,
-        text: `the second ring turns ${Number(Math.abs(k).toFixed(5))} of the ${drive}'s turn, ${k * s2 * sg[drive] < 0 ? 'the other way' : 'the same way'} (${Number((1 / Math.abs(k)).toFixed(2))}:1, about ${Math.round(eff * 100)}% efficient, an estimate)`,
+        text: secondRingSays({ drive, k, opposite: k * s2 * sg[drive] < 0, efficiency: eff }),
         findings: fails,
         between: [O, O],
         planetary: true,
@@ -1367,6 +1361,85 @@ function planetaries(list, joints, items, num) {
     }
   });
   return out;
+}
+
+// How far a tooth is out of phase with the space it meets, an angle wrapped into a half pitch either side: 0 in phase
+const toothMiss = (angle, pitch) => (((angle % pitch) + pitch * 1.5) % pitch) - pitch / 2;
+/**
+ * planetary.phase's words where a planet cannot mesh with the sun and the ring at once where it stands.
+ * @param {string} id the planet @param {number} at its place round the sun, degrees @param {number} count planets
+ * @param {number} sum the sun's and the ring's teeth (S + R) @returns {string}
+ */
+export const planetPhaseSays = (id, at, count, sum) =>
+  `planet ${id} can't mesh with the sun and the ring at once where it is (${at.toFixed(2)}° round the sun): ` +
+  `planets go every ${(360 / count).toFixed(2)}°, and (S + R) / planets must be whole (${sum} / ${count})`;
+/**
+ * A planetary's ratio in words: what drives what, with one held, and which ways they turn.
+ * @param {{ drive: string, third: string, held: string, k: number, opposite: boolean }} r k: the third's turns for
+ *   each of the driver's @returns {string}
+ */
+export const planetaryRatioSays = ({ drive, third, held, k, opposite }) =>
+  `the ${drive} drives the ${third}${held === 'carrier' ? '' : ' and the planets'} (the ${held} held): ` +
+  `${Number(Math.abs(k).toFixed(4))} turns of the ${third} for each turn of the ${drive}, ` +
+  (opposite ? 'opposite ways' : 'the same way');
+/**
+ * A second ring's turning in words: its share of the driver's turn, which way, the ratio and its efficiency.
+ * @param {{ drive: string, k: number, opposite: boolean, efficiency: number }} r @returns {string}
+ */
+export const secondRingSays = ({ drive, k, opposite, efficiency }) =>
+  `the second ring turns ${Number(Math.abs(k).toFixed(5))} of the ${drive}'s turn, ` +
+  `${opposite ? 'the other way' : 'the same way'} (${Number((1 / Math.abs(k)).toFixed(2))}:1, about ` +
+  `${Math.round(efficiency * 100)}% efficient, an estimate)`;
+
+// A fit's findings in words (checkAssembly's fits), from its copies' gaps and overlaps, measured
+// One copy's gap or overlap: a press fit only within the depth its fit allows; deeper, or where no overlap is allowed,
+// an overlap
+function fitGapSays(r, allowed) {
+  if (r.depth == null) return r.gap === Infinity ? 'not near each other' : `closest gap ${mm(r.gap)} mm`;
+  if (allowed) return `overlap ${mm(r.depth)} mm deep, allowed`;
+  const amount = `${mm(r.depth)} mm deep (${r.rough ? 'about ' : ''}${mm(r.volume)} mm³)`;
+  return r.ok ? `press fit, ${amount}` : `${r.doubt ? 'may overlap' : 'overlap'} ${amount}`;
+}
+// The range a fit asks, and how deep into each other that lets the two go where they overlap
+function fitWantedSays(lo, hi, worst) {
+  const into =
+    worst.depth == null
+      ? ''
+      : Number.isFinite(lo) && lo < 0
+        ? hi < 0
+          ? ` (into each other ${mm(-hi)} to ${mm(-lo)} mm deep)`
+          : ` (into each other no deeper than ${mm(-lo)} mm)`
+        : ' (no overlap)';
+  return `wanted ${lo === -Infinity ? '' : `${mm(lo)} `}to ${hi === Infinity ? 'any' : mm(hi)} mm${into}`;
+}
+/**
+ * A fit's finding in words: its worst copy, how many are in range, and, out of range, what was wanted, which copies,
+ * where to look and, for overlaps in doubt, why and what to do (advice: seamAdvice's words).
+ * @param {{ key: string, worst: object, results: object[], off: object[], lo: number, hi: number, allowed: boolean,
+ *   doubted: boolean, where: { near?: string, distance?: number }, advice: string }} fit
+ * @returns {string}
+ */
+export function fitSays({ key, worst, results, off, lo, hi, allowed, doubted, where, advice }) {
+  const n = results.length > 1 ? ` (${results.filter((r) => r.ok).length} of ${results.length} in range)` : '';
+  if (worst.ok) return `${key}: ${fitGapSays(worst, allowed)}${n}`;
+  return (
+    `${key}: ${fitGapSays(worst, allowed)}${n}, ${fitWantedSays(lo, hi, worst)} (${off.map((r) => r.id).join(', ')})` +
+    (where.near ? `, ${where.distance} mm from ${where.near}` : '') +
+    (doubted
+      ? `. "May overlap": under ${SEAM_SMALL} mm³, measured by JSCAD, which can read the seams its unions and cuts ` +
+        `leave as that much overlap. ${advice}`
+      : '')
+  );
+}
+// A fit's card, the short line beside the picture: its label, its worst copy's gap or overlap, out of range or not
+function fitCard(label, worst, allowed) {
+  const got =
+    worst.depth != null
+      ? `${worst.ok && !allowed ? 'press fit' : 'overlap'} ${Number(worst.depth.toFixed(2))} mm deep`
+      : worst.gap === Infinity
+        ? 'apart'
+        : `gap ${Number(worst.gap.toFixed(2))} mm`;
+  return `${label}: ${got}${worst.ok ? '' : ' (out of range)'}`;
 }
 
 // Bevel gears: "mesh": { "with": <the other's joint>, "module", "teeth": [its, this one's], "bevel": true } on revolutes
@@ -2360,46 +2433,15 @@ export function checkAssembly(s) {
   };
   for (const [key, { x, lo, hi, allowed, results }] of groups) {
     const worst = results.reduce((w, r) => (!r.ok && w.ok ? r : r.ok === w.ok && r.gap < w.gap ? r : w), results[0]);
-    // a press fit only within the depth its fit allows; deeper, or where no overlap is allowed, an overlap
-    const amount = (r) => `${mm(r.depth)} mm deep (${r.rough ? 'about ' : ''}${mm(r.volume)} mm³)`;
-    const say = (r) =>
-      r.depth != null
-        ? allowed
-          ? `overlap ${mm(r.depth)} mm deep, allowed`
-          : r.ok
-            ? `press fit, ${amount(r)}`
-            : `${r.doubt ? 'may overlap' : 'overlap'} ${amount(r)}`
-        : r.gap === Infinity
-          ? 'not near each other'
-          : `closest gap ${mm(r.gap)} mm`;
     // Out of range only by overlaps JSCAD measured under SEAM_SMALL: in doubt, so a warning, as the overlap check has it
     const off = results.filter((r) => !r.ok),
       // (only where too deep: one too shallow to grip, as a negative max wants, is no less so for a doubt)
       doubted = off.length > 0 && off.every((r) => r.doubt && !(r.depth < -hi));
-    const wanted = `wanted ${lo === -Infinity ? '' : `${mm(lo)} `}to ${hi === Infinity ? 'any' : mm(hi)} mm${
-      worst.depth == null
-        ? ''
-        : Number.isFinite(lo) && lo < 0
-          ? hi < 0
-            ? ` (into each other ${mm(-hi)} to ${mm(-lo)} mm deep)`
-            : ` (into each other no deeper than ${mm(-lo)} mm)`
-          : ' (no overlap)'
-    }`;
-    const n = results.length > 1 ? ` (${results.filter((r) => r.ok).length} of ${results.length} in range)` : '';
-    const label = (x.label || x.a).replace(/ \(.*\)$/, '');
     const where = nearest(worst.at);
     f(
       worst.ok ? 'pass' : doubted ? 'warn' : 'fail',
-      `${key}: ${say(worst)}${n}${
-        worst.ok
-          ? ''
-          : `, ${wanted} (${off.map((r) => r.id).join(', ')})${where.near ? `, ${where.distance} mm from ${where.near}` : ''}${
-              doubted
-                ? `. "May overlap": under ${SEAM_SMALL} mm³, measured by JSCAD, which can read the seams its unions and cuts leave as that much overlap. ${seamAdvice()}`
-                : ''
-            }`
-      }`,
-      `${label}: ${worst.depth != null ? `${worst.ok && !allowed ? 'press fit' : 'overlap'} ${Number(worst.depth.toFixed(2))} mm deep` : worst.gap === Infinity ? 'apart' : `gap ${Number(worst.gap.toFixed(2))} mm`}${worst.ok ? '' : ' (out of range)'}`,
+      fitSays({ key, worst, results, off, lo, hi, allowed, doubted, where, advice: doubted ? seamAdvice() : '' }),
+      fitCard((x.label || x.a).replace(/ \(.*\)$/, ''), worst, allowed),
       {
         code: 'fit',
         values: {

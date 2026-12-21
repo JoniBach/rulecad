@@ -299,33 +299,32 @@ export function railModel(set, o = {}) {
       'moment_yaw',
     ].map((k) => ({ name: `${s.name}.${k}`, value: R[k].value, kind: R[k].kind })),
   };
-  m.findings.push(
-    finding(
-      'info',
-      `${s.name} cut to ${mm(L)} mm: ${count} holes ${mm(P)} mm apart, the first and last ${mm(E)} mm from its ends (its maker's standard end is ${mm(Es)} mm), each an ${thread} cap screw in a ${mm(D)} mm counterbore`,
-      'guide.holes',
-      { values: { holes: count, pitch: P, end: E } },
-    ),
-  );
+  // its holes, its ends against half the pitch (the verdict: over it warns), its carriages' travel
+  const cut = { name: s.name, L, count, P, E, Es, D, thread };
+  m.findings.push(finding('info', railHolesSays(cut), 'guide.holes', { values: { holes: count, pitch: P, end: E } }));
   if (E > P / 2 + 1e-9)
-    m.findings.push(
-      finding(
-        'warn',
-        `its end holes are ${mm(E)} mm from its ends, more than half the ${mm(P)} mm pitch: HIWIN advises no more, so its ends stay steady. Cut it to ${mm((count - 1) * P + 2 * Es)} or ${mm(count * P + 2 * Es)} mm for its standard ${mm(Es)} mm ends`,
-        'guide.end',
-        { values: { end: E, pitch: P, standard: Es } },
-      ),
-    );
+    m.findings.push(finding('warn', railEndSays(cut), 'guide.end', { values: { end: E, pitch: P, standard: Es } }));
   m.findings.push(
-    finding(
-      'info',
-      `${n} ${variant ?? 'carriage'}${n > 1 ? 's' : ''}, ${mm(Lm)} mm long with ${n > 1 ? 'their' : 'its'} seals, ${n > 1 ? `each in its own ${mm(lane)} mm of the rail, ` : ''}travel ${mm(travel)} mm`,
-      'guide.travel',
-      { values: { carriages: n, lane: r3(lane), travel, length: Lm } },
-    ),
+    finding('info', railTravelSays({ n, variant, Lm, lane, travel }), 'guide.travel', {
+      values: { carriages: n, lane: r3(lane), travel, length: Lm },
+    }),
   );
   return m;
 }
+// railModel's findings in words
+// The rail cut to length: its holes, how far its end holes are from its ends, its screws
+const railHolesSays = ({ name, L, count, P, E, Es, D, thread }) =>
+  `${name} cut to ${mm(L)} mm: ${count} holes ${mm(P)} mm apart, the first and last ${mm(E)} mm from its ends ` +
+  `(its maker's standard end is ${mm(Es)} mm), each an ${thread} cap screw in a ${mm(D)} mm counterbore`;
+// End holes further from the ends than half the pitch, and the lengths that give the standard ends
+const railEndSays = ({ count, P, E, Es }) =>
+  `its end holes are ${mm(E)} mm from its ends, more than half the ${mm(P)} mm pitch: HIWIN advises no more, so ` +
+  `its ends stay steady. Cut it to ${mm((count - 1) * P + 2 * Es)} or ${mm(count * P + 2 * Es)} mm for its ` +
+  `standard ${mm(Es)} mm ends`;
+// Its carriages, each in its own share of the rail, and their travel
+const railTravelSays = ({ n, variant, Lm, lane, travel }) =>
+  `${n} ${variant ?? 'carriage'}${n > 1 ? 's' : ''}, ${mm(Lm)} mm long with ${n > 1 ? 'their' : 'its'} seals, ` +
+  `${n > 1 ? `each in its own ${mm(lane)} mm of the rail, ` : ''}travel ${mm(travel)} mm`;
 
 /**
  * A rail's solid in its frame, its counterbored holes cut. @param {object} m railModel's @returns {object} a JSCAD geom3
@@ -494,33 +493,13 @@ export function guideFit(m, profile, o = {}) {
   try {
     nut = nutFor(p, face, m.rail.thread, { ...(o.nut ? { kind: o.nut } : {}), given });
   } catch (e) {
-    const there = ['M3', 'M4', 'M5', 'M6', 'M8'].filter((t) => {
-      try {
-        nutFor(p, face, t, { given });
-        return true;
-      } catch {
-        return false;
-      }
-    });
-    // where no nut is sold for it, a printed carrier holding a hex nut of the rail's thread may fit the slot: named, with its figures
-    let printed = null;
-    try {
-      printed = carrierModel(slot.name, { thread: m.rail.thread, given });
-    } catch {
-      printed = null;
-    }
-    const carrierSays = printed
-      ? ` A printed carrier holding ${m.rail.thread} hex nuts fits ${slot.name}: carrierModel('${slot.name}', { thread: '${m.rail.thread}', count: ${m.holes.length}, pitch: ${mm(m.rail.pitch)} }), ${mm(printed.grams)} g a nut, holding about ${mm(Math.round(printed.hold.value))} N each (an estimate); give it as a slot nut set of your own in given.sets, or ask for it with nut: 'printed'`
-      : '';
+    // the numbers: the threads the slot's nuts are made in, and a printed carrier that may fit where none is sold
+    const missing = { m, o, slot, there: threadsSold(p, face, given), printed: printedCarrier(slot, m, given) };
     f(
       'fail',
-      `no ${m.rail.thread}${o.nut ? ` ${o.nut}` : ''} slot nut is made for ${slot.name}: ${m.set}'s holes take ${m.rail.thread}, and the nuts there take ${there.join(', ') || 'nothing in the catalogue'}. ${String(
-        e.message,
-      )
-        .replace(/^nutFor: /, '')
-        .replace(/; carrierModel prints one$/, printed ? '.' : '; carrierModel prints one')}${carrierSays}`,
+      noNutSays(missing, String(e.message).replace(/^nutFor: /, '')),
       { thread: m.rail.thread },
-      { slot: slot.name, ...(printed ? { carrier: printed.name } : {}) },
+      { slot: slot.name, ...(missing.printed ? { carrier: missing.printed.name } : {}) },
     );
   }
   if (nut)
@@ -531,6 +510,41 @@ export function guideFit(m, profile, o = {}) {
       { nut: nut.name, slot: slot.name },
     );
   return ends(m, o, f, out, { findings: out, nut, carrier: null, face, slot: slot.name });
+}
+// The threads a slot nut is made in for a face, among the common ones
+const threadsSold = (p, face, given) =>
+  ['M3', 'M4', 'M5', 'M6', 'M8'].filter((t) => {
+    try {
+      nutFor(p, face, t, { given });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+// Where no nut is sold for it, a printed carrier holding a hex nut of the rail's thread may fit the slot: null where
+// none does
+function printedCarrier(slot, m, given) {
+  try {
+    return carrierModel(slot.name, { thread: m.rail.thread, given });
+  } catch {
+    return null;
+  }
+}
+// guideFit's fail where no slot nut is made for the rail's thread: the threads there are, nutFor's own words (why), and
+// the printed carrier that fits, named with its figures
+function noNutSays({ m, o, slot, there, printed }, why) {
+  const carrierSays = printed
+    ? ` A printed carrier holding ${m.rail.thread} hex nuts fits ${slot.name}: carrierModel('${slot.name}', ` +
+      `{ thread: '${m.rail.thread}', count: ${m.holes.length}, pitch: ${mm(m.rail.pitch)} }), ${mm(printed.grams)} g ` +
+      `a nut, holding about ${mm(Math.round(printed.hold.value))} N each (an estimate); give it as a slot nut set ` +
+      `of your own in given.sets, or ask for it with nut: 'printed'`
+    : '';
+  return (
+    `no ${m.rail.thread}${o.nut ? ` ${o.nut}` : ''} slot nut is made for ${slot.name}: ${m.set}'s holes take ` +
+    `${m.rail.thread}, and the nuts there take ${there.join(', ') || 'nothing in the catalogue'}. ` +
+    why.replace(/; carrierModel prints one$/, printed ? '.' : '; carrierModel prints one') +
+    carrierSays
+  );
 }
 // a rail's ends on its beam, and clear of what crosses the face (guideFit's last findings)
 function ends(m, o, f, out, result) {
