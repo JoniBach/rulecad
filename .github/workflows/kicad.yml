@@ -1,0 +1,60 @@
+# pcb's tests with KiCad installed (issue #453). The test workflow's runners have no KiCad, so there the tests of what
+# pcb hands to KiCad (its design-rule check as a second opinion, and the fab files KiCad plots for a board with slots or
+# rounded pads by a plane) are skipped. Here one Linux job installs KiCad's command, kicad-cli, and runs every pcb test
+# file with it. KiCad comes from KiCad's own package archive for Ubuntu 24.04, the 10.0 series (the version printed in
+# the log, and checked to be 10.0, the series these tests were run with on a Mac): pcb writes its boards in KiCad 9's
+# format (version 20241229), which the older KiCad in Ubuntu's own archive cannot read. When KiCad 11 comes, move the
+# archive's name and the check together, and run these tests on a machine with it first.
+# It runs on a pull request that changes pcb or the lock file (pcb's KiCad writer is a dependency), on such a push to
+# main, every Monday, and by hand (gh workflow run kicad.yml). It is not part of the tests check: a failure shows on the
+# pull request and in the Actions tab, and does not stop a merge or a release. Without KiCad on a machine these tests
+# skip, as they say ("KiCad isn't installed").
+name: kicad
+on:
+  pull_request:
+    paths:
+      - packages/pcb/**
+      - package-lock.json
+      - .github/workflows/kicad.yml
+  push:
+    branches: [main]
+    paths:
+      - packages/pcb/**
+      - package-lock.json
+      - .github/workflows/kicad.yml
+  schedule:
+    - cron: '41 3 * * 1' # every Monday at 03:41 UTC
+  workflow_dispatch:
+concurrency:
+  group: kicad-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+permissions:
+  contents: read
+jobs:
+  pcb-with-kicad:
+    name: pcb's tests with KiCad
+    runs-on: ubuntu-24.04
+    # (installing KiCad takes a few minutes; pcb's tests about three)
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: install kicad-cli (KiCad 10.0, without its libraries)
+        run: |
+          sudo add-apt-repository --yes ppa:kicad/kicad-10.0-releases
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends kicad
+          version="$(kicad-cli version)"
+          echo "kicad-cli $version"
+          case "$version" in
+            10.0.*) ;;
+            *) echo "::error::kicad-cli is $version, not 10.0: see the top of kicad.yml"; exit 1 ;;
+          esac
+      - run: npm ci
+      - name: pcb finds kicad-cli, so its KiCad tests run rather than skip
+        run: node --input-type=module -e "const { kicadCli } = await import('./packages/pcb/kicad.mjs'); if (!kicadCli()) { console.error('pcb does not find kicad-cli'); process.exit(1); } console.log(kicadCli());"
+      - run: node --test --test-concurrency=2 packages/pcb/test.mjs packages/pcb/test/*.test.mjs

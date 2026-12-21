@@ -298,13 +298,17 @@ test('slicing is quick on a part of upright walls: layers the same as the one be
     [2, 3, 7, 6],
     [3, 0, 4, 7],
   ].map((face) => face.map((i) => v[i]));
-  const t0 = Date.now(),
-    found = check(cube, { bed: 256, overhang: 45, layer: 0.2 });
+  const found = check(cube, { bed: 256, overhang: 45, layer: 0.2 });
   assert.ok(
     found.every((x) => x.level === 'pass'),
     JSON.stringify(found.filter((x) => x.level !== 'pass')),
   );
-  assert.ok(Date.now() - t0 < 20000, `an 80 mm cube took ${Date.now() - t0} ms (it took a minute before)`);
+  // The work counted, not the clock (a time budget failed on a busy machine and under coverage, #453): 400 layers cut,
+  // and only the first measured, since every one above is drawn the same as the one below (it took a minute when each
+  // was measured; scripts/bench.mjs keeps the time)
+  const { values } = found.find((x) => x.code === 'print.islands');
+  assert.equal(values.layers, 400);
+  assert.ok(values.measured >= 1 && values.measured <= 3, `${values.measured} of 400 layers measured`);
 });
 
 test('slice: false leaves the slow layer checks out, and says so', () => {

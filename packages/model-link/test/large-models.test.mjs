@@ -112,38 +112,39 @@ const sphere = (n) => {
     }
   return tris;
 };
-const best = (f, runs = 3) => {
-  let low = Infinity;
-  for (let i = 0; i < runs; i++) {
-    const t0 = performance.now();
-    f();
-    low = Math.min(low, performance.now() - t0);
-  }
-  return low;
-};
-
-test('a closed part is mended in about the time its corners take to merge: no mend, no pinhole search', () => {
-  // (fromTriangles merges the same corners on a grid: the work a closed part needs. mesh() took ten times as long, its
-  // merge looking in 27 cells by name, as text, for every corner; 10 s at 320,000 triangles)
+test('a closed part is mended with no more work than merging its corners: no mend, no pinhole search', () => {
+  // (the work counted, not timed: a ratio of two timings on a shared machine is a weak test, #453; scripts/bench.mjs
+  // times mesh() against fromTriangles. A closed part's corners are merged, each once, as fromTriangles merges them on
+  // its grid, and nothing of the mend's budget is spent: no edge looked along, no pinhole looked for. mesh() once took
+  // ten times as long as the merge, looking in 27 cells by name, as text, for every corner; the test below holds the
+  // look-up to numbers)
   const tris = sphere(80000),
+    seg = Math.round(Math.sqrt(80000 / 2)),
+    corners = (seg - 1) * seg + 2, // a ring of seg at each of seg - 1 heights, and the two poles
     work = { budget: 1e6 };
   const out = mesh(tris, work);
   assert.equal(out.tris.length, tris.length, 'every triangle kept');
   assert.equal(work.budget, 1e6, 'none of the mend budget spent');
-  const merge = best(() => fromTriangles(tris)),
-    mended = best(() => mesh(tris));
-  assert.ok(mended < 8 * merge, `mesh() took ${mended.toFixed(0)} ms, the merge alone ${merge.toFixed(0)} ms`);
+  assert.equal(out.verts.length, corners, 'each corner merged once');
+  assert.equal(fromTriangles(tris).p.length / 3, corners, "the same corners as fromTriangles' merge");
 });
 
-test('a soup of 30,000 separate small triangles is written in a few seconds', () => {
-  // (each its own: every edge open and every corner loose, so the mend looks along each; 2.4 s here, 6 s elsewhere,
-  // before the merge looked corners up by number)
-  const tris = fromSTL(binarySTL(30000, 1, 2)); // (1 mm across: no pinhole to close)
-  const t0 = performance.now(),
-    out = mesh(tris);
-  const ms = performance.now() - t0;
-  assert.equal(out.tris.length, 30000);
-  assert.ok(ms < 3000, `mesh() took ${ms.toFixed(0)} ms`);
+test("a soup of 30,000 separate small triangles is written, the mend's work growing with the triangles, not faster", () => {
+  // (each its own: every edge open and every corner loose, so the mend looks along each. Counted, not timed (#453): it
+  // took 2.7 s of a 3 s budget under coverage. The mend looks at about 55 cells and corners a triangle, at 3,000
+  // triangles as at 30,000; scripts/bench.mjs times it, 2.4 s here and 6 s elsewhere before the merge looked corners up
+  // by number)
+  const spent = (n) => {
+    const tris = fromSTL(binarySTL(n, 1, 2)), // (1 mm across: no pinhole to close)
+      work = { budget: 1e12 },
+      out = mesh(tris, work);
+    assert.equal(out.tris.length, n, 'every triangle written');
+    return 1e12 - work.budget;
+  };
+  const small = spent(3000),
+    big = spent(30000);
+  assert.ok(big < 100 * 30000, `${big} cells and corners looked at for 30,000 triangles`);
+  assert.ok(big < 12 * small, `${big} for 30,000 triangles against ${small} for 3,000: ten times the triangles`);
 });
 
 test('the merge looks corners up by numbers mixed afresh each call, and still gives the same mesh every time', () => {

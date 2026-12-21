@@ -160,7 +160,10 @@ export function main(v) {
 - **KiCad, as a second opinion:** `kicadFiles` writes the board as KiCad reads it (kicad.mjs: every pad, track and via
   on its named net, a hole set off-centre in its pad where KiCad drills it, castellated pins marked, rounded pads round,
   and a `.kicad_pro` and `.kicad_dru` with the board's rules). Where KiCad is installed, `checks` also runs its
-  design-rule check (`kicad-cli`, `KICAD_CLI` to name another), KiCad pouring the planes itself.
+  design-rule check (`kicad-cli`, `KICAD_CLI` to name another), KiCad pouring the planes itself. KiCad 9 or later
+  reads these files. The test runs of each pull request have no KiCad, so these tests skip there; a job of its own
+  (`.github/workflows/kicad.yml`) installs KiCad 10 on Linux and runs pcb's tests with it, on each pull request that
+  changes pcb and once a week.
 - **Labels clear of copper:** `clearLabels(silk, circuit)` slides each silkscreen label across its reading direction to
   the nearest place clear of every pad and of the labels before it (the fab trims silkscreen off copper, so a label
   on a pad loses letters). A label for a pin hemmed in by its neighbours (`to`: where the pin is) goes to the nearest

@@ -894,11 +894,15 @@ function slicedIslands(ctx, part) {
         isl.z - d.z <= layer + eps &&
         isl.cells.some((c) => isOver(c, d.p) && d.tops.some((u) => isOver(c, u))),
     );
-  const isl = sliced.islands.filter((x) => !restsOnTop(x));
+  const isl = sliced.islands.filter((x) => !restsOnTop(x)),
+    // (the work the slicing did: layers cut, and how many of them were measured, the rest being drawn the same as the
+    // one below; a test counts these rather than timing the check)
+    work = { layers: sliced.layers, measured: sliced.measured };
   if (!isl.length)
     return [
       finding('pass', `no islands in ${sliced.layers} layers of ${ctx.printer.layer ?? 0.2} mm`, 'print.islands', {
         islands: [],
+        ...work,
       }),
     ];
   return [
@@ -906,7 +910,7 @@ function slicedIslands(ctx, part) {
       'warn',
       `${isl.length === 1 ? 'an island' : `${isl.length} islands`} when sliced: ${isl.length === 1 ? `${mm(isl[0].area)} mm² at z ${mm(isl[0].z)}` : `${mm(Math.min(...isl.map((x) => x.area)))} to ${mm(Math.max(...isl.map((x) => x.area)))} mm², z ${mm(Math.min(...isl.map((x) => x.z)))} to ${mm(Math.max(...isl.map((x) => x.z)))}`}: a layer's region with nothing under it within the overhang reach, which the printer lays on air`,
       'print.islands',
-      { islands: isl },
+      { islands: isl, ...work },
       isl.reduce((b, x) => grow(b, [x.at]), emptyBox()),
     ),
   ];
