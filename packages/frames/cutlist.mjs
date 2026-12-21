@@ -1,4 +1,5 @@
 import { isNum, shown, mm2 as mm } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 // The cut list: a frame's beams by profile and length, each kind of beam with its mark, and the bars to buy. Beams that
 // are the same (one profile, one material, one length and the same operations at the same places) share a mark, A, B,
 // C and on, and one cut-and-drill sheet. Each profile's beams in each material are packed into the lengths it is sold in
@@ -67,17 +68,27 @@ const OPTIONS = ['kerf', 'trim', 'tolerance', 'stock'];
 // The rules as used: the defaults, or what was given (a workshop's own, so kind measured)
 function rulesOf(o, what) {
   if (!o || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: the options are { ${OPTIONS.join(', ')} }, each a number in mm (got ${shown(o)})`);
+    refuse(
+      'frames.input',
+      `${what}: the options are { ${OPTIONS.join(', ')} }, each a number in mm (got ${shown(o)})`,
+      { field: 'options', got: o },
+    );
   for (const k of Object.keys(o))
     if (!OPTIONS.includes(k))
-      throw new Error(`${what}: no option "${k}": it takes ${OPTIONS.join(', ')}, each a number in mm`);
+      refuse('frames.input', `${what}: no option "${k}": it takes ${OPTIONS.join(', ')}, each a number in mm`, {
+        field: k,
+      });
   return Object.fromEntries(
     OPTIONS.map((k) => {
       if (o[k] == null) return [k, { ...CUT_DEFAULTS[k] }];
       const v = o[k],
         min = k === 'stock' ? EPS : 0;
       if (!(isNum(v) && v >= min))
-        throw new Error(`${what}: ${k} is a number in mm, ${k === 'stock' ? 'above' : 'at least'} 0 (got ${shown(v)})`);
+        refuse(
+          'frames.input',
+          `${what}: ${k} is a number in mm, ${k === 'stock' ? 'above' : 'at least'} 0 (got ${shown(v)})`,
+          { field: k, got: v },
+        );
       return [
         k,
         {
@@ -96,16 +107,24 @@ function rulesOf(o, what) {
 // The beams as { id, beam }: a list of those, or of beam models (named 1, 2, 3 in order)
 function beamsOf(list, what) {
   if (!Array.isArray(list))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: give a list of beams, each a beam's model (beamModel) or { id, beam } (got ${shown(list)})`,
+      { field: 'beams', got: list },
     );
   return list.map((x, i) => {
     const b = x?.kind === 'beam' ? x : x?.beam,
       id = x?.kind === 'beam' ? String(i + 1) : x?.id;
     if (b?.kind !== 'beam')
-      throw new Error(`${what}: beams[${i}] is a beam's model (beamModel) or { id, beam } (got ${shown(x)})`);
+      refuse('frames.input', `${what}: beams[${i}] is a beam's model (beamModel) or { id, beam } (got ${shown(x)})`, {
+        field: 'beams',
+        got: x,
+      });
     if (typeof id !== 'string' || !id)
-      throw new Error(`${what}: beams[${i}]'s id is a name, such as x1 (got ${shown(id)})`);
+      refuse('frames.input', `${what}: beams[${i}]'s id is a name, such as x1 (got ${shown(id)})`, {
+        field: 'id',
+        got: id,
+      });
     return { id, beam: b };
   });
 }
@@ -247,9 +266,15 @@ function exactFit(pieces, sold, kerf, trim, from) {
 export function packBars(pieces, lengths, o = {}) {
   const what = 'packBars';
   if (!Array.isArray(pieces) || pieces.some((p) => !(isNum(p?.length) && p.length > 0)))
-    throw new Error(`${what}: pieces is a list of { length }, each above 0 mm (got ${shown(pieces)})`);
+    refuse('frames.input', `${what}: pieces is a list of { length }, each above 0 mm (got ${shown(pieces)})`, {
+      field: 'pieces',
+      got: pieces,
+    });
   if (!Array.isArray(lengths) || !lengths.length || lengths.some((l) => !(isNum(l) && l > 0)))
-    throw new Error(`${what}: lengths is a list of the lengths sold, each above 0 mm (got ${shown(lengths)})`);
+    refuse('frames.input', `${what}: lengths is a list of the lengths sold, each above 0 mm (got ${shown(lengths)})`, {
+      field: 'lengths',
+      got: lengths,
+    });
   const r = rulesOf({ ...(o.kerf != null ? { kerf: o.kerf } : {}), ...(o.trim != null ? { trim: o.trim } : {}) }, what),
     kerf = r.kerf.value,
     trim = r.trim.value;
@@ -482,6 +507,8 @@ export function cutList(beams, o = {}) {
  * @param {ReturnType<typeof cutList>} c @returns {string[]}
  */
 export function cutListText(c) {
+  if (!(c && Array.isArray(c.marks) && Array.isArray(c.stock)))
+    refuse('frames.kind', `cutListText: give a cut list (cutList), not ${shown(c)}`, { field: 'cutList', got: c });
   const out = [];
   for (const l of c.marks)
     out.push(

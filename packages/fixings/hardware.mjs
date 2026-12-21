@@ -25,6 +25,7 @@ import { optionsOf } from './holes.mjs';
 import { lathe, turnedVolume, booleans, LIGHT } from './draw.mjs';
 import { threadModel, threadedScrew, threadedNut } from './threads.mjs';
 import { materialOf } from './strength.mjs';
+import { refuse } from './util.mjs';
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -182,11 +183,13 @@ export function screwModel(m, o = {}) {
   optionsOf(what, o, "{ length: 12, head: 'cap' }");
   const fx = fixingOf(what, m, o);
   if (!['screw', 'thread'].includes(fx.item))
-    throw new Error(`${what}: ${fx.name} is ${a(fx.item)}, not a screw: use ${fx.item}()`);
+    refuse('fixings.kind', `${what}: ${fx.name} is ${a(fx.item)}, not a screw: use ${fx.item}()`, { field: 'input' });
   const form = o.head ?? fx.head?.form ?? (fx.made.heads.includes('cap') ? 'cap' : fx.made.heads[0]),
     head = headOf(what, fx, form);
   if (o.length == null && fx.length == null)
-    throw new Error(`${what}: give a length, in the name ('${fx.thread}x12 ${form}') or as { length: 12 }`);
+    refuse('fixings.input', `${what}: give a length, in the name ('${fx.thread}x12 ${form}') or as { length: 12 }`, {
+      field: 'input',
+    });
   const { length, sold } =
     o.length == null
       ? fx
@@ -199,7 +202,10 @@ export function screwModel(m, o = {}) {
     L = length;
   // The outline, turned about z: from the tip up the thread, out under the head and over it (HEAD_OUTLINES)
   const outline = Object.hasOwn(HEAD_OUTLINES, form) ? HEAD_OUTLINES[form] : null;
-  if (!outline) throw new Error(`${what}: no outline is drawn for a ${form} head: there are ${HEADS_DRAWN}`);
+  if (!outline)
+    refuse('fixings.name', `${what}: no outline is drawn for a ${form} head: there are ${HEADS_DRAWN}`, {
+      field: 'sizes',
+    });
   const sink =
       form === 'countersunk' ? Math.min(r3((R - r) / Math.tan((((head.angle ?? 90) / 2) * Math.PI) / 180)), L) : 0,
     g = { r, R, k, L, sink, flats: head.flats },
@@ -212,13 +218,17 @@ export function screwModel(m, o = {}) {
   const volume = threadArea(what, fx) * shank + headVolume,
     plastic = fx.printed ? materialOf(what, o.material ?? 'pla', o.sets) : null;
   if (plastic && plastic.cls !== 'plastic')
-    throw new Error(
+    refuse(
+      'fixings.kind',
       `${what}: ${fx.name} is printed, and ${plastic.name} is no plastic: give a plastic as its material ` +
         `(pla, petg), or name a bought screw ('${screwName(fx, L, form)}'). printedBoltModel('${fx.name}') ` +
         `gives its strength`,
+      { field: 'input' },
     );
   if (plastic && !plastic.density)
-    throw new Error(`${what}: ${plastic.name} has no density in its rule set, so ${fx.name} cannot be weighed`);
+    refuse('fixings.rule', `${what}: ${plastic.name} has no density in its rule set, so ${fx.name} cannot be weighed`, {
+      field: 'rules',
+    });
   const material = plastic ? plastic.name : (o.material ?? 'steel'),
     w = plastic
       ? { mass: r3((volume * plastic.density.value) / 1000), density: rest(plastic.density.name, plastic.density) }
@@ -331,7 +341,7 @@ export function nutModel(m, o = {}) {
   optionsOf(what, o, "{ kind: 'lock' }");
   const fx = fixingOf(what, m, o);
   if (!['nut', 'thread'].includes(fx.item))
-    throw new Error(`${what}: ${fx.name} is ${a(fx.item)}, not a nut: use ${fx.item}()`);
+    refuse('fixings.kind', `${what}: ${fx.name} is ${a(fx.item)}, not a nut: use ${fx.item}()`, { field: 'input' });
   const n = nutOf(what, fx, o.kind ?? fx.nut?.kind ?? 'hex'),
     area = n.kind === 'square' ? n.flats ** 2 : (Math.sqrt(3) / 2) * n.flats ** 2,
     material = o.material ?? 'steel';
@@ -412,8 +422,9 @@ export function washerModel(m, o = {}) {
   optionsOf(what, o, "{ material: 'stainless' }");
   const fx = fixingOf(what, m, o);
   if (!['washer', 'thread'].includes(fx.item))
-    throw new Error(`${what}: ${fx.name} is ${a(fx.item)}, not a washer: use ${fx.item}()`);
-  if (!fx.made.washer) throw new Error(`${what}: ${fx.thread} has no washer in its rule set (${fx.set})`);
+    refuse('fixings.kind', `${what}: ${fx.name} is ${a(fx.item)}, not a washer: use ${fx.item}()`, { field: 'input' });
+  if (!fx.made.washer)
+    refuse('fixings.rule', `${what}: ${fx.thread} has no washer in its rule set (${fx.set})`, { field: 'rules' });
   const bore = figure(what, fx, 'washer_bore'),
     diameter = figure(what, fx, 'washer_diameter'),
     thickness = figure(what, fx, 'washer_thickness'),
@@ -474,8 +485,11 @@ export function insertModel(m, o = {}) {
   optionsOf(what, o, '{}');
   const fx = fixingOf(what, m, o);
   if (!['insert', 'thread'].includes(fx.item))
-    throw new Error(`${what}: ${fx.name} is ${a(fx.item)}, not an insert: use ${fx.item}()`);
-  if (!fx.made.insert) throw new Error(`${what}: ${fx.thread} has no heat-set insert in its rule set (${fx.set})`);
+    refuse('fixings.kind', `${what}: ${fx.name} is ${a(fx.item)}, not an insert: use ${fx.item}()`, { field: 'input' });
+  if (!fx.made.insert)
+    refuse('fixings.rule', `${what}: ${fx.thread} has no heat-set insert in its rule set (${fx.set})`, {
+      field: 'rules',
+    });
   const diameter = figure(what, fx, 'insert_diameter'),
     length = figure(what, fx, 'insert_length');
   const w = massOf(what, ((Math.PI / 4) * diameter ** 2 - threadArea(what, fx)) * length, 'brass', 'brass_density'),
@@ -503,9 +517,11 @@ export function insert(m, o = {}) {
     r = (i.bore / 2) * CLEAR,
     R = i.diameter / 2;
   if (!(R > r))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `insert: ${i.name} is ${mm(i.diameter)} mm over its knurls, no wider than its ${mm(i.bore)} mm thread ` +
         `(got ${shown(i.diameter)})`,
+      { field: 'diameter', got: i.diameter },
     );
   return Object.assign(
     translate(

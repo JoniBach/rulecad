@@ -13,7 +13,7 @@ import { DEFAULTS, printerOf, rest, finding, positive, oneOf, isNum, shown, mm, 
 import { along, bore, lathe, LIGHT } from './draw.mjs';
 import { directionOf, pointOf, optionsOf, said } from './holes.mjs';
 import { materialOf, weakest } from './strength.mjs';
-import { n1, n2 } from './util.mjs';
+import { n1, n2, refuse } from './util.mjs';
 
 const { cuboid, cylinder } = jscad.primitives;
 const { union, subtract } = jscad.booleans;
@@ -39,22 +39,28 @@ function snapShape(what, { diameter: d, length: L, lip, slot, lead, back }) {
   const z0 = L == null ? null : FOOT + L,
     top = z0 == null ? null : z0 + fall + rise;
   if (slot == null && top == null)
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: give the shaft's length (length) or the slot's (slot): the slot ends ${mm(ROOT)} mm above the foot ` +
         'unless it is given, and the halves bend from where it ends',
+      { field: 'input' },
     );
   const s = slot ?? top - FOOT - ROOT;
   if (top != null && top - s < FOOT - 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: the slot is ${mm(n2(s))} mm long, and the pin is ${mm(n2(top))} mm tall with a ${mm(FOOT)} mm foot: ` +
         `it runs into the foot, and the halves would be joined only by the foot's rim either side of the cut. ` +
         `Give a slot of at most ${mm(n2(top - FOOT))} mm (it then ends at the foot's top), or leave it out for one ` +
         `that ends ${mm(ROOT)} mm above the foot`,
+      { field: 'sizes' },
     );
   if (s <= rise + 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: the slot is ${mm(n2(s))} mm long, and the barb's lead is ${mm(n2(rise))} mm from the tip: it stops ` +
         `inside the barb, so the halves cannot close. Give a slot longer than ${mm(n2(rise))} mm`,
+      { field: 'sizes' },
     );
   return { fall, rise, z0, top, slot: s, arm: s - rise, root: top == null ? null : top - s - FOOT };
 }
@@ -81,10 +87,8 @@ function snapShape(what, { diameter: d, length: L, lip, slot, lead, back }) {
  *   Manifold gets its pin cut by Manifold (JSCAD's own seams are joined, so either way it is a closed solid)
  * @returns {object} a JSCAD geom3 standing on its foot at z = 0
  */
-export function snapPin(
-  { diameter: d, length: L, lip = 0.4, slot, gap = 1, lead = 45, back = 45, head },
-  ops = { union, subtract },
-) {
+export function snapPin(p, ops = { union, subtract }) {
+  const { diameter: d, length: L, lip = 0.4, slot, gap = 1, lead = 45, back = 45, head } = pinSizes('snapPin', p);
   const r = d / 2,
     flange = head ?? r,
     seg = 48;
@@ -118,7 +122,18 @@ export function snapPin(
  *   snap_clearance, 0.05, measured); wall: round the hole (default 3)
  * @returns {object} a JSCAD geom3
  */
-export function snapSocket({ diameter: d, depth, clearance = printerOf('snapSocket').n('snap_clearance'), wall = 3 }) {
+export function snapSocket(p) {
+  const what = 'snapSocket';
+  sized(what, p, '{ diameter: 3, depth: 6 }');
+  const { diameter: d, depth, clearance = printerOf(what).n('snap_clearance'), wall = 3 } = p;
+  above(what, 'diameter', d);
+  above(what, 'depth', depth);
+  above(what, 'wall', wall);
+  if (!(isNum(clearance) && clearance >= 0))
+    refuse('fixings.input', `${what}: clearance is round the peg, each side, 0 mm or more (got ${shown(clearance)})`, {
+      field: 'clearance',
+      got: clearance,
+    });
   const Ro = d / 2 + clearance + wall;
   return seal(
     subtract(
@@ -153,9 +168,32 @@ function snapHalf({ length: L, thickness: t, width: w, undercut: y, lead, back }
     undercut: (e) => travel(e),
   };
 }
+// A snap pin's sizes are an object of numbers: anything else (null, a name) is refused by name, not read into a
+// TypeError
+const sized = (what, p, example) => {
+  if (p === null || typeof p !== 'object' || Array.isArray(p))
+    refuse('fixings.input', `${what}: give the sizes as an object, ${example}, not ${shown(p)}`, {
+      field: 'sizes',
+      got: p,
+    });
+  return p;
+};
+// snapPin's sizes, checked as snapPinModel checks them before it draws
+const pinSizes = (what, p) => {
+  sized(what, p, '{ diameter: 3, length: 6 }');
+  const { diameter, length, lip = 0.4, slot } = p;
+  above(what, 'diameter', diameter);
+  above(what, 'lip', lip);
+  if (length !== undefined) above(what, 'length', length);
+  if (slot !== undefined) above(what, 'slot', slot);
+  return p;
+};
 const above = (what, k, v, unit = 'mm') => {
   if (!(isNum(v) && v > 0))
-    throw new Error(`${what}: ${k} is a number above 0${unit ? `, in ${unit}` : ''} (got ${shown(v)})`);
+    refuse('fixings.input', `${what}: ${k} is a number above 0${unit ? `, in ${unit}` : ''} (got ${shown(v)})`, {
+      field: k,
+      got: v,
+    });
   return v;
 };
 /**
@@ -176,16 +214,21 @@ const above = (what, k, v, unit = 'mm') => {
  *   as given or by default; arm: each half's, from the slot's end to the barb's widest point (the slot less the
  *   barb's lead)
  */
-export function snapPinModel({ diameter: d, length, lip = 0.4, slot, gap = 1, lead = 45, back = 45 }, m) {
+export function snapPinModel(p, m) {
   const what = 'snapPinModel';
-  if (!(m && m.E > 0)) throw new Error(`${what}: the material needs a modulus E above 0 MPa (got ${m?.E})`);
+  sized(what, p, '{ diameter: 3, length: 6 }');
+  const { diameter: d, length, lip = 0.4, slot, gap = 1, lead = 45, back = 45 } = p;
+  if (!(m && m.E > 0))
+    refuse('fixings.input', `${what}: the material needs a modulus E above 0 MPa (got ${m?.E})`, { field: 'input' });
   above(what, 'diameter', d);
   above(what, 'lip', lip);
   if (length !== undefined) above(what, 'length', length);
   if (slot !== undefined) above(what, 'slot', slot);
   if (!(isNum(gap) && gap >= 0 && gap < d))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: gap is the split's width, 0 mm or more and narrower than the ${mm(d)} mm peg (got ${shown(gap)})`,
+      { field: 'gap', got: gap },
     );
   const shape = snapShape(what, { diameter: d, length, lip, slot, lead, back });
   const half = snapHalf({ length: shape.arm, thickness: (d - gap) / 2, width: 0.8 * d, undercut: lip, lead, back }, m);
@@ -307,34 +350,39 @@ export function parsePin(name) {
     help =
       "A pin is its kind, then diameter x length in mm: 'snap pin 4x6', 'dowel 3x12', 'filament pin " +
       "1.75x12', 'printed pin 4x10'";
-  if (typeof name !== 'string' || !name.trim()) throw new Error(`${what}: give a name, not ${shown(name)}. ${help}`);
+  if (typeof name !== 'string' || !name.trim())
+    refuse('fixings.input', `${what}: give a name, not ${shown(name)}. ${help}`, { field: 'name', got: name });
   const t = /^\s*([a-z][a-z\s]*?)\s+(\d*\.?\d+)\s*[x×*]\s*(\d*\.?\d+)\s*(?:mm\b)?(.*)$/i.exec(name);
   const kind = t && KIND_WORDS.find(([re]) => re.test(t[1].trim()))?.[1];
-  if (!t || !kind) throw new Error(`${what}: "${name}" is no pin. ${help}`);
+  if (!t || !kind) refuse('fixings.name', `${what}: "${name}" is no pin. ${help}`, { field: 'name' });
   const diameter = Number(t[2]),
     length = Number(t[3]);
-  if (!(diameter > 0 && length > 0)) throw new Error(`${what}: "${name}": a pin's diameter and length are above 0 mm`);
+  if (!(diameter > 0 && length > 0))
+    refuse('fixings.name', `${what}: "${name}": a pin's diameter and length are above 0 mm`, { field: 'sizes' });
   let rest_ = t[4].trim().toLowerCase(),
     barb = null,
     standard = null;
   const b = /\bbarb\s+(\d*\.?\d+)\s*(?:mm\b)?/.exec(rest_);
   if (b) {
-    if (kind !== 'snap') throw new Error(`${what}: "${name}": only a snap pin has a barb`);
+    if (kind !== 'snap') refuse('fixings.name', `${what}: "${name}": only a snap pin has a barb`, { field: 'sizes' });
     barb = Number(b[1]);
-    if (!(barb > 0)) throw new Error(`${what}: "${name}": a barb is above 0 mm`);
+    if (!(barb > 0)) refuse('fixings.name', `${what}: "${name}": a barb is above 0 mm`, { field: 'sizes' });
     rest_ = rest_.replace(b[0], ' ');
   }
   const s = /\biso\s*(8734|2338)\b/.exec(rest_);
   if (s) {
-    if (kind !== 'dowel') throw new Error(`${what}: "${name}": only a dowel is bought to a standard`);
+    if (kind !== 'dowel')
+      refuse('fixings.name', `${what}: "${name}": only a dowel is bought to a standard`, { field: 'sizes' });
     standard = STANDARDS[`iso ${s[1]}`];
     rest_ = rest_.replace(s[0], ' ');
   }
   const left = rest_.split(/[\s,]+/).filter((w) => w && w !== 'pin' && w !== 'pins');
   if (left.length)
-    throw new Error(
+    refuse(
+      'fixings.name',
       `${what}: "${name}": nothing is called "${left.join(' ')}". After the size come only "barb 0.4" (a ` +
         `snap pin) or "ISO 8734" / "ISO 2338" (a dowel)`,
+      { field: 'name' },
     );
   return { kind, diameter, length, barb, standard: kind === 'dowel' ? (standard ?? 'ISO 8734') : null };
 }
@@ -419,33 +467,45 @@ export function pinModel(p, o = {}) {
     const ds = PINS.dowel_diameters.value,
       ls = PINS.dowel_lengths.value;
     if (!ds.includes(d))
-      throw new Error(
+      refuse(
+        'fixings.name',
         `${what}: no ${n.standard} dowel is ${mm(d)} mm across: the nearest ` +
           `${nearest(ds, d).length > 1 ? 'are' : 'is'} ${nearest(ds, d).map(mm).join(' and ')} mm ` +
           `(pins.dowel_diameters: ${ds.map(mm).join(', ')})`,
+        { field: 'sizes' },
       );
     if (!ls.includes(L) && !o.anyLength)
-      throw new Error(
+      refuse(
+        'fixings.name',
         `${what}: a dowel is not sold ${mm(L)} mm long: the nearest ` +
           `${nearest(ls, L).length > 1 ? 'are' : 'is'} ${nearest(ls, L).map(mm).join(' and ')} mm ` +
           `(pins.dowel_lengths). For a length you know you can buy, pass { anyLength: true }`,
+        { field: 'name' },
       );
     rests.push(pinRest('dowel_diameters'), pinRest('dowel_lengths'), pinRest('dowel_tolerance'));
   } else if (n.kind === 'filament') {
     if (d !== PINS.filament_diameter.value)
-      throw new Error(
+      refuse(
+        'fixings.fit',
         `${what}: a filament pin is the printer's filament, ${mm(PINS.filament_diameter.value)} mm across ` +
           `(pins.filament_diameter), not ${mm(d)} mm: for a thicker peg, name a printed pin or a dowel`,
+        { field: 'sizes' },
       );
     rests.push(pinRest('filament_diameter'), pinRest('filament_tolerance'));
   } else if (d < DEFAULTS.pin_least.value)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: a ${n.kind === 'snap' ? 'snap' : 'printed'} pin ${mm(d)} mm across is under ` +
         `fixings.pin_least, ${mm(DEFAULTS.pin_least.value)} mm: thinner, it is a few lines of plastic and ` +
         `breaks as it goes in. Use filament or a dowel`,
+      { field: 'sizes' },
     );
   if (n.kind === 'snap' && o.fit != null)
-    throw new Error(`${what}: a snap pin's fit is its socket's (x1c.snap_clearance): give fit only for a plain pin`);
+    refuse(
+      'fixings.input',
+      `${what}: a snap pin's fit is its socket's (x1c.snap_clearance): give fit only for a plain pin`,
+      { field: 'sizes' },
+    );
   const fit = n.kind === 'snap' ? 'snap' : oneOf(what, 'fit', o.fit ?? 'press', PIN_FITS);
 
   // The hole: a snap pin's socket is drawn as it is (the peg plus snap_clearance each side); a plain pin's is the pin,
@@ -587,7 +647,10 @@ export function pinModel(p, o = {}) {
   // Mass: a solid's volume by its density
   const area = (Math.PI * d * d) / 4,
     density = n.kind === 'dowel' ? { ...DEFAULTS.steel_density, name: 'fixings.steel_density' } : pinMat.density;
-  if (!density) throw new Error(`${what}: ${pinMat.name} has no density in its rule set, so the pin cannot be weighed`);
+  if (!density)
+    refuse('fixings.rule', `${what}: ${pinMat.name} has no density in its rule set, so the pin cannot be weighed`, {
+      field: 'rules',
+    });
   const volume = solid ? jscad.measurements.measureVolume(solid) : area * L,
     grams = +((volume * density.value) / 1000).toFixed(3);
   rests.push(rest(density.name, density));
@@ -599,17 +662,21 @@ export function pinModel(p, o = {}) {
     if (n.kind === 'snap') {
       const play = DEFAULTS.snap_play.value;
       if (L < thickness - 1e-9)
-        throw new Error(
+        refuse(
+          'fixings.fit',
           `${what}: ${pinName(n)}'s shaft is ${mm(L)} mm long, and the parts it goes through are ` +
             `${mm(thickness)} mm thick: it is too short for its part, and the barb never clicks out past the ` +
             `far face. Use a shaft of ${mm(thickness)} mm to ${mm(thickness + play)} mm`,
+          { field: 'sizes' },
         );
       if (L > thickness + play + 1e-9)
-        throw new Error(
+        refuse(
+          'fixings.fit',
           `${what}: ${pinName(n)}'s shaft is ${mm(L)} mm long, and the parts it goes through are ` +
             `${mm(thickness)} mm thick: it is too long for its part, so the barb clicks out ` +
             `${mm(r3(L - thickness))} mm past the far face and the pin rattles (fixings.snap_play allows ` +
             `${mm(play)} mm). Use a shaft of ${mm(thickness)} mm to ${mm(thickness + play)} mm`,
+          { field: 'sizes' },
         );
       rests.push(rest('fixings.snap_play', DEFAULTS.snap_play));
       out.push(
@@ -624,13 +691,15 @@ export function pinModel(p, o = {}) {
     } else {
       if (L > thickness + 1e-9) {
         const fits = n.kind === 'dowel' ? PINS.dowel_lengths.value.filter((x) => x <= thickness).at(-1) : null;
-        throw new Error(
+        refuse(
+          'fixings.fit',
           `${what}: ${pinName(n)} is ${mm(L)} mm long, and the parts it goes in hold ${mm(thickness)} mm of ` +
             `it: it is too long for its part, and stands ${mm(r3(L - thickness))} mm proud. ` +
             (fits != null
               ? `The longest dowel that fits is ${mm(fits)} mm (pins.dowel_lengths)`
               : `Cut it to ${mm(thickness)} mm`) +
             `, or make the parts thicker`,
+          { field: 'sizes' },
         );
       }
       out.push(
@@ -647,9 +716,11 @@ export function pinModel(p, o = {}) {
   // Strength: the pin's shear across its planes, and the printed hole's bearing on its grip; a snap pin also its pull
   const planes = o.planes ?? 1;
   if (!(Number.isInteger(planes) && planes >= 1))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: planes is how many shear planes the pin crosses, a whole number from 1 (two parts; got ` +
         `${shown(o.planes)})`,
+      { field: 'planes' },
     );
   const grip = o.grip != null ? positive(what, 'grip', o.grip) : (thickness ?? L) / 2,
     ratio = DEFAULTS.shear_ratio.value;
@@ -678,9 +749,11 @@ export function pinModel(p, o = {}) {
   const load = o.load != null ? positive(what, 'load (across the pin, in N)', o.load) : null,
     pullLoad = o.pull != null ? positive(what, 'pull (along the pin, in N)', o.pull) : null;
   if (pullLoad != null && !snap)
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: pull is along a snap pin: a plain pin holds by its press fit, which these sums do not give, ` +
         `so hold it along by a shoulder or glue`,
+      { field: 'pull' },
     );
   const margins = {
     ...(load != null ? { shear: n2(shear / load), bearing: n2(bearing / load) } : {}),
@@ -755,7 +828,11 @@ export function pinHole(p, o = {}) {
     at = pointOf(what, o.at);
   const depth = o.depth != null ? positive(what, 'depth', o.depth) : (m.thickness ?? m.length),
     through = o.through ?? (o.depth == null && m.thickness != null);
-  if (typeof through !== 'boolean') throw new Error(`${what}: through is true or false (got ${shown(o.through)})`);
+  if (typeof through !== 'boolean')
+    refuse('fixings.input', `${what}: through is true or false (got ${shown(o.through)})`, {
+      field: 'through',
+      got: o.through,
+    });
   const h = m.hole,
     g = h.teardrop
       ? teardropHole({ d: h.diameter, length: depth, at, into: h.into, through })

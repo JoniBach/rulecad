@@ -15,6 +15,7 @@ import jscad from '@jscad/modeling';
 import { SETS } from './catalogue.mjs';
 import { profileModel } from './profile.mjs';
 import { isNum, shown, mm2 as mm, r3, finding } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { cuboid, cylinder, cylinderElliptic, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -46,6 +47,12 @@ export const BOUGHT_KINDS = {
 /** @returns {string[]} the names of the bought fittings in the catalogue (and in given.sets) @param {{ sets?: object }} [given] */
 export const boughtFittings = (given = {}) =>
   [
+    ...(given === null || typeof given !== 'object' || Array.isArray(given)
+      ? refuse('frames.input', `boughtFittings: given is the workspace's figures, { sets } (got ${shown(given)})`, {
+          field: 'given',
+          got: given,
+        })
+      : []),
     ...new Set(
       [...Object.values(SETS), ...Object.values(given.sets ?? {})]
         .filter((s) => s?.part === 'fitting')
@@ -66,17 +73,25 @@ export const boughtFittings = (given = {}) =>
 export function boughtFittingModel(which, o = {}) {
   const what = 'boughtFittingModel';
   if (!o || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: the options are { given, profile, other, join } (got ${shown(o)})`);
+    refuse('frames.input', `${what}: the options are { given, profile, other, join } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
   for (const k of Object.keys(o))
     if (!['given', 'profile', 'other', 'join'].includes(k))
-      throw new Error(`${what}: no option "${k}": it takes given, profile, other, join`);
+      refuse('frames.input', `${what}: no option "${k}": it takes given, profile, other, join`, { field: k });
   const given = o.given ?? {},
     set = typeof which === 'string' ? find(given)(which) : which;
   const names = boughtFittings(given);
-  if (!set?.rules) throw new Error(`${what}: no bought fitting ${shown(which)}: there are ${names.join(', ')}`);
+  if (!set?.rules)
+    refuse('frames.name', `${what}: no bought fitting ${shown(which)}: there are ${names.join(', ')}`, {
+      field: 'name',
+    });
   if (set.part !== 'fitting')
-    throw new Error(
+    refuse(
+      'frames.kind',
       `${what}: ${set.name} is ${set.part ? `a ${set.part}` : 'not a part'}, not a bought fitting: there are ${names.join(', ')}`,
+      { field: 'sizes' },
     );
   const r = set.rules,
     v = (k) => r[k]?.value,
@@ -84,15 +99,19 @@ export function boughtFittingModel(which, o = {}) {
   const kind = v('fitting_kind'),
     spec = BOUGHT_KINDS[kind];
   if (!spec)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${set.name}'s fitting_kind is one of ${Object.keys(BOUGHT_KINDS).join(', ')} (got ${shown(kind)})`,
+      { field: 'kind', got: kind },
     );
   if (o.join != null && !spec.joins.includes(o.join)) {
     const fit = Object.entries(BOUGHT_KINDS)
       .filter(([, x]) => x.joins.includes(o.join))
       .map(([k]) => k);
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${set.name} is ${spec.what}, and a ${o.join} join takes ${fit.length ? fit.map((k) => BOUGHT_KINDS[k].what).join(' or ') : 'no bought fitting'}${spec.joins.length ? `: ${set.name} goes in a ${spec.joins.join(' or ')} join` : `: ${set.name} goes on an item ("bought": "${set.name}")`}`,
+      { field: 'sizes' },
     );
   }
   const thread = typeof v('thread') === 'string' ? v('thread') : null,
@@ -355,9 +374,16 @@ function fits(m, profileB, profileA, given) {
  * @param {object} m boughtFittingModel's @param {{ pose?: 'fit' }} [o]
  */
 export function boughtFitting(m, o = {}) {
-  if (!m?.bought) throw new Error(`boughtFitting: give a bought fitting's model (boughtFittingModel), not ${shown(m)}`);
+  if (!m?.bought)
+    refuse('frames.kind', `boughtFitting: give a bought fitting's model (boughtFittingModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   if (o.pose != null && o.pose !== 'fit')
-    throw new Error(`boughtFitting: a bought fitting is drawn as fitted: pose is fit (got ${shown(o.pose)})`);
+    refuse('frames.input', `boughtFitting: a bought fitting is drawn as fitted: pose is fit (got ${shown(o.pose)})`, {
+      field: 'pose',
+      got: o.pose,
+    });
   const t = m.thickness,
     r = (m.hole ?? 0) / 2,
     w = m.width ?? m.series ?? 20;

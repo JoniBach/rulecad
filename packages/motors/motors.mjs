@@ -22,7 +22,7 @@ import { fixingModel, threads, holeModel, hole, counterboreModel, counterbore } 
 import { shaftBore, SHAFT_FITS, seal } from '@rulecad/shapes';
 // the small helpers shared with fixings and frames; OUT: how far fixings' cutters start outside the face they enter by,
 // so a cut drawn from over the face starts where the motor's own cutters always have
-import { r3, isNum, shown, near, mm, fixed, OUT as LIP } from '@rulecad/fixings/internal';
+import { r3, isNum, shown, near, mm, fixed, OUT as LIP, passOn, reason } from '@rulecad/fixings/internal';
 
 /**
  * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
@@ -471,7 +471,7 @@ function screwOf(what, m, said) {
       try {
         return fixingModel(name, {}, { anyLength: true });
       } catch (e) {
-        throw new Error(`${what}: ${String(e.message).replace(/^fixingModel: /, '')}`);
+        passOn(e, `${what}: ${reason(e, 'fixingModel')}`);
       }
     };
   if (said != null && (typeof said !== 'string' || !said.trim()))

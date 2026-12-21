@@ -32,7 +32,8 @@ import {
   bendT,
   PANEL_DEFAULTS,
 } from './panel.mjs';
-import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt } from '@rulecad/fixings/internal';
+import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt, passOn, reason } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { polygon, cylinder } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -137,7 +138,7 @@ export const DOOR_DEFAULTS = {
  */
 export function hingeModel(profile, o = {}) {
   const what = 'hingeModel';
-  options(what, o ?? {}, ['sheet', 'face', 'thread', 'nut', 'pin', 'screw', 'load', 'printer', 'material', 'given']);
+  options(what, o, ['sheet', 'face', 'thread', 'nut', 'pin', 'screw', 'load', 'printer', 'material', 'given']);
   const T = sheetThickness(what, o.sheet),
     given = o.given ?? {},
     p = profileOf(what, profile, given),
@@ -153,17 +154,17 @@ export function hingeModel(profile, o = {}) {
     pfx = fixingModel(pin);
     dfx = screwOf(what, dsc, 'button', k.pr);
   } catch (e) {
-    throw new Error(
-      `${what}: pin and screw are threads, as 'M3' (got ${shown(pin)}, ${shown(dsc)}): ${String(e.message).replace(/^\w+: /, '')}`,
-    );
+    passOn(e, `${what}: pin and screw are threads, as 'M3' (got ${shown(pin)}, ${shown(dsc)}): ${reason(e)}`);
   }
   const ph = screwOf(what, pin, 'cap', k.pr).hd,
     R = r3(up((ph / 2) * Math.SQRT2 + 2 * k.line, 0.1)),
     c = sd.cell / 2,
     ya = -c;
   if (ya + R > -(sc.dk / 2 + FITTING_DEFAULTS.reach.value) + 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: on ${short(p)}'s ${mm(sd.cell)} mm face a ${mm(R)} mm knuckle over its edge leaves no room for ${an(sd.thread)} head on the slot's line: a smaller pin`,
+      { field: 'sizes' },
     );
   const endBy = Math.max(FITTING_DEFAULTS.end.value * sc.hd, sc.dk / 2 + FITTING_DEFAULTS.reach.value);
   // the frame's leaf: as thin as its thread lets it, then thick enough that a screw sold fits the slot nut
@@ -336,9 +337,11 @@ export function hingeModel(profile, o = {}) {
  * the door's leaf where it sits with the door closed. @param {object} m @param {{ part?: 'frame' | 'door', pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object}
  */
 export function hinge(m, o = {}) {
-  if (m?.fitting !== 'hinge') throw new Error(`hinge: give a hinge's model (hingeModel), not ${shown(m)}`);
+  if (m?.fitting !== 'hinge')
+    refuse('frames.kind', `hinge: give a hinge's model (hingeModel), not ${shown(m)}`, { field: 'model', got: m });
   const part = o.part ?? 'frame';
-  if (!['frame', 'door'].includes(part)) throw new Error(`hinge: part is frame or door (got ${shown(o.part)})`);
+  if (!['frame', 'door'].includes(part))
+    refuse('frames.input', `hinge: part is frame or door (got ${shown(o.part)})`, { field: 'part', got: o.part });
   const pr = printerOf('hinge', o.printer),
     fx = { printer: pr },
     [ya, za] = m.axis,
@@ -427,13 +430,16 @@ export function hinge(m, o = {}) {
  */
 export function handleModel(o = {}) {
   const what = 'handleModel';
-  options(what, o ?? {}, ['sheet', 'thread', 'span', 'load', 'printer', 'material']);
+  options(what, o, ['sheet', 'thread', 'span', 'load', 'printer', 'material']);
   const T = sheetThickness(what, o.sheet),
     k = partSetup(what, o),
     th = o.thread ?? DOOR_DEFAULTS.door.value,
     span = o.span ?? DOOR_DEFAULTS.span.value;
   if (!(isNum(span) && span >= 30 && span <= 300))
-    throw new Error(`${what}: span is between the screws, in mm, from 30 to 300 (got ${shown(o.span)})`);
+    refuse('frames.input', `${what}: span is between the screws, in mm, from 30 to 300 (got ${shown(o.span)})`, {
+      field: 'span',
+      got: o.span,
+    });
   loadOk(what, o.load, 'the pull on the handle');
   screwOf(what, th, 'button', k.pr); // (refuses a thread or head the catalogue has no screw for)
   const fx = fixingModel(th),
@@ -532,7 +538,8 @@ export function handleModel(o = {}) {
 }
 /** A handle's solid: on its side to print, or fitted (pose 'fit', its feet on the door at z = 0). @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object} */
 export function handle(m, o = {}) {
-  if (m?.fitting !== 'handle') throw new Error(`handle: give a handle's model (handleModel), not ${shown(m)}`);
+  if (m?.fitting !== 'handle')
+    refuse('frames.kind', `handle: give a handle's model (handleModel), not ${shown(m)}`, { field: 'model', got: m });
   const pr = printerOf('handle', o.printer),
     g = sidePart({
       loop: m.section,
@@ -561,25 +568,16 @@ export function handle(m, o = {}) {
  */
 export function latchModel(profile, o = {}) {
   const what = 'latchModel';
-  options(what, o ?? {}, [
-    'sheet',
-    'standoff',
-    'edge',
-    'face',
-    'thread',
-    'nut',
-    'load',
-    'printer',
-    'material',
-    'given',
-  ]);
+  options(what, o, ['sheet', 'standoff', 'edge', 'face', 'thread', 'nut', 'load', 'printer', 'material', 'given']);
   const T = sheetThickness(what, o.sheet),
     given = o.given ?? {},
     p = profileOf(what, profile, given),
     k = partSetup(what, o);
   if (!(isNum(o.standoff) && o.standoff >= 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: standoff is the door's inner face over the beam's face, in mm (a hinge's standoff) (got ${shown(o.standoff)})`,
+      { field: 'standoff', got: o.standoff },
     );
   loadOk(what, o.load, 'the door pushing out at the latch');
   const sd = slotSide(what, p, o.face ?? 'top', o.thread, o.nut, k.fit, given),
@@ -590,8 +588,10 @@ export function latchModel(profile, o = {}) {
     grip = PANEL_DEFAULTS.grip.value,
     reach = r3(edge + grip);
   if (edge < rp + clear - 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: the door's edge ${mm(edge)} mm from the slot's line runs into the latch's ${mm(rp)} mm post: ${mm(rp + clear)} mm or more`,
+      { field: 'sizes' },
     );
   const F = o.load ?? PANEL_DEFAULTS.load.value,
     M = F * (reach - rp),
@@ -666,7 +666,8 @@ export function latchModel(profile, o = {}) {
 }
 /** A latch's solid: tab down to print, or fitted and turned over the door (pose 'fit'). @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object} */
 export function latch(m, o = {}) {
-  if (m?.fitting !== 'latch') throw new Error(`latch: give a latch's model (latchModel), not ${shown(m)}`);
+  if (m?.fitting !== 'latch')
+    refuse('frames.kind', `latch: give a latch's model (latchModel), not ${shown(m)}`, { field: 'model', got: m });
   const pr = printerOf('latch', o.printer),
     H = m.height,
     rp = m.radius,
@@ -705,17 +706,22 @@ export function latch(m, o = {}) {
  */
 export function magnetCatchModel(profile, o = {}) {
   const what = 'magnetCatchModel';
-  options(what, o ?? {}, ['standoff', 'edge', 'magnet', 'face', 'thread', 'nut', 'printer', 'material', 'given']);
+  options(what, o, ['standoff', 'edge', 'magnet', 'face', 'thread', 'nut', 'printer', 'material', 'given']);
   const given = o.given ?? {},
     p = profileOf(what, profile, given),
     k = partSetup(what, o);
   if (!(isNum(o.standoff) && o.standoff > 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: standoff is the door's inner face over the beam's face, in mm, above 0 (a hinge's standoff) (got ${shown(o.standoff)})`,
+      { field: 'standoff', got: o.standoff },
     );
   const [dm, hm] = o.magnet ?? DOOR_DEFAULTS.magnet.value;
   if (!(isNum(dm) && isNum(hm) && dm > 0 && hm > 0))
-    throw new Error(`${what}: magnet is [diameter, thickness] in mm (got ${shown(o.magnet)})`);
+    refuse('frames.input', `${what}: magnet is [diameter, thickness] in mm (got ${shown(o.magnet)})`, {
+      field: 'magnet',
+      got: o.magnet,
+    });
   const sd = slotSide(what, p, o.face ?? 'top', o.thread, o.nut, k.fit, given),
     sc = screwOf(what, sd.thread, 'button', k.pr),
     w = sd.cell,
@@ -744,7 +750,8 @@ export function magnetCatchModel(profile, o = {}) {
   try {
     seat = seatOf({});
   } catch (e) {
-    if (!/no seller's pull/.test(e.message)) throw new Error(`${what}: ${e.message.replace(/^magnet\w*: /, '')}`);
+    // (no seller's pull for that size, fixings.pull, is drawn with a pull of 1 N, and said so; anything else is refused)
+    if (e?.code !== 'fixings.pull') passOn(e, `${what}: ${reason(e, 'magnetSeatModel', 'magnetModel')}`);
     seat = seatOf({ pull: 1 });
     pulled = false;
   }
@@ -754,12 +761,16 @@ export function magnetCatchModel(profile, o = {}) {
     pocketD = r3(dm + pfig(k.pr, 'fit')),
     fitRule = own ? `${k.pr.name}.fit` : 'x1c.fit';
   if (top < hm + 2 * k.layer)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: a ${mm(o.standoff)} mm standoff leaves ${mm(top)} mm under the strike, too little for a ${mm(hm)} mm magnet and a floor`,
+      { field: 'sizes' },
     );
   if (step + kh + DOOR_DEFAULTS.clear.value > o.standoff + 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: the screw's head on its ${mm(step)} mm step stands ${mm(step + kh)} mm off the face, into a ${mm(o.standoff)} mm standoff`,
+      { field: 'sizes' },
     );
   const y0 = r3(up(Math.max(sc.dk / 2 + FITTING_DEFAULTS.reach.value, o.edge ?? 0), 0.5)),
     y1 = r3(y0 + dm + 2 * wall),
@@ -896,7 +907,10 @@ export function magnetCatchModel(profile, o = {}) {
 /** A magnet catch's solid: on its side to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, printer?: object, ops?: object }} [o] @returns {object} */
 export function magnetCatch(m, o = {}) {
   if (m?.fitting !== 'magnet-catch')
-    throw new Error(`magnetCatch: give a magnet catch's model (magnetCatchModel), not ${shown(m)}`);
+    refuse('frames.kind', `magnetCatch: give a magnet catch's model (magnetCatchModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const pr = printerOf('magnetCatch', o.printer),
     g = sidePart({
       loop: m.section,

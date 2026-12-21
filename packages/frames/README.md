@@ -1592,6 +1592,31 @@ profile that is not square comes twice, as drawn and turned a quarter about its 
 tube or bar comes the same way, its figures worked out from its outline, so a frame of tubes is sized by the same
 solver. Refused by name: a profile whose material gives no modulus.
 
+## Refusal codes
+
+Every refusal is an `Error` whose message says, in words, what is wrong and what to give instead. Beside the words it
+carries, for a program, a `code` (what kind of fault), the `field` refused (the option's name, such as `length`, or
+`input`, `options`, `name`, `sizes` or `rules` for the input as a whole) and the value it `got` where there is one.
+Branch on `code` and `field`, never on the words, which may change between releases. The errors are made by
+`@rulecad/fea`'s `refuse()`, so they have the shape its refusals have, and the codes are `@rulecad/fixings`' with
+`frames.` for `fixings.`, and two of frames' own:
+
+| Code | The fault | An example |
+|---|---|---|
+| `frames.input` | An input given wrongly: the wrong type, a number out of its range, an option it does not take, two that cannot go together, or one left out that is needed | `beamModel('2020-misumi-hfs5', { length: -1 })` |
+| `frames.name` | A name it cannot read, or one none of its rule sets has: a profile, a slot family, a slot nut, a kind of join or frame, a face, a bore | `profileModel('nonsense')` |
+| `frames.kind` | The wrong kind of thing for the function: a beam's model where a hinge's is drawn, a slot where a profile is wanted | `hinge({ kind: 'beam' })` |
+| `frames.rule` | A rule set without the figure the sums need, or with one it does not know | `profileModel('2020-misumi-hfs5', { nonsense_figure: 3 })` |
+| `frames.fit` | Each input is sound, but what they make does not fit, hold or print: a frame too small for its beams, a wall too thin to print, no sold screw that reaches | `frameModel('box', { outside: [30, 30, 30], profile: '2020-misumi-hfs5' })` |
+| `frames.grid` | A printed fitting's finite-element grid finds nothing held or nothing loaded: the fitting is too small for the grid (`fittingFE`; the fittings that size themselves by it try a thicker one) | `fittingFE` on a 1 mm box |
+| `frames.fault` | A fault in the kit itself, not in what was asked for (a generated frame whose beam meets no upright): report it | none to give |
+
+A refusal frames passes on from a function it called, its own or `@rulecad/fixings`' (a profile read for a fitting, a
+screw chosen for a join), keeps that refusal's code, field and value: only its words are the caller's, as they always
+were. So `bracketModel('nonsense')` is refused with `frames.name`, as `profileModel('nonsense')` is, and a screw
+`@rulecad/fixings` cannot read carries `fixings.name`. An error with no code is no refusal but a fault in the kit:
+report it.
+
 ## Formulas
 
 | What | Formula | Source |

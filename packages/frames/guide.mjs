@@ -15,7 +15,8 @@ import { profileOf, options, roundConcave, ccw } from './fitting.mjs';
 import { nutFor, NUT_KINDS, carrierModel } from './slotnut.mjs';
 import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
 import { guideLoad, finiteRatios, lifeOptions, ratedLife, LIFE_DEFAULTS } from './guide-loads.mjs';
-import { isNum, shown, mm2 as mm, r3, finding, ruleAt } from '@rulecad/fixings/internal';
+import { isNum, shown, mm2 as mm, r3, finding, ruleAt, reason } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -112,14 +113,20 @@ export const rails = () => RAILS();
 
 // a rail's set by name or as given, its variant's values and whole rules laid over its own
 function railSet(what, set, variant, given = {}) {
-  const s = typeof set === 'string' ? (given.sets?.[set] ?? SETS[set]) : set;
+  const s = typeof set === 'string' ? (given?.sets?.[set] ?? SETS[set]) : set;
   if (!s?.rules || s.part !== 'rail')
-    throw new Error(`${what}: rail is a rail's rule set or its name: ${RAILS().join(', ')} (got ${shown(set)})`);
+    refuse(
+      'frames.input',
+      `${what}: rail is a rail's rule set or its name: ${RAILS().join(', ')} (got ${shown(set)})`,
+      { field: 'rail', got: set },
+    );
   if (variant == null) return { set: s, rules: s.rules, variant: Object.keys(s.variants ?? {})[0] ?? null };
   const v = s.variants?.[variant];
   if (!v)
-    throw new Error(
+    refuse(
+      'frames.name',
       `${what}: ${s.name} has no carriage ${shown(variant)}: it has ${Object.keys(s.variants ?? {}).join(', ') || 'none'}`,
+      { field: 'name' },
     );
   return {
     set: s,
@@ -150,20 +157,27 @@ const threadRules = (t) => SETS[String(t).toLowerCase().replace('.', '_')]?.rule
  */
 export function railModel(set, o = {}) {
   const what = 'railModel';
-  options(what, o ?? {}, ['variant', 'length', 'carriages', 'given']);
+  options(what, o, ['variant', 'length', 'carriages', 'given']);
   const { set: s, rules: R, variant } = railSet(what, set, o.variant, o.given),
     L = o.length,
     n = o.carriages ?? 1;
   if (!(isNum(L) && L > 0))
-    throw new Error(`${what}: length is the rail cut to, in mm, above 0 (got ${shown(o.length)})`);
+    refuse('frames.input', `${what}: length is the rail cut to, in mm, above 0 (got ${shown(o.length)})`, {
+      field: 'length',
+      got: o.length,
+    });
   if (!(Number.isInteger(n) && n >= 1 && n <= 8))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: carriages is how many carriages ride the rail, a whole number from 1 to 8 (got ${shown(o.carriages)})`,
+      { field: 'carriages', got: o.carriages },
     );
   const max = fig(R, 'rail_length_max');
   if (isNum(max) && L > max + 1e-9)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${s.name} is sold up to ${mm(max)} mm in one piece (got ${mm(L)}): two rails butted end to end are two guides`,
+      { field: 'input' },
     );
   const P = fig(R, 'rail_hole_pitch'),
     Es = fig(R, 'rail_hole_end'),
@@ -172,8 +186,10 @@ export function railModel(set, o = {}) {
   // the holes: as many as leave each end at least `least`, the rest shared between the two ends
   const count = Math.floor((L - 2 * least) / P + 1e-9) + 1;
   if (count < 1 || L < 2 * least)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: a ${mm(L)} mm rail of ${s.name} has room for no hole ${mm(least)} mm from each end: cut it to at least ${mm(2 * least)} mm`,
+      { field: 'sizes' },
     );
   const E = r3((L - (count - 1) * P) / 2),
     holes = Array.from({ length: count }, (_, i) => r3(E + i * P));
@@ -181,8 +197,10 @@ export function railModel(set, o = {}) {
     lane = L / n,
     travel = r3(lane - Lm);
   if (travel <= 0)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${n} ${variant ?? s.name} carriage${n > 1 ? 's' : ''} ${mm(Lm)} mm long ${n > 1 ? 'each need' : 'needs'} more than ${n > 1 ? `a ${mm(lane)} mm share of ` : ''}a ${mm(L)} mm rail to move at all: cut it longer than ${mm(n * Lm)} mm`,
+      { field: 'sizes' },
     );
   const HR = fig(R, 'rail_height'),
     h = fig(R, 'rail_counterbore_depth'),
@@ -330,7 +348,8 @@ const railTravelSays = ({ n, variant, Lm, lane, travel }) =>
  * A rail's solid in its frame, its counterbored holes cut. @param {object} m railModel's @returns {object} a JSCAD geom3
  */
 export function rail(m) {
-  if (m?.guide !== 'rail') throw new Error(`rail: give a rail's model (railModel), not ${shown(m)}`);
+  if (m?.guide !== 'rail')
+    refuse('frames.kind', `rail: give a rail's model (railModel), not ${shown(m)}`, { field: 'model', got: m });
   const { width: W, height: H, hole, counterbore: c } = m.rail,
     cuts = m.holes.flatMap((x) => [
       translate([x, 0, H / 2], cylinder({ radius: hole / 2, height: H + 2, segments: 24 })),
@@ -344,7 +363,8 @@ export function rail(m) {
  * channel the rail runs in, and its four tapped holes drawn at the tap drill. @param {object} m railModel's @returns {object}
  */
 export function carriage(m) {
-  if (m?.guide !== 'rail') throw new Error(`carriage: give a rail's model (railModel), not ${shown(m)}`);
+  if (m?.guide !== 'rail')
+    refuse('frames.kind', `carriage: give a rail's model (railModel), not ${shown(m)}`, { field: 'model', got: m });
   const c = m.carriage,
     Lc = c.length,
     W = c.width,
@@ -376,7 +396,8 @@ export function carriage(m) {
  */
 export function carriageMargin(m, load, o = {}) {
   const what = 'carriageMargin';
-  if (m?.guide !== 'rail') throw new Error(`${what}: give a rail's model (railModel), not ${shown(m)}`);
+  if (m?.guide !== 'rail')
+    refuse('frames.kind', `${what}: give a rail's model (railModel), not ${shown(m)}`, { field: 'model', got: m });
   guideLoad(what, load);
   options(what, o ?? {}, ['duty', 'factor']);
   const { duty, factor } = lifeOptions(what, o ?? {});
@@ -417,7 +438,8 @@ export function carriageMargin(m, load, o = {}) {
  */
 export function guideFit(m, profile, o = {}) {
   const what = 'guideFit';
-  if (m?.guide !== 'rail') throw new Error(`${what}: give a rail's model (railModel), not ${shown(m)}`);
+  if (m?.guide !== 'rail')
+    refuse('frames.kind', `${what}: give a rail's model (railModel), not ${shown(m)}`, { field: 'model', got: m });
   options(what, o ?? {}, ['face', 'from', 'beam', 'nut', 'keep', 'given']);
   const given = o.given ?? {},
     p = profileOf(what, profile, given),
@@ -427,12 +449,16 @@ export function guideFit(m, profile, o = {}) {
     out = [],
     f = (level, text, values = {}, refs = {}) => out.push(finding(level, text, 'guide.fit', { values, refs }));
   if (!place)
-    throw new Error(
+    refuse(
+      'frames.name',
       `${what}: ${p.name} has no face ${shown(face)}: a rail goes on top, bottom, front or back, with .2 for a second slot`,
+      { field: 'name' },
     );
   if (o.nut != null && !NUT_KINDS.includes(o.nut) && o.nut !== 'printed')
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: nut is a kind of slot nut, ${NUT_KINDS.join(', ')}, or printed (a printed carrier strip holding hex nuts) (got ${shown(o.nut)})`,
+      { field: 'nut', got: o.nut },
     );
   const slot = place.slot ? p.slots[place.slot] : null,
     cell = Math.abs(place.along[0]) > 0.5 ? p.pitch[0] : p.pitch[1],
@@ -474,7 +500,7 @@ export function guideFit(m, profile, o = {}) {
     } catch (e) {
       f(
         'fail',
-        `no printed carrier for an ${m.rail.thread} hex nut fits ${slot.name}: ${String(e.message).replace(/^carrierModel: /, '')}`,
+        `no printed carrier for an ${m.rail.thread} hex nut fits ${slot.name}: ${reason(e, 'carrierModel')}`,
         { thread: m.rail.thread },
         { slot: slot.name },
       );
@@ -497,7 +523,7 @@ export function guideFit(m, profile, o = {}) {
     const missing = { m, o, slot, there: threadsSold(p, face, given), printed: printedCarrier(slot, m, given) };
     f(
       'fail',
-      noNutSays(missing, String(e.message).replace(/^nutFor: /, '')),
+      noNutSays(missing, reason(e, 'nutFor')),
       { thread: m.rail.thread },
       { slot: slot.name, ...(missing.printed ? { carrier: missing.printed.name } : {}) },
     );
@@ -585,12 +611,16 @@ function ends(m, o, f, out, result) {
  */
 export function railTerms(m, profile, o = {}) {
   const what = 'railTerms';
-  if (m?.guide !== 'rail') throw new Error(`${what}: give a rail's model (railModel), not ${shown(m)}`);
+  if (m?.guide !== 'rail')
+    refuse('frames.kind', `${what}: give a rail's model (railModel), not ${shown(m)}`, { field: 'model', got: m });
   options(what, o ?? {}, ['beam', 'carried', 'face', 'given']);
   const p = profileOf(what, profile, o.given ?? {}),
     L = o.beam;
   if (!(isNum(L) && L > 0))
-    throw new Error(`${what}: beam is the length of the beam the rail is on, in mm (got ${shown(o.beam)})`);
+    refuse('frames.input', `${what}: beam is the length of the beam the rail is on, in mm (got ${shown(o.beam)})`, {
+      field: 'beam',
+      got: o.beam,
+    });
   const out = [...m.terms],
     st = p.figures.straightness_per_metre;
   if (isNum(st?.value))
@@ -631,7 +661,7 @@ export function railTerms(m, profile, o = {}) {
  */
 export function railJigModel(profile, o = {}) {
   const what = 'railJigModel';
-  options(what, o ?? {}, ['rail', 'face', 'length', 'load', 'printer', 'material', 'given']);
+  options(what, o, ['rail', 'face', 'length', 'load', 'printer', 'material', 'given']);
   const given = o.given ?? {},
     p = profileOf(what, profile, given),
     k = partSetup(what, o),
@@ -639,21 +669,31 @@ export function railJigModel(profile, o = {}) {
   const face = o.face ?? 'top',
     fname = String(face).split('.')[0],
     sides = fname === 'top' || fname === 'bottom' ? ['front', 'back'] : ['top', 'bottom'];
-  if (!p.faces[fname]?.length) throw new Error(`${what}: ${p.name} has no face ${shown(face)}`);
+  if (!p.faces[fname]?.length)
+    refuse('frames.name', `${what}: ${p.name} has no face ${shown(face)}`, { field: 'name' });
   if (p.faces[fname].length > 1)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${p.name}'s ${fname} face has ${p.faces[fname].length} slots: a jig centres a rail on a face of one slot`,
+      { field: 'sizes' },
     );
   const keys = sides.map((sd) => {
     const q = p.faces[sd]?.[0];
-    if (!q?.slot) throw new Error(`${what}: ${p.name}'s ${sd} face has no slot for the jig to key into`);
+    if (!q?.slot)
+      refuse('frames.fit', `${what}: ${p.name}'s ${sd} face has no slot for the jig to key into`, { field: 'sizes' });
     return { side: sd, slot: p.slots[q.slot], at: q.at };
   });
   const F = o.load ?? GUIDE_DEFAULTS.jigLoad.value;
   if (o.length != null && !(isNum(o.length) && o.length >= 8))
-    throw new Error(`${what}: length is the jig along the beam in mm, at least 8 (got ${shown(o.length)})`);
+    refuse('frames.input', `${what}: length is the jig along the beam in mm, at least 8 (got ${shown(o.length)})`, {
+      field: 'length',
+      got: o.length,
+    });
   if (!(isNum(F) && F > 0))
-    throw new Error(`${what}: load is the push on the rail it holds, in N, above 0 (got ${shown(o.load)})`);
+    refuse('frames.input', `${what}: load is the push on the rail it holds, in N, above 0 (got ${shown(o.load)})`, {
+      field: 'load',
+      got: o.load,
+    });
   // the section across the beam: y across, z out of the face, the face at z = 0, the beam's middle at z = -depth/2
   const across = fname === 'top' || fname === 'bottom' ? p.width : p.height,
     deep = fname === 'top' || fname === 'bottom' ? p.height : p.width;
@@ -665,7 +705,9 @@ export function railJigModel(profile, o = {}) {
   const keyW = r3(Math.min(...keys.map((x) => x.slot.opening)) - 2 * fit),
     lipMin = Math.min(...keys.map((x) => x.slot.lip));
   if (keyW < 2 * k.line)
-    throw new Error(`${what}: ${p.name}'s side slots leave a key ${mm(keyW)} mm wide: too thin to print`);
+    refuse('frames.fit', `${what}: ${p.name}'s side slots leave a key ${mm(keyW)} mm wide: too thin to print`, {
+      field: 'sizes',
+    });
   // walls three lines; the keys as deep as snapping on allows at twice the margin (a leg l long bent by the key: 3 E t δ / (2 l²)),
   // and the jig as long as the push on the rail allows at twice the margin (6 F l / (w t²) at the leg's root)
   const t = r3(Math.max(Math.ceil((3 * k.line) / 0.1 - 1e-9) * 0.1, 1.2)),
@@ -674,8 +716,10 @@ export function railJigModel(profile, o = {}) {
     half = k.S / 2;
   const key = r3(Math.min(kd, lipMin, Math.floor(((2 * half * l * l) / (3 * E * t)) * 100) / 100));
   if (key < 0.2)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: snapping the jig over ${p.name}'s ${mm(deep)} mm leaves its keys ${mm(key)} mm deep: too little to hold it (a beam this shallow takes a jig slid on from its end)`,
+      { field: 'sizes' },
     );
   const len = Math.max(o.length ?? GUIDE_DEFAULTS.jigLength.value, Math.ceil((6 * F * l) / (t * t * half)));
   const yi = r3(across / 2 + fit),
@@ -774,7 +818,11 @@ export function railJigModel(profile, o = {}) {
 
 /** A rail jig's solid: on its side to print, or fitted. @param {object} m railJigModel's @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object }} [o] @returns {object} */
 export function railJig(m, o = {}) {
-  if (m?.fitting !== 'rail-jig') throw new Error(`railJig: give a rail jig's model (railJigModel), not ${shown(m)}`);
+  if (m?.fitting !== 'rail-jig')
+    refuse('frames.kind', `railJig: give a rail jig's model (railJigModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   // (tongues: false leaves out the legs and keys beside the beam, for an overlap check against the beam's envelope)
   const g = prism(o.tongues === false ? m.bridge : m.section, m.length);
   return Object.assign(o.pose === 'fit' ? transform(sideToFit(m.length), g) : g, { model: m });

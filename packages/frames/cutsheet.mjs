@@ -6,6 +6,7 @@ import { outline } from './profile.mjs';
 import { CUT_DEFAULTS } from './cutlist.mjs';
 import { workOrder } from './beam.mjs';
 import { mm2 as mm } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const d1 = (x) => Number(x).toFixed(1);
 const f = (x) => String(+Number(x).toFixed(3));
@@ -58,7 +59,11 @@ function pen() {
  */
 export function beamSheet(b, o = {}) {
   if (b?.kind !== 'beam')
-    throw new Error(`beamSheet: give a beam's model (beamModel) (got ${b === undefined ? 'nothing' : typeof b})`);
+    refuse(
+      'frames.kind',
+      `beamSheet: give a beam's model (beamModel) (got ${b === undefined ? 'nothing' : typeof b})`,
+      { field: 'input' },
+    );
   const p = b.profile,
     L = b.length,
     mark = o.mark ?? null,
