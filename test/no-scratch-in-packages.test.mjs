@@ -15,10 +15,18 @@ const PACKAGES = path.join(ROOT, 'packages');
 const packages = fs.readdirSync(PACKAGES).filter((d) => fs.existsSync(path.join(PACKAGES, d, 'package.json')));
 const SCRATCH = /(^|\/)\.readme-example[^/]*$/;
 
-/** Every file under a folder, as paths from it with / between folders; node_modules and caches left out. */
+/** Every file under a folder, as paths from it with / between folders; node_modules and caches left out. A folder
+ * another test removes while this one walks (cad's sandbox test makes and removes one in fixings) is passed over. */
 function files(dir, from = '') {
   const out = [];
-  for (const e of fs.readdirSync(path.join(dir, from), { withFileTypes: true })) {
+  let entries;
+  try {
+    entries = fs.readdirSync(path.join(dir, from), { withFileTypes: true });
+  } catch (e) {
+    if (e.code === 'ENOENT' && from) return out;
+    throw e;
+  }
+  for (const e of entries) {
     const rel = from ? `${from}/${e.name}` : e.name;
     if (e.isDirectory()) {
       if (e.name !== 'node_modules' && e.name !== '.cache') out.push(...files(dir, rel));
@@ -30,7 +38,7 @@ function files(dir, from = '') {
 test("no package's tests name a scratch file beside their own sources", () => {
   // a dot-file named from the test file's own folder, `new URL('./.something', import.meta.url)`, is a file written into
   // the package; a test's scratch goes in fs.mkdtempSync(path.join(os.tmpdir(), ...)) instead
-  const beside = /new URL\(\s*['`]\.\/\./;
+  const beside = /new URL\(\s*['"`]\.\/\./;
   const found = [];
   for (const p of packages)
     for (const f of files(path.join(PACKAGES, p)).filter((name) => /(^|\/)test(\/.*)?\.m?js$/.test(name))) {
