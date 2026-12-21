@@ -3,6 +3,20 @@
 What changed in each release, for someone upgrading a workspace. A **drilled size** here is a dimension the fab
 makes (a hole's diameter in the drill file). Each release says whether any drilled or printed size moved, and why.
 
+## 0.13.1: a fresh install of pcb exports a board's KiCad files
+
+### Fixed
+
+- In a new workspace, `cad export` of a board wrote the fab zip and then stopped with "Cannot find package 'earcut'",
+  writing no KiCad files, and `cad check` skipped KiCad's design-rule check with a warning (`pcb.kicad.failed`). The
+  library that writes KiCad's files needs `earcut` (a package that cuts outlines into triangles) but does not name
+  it, and since pcb 0.13.0 stopped installing tscircuit nothing else brought it in. pcb now names it among its own
+  dependencies, at the range that library was built with (`^3.0.2`): one more small package (about 130 kB) installed
+  with pcb.
+
+Upgrading: update pcb (`npm install @rulecad/pcb@latest` in the workspace). Anyone who installed `earcut` by hand to
+get round this can leave it or remove it. No board or printed size moves.
+
 ## 0.13.0: Shape geometry library 1.7.1; board findings carry codes and values; findings are typed with the kit's one Finding type, its level pass, info, warn or fail; Installing pcb brings 90 packages and 110 MB, not 363 and 850 MB; the autorouter is installed on its own; Silkscreen given without a layer is printed on the top of the board; any layer but top or bottom is refused; pcb split into modules, with one copy of each geometry helper
 
 ### Changed
