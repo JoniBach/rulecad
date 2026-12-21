@@ -356,6 +356,7 @@ const LEFT_OUT = {
   'cache-file.mjs': 'where and how a kept file is written and read',
   'rules.mjs': 'works out the values a design is given, which are in the key by value',
   'workspace.mjs': "the workspace's folders and settings",
+  'frames-context.mjs': "reads the workspace's own frame sets, whose files are in the key by their text",
   'layout.mjs': 'reads the layouts a design is given, which are in the key by value (v.layouts)',
   'optimise.mjs':
     "optimises the problems a design is given, which are in the key by their result's hash (itself made from the solver's code and optimise.mjs's own)",

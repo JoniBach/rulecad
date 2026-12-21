@@ -1136,7 +1136,9 @@ test("cad measured from the joint rig: a drop read on the dial becomes the join'
       hmj.text,
     );
     // the slot nut, read from the workspace's set, says its hold along the slot and that it was measured
-    const { framesContext } = await import(pathToFileURL(path.join(path.dirname(BIN), '../lib/frames.mjs')).href);
+    const { framesContext } = await import(
+      pathToFileURL(path.join(path.dirname(BIN), '../lib/frames-context.mjs')).href
+    );
     const { slotNutModel } = await import('@rulecad/frames');
     const m = slotNutModel('slot-nut-6-misumi-m5-slide-in', {}, { sets: framesContext(path.join(ws, 'rules')).sets });
     assert.deepEqual([m.holdAlong.value, m.holdAlong.kind], [420, 'measured']);

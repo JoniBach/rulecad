@@ -375,7 +375,11 @@ function sayMargin(r, k) {
     const how = q.sway
       ? `the whole frame's buckling is not found, so it is taken free to sway at one end, at a quarter of Euler's load with both ends pinned`
       : `the whole frame with it printed buckles at ${n3(q.factor, 2)} times its load${q.lead && q.lead !== r.c.b.id ? `, ${q.lead} moving most` : ''}`;
-    return `${x(m)} on buckling (${how}: about ${n3(q.factor * r.compression, 0)} N along it against its ${n3(r.compression, 1)} N, ${wanted}; Euler's load for it alone, both ends pinned, is ${n3(r.euler, 0)} N)`;
+    return (
+      `${x(m)} on buckling (${how}: about ${n3(q.factor * r.compression, 0)} N along it against ` +
+      `its ${n3(r.compression, 1)} N, ${wanted}; Euler's load for it alone, both ends pinned, is ` +
+      `${n3(r.euler, 0)} N)`
+    );
   }
   if (k === 'creep') return `${x(m)} on creep (${n3(r.stress, 2)} MPa held against ${n3(r.c.creepLimit, 2)} MPa)`;
   return `${x(m)} on its lowest mode (${n3(r.freq.low, 1)} Hz against ${n3(r.freq.need, 1)} Hz, twice the task's moves)`;
@@ -408,7 +412,10 @@ export function printableCheck(s, fm, f, ctx) {
         : ctx.limitFor(g.beam, null),
     })),
   ];
-  const rests = `the printed section's walls and infill, its plastic's figures and the creep shares (estimates until the beam coupon is measured)${fm.joins.length ? `, and ${ctx.restsJoins} as they are, made for metal beams` : ''}`;
+  const rests =
+    `the printed section's walls and infill, its plastic's figures and the creep shares ` +
+    `(estimates until the beam coupon is measured)` +
+    `${fm.joins.length ? `, and ${ctx.restsJoins} as they are, made for metal beams` : ''}`;
   const best = new Map(),
     none = [],
     cache = new Map(),
@@ -469,11 +476,19 @@ export function printableCheck(s, fm, f, ctx) {
       margins = order.map((k) => sayMargin(r, k)).join('; ');
     const text = b.m.printed
       ? ok
-        ? `${b.id} stays printed (it is drawn printed), in ${own}, ${poseSaid(c)} (${c.profile}, ${n3(c.grams, 1)} g): its least margin is ${n3(r.least, 2)} times, ${said[r.governs]}. ${margins}. It rests on ${rests}`
-        : `${b.id} stays printed (it is drawn printed): in ${own}, ${poseSaid(c)} (${c.profile}), it misses by ${n3(1 / r.least, 2)} times on ${said[r.governs]}: a deeper section, a shorter span, or a metal beam. ${margins}. It rests on ${rests}`
+        ? `${b.id} stays printed (it is drawn printed), in ${own}, ${poseSaid(c)} (${c.profile}, ` +
+          `${n3(c.grams, 1)} g): its least margin is ${n3(r.least, 2)} times, ${said[r.governs]}. ` +
+          `${margins}. It rests on ${rests}`
+        : `${b.id} stays printed (it is drawn printed): in ${own}, ${poseSaid(c)} (${c.profile}), it ` +
+          `misses by ${n3(1 / r.least, 2)} times on ${said[r.governs]}: a deeper section, a shorter ` +
+          `span, or a metal beam. ${margins}. It rests on ${rests}`
       : ok
-        ? `${b.id} can be printed in ${plastic}, ${poseSaid(c)} (${c.profile}, ${n3(c.grams, 1)} g): its least margin is ${n3(r.least, 2)} times, ${said[r.governs]}. ${margins}${joinsSaid}. It rests on ${rests}`
-        : `${b.id} needs ${b.alloy ?? 'its own material'}: printed in ${plastic}, ${poseSaid(c)} (${c.profile}), it misses by ${n3(1 / r.least, 2)} times on ${said[r.governs]}. ${margins}. It rests on ${rests}`;
+        ? `${b.id} can be printed in ${plastic}, ${poseSaid(c)} (${c.profile}, ${n3(c.grams, 1)} g): ` +
+          `its least margin is ${n3(r.least, 2)} times, ${said[r.governs]}. ${margins}${joinsSaid}. ` +
+          `It rests on ${rests}`
+        : `${b.id} needs ${b.alloy ?? 'its own material'}: printed in ${plastic}, ${poseSaid(c)} (` +
+          `${c.profile}), it misses by ${n3(1 / r.least, 2)} times on ${said[r.governs]}. ${margins}` +
+          `. It rests on ${rests}`;
     f(ok ? 'pass' : 'info', text, null, {
       code: 'beam.printable',
       at: r4(add(b.A, scale(b.u, b.L / 2))),
@@ -526,13 +541,31 @@ export function printableCheck(s, fm, f, ctx) {
     : '';
   const text =
     together.length === all
-      ? `every beam of the frame can be printed in ${plastic} (${all}), printed together and solved once more: the least margin is ${sayMargin(least, least.governs)}${['deflection', 'creepSag', 'frequency'].includes(least.governs) ? '' : ` at ${least.c.b.id}`}; ${n3(
+      ? `every beam of the frame can be printed in ${plastic} (${all}), printed together and ` +
+        `solved once more: the least margin is ${sayMargin(least, least.governs)}` +
+        `${['deflection', 'creepSag', 'frequency'].includes(least.governs) ? '' : ` at ${least.c.b.id}`}` +
+        `; ${n3(
           together.reduce((t, c) => t + c.grams, 0),
           0,
-        )} g of ${plastic} in all`
-      : `${together.length} of the frame's ${all} beams can be printed in ${plastic}${together.length ? ` (${together.map((c) => c.b.id).join(', ')}), printed together and solved once more, the least margin ${sayMargin(least, least.governs)}` : ''}; ${metal.join(', ')} stay${metal.length === 1 ? 's' : ''} as ${metal.length === 1 ? 'it is' : 'they are'}${back.length ? `, of them ${back.join(', ')} passing alone but not printed with the rest` : ''}`;
+        )} g of ` +
+        `${plastic} in all`
+      : `${together.length} of the frame's ${all} beams can be printed in ${plastic}` +
+        `${together.length ? ` (${together.map((c) => c.b.id).join(', ')}), printed together and solved once more, the least margin ${sayMargin(least, least.governs)}` : ''}` +
+        `; ${metal.join(', ')} stay${metal.length === 1 ? 's' : ''} as ` +
+        `${metal.length === 1 ? 'it is' : 'they are'}` +
+        `${back.length ? `, of them ${back.join(', ')} passing alone but not printed with the rest` : ''}`;
+  // where the frame as drawn misses: along a beam, where frame.deflection does not look, or where it fails
+  const whereMissed = (x) =>
+    x.along
+      ? ' (along the beam, where frame.deflection does not look: it checks the load points, named points and guides)'
+      : ' (frame.deflection fails there)';
   const missedSaid = drawn.missed.length
-    ? `. As drawn, unprinted, the frame already misses ${drawn.missed.map((x) => `${fig(x.sag)} mm at ${x.what} (against ${fig(x.limit.value)} mm)${x.along ? ' (along the beam, where frame.deflection does not look: it checks the load points, named points and guides)' : ' (frame.deflection fails there)'}`).join(', ')}: there a printed beam is held to the frame as drawn, within ${DRAWN_SLACK * 100}%, and blamed only where printing it makes that sag worse`
+    ? `. As drawn, unprinted, the frame already misses ` +
+      drawn.missed
+        .map((x) => `${fig(x.sag)} mm at ${x.what} (against ${fig(x.limit.value)} mm)${whereMissed(x)}`)
+        .join(', ') +
+      `: there a printed beam is held to the frame as drawn, within ${DRAWN_SLACK * 100}%, and ` +
+      `blamed only where printing it makes that sag worse`
     : '';
   f(together.length === all ? 'pass' : 'info', `${text}${changeSaid}${missedSaid}. It rests on ${rests}`, null, {
     code: 'beam.printable',
@@ -609,10 +642,18 @@ export function couponChecks(s, fm, f, ctx) {
         perKg = peak(res) / l.kg;
       const breaks = (S - self) / perKg,
         span = Math.abs(sups[0].z - sups[1].z);
-      const rests = `${mat}'s ${lying ? 'modulus along its layers' : 'modulus across its layers'} ${E} MPa${p.coupon?.modulus ? ` (${p.coupon.modulus}, ${p.modulusKind})` : " (the plastic's data sheet: an estimate for a printed beam)"} and its printed section, ${n3(p.section.inertiaX, 0)} mm⁴ from ${p.walls} walls and ${Math.round(p.infill * 100)}% infill (an estimate)`;
+      const rests =
+        `${mat}'s ${lying ? 'modulus along its layers' : 'modulus across its layers'} ${E} MPa` +
+        `${p.coupon?.modulus ? ` (${p.coupon.modulus}, ${p.modulusKind})` : " (the plastic's data sheet: an estimate for a printed beam)"}` +
+        ` and its printed section, ${n3(p.section.inertiaX, 0)} mm⁴ from ${p.walls} walls and ` +
+        `${Math.round(p.infill * 100)}% infill (an estimate)`;
       f(
         'info',
-        `${b.id} is the beam coupon, printed ${lying ? 'lying down' : 'standing up'}, across ${n3(span, 1)} mm between ${sups.map((x) => x.where).join(' and ')}: ${n3(l.kg, 3)} kg at ${l.where} sags it ${n3(sag)} mm, from ${rests}. Read it with a dial and write it back: cad measured ${s.project}/${s.name} ${b.id}.sag=<mm>, and the modulus goes to ${mat}.beam_modulus${z}`,
+        `${b.id} is the beam coupon, printed ${lying ? 'lying down' : 'standing up'}, across ` +
+          `${n3(span, 1)} mm between ${sups.map((x) => x.where).join(' and ')}: ${n3(l.kg, 3)} kg at ` +
+          `${l.where} sags it ${n3(sag)} mm, from ${rests}. Read it with a dial and write it back: ` +
+          `cad measured ${s.project}/${s.name} ${b.id}.sag=<mm>, and the modulus goes to ${mat}` +
+          `.beam_modulus${z}`,
         null,
         {
           code: 'beam.coupon',
@@ -637,7 +678,12 @@ export function couponChecks(s, fm, f, ctx) {
       );
       f(
         'info',
-        `${b.id}, the beam coupon: it breaks at about ${n3(breaks, 2)} kg hung at ${l.where}, where its stress reaches ${S} MPa (${p.coupon?.strength ? `${p.coupon.strength}, measured` : `${mat}'s strength ${lying ? 'along' : 'across'} its layers, ${p.strengthKind}`}). Last of all, pull it down there until it breaks (a luggage scale on the cord, its peak in kg), and write that: cad measured ${s.project}/${s.name} ${b.id}.break=<kg>, and the strength goes to ${mat}.beam_strength${z}`,
+        `${b.id}, the beam coupon: it breaks at about ${n3(breaks, 2)} kg hung at ${l.where}, ` +
+          `where its stress reaches ${S} MPa (` +
+          `${p.coupon?.strength ? `${p.coupon.strength}, measured` : `${mat}'s strength ${lying ? 'along' : 'across'} its layers, ${p.strengthKind}`}` +
+          `). Last of all, pull it down there until it breaks (a luggage scale on the cord, its peak ` +
+          `in kg), and write that: cad measured ${s.project}/${s.name} ${b.id}.break=<kg>, and the ` +
+          `strength goes to ${mat}.beam_strength${z}`,
         null,
         {
           code: 'beam.coupon',

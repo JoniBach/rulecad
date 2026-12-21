@@ -76,10 +76,10 @@
   },
   "packages/cad/lib/framecheck.mjs": {
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "no-shadow": {
-      "count": 5
+      "count": 1
     }
   },
   "packages/cad/lib/frameheat.mjs": {

@@ -188,7 +188,9 @@ function joinLines(s, j) {
 /**
  * The build of a frame: numbered steps from bars to a square frame, then the rest mounted; or why there is none.
  * @param {object} s a built assembly with joins
- * @returns {{ steps: { n: number, kind: string, text: string, lines?: string[], items?: string[], joins?: number[], side?: number, shown: string[], now: string[], dir: number[] }[], sides: object[], notFlat: object[], bays: object[], torques: object[], stuck: object|null }}
+ * @returns {{ steps: { n: number, kind: string, text: string, lines?: string[], items?: string[], joins?: number[],
+ *   side?: number, shown: string[], now: string[], dir: number[] }[], sides: object[], notFlat: object[], bays: object[],
+ *   torques: object[], stuck: object|null }}
  *   kind: cut, drill, side (a side built flat), join, load, square, mount; shown: what is in view at that step (the side
  *   on the bench, or the frame so far), now: what goes on in it, dir: the way it goes on; sides: the bays built flat;
  *   notFlat: the bays that could be and are not, with why; torques: the tightening of each kind of join; stuck:
@@ -233,7 +235,11 @@ function buildFrame(s) {
         joins: [p.index, q.index],
         fasten: t.fasten,
         ...(t.alternative ? { alternative: t.alternative.name } : {}),
-        text: `${t.item}'s ${t.named} slot: ${t.count} ${t.kind} nut${t.count > 1 ? 's' : ''} (${t.nut}) for ${t.part} would be shut in between the ${p.label} and the ${q.label}: whichever of the two is made second shuts them in, and a nut loaded before it can never be taken out or replaced${alt}`,
+        text:
+          `${t.item}'s ${t.named} slot: ${t.count} ${t.kind} nut${t.count > 1 ? 's' : ''} (${t.nut}) ` +
+          `for ${t.part} would be shut in between the ${p.label} and the ${q.label}: whichever of ` +
+          `the two is made second shuts them in, and a nut loaded before it can never be taken out ` +
+          `or replaced${alt}`,
       },
     };
   }
@@ -255,7 +261,10 @@ function buildFrame(s) {
       odd = heads.find((j) => !par(L.get(j.items[1]).d, u));
     if (odd)
       return {
-        why: `the heads of its joins to the frame go into slots that run different ways (the ${heads[0].label} along ${heads[0].items[1]}, the ${odd.label} along ${odd.items[1]}), so they can't all slide in as it goes on`,
+        why:
+          `the heads of its joins to the frame go into slots that run different ways (the ` +
+          `${heads[0].label} along ${heads[0].items[1]}, the ${odd.label} along ${odd.items[1]}), so ` +
+          `they can't all slide in as it goes on`,
       };
     let last = null;
     for (const sg of [1, -1]) {
@@ -327,7 +336,11 @@ function buildFrame(s) {
     if (c) {
       step({
         kind: 'cut',
-        text: `Cut the beams: ${c.marks.map((m) => `${m.count} × ${m.mark} at ${mm(m.length)} mm`).join(', ')} (kerf ${c.rules.kerf.value} mm, ${c.rules.trim.value} mm off each bar's first end; cut each mark against one stop)`,
+        text:
+          `Cut the beams: ` +
+          `${c.marks.map((m) => `${m.count} × ${m.mark} at ${mm(m.length)} mm`).join(', ')} (kerf ` +
+          `${c.rules.kerf.value} mm, ${c.rules.trim.value} mm off each bar's first end; cut each ` +
+          `mark against one stop)`,
         lines: c.stock.flatMap((st) => [
           `${st.label ?? st.profile}: buy ${st.buy.map((x) => `${x.count} × ${mm(x.length)} mm`).join(', ')}`,
           ...st.bars.map(
@@ -414,7 +427,10 @@ function buildFrame(s) {
         side: i,
         bench: i > 0,
         items: bay.beams,
-        text: `Square side ${i + 1}, then tighten its joins: ${bay.square.text}. Push the corners of the long diagonal together until the two are within that, then tighten each join to its torque and measure again`,
+        text:
+          `Square side ${i + 1}, then tighten its joins: ${bay.square.text}. Push the corners of the ` +
+          `long diagonal together until the two are within that, then tighten each join to its ` +
+          `torque and measure again`,
       });
     });
     // the frame: from the first side (or the first beam), beams on one at a time, sides on as one
@@ -540,7 +556,10 @@ function buildFrame(s) {
       step({
         kind: 'square',
         items: [...new Set(later.flatMap((b) => b.beams))],
-        text: `Square the frame, then tighten its joins: measure the diagonals of each bay${sides.length ? ' the sides did not' : ''}, push the corners of the long diagonal together until each is within, then tighten each join to its torque and measure again`,
+        text:
+          `Square the frame, then tighten its joins: measure the diagonals of each bay` +
+          `${sides.length ? ' the sides did not' : ''}, push the corners of the long diagonal ` +
+          `together until each is within, then tighten each join to its torque and measure again`,
         lines: later.map((b) => `${b.name}: ${b.square.text}`),
       });
     for (const m of late) step(mountStep(m));
@@ -889,7 +908,9 @@ function slotPlan(s, steps, L, where) {
     const text =
       o.type === 'head'
         ? `the head of the ${o.j.label} has no way into ${o.item}'s ${o.named} slot, at its step or before: ${why}`
-        : `${o.item}'s ${o.named} slot: ${o.g.at.length} ${o.g.kind} nut${o.g.at.length > 1 ? 's' : ''} (${o.g.nut}) for ${o.g.part} have no way in at any step: ${why}. A nut that goes in through the opening, or the part on another slot`;
+        : `${o.item}'s ${o.named} slot: ${o.g.at.length} ${o.g.kind} nut` +
+          `${o.g.at.length > 1 ? 's' : ''} (${o.g.nut}) for ${o.g.part} have no way in at any step: ` +
+          `${why}. A nut that goes in through the opening, or the part on another slot`;
     return { fail: { o, text, why } };
   }
   const r = sim(plan, active);
@@ -915,7 +936,11 @@ function slotPlan(s, steps, L, where) {
       return {
         k,
         o,
-        text: `Slide ${/^[aeiou8]|^M/i.test(o.fastener) ? 'an' : 'a'} ${o.fastener} screw into ${o.item}'s ${o.named} slot head first, through its end ${e}, to ${mm(o.lo)} mm, for the ${o.j.label}${before}: that join is made with it in place, the screw turned into ${o.j.items[0]}'s end through the access hole`,
+        text:
+          `Slide ${/^[aeiou8]|^M/i.test(o.fastener) ? 'an' : 'a'} ${o.fastener} screw into ${o.item}` +
+          `'s ${o.named} slot head first, through its end ${e}, to ${mm(o.lo)} mm, for the ` +
+          `${o.j.label}${before}: that join is made with it in place, the screw turned into ` +
+          `${o.j.items[0]}'s end through the access hole`,
       };
     if (o.pl && k === o.k0 && e === o.pl.way) {
       const first = o.pl.closers.find((j) => at.get(j.index) === k);
@@ -934,7 +959,11 @@ function slotPlan(s, steps, L, where) {
   return { loads, dirs: r.dirs };
 }
 
-/** Each step's picture, numbered as the frame's build is: what is in view, the beams or parts going on held off along their way. @param {object} s @param {object} b frameBuild's @returns {{ n: number, parts: object[] }[]} the steps with something to show */
+/**
+ * Each step's picture, numbered as the frame's build is: what is in view, the beams or parts going on held off along
+ * their way. @param {object} s @param {object} b frameBuild's
+ * @returns {{ n: number, parts: object[] }[]} the steps with something to show
+ */
 export function frameStepPictures(s, b) {
   let off = 40;
   for (const p of s.parts)
@@ -1025,7 +1054,9 @@ export function frameSquareChecks(s, f) {
       soft = q.terms.filter((x) => x.kind === 'estimate');
     const parts = `${q.terms.map((x) => `${x.term} ${mm(x.value)}`).join(', ')} mm`;
     const rests = soft.length
-      ? ` It rests on estimates (${soft.map((x) => x.term).join(', ')}): measure the diagonals once it is squared and tightened, and give their difference to cad measured ${s.project}/${s.name} ${name}=<mm>`
+      ? ` It rests on estimates (${soft.map((x) => x.term).join(', ')}): measure the diagonals ` +
+        `once it is squared and tightened, and give their difference to cad measured ${s.project}/` +
+        `${s.name} ${name}=<mm>`
       : '';
     let level = 'info',
       said = '';
@@ -1033,7 +1064,14 @@ export function frameSquareChecks(s, f) {
       const d = Math.abs(m.measured),
         over = d > q.accept + 1e-9;
       level = over ? 'warn' : 'pass';
-      said = ` Measured ${mm(m.measured)} mm (${m.date}${m.measured < 0 ? `, ${mm(d)} mm either way` : ''}): ${over ? `${mm(d / q.accept)} times what its cuts and joins allow, so it leans: loosen its joins, push the long diagonal's corners together, tighten and measure again` : 'within what its cuts and joins allow'}.`;
+      said =
+        ` Measured ${mm(m.measured)} mm (${m.date}` +
+        `${m.measured < 0 ? `, ${mm(d)} mm either way` : ''}): ` +
+        (over
+          ? `${mm(d / q.accept)} times what its cuts and joins allow, so it leans: loosen its joins, push the long ` +
+            "diagonal's corners together, tighten and measure again"
+          : 'within what its cuts and joins allow') +
+        `.`;
     }
     f(
       level,

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import jscad from '@jscad/modeling';
 import { peekRuleSet as loadRuleSet } from './rules.mjs';
 import { RULE_DIRS } from './workspace.mjs';
-import { framesContext } from './frames.mjs';
+import { framesContext } from './frames-context.mjs';
 import { readJson } from './host.mjs';
 import { named } from './parts.mjs';
 import { boughtFittingModel, boughtFitting } from '@rulecad/frames';

@@ -1681,8 +1681,9 @@ test("frame.square: a bay's diagonals stack its cuts and its joins' play, loosen
 test("v.frames reads the workspace's own profile sets before the kit's, and a beam item takes one by name", async () => {
   const { ws, cad, done } = workspace();
   try {
-    const { framesContext, designFrames } = await import(
-      pathToFileURL(path.join(path.dirname(BIN), '../lib/frames.mjs')).href
+    const { designFrames } = await import(pathToFileURL(path.join(path.dirname(BIN), '../lib/frames.mjs')).href);
+    const { framesContext } = await import(
+      pathToFileURL(path.join(path.dirname(BIN), '../lib/frames-context.mjs')).href
     );
     const kit = JSON.parse(
       fs.readFileSync(path.join(ROOT_MODULES, '@rulecad/rules/profile-2020-misumi-hfs5.json'), 'utf8'),

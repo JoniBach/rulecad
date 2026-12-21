@@ -311,6 +311,16 @@ function mitreOf(what, ia, ea, ib, eb, num) {
   return { angle: +(90 - phi / 2).toFixed(6), a, b };
 }
 
+// how a join's spring was scaled from its rule's: for the profile's size and its screw (no stiffer than the beam
+// itself, where capped), or by one factor for the profile's size
+function scaledSaid(k) {
+  if (k.scales) {
+    if (!Object.values(k.scales).some((x) => Math.abs(x - 1) > 1e-9)) return '';
+    return `, scaled for the profile's size and its screw${k.capped?.length ? ', no stiffer than the beam itself' : ''}`;
+  }
+  return k.scale !== 1 ? `, scaled ${+k.scale.toFixed(2)}× for the profile's size` : '';
+}
+
 // What a join's spring rests on, in words: the joint rig's measurement and its date, or an estimate until it is measured
 function restsOn(k) {
   const b = k.measured?.bending,
@@ -387,9 +397,16 @@ export function joinChecks(s, f) {
             : `${end} runs ${mm(-gap)} mm into ${face}: move ${ai} ${mm(-gap)} mm back, so it meets the face flush`,
         );
       if (angle > square) wrong.push(`${end} meets ${face} ${mm(+angle.toFixed(2))}° from square`);
+      // where a's end meets b instead, and the address that says so
+      const meets = () =>
+        `: it meets ${bi} ${mm(m.b.distance + along)} mm from its end a, so the join says ` +
+        `${bi}.${m.b.place.split('.')[0]}@${mm(m.b.distance + along)}, or ${ai} moves`;
       if (Math.hypot(along, aside) > place)
         wrong.push(
-          `${end} is ${along ? `${mm(Math.abs(along))} mm ${along > 0 ? 'toward' : 'away from'} ${bi}'s end b` : ''}${along && aside > place ? ' and ' : ''}${aside > place ? `${mm(aside)} mm across ${m.b.slot ? "the slot's centre line" : 'the face'}` : ''} from ${j.b}${aside <= place && m.b.distance != null ? `: it meets ${bi} ${mm(m.b.distance + along)} mm from its end a, so the join says ${bi}.${m.b.place.split('.')[0]}@${mm(m.b.distance + along)}, or ${ai} moves` : ''}`,
+          `${end} is ${along ? `${mm(Math.abs(along))} mm ${along > 0 ? 'toward' : 'away from'} ${bi}'s end b` : ''}` +
+            `${along && aside > place ? ' and ' : ''}` +
+            `${aside > place ? `${mm(aside)} mm across ${m.b.slot ? "the slot's centre line" : 'the face'}` : ''}` +
+            ` from ${j.b}${aside <= place && m.b.distance != null ? meets() : ''}`,
         );
       if (wrong.length)
         f('fail', `${j.label}: ${wrong.join('; ')}`, `${j.label}: geometry`, {
@@ -415,7 +432,11 @@ export function joinChecks(s, f) {
           values = { gap: r3(gap), angle: +angle.toFixed(2) };
         f(
           ok ? 'pass' : 'fail',
-          `${j.label}: ${ok ? `${ai}'s end ${j.end} meets ${bi}'s end ${j.address} face to face on one axis` : `${ai}'s end ${j.end} and ${bi}'s end ${j.address} are ${mm(gap)} mm apart${angle > square ? ` and ${mm(+angle.toFixed(2))}° off one axis` : ''}, where a splice meets end to end`}`,
+          `${j.label}: ` +
+            (ok
+              ? `${ai}'s end ${j.end} meets ${bi}'s end ${j.address} face to face on one axis`
+              : `${ai}'s end ${j.end} and ${bi}'s end ${j.address} are ${mm(gap)} mm apart` +
+                `${angle > square ? ` and ${mm(+angle.toFixed(2))}° off one axis` : ''}, where a splice meets end to end`),
           ok ? null : `${j.label}: geometry`,
           { code: 'join.geometry', at: A.at.map(r3), between: [A.at.map(r3), B.at.map(r3)], values, refs },
         );
@@ -434,7 +455,15 @@ export function joinChecks(s, f) {
           values = { miss: r3(miss), gap: r3(gap), angle: +angle.toFixed(2) };
         f(
           ok ? 'pass' : 'fail',
-          `${j.label}: ${ok ? `the axes of ${ai} and ${bi} meet at the corner, their ends ${mm(gap)} mm apart` : wl <= 1e-9 ? `${ai} and ${bi} lie along one line, where a ${j.kind} join meets at a corner` : miss > place ? `the axes of ${ai} and ${bi} pass ${mm(miss)} mm apart, where a ${j.kind} join's meet at the corner` : `${ai}'s end ${j.end} and ${bi}'s end ${j.address} are ${mm(gap)} mm apart, more than the beams' ${mm(reach)} mm across: they do not meet`}`,
+          `${j.label}: ` +
+            (ok
+              ? `the axes of ${ai} and ${bi} meet at the corner, their ends ${mm(gap)} mm apart`
+              : wl <= 1e-9
+                ? `${ai} and ${bi} lie along one line, where a ${j.kind} join meets at a corner`
+                : miss > place
+                  ? `the axes of ${ai} and ${bi} pass ${mm(miss)} mm apart, where a ${j.kind} join's meet at the corner`
+                  : `${ai}'s end ${j.end} and ${bi}'s end ${j.address} are ${mm(gap)} mm apart, ` +
+                    `more than the beams' ${mm(reach)} mm across: they do not meet`),
           ok ? null : `${j.label}: geometry`,
           { code: 'join.geometry', at: A.at.map(r3), between: [A.at.map(r3), B.at.map(r3)], values, refs },
         );
@@ -448,7 +477,10 @@ export function joinChecks(s, f) {
         own = k.bought.own;
       f(
         'info',
-        `${j.label}: taken as ${(k.bending / 1e6).toFixed(3)} N·m/mrad in bending and ${(k.twist / 1e6).toFixed(2)} N·m/mrad in twist at ${ai}'s end ${j.end}, ${own ? `${set}'s own figures from its rule set (${k.kind}: ${k.bought.rule})` : `the ${j.kind} join's ${k.measured?.bending ? 'figures' : 'estimate'}, as ${set} gives none`}: ${restsOn(k)}`,
+        `${j.label}: taken as ${(k.bending / 1e6).toFixed(3)} N·m/mrad in bending and ` +
+          `${(k.twist / 1e6).toFixed(2)} N·m/mrad in twist at ${ai}'s end ${j.end}, ` +
+          `${own ? `${set}'s own figures from its rule set (${k.kind}: ${k.bought.rule})` : `the ${j.kind} join's ${k.measured?.bending ? 'figures' : 'estimate'}, as ${set} gives none`}` +
+          `: ${restsOn(k)}`,
         null,
         {
           code: 'join.stiffness',
@@ -471,7 +503,18 @@ export function joinChecks(s, f) {
         shared = fm.shareKind === 'measured';
       f(
         'info',
-        `${j.label}: taken as ${(k.bending / 1e6).toFixed(3)} N·m/mrad in bending, ${shared ? `${j.fitted.item}'s own by finite elements (${(fm.fe / 1e6).toFixed(3)}) times the ${+fm.share.toFixed(3)} a printed ${j.kind} join keeps of it, measured on the joint rig on ${k.measured.bending}` : `${j.fitted.item}'s own by finite elements`} (${fm.linear} N/mm at its screw under ${fm.load} N, ${fm.margin} times under its plastic's strength, ${fm.grams} g), and ${(k.twist / 1e6).toFixed(2)} N·m/mrad in twist at ${ai}'s end ${j.end}: ${shared ? `twist ${k.measured.twist ? `measured on the joint rig on ${k.measured.twist}` : 'an estimate until the rig measures it'}` : 'the slot nuts and lips are not in either, so both are an estimate of the joint until the joint rig (issue 264) measures it'}`,
+        `${j.label}: taken as ${(k.bending / 1e6).toFixed(3)} N·m/mrad in bending, ` +
+          (shared
+            ? `${j.fitted.item}'s own by finite elements (${(fm.fe / 1e6).toFixed(3)}) times the ` +
+              `${+fm.share.toFixed(3)} a printed ${j.kind} join keeps of it, measured on the joint rig on ${k.measured.bending}`
+            : `${j.fitted.item}'s own by finite elements`) +
+          ` (${fm.linear} N/mm at its screw under ${fm.load} N, ${fm.margin} times under its ` +
+          `plastic's strength, ${fm.grams} g), and ${(k.twist / 1e6).toFixed(2)} N·m/mrad in twist ` +
+          `at ${ai}'s end ${j.end}: ` +
+          (shared
+            ? `twist ${k.measured.twist ? `measured on the joint rig on ${k.measured.twist}` : 'an estimate until the rig measures it'}`
+            : 'the slot nuts and lips are not in either, so both are an estimate of the joint until the joint rig ' +
+              '(issue 264) measures it'),
         null,
         {
           code: 'join.stiffness',
@@ -490,7 +533,15 @@ export function joinChecks(s, f) {
     }
     f(
       'info',
-      `${j.label}: taken as ${k.end && Math.abs(k.end.ry - k.end.rz) > 1e-9 * k.end.rz ? `${(k.end.ry / 1e6).toFixed(2)} N·m/mrad in bending about its section's x, ${(k.end.rz / 1e6).toFixed(2)} about its y,` : `${(k.bending / 1e6).toFixed(2)} N·m/mrad in bending`} and ${(k.twist / 1e6).toFixed(2)} N·m/mrad in twist at ${ai}'s end ${j.end}${k.printed ? ", a printed fitting's share of a bought one's" : ''}${k.scales ? (Object.values(k.scales).some((x) => Math.abs(x - 1) > 1e-9) ? `, scaled for the profile's size and its screw${k.capped?.length ? ', no stiffer than the beam itself' : ''}` : '') : k.scale !== 1 ? `, scaled ${+k.scale.toFixed(2)}× for the profile's size` : ''}: ${restsOn(k)}`,
+      `${j.label}: taken as ` +
+        (k.end && Math.abs(k.end.ry - k.end.rz) > 1e-9 * k.end.rz
+          ? `${(k.end.ry / 1e6).toFixed(2)} N·m/mrad in bending about its section's x, ` +
+            `${(k.end.rz / 1e6).toFixed(2)} about its y,`
+          : `${(k.bending / 1e6).toFixed(2)} N·m/mrad in bending`) +
+        ` and ${(k.twist / 1e6).toFixed(2)} N·m/mrad in twist at ${ai}'s end ${j.end}` +
+        `${k.printed ? ", a printed fitting's share of a bought one's" : ''}` +
+        scaledSaid(k) +
+        `: ${restsOn(k)}`,
       null,
       {
         code: 'join.stiffness',
@@ -507,7 +558,9 @@ export function joinChecks(s, f) {
   if (open.length)
     f(
       'warn',
-      `${open.length} beam end${open.length > 1 ? 's are' : ' is'} neither joined nor capped: ${open.join(', ')}. Give each a join, or an item at the end (an end cap or a foot, ${'"at": "' + open[0] + '"'})`,
+      `${open.length} beam end${open.length > 1 ? 's are' : ' is'} neither joined nor capped: ` +
+        `${open.join(', ')}. Give each a join, or an item at the end (an end cap or a foot, ` +
+        `${'"at": "' + open[0] + '"'})`,
       `${open.length} open end${open.length > 1 ? 's' : ''}`,
       { code: 'join.end', values: { open: open.length }, refs: { ends: open } },
     );
@@ -655,8 +708,9 @@ function frameDrop(at, k) {
  * Where the frame is solved on supports it is given (frame.supports, or its feet), the drop is the frame's own: the load
  * alone (the dial set to 0 with the hook on), with the join's spring, and with the join held rigid, the difference
  * being the join's turning. Every other join whose spring is written to the same rule moves with it in that solve
- * (sameRule), since a figure written back moves them all: so the spring found gives the drop read once it is written. So a post the join hangs from bends and turns in it too, and cad measured finds the spring
- * that gives the drop read by solving the frame again (joinDropOf, springFor).
+ * (sameRule), since a figure written back moves them all: so the spring found gives the drop read once it is written.
+ * So a post the join hangs from bends and turns in it too, and cad measured finds the spring that gives the drop read
+ * by solving the frame again (joinDropOf, springFor).
  *
  * Where it is not (no supports said: the joint rig, whose base beam is clamped to the bench), the beam it hangs from is
  * taken as held along its length, and only where it lies along the bench, its whole length at the assembly's lowest:
@@ -738,7 +792,11 @@ function dropOfJoin(s, f, j, mine, { worlds, ids, down, solved, onBench }) {
       values = { drop: n3(drop), rigid: n3(fd.rigid), join: n3(turning), force: n3(F), arm: n3(L), bending: k };
       Object.assign(rig, { rigid: fd.rigid, from: 'frame', spring: k, others });
       Object.defineProperty(rig, 'dropAt', { value: at.dropAt, enumerable: false });
-      text = `${said} ${n3(drop)} mm in the frame's own solve, held at ${solved.supports.map((x) => x.where).join(', ')}: ${n3(fd.rigid)} mm with ${held} (the beam's own bending and all the frame gives under it) and ${n3(turning)} mm more from ${turns}. ${back}, worked out from the same solve`;
+      text =
+        `${said} ${n3(drop)} mm in the frame's own solve, held at ` +
+        `${solved.supports.map((x) => x.where).join(', ')}: ${n3(fd.rigid)} mm with ${held} (the ` +
+        `beam's own bending and all the frame gives under it) and ${n3(turning)} mm more from ` +
+        `${turns}. ${back}, worked out from the same solve`;
     } else if (!at && onBench(host)) {
       const beamDrop = ((F * L ** 3) / (3 * E)) * ((dx * dx) / Iy + (dy * dy) / Ix),
         joinDrop = (F * L * L) / k,
@@ -747,7 +805,12 @@ function dropOfJoin(s, f, j, mine, { worlds, ids, down, solved, onBench }) {
       values = { drop: n3(drop), beam: n3(beamDrop), join: n3(joinDrop), force: n3(F), arm: n3(L), bending: k };
       Object.assign(rig, { beam: beamDrop, rigid: beamDrop, from: 'rig', spring: k });
       Object.defineProperty(rig, 'dropAt', { value: (q) => beamDrop + (F * L * L) / q, enumerable: false });
-      text = `${said} ${n3(drop)} mm: ${n3(beamDrop)} mm the beam's own bending (E ${E} MPa, I ${I} mm⁴) and ${n3(joinDrop)} mm the join turning on its ${spring}. This takes ${host} as held along its length, clamped to the bench as the joint rig's base beam is, since the frame is not solved on supports it is given; on any other frame say how it is held ("frame": { "supports" }) and the drop is taken from the frame's solve. ${back}`;
+      text =
+        `${said} ${n3(drop)} mm: ${n3(beamDrop)} mm the beam's own bending (E ${E} MPa, I ${I} ` +
+        `mm⁴) and ${n3(joinDrop)} mm the join turning on its ${spring}. This takes ${host} as held ` +
+        `along its length, clamped to the bench as the joint rig's base beam is, since the frame ` +
+        `is not solved on supports it is given; on any other frame say how it is held ("frame": { ` +
+        `"supports" }) and the drop is taken from the frame's solve. ${back}`;
     } else {
       unsaid = true;
       continue;
@@ -763,7 +826,13 @@ function dropOfJoin(s, f, j, mine, { worlds, ids, down, solved, onBench }) {
   if (unsaid)
     f(
       'info',
-      `${j.label}: ${id} hangs from this join alone, but its drop is not predicted: ${solved ? `the frame's solve does not reach ${id} and ${host}, or does not hold under the load alone` : `the frame is not solved on supports it is given, and ${host} does not lie along the bench as the joint rig's base beam does, so how much it gives under the load is not known`}. Say how the frame is held ("frame": { "supports": { "${host}.a": "fixed" } }, or fit its feet) and the drop is taken from the frame's solve`,
+      `${j.label}: ${id} hangs from this join alone, but its drop is not predicted: ` +
+        (solved
+          ? `the frame's solve does not reach ${id} and ${host}, or does not hold under the load alone`
+          : `the frame is not solved on supports it is given, and ${host} does not lie along the bench as the joint ` +
+            "rig's base beam does, so how much it gives under the load is not known") +
+        `. Say how the frame is held ("frame": { "supports": { "${host}.a": "fixed" } }, or fit ` +
+        `its feet) and the drop is taken from the frame's solve`,
       null,
       { code: 'join.drop', refs: { join: j.index, beam: id } },
     );

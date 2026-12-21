@@ -6,10 +6,11 @@
 // lowest mode against what the task's moves shake it at, twice over (as frame.frequency), or a floor of the assembly's
 // own. The frame is the one frameModelOf builds, solved in every pose; only the beams' sections, alloys, mass and roll
 // change, and each join's spring with them: a join's stiffness follows the beams it joins (a 4040's blind join is eight
-// times a 2020's), so every profile pair tried is given the spring the check would give it (joinSpring). The result is a table: each group's profile, the limit that set it (the one its next lighter profile breaks)
-// and the margin, written into the assembly by cad frame --size --write. Every join a lighter profile would make must
-// go together (joinFit), its hex key able to reach a blind join's head; and cad frame --size --write checks the design
-// it would write, as cad check does, and writes nothing that fails.
+// times a 2020's), so every profile pair tried is given the spring the check would give it (joinSpring). The result is
+// a table: each group's profile, the limit that set it (the one its next lighter profile breaks) and the margin,
+// written into the assembly by cad frame --size --write. Every join a lighter profile would make must go together
+// (joinFit), its hex key able to reach a blind join's head; and cad frame --size --write checks the design it would
+// write, as cad check does, and writes nothing that fails.
 // Units: mm, N, MPa, kg, Hz.
 import { sizing, frame as solveFrame } from '@rulecad/fea/frame';
 import {
@@ -59,7 +60,10 @@ export const FRAME_SIZING = {
       '4080-misumi-hfs8',
     ],
     unit: '',
-    rule: "Where frame.size gives no profiles, the list each group is chosen from: one maker's series from 20 to 40 mm, so the slot nuts and fittings stay within three slot sizes. Each that is not square is tried lying as drawn and turned a quarter",
+    rule:
+      "Where frame.size gives no profiles, the list each group is chosen from: one maker's " +
+      'series from 20 to 40 mm, so the slot nuts and fittings stay within three slot sizes. Each ' +
+      'that is not square is tried lying as drawn and turned a quarter',
     kind: 'default',
     source: 'A working list of @rulecad/cad, from the profile sets in @rulecad/rules (MISUMI HFS5, HFS6 and HFS8)',
     checked: '2026-11-20',
@@ -128,13 +132,14 @@ export function sizeOption(s) {
   return { profiles, groups, limits: out, by: o.by ?? 'mass' };
 }
 
-// The world direction a beam's face looks, from its section's normal: x across its width, y up its height, turned by roll
+// A beam's section axes in the world, turned by roll: X across its width, Y up its height, u along it (the one such
+// function here: the joins' checks read the way a face looks from X and Y, writeSizing the room each beam takes)
 const faceAxes = (b, roll) => {
   const X = [b.W[0], b.W[4], b.W[8]],
     Y = [b.W[1], b.W[5], b.W[9]],
     c = Math.cos((roll * Math.PI) / 180),
     sn = Math.sin((roll * Math.PI) / 180);
-  return { X: X.map((v, k) => c * v + sn * Y[k]), Y: Y.map((v, k) => c * v - sn * X[k]) };
+  return { X: X.map((v, k) => c * v + sn * Y[k]), Y: Y.map((v, k) => c * v - sn * X[k]), u: b.u };
 };
 const looks = (ax, n) => ax.X.map((v, k) => v * n[0] + ax.Y[k] * n[1]);
 
@@ -146,7 +151,8 @@ const looks = (ax, n) => ax.X.map((v, k) => v * n[0] + ax.Y[k] * n[1]);
  * head wider than its opening. A bought fitting must fit both profiles (its set's fitting.fit). A printed fitting is
  * drawn for the profiles it joins, so it goes with any; a join whose fitting comes later is not held to one. A blind
  * join's hex key must also reach its head through the access hole across b (keyBlocked), as fasten.access needs it: an
- * OpenBeam's slanted slot floor keeps the key off a head in its own slot. Null where it fits, else why not. @param {object} x a frame join (frameModelOf's joins) @param {{ model: object, roll: number }} pa a's profile as sized
+ * OpenBeam's slanted slot floor keeps the key off a head in its own slot. Null where it fits, else why not.
+ * @param {object} x a frame join (frameModelOf's joins) @param {{ model: object, roll: number }} pa a's profile as sized
  * @param {{ model: object, roll: number }} pb b's @param {object} given the workspace's sets
  * @param {(profile: object, length: number) => object} [beamOf] a beam's model of a profile and length (beamModel's; a caller asking often keeps them)
  * @returns {string | null}
@@ -685,6 +691,12 @@ export function feetText(feet) {
 }
 
 // a limit's figure in words: what a lighter profile does there
+// one limit the sizing holds to, in words: a racking case, a sag at a place, a lowest mode, or a margin on strength
+const limitSaid = (l) => {
+  if (l.limit === 'rack') return `${l.where}: ${l.what}`;
+  if (l.limit === 'deflection') return `${n3(l.value, 3)} mm at ${l.what ?? l.where}`;
+  return l.limit === 'frequency' ? `${n3(l.value, 1)} Hz` : `${n3(l.value, 2)}x`;
+};
 const sayLimit = (g) => {
   if (!g) return 'the lightest in the list';
   if (g.limit === 'fit') return `a join: with ${g.lighter}, ${g.where} does not go together (${g.why})`;
@@ -736,16 +748,19 @@ export function uncheckedText(list) {
  */
 export function sizingText(r) {
   const lines = [
-    `${r.ok ? 'sized' : 'no profile in the list meets every limit; nearest'}: ${n3(r.total, 3)} kg of grouped beams (drawn ${n3(r.drawn, 3)} kg), ${r.tried} designs solved (${r.search === 'every' ? 'every design ranked by mass' : 'by steps'})`,
+    `${r.ok ? 'sized' : 'no profile in the list meets every limit; nearest'}: ${n3(r.total, 3)}` +
+      ` kg of grouped beams (drawn ${n3(r.drawn, 3)} kg), ${r.tried} designs solved (` +
+      `${r.search === 'every' ? 'every design ranked by mass' : 'by steps'})`,
   ];
   lines.push('group | profile | kg | set by | margin');
   for (const x of r.rows)
     lines.push(
-      `${x.group} | ${x.choice}${x.drawn.length === 1 && x.drawn[0] === x.choice ? '' : ` (drawn ${x.drawn.join(', ')})`} | ${n3(x.kg, 3)} | ${sayLimit(x.governs)} | ${x.margin == null ? '-' : `${n3(x.margin, 2)}x`}`,
+      `${x.group} | ${x.choice}` +
+        `${x.drawn.length === 1 && x.drawn[0] === x.choice ? '' : ` (drawn ${x.drawn.join(', ')})`}` +
+        ` | ${n3(x.kg, 3)} | ${sayLimit(x.governs)} | ` +
+        `${x.margin == null ? '-' : `${n3(x.margin, 2)}x`}`,
     );
-  lines.push(
-    `limits: ${r.limits.map((l) => `${l.limit} ${l.limit === 'rack' ? `${l.where}: ${l.what}` : l.limit === 'deflection' ? `${n3(l.value, 3)} mm at ${l.what ?? l.where}` : l.limit === 'frequency' ? `${n3(l.value, 1)} Hz` : `${n3(l.value, 2)}x`} (${l.from})`).join('; ')}`,
-  );
+  lines.push(`limits: ` + r.limits.map((l) => `${l.limit} ${limitSaid(l)} (${l.from})`).join('; '));
   const passed = uncheckedText(r.unchecked);
   if (passed) lines.push(`not checked: ${passed}`);
   const feet = feetText(r.feet);
@@ -770,7 +785,8 @@ export function sizeChecks(s, f, helpers) {
   const text = r.rows
     .map(
       (x) =>
-        `${x.group}: ${x.choice}, ${n3(x.kg, 3)} kg, ${x.governs ? `set by ${sayLimit(x.governs)}, ${n3(x.margin, 2)} times inside ${x.governs.limit === 'fit' ? 'its nearest limit' : 'it'} as chosen` : 'the lightest in the list'}`,
+        `${x.group}: ${x.choice}, ${n3(x.kg, 3)} kg, ` +
+        `${x.governs ? `set by ${sayLimit(x.governs)}, ${n3(x.margin, 2)} times inside ${x.governs.limit === 'fit' ? 'its nearest limit' : 'it'} as chosen` : 'the lightest in the list'}`,
     )
     .join('; ');
   const broke =
@@ -779,7 +795,10 @@ export function sizeChecks(s, f, helpers) {
       : `${r.worst?.limit} at ${r.worst?.where}`;
   f(
     r.ok ? 'info' : 'warn',
-    `${r.ok ? 'sized' : `no profile in the list meets every limit: the nearest breaks ${broke} ${n3(r.worst.ratio, 2)} times over`}: ${text}. ${n3(r.total, 3)} kg of grouped beams against ${n3(r.drawn, 3)} kg drawn (cad frame --size --write writes the profiles in)${r.feet?.length ? `. ${feetText(r.feet).replace(/^t/, 'T')}` : ''}`,
+    `${r.ok ? 'sized' : `no profile in the list meets every limit: the nearest breaks ${broke} ${n3(r.worst.ratio, 2)} times over`}` +
+      `: ${text}. ${n3(r.total, 3)} kg of grouped beams against ${n3(r.drawn, 3)} kg drawn (cad ` +
+      `frame --size --write writes the profiles in)` +
+      `${r.feet?.length ? `. ${feetText(r.feet).replace(/^t/, 'T')}` : ''}`,
     r.ok ? null : 'frame.size: not met',
     {
       code: 'frame.size',
@@ -821,22 +840,15 @@ export function writeSizing(raw, expanded, r) {
       if (!models.has(name)) models.set(name, profileModel(name, {}, givenFor(context, name)));
       return models.get(name);
     };
-  // each beam's section axes in the world, as drawn and as written: x across its width, y up its height, u along it
-  const axes = (b, roll) => {
-    const X = [b.W[0], b.W[4], b.W[8]],
-      Y = [b.W[1], b.W[5], b.W[9]],
-      c = Math.cos((roll * Math.PI) / 180),
-      sn = Math.sin((roll * Math.PI) / 180);
-    return { X: X.map((v, k) => c * v + sn * Y[k]), Y: Y.map((v, k) => c * v - sn * X[k]), u: b.u };
-  };
+  // each beam's section axes in the world, as drawn and as written (faceAxes)
   const was = (id) => {
     const b = r.fm.beams.get(id);
-    return { b, profile: modelOf(b.m.profile.name), ax: axes(b, 0) };
+    return { b, profile: modelOf(b.m.profile.name), ax: faceAxes(b, 0) };
   };
   const now = (id) => {
     const x = by.get(id),
       w = was(id);
-    return x ? { b: w.b, profile: modelOf(x.profile), ax: axes(w.b, x.roll) } : w;
+    return x ? { b: w.b, profile: modelOf(x.profile), ax: faceAxes(w.b, x.roll) } : w;
   };
   const half = (q, dir) =>
     (Math.abs(dot(dir, q.ax.X)) * q.profile.width + Math.abs(dot(dir, q.ax.Y)) * q.profile.height) / 2;
@@ -951,7 +963,10 @@ export function writeSizing(raw, expanded, r) {
       m = model(modelOf(x.profile), { end });
     } catch (e) {
       throw new Error(
-        `the sized profiles do not fit as drawn, so nothing is written: ${it.id}, a ${it.fitting.kind} on ${beamId}'s end ${end}, cannot be drawn for ${x.profile} (${String(e.message).replace(/^\w+: /, '')}); leave ${x.profile} out of frame.size.profiles, or change the foot`,
+        `the sized profiles do not fit as drawn, so nothing is written: ${it.id}, a ` +
+          `${it.fitting.kind} on ${beamId}'s end ${end}, cannot be drawn for ${x.profile} (` +
+          `${String(e.message).replace(/^\w+: /, '')}); leave ${x.profile} out of ` +
+          `frame.size.profiles, or change the foot`,
       );
     }
     const tap = m.ops.find((o) => o.op === 'tap'),
@@ -994,7 +1009,10 @@ export function writeSizing(raw, expanded, r) {
       at = mb[2].startsWith('-') ? L + s : s;
     if (at < -1e-6 || at > L + 1e-6)
       throw new Error(
-        `the sized profiles do not fit as drawn, so nothing is written: join ${j.a} would meet ${mb[1]} at ${n3(at)} mm, past its ${n3(L)} mm (a deeper beam there stands past the end of the one it meets, and its ends do not agree on a move); give that group a profile no deeper (frame.size.groups and profiles), or move the beam by hand`,
+        `the sized profiles do not fit as drawn, so nothing is written: join ${j.a} would meet ` +
+          `${mb[1]} at ${n3(at)} mm, past its ${n3(L)} mm (a deeper beam there stands past the end ` +
+          `of the one it meets, and its ends do not agree on a move); give that group a profile no ` +
+          `deeper (frame.size.groups and profiles), or move the beam by hand`,
       );
   }
   return out;
