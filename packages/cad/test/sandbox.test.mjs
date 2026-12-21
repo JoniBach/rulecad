@@ -217,9 +217,11 @@ test(
 );
 
 test("a helper package's dot-files are not its sources: a scratch module another package's tests write beside them, gone mid-read, does not crash cad", () => {
-  // The fixings tests write .readme-example-<n>.mjs into their package while they run; cad, started in parallel (CI
+  // The fixings tests wrote .readme-example-<n>.mjs into their package while they ran; cad, started in parallel (CI
   // runs the packages' tests at once), listed the folder, then read a file already deleted (ENOENT, seen on Windows).
-  // A directory named like a module stands in for that file: reading it throws, so only skipping dot-files passes
+  // They now write it in a temporary folder (test/no-scratch-in-packages.test.mjs holds that), but an editor's or a
+  // tool's dot-file can still come and go there. A directory named like a module stands in for one: reading it
+  // throws, so only skipping dot-files passes
   const dir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/fixings'))),
     probe = path.join(dir, '.cad-dotfile-probe.mjs');
   fs.mkdirSync(probe, { recursive: true });

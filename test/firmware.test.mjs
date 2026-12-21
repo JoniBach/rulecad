@@ -1,9 +1,13 @@
 // The firmware's checks that need no Arduino toolchain: which sketches CI compiles, the job that compiles them, the
 // readers scripts/firmware.mjs uses, and the arm's sender held to the streamer's own limits. The compile and the
-// simulated Uno run in CI's firmware job (node scripts/firmware.mjs --simulate).
+// simulated Uno run in CI's firmware job (node scripts/firmware.mjs --simulate), and only there: the streamer's own
+// answers to ? and ! are checked by running them on that simulated board, not by reading the sketch.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   sketches,
@@ -14,6 +18,7 @@ import {
   ceilingCheck,
   shortBlock,
   simulations,
+  queryProblems,
 } from '../scripts/firmware.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -167,16 +172,47 @@ test("firmware: the dry run takes the protocol's own ? and ! lines, and answers 
     r.said.filter((s) => /^[?!]/.test(s)),
     ['?  q 1200 400 0 0', '!  ok', '?  q 1200 0 0 0'],
   );
-  // the streamer's own answer to ?, from arm.ino, is "q " then a position for each axis (three on the Uno) each followed by
-  // a space, then the count
-  assert.match(
-    read(`${ARM}/firmware/arm/arm.ino`),
-    /if \(c == '\?'\) \{ Serial\.print\(F\("q "\)\); for \(uint8_t i = 0; i < AXES; i\+\+\) \{ Serial\.print\(ax\[i\]\.position\); Serial\.print\(' '\); \} Serial\.println\(count\(\)\)/,
+});
+
+test("firmware: the streamer's own ? and ! are run on the simulated board in CI, and what they answer is read so", () => {
+  // The streamer itself answers ? and ! only where the Arduino toolchain is: CI's firmware job compiles it and runs
+  // queryChecks on a simulated Uno and Mega (node scripts/firmware.mjs --simulate), and any problem queryProblems names
+  // fails that job. Here, the reading of the answers: "q ", a position for each axis and the count queued; "ok" to !;
+  // then a count of none, the position the board stepped to, and no step after.
+  const good = { axes: 3, busy: 'q 108 0 0 2', stop: 'ok', still: 'q 109 0 0 0', position: [109, 0, 0], after: 0 };
+  assert.deepEqual(queryProblems(good), []);
+  assert.deepEqual(
+    queryProblems({
+      ...good,
+      axes: 8,
+      busy: 'q 109 0 0 0 0 0 0 0 2',
+      still: 'q 112 0 0 0 0 0 0 0 0',
+      position: [112, 0, 0, 0, 0, 0, 0, 0],
+    }),
+    [],
+    "the Mega's eight axes",
   );
-  assert.match(
-    read(`${ARM}/firmware/arm/arm.ino`),
-    /if \(c == '!'\) \{ head = tail = 0; running = false; waiting = false; chained = false; Serial\.println\(F\("ok"\)\)/,
+  // a streamer whose ! leaves the queue (head = tail = 0 taken out), answering with commas: what the simulated Uno gave
+  assert.deepEqual(
+    queryProblems({ ...good, busy: 'q 108,0,0,2', still: 'q 110,0,0,1', position: [111, 0, 0], after: 100 }),
+    [
+      '? with two blocks queued was answered "q 108,0,0,2", and the streamer answers "q ", a position for each of its 3 axes, and the count of blocks queued',
+      '? after ! was answered "q 110,0,0,1", and the streamer answers "q ", a position for each of its 3 axes, and the count of blocks queued: none, as ! empties the queue',
+      '100 steps ran after !, and it stops the block running',
+    ],
   );
+  assert.match(queryProblems({ ...good, busy: 'q 108 0 0' })[0], /^\? with two blocks queued was answered "q 108 0 0"/);
+  assert.match(queryProblems({ ...good, busy: 'q 108 0 0 0' })[0], /^\? with two blocks queued/, 'a count of none');
+  assert.deepEqual(queryProblems({ ...good, stop: 'error: stopped' }), [
+    '! was answered "error: stopped", and the streamer answers "ok"',
+  ]);
+  assert.deepEqual(queryProblems({ ...good, position: [110, 0, 0] }), [
+    '? after ! gave the position 109 0 0, and the board had stepped to 110 0 0',
+  ]);
+  // the simulation runs the checks once on each board and fails the job on each problem
+  const script = flat(read('scripts/firmware.mjs'));
+  assert.match(script, /const asks = measure \? queryChecks\(flash, avr, board\) : null;/);
+  assert.match(script, /for \(const p of queryProblems\(r\.asks\)\) fail\(p\)/);
 });
 
 test('firmware: the streamer refuses a block past MAX_RATE by name, and steps its axes on port D', () => {
@@ -248,17 +284,56 @@ test('firmware: a block must last as long as its line and answer take, and the s
   assert.equal(send.dryRun(['m 70 70 70 8000 8000 8000 100000 0 0']).m, 1);
   // the soonest a block can be over is at its fastest of entry, peak and exit: 70 steps at a peak of 4000 last 17.5 ms
   assert.equal(send.dryRun(['m 70 0 0 0 4000 0 100000 35 35']).m, 1);
-  // send.mjs checks the whole file before it opens the port, not only on a dry run
-  assert.match(
-    read(`${ARM}/send.mjs`),
-    /let r, lines, st;\n  try \{ st = streamerOf\(machine\); lines = jobLines\(file, machine, \{ home: !has\('no-home'\) \}\); \} catch \(e\) \{ console\.error\(`\$\{has\('dry-run'\) \? 'dry run' : 'not sent'\}.*\n  try \{ r = dryRun\(lines, \{ machine \}\); \} catch \(e\) \{ console\.error\(`\$\{has\('dry-run'\) \? 'dry run' : 'not sent'\}/,
-  );
   // the worked arm plans with a least block time that covers a 60-character line: (60 + 1 + 4) x 10 / 115200 + 0.0051 =
   // 0.01074 s, under its task.blockTime of 0.011 (the worked file's lines are 34 to 41 characters)
   for (const f of [ARM, COPY]) {
     const task = JSON.parse(read(`${f}/assemblies/arm.json`)).task;
     assert.equal(task.blockTime, 0.011, f);
     assert.ok(send.leastBlockTime('m'.padEnd(60, ' ')) <= task.blockTime, f);
+  }
+});
+
+test('firmware: the sender, run as a command, checks the whole file and says "not sent" before it opens the port', (t) => {
+  // A plain file stands in for the port, holding a line of its own: opening it to write would empty it. Two files the
+  // sender refuses, one it cannot turn into lines (eight axes for the Uno's three) and one its dry run refuses (a block
+  // past MAX_RATE), each end the command with "not sent" (or "dry run" with --dry-run) and leave the port as it was.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-sender-')),
+    port = path.join(dir, 'port');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(port, 'untouched\n');
+  const move = (steps, peak) => ({
+    type: 'move',
+    steps,
+    rate: { entry: 0, peak, exit: 0, accel: 20000 },
+    accelSteps: 50,
+    decelSteps: 50,
+  });
+  const run = (name, blocks, axes, ...more) => {
+    const file = path.join(dir, `${name}.steps.json`);
+    fs.writeFileSync(file, JSON.stringify({ format: 'rulecad.steps/1', axes: new Array(axes).fill({}), blocks }));
+    return spawnSync(process.execPath, [`${ROOT}${ARM}/send.mjs`, file, ...more], {
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+  };
+  const refused = {
+    eight: [[move([100, 0, 0, 0, 0, 0, 0, 0], 1000)], 8, /8 axes in the file, and the streamer has 3/],
+    fast: [[move([100, 0, 0], 9000)], 3, /9000 steps\/s is past the streamer's MAX_RATE of 8000/],
+  };
+  for (const [name, [blocks, axes, why]] of Object.entries(refused)) {
+    const sent = run(name, blocks, axes, '--port', port);
+    assert.equal(sent.status, 1, `${name}: ${sent.stderr}`);
+    assert.match(sent.stderr, new RegExp(`^not sent: .*${why.source}`), name);
+    assert.equal(fs.readFileSync(port, 'utf8'), 'untouched\n', `${name}: the port was never opened`);
+    const dry = run(name, blocks, axes, '--dry-run');
+    assert.equal(dry.status, 1, `${name}: ${dry.stderr}`);
+    assert.match(dry.stderr, new RegExp(`^dry run: .*${why.source}`), name);
+  }
+  // and a file it takes goes on to the port: stty, which sets the port up, refuses a plain file (no stty on Windows)
+  if (process.platform !== 'win32') {
+    const sent = run('good', [move([100, 0, 0], 1000)], 3, '--port', port);
+    assert.equal(sent.status, 1);
+    assert.ok(sent.stderr.startsWith(`stty ${port}: `), sent.stderr);
   }
 });
 

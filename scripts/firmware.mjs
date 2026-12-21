@@ -317,6 +317,56 @@ export function stopChecks(flash, avr, lines, board = 'uno') {
   return out;
 }
 
+/** ? and ! on a simulated board, run as the sender sends them rather than read from the sketch's source: with three blocks
+ * of 4000 steps at 1000 steps/s on the first axis taken (one running, the others queued), ? answers "q ", a position for
+ * each axis and the count queued; ! answers "ok", stops the block running and empties the queue; a ? after it counts
+ * none and gives the steps the board made; and no step follows the !. queryProblems reads what this gives.
+ * @param {Uint8Array} flash @param {object} avr @param {'uno' | 'mega'} [board]
+ * @returns {{ axes: number, busy: string, stop: string, still: string, position: number[], after: number }} */
+export function queryChecks(flash, avr, board = 'uno') {
+  const u = uno(flash, avr, { board }),
+    steps = () => u.edges.reduce((t, e) => t + e.length, 0);
+  ready(u);
+  u.ask('e');
+  const block = `m 4000 ${new Array(u.axes - 1).fill(0).join(' ')} 1000 1000 1000 10000 0 0`;
+  for (let i = 0; i < 3; i++) u.ask(block);
+  u.run(() => false, CLOCK / 10);
+  const busy = u.ask('?'),
+    stop = u.ask('!'),
+    still = u.ask('?'),
+    position = [...u.position],
+    n = steps();
+  u.run(() => false, CLOCK / 10);
+  const after = steps() - n;
+  u.ask('d');
+  return { axes: u.axes, busy, stop, still, position, after };
+}
+
+/** What is wrong with the answers queryChecks gives, in words: none when ? and ! answer as the sender and STREAMER.md
+ * say. @param {{ axes: number, busy: string, stop: string, still: string, position: number[], after: number }} r
+ * @returns {string[]} */
+export function queryProblems({ axes, busy, stop, still, position, after }) {
+  const out = [],
+    read = (a) => {
+      const n = /^q (-?\d+ )+\d+$/.test(a) ? a.slice(2).split(' ').map(Number) : [];
+      return n.length === axes + 1 ? { position: n.slice(0, axes), count: n[axes] } : null;
+    },
+    before = read(busy),
+    then = read(still),
+    shape = `"q ", a position for each of its ${axes} axes, and the count of blocks queued`;
+  if (!before || before.count < 1)
+    out.push(`? with two blocks queued was answered "${busy}", and the streamer answers ${shape}`);
+  if (stop !== 'ok') out.push(`! was answered "${stop}", and the streamer answers "ok"`);
+  if (!then || then.count !== 0)
+    out.push(`? after ! was answered "${still}", and the streamer answers ${shape}: none, as ! empties the queue`);
+  else if (then.position.join() !== position.join())
+    out.push(
+      `? after ! gave the position ${then.position.join(' ')}, and the board had stepped to ${position.join(' ')}`,
+    );
+  if (after) out.push(`${after} steps ran after !, and it stops the block running`);
+  return out;
+}
+
 /** The ways a block's steps run through the streamer's tick(): at its cruise (no change of speed, no division), speeding up
  * and slowing down (a float multiply and a division, gap = 1000000 / rate, on every step). */
 export const PHASES = ['cruise', 'up', 'down'];
@@ -472,6 +522,7 @@ export async function simulate({
       );
   const lines = send.jobLines(file, machine);
   const stops = measure ? stopChecks(flash, avr, lines, board) : null;
+  const asks = measure ? queryChecks(flash, avr, board) : null;
   // every homed axis's switch 300 steps from where it starts, in its homing direction
   const limits = machine.axes.map((a) => (a.homing ? { dir: a.homing.direction, at: 300 } : null));
   const u = uno(flash, avr, { limits, board });
@@ -576,6 +627,7 @@ export async function simulate({
       : null,
     maxRates: machine.axes.map((a) => a.maxRate),
     stops,
+    asks,
   };
 }
 
@@ -764,6 +816,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
           fail(
             `! and d sent while a block waited for room were answered ${stopQueue.answers.join(', ')}, the drivers ${stopQueue.off ? 'off' : 'on'}, ${stopQueue.after} steps after: the waiting block is dropped, the queue emptied, the drivers off`,
           );
+      }
+      if (r.asks) {
+        console.log(
+          `  ? with two blocks queued answered "${r.asks.busy}"; ! answered "${r.asks.stop}", then ? "${r.asks.still}", ${r.asks.after} steps after`,
+        );
+        for (const p of queryProblems(r.asks)) fail(p);
       }
       for (const [k, m] of r.maxRates.entries())
         if (m > max) fail(`axis ${k} of the machine asks ${m} steps/s, past the streamer's MAX_RATE of ${max}`);
