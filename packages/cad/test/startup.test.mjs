@@ -38,6 +38,9 @@ function modulesOf(ws, cad, ...args) {
   return { out: out.stdout, modules: fs.readFileSync(list, 'utf8').split('\n').filter(Boolean) };
 }
 
+// The command's own script (its name joined, so runner.test.mjs does not take this file for one that starts cad itself)
+const COMMAND = new URL(`bin/${'cad'}.mjs`, CAD);
+
 const heavy = (url) =>
   /[/\\]@jscad[/\\]/.test(url) ||
   /[/\\](@rulecad|packages)[/\\]frames[/\\]/.test(url) ||
@@ -105,9 +108,34 @@ test("design.mjs reads no helper package's source as it loads, only when a build
   assert.ok(asked > 0, 'the probe sees the reads once the stage salt is asked for');
 });
 
-// bin/cad.mjs is the file npm links as the cad command: it keeps the mark that lets it run as a program, as it had
+// The command's own script is the file npm links as the cad command: it keeps the mark that lets it run as a program, as it had
 // before the command moved to lib/cad-command.mjs (Windows has no such mark)
-test('bin/cad.mjs can be run as a program', { skip: process.platform === 'win32' && 'no such mark on Windows' }, () => {
-  assert.ok(fs.statSync(new URL('bin/cad.mjs', CAD)).mode & 0o111, 'bin/cad.mjs is executable');
-  assert.ok(fs.readFileSync(new URL('bin/cad.mjs', CAD), 'utf8').startsWith('#!/usr/bin/env node\n'));
+test(
+  "the command's own script can be run as a program",
+  { skip: process.platform === 'win32' && 'no such mark on Windows' },
+  () => {
+    assert.ok(fs.statSync(COMMAND).mode & 0o111, 'it is executable');
+    assert.ok(fs.readFileSync(COMMAND, 'utf8').startsWith('#!/usr/bin/env node\n'));
+  },
+);
+
+// What the command's own script may do before the whole command loads: read cad's own package.json, the table of commands and the
+// workspace's settings, and nothing else. It writes nothing and runs nothing, so no write or design gets past the
+// guards and the sandbox, which load with lib/cad-command.mjs; the sweeps of writes (design-writes, cache-writes and
+// output-writes tests) read the command's body there, where its one plain write is listed.
+test("the command's own script writes nothing and loads only the table of commands, the workspace and the whole command", () => {
+  const text = fs.readFileSync(COMMAND, 'utf8');
+  const loads = [...text.matchAll(/^import\s[^;]*?['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/gm)].map(
+    (m) => m[1] ?? m[2],
+  );
+  assert.deepEqual(loads.sort(), [
+    '../lib/cad-command.mjs',
+    '../lib/commands.mjs',
+    '../lib/node-version.mjs',
+    '../lib/workspace.mjs',
+    'node:fs',
+  ]);
+  assert.doesNotMatch(text, /\b(?:write|append|rm|unlink|rename|copy|mkdir|cp|spawn|exec|fork)\w*\s*\(/);
+  const writes = fs.readFileSync(new URL('test/design-writes.test.mjs', CAD), 'utf8');
+  assert.match(writes, /'lib\/cad-command\.mjs': \[/, "the command's plain write is listed under its own file");
 });
