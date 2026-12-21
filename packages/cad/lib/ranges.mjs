@@ -1,7 +1,7 @@
 // A figure read from a design's file, held to the range it makes sense in, before anything is worked out from it: a
 // typo or a slip of unit (a lead screw of diameter 0, a duty of 5, a frame limit of 0) is refused by the file and field
 // it was read from, never carried on into a confident nonsense finding ("-1070227324049060100 N", "Infinity times
-// over"). The words are fasten.mjs's: `${what}: "length" is the screw's length, above 0 mm (got 0)` (issue #524).
+// over"). The words are the screw check's (@rulecad/fixings/check): `${what}: "length" is the screw's length, above 0 mm (got 0)` (issue #524).
 
 const shown = (v) => (typeof v === 'number' ? String(v) : (JSON.stringify(v) ?? String(v)));
 const unitOf = (unit) => (unit ? ` ${unit}` : '');

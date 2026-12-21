@@ -54,11 +54,8 @@
     }
   },
   "packages/cad/lib/fasten.mjs": {
-    "complexity": {
-      "count": 2
-    },
     "no-shadow": {
-      "count": 8
+      "count": 2
     }
   },
   "packages/cad/lib/fittings.mjs": {
@@ -301,6 +298,14 @@
   "packages/fixings/bolts.mjs": {
     "complexity": {
       "count": 1
+    }
+  },
+  "packages/fixings/check.mjs": {
+    "complexity": {
+      "count": 1
+    },
+    "no-shadow": {
+      "count": 3
     }
   },
   "packages/fixings/hardware.mjs": {

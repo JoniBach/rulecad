@@ -1,14 +1,16 @@
 // cad's tests of the screw check's stages (issue #473): fastenOf follows each screw through stages that take and
-// return plain data (SCREW_STAGES), and the codes its findings are said under come from the stages' own list (CODES),
-// so a stage cannot say a code the list lacks and have its findings dropped. Each stage is called alone here, on a
-// small fixture: an M3 cap screw through a 3 mm bracket into a 12 mm base, in a pilot 9 mm deep. The shared helpers
-// are in ./helpers.mjs.
+// return plain data (SCREW_STAGES, @rulecad/fixings/check's since issue #506), and the codes its findings are said
+// under come from the stages' own list (CODES), so a stage cannot say a code the list lacks and have its findings
+// dropped. Each stage is called alone here, on a small fixture read by fixings' jointOf, as cad's adapter reads an
+// assembly: an M3 cap screw through a 3 mm bracket into a 12 mm base, in a pilot 9 mm deep. The shared helpers are in
+// ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import './helpers.mjs';
 import { fixingsFor } from '@rulecad/fixings';
-import { fastenChecks, CODES, SCREW_STAGES, stageSay, FASTEN } from '../lib/fasten.mjs';
+import { jointOf } from '@rulecad/fixings/check';
+import { fastenChecks, CODES, SCREW_STAGES, stageSay } from '../lib/fasten.mjs';
 import { named } from '../lib/parts.mjs';
 import { jscad } from '../lib/design.mjs';
 
@@ -63,8 +65,8 @@ test("fasten stages: CODES is the stages' codes in their order, and a stage may 
     'fasten.torque',
     'fasten.access',
   ]);
-  // every code fasten.mjs says for a screw (say('fasten.…')) is one a stage lists
-  const src = fs.readFileSync(new URL('../lib/fasten.mjs', import.meta.url), 'utf8'),
+  // every code the screw check says for a screw (say('fasten.…')) is one a stage lists
+  const src = fs.readFileSync(new URL('../../fixings/check.mjs', import.meta.url), 'utf8'),
     listed = new Set(CODES);
   for (const [, code] of src.matchAll(/\bsay\(\s*'(fasten\.[a-z]+)'/g)) assert.ok(listed.has(code), code);
   // a stub stage that says a code it does not list is refused, so its finding cannot be lost
@@ -97,53 +99,26 @@ const plate = (name, z0, z1, d, depth = null) => {
   const [p] = named({ body: booleans.subtract(body, bore) }, { body: { label: name } });
   return { ...p, item: name, leaf: name };
 };
+const axis = () => ({ name: 'screw 1', O: [0, 0, 20], D: [0, 0, -1] }); // (down the middle of the plates)
 // The joint the stages are given, as fastenOf reads it from { screw: 'M3 cap', through: ['bracket'], into: 'base' }:
 // the bracket `lift` mm over the base, its hole `clear` mm across; the base's pilot `pilot` mm across, 9 mm deep
 function joint({ lift = 0, clear = CLEAR, pilot = PILOT, torque = null } = {}) {
   const bracket = plate('bracket', 12 + lift, 15 + lift, clear),
-    base = plate('base', 0, 12, pilot, 9),
-    m = F.screwModel(fx, { length: 10, head: 'cap', anyLength: true }),
-    head = { form: 'cap', across: m.headDiameter, height: m.headHeight, angle: 90 },
-    hole = (kind) => F.holeModel(fx, { kind });
-  return {
-    s: { a: { fits: [] }, objects: [], num: Number, project: 'stages' },
+    base = plate('base', 0, 12, pilot, 9);
+  return jointOf({
     F,
-    fx,
-    form: 'cap',
-    head,
-    washer: null,
-    nutModel: (kind) => F.nutModel(fx.thread, { kind }),
-    x: { screw: 'M3 cap', through: ['bracket'], into: 'base' },
-    through: ['bracket'],
+    material: 'pla',
+    printer: 'x1c',
+    entry: { screw: 'M3 cap', through: ['bracket'], into: 'base', ...(torque != null ? { torque } : {}) },
     members: [
       { name: 'bracket', parts: [bracket] },
       { name: 'base', parts: [base] },
     ],
-    yoke: false,
-    wantNut: null,
-    given: null,
-    torque,
-    slotAt: null,
-    drive: null,
-    boughtMount: null,
-    Wm: null,
-    R: Math.max(head.across, fx.major * 2.2) / 2 + 1.5,
-    clr: { close: hole('close'), normal: hole('clearance'), loose: hole('loose') },
-    compRest: null,
-    clrDrilled: { close: null, normal: null, loose: null },
-    sizeTol: FASTEN.size.value,
-    material: 'pla',
-    printer: 'x1c',
     parts: [bracket, base],
-    ids: ['bracket', 'base'],
-    opts: { access: false },
-    unread: new Set(),
-    rel: { general: [], screws: [] },
-    k: 0,
-  };
+    axes: [axis()],
+  });
 }
 const stage = (name) => SCREW_STAGES.find((st) => st.name === name);
-const axis = () => ({ name: 'screw 1', O: [0, 0, 20], D: [0, 0, -1] }); // (down the middle of the plates)
 // What the stages before `name` found for the joint's one screw: the plain data that stage is given. Its findings so
 // far are cleared, so that the stage's own are what it leaves
 function upTo(J, name) {

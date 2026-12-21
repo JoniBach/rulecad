@@ -245,7 +245,7 @@ test("frame.nut: a slot nut that runs under a blind join's head fails, the head 
 });
 
 test('fasten: every code a screw is said under is in CODES, so none of its findings is dropped', () => {
-  const src = fs.readFileSync(new URL('../lib/fasten.mjs', import.meta.url), 'utf8'),
+  const src = fs.readFileSync(new URL('../../fixings/check.mjs', import.meta.url), 'utf8'),
     said = new Set([...src.matchAll(/\bsay\(\s*'(fasten\.[a-z]+)'/g)].map((m) => m[1]));
   for (const code of said) assert.ok(CODES.includes(code), `${code} is said but not in CODES`);
   for (const code of ['fasten.stack', 'fasten.wall']) assert.ok(said.has(code) && CODES.includes(code), code);
