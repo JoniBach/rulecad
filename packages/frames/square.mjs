@@ -13,6 +13,7 @@
 // Units: mm, degrees.
 import { CUT_DEFAULTS } from './cutlist.mjs';
 import { isNum, shown, mm2 as mm, r3, finding } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const r2 = (x) => +x.toFixed(2);
 
@@ -44,30 +45,44 @@ export function squareness(width, height, o = {}) {
     ['height', height],
   ])
     if (!(isNum(v) && v > 0))
-      throw new Error(
+      refuse(
+        'frames.input',
         `${what}: ${k} is the bay's opening, inside face to inside face, a number of mm above 0 (got ${shown(v)})`,
+        { field: k, got: v },
       );
   if (!o || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: the options are { tolerance, cuts, plays } (got ${shown(o)})`);
+    refuse('frames.input', `${what}: the options are { tolerance, cuts, plays } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
   for (const k of Object.keys(o))
     if (!['tolerance', 'cuts', 'plays'].includes(k))
-      throw new Error(`${what}: no option "${k}": it takes tolerance (the cut tolerance in mm), cuts and plays`);
+      refuse(
+        'frames.input',
+        `${what}: no option "${k}": it takes tolerance (the cut tolerance in mm), cuts and plays`,
+        { field: k },
+      );
   const given = o.tolerance != null,
     t = given ? o.tolerance : CUT_DEFAULTS.tolerance.value;
   if (!(isNum(t) && t >= 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: tolerance is how far a cut may be from its length either way, a number of mm, 0 or more (got ${shown(o.tolerance)})`,
+      { field: 'tolerance', got: o.tolerance },
     );
   const d = Math.hypot(width, height),
     span = (along) => (along === 'width' ? width : height),
     side = (x, i, k) => {
       if (!x || typeof x !== 'object' || !['width', 'height'].includes(x.along))
-        throw new Error(
+        refuse(
+          'frames.input',
           `${what}: ${k} ${i + 1} is { name, along: 'width' or 'height'${k === 'plays' ? ', slip' : ''} } (got ${shown(x)})`,
+          { field: k, got: x },
         );
     };
   for (const k of ['cuts', 'plays'])
-    if (o[k] != null && !Array.isArray(o[k])) throw new Error(`${what}: ${k} is a list (got ${shown(o[k])})`);
+    if (o[k] != null && !Array.isArray(o[k]))
+      refuse('frames.input', `${what}: ${k} is a list (got ${shown(o[k])})`, { field: k });
   const tk = given ? 'given' : CUT_DEFAULTS.tolerance.kind,
     big = width >= height ? 'width' : 'height';
   const cuts = o.cuts ?? [
@@ -78,7 +93,11 @@ export function squareness(width, height, o = {}) {
     side(c, i, 'cuts');
     const ti = c.tolerance ?? t;
     if (!(isNum(ti) && ti >= 0))
-      throw new Error(`${what}: cuts ${i + 1}: tolerance is a number of mm, 0 or more (got ${shown(c.tolerance)})`);
+      refuse(
+        'frames.input',
+        `${what}: cuts ${i + 1}: tolerance is a number of mm, 0 or more (got ${shown(c.tolerance)})`,
+        { field: 'tolerance', got: c.tolerance },
+      );
     const made = c.printed ? 'printed' : 'cut';
     return {
       term: `${c.name ?? `beam ${i + 1}`} ${made}`,
@@ -92,8 +111,10 @@ export function squareness(width, height, o = {}) {
   (o.plays ?? []).forEach((p, i) => {
     side(p, i, 'plays');
     if (!(isNum(p.slip) && p.slip >= 0))
-      throw new Error(
+      refuse(
+        'frames.input',
         `${what}: plays ${i + 1}: slip is the join's play along the beam it meets, a number of mm, 0 or more (got ${shown(p.slip)})`,
+        { field: 'slip', got: p.slip },
       );
     terms.push({
       term: `${p.name ?? `join ${i + 1}`} play`,

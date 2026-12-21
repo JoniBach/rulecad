@@ -54,6 +54,52 @@ export const shown = (v) => {
   return s.length > 80 ? `${s.slice(0, 77)}...` : s;
 };
 /**
+ * What a refusal carries for programs, beside its words: the same shape as @rulecad/fea's (its refuse.mjs).
+ * @typedef {{ field: string, got?: unknown, [more: string]: unknown }} Refused
+ *   field: the input refused, by name ('length', 'printer'; the whole input as 'input', 'sizes' or the like); got: the
+ *   value refused, as it was given (undefined where it was left out); more: anything else that helps
+ */
+/**
+ * Refuses input: throws an Error whose message is `text`, in plain words for people, and which carries for programs a
+ * `code` (what kind of fault: 'fixings.input', 'frames.fit'; the codes are listed in the fixings and frames READMEs),
+ * the `field` refused and the value it `got`. A program branches on `code`, never on the words, which may change. It
+ * gives the error @rulecad/fea's refuse() gives (frames imports that one; fixings, which does not depend on
+ * @rulecad/fea, keeps this copy, and a test holds the two to the same shape).
+ * @param {string} code what was refused: '<package>.<what>'
+ * @param {string} text what is wrong and what to give instead
+ * @param {Refused} refused the field refused and the value it got, and anything else worth carrying
+ * @returns {never}
+ */
+export function refuse(code, text, { field, got, ...more }) {
+  throw Object.assign(new Error(text), { code, field, got, ...more });
+}
+/**
+ * A caught refusal's words without the name of the function that refused ("hole: ..." is "..."), for a caller that
+ * says them again under its own name, keeping the refusal's code (passOn). Where names are given, only those are
+ * taken off; else any one word before a colon. Words with no such name are as they were.
+ * @param {unknown} e the error caught @param {...string} names the functions whose name may lead its words
+ * @returns {string}
+ */
+export function reason(e, ...names) {
+  const text = String(/** @type {any} */ (e)?.message ?? e),
+    at = text.indexOf(': '),
+    head = at > 0 ? text.slice(0, at) : '';
+  const named = names.length ? names.includes(head) : head !== '' && /^\w+$/.test(head);
+  return named ? text.slice(at + 2) : text;
+}
+/**
+ * Refuses again, under a caller's own words, what a function it called refused: the code, the field and the value got
+ * are the first refusal's, so a program sees what was wrong whichever function found it. An error that carries no
+ * code is no refusal but a fault in the kit, and is thrown on as it is, its own words the clue to it.
+ * @param {any} e the error caught @param {string} text the new words
+ * @returns {never}
+ */
+export function passOn(e, text) {
+  if (typeof e?.code !== 'string') throw e;
+  const { code, field = 'input', got, ...more } = e;
+  refuse(code, text, { ...more, field, got, cause: e });
+}
+/**
  * The edits between two names, to suggest the nearest.
  * @param {string} a @param {string} b @returns {number}
  */
@@ -110,8 +156,10 @@ export const keep = (m, k) => {
 export const printerSet = (what, p) => {
   if (p == null) return x1c;
   if (typeof p !== 'object' || Array.isArray(p))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: printer is a rule set ({ name, rules }) or its values ({ fit: 0.2, layer: 0.2 }), not ${shown(p)}`,
+      { field: 'printer', got: p },
     );
   return p.rules
     ? p
@@ -181,20 +229,23 @@ export function materialClass(what, material, sets) {
     try {
       return read(said);
     } catch (e) {
-      if (!String(e.message).startsWith(`${what}: no material `)) throw e;
+      // (a name it has no set for is refused with fixings.name; anything else wrong with the set is passed on)
+      if (e?.code !== 'fixings.name') throw e;
       if (!other)
-        throw new Error(
+        passOn(
+          e,
           `${e.message}. Or give its class, if it is none of these: ${MATERIAL_CLASSES.join(', ')} ` +
             `(material: 'aluminium')`,
-          { cause: e },
         );
     }
     return MATERIAL_CLASSES.includes(other) ? { cls: other, name: null } : read(other);
   }
   if (material == null)
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: give a material: a class (${MATERIAL_CLASSES.join(', ')}) or a material ` +
         `(${Object.keys(MATERIAL_SETS).join(', ')})`,
+      { field: 'input' },
     );
   return read(material);
 }
@@ -227,9 +278,11 @@ export function materialOf(
   const names = Object.keys(kit),
     wanted = ['strength', ...(needModulus ? ['modulus'] : []), ...needs].join(', ');
   if (material == null)
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: give a material, what the thread is in or the head sits on: ${names.join(', ')}, or a ` +
         `rule set with a strength ({ name, rules })`,
+      { field: 'input' },
     );
   let set = null;
   if (typeof material === 'object' && material.rules && typeof material.rules === 'object') set = material;
@@ -246,20 +299,27 @@ export function materialOf(
     // (a set's own names only: "constructor" is no material)
     set = own?.rules ? { name: key, ...own } : Object.hasOwn(kit, key) ? kit[key] : null;
     if (!set)
-      throw new Error(
+      refuse(
+        'fixings.name',
         `${what}: no material "${material}". There are: ${names.join(', ')}. For another, hand in its ` +
           `rule set ({ name, rules: { ${wanted} } })${workspace ? ", or the workspace's sets with it in" : ''}`,
+        { field: 'name' },
       );
   } else
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: material is a material's name (${names.join(', ')}) or its rule set ({ name, rules }), ` +
         `not ${shown(material)}`,
+      { field: 'material', got: material },
     );
   const name = set.name ?? 'the material',
     num = (k) => {
       const f = set.rules[k];
       if (f && !(isNum(f.value) && f.value > 0))
-        throw new Error(`${what}: ${name}.${k} is a number above 0 (got ${shown(f.value)})`);
+        refuse('fixings.rule', `${what}: ${name}.${k} is a number above 0 (got ${shown(f.value)})`, {
+          field: 'value',
+          got: f.value,
+        });
       return f ? { ...f, name: `${name}.${k}` } : null;
     };
   const strength = num('strength'),
@@ -268,10 +328,17 @@ export function materialOf(
     density = num('density'),
     poisson = num('poisson');
   if (!strength)
-    throw new Error(`${what}: ${name} has no strength in its rule set: a tensile or yield strength in MPa is needed`);
+    refuse(
+      'fixings.rule',
+      `${what}: ${name} has no strength in its rule set: a tensile or yield strength in MPa is needed`,
+      { field: 'rules' },
+    );
   if (!modulus && needModulus)
-    throw new Error(`${what}: ${name} has no modulus in its rule set, which tells a plastic from a metal`);
-  for (const k of needs) if (!num(k)) throw new Error(`${what}: ${name} has no ${k} in its rule set`);
+    refuse('fixings.rule', `${what}: ${name} has no modulus in its rule set, which tells a plastic from a metal`, {
+      field: 'rules',
+    });
+  for (const k of needs)
+    if (!num(k)) refuse('fixings.rule', `${what}: ${name} has no ${k} in its rule set`, { field: 'rules' });
   return {
     name,
     cls: modulus ? classOfModulus(modulus.value) : null,

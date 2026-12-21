@@ -3,6 +3,16 @@
 // closed outlines as [x, y] points in mm: the outside counter-clockwise, each hole clockwise (signedArea says which).
 
 import { signedArea, rowCrossings, segmentDistance, pointInPolygon } from '@rulecad/fea/geom';
+import { refuse } from '@rulecad/fea';
+// Loops are a list of loops, each a list of [x, y] points in mm: anything else is refused by name
+const loopsOf = (what, loops) => {
+  const point = (q) => Array.isArray(q) && q.length >= 2 && Number.isFinite(q[0]) && Number.isFinite(q[1]);
+  if (!(Array.isArray(loops) && loops.every((l) => Array.isArray(l) && l.every(point))))
+    refuse('frames.input', `${what}: loops is a list of loops, each a list of [x, y] points in mm`, {
+      field: 'loops',
+      got: loops,
+    });
+};
 /** A loop's area, signed: positive for a counter-clockwise loop (@rulecad/fea/geom's). */
 export { signedArea };
 
@@ -13,6 +23,7 @@ export { signedArea };
  * @returns {{ area: number, centroid: [number, number], inertiaX: number, inertiaY: number, inertiaXY: number }} mm², mm, mm⁴
  */
 export function polygonSection(loops) {
+  loopsOf('polygonSection', loops);
   let a = 0,
     sx = 0,
     sy = 0,
@@ -33,8 +44,10 @@ export function polygonSection(loops) {
     }
   const area = a / 2;
   if (!(area > 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `polygonSection: the loops enclose no area (${area}): the outside runs counter-clockwise and holes clockwise`,
+      { field: 'sizes' },
     );
   const cx = sx / (6 * area),
     cy = sy / (6 * area);
@@ -72,9 +85,17 @@ function fill(loop, x0, y0, h, nx, ny, mark) {
  * @returns {{ torsion: number, cell: number, cells: number, iterations: number }} mm⁴, the cell's side in mm
  */
 export function torsionConstant(loops, o = {}) {
+  loopsOf('torsionConstant', loops);
+  if (o === null || typeof o !== 'object')
+    refuse('frames.input', `torsionConstant: the options are { cells, tolerance } (got ${JSON.stringify(o)})`, {
+      field: 'options',
+      got: o,
+    });
   const { cells = 40000, tolerance = 1e-7 } = o;
   if (!(Number.isFinite(cells) && cells >= 100))
-    throw new Error(`torsionConstant: cells is a number of at least 100 (got ${JSON.stringify(cells)})`);
+    refuse('frames.input', `torsionConstant: cells is a number of at least 100 (got ${JSON.stringify(cells)})`, {
+      field: 'cells',
+    });
   let xa = Infinity,
     xb = -Infinity,
     ya = Infinity,
@@ -86,7 +107,7 @@ export function torsionConstant(loops, o = {}) {
       ya = Math.min(ya, y);
       yb = Math.max(yb, y);
     }
-  if (!(xb > xa && yb > ya)) throw new Error('torsionConstant: the loops have no extent');
+  if (!(xb > xa && yb > ya)) refuse('frames.input', 'torsionConstant: the loops have no extent', { field: 'sizes' });
   const h = Math.sqrt(((xb - xa) * (yb - ya)) / cells),
     nx = Math.ceil((xb - xa) / h),
     ny = Math.ceil((yb - ya) / h);
@@ -114,7 +135,8 @@ export function torsionConstant(loops, o = {}) {
       holeCells[-what[c] - 1] += 1;
     }
   n = material + holes;
-  if (!material) throw new Error('torsionConstant: no raster cell lies in the section: use more cells');
+  if (!material)
+    refuse('frames.input', 'torsionConstant: no raster cell lies in the section: use more cells', { field: 'sizes' });
   // Where each row and each column of cell centres crosses the loops, so a wall is put where it is: a cell's grid steps
   // past a thin wall by up to a cell, and a wall taken half a cell from the last centre (weighing 2, as it once was)
   // made a 2 mm strip about 2% too stiff, a 1 mm one 4% (issue #402)

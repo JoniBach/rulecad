@@ -15,6 +15,7 @@ import { SETS } from './catalogue.mjs';
 import { pointInPolygon } from '@rulecad/fea/geom';
 import { outline, section } from './profile.mjs';
 import { isNum, shown, mm2 as mm, r3, up as stepUp, finding } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const RAD = Math.PI / 180,
   COS30 = Math.cos(30 * RAD);
@@ -158,8 +159,10 @@ const END_THREADS = ['M8', 'M6', 'M5', 'M4', 'M3', 'M2.5', 'M2'];
  */
 export function printerFigures(what, p) {
   if (p != null && (typeof p !== 'object' || Array.isArray(p)))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: printer is a rule set ({ name, rules }) or its values ({ overhang: 45, line: 0.42 }), not ${shown(p)}`,
+      { field: 'printer', got: p },
     );
   const set =
     p == null
@@ -177,7 +180,7 @@ export function printerFigures(what, p) {
   const own = (k) => isNum(set.rules?.[k]?.value);
   const n = (k) => {
     const v = own(k) ? set.rules[k].value : x1c.rules[k]?.value;
-    if (!isNum(v)) throw new Error(`${what}: the printer gives no ${k}`);
+    if (!isNum(v)) refuse('frames.rule', `${what}: the printer gives no ${k}`, { field: 'rules' });
     return v;
   };
   return {
@@ -245,36 +248,54 @@ function slotHold(st, F, sLip, sWall) {
 export function printedProfile(series, o = {}) {
   const what = 'printedProfile';
   if (o == null || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: options are { nut, printer, pull, material }, not ${shown(o)}`);
+    refuse('frames.input', `${what}: options are { nut, printer, pull, material }, not ${shown(o)}`, {
+      field: 'options',
+      got: o,
+    });
   for (const k of Object.keys(o))
     if (!['nut', 'printer', 'pull', 'material'].includes(k))
-      throw new Error(`${what}: no option "${k}": it takes nut, printer, pull and material`);
+      refuse('frames.input', `${what}: no option "${k}": it takes nut, printer, pull and material`, { field: k });
   if (!(isNum(series) && series > 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: series is the section's side in mm, ${Object.keys(PRINTED_SERIES).join(', ')} (got ${shown(series)})`,
+      { field: 'series', got: series },
     );
   const nutName = o.nut ?? PRINTED_SERIES[series]?.nut;
   if (!nutName)
-    throw new Error(
+    refuse(
+      'frames.name',
       `${what}: the kit draws ${Object.keys(PRINTED_SERIES).join(', ')} mm; for ${series} mm name the slot nut to draw the slot round: { nut: 'slot-nut-6-misumi-m4-drop-in' }`,
+      { field: 'sizes' },
     );
   const N = SETS[nutName];
   if (N?.part !== 'slot_nut')
-    throw new Error(`${what}: nut is a slot nut's set, such as slot-nut-6-misumi-m4-drop-in (got ${shown(nutName)})`);
+    refuse(
+      'frames.input',
+      `${what}: nut is a slot nut's set, such as slot-nut-6-misumi-m4-drop-in (got ${shown(nutName)})`,
+      { field: 'nut', got: nutName },
+    );
   const S = SETS[v(N, 'slot')],
     family = familyOf(v(N, 'slot')),
     kind = v(N, 'nut_kind');
   if (S?.part !== 'slot')
-    throw new Error(`${what}: ${N.name} names no slot family the kit has (${shown(v(N, 'slot'))})`);
+    refuse('frames.name', `${what}: ${N.name} names no slot family the kit has (${shown(v(N, 'slot'))})`, {
+      field: 'name',
+    });
   const P = printerFigures(what, o.printer),
     material = o.material ?? 'pla';
   if (!SETS[material]?.rules?.strength || !SETS[material].rules.softening)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: material is a plastic's set with a strength and a softening point, such as pla or petg (got ${shown(o.material)})`,
+      { field: 'material', got: o.material },
     );
   const F = o.pull ?? PRINTED_DEFAULTS.pull.value;
   if (!(isNum(F) && F > 0))
-    throw new Error(`${what}: pull is a nut's design pull in N, above 0 (got ${shown(o.pull)})`);
+    refuse('frames.input', `${what}: pull is a nut's design pull in N, above 0 (got ${shown(o.pull)})`, {
+      field: 'pull',
+      got: o.pull,
+    });
   const nuts = Object.values(SETS)
     .filter((s) => s.part === 'slot_nut' && familyOf(v(s, 'slot')) === family && v(s, 'nut_kind') === kind)
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -302,8 +323,10 @@ export function printedProfile(series, o = {}) {
     cavityWidth = r3(series - 2 * lines * line),
     wall = r3(lines * line);
   if (!(lines >= 2 && cavityWidth <= most + 1e-9))
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: a ${series} mm section has no wall of whole ${line} mm lines that leaves ${mm(least)} mm for ${N.name}${kind === 'hex' ? ` and under ${mm(most)} mm to hold its flats` : ''}: a larger section or a smaller nut`,
+      { field: 'sizes' },
     );
   // the lips: the family's thickness (so its nuts' tongues and screws' lengths still serve), whole layers, thicker where the pull needs it
   const geometry = (lip) => {
@@ -328,8 +351,10 @@ export function printedProfile(series, o = {}) {
     st = holdOf(lip);
   }
   if (st.margin < margin)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${series} mm: no lip under a quarter of the section holds ${F} N with ${margin} times the margin in ${material}: a smaller pull, or a larger section`,
+      { field: 'sizes' },
     );
   const { cavityDepth } = g,
     floorWidth = r3(cavityWidth - 2 * chamfer),
@@ -343,8 +368,10 @@ export function printedProfile(series, o = {}) {
     return isNum(h) && isNum(wl) && h + 2 * wl + 2 * line <= Math.min(solid, series) + 1e-9;
   });
   if (!endThread)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${series} mm: the ${mm(solid)} mm under the slot holds no heat-set insert of ${END_THREADS.at(-1)} or more`,
+      { field: 'sizes' },
     );
   const hold = st.hold,
     held = st.margin,
@@ -476,6 +503,14 @@ export function printedProfile(series, o = {}) {
   };
 }
 
+// printedSection's options, refused by name where they are not an object (null threw a TypeError)
+function sectionOptions(what, o) {
+  if (o === null || typeof o !== 'object' || Array.isArray(o))
+    refuse('frames.input', `${what}: the options are an object, { walls, infill, line } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
+}
 /**
  * What a printed section is worth, from the walls and infill it is printed with: a shell of `walls` lines inside every
  * outline (solid plastic) and infill of share `infill` within, found on a raster of the outline. Stiffness and strength
@@ -493,14 +528,25 @@ export function printedProfile(series, o = {}) {
  */
 export function printedSection(p, o = {}) {
   const what = 'printedSection';
-  if (p?.kind !== 'profile') throw new Error(`${what}: give a profile's model (profileModel), not ${shown(p)}`);
+  if (p?.kind !== 'profile')
+    refuse('frames.kind', `${what}: give a profile's model (profileModel), not ${shown(p)}`, {
+      field: 'model',
+      got: p,
+    });
+  sectionOptions(what, o);
   const walls = o.walls ?? PRINTED_DEFAULTS.walls.value,
     infill = o.infill ?? PRINTED_DEFAULTS.infill.value,
     line = o.line ?? x1c.rules.line.value;
   if (!(Number.isInteger(walls) && walls >= 1))
-    throw new Error(`${what}: walls is a whole number of lines, 1 or more (got ${shown(o.walls)})`);
+    refuse('frames.input', `${what}: walls is a whole number of lines, 1 or more (got ${shown(o.walls)})`, {
+      field: 'walls',
+      got: o.walls,
+    });
   if (!(isNum(infill) && infill >= 0 && infill <= 1))
-    throw new Error(`${what}: infill is a share from 0 to 1, 0.4 for 40% (got ${shown(o.infill)})`);
+    refuse('frames.input', `${what}: infill is a share from 0 to 1, 0.4 for 40% (got ${shown(o.infill)})`, {
+      field: 'infill',
+      got: o.infill,
+    });
   const cut = o.between ?? [-Infinity, Infinity];
   if (!(
     Array.isArray(cut) &&
@@ -508,16 +554,20 @@ export function printedSection(p, o = {}) {
     cut.every((x) => typeof x === 'number' && !Number.isNaN(x)) &&
     cut[0] < cut[1]
   ))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: between is [x0, x1], two upright cuts across the section in mm, x0 under x1 (got ${shown(o.between)})`,
+      { field: 'between', got: o.between },
     );
   const holes = o.holes ?? [];
   if (!(
     Array.isArray(holes) &&
     holes.every((q) => Array.isArray(q) && q.length === 4 && q.every(isNum) && q[0] < q[1] && q[2] < q[3])
   ))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: holes is a list of [x0, x1, y0, y1] boxes taken out of the section in mm, x0 under x1 and y0 under y1 (got ${shown(o.holes)})`,
+      { field: 'holes', got: o.holes },
     );
   const { loops } = outline(p),
     segs = [];
@@ -655,28 +705,46 @@ const POSES = ['lying', 'standing'],
 export function printOptions(what, x) {
   if (x === true) x = {};
   if (!x || typeof x !== 'object' || Array.isArray(x))
-    throw new Error(`${what}: printed is true, or { pose, walls, infill, printer, end, pull } (got ${shown(x)})`);
+    refuse(
+      'frames.input',
+      `${what}: printed is true, or { pose, walls, infill, printer, end, pull } (got ${shown(x)})`,
+      { field: 'printed', got: x },
+    );
   for (const k of Object.keys(x))
-    if (!PRINT_KEYS.includes(k)) throw new Error(`${what}: printed has no "${k}": it takes ${PRINT_KEYS.join(', ')}`);
+    if (!PRINT_KEYS.includes(k))
+      refuse('frames.input', `${what}: printed has no "${k}": it takes ${PRINT_KEYS.join(', ')}`, { field: 'printed' });
   const pose = x.pose ?? 'lying',
     end = x.end ?? 'insert';
   if (!POSES.includes(pose))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: printed.pose is lying (on its bottom face, layers along the beam) or standing (on end a, its section the layer) (got ${shown(x.pose)})`,
+      { field: 'printed.pose', got: x.pose },
     );
   if (!END_FIX.includes(end))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: printed.end is what a tapped end becomes in print: insert (a heat-set insert) or nut (a captive nut) (got ${shown(x.end)})`,
+      { field: 'printed.end', got: x.end },
     );
   const walls = x.walls ?? PRINTED_DEFAULTS.walls.value,
     infill = x.infill ?? PRINTED_DEFAULTS.infill.value,
     pull = x.pull ?? PRINTED_DEFAULTS.pull.value;
   if (!(Number.isInteger(walls) && walls >= 1))
-    throw new Error(`${what}: printed.walls is a whole number of lines, 1 or more (got ${shown(x.walls)})`);
+    refuse('frames.input', `${what}: printed.walls is a whole number of lines, 1 or more (got ${shown(x.walls)})`, {
+      field: 'printed.walls',
+      got: x.walls,
+    });
   if (!(isNum(infill) && infill >= 0 && infill <= 1))
-    throw new Error(`${what}: printed.infill is a share from 0 to 1, 0.4 for 40% (got ${shown(x.infill)})`);
+    refuse('frames.input', `${what}: printed.infill is a share from 0 to 1, 0.4 for 40% (got ${shown(x.infill)})`, {
+      field: 'printed.infill',
+      got: x.infill,
+    });
   if (!(isNum(pull) && pull > 0))
-    throw new Error(`${what}: printed.pull is a slot nut's design pull in N, above 0 (got ${shown(x.pull)})`);
+    refuse('frames.input', `${what}: printed.pull is a slot nut's design pull in N, above 0 (got ${shown(x.pull)})`, {
+      field: 'printed.pull',
+      got: x.pull,
+    });
   printerFigures(what, x.printer);
   return { pose, walls, infill, printer: x.printer ?? null, end, pull };
 }
@@ -705,8 +773,10 @@ export function printedOf(b, pr, ends) {
     mat = p.material,
     out = [];
   if (!mat?.figures?.strength || !mat.density)
-    throw new Error(
+    refuse(
+      'frames.kind',
       `beamModel: a printed beam is of a plastic with a strength and a density, and ${p.name} is of ${mat?.name ?? 'no material'}: give { material: 'pla' }`,
+      { field: 'sizes' },
     );
   const fig = (k) => (isNum(mat.figures[k]?.value) ? mat.figures[k].value : null),
     bed = P.n('bed'),
@@ -1077,23 +1147,43 @@ function couponFigures(mat, pose) {
 export function beamCreep(b, o = {}) {
   const what = 'beamCreep';
   if (!b?.printed?.creep)
-    throw new Error(
+    refuse(
+      'frames.kind',
       `${what}: ${b?.name ?? shown(b)} is not a printed beam: creep is checked on one made with beamModel(profile, { length, printed: true })`,
+      { field: 'input' },
     );
   if (!o || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: options are { stress, moment, sag, limit } (got ${shown(o)})`);
+    refuse('frames.input', `${what}: options are { stress, moment, sag, limit } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
   for (const k of Object.keys(o))
     if (!['stress', 'moment', 'sag', 'limit'].includes(k))
-      throw new Error(`${what}: no option "${k}": it takes stress (MPa) or moment (N·mm), and sag with limit (mm)`);
+      refuse(
+        'frames.input',
+        `${what}: no option "${k}": it takes stress (MPa) or moment (N·mm), and sag with limit (mm)`,
+        { field: k },
+      );
   for (const k of ['stress', 'moment', 'sag'])
     if (o[k] != null && !(isNum(o[k]) && o[k] >= 0))
-      throw new Error(`${what}: ${k} is a number, 0 or more (got ${shown(o[k])})`);
+      refuse('frames.input', `${what}: ${k} is a number, 0 or more (got ${shown(o[k])})`, { field: k });
   if (o.limit != null && !(isNum(o.limit) && o.limit > 0))
-    throw new Error(`${what}: limit is the sag allowed in mm, above 0 (got ${shown(o.limit)})`);
+    refuse('frames.input', `${what}: limit is the sag allowed in mm, above 0 (got ${shown(o.limit)})`, {
+      field: 'limit',
+      got: o.limit,
+    });
   if (o.stress == null && o.moment == null)
-    throw new Error(`${what}: give the sustained load as stress (MPa, the peak bending stress) or moment (N·mm)`);
+    refuse(
+      'frames.input',
+      `${what}: give the sustained load as stress (MPa, the peak bending stress) or moment (N·mm)`,
+      { field: 'input' },
+    );
   if ((o.sag == null) !== (o.limit == null))
-    throw new Error(`${what}: sag and limit go together: the sag under the sustained load and the sag allowed, in mm`);
+    refuse(
+      'frames.input',
+      `${what}: sag and limit go together: the sag under the sustained load and the sag allowed, in mm`,
+      { field: 'input' },
+    );
   const p = b.printed,
     c = p.creep,
     lying = p.pose === 'lying',

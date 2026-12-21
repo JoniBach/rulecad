@@ -13,7 +13,7 @@ import jscad from '@jscad/modeling';
 import { lathe, OUT } from './draw.mjs';
 import { optionsOf } from './holes.mjs';
 import { materialOf } from './strength.mjs';
-import { n1, n2 } from './util.mjs';
+import { n1, n2, refuse } from './util.mjs';
 
 const { polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -94,9 +94,15 @@ export function tubeRing(a, b, ends = {}) {
     ['b', b],
   ])
     if (!(isNum(v) && v >= 0))
-      throw new Error(`${what}: ${k} is the load's distance from an end, in 1/β, 0 or more (got ${shown(v)})`);
+      refuse('fixings.input', `${what}: ${k} is the load's distance from an end, in 1/β, 0 or more (got ${shown(v)})`, {
+        field: k,
+        got: v,
+      });
   if (ends == null || typeof ends !== 'object' || Array.isArray(ends))
-    throw new Error(`${what}: ends is { A, B }, each free, closed or long (got ${shown(ends)})`);
+    refuse('fixings.input', `${what}: ends is { A, B }, each free, closed or long (got ${shown(ends)})`, {
+      field: 'ends',
+      got: ends,
+    });
   // An end more than twice LONG away is long whatever it is: e^-24 of the load reaches it, and its e^u waves would
   // overflow a double past about 709/β (its curvature there is then 0 to that precision)
   const A0 = oneOf(what, 'ends.A', ends.A ?? 'long', kinds),
@@ -170,7 +176,19 @@ const closedEnd = (free, shut, Rm, t, d, E, nu) => {
  *   angle: the finger's whole angle, degrees; width: its arc at the mean radius; inertia, mm⁴; fibre: c; stiffness: N
  *   per mm of radial push at reach; strainPerY: the root strain per mm of that push
  */
-export function skirtFinger({ count: n, width: w, reach: L, inside: ri, outside: ro }, E) {
+export function skirtFinger(f, E) {
+  const what = 'skirtFinger';
+  if (f === null || typeof f !== 'object' || Array.isArray(f))
+    refuse('fixings.input', `${what}: give the finger as { count, width, reach, inside, outside }, not ${shown(f)}`, {
+      field: 'finger',
+      got: f,
+    });
+  for (const k of ['count', 'width', 'reach', 'inside', 'outside', 'E']) {
+    const v = k === 'E' ? E : f[k];
+    if (!(isNum(v) && v > 0))
+      refuse('fixings.input', `${what}: ${k} is a number above 0 (got ${shown(v)})`, { field: k, got: v });
+  }
+  const { count: n, width: w, reach: L, inside: ri, outside: ro } = f;
   const rm = (ri + ro) / 2,
     phi = Math.PI / n - w / (2 * rm);
   const A = phi * (ro * ro - ri * ri),
@@ -220,42 +238,54 @@ export function skirtFinger({ count: n, width: w, reach: L, inside: ri, outside:
 const slotsOf = (what, v, s, lidTop, pr, d) => {
   if (v == null) return null;
   if (typeof v !== 'object' || Array.isArray(v))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: slots is { count, reach, width }: the fingers, how far the groove is from the slots' closed ` +
         `end and the slots' width (got ${shown(v)})`,
+      { field: 'slots', got: v },
     );
   for (const key of Object.keys(v))
     if (!['count', 'reach', 'width'].includes(key))
-      throw new Error(`${what}: slots has no ${key}: it takes count, reach and width`);
+      refuse('fixings.input', `${what}: slots has no ${key}: it takes count, reach and width`, { field: 'slots' });
   if (!(Number.isInteger(v.count) && v.count >= 3))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: slots.count is how many fingers the skirt is slotted into, a whole number, 3 or more (got ` +
         `${shown(v.count)})`,
+      { field: 'slots.count' },
     );
   const gap = pr.n('print_gap'),
     width = v.width ?? DEFAULTS.snap_slot.value;
   if (!(isNum(width) && width >= gap - 1e-9))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: slots.width is the slots' width, at least the ${pr.cite('print_gap')} ${mm(gap)} mm that ` +
         `prints apart (got ${shown(v.width)})`,
+      { field: 'slots.width', got: v.width },
     );
   const reach = positive(what, 'slots.reach', v.reach);
   if (reach < 2 * s - 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: slots.reach of ${mm(reach)} mm is under twice the ${mm(s)} mm skirt, too short to bend as a ` +
         `finger: give ${mm(r3(2 * s))} mm or more`,
+      { field: 'input' },
     );
   if (lidTop != null && reach > lidTop + 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: slots.reach of ${mm(reach)} mm runs past the lid's top, ${mm(lidTop)} mm from the groove ` +
         `(lidTop): the slots end in the skirt, so give ${mm(lidTop)} mm or less`,
+      { field: 'input' },
     );
   const rm = (d + 2 * pr.n('fit') + s) / 2,
     arc = (2 * Math.PI * rm) / v.count - width;
   if (arc < s - 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: ${v.count} fingers with ${mm(width)} mm slots leave each ${mm(r3(arc))} mm wide, under the ` +
         `${mm(s)} mm skirt: give fewer, at most ${Math.floor((2 * Math.PI * rm) / (s + width))}`,
+      { field: 'sizes' },
     );
   return { count: v.count, width, reach, given: v.width != null };
 };
@@ -299,15 +329,21 @@ const slotsOf = (what, v, s, lidTop, pr, d) => {
 export function annularSnapModel(p, o = {}) {
   const what = 'annularSnapModel';
   if (p == null || typeof p !== 'object' || Array.isArray(p))
-    throw new Error(`${what}: give the joint's figures ({ diameter: 60, wall: 1.68, skirt: 1.26 }), not ${shown(p)}`);
+    refuse(
+      'fixings.input',
+      `${what}: give the joint's figures ({ diameter: 60, wall: 1.68, skirt: 1.26 }), not ${shown(p)}`,
+      { field: 'sizes', got: p },
+    );
   optionsOf(what, o, "{ material: 'pla', pull: 10 }");
   const d = positive(what, 'diameter', p.diameter),
     t = positive(what, 'wall', p.wall),
     s = positive(what, 'skirt', p.skirt);
   if (t >= d / 2)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: a wall of ${mm(t)} mm fills a ${mm(d)} mm box: the box's wall is under half its diameter, so ` +
         `it is a tube that gives`,
+      { field: 'sizes' },
     );
   const pr = printerOf(what, o.printer),
     c = pr.n('fit'),
@@ -316,22 +352,30 @@ export function annularSnapModel(p, o = {}) {
   const angle = (k, v, dflt) => {
     const x = v ?? dflt;
     if (!(isNum(x) && x > 0 && x <= 90))
-      throw new Error(`${what}: ${k} is an angle from the axis above 0° and at most 90°, in degrees (got ${shown(v)})`);
+      refuse(
+        'fixings.input',
+        `${what}: ${k} is an angle from the axis above 0° and at most 90°, in degrees (got ${shown(v)})`,
+        { field: k, got: v },
+      );
     return x;
   };
   const lead = angle('lead', p.lead, 30),
     back = angle('back', p.back, 45);
   if (lead >= 90)
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: a lead of 90° is a square face the lid cannot be pushed over: give a lead under 90°, 30° to ` +
         `45° is usual`,
+      { field: 'input' },
     );
   const land = p.land != null ? positive(what, 'land', p.land) : r3(2 * layer);
   const end = (k) => {
     const v = p[k] ?? 0;
     if (!(isNum(v) && v >= 0))
-      throw new Error(
+      refuse(
+        'fixings.input',
         `${what}: ${k} is how far the joint is from that part's free end, 0 mm or more (got ${shown(p[k])})`,
+        { field: k },
       );
     return v;
   };
@@ -342,10 +386,12 @@ export function annularSnapModel(p, o = {}) {
     if (p[k] == null) return null;
     const v = p[k];
     if (!(isNum(v) && v >= wall - 1e-9))
-      throw new Error(
+      refuse(
+        'fixings.input',
         `${what}: ${k} is how far the joint is from ${what2}, its closed end, at least the ${mm(wall)} mm ` +
           `${wallName} (got ${shown(v)}): a joint nearer its closed end than that is a solid corner that ` +
           `cannot give, so move it further off`,
+        { field: k, got: v },
       );
     return v;
   };
@@ -357,35 +403,51 @@ export function annularSnapModel(p, o = {}) {
   const slots = slotsOf(what, p.slots, s, lidTop, printerOf(what, o.printer), d);
   const mu = o.friction ?? DEFAULTS.snap_friction.value;
   if (!(isNum(mu) && mu >= 0 && mu < 1))
-    throw new Error(`${what}: friction is μ between the parts, 0 or more and under 1 (got ${shown(o.friction)})`);
+    refuse(
+      'fixings.input',
+      `${what}: friction is μ between the parts, 0 or more and under 1 (got ${shown(o.friction)})`,
+      { field: 'friction', got: o.friction },
+    );
   if (mu * tan(lead) >= 1 - 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: a ${mm(lead)}° lead at friction ${mm(mu)} locks: μ tan α is ${mm(n2(mu * tan(lead)))}, 1 or ` +
         `more, so no push slides the skirt over it. Give a lead under ` +
         `${mm(n1((Math.atan(1 / mu) * 180) / Math.PI))}° at that friction, 30° to 45° is usual`,
+      { field: 'sizes' },
     );
   const pull = o.pull != null ? positive(what, 'pull (along the axis, in N)', o.pull) : null,
     push = o.push != null ? positive(what, 'push (along the axis, in N)', o.push) : null;
   if (p.bead != null && !(isNum(p.bead) && p.bead > c + 1e-9))
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: a bead of ${shown(p.bead)} mm is no taller than the ${pr.cite('fit')} clearance of ${mm(c)} ` +
         `mm round the skirt, so it never catches: give a bead over ${mm(c)} mm, or leave it out to have it ` +
         `sized`,
+      { field: 'input' },
     );
   if (p.bead != null && p.bead >= s - 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: a bead of ${mm(p.bead)} mm needs a groove as deep in the ${mm(s)} mm skirt, which cuts right ` +
         `through it: give a skirt thicker than the bead, by a print line or more`,
+      { field: 'input' },
     );
   const box = materialOf(what, o.material ?? 'pla', o.sets),
     lidMat = materialOf(what, o.lidMaterial ?? o.material ?? 'pla', o.sets);
   for (const m of [box, lidMat])
     if (!m.poisson)
-      throw new Error(`${what}: ${m.name} has no poisson in its rule set, which the guide's geometric factor needs`);
+      refuse(
+        'fixings.rule',
+        `${what}: ${m.name} has no poisson in its rule set, which the guide's geometric factor needs`,
+        { field: 'rules' },
+      );
   if (box.cls !== 'plastic' || lidMat.cls !== 'plastic')
-    throw new Error(
+    refuse(
+      'fixings.kind',
       `${what}: an annular snap is two printed plastic parts; ` +
         `${box.cls !== 'plastic' ? box.name : lidMat.name} is a ${box.cls !== 'plastic' ? box.cls : lidMat.cls}`,
+      { field: 'sizes' },
     );
 
   // The permissible hoop strain: the guide's share of the yield strain, the yield strain taken as strength over modulus
@@ -903,7 +965,11 @@ export function annularBead(p, o = {}) {
   const m = p?.kind === 'annular snap' ? p : annularSnapModel(p, o),
     at = o.at ?? 0,
     n = o.segments ?? 96;
-  if (!isNum(at)) throw new Error(`annularBead: at is the bead's foot up z, in mm (got ${shown(o.at)})`);
+  if (!isNum(at))
+    refuse('fixings.input', `annularBead: at is the bead's foot up z, in mm (got ${shown(o.at)})`, {
+      field: 'at',
+      got: o.at,
+    });
   return Object.assign(lathe(beadOutline(m, at), n), { model: m });
 }
 /**
@@ -921,13 +987,19 @@ export function annularGroove(p, o = {}) {
     at = o.at ?? 0,
     n = o.segments ?? 96,
     c = m.clearance;
-  if (!isNum(at)) throw new Error(`${what}: at is the bead's foot up z, in mm (got ${shown(o.at)})`);
+  if (!isNum(at))
+    refuse('fixings.input', `${what}: at is the bead's foot up z, in mm (got ${shown(o.at)})`, {
+      field: 'at',
+      got: o.at,
+    });
   const ring = beadOutline(m, at, c);
   if (o.mouth == null) return Object.assign(lathe(ring, n), { model: m });
   if (!(isNum(o.mouth) && o.mouth < at - c - 1e-9))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: mouth is the z of the skirt's open end, below the groove's foot at ${mm(at - c)} mm (got ` +
         `${shown(o.mouth)})`,
+      { field: 'mouth' },
     );
   // The lead-in: from the groove's full radius at the mouth up to the skirt's inside, joined to the groove by a band at
   // the skirt's inside so the two are one cutter
@@ -973,19 +1045,27 @@ export function annularGroove(p, o = {}) {
 export function snapSlots(m, o = {}) {
   const what = 'snapSlots';
   if (m?.kind !== 'annular snap' || !m.slots)
-    throw new Error(
+    refuse(
+      'fixings.kind',
       `${what}: give an annular snap's model with slots (annularSnapModel({ ..., slots: { count, reach } ` +
         `})), not ${shown(m?.kind ?? m)}`,
+      { field: 'input' },
     );
   const at = o.at ?? 0,
     n = o.segments ?? 24,
     { count, width: w, reach } = m.slots;
-  if (!isNum(at)) throw new Error(`${what}: at is the bead's foot up z, in mm (got ${shown(o.at)})`);
+  if (!isNum(at))
+    refuse('fixings.input', `${what}: at is the bead's foot up z, in mm (got ${shown(o.at)})`, {
+      field: 'at',
+      got: o.at,
+    });
   const root = at + m.length + m.clearance + reach;
   if (!(isNum(o.mouth) && o.mouth < root - w))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: mouth is the z of the skirt's open end, below the slots' closed end at ${mm(r3(root))} mm ` +
         `(got ${shown(o.mouth)})`,
+      { field: 'mouth', got: o.mouth },
     );
   // The slot's outline in (z, across): up from below the mouth to its round end, drawn in the xy plane and stood up
   const r = w / 2,

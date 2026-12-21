@@ -7,7 +7,8 @@
 import { parseName, engagement, fixingModel, DEFAULTS as FIX } from '@rulecad/fixings';
 import { beamAnchor } from './beam.mjs';
 import { boughtFittings, boughtFittingModel } from './bought.mjs';
-import { shown, classOfStock } from '@rulecad/fixings/internal';
+import { shown, classOfStock, passOn, reason } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const CHECKED = '2026-11-16';
 const SIDES = {
@@ -350,7 +351,10 @@ const measuredOn = (r) => (r?.kind === 'measured' ? (r.checked ?? null) : null);
  */
 export function joinStiffness(kind, beam, o = {}) {
   const s = JOIN_STIFFNESS[kind];
-  if (!s) throw new Error(`joinStiffness: no kind of join ${shown(kind)}: there are ${Object.keys(JOINS).join(', ')}`);
+  if (!s)
+    refuse('frames.name', `joinStiffness: no kind of join ${shown(kind)}: there are ${Object.keys(JOINS).join(', ')}`, {
+      field: 'name',
+    });
   const key = ruleKey(kind),
     rb = ownRule(o.given, `${key}_bending`) ?? s.bending,
     rt = ownRule(o.given, `${key}_twist`) ?? s.twist;
@@ -492,14 +496,22 @@ function across(b, p) {
 export function joinModel(kind, a, b, o = {}) {
   const what = `joinModel`;
   const spec = JOINS[kind];
-  if (!spec) throw new Error(`${what}: no kind of join ${shown(kind)}: there are ${Object.keys(JOINS).join(', ')}`);
+  if (!spec)
+    refuse('frames.name', `${what}: no kind of join ${shown(kind)}: there are ${Object.keys(JOINS).join(', ')}`, {
+      field: 'name',
+    });
   if (a?.beam?.kind !== 'beam' || b?.beam?.kind !== 'beam')
-    throw new Error(`${what}: a and b are each { beam, ... } with a beam's model (beamModel)`);
+    refuse('frames.input', `${what}: a and b are each { beam, ... } with a beam's model (beamModel)`, {
+      field: 'input',
+    });
   if (!o || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: the options are { screw, fitting, mitre, given } (got ${shown(o)})`);
+    refuse('frames.input', `${what}: the options are { screw, fitting, mitre, given } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
   for (const k of Object.keys(o))
     if (!['screw', 'fitting', 'mitre', 'given'].includes(k))
-      throw new Error(`${what}: no option "${k}": it takes screw, fitting, mitre, given`);
+      refuse('frames.input', `${what}: no option "${k}": it takes screw, fitting, mitre, given`, { field: k });
   const A = a.beam,
     B = b.beam,
     w = `${what}: a ${kind} join of ${A.name} to ${B.name}`,
@@ -512,33 +524,48 @@ export function joinModel(kind, a, b, o = {}) {
     typeof o.fitting === 'string' &&
     boughtFittings(given).includes(o.fitting);
   if (o.fitting != null && !FITTINGS.includes(o.fitting) && !named)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: fitting is ${FITTINGS.join(' or ')}, or a bought fitting's set by name${sets.length ? ` (${sets.join(', ')})` : ''} (got ${shown(o.fitting)})`,
+      { field: 'fitting', got: o.fitting },
     );
   if (o.fitting != null && !spec.fitting)
-    throw new Error(`${w}: a ${kind} join has no fitting to choose: its screws hold it. Leave fitting out`);
+    refuse('frames.input', `${w}: a ${kind} join has no fitting to choose: its screws hold it. Leave fitting out`, {
+      field: 'sizes',
+    });
   if (named && !spec.bought)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: a ${kind} join takes no bought fitting yet (${spec.fitting} comes with ${spec.later})${spec.printed ? ': give "fitting": "printed"' : ''}`,
+      { field: 'name' },
     );
   if (o.screw != null && !['blind', 'end-tap'].includes(kind))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: a ${kind} join's screws come with its fitting (${spec.printed ? "a printed one's thread is its slot nuts', its lengths chosen by its fastens" : spec.bought ? "a bought one's are its set's" : spec.later}): leave screw out`,
+      { field: 'sizes' },
     );
   // a: an end, or one bore of it
   const end = typeof a.end === 'string' ? a.end.trim() : null;
   if (!end || !/^[ab](\.\d+)?$/.test(end))
-    throw new Error(`${w}: a is an end of the beam, a or b, or one bore in it (a.1) (got ${shown(a.end)})`);
+    refuse('frames.input', `${w}: a is an end of the beam, a or b, or one bore in it (a.1) (got ${shown(a.end)})`, {
+      field: 'end',
+      got: a.end,
+    });
   // b: a face with a distance, or an end, as the kind takes
   const address = typeof b.address === 'string' ? b.address.trim() : null,
     isEnd = address != null && /^[ab]$/.test(address);
   if (!address || (spec.b === 'face' && isEnd) || (spec.b === 'end' && !isEnd))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: b is ${SIDES[spec.b]} on the other beam, as a ${kind} join meets it (got ${shown(b.address)})`,
+      { field: 'b', got: b.address },
     );
   if (!isEnd && !address.includes('@'))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: b names a face with a distance from its end a, where the end of a meets it: ${address}@120, ${address}@-20 or ${address}@50% (got ${shown(address)})`,
+      { field: 'b', got: address },
     );
   const at = beamAnchor(B, address); // (refused by name where the face is not one of B's, or past its end)
   const place = isEnd
@@ -581,13 +608,17 @@ export function joinModel(kind, a, b, o = {}) {
     const m = o.mitre,
       FACES = ['top', 'bottom', 'front', 'back'];
     if (!(typeof m.angle === 'number' && m.angle > 0 && m.angle < 90))
-      throw new Error(
+      refuse(
+        'frames.input',
         `${w}: mitre.angle is each end's cut from square, above 0 and under 90 degrees (got ${shown(m.angle)}): the beams meet at a corner, not in line or doubled back`,
+        { field: 'mitre.angle', got: m.angle },
       );
     for (const side of ['a', 'b'])
       if (!m[side] || !FACES.includes(m[side].about) || !FACES.includes(m[side].long))
-        throw new Error(
+        refuse(
+          'frames.input',
           `${w}: mitre.${side} is { about, long }, each a face: ${FACES.join(', ')} (got ${shown(m[side])})`,
+          { field: 'input' },
         );
     out.a.ops.push({ op: 'mitre', at: end, angle: m.angle, about: m.a.about, long: m.a.long });
     out.b.ops.push({ op: 'mitre', at: address, angle: m.angle, about: m.b.about, long: m.b.long });
@@ -606,15 +637,19 @@ export function joinModel(kind, a, b, o = {}) {
     try {
       fm = boughtFittingModel(o.fitting, { given, profile: B.profile, other: A.profile, join: kind });
     } catch (x) {
-      throw new Error(`${w}: fitting: ${String(x.message).replace(/^\w+: /, '')}`);
+      passOn(x, `${w}: fitting: ${reason(x)}`);
     }
     if (kind === 'splice' && fm.shape !== 'straight')
-      throw new Error(
+      refuse(
+        'frames.kind',
         `${w}: a splice join takes a straight joining plate, and ${fm.set} is ${fm.shape === 'L' ? 'an' : 'a'} ${fm.shape}: give it on a gusset join`,
+        { field: 'sizes' },
       );
     if (kind === 'gusset' && fm.shape === 'straight')
-      throw new Error(
+      refuse(
+        'frames.kind',
         `${w}: a gusset join takes an L, T or cross plate, and ${fm.set} is straight: give it on a splice join`,
+        { field: 'sizes' },
       );
     out.fitting.made = true;
     out.fitting.bought = fm;
@@ -632,8 +667,10 @@ export function joinModel(kind, a, b, o = {}) {
       for (const op of fm.ops) {
         const face = A.places.find((q) => q.slot)?.name;
         if (!face)
-          throw new Error(
+          refuse(
+            'frames.fit',
             `${w}: ${fm.set}'s guide goes in a hole drilled into a slot of ${A.name}, and it has no slotted face`,
+            { field: 'sizes' },
           );
         const e = end[0],
           d = e === 'a' ? op.distance : -op.distance;
@@ -669,19 +706,25 @@ export function joinModel(kind, a, b, o = {}) {
   const e = end[0],
     bores = A.bores.filter((x) => x.end === e && (end.length === 1 || x.name === end));
   if (!A.profile.bores.length)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: ${A.profile.name} has no bore in its ends to tap, and a ${kind} join screws into one: join it with a bracket or a gusset`,
+      { field: 'sizes' },
     );
   if (!bores.length)
-    throw new Error(
+    refuse(
+      'frames.name',
       `${w}: ${A.name} has no bore ${end}: its end ${e} has ${A.bores
         .filter((x) => x.end === e)
         .map((x) => x.name)
         .join(', ')}`,
+      { field: 'name' },
     );
   if (bores.length > 1)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: end ${e} of ${A.name} has ${bores.length} bores (${bores.map((x) => x.name).join(', ')}), each meeting ${B.name} at its own place: give a join for each, a: ${bores.map((x) => x.name).join(' and ')}`,
+      { field: 'input' },
     );
   const bore = bores[0];
   let thread = bore.thread,
@@ -692,17 +735,23 @@ export function joinModel(kind, a, b, o = {}) {
     try {
       n = parseName(String(o.screw));
     } catch (x) {
-      throw new Error(`${w}: screw: ${String(x.message).replace(/^\w+: /, '')}`);
+      passOn(x, `${w}: screw: ${reason(x)}`);
     }
     if (!['screw', 'thread'].includes(n.item))
-      throw new Error(`${w}: screw names a screw by its thread and head ("M5 button"): ${o.screw} is not a screw`);
+      refuse(
+        'frames.name',
+        `${w}: screw names a screw by its thread and head ("M5 button"): ${o.screw} is not a screw`,
+        { field: 'screw' },
+      );
     thread = n.thread;
     head = n.head ?? head;
     length = n.length;
   }
   if (thread == null)
-    throw new Error(
+    refuse(
+      'frames.rule',
       `${w}: ${A.profile.name}'s bores name no thread (bore_thread): give the screw, { screw: 'M5 button' }`,
+      { field: 'sizes' },
     );
   out.a.bores = [bore.name];
   // (the screw given, where it is another thread than the bores': the join is scaled by it)
@@ -711,13 +760,15 @@ export function joinModel(kind, a, b, o = {}) {
   try {
     depth = joinTapDepth(thread, A.material);
   } catch (x) {
-    throw new Error(`${w}: screw: ${String(x.message).replace(/^\w+: /, '')}`);
+    passOn(x, `${w}: screw: ${reason(x)}`);
   }
   out.a.ops.push({ op: 'tap', at: bore.name, thread, depth });
   const far = across(B, place);
   if (!far)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: ${B.name} has no face across from ${place.name} on the same line, for the ${kind === 'blind' ? "key's access hole" : "screw's hole"}`,
+      { field: 'sizes' },
     );
   const there = `${far.name}@${address.split('@')[1].trim()}`;
   out.b.across = { place: far.name, slot: far.slot };

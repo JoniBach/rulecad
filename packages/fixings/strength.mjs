@@ -26,7 +26,7 @@ import {
   a,
 } from './model.mjs';
 import { holeModel, HOLE_KINDS } from './holes.mjs';
-import { materialOf, materialClass, MATERIAL_SETS, MATERIAL_CLASSES, n1, n2 } from './util.mjs';
+import { materialOf, materialClass, MATERIAL_SETS, MATERIAL_CLASSES, n1, n2, refuse } from './util.mjs';
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -58,18 +58,23 @@ function torqueGiven(what, v, full) {
   positive(what, 'torque (the tightening torque, in N·mm)', v);
   const least = Math.max(0.5, full == null ? 0 : TORQUE_SHARE_LEAST * full);
   if (v < least)
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: torque is in N·mm (newton millimetres): ${mm(v)} N·mm is ` +
         (full == null
           ? 'under half a N·mm, which shows as 0 N·m'
           : `under a hundredth of the ${mm(n0(full))} N·mm that tightens the screw fully`) +
         `. A figure in N·m (a torque wrench's) is a thousand times this: give ${mm(n1(v * 1000))}`,
+      { field: 'torque' },
     );
   return v;
 }
 const options = (what, o, example) => {
   if (o == null || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: the second argument is its options (${example}), not ${shown(o)}`);
+    refuse('fixings.input', `${what}: the second argument is its options (${example}), not ${shown(o)}`, {
+      field: 'options',
+      got: o,
+    });
   return o;
 };
 
@@ -96,20 +101,24 @@ export function weakest(mat) {
 // preload or torque. A printed nut is let through: the screw in it is a bought one
 function notPrinted(what, fx) {
   if (fx.printed && fx.item !== 'nut')
-    throw new Error(
+    refuse(
+      'fixings.kind',
       `${what}: ${fx.name} is a printed bolt, with no property class and no proof load: it is plastic, done ` +
         `up by hand, and breaks at its plastic's strength. Its breaking load and the margin on a pull are ` +
         `printedBoltModel('${fx.name}', { material, load })` +
         (what === 'seating' ? '; the pressure under its head is seating with a force (N) given' : ''),
+      { field: 'sizes' },
     );
   return fx;
 }
 function proofOf(what, fx, o) {
   notPrinted(what, fx);
   if (fx.form === 'plastic')
-    throw new Error(
+    refuse(
+      'fixings.rule',
       `${what}: ${fx.thread} is a thread-forming screw for plastic, with no property class in its rule set (` +
         `${fx.set}): its maker's sheet gives what it holds`,
+      { field: 'rules' },
     );
   const kind = oneOf(what, 'screw', o.screw ?? 'steel', ['steel', 'stainless']),
     name = kind === 'steel' ? 'proof_stress' : 'stainless_proof_stress';
@@ -198,9 +207,11 @@ function holeOf(what, fx, hole) {
     d = fx.major;
   const sized = (D, says) => {
     if (D >= d - 1e-9)
-      throw new Error(
+      refuse(
+        'fixings.fit',
         `${what}: ${says} is as wide as the ${fx.thread} screw (${mm(d)} mm) or wider: no thread forms in it.` +
           ` Use the thread's pilot or tap drill (holeModel('${fx.thread}', { kind: 'pilot' }))`,
+        { field: 'sizes' },
       );
     return { diameter: r3(D), engaged: r3((d - D) / 2), standard: r3(standard), says };
   };
@@ -209,23 +220,35 @@ function holeOf(what, fx, hole) {
   else if (hole && typeof hole === 'object' && (hole.kind === 'thread' || HOLE_KINDS.includes(hole.kind))) {
     const t = hole.kind === 'thread' && hole.threaded ? hole.threaded : hole;
     if (hole.thread != null && hole.thread !== fx.thread)
-      throw new Error(`${what}: the hole is for ${a(hole.thread)} thread, not ${a(fx.thread)}: give the screw's own`);
+      refuse(
+        'fixings.fit',
+        `${what}: the hole is for ${a(hole.thread)} thread, not ${a(fx.thread)}: give the screw's own`,
+        { field: 'sizes' },
+      );
     if (t.kind === 'thread' && isNum(t.drawn?.minor) && isNum(t.standardOverlap)) {
       if (!t.internal)
-        throw new Error(`${what}: hole is the internal thread the screw goes in, not an external one (internal: true)`);
+        refuse(
+          'fixings.kind',
+          `${what}: hole is the internal thread the screw goes in, not an external one (internal: true)`,
+          { field: 'hole' },
+        );
       if (isNum(t.pitch) && Math.abs(t.pitch - fx.pitch) > 1e-9)
-        throw new Error(
+        refuse(
+          'fixings.fit',
           `${what}: the hole's thread is ${mm(t.pitch)} mm in pitch, the ${fx.thread} screw's ${mm(fx.pitch)} mm: ` +
             "give the screw's own",
+          { field: 'sizes' },
         );
       // The screw here is a bought one at its basic size, its crests on its major diameter: the hole's teeth reach in
       // from that to the hole's drawn tips, whatever mate the thread was drawn for (one drawn for a printed bolt
       // overlaps that bolt by less than it does a steel screw)
       const engaged = r3((fx.major - t.drawn.minor) / 2);
       if (!(engaged > 0))
-        throw new Error(
+        refuse(
+          'fixings.fit',
           `${what}: the ${t.thread} thread's tips, ${mm(t.drawn.minor)} mm across, do not reach the screw's crests ` +
             `(${mm(fx.major)} mm): it holds nothing`,
+          { field: 'sizes' },
         );
       h = {
         diameter: null,
@@ -236,14 +259,18 @@ function holeOf(what, fx, hole) {
     } else if (hole.kind === 'pilot' || hole.kind === 'tap')
       h = sized(hole.nominal, `the ${mm(hole.nominal)} mm ${hole.kind === 'pilot' ? 'pilot' : 'hole to tap'}`);
     else
-      throw new Error(
+      refuse(
+        'fixings.kind',
         `${what}: a screw forms no thread in ${a(hole.kind)} hole: give the pilot, the hole to tap or the ` +
           `threaded hole the screw goes in`,
+        { field: 'input' },
       );
   } else
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: hole is the hole the thread is in: its diameter in mm (2.5), a pilot or tapped hole ` +
         `(holeModel('${fx.thread}', { kind: 'pilot' })) or a threaded hole's thread (got ${shown(hole)})`,
+      { field: 'hole', got: hole },
     );
   return { ...h, share: Math.min(1, h.engaged / h.standard) };
 }
@@ -411,12 +438,18 @@ export function preload(m, o = {}) {
     rule = DEFAULTS.nut_factor,
     K = o.K ?? rule.value;
   if ((o.torque == null) === (o.force == null))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: give torque (N·mm), to get the clamp force, or force (N), to get the torque for it: one of ` +
         `the two (got ${shown({ torque: o.torque, force: o.force })})`,
+      { field: 'input' },
     );
   if (!(isNum(K) && K > 0))
-    throw new Error(`${what}: K is the nut factor, a number above 0 (0.2 for plain steel threads) (got ${shown(o.K)})`);
+    refuse(
+      'fixings.input',
+      `${what}: K is the nut factor, a number above 0 (0.2 for plain steel threads) (got ${shown(o.K)})`,
+      { field: 'K', got: o.K },
+    );
   const screw = proofOf(what, fx, o),
     d = fx.major,
     full = DEFAULTS.preload_share.value * screw.load,
@@ -480,7 +513,11 @@ function preloadProofSays({ screw, share, full, fullTorque: T }) {
 export function torqueFor(m, o = {}) {
   options('torqueFor', o, '{ force: 500 }');
   if (o.torque != null)
-    throw new Error('torqueFor: give force (N), the clamp force wanted: for the force a torque gives, use preload');
+    refuse(
+      'fixings.input',
+      'torqueFor: give force (N), the clamp force wanted: for the force a torque gives, use preload',
+      { field: 'sizes' },
+    );
   notPrinted('torqueFor', fixingOf('torqueFor', m, o));
   return preload(m, o);
 }
@@ -517,16 +554,23 @@ export function seating(m, o = {}) {
   const fx = fixingOf(what, m, o),
     form = o.head ?? fx.head?.form ?? (fx.made.heads.includes('cap') ? 'cap' : fx.made.heads[0]);
   if (form === 'set')
-    throw new Error(`${what}: a set screw has no head to bear on anything: it presses with its point`);
+    refuse('fixings.kind', `${what}: a set screw has no head to bear on anything: it presses with its point`, {
+      field: 'sizes',
+    });
   const head = headOf(what, fx, form),
     mat = materialOf(what, o.material, o.sets),
     kind = oneOf(what, 'hole', o.hole ?? 'clearance', ['clearance', 'close', 'loose']),
     h = holeModel(fx, { kind, printer: o.printer });
-  if (o.force != null && o.torque != null) throw new Error(`${what}: give force (N) or torque (N·mm), not both`);
+  if (o.force != null && o.torque != null)
+    refuse('fixings.input', `${what}: give force (N) or torque (N·mm), not both`, { field: 'input' });
   const K = o.K ?? DEFAULTS.nut_factor.value,
     given = o.force != null || o.torque != null,
     screw = given ? null : proofOf(what, fx, o); // (the screw's proof load sets the force only when none is given)
-  if (!(isNum(K) && K > 0)) throw new Error(`${what}: K is the nut factor, a number above 0 (got ${shown(o.K)})`);
+  if (!(isNum(K) && K > 0))
+    refuse('fixings.input', `${what}: K is the nut factor, a number above 0 (got ${shown(o.K)})`, {
+      field: 'K',
+      got: o.K,
+    });
   const force =
     o.force != null
       ? positive(what, 'force (in N)', o.force)
@@ -547,8 +591,10 @@ export function seating(m, o = {}) {
     within = pressure * want <= limit + 1e-9,
     holds = pressure <= limit + 1e-9;
   if (!(area > 0))
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: ${a(fx.thread)} ${form} head ${mm(across)} mm across has no seat round a ${mm(h.diameter)} mm hole`,
+      { field: 'sizes' },
     );
   const torqueOf = (F) => n0(K * fx.major * F),
     w = fx.made.washer ? { diameter: figure(what, fx, 'washer_diameter') } : null;
@@ -674,14 +720,20 @@ export const ENDS = ['pilot', 'tap', 'thread', 'insert', 'nut'];
 function endOf(what, fx, into, o) {
   const e = typeof into === 'string' ? { kind: into } : into;
   if (!e || typeof e !== 'object' || Array.isArray(e))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: into is what the screw ends in: ${ENDS.map((k) => `'${k}'`).join(', ')}, or { kind, depth, ` +
         `material } (got ${shown(into)})`,
+      { field: 'into', got: into },
     );
   const kind = oneOf(what, 'into', e.kind, ENDS),
     through = e.through ?? false,
     rests = [];
-  if (typeof through !== 'boolean') throw new Error(`${what}: into.through is true or false (got ${shown(e.through)})`);
+  if (typeof through !== 'boolean')
+    refuse('fixings.input', `${what}: into.through is true or false (got ${shown(e.through)})`, {
+      field: 'into.through',
+      got: e.through,
+    });
   if (e.depth != null) positive(what, 'into.depth', e.depth);
   if (e.room != null) positive(what, 'into.room', e.room);
   const use = (m, n) => {
@@ -773,53 +825,75 @@ export function lengthFor(stack, m, o = {}) {
   options(what, o, "{ into: 'insert' }");
   const parts = Array.isArray(stack) ? stack : [stack];
   if (!parts.length || !parts.every((t) => isNum(t) && t > 0))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: the stack is the thicknesses the screw passes through, each above 0 mm: 6 or [3, 6] (got ` +
         `${shown(stack)})`,
+      { field: 'input' },
     );
   const fx = fixingOf(what, m, { ...o, anyLength: true });
   if (!['thread', 'screw'].includes(fx.item))
-    throw new Error(
+    refuse(
+      'fixings.kind',
       `${what}: ${fx.name} is ${a(fx.item)}, not a screw: give the thread or the screw ('${fx.thread}', '` +
         `${fx.thread} button')`,
+      { field: 'input' },
     );
   const form = o.head ?? fx.head?.form ?? (fx.made.heads.includes('cap') ? 'cap' : fx.made.heads[0]);
   if (form === 'set')
-    throw new Error(`${what}: a set screw clamps nothing between a head and a thread: its length is the hole's`);
+    refuse(
+      'fixings.kind',
+      `${what}: a set screw clamps nothing between a head and a thread: its length is the hole's`,
+      {
+        field: 'sizes',
+      },
+    );
   headOf(what, fx, form);
   if (o.into == null)
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: give into, what the screw ends in: ${ENDS.map((k) => `'${k}'`).join(', ')}, or { kind, ` +
         `depth, material }`,
+      { field: 'sizes' },
     );
   const end = endOf(what, fx, o.into, o),
     rests = [...end.rests];
   if (o.sunk != null && !(isNum(o.sunk) && o.sunk >= 0))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: sunk is how far the head's seat lies under the first face, 0 mm or more (got ${shown(o.sunk)})`,
+      { field: 'sunk', got: o.sunk },
     );
   if (o.washer != null && typeof o.washer !== 'boolean')
-    throw new Error(`${what}: washer is true or false (got ${shown(o.washer)})`);
+    refuse('fixings.input', `${what}: washer is true or false (got ${shown(o.washer)})`, {
+      field: 'washer',
+      got: o.washer,
+    });
   let washer = 0;
   if (o.washer) {
-    if (!fx.made.washer) throw new Error(`${what}: ${fx.thread} has no washer in its rule set (${fx.set})`);
+    if (!fx.made.washer)
+      refuse('fixings.rule', `${what}: ${fx.thread} has no washer in its rule set (${fx.set})`, { field: 'rules' });
     washer = figure(what, fx, 'washer_thickness');
     rests.push(rest(cite(fx, 'washer_thickness'), fx.figures.washer_thickness));
   }
   const total = parts.reduce((s, t) => s + t, 0),
     grip = r3(total + washer - (o.sunk ?? 0));
   if (!(grip > 0))
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: a seat sunk ${mm(o.sunk)} mm is deeper than the ${mm(total)} mm stack it is in: nothing is ` +
         `left under the head`,
+      { field: 'sizes' },
     );
   // (a printed screw is printed to any whole millimetre)
   const sold = fx.printed ? Array.from({ length: 300 }, (_, i) => i + 1) : fx.figures.lengths?.value;
   if (!Array.isArray(sold) || !sold.every(isNum))
-    throw new Error(
+    refuse(
+      'fixings.rule',
       `${what}: ${fx.thread} lists no lengths in its rule set (${fx.set}), so none can be chosen: the length ` +
         `wanted is between ${mm(r3(grip + end.need))} mm` +
         (Number.isFinite(end.room) ? ` and ${mm(r3(grip + end.room - end.tip))} mm` : ' and as long as you like'),
+      { field: 'rules' },
     );
   if (!fx.printed) rests.push(rest(cite(fx, 'lengths'), fx.figures.lengths));
   const most = end.room - end.tip,
@@ -830,10 +904,12 @@ export function lengthFor(stack, m, o = {}) {
     below = lengths.filter((l) => l.fits === 'short').at(-1),
     above = lengths.find((l) => l.fits === 'long');
   if (most < end.need - 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: ${end.says} leaves ${mm(r3(most))} mm of room for the screw (${end.why}) where ` +
         `${mm(end.need)} mm of thread is asked: no length can do both. Deepen the far end to ` +
         `${mm(r3(end.need + end.tip))} mm or more`,
+      { field: 'sizes' },
     );
   const short = (l) =>
       l.length <= grip
@@ -844,13 +920,15 @@ export function lengthFor(stack, m, o = {}) {
   if (!pick) {
     const miss = (l) => r3(l === below ? grip + end.need - l.length : l.length - grip - most),
       nearest = !below ? above : !above ? below : miss(below) <= miss(above) ? below : above;
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: no ${fx.thread} ${form} screw that is sold fits ${job}: ` +
         `${[below && short(below), above && long(above)].filter(Boolean).join(', and ')}. The nearest is ` +
         `${nearest.name}: change the stack or the far end by ${mm(miss(nearest))} mm, or use a length of ` +
         `${mm(r3(grip + end.need))} mm` +
         (Number.isFinite(most) ? ` to ${mm(r3(grip + most))} mm` : ' or more') +
         ` from another list (fixingModel's { anyLength: true })`,
+      { field: 'sizes' },
     );
   }
   const out = [
@@ -913,7 +991,10 @@ export function lengthFor(stack, m, o = {}) {
 // ---------- screws as a group, under a load ----------
 const xyz = (what, k, v, n) => {
   if (!(Array.isArray(v) && v.length >= 2 && v.length <= n && v.every(isNum)))
-    throw new Error(`${what}: ${k} is ${n === 3 ? '[x, y, z]' : '[x, y]'} in numbers (got ${shown(v)})`);
+    refuse('fixings.input', `${what}: ${k} is ${n === 3 ? '[x, y, z]' : '[x, y]'} in numbers (got ${shown(v)})`, {
+      field: k,
+      got: v,
+    });
   return [v[0], v[1], v[2] ?? 0];
 };
 const crossed = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
@@ -939,7 +1020,11 @@ const crossed = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2],
 export function screwGroup(places, o = {}) {
   const what = 'screwGroup';
   if (!Array.isArray(places) || !places.length)
-    throw new Error(`${what}: places lists each screw's [x, y] across the joint, in mm (got ${shown(places)})`);
+    refuse(
+      'fixings.input',
+      `${what}: places lists each screw's [x, y] across the joint, in mm (got ${shown(places)})`,
+      { field: 'places', got: places },
+    );
   options(what, o, '{ force: [0, 0, 20], at: [12, 0] }');
   const P = places.map((p, i) => xyz(what, `places[${i}]`, p, 2)),
     n = P.length,
@@ -973,10 +1058,12 @@ export function screwGroup(places, o = {}) {
       along = M[0] * w[0] + M[1] * w[1],
       about = l > 1e-9 ? M[0] * u[0] + M[1] * u[1] : Math.hypot(M[0], M[1]);
     if (Math.abs(about) > 1e-9 && o.pivot == null)
-      throw new Error(
+      refuse(
+        'fixings.fit',
         `${what}: the screws stand in one line${n === 1 ? ' (there is one)' : ''}, and ` +
           `${saysTorque(Math.abs(about))} tips the part about it: give pivot, how far the clamped face ` +
           `reaches past the line in mm`,
+        { field: 'sizes' },
       );
     tension = s.map(
       (x) =>
@@ -1047,13 +1134,17 @@ export function screwLoad(m, o = {}) {
   const fx = notPrinted(what, fixingOf(what, m, o)),
     num = (k, v) => {
       if (v != null && !(isNum(v) && v >= 0))
-        throw new Error(`${what}: ${k} is a number of N, 0 or more (got ${shown(v)})`);
+        refuse('fixings.input', `${what}: ${k} is a number of N, 0 or more (got ${shown(v)})`, { field: k, got: v });
       return v ?? 0;
     };
   const T = Math.max(0, isNum(o.tension) ? o.tension : num('tension', o.tension)),
     S = num('shear', o.shear),
     mu = o.friction ?? DEFAULTS.clamp_friction.value;
-  if (!(isNum(mu) && mu > 0)) throw new Error(`${what}: friction is a number above 0 (got ${shown(o.friction)})`);
+  if (!(isNum(mu) && mu > 0))
+    refuse('fixings.input', `${what}: friction is a number above 0 (got ${shown(o.friction)})`, {
+      field: 'friction',
+      got: o.friction,
+    });
   if (o.most != null) positive(what, 'most (the clamp force the seat takes, in N)', o.most);
   const threaded = o.material != null,
     st = threaded
@@ -1067,7 +1158,11 @@ export function screwLoad(m, o = {}) {
         })
       : null;
   if (!threaded && o.hole != null)
-    throw new Error(`${what}: a hole is for a thread in a material: give the material too ({ material: 'pla' })`);
+    refuse(
+      'fixings.input',
+      `${what}: a hole is for a thread in a material: give the material too ({ material: 'pla' })`,
+      { field: 'sizes' },
+    );
   if (!threaded && o.end != null) oneOf(what, 'end', o.end, ['insert', 'nut']);
   const pr0 = preload(fx, { force: 1, K: o.K, screw: o.screw, proof: o.proof, sets: o.sets }),
     P = pr0.proof,

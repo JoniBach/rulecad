@@ -12,7 +12,7 @@ import { DEFAULTS, printerOf, rest, finding, positive, oneOf, isNum, shown, mm, 
 import { along, bore, teardrop, UP, OUT } from './draw.mjs';
 import { directionOf, pointOf, optionsOf, said } from './holes.mjs';
 import { materialOf } from './strength.mjs';
-import { n1, n2 } from './util.mjs';
+import { n1, n2, refuse } from './util.mjs';
 
 const { cuboid, cylinder } = jscad.primitives,
   { union, subtract } = jscad.booleans,
@@ -67,31 +67,39 @@ export function parseMagnet(name) {
     help =
       "A magnet is its shape, its size in mm and its grade where it has one: 'disc magnet 8x3', 'disc magnet " +
       "10x3 N52', 'block magnet 10x5x2'";
-  if (typeof name !== 'string' || !name.trim()) throw new Error(`${what}: give a name, not ${shown(name)}. ${help}`);
+  if (typeof name !== 'string' || !name.trim())
+    refuse('fixings.input', `${what}: give a name, not ${shown(name)}. ${help}`, { field: 'name', got: name });
   const t = MAGNET_NAME.exec(name);
-  if (!t) throw new Error(`${what}: "${name}" is no magnet. ${help}`);
+  if (!t) refuse('fixings.name', `${what}: "${name}" is no magnet. ${help}`, { field: 'name' });
   const block = /^block/i.test(t[1]),
     sizes = [t[2], t[3], t[4]].filter((x) => x != null).map(Number);
   if (block !== (sizes.length === 3))
-    throw new Error(
+    refuse(
+      'fixings.name',
       `${what}: "${name}": ` +
         (block
           ? 'a block magnet is length x width x thickness (block magnet 10x5x2)'
           : 'a disc magnet is diameter x thickness (disc magnet 8x3); a block is named "block magnet 10x5x2"'),
+      { field: 'sizes' },
     );
-  if (!sizes.every((x) => x > 0)) throw new Error(`${what}: "${name}": a magnet's sizes are above 0 mm`);
+  if (!sizes.every((x) => x > 0))
+    refuse('fixings.name', `${what}: "${name}": a magnet's sizes are above 0 mm`, { field: 'sizes' });
   const words = t[5]
       .trim()
       .split(/[\s,]+/)
       .filter(Boolean),
     grade = words.length === 1 && /^n\d\d$/i.test(words[0]) ? words[0].toUpperCase() : null;
   if (words.length && !grade)
-    throw new Error(
+    refuse(
+      'fixings.name',
       `${what}: "${name}": nothing is called "${words.join(' ')}". After the size comes only a grade: ` +
         `${MAGNET_GRADES.join(', ')}`,
+      { field: 'name' },
     );
   if (grade && !MAGNET_GRADES.includes(grade))
-    throw new Error(`${what}: "${name}": no grade ${grade}. There are: ${MAGNET_GRADES.join(', ')}`);
+    refuse('fixings.name', `${what}: "${name}": no grade ${grade}. There are: ${MAGNET_GRADES.join(', ')}`, {
+      field: 'name',
+    });
   return block
     ? { shape: 'block', diameter: null, length: sizes[0], width: sizes[1], thickness: sizes[2], grade }
     : { shape: 'disc', diameter: sizes[0], length: null, width: null, thickness: sizes[1], grade };
@@ -121,6 +129,20 @@ const middle = (g) => {
  * @returns {number} B(z) / B(0)
  */
 export function fieldShare(p, z) {
+  if (p === null || typeof p !== 'object' || !(isNum(p.thickness) && p.thickness > 0))
+    refuse(
+      'fixings.input',
+      `fieldShare: give a magnet's model (magnetModel), or its shape and sizes, not ${shown(p)}`,
+      {
+        field: 'magnet',
+        got: p,
+      },
+    );
+  if (!(isNum(z) && z >= 0))
+    refuse('fixings.input', `fieldShare: z is the distance from the magnet's face, 0 mm or more (got ${shown(z)})`, {
+      field: 'z',
+      got: z,
+    });
   const D = p.thickness;
   if (p.shape === 'disc') {
     const R = p.diameter / 2,
@@ -178,14 +200,25 @@ export function magnetModel(p, o = {}) {
     size = sizeOf(n),
     key = `${n.shape}_${size}`;
   if (o.grade != null && !MAGNET_GRADES.includes(o.grade))
-    throw new Error(`${what}: grade is one of ${MAGNET_GRADES.join(', ')} (got ${shown(o.grade)})`);
+    refuse('fixings.input', `${what}: grade is one of ${MAGNET_GRADES.join(', ')} (got ${shown(o.grade)})`, {
+      field: 'grade',
+      got: o.grade,
+    });
   const grade = o.grade ?? n.grade ?? MAGNETS.grade.value,
     gap = o.gap ?? 0,
     count = o.count ?? 1;
   if (!(isNum(gap) && gap >= 0))
-    throw new Error(`${what}: gap is what lies between the magnet and the steel, 0 mm or more (got ${shown(o.gap)})`);
+    refuse(
+      'fixings.input',
+      `${what}: gap is what lies between the magnet and the steel, 0 mm or more (got ${shown(o.gap)})`,
+      { field: 'gap', got: o.gap },
+    );
   if (!(Number.isInteger(count) && count >= 1))
-    throw new Error(`${what}: count is how many magnets share the load, a whole number from 1 (got ${shown(o.count)})`);
+    refuse(
+      'fixings.input',
+      `${what}: count is how many magnets share the load, a whole number from 1 (got ${shown(o.count)})`,
+      { field: 'count', got: o.count },
+    );
   if (o.grade == null && n.grade == null) rests.push(mrest('grade'));
   let touching, says;
   if (o.pull != null) {
@@ -194,10 +227,12 @@ export function magnetModel(p, o = {}) {
   } else {
     const f = MAGNETS[`${key}_pull`];
     if (!f)
-      throw new Error(
+      refuse(
+        'fixings.pull',
         `${what}: there is no seller's pull for a ${n.shape} magnet ${size}: the kit holds ` +
           `${MAGNET_SIZES[n.shape].join(', ')} (magnets.${n.shape}_<size>_pull). For another size, give its ` +
           `maker's pull touching steel ({ pull: 12 }, in N)`,
+        { field: 'pull' },
       );
     const sold = MAGNETS[`${key}_grade`].value,
       k = (middle(grade) / middle(sold)) ** 2;
@@ -343,7 +378,11 @@ export function magnetSeatModel(p, o = {}) {
     facing = oneOf(what, 'facing', o.facing ?? 'open', ['open', 'floor']);
   const recess = o.recess ?? 0;
   if (!(isNum(recess) && recess >= 0))
-    throw new Error(`${what}: recess is how far under the face the magnet sits, 0 mm or more (got ${shown(o.recess)})`);
+    refuse(
+      'fixings.input',
+      `${what}: recess is how far under the face the magnet sits, 0 mm or more (got ${shown(o.recess)})`,
+      { field: 'recess', got: o.recess },
+    );
   const mat = materialOf(what, o.material ?? 'pla', o.sets);
   const layer = pr.n('layer'),
     least = r3(DEFAULTS.magnet_floor.value * layer),
@@ -355,18 +394,22 @@ export function magnetSeatModel(p, o = {}) {
     thickness = positive(what, 'thickness', o.thickness);
     floor = r3(thickness - depth);
     if (floor < least - 1e-9)
-      throw new Error(
+      refuse(
+        'fixings.fit',
         `${what}: a pocket ${mm(depth)} mm deep in a part ${mm(thickness)} mm thick there leaves a floor of ` +
           `${mm(floor)} mm under the magnet, under fixings.magnet_floor's ${DEFAULTS.magnet_floor.value} ` +
           `layers (${mm(least)} mm at ${pr.cite('layer')} ${mm(layer)} mm): too thin to print whole, and the ` +
           `magnet pulls through it. Make the part ${mm(r3(depth + least))} mm thick there, or the pocket ` +
           `shallower`,
+        { field: 'sizes' },
       );
     rests.push(rest('fixings.magnet_floor', DEFAULTS.magnet_floor), pr.rest('layer'));
   } else if (facing === 'floor')
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: facing 'floor' pulls through the floor under the pocket: give thickness, the part's along ` +
         `the pocket, so the floor is known`,
+      { field: 'sizes' },
     );
   // (a model handed in is built again with these options, so its pull is taken across this floor and held to this load)
   const m = magnetModel(p, {
@@ -392,11 +435,15 @@ export function magnetSeatModel(p, o = {}) {
     relief = null;
   if (fit === 'ribs') {
     if (!disc)
-      throw new Error(`${what}: crush ribs are for a round pocket: a block magnet's pocket is pressed or glued`);
+      refuse('fixings.fit', `${what}: crush ribs are for a round pocket: a block magnet's pocket is pressed or glued`, {
+        field: 'sizes',
+      });
     if (dir.across)
-      throw new Error(
+      refuse(
+        'fixings.fit',
         `${what}: crush ribs lying on their side (${said(dir.into)}) hang from the pocket's roof: stand the ` +
           `pocket up, or press or glue the magnet`,
+        { field: 'sizes' },
       );
     const crush = pr.n('magnet_crush'),
       tips = r3(m.diameter + comp - crush),
@@ -408,9 +455,11 @@ export function magnetSeatModel(p, o = {}) {
   }
   if (!disc) {
     if (dir.across)
-      throw new Error(
+      refuse(
+        'fixings.fit',
         `${what}: a block magnet's pocket lying on its side (${said(dir.into)}) has a flat roof hanging over ` +
           `it: stand the pocket up (into -z, down from a top face)`,
+        { field: 'sizes' },
       );
     relief = r3(pr.n('line'));
     rests.push(pr.rest('line'));
@@ -419,10 +468,12 @@ export function magnetSeatModel(p, o = {}) {
     const span = disc ? drawn[0] : Math.min(...drawn),
       bridge = pr.n('bridge');
     if (span > bridge + 1e-9)
-      throw new Error(
+      refuse(
+        'fixings.fit',
         `${what}: a pocket going up from the bed ${mm(span)} mm across has its floor printed over it as a ` +
           `bridge, wider than ${pr.cite('bridge')} ${mm(bridge)} mm: print the part with the pocket opening ` +
           `upward (into -z)`,
+        { field: 'sizes' },
       );
     rests.push(pr.rest('bridge'));
   }

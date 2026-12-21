@@ -27,7 +27,10 @@ import {
   finding,
   printerSet,
   materialOf as sharedMaterialOf,
+  passOn,
+  reason,
 } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { grid: feGrid, analyse, surfaceStress } = fea;
 const { polygon, cuboid } = jscad.primitives,
@@ -171,29 +174,37 @@ export const materialOf = (what, m) =>
 /** @internal Options refused by name. @param {string} what @param {any} o @param {string[]} keys */
 export const options = (what, o, keys) => {
   if (o == null || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: options are { ${keys.join(', ')} } (got ${shown(o)})`);
+    refuse('frames.input', `${what}: options are { ${keys.join(', ')} } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
   for (const k of Object.keys(o))
-    if (!keys.includes(k)) throw new Error(`${what}: no option "${k}": it takes ${keys.join(', ')}`);
+    if (!keys.includes(k))
+      refuse('frames.input', `${what}: no option "${k}": it takes ${keys.join(', ')}`, { field: k });
 };
 // The tightening torque given, N·m, above 0, or 'seat' (tightened to what the seat takes, as cad's fasten check does),
 // or left out
 const torqueOk = (what, t) => {
   if (t != null && t !== 'seat' && !(isNum(t) && t > 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: torque is the tightening torque of the fitting's screws in N·m, above 0, or 'seat' for the most its seat takes (got ${shown(t)}): left out, the slot nut maker's is checked`,
+      { field: 'torque', got: t },
     );
 };
 /** @internal A profile's model by name or model. @param {string} what @param {any} p @param {any} given @returns {any} */
 export const profileOf = (what, p, given) => {
   if (p?.kind === 'profile') return p;
   if (typeof p !== 'string')
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: the profile is a profile's name ('2020-misumi-hfs5') or its model (profileModel) (got ${shown(p)})`,
+      { field: 'profile', got: p },
     );
   try {
     return profileModel(p, {}, given);
   } catch (e) {
-    throw new Error(`${what}: ${String(e.message).replace(/^profileModel: /, '')}`);
+    passOn(e, `${what}: ${reason(e, 'profileModel')}`);
   }
 };
 
@@ -203,20 +214,32 @@ export const profileOf = (what, p, given) => {
 export function slotSide(what, p, face, thread, nut, fit, given) {
   const m = /^(top|bottom|front|back)(?:\.(\d+))?$/.exec(String(face ?? ''));
   if (!m)
-    throw new Error(`${what}: face is top, bottom, front or back, with .2 for its second slot (got ${shown(face)})`);
+    refuse(
+      'frames.input',
+      `${what}: face is top, bottom, front or back, with .2 for its second slot (got ${shown(face)})`,
+      { field: 'face', got: face },
+    );
   const places = p.faces[m[1]],
     i = m[2] ? +m[2] : 1,
     place = places?.[i - 1];
   if (!place)
-    throw new Error(`${what}: ${p.name}'s ${m[1]} face has ${places?.length ?? 0} slots (got ${shown(face)})`);
+    refuse('frames.input', `${what}: ${p.name}'s ${m[1]} face has ${places?.length ?? 0} slots (got ${shown(face)})`, {
+      field: 'face',
+      got: face,
+    });
   if (!place.slot)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${p.name}'s ${face} face is closed: a fitting's screws go into a slot nut, so it needs a face with a slot`,
+      { field: 'sizes' },
     );
   const slot = p.slots[place.slot],
     cell = Math.abs(place.along[0]) > 0.5 ? p.pitch[0] : p.pitch[1];
   if (nut != null && !NUT_KINDS.includes(nut))
-    throw new Error(`${what}: nut is a kind of slot nut, ${NUT_KINDS.join(', ')} (got ${shown(nut)})`);
+    refuse('frames.input', `${what}: nut is a kind of slot nut, ${NUT_KINDS.join(', ')} (got ${shown(nut)})`, {
+      field: 'nut',
+      got: nut,
+    });
   const nutsOf = (t) =>
     (nut ? [nut] : NUT_KINDS)
       .map((kind) => {
@@ -241,7 +264,7 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
       try {
         nutFor(p, face, 'M5', { given });
       } catch (e) {
-        throw new Error(`${what}: ${String(e.message).replace(/^nutFor: /, '')}`);
+        passOn(e, `${what}: ${reason(e, 'nutFor')}`);
       }
       // (nuts are made for the slot, none of the kind asked: say which kinds there are)
       const made = [
@@ -257,8 +280,10 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
           ),
         ),
       ];
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: no ${nut} slot nut from M3 to M10 is made for ${p.name}'s ${face} face (${slot.name}): ${made.length ? `the kit has ${made.join(', ')} nuts for it: give nut as one of those` : 'give a nut set of your own in given.sets'}`,
+        { field: 'input' },
       );
     }
   } else nuts = nutsOf(t);
@@ -266,7 +291,7 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
     try {
       nutFor(p, face, t, { ...(nut ? { kind: nut } : {}), given });
     } catch (e) {
-      throw new Error(`${what}: ${String(e.message).replace(/^nutFor: /, '')}`);
+      passOn(e, `${what}: ${reason(e, 'nutFor')}`);
     }
   }
   const tallest = Math.max(...nuts.map((n) => n.tongueHeight ?? 0)),
@@ -434,6 +459,13 @@ function hash53(text) {
  * @returns {{ deflection: number, stress: number, cell: number, across: number, cells: number }}
  */
 export function fittingFE(o) {
+  if (o === null || typeof o !== 'object' || typeof o.key !== 'string')
+    refuse(
+      'frames.input',
+      `fittingFE: give the fitting's figures, { box, inside, held, loaded, near, force, thin, E, nu, key } (got ` +
+        `${shown(o)})`,
+      { field: 'input', got: o },
+    );
   const key = o.key,
     kept = o.cache?.get(key),
     hit = kept ?? MEMO.get(key);
@@ -482,8 +514,10 @@ export function fittingFE(o) {
         else if (o.loaded(p)) loadedNodes.push(id);
       }
   if (!loadedNodes.length || !fixed.some((x) => x))
-    throw new Error(
+    refuse(
+      'frames.grid',
       `fittingFE: the grid of ${mm(cell)} mm cubes found ${loadedNodes.length ? 'nothing held' : 'nothing loaded'}: the fitting is too small for it`,
+      { field: 'sizes' },
     );
   for (const id of loadedNodes) for (let d = 0; d < 3; d++) load[3 * id + d] = o.force[d] / loadedNodes.length;
   // (conjugate gradients: on grids this small, a few thousand cubes, they take under a second where fea's multigrid and
@@ -549,7 +583,7 @@ const tried = (solve) => (t) => {
   try {
     return solve(t);
   } catch (e) {
-    if (/^fittingFE: the grid of /.test(String(e?.message))) return null;
+    if (e?.code === 'frames.grid') return null;
     throw e;
   }
 };
@@ -668,11 +702,15 @@ export function screwOf(what, thread, head, pr) {
   try {
     fx = fixingModel(thread);
   } catch (e) {
-    throw new Error(`${what}: thread: ${String(e.message).replace(/^\w+: /, '')}`);
+    passOn(e, `${what}: thread: ${reason(e)}`);
   }
   const fig = head === 'cap' ? 'head' : `${head}_head`,
     dk = fx.figures[fig]?.value;
-  if (!isNum(dk)) throw new Error(`${what}: head is cap or button (got ${shown(head)}): ${thread} has no ${fig}`);
+  if (!isNum(dk))
+    refuse('frames.input', `${what}: head is cap or button (got ${shown(head)}): ${thread} has no ${fig}`, {
+      field: 'head',
+      got: head,
+    });
   const hd = holeModel(thread, { kind: 'clearance', printer: pr }).diameter,
     // the flat face under the head that bears on the part (its bearing diameter, dw), where the rule set gives it
     face = fx.figures[head === 'cap' ? 'head_face' : `${head}_head_face`]?.value ?? dk;
@@ -720,15 +758,23 @@ export const seatSays = (st) =>
 function bracketOptions(what, o) {
   torqueOk(what, o.torque);
   if (o.brace != null && typeof o.brace !== 'boolean')
-    throw new Error(`${what}: brace is true or false (got ${shown(o.brace)})`);
+    refuse('frames.input', `${what}: brace is true or false (got ${shown(o.brace)})`, { field: 'brace', got: o.brace });
   if (o.load != null && !(isNum(o.load) && o.load > 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: load is the design load in N, above 0: the force across beam a at the bracket's screw (got ${shown(o.load)})`,
+      { field: 'load', got: o.load },
     );
   if (o.width != null && !(isNum(o.width) && o.width > 0))
-    throw new Error(`${what}: width is across the bracket in mm, above 0 (got ${shown(o.width)})`);
+    refuse('frames.input', `${what}: width is across the bracket in mm, above 0 (got ${shown(o.width)})`, {
+      field: 'width',
+      got: o.width,
+    });
   if (o.thread != null && typeof o.thread !== 'string')
-    throw new Error(`${what}: thread is a thread as written, such as M5 (got ${shown(o.thread)})`);
+    refuse('frames.input', `${what}: thread is a thread as written, such as M5 (got ${shown(o.thread)})`, {
+      field: 'thread',
+      got: o.thread,
+    });
 }
 
 /**
@@ -782,7 +828,8 @@ export function bracketModel(profile, o = {}) {
     fit = pfig(pr, 'fit'),
     layer = pfig(pr, 'layer');
   const head = o.head ?? 'cap';
-  if (!['cap', 'button'].includes(head)) throw new Error(`${what}: head is cap or button (got ${shown(o.head)})`);
+  if (!['cap', 'button'].includes(head))
+    refuse('frames.input', `${what}: head is cap or button (got ${shown(o.head)})`, { field: 'head', got: o.head });
   let sb = slotSide(what, pb, o.face ?? 'top', o.thread, o.nut, fit, given);
   const sa = slotSide(what, pa, o.otherFace ?? 'top', o.thread ?? sb.thread, o.nut, fit, given);
   if (sa.thread !== sb.thread) sb = slotSide(what, pb, o.face ?? 'top', sa.thread, o.nut, fit, given);
@@ -797,8 +844,10 @@ export function bracketModel(profile, o = {}) {
     want = FITTING_DEFAULTS.margin.value,
     least = r3(Math.max(FITTING_DEFAULTS.least.value * sc.major, 2 * layer));
   if (w < sc.dk + 2 * FITTING_DEFAULTS.reach.value)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: a bracket ${mm(w)} mm wide leaves no room round ${sc.thread}'s ${mm(sc.dk)} mm head: ${mm(sc.dk + 2 * FITTING_DEFAULTS.reach.value)} mm or more`,
+      { field: 'sizes' },
     );
   const reach = FITTING_DEFAULTS.reach.value,
     endBy = Math.max(FITTING_DEFAULTS.end.value * sc.hd, sc.dk / 2 + reach);
@@ -1252,7 +1301,18 @@ function bracketSolid(m, pr, tongues = true, ops = null) {
  */
 export function bracket(m, o = {}) {
   const { pose = 'print', tongues = true, ops = null, ...rest } = o ?? {};
-  if (!['print', 'fit'].includes(pose)) throw new Error(`bracket: pose is print or fit (got ${shown(pose)})`);
+  if (!['print', 'fit'].includes(pose))
+    refuse('frames.input', `bracket: pose is print or fit (got ${shown(pose)})`, { field: 'pose', got: pose });
+  // (a bought corner bracket's model is a bracket too, but not one the kit prints: boughtFitting draws it)
+  if (m?.bought)
+    refuse(
+      'frames.kind',
+      `bracket: give a printed bracket's model (bracketModel), not a bought one (boughtFitting draws it)`,
+      {
+        field: 'model',
+        got: m,
+      },
+    );
   const model = m?.fitting === 'bracket' ? m : bracketModel(m, rest),
     solid = bracketSolid(model, printerOf('bracket', rest.printer), tongues !== false, ops);
   return Object.assign(pose === 'fit' ? translate([0, 0, -model.width / 2], solid) : solid, { model });
@@ -1302,18 +1362,35 @@ export function plateModel(profile, o = {}) {
     pa = o.other == null ? null : profileOf(what, o.other, given),
     shape = o.shape ?? 'L';
   if (![...SHAPES, 'splice'].includes(shape))
-    throw new Error(`${what}: shape is L, T, cross or splice (got ${shown(o.shape)})`);
+    refuse('frames.input', `${what}: shape is L, T, cross or splice (got ${shown(o.shape)})`, {
+      field: 'shape',
+      got: o.shape,
+    });
   const count = o.count ?? 2;
   if (!(Number.isInteger(count) && count >= 1 && count <= 6))
-    throw new Error(`${what}: count is the screws on each arm, a whole number from 1 to 6 (got ${shown(o.count)})`);
+    refuse(
+      'frames.input',
+      `${what}: count is the screws on each arm, a whole number from 1 to 6 (got ${shown(o.count)})`,
+      { field: 'count', got: o.count },
+    );
   if (o.load != null && !(isNum(o.load) && o.load > 0))
-    throw new Error(`${what}: load is the design load in N, above 0 (got ${shown(o.load)})`);
+    refuse('frames.input', `${what}: load is the design load in N, above 0 (got ${shown(o.load)})`, {
+      field: 'load',
+      got: o.load,
+    });
   if (o.width != null && !(isNum(o.width) && o.width > 0))
-    throw new Error(`${what}: width is an arm's, in mm, above 0 (got ${shown(o.width)})`);
+    refuse('frames.input', `${what}: width is an arm's, in mm, above 0 (got ${shown(o.width)})`, {
+      field: 'width',
+      got: o.width,
+    });
   if (o.thread != null && typeof o.thread !== 'string')
-    throw new Error(`${what}: thread is a thread as written, such as M5 (got ${shown(o.thread)})`);
+    refuse('frames.input', `${what}: thread is a thread as written, such as M5 (got ${shown(o.thread)})`, {
+      field: 'thread',
+      got: o.thread,
+    });
   const head = o.head ?? 'cap';
-  if (!['cap', 'button'].includes(head)) throw new Error(`${what}: head is cap or button (got ${shown(o.head)})`);
+  if (!['cap', 'button'].includes(head))
+    refuse('frames.input', `${what}: head is cap or button (got ${shown(o.head)})`, { field: 'head', got: o.head });
   const pr = printerOf(what, o.printer),
     mat = materialOf(what, o.material ?? 'pla'),
     fit = pfig(pr, 'fit'),
@@ -1333,8 +1410,10 @@ export function plateModel(profile, o = {}) {
     R = r3(half),
     reach = FITTING_DEFAULTS.reach.value;
   if (w < sc.dk + 2 * reach)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: an arm ${mm(w)} mm wide leaves no room round ${sc.thread}'s ${mm(sc.dk)} mm head: ${mm(sc.dk + 2 * reach)} mm or more`,
+      { field: 'sizes' },
     );
   const nutLen = Math.max(...sd.nuts.map((n) => n.length)),
     pitch = r3(up(Math.max(sc.dk, nutLen) + FITTING_DEFAULTS.pitch.value, 0.5));
@@ -1594,7 +1673,8 @@ function plateSolid(m, pr, tongues = true, ops = null) {
  */
 export function plate(m, o = {}) {
   const { pose = 'print', tongues = true, ops = null, ...rest } = o ?? {};
-  if (!['print', 'fit'].includes(pose)) throw new Error(`plate: pose is print or fit (got ${shown(pose)})`);
+  if (!['print', 'fit'].includes(pose))
+    refuse('frames.input', `plate: pose is print or fit (got ${shown(pose)})`, { field: 'pose', got: pose });
   const model = m?.fitting === 'gusset' || m?.fitting === 'splice' ? m : plateModel(m, rest),
     solid = plateSolid(model, printerOf('plate', rest.printer), tongues !== false, ops);
   // fitted: the contact face (z = t in print) at z = 0 and the plate above it: turned over about x

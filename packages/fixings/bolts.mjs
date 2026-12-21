@@ -8,7 +8,7 @@ import jscad from '@jscad/modeling';
 import { DEFAULTS, fixingOf, nutOf, cite, rest, finding, positive, oneOf, mm, r3, a } from './model.mjs';
 import { optionsOf } from './holes.mjs';
 import { materialOf, weakest } from './strength.mjs';
-import { n1, n2 } from './util.mjs';
+import { n1, n2, refuse } from './util.mjs';
 import { threadModel } from './threads.mjs';
 import { screwModel, screw } from './hardware.mjs';
 
@@ -60,14 +60,20 @@ export function printedBoltModel(m, o = {}) {
   optionsOf(what, o, "{ material: 'pla', load: 100 }");
   const fx = fixingOf(what, m, { ...o, anyLength: true });
   if (!['screw', 'thread'].includes(fx.item))
-    throw new Error(`${what}: ${fx.name} is ${an(fx.item)}, not a bolt: name a screw ('${fx.thread}x20 hex printed')`);
+    refuse(
+      'fixings.kind',
+      `${what}: ${fx.name} is ${an(fx.item)}, not a bolt: name a screw ('${fx.thread}x20 hex printed')`,
+      { field: 'input' },
+    );
   const nut = oneOf(what, 'nut', o.nut ?? 'printed', BOLT_NUTS),
     axis = oneOf(what, 'axis', o.axis ?? 'z', ['x', 'y', 'z']),
     mat = materialOf(what, o.material ?? 'pla', o.sets);
   if (mat.cls !== 'plastic')
-    throw new Error(
+    refuse(
+      'fixings.kind',
       `${what}: ${mat.name} is ${an(mat.cls)}, not a plastic: a printed bolt is printed in a plastic (pla, ` +
         `petg, or a plastic's rule set)`,
+      { field: 'input' },
     );
   const form = o.head ?? fx.head?.form ?? (fx.made.heads.includes('hex') ? 'hex' : fx.made.heads[0]),
     sc = screwModel(fx, {
@@ -173,7 +179,9 @@ export function printedBoltModel(m, o = {}) {
     );
   // Its mass: the outline screwModel weighs, at the plastic's density
   if (!mat.density)
-    throw new Error(`${what}: ${mat.name} has no density in its rule set, so the bolt cannot be weighed`);
+    refuse('fixings.rule', `${what}: ${mat.name} has no density in its rule set, so the bolt cannot be weighed`, {
+      field: 'rules',
+    });
   const grams = fx.printed ? sc.mass : r3((sc.mass / DEFAULTS.steel_density.value) * mat.density.value);
   rests.push(rest(mat.density.name, mat.density));
   const name = fx.printed ? sc.name : `${sc.name} printed`;
@@ -226,9 +234,11 @@ export function printedBolt(m, o = {}, ops) {
   const b = printedBoltModel(m, o),
     fx = fixingOf('printedBolt', m, { ...o, anyLength: true });
   if (b.axis !== 'z')
-    throw new Error(
+    refuse(
+      'fixings.input',
       'printedBolt: the solid is drawn standing on its head (axis z); a bolt lying on its flat is ' +
         'thread(..., { axis, flat: true }) with a head of your own',
+      { field: 'sizes' },
     );
   const g = screw(
     fx,

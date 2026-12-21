@@ -16,6 +16,7 @@ import { profileOf, options, roundConcave, ccw } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
 import { guideLoad, finiteRatios } from './guide-loads.mjs';
 import { isNum, shown, mm2 as mm, r3, finding, fig, ruleAt } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { cuboid, cylinder, polygon, roundedRectangle } = jscad.primitives,
   { extrudeLinear, extrudeRotate } = jscad.extrusions,
@@ -162,7 +163,11 @@ export const wheels = () => WHEELS();
 const setOf = (what, part, set, given = {}, list) => {
   const s = typeof set === 'string' ? (given.sets?.[set] ?? SETS[set]) : set;
   if (!s?.rules || s.part !== part)
-    throw new Error(`${what}: ${part} is a ${part}'s rule set or its name: ${list().join(', ')} (got ${shown(set)})`);
+    refuse(
+      'frames.input',
+      `${what}: ${part} is a ${part}'s rule set or its name: ${list().join(', ')} (got ${shown(set)})`,
+      { field: 'set', got: set },
+    );
   return s;
 };
 const threadRules = (t) => SETS[String(t).toLowerCase().replace('.', '_')]?.rules;
@@ -206,8 +211,10 @@ export function trackFit(profile, face, wheel, o = {}) {
   const [fname, idx] = String(face).split('.'),
     q = p.faces[fname]?.[(idx ? +idx : 1) - 1];
   if (!q)
-    throw new Error(
+    refuse(
+      'frames.name',
       `${what}: ${p.name} has no face ${shown(face)}: top, bottom, front or back, with .2 for a second slot`,
+      { field: 'name' },
     );
   return seatOn(p, { place: q, slot: q.slot ? p.slots[q.slot] : null, name: face }, w);
 }
@@ -338,7 +345,7 @@ function wheelRatings(w, seat, given) {
  */
 export function wheelsModel(profile, o = {}) {
   const what = 'wheelsModel';
-  options(what, o ?? {}, ['wheel', 'face', 'wheels', 'pitch', 'load', 'printer', 'material', 'given']);
+  options(what, o, ['wheel', 'face', 'wheels', 'pitch', 'load', 'printer', 'material', 'given']);
   const given = o.given ?? {},
     p = profileOf(what, profile, given),
     w = setOf(what, 'wheel', o.wheel ?? 'v-wheel-solid', given, WHEELS),
@@ -346,27 +353,41 @@ export function wheelsModel(profile, o = {}) {
   const n = o.wheels ?? 4,
     face = o.face ?? 'top';
   if (n !== 3 && n !== 4)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: wheels is 4 (two on each side) or 3 (two fixed, one on an eccentric) (got ${shown(o.wheels)})`,
+      { field: 'wheels', got: o.wheels },
     );
   if (!['top', 'bottom', 'front', 'back'].includes(String(face)))
-    throw new Error(`${what}: face is the face the plate lies over: top, bottom, front or back (got ${shown(face)})`);
+    refuse(
+      'frames.input',
+      `${what}: face is the face the plate lies over: top, bottom, front or back (got ${shown(face)})`,
+      { field: 'face', got: face },
+    );
   const F = o.load ?? WHEEL_DEFAULTS.load.value;
   if (!(isNum(F) && F > 0))
-    throw new Error(`${what}: load is the plate's design load, in N, above 0 (got ${shown(o.load)})`);
-  if (!p.faces[face]?.length) throw new Error(`${what}: ${p.name} has no ${face} face to lay a plate over`);
+    refuse('frames.input', `${what}: load is the plate's design load, in N, above 0 (got ${shown(o.load)})`, {
+      field: 'load',
+      got: o.load,
+    });
+  if (!p.faces[face]?.length)
+    refuse('frames.name', `${what}: ${p.name} has no ${face} face to lay a plate over`, { field: 'sizes' });
   const g = sidesOf(p, face),
     fits = g.sides.map((sd) => ({ sd, ...seatOn(p, sd, w) }));
   const bad = fits.find((x) => !x.ok);
   if (bad)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: wheels are refused on ${p.name} under its ${face} face: ${bad.findings.find((x) => x.level === 'fail').text}`,
+      { field: 'wheels' },
     );
   const seat = fits[0].seat,
     below = Math.max(...fits.map((x) => x.sd.below));
   if (fits.some((x) => Math.abs(x.sd.below - below) > 1e-6))
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${p.name}'s tracks either side of its ${face} face are at different depths (${fits.map((x) => mm(x.sd.below)).join(' and ')} mm): a flat plate's wheels run in tracks at one depth`,
+      { field: 'sizes' },
     );
   const ecc = setOf(what, 'eccentric', fig(w, 'wheel_eccentric'), given, () => []),
     He = fig(ecc, 'eccentric_height'),
@@ -378,15 +399,19 @@ export function wheelsModel(profile, o = {}) {
   // the plate's underside over the face: the wheel's middle plane at the tracks' depth, its bearings' inner races, the spacer
   const gap = r3(He + stackHalf - below);
   if (gap < WHEEL_DEFAULTS.gap.value - 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${p.name}'s tracks are ${mm(below)} mm under its ${face} face, so on ${mm(He)} mm spacers the plate would sit ${mm(-gap)} mm into the beam: a shallower track or a longer spacer is needed`,
+      { field: 'sizes' },
     );
   const across = g.sides[0].across,
     Y = r3(across + seat.axle),
     pitch = o.pitch ?? Math.ceil((2 * R + WHEEL_DEFAULTS.pitch.value) / 5 - 1e-9) * 5;
   if (!(isNum(pitch) && pitch >= 2 * R + 2))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: pitch is the wheels' spacing along the beam, mm, more than a wheel's ${mm(2 * R)} mm diameter and 2 mm (got ${shown(o.pitch)})`,
+      { field: 'pitch', got: o.pitch },
     );
   // the wheels: fixed on the -y side, on eccentrics on the +y side; each its place, the way to its track and its spacer
   const fixed = [-pitch / 2, pitch / 2].map((x) => ({
@@ -611,7 +636,10 @@ function wheelKitMass(w, rt) {
  */
 export function wheelPlate(m, o = {}) {
   if (m?.fitting !== 'wheel-plate')
-    throw new Error(`wheelPlate: give a wheel plate's model (wheelsModel), not ${shown(m)}`);
+    refuse('frames.kind', `wheelPlate: give a wheel plate's model (wheelsModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const { length: Lp, width: Wp, thickness: t } = m.plate,
     ecc = SETS[m.eccentric]?.rules ?? {},
     fit = m.fit ?? 0.2;
@@ -647,7 +675,10 @@ export function wheelPlate(m, o = {}) {
  */
 export function vWheel(m, o = {}) {
   if (m?.fitting !== 'wheel-plate')
-    throw new Error(`vWheel: give a wheel plate's model (wheelsModel), not ${shown(m)}`);
+    refuse('frames.kind', `vWheel: give a wheel plate's model (wheelsModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const w = SETS[m.wheel].rules,
     ecc = SETS[m.eccentric].rules,
     R = w.wheel_diameter.value / 2,
@@ -722,7 +753,10 @@ export function vWheel(m, o = {}) {
 export function wheelMargin(m, load) {
   const what = 'wheelMargin';
   if (m?.fitting !== 'wheel-plate')
-    throw new Error(`${what}: give a wheel plate's model (wheelsModel), not ${shown(m)}`);
+    refuse('frames.kind', `${what}: give a wheel plate's model (wheelsModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   guideLoad(what, load);
   const [Fx, Fy, Fz] = load.force,
     zs = m.below,
@@ -768,7 +802,7 @@ export function wheelMargin(m, load) {
  */
 export function sliderModel(profile, o = {}) {
   const what = 'sliderModel';
-  options(what, o ?? {}, ['face', 'mode', 'length', 'load', 'printer', 'material', 'given']);
+  options(what, o, ['face', 'mode', 'length', 'load', 'printer', 'material', 'given']);
   const given = o.given ?? {},
     p = profileOf(what, profile, given),
     k = partSetup(what, o),
@@ -777,21 +811,33 @@ export function sliderModel(profile, o = {}) {
   const [fname, idx] = String(face).split('.'),
     q = p.faces[fname]?.[(idx ? +idx : 1) - 1];
   if (!q)
-    throw new Error(
+    refuse(
+      'frames.name',
       `${what}: ${p.name} has no face ${shown(face)}: top, bottom, front or back, with .2 for a second slot`,
+      { field: 'name' },
     );
-  if (!q.slot) throw new Error(`${what}: ${p.name}'s ${face} face is closed: a slider runs in a slot or keys into one`);
+  if (!q.slot)
+    refuse('frames.fit', `${what}: ${p.name}'s ${face} face is closed: a slider runs in a slot or keys into one`, {
+      field: 'sizes',
+    });
   if (!['over', 'in'].includes(mode))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: mode is over (a shoe on the face, keyed into the slot) or in (a block held under the slot's lips) (got ${shown(mode)})`,
+      { field: 'mode', got: mode },
     );
   const L = o.length ?? WHEEL_DEFAULTS.sliderLength.value,
     F = o.load ?? WHEEL_DEFAULTS.sliderLoad.value;
   if (!(isNum(L) && L >= 10))
-    throw new Error(`${what}: length is the slider along the beam, mm, at least 10 (got ${shown(o.length)})`);
+    refuse('frames.input', `${what}: length is the slider along the beam, mm, at least 10 (got ${shown(o.length)})`, {
+      field: 'length',
+      got: o.length,
+    });
   if (!(isNum(F) && F > 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: load is the force pressing it on (over) or pulling it out (in), in N, above 0 (got ${shown(o.load)})`,
+      { field: 'load', got: o.load },
     );
   const s = p.slots[q.slot],
     fit = k.fit,
@@ -801,8 +847,10 @@ export function sliderModel(profile, o = {}) {
   const key = r3(s.opening - 2 * fit),
     lipT = s.lip;
   if (key < 2 * line)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${s.name}'s ${mm(s.opening)} mm opening leaves a key ${mm(key)} mm wide: too thin to print`,
+      { field: 'sizes' },
     );
   const allowed = WHEEL_DEFAULTS.pressure.value * k.S;
   let section, area, t, contact;
@@ -834,7 +882,11 @@ export function sliderModel(profile, o = {}) {
       wP = r3(Math.min(cell - 2, s.mouth + 4));
     t = r3(top - floor);
     if (t < 1)
-      throw new Error(`${what}: ${s.name} leaves ${mm(t)} mm under its lips: too little for a block to be held there`);
+      refuse(
+        'frames.fit',
+        `${what}: ${s.name} leaves ${mm(t)} mm under its lips: too little for a block to be held there`,
+        { field: 'sizes' },
+      );
     // the block follows the cavity, the fit inside it: straight walls, then in along the flanks to the floor
     section = [
       [-wF / 2, floor],
@@ -968,7 +1020,8 @@ export function sliderModel(profile, o = {}) {
 
 /** A slider's solid: on its side to print, or fitted. @param {object} m sliderModel's @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object }} [o] @returns {object} */
 export function slider(m, o = {}) {
-  if (m?.fitting !== 'slider') throw new Error(`slider: give a slider's model (sliderModel), not ${shown(m)}`);
+  if (m?.fitting !== 'slider')
+    refuse('frames.kind', `slider: give a slider's model (sliderModel), not ${shown(m)}`, { field: 'model', got: m });
   // (tongues: false keeps only what stands over the face, for an overlap check against the beam's envelope)
   const loop =
     o.tongues === false

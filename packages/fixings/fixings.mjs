@@ -14,6 +14,7 @@
 // live in @rulecad/rules as open data: this package holds no screw's numbers of its own. Units: mm, degrees, grams. The
 // plan is https://github.com/JoniBach/rulecad/issues/212.
 import { fixingModel } from './model.mjs';
+import { refuse, shown } from './util.mjs';
 import { holeModel, hole } from './holes.mjs';
 import {
   counterboreModel,
@@ -199,7 +200,14 @@ const SOLIDS = {
  * @returns {Record<string, Function>} fixingModel(name, change, opts) and the rest, each taking (fixing, options);
  * lengthFor takes (stack, fixing, options)
  */
-export function fixingsFor({ sets, printer, ops, display } = {}) {
+export function fixingsFor(given = {}) {
+  if (given === null || typeof given !== 'object' || Array.isArray(given))
+    refuse(
+      'fixings.input',
+      `fixingsFor: give the workspace's figures as an object, { sets, printer, ops, display }, not ${shown(given)}`,
+      { field: 'input', got: given },
+    );
+  const { sets, printer, ops, display } = given;
   const with_ = (o) =>
     o && typeof o === 'object' && !Array.isArray(o)
       ? { ...(sets ? { sets } : {}), ...(printer ? { printer } : {}), ...o }

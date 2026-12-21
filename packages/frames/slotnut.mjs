@@ -23,6 +23,7 @@ import {
   printerSet as printerOf,
   materialOf as sharedMaterialOf,
 } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -127,38 +128,60 @@ export function slotNutModel(which, change = {}, given = {}) {
   const what = 'slotNutModel',
     set = typeof which === 'string' ? find(given)(which) : which;
   if (typeof which === 'string' && !set)
-    throw new Error(
+    refuse(
+      'frames.name',
       `${what}: no slot nut "${which}". There are ${slotNuts().length}, named slot-nut-<opening>[-<maker>]-<thread>-<kind> (${slotNuts().slice(0, 3).join(', ')}, ...); nutFor(profile, face, thread) finds the one for a slot`,
+      { field: 'name' },
     );
   if (!set || typeof set !== 'object' || !set.rules)
-    throw new Error(`${what}: give a slot nut's name or a rule set, not ${shown(which)}`);
-  if (set.part && set.part !== 'slot_nut') throw new Error(`${what}: ${set.name} is a ${set.part}, not a slot nut`);
+    refuse('frames.input', `${what}: give a slot nut's name or a rule set, not ${shown(which)}`, {
+      field: 'name',
+      got: which,
+    });
+  if (set.part && set.part !== 'slot_nut')
+    refuse('frames.kind', `${what}: ${set.name} is a ${set.part}, not a slot nut`, { field: 'input' });
   if (change == null || typeof change !== 'object' || Array.isArray(change))
-    throw new Error(`${what}: change is figures by their rules' names ({ height: 3.4 }), not ${shown(change)}`);
+    refuse('frames.input', `${what}: change is figures by their rules' names ({ height: 3.4 }), not ${shown(change)}`, {
+      field: 'change',
+      got: change,
+    });
   const name = set.name ?? 'slot nut',
     figures = Object.fromEntries(Object.entries(set.rules).map(([k, r]) => [k, { ...r }]));
   for (const [k, c] of Object.entries(change)) {
     if (!figures[k] && !FIELDS[k])
-      throw new Error(`${what}: ${name} has no figure "${k}": a slot nut's are ${Object.keys(set.rules).join(', ')}`);
+      refuse(
+        'frames.rule',
+        `${what}: ${name} has no figure "${k}": a slot nut's are ${Object.keys(set.rules).join(', ')}`,
+        { field: 'rules' },
+      );
     figures[k] = { ...(figures[k] ?? {}), value: c, kind: 'given', source: `given to ${what}` };
   }
   const v = (k) => figures[k]?.value;
   for (const k of ['slot', 'thread', 'nut_kind', 'nut_entry'])
-    if (typeof v(k) !== 'string' || !v(k)) throw new Error(`${what}: ${name}: ${k} is a word (got ${shown(v(k))})`);
+    if (typeof v(k) !== 'string' || !v(k))
+      refuse('frames.input', `${what}: ${name}: ${k} is a word (got ${shown(v(k))})`, { field: k });
   const pos = (k) => {
     const x = v(k);
-    if (!(isNum(x) && x > 0)) throw new Error(`${what}: ${name}: ${k} is a number above 0, in mm (got ${shown(x)})`);
+    if (!(isNum(x) && x > 0))
+      refuse('frames.input', `${what}: ${name}: ${k} is a number above 0, in mm (got ${shown(x)})`, {
+        field: k,
+        got: x,
+      });
     return x;
   };
   const opt = (k) => {
     const x = v(k);
     if (x == null) return null;
-    if (!(isNum(x) && x >= 0)) throw new Error(`${what}: ${name}: ${k} is a number of 0 or more (got ${shown(x)})`);
+    if (!(isNum(x) && x >= 0))
+      refuse('frames.input', `${what}: ${name}: ${k} is a number of 0 or more (got ${shown(x)})`, { field: k, got: x });
     return x;
   };
   const nutKind = v('nut_kind');
   if (!KINDS.includes(nutKind))
-    throw new Error(`${what}: ${name}: nut_kind is ${KINDS.join(', ')} (got ${shown(nutKind)})`);
+    refuse('frames.input', `${what}: ${name}: nut_kind is ${KINDS.join(', ')} (got ${shown(nutKind)})`, {
+      field: 'nut_kind',
+      got: nutKind,
+    });
   const length = pos('length'),
     width = pos('width'),
     height = pos('height'),
@@ -166,7 +189,7 @@ export function slotNutModel(which, change = {}, given = {}) {
     tongueHeight = opt('tongue_height') ?? 0,
     boltLength = opt('bolt_length');
   if (nutKind === 't-bolt' && !boltLength)
-    throw new Error(`${what}: ${name}: a T-bolt needs its bolt_length (20 for an M6x20)`);
+    refuse('frames.rule', `${what}: ${name}: a T-bolt needs its bolt_length (20 for an M6x20)`, { field: 'sizes' });
   const ts = threadSet(v('thread'), given),
     major = ts?.rules.major_diameter?.value ?? null,
     material = String(v('material') ?? 'steel');
@@ -259,8 +282,10 @@ export function slotNutModel(which, change = {}, given = {}) {
 export function nutFit(nut, slot, given = {}) {
   const n = typeof nut === 'string' || !nut?.kind ? slotNutModel(nut, {}, given) : nut,
     s = typeof slot === 'string' ? slotModel(slot, {}, given) : slot;
-  if (n?.kind !== 'slot-nut') throw new Error(`nutFit: give a slot nut (slotNutModel), not ${shown(nut)}`);
-  if (s?.kind !== 'slot') throw new Error(`nutFit: give a slot (slotModel), not ${shown(slot)}`);
+  if (n?.kind !== 'slot-nut')
+    refuse('frames.kind', `nutFit: give a slot nut (slotNutModel), not ${shown(nut)}`, { field: 'nut', got: nut });
+  if (s?.kind !== 'slot')
+    refuse('frames.kind', `nutFit: give a slot (slotModel), not ${shown(slot)}`, { field: 'slot', got: slot });
   // where its top seats: under the lips at the opening, lower where their undersides slope (lip_angle) and the nut is wider than the opening
   const seat = r3(
     s.lip + Math.max(0, (Math.min(n.width, s.cavityWidth) - s.opening) / 2) * Math.tan((s.lipAngle * Math.PI) / 180),
@@ -353,11 +378,24 @@ export function nutFit(nut, slot, given = {}) {
  * @returns {object} a JSCAD geom3, with .model
  */
 export function slotNut(nut, o = {}) {
+  if (o === null || typeof o !== 'object' || Array.isArray(o))
+    refuse('frames.input', `slotNut: the options are an object, { at, display, given } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
+  if (nut?.kind != null && nut.kind !== 'slot-nut')
+    refuse('frames.kind', `slotNut: give a slot nut's name or model (slotNutModel), not ${shown(nut)}`, {
+      field: 'nut',
+      got: nut,
+    });
   const n = typeof nut === 'string' || !nut?.kind ? slotNutModel(nut, {}, o.given) : nut,
     at = o.at ?? [0, 0, 0],
     display = o.display ?? 'preview';
   if (!['preview', 'link'].includes(display))
-    throw new Error(`slotNut: display is preview or link (got ${shown(o.display)})`);
+    refuse('frames.input', `slotNut: display is preview or link (got ${shown(o.display)})`, {
+      field: 'display',
+      got: o.display,
+    });
   const slot = find(o.given)(n.slot),
     lip = slot?.part === 'slot' ? slot.rules.lip_thickness.value : n.tongueHeight;
   const body = translate([0, 0, -lip - n.height / 2], cuboid({ size: [n.length, n.width, n.height] }));
@@ -398,15 +436,24 @@ export function slotNut(nut, o = {}) {
 const placeOf = (what, p, face) => {
   const m = /^(top|bottom|front|back)(?:\.(\d+))?$/.exec(String(face ?? ''));
   if (!m)
-    throw new Error(`${what}: face is top, bottom, front or back, with .2 for its second slot (got ${shown(face)})`);
+    refuse(
+      'frames.input',
+      `${what}: face is top, bottom, front or back, with .2 for its second slot (got ${shown(face)})`,
+      { field: 'face', got: face },
+    );
   const places = p.faces[m[1]],
     i = m[2] ? +m[2] : 1;
   if (!places?.length || i < 1 || i > places.length)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${p.name}'s ${m[1]} face has ${places?.length ?? 0} slot${places?.length === 1 ? '' : 's'} (got ${shown(face)})`,
+      { field: 'face', got: face },
     );
   const place = places[i - 1];
-  if (!place.slot) throw new Error(`${what}: ${p.name}'s ${face} face is closed: there is no slot there to take a nut`);
+  if (!place.slot)
+    refuse('frames.fit', `${what}: ${p.name}'s ${face} face is closed: there is no slot there to take a nut`, {
+      field: 'sizes',
+    });
   return { place, slot: p.slots[place.slot], address: `${m[1]}${places.length > 1 ? `.${i}` : ''}` };
 };
 const familyOf = (given, name) => {
@@ -428,14 +475,23 @@ const said = (models) => models.map((n) => `${n.thread} ${n.nutKind} (${n.name})
 export function nutFor(profile, face, thread, o = {}) {
   const what = 'nutFor',
     given = o.given ?? {};
-  if (o == null || typeof o !== 'object') throw new Error(`${what}: options are { kind, given }, not ${shown(o)}`);
+  if (o == null || typeof o !== 'object')
+    refuse('frames.input', `${what}: options are { kind, given }, not ${shown(o)}`, { field: 'options', got: o });
   for (const k of Object.keys(o))
     if (!['kind', 'given'].includes(k))
-      throw new Error(`${what}: no option "${k}": it takes kind (${KINDS.join(', ')}) and given`);
+      refuse('frames.input', `${what}: no option "${k}": it takes kind (${KINDS.join(', ')}) and given`, {
+        field: k,
+      });
   if (o.kind != null && !KINDS.includes(o.kind))
-    throw new Error(`${what}: kind is ${KINDS.join(', ')} (got ${shown(o.kind)})`);
+    refuse('frames.input', `${what}: kind is ${KINDS.join(', ')} (got ${shown(o.kind)})`, {
+      field: 'kind',
+      got: o.kind,
+    });
   if (typeof thread !== 'string' || !threadSet(thread, given))
-    throw new Error(`${what}: thread is a thread as written, M3 to M8 for slot nuts (got ${shown(thread)})`);
+    refuse('frames.input', `${what}: thread is a thread as written, M3 to M8 for slot nuts (got ${shown(thread)})`, {
+      field: 'thread',
+      got: thread,
+    });
   const p = profile?.kind === 'profile' ? profile : profileModel(profile, {}, given),
     { slot, address } = placeOf(what, p, face),
     family = slot.nutFamily;
@@ -462,8 +518,10 @@ export function nutFor(profile, face, thread, o = {}) {
     let text = `${what}: no ${asked} is made for ${where}. ${made.length ? `Made for it: ${said(made.filter(fitting))}` : 'The kit has no nut sets for that family'}`;
     if (others.length)
       text += `. Of other families' nuts, these fit its slot by their sizes, though their makers do not promise it: ${said(others)}`;
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${text}. A rule set of your own (part slot_nut) for a nut in hand goes in given.sets; carrierModel prints one`,
+      { field: 'thread', got: thread },
     );
   }
   const best = fits[0];
@@ -592,13 +650,19 @@ export function carrierModel(where, o = {}) {
   const what = 'carrierModel',
     OPTS = ['face', 'thread', 'holds', 'length', 'count', 'pitch', 'load', 'printer', 'material', 'given', 'sets'];
   if (o == null || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: options are { ${OPTS.join(', ')} }, not ${shown(o)}`);
+    refuse('frames.input', `${what}: options are { ${OPTS.join(', ')} }, not ${shown(o)}`, {
+      field: 'options',
+      got: o,
+    });
   for (const k of Object.keys(o))
-    if (!OPTS.includes(k)) throw new Error(`${what}: no option "${k}": it takes ${OPTS.join(', ')}`);
+    if (!OPTS.includes(k))
+      refuse('frames.input', `${what}: no option "${k}": it takes ${OPTS.join(', ')}`, { field: k });
   const given = o.given ?? {},
     holds = o.holds ?? 'nut';
-  if (!['nut', 'insert'].includes(holds)) throw new Error(`${what}: holds is nut or insert (got ${shown(o.holds)})`);
-  if (typeof o.thread !== 'string') throw new Error(`${what}: thread is the screw's, as written: { thread: 'M5' }`);
+  if (!['nut', 'insert'].includes(holds))
+    refuse('frames.input', `${what}: holds is nut or insert (got ${shown(o.holds)})`, { field: 'holds', got: o.holds });
+  if (typeof o.thread !== 'string')
+    refuse('frames.input', `${what}: thread is the screw's, as written: { thread: 'M5' }`, { field: 'thread' });
   let slot,
     profile = null,
     face = null;
@@ -625,14 +689,28 @@ export function carrierModel(where, o = {}) {
     line = F('line').value,
     overhang = F('overhang').value;
   if (!(c >= 0 && layer > 0 && line > 0))
-    throw new Error(`${what}: the printer's fit, layer and line are numbers above 0 (got ${shown([c, layer, line])})`);
+    refuse(
+      'frames.input',
+      `${what}: the printer's fit, layer and line are numbers above 0 (got ${shown([c, layer, line])})`,
+      { field: 'input' },
+    );
   const count = o.count ?? 1;
   if (!(Number.isInteger(count) && count >= 1))
-    throw new Error(`${what}: count is a whole number, 1 or more (got ${shown(o.count)})`);
+    refuse('frames.input', `${what}: count is a whole number, 1 or more (got ${shown(o.count)})`, {
+      field: 'count',
+      got: o.count,
+    });
   if (count > 1 && !(isNum(o.pitch) && o.pitch > 0))
-    throw new Error(`${what}: a strip of ${count} needs a pitch, the distance between its nuts along the slot (mm)`);
+    refuse(
+      'frames.input',
+      `${what}: a strip of ${count} needs a pitch, the distance between its nuts along the slot (mm)`,
+      { field: 'input' },
+    );
   if (o.load != null && !(isNum(o.load) && o.load > 0))
-    throw new Error(`${what}: load is the pull on each nut in N, above 0 (got ${shown(o.load)})`);
+    refuse('frames.input', `${what}: load is the pull on each nut in N, above 0 (got ${shown(o.load)})`, {
+      field: 'load',
+      got: o.load,
+    });
   // the section: the cavity (no groove: the carrier stands over it) offset in by the fit
   const cavity = [...slotPath({ ...slot, grooveWidth: 0, grooveDepth: 0 })],
     loop = offsetLoop(cavity, c);
@@ -641,8 +719,10 @@ export function carrierModel(where, o = {}) {
     shoulder = r3(slot.lip + c),
     least = segGap(loop, [...cavity]);
   if (!(least > c - 1e-6) || bottom - top < 2 * layer)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${slot.name} is too small for a carrier ${mm(c)} mm clear of it (it comes ${least} mm from the slot)`,
+      { field: 'sizes' },
     );
   const half = (v) => {
     const x = across(loop, v);
@@ -659,7 +739,7 @@ export function carrierModel(where, o = {}) {
     roofMin = CARRIER_DEFAULTS.roof.value * line;
   const ts = threadSet(o.thread, { sets: { ...(given.sets ?? {}), ...(o.sets ?? {}) } }),
     tr = ts?.rules;
-  if (!tr) throw new Error(`${what}: no thread set for ${shown(o.thread)}`);
+  if (!tr) refuse('frames.name', `${what}: no thread set for ${shown(o.thread)}`, { field: 'name' });
   const screwHole = holeModel(o.thread, { kind: 'clearance', ...fx }).diameter,
     tau = r3(mat.rules.strength.value * FIX.shear_ratio.value);
   let nut = null,
@@ -694,8 +774,10 @@ export function carrierModel(where, o = {}) {
     const { t, corner, vb } = pick;
     if (vb == null) {
       const widest = Math.max(...[...Array(41)].map((_, i) => half(top + ((bottom - top) * i) / 40)));
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: ${a(o.thread)} hex nut does not fit a carrier in ${slot.name}: drawn with its slip it is ${mm(t.width)} mm across the flats and ${mm(corner)} across the corners, and ${mm(t.gap)} mm high in its slot${t.rise ? ` under a ${mm(t.rise)} mm roof` : ''}; the carrier is ${mm(bottom - top)} mm deep and at most ${mm(2 * widest)} mm wide, and it needs ${mm(floor)} mm under the nut, ${mm(roofMin)} over it and ${mm(wall)} beside it${count > 1 ? ' (a strip takes its nuts from the side, corners across)' : ''}. A smaller thread, an insert ({ holds: 'insert' }) or a larger slot will do`,
+        { field: 'sizes' },
       );
     }
     const nutTop = r3(vb - t.gap),
@@ -712,16 +794,20 @@ export function carrierModel(where, o = {}) {
       least = tr.insert_wall?.value;
     const insertTop = r3(bottom - depth);
     if (insertTop - roofMin < top - 1e-9)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: ${a(o.thread)} insert's hole is ${mm(depth)} mm deep, and a carrier in ${slot.name} is ${mm(bottom - top)} mm deep: it needs ${mm(roofMin)} mm over it. A smaller thread or a nut will do`,
+        { field: 'sizes' },
       );
     const thin = [...Array(21)]
       .map((_, i) => r3(bottom - (depth * i) / 20))
       .map((v) => [v, r3(half(v) - d / 2)])
       .sort((x, y) => x[1] - y[1])[0];
     if (thin[1] < least - 1e-9)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: ${a(o.thread)} insert's ${mm(d)} mm hole leaves ${mm(thin[1])} mm of wall ${mm(thin[0])} mm below the face of a carrier in ${slot.name}, and the insert asks ${mm(least)} mm (${tr.insert_wall ? `${ts.name}.insert_wall` : 'its rule'}). A smaller thread or a larger slot will do`,
+        { field: 'sizes' },
       );
     levels = { ...levels, insertTop };
     insert = { model: h, diameter: d, depth, wall: thin[1], from: '+z' };
@@ -737,16 +823,23 @@ export function carrierModel(where, o = {}) {
     need = o.load != null ? CARRIER_DEFAULTS.margin.value * o.load : 0;
   let length = o.length ?? Math.ceil(width + 2 * end);
   if (!(isNum(length) && length > 0))
-    throw new Error(`${what}: length is one carrier's along the slot, in mm above 0 (got ${shown(o.length)})`);
+    refuse('frames.input', `${what}: length is one carrier's along the slot, in mm above 0 (got ${shown(o.length)})`, {
+      field: 'length',
+      got: o.length,
+    });
   if (length < width + 2 * line - 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: a carrier ${mm(length)} mm long leaves no plastic beside its ${mm(width)} mm ${holds}: ${mm(Math.ceil(width + 2 * end))} mm or more`,
+      { field: 'sizes' },
     );
   if (o.length == null && need) while (shear(length) < need && length < 200) length += 1;
   const pitch = count > 1 ? o.pitch : length;
   if (count > 1 && pitch < width + 2 * line - 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: a pitch of ${mm(pitch)} mm puts the ${holds}s ${mm(pitch - width)} mm apart: ${mm(width + 2 * line)} mm or more`,
+      { field: 'sizes' },
     );
   const each = Math.min(length, pitch),
     shoulders = shear(each),
@@ -898,7 +991,8 @@ function carrierSolid(m, fx) {
  */
 export function carrier(m, o = {}) {
   const { pose = 'slot', ...rest } = o ?? {};
-  if (!['slot', 'print'].includes(pose)) throw new Error(`carrier: pose is slot or print (got ${shown(pose)})`);
+  if (!['slot', 'print'].includes(pose))
+    refuse('frames.input', `carrier: pose is slot or print (got ${shown(pose)})`, { field: 'pose', got: pose });
   const model = m?.kind === 'slot-carrier' ? m : carrierModel(m, rest),
     fx = { ...(rest.sets ? { sets: rest.sets } : {}), printer: printerOf('carrier', rest.printer) };
   const solid = carrierSolid(model, fx);

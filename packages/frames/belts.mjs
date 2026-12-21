@@ -15,6 +15,7 @@ import { SETS } from './catalogue.mjs';
 import { FITTING_DEFAULTS, options, profileOf, printerOf, ccw, combine, screwOf, sold, slotSide } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, bendMargin } from './panel.mjs';
 import { isNum, shown, mm2 as mm, r3, up, finding, fig, keep, ruleAt } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -109,8 +110,10 @@ const known = (part) =>
 const setOf = (what, key, part, name) => {
   const s = SETS[String(name ?? '').toLowerCase()];
   if (!s || s.part !== part)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${key} is a ${part}'s rule set, one of ${known(part).join(', ') || 'none'} (got ${shown(name)})`,
+      { field: key, got: name },
     );
   return s;
 };
@@ -122,26 +125,34 @@ function setsOf(what, o) {
   const p = fig(belt, 'pitch'),
     w = fig(belt, 'width');
   if (Math.abs(fig(pulley, 'pitch') - p) > 1e-9 || Math.abs(fig(pulley, 'belt_width') - w) > 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${pulley.name} is for a ${mm(fig(pulley, 'pitch'))} mm pitch, ${mm(fig(pulley, 'belt_width'))} mm belt and ${belt.name} is ${mm(p)} mm, ${mm(w)} mm`,
+      { field: 'sizes' },
     );
   if (Math.abs(fig(idler, 'belt_width') - w) > 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${idler.name} is for a ${mm(fig(idler, 'belt_width'))} mm belt and ${belt.name} is ${mm(w)} mm`,
+      { field: 'sizes' },
     );
   const toothed = fig(idler, 'toothed') === 'yes',
     least = fig(belt, 'min_flat_idler_diameter');
   if (!toothed && isNum(least) && fig(idler, 'outer_diameter') < least)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${idler.name} is smooth and ${mm(fig(idler, 'outer_diameter'))} mm across, and it runs inside the belt on its teeth, where ${belt.name}'s maker asks for ${mm(least)} mm at least (min_flat_idler_diameter): use a toothed idler, idler-gt2-toothed-20`,
+      { field: 'sizes' },
     );
   if (
     toothed &&
     isNum(fig(belt, 'min_inside_idler_grooves')) &&
     fig(idler, 'teeth') < fig(belt, 'min_inside_idler_grooves')
   )
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${idler.name} has ${fig(idler, 'teeth')} teeth, under the ${fig(belt, 'min_inside_idler_grooves')} ${belt.name}'s maker asks of an idler inside it`,
+      { field: 'sizes' },
     );
   const pd = (s) => fig(s, 'pitch_diameter') ?? r3((fig(s, 'teeth') * p) / Math.PI);
   return {
@@ -184,12 +195,14 @@ function motorOf(what, name) {
     sp = fig(s, 'mount_hole_spacing'),
     thread = fig(s, 'mount_hole_thread');
   if (pattern !== 'square' || !isNum(sp) || typeof thread !== 'string' || fig(s, 'body_shape') !== 'square')
-    throw new Error(
+    refuse(
+      'frames.kind',
       `${what}: ${s.name} is not a square-bodied motor with four tapped mounting holes (a NEMA frame's): a belt plate holds one of those, ${known(
         'motor',
       )
         .filter((n) => fig(SETS[n], 'mount_pattern') === 'square')
         .join(' or ')}`,
+      { field: 'input' },
     );
   return {
     set: s.name,
@@ -232,10 +245,16 @@ function roundedRect(x0, y0, x1, y1, r, steps = 8) {
 // would otherwise size a clamp of thousands of teeth). Past the rated tension it is drawn, and beltLayout warns.
 function tensionOf(what, T, belt) {
   if (T == null) return BELT_DEFAULTS.tension.value;
-  if (!(isNum(T) && T > 0)) throw new Error(`${what}: tension is each span's tension, in N, above 0 (got ${shown(T)})`);
+  if (!(isNum(T) && T > 0))
+    refuse('frames.input', `${what}: tension is each span's tension, in N, above 0 (got ${shown(T)})`, {
+      field: 'tension',
+      got: T,
+    });
   if (isNum(belt?.breaking) && T > belt.breaking + 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: tension ${mm(T)} N is past ${belt.set}'s ${mm(belt.breaking)} N breaking strength: give each span's tension in N${isNum(belt.least) && isNum(belt.rated) ? `, between its ${mm(belt.least)} N least static and ${mm(belt.rated)} N rated tension` : ''}`,
+      { field: 'sizes' },
     );
   return T;
 }
@@ -259,7 +278,7 @@ const CLAMP_TEETH = 100;
  */
 export function beltPlateModel(profile, o = {}) {
   const what = 'beltPlateModel';
-  options(what, o ?? {}, [
+  options(what, o, [
     'face',
     'motor',
     'pulley',
@@ -282,8 +301,10 @@ export function beltPlateModel(profile, o = {}) {
     gap = 1,
     wall = 2;
   if (Math.abs(mo.shaft.d - S.pulley.bore) > 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${S.pulley.set}'s ${mm(S.pulley.bore)} mm bore does not go on ${mo.set}'s ${mm(mo.shaft.d)} mm shaft`,
+      { field: 'sizes' },
     );
   const face = o.face ?? 'top',
     sd = slotSide(what, p, face, o.thread, o.nut, k.fit, o.given ?? {}),
@@ -293,10 +314,15 @@ export function beltPlateModel(profile, o = {}) {
     least = o.least ?? 0,
     lift = o.lift ?? 0;
   if (!isNum(across) || !isNum(least))
-    throw new Error(`${what}: across and least are mm (got ${shown(o.across)}, ${shown(o.least)})`);
+    refuse('frames.input', `${what}: across and least are mm (got ${shown(o.across)}, ${shown(o.least)})`, {
+      field: 'across',
+      got: o.across,
+    });
   if (!(isNum(lift) && lift >= 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: lift is how much further up its shaft the pulley stands, mm, 0 or more (got ${shown(o.lift)})`,
+      { field: 'lift', got: o.lift },
     );
   const xm = r3(-(mo.body / 2 + gap)),
     clear = holeModel(mo.thread, { kind: 'clearance', printer: k.pr }).diameter,
@@ -328,8 +354,10 @@ export function beltPlateModel(profile, o = {}) {
     margin = r3(bendMargin(M, b, t, k.S)),
     stress = r3((6 * M) / (b * t * t));
   if (top > mo.shaft.length + 1e-9 && mo.shaft.length - z0 < S.pulley.body / 2)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${S.pulley.set} stands ${mm(z0)} to ${mm(top)} mm over ${mo.set}'s face on a ${mm(mo.shaft.length)} mm shaft, less than half on: a thinner plate, or a belt lower over the carriage`,
+      { field: 'sizes' },
     );
   const pocket = r3(mo.boss.d + 2 * k.fit + (k.pr.rules?.hole_comp?.value ?? 0.1));
   const m = {
@@ -431,7 +459,10 @@ export function beltPlateModel(profile, o = {}) {
 /** A belt plate's solid, in its fitted frame (which is how it prints). @param {object} m beltPlateModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
 export function beltPlate(m, o = {}) {
   if (m?.fitting !== 'belt-plate')
-    throw new Error(`beltPlate: give a belt plate's model (beltPlateModel), not ${shown(m)}`);
+    refuse('frames.kind', `beltPlate: give a belt plate's model (beltPlateModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const pr = printerOf('beltPlate', m.pr ?? null),
     t = m.thickness,
     cuts = m.holes.map((q) => discZ(q.at[0], q.at[1], q.diameter, -1, t + 1));
@@ -451,7 +482,11 @@ export function beltPlate(m, o = {}) {
 function channelOf(what, c, pr, fit, belt) {
   const side = c.holes.filter((h) => h[1] > 1e-9);
   if (side.length < 2)
-    throw new Error(`${what}: the carriage has no two tapped holes on one side of its middle for the clamp's screws`);
+    refuse(
+      'frames.fit',
+      `${what}: the carriage has no two tapped holes on one side of its middle for the clamp's screws`,
+      { field: 'sizes' },
+    );
   const cb = counterbore(c.thread, { head: 'cap', printer: pr, into: '-z', at: [0, 0, 0] }).model,
     wall = 2;
   return {
@@ -473,7 +508,7 @@ function channelOf(what, c, pr, fit, belt) {
  */
 export function beltClampModel(o = {}) {
   const what = 'beltClampModel';
-  options(what, o ?? {}, [
+  options(what, o, [
     'belt',
     'carriageHoles',
     'carriageDepth',
@@ -494,26 +529,33 @@ export function beltClampModel(o = {}) {
     !o.carriageHoles.every((h) => Array.isArray(h) && h.length === 2 && h.every(isNum)) ||
     typeof o.thread !== 'string'
   )
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: carriageHoles are the carriage's tapped holes, [[x, y], ...] mm from its top's middle, and thread their thread (got ${shown(o.carriageHoles)}, ${shown(o.thread)})`,
+      { field: 'carriageHoles', got: o.carriageHoles },
     );
   for (const key of ['width', 'length', 'rise'])
-    if (!(isNum(o[key]) && o[key] > 0)) throw new Error(`${what}: ${key} is mm, above 0 (got ${shown(o[key])})`);
+    if (!(isNum(o[key]) && o[key] > 0))
+      refuse('frames.input', `${what}: ${key} is mm, above 0 (got ${shown(o[key])})`, { field: key });
   const ch = channelOf(what, { holes: o.carriageHoles, thread: o.thread }, k.pr, k.fit, B),
     wall = 2,
     rise = o.rise,
     floor = r3(rise - B.width / 2 - 0.25);
   if (floor < wall - 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: the belt's middle ${mm(rise)} mm over the carriage leaves a ${mm(floor)} mm floor under the channel, under the ${mm(wall)} mm it needs: raise the belt to ${mm(wall + B.width / 2 + 0.25)} mm`,
+      { field: 'sizes' },
     );
   // its teeth: each end's pull over its teeth's roots in shear (a tooth's root half a pitch long across the belt's width)
   const tau = BELT_DEFAULTS.shear.value * k.S,
     perTooth = tau * (B.pitch / 2) * B.width,
     n = Math.max(BELT_DEFAULTS.mesh.value, Math.ceil((T * want()) / perTooth));
   if (n > CLAMP_TEETH)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${mm(T)} N on each belt end asks ${n} teeth of ${k.mat.name.toUpperCase()} in the clamp's channel, past the ${CLAMP_TEETH} a printed clamp is drawn with: less tension, or a stronger plastic`,
+      { field: 'sizes' },
     );
   const gapMid = BELT_DEFAULTS.clamp_gap.value,
     xsHoles = ch.holes.map((h) => Math.abs(h[0])),
@@ -532,12 +574,18 @@ export function beltClampModel(o = {}) {
     least = engagement(o.thread, { depth: 1, material: 'steel' }).need,
     lens = [...(fixingModel(o.thread).figures.lengths?.value ?? [])].sort((a, b) => a - b);
   if (depth != null && !(isNum(depth) && depth > 0))
-    throw new Error(`${what}: carriageDepth is the carriage's tapped holes' depth, mm (got ${shown(o.carriageDepth)})`);
+    refuse(
+      'frames.input',
+      `${what}: carriageDepth is the carriage's tapped holes' depth, mm (got ${shown(o.carriageDepth)})`,
+      { field: 'carriageDepth', got: o.carriageDepth },
+    );
   const into = r3(Math.min(least, depth ?? least) + Math.max(0, Math.min(k.layer, (depth ?? Infinity) - least)));
   const Ls = lens.find((x) => r3(x - into) >= major - 1e-9 && r3(x - into) <= top - 1e-9);
   if (Ls == null)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: no ${o.thread} cap screw sold reaches ${mm(into)} mm into the carriage through ${mm(major)} to ${mm(top)} mm of clamp`,
+      { field: 'sizes' },
     );
   const grip = r3(Ls - into),
     cbDepth = r3(top - grip),
@@ -642,7 +690,10 @@ export function beltClampModel(o = {}) {
 /** A belt clamp's solid, in its fitted frame (which is how it prints). @param {object} m beltClampModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
 export function beltClamp(m, o = {}) {
   if (m?.fitting !== 'belt-clamp')
-    throw new Error(`beltClamp: give a belt clamp's model (beltClampModel), not ${shown(m)}`);
+    refuse('frames.kind', `beltClamp: give a belt clamp's model (beltClampModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const pr = printerOf('beltClamp', m.pr ?? null),
     L = m.length,
     c = m.channel,
@@ -707,7 +758,7 @@ export function beltClamp(m, o = {}) {
  */
 export function beltIdlerModel(profile, o = {}) {
   const what = 'beltIdlerModel';
-  options(what, o ?? {}, [
+  options(what, o, [
     'face',
     'idler',
     'belt',
@@ -730,30 +781,41 @@ export function beltIdlerModel(profile, o = {}) {
     gap = 1,
     T = tensionOf(what, o.tension, S.belt);
   if (!(isNum(o.rise) && o.rise > 0))
-    throw new Error(`${what}: rise is the belt's middle over the face, mm (got ${shown(o.rise)})`);
+    refuse('frames.input', `${what}: rise is the belt's middle over the face, mm (got ${shown(o.rise)})`, {
+      field: 'rise',
+      got: o.rise,
+    });
   const across = o.across ?? 0,
     stretch = o.stretch ?? 0;
   if (!isNum(across) || !(isNum(stretch) && stretch >= 0))
-    throw new Error(`${what}: across and stretch are mm (got ${shown(o.across)}, ${shown(o.stretch)})`);
+    refuse('frames.input', `${what}: across and stretch are mm (got ${shown(o.across)}, ${shown(o.stretch)})`, {
+      field: 'across',
+      got: o.across,
+    });
   const face = o.face ?? 'top',
     sd = slotSide(what, p, face, o.thread, o.nut, k.fit, o.given ?? {});
   screwOf(what, sd.thread, 'cap', k.pr); // (refuses a thread or head the catalogue has no screw for)
   const axle = 'M5';
   if (Math.abs(fixingModel(axle).major - I.bore) > 1e-9)
-    throw new Error(`${what}: ${I.set}'s ${mm(I.bore)} mm bore takes no M5 axle`);
+    refuse('frames.fit', `${what}: ${I.set}'s ${mm(I.bore)} mm bore takes no M5 axle`, { field: 'sizes' });
   const ring = BELT_DEFAULTS.boss.value,
     washer = washerModel(axle).thickness,
     topZ = r3(o.rise - I.body / 2 - ring),
     ins = holeModel(axle, { kind: 'insert', printer: k.pr });
   if (topZ < ins.depth + 2 - 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: the belt's middle ${mm(o.rise)} mm over the face leaves the block ${mm(topZ)} mm, under the ${mm(ins.depth + 2)} mm an ${axle} insert and its floor take: raise the belt to ${mm(ins.depth + 2 + ring + I.body / 2)} mm`,
+      { field: 'sizes' },
     );
   // the axle: through the washer, the idler and its ring into the insert, a length sold that reaches into it
   const grip = r3(washer + I.body + ring),
     lens = [...(fixingModel(axle).figures.lengths?.value ?? [])].sort((a, b) => a - b),
     axleL = lens.find((x) => x - grip >= 0.5 * ins.depth - 1e-9 && x - grip <= ins.depth - 0.5 + 1e-9) ?? null;
-  if (axleL == null) throw new Error(`${what}: no ${axle} screw sold reaches into its insert through ${mm(grip)} mm`);
+  if (axleL == null)
+    refuse('frames.fit', `${what}: no ${axle} screw sold reaches into its insert through ${mm(grip)} mm`, {
+      field: 'sizes',
+    });
   // the room it slides in along the slot: half the stretch and half a pitch each way, twice over, in whole mm
   const need = r3(stretch / 2 + B.pitch / 2),
     room = Math.max(2, up(want() * need, 1));
@@ -891,7 +953,10 @@ export function beltIdlerModel(profile, o = {}) {
 /** A belt idler block's solid, in its fitted frame (which is how it prints). @param {object} m beltIdlerModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
 export function beltIdler(m, o = {}) {
   if (m?.fitting !== 'belt-idler')
-    throw new Error(`beltIdler: give a belt idler block's model (beltIdlerModel), not ${shown(m)}`);
+    refuse('frames.kind', `beltIdler: give a belt idler block's model (beltIdlerModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const pr = printerOf('beltIdler', m.pr ?? null),
     t = m.top,
     parts = [
@@ -928,7 +993,7 @@ export function beltIdler(m, o = {}) {
 function faceFrame(what, p, face) {
   const name = String(face ?? 'top').split('.')[0],
     place = p.faces[name]?.[0];
-  if (!place) throw new Error(`${what}: ${p.name} has no ${name} face`);
+  if (!place) refuse('frames.name', `${what}: ${p.name} has no ${name} face`, { field: 'name' });
   const n = place.normal,
     yd = [n[1], -n[0]],
     half = (v) => Math.abs(v[0]) * (p.width / 2) + Math.abs(v[1]) * (p.height / 2);
@@ -940,7 +1005,8 @@ const seg = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 // the rail's place and section, the carriage's figures, and the numbers that place the idler and the belt
 function layoutInputs(what, o) {
   const num = (v, key, text, ok = () => true) => {
-    if (!(isNum(v) && ok(v))) throw new Error(`${what}: ${key} is ${text} (got ${shown(v)})`);
+    if (!(isNum(v) && ok(v)))
+      refuse('frames.input', `${what}: ${key} is ${text} (got ${shown(v)})`, { field: key, got: v });
   };
   const pos = (x) => x > 0,
     nonNeg = (x) => x >= 0;
@@ -948,26 +1014,35 @@ function layoutInputs(what, o) {
   const rail = o.rail,
     c = o.carriage;
   if (!rail || typeof rail !== 'object')
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: rail is { from, length, width, height }, the rail's place along the face and its section, mm (got ${shown(rail)})`,
+      { field: 'rail', got: rail },
     );
   num(rail.from, 'rail.from', 'where the rail starts along the beam, mm');
   num(rail.length, 'rail.length', "the rail's length, mm, above 0", pos);
   num(rail.width, 'rail.width', "the rail's width, mm, above 0", pos);
   num(rail.height, 'rail.height', "the rail's height over the face, mm, above 0", pos);
   if (!c || typeof c !== 'object')
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: carriage is { top, width, length, holes, thread, rest, travel }, the carriage's figures (got ${shown(c)})`,
+      { field: 'carriage', got: c },
     );
   num(c.top, 'carriage.top', "the carriage's top over the face, mm, above 0", pos);
   num(c.width, 'carriage.width', "the carriage's width, mm, above 0", pos);
   num(c.length, 'carriage.length', "the carriage's length, mm, above 0", pos);
   if (!Array.isArray(c.holes) || !c.holes.every((h) => Array.isArray(h) && h.length === 2 && h.every(isNum)))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: carriage.holes are the carriage's tapped holes, [[x, y], ...] mm from its top's middle (got ${shown(c.holes)})`,
+      { field: 'carriage.holes', got: c.holes },
     );
   if (typeof c.thread !== 'string')
-    throw new Error(`${what}: carriage.thread is its tapped holes' thread, as 'M3' (got ${shown(c.thread)})`);
+    refuse('frames.input', `${what}: carriage.thread is its tapped holes' thread, as 'M3' (got ${shown(c.thread)})`, {
+      field: 'carriage.thread',
+      got: c.thread,
+    });
   num(c.rest, 'carriage.rest', "the carriage's middle along the rail at the start of its travel, mm");
   num(c.travel, 'carriage.travel', 'how far the carriage travels along the rail, mm, 0 or more', nonNeg);
   if (c.clearance != null)
@@ -1051,9 +1126,11 @@ export function beltLayout(profile, o = {}) {
           'with 0.25 mm'
         : `the idler's block: its ${mm(insert)} mm M5 insert and 2 mm floor, its ${mm(BELT_DEFAULTS.boss.value)} mm ` +
           `ring and half ${S.idler.set}'s ${mm(S.idler.body)} mm body`;
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: height is the belt's middle over the face, mm, at least ${mm(lowest)} (${lowestBy}) ` +
         `(got ${shown(o.height)})`,
+      { field: 'height', got: o.height },
     );
   }
   // (a belt higher than that: the plate as thick as for the least, the pulley further up its shaft)
@@ -1079,8 +1156,10 @@ export function beltLayout(profile, o = {}) {
   const zb = plate.height,
     xp = plate.motorAt[0];
   if (rail.from < plate.x1 + gap - 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: the motor's plate takes the first ${mm(plate.x1)} mm of the face, and the rail starts ${mm(rail.from)} mm along it: start the rail at ${mm(plate.x1 + gap)} mm or more`,
+      { field: 'sizes' },
     );
   const clamp = beltClampModel({
     belt: B.set,
@@ -1127,12 +1206,16 @@ export function beltLayout(profile, o = {}) {
   });
   const blockAt = o.idlerAt ?? r3(o.beam - idler.length - idler.room);
   if (blockAt < end + gap - 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: the idler's block starts ${mm(blockAt)} mm along the beam, and the rail ends at ${mm(end)} mm: put it at ${mm(end + gap)} mm or more${o.idlerAt == null ? ` (a beam ${mm(end + gap + idler.length + idler.room)} mm long, or a shorter rail)` : ''}`,
+      { field: 'sizes' },
     );
   if (blockAt + idler.length > o.beam + 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: the idler's block runs ${mm(idler.length)} mm from ${mm(blockAt)} mm, past the beam's ${mm(o.beam)} mm: give idlerAt ${mm(o.beam - idler.length)} or less`,
+      { field: 'sizes' },
     );
   const xi0 = r3(blockAt + idler.axleAt[0]),
     Lmid = pathAt(xi0, rail.from + c.rest).length;
@@ -1281,6 +1364,12 @@ function layoutFindings(L, given) {
  * @returns {{ length: number, a: number, b: number, runs: { name: string, from: number[], to: number[] }[], wraps: { name: string, at: number[], r: number, from: number, angle: number }[] }}
  */
 export function path(g) {
+  const keys = ['xp', 'yp', 'rp', 'xi', 'yi', 'ri', 'xc', 'yw', 'Lc', 'gapMid'];
+  if (g === null || typeof g !== 'object' || !keys.every((k) => isNum(g[k])))
+    refuse('frames.input', `beltPath: give the belt's layout, { ${keys.join(', ')} }, each in mm (got ${shown(g)})`, {
+      field: 'layout',
+      got: g,
+    });
   const P = [g.xp, g.yp],
     I = [g.xi, g.yi],
     D = seg(P, I),
@@ -1330,7 +1419,9 @@ export function path(g) {
  * @returns {{ rubs: object[], least: { clearance: number, run: string, part: string, at: number } }}
  */
 export function beltRub(L, o = {}) {
-  options('beltRub', o ?? {}, ['carried']);
+  if (!(L?.sets?.belt && L.carriage && L.rail && L.clamp && L.beamFrame))
+    refuse('frames.kind', `beltRub: give a belt's layout (beltLayout), not ${shown(L)}`, { field: 'layout', got: L });
+  options('beltRub', o, ['carried']);
   const carried = o.carried ?? [];
   if (
     !Array.isArray(carried) ||
@@ -1339,8 +1430,10 @@ export function beltRub(L, o = {}) {
         typeof b?.part === 'string' && [b.lo, b.hi].every((v) => Array.isArray(v) && v.length === 3 && v.every(isNum)),
     )
   )
-    throw new Error(
+    refuse(
+      'frames.input',
       `beltRub: carried is a list of { part, lo: [x, y, z], hi: [x, y, z] } boxes, mm (got ${shown(o.carried)})`,
+      { field: 'carried', got: o.carried },
     );
   const B = L.sets.belt,
     c = L.carriage,
@@ -1424,9 +1517,13 @@ export function beltRub(L, o = {}) {
  *   least and rated: the belt's least static and rated tension; ok: both spans between them
  */
 export function beltSpans(L, o = {}) {
-  options('beltSpans', o ?? {}, ['force']);
+  options('beltSpans', o, ['force']);
   if (!(isNum(o.force) && o.force >= 0))
-    throw new Error(`beltSpans: force is what the belt carries along the travel, N, 0 or more (got ${shown(o.force)})`);
+    refuse(
+      'frames.input',
+      `beltSpans: force is what the belt carries along the travel, N, 0 or more (got ${shown(o.force)})`,
+      { field: 'force', got: o.force },
+    );
   const T = L.tension,
     F = o.force,
     B = L.sets.belt;

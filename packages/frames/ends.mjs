@@ -25,7 +25,8 @@ import { FITTING_DEFAULTS, options, profileOf, ccw, combine, screwOf, seatLimit,
 import { partSetup, loadOk, weigh, closingFindings, bendMargin, marginFinding } from './panel.mjs';
 import { JOIN_TAP } from './join.mjs';
 import { section } from './profile.mjs';
-import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt } from '@rulecad/fixings/internal';
+import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt, passOn, reason } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { polygon, cylinder } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -133,10 +134,13 @@ function studOf(stud) {
 // The end's place of a section's point
 const toEnd = (end) => (end === 'b' ? ([sx, sy]) => [sy, -sx] : ([sx, sy]) => [sy, sx]);
 function endSetup(what, profile, o, keys) {
-  options(what, o ?? {}, keys);
+  options(what, o, keys);
   const end = o.end ?? 'a';
   if (!['a', 'b'].includes(end))
-    throw new Error(`${what}: end is a or b, the beam's end it goes on (got ${shown(o.end)})`);
+    refuse('frames.input', `${what}: end is a or b, the beam's end it goes on (got ${shown(o.end)})`, {
+      field: 'end',
+      got: o.end,
+    });
   const p = profileOf(what, profile, o.given ?? {}),
     k = partSetup(what, o);
   const rect = (m, rad) => {
@@ -180,11 +184,15 @@ function roundRect([[x0, y0], [x1, y1]], r, n = 6) {
 function boreOf(what, p) {
   const b = (p.bores ?? []).find((x) => x.thread);
   if (!b)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${p.name} has no bore with a thread in its end, so nothing screws into it: an end cap pushes in, or a bracket holds the end`,
+      { field: 'sizes' },
     );
   if ((p.bores ?? []).filter((x) => x.thread).length > 1)
-    throw new Error(`${what}: ${p.name} has ${p.bores.length} end bores: a foot is drawn for one in the middle`);
+    refuse('frames.fit', `${what}: ${p.name} has ${p.bores.length} end bores: a foot is drawn for one in the middle`, {
+      field: 'sizes',
+    });
   return b;
 }
 // The screw into the end's bore through a floor f thick: the shortest sold that engages the aluminium as fixings asks
@@ -257,7 +265,10 @@ export function endCapModel(profile, o = {}) {
     { end, p, k, rect, map } = endSetup(what, profile, o, ['end', 'thickness', 'printer', 'material', 'given']);
   const t = o.thickness ?? END_DEFAULTS.cap.value;
   if (!(isNum(t) && t >= 2 * k.layer))
-    throw new Error(`${what}: thickness is the plate's, in mm, two layers or more (got ${shown(o.thickness)})`);
+    refuse('frames.input', `${what}: thickness is the plate's, in mm, two layers or more (got ${shown(o.thickness)})`, {
+      field: 'thickness',
+      got: o.thickness,
+    });
   const pegs = [];
   for (const face of ['top', 'bottom', 'front', 'back'])
     for (const pl of p.faces[face] ?? []) {
@@ -336,7 +347,8 @@ export function endCapModel(profile, o = {}) {
  * stand inside the beam's envelope). @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean }} [o] @returns {object}
  */
 export function endCap(m, o = {}) {
-  if (m?.fitting !== 'end-cap') throw new Error(`endCap: give an end cap's model (endCapModel), not ${shown(m)}`);
+  if (m?.fitting !== 'end-cap')
+    refuse('frames.kind', `endCap: give an end cap's model (endCapModel), not ${shown(m)}`, { field: 'model', got: m });
   const t = m.thickness,
     flip = (pts) => pts.map(([x, y]) => [x, -y]),
     pegs = o.tongues === false ? [] : m.pegs;
@@ -408,12 +420,17 @@ function boltsFinding(m, F) {
  */
 export function footAt(m, F, o = {}) {
   if (!FEET.includes(m?.fitting))
-    throw new Error(
+    refuse(
+      'frames.kind',
       `footAt: give a foot's, a levelling foot's, a castor plate's or a stacking foot's model, not ${shown(m?.fitting ?? m)}`,
+      { field: 'input' },
     );
   loadOk('footAt', F, 'the force on the foot');
   if (o.from != null && typeof o.from !== 'string')
-    throw new Error(`footAt: from is where the load comes from, in words (got ${shown(o.from)})`);
+    refuse('frames.input', `footAt: from is where the load comes from, in words (got ${shown(o.from)})`, {
+      field: 'from',
+      got: o.from,
+    });
   const was = m.load.force,
     stress = r3((m.stress * F) / was),
     at = {
@@ -446,11 +463,16 @@ function padModel(what, kind, profile, o, keys, printedEnd = null) {
     try {
       fx = fixingModel(printedEnd);
     } catch {
-      throw new Error(`${what}: thread is the printed end's thread, as 'M3' (got ${shown(printedEnd)})`);
+      refuse('frames.input', `${what}: thread is the printed end's thread, as 'M3' (got ${shown(printedEnd)})`, {
+        field: 'thread',
+        got: printedEnd,
+      });
     }
     if (fx.major > bore.diameter + 1e-9)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: an ${printedEnd} screw does not pass up ${p.name}'s ${mm(bore.diameter)} mm bore: a printed end takes a thread no wider than its bore`,
+        { field: 'sizes' },
       );
   }
   const b = printedEnd != null ? { ...bore, thread: printedEnd, printed: true } : bore;
@@ -473,7 +495,14 @@ function padModel(what, kind, profile, o, keys, printedEnd = null) {
  */
 export function footModel(profile, o = {}) {
   const what = 'footModel',
-    s = padModel(what, 'foot', profile, o, ['end', 'thread', 'load', 'printer', 'material', 'given'], o.thread ?? null),
+    s = padModel(
+      what,
+      'foot',
+      profile,
+      o,
+      ['end', 'thread', 'load', 'printer', 'material', 'given'],
+      o?.thread ?? null,
+    ),
     { p, k, b, F, sc, rim } = s;
   const floor = Math.max(up(FITTING_DEFAULTS.least.value * sc.major, k.layer), up(4 * k.layer, k.layer)),
     sink = up((fixingModel(b.thread).figures.head_height?.value ?? sc.major) + 0.5, k.layer),
@@ -544,7 +573,8 @@ export function footModel(profile, o = {}) {
 }
 /** A foot's solid, as it prints and as it is fitted (the same pose). @param {object} m @param {{ printer?: object, pose?: string }} [o] @returns {object} */
 export function foot(m, o = {}) {
-  if (m?.fitting !== 'foot') throw new Error(`foot: give a foot's model (footModel), not ${shown(m)}`);
+  if (m?.fitting !== 'foot')
+    refuse('frames.kind', `foot: give a foot's model (footModel), not ${shown(m)}`, { field: 'model', got: m });
   const pr = o.printer,
     cb = counterbore(m.thread, {
       head: 'cap',
@@ -574,8 +604,10 @@ export function levellingFootModel(profile, o = {}) {
     printed = auto || tr,
     range = o.range ?? END_DEFAULTS.range.value;
   if (!(isNum(range) && range > 0 && range <= 40))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: range is how far the pad screws in and out, in mm, above 0 and up to 40 (got ${shown(o.range)})`,
+      { field: 'range', got: o.range },
     );
   // the printed thread: the first of END_DEFAULTS.studs whose bore passes the head of the screw into the beam's end
   const passes = (x) => studOf(x).core >= sc.dk + 2 * k.fit,
@@ -583,20 +615,25 @@ export function levellingFootModel(profile, o = {}) {
   let stud = auto ? first : tr ? o.stud.trim().replace(/^tr/i, 'Tr') : o.stud,
     st;
   if (auto && !stud)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: no printed stud of ${END_DEFAULTS.studs.value.join(', ')} (END_DEFAULTS.studs) has a bore wide enough for ${b.thread}'s ${mm(sc.dk)} mm head to pass: give a bought foot's stud, as 'M10'`,
+      { field: 'input' },
     );
   try {
     st = studOf(stud);
   } catch (e) {
-    throw new Error(
-      `${what}: stud is 'printed' (the first of ${END_DEFAULTS.studs.value.join(', ')} that fits), a printed trapezoidal thread as 'Tr20x4', or a bought foot's thread, as 'M8' (got ${shown(o.stud)}): ${String(e.message).replace(/^\w+: /, '')}`,
+    passOn(
+      e,
+      `${what}: stud is 'printed' (the first of ${END_DEFAULTS.studs.value.join(', ')} that fits), a printed trapezoidal thread as 'Tr20x4', or a bought foot's thread, as 'M8' (got ${shown(o.stud)}): ${reason(e)}`,
     );
   }
   const head = fixingModel(b.thread).figures.head_height?.value ?? sc.major;
   if (printed && !passes(stud))
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: a printed ${stud} stud's bore (${mm(st.core)} mm) is too small for ${b.thread}'s ${mm(sc.dk)} mm head to pass${first ? `: give stud ${JSON.stringify(first)}, or leave stud out and the foot takes it` : ''}`,
+      { field: 'sizes' },
     );
   const floor = up(Math.max(FITTING_DEFAULTS.least.value * sc.major, 4 * k.layer), k.layer),
     well = up(head + 0.5, k.layer),
@@ -701,14 +738,20 @@ export function levellingFootModel(profile, o = {}) {
  */
 export function levellingFoot(m, o = {}) {
   if (m?.fitting !== 'levelling-foot')
-    throw new Error(`levellingFoot: give a levelling foot's model (levellingFootModel), not ${shown(m)}`);
+    refuse('frames.kind', `levellingFoot: give a levelling foot's model (levellingFootModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const part = o.part ?? 'body',
     pr = o.printer,
     fx = pr ? { printer: pr } : {},
     [cx, cy] = m.bore,
     R = m.across / 2;
   if (!['body', 'pad'].includes(part) || (part === 'pad' && !m.printed))
-    throw new Error(`levellingFoot: part is body${m.printed ? ' or pad' : ''} (got ${shown(o.part)})`);
+    refuse('frames.input', `levellingFoot: part is body${m.printed ? ' or pad' : ''} (got ${shown(o.part)})`, {
+      field: 'part',
+      got: o.part,
+    });
   const st = studOf(m.stud),
     body = m.floor + m.well + (m.printed ? m.engage + m.range : nutModel(m.stud).height + m.range);
   if (part === 'body') {
@@ -798,30 +841,28 @@ function castorSeat(thread, k, bolt, half, near) {
  */
 export function castorPlateModel(profile, o = {}) {
   const what = 'castorPlateModel',
-    s = padModel(what, 'castor', profile, o ?? {}, [
-      'holes',
-      'thread',
-      'top',
-      'end',
-      'load',
-      'printer',
-      'material',
-      'given',
-    ]),
+    s = padModel(what, 'castor', profile, o, ['holes', 'thread', 'top', 'end', 'load', 'printer', 'material', 'given']),
     { p, k, b, F, sc } = s;
   if (!(Array.isArray(o.holes) && o.holes.length === 2 && o.holes.every((x) => isNum(x) && x > 0)))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: holes is the castor's hole spacing [x, y] in mm, from its maker's drawing (got ${shown(o.holes)})`,
+      { field: 'holes', got: o.holes },
     );
   if (typeof o.thread !== 'string')
-    throw new Error(`${what}: thread is the castor's bolts', as 'M6' (got ${shown(o.thread)})`);
+    refuse('frames.input', `${what}: thread is the castor's bolts', as 'M6' (got ${shown(o.thread)})`, {
+      field: 'thread',
+      got: o.thread,
+    });
   const bolt = screwOf(what, o.thread, 'cap', k.pr),
     [hx, hy] = o.holes.map((x) => x / 2),
     half = Math.max(p.width, p.height) / 2;
   const top = o.top ?? END_DEFAULTS.top.value;
   if (!(isNum(top) && top > 0 && top <= 20))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: top is the castor's top plate's thickness, in mm, above 0 and up to 20, from its maker's drawing (got ${shown(o.top)})`,
+      { field: 'top', got: o.top },
     );
   const { seat, room, wants, washer, cramped, held, wm, bearing } = castorSeat(
     o.thread,
@@ -832,8 +873,10 @@ export function castorPlateModel(profile, o = {}) {
   );
   const need = room(bearing);
   if (Math.min(hx, hy) < need - 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: the castor's holes ${mm(o.holes[0])} x ${mm(o.holes[1])} mm apart lie ${mm(Math.min(hx, hy))} mm from the middle, under the beam's outline and ${an(o.thread)} head (${mm(need)} mm): its bolts' heads would sit under the beam. A castor with wider holes, or a plate between`,
+      { field: 'sizes' },
     );
   const endBy = Math.max(FITTING_DEFAULTS.end.value * bolt.hd, bearing / 2 + FITTING_DEFAULTS.reach.value),
     X = r3(hx + endBy),
@@ -863,8 +906,9 @@ export function castorPlateModel(profile, o = {}) {
   try {
     len = lengthFor([t, top], o.thread, { into: 'nut', head: 'cap', washer });
   } catch (e) {
-    throw new Error(
-      `${what}: no ${o.thread} cap bolt sold reaches through ${mm(t)} mm of plate and the castor's ${mm(top)} mm top plate into a nut: ${String(e.message).replace(/^\w+: /, '')}`,
+    passOn(
+      e,
+      `${what}: no ${o.thread} cap bolt sold reaches through ${mm(t)} mm of plate and the castor's ${mm(top)} mm top plate into a nut: ${reason(e)}`,
     );
   }
   const corners = [
@@ -994,7 +1038,10 @@ export function castorPlateModel(profile, o = {}) {
 /** A castor plate's solid: beam side down to print; fitted, on the end with its castor side out. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object }} [o] @returns {object} */
 export function castorPlate(m, o = {}) {
   if (m?.fitting !== 'castor-plate')
-    throw new Error(`castorPlate: give a castor plate's model (castorPlateModel), not ${shown(m)}`);
+    refuse('frames.kind', `castorPlate: give a castor plate's model (castorPlateModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const pr = o.printer ? { printer: o.printer } : {},
     t = m.thickness,
     [hx, hy] = m.holes.map((x) => x / 2);
@@ -1026,11 +1073,14 @@ export function castorPlate(m, o = {}) {
  */
 export function stackingFootModel(profile, o = {}) {
   const what = 'stackingFootModel',
-    s = padModel(what, 'stacking', profile, o ?? {}, ['end', 'depth', 'load', 'printer', 'material', 'given']),
+    s = padModel(what, 'stacking', profile, o, ['end', 'depth', 'load', 'printer', 'material', 'given']),
     { p, k, b, F, sc } = s;
   const depth = o.depth ?? END_DEFAULTS.socket.value;
   if (!(isNum(depth) && depth > 0))
-    throw new Error(`${what}: depth is the socket's, in mm, above 0 (got ${shown(o.depth)})`);
+    refuse('frames.input', `${what}: depth is the socket's, in mm, above 0 (got ${shown(o.depth)})`, {
+      field: 'depth',
+      got: o.depth,
+    });
   const head = fixingModel(b.thread).figures.head_height?.value ?? sc.major,
     wall = up(3 * k.line, 0.1),
     floor = up(Math.max(FITTING_DEFAULTS.least.value * sc.major, 4 * k.layer), k.layer),
@@ -1106,7 +1156,10 @@ export function stackingFootModel(profile, o = {}) {
 /** A stacking foot's solid: beam side down to print, as it is fitted. @param {object} m @param {{ printer?: object }} [o] @returns {object} */
 export function stackingFoot(m, o = {}) {
   if (m?.fitting !== 'stacking-foot')
-    throw new Error(`stackingFoot: give a stacking foot's model (stackingFootModel), not ${shown(m)}`);
+    refuse('frames.kind', `stackingFoot: give a stacking foot's model (stackingFootModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const pr = o.printer ? { printer: o.printer } : {},
     t = m.thickness;
   const cuts = [

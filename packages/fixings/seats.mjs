@@ -26,6 +26,7 @@ import {
 } from './model.mjs';
 import { holeModel, directionOf, pointOf, optionsOf, said, inPart } from './holes.mjs';
 import { along, bore, lathe, teardrop, UP, OUT, SEGMENTS, DIRECTIONS } from './draw.mjs';
+import { refuse } from './util.mjs';
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -41,9 +42,11 @@ function through(what, fx, o) {
   const kind = oneOf(what, 'hole', o.hole ?? 'clearance', CLEARANCES),
     n = kind === 'clearance' ? kind : `clearance_${kind}`;
   if (!fx.figures[n])
-    throw new Error(
+    refuse(
+      'fixings.rule',
       `${what}: ${fx.thread} has no ${n} in its rule set (${fx.set}): a seat sits on a clearance hole, and ` +
         `this thread has no figure for one`,
+      { field: 'rules' },
     );
   return holeModel(fx, { kind, printer: o.printer });
 }
@@ -52,13 +55,19 @@ function through(what, fx, o) {
 function fitOf(what, fit, pr, nut = false) {
   if (isNum(fit)) return { name: fit, clearance: fit, rests: [] };
   if (!['snug', 'slip', 'press'].includes(fit))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: fit is snug (no clearance once printed), slip or press (the printer's), or a clearance in mm ` +
         `(got ${shown(fit)})`,
+      { field: 'fit', got: fit },
     );
   const own = nut && fit !== 'press' ? pr.figure(fit === 'snug' ? 'nut_fit' : 'nut_slip') : null;
   if (own) {
-    if (!isNum(own.value)) throw new Error(`${what}: ${own.name} is a clearance in mm (got ${shown(own.value)})`);
+    if (!isNum(own.value))
+      refuse('fixings.input', `${what}: ${own.name} is a clearance in mm (got ${shown(own.value)})`, {
+        field: own.name,
+        got: own.value,
+      });
     return { name: own.name.slice(own.name.lastIndexOf('.') + 1), clearance: own.value, rests: [rest(own.name, own)] };
   }
   return fit === 'snug'
@@ -70,9 +79,11 @@ const lengthOf = (what, o, least, why) => {
   if (o.length == null) return null;
   positive(what, 'length', o.length);
   if (o.length < least - 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: length is the whole hole's, from the face it starts at: ${mm(o.length)} mm is less than ` +
         `${why} (${mm(least)} mm)`,
+      { field: 'length' },
     );
   return o.length;
 };
@@ -123,8 +134,11 @@ export function counterboreModel(m, o = {}) {
     out = [];
   const form = o.head ?? fx.head?.form ?? (fx.made.heads.includes('cap') ? 'cap' : 'pan');
   if (form === 'countersunk')
-    throw new Error(`${what}: a countersunk head sits in a cone, not a counterbore: use countersink`);
-  if (form === 'set') throw new Error(`${what}: a set screw has no head to seat: it goes into its hole whole`);
+    refuse('fixings.kind', `${what}: a countersunk head sits in a cone, not a counterbore: use countersink`, {
+      field: 'sizes',
+    });
+  if (form === 'set')
+    refuse('fixings.kind', `${what}: a set screw has no head to seat: it goes into its hole whole`, { field: 'sizes' });
   const head = headOf(what, fx, form),
     h = through(what, fx, o),
     fit = pr.n('fit'),
@@ -275,8 +289,10 @@ export function countersinkModel(m, o = {}) {
     diameter = r3(head.diameter + comp),
     depth = r3((diameter - h.diameter) / 2 / Math.tan((angle * Math.PI) / 360));
   if (!(angle > 0 && angle < 180))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: ${cite(fx, 'countersunk_angle')} is the cone's whole angle, between 0° and 180° (got ${shown(angle)})`,
+      { field: 'angle', got: angle },
     );
   const length = lengthOf(what, o, depth, "the cone's depth") ?? depth,
     slope = angle / 2,
@@ -564,14 +580,18 @@ export function nutTrapModel(m, o = {}) {
   const axis = oneOf(what, 'axis', o.axis ?? 'z', ['x', 'y', 'z']),
     into = oneOf(what, 'into', o.into ?? (axis === 'z' ? '+x' : '-z'), DIRECTIONS);
   if (into[1] === axis)
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: the nut slides in across the screw, so into is square to axis (got into ${into} with the ` +
         `screw along ${axis}). A pocket along the screw is nutPocket`,
+      { field: 'input' },
     );
   if (into === '+z')
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: a slot open to the bed has the nut's width to bridge over its whole length: turn it so the ` +
         `nut goes in from the top (-z) or from a side (+x, -x, +y, -y)`,
+      { field: 'sizes' },
     );
   const depth = positive(what, "depth (from the face to the screw's axis)", o.depth),
     raw = nut.height + s.comp + s.f.clearance,
@@ -584,9 +604,11 @@ export function nutTrapModel(m, o = {}) {
     rise = span > flat + 1e-9 ? r3((span - flat) / 2) : 0,
     spare = flat <= DEFAULTS.bridge_share.value * bridge + 1e-9;
   if (flat > bridge + 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: a roof's flat of ${mm(flat)} mm is wider than the ${mm(bridge)} mm the printer bridges: ` +
         `${mm(bridge)} mm at most`,
+      { field: 'sizes' },
     );
   out.push(
     finding(
@@ -734,7 +756,11 @@ export function captiveNutModel(m, o = {}) {
     at = pointOf(what, o.at),
     layer = pr.n('layer'),
     out = [];
-  if (!(layer > 0)) throw new Error(`${what}: the printer's layer is above 0 mm (got ${shown(layer)})`);
+  if (!(layer > 0))
+    refuse('fixings.input', `${what}: the printer's layer is above 0 mm (got ${shown(layer)})`, {
+      field: 'layer',
+      got: layer,
+    });
   const height = layers(nut.height + DEFAULTS.nut_slack.value * layer, layer),
     pause = r3(at[2] + height),
     n = Math.round(pause / layer),
@@ -742,10 +768,12 @@ export function captiveNutModel(m, o = {}) {
   if (o.thickness != null) {
     positive(what, 'thickness', o.thickness);
     if (pause + roof > o.thickness - 1e-9)
-      throw new Error(
+      refuse(
+        'fixings.fit',
         `${what}: a closed pocket for ${nutName(s)} from z = ${mm(at[2])} mm ends its roof at z = ` +
           `${mm(r3(pause + roof))} mm, and the part is ${mm(o.thickness)} mm high there: it is deeper than the ` +
           `part, and would break out of its top. Start it lower, or make the part taller`,
+        { field: 'sizes' },
       );
   }
   out.push(
@@ -840,37 +868,51 @@ export function insertBossModel(m, o = {}) {
   const fx = fixingOf(what, m, o),
     pr = printerOf(what, o.printer),
     out = [];
-  if (!fx.made.insert) throw new Error(`${what}: ${fx.thread} has no heat-set insert in its rule set (${fx.set})`);
+  if (!fx.made.insert)
+    refuse('fixings.rule', `${what}: ${fx.thread} has no heat-set insert in its rule set (${fx.set})`, {
+      field: 'rules',
+    });
   const through = o.through ?? false,
     h = holeModel(fx, { kind: 'insert', through, printer: o.printer }),
     least = figure(what, fx, 'insert_wall'),
     long = figure(what, fx, 'insert_length'),
     blind = figure(what, fx, 'insert_depth');
   if (o.outer != null && o.wall != null)
-    throw new Error(`${what}: give outer (the boss's diameter) or wall (the plastic round the hole), not both`);
+    refuse(
+      'fixings.input',
+      `${what}: give outer (the boss's diameter) or wall (the plastic round the hole), not both`,
+      { field: 'input' },
+    );
   const outer =
       o.outer != null
         ? positive(what, 'outer', o.outer)
         : r3(h.diameter + 2 * (o.wall != null ? positive(what, 'wall', o.wall) : least)),
     wall = r3((outer - h.diameter) / 2);
   if (wall < least - 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: ${mm(wall)} mm of wall round ${a(fx.thread)} insert's ${mm(h.diameter)} mm hole is thinner ` +
         `than the insert allows: ${cite(fx, 'insert_wall')} asks ${mm(least)} mm, so a boss ` +
         `${mm(h.diameter + 2 * least)} mm across or more`,
+      { field: 'sizes' },
     );
   const height = o.height == null ? layers(through ? long : blind, pr.n('layer')) : positive(what, 'height', o.height);
   if (height < long - 1e-9)
-    throw new Error(
+    refuse(
+      'fixings.fit',
       `${what}: the part is ${mm(height)} mm thick there and ${a(fx.thread)} insert ${mm(long)} mm long (` +
         `${cite(fx, 'insert_length')}): it would stand proud. ${mm(long)} mm or more with { through: true }, ` +
         `${mm(blind)} mm for a blind hole`,
+      { field: 'sizes' },
     );
   const depth = through ? height : blind,
     below = !through && height < blind - 1e-9 ? r3(blind - height) : 0,
     root = o.root == null ? pr.n('chamfer') : o.root;
   if (!(isNum(root) && root >= 0))
-    throw new Error(`${what}: root is the flare at the boss's foot, 0 mm or more (got ${shown(o.root)})`);
+    refuse('fixings.input', `${what}: root is the flare at the boss's foot, 0 mm or more (got ${shown(o.root)})`, {
+      field: 'root',
+      got: o.root,
+    });
   out.push(
     finding(
       'info',
@@ -1011,9 +1053,11 @@ export function printable(x) {
       ),
     ];
   if (!model || !Array.isArray(model.findings))
-    throw new Error(
+    refuse(
+      'fixings.kind',
       `printable: give a fixing's model, or a hole's, a seat's or a thread's (holeModel, counterboreModel, ` +
         `nutPocketModel, threadModel), not ${shown(x)}`,
+      { field: 'model', got: x },
     );
   const found = model.findings.filter((f) => typeof f.code === 'string' && f.code.endsWith('.printable'));
   return !found.length && ['screw', 'nut', 'washer', 'insert'].includes(model.item)

@@ -23,6 +23,7 @@ import {
 import { beamModel, beam } from './beam.mjs';
 import { PRINTED_DEFAULTS, printerFigures, printedSection } from './printing.mjs';
 import { isNum, shown, mm2 as mm, r3, finding } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { cuboid } = jscad.primitives,
   { subtract, union, intersect } = jscad.booleans;
@@ -32,8 +33,10 @@ const { translate, rotateX, rotateZ } = jscad.transforms,
 const printedModel = (what, m, o) => {
   const b = m?.kind === 'beam' ? m : m?.model?.kind === 'beam' ? m.model : beamModel(m, o);
   if (!b.printed)
-    throw new Error(
+    refuse(
+      'frames.kind',
       `${what}: ${b.name} is a bought beam: give one printed (beamModel(profile, { length, printed: true }))`,
+      { field: 'input' },
     );
   return b;
 };
@@ -159,10 +162,13 @@ export function spliceModel(m, o = {}) {
   const what = 'spliceModel',
     b = printedModel(what, m, {});
   if (o == null || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: options are { at, moment, thread, printer }, not ${shown(o)}`);
+    refuse('frames.input', `${what}: options are { at, moment, thread, printer }, not ${shown(o)}`, {
+      field: 'options',
+      got: o,
+    });
   for (const k of Object.keys(o))
     if (!['at', 'moment', 'thread', 'printer'].includes(k))
-      throw new Error(`${what}: no option "${k}": it takes at, moment, thread and printer`);
+      refuse('frames.input', `${what}: no option "${k}": it takes at, moment, thread and printer`, { field: k });
   const p = b.profile,
     L = b.length,
     W = p.width,
@@ -172,21 +178,35 @@ export function spliceModel(m, o = {}) {
     line = P.n('line'),
     fit = P.n('fit');
   if (b.printed.pose !== 'lying')
-    throw new Error(
+    refuse(
+      'frames.kind',
       `${what}: ${b.name} prints standing up: a splice joins halves printed lying down (printed: { pose: 'lying' })`,
+      { field: 'sizes' },
     );
   if (p.cells[0] !== 1 || p.cells[1] !== 1)
-    throw new Error(`${what}: ${p.name} is ${p.cells.join(' by ')} cells: a splice is drawn for a one-cell section`);
+    refuse(
+      'frames.fit',
+      `${what}: ${p.name} is ${p.cells.join(' by ')} cells: a splice is drawn for a one-cell section`,
+      { field: 'sizes' },
+    );
   if (p.faces.bottom.some((q) => q.slot) || p.faces.front.some((q) => q.slot) || p.faces.back.some((q) => q.slot))
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${p.name} has a slot where the splice's screws go: a splice is drawn for a section slotted on top only (profile-2020-printed)`,
+      { field: 'sizes' },
     );
   if (o.at != null && !(isNum(o.at) && o.at > 0 && o.at < L))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: at is the middle of the lap, in mm from end a, between 0 and ${mm(L)} (got ${shown(o.at)})`,
+      { field: 'at', got: o.at },
     );
   if (o.moment != null && !(isNum(o.moment) && o.moment >= 0))
-    throw new Error(`${what}: moment is what the joint must carry, in N·mm, 0 or more (got ${shown(o.moment)})`);
+    refuse(
+      'frames.input',
+      `${what}: moment is what the joint must carry, in N·mm, 0 or more (got ${shown(o.moment)})`,
+      { field: 'moment', got: o.moment },
+    );
   const top = p.faces.top.find((q) => q.slot),
     yFloor = top ? H / 2 - p.slots[top.slot].cavityDepth : H / 2,
     g = fit,
@@ -235,8 +255,10 @@ export function spliceModel(m, o = {}) {
     break;
   }
   if (!pick)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${p.name}: no thread of ${threads.join(', ')} has a button head's seat and a nut's pocket that fit across it under the slot's floor with ${mm(room)} mm of plastic round them: a larger section`,
+      { field: 'sizes' },
     );
   const { thread, fx, cb, np, y: ys, pocket, tA, tB } = pick,
     d = fx.major;
@@ -311,14 +333,18 @@ export function spliceModel(m, o = {}) {
     // (no lap fits at all: say the longest beam, or the places, the shortest lap fits)
     const [lo, hi] = range(lap0),
       atSaid = o.at != null ? ` with its middle at ${mm(o.at)} mm` : '';
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${b.name}: no splice fits ${P.name}'s ${mm(bed)} mm bed${atSaid}: its shortest lap is ${mm(lap0)} mm (${PRINTED_DEFAULTS.lap.value} times the ${mm(H)} mm height), so two halves hold a beam of ${mm(2 * bed - lap0)} mm at most${lo <= hi + 1e-9 ? `, its lap's middle between ${mm(lo)} and ${mm(hi)} mm from end a` : ''}: ${lo <= hi + 1e-9 ? 'give at in that range, or ' : ''}shorten the beam, or splice it in three (two splices, each half under the bed)`,
+      { field: 'input' },
     );
   }
   if (last.couple < Math.min(last.need, halves) - 1e-9) {
     const can = Math.min(last.couple, halves);
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${b.name}: the longest lap ${P.name}'s ${mm(bed)} mm bed lets halves have${o.at != null ? ` with its middle at ${mm(o.at)} mm` : ''} (${mm(last.lap)} mm) carries ${nm0(can)} with two ${thread} screws (${mm(per)} N each, ${mm(last.lap - 2 * edge)} mm apart), under the ${nm0(Math.min(last.need, halves))} it must: a moment of ${nm0(can / margin)} or less there fits (moment, with the ${margin} times margin over it), or splice it in three, or a larger section`,
+      { field: 'sizes' },
     );
   }
   ({ lap, at, need, couple } = last);
@@ -441,7 +467,8 @@ export function spliceModel(m, o = {}) {
  * @param {object} s a splice's model (spliceModel) @returns {[object, object]} two JSCAD geom3, each with .model the splice's and .piece its index
  */
 export function splice(s) {
-  if (s?.kind !== 'splice') throw new Error(`splice: give a splice's model (spliceModel), not ${shown(s)}`);
+  if (s?.kind !== 'splice')
+    refuse('frames.kind', `splice: give a splice's model (spliceModel), not ${shown(s)}`, { field: 'model', got: s });
   const b = s.beam,
     p = b.profile,
     W = p.width,
