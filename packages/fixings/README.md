@@ -640,8 +640,11 @@ thread's clearance hole), `fasten.end` (what holds the screw at the far end: a p
 hole, a printed thread, a nut), `fasten.length`, `fasten.wall` (the plastic round the far hole), `fasten.engagement`
 (the thread engaged against the rule for what it is in), `fasten.seat` (a flat seat under the head, and what it
 takes), `fasten.torque` (a torque given, against what the thread strips at) and `fasten.access` (the key's way to the
-head, which the `cad` command says with the order of assembly). A joint that is no joint (no such part, a nut that
-is not one, a length or torque that is no figure) is refused with an Error whose message starts `fasten:`.
+head, which the `cad` command says with the order of assembly). A joint that is no joint (no such part, a part that
+is neither a solid nor faces, an axis that is not a point and a way, a nut that is not one, a length or torque that is
+no figure, a plastic the kit does not know) is refused with an Error whose message starts `fasten:` (or
+`fasten "<note>":` where the joint has a `note`). A part named in `materials` that the kit does not know is said as a
+`fasten.material` warning, and its thread and seat are judged as plastic.
 
 The finer pieces are there too, for a program that reads its own input: `jointOf` (a joint read from the plain data
 the `cad` command gives, beams' slots, slot nuts and a motor's tapped holes with it), `screwOf` (one screw followed

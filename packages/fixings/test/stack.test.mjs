@@ -103,6 +103,20 @@ test('a joint that names no such part, or no screw, is refused by name', () => {
   assert.throws(() => checkJoint(joint({ screw: 'M3 nut' })), /^Error: fasten: "screw" names a screw/);
 });
 
+test('an axis, a part or a plastic that is not one is refused by name, not checked as something else', () => {
+  const refused = (more, re) => assert.throws(() => checkJoint(joint(more)), re);
+  refused({ axes: [{ O: [0, 0, 20] }] }, /^Error: fasten: screw 1's "D" is its way from the head into the parts/);
+  refused({ axes: [{ O: [0, 0, 20], D: [0, 0, 0] }] }, /"D" is its way .* \(got \[0,0,0\]\)$/);
+  refused({ axes: [{ O: 'top', D: [0, 0, -1] }] }, /^Error: fasten: screw 1's "O" is a point on its axis/);
+  refused({ axes: { O: [0, 0, 20], D: [0, 0, -1] } }, /^Error: fasten: "axes" lists each screw's axis/);
+  refused({ parts: { bracket: null, base: plate(0, 12, PILOT, 9) } }, /^Error: fasten: the part "bracket" is given/);
+  refused({ parts: { bracket: 5, base: plate(0, 12, PILOT, 9) } }, /^Error: fasten: the part "bracket" is given as 5/);
+  refused({ material: 'unobtainium' }, /^Error: fasten: "material" is the plastic printed parts are made of/);
+  assert.throws(() => checkJoint(null), /^Error: fasten: checkJoint takes the joint as/);
+  // (a plastic the kit has, in capitals, is read as it is)
+  assert.equal(byCode(checkJoint(joint({ material: 'PETG' })).findings)['fasten.engagement'].level, 'pass');
+});
+
 // Every module @rulecad/fixings/check imports, and every module those import, down to the packages outside the kit
 test('@rulecad/fixings/check imports no Node built-in module, all the way down', () => {
   const seen = new Set(),
@@ -114,7 +128,12 @@ test('@rulecad/fixings/check imports no Node built-in module, all the way down',
     if (seen.has(file)) continue;
     seen.add(file);
     const src = fs.readFileSync(file, 'utf8');
-    for (const [, spec] of src.matchAll(/(?:^|\n)\s*(?:import|export)\s[^'"]*?from\s+['"]([^'"]+)['"]/g)) {
+    // (import ... from, export ... from, a bare import 'x' and import('x'))
+    const specs = src.matchAll(
+      /(?:^|\n)\s*(?:import|export)\s[^'"]*?from\s+['"]([^'"]+)['"]|\bimport\s*\(?\s*['"]([^'"]+)['"]/g,
+    );
+    for (const [, from, bare] of specs) {
+      const spec = from ?? bare;
       if (spec.startsWith('node:') || builtins.has(spec.split('/')[0])) bad.push(`${file}: ${spec}`);
       else if (spec.endsWith('.json')) continue;
       else if (spec.startsWith('.') || spec.startsWith('@rulecad/')) todo.push(createRequire(file).resolve(spec));

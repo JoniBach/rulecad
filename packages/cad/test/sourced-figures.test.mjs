@@ -1,5 +1,5 @@
 // The motor, load, power and machine checks name the working figures they rest on (issue #525). The fasten checks keep
-// each such figure in a table with its rule, its source and the date it was checked (lib/fasten.mjs FASTEN), so it can
+// each such figure in a table with its rule, its source and the date it was checked (FASTEN, @rulecad/fixings/check), so it can
 // be traced or replaced by a measurement; these checks used bare numbers (a torque margin of 2, a belt's 0.95, a screw's
 // friction of 0.2, a servo's 0.7 A, 0.7 of the motors' acceleration, 500 mm/s²). Now they are MOTOR_CHECK
 // (lib/motors.mjs), LOAD_CHECK (lib/loads.mjs) and POWER_CHECK (lib/power.mjs), and a finding that rests on one names

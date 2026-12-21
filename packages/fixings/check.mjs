@@ -16,7 +16,7 @@
 // imports no Node built-in, so it runs in a browser.
 import jscad from '@jscad/modeling';
 import { fixingsFor, DEFAULTS, threads, MATERIALS, MATERIAL_CLASSES } from './fixings.mjs';
-import { classOfStock, mm, mm2 } from './util.mjs';
+import { classOfStock, mm, mm2, shown } from './util.mjs';
 import hexkeySet from '@rulecad/rules/hexkey.json' with { type: 'json' };
 
 const { mat4, vec3 } = jscad.maths;
@@ -3536,15 +3536,33 @@ export function jointFindings(rel, { access = null, pose = null } = {}) {
 }
 
 // A part as checkJoint takes it: a JSCAD solid (its polygons), or { triangles } (faces, each a list of points in mm)
-function partFrom(name, given, i) {
+function partFrom(what, name, given, i) {
   const faces =
     given?.triangles ?? (given?.polygons ? jscad.geometries.geom3.toPolygons(given).map((p) => p.vertices) : null);
   if (!Array.isArray(faces))
     throw new Error(
-      `checkJoint: the part "${name}" is given as neither a JSCAD solid nor { ` +
+      `${what}: the part "${name}" is given as ${shown(given)}, which is neither a JSCAD solid nor { ` +
         `triangles } (its faces, each a list of points in mm)`,
     );
   return { name: `${name}.${i + 1}`, item: name, leaf: name, role: given.role, triangles: faces };
+}
+// A point or a way as checkJoint takes it: three finite numbers, mm (a way not all naught)
+const isPoint = (v) => Array.isArray(v) && v.length === 3 && v.every((c) => typeof c === 'number' && isFinite(c));
+// Each screw's axis as checkJoint takes it, refused by name where it is not a point and a way
+function axesFrom(what, axes) {
+  if (!Array.isArray(axes))
+    throw new Error(`${what}: "axes" lists each screw's axis, { O: [x, y, z], D: [x, y, z] } (got ${shown(axes)})`);
+  return axes.map((ax, i) => {
+    const name = ax?.name ?? `screw ${i + 1}`;
+    if (!isPoint(ax?.O))
+      throw new Error(`${what}: ${name}'s "O" is a point on its axis, [x, y, z] in mm (got ${shown(ax?.O)})`);
+    if (!isPoint(ax.D) || Math.hypot(...ax.D) < 1e-9)
+      throw new Error(
+        `${what}: ${name}'s "D" is its way from the head into the parts, [x, y, z] and not [0, 0, 0] ` +
+          `(got ${shown(ax.D)})`,
+      );
+    return { name, O: ax.O, D: unit(ax.D) };
+  });
 }
 /**
  * A screwed joint checked from plain data: the screw followed from under its head through each part passed into the
@@ -3574,6 +3592,10 @@ function partFrom(name, given, i) {
  *   length chosen (length), the thread engaged (engaged), the most to tighten to (most) and the hardware to place
  */
 export function checkJoint(input) {
+  if (input == null || typeof input !== 'object' || Array.isArray(input))
+    throw new Error(
+      `fasten: checkJoint takes the joint as { screw, through, into, parts, axes } (got ${shown(input)})`,
+    );
   const what = input.note ? `fasten "${input.note}"` : 'fasten',
     through = input.through ?? [];
   if (!Array.isArray(through))
@@ -3581,8 +3603,8 @@ export function checkJoint(input) {
   if (typeof input.into !== 'string' || !input.into)
     throw new Error(`${what}: "into" names the part the screw ends in`);
   const given = input.parts ?? {},
-    list = (n) => [given[n]].flat().filter((p) => p != null),
-    parts = Object.keys(given).flatMap((n) => list(n).map((p, i) => partFrom(n, p, i))),
+    list = (n) => [given[n]].flat(),
+    parts = Object.keys(given).flatMap((n) => list(n).map((p, i) => partFrom(what, n, p, i))),
     members = [...through, input.into].map((n) => {
       const ps = parts.filter((p) => p.item === n);
       if (!ps.length) throw new Error(`${what}: no part "${n}" (parts: ${Object.keys(given).join(', ')})`);
@@ -3593,10 +3615,17 @@ export function checkJoint(input) {
     what,
     members,
     parts,
-    axes: (input.axes ?? []).map((ax, i) => ({ name: ax.name ?? `screw ${i + 1}`, O: ax.O, D: unit(ax.D) })),
+    axes: axesFrom(what, input.axes ?? []),
     ...(input.fixings ? { fixings: input.fixings } : {}),
     ...(input.material ? { material: input.material } : {}),
   });
+  // (the plastic printed parts are made of is the thread's and the seat's strength: one nobody knows is refused, not
+  // judged as some other plastic without a word)
+  if (!materialRead(J.F, J.fx, String(J.material).trim().toLowerCase()))
+    throw new Error(
+      `${what}: "material" is the plastic printed parts are made of: a material the kit has ` +
+        `(${MATERIALS.join(', ')}) or its class (${MATERIAL_CLASSES.join(', ')}) (got ${shown(input.material)})`,
+    );
   J.axes.forEach((ax, i) => screwOf(J, ax, i));
   return { findings: jointFindings(J.rel), relation: J.rel };
 }
