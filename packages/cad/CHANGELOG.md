@@ -5,6 +5,93 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.19.0: cad check's findings come from one library function, @rulecad/cad/check, which boards and releases use too; The screw length, planetary and fit checks take their words from small named helpers; The frame checks are cut into named steps, and frame.solve's sentence into clauses; The screw check runs in @rulecad/fixings, and cad reads the assembly into it; Commands start faster
+
+### Added
+
+- `@rulecad/cad/check`: what `cad check` finds, as a library. `checkObject(d, b, { set })` gives an object's
+  findings (a board's included) and `checkAssembly(s, { pose, sweep })` an assembly's, each as `{ about, findings }`,
+  the same as `cad check --json` prints, so a program such as a web front end or an agent's tool gets them without
+  running the command and reading what it printed. They print nothing. The README's "Checks as a library" says how
+  to call them.
+
+### Changed
+
+- The cad command put an object's findings together itself, once for an object's check, again for a board's and a
+  third time for a release, and the copies had drifted. All three now come from `checkObject`.
+- A board's `cad check` now warns about a variable with no rule saying why it is what it is (`var.no-rule`) and an
+  object with no name (`object.no-name`), as an object's check does. A board that passed quietly may now show these
+  warnings: give each variable its `rule`.
+- `cad release` is refused on any finding that `cad check` fails, as its refusal ("fix the check first") always said.
+  Before, it looked only at raw numbers, the print checks and a mechanism's own checks (a board's: its board checks),
+  so a release went ahead past a failing schema check, fixing, seat, pin or analysis. It now runs the object's
+  analyses too, as `cad check` does, so releasing an object with analyses takes as long as checking it.
+
+Upgrading: run `cad check` before `cad release`, as before; a release it now refuses names each failing check, and
+fixing what `cad check` says lets it through. No printed size moves.
+
+- The screw check's words on a screw's length (where none into a slot nut is sold, the one chosen, a length given that
+  falls short, reaches a slot's floor, bottoms out or stands proud) and on the thread it engages, a planetary's words
+  (a planet out of phase, the ratio, a second ring's turning) and a fit's words and card were each written in one long
+  line with the choices inside it. Each check now works out its numbers, then its level, then takes its words from a
+  small named helper; the planetary's phase sums share one helper for an angle out of phase. The helpers' words are
+  held to a record taken before the change (`test/finding-values.test.mjs`).
+
+Upgrading: nothing to do. `cad check` says the same findings, in the same order and the same words, with the same
+figures. No printed size moves.
+
+- The function that turns a built assembly into the frame `cad check` solves (`frameModelOf` in
+  `lib/framecheck.mjs`) was one function of about 900 lines. It now runs named steps, in order: the setting (the
+  assembly's motion and its `"frame"` options), the beams, the poses, the loads, the supports and feet, the joins, the
+  mesh of nodes and elements, and the supports guessed. Each step takes and gives back plain data and is tested alone
+  (`test/frame-model.test.mjs`).
+- The words of the `frame.solve` finding were one line of nearly 4,000 characters. They are now small clauses, each
+  its own function in `lib/frame-text.mjs`, joined in order (`test/frame-text.test.mjs` calls each alone).
+- No line of the frame modules (`framecheck`, `guides`, `framebuild`, `joins`, `framesize`, `frameprint`, `beams`,
+  `frameheat`, `framegen`, `frames`) is longer than 200 characters: the long findings are sums of shorter pieces.
+- `framesize.mjs` has one function for a beam's section axes, where it had two copies.
+- `framesContext` has one signature: `framesContext(dir)`, reading this workspace's `rules/` where no folder is
+  given. It moved from `lib/frames.mjs` to a module of its own, `lib/frames-context.mjs`, as the design sandbox loads
+  `lib/frames.mjs` and may read no files; `lib/beams.mjs` passes the same function on, where it was a wrapper that
+  took none.
+
+Upgrading: nothing to do. `cad check`, `cad frame` and `cad order` say the same findings, in the same order and the
+same words, with the same figures. No printed size moves. As `lib/frames.mjs` is part of every build's key, designs
+kept from before are built again once, the first time each is checked.
+
+- The check that follows each screw of a `fasten` (where its head sits, the holes it passes, what holds it at the
+  far end, its length, thread and seat) moved into `@rulecad/fixings/check`, with its stages, its mesh reading and its
+  working figures (`FASTEN`, now sourced as working figures of `@rulecad/fixings`). `lib/fasten.mjs` is now the adapter:
+  it reads the assembly into the plain joint that check takes (the parts as placed, each screw's axis from an anchor
+  or a part's holes, a beam's slot and its slot nut from `@rulecad/frames`, a motor's or a bought part's tapped holes,
+  the workspace's rule sets and the project's printer), and says what it finds with what only the assembly knows: the
+  key's way to each head with the order of assembly (`fasten.access`) and what a joint carries (`fasten.load`).
+
+Upgrading: nothing to do. `cad check` says the same findings, in the same order and the same words, with the same
+figures. No printed size moves.
+
+- `cad --version`, `cad help`, `cad help <command>` and `cad <command> --help` answer from the table of commands
+  alone, without loading the rest of the kit. Every command used to load some 500 modules before it read what it was
+  asked (JSCAD, the helper packages and every rule set among them), which took about a second on each run. The
+  command itself (`bin/cad.mjs`) now reads the command line first and loads the rest (`lib/cad-command.mjs`) only for
+  a command that does work. Everything that command needs, the sandbox and the guards on writes among it, still loads
+  before it runs any design or writes any file.
+- A build's key and the key of a flexure's slow stages are worked out from the helper packages' sources the first
+  time a run builds something, not as cad loads, so a command that builds nothing no longer reads them.
+
+Times, the middle of seven runs on a Mac with Node 24, other work running beside them (Node alone, `node -e 0`,
+0.10 s):
+
+| Command | Before | After |
+| --- | --- | --- |
+| `cad --version` | 1.04 s | 0.10 s |
+| `cad help` | 1.02 s | 0.12 s |
+| `cad list` (no assembly named: refused) | 0.97 s | 0.73 s |
+| `cad check` of a small box, kept from before | 1.00 s | 0.96 s |
+
+Upgrading: nothing to do. Every command says and writes the same as before, a fault in the command line or in
+`cad.config.json` included. No printed size moves.
+
 ## 0.18.0: An option a command does not take is refused by name, and cad help is made from one table of commands; The screw check reads a part's whole material name, and says when it does not know it; The screw check is cut into stages, and the codes its findings are said under come from them; cad's commands share one set of small helpers for lengths, names and vectors; EXAMPLES chapter 12 no longer says a rule set holding words cannot be read through uses; The live view runs on three.js 0.187; cad rules draft writes GPa and kPa as MPa, Ω as ohm, and keeps both ends of a range; A cad command, and a design's sandbox, no longer hang at their very end on Node 24; findings are typed with the kit's one Finding type, its level pass, info, warn or fail; A board builds where pcb is installed without the autorouter, and its engine reads the same; Kept results are keyed by the shared geometry too, and a board's by all of the board engine's code; cad check knows kPa and Pa as units
 
 ### Changed

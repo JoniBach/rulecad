@@ -3,6 +3,14 @@
 What changed in each release, for someone upgrading a workspace. Releases before this file was started are described
 in their pull requests on GitHub.
 
+## 0.8.1: The README's first example runs as written, in a browser or in Node
+
+### Changed
+
+- The README's first example now gives the triangles it checks (a small wedge, standing in for your own) and shows the
+  findings that wedge gets, so it runs as pasted; the repository's browser test runs it in headless Chrome. Nothing in
+  the package's code changed, and no printed size moves.
+
 ## 0.8.0: findings are typed with the kit's one Finding type, its level pass, info, warn or fail; A ledge half a millimetre wide is reported however the surface under it is cut into triangles
 
 ### Changed

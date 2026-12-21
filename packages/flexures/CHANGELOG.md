@@ -4,6 +4,14 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.14.1: follows @rulecad/fixings 0.7.0
+
+### Changed
+
+- Takes @rulecad/fixings 0.7.0. The snap pins this package passes on from it (`snapPin`, `snapSocket`,
+  `snapPinModel`) now refuse a size of 0 or less, or no number, with a code (`fixings.input`), where before such a
+  pin was drawn wrong. No printed size moves.
+
 ## 0.14.0: findings are typed with the kit's one Finding type, its level pass, info, warn or fail; The firing report counts the disc's spin and the parts pressed into their stops, and calls a gain a gain; The frame check gives a bend a printed frame can have, and says when a frame is held too little to give one; every refusal carries a code, the field at fault and what it got; the sheet, tube and lattice models give their findings; One size check, one module of outlines, and the shared geometry and solves in flexures
 
 ### Changed

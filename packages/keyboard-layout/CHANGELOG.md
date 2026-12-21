@@ -1,5 +1,13 @@
 # Changelog: @rulecad/keyboard-layout
 
+## 0.2.1: The README's first example runs as written, in a browser or in Node
+
+### Changed
+
+- The README's first example now gives the layout it reads (the one shown above it, as an object), so it runs as pasted;
+  the repository's browser test runs it in headless Chrome. Nothing in the package's code changed, and no printed size
+  moves.
+
 ## 0.2.0: an ignored failure explained; needs Node 22.13 or later, the version the kit is tested on
 
 ### Changed

@@ -4,6 +4,52 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.7.0: The strength checks work out their numbers, then a verdict, then the words; Every refusal carries a code, and null input is refused by name; A screwed joint is checked from plain data, with no `cad` command
+
+### Changed
+
+- `stripping`, `preload`, `seating`, `screwLoad` and `printedBoltModel` each worked out their figures, chose pass or
+  fail and wrote the sentence in one long expression, so a formula could be checked only by reading the message. Each
+  now works out its numbers first, then its level, then takes its words from a small named helper. Their findings
+  are held, word for word and figure for figure, to a record taken before the change
+  (`test/finding-values.test.mjs`), and their values to sums worked by hand.
+
+Upgrading: nothing to do. Every finding has the same level, code, values and words as before. No printed size moves.
+
+### Added
+
+- Every error `@rulecad/fixings` throws when it refuses input now carries a `code` (`fixings.input`, `fixings.name`,
+  `fixings.kind`, `fixings.rule`, `fixings.fit` or `fixings.pull`), the `field` refused and the value it `got`, as
+  `@rulecad/fea`'s refusals do. The codes are listed in the README (Refusal codes). Branch on `error.code`, not on the
+  words. The words of every refusal are as they were.
+- `refuse`, `reason` and `passOn` on the internal subpath (`@rulecad/fixings/internal`), which `@rulecad/frames` and
+  `@rulecad/motors` use to pass a refusal on under their own words while keeping its code.
+
+- `@rulecad/fixings/check`, a new subpath: `checkJoint({ screw, through, into, parts, axes })` follows each screw
+  from under its head through the parts as drawn (JSCAD solids, or their faces) and says what it finds, in the kit's
+  finding shape: one axis through the holes (`fasten.holes`), the parts meeting along the screw (`fasten.stack`), a
+  clearance hole in each part passed (`fasten.clearance`), what holds the screw at the far end (`fasten.end`), the
+  length chosen or checked (`fasten.length`), the plastic round the far hole (`fasten.wall`), the thread engaged
+  (`fasten.engagement`), the seat under the head (`fasten.seat`) and a torque given (`fasten.torque`). It is the check
+  the `cad` command runs for an assembly's `fasten`, moved here from cad, so a web page or a program of your own gets
+  the same findings. It imports nothing of Node's own, so it runs in a browser.
+- The finer pieces it is made of: `jointOf`, `screwOf`, `jointFindings`, `SCREW_STAGES`, `CODES`, `profile`,
+  `holesIn` and `FASTEN` (the working figures the checks rest on, each with its source). Beams' slots and slot nuts
+  come in as data, so the package still does not depend on `@rulecad/frames`.
+
+Upgrading: nothing to do; nothing that was there changes. No printed size moves.
+
+### Fixed
+
+- `snapPin`, `snapSocket` and `snapPinModel` (and `@rulecad/flexures`, which passes them on), `fieldShare`,
+  `skirtFinger` and `fixingsFor` refuse null or a name where their sizes go, by name, where they threw a raw
+  `TypeError`. `snapPin` and `snapSocket` now check their sizes as `snapPinModel` does (a diameter, length, lip,
+  depth or wall of 0 or less, or no number, is refused); before, such a pin was drawn from `NaN`.
+
+Upgrading: a program that matched a refusal's words can match its `code` instead; the words have not changed. A
+`snapPin` or `snapSocket` given a size that is no number above 0 is now refused rather than drawn wrong. No printed
+size moves.
+
 ## 0.6.1: findings are typed with the kit's one Finding type, its level pass, info, warn or fail
 
 ### Changed

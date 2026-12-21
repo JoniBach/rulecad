@@ -5,6 +5,12 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.9.1: follows @rulecad/cad 0.19.0
+
+### Changed
+
+- Takes @rulecad/cad 0.19.0.
+
 ## 0.9.0: The workspace's AGENTS.md says cad help <command> lists each command's options; The arm and the leg share one gearbox and one rule set for it, and read the 6800 bearing from the kit's set; the template's AGENTS.md lists the four levels a finding can have; The arm and the leg name their stepper motor once, and stay the same as the bench's; The new workspace's AGENTS.md says the autorouter is installed on its own; new workspaces get cad 0.18
 
 ### Changed

@@ -4,6 +4,13 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.9.2: The README's first example runs as written, in a browser or in Node
+
+### Changed
+
+- The README's first example now makes the block the legend is cut into, so it runs as pasted; the repository's browser
+  test runs it in headless Chrome. Nothing in the package's code changed, and no printed size moves.
+
 ## 0.9.1: follows @rulecad/variables 0.8.0
 
 ### Changed
