@@ -1,7 +1,7 @@
 // Rules from files: the variables and expressions of @rulecad/variables, with rule sets read from the workspace's rules/
 // (then the tool's) by name. Everything but loading is in @rulecad/variables, which needs no files and runs anywhere.
 import path from 'node:path';
-import { host, readJson } from './host.mjs';
+import { host, readJson, writesInMemory } from './host.mjs';
 import { RULE_DIRS, WS, readOwnText, ruleSetOf } from './workspace.mjs';
 import { plainName } from './names.mjs';
 import { checkDesign, inWorkspace, writeDesign } from './own-files.mjs';
@@ -22,9 +22,7 @@ export function loadRuleSet(name, dir) {
   const own = path.join(WS, 'rules', `${name}.json`);
   if (!dir && file !== own) {
     insideWorkspace(own);
-    if (host.name === 'node')
-      writeDesign(own, readOwnText(file)); // (whole, never through a link: own-files.mjs)
-    else host.writeText(own, readOwnText(file)); // (a workspace in memory has no links)
+    writeDesign(own, readOwnText(file)); // (whole, never through a link, on any host: own-files.mjs)
     console.error(`copied the ${name} rule set into rules/${name}.json: yours to keep and edit`);
   }
   // (a release's own rules are read from its folder: the workspace's copy may have been measured again since)
@@ -41,7 +39,7 @@ export function loadRuleSet(name, dir) {
  * @returns {string}
  */
 export function insideWorkspace(file) {
-  if (host.name !== 'node') return file; // (a workspace in memory has no links)
+  if (writesInMemory()) return file; // (a workspace in memory has no links: a host that writes to disk, whatever its name, is held to the guard)
   if (!inWorkspace(file)) return file;
   checkDesign(file, {
     refuse: (bad) => {

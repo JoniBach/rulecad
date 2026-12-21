@@ -26,7 +26,16 @@ prints what they give, so a program (an editor, a web page) gets the same answer
 - The edits (`@rulecad/cad/edit`: `setVariables`, `newObject`, `newAssembly`, `addToAssembly` and the rest) read and
   write every file through the host, so they run on a workspace in memory (`memoryHost`) as well as on disk. On disk a
   design file is still never written through a link (issues #706 and #707); in memory there are no links to follow.
+- A host is let off that guard only where it writes to memory alone (`memoryHost`'s own writing), never because of its
+  name: a host that calls itself `memory` but writes to disk, a workspace in memory that saves each file to disk too
+  (as an editor might), and a disk host of any other name have every design file, every removal and every rule set
+  copied into `rules/` held to it, and a link on the way is refused (code `design.link`) with nothing written. The
+  same holds for the links `keepLinks` and `shortLink` keep in `.cache/`, and for the build's cache.
 - A workspace in memory keeps no git, so its objects all read as unreleased, rather than cad trying to run git there.
+  The same goes for any host but Node's own file system: `release` there is refused (code `release.host`) before
+  anything is written, committed, tagged or run, since git would commit and tag the files on disk rather than the
+  ones the host holds and the release checked; a dry run still says what would be released; and `diff` finds no
+  release there, writing no release's copy to disk.
 
 Upgrading: nothing to do. `cad status`, `cad release`, `cad history`, `cad diff`, `cad link` and `cad show` print
 the same text and end the same way as before. Two small differences, both only when something goes wrong: where

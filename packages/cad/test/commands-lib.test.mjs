@@ -284,3 +284,177 @@ result.project = await tried(() => edit.setProject('home', { material: '${materi
     remove(outside);
   }
 });
+
+// A host is let off the guard against links only where it writes to memory alone (host.mjs writesInMemory), never by
+// its name: a host over Node's file system that calls itself 'memory', a workspace in memory that saves each file to
+// disk as well (as an editor might), and a disk host of another name each have every write and removal held to it, the
+// rule set a design uses (copied into rules/ on first use) included.
+test('a host that writes to disk is held to the guard against links whatever it is called', () => {
+  const { ws, cad, done } = workspace({});
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-outside-'));
+  try {
+    cad('new', 'home/tray');
+    fs.rmSync(path.join(ws, 'rules'), { recursive: true, force: true });
+    fs.mkdirSync(path.join(outside, 'rules'));
+    fs.writeFileSync(path.join(outside, 'keep.json'), 'kept');
+    fs.mkdirSync(path.join(ws, 'projects', 'shed'), { recursive: true });
+    linkDir(outside, path.join(ws, 'projects', 'shed', 'objects'));
+    linkDir(path.join(outside, 'rules'), path.join(ws, 'rules'));
+    const hosts = {
+      named: `useHost({ name: 'memory' });`,
+      saving: `{
+  const { nodeHost } = await import(LIB('host.mjs'));
+  const fs = await import('node:fs'), path = await import('node:path');
+  const m = memoryHost({}, { root: process.env.CAD_WORKSPACE });
+  useHost({ ...m, exists: nodeHost.exists, readText: nodeHost.readText, readBytes: nodeHost.readBytes, list: nodeHost.list,
+    writeText: (f, t) => { m.writeText(f, t); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); },
+    remove: (f) => { m.remove(f); fs.rmSync(f, { force: true }); } });
+}`,
+      editor: `{
+  const { nodeHost } = await import(LIB('host.mjs'));
+  useHost({ name: 'editor', writeText: nodeHost.writeText.bind(null) });
+}`,
+    };
+    for (const [kind, use] of Object.entries(hosts)) {
+      const r = program(
+        `edits through a ${kind} host, with links planted`,
+        ws,
+        `${use}
+const edit = await import(LIB('edit.mjs'));
+const { removeDesign } = await import(LIB('own-files.mjs'));
+result.object = await tried(() => edit.newObject('shed/box'));
+result.set = await tried(() => edit.setVariables('home/tray', { width: { value: 44 } }));
+result.removed = await tried(() => removeDesign(process.env.CAD_WORKSPACE + '/projects/shed/objects/keep.json'));
+`,
+      );
+      for (const k of ['object', 'set', 'removed'])
+        assert.equal(r[k].code, 'design.link', `${kind} ${k}: ${JSON.stringify(r[k])}`);
+      assert.deepEqual(
+        fs.readdirSync(outside).sort(),
+        ['keep.json', 'rules'],
+        `${kind}: nothing written or removed outside`,
+      );
+      assert.deepEqual(fs.readdirSync(path.join(outside, 'rules')), [], `${kind}: no rule set copied outside`);
+    }
+  } finally {
+    done();
+    remove(outside);
+  }
+});
+
+// A workspace on another host than Node's file system keeps no git (versions.mjs keepsGit). Rooted at a folder on disk
+// that is a git repository, a release through it would check the design it holds, then have git commit and tag the
+// file on disk instead (one that was never checked), and run the repository's hooks; a diff would write a release's
+// copy to disk. Through a workspace in memory, one that only calls itself 'node', and a disk host of an editor's own,
+// a release is refused (code release.host) with nothing committed, tagged or run, and a diff finds no release.
+test('a release is never made through a host that keeps no git, and a diff writes nothing to disk there', () => {
+  const { ws, cad, done } = workspace({});
+  try {
+    const git = repo(ws);
+    cad('new', 'home/tray');
+    cad('new', 'home/lid');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'A tray and a lid');
+    cad('release', 'home/tray', '-m', 'First tray');
+    const head = git('rev-parse', 'HEAD');
+    const lid = path.join(ws, 'projects', 'home', 'objects', 'lid.json');
+    const held = fs.readFileSync(lid, 'utf8');
+    fs.writeFileSync(lid, held.replace(/"value": 40/, '"value": 42')); // (on disk: a width the release never checks)
+    const hook = path.join(ws, '.git', 'hooks', 'pre-commit'),
+      ran = path.join(ws, 'hook-ran');
+    fs.writeFileSync(hook, `#!/bin/sh\necho ran > "${ran.split(path.sep).join('/')}"\n`, { mode: 0o755 });
+    const files = {
+      'cad.config.json': '{}',
+      'projects/home/project.json': fs.readFileSync(path.join(ws, 'projects', 'home', 'project.json'), 'utf8'),
+      'projects/home/objects/lid.json': held.replace(/"value": 40/, '"value": 41'),
+      'projects/home/objects/lid.js': fs.readFileSync(path.join(ws, 'projects', 'home', 'objects', 'lid.js'), 'utf8'),
+      'projects/home/objects/tray.json': fs.readFileSync(
+        path.join(ws, 'projects', 'home', 'objects', 'tray.json'),
+        'utf8',
+      ),
+      'projects/home/objects/tray.js': fs.readFileSync(path.join(ws, 'projects', 'home', 'objects', 'tray.js'), 'utf8'),
+    };
+    const r = program(
+      'releases through hosts that keep no git, at a git repository on disk',
+      ws,
+      `
+const { nodeHost } = await import(LIB('host.mjs'));
+const { release } = await import(LIB('releases.mjs'));
+const { diff } = await import(LIB('status.mjs'));
+const { locate } = await import(LIB('design.mjs'));
+const held = ${JSON.stringify(files)};
+const tries = async () => ({
+  lid: await tried(() => release('home/lid', { message: 'First lid' })),
+  all: await tried(() => release('home', { message: 'First set', all: true })),
+  dry: await tried(() => release('home', { message: 'First set', all: true, dryRun: true })),
+  diff: await tried(() => diff(locate('home/tray'), '0.1.0')),
+});
+let undo = useHost(memoryHost(held, { root: process.env.CAD_WORKSPACE }));
+result.memory = await tries();
+undo();
+undo = useHost({ ...memoryHost(held, { root: process.env.CAD_WORKSPACE }), name: 'node' });
+result.named = await tries();
+undo();
+undo = useHost({ name: 'editor', writeText: nodeHost.writeText.bind(null) });
+result.editor = await tries();
+undo();
+`,
+    );
+    for (const kind of ['memory', 'named', 'editor']) {
+      const k = r[kind];
+      assert.equal(k.lid.code, 'release.host', `${kind} lid: ${JSON.stringify(k.lid)}`);
+      assert.equal(k.all.code, 'release.host', `${kind} all: ${JSON.stringify(k.all)}`);
+      assert.ok(
+        k.dry.ok?.releases.every((x) => x.tagged === false && x.kind === 'first'),
+        `${kind} dry: ${JSON.stringify(k.dry)}`,
+      );
+      assert.match(k.diff.message, /no release home\/tray@0\.1\.0 \(releases: none\)/, `${kind} diff`);
+    }
+    assert.equal(git('rev-parse', 'HEAD'), head, 'nothing committed');
+    assert.deepEqual(git('tag', '-l').trim().split('\n'), ['home/tray@0.1.0'], 'nothing tagged');
+    assert.ok(!fs.existsSync(ran), "the repository's hook never ran");
+    assert.ok(!fs.existsSync(path.join(ws, '.versions')), 'no release copied to disk');
+  } finally {
+    done();
+  }
+});
+
+// The links a command keeps (lib/links.mjs keepLinks, now a library call) are cache files, written only where the
+// workspace's own .cache/ is plain folders (cache-file.mjs ownCacheFile): that too lets a host off only where it writes
+// to memory alone, never by its name. A host over Node's file system that calls itself 'memory', and a workspace in
+// memory that saves each file to disk as well, keep nothing through a link planted at .cache/links.
+test('the links kept in the cache are never written through a link, whatever the host is called', () => {
+  const { ws, done } = workspace({});
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-outside-'));
+  try {
+    fs.mkdirSync(path.join(ws, '.cache'));
+    linkDir(outside, path.join(ws, '.cache', 'links'));
+    const r = program(
+      'links kept through hosts that write to disk',
+      ws,
+      `
+const { nodeHost } = await import(LIB('host.mjs'));
+const { keepLinks } = await import(LIB('links.mjs'));
+const fs = await import('node:fs'), path = await import('node:path');
+const m = memoryHost({}, { root: process.env.CAD_WORKSPACE });
+const hosts = {
+  named: { name: 'memory', writeText: (f, t) => nodeHost.writeText(f, t) },
+  saving: { ...m, exists: nodeHost.exists, readText: nodeHost.readText, list: nodeHost.list,
+    writeText: (f, t) => { m.writeText(f, t); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); } },
+  node: {},
+};
+for (const [kind, h] of Object.entries(hosts)) {
+  const undo = useHost(h);
+  result[kind] = keepLinks({ src: 'home/tray', view: 'https://example.com/#m=a', stl: 's', '3mf': 't' });
+  undo();
+}
+`,
+      { env: { CAD_NO_CACHE: '' } },
+    );
+    assert.deepEqual([r.named, r.saving, r.node], [null, null, null], JSON.stringify(r));
+    assert.deepEqual(fs.readdirSync(outside), [], 'nothing was written outside the workspace');
+  } finally {
+    done();
+    remove(outside);
+  }
+});

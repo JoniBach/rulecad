@@ -24,7 +24,7 @@ import path from 'node:path';
 import { notOwn, writeOwnFile, removeOwnFolder } from './cache-file.mjs';
 import { WS } from './workspace.mjs';
 import { CadError } from './errors.mjs';
-import { host, nodeHost } from './host.mjs';
+import { host, nodeHost, writesInMemory } from './host.mjs';
 
 /**
  * The error for a link (or something else that is not cad's own plain file or folder) on the way to a file cad makes:
@@ -190,8 +190,10 @@ export function takeOutput(made, to) {
 // nothing is written. A design file is always inside the workspace: one named outside it is refused the same way.
 // They are written through the host (host.mjs), so that the edits (lib/edit.mjs) run on a workspace in memory too: on
 // Node's file system as above; on a host of another kind (memoryHost) through its writeText and remove, the file
-// still held to the workspace. A workspace in memory has nothing on disk to follow, so its files are looked at for
-// links only on a host that keeps them on disk (any host but memoryHost, as cache-file.mjs ownCacheFile does).
+// still held to the workspace. A workspace in memory has nothing on disk to follow, so its files are not looked at for
+// links on disk only where the host writes to memory alone (host.mjs writesInMemory: memoryHost's own writers, not a
+// host that only calls itself 'memory', nor one made from memoryHost that saves to disk too); on any other host they
+// are, before its writeText or remove is called.
 const ownHost = () => host.writeText === nodeHost.writeText;
 
 /**
@@ -224,9 +226,10 @@ export function designRefused(bad) {
  * @returns {string} the file, named under the workspace as cad names it
  */
 export function checkDesign(file, { folder = false, refuse = designRefused } = {}) {
-  const own = host.name === 'memory' ? inMemory(file) : inside(file);
+  const memory = writesInMemory(),
+    own = memory ? inMemory(file) : inside(file);
   if (!own) refuse(path.resolve(file));
-  if (host.name === 'memory') return own;
+  if (memory) return own;
   const bad = notOwn(own, WS, { folder });
   if (bad) refuse(bad);
   return own;
@@ -248,8 +251,7 @@ export function writeDesign(file, data) {
  * @param {string} file
  */
 export function removeDesign(file) {
-  if (!ownHost()) return void host.remove(checkDesign(file));
-  fs.rmSync(checkDesign(file), { force: true });
+  host.remove(checkDesign(file)); // (Node's: a file only, never a folder, and nothing where there is none)
 }
 
 /**

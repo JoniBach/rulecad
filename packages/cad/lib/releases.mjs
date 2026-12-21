@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { insideWorkspace } from './rules.mjs';
 import { WS, paths } from './workspace.mjs';
-import { readJson, readOwnText } from './host.mjs';
+import { host, readJson, readOwnText, writesInMemory } from './host.mjs';
+import { CadError } from './errors.mjs';
 import { locate, locateIn, build, readObject } from './design.mjs';
 import {
   git,
@@ -20,6 +21,7 @@ import {
   prints,
   printsFile,
   engineId,
+  keepsGit,
 } from './versions.mjs';
 import { checkObject } from './check.mjs';
 import { rawNumbers, rawTexts } from './raw-numbers.mjs';
@@ -36,6 +38,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 // git names the files from the repository's root, which may be above the workspace (a workspace in a folder of a larger
 // repository): only the workspace's own files are asked for (-- .), and named from the workspace.
 function onlyChanged(allowed) {
+  if (!keepsGit()) return; // (a dry run on another host: there is no git to ask, and a release is refused first)
   let porcelain, prefix;
   try {
     // (--ignore-submodules=dirty: a submodule's own git, with its own settings, is not asked what changed in it; a
@@ -59,6 +62,13 @@ function onlyChanged(allowed) {
 // A release is a git commit and a tag, so before anything is written: git is there, the workspace is in a repository,
 // and git has a name and email address to put on the commit. Each missing one is said in plain words, with what to run.
 function releasable() {
+  // (a workspace on another host than Node's file system, one in memory say, keeps no git: what git would commit and
+  // tag are the files on disk, not the ones the host holds and the release checked, so none is made: versions.mjs keepsGit)
+  if (!keepsGit())
+    throw new CadError(
+      'release.host',
+      `not released: a release is kept in git (a commit and a tag) of the files on disk, and this workspace is held ${writesInMemory() || host.name === 'memory' ? 'in memory' : `by the ${host.name} host`}, which keeps no git. Save the workspace to disk, then release it there (cad release)`,
+    );
   try {
     git('rev-parse', '--is-inside-work-tree');
   } catch (e) {

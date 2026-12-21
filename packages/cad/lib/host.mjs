@@ -59,6 +59,18 @@ export function useHost(h) {
   };
 }
 
+// The writers of memoryHost's workspaces (its writeText and remove), each a function made for one workspace in memory.
+// A host keeps its files in memory, with nothing on disk for a link to lead out of, only where both are these very
+// functions: not where it only calls itself 'memory', nor where a host made from one writes to disk too (an editor
+// that saves each file as well): those are held to the guard against links as Node's own (own-files.mjs checkDesign).
+const MEMORY_WRITERS = new WeakSet();
+/**
+ * Whether the host now in use writes only to a workspace in memory: its writeText and remove are memoryHost's own,
+ * whatever it is named. Where it does, the files it writes are not looked at on disk for links.
+ * @returns {boolean}
+ */
+export const writesInMemory = () => MEMORY_WRITERS.has(current.writeText) && MEMORY_WRITERS.has(current.remove);
+
 // What a file is checked by before readJson reads it: workspace.mjs sets this to its ownFile, so that a JSON file of the
 // workspace (a rule set, a project, a design, an assembly) is read only where it really is inside the workspace, never
 // through a link to a file elsewhere. (Set from there: this module is what workspace.mjs reads its own files with.)
@@ -166,6 +178,15 @@ export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') 
   const tick = () => Date.now() + times.size;
   const req = createRequire(import.meta.url);
   const bare = (spec) => pathToFileURL(req.resolve(spec)).href;
+  const writeText = (f, text) => {
+      mem.set(path.resolve(f), text);
+      times.set(path.resolve(f), tick());
+    },
+    remove = (f) => {
+      mem.delete(path.resolve(f));
+    };
+  MEMORY_WRITERS.add(writeText);
+  MEMORY_WRITERS.add(remove);
   return {
     name: 'memory',
     root,
@@ -186,10 +207,7 @@ export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') 
       if (t == null) throw Object.assign(new Error(`ENOENT: no such file, '${f}'`), { code: 'ENOENT' });
       return Buffer.from(t, 'utf8');
     },
-    writeText: (f, text) => {
-      mem.set(path.resolve(f), text);
-      times.set(path.resolve(f), tick());
-    },
+    writeText,
     list: (d) => {
       if (!inside(d)) return fs.existsSync(d) ? fs.readdirSync(d) : [];
       const p = path.resolve(d) + path.sep;
@@ -199,9 +217,7 @@ export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') 
     },
     mtime: (f) => (inside(f) ? times.get(path.resolve(f)) || 0 : fs.statSync(f).mtimeMs),
     size: (f) => (inside(f) ? Buffer.byteLength(mem.get(path.resolve(f)) ?? '', 'utf8') : fs.statSync(f).size),
-    remove: (f) => {
-      mem.delete(path.resolve(f));
-    },
+    remove,
     touch: (f) => {
       times.set(path.resolve(f), tick());
     },
