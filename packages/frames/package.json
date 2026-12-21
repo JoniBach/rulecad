@@ -7,6 +7,10 @@
     ".": {
       "types": "./frames.d.mts",
       "default": "./frames.mjs"
+    },
+    "./check": {
+      "types": "./check.d.mts",
+      "default": "./check.mjs"
     }
   },
   "types": "./frames.d.mts",

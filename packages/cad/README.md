@@ -1484,7 +1484,7 @@ a brace in both bays that way about 240 times ("frame checks: an open cube racks
   of y1.a to p1.top@170 closes it`).
 - `frame.square`: each bay of the frame (four beams round a rectangle in one plane, each neighbouring pair joined to each
   other or both joined to one beam there, as the top and bottom rings of a corner-post box meet through its posts: one
-  finder, `lib/bays.mjs`, for this, the frame's solve, `frame.rack`, `cad order` and the build page), with its two diagonals,
+  finder, `baysOf` in `@rulecad/frames/check`, for this, the frame's solve, `frame.rack`, `cad order` and the build page), with its two diagonals,
   inside corner to inside corner, and the difference between them to accept, stacked from its parts as an arm's
   error budget stacks its joints (`squareness` in `@rulecad/frames`). Each beam of the bay whose end butts another
   beam of the bay, or the post its corner meets through, sets the opening along it by its cut length: cut t long or short, it moves one diagonal against the

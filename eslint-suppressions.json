@@ -71,14 +71,6 @@
       "count": 4
     }
   },
-  "packages/cad/lib/framecheck.mjs": {
-    "complexity": {
-      "count": 2
-    },
-    "no-shadow": {
-      "count": 1
-    }
-  },
   "packages/cad/lib/frameheat.mjs": {
     "complexity": {
       "count": 1
@@ -449,6 +441,14 @@
   "packages/frames/bought.mjs": {
     "complexity": {
       "count": 2
+    }
+  },
+  "packages/frames/check.mjs": {
+    "complexity": {
+      "count": 2
+    },
+    "no-shadow": {
+      "count": 1
     }
   },
   "packages/frames/cutsheet.mjs": {

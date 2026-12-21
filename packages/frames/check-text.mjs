@@ -1,8 +1,8 @@
-// The words of cad check's frame.solve finding (lib/framecheck.mjs): what the frame is solved as, held where, under
-// what, and what it leaves out. Each clause is its own small function of plain data, which gives one clause (or
+// The words of the frame check's frame.solve finding (check.mjs, @rulecad/frames/check): what the frame is solved as,
+// held where, under what, and what it leaves out. Each clause is its own small function of plain data, which gives one clause (or
 // nothing, where it has nothing to say), and solveText joins them in their order. A clause that says something starts
 // with its own joining words (", ", " and ", ". "), so the sentence reads the same whichever clauses are there.
-// Nothing here reads a file or solves anything: test/frame-text.test.mjs calls each clause alone.
+// Nothing here reads a file or solves anything: cad's test/frame-text.test.mjs calls each clause alone.
 
 /** A number to at most `d` places, with no trailing zeros: 1.5, not 1.500 @param {number} x @param {number} [d] */
 export const n3 = (x, d = 3) => String(+Number(x).toFixed(d));

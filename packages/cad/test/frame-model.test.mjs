@@ -1,6 +1,7 @@
-// cad's tests of the frame model's steps (lib/framecheck.mjs, issue #470): frameModelOf reads a built assembly in named
-// steps, frameSetting (with frameOptions), frameBeams, framePoses, frameLoads, frameSupports, frameJoins, frameMesh and
-// guessSupports, and each is called here on its own, on a small frame: the kit's box (the frame machine's, four posts
+// cad's tests of the frame model's steps (issue #470): cad's adapter (lib/framecheck.mjs) reads a built assembly in
+// named steps, frameSetting (with frameOptions), frameBeams, framePoses and frameInputOf, into plain data; the frame
+// package's check (@rulecad/frames/check, issue #507) takes it on in its own steps, frameBeams, frameLoads,
+// frameSupports, frameJoins, frameMesh and guessSupports. Each is called here on its own, on a small frame: the kit's box (the frame machine's, four posts
 // on levelling feet with 5 kg on its top) and a rail on the floor with a loose beam beside it. The shared helpers are
 // in ./helpers.mjs.
 import { test, after } from 'node:test';
@@ -10,7 +11,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { workspace, write, BIN, CAD } from './helpers.mjs';
-import { frameOptions, mountStation } from '../lib/framecheck.mjs';
+import { mountStation } from '@rulecad/frames/check';
+import { frameOptions } from '../lib/framecheck.mjs';
 
 const lib = (name) => JSON.stringify(pathToFileURL(path.join(path.dirname(BIN), `../lib/${name}`)).href);
 const BOX = JSON.parse(
@@ -50,28 +52,30 @@ function steps() {
       `
       const { buildAssembly } = await import(${lib('assembly.mjs')});
       const F = await import(${lib('framecheck.mjs')});
+      const C = await import('@rulecad/frames/check');
       const helpers = await import('@rulecad/model-link');
       const out = {};
       for (const name of ['box', 'rail', 'held']) {
         const s = await buildAssembly('frame/' + name);
-        const set = F.frameSetting(s, helpers), fb = F.frameBeams(set);
-        const beams = [...fb.beams.keys()];
-        const fp = F.framePoses(set, fb.beams), fl = F.frameLoads(set, fb, fp);
-        const sp = F.frameSupports(set, fb.beams), joins = F.frameJoins(set, fb, sp.supports);
+        const set = F.frameSetting(s, helpers), cad = F.frameBeams(set);
+        const fp = F.framePoses(set, cad.beams), { input } = F.frameInputOf(s, helpers);
+        const fb = C.frameBeams(input.beams, input.missing), beams = [...fb.beams.keys()];
+        const fl = C.frameLoads(input, fb.beams, input.poses);
+        const sp = C.frameSupports(input, fb.beams, input.down), joins = C.frameJoins(input.joins, fb, sp.supports);
         const supports = sp.supports.map((x) => ({ where: x.where, how: x.how, why: x.why })); // (before the guess changes them)
-        const mesh = F.frameMesh(fb.beams, joins, fl.sheets);
+        const mesh = C.frameMesh(fb.beams, joins, input.panels);
         const keep = (x) => fb.beams.has(x.beam?.id ?? x.mount?.beam.id), supportMap = {};
         for (const x of sp.supports.filter(keep)) supportMap[mesh.nodeAt(x.beam, x.z)] = x.how;
-        const guess = F.guessSupports({ supports: sp.supports, keep, mesh, supportMap, down: set.down });
+        const guess = C.guessSupports({ supports: sp.supports, keep, mesh, supportMap, down: set.down });
         out[name] = {
           setting: { down: set.down, opts: set.opts, items: set.ids.length },
-          beams: { beams, left: fb.left, riding: fb.riding.length, missing: fb.missing },
+          beams: { beams, left: fb.left, riding: cad.riding.length, missing: fb.missing },
           stations: Object.fromEntries([...fb.beams.values()].map((b) => [b.id, [...b.stations].sort((p, q) => p - q)])),
           poses: { poses: fp.poses.map((p) => p.label), together: fp.together },
           loads: {
             loads: fl.loads.map((l) => ({ where: l.where, beam: l.beam?.id, z: l.z, kg: l.kg })),
             carried: fl.carried.map((c) => ({ id: c.id, beam: c.mount.beam.id })),
-            cases: fl.cases.length, loose: fl.loose, unknown: fl.unknown, onJoints: fl.onJoints.length,
+            cases: fl.cases.length, loose: input.loose, unknown: input.unknown, onJoints: fl.onJoints.length,
           },
           supports: {
             supports,
