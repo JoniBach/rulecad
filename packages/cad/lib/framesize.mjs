@@ -690,13 +690,13 @@ export function feetText(feet) {
   return `the feet (${feet.join(', ')}) are not weighed by the sizing: cad check judges each at the frame's reaction, its side push included (fitting.margin), once the profiles are written in`;
 }
 
-// a limit's figure in words: what a lighter profile does there
 // one limit the sizing holds to, in words: a racking case, a sag at a place, a lowest mode, or a margin on strength
 const limitSaid = (l) => {
   if (l.limit === 'rack') return `${l.where}: ${l.what}`;
   if (l.limit === 'deflection') return `${n3(l.value, 3)} mm at ${l.what ?? l.where}`;
   return l.limit === 'frequency' ? `${n3(l.value, 1)} Hz` : `${n3(l.value, 2)}x`;
 };
+// a limit's figure in words: what a lighter profile does there
 const sayLimit = (g) => {
   if (!g) return 'the lightest in the list';
   if (g.limit === 'fit') return `a join: with ${g.lighter}, ${g.where} does not go together (${g.why})`;
