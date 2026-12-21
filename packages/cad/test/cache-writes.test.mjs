@@ -234,7 +234,9 @@ test("every write into .cache/ goes through lib/cache-file.mjs's writeCacheFile"
   for (const f of files) {
     if (f === 'lib/cache-file.mjs' || f === 'lib/host.mjs') continue;
     const text = fs.readFileSync(path.join(cadDir, f), 'utf8');
-    if (f !== 'lib/rules.mjs' && /\bhost\.writeText\(/.test(text)) faults.push(`${f} calls host.writeText`);
+    // (own-files.mjs writeDesign writes a design file, held to checkDesign, through a host other than Node's: the one
+    // writer of the workspace's own files that goes to host.writeText, issue #499)
+    if (f !== 'lib/own-files.mjs' && /\bhost\.writeText\(/.test(text)) faults.push(`${f} calls host.writeText`);
     for (const w of cacheWritesIn(text)) faults.push(`${f} writes ${w} (a cache path) without writeCacheFile`);
   }
   assert.deepEqual(faults, []);

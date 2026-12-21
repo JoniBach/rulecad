@@ -599,7 +599,33 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   page (`motionData`) are in the library too, so other programs make the same links without the CLI:
   `import { memoryHost, useHost } from '@rulecad/cad/host'`, and likewise `/design`, `/assembly`, `/links`, `/edit`,
   `/explain`, `/schema`, `/errors`, `/optimise`, `/rules`, `/workspace`, `/versions`, `/layout`, `/preview`, `/targets`, `/threemf`,
-  `/check`.
+  `/check`, `/status`, `/releases`. The edits (`@rulecad/cad/edit`: `setVariables`, `newObject`, `addToAssembly` and
+  the rest) read and write through the host too, so they run on a workspace in memory; on Node's file system a design
+  file is still never written through a link.
+- **Status, releases and links as a library:** what `cad status`, `cad diff`, `cad release`, `cad history` and
+  `cad link` work out is returned as data by functions the command prints, so a program gets it without running the
+  command:
+  - `@rulecad/cad/status`: `status(project?)` gives `{ workspace, projects: [{ project, version, objects: [{ name,
+    last, kind, reasons }] }] }` (`kind`: `first` for an object never released, `null` when it is up to date, else the
+    release its changes need); `since(d)` gives one object's `{ last, kind, reasons }`; `diff(d, from, to?)` compares
+    two releases, or one with the object now; `projects()` lists the workspace's projects.
+  - `@rulecad/cad/releases`: `release(ref, { message, bump, force, dryRun, push, trailer, all }, { onPlan, onTagged })`
+    releases an object or a project (a git commit and a tag each) and gives `{ releases: [{ tag, kind, from, reasons,
+    objects?, tagged, pushed }] }`; `onPlan` and `onTagged` are told of each release as it goes. `history(ref)` gives
+    an object's releases (with the prints logged of each) and what is unreleased, or a project's releases.
+  - `@rulecad/cad/links`: `link(ref, { set, noRules, target })` builds an object and gives its links (`{ view, stl,
+    3mf, src, size, title, version }`); `objectLink(d, b, set, options)` and `assemblyLink(s, options)` do the same
+    for what is built already, `shortLink(l)` makes a link short through the workspace's shorten target, and
+    `linkTarget({ md, long, short })` says whether `cad link` would.
+
+  A workspace in memory keeps no git, so there each object is unreleased.
+
+  ```js
+  import { status } from '@rulecad/cad/status';
+  import { link } from '@rulecad/cad/links';
+  const { projects } = await status();
+  const { view } = await link('home/box');
+  ```
 - **Checks as a library:** what `cad check` finds is put together in one place, `@rulecad/cad/check`, which the
   command uses for an object, a board and an assembly, and which `cad release` uses to decide whether a release may
   go ahead (it is refused on any finding that fails). A program gets the same findings without running the command:

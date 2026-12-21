@@ -18,26 +18,11 @@ import {
   trust,
   RULE_DIRS,
 } from './workspace.mjs';
-import { isPlainName, plainName } from './names.mjs';
+import { plainName } from './names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
 import { target, hasTarget } from './targets.mjs';
-import { locate, locateIn, build, pick, readObject, printer, pcbEngine, objectSets, readTexts } from './design.mjs';
-import {
-  git,
-  gitAsByHand,
-  tags,
-  bump,
-  bigger,
-  newer,
-  compare,
-  snapshot,
-  materialise,
-  files,
-  readsLine,
-  prints,
-  printsFile,
-  engineId,
-} from './versions.mjs';
+import { locate, locateIn, build, pick, readObject, printer, pcbEngine } from './design.mjs';
+import { tags, materialise, printsFile } from './versions.mjs';
 import { preview } from './preview.mjs';
 import { measure, match } from './meshcmd.mjs';
 import { cloneBoard } from './clone.mjs';
@@ -56,10 +41,9 @@ import { CadError, errorData } from './errors.mjs';
 import { parse, helpText, commandHelp, rowOf as commandRow } from './commands.mjs';
 import { nameClash } from './name-clash.mjs';
 import { schemaFindings, stopsBuild } from './schema.mjs';
-import { rawNumbers, rawTexts } from './raw-numbers.mjs';
-import { readJson, readOwnText } from './host.mjs';
-import { writeCacheFile, readCacheJson, readCacheText } from './cache-file.mjs';
-import { writeOutput, madeElsewhere, checkDesign, writeDesign, removeDesign, copyDesignFolder } from './own-files.mjs';
+import { readJson } from './host.mjs';
+import { writeCacheFile, readCacheText } from './cache-file.mjs';
+import { writeOutput, madeElsewhere, checkDesign, writeDesign, copyDesignFolder } from './own-files.mjs';
 import { optimised, ownResults, readProblem, picture, problemFile, densitiesKey } from './optimise.mjs';
 import { sig, howFar } from './analyses.mjs';
 import { checkObject, checkAssembly as checkAssemblyAll, assemblyFindings, fileFindings, setSuffix } from './check.mjs';
@@ -79,11 +63,23 @@ import {
   removeVariable,
   moveInAssembly,
 } from './edit.mjs';
-import { setAt } from './jsonedit.mjs';
 import { threemf, stlFile, slotOf } from './threemf.mjs';
 import { liveView, recorder, endOnly } from './live.mjs';
 import { checkSets, drawSet, draftSet, draftPart, draftParts, draftPrinter, updateSet, listSets } from './sheet.mjs';
-import { filaments, printMaterial, printBed, linkTo, objectModel, assemblyModel, VIEW, viewNote } from './links.mjs';
+import {
+  filaments,
+  printMaterial,
+  printBed,
+  viewNote,
+  objectLink,
+  assemblyLink,
+  shortLink,
+  keepLinks,
+  TOO_LONG,
+  linkTarget as libLinkTarget,
+} from './links.mjs';
+import { status, diff, projects } from './status.mjs';
+import { release, history } from './releases.mjs';
 import { endSandbox } from './sandbox.mjs';
 
 // What the print file asks of the AMS: which filament each kind of part prints in
@@ -649,12 +645,11 @@ const RUN = {
   export: designCommand,
   show: designCommand,
   link: designCommand,
-  status: ({ ref }) => status(ref),
-  release: ({ o, ref }) =>
-    ref.includes('/') ? releaseObject(locate(ref)) : o.all ? releaseAll(ref) : releaseProject(ref),
+  status: ({ ref }) => statusRun(ref),
+  release: releaseRun,
   // (cad history alone: the figures written with no assembly)
-  history: ({ ref }) => history(ref ?? null),
-  diff: ({ pos, ref }) => diff(locate(ref), pos[2], pos[3] || null),
+  history: ({ ref }) => historyRun(ref ?? null),
+  diff: ({ pos, ref }) => diffRun(locate(ref), pos[2], pos[3] || null),
   printed: ({ ref }) => printed(locate(ref)),
   machine: ({ ref }) => machineCommand('machine', ref),
   plot: ({ ref }) => machineCommand('plot', ref),
@@ -965,7 +960,8 @@ async function designCommand({ cmd, pos, ref }) {
     return console.log(out);
   }
 
-  if (cmd === 'link') return await printLinks(await links(d, b, set));
+  if (cmd === 'link')
+    return await printLinks(await objectLink(d, b, set, { noRules: !!opt('no-rules'), target: linkTarget() }));
 
   if (cmd === 'show') {
     const light = b.object.mirror && !opt('part') ? await build(d, set, { mirror: true }) : b; // the object's mirror settings
@@ -983,7 +979,7 @@ async function designCommand({ cmd, pos, ref }) {
       mesh: { polygons: shown.polygons },
       card: { title: `${title} rules`, items },
     });
-    return await printLinks(await links(d, b, set));
+    return await printLinks(await objectLink(d, b, set, { noRules: !!opt('no-rules'), target: linkTarget() }));
   }
 
   throw new Error(`cad ${cmd} doesn't work on an object`); // (no row sends another command here: RUN)
@@ -1635,33 +1631,17 @@ async function assembly(cmd, ref) {
     return console.log(out);
   }
   const link = async () => {
-    const model = await assemblyModel(s, {
+    const l = await assemblyLink(s, {
       title,
       versions,
-      filaments: filaments(s.project),
+      set,
       noRules: !!opt('no-rules'),
       steps: opt('no-steps') ? false : opt('steps'),
+      target: linkTarget(),
     });
-    // built with --set: the link says so, as an object's does (a.width=80,b.depth=20), and its downloads are named with it
-    if (Object.keys(set).length)
-      model.set = Object.entries(set)
-        .map(([k, v]) => `${k}=${v}`)
-        .join(',')
-        .replace(/[^\w.=+,-]/g, '_');
-    if (model.steps)
-      say(
-        `carries the drawing ${model.steps.name ?? '(unnamed)'} (${model.steps.b.length} blocks; --no-steps to leave it out)`,
-      );
-    const url = await linkTo(model, { target: linkTarget(), shortenable: hasTarget('shorten') });
-    return {
-      view: url,
-      stl: `${url}&get=stl`,
-      '3mf': `${url}&get=3mf`,
-      src: model.src,
-      size: url.length,
-      title,
-      version: '',
-    };
+    if (l.steps)
+      say(`carries the drawing ${l.steps.name ?? '(unnamed)'} (${l.steps.blocks} blocks; --no-steps to leave it out)`);
+    return l;
   };
   if (cmd === 'link') return await printLinks(await link());
   if (cmd === 'show') {
@@ -1705,63 +1685,15 @@ function readByDesign(b) {
   return read;
 }
 
-// The model as a link: full print precision (triangles), the rules card, and exactly which version it is.
-async function links(d, b, set) {
-  const s = d.tag ? { kind: null } : await since(d),
-    fil = filaments(d.project);
-  const version = d.version || b.object.version || '0.0.0';
-  const src = `${d.project}/${d.name}${d.variant ? `:${d.variant}` : ''}@${version}${s.kind && s.kind !== 'first' ? '+changes' : s.kind === 'first' ? '+unreleased' : ''}`;
-  const model = await objectModel(b, {
-    title: `${b.object.title || b.object.name}${d.variant ? ` (${d.variant})` : ''}`,
-    version,
-    src,
-    set: Object.keys(set).length
-      ? suffix(set)
-          .slice(1)
-          .replace(/-(?=\w+=)/g, ',')
-      : null,
-    filaments: fil,
-    noRules: !!opt('no-rules'),
-  });
-  const url = await linkTo(model, { target: linkTarget(), shortenable: hasTarget('shorten') });
-  return {
-    view: url,
-    stl: `${url}&get=stl`,
-    '3mf': `${url}&get=3mf`,
-    src,
-    size: url.length,
-    title: model.title,
-    version,
-  };
-}
+// The links options of the command line, as lib/links.mjs takes them
+const linkOptions = () => ({ md: !!opt('md'), long: !!opt('long'), short: !!opt('short') });
+const linkTarget = () => libLinkTarget(linkOptions());
 
-// Where a link's data goes: a short link's Gist when one will be made (printLinks), else the link itself, which encode()
-// holds to what a browser can open
-const shortened = () => hasTarget('shorten') && ((opt('md') && !opt('long')) || opt('short'));
-const linkTarget = () => (shortened() ? 'gist' : 'address');
-
-// Short links: the model's data stored by the shorten target (a secret Gist), and a link that carries only its ID. The
-// same model reuses its ID (.cache/links.json, by the data's hash). Without a shorten target, links stay long.
-async function shorten(l) {
-  if (!hasTarget('shorten')) return l;
-  const token = l.view.split('#m=')[1],
-    hash = (await import('node:crypto')).createHash('sha256').update(token).digest('hex').slice(0, 16);
-  const file = paths.cache('links.json'),
-    kept = readCacheJson(file),
-    cache = kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
-  if (!cache[hash]) {
-    cache[hash] = await (await target('shorten'))(token, { desc: `model: ${l.src}` });
-    writeCacheFile(file, JSON.stringify(cache, null, 2));
-  }
-  const url = `${VIEW}#s=${cache[hash]}`;
-  return { ...l, view: url, stl: `${url}&get=stl`, '3mf': `${url}&get=3mf`, short: true };
-}
-
-// --md: one line of labelled Markdown links, the form agents paste into chat (CLAUDE.md, "Replies with links").
-// Short (a Gist) unless --long; plain output is long (nothing uploaded) unless --short.
-const TOO_LONG = 8000; // characters: past this, chat apps and email cut a link short or refuse it
+// cad link and cad show: the links (lib/links.mjs objectLink, assemblyLink), short where linkTarget says so. --md: one
+// line of labelled Markdown links, the form agents paste into chat (CLAUDE.md, "Replies with links"). Short (a Gist)
+// unless --long; plain output is long (nothing uploaded) unless --short.
 async function printLinks(l) {
-  if (shortened()) l = await shorten(l);
+  if (linkTarget() === 'gist') l = await shortLink(l);
   // (on stderr, so that --md still prints one line to paste)
   if (viewNote()) console.error(viewNote());
   if (!l.short && l.view.length > TOO_LONG)
@@ -1780,13 +1712,11 @@ async function printLinks(l) {
   console.log(
     `${l.src}, ${l.short ? 'short links (data in a secret Gist)' : `${(l.size / 1024).toFixed(1)} KB links`}${l.src.includes('+') ? ' (not a release: the link shows it)' : ''}`,
   );
-  // A long link is the whole model: printed only when asked for (--long), else written to a file (a link of a
-  // keyboard is megabytes: in a terminal or an agent's context it's only noise)
+  // A long link is the whole model: printed only when asked for (--long), else kept in a file of .cache/links
+  // (lib/links.mjs keepLinks; where that can't be written, a link in a cloned workspace's .cache, they are printed)
   if (!l.short && !opt('long')) {
-    const f = paths.cache('links', `${l.src.replace(/[^\w@.+-]+/g, '-')}.txt`);
-    // (where .cache/links can't be written, a link in a cloned workspace's .cache, the links are printed instead)
-    // (for the user to open: written as it is, never read back by cad)
-    if (writeCacheFile(f, `view  ${l.view}\nstl   ${l.stl}\n3mf   ${l['3mf']}\n`, { signed: false }))
+    const f = keepLinks(l);
+    if (f)
       return console.log(
         `  links in ${path.relative(WS, f)} (--md: one ${hasTarget('shorten') ? 'short ' : ''}link for chat; --long: print them)`,
       );
@@ -1797,341 +1727,40 @@ async function printLinks(l) {
 }
 
 // ---------- versions ----------
-const KINDS = ['patch', 'minor', 'major'];
 const today = () => new Date().toISOString().slice(0, 10);
 
-// Unreleased changes: compare with the last release. -> { last, kind, reasons } (kind null: nothing changed)
-// A design that reads other objects is resolved with their numbers (each side with the objects it named then: a
-// release with them as its tag holds them). And the files it read besides its own (`reads`, as the release recorded
-// them: its helpers, and the rule sets v.fixings and v.frames read) are compared file by file, the design now with
-// the same files as the release, so an edited helper or thread set counts as a change.
-const snap = async (d, reads) =>
-  snapshot(d, (await objectSets(d, readObject(d))).sets, reads ? readTexts(d, reads) : null);
-async function since(d) {
-  const last = tags(d.project, d.name).at(-1);
-  if (!last) return { last: null, kind: 'first', reasons: [] };
-  const was = materialise(d, last.version);
-  return { last, ...compare(await snap(was, was.reads), await snap(d, was.reads)) };
-}
-
-// Only the design's own files (and its project's changelog and print log) may have uncommitted changes.
-// A release commits only its own files, so other work in progress can stay as it is (another object, an assembly, the
-// docs). What it can't release past is uncommitted shared code (lib/, bin/) or a rule or layout it uses: those would
-// be in the build but not in the release.
-// git names the files from the repository's root, which may be above the workspace (a workspace in a folder of a larger
-// repository): only the workspace's own files are asked for (-- .), and named from the workspace.
-function onlyChanged(allowed) {
-  let porcelain, prefix;
-  try {
-    // (--ignore-submodules=dirty: a submodule's own git, with its own settings, is not asked what changed in it; a
-    // submodule moved to another commit still counts)
-    porcelain = git('status', '--porcelain', '--untracked-files=all', '--ignore-submodules=dirty', '--', '.');
-    prefix = git('rev-parse', '--show-prefix');
-  } catch (e) {
-    if (/not a git repository/.test(e.stderr || e.message)) return; // (a dry run outside git: a release is refused first)
-    throw e;
-  }
-  const dirty = porcelain
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => l.slice(3).replace(/^"|"$/g, ''))
-    .map((f) => (f.startsWith(prefix) ? f.slice(prefix.length) : f));
-  const shared = dirty.filter((f) => !allowed.includes(f) && /^(lib|bin)\//.test(f));
-  if (shared.length)
-    throw new Error(`commit shared code first (the release would build with it): ${shared.join(', ')}`);
-}
-
-// A release is a git commit and a tag, so before anything is written: git is there, the workspace is in a repository,
-// and git has a name and email address to put on the commit. Each missing one is said in plain words, with what to run.
-function releasable() {
-  try {
-    git('rev-parse', '--is-inside-work-tree');
-  } catch (e) {
-    if (e.code === 'ENOENT')
-      throw new Error(
-        'not released: a release is kept in git (a commit and a tag), and git is not installed on this computer. Install it (https://git-scm.com), then release again',
-      );
-    throw new Error(
-      `not released: a release is kept in git (a commit and a tag), and ${WS} is not a git repository yet. Make it one and commit your designs (git init, then git add -A and git commit -m "My designs"), then release again`,
-    );
-  }
-  try {
-    git('var', 'GIT_AUTHOR_IDENT');
-    git('var', 'GIT_COMMITTER_IDENT');
-  } catch {
-    throw new Error(
-      'not released: git has no name and email address to put on the release. Run git config user.name "Your Name" and git config user.email "you@example.com" (add --global to use them in every repository), then release again',
-    );
-  }
-}
-
-// What git said when it refused, without its hints: the hook's own words, or git's reason
-const gitSaid = (e) =>
-  String(e.stderr || e.stdout || e.message)
-    .split('\n')
-    .map((l) => l.trim().replace(/^(fatal|error): /, ''))
-    .filter((l) => l && !/^hint:/.test(l) && !/^Command failed/.test(l))
-    .join('; ')
-    .replace(/\.$/, '') || 'no reason given';
-
-// The files a release is about to change, as they are now (null: not there yet), to put back if git refuses it
-const keep = (list) => new Map(list.map((f) => [f, fs.existsSync(f) ? readOwnText(f) : null]));
-
-// Commit the release's files and tag the commit. If git refuses either (a hook that fails, a tag that can't be
-// signed), everything is put back as it was before the release: the commit (if it was made), what was staged, and the
-// files in kept (its version and changelog), so that the release can simply be run again.
-function commitAndTag(paths, subject, tag, message, kept) {
-  const head = (() => {
-    try {
-      return git('rev-parse', '--verify', '-q', 'HEAD');
-    } catch {
-      return null; // (a repository with no commit yet)
-    }
-  })();
-  let index = null;
-  try {
-    index = git('write-tree'); // what is staged now, to stage again
-  } catch {
-    // (an index git can't write as a tree: the release's files are unstaged instead)
-  }
-  let step = 'commit';
-  try {
-    gitAsByHand('add', '--', ...paths);
-    gitAsByHand(
-      'commit',
-      '-q',
-      '-m',
-      subject,
-      ...(opt('trailer') ? ['--trailer', opt('trailer')] : []),
-      '--',
-      ...paths,
-    ); // only these, whatever else is staged
-    step = 'tag';
-    gitAsByHand('tag', '-a', tag, '-m', message);
-  } catch (e) {
-    let undone = true;
-    try {
-      if (step === 'tag') head ? git('reset', '-q', '--soft', head) : git('update-ref', '-d', 'HEAD');
-      if (index) git('read-tree', index);
-      else if (head) git('reset', '-q', '--', ...paths);
-      else git('rm', '-q', '--cached', '--ignore-unmatch', '--', ...paths);
-    } catch {
-      undone = false;
-    }
-    for (const [f, text] of kept) text == null ? removeDesign(f) : writeDesign(f, text); // (never through a link)
-    throw new Error(
-      `not released: git refused the release's ${step} (${gitSaid(e)}). ${
-        undone
-          ? 'Your files are as they were before the release'
-          : `Your files are as they were before the release, but git's own record may not be: see git status${step === 'tag' ? ' and git log' : ''}`
-      }. Put that right, then release again`,
-    );
-  }
-  if (opt('push'))
-    try {
-      gitAsByHand('push', '-q', 'origin', 'HEAD');
-      gitAsByHand('push', '-q', 'origin', tag);
-    } catch (e) {
-      throw new Error(
-        `released and tagged ${tag} here, but not pushed: git said ${gitSaid(e)}. Push it when you can: git push --follow-tags`,
-      );
-    }
-}
-
-// Add a release's entry at the top of its project's changelog. An entry for the same name and version that was never
-// committed (left by a release that went wrong part way) is replaced, never repeated. One that was committed is a real
-// release and stays: an object named as its project (lamp/lamp) has entries headed as the project's own (lamp 0.1.0).
-function changelog(dir, heading, message, reasons) {
-  const f = path.join(dir, 'CHANGELOG.md');
-  const same = `## ${heading.slice(0, heading.indexOf(' ('))} (`,
-    logFile = path.relative(WS, f).split(path.sep).join('/');
-  const entries = (text) => text.replace(/^# .*\n+/, '').split(/^(?=## )/m);
-  const committed = new Map(); // heading -> how many committed entries have it
-  try {
-    for (const e of entries(git('show', `HEAD:./${logFile}`)))
-      if (e.startsWith(same)) committed.set(e.split('\n')[0], (committed.get(e.split('\n')[0]) || 0) + 1);
-  } catch {
-    // (no commit yet, or the changelog was never committed: every entry for this release is a leftover)
-  }
-  const old = fs.existsSync(insideWorkspace(f))
-    ? entries(readOwnText(f))
-        .filter((e) => {
-          if (!e.startsWith(same)) return true;
-          const h = e.split('\n')[0],
-            n = committed.get(h) || 0;
-          committed.set(h, n - 1);
-          return n > 0;
-        })
-        .join('')
-    : '';
-  const entry = `## ${heading}\n\n${message}\n${reasons.length ? `\n${reasons.map((r) => `- ${r.text} (${r.kind})`).join('\n')}\n` : ''}`;
-  writeDesign(f, `# ${path.basename(dir)} changelog\n\n${entry}\n${old}`); // (whole, never through a link: own-files.mjs)
-  return logFile; // (git's terms: forward slashes)
-}
-
-async function releaseObject(d, { batch = false } = {}) {
-  const message = opt('m');
-  if (!message || message === true) throw new Error('say what changed: -m "Wider slot for a looser fit"');
-  const object = readObject(d),
-    b = await build(d);
-  // What cad check would fail (lib/check.mjs checkObject, a board's checks included), the raw numbers named one by one
-  const numbers = rawNumbers(d, b),
-    raw = rawTexts(numbers),
-    fails = (await checkObject(d, b, { raw: numbers })).findings.filter(
-      (r) => r.level === 'fail' && r.code !== 'lint.numbers',
-    );
-  if (raw.length || fails.length)
-    throw new Error(`fix the check first: ${[...raw, ...fails.map((f) => f.text)].join('; ')}`);
-  let { last, kind, reasons } = await since(d);
-  if (!kind) throw new Error(`nothing has changed since ${last.version}`);
-  const asked = opt('bump');
-  if (asked && last) {
-    if (!KINDS.includes(asked)) throw new Error('--bump is major, minor or patch');
-    if (bigger(asked, kind) !== asked && !opt('force'))
-      throw new Error(
-        `the changes need at least a ${kind} release (${reasons
-          .filter((r) => r.kind === kind)
-          .map((r) => r.text)
-          .join('; ')}); --force to override`,
-      );
-    kind = asked;
-  }
-  const version = last ? bump(last.version, kind) : object.version || '0.1.0';
-  const tag = `${d.project}/${d.name}@${version}`;
-  console.log(`${tag} (${kind}${last ? `, from ${last.version}` : ''})`);
-  for (const r of reasons) console.log(`  ${r.kind.padEnd(5)} ${r.text}`);
-  if (opt('dry-run')) return;
-  const allowed = [
-    ...files(d, object, b),
-    `projects/${d.project}/CHANGELOG.md`,
-    path.relative(WS, printsFile(d)).split(path.sep).join('/'),
-  ];
-  if (!batch) {
-    releasable(); // releaseAll checked these first
-    onlyChanged(allowed);
-  }
-  const kept = keep([d.json, path.join(d.dir, 'CHANGELOG.md')]);
-  for (const f of kept.keys()) checkDesign(f); // (both held to the guard before either is written: own-files.mjs)
-  writeDesign(d.json, setAt(readOwnText(d.json), ['version'], version)); // the object's own version (added, if it had none), nothing else
-  const log = changelog(d.dir, `${d.name} ${version} (${kind}), ${today()}`, message, reasons);
-  // (the tag records what the build read besides the design's own files: lib/versions.mjs readsLine)
-  const notes = [b.circuit ? `engine: ${engineId()}` : '', readsLine(b)].filter(Boolean);
-  commitAndTag(
-    [...files(d, object, b), log].filter((f) => fs.existsSync(path.join(WS, f))),
-    `${tag}: ${message}`,
-    tag,
-    `${kind}: ${message}${notes.length ? `\n\n${notes.join('\n')}` : ''}`,
-    kept,
+// cad release: each release (lib/releases.mjs) said as it is about to be made, and again once tagged
+function releaseRun({ o, ref }) {
+  return release(
+    ref,
+    {
+      message: o.m,
+      bump: o.bump,
+      force: !!o.force,
+      dryRun: !!o['dry-run'],
+      push: !!o.push,
+      trailer: o.trailer,
+      all: !!o.all,
+    },
+    {
+      onPlan: (r) => {
+        if (r.objects)
+          return console.log(
+            `${r.tag} (${r.kind}): ${Object.entries(r.objects)
+              .map(([n, v]) => `${n}@${v}`)
+              .join(', ')}`,
+          );
+        console.log(`${r.tag} (${r.kind}${r.from ? `, from ${r.from}` : ''})`);
+        for (const x of r.reasons) console.log(`  ${x.kind.padEnd(5)} ${x.text}`);
+      },
+      onTagged: (r) =>
+        console.log(
+          r.objects // (a project's release)
+            ? `tagged ${r.tag}`
+            : `tagged ${r.tag}${r.pushed ? ' and pushed' : ' (not pushed: --push, or git push --follow-tags)'}`,
+        ),
+    },
   );
-  console.log(`tagged ${tag}${opt('push') ? ' and pushed' : ' (not pushed: --push, or git push --follow-tags)'}`);
-}
-
-// A project's project.json, or a plain word that there's no such project (and which there are)
-function projectFile(project) {
-  const pj = path.join(paths.project(project), 'project.json');
-  if (!fs.existsSync(pj)) {
-    const have = projects();
-    throw new Error(
-      `no project "${project}"${have.length ? ` (projects: ${have.join(', ')})` : ': cad new <project>/<object> starts one'}`,
-    );
-  }
-  return pj;
-}
-// The workspace's projects: the folders under projects/ that hold a project.json (not a stray file, such as .DS_Store)
-const projects = () =>
-  fs.existsSync(paths.projects)
-    ? fs
-        .readdirSync(paths.projects)
-        .filter((p) => isPlainName(p) && fs.existsSync(path.join(paths.project(p), 'project.json')))
-        .sort()
-    : []; // (a folder whose name isn't plain is not a project the tool can name)
-
-async function releaseProject(project) {
-  const message = opt('m');
-  if (!message || message === true) throw new Error('say what this release is: -m "First full set"');
-  const dir = paths.project(project),
-    pj = projectFile(project);
-  const p = readJson(pj),
-    manifest = {};
-  for (const name of p.objects) {
-    const d = locateIn(project, name, `projects/${project}/project.json, its "objects"`),
-      s = await since(d);
-    if (!s.last) throw new Error(`${name} has no release yet: cad release ${project}/${name} -m "…"`);
-    if (s.kind) throw new Error(`${name} has changes since ${s.last.version}: release it first`);
-    manifest[name] = s.last.version;
-  }
-  const last = tags(project).at(-1);
-  let kind = 'first',
-    reasons = [];
-  if (last) {
-    const before = JSON.parse(
-      git('cat-file', '-p', `refs/tags/${last.tag}`)
-        .split('\n\n')
-        .slice(1)
-        .join('\n\n')
-        .split('\n')
-        .find((l) => l.startsWith('{')) || '{}',
-    );
-    for (const [name, v] of Object.entries(manifest)) {
-      if (!before[name]) reasons.push({ kind: 'minor', text: `${name} ${v} added` });
-      else if (before[name] !== v) {
-        const k = tags(project, name)
-          .filter((t) => newer(t.version, before[name]) && !newer(t.version, v))
-          .reduce((m, t) => bigger(m, t.kind === 'first' ? 'patch' : t.kind || 'patch'), 'patch');
-        reasons.push({ kind: k, text: `${name} ${before[name]} → ${v}` });
-      }
-    }
-    for (const name of Object.keys(before))
-      if (!manifest[name]) reasons.push({ kind: 'major', text: `${name} removed` });
-    if (!reasons.length) throw new Error(`nothing has changed since ${project}@${last.version}`);
-    kind = reasons.reduce((k, r) => bigger(k, r.kind), 'patch');
-  }
-  const version = last ? bump(last.version, kind) : p.version || '0.1.0';
-  console.log(
-    `${project}@${version} (${kind}): ${Object.entries(manifest)
-      .map(([n, v]) => `${n}@${v}`)
-      .join(', ')}`,
-  );
-  if (opt('dry-run')) return;
-  releasable();
-  onlyChanged([
-    `projects/${project}/project.json`,
-    `projects/${project}/CHANGELOG.md`,
-    `projects/${project}/prints.jsonl`,
-  ]);
-  const kept = keep([pj, path.join(dir, 'CHANGELOG.md')]);
-  for (const f of kept.keys()) checkDesign(f); // (both held to the guard before either is written: own-files.mjs)
-  // The release's version and the versions of its objects (fields of the project schema), the rest of the file as it was
-  writeDesign(pj, setAt(setAt(readOwnText(pj), ['version'], version), ['release'], manifest)); // (never through a link)
-  const log = changelog(dir, `${project} ${version} (${kind}), ${today()}`, message, reasons);
-  commitAndTag(
-    [`projects/${project}/project.json`, log],
-    `${project}@${version}: ${message}`,
-    `${project}@${version}`,
-    `${kind}: ${message}\n\n${JSON.stringify(manifest)}`,
-    kept,
-  );
-  console.log(`tagged ${project}@${version}`);
-}
-
-// Release every object in a project that changed, then the project: the tree may hold changes only to their files.
-async function releaseAll(project) {
-  const pj = readJson(projectFile(project));
-  const changed = [];
-  for (const n of pj.objects) {
-    const d = locateIn(project, n, `projects/${project}/project.json, its "objects"`);
-    if ((await since(d)).kind) changed.push(d);
-  }
-  const allowed = new Set([
-    `projects/${project}/project.json`,
-    `projects/${project}/CHANGELOG.md`,
-    `projects/${project}/prints.jsonl`,
-  ]);
-  for (const d of changed) for (const f of files(d, readObject(d), await build(d))) allowed.add(f);
-  if (!opt('dry-run')) releasable(); // (before any object is released)
-  onlyChanged([...allowed]);
-  for (const d of changed) await releaseObject(d, { batch: true });
-  if (!opt('dry-run')) await releaseProject(project);
 }
 
 // The object's variants, one a line: name, then its inputs
@@ -2171,18 +1800,19 @@ async function compareVariants(d, a, b) {
   console.log(out);
 }
 
-async function status(project) {
+// cad status: each project and its objects, from lib/status.mjs status()
+async function statusRun(project) {
   if (!project && !projects().length)
     return console.log(`no projects in ${WS} yet: cad new <project>/<object> starts one`);
-  for (const p of project ? [project] : projects()) {
-    const pj = readJson(projectFile(p));
-    console.log(`${p}${pj.version ? `@${pj.version}` : ''}`);
-    for (const name of pj.objects) {
-      const s = await since(locateIn(p, name, `projects/${p}/project.json, its "objects"`));
+  printStatus(await status(project ?? null));
+}
+function printStatus(st) {
+  for (const p of st.projects) {
+    console.log(`${p.project}${p.version ? `@${p.version}` : ''}`);
+    for (const x of p.objects)
       console.log(
-        `  ${name.padEnd(16)} ${s.last ? s.last.version.padEnd(8) : 'unreleased'} ${s.kind === 'first' ? '' : s.kind ? `changed since: needs a ${s.kind} release` : 'up to date'}`,
+        `  ${x.name.padEnd(16)} ${x.last ? x.last.padEnd(8) : 'unreleased'} ${x.kind === 'first' ? '' : x.kind ? `changed since: needs a ${x.kind} release` : 'up to date'}`,
       );
-    }
   }
 }
 
@@ -2779,7 +2409,8 @@ async function ledger(project, name) {
   return { rows, lines: ledgerLines(rows) };
 }
 
-async function history(ref) {
+// cad history: the ledger (measured.mjs) alone, an assembly's, or a project's or an object's releases (lib/releases.mjs)
+async function historyRun(ref) {
   // cad history alone: the figures written with no assembly (cad measured x1c.pilot_m3=2.9), the workspace's ledger
   if (!ref) {
     const { rows, lines } = await ledger(null);
@@ -2807,47 +2438,41 @@ async function history(ref) {
       console.log('predicted against measured:');
       for (const l of lines) console.log(`  ${l}`);
     }
-    if (opt('json'))
-      return console.log(JSON.stringify({ project, releases: tags(project).reverse(), ledger: rows }, null, 2));
-    for (const t of tags(project).reverse()) console.log(`${t.tag}  ${t.date}  ${t.kind}  ${t.message}`);
-    return status(project);
+    const h = await history(project);
+    if (opt('json')) return console.log(JSON.stringify({ project, releases: h.releases, ledger: rows }, null, 2));
+    for (const t of h.releases) console.log(`${t.tag}  ${t.date}  ${t.kind}  ${t.message}`);
+    return printStatus(await status(project));
   }
-  const d = locate(ref),
-    done = prints(d);
-  const s = await since(d);
+  const h = await history(ref);
   if (opt('json'))
     return console.log(
       JSON.stringify(
         {
-          object: ref,
-          unreleased: s.kind && s.last ? { kind: s.kind, reasons: s.reasons.map((r) => r.text) } : null,
-          releases: tags(d.project, d.name)
-            .reverse()
-            .map((t) => ({ ...t, prints: done.filter((x) => x.version === t.version) })),
+          object: h.object,
+          unreleased: h.unreleased && { kind: h.unreleased.kind, reasons: h.unreleased.reasons.map((r) => r.text) },
+          releases: h.releases,
         },
         null,
         2,
       ),
     );
-  if (s.kind && s.last) {
-    console.log(`unreleased (needs ${s.kind}):`);
-    for (const r of s.reasons) console.log(`  ${r.text}`);
+  if (h.unreleased) {
+    console.log(`unreleased (needs ${h.unreleased.kind}):`);
+    for (const r of h.unreleased.reasons) console.log(`  ${r.text}`);
   }
-  for (const t of tags(d.project, d.name).reverse()) {
+  for (const t of h.releases) {
     console.log(`${t.version.padEnd(8)} ${t.date}  ${t.kind.padEnd(5)}  ${t.message}`);
-    for (const p of done.filter((x) => x.version === t.version))
+    for (const p of t.prints)
       console.log(
         `         printed ${p.date} in ${p.material}: ${p.result}${p.note ? `, ${p.note}` : ''}${p.set ? ` (${p.set})` : ''}`,
       );
   }
 }
 
-async function diff(d, from, to) {
-  if (!from) throw new Error('usage: cad diff <project>/<object> <from> [<to>]');
-  const A = materialise(d, from),
-    B = to ? materialise(d, to) : d;
-  const r = compare(await snap(A, A.reads), await snap(B, B.reads || A.reads));
-  console.log(`${d.project}/${d.name} ${from} → ${to || 'now'}: ${r.kind ? `a ${r.kind} change` : 'no changes'}`);
+// cad diff: what changed between two releases, or since one (lib/status.mjs diff)
+async function diffRun(d, from, to) {
+  const r = await diff(d, from, to);
+  console.log(`${r.object} ${r.from} → ${r.to || 'now'}: ${r.kind ? `a ${r.kind} change` : 'no changes'}`);
   for (const x of r.reasons) console.log(`  ${x.kind.padEnd(5)} ${x.text}`);
 }
 

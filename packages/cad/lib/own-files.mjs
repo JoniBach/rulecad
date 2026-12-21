@@ -24,6 +24,7 @@ import path from 'node:path';
 import { notOwn, writeOwnFile, removeOwnFolder } from './cache-file.mjs';
 import { WS } from './workspace.mjs';
 import { CadError } from './errors.mjs';
+import { host, nodeHost, writesInMemory } from './host.mjs';
 
 /**
  * The error for a link (or something else that is not cad's own plain file or folder) on the way to a file cad makes:
@@ -67,6 +68,12 @@ function inside(file) {
     if (real(p) === ws) return path.join(top, path.relative(p, abs));
     if (p === path.dirname(p)) return null;
   }
+}
+
+// `file` under the workspace, for a workspace in memory: by its path alone (nothing on disk names it another way)
+function inMemory(file) {
+  const abs = path.resolve(file);
+  return abs.startsWith(path.resolve(WS) + path.sep) ? abs : null;
 }
 
 /**
@@ -181,6 +188,13 @@ export function takeOutput(made, to) {
 // the workspace are a plain file (not a link, nor a file with a second name elsewhere) and plain folders, or not there
 // yet; written whole beside its place and renamed over it. A link found is refused aloud (designRefused), named, and
 // nothing is written. A design file is always inside the workspace: one named outside it is refused the same way.
+// They are written through the host (host.mjs), so that the edits (lib/edit.mjs) run on a workspace in memory too: on
+// Node's file system as above; on a host of another kind (memoryHost) through its writeText and remove, the file
+// still held to the workspace. A workspace in memory has nothing on disk to follow, so its files are not looked at for
+// links on disk only where the host writes to memory alone (host.mjs writesInMemory: memoryHost's own writers, not a
+// host that only calls itself 'memory', nor one made from memoryHost that saves to disk too); on any other host they
+// are, before its writeText or remove is called.
+const ownHost = () => host.writeText === nodeHost.writeText;
 
 /**
  * The error for a link (or something else that is not the workspace's own plain file or folder) on the way to a design
@@ -212,8 +226,10 @@ export function designRefused(bad) {
  * @returns {string} the file, named under the workspace as cad names it
  */
 export function checkDesign(file, { folder = false, refuse = designRefused } = {}) {
-  const own = inside(file);
+  const memory = writesInMemory(),
+    own = memory ? inMemory(file) : inside(file);
   if (!own) refuse(path.resolve(file));
+  if (memory) return own;
   const bad = notOwn(own, WS, { folder });
   if (bad) refuse(bad);
   return own;
@@ -225,6 +241,7 @@ export function checkDesign(file, { folder = false, refuse = designRefused } = {
  * @param {string} file @param {string | Uint8Array} data
  */
 export function writeDesign(file, data) {
+  if (!ownHost()) return void host.writeText(checkDesign(file), /** @type {any} */ (data));
   writeOwnFile(checkDesign(file), /** @type {any} */ (data), designRefused);
 }
 
@@ -234,7 +251,7 @@ export function writeDesign(file, data) {
  * @param {string} file
  */
 export function removeDesign(file) {
-  fs.rmSync(checkDesign(file), { force: true });
+  host.remove(checkDesign(file)); // (Node's: a file only, never a folder, and nothing where there is none)
 }
 
 /**

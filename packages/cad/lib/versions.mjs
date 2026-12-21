@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
 import { WS, paths, ruleSetOf } from './workspace.mjs';
-import { readJson, readOwnText } from './host.mjs';
+import { host, readJson, readOwnText, writesInMemory } from './host.mjs';
 import { plainName, isPlainName, isWorkspacePath } from './names.mjs';
 import { readLayout, hasLayout } from './layout.mjs';
 import { newer } from '@rulecad/versions';
@@ -100,9 +100,20 @@ export const gitAsByHand = (...args) => runGit(args);
 export { parse, bump, newer, bigger, compare } from '@rulecad/versions';
 
 // ---------- tags ----------
+/**
+ * Whether the workspace's releases are kept in git here: only on Node's own file system. A workspace on another host
+ * (one in memory, host.mjs, whatever it is named, or a host of an editor's own) keeps no git: it has no releases, and
+ * cad neither reads nor makes any there, so that git never commits or tags files on disk that are not the ones the
+ * host holds (and were checked), nor writes a release's copy to disk for it.
+ * @returns {boolean}
+ */
+export const keepsGit = () => host.name === 'node' && !writesInMemory();
+
 // tags('keyboard', 'keycap') -> releases, oldest first: { version, tag, date, kind, message }. tags('keyboard') -> project releases.
+// A workspace on another host than Node's file system (one in memory: host.mjs) keeps no git, so has no releases.
 export function tags(project, name) {
   const prefix = name ? `${project}/${name}@` : `${project}@`;
+  if (!keepsGit()) return [];
   let out;
   try {
     out = git(
@@ -293,6 +304,7 @@ export function materialise(d, version) {
   const tag = `${d.project}/${d.name}@${version}`;
   let id;
   try {
+    if (!keepsGit()) throw new Error('no git here'); // (a workspace on another host has no releases: keepsGit)
     id = git('rev-parse', '--verify', `refs/tags/${tag}`);
   } catch {
     throw new Error(
@@ -508,7 +520,7 @@ export function snapshot(d, refs = {}, reads = null) {
 export const printsFile = (d) => path.join(d.dir, 'prints.jsonl');
 export function prints(d) {
   const f = printsFile(d);
-  if (!fs.existsSync(f)) return [];
+  if (!host.exists(f)) return [];
   return readOwnText(f)
     .split('\n')
     .filter(Boolean)

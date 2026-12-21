@@ -35,7 +35,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { host, nodeHost, cached } from './host.mjs';
+import { host, nodeHost, cached, writesInMemory } from './host.mjs';
 import { WS, config } from './workspace.mjs';
 
 /**
@@ -68,11 +68,12 @@ export function notOwn(file, root = WS, { folder = false } = {}) {
 /**
  * Whether the tool may write a cache file at `file`: it lies inside the workspace (root), and it and every folder on its
  * way down from there are a plain file (not a link, and not hard-linked to another name) and plain folders, or are not
- * there yet (notOwn). A workspace in memory has nothing on disk to follow, so any file of it is the tool's own.
+ * there yet (notOwn). A workspace in memory has nothing on disk to follow, so any file of it is the tool's own: only
+ * where the host writes to memory alone (host.mjs writesInMemory), never by its name.
  * @param {string} file @param {string} [root] the workspace @returns {boolean}
  */
 export function ownCacheFile(file, root = WS) {
-  if (host.name === 'memory') return true;
+  if (writesInMemory()) return true; // (memoryHost's own writers, not a host that only calls itself 'memory': host.mjs)
   return notOwn(file, root) === null;
 }
 

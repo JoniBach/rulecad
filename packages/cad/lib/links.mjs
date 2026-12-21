@@ -1,11 +1,17 @@
 // Model links: a design or an assembly as the model page's data (@rulecad/model-link): its parts (each on its filament
-// slot), the rules card and sheet, a board's 2D views, an assembly's joints. Used by cad link and cad show.
+// slot), the rules card and sheet, a board's 2D views, an assembly's joints. Used by cad link and cad show, which print
+// the links these make (objectLink, assemblyLink, shortLink: data, for a program to call too).
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fromParts, fromShapes, encode } from '@rulecad/model-link';
 import { fmt, peekRuleSet } from './rules.mjs';
 import { paths, config, DEFAULT_VIEW, printerOf } from './workspace.mjs';
 import { readJson } from './host.mjs';
-import { pcbEngine } from './design.mjs';
+import { pcbEngine, locate, build } from './design.mjs';
+import { since } from './status.mjs';
+import { setSuffix } from './check.mjs';
+import { hasTarget, target as targetOf } from './targets.mjs';
+import { readCacheJson, writeCacheFile } from './cache-file.mjs';
 import { shapes, motionData, checkAssembly, wireRoutesOf } from './assembly.mjs';
 import { slotOf } from './threemf.mjs';
 import { taskData, stepsData, buildData, ledgerRows } from './buildpage.mjs';
@@ -266,4 +272,127 @@ export async function assemblyModel(s, { title, versions, filaments: fil = {}, n
     }
   }
   return model;
+}
+
+// ---------- links as data: cad link and cad show print them (lib/cad-command.mjs), a program calls these ----------
+
+/**
+ * Where a link's data goes: 'gist' when a short link will be made (the workspace names a shorten target, and the link
+ * is for chat, --md without --long, or asked short, --short), else 'address', the link itself, which encode() holds to
+ * what a browser can open.
+ * @param {{ md?: boolean, long?: boolean, short?: boolean }} [options] @returns {'gist' | 'address'}
+ */
+export const linkTarget = ({ md = false, long = false, short = false } = {}) =>
+  hasTarget('shorten') && ((md && !long) || short) ? 'gist' : 'address';
+
+/**
+ * @typedef {{ view: string, stl: string, '3mf': string, src: string, size: number, title: string, version: string, short?: true, steps?: { name: string | null, blocks: number } }} Link
+ *   view, stl, 3mf: the links (the model page, and the page making a download); src: which design and version
+ *   (+changes or +unreleased where it is not a release); size: the long link's length in characters (a short link
+ *   keeps the long one's); short: a short link (shortLink); steps: the
+ *   drawing an assembly's link carries, if any
+ */
+const asLink = (url, rest) => ({
+  view: url,
+  stl: `${url}&get=stl`,
+  '3mf': `${url}&get=3mf`,
+  size: url.length,
+  ...rest,
+});
+
+/**
+ * A built object as a link: full print precision (triangles), the rules card, and exactly which version it is (with
+ * +changes, or +unreleased, where it is not a release: since()).
+ * @param {{ project: string, name: string, variant?: string, tag?: string, version?: string }} d the object (design.mjs locate, or materialise for a release)
+ * @param {any} b its build (design.mjs build) @param {Record<string, any>} [set] the values it was built with (--set)
+ * @param {{ noRules?: boolean, target?: 'address' | 'gist' }} [options] noRules: leave the rules sheet out;
+ *   target: linkTarget()'s
+ * @returns {Promise<Link>}
+ */
+export async function objectLink(d, b, set = {}, { noRules = false, target: to = 'address' } = {}) {
+  const s = d.tag ? { kind: null } : await since(d),
+    fil = filaments(d.project);
+  const version = d.version || b.object.version || '0.0.0';
+  const src = `${d.project}/${d.name}${d.variant ? `:${d.variant}` : ''}@${version}${s.kind && s.kind !== 'first' ? '+changes' : s.kind === 'first' ? '+unreleased' : ''}`;
+  const model = await objectModel(b, {
+    title: `${b.object.title || b.object.name}${d.variant ? ` (${d.variant})` : ''}`,
+    version,
+    src,
+    set: Object.keys(set).length
+      ? setSuffix(set)
+          .slice(1)
+          .replace(/-(?=\w+=)/g, ',')
+      : null,
+    filaments: fil,
+    noRules,
+  });
+  const url = await linkTo(model, { target: to, shortenable: hasTarget('shorten') });
+  return asLink(url, { src, title: model.title, version });
+}
+
+/**
+ * An object's link, built first: what cad link <project>/<object> makes, for a program to call.
+ * @param {string} ref <project>/<object>[:variant] @param {{ set?: Record<string, any>, noRules?: boolean, target?: 'address' | 'gist' }} [options]
+ * @returns {Promise<Link>}
+ */
+export async function link(ref, { set = {}, ...options } = {}) {
+  const d = locate(ref);
+  return objectLink(d, await build(d, set), set, options);
+}
+
+/**
+ * A built assembly as a link (assembly.mjs's checked assembly, as cad link builds it).
+ * @param {any} s the assembly @param {{ title: string, versions: string, set?: Record<string, any>, noRules?: boolean, steps?: any, target?: 'address' | 'gist' }} options
+ *   versions: its objects and their versions, as one line; steps: the drawing to carry (false: none)
+ * @returns {Promise<Link>}
+ */
+export async function assemblyLink(s, { title, versions, set = {}, noRules = false, steps, target: to = 'address' }) {
+  const model = await assemblyModel(s, { title, versions, filaments: filaments(s.project), noRules, steps });
+  // built with --set: the link says so, as an object's does (a.width=80,b.depth=20), and its downloads are named with it
+  if (Object.keys(set).length)
+    model.set = Object.entries(set)
+      .map(([k, v]) => `${k}=${v}`)
+      .join(',')
+      .replace(/[^\w.=+,-]/g, '_');
+  const url = await linkTo(model, { target: to, shortenable: hasTarget('shorten') });
+  return asLink(url, {
+    src: model.src,
+    title,
+    version: '',
+    ...(model.steps ? { steps: { name: model.steps.name ?? null, blocks: model.steps.b.length } } : {}),
+  });
+}
+
+/**
+ * A link made short: the model's data stored by the shorten target (a secret Gist), and a link that carries only its
+ * ID. The same model reuses its ID (.cache/links.json, by the data's hash). Without a shorten target, the link as it is.
+ * @param {Link} l @returns {Promise<Link>}
+ */
+export async function shortLink(l) {
+  if (!hasTarget('shorten')) return l;
+  const token = l.view.split('#m=')[1],
+    hash = crypto.createHash('sha256').update(token).digest('hex').slice(0, 16);
+  const file = paths.cache('links.json'),
+    kept = readCacheJson(file),
+    cache = kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
+  if (!cache[hash]) {
+    cache[hash] = await (await targetOf('shorten'))(token, { desc: `model: ${l.src}` });
+    writeCacheFile(file, JSON.stringify(cache, null, 2));
+  }
+  const url = `${VIEW}#s=${cache[hash]}`;
+  return { ...l, view: url, stl: `${url}&get=stl`, '3mf': `${url}&get=3mf`, short: true };
+}
+
+/** Characters: past this, chat apps and email cut a link short or refuse it. */
+export const TOO_LONG = 8000;
+
+/**
+ * Keep a long link in a file of .cache/links/ (a link of a keyboard is megabytes: in a terminal or an agent's context
+ * it's only noise), for the user to open: written as it is, never read back by cad.
+ * @param {Link} l @returns {string | null} the file, or null where .cache/links can't be written (a link in a cloned
+ *   workspace's .cache): the links are then to be shown instead
+ */
+export function keepLinks(l) {
+  const f = paths.cache('links', `${l.src.replace(/[^\w@.+-]+/g, '-')}.txt`);
+  return writeCacheFile(f, `view  ${l.view}\nstl   ${l.stl}\n3mf   ${l['3mf']}\n`, { signed: false }) ? f : null;
 }
