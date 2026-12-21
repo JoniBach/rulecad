@@ -8,7 +8,8 @@
 // file by a relative path (import ... from './x.mjs', export ... from './x.mjs', import './x.mjs'), and finds each set
 // of modules that reach each other (strongly connected components, Tarjan 1972). import() as a module runs is left
 // out: it loads when called, after the module that asks has finished. Imports of another package are held to no
-// loop by test/zero-deps.test.mjs (each small package depends only on the ones below it).
+// loop by test/zero-deps.test.mjs ("no @rulecad package depends on another in a loop"): a module may import another
+// package only when its package depends on it, and that test reads the packages' dependencies for a loop.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

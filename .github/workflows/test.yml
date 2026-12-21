@@ -318,6 +318,7 @@ jobs:
   browser:
     # The model page in headless Chrome: drop an STL, check it's drawn, checked and linked. Screenshots are kept.
     # Then the documentation site: every library page runs without a script error and its demonstration draws.
+    # Then every small package's entries and subpaths load in Chrome, and each README's first block runs there.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
