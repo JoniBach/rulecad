@@ -3,6 +3,12 @@
 What changed in each release, for someone upgrading a workspace. A **drilled size** here is a dimension the fab
 makes (a hole's diameter in the drill file). Each release says whether any drilled or printed size moved, and why.
 
+## 0.13.2: follows @rulecad/fixings 0.7.0
+
+### Changed
+
+- Takes @rulecad/fixings 0.7.0.
+
 ## 0.13.1: a fresh install of pcb exports a board's KiCad files
 
 ### Fixed

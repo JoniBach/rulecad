@@ -1,5 +1,13 @@
 # Changelog: @rulecad/model-link
 
+## 0.6.2: The README's first example runs as written, in a browser or in Node
+
+### Changed
+
+- The README's first example now gives the triangles of its two parts (standing in for your own), so it runs as pasted;
+  the repository's browser test runs it in headless Chrome. Nothing in the package's code changed, and no printed size
+  moves.
+
 ## 0.6.1: findings are typed with the kit's one Finding type, its level pass, info, warn or fail
 
 ### Changed

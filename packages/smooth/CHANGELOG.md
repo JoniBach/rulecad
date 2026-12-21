@@ -3,6 +3,13 @@
 What changed in each release, for someone upgrading a workspace. Releases before this file was started are
 described in their pull requests on GitHub.
 
+## 0.4.3: The README says why its first example is not run in a browser
+
+### Changed
+
+- The README's first example needs a routed board's Circuit JSON, so it carries a comment saying the repository's
+  browser test does not run it. Nothing in the package's code changed, and no printed size moves.
+
 ## 0.4.2: smooth takes its geometry from @rulecad/fea/geom
 
 ### Changed

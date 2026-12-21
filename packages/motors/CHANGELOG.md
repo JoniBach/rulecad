@@ -4,6 +4,23 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.5.2: A screw a motor's mount cannot read keeps @rulecad/fixings' refusal code; The mount's checks of its plate and screws work out their numbers, then a verdict, then the words
+
+### Changed
+
+- A mount whose screw `@rulecad/fixings` refuses is refused with the words it always had, now carrying fixings' code,
+  field and value (`fixings.name` for a name it cannot read): the words are no longer rewritten by a regular
+  expression.
+
+Upgrading: nothing to do. The words are as before. No printed size moves.
+
+- `mountModel`'s checks of the plate (`mount.plate`), the screws' length (`mount.screw`) and the thread they engage in
+  the motor (`mount.engagement`) now work out their numbers first, then their level, then take their words from a
+  small named helper, so a formula can be checked without reading the message. Their findings are held, word for word
+  and figure for figure, to a record taken before the change (`test/finding-values.test.mjs`).
+
+Upgrading: nothing to do. Every finding has the same level, code, values and words as before. No printed size moves.
+
 ## 0.5.1: findings are typed with the kit's one Finding type, its level pass, info, warn or fail
 
 ### Changed

@@ -2,6 +2,12 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.6.1: follows @rulecad/model-link 0.6.2
+
+### Changed
+
+- Bundles @rulecad/model-link 0.6.2.
+
 ## 0.6.0: Newer build tools; The page's print check reports a half-millimetre ledge however it is cut into triangles
 
 ### Changed
