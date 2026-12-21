@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { workspace, write, CAD } from './helpers.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { workspace, write, runNode, CAD } from './helpers.mjs';
 
 // The hook: registered by --import before cad loads, it hands each module's address to the main thread, which writes
 // the list to the file CAD_TEST_MODULES names as the run ends
@@ -74,4 +74,40 @@ test('cad help in a workspace whose cad.config.json does not read still says so,
   } finally {
     done();
   }
+});
+
+// The salts in every build's key and in a flexure's stages hash the helper packages' sources, some 3.5 MB: worked out
+// on the first build, not as design.mjs loads, so a command that builds nothing (cad status, cad set) never reads them.
+// The probe counts design.mjs's own reads of those packages' modules, leaving out Node's, which loads them.
+const PROBE = `import fs from 'node:fs';
+const read = fs.readFileSync;
+let reads = 0;
+fs.readFileSync = function (f, ...rest) {
+  const p = String(f instanceof URL ? f.pathname : f);
+  if (/[/\\\\](flexures|fea|frames|fixings|gears|motors|shapes)[/\\\\][^/\\\\]+\\.mjs$/.test(p) && /design\\.mjs/.test(new Error().stack)) reads++;
+  return read.call(this, f, ...rest);
+};
+const design = await import(process.argv[1]);
+const atLoad = reads;
+design.stageInputs();
+console.log(JSON.stringify({ atLoad, asked: reads - atLoad }));
+`;
+
+test("design.mjs reads no helper package's source as it loads, only when a build asks for its salts", () => {
+  const out = runNode('a probe loading lib/design.mjs', [
+    '--input-type=module',
+    '-e',
+    PROBE,
+    fileURLToPath(new URL('lib/design.mjs', CAD)),
+  ]);
+  const { atLoad, asked } = JSON.parse(out.trim().split('\n').at(-1));
+  assert.equal(atLoad, 0, 'no helper source is read as design.mjs loads');
+  assert.ok(asked > 0, 'the probe sees the reads once the stage salt is asked for');
+});
+
+// bin/cad.mjs is the file npm links as the cad command: it keeps the mark that lets it run as a program, as it had
+// before the command moved to lib/cad-command.mjs (Windows has no such mark)
+test('bin/cad.mjs can be run as a program', { skip: process.platform === 'win32' && 'no such mark on Windows' }, () => {
+  assert.ok(fs.statSync(new URL('bin/cad.mjs', CAD)).mode & 0o111, 'bin/cad.mjs is executable');
+  assert.ok(fs.readFileSync(new URL('bin/cad.mjs', CAD), 'utf8').startsWith('#!/usr/bin/env node\n'));
 });
