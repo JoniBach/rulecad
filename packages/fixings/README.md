@@ -998,6 +998,43 @@ Bad input is refused by name before any geometry is made, with what would be acc
 | A stack no sold screw fits | The nearest length and by how much it misses |
 | A pin too long or too short for its part (`thickness`), a dowel size not sold, a pin thinner than `pin_least` | How long the pin is against the parts, the nearest sizes |
 
+### Refusal codes
+
+Every refusal is an `Error` whose message says, in words, what is wrong and what to give instead. Beside the words it
+carries, for a program, a `code` (what kind of fault), the `field` refused (the option's name, such as `depth`, or
+`input`, `name`, `sizes` or `rules` for the input as a whole) and the value it `got` where there is one. Branch on
+`code` and `field`, never on the words, which may change between releases. The same codes but `fixings.pull`, with
+`frames.` for `fixings.`, are `@rulecad/frames`' (its README), and the error has the shape `@rulecad/fea`'s refusals
+have.
+
+| Code | The fault | An example |
+|---|---|---|
+| `fixings.input` | An input given wrongly: the wrong type, a number out of its range, an option it does not take, two that cannot go together, or one left out that is needed | `holeModel('M3', { depth: -2 })` |
+| `fixings.name` | A name it cannot read, or a size or kind none of its rule sets has: a thread, a head, a length that is not sold, a material, a magnet or pin size | `fixingModel('M7')`, `fixingModel('M3x14 cap')` |
+| `fixings.kind` | The wrong kind of thing for the function: a nut handed to a screw's, a set screw to a seat | `screwModel('M3 hex nut')` |
+| `fixings.rule` | A rule set without the figure the sums need, or with one written wrongly | `counterboreModel('K30')` (a screw for plastic has no clearance hole) |
+| `fixings.fit` | Each input is sound, but what they make does not fit, hold or print: deeper than the part, too thin a wall, a thread too fine for the printer, no sold length that fits | `nutPocketModel('M4', { thickness: 3 })` |
+| `fixings.pull` | A magnet whose maker's pull the kit does not hold: give it as `{ pull }`, in N | `magnetModel('disc magnet 7x3')` |
+
+A refusal one function passes on from another (a material read for a seat, say) keeps the first refusal's code, field
+and value: only its words are the caller's.
+
+```js
+import { holeModel, fixingModel, nutPocketModel } from '@rulecad/fixings';
+
+for (const refused of [() => holeModel('M3', { depth: -2 }), () => fixingModel('M7'), () => nutPocketModel('M4', { thickness: 3 })]) {
+  try { refused(); } catch (e) { console.log(e.code, e.field); }
+}
+```
+
+```text
+fixings.input depth
+fixings.name name
+fixings.fit sizes
+```
+
+### Printability
+
 `printable(x)` gives what a printer can make of anything this package draws, as findings: pass a model or the solid
 made from it. A hole, a seat or a printed thread gives its `.printable` finding for the direction it was drawn for
 (a teardrop on its side, a 45° roof going up from the bed, a laid-back flank). A fixing, and a screw, nut, washer or

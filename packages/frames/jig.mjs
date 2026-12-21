@@ -18,6 +18,7 @@ import { workOrder } from './beam.mjs';
 import { profileOf, options, roundConcave, ccw, combine, tongueLoop, pfig, FITTING_DEFAULTS } from './fitting.mjs';
 import { partSetup, weigh, closingFindings } from './panel.mjs';
 import { isNum, shown, mm2 as mm, r3, up as stepUp, finding, ruleAt } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { polygon, cylinder, cylinderElliptic, roundedRectangle } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -182,7 +183,11 @@ const cleanFigures = (k) => ({
 const rests = (...keys) => keys.map((x) => ({ name: `JIG_DEFAULTS.${x}`, value: J(x), kind: JIG_DEFAULTS[x].kind }));
 const loadOf = (what, F) => {
   const v = F ?? J('load');
-  if (!(isNum(v) && v > 0)) throw new Error(`${what}: load is the push on the jig in N, above 0 (got ${shown(F)})`);
+  if (!(isNum(v) && v > 0))
+    refuse('frames.input', `${what}: load is the push on the jig in N, above 0 (got ${shown(F)})`, {
+      field: 'load',
+      got: F,
+    });
   return v;
 };
 
@@ -203,13 +208,16 @@ function spanOf(p, place, dir) {
 const opName = (b, i) =>
   `${b.name}'s op ${workOrder(b).indexOf(i) + 1} (${b.ops[i].op}${b.ops[i].at ? ` at ${b.ops[i].at}` : ''})`;
 const opOf = (what, b, op, kinds) => {
-  if (b?.kind !== 'beam') throw new Error(`${what}: give a beam's model (beamModel), not ${shown(b)}`);
+  if (b?.kind !== 'beam')
+    refuse('frames.kind', `${what}: give a beam's model (beamModel), not ${shown(b)}`, { field: 'model', got: b });
   const i = isNum(op) ? op : b.ops.indexOf(op);
   const x = b.ops[i];
   const fits = b.ops.map((y, k) => (kinds.includes(y.op) ? `${k} (${y.op} at ${y.at})` : null)).filter(Boolean);
   if (!x || !kinds.includes(x.op))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: give one of ${b.name}'s ${kinds.join(' or ')} operations, by its index in the model's ops (in their place from end a) or the op itself: ${fits.length ? `it has ${fits.join(', ')}` : 'it has none'} (got ${shown(isNum(op) ? op : (op?.op ?? op))})`,
+      { field: 'input' },
     );
   return { x, i };
 };
@@ -229,17 +237,22 @@ const opOf = (what, b, op, kinds) => {
  */
 export function drillGuideModel(b, op, o = {}) {
   const what = 'drillGuideModel';
-  options(what, o ?? {}, ['from', 'load', 'printer', 'material']);
+  options(what, o, ['from', 'load', 'printer', 'material']);
   const { x, i } = opOf(what, b, op, JIG_KINDS['drill-guide'].ops),
     p = b.profile,
     L = b.length,
     place = b.places.find((q) => q.name === x.place);
   if (!place.slot)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${opName(b, i)} is in ${b.name}'s ${x.place} face, which is closed: a drill guide keys into the face's slot to centre its bush. Mark this hole from the sheet instead`,
+      { field: 'sizes' },
     );
   if (o.from != null && !['a', 'b'].includes(o.from))
-    throw new Error(`${what}: from is the end the stop goes on, a or b (got ${shown(o.from)})`);
+    refuse('frames.input', `${what}: from is the end the stop goes on, a or b (got ${shown(o.from)})`, {
+      field: 'from',
+      got: o.from,
+    });
   const k = partSetup(what, o),
     g = cleanFigures(k),
     F = loadOf(what, o.load),
@@ -260,8 +273,10 @@ export function drillGuideModel(b, op, o = {}) {
   const tw = r3(slot.opening - g.slip),
     dt = r3(slot.lip - k.fit);
   if (tw < 2 * k.line)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${slot.name}'s ${mm(slot.opening)} mm opening leaves a tongue ${mm(tw)} mm wide: too thin to print`,
+      { field: 'sizes' },
     );
   const hs = r3(J('stop') * deep),
     byBend = Math.cbrt((4 * F * hs ** 3) / (E * W * J('within'))),
@@ -271,13 +286,17 @@ export function drillGuideModel(b, op, o = {}) {
     length = r3(ts + sEnd),
     most = g.bed - 2 * J('edge');
   if (d < dia / 2 + 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${opName(b, i)} is ${mm(d)} mm from end ${from}, inside its own radius: no guide can stop on that end`,
+      { field: 'sizes' },
     );
   if (length > most + 1e-9) {
     const other = from === 'a' ? L - z : z;
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${opName(b, i)} is ${mm(d)} mm from end ${from}${o.from == null ? ` and ${mm(other)} mm from end ${from === 'a' ? 'b' : 'a'}` : ''}: a guide that reaches it is ${mm(length)} mm long, more than the ${mm(most)} mm the printer's ${mm(g.bed)} mm bed takes. Mark this hole from the sheet${o.from != null ? `, or stop the guide on end ${from === 'a' ? 'b' : 'a'}` : ''}`,
+      { field: 'sizes' },
     );
   }
   // what it takes: pressed on against the end, the stop bends as a cantilever hs long (6 F h / (W ts²)); the drill's side push
@@ -375,7 +394,10 @@ export function drillGuideModel(b, op, o = {}) {
  */
 export function drillGuide(m, o = {}) {
   if (m?.jig !== 'drill-guide')
-    throw new Error(`drillGuide: give a drill guide's model (drillGuideModel), not ${shown(m)}`);
+    refuse('frames.kind', `drillGuide: give a drill guide's model (drillGuideModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const t = m.plate.thickness,
     [lo, hi] = m.plate.span,
     sEnd = m.plate.length,
@@ -424,15 +446,17 @@ function markCut(label, mark) {
  */
 export function tapGuideModel(b, op, o = {}) {
   const what = 'tapGuideModel';
-  options(what, o ?? {}, ['shank', 'load', 'printer', 'material']);
+  options(what, o, ['shank', 'load', 'printer', 'material']);
   const { x, i } = opOf(what, b, op, JIG_KINDS['tap-guide'].ops),
     p = b.profile,
     k = partSetup(what, o),
     g = cleanFigures(k),
     F = loadOf(what, o.load);
   if (o.shank != null && !(isNum(o.shank) && o.shank >= x.major))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: shank is the tap's shank across in mm, at least its ${mm(x.major)} mm thread (got ${shown(o.shank)})`,
+      { field: 'shank', got: o.shank },
     );
   const shank = o.shank ?? r3(J('shank') * x.major),
     dia = r3(shank + g.slip + g.comp),
@@ -440,8 +464,10 @@ export function tapGuideModel(b, op, o = {}) {
   const missing = (x.bores ?? []).filter((n) => !b.bores.some((q) => q.name === n)),
     own = b.bores.filter((q) => q.end === x.end).map((q) => q.name);
   if (missing.length || !x.bores?.length)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${opName(b, i)} taps ${missing.length ? `bore ${missing.join(', ')}, which ${b.name} does not have` : 'no bore'}: end ${x.end} has ${own.length ? own.join(', ') : 'none'}`,
+      { field: 'sizes' },
     );
   const mx = x.end === 'a' ? 1 : -1,
     at = x.bores.map((n) => b.bores.find((q) => q.name === n).at).map(([bx, by]) => [r3(mx * bx), r3(by)]);
@@ -520,7 +546,11 @@ export function tapGuideModel(b, op, o = {}) {
 
 /** A tap guide's solid: in its print pose, or fitted on the beam's end. @param {object} m tapGuideModel's @param {{ pose?: 'print' | 'fit', mark?: object, ops?: object }} [o] @returns {object} */
 export function tapGuide(m, o = {}) {
-  if (m?.jig !== 'tap-guide') throw new Error(`tapGuide: give a tap guide's model (tapGuideModel), not ${shown(m)}`);
+  if (m?.jig !== 'tap-guide')
+    refuse('frames.kind', `tapGuide: give a tap guide's model (tapGuideModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const t = m.plate.thickness,
     {
       height: hs,
@@ -558,13 +588,16 @@ export function tapGuide(m, o = {}) {
  */
 export function lengthStopModel(profile, length, o = {}) {
   const what = 'lengthStopModel';
-  options(what, o ?? {}, ['load', 'printer', 'material', 'given']);
+  options(what, o, ['load', 'printer', 'material', 'given']);
   const p = profileOf(what, profile, o.given ?? {}),
     k = partSetup(what, o),
     g = cleanFigures(k),
     F = loadOf(what, o.load);
   if (!(isNum(length) && length > 0))
-    throw new Error(`${what}: length is the cut in mm, above 0 (got ${shown(length)})`);
+    refuse('frames.input', `${what}: length is the cut in mm, above 0 (got ${shown(length)})`, {
+      field: 'length',
+      got: length,
+    });
   const most = g.bed - 2 * J('edge'),
     n = Math.ceil(length / most - 1e-9),
     piece = r3(length / n),
@@ -629,9 +662,13 @@ export function lengthStopModel(profile, length, o = {}) {
 /** A length stop's block, or one piece of its gauge, in its print pose. @param {object} m lengthStopModel's @param {{ part?: 'block' | 'gauge', mark?: object, ops?: object }} [o] @returns {object} */
 export function lengthStop(m, o = {}) {
   if (m?.jig !== 'length-stop')
-    throw new Error(`lengthStop: give a length stop's model (lengthStopModel), not ${shown(m)}`);
+    refuse('frames.kind', `lengthStop: give a length stop's model (lengthStopModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const part = o.part ?? 'block';
-  if (!['block', 'gauge'].includes(part)) throw new Error(`lengthStop: part is block or gauge (got ${shown(o.part)})`);
+  if (!['block', 'gauge'].includes(part))
+    refuse('frames.input', `lengthStop: part is block or gauge (got ${shown(o.part)})`, { field: 'part', got: o.part });
   if (part === 'gauge') {
     const L = m.gauge.length,
       [gw, gh] = m.gauge.section,
@@ -697,33 +734,49 @@ export function lengthStop(m, o = {}) {
  */
 export function squareCornerModel(a, b, o = {}) {
   const what = 'squareCornerModel';
-  options(what, o ?? {}, ['hand', 'load', 'printer', 'material', 'given']);
+  options(what, o, ['hand', 'load', 'printer', 'material', 'given']);
   const k = partSetup(what, o),
     g = cleanFigures(k),
     F = loadOf(what, o.load),
     given = o.given ?? {},
     hand = o.hand ?? 'right';
   if (!['right', 'left'].includes(hand))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: hand is the way arm b runs, right (along n x u: a's face's outward normal crossed with a's direction away from b) or left (the mirror image) (got ${shown(o.hand)})`,
+      { field: 'hand', got: o.hand },
     );
   if (a && typeof a === 'object' && a.end != null && !['a', 'b'].includes(a.end))
-    throw new Error(`${what}: a.end is the end of a that meets b, a or b (got ${shown(a.end)})`);
+    refuse('frames.input', `${what}: a.end is the end of a that meets b, a or b (got ${shown(a.end)})`, {
+      field: 'a.end',
+      got: a.end,
+    });
   if (a && typeof a === 'object' && a.length != null && !(isNum(a.length) && a.length > 0))
-    throw new Error(`${what}: a.length is a's length in mm, above 0 (got ${shown(a.length)})`);
+    refuse('frames.input', `${what}: a.length is a's length in mm, above 0 (got ${shown(a.length)})`, {
+      field: 'a.length',
+      got: a.length,
+    });
   const side = (s, w) => {
     if (!s || typeof s !== 'object')
-      throw new Error(`${what}: ${w} is { profile, face${w === 'a' ? ', end, length' : ', edge'} } (got ${shown(s)})`);
+      refuse(
+        'frames.input',
+        `${what}: ${w} is { profile, face${w === 'a' ? ', end, length' : ', edge'} } (got ${shown(s)})`,
+        { field: w, got: s },
+      );
     const p = profileOf(what, s.profile, given),
       [fn, idx] = String(s.face ?? 'top').split('.'),
       place = p.faces[fn]?.[(idx ? +idx : 1) - 1];
     if (!place)
-      throw new Error(
+      refuse(
+        'frames.name',
         `${what}: ${w}'s ${p.name} has no face ${shown(s.face)}: give top, bottom, front or back, with .2 for a second slot`,
+        { field: 'name' },
       );
     if (!place.slot)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: ${w}'s ${p.name} ${s.face ?? 'top'} face is closed: a squaring corner keys into a slot on each beam`,
+        { field: 'sizes' },
       );
     const slot = p.slots[place.slot],
       tw = r3(slot.opening - g.slip);
@@ -732,7 +785,9 @@ export function squareCornerModel(a, b, o = {}) {
       dir = w === 'a' ? [sigma * place.normal[1], -sigma * place.normal[0]] : place.along,
       sp = spanOf(p, place, dir);
     if (tw < 2 * k.line)
-      throw new Error(`${what}: ${slot.name}'s opening leaves a tongue ${mm(tw)} mm wide: too thin to print`);
+      refuse('frames.fit', `${what}: ${slot.name}'s opening leaves a tongue ${mm(tw)} mm wide: too thin to print`, {
+        field: 'sizes',
+      });
     return {
       p,
       place,
@@ -751,7 +806,11 @@ export function squareCornerModel(a, b, o = {}) {
     end = a.end ?? 'a',
     h = hand === 'right' ? 1 : -1;
   if (!['lo', 'hi'].includes(edge))
-    throw new Error(`${what}: b.edge is the side of b's face that a stands on, lo or hi (got ${shown(b.edge)})`);
+    refuse(
+      'frames.input',
+      `${what}: b.edge is the side of b's face that a stands on, lo or hi (got ${shown(b.edge)})`,
+      { field: 'b.edge', got: b.edge },
+    );
   const arm = r3(J('arm') * Math.max(A.w, B.w)),
     la = arm,
     lb = arm,
@@ -864,10 +923,15 @@ export function squareCornerModel(a, b, o = {}) {
 /** A squaring corner's solid: in its print pose, or fitted on beam a (in a's frame). @param {object} m squareCornerModel's @param {{ pose?: 'print' | 'fit', mark?: object, ops?: object }} [o] @returns {object} */
 export function squareCorner(m, o = {}) {
   if (m?.jig !== 'square-corner')
-    throw new Error(`squareCorner: give a squaring corner's model (squareCornerModel), not ${shown(m)}`);
+    refuse('frames.kind', `squareCorner: give a squaring corner's model (squareCornerModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   if (o.pose === 'fit' && !m.fit)
-    throw new Error(
+    refuse(
+      'frames.input',
       `squareCorner: a corner on a's end b is fitted from a's length: give a.length to squareCornerModel`,
+      { field: 'input' },
     );
   const t = m.plate.thickness,
     fit = m.round,

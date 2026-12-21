@@ -478,9 +478,6 @@
     }
   },
   "packages/frames/guide.mjs": {
-    "complexity": {
-      "count": 1
-    },
     "no-shadow": {
       "count": 2
     }

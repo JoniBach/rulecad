@@ -1,4 +1,5 @@
 import { isNum, shown, ruleAt } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 // A guide's loads, as the margins of rails (carriageMargin), rods (rodMargin) and wheels (wheelMargin) read them: the
 // load on a carriage refused by name where it is not three numbers of force and three of moment, a ratio that comes out
 // as no number (a rating missing or zero) refused rather than passed, and a ball guide's rated life from its dynamic
@@ -35,8 +36,10 @@ export const LIFE_DEFAULTS = {
 export function guideLoad(what, load) {
   const ok = (v) => Array.isArray(v) && v.length === 3 && v.every(isNum);
   if (!load || !ok(load.force) || !ok(load.moment))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: load is { force: [along, across, out], moment: [roll, pitch, yaw] }, in N and N m in the carriage's frame (got ${shown(load)})`,
+      { field: 'load', got: load },
     );
   return load;
 }
@@ -49,8 +52,10 @@ export function guideLoad(what, load) {
 export function finiteRatios(what, ratios, set) {
   for (const [k, v] of Object.entries(ratios))
     if (!isNum(v))
-      throw new Error(
+      refuse(
+        'frames.rule',
         `${what}: the ${k} load over its rating came out as ${String(v)}: ${set}'s ratings are missing or zero, so its load cannot be held to them. Give its static ratings in its rule set`,
+        { field: 'rules' },
       );
 }
 
@@ -61,12 +66,16 @@ export function finiteRatios(what, ratios, set) {
  */
 export function lifeOptions(what, o) {
   if (o.duty != null && !(isNum(o.duty) && o.duty > 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: duty is the travel the guide must last, in km, above 0 (got ${shown(o.duty)}): left out, its life is said, not held to one`,
+      { field: 'duty', got: o.duty },
     );
   if (o.factor != null && !(isNum(o.factor) && o.factor >= 1))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: factor is the load factor its load is multiplied by for its life, 1 or more (got ${shown(o.factor)}): left out, ${LIFE_DEFAULTS.factor.value}`,
+      { field: 'factor', got: o.factor },
     );
   return { duty: o.duty ?? null, factor: o.factor ?? LIFE_DEFAULTS.factor.value };
 }

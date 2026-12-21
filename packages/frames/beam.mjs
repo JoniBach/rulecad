@@ -9,8 +9,9 @@ import jscad from '@jscad/modeling';
 import { profileModel, section, beamFigures, outline, DEFAULTS } from './profile.mjs';
 import { opsOf, opCutters } from './ops.mjs';
 import { printOptions, printedOf } from './printing.mjs';
-import { isNum, shown, mm2 as mm } from '@rulecad/fixings/internal';
+import { isNum, shown, mm2 as mm, passOn, reason } from '@rulecad/fixings/internal';
 import { anticlockwise } from '@rulecad/fea/geom';
+import { refuse } from '@rulecad/fea';
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -53,31 +54,40 @@ function endsOf(what, ends, m, printed = null) {
             ? [ends.a ?? 'cut', ends.b ?? 'cut']
             : null;
   if (!pair || pair.length !== 2)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ends is ${END_KINDS.join(' or ')} for both ends, [a, b], or { a, b } (got ${shown(ends)})`,
+      { field: 'ends', got: ends },
     );
   if (ends && typeof ends === 'object' && !Array.isArray(ends))
     for (const k of Object.keys(ends))
-      if (!['a', 'b'].includes(k)) throw new Error(`${what}: ends names end a and end b (got "${k}")`);
+      if (!['a', 'b'].includes(k))
+        refuse('frames.input', `${what}: ends names end a and end b (got "${k}")`, { field: 'ends' });
   const threaded = m.bores.filter((b) => b.thread != null);
   return Object.fromEntries(
     pair.map((k, i) => {
       const end = 'ab'[i];
       if (printed) {
         if (!PRINTED_ENDS.includes(k))
-          throw new Error(
+          refuse(
+            'frames.input',
             `${what}: a printed beam's end ${end} is ${PRINTED_ENDS.join(', ')} (tapped is printed as the beam's printed.end, ${printed.end}) (got ${shown(k)})`,
+            { field: 'ends', got: k },
           );
         const fix = k === 'tapped' ? printed.end : k;
         return [end, { kind: fix, thread: fix === 'cut' ? null : (m.end?.thread ?? null) }];
       }
       if (!END_KINDS.includes(k))
-        throw new Error(
+        refuse(
+          'frames.input',
           `${what}: end ${end} is ${END_KINDS.join(' or ')} (got ${shown(k)}). A mitre, a drilled hole and the rest are operations: { ops: [{ op: 'mitre', at: 'a', angle: 45, about: 'top' }] }`,
+          { field: 'ends', got: k },
         );
       if (k === 'tapped' && !threaded.length)
-        throw new Error(
+        refuse(
+          'frames.rule',
           `${what}: end ${end} is tapped, and ${m.name} has no bore with a thread to tap (bore_thread): leave it cut, or give the profile a bore_thread`,
+          { field: 'rules' },
         );
       return [end, { kind: k, thread: k === 'tapped' ? threaded[0].thread : null }];
     }),
@@ -98,7 +108,10 @@ const WORK = { cut: 0, mitre: 0, deburr: 1, tap: 3 };
  */
 export function workOrder(b) {
   if (!Array.isArray(b?.ops))
-    throw new Error(`workOrder: give a beam's model (beamModel), with its ops (got ${shown(b)})`);
+    refuse('frames.kind', `workOrder: give a beam's model (beamModel), with its ops (got ${shown(b)})`, {
+      field: 'model',
+      got: b,
+    });
   return b.ops
     .map((x, i) => i)
     .sort(
@@ -122,11 +135,18 @@ export function workOrder(b) {
 export function beamModel(profile, o = {}) {
   const what = 'beamModel';
   if (!o || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: the second argument is { length, ends, material } (got ${shown(o)})`);
+    refuse('frames.input', `${what}: the second argument is { length, ends, material } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
   for (const k of Object.keys(o))
-    if (!OPTIONS.includes(k)) throw new Error(`${what}: no option "${k}": it takes ${OPTIONS.join(', ')}`);
+    if (!OPTIONS.includes(k))
+      refuse('frames.input', `${what}: no option "${k}": it takes ${OPTIONS.join(', ')}`, { field: k });
   if (!(isNum(o.length) && o.length > 0))
-    throw new Error(`${what}: length is a number above 0, in mm from end a to end b (got ${shown(o.length)})`);
+    refuse('frames.input', `${what}: length is a number above 0, in mm from end a to end b (got ${shown(o.length)})`, {
+      field: 'length',
+      got: o.length,
+    });
   const given = o.given ?? {},
     pr = o.printed != null && o.printed !== false ? printOptions(what, o.printed) : null;
   const base = profile?.kind === 'profile' ? profile : profileModel(profile, {}, given);
@@ -136,7 +156,11 @@ export function beamModel(profile, o = {}) {
   const changed = material != null && material !== base.material?.name;
   if (changed) {
     if (typeof material !== 'string')
-      throw new Error(`${what}: material is a material set's name, such as al6063-t5 (got ${shown(o.material)})`);
+      refuse(
+        'frames.input',
+        `${what}: material is a material set's name, such as al6063-t5 (got ${shown(o.material)})`,
+        { field: 'material', got: o.material },
+      );
     // the same profile in another material: its own figures, the material changed, and the measured outline kept
     m = profileModel(
       { name: m.name, part: 'profile', rules: m.figures },
@@ -287,7 +311,10 @@ export function beamModel(profile, o = {}) {
   // operations: those given, a tap for an end said to be tapped, and a square cut at an end with no cut of its own
   const given_ = o.ops ?? [];
   if (!Array.isArray(given_))
-    throw new Error(`${what}: ops is a list of operations, [{ op: 'tap', at: 'a' }] (got ${shown(o.ops)})`);
+    refuse('frames.input', `${what}: ops is a list of operations, [{ op: 'tap', at: 'a' }] (got ${shown(o.ops)})`, {
+      field: 'ops',
+      got: o.ops,
+    });
   // printed: a tap at an end is the beam's printed end (an insert or a captive nut), a feature of the print, not an operation
   const list = pr
     ? given_.filter((x) => {
@@ -304,7 +331,7 @@ export function beamModel(profile, o = {}) {
   try {
     done = opsOf(b, list, beamAnchor, { printed: !!pr });
   } catch (e) {
-    throw new Error(`${what}: ${String(e.message).replace(/^beamAnchor: /, '')}`);
+    passOn(e, `${what}: ${reason(e, 'beamAnchor')}`);
   }
   for (const x of done.ops)
     if (x.op === 'tap') {
@@ -342,10 +369,18 @@ export function beamModel(profile, o = {}) {
  * @returns {object} a JSCAD geom3, with .model holding beamModel's numbers (its anchors and mass)
  */
 export function beam(m, o = {}) {
-  const what = 'beam',
-    display = o.display ?? 'preview';
+  const what = 'beam';
+  if (o === null || typeof o !== 'object' || Array.isArray(o))
+    refuse('frames.input', `${what}: the options are an object, { display, tracks, length, ... } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
+  const display = o.display ?? 'preview';
   if (!DISPLAYS.includes(display))
-    throw new Error(`${what}: display is ${DISPLAYS.join(' or ')} (got ${shown(display)})`);
+    refuse('frames.input', `${what}: display is ${DISPLAYS.join(' or ')} (got ${shown(display)})`, {
+      field: 'display',
+      got: display,
+    });
   const b = m?.kind === 'beam' ? m : beamModel(m, o),
     p = b.profile,
     L = b.length;
@@ -407,31 +442,44 @@ function trackCutters(p, L) {
  */
 export function beamAnchor(b, address) {
   const what = 'beamAnchor';
-  if (b?.kind !== 'beam') throw new Error(`${what}: give a beam's model (beamModel), not ${shown(b)}`);
+  if (b?.kind !== 'beam')
+    refuse('frames.kind', `${what}: give a beam's model (beamModel), not ${shown(b)}`, { field: 'model', got: b });
   if (typeof address !== 'string')
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: an address is a string such as 'a', 'a.1', 'top@120', 'top.2@-20' or 'top@50%' (got ${shown(address)})`,
+      { field: 'address', got: address },
     );
   const [name, at, ...more] = address.trim().split('@');
   const a = b.anchors[name];
   if (!a || more.length)
-    throw new Error(
+    refuse(
+      'frames.name',
       `${what}: ${b.name} has no "${address}": it has ${Object.keys(b.anchors).join(', ')}, and a face's place takes a distance after @ (top@120, top@-20, top@50%)`,
+      { field: 'name' },
     );
   if (at == null) return { name, ...a, origin: [...a.origin], distance: null };
   if (/^[ab](\.|$)/.test(name))
-    throw new Error(`${what}: "${address}": an end is where it is, so it takes no distance; a face does (top@120)`);
+    refuse(
+      'frames.input',
+      `${what}: "${address}": an end is where it is, so it takes no distance; a face does (top@120)`,
+      { field: 'sizes' },
+    );
   const t = at.trim(),
     share = /^(-?\d+(?:\.\d+)?)%$/.exec(t),
     L = b.length;
   if (!share && !/^-?\d+(\.\d+)?$/.test(t))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: "${address}": the distance is in mm from end a (120), from end b when negative (-20), or a share of the length (50%)`,
+      { field: 'sizes' },
     );
   const z = share ? (Number(share[1]) / 100) * L : t.startsWith('-') ? L + Number(t) : Number(t);
   if (!(z >= -1e-9 && z <= L + 1e-9))
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: "${address}" is past the end of ${b.name}: it is ${mm(L)} mm long, so a distance is from 0 to ${mm(L)} mm, -${mm(L)} to -0 from end b, or 0% to 100%`,
+      { field: 'sizes' },
     );
   return { name, origin: [a.origin[0], a.origin[1], z], axis: [...a.axis], ref: [...a.ref], distance: z };
 }
@@ -462,7 +510,9 @@ export function printable(x) {
         text: `${m.name} is a bought profile: beams of it are cut from stock, not printed`,
       },
     ];
-  throw new Error(
+  refuse(
+    'frames.kind',
     `printable: give a beam's model (beamModel), a profile's (profileModel), or a solid beam() made, not ${shown(x)}`,
+    { field: 'model', got: x },
   );
 }

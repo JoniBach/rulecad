@@ -9,6 +9,7 @@ import { SETS, FIELDS, OUTLINES } from './catalogue.mjs';
 import { polygonSection, torsionConstant, signedArea, gap } from './section.mjs';
 import { pointInPolygon } from '@rulecad/fea/geom';
 import { isNum, shown, near, mm2 } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 export { polygonSection, torsionConstant, signedArea } from './section.mjs';
 
@@ -116,21 +117,29 @@ export const slotNuts = () => ofPart('slot_nut');
  *   measured: MeasuredOutline | null, rests: string[] }} Profile
  */
 
-const finder = (given) => (name) => given.sets?.[name] ?? given.load?.(name) ?? SETS[name];
+const finder = (given) => (name) => given?.sets?.[name] ?? given?.load?.(name) ?? SETS[name];
 function figuresOf(what, set, change) {
+  if (change === null || typeof change !== 'object' || Array.isArray(change))
+    refuse('frames.input', `${what}: change is figures by their rules' names ({ width: 20 }), not ${shown(change)}`, {
+      field: 'change',
+      got: change,
+    });
   const figures = Object.fromEntries(Object.entries(set.rules).map(([n, r]) => [n, { ...r }]));
   for (const [n, c] of Object.entries(change)) {
     // a figure the set has, or one it could have: any name of the vocabulary's, so a typo is still caught
     if (!figures[n] && !FIELDS[n])
-      throw new Error(
+      refuse(
+        'frames.rule',
         `${what}: ${set.name} has no figure "${n}"${guess(n, [...Object.keys(figures), ...Object.keys(FIELDS)])}`,
+        { field: 'rules' },
       );
     const was = figures[n] ?? (FIELDS[n].unit != null ? { unit: FIELDS[n].unit } : {});
     figures[n] =
       typeof c === 'object' && c && !Array.isArray(c)
         ? { kind: 'given', source: `given to ${what}`, ...was, ...c }
         : { ...was, value: c, kind: 'given', source: `given to ${what}` };
-    if (figures[n].value == null) throw new Error(`${what}: ${n} needs a value (got ${shown(c)})`);
+    if (figures[n].value == null)
+      refuse('frames.input', `${what}: ${n} needs a value (got ${shown(c)})`, { field: n, got: c });
   }
   return figures;
 }
@@ -138,12 +147,14 @@ const reader = (what, name, figures) => {
   const v = (n, fallback) => figures[n]?.value ?? fallback;
   const num = (n, fallback) => {
     const x = v(n, fallback);
-    if (x != null && !isNum(x)) throw new Error(`${what}: ${name}: ${n} is a number (got ${shown(x)})`);
+    if (x != null && !isNum(x))
+      refuse('frames.input', `${what}: ${name}: ${n} is a number (got ${shown(x)})`, { field: n, got: x });
     return x;
   };
   const positive = (n) => {
     const x = v(n);
-    if (!(isNum(x) && x > 0)) throw new Error(`${what}: ${name}: ${n} is a number above 0 (got ${shown(x)})`);
+    if (!(isNum(x) && x > 0))
+      refuse('frames.input', `${what}: ${name}: ${n} is a number above 0 (got ${shown(x)})`, { field: n, got: x });
     return x;
   };
   return { v, num, positive };
@@ -161,12 +172,19 @@ export function slotModel(which, change = {}, given = {}) {
     find = finder(given);
   const set = typeof which === 'string' ? find(which) : which;
   if (typeof which === 'string' && !set)
-    throw new Error(
+    refuse(
+      'frames.name',
       `${what}: no slot family "${which}"${guess(which, slots())}. There are: ${slots().join(', ')}. For another, hand in a rule set of your own in the same names`,
+      { field: 'name' },
     );
   if (!set || typeof set !== 'object' || !set.rules)
-    throw new Error(`${what}: give a slot family's name (${slots().join(', ')}) or a rule set, not ${shown(which)}`);
-  if (set.part && set.part !== 'slot') throw new Error(`${what}: ${set.name} is a ${set.part}, not a slot`);
+    refuse(
+      'frames.input',
+      `${what}: give a slot family's name (${slots().join(', ')}) or a rule set, not ${shown(which)}`,
+      { field: 'name', got: which },
+    );
+  if (set.part && set.part !== 'slot')
+    refuse('frames.kind', `${what}: ${set.name} is a ${set.part}, not a slot`, { field: 'input' });
   const name = set.name ?? 'slot',
     figures = figuresOf(what, { ...set, name }, change),
     { num, positive, v } = reader(what, name, figures);
@@ -180,46 +198,74 @@ export function slotModel(which, change = {}, given = {}) {
     trackWidth = num('track_width', 0),
     trackAngle = num('track_angle', 90);
   if (!(opening < cavityWidth))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${name}: cavity_width is wider than opening, ${opening} (got ${cavityWidth}), or the slot holds no nut`,
+      { field: 'cavity_width', got: cavityWidth },
     );
   if (!(lip < cavityDepth))
-    throw new Error(`${what}: ${name}: cavity_depth is deeper than lip_thickness, ${lip} (got ${cavityDepth})`);
+    refuse('frames.input', `${what}: ${name}: cavity_depth is deeper than lip_thickness, ${lip} (got ${cavityDepth})`, {
+      field: 'cavity_depth',
+      got: cavityDepth,
+    });
   if (!(floorWidth > 0 && floorWidth <= cavityWidth))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${name}: floor_width is above 0 and at most cavity_width, ${cavityWidth} (got ${shown(floorWidth)})`,
+      { field: 'floor_width', got: floorWidth },
     );
   if (!(flankAngle > 0 && flankAngle <= 90))
-    throw new Error(`${what}: ${name}: flank_angle is above 0 and at most 90 degrees (got ${shown(flankAngle)})`);
+    refuse(
+      'frames.input',
+      `${what}: ${name}: flank_angle is above 0 and at most 90 degrees (got ${shown(flankAngle)})`,
+      { field: 'flank_angle', got: flankAngle },
+    );
   if (!(lipAngle >= 0 && lipAngle < 90))
-    throw new Error(`${what}: ${name}: lip_angle is from 0 to under 90 degrees (got ${shown(lipAngle)})`);
+    refuse('frames.input', `${what}: ${name}: lip_angle is from 0 to under 90 degrees (got ${shown(lipAngle)})`, {
+      field: 'lip_angle',
+      got: lipAngle,
+    });
   // where the flanks start, from the face: the floor's depth less what the flanks take to close in
   const under = lip + ((cavityWidth - opening) / 2) * Math.tan(lipAngle * RAD),
     closing = floorWidth < cavityWidth ? ((cavityWidth - floorWidth) / 2) * Math.tan(flankAngle * RAD) : 0,
     straight = cavityDepth - closing;
   if (straight < under - 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${name}: its flanks would start above the underside of its lips: closing from ${cavityWidth} to a floor of ${floorWidth} at ${flankAngle} degrees takes ${r4(closing)} of depth, and there is ${r4(cavityDepth - under)} below the lips. A wider floor_width, a deeper cavity_depth or a shallower flank_angle fits`,
+      { field: 'sizes' },
     );
   const grooveWidth = num('groove_width', 0),
     grooveDepth = num('groove_depth', 0);
   if (grooveWidth > 0 !== grooveDepth > 0 || grooveWidth < 0 || grooveDepth < 0)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${name}: a groove in the floor has both groove_width and groove_depth above 0 (got ${shown(v('groove_width'))} and ${shown(v('groove_depth'))})`,
+      { field: 'input' },
     );
   if (grooveWidth && !(grooveWidth < floorWidth))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${name}: groove_width is narrower than the floor, ${floorWidth} (got ${grooveWidth}): a groove as wide as the floor is a deeper cavity_depth`,
+      { field: 'groove_width', got: grooveWidth },
     );
   if (trackWidth) {
     if (!(trackWidth > opening))
-      throw new Error(`${what}: ${name}: track_width is wider than opening, ${opening} (got ${trackWidth})`);
+      refuse('frames.input', `${what}: ${name}: track_width is wider than opening, ${opening} (got ${trackWidth})`, {
+        field: 'track_width',
+        got: trackWidth,
+      });
     if (!(trackAngle > 0 && trackAngle < 180))
-      throw new Error(`${what}: ${name}: track_angle is between 0 and 180 degrees (got ${shown(trackAngle)})`);
+      refuse('frames.input', `${what}: ${name}: track_angle is between 0 and 180 degrees (got ${shown(trackAngle)})`, {
+        field: 'track_angle',
+        got: trackAngle,
+      });
     const deep = (trackWidth - opening) / 2 / Math.tan((trackAngle / 2) * RAD);
     if (deep > lip + 1e-9)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: ${name}: its V mouth is ${r4(deep)} deep, more than lip_thickness (${lip}): a narrower track_width or a wider track_angle fits`,
+        { field: 'sizes' },
       );
   }
   return {
@@ -249,7 +295,11 @@ export function slotModel(which, change = {}, given = {}) {
  * @param {Slot} slot @returns {number[][]}
  */
 export function slotPath(slot) {
-  if (!slot || slot.kind !== 'slot') throw new Error(`slotPath: give a slot's model (slotModel), not ${shown(slot)}`);
+  if (!slot || slot.kind !== 'slot')
+    refuse('frames.kind', `slotPath: give a slot's model (slotModel), not ${shown(slot)}`, {
+      field: 'slot',
+      got: slot,
+    });
   const {
     opening: o,
     lip: t,
@@ -294,8 +344,10 @@ function faceSlots(what, name, rule, written, count) {
     .map((s) => s.trim())
     .filter(Boolean);
   if (each.length !== 1 && each.length !== count)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${name}: ${rule} names one slot family (or closed) for the whole face, or ${count}, one for each slot along it (got ${shown(written)})`,
+      { field: 'written', got: written },
     );
   return Array.from({ length: count }, (_, i) => {
     const s = each.length === 1 ? each[0] : each[i];
@@ -313,24 +365,37 @@ function faceSlots(what, name, rule, written, count) {
 export function readOutline(data) {
   const what = 'readOutline';
   if (!data || typeof data !== 'object' || Array.isArray(data))
-    throw new Error(`${what}: an outline is an object with "source", "licence" and "loops", not ${shown(data)}`);
+    refuse(
+      'frames.input',
+      `${what}: an outline is an object with "source", "licence" and "loops", not ${shown(data)}`,
+      { field: 'data', got: data },
+    );
   for (const k of ['source', 'licence'])
     if (!(typeof data[k] === 'string' && data[k]))
-      throw new Error(
+      refuse(
+        'frames.input',
         `${what}: an outline says its ${k}: what it was measured from, and the terms that came with it (got ${shown(data[k])})`,
+        { field: 'input' },
       );
   if (data.unit != null && data.unit !== 'mm')
-    throw new Error(`${what}: an outline is in mm (got unit ${shown(data.unit)})`);
+    refuse('frames.input', `${what}: an outline is in mm (got unit ${shown(data.unit)})`, { field: 'input' });
   if (!Array.isArray(data.loops) || !data.loops.length)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: "loops" is a list of closed loops, each a list of [x, y] points (got ${shown(data.loops)})`,
+      { field: 'loops', got: data.loops },
     );
   const loops = data.loops.map((loop, i) => {
-    if (!Array.isArray(loop) || loop.length < 3) throw new Error(`${what}: loop ${i + 1} needs at least 3 points`);
+    if (!Array.isArray(loop) || loop.length < 3)
+      refuse('frames.input', `${what}: loop ${i + 1} needs at least 3 points`, { field: 'sizes' });
     for (const p of loop)
       if (!(Array.isArray(p) && p.length === 2 && p.every(isNum)))
-        throw new Error(`${what}: loop ${i + 1}: a point is [x, y] in mm (got ${shown(p)})`);
-    if (Math.abs(signedArea(loop)) < 1e-9) throw new Error(`${what}: loop ${i + 1} encloses no area`);
+        refuse('frames.input', `${what}: loop ${i + 1}: a point is [x, y] in mm (got ${shown(p)})`, {
+          field: 'outline',
+          got: p,
+        });
+    if (Math.abs(signedArea(loop)) < 1e-9)
+      refuse('frames.input', `${what}: loop ${i + 1} encloses no area`, { field: 'sizes' });
     return loop.map(([x, y]) => [x, y]);
   });
   const turned = loops.map((loop, i) => {
@@ -357,28 +422,40 @@ export function profileModel(which, change = {}, given = {}) {
   if (typeof which === 'string') {
     set = find(which) ?? find(`profile-${which}`);
     if (!set)
-      throw new Error(
+      refuse(
+        'frames.name',
         `${what}: no profile "${which}"${guess(
           which.replace(/^profile-/, ''),
           profiles().map((n) => n.replace(/^profile-/, '')),
         )}. There are: ${profiles().join(', ')}. For another, hand in a rule set of your own in the same names`,
+        { field: 'name', got: which },
       );
   }
   if (!set || typeof set !== 'object' || !set.rules)
-    throw new Error(`${what}: give a profile's name (${profiles().join(', ')}) or a rule set, not ${shown(which)}`);
-  if (set.part && set.part !== 'profile') throw new Error(`${what}: ${set.name} is a ${set.part}, not a profile`);
+    refuse(
+      'frames.input',
+      `${what}: give a profile's name (${profiles().join(', ')}) or a rule set, not ${shown(which)}`,
+      { field: 'name', got: which },
+    );
+  if (set.part && set.part !== 'profile')
+    refuse('frames.kind', `${what}: ${set.name} is a ${set.part}, not a profile`, { field: 'input' });
   const name = set.name ?? 'profile',
     figures = figuresOf(what, { ...set, name }, change),
     { v, num, positive } = reader(what, name, figures);
   const family = v('family');
   if (!FAMILIES.includes(family))
-    throw new Error(`${what}: ${name}: family is one of ${FAMILIES.join(', ')} (got ${shown(family)})`);
+    refuse('frames.input', `${what}: ${name}: family is one of ${FAMILIES.join(', ')} (got ${shown(family)})`, {
+      field: 'family',
+      got: family,
+    });
   const width = positive('width'),
     height = positive('height'),
     round = family === 'round-tube' || family === 'round-bar';
   if (round && width !== height)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${name}: a round section's width and height are both its diameter (got ${width} and ${height})`,
+      { field: 'input' },
     );
   const series = num('series', Math.min(width, height)),
     cells = [num('cells_across', 1), num('cells_up', 1)];
@@ -387,7 +464,10 @@ export function profileModel(which, change = {}, given = {}) {
     ['cells_up', cells[1]],
   ])
     if (!(Number.isInteger(c) && c >= 1))
-      throw new Error(`${what}: ${name}: ${k} is a whole number of cells, 1 or more (got ${shown(c)})`);
+      refuse('frames.input', `${what}: ${name}: ${k} is a whole number of cells, 1 or more (got ${shown(c)})`, {
+        field: k,
+        got: c,
+      });
   const pitch = [width / cells[0], height / cells[1]],
     cornerRadius = num('corner_radius', 0),
     wall = num('wall', 0);
@@ -407,30 +487,41 @@ export function profileModel(which, change = {}, given = {}) {
       c[1] >= 1 &&
       c[1] <= cells[1]
     ))
-      throw new Error(
+      refuse(
+        'frames.input',
         `${what}: ${name}: cells_absent is across,up pairs inside the grid of ${cells[0]} by ${cells[1]}, counted from 1, with semicolons between: 2,2; 3,2 (got ${shown(v('cells_absent'))})`,
+        { field: 'cells_absent' },
       );
-  if (absent.length >= cells[0] * cells[1]) throw new Error(`${what}: ${name}: cells_absent leaves no cell`);
+  if (absent.length >= cells[0] * cells[1])
+    refuse('frames.fit', `${what}: ${name}: cells_absent leaves no cell`, { field: 'sizes' });
   const has = (i, j) =>
       i >= 0 && j >= 0 && i < cells[0] && j < cells[1] && !absent.some((c) => c[0] === i + 1 && c[1] === j + 1),
     centre = (i, j) => [(i - (cells[0] - 1) / 2) * pitch[0], (j - (cells[1] - 1) / 2) * pitch[1]];
   if (!(cornerRadius >= 0 && cornerRadius <= Math.min(width, height) / 2))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${name}: corner_radius is from 0 to half the smaller side, ${Math.min(width, height) / 2} (got ${shown(cornerRadius)})`,
+      { field: 'corner_radius', got: cornerRadius },
     );
   if (
     ['tube', 'round-tube', 'angle', 'channel'].includes(family) &&
     !(wall > 0 && wall < Math.min(width, height) / (family === 'angle' ? 1 : 2))
   )
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${name}: a ${family} needs a wall above 0 and thinner than ${family === 'angle' ? 'its legs' : 'half its smaller side'} (got ${shown(v('wall'))})`,
+      { field: 'input' },
     );
   // ---- slots: the family on every face, then each face's own ----
   const slotted = !['tube', 'round-tube', 'angle', 'channel', 'bar', 'round-bar'].includes(family),
     all = v('slot', 'closed');
   for (const f of ['slot', ...FACES.map((n) => `slot_${n}`)])
     if (!slotted && figures[f] && !/^(closed|none)$/.test(String(v(f))))
-      throw new Error(`${what}: ${name}: a ${family} has no slots, so ${f} is closed or left out (got ${shown(v(f))})`);
+      refuse(
+        'frames.input',
+        `${what}: ${name}: a ${family} has no slots, so ${f} is closed or left out (got ${shown(v(f))})`,
+        { field: 'input' },
+      );
   const slotsUsed = {},
     faces = {},
     place = { top: [0, 1, 1, 0], bottom: [0, -1, 1, 0], front: [-1, 0, 0, 1], back: [1, 0, 0, 1] };
@@ -444,8 +535,10 @@ export function profileModel(which, change = {}, given = {}) {
       if (slot && !slotsUsed[slot]) {
         const s = find(slot);
         if (!s)
-          throw new Error(
+          refuse(
+            'frames.name',
             `${what}: ${name}: no slot family "${slot}"${guess(slot, slots())}. There are: ${slots().join(', ')}`,
+            { field: 'name' },
           );
         slotsUsed[slot] = slotModel(s, {}, given);
       }
@@ -492,8 +585,10 @@ export function profileModel(which, change = {}, given = {}) {
         : at.split(';').map((p) => p.split(',').map((x) => Number(x.trim())));
     for (const c of centres) {
       if (!(c.length === 2 && c.every(isNum)))
-        throw new Error(
+        refuse(
+          'frames.input',
           `${what}: ${name}: bore_at is cells, none, or x,y pairs with semicolons between: -10,0; 10,0 (got ${shown(at)})`,
+          { field: 'bore_at', got: at },
         );
       bores.push({ at: c, diameter: boreD, ...thread('bore_thread'), where: at === 'cells' ? 'cell' : 'given' });
     }
@@ -506,10 +601,15 @@ export function profileModel(which, change = {}, given = {}) {
         .split(',')
         .map((x) => Number(x.trim()));
     if (!threadSet(et, find))
-      throw new Error(`${what}: ${name}: end_thread is a thread its rule sets know, as M4 (got ${shown(et)})`);
+      refuse('frames.input', `${what}: ${name}: end_thread is a thread its rule sets know, as M4 (got ${shown(et)})`, {
+        field: 'end_thread',
+        got: et,
+      });
     if (!(ea.length === 2 && ea.every(isNum) && Math.abs(ea[0]) < width / 2 && Math.abs(ea[1]) < height / 2))
-      throw new Error(
+      refuse(
+        'frames.input',
         `${what}: ${name}: end_at is x,y inside the section, from its middle: 0,-3.9 (got ${shown(v('end_at'))})`,
+        { field: 'end_at' },
       );
     end = { thread: String(et), at: ea };
   }
@@ -536,8 +636,10 @@ export function profileModel(which, change = {}, given = {}) {
     const hw = positive('corner_hollow_wall'),
       c = hw + hollowW / 2;
     if (!(c + hollowW / 2 < Math.min(width, height) / 2))
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: ${name}: a corner hollow of ${hollowW} behind a wall of ${hw} passes the middle of the section`,
+        { field: 'sizes' },
       );
     for (const [a, b] of [
       [-1, -1],
@@ -553,16 +655,24 @@ export function profileModel(which, change = {}, given = {}) {
   if (base && !slotsUsed[base]) slotsUsed[base] = slotModel(find(base) ?? base, {}, given);
   const chamberWidth = num('chamber_width', base ? slotsUsed[base].cavityWidth : 0);
   if (!(chamberWidth >= 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${name}: chamber_width is 0 (a solid web between cells) or more (got ${shown(chamberWidth)})`,
+      { field: 'chamber_width', got: chamberWidth },
     );
   const chamberLength = num('chamber_length', 0);
   if (!(chamberLength >= 0 && chamberLength < Math.min(...pitch)))
-    throw new Error(`${what}: ${name}: chamber_length is from 0 to under a cell's size (got ${shown(chamberLength)})`);
+    refuse(
+      'frames.input',
+      `${what}: ${name}: chamber_length is from 0 to under a cell's size (got ${shown(chamberLength)})`,
+      { field: 'chamber_length', got: chamberLength },
+    );
   const chamberDepth = num('chamber_depth', base ? slotsUsed[base].cavityDepth : 0);
   if (figures.chamber_depth && !(chamberDepth > 0 && chamberDepth < Math.min(...pitch) / 2))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${name}: chamber_depth is above 0 and under half a cell's size, ${Math.min(...pitch) / 2} (got ${shown(chamberDepth)})`,
+      { field: 'chamber_depth', got: chamberDepth },
     );
   if (base && chamberWidth > 0) {
     // An end that points at an outside face has chamber_width. An end that points at a place where four cells meet (a
@@ -611,11 +721,13 @@ export function profileModel(which, change = {}, given = {}) {
   if (figures.material) {
     const m = find(String(v('material')));
     if (!m)
-      throw new Error(
+      refuse(
+        'frames.name',
         `${what}: ${name}: material names a material's rule set, and there is no "${v('material')}"${guess(
           v('material'),
           Object.keys(SETS).filter((n) => SETS[n].rules.density),
         )}`,
+        { field: 'material' },
       );
     const mv = (k) => (isNum(m.rules[k]?.value) ? m.rules[k].value : null);
     material = {
@@ -629,7 +741,11 @@ export function profileModel(which, change = {}, given = {}) {
     };
   }
   const lengths = v('lengths', []);
-  if (!Array.isArray(lengths)) throw new Error(`${what}: ${name}: lengths is a list (got ${shown(lengths)})`);
+  if (!Array.isArray(lengths))
+    refuse('frames.input', `${what}: ${name}: lengths is a list (got ${shown(lengths)})`, {
+      field: 'lengths',
+      got: lengths,
+    });
   const supply = {
     lengths,
     cutMin: num('cut_length_min', null),
@@ -639,10 +755,12 @@ export function profileModel(which, change = {}, given = {}) {
     twist: num('twist_per_metre', null),
   };
   // a measured outline: the one handed in, or the kit's own beside the set (rules/outlines/<name>.json)
-  const drawn = given.outline ?? OUTLINES[name];
+  const drawn = given?.outline ?? OUTLINES[name];
   if (family === 'custom' && !drawn)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: ${name}: a custom profile is its outline, and none came with it: hand one in ({ outline: { source, licence, loops } }), or keep it beside the set as rules/outlines/${name}.json`,
+      { field: 'sizes' },
     );
   const measured = drawn ? readOutline(drawn) : null;
   const size = round ? `Ø${mm2(width)}` : `${mm2(width)} x ${mm2(height)}`,
@@ -693,8 +811,20 @@ export function profileModel(which, change = {}, given = {}) {
 // ---------- the outline ----------
 const SEG = 12; // segments to a quarter turn
 function isModel(what, m) {
-  if (!m || m.kind !== 'profile') throw new Error(`${what}: give a profile's model (profileModel), not ${shown(m)}`);
+  if (!m || m.kind !== 'profile')
+    refuse('frames.kind', `${what}: give a profile's model (profileModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   return m;
+}
+// section's and profileFindings' options, refused by name where they are not an object (null threw a TypeError)
+function sectionOptions(what, o) {
+  if (o === null || typeof o !== 'object' || Array.isArray(o))
+    refuse('frames.input', `${what}: the options are an object, { torsion, cells } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
 }
 // A circle as a polygon of the same area, so a bore takes away what a round hole does
 function circle([cx, cy], d, clockwise) {
@@ -854,8 +984,10 @@ export function outline(model) {
       d = [to[0] - from[0], to[1] - from[1]],
       next = sides.get(key(...to));
     if (!next || ++walked > sides.size)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `outline: ${m.name}: its cells do not make one piece with one outside (cells_absent leaves a hole, or cells touching only at a corner)`,
+        { field: 'sizes' },
       );
     const c = [(cell[0] - (nx - 1) / 2) * px, (cell[1] - (ny - 1) / 2) * py],
       place = m.faces[face].find(
@@ -882,8 +1014,10 @@ export function outline(model) {
     side = next;
   } while (side !== first);
   if (walked !== sides.size)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `outline: ${m.name}: its cells do not make one piece with one outside (cells_absent leaves a hole, or cuts the section in two)`,
+      { field: 'sizes' },
     );
   loops.push(outer);
   if (family === 'tube') loops.push(roundRect(W - 2 * t, H - 2 * t, Math.max(0, r - t)).reverse());
@@ -906,8 +1040,9 @@ export function outline(model) {
  *   sheet: Record<string, { sheet: number, computed: number, difference: number }> }} mm², mm, mm⁴, mm³, kg/m
  */
 export function section(model, o = {}) {
-  const m = isModel('section', model),
-    { loops, measured } = outline(m),
+  const m = isModel('section', model);
+  sectionOptions('section', o);
+  const { loops, measured } = outline(m),
     p = polygonSection(loops);
   let xa = Infinity,
     xb = -Infinity,
@@ -1011,8 +1146,10 @@ export function profileChoices(model) {
     F = beamFigures(m),
     mat = m.material;
   if (!(mat?.modulus > 0))
-    throw new Error(
+    refuse(
+      'frames.rule',
       `profileChoices: ${m.name} names no material with a modulus, so it cannot be sized: give it one (material: al6063-t5)`,
+      { field: 'sizes' },
     );
   const section = {
     A: F.area.value,
@@ -1052,8 +1189,9 @@ export function profileChoices(model) {
  * @returns {import('./finding-type.mjs').Finding[]}
  */
 export function profileFindings(model, o = {}) {
-  const m = isModel('profileFindings', model),
-    out = [],
+  const m = isModel('profileFindings', model);
+  sectionOptions('profileFindings', o);
+  const out = [],
     f2 = (x) => String(+x.toFixed(2));
   const say = (level, code, text, extra = {}) => out.push({ level, code, text, ...extra });
   if (!m.measured && !['round-bar', 'round-tube', 'angle', 'channel'].includes(m.family)) {

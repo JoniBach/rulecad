@@ -22,7 +22,8 @@ import { fixingModel } from '@rulecad/fixings';
 import { beamModel } from './beam.mjs';
 import { blindKeyBlocked } from './keyreach.mjs';
 // (generate's messages say three decimals, fixings' mm, where the rest of frames says two)
-import { shown, r3, mm } from '@rulecad/fixings/internal';
+import { shown, r3, mm, passOn, reason } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 /**
  * The kinds of frame there are, each with the size it takes (inside and outside: [width, depth, height], or a
@@ -151,22 +152,29 @@ function feetOf(w, f) {
   if (f == null) return { feet: null, footWith: {} };
   if (typeof f === 'string') {
     if (FOOT_KEYS[f])
-      throw new Error(
+      refuse(
+        'frames.input',
         `${w}: feet ${shown(f)} needs its ${f}'s own figures, from its maker's drawing: give feet { kind: '${f}', holes: [x, y], thread: 'M6' }, holes its bolt holes' spacing in mm and thread its bolts' (top, its top plate's thickness, is taken as ${END_DEFAULTS.top.value} mm where left out, an estimate)`,
+        { field: 'input' },
       );
-    if (!FRAME_FEET[f] && !f.startsWith('fitting-')) throw new Error(`${w}: feet is ${kinds} (got ${shown(f)})`);
+    if (!FRAME_FEET[f] && !f.startsWith('fitting-'))
+      refuse('frames.input', `${w}: feet is ${kinds} (got ${shown(f)})`, { field: 'feet', got: f });
     return { feet: f, footWith: {} };
   }
   if (typeof f !== 'object' || Array.isArray(f) || !FOOT_KEYS[f.kind])
-    throw new Error(`${w}: feet is ${kinds} (got ${shown(f)})`);
+    refuse('frames.input', `${w}: feet is ${kinds} (got ${shown(f)})`, { field: 'feet', got: f });
   const { kind, ...rest } = f;
   for (const k of Object.keys(rest))
     if (!FOOT_KEYS[kind].includes(k))
-      throw new Error(`${w}: feet { kind: '${kind}' } has no "${k}": it takes ${FOOT_KEYS[kind].join(', ')}`);
+      refuse('frames.input', `${w}: feet { kind: '${kind}' } has no "${k}": it takes ${FOOT_KEYS[kind].join(', ')}`, {
+        field: k,
+      });
   for (const k of ['holes', 'thread'])
     if (rest[k] == null)
-      throw new Error(
+      refuse(
+        'frames.input',
         `${w}: feet { kind: '${kind}' } needs holes (its bolt holes' spacing [x, y] in mm) and thread (its bolts', as 'M6'), from its maker's drawing (got no ${k})`,
+        { field: 'input' },
       );
   return { feet: kind, footWith: rest };
 }
@@ -191,6 +199,15 @@ function feetOf(w, f) {
  * @returns {{ kind: string, profile: string, width: number, join: object, arrangement: 'face' | 'node', inside: number[], outside: number[], envelope: { size: number[], from: number[] } | null, beams: object[], joins: object[], braced: number, ends: object[], panels: object[], moving: object | null, lengths: { length: number, count: number, ids: string[] }[] }}
  */
 export function frameModel(kind, o = {}) {
+  if (o === null || typeof o !== 'object' || Array.isArray(o))
+    refuse(
+      'frames.input',
+      `frameModel: the options are an object, { inside or outside, profile, ... } (got ${shown(o)})`,
+      {
+        field: 'options',
+        got: o,
+      },
+    );
   // an outside is the whole frame's, its feet and end caps with its beams: made once to find what they add round the
   // beams, then again with the beams that much smaller
   let m;
@@ -225,18 +242,28 @@ function addedBy(kind, m) {
 function generate(kind, o, less) {
   const spec = FRAME_KINDS[kind];
   if (!spec)
-    throw new Error(`frameModel: no kind of frame ${shown(kind)}: there are ${Object.keys(FRAME_KINDS).join(', ')}`);
+    refuse(
+      'frames.name',
+      `frameModel: no kind of frame ${shown(kind)}: there are ${Object.keys(FRAME_KINDS).join(', ')}`,
+      { field: 'name' },
+    );
   const w = `frameModel: a ${kind}`;
   if (!o || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w} takes { inside or outside, profile, join, feet, caps, braces, panels${kind === 'shelf' ? ', shelves' : ''} } (got ${shown(o)})`,
+      { field: 'options', got: o },
     );
   for (const k of Object.keys(o))
     if (!KEYS.includes(k))
-      throw new Error(`${w} has no "${k}": it takes ${KEYS.filter((x) => x !== 'given').join(', ')}`);
+      refuse('frames.input', `${w} has no "${k}": it takes ${KEYS.filter((x) => x !== 'given').join(', ')}`, {
+        field: k,
+      });
   if ((o.inside == null) === (o.outside == null))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w} is asked for by one size: inside (the volume it encloses) or outside (the volume it must fit in), [${spec.size.join(', ')}] in mm (got ${o.inside == null ? 'neither' : 'both'})`,
+      { field: 'input' },
     );
   const by = o.inside != null ? 'inside' : 'outside',
     size = o[by];
@@ -245,55 +272,78 @@ function generate(kind, o, less) {
     size.length !== spec.size.length ||
     !size.every((x) => typeof x === 'number' && Number.isFinite(x) && x > 0)
   )
-    throw new Error(`${w}: ${by} is [${spec.size.join(', ')}], each a number of mm above 0 (got ${shown(size)})`);
-  if (o.shelves != null && kind !== 'shelf') throw new Error(`${w} has no shelves: give them on a shelf`);
+    refuse(
+      'frames.input',
+      `${w}: ${by} is [${spec.size.join(', ')}], each a number of mm above 0 (got ${shown(size)})`,
+      { field: 'size', got: size },
+    );
+  if (o.shelves != null && kind !== 'shelf')
+    refuse('frames.input', `${w} has no shelves: give them on a shelf`, { field: 'input' });
   const shelves = kind === 'shelf' ? (o.shelves ?? 1) : 0;
   if (!Number.isInteger(shelves) || shelves < 0 || shelves > 20)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: shelves is a whole number of rings between the bottom and the top, 1 to 20 (got ${shown(o.shelves)})`,
+      { field: 'shelves', got: o.shelves },
     );
   // the profile: square, so each beam's width is the same whichever way it lies
   if (typeof o.profile !== 'string' || !o.profile)
-    throw new Error(`${w}: profile names a square profile, such as 2020-misumi-hfs5 (got ${shown(o.profile)})`);
+    refuse('frames.input', `${w}: profile names a square profile, such as 2020-misumi-hfs5 (got ${shown(o.profile)})`, {
+      field: 'profile',
+      got: o.profile,
+    });
   let P;
   try {
     P = profileModel(o.profile, {}, o.given ?? {});
   } catch (e) {
-    throw new Error(`${w}: ${String(e.message).replace(/^\w+: /, '')}`);
+    passOn(e, `${w}: ${reason(e)}`);
   }
   if (Math.abs(P.width - P.height) > 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: a generated frame takes a square profile, and ${o.profile} is ${mm(P.width)} x ${mm(P.height)} mm: its beams would face differently by which way they lie. Choose a square one (2020, 3030, 4040), or write the frame out (cad frame --expand) and change its beams by hand`,
+      { field: 'sizes' },
     );
   const p = P.width;
   // the join, and the arrangement it asks for
   const join = typeof o.join === 'string' ? { kind: o.join } : o.join == null ? { kind: 'blind' } : { ...o.join };
   if (!join || typeof join !== 'object' || Array.isArray(o.join))
-    throw new Error(`${w}: join is a kind (blind) or { kind, fitting, screw, nut } (got ${shown(o.join)})`);
+    refuse('frames.input', `${w}: join is a kind (blind) or { kind, fitting, screw, nut } (got ${shown(o.join)})`, {
+      field: 'join',
+      got: o.join,
+    });
   for (const k of Object.keys(join))
     if (!['kind', 'fitting', 'screw', 'nut', 'estimate'].includes(k))
-      throw new Error(`${w}: join takes kind, fitting, screw, nut and estimate (got "${k}")`);
+      refuse('frames.input', `${w}: join takes kind, fitting, screw, nut and estimate (got "${k}")`, { field: 'join' });
   if (!FRAME_JOINS[join.kind])
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: join is one of ${Object.keys(FRAME_JOINS).join(', ')} (got ${shown(join.kind)})${JOINS[join.kind] ? `: a ${join.kind} join is ${JOINS[join.kind].what}, and no generator arranges corners for it. Generate with blind and change the joins by hand` : ''}`,
+      { field: 'join', got: join.kind },
     );
   const arrangement = FRAME_JOINS[join.kind].corners;
   // the slots of the profile's faces: a join that holds by them is refused on a profile with none (a tube, a bar, an
   // angle), as cad's check would fail it at every join
   const slotted = Object.keys(P.faces).filter((f) => P.faces[f].some((q) => q.slot));
   if (JOINS[join.kind].slot && !slotted.length)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: a ${join.kind} join is ${JOINS[join.kind].what}, and ${o.profile} has no slot in any face, so no join a generator arranges holds a frame of it. Choose a slotted profile (2020, 3030, 4040), or draw its beams and joins by hand`,
+      { field: 'sizes' },
     );
   // a printed fitting's slot nuts: every butting beam is shut at both ends by the joins there, so a nut that slides in
   // from an end cannot reach its place. The generator asks for nuts that go in through the slot's opening (drop-in)
   if (join.nut != null && join.fitting !== 'printed')
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: join.nut names the slot nuts a printed fitting is drawn for: give "fitting": "printed" on a bracket or gusset join, or leave nut out (got ${shown(join.nut)})`,
+      { field: 'join.nut', got: join.nut },
     );
   if (join.nut != null && !THROUGH.includes(join.nut))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: join.nut is a slot nut that goes in through the slot's opening, ${THROUGH.join(', ')}: every butting beam of a generated frame is shut at both ends by its joins, so a nut that slides in from an end cannot reach its place (got ${shown(join.nut)})`,
+      { field: 'join.nut', got: join.nut },
     );
   buildable(w, join, o.given);
   // the slot nut a printed fitting (the join's, or a brace's bracket) is drawn for: the first that goes in through the
@@ -313,32 +363,44 @@ function generate(kind, o, less) {
   if (join.fitting === 'printed' && join.nut == null) {
     join.nut = throughNut();
     if (!join.nut)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${w}: a printed ${join.kind} is held by slot nuts that go in through the slot's opening (${THROUGH.join(', ')}), and the kit has none for ${o.profile}'s slot (${slotNames}): give a nut set of your own in given.sets, or ${joinsInstead(P, 'printed', o.profile, slotNames, null)}`,
+        { field: 'input' },
       );
   }
   if (join.fitting === 'printed' && join.nut != null && !nutKinds(join.nut))
-    throw new Error(
+    refuse(
+      'frames.name',
       `${w}: the kit has no ${join.nut} slot nut for ${o.profile}'s slot (${slotNames})${throughNut() ? `: ${throughNut()} has one` : `: give a nut set of your own in given.sets, or ${joinsInstead(P, 'printed', o.profile, slotNames, null)}`}`,
+      { field: 'input' },
     );
   if (['blind', 'end-tap'].includes(join.kind) && !P.bores.length)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: a ${join.kind} join screws into the bore in a beam's end, and ${o.profile} has none: join it with bracket or gusset`,
+      { field: 'sizes' },
     );
   if (['blind', 'end-tap'].includes(join.kind)) screwFits(w, P, join, o.profile, slotNames, throughNut());
   if (arrangement === 'node' && o.feet != null && !['table', 'portal'].includes(kind))
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: feet stand under an upright beam's end, and with a cube join every end of a ${kind}'s goes into a corner node: leave feet out (the node's own foot comes with the cube's fitting), or join with blind`,
+      { field: 'sizes' },
     );
   if (arrangement === 'node' && o.braces?.length)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: braces put a printed corner bracket at each of a side's joins against a face, and a cube join's beams meet at nodes: brace a frame joined blind (or by another face join)`,
+      { field: 'sizes' },
     );
   // a brace is a printed corner bracket beside each join of the side, where a bracket join's own bracket stands: a
   // printed one takes the brace as its web, and a bought one (or one not chosen yet) would stand in the same place
   if (o.braces?.length && join.kind === 'bracket' && join.fitting !== 'printed')
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: braces put a printed corner bracket beside each of a side's joins, and a bracket join's own bracket stands where it would: join with { kind: 'bracket', fitting: 'printed' }, whose brackets the braces draw with a web across the inside corner, or join blind and brace it, or leave braces out`,
+      { field: 'sizes' },
     );
   const { feet, footWith } = feetOf(w, o.feet);
   // a printed foot is screwed into its upright's end bore: its tap and screw, from its own model. Where the join drills
@@ -350,7 +412,7 @@ function generate(kind, o, less) {
     try {
       ({ fix, reach } = footFix(FRAME_FEET[feet], o.profile, o.given, footWith));
     } catch (e) {
-      throw new Error(`${w}: feet: ${String(e.message).replace(/^\w+: /, '')}`);
+      passOn(e, `${w}: feet: ${reason(e)}`);
     }
   }
   const lift =
@@ -361,26 +423,34 @@ function generate(kind, o, less) {
   const st = join.kind === 'end-tap' && kind !== 'portal' ? p : 0;
   const caps = o.caps ?? true;
   if (typeof caps !== 'boolean' && !(typeof caps === 'string' && caps.startsWith('fitting-')))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: caps is true (printed end caps), false (none) or a bought end cap's set by name (fitting-motedis-end-cap-20-b6) (got ${shown(o.caps)})`,
+      { field: 'caps', got: o.caps },
     );
   for (const k of ['braces', 'panels']) {
     const list = k === 'braces' ? o.braces : o.panels?.sides;
     if (list == null) continue;
     if (!Array.isArray(list) || !list.every((x) => typeof x === 'string'))
-      throw new Error(
+      refuse(
+        'frames.input',
         `${w}: ${k === 'braces' ? 'braces' : 'panels.sides'} is a list of sides (${spec.sides.join(', ') || 'none on a ' + kind}) (got ${shown(list)})`,
+        { field: k, got: list },
       );
     for (const s of list)
       if (!spec.sides.includes(s))
-        throw new Error(
+        refuse(
+          'frames.fit',
           `${w}: ${k === 'braces' ? 'braces' : 'panels.sides'}: ${shown(s)} is not a side of a ${kind} closed by four beams${spec.sides.length ? `: it has ${spec.sides.join(', ')}` : ': it has none'}`,
+          { field: 'sizes' },
         );
   }
   if (o.panels != null) {
     if (!spec.sides.length)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${w} has no side closed by four beams for a panel: its legs stand open below. Panel a box or a shelf`,
+        { field: 'input' },
       );
     if (
       typeof o.panels !== 'object' ||
@@ -388,10 +458,13 @@ function generate(kind, o, less) {
       typeof o.panels.sheet !== 'string' ||
       !(typeof o.panels.thickness === 'number' && o.panels.thickness > 0)
     )
-      throw new Error(`${w}: panels is { sheet, thickness, sides } (got ${shown(o.panels)})`);
+      refuse('frames.input', `${w}: panels is { sheet, thickness, sides } (got ${shown(o.panels)})`, {
+        field: 'panels',
+        got: o.panels,
+      });
     for (const k of Object.keys(o.panels))
       if (!['sheet', 'thickness', 'sides'].includes(k))
-        throw new Error(`${w}: panels takes sheet, thickness and sides (got "${k}")`);
+        refuse('frames.input', `${w}: panels takes sheet, thickness and sides (got "${k}")`, { field: 'panels' });
   }
 
   // the inside and outside, [x, y, z]: what the beams add round the inside, by kind
@@ -413,13 +486,17 @@ function generate(kind, o, less) {
   const named = (k) => spec.size[kind === 'portal' && k === 2 ? 1 : k];
   if (short.length) {
     const k = short[0];
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: ${by === 'outside' ? `an outside ${named(k)} of ${mm(given3[k])} mm leaves no room inside: its beams take ${mm(add[k])} mm of it in ${o.profile}${less[k] > 0 ? `, and its feet and end caps ${mm(less[k])} mm` : ''}` : `the ${named(k)} is above 0`}`,
+      { field: 'sizes' },
     );
   }
   if (!(bay > 0))
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: ${shelves} shelves of ${mm(p)} mm leave no clear bay in ${mm(inside[2])} mm${by === 'outside' ? ' inside' : ''}${st ? ` (an end-tap ring takes two widths)` : ''}`,
+      { field: 'sizes' },
     );
   // a blind or end-tap join taps each end of a beam that butts between two uprights: the beam holds both taps
   if (['blind', 'end-tap'].includes(join.kind)) tapsFit(w, P, join, kind, by, inside, add, less);
@@ -499,8 +576,10 @@ function generate(kind, o, less) {
   const bore = ['blind', 'end-tap'].includes(join.kind) && P.bores.length > 1 && threaded ? `.${threaded.k + 1}` : '';
   const braceNut = braced.size && arrangement === 'face' ? throughNut() : null;
   if (braced.size && arrangement === 'face' && !braceNut)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: braces put a printed corner bracket at each of a side's joins, held by slot nuts that go in through the slot's opening (${THROUGH.join(', ')}), and the kit has none for ${o.profile}'s slot (${slotNames}): give a nut set of your own in given.sets, or leave braces out`,
+      { field: 'input' },
     );
   // a brace is added to the join asked for at each corner of a braced side, never in its place: the join stays (its
   // screw, its drilling), and a printed corner bracket on slot nuts goes in beside it, so bracing a side only stiffens
@@ -522,8 +601,10 @@ function generate(kind, o, less) {
             meet[2] <= q.to[2] + 1e-6,
         );
         if (!post)
-          throw new Error(
+          refuse(
+            'frames.fault',
             `${w}: ${b.id}'s end ${e} meets no upright beam (this is a fault in the generator, not in the request)`,
+            { field: 'sizes' },
           );
         const face = faceOf(
             post,
@@ -615,8 +696,10 @@ function generate(kind, o, less) {
       start = p + clear + h,
       travel = r3(OD - 2 * p - 2 * clear - p);
     if (!(travel > 0))
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${w}: its depth leaves the moving beam no travel: ${mm(inside[1])} mm inside, less the beam's own ${mm(p)} mm and ${mm(clear)} mm clear at each end (FRAME_GEN.clear)`,
+        { field: 'sizes' },
       );
     const track = beams.find(
       (b) => b.role === 'along' && Math.abs(b.from[2] - rings.at(-1)) < 1e-6 && Math.abs(b.from[0] - h) < 1e-6,
@@ -648,16 +731,20 @@ function generate(kind, o, less) {
     e.role === 'foot' ? (e.bought ? boughtReach(e.bought, o.given) : reach) : capReach(e, o.given),
   );
   if (by === 'outside' && !envelope)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: an outside is the space the whole frame fits in, its feet with it, and ${feet === 'castor' ? "a castor plate's castor is bought and not drawn" : `${shown(feet)} gives no height`}, so how far it reaches below the beams is not known: ask for the frame by its inside, and allow for its feet's height from their maker's drawing`,
+      { field: 'sizes' },
     );
 
   // panels: one sheet over each side, from its lowest beam to its highest, on the two uprights at its edges (a shelf's
   // rings between lie under it, so the sheet closes every bay of the side, its clips only round its edge)
   if (o.panels) {
     if (arrangement === 'node' && shelves)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${w}: a panel lies on one upright beam at each edge, and a shelf joined by cube nodes has its uprights in lengths between the rings: join it blind (or by another face join) to panel it`,
+        { field: 'sizes' },
       );
     for (const s of o.panels.sides ?? spec.sides) {
       const inSide = (b) => sideOf(b).includes(s),
@@ -778,8 +865,10 @@ function tapsFit(w, P, join, kind, by, inside, add, less) {
     k = span.find((x) => inside[x] < least - 1e-9);
   if (k == null) return;
   const n = ['width', 'depth'][k];
-  throw new Error(
+  refuse(
+    'frames.fit',
     `${w}: ${join.kind === 'end-tap' ? 'an' : 'a'} ${join.kind} join taps each end of a beam between two uprights ${mm(d)} mm deep for its ${thread} screw (the engagement it needs, with JOIN_TAP), so that beam is at least ${mm(least)} mm long, and an inside ${n} of ${mm(inside[k])} mm makes it shorter: give an inside of at least ${mm(least)} mm across and along${by === 'outside' ? ` (an outside ${n} of ${mm(least + add[k] + less[k])} mm)` : ''}`,
+    { field: 'input' },
   );
 }
 
@@ -801,29 +890,39 @@ function buildable(w, join, given) {
     builds = FRAME_JOINS[join.kind].builds,
     est = `join { kind: '${join.kind}', estimate: true }`;
   if (join.estimate != null && join.estimate !== true)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: join.estimate is true, to make a frame whose join the kit cannot build yet and have cad check it by its estimate, or left out (got ${shown(join.estimate)})`,
+      { field: 'join.estimate', got: join.estimate },
     );
   if (join.fitting != null && !spec.fitting)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: ${/^[aeiou]/.test(join.kind) ? 'an' : 'a'} ${join.kind} join has no fitting to choose: its screws hold it. Leave fitting out (got ${shown(join.fitting)})`,
+      { field: 'fitting', got: join.fitting },
     );
   if (join.fitting === 'printed' && !spec.printed)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${w}: a ${join.kind} join's fitting is ${spec.fitting}, which the kit does not print: give a bought one's set by name${setsOf(spec.bought, given).length ? ` (${setsOf(spec.bought, given).join(', ')})` : ''}`,
+      { field: 'input' },
     );
   const fitted = join.fitting != null && builds === 'with a fitting';
   if (builds === 'yes' || fitted) {
     if (join.estimate)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${w}: a ${join.kind} join is built as it stands${fitted ? `, with its ${join.fitting === 'printed' ? 'printed' : 'bought'} fitting` : ''}: leave estimate out`,
+        { field: 'sizes' },
       );
     return;
   }
   if (join.estimate) return;
   if (builds === 'no')
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${w}: a ${join.kind} join is ${spec.what}, and ${spec.fitting} comes with ${spec.later}: a frame joined ${join.kind} cannot be built yet. Join it with blind, end-tap, or a printed bracket or gusset, or give ${est} to make it all the same, its joins checked by their estimate (cad warns at every one that no fitting is drawn)`,
+      { field: 'sizes' },
     );
   const sets = setsOf(spec.bought, given),
     ways = [
@@ -834,8 +933,10 @@ function buildable(w, join, given) {
           ? []
           : [`a bought one's set of your own in given.sets (the kit has none)`]),
     ];
-  throw new Error(
+  refuse(
+    'frames.fit',
     `${w}: a ${join.kind} join is ${spec.what}, and no fitting is given, so the kit draws no ${spec.fitting.replace(/^an? /, '')} and buys none: give its fitting, ${ways.join(', or ')}, or give ${est} to make it all the same, its joins checked by their estimate (cad warns at every one that no fitting is drawn)`,
+    { field: 'sizes' },
   );
 }
 
@@ -975,8 +1076,10 @@ function screwFits(w, P, join, profile, slotNames, printedNut) {
     join.kind === 'blind'
       ? `cuts a thread in the Ø${mm(bore.diameter)} mm end bore, passes between the slot's lips and has a button head that fits under them, where a hex key through the access hole reaches it`
       : `cuts a thread in the Ø${mm(bore.diameter)} mm end bore and passes between the slot's lips through a clearance hole no wider than their opening`;
-  throw new Error(
+  refuse(
+    'frames.fit',
     `${w}: ${fault.text}: ${fits.length ? `give join.screw ${fits.join(' or ')}, which fit, or ${instead}` : `no screw from ${END_THREADS[0]} to ${END_THREADS.at(-1)} ${what}, so ${profile} takes no ${join.kind} join. ${instead[0].toUpperCase()}${instead.slice(1)}`}`,
+    { field: 'sizes' },
   );
 }
 

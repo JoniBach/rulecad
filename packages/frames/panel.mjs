@@ -27,6 +27,7 @@ import {
   screwOf,
 } from './fitting.mjs';
 import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { polygon, cuboid } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -186,12 +187,16 @@ export function partSetup(what, o) {
 /** @internal A sheet's thickness, refused by name. @param {string} what @param {any} t @returns {number} */
 export function sheetThickness(what, t) {
   if (!(isNum(t) && t > 0 && t <= 20))
-    throw new Error(`${what}: sheet is the panel's thickness in mm, above 0 and up to 20 (got ${shown(t)})`);
+    refuse('frames.input', `${what}: sheet is the panel's thickness in mm, above 0 and up to 20 (got ${shown(t)})`, {
+      field: 'sheet',
+      got: t,
+    });
   return t;
 }
 /** @internal A load in N, refused by name. @param {string} what @param {any} F @param {string} said @returns {void} */
 export function loadOk(what, F, said) {
-  if (F != null && !(isNum(F) && F > 0)) throw new Error(`${what}: load is ${said}, in N, above 0 (got ${shown(F)})`);
+  if (F != null && !(isNum(F) && F > 0))
+    refuse('frames.input', `${what}: load is ${said}, in N, above 0 (got ${shown(F)})`, { field: 'load', got: F });
 }
 
 // A teardrop's outline about (0, 0) in (across, up), its point up at 45°
@@ -341,24 +346,38 @@ const short = (p) => p.name.replace(/^profile-/, '');
 export function panelModel(sheet, thickness, o = {}) {
   const what = 'panelModel';
   const s = SHEETS[String(sheet).toLowerCase()];
-  if (!s) throw new Error(`${what}: sheet is one of ${Object.keys(SHEETS).join(', ')} (got ${shown(sheet)})`);
+  if (!s)
+    refuse('frames.input', `${what}: sheet is one of ${Object.keys(SHEETS).join(', ')} (got ${shown(sheet)})`, {
+      field: 'sheet',
+      got: sheet,
+    });
   options(what, o, ['size', 'corner', 'holes', 'printer']);
   const T = sheetThickness(what, thickness);
   if (!(Array.isArray(o.size) && o.size.length === 2 && o.size.every((x) => isNum(x) && x > 0)))
-    throw new Error(`${what}: size is [x, y] in mm, each above 0 (got ${shown(o.size)})`);
+    refuse('frames.input', `${what}: size is [x, y] in mm, each above 0 (got ${shown(o.size)})`, {
+      field: 'size',
+      got: o.size,
+    });
   const corner = o.corner ?? PANEL_DEFAULTS.corner.value;
   if (!(isNum(corner) && corner >= 0 && corner < Math.min(...o.size) / 2))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: corner is the corners' radius in mm, from 0 to under half the panel's least side (got ${shown(o.corner)})`,
+      { field: 'corner', got: o.corner },
     );
   const pr = printerOf(what, o.printer);
   const holes = (o.holes ?? []).map((h, i) => {
     if (!h || typeof h.thread !== 'string' || !(Array.isArray(h.at) && h.at.length === 2 && h.at.every(isNum)))
-      throw new Error(`${what}: hole ${i + 1} is { thread: 'M3', at: [x, y] } (got ${shown(h)})`);
+      refuse('frames.input', `${what}: hole ${i + 1} is { thread: 'M3', at: [x, y] } (got ${shown(h)})`, {
+        field: 'holes',
+        got: h,
+      });
     const d = holeModel(h.thread, { kind: 'clearance', printer: pr }).diameter;
     if (h.at[0] < d / 2 || h.at[1] < d / 2 || h.at[0] > o.size[0] - d / 2 || h.at[1] > o.size[1] - d / 2)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: hole ${i + 1} at [${h.at.map(mm).join(', ')}] is off the ${mm(o.size[0])} x ${mm(o.size[1])} mm panel`,
+        { field: 'sizes' },
       );
     return { thread: h.thread, at: h.at.map(r3), diameter: d };
   });
@@ -412,7 +431,8 @@ export function panelModel(sheet, thickness, o = {}) {
  * @returns {object} a JSCAD geom3, with .model
  */
 export function panel(m, o = {}) {
-  if (m?.kind !== 'panel') throw new Error(`panel: give a panel's model (panelModel), not ${shown(m)}`);
+  if (m?.kind !== 'panel')
+    refuse('frames.kind', `panel: give a panel's model (panelModel), not ${shown(m)}`, { field: 'model', got: m });
   const [a, b] = m.size,
     r = m.corner,
     pr = printerOf('panel', o.printer);
@@ -460,17 +480,22 @@ export function panel(m, o = {}) {
  */
 export function panelClipModel(profile, o = {}) {
   const what = 'panelClipModel';
-  options(what, o ?? {}, ['sheet', 'face', 'thread', 'head', 'nut', 'load', 'grip', 'printer', 'material', 'given']);
+  options(what, o, ['sheet', 'face', 'thread', 'head', 'nut', 'load', 'grip', 'printer', 'material', 'given']);
   const T = sheetThickness(what, o.sheet),
     given = o.given ?? {},
     p = profileOf(what, profile, given),
     k = partSetup(what, o);
   loadOk(what, o.load, 'the force pushing the panel out at one clip');
   const head = o.head ?? 'button';
-  if (!['cap', 'button'].includes(head)) throw new Error(`${what}: head is cap or button (got ${shown(o.head)})`);
+  if (!['cap', 'button'].includes(head))
+    refuse('frames.input', `${what}: head is cap or button (got ${shown(o.head)})`, { field: 'head', got: o.head });
   const grip = o.grip ?? PANEL_DEFAULTS.grip.value;
   if (!(isNum(grip) && grip > 0))
-    throw new Error(`${what}: grip is how far the clip reaches over the panel, in mm, above 0 (got ${shown(o.grip)})`);
+    refuse(
+      'frames.input',
+      `${what}: grip is how far the clip reaches over the panel, in mm, above 0 (got ${shown(o.grip)})`,
+      { field: 'grip', got: o.grip },
+    );
   const sd = slotSide(what, p, o.face ?? 'top', o.thread, o.nut, k.fit, given),
     sc = screwOf(what, sd.thread, head, k.pr);
   const w = sd.cell,
@@ -565,7 +590,11 @@ export function panelClipModel(profile, o = {}) {
  * @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object, printer?: object }} [o] @returns {object} a JSCAD geom3, with .model
  */
 export function panelClip(m, o = {}) {
-  if (m?.fitting !== 'panel-clip') throw new Error(`panelClip: give a clip's model (panelClipModel), not ${shown(m)}`);
+  if (m?.fitting !== 'panel-clip')
+    refuse('frames.kind', `panelClip: give a clip's model (panelClipModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const pr = printerOf('panelClip', o.printer),
     g = sidePart({
       loop: m.section,
@@ -675,7 +704,10 @@ export function panelCornerModel(profile, o = {}) {
  */
 export function panelCorner(m, o = {}) {
   if (m?.fitting !== 'panel-corner')
-    throw new Error(`panelCorner: give a corner's model (panelCornerModel), not ${shown(m)}`);
+    refuse('frames.kind', `panelCorner: give a corner's model (panelCornerModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const pr = printerOf('panelCorner', o.printer),
     root = pfig(pr, 'fit'),
     H = m.height,
@@ -745,7 +777,10 @@ function stripSolid(loop, length, bed, pose) {
 }
 const lengthOk = (what, L) => {
   if (!(isNum(L) && L > 0 && L <= 2000))
-    throw new Error(`${what}: length is the strip's, in mm, above 0 and up to 2000 (got ${shown(L)})`);
+    refuse('frames.input', `${what}: length is the strip's, in mm, above 0 and up to 2000 (got ${shown(L)})`, {
+      field: 'length',
+      got: L,
+    });
   return L;
 };
 
@@ -757,7 +792,7 @@ const lengthOk = (what, L) => {
  */
 export function slotCoverModel(profile, o = {}) {
   const what = 'slotCoverModel';
-  options(what, o ?? {}, ['length', 'face', 'printer', 'material', 'given']);
+  options(what, o, ['length', 'face', 'printer', 'material', 'given']);
   const L = lengthOk(what, o.length),
     given = o.given ?? {},
     p = profileOf(what, profile, given),
@@ -771,8 +806,10 @@ export function slotCoverModel(profile, o = {}) {
     lap = PANEL_DEFAULTS.lap.value,
     half = r3(op / 2 + lap);
   if (ws < 2 * k.line)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${sd.slot.name}'s ${mm(op)} mm opening leaves a stem ${mm(ws)} mm wide: too thin to print`,
+      { field: 'sizes' },
     );
   const loop = [
     [-half, 0],
@@ -846,7 +883,10 @@ export function slotCoverModel(profile, o = {}) {
 /** A slot cover's solid: flange down to print (pose 'print'), or fitted (pose 'fit'). @param {object} m @param {{ pose?: 'print' | 'fit' }} [o] @returns {object} */
 export function slotCover(m, o = {}) {
   if (m?.fitting !== 'slot-cover')
-    throw new Error(`slotCover: give a slot cover's model (slotCoverModel), not ${shown(m)}`);
+    refuse('frames.kind', `slotCover: give a slot cover's model (slotCoverModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   return Object.assign(stripSolid(m.section, m.length, 'top', o.pose), { model: m });
 }
 
@@ -859,7 +899,7 @@ export function slotCover(m, o = {}) {
  */
 export function panelEdgeModel(profile, o = {}) {
   const what = 'panelEdgeModel';
-  options(what, o ?? {}, ['sheet', 'length', 'face', 'printer', 'material', 'given']);
+  options(what, o, ['sheet', 'length', 'face', 'printer', 'material', 'given']);
   const T = sheetThickness(what, o.sheet),
     L = lengthOk(what, o.length),
     given = o.given ?? {},
@@ -872,8 +912,10 @@ export function panelEdgeModel(profile, o = {}) {
     wall = r3((ws - groove) / 2),
     least = 2 * k.line;
   if (wall < least - 1e-9)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: a ${mm(T)} mm sheet in ${sd.slot.name}'s ${mm(op)} mm opening leaves walls of ${mm(wall)} mm, under the ${mm(least)} mm two of ${k.pr.name}'s lines make: a sheet of ${mm(Math.max(0, ws - 2 * least - 2 * k.fit))} mm or less, or panel clips on the face`,
+      { field: 'sizes' },
     );
   const floor = r3(up(2 * k.layer, k.layer)),
     depth = r3(Math.min(sd.slot.cavityDepth - FITTING_DEFAULTS.floor.value, sd.slot.lip + 2)),
@@ -942,7 +984,10 @@ export function panelEdgeModel(profile, o = {}) {
 /** An in-slot panel edge's solid: floor down to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit' }} [o] @returns {object} */
 export function panelEdge(m, o = {}) {
   if (m?.fitting !== 'panel-edge')
-    throw new Error(`panelEdge: give a panel edge's model (panelEdgeModel), not ${shown(m)}`);
+    refuse('frames.kind', `panelEdge: give a panel edge's model (panelEdgeModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   return Object.assign(stripSolid(m.section, m.length, 'bottom', o.pose), { model: m });
 }
 
@@ -955,15 +1000,21 @@ export function panelEdge(m, o = {}) {
  */
 export function gasketStripModel(o = {}) {
   const what = 'gasketStripModel';
-  options(what, o ?? {}, ['gap', 'length', 'squeeze', 'printer', 'material']);
+  options(what, o, ['gap', 'length', 'squeeze', 'printer', 'material']);
   if (!(isNum(o.gap) && o.gap > 0))
-    throw new Error(`${what}: gap is the door's standoff from the beam's face, in mm, above 0 (got ${shown(o.gap)})`);
+    refuse(
+      'frames.input',
+      `${what}: gap is the door's standoff from the beam's face, in mm, above 0 (got ${shown(o.gap)})`,
+      { field: 'gap', got: o.gap },
+    );
   const L = lengthOk(what, o.length),
     k = partSetup(what, { material: 'petg', ...o }),
     sq = o.squeeze ?? PANEL_DEFAULTS.squeeze.value;
   if (!(isNum(sq) && sq > 0 && sq < o.gap))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: squeeze is how far the door presses it, in mm, above 0 and under the gap (got ${shown(o.squeeze)})`,
+      { field: 'squeeze', got: o.squeeze },
     );
   const h = r3(o.gap + sq),
     t = r3(2 * k.line),
@@ -1050,7 +1101,10 @@ export function gasketStripModel(o = {}) {
 /** A gasket strip's solid, base down (its print pose and, turned over onto the door, its fitted one). @param {object} m @returns {object} */
 export function gasketStrip(m) {
   if (m?.fitting !== 'gasket-strip')
-    throw new Error(`gasketStrip: give a gasket strip's model (gasketStripModel), not ${shown(m)}`);
+    refuse('frames.kind', `gasketStrip: give a gasket strip's model (gasketStripModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const turn = (dy) => [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, dy, 0, 1]; // (u, v) to (X, Z), along -Y
   const body = transform(turn(m.length), prism(m.outer, m.length)),
     hollow = transform(turn(m.length + 1), prism(m.inner, m.length + 2));

@@ -6,6 +6,7 @@
 import { SETS } from './catalogue.mjs';
 import { guideLoad } from './guide-loads.mjs';
 import { isNum, shown, ruleAt } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const CHECKED = '2026-12-06';
 const sig = (x) => String(+Number(x).toPrecision(3));
@@ -71,12 +72,17 @@ const levelOf = (ratio, share) => (ratio > 1 ? 'fail' : ratio > share ? 'warn' :
 
 function spanOptions(what, o, keys) {
   if (o == null || typeof o !== 'object')
-    throw new Error(`${what}: options are { ${keys.join(', ')} } (got ${shown(o)})`);
+    refuse('frames.input', `${what}: options are { ${keys.join(', ')} } (got ${shown(o)})`, {
+      field: 'options',
+      got: o,
+    });
   for (const k of Object.keys(o))
-    if (!keys.includes(k)) throw new Error(`${what}: there is no option ${k}: it takes ${keys.join(', ')}`);
+    if (!keys.includes(k))
+      refuse('frames.input', `${what}: there is no option ${k}: it takes ${keys.join(', ')}`, { field: k });
 }
 const positive = (what, k, v, says) => {
-  if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is ${says}, above 0 (got ${shown(v)})`);
+  if (!(isNum(v) && v > 0))
+    refuse('frames.input', `${what}: ${k} is ${says}, above 0 (got ${shown(v)})`, { field: k, got: v });
   return v;
 };
 
@@ -100,18 +106,27 @@ const positive = (what, k, v, says) => {
 export function rodSag(layout, load, o = {}) {
   const what = 'rodSag';
   if (layout?.kind !== 'rods-layout' || !isNum(layout.rod?.d) || !isNum(layout.spacing))
-    throw new Error(`${what}: give a rod guide's layout (rodsLayout), not ${shown(layout)}`);
+    refuse('frames.kind', `${what}: give a rod guide's layout (rodsLayout), not ${shown(layout)}`, {
+      field: 'layout',
+      got: layout,
+    });
   spanOptions(what, o, ['span', 'fixity', 'limit', 'weight']);
   const span = positive(what, 'span', o.span, "the rods' length between their holders, in mm"),
     fixity = o.fixity ?? SPAN_DEFAULTS.fixity.value,
     limit = o.limit == null ? SPAN_DEFAULTS.sag.value : positive(what, 'limit', o.limit, 'the most sag allowed, in mm'),
     weight = o.weight ?? 0;
   if (!(fixity in ROD_ENDS))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: fixity is how the rods' ends are held, ${Object.keys(ROD_ENDS).join(' or ')} (got ${shown(o.fixity)})`,
+      { field: 'fixity', got: o.fixity },
     );
   if (!(isNum(weight) && weight >= 0 && weight <= 1))
-    throw new Error(`${what}: weight is the share of a rod's own weight across it, 0 to 1 (got ${shown(o.weight)})`);
+    refuse(
+      'frames.input',
+      `${what}: weight is the share of a rod's own weight across it, 0 to 1 (got ${shown(o.weight)})`,
+      { field: 'weight', got: o.weight },
+    );
   let P;
   if (typeof load === 'number') P = positive(what, 'load', load, 'the force across the rods, both together, in N') / 2;
   else {
@@ -162,12 +177,18 @@ function screwOf(what, screw, given) {
       ? screw
       : (given?.sets?.[screw] ?? given?.load?.(screw) ?? SETS[String(screw ?? '').toLowerCase()]);
   if (!s?.rules || s.part !== 'leadscrew')
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: screw is a lead screw's rule set, by name or as the set (got ${shown(typeof screw === 'string' ? screw : (screw?.name ?? screw))})`,
+      { field: 'screw' },
     );
   const d = s.rules.root_diameter?.value;
   if (!(isNum(d) && d > 0))
-    throw new Error(`${what}: ${s.name} has no root_diameter in its rule set, and a screw bends on its root: give it`);
+    refuse(
+      'frames.rule',
+      `${what}: ${s.name} has no root_diameter in its rule set, and a screw bends on its root: give it`,
+      { field: 'rules' },
+    );
   return { set: s, d };
 }
 function screwInputs(what, screw, o, k, says) {
@@ -177,8 +198,10 @@ function screwInputs(what, screw, o, k, says) {
     x = positive(what, k, o[k], says),
     fixity = o.fixity ?? 'pinned-pinned';
   if (!(fixity in SCREW_ENDS))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: fixity is how the screw's ends are held, ${Object.keys(SCREW_ENDS).join(', ')} (got ${shown(o.fixity)})`,
+      { field: 'fixity', got: o.fixity },
     );
   return { set, d, L, x, fixity, ends: SCREW_ENDS[fixity], I: (Math.PI * d ** 4) / 64 };
 }

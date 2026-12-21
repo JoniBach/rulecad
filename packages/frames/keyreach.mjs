@@ -4,6 +4,7 @@
 import HEXKEY from '@rulecad/rules/hexkey.json' with { type: 'json' };
 import { beamModel } from './beam.mjs';
 import { outline } from './profile.mjs';
+import { refuse } from '@rulecad/fea';
 
 const mm1 = (x) => String(+Number(x).toFixed(2));
 const a = () => 'an'; // (a metric thread's name is said em: an M5, an M3)
@@ -42,6 +43,16 @@ const KEY_STRIPS = 16; // (lines across the key's width the section is looked al
  * @returns {string | null}
  */
 export function blindKeyBlocked(B, place, sl, thread, fx, bName, corners = null) {
+  const what = 'blindKeyBlocked';
+  if (B?.kind !== 'beam') refuse('frames.kind', `${what}: give b's beam model (beamModel)`, { field: 'b', got: B });
+  if (!(Array.isArray(place?.normal) && Array.isArray(place?.at)))
+    refuse('frames.input', `${what}: place is a place on b's model (from its places)`, { field: 'place', got: place });
+  if (!Number.isFinite(sl?.lip))
+    refuse('frames.input', `${what}: give the place's slot, its model with lip (slotModel)`, {
+      field: 'slot',
+      got: sl,
+    });
+  if (!fx?.head) refuse('frames.kind', `${what}: give the screw's model (fixingModel)`, { field: 'screw', got: fx });
   const key = fx.head.key;
   if (!(key > 0)) return null;
   // the place across from it on the same line, as @rulecad/frames' blind join drills its access hole (on a face with

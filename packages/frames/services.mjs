@@ -23,7 +23,8 @@ import {
   screwOf,
 } from './fitting.mjs';
 import { partSetup, loadOk, weigh, closingFindings, bendT, bendMargin, sidePart, sideToFit } from './panel.mjs';
-import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt } from '@rulecad/fixings/internal';
+import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt, passOn, reason } from '@rulecad/fixings/internal';
+import { refuse } from '@rulecad/fea';
 
 const { polygon, cylinder, cylinderElliptic } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -234,7 +235,8 @@ const TURNS = { 0: [1, 0, 0, 1], 90: [0, -1, 1, 0], 180: [-1, 0, 0, -1], 270: [0
 const turned = (T, [x, y]) => [r3(T[0] * x + T[1] * y), r3(T[2] * x + T[3] * y)];
 const sideHead = (what, head) => {
   const h = head ?? 'button';
-  if (!['cap', 'button'].includes(h)) throw new Error(`${what}: head is cap or button (got ${shown(head)})`);
+  if (!['cap', 'button'].includes(h))
+    refuse('frames.input', `${what}: head is cap or button (got ${shown(head)})`, { field: 'head', got: head });
   return h;
 };
 
@@ -270,8 +272,10 @@ function plateMount(what, profile, o, dev) {
   if (dev.fix === 'tapped') {
     L = sold0.find((l) => l - dev.reach >= walls - 1e-9);
     if (L == null)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: no ${dev.thread} ${dh} screw sold leaves a ${mm(walls)} mm floor under its head and goes no further than the ${mm(dev.reach)} mm the ${dev.noun}'s maker allows`,
+        { field: 'sizes' },
       );
     floor = r3(L - dev.reach);
     engaged = dev.reach;
@@ -280,8 +284,10 @@ function plateMount(what, profile, o, dev) {
     need = engagement(dev.thread, { depth: 1, material: k.mat.name }).need;
     L = sold0.find((l) => l - dev.thickness >= need - 1e-9);
     if (L == null)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: no ${dev.thread} screw sold goes through the ${mm(dev.thickness)} mm ${dev.noun} and ${mm(need)} mm into ${k.mat.name} (engagement.${k.mat.name === 'petg' ? 'petg' : 'pla'})`,
+        { field: 'sizes' },
       );
     engaged = r3(L - dev.thickness);
     pilot = r3(up(engaged + FIX.tip_room.value + k.layer, k.layer)); // (a layer over the tip's room: the hole is measured in flats)
@@ -308,8 +314,10 @@ function plateMount(what, profile, o, dev) {
   for (const x of xs)
     for (const [px, py] of dev.holes)
       if (Math.hypot(px - x, py) < sc.dk / 2 + Math.max(rb, ds.dk / 2) + reach)
-        throw new Error(
+        refuse(
+          'frames.fit',
           `${what}: the ${dev.noun}'s hole at [${mm(px)}, ${mm(py)}] lies over the screw into the slot at ${mm(x)} mm: turn it, or move it along with offset`,
+          { field: 'sizes' },
         );
   // sized: the load at the farthest hole bends the plate where it leaves the beam's face, along its whole length
   const F = o.load ?? SERVICE_DEFAULTS.load.value,
@@ -329,8 +337,10 @@ function plateMount(what, profile, o, dev) {
     const [cx, cy] = [(fx0 + fx1) / 2, (fy0 + fy1) / 2];
     for (const [px, py] of dev.holes)
       if (Math.hypot(px - cx, py - cy) < dev.opening / 2 + rb + walls - 1e-9)
-        throw new Error(
+        refuse(
+          'frames.fit',
           `${what}: a ${mm(dev.opening)} mm opening reaches the ${dev.noun}'s hole at [${mm(px)}, ${mm(py)}]`,
+          { field: 'sizes' },
         );
   }
   // design small: a window through the plate inside its holes, where it leaves a frame round each; the plate is then
@@ -567,14 +577,18 @@ function plateOut(name, m, o) {
 // a rule set's figures with a variant's values and whole rules over them (as cad's bought parts read them)
 function rulesOf(what, set, variant) {
   if (!set || typeof set !== 'object' || !set.rules)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: device is the device's rule set ({ name, part, rules }), as @rulecad/rules/supply-24v.json (got ${shown(set)})`,
+      { field: 'device', got: set },
     );
   if (variant == null) return set.rules;
   const v = set.variants?.[variant];
   if (!v)
-    throw new Error(
+    refuse(
+      'frames.name',
       `${what}: ${set.name} has no variant ${shown(variant)} (${Object.keys(set.variants ?? {}).join(', ') || 'none'})`,
+      { field: 'name' },
     );
   return {
     ...set.rules,
@@ -602,7 +616,7 @@ function rulesOf(what, set, variant) {
  */
 export function deviceMountModel(profile, o = {}) {
   const what = 'deviceMountModel';
-  options(what, o ?? {}, [
+  options(what, o, [
     'device',
     'variant',
     'turn',
@@ -624,17 +638,24 @@ export function deviceMountModel(profile, o = {}) {
     label = `${set}${o.variant ? ` (${o.variant})` : ''}`;
   const flat = r.mount_holes?.value; // (x then y for each hole, as the vocabulary keeps a list)
   if (!(Array.isArray(flat) && flat.length && flat.length % 2 === 0 && flat.every(isNum)))
-    throw new Error(
+    refuse(
+      'frames.rule',
       `${what}: ${label} gives no mounting holes (mount_holes, x then y for each from its middle): a mount reads them from its rule set, so add them from its maker's drawing, or measure them`,
+      { field: 'rules' },
     );
   const holes = Array.from({ length: flat.length / 2 }, (_, i) => [flat[2 * i], flat[2 * i + 1]]);
   const turn = o.turn ?? 0;
   if (!TURNS[turn])
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: turn is 0, 90, 180 or 270, the device's x from the slot's line in degrees (got ${shown(o.turn)})`,
+      { field: 'turn', got: o.turn },
     );
   if (o.offset != null && !isNum(o.offset))
-    throw new Error(`${what}: offset is the device's middle across the slot, in mm (got ${shown(o.offset)})`);
+    refuse('frames.input', `${what}: offset is the device's middle across the slot, in mm (got ${shown(o.offset)})`, {
+      field: 'offset',
+      got: o.offset,
+    });
   const T = TURNS[turn],
     w = r.body_width?.value,
     d = r.body_depth?.value;
@@ -663,7 +684,11 @@ export function deviceMountModel(profile, o = {}) {
     }
   }
   if (!(isNum(w) && isNum(d)))
-    throw new Error(`${what}: ${label} gives no body_width and body_depth: a mount keeps its screws clear of the body`);
+    refuse(
+      'frames.rule',
+      `${what}: ${label} gives no body_width and body_depth: a mount keeps its screws clear of the body`,
+      { field: 'rules' },
+    );
   const at = (p) => {
       const [x, y] = turned(T, p);
       return [x, r3(y + dy)];
@@ -686,8 +711,10 @@ export function deviceMountModel(profile, o = {}) {
     why = null;
   if (!tapped) {
     if (!isNum(dia))
-      throw new Error(
+      refuse(
+        'frames.rule',
         `${what}: ${label}'s mounting holes have no thread (mount_hole_thread) and no diameter (mount_hole_diameter): the mount takes one or the other`,
+        { field: 'sizes' },
       );
     // the largest screw its holes pass whose head sits whole on the board, the holes being where they are from its edges
     const edge = r3(Math.min(...holes.map(([x, y]) => Math.min(w / 2 - Math.abs(x), d / 2 - Math.abs(y))))),
@@ -700,8 +727,10 @@ export function deviceMountModel(profile, o = {}) {
       }
     });
     if (!passes.length)
-      throw new Error(
+      refuse(
+        'frames.fit',
         `${what}: ${label}'s ${mm(dia)} mm holes pass no metric screw from M2 up${o.screw ? ` (${o.screw} is given)` : ''}`,
+        { field: 'sizes' },
       );
     const heads = o.deviceHead ? [o.deviceHead] : ['button', 'cap'],
       pick = passes
@@ -722,8 +751,10 @@ export function deviceMountModel(profile, o = {}) {
       };
     }
   } else if (!isNum(r.mount_hole_reach?.value))
-    throw new Error(
+    refuse(
+      'frames.rule',
       `${what}: ${label}'s tapped holes give no mount_hole_reach, how far a screw may go in: take it from its maker's drawing`,
+      { field: 'rules' },
     );
   const kindOf = r.mount_holes.kind ?? 'estimate';
   return plateMount(what, profile, o, {
@@ -757,7 +788,10 @@ export function deviceMountModel(profile, o = {}) {
 /** A device mount's solid: fitted (pose 'fit'), or laid to print. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object} */
 export function deviceMount(m, o = {}) {
   if (m?.fitting !== 'device-mount')
-    throw new Error(`deviceMount: give a device mount's model (deviceMountModel), not ${shown(m)}`);
+    refuse('frames.kind', `deviceMount: give a device mount's model (deviceMountModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   return plateOut('deviceMount', m, o);
 }
 
@@ -771,30 +805,26 @@ export function deviceMount(m, o = {}) {
  */
 export function fanMountModel(profile, o = {}) {
   const what = 'fanMountModel';
-  options(what, o ?? {}, [
-    'size',
-    'depth',
-    'side',
-    'load',
-    'face',
-    'thread',
-    'head',
-    'nut',
-    'printer',
-    'material',
-    'given',
-  ]);
+  options(what, o, ['size', 'depth', 'side', 'load', 'face', 'thread', 'head', 'nut', 'printer', 'material', 'given']);
   const f = FANS[o.size];
   if (!f)
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: size is a fan's size in mm, one of ${Object.keys(FANS).join(', ')} (got ${shown(o.size)})`,
+      { field: 'size', got: o.size },
     );
   const depth = o.depth ?? f.depth.value,
     side = o.side ?? 1;
   if (!(isNum(depth) && depth > 0))
-    throw new Error(`${what}: depth is the fan's frame depth in mm, above 0 (got ${shown(o.depth)})`);
+    refuse('frames.input', `${what}: depth is the fan's frame depth in mm, above 0 (got ${shown(o.depth)})`, {
+      field: 'depth',
+      got: o.depth,
+    });
   if (![1, -1].includes(side))
-    throw new Error(`${what}: side is 1 or -1, the side of the slot the fan stands (got ${shown(o.side)})`);
+    refuse('frames.input', `${what}: side is 1 or -1, the side of the slot the fan stands (got ${shown(o.side)})`, {
+      field: 'side',
+      got: o.side,
+    });
   const p = profileOf(what, profile, o.given ?? {}),
     cell = Math.min(p.width, p.height),
     S = o.size,
@@ -835,7 +865,10 @@ export function fanMountModel(profile, o = {}) {
 /** A fan mount's solid. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object} */
 export function fanMount(m, o = {}) {
   if (m?.fitting !== 'fan-mount')
-    throw new Error(`fanMount: give a fan mount's model (fanMountModel), not ${shown(m)}`);
+    refuse('frames.kind', `fanMount: give a fan mount's model (fanMountModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   return plateOut('fanMount', m, o);
 }
 
@@ -849,7 +882,7 @@ export function fanMount(m, o = {}) {
  */
 export function dragChainEndModel(profile, o = {}) {
   const what = 'dragChainEndModel';
-  options(what, o ?? {}, [
+  options(what, o, [
     'holes',
     'screw',
     'flange',
@@ -867,22 +900,29 @@ export function dragChainEndModel(profile, o = {}) {
     o.holes.length &&
     o.holes.every((h) => Array.isArray(h) && h.length === 2 && h.every(isNum))
   ))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: holes is the chain's end bracket's holes, [[x, y], ...] in mm from its middle, from its maker's drawing (got ${shown(o.holes)})`,
+      { field: 'holes', got: o.holes },
     );
   if (typeof o.screw !== 'string')
-    throw new Error(`${what}: screw is the end bracket's screws' thread, as 'M3' (got ${shown(o.screw)})`);
+    refuse('frames.input', `${what}: screw is the end bracket's screws' thread, as 'M3' (got ${shown(o.screw)})`, {
+      field: 'screw',
+      got: o.screw,
+    });
   let major;
   try {
     major = fixingModel(o.screw).major;
   } catch (e) {
-    throw new Error(`${what}: screw: ${String(e.message).replace(/^\w+: /, '')}`);
+    passOn(e, `${what}: screw: ${reason(e)}`);
   }
   const flange = o.flange ?? SERVICE_DEFAULTS.chainFlange.value,
     room = 1.25 * major + 1;
   if (!(isNum(flange) && flange > 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: flange is the end bracket's thickness at its holes, in mm, above 0 (got ${shown(o.flange)})`,
+      { field: 'flange', got: o.flange },
     );
   const xs = o.holes.map((h) => h[0]),
     ys = o.holes.map((h) => h[1]);
@@ -908,7 +948,10 @@ export function dragChainEndModel(profile, o = {}) {
 /** A drag chain end plate's solid. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object} */
 export function dragChainEnd(m, o = {}) {
   if (m?.fitting !== 'drag-chain-end')
-    throw new Error(`dragChainEnd: give a drag chain end's model (dragChainEndModel), not ${shown(m)}`);
+    refuse('frames.kind', `dragChainEnd: give a drag chain end's model (dragChainEndModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   return plateOut('dragChainEnd', m, o);
 }
 
@@ -922,13 +965,15 @@ export function dragChainEnd(m, o = {}) {
  */
 export function dinRailAdapterModel(profile, o = {}) {
   const what = 'dinRailAdapterModel';
-  options(what, o ?? {}, ['length', 'load', 'face', 'thread', 'head', 'nut', 'printer', 'material', 'given']);
+  options(what, o, ['length', 'load', 'face', 'thread', 'head', 'nut', 'printer', 'material', 'given']);
   const p = profileOf(what, profile, o.given ?? {}),
     L = o.length ?? Math.min(p.width, p.height),
     W = DIN_RAIL.width.value;
   if (!(isNum(L) && L > 0))
-    throw new Error(
+    refuse(
+      'frames.input',
       `${what}: length is how far the block reaches along the rail, in mm, above 0 (got ${shown(o.length)})`,
+      { field: 'length', got: o.length },
     );
   return plateMount(what, profile, o, {
     noun: 'rail',
@@ -964,7 +1009,10 @@ export function dinRailAdapterModel(profile, o = {}) {
 /** A DIN rail adapter's solid. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object} */
 export function dinRailAdapter(m, o = {}) {
   if (m?.fitting !== 'din-rail')
-    throw new Error(`dinRailAdapter: give a DIN rail adapter's model (dinRailAdapterModel), not ${shown(m)}`);
+    refuse('frames.kind', `dinRailAdapter: give a DIN rail adapter's model (dinRailAdapterModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   return plateOut('dinRailAdapter', m, o);
 }
 
@@ -979,7 +1027,7 @@ export function dinRailAdapter(m, o = {}) {
  */
 export function cableClipModel(profile, o = {}) {
   const what = 'cableClipModel';
-  options(what, o ?? {}, ['cable', 'width', 'load', 'face', 'printer', 'material', 'given']);
+  options(what, o, ['cable', 'width', 'load', 'face', 'printer', 'material', 'given']);
   const given = o.given ?? {},
     p = profileOf(what, profile, given),
     k = partSetup(what, o);
@@ -987,17 +1035,27 @@ export function cableClipModel(profile, o = {}) {
   const D = o.cable ?? SERVICE_DEFAULTS.cable.value,
     w = o.width ?? SERVICE_DEFAULTS.clipWidth.value;
   if (!(isNum(D) && D > 0 && D <= 30))
-    throw new Error(`${what}: cable is the bundle's diameter in mm, above 0 and up to 30 (got ${shown(o.cable)})`);
+    refuse(
+      'frames.input',
+      `${what}: cable is the bundle's diameter in mm, above 0 and up to 30 (got ${shown(o.cable)})`,
+      { field: 'cable', got: o.cable },
+    );
   if (!(isNum(w) && w >= 4))
-    throw new Error(`${what}: width is the clip's length along the slot in mm, at least 4 (got ${shown(o.width)})`);
+    refuse(
+      'frames.input',
+      `${what}: width is the clip's length along the slot in mm, at least 4 (got ${shown(o.width)})`,
+      { field: 'width', got: o.width },
+    );
   const sd = slotSide(what, p, o.face ?? 'top', undefined, null, k.fit, given),
     op = sd.slot.opening,
     lip = sd.slot.lip,
     ws = r3(op - 2 * k.fit),
     b = SERVICE_DEFAULTS.barb.value;
   if (ws < 2 * k.line)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: ${sd.slot.name}'s ${mm(op)} mm opening leaves a stem ${mm(ws)} mm wide: too thin to print`,
+      { field: 'sizes' },
     );
   const tf = r3(up(3 * k.layer, k.layer)),
     wall = r3(up(SERVICE_DEFAULTS.walls.value * k.line, 0.1)),
@@ -1088,7 +1146,10 @@ export function cableClipModel(profile, o = {}) {
 /** A cable clip's solid: on its side to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, printer?: object, ops?: object }} [o] @returns {object} */
 export function cableClip(m, o = {}) {
   if (m?.fitting !== 'cable-clip')
-    throw new Error(`cableClip: give a cable clip's model (cableClipModel), not ${shown(m)}`);
+    refuse('frames.kind', `cableClip: give a cable clip's model (cableClipModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   // (tongues: false leaves out the stem and barbs in the slot, for an overlap check against the beam's envelope)
   const [base, ...rest] = m.sections,
     flange = [
@@ -1113,22 +1174,33 @@ const CLIP_PITCH_LEAST = 1,
  * pitch, evenly spaced. @param {number} length the run, mm @param {{ pitch?: number }} [o] @returns {{ count: number, pitch: number, at: number[] }}
  */
 export function runClips(length, o = {}) {
+  options('runClips', o, ['pitch']);
   const pitch = o.pitch ?? SERVICE_DEFAULTS.pitch.value;
   if (!(isNum(length) && length >= 0))
-    throw new Error(`runClips: length is the run along the slot in mm, 0 or more (got ${shown(length)})`);
+    refuse('frames.input', `runClips: length is the run along the slot in mm, 0 or more (got ${shown(length)})`, {
+      field: 'length',
+      got: length,
+    });
   if (!(isNum(pitch) && pitch > 0))
-    throw new Error(`runClips: pitch is the most between clips in mm, above 0 (got ${shown(o.pitch)})`);
+    refuse('frames.input', `runClips: pitch is the most between clips in mm, above 0 (got ${shown(o.pitch)})`, {
+      field: 'pitch',
+      got: o.pitch,
+    });
   // (a clip is several mm long: a pitch under a millimetre, or a run of more clips than any frame holds, is a slip of
   // units, refused before a list that size is made)
   if (pitch < CLIP_PITCH_LEAST)
-    throw new Error(
+    refuse(
+      'frames.input',
       `runClips: pitch is the most between clips in mm, ${CLIP_PITCH_LEAST} mm or more (got ${shown(o.pitch)}): is it in metres?`,
+      { field: 'pitch', got: o.pitch },
     );
   const count = length < 1e-9 ? 1 : Math.max(2, Math.ceil(length / pitch - 1e-9) + 1),
     step = count > 1 ? length / (count - 1) : 0;
   if (count > CLIPS_MOST)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `runClips: a ${mm(length)} mm run at ${mm(pitch)} mm between clips takes ${count} clips, past the ${CLIPS_MOST} clips at most a run is given: is the length in mm, and the pitch?`,
+      { field: 'sizes' },
     );
   return { count, pitch: r3(step), at: Array.from({ length: count }, (_, i) => r3(i * step)) };
 }
@@ -1143,14 +1215,17 @@ export function runClips(length, o = {}) {
  */
 export function tieAnchorModel(profile, o = {}) {
   const what = 'tieAnchorModel';
-  options(what, o ?? {}, ['tie', 'load', 'face', 'thread', 'head', 'nut', 'printer', 'material', 'given']);
+  options(what, o, ['tie', 'load', 'face', 'thread', 'head', 'nut', 'printer', 'material', 'given']);
   const given = o.given ?? {},
     p = profileOf(what, profile, given),
     k = partSetup(what, o);
   loadOk(what, o.load, "the tie's pull");
   const [tw, tt] = o.tie ?? SERVICE_DEFAULTS.tie.value;
   if (!(isNum(tw) && isNum(tt) && tw > 0 && tt > 0))
-    throw new Error(`${what}: tie is the tie's band [width, thickness] in mm (got ${shown(o.tie)})`);
+    refuse('frames.input', `${what}: tie is the tie's band [width, thickness] in mm (got ${shown(o.tie)})`, {
+      field: 'tie',
+      got: o.tie,
+    });
   const head = sideHead(what, o.head),
     sd = slotSide(what, p, o.face ?? 'top', o.thread, o.nut, k.fit, given),
     sc = screwOf(what, sd.thread, head, k.pr);
@@ -1248,7 +1323,10 @@ export function tieAnchorModel(profile, o = {}) {
 /** A tie anchor's solid: on its side to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, printer?: object, ops?: object }} [o] @returns {object} */
 export function tieAnchor(m, o = {}) {
   if (m?.fitting !== 'tie-anchor')
-    throw new Error(`tieAnchor: give a tie anchor's model (tieAnchorModel), not ${shown(m)}`);
+    refuse('frames.kind', `tieAnchor: give a tie anchor's model (tieAnchorModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const pr = printerOf('tieAnchor', o.printer),
     w = m.width,
     e = m.edge,
@@ -1294,22 +1372,28 @@ export function tieAnchor(m, o = {}) {
  */
 export function spoolHolderModel(profile, o = {}) {
   const what = 'spoolHolderModel';
-  options(what, o ?? {}, ['spool', 'width', 'load', 'face', 'thread', 'head', 'nut', 'printer', 'material', 'given']);
+  options(what, o, ['spool', 'width', 'load', 'face', 'thread', 'head', 'nut', 'printer', 'material', 'given']);
   const given = o.given ?? {},
     p = profileOf(what, profile, given),
     k = partSetup(what, o),
     sp = { ...SERVICE_DEFAULTS.spool.value, ...(o.spool ?? {}) };
   for (const x of ['bore', 'width', 'mass'])
     if (!(isNum(sp[x]) && sp[x] > 0))
-      throw new Error(
+      refuse(
+        'frames.input',
         `${what}: spool is { bore, width, mass }: its bore and width in mm and its mass full in kg, each above 0 (got ${shown(o.spool)})`,
+        { field: 'spool', got: o.spool },
       );
   loadOk(what, o.load, "the spool's pull down on the arm");
   const head = sideHead(what, o.head),
     sd = slotSide(what, p, o.face ?? 'top', o.thread, o.nut, k.fit, given),
     sc = screwOf(what, sd.thread, head, k.pr),
     w = o.width ?? sd.cell;
-  if (!(isNum(w) && w > 0)) throw new Error(`${what}: width is the arm along the slot in mm (got ${shown(o.width)})`);
+  if (!(isNum(w) && w > 0))
+    refuse('frames.input', `${what}: width is the arm along the slot in mm (got ${shown(o.width)})`, {
+      field: 'width',
+      got: o.width,
+    });
   const e = r3(up(Math.max(FITTING_DEFAULTS.end.value * sc.hd, sc.dk / 2 + FITTING_DEFAULTS.reach.value), 0.5)),
     clear = 2,
     lipW = 5,
@@ -1320,8 +1404,10 @@ export function spoolHolderModel(profile, o = {}) {
   const least = up(FITTING_DEFAULTS.least.value * sc.major, k.layer),
     ta = r3(Math.max(least, up(bendT(M, w, k.S, want()), k.layer)));
   if (ta + lip > sp.bore - 4)
-    throw new Error(
+    refuse(
+      'frames.fit',
       `${what}: an arm ${mm(ta)} mm deep with its ${lip} mm lip does not pass a ${mm(sp.bore)} mm bore with 2 mm round it: a lighter spool, or a wider arm (width)`,
+      { field: 'sizes' },
     );
   const fits = sold(least, k.layer, [sd], sd.thread),
     tb = fits ? fits.t : least,
@@ -1418,7 +1504,10 @@ export function spoolHolderModel(profile, o = {}) {
 /** A spool holder's solid: on its side to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, printer?: object, ops?: object }} [o] @returns {object} */
 export function spoolHolder(m, o = {}) {
   if (m?.fitting !== 'spool-holder')
-    throw new Error(`spoolHolder: give a spool holder's model (spoolHolderModel), not ${shown(m)}`);
+    refuse('frames.kind', `spoolHolder: give a spool holder's model (spoolHolderModel), not ${shown(m)}`, {
+      field: 'model',
+      got: m,
+    });
   const pr = printerOf('spoolHolder', o.printer),
     g = sidePart({
       loop: m.section,
