@@ -1,5 +1,5 @@
 // The table of cad's commands: one row per command, which drives `cad help`, `cad help <command>`, the check of each
-// command line and, in bin/cad.mjs, which function runs it (issue #497). Before it, a command or an option was written
+// command line and, in lib/cad-command.mjs, which function runs it (issue #497). Before it, a command or an option was written
 // into seven places by hand (the help text, five lists and an if chain), and every option was taken by every command,
 // so one a command never read was passed over without a word (`cad status home --torque 5` printed the status).
 //
@@ -8,7 +8,7 @@
 // in OPTIONS), dryRun (true, or a function of the options for a command that takes --dry-run only in some forms),
 // clash (a name it is given is refused where it is both an assembly and an object), hint (what to say, by option,
 // where an option is refused: --set on the commands that build an assembly as its file says), and help (its lines in
-// `cad help`, as they are printed). A new command is a row here and its run function in bin/cad.mjs's RUN.
+// `cad help`, as they are printed). A new command is a row here and its run function in lib/cad-command.mjs's RUN.
 // This module reads nothing and writes nothing: the tests read the table as data (test/commands.test.mjs).
 import { CadError, near } from './errors.mjs';
 

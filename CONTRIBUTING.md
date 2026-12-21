@@ -92,7 +92,9 @@ or say why it does not.
   `guides`, `frame-checks`, `frame-sizing` and `printed-beams`, each `<name>.test.mjs`. Add a test to the file of its
   command, or start a new file for a new one. A new command is a row in the table of commands
   (`packages/cad/lib/commands.mjs`: its usage, its help, the options it takes) and its run function in `RUN` in
-  `packages/cad/bin/cad.mjs`; `cad help` and the check of its options follow from the row. Every file starts the
+  `packages/cad/lib/cad-command.mjs`; `cad help` and the check of its options follow from the row. The command itself,
+  `packages/cad/bin/cad.mjs`, answers `cad --version` and `cad help` from the table alone and loads the rest only for a
+  command that does work, so those answer at once: keep its imports to the table (`startup.test.mjs` holds it). Every file starts the
   command through `packages/cad/test/helpers.mjs`: `workspace()` makes a fresh workspace and gives its `cad()`
   runner, `write()` puts a file in a workspace, `object()` writes an object, and `CAD` is the URL of `packages/cad/` for reading the kit's own files. `cad(...)` is for a run
   that should succeed: it fails the test, with the command, its exit status and its output, on any other exit. A run

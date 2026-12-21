@@ -4,14 +4,6 @@
       "count": 2
     }
   },
-  "packages/cad/bin/cad.mjs": {
-    "complexity": {
-      "count": 5
-    },
-    "no-shadow": {
-      "count": 5
-    }
-  },
   "packages/cad/lib/analyses.mjs": {
     "complexity": {
       "count": 1
@@ -31,6 +23,14 @@
     },
     "no-shadow": {
       "count": 1
+    }
+  },
+  "packages/cad/lib/cad-command.mjs": {
+    "complexity": {
+      "count": 5
+    },
+    "no-shadow": {
+      "count": 5
     }
   },
   "packages/cad/lib/clone.mjs": {
