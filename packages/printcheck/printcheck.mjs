@@ -45,6 +45,11 @@ const LEDGE_SLACK = (15 * Math.PI) / 180; // a point's supports all within a hal
  * @typedef {import('./finding-type.mjs').Level} Level
  */
 
+/**
+ * The box round the faces, in mm: its lowest and highest corners, and its size along x, y and z.
+ * @param {Face[]} polys the faces
+ * @returns {{ lo: number[], hi: number[], size: number[] }}
+ */
 export function bounds(polys) {
   const lo = [Infinity, Infinity, Infinity],
     hi = [-Infinity, -Infinity, -Infinity]; // a loop: spreading big models overflows the stack
@@ -1709,17 +1714,8 @@ export function flipped(polys, eps = 1e-3) {
   return out;
 }
 
-/**
- * A model's pieces and the tips hanging down from it. Corners closer than eps are one point. A piece is a set of faces
- * joined by their corners; one enclosing no volume, or a negative one (a cavity's surface, facing in), isn't a piece.
- * Pieces come biggest first. A tip is a corner below every corner it shares a face with, by more than drop, on faces
- * facing down (not a hole's floor), and narrow for hang mm above it (not a dip in an underside): the start of
- * something hanging in the air (corners in a flat underside are level with their neighbours, so they're not tips;
- * nor is the bed, which the caller leaves out). Tips closer than a millimetre are one.
- * @param {Face[]} polys @param {number} [eps] @param {number} [drop] @param {number} [hang] how far a tip must hang, mm
- * @returns {{ pieces: { volume: number, box: { lo: number[], hi: number[] } }[], tips: number[][] }}
- */
 const SPANS = [2, 5, 20]; // layers: the spans a lean is held over (see islands)
+
 /**
  * The slicer's view: the mesh cut at every layer, each layer's regions checked against the one below. A region that
  * overlaps nothing in the layer below, within the overhang reach (a layer's height over the tangent of the limit, so a

@@ -87,7 +87,8 @@ export function consumerFiles(root, dirs) {
  */
 export function checkConsumer(root, dirs, { types = ['node'], lib } = {}) {
   const made = consumerFiles(root, dirs),
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-types-'));
+    // its real path (macOS's temporary folder is reached through a link), as the compiler names files from it
+    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-types-')));
   try {
     // a junction on Windows, which needs no special right to make
     fs.symlinkSync(path.join(root, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
@@ -110,8 +111,14 @@ export function checkConsumer(root, dirs, { types = ['node'], lib } = {}) {
       { cwd: tmp, encoding: 'utf8' },
     );
     if (run.error) throw run.error;
-    // the files named from the repository rather than the temporary folder, so the messages say where to look
-    const output = `${run.stdout}${run.stderr}`.split(tmp + path.sep).join('');
+    // the files named from the repository rather than the temporary folder, so the messages say where to look: the
+    // compiler names them relative to the folder it runs in, with forward slashes on every system
+    const up = path.relative(tmp, fs.realpathSync(root)).split(path.sep).join('/') + '/';
+    const output = `${run.stdout}${run.stderr}`
+      .split(up)
+      .join('')
+      .split(tmp + path.sep)
+      .join('');
     return { ok: run.status === 0, output, files: Object.keys(made) };
   } finally {
     // the link first, on its own, so that removing the folder can never reach through it into the installed packages

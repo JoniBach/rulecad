@@ -9,6 +9,7 @@ bump: patch
   the option) and with the two things it gives besides the islands: `firstSprawl` (the first layer's outline against
   a circle's of the same area) and `fused` (where two parts stand nearer than `firstGap` on the first layer). Given no
   faces, it now gives those two as well (0 and an empty list), as it does for any other mesh.
+- `bounds()` is typed: it takes the faces and gives `{ lo, hi, size }` (its types had said it took anything).
 - `PRINT_CHECKS` is typed with each check's `ends` mark (a check that stops the list when it finds anything).
 - The package's main module is now checked against its JSDoc (`// @ts-check`) when its types are made, so a type that
   drifts from the code stops the release. The README shows the package used from TypeScript, and that example is

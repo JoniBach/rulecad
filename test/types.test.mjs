@@ -121,7 +121,7 @@ test('a declaration that does not compile fails the check; a sound one, with its
     const r = checkConsumer(broken, ['tiny'], QUICK);
     assert.equal(r.ok, false);
     assert.match(r.output, /TS2304/);
-    assert.match(r.output, /tiny\.d\.mts/);
+    assert.match(r.output, /^packages\/tiny\/tiny\.d\.mts\(/m, 'named from the repository, where to put it right');
   } finally {
     remove(broken);
   }
