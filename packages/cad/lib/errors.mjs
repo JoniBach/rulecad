@@ -28,9 +28,17 @@ export function located(e, file, code) {
   return e;
 }
 
-/** An error as plain data: { code, message, file?, line?, path? }; code REFUSED where it has none. @param {any} e */
+// Whether a code is cad's own (a code the registries list: design.missing, schema) rather than Node's (ENOENT,
+// ERR_MODULE_NOT_FOUND), which no program reading cad's answers could look up
+const ownCode = (c) => typeof c === 'string' && /^[a-z]/.test(c);
+
+/**
+ * An error as plain data: { code, message, file?, line?, path? }; code REFUSED where it has none of cad's own (none, or
+ * Node's, as ENOENT: the message says what happened).
+ * @param {any} e
+ */
 export const errorData = (e) => ({
-  code: (typeof e?.code === 'string' && e.code) || REFUSED,
+  code: ownCode(e?.code) ? e.code : REFUSED,
   message: e?.message || String(e),
   ...(e?.file ? { file: e.file } : {}),
   ...(e?.line ? { line: e.line } : {}),

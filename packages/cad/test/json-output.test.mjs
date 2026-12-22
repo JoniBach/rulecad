@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { workspace, fastened, answerProblems } from './helpers.mjs';
 import { validate, schema } from '../lib/schema.mjs';
 import { FORMAT, oneShape } from '../lib/answer.mjs';
+import { errorData, REFUSED } from '../lib/errors.mjs';
 
 // The run's answer, after holding it to the published shape
 const shaped = (r) => {
@@ -47,6 +48,9 @@ test('cad check, set and a refusal answer --json in the published shape, with a 
     const fit = a.findings.find((f) => f.code === 'fit');
     assert.ok(fit?.at, `the fit says where its gap is closest: ${JSON.stringify(fit)}`);
     assert.equal(fit.at.length, 3, 'a point, not a box of one point');
+    // (given by the check itself as a point, as checkAssembly gives a program it: not a box of one point turned into
+    // one at the output, which would leave a box of no size beside it)
+    assert.equal(fit.box, undefined, `the fit's closest point is not a box: ${JSON.stringify(fit.box)}`);
     assert.ok(Array.isArray(a.findings.find((f) => f.code === 'fasten.holes')?.at));
 
     // an object's check
@@ -110,4 +114,12 @@ test('the answer schema refuses an answer with no format, and a refusal with no 
   assert.ok(
     validate({ ...answer, findings: [{ level: 'bad', text: 'x' }] }, s).some((x) => x.path === 'findings[0].level'),
   );
+});
+
+test("a refusal's code is cad's own, or cad.refused: never Node's (ENOENT) or the bare word error", () => {
+  assert.equal(errorData(new Error('no')).code, REFUSED, 'none of its own');
+  assert.equal(errorData(Object.assign(new Error('no slicer'), { code: 'ENOENT' })).code, REFUSED, "Node's");
+  assert.equal(errorData(Object.assign(new Error('x'), { code: 'ERR_MODULE_NOT_FOUND' })).code, REFUSED, "Node's");
+  assert.equal(errorData(Object.assign(new Error('x'), { code: 'design.missing' })).code, 'design.missing');
+  assert.equal(errorData(Object.assign(new Error('x'), { code: 'schema' })).code, 'schema', "cad's own, with no dot");
 });

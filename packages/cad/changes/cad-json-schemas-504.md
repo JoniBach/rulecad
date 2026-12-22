@@ -22,7 +22,8 @@ bump: minor
   what sort of thing the subject is. The other keys a check gave before (`object`, `assembly`, `title`, `version`,
   `orientation`, `parts`) stay beside the new ones for this release.
 - A value outside its variable's range is refused as `set.range` by `cad set` too (it was `edit.range`), as
-  `cad check --set` refuses it, and the value is printed rounded. A refusal no longer has the code `error`.
+  `cad check --set` refuses it, and the value is printed rounded. A refusal no longer has the code `error`,
+  nor one of Node's own (`ENOENT`, `ERR_MODULE_NOT_FOUND`): those are `cad.refused` too.
 - `cad export` of a plate with `--json` no longer prints the file's path after the JSON: it is the answer's `file`.
 
 Upgrading: a program that reads `at` on a fit finding reads a point (`at`) instead of `at.lo`; one that reads an
