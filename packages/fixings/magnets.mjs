@@ -13,6 +13,9 @@ import { along, bore, teardrop, UP, OUT } from './draw.mjs';
 import { directionOf, pointOf, optionsOf, said } from './holes.mjs';
 import { materialOf } from './strength.mjs';
 import { n1, n2, refuse } from './util.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
+ */
 
 const { cuboid, cylinder } = jscad.primitives,
   { union, subtract } = jscad.booleans,
@@ -664,7 +667,8 @@ export function magnetSeatModel(p, o = {}) {
  * its corners relieved, the size magnetSeatModel gives it, from the point at on the face going into the part.
  * @param {string | Magnet} p @param {object} [o] as magnetSeatModel, and at: the point on the face where the pocket
  * starts
- * @returns {object} a JSCAD geom3 with .model holding magnetSeatModel's numbers
+ * @returns {Solid & { model: ReturnType<typeof magnetSeatModel> }}
+ *   a JSCAD geom3 with .model holding magnetSeatModel's numbers
  */
 export function magnetSeat(p, o = {}) {
   const what = 'magnetSeat',
@@ -716,7 +720,7 @@ export function magnetSeat(p, o = {}) {
 /**
  * A magnet's solid, standing on z = 0, for an assembly: a disc or a
  * block. @param {string | Magnet} p @param {object} [o] as magnetModel
- * @returns {object} a JSCAD geom3 with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 with .model
  */
 export function magnet(p, o = {}) {
   const m = magnetModel(p, o);

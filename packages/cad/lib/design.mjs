@@ -1462,6 +1462,11 @@ export const printer = (b, d) => {
 
 // Only some parts: --part cap (by name), the real parts without supports, or what the mirror shows (no supports, and
 // no parts marked mirror: false).
+/**
+ * A build with only some of its parts: one named, the real parts without supports, or what the mirror shows.
+ * @param {any} b the build @param {{ part?: string, noSupports?: boolean, forMirror?: boolean }} [options]
+ * @returns {any} the build with those parts, their polygons and triangles
+ */
 export function pick(b, { part, noSupports = false, forMirror = false } = {}) {
   let parts = b.parts;
   if (part) {

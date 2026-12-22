@@ -25,6 +25,18 @@ half into each other on one plane, or a part placed twice. Touching faces are no
 lying on the other's surface (a lid exactly the size of its cavity, a pin resting on a floor). How much they overlap
 needs a CAD kernel's booleans, so that stays out of this package; with JSCAD it's `measureVolume(intersect(a, b))`.
 
+The package's types (`fit.d.mts`) name all of this for TypeScript and for an editor's hints:
+
+```ts
+import { closestAt } from '@rulecad/fit';
+import type { Face } from '@rulecad/fit';
+
+declare const peg: Face[], plate: Face[]; // yours: each mesh's triangles
+const near = closestAt(peg, plate, 5);
+if (near.overlap) console.log('they run into each other at', near.at);
+else console.log(`${near.gap} mm apart, nearest at`, near.at);
+```
+
 Two smaller tools, for checks of your own (cad's assembly checks use both):
 
 - `inside(faces, point)`: is a point inside a closed solid? True or false, by counting how many of its faces a

@@ -6,6 +6,9 @@
 //   teardrop(rings, up, n)   every section a teardrop: a circle with a 45° pointed roof on the up side ([1, 0], [0, 1]
 //     …, which way +z of the part lies in the drawing), so a hole across a part prints with no support
 import jscad from '@jscad/modeling';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
+ */
 
 const { geom3, poly3 } = jscad.geometries;
 
@@ -29,7 +32,7 @@ const distinct = (rings) =>
 /**
  * A round cutter turned about z from its rings, n flat faces round. @param {number[][]} rings [radius, z] from the
  * mouth inwards, z falling @param {number} n @param {number} [phase] the first corner's angle (radians)
- * @returns {object} a JSCAD geom3
+ * @returns {Solid} a JSCAD geom3
  */
 export function lathe(rings, n, phase = 0) {
   return tube(
@@ -47,7 +50,7 @@ export function lathe(rings, n, phase = 0) {
  * side, so the roof rises at 45°. n steps round the 270° of circle below the roof (three quarters of a whole circle's
  * count gives the same corners as that circle).
  * @param {number[][]} rings [radius, z] from the mouth inwards, z falling @param {number[]} up @param {number} n
- * @returns {object} a JSCAD geom3
+ * @returns {Solid} a JSCAD geom3
  */
 export function teardrop(rings, up, n) {
   const turn = Math.atan2(up[1], up[0]);

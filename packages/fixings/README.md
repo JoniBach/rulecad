@@ -38,6 +38,17 @@ const solid = screw(m);                                      // and the screw to
 console.log(cut.model.findings[0].text);
 ```
 
+In TypeScript the same names come typed (`fixings.d.mts`): a solid such as `hole`'s is a JSCAD solid with its model
+beside it.
+
+```ts
+import { hole } from '@rulecad/fixings';
+
+const cut = hole('M4', { depth: 6, at: [0, 0, 6] });
+const across: number = cut.model.diameter; // the hole as drawn, mm
+console.log(across, cut.polygons.length);
+```
+
 ```text
 M3 0.5 5.5 3.4 spec 2.5
 3.5 m3.clearance + x1c.hole_comp

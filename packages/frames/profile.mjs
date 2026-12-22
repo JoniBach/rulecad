@@ -108,6 +108,12 @@ export const slotNuts = () => ofPart('slot_nut');
  *   above the other (its width runs along x); ends are its half widths toward - and + along that width; depth is how far it reaches each side of the line between the cells
  * @typedef {{ at: [number, number], width: number }} Hollow a closed square hollow in a corner, by its centre and side
  * @typedef {{ loops: number[][][], source: string, licence: string, name?: string }} MeasuredOutline
+ * @typedef {{ kind: string, name: string, title?: string, figures?: Record<string, Figure>,
+ *   findings?: import('./finding-type.mjs').Finding[], [field: string]: any }} FrameModel a part's model, as each
+ *   ...Model function gives it: its kind (beam, fitting, panel, ...), its name and title, its figures (each number with
+ *   where it comes from) and its findings, and the fields of its own that its function's README entry names
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's
+ *   types name it: what a part's solid function gives
  * @typedef {{ kind: 'profile', name: string, family: string, series: number, cells: [number, number], absent: [number, number][], pitch: [number, number],
  *   title: string, width: number, height: number, cornerRadius: number, wall: number, figures: Record<string, Figure>,
  *   faces: Record<'top' | 'bottom' | 'front' | 'back', FaceSlot[]>, slots: Record<string, Slot>, bores: Bore[], end: { thread: string, at: [number, number] } | null, chambers: Chamber[], hollows: Hollow[],

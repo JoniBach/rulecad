@@ -14,6 +14,9 @@ import { lathe, OUT } from './draw.mjs';
 import { optionsOf } from './holes.mjs';
 import { materialOf } from './strength.mjs';
 import { n1, n2, refuse } from './util.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
+ */
 
 const { polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -959,7 +962,7 @@ const beadOutline = (m, z, grow = 0) => {
  * @param {object | AnnularSnap} p the joint's figures, as annularSnapModel takes them, or its model
  * @param {object} [o] as annularSnapModel, and at: the bead's foot, mm up z (default 0); segments: faces round (default
  * 96)
- * @returns {object} a JSCAD geom3 with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 with .model
  */
 export function annularBead(p, o = {}) {
   const m = p?.kind === 'annular snap' ? p : annularSnapModel(p, o),
@@ -979,7 +982,7 @@ export function annularBead(p, o = {}) {
  * @param {object | AnnularSnap} p the joint's figures or its model
  * @param {object} [o] as annularSnapModel, and at: the bead's foot (default 0); mouth: the z of the skirt's open end,
  *   below at (default none: no lead-in); segments: faces round (default 96)
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function annularGroove(p, o = {}) {
   const what = 'annularGroove',
@@ -1040,7 +1043,7 @@ export function annularGroove(p, o = {}) {
  * @param {{ at?: number, mouth: number, segments?: number }} o at: the bead's foot (default 0); mouth: the z of the
  * skirt's
  *   open end; segments: faces round the slot's end (default 24)
- * @returns {object} a JSCAD geom3 to subtract, the slots together, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, the slots together, with .model
  */
 export function snapSlots(m, o = {}) {
   const what = 'snapSlots';

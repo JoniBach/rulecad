@@ -642,6 +642,20 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   const d = locate('home/box');
   const { about, findings } = await checkObject(d, await build(d, {}));
   ```
+
+  Each of these subpaths ships its types (a `.d.mts` beside each module), so an editor shows what a function takes
+  and gives, and a TypeScript program is checked against them. A finding is the kit's one `Finding` type:
+
+  ```ts
+  import { buildAssembly } from '@rulecad/cad/assembly';
+  import { checkAssembly } from '@rulecad/cad/check';
+  import type { Finding } from '@rulecad/cad/check';
+
+  const s = await buildAssembly('home/hinge');
+  const { findings } = await checkAssembly(s, { sweep: true });
+  const faults: Finding[] = findings.filter((f) => f.level === 'warn' || f.level === 'fail');
+  console.log(faults.map((f) => `${f.code ?? ''} ${f.text}`).join('\n'));
+  ```
 - **Engines:** designs get `v.ops` (union, subtract, intersect): Manifold's (faster, watertight; `npm install
   manifold-3d`) with `"engine": "manifold"` in the object's JSON, `CAD_ENGINE=manifold` for one run, or `"engine":
   "manifold"` in cad.config.json for the workspace (a new workspace has it, and manifold-3d in its package.json);

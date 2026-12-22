@@ -12,6 +12,9 @@ import { pointWhere, pointSegmentDistance } from '@rulecad/fea/geom';
 import { outline } from './profile.mjs';
 import { isNum, shown, mm2 as mm, r3, OUT, classOfStock, passOn, reason } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { cylinder, cuboid, polygon, roundedRectangle } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -949,7 +952,7 @@ function wedge(b, m) {
  * matters (a link's box); every hole, pocket and notch for a preview. up: the way up as the beam prints (a printed
  * beam's), so a hole lying on its side is a teardrop with its point that way and prints with no support.
  * @param {object} b a beam's model, with its ops @param {{ envelope?: boolean, up?: number[] | null }} [o]
- * @returns {object[]} JSCAD geom3s to subtract
+ * @returns {Solid[]} JSCAD geom3s to subtract
  */
 export function opCutters(b, { envelope = false, up = null } = {}) {
   const out = [];

@@ -174,7 +174,8 @@ export function closest(polysA, polysB, reach = 2) {
  * The smallest gap between two meshes and where it is: the point (on one of them) nearest the other.
  * @param {Face[]} polysA @param {Face[]} polysB
  * @param {number} [reach] how far to look, in mm (2)
- * @returns {{ gap: number, at: Point | null }} gap Infinity and at null if farther apart than reach
+ * @returns {{ gap: number, at: Point | null, overlap?: true }} gap Infinity and at null if farther apart than reach;
+ *   overlap true (gap 0, at a point they share) when the two run into each other
  */
 export function closestAt(polysA, polysB, reach = 2) {
   faces('closestAt', polysA, 'a');

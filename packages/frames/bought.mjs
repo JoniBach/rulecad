@@ -16,6 +16,9 @@ import { SETS } from './catalogue.mjs';
 import { profileModel } from './profile.mjs';
 import { isNum, shown, mm2 as mm, r3, finding } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
 
 const { cuboid, cylinder, cylinderElliptic, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -67,7 +70,7 @@ export const boughtFittings = (given = {}) =>
  * @param {string | { name: string, part: string, rules: object }} which the set, by name or as read
  * @param {{ given?: object, profile?: string | object, other?: string | object, join?: string }} [o] profile: b's
  *   (the beam a's end meets, or the beam an end cap or foot goes on), other: a's; join: the join kind it is asked for
- * @returns {object} the model: kind 'fitting', bought true, fitting (bracket, plate, hidden, anchor, hinge, end-cap,
+ * @returns {FrameModel} the model: kind 'fitting', bought true, fitting (bracket, plate, hidden, anchor, hinge, end-cap,
  *   levelling-foot), set, title, screws, holes, ops, cost, stiffness, findings
  */
 export function boughtFittingModel(which, o = {}) {

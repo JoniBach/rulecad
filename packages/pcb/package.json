@@ -4,11 +4,18 @@
   "description": "Circuit boards from rules: parts from rule sets or any standard footprint, quarter-turn rotation, nets and autorouting; keyboards with every matrix track drawn by rule. Gerbers, KiCad files and a JLCPCB BOM. Circuit JSON written directly: no React.",
   "type": "module",
   "exports": {
-    ".": "./pcb.mjs",
-    "./codes": "./codes.mjs"
+    ".": {
+      "types": "./pcb.d.mts",
+      "default": "./pcb.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    }
   },
   "files": [
     "*.mjs",
+    "*.d.mts",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",

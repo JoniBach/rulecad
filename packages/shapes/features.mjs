@@ -25,6 +25,9 @@ import jscad from '@jscad/modeling';
 import { lathe, teardrop } from './profiles.mjs';
 import { seal } from './seal.mjs';
 import { sizes, range } from './sizes.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
+ */
 
 const { cylinder, cylinderElliptic, cuboid } = jscad.primitives,
   { translate, rotateX, rotateY, rotateZ } = jscad.transforms;
@@ -206,7 +209,7 @@ export function wallOpening({ width, height, depth, at = [0, 0, 0], into = '-y',
  * @param {{ at?: number[], into?: '+x' | '-x' | '+y' | '-y' | '+z' | '-z', length?: number }} [o]
  *   at: the centre of the socket's mouth (default the origin); into: the way the plug goes in (default +y); length:
  *   how far the overmould runs back out of the mouth (default the set's overmould_length)
- * @returns {object} a JSCAD geom3, the plug and its overmould as one closed solid, with .overmould [width, height] and
+ * @returns {Solid & { overmould: number[], shell: number[] }} a JSCAD geom3, the plug and its overmould as one closed solid, with .overmould [width, height] and
  *   .shell [width, height] as drawn
  */
 export function plug(set, { at = [0, 0, 0], into = '+y', length } = {}) {
