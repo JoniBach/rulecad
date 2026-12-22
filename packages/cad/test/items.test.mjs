@@ -92,6 +92,11 @@ test('the item table: the kinds an item gives, the refusal that names them, and 
   for (const kind of ['motor', 'bought', 'beam', 'fitting', 'panel'])
     assert.equal(builderOf({ [kind]: 'x' }), ITEMS[kind], kind);
   assert.equal(builderOf({ bought: 'mgn12', _guide: { part: 'rail' } }), GUIDE_ITEM);
+  assert.equal(builderOf({ object: 'plate', _guide: { part: 'rail' } }), GUIDE_ITEM);
+  // a motor, beam, fitting or panel is built as its kind even with a stray _guide (the file's form does not list the
+  // field, but a key it does not list does not stop a build): only a guide's own bought parts are the guide's to draw
+  for (const kind of ['motor', 'beam', 'fitting', 'panel'])
+    assert.equal(builderOf({ [kind]: 'x', _guide: { part: 'rail' } }), ITEMS[kind], `${kind} with _guide`);
   // the copies: what was made with what (set, variant), and what it is, where set
   assert.deepEqual(OBJECT_CARRIES, ['set', 'variant', 'bought', 'motor', 'beam', 'fitting', 'panel']);
   assert.deepEqual(ITEM_CARRIES, ['beam']);

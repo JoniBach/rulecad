@@ -12,7 +12,9 @@ import { guideBuilt } from './guides.mjs';
  * How one kind of item is built. key(it): what it is cached by before it is built, where building it twice would cost
  * (a motor, a bought part); else build gives what is cached by its own key. A kind without build (object, assembly)
  * is built by buildAssembly itself, from the object's or the assembly's file with the item's values and the pose's.
- * @typedef {{ key?: (it: any) => string, build?: (it: any, cx: { num: Function, project: string }) => any }} ItemKind
+ * guided: an item of this kind marked _guide is a guide's own part, drawn by the guide (GUIDE_ITEM), not by build.
+ * @typedef {{ key?: (it: any) => string, build?: (it: any, cx: { num: Function, project: string }) => any,
+ *   guided?: boolean }} ItemKind
  */
 /**
  * The kinds, by the field that names each, in the order the refusal names them: an item gives exactly one.
@@ -26,6 +28,7 @@ export const ITEMS = {
     build: (it, { num }) => motorBuilt(it.motor, num, it.id),
   },
   bought: {
+    guided: true, // (a guide's rail, carriages, wheels, screw and nut are bought parts it draws itself)
     key: (it) => JSON.stringify(['bought', it.id, it.bought, it.variant, it.set]),
     build: (it, { num }) =>
       boughtSets().get(it.bought) === 'motor'
@@ -67,12 +70,15 @@ export function oneKind(id) {
 }
 
 /**
- * How an item is built: a guide's part as the guide draws it, else its kind's entry. Null for an object or an
- * assembly, which buildAssembly builds from their files.
+ * How an item is built: its kind's entry; a guide's part (marked _guide) as the guide draws it where its kind is
+ * guided or has no builder of its own. A motor, beam, fitting or panel is built as its kind says even when it carries
+ * _guide (a field an assembly file may hold, though its form does not list it), as it always was. Null for an object
+ * or an assembly, which buildAssembly builds from their files.
  * @param {any} it @returns {ItemKind | null}
  */
 export function builderOf(it) {
-  if (it._guide) return GUIDE_ITEM;
   const [kind] = kindsOf(it);
-  return ITEMS[kind]?.build ? ITEMS[kind] : null;
+  const own = ITEMS[kind]?.build ? ITEMS[kind] : null;
+  if (it._guide && (!own || own.guided)) return GUIDE_ITEM;
+  return own;
 }
