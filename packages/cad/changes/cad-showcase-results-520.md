@@ -1,0 +1,31 @@
+---
+title: Shipped showcase results and time estimates
+bump: patch
+---
+
+### Added
+
+- A project may carry its problems' optimisation results in `projects/<project>/results/<problem>.json`: the densities,
+  kept by the problem as read and a declared solver version rather than by the code's text (so an edit to the solver
+  that leaves its answers alone keeps them), and the shape drawn from them. Where the workspace keeps no result,
+  `cad check`, `cad optimise` and every build read a shipped one that is for this very problem and this cad's solver
+  version, and take it as made here, with no optimisation and no drawing; one that is for another problem or solver
+  version, malformed, more than 8 MB or behind a link is passed over, the run says why, and it optimises as before.
+  The examples' showcase (twist, tree, bin) ships its results, so a fresh copy checks each in seconds rather than
+  minutes to hours. `node scripts/shipped-results.mjs <project folder>` makes them again.
+- Before an optimisation, `cad optimise` and `cad check` say what it will take: the grid's cells, the most steps, and
+  the time and memory to expect.
+- An optimisation a design's build needs is held to half the machine's memory (`CAD_OPTIMISE_MEMORY` megabytes sets
+  another cap): on one thread where the threads would hold more, and past the cap it stops with `optimise.memory`,
+  naming `cad optimise <project>/<problem>` to run it on its own first. A solid's analysis likewise runs on one thread
+  where the threads would pass the cap.
+
+### Fixed
+
+- The showcase's description said its parts were quick to optimise; uncached, each takes from half an hour to over
+  two hours on a laptop. It now says their results ship with it.
+
+Upgrading: nothing to do. Kept densities stay kept (their key does not move: nothing is optimised again), kept shapes
+are drawn again once from them, as after any change to cad's optimiser, and no printed size moves. A build
+that optimises on a machine short of memory may now stop with `optimise.memory` where it ran before: run
+`cad optimise` for the problem it names, then check again.

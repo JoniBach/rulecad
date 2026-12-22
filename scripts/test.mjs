@@ -70,6 +70,7 @@ export const MINUTES = {
   'packages/frames/test.mjs': 2,
   'packages/cad/test/frame-size-write.test.mjs': 1.7,
   'packages/cad/test/printed-beams.test.mjs': 1.6,
+  'packages/cad/test/shipped-results.test.mjs': 1.5, // (an estimate, new with issue #520: 45 s of the processor's time on a laptop)
   'packages/cad/test/machine-defects.test.mjs': 1.3,
   'packages/cad/test/frame-bays.test.mjs': 1.2,
   'packages/cad/test/guide-own-sets.test.mjs': 1.2, // (an estimate, new with issue #753: two half-minute checks)
@@ -105,6 +106,7 @@ export const MINUTES = {
   'packages/cad/test/release-cases.test.mjs': 0.5,
   'packages/flexures/test/lamina-frame-contact.test.mjs': 0.5,
   'packages/cad/test/measured.test.mjs': 0.5,
+  'packages/cad/test/showcase-cached.test.mjs': 0.5, // (an estimate, new with issue #520: one check of a solid part)
   'packages/cad/test/set-printer-text.test.mjs': 0.4,
   'packages/cad/test/fasten-gaps.test.mjs': 0.4,
   'packages/cad/test/design-writes.test.mjs': 0.4,

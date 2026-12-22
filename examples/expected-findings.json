@@ -3,10 +3,7 @@
   "skip": {
     "bench/leg/assemblies/crawl": "checked whole by packages/cad/test/bench-leg-crawl.test.mjs, nightly (about half an hour)",
     "bench/leg/assemblies/quadruped": "checked whole by packages/cad/test/bench-leg-quadruped.test.mjs, nightly (about half an hour)",
-    "bench/showcase/bin": "its check works out a cold optimisation that holds over 8 GB (the nightly dimension diff stops it at 8 GB too), more than the nightly runner can spare beside the other slow tests",
-    "bench/showcase/guitar": "its check works out a cold optimisation that holds over 8 GB (the nightly dimension diff stops it at 8 GB too), more than the nightly runner can spare beside the other slow tests",
-    "bench/showcase/tree": "its check works out a cold optimisation that holds over 8 GB (the nightly dimension diff stops it at 8 GB too), more than the nightly runner can spare beside the other slow tests",
-    "bench/showcase/twist": "its check works out a cold optimisation that holds over 8 GB (the nightly dimension diff stops it at 8 GB too), more than the nightly runner can spare beside the other slow tests"
+    "bench/showcase/guitar": "its check works out a cold optimisation that holds over 8 GB (the nightly dimension diff stops it at 8 GB too), more than the nightly runner can spare beside the other slow tests"
   },
   "designs": {
     "bench/arm/assemblies/arm": {
@@ -1187,6 +1184,54 @@
           "code": "rules.estimate",
           "level": "warn",
           "reason": "it reads rule values that are still estimates, not measurements (x1c); clears as each is measured and settled with cad measured"
+        }
+      ]
+    },
+    "bench/showcase/bin": {
+      "slow": true,
+      "findings": [
+        {
+          "code": "print.island",
+          "level": "warn",
+          "reason": "two tips of the optimised lattice hang down with nothing under them (z 129 to 238 mm); the cleaning of the drawn surface leaves them, a showcase of the optimiser's answer as it comes (checked from its shipped result, issue #520)"
+        },
+        {
+          "code": "print.islands",
+          "level": "warn",
+          "reason": "sliced, 77 small islands (under 6 mm² each) start at z 220, in the braces some 20 mm under the rim ring; the answer as optimised and drawn, left as a showcase (checked from its shipped result, issue #520)"
+        },
+        {
+          "code": "print.overhang.sliced",
+          "level": "warn",
+          "reason": "the braces lean out past 45° between the optimiser's cells as drawn: 1,683 mm² of layers over the whole 250 mm bin; a showcase of the optimiser's answer, printed as it comes (checked from its shipped result, issue #520)"
+        }
+      ]
+    },
+    "bench/showcase/tree": {
+      "findings": [
+        {
+          "code": "print.ledge",
+          "level": "warn",
+          "reason": "the top plate's underside, kept solid by the problem, meets the branches at z 67 with two short ledges; the optimiser keeps kept regions whole, so they stay (checked from its shipped result, issue #520)"
+        },
+        {
+          "code": "print.overhang.sliced",
+          "level": "warn",
+          "reason": "438 mm² of layers, sliced, lie out past 45° where the branches spread under the plate; the optimiser held them to the overhang on its cells, and the drawn surface leans a little past it between them (checked from its shipped result, issue #520)"
+        }
+      ]
+    },
+    "bench/showcase/twist": {
+      "findings": [
+        {
+          "code": "print.ledge",
+          "level": "warn",
+          "reason": "the top ring's underside, kept solid by the problem, meets the struts at z 77 with short ledges under 1 mm; the optimiser keeps kept regions whole, so they stay (checked from its shipped result, issue #520)"
+        },
+        {
+          "code": "print.overhang.sliced",
+          "level": "warn",
+          "reason": "126 mm² of layers, sliced, lie out past 45° where the spiral struts lean and meet the top ring; the optimiser held them to the overhang on its cells, and the drawn surface leans a little past it between them (checked from its shipped result, issue #520)"
         }
       ]
     },

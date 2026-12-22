@@ -7,9 +7,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
+import zlib from 'node:zlib';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { host, readJson } from './host.mjs';
-import { writeCacheFile, readCacheJson } from './cache-file.mjs';
+import { writeCacheFile, readCacheJson, notOwn } from './cache-file.mjs';
 import { WS, paths, printerOf, noLinksOut } from './workspace.mjs';
 import { refuseMalformed } from './schema.mjs';
 import { plainName } from './names.mjs';
@@ -42,8 +44,8 @@ import { islands } from '@rulecad/printcheck';
 import { turn, mul, inv, placeItems, jointValues } from '@rulecad/model-link';
 import { section, loops, slabLevels } from './mesh.mjs';
 import { codeOnly } from './code-text.mjs';
-import { backendFor } from '@rulecad/fea/threads'; // the solver's work shared over the machine's cores, on grids big enough to pay
-import { grid as makeGrid, analyse, positions, besideHolds } from '@rulecad/fea';
+import { backendFor as feaBackendFor } from '@rulecad/fea/threads'; // the solver's work shared over the machine's cores, on grids big enough to pay (backendFor, below, holds it to the memory cap)
+import { grid as makeGrid, analyse, positions, besideHolds, jsBackend } from '@rulecad/fea';
 import { isNamed } from './helpers.mjs';
 
 const VERSION = 2;
@@ -806,7 +808,442 @@ export const densityCode = (read = source) => ({
  */
 export const densitiesKey = (problem, code = densityCode()) =>
   digest(['kept 1', code.version, problem, code.solver, code.fea, code.threads, code.geom, code.cad]);
-export async function optimised(project, ref, { onStep, onRun, fresh = false } = {}) {
+
+// ---------- results shipped with a project (issue #520) ----------
+// A first `cad check` of a solid part spent minutes optimising it (the showcase's twisted tube over eight). So a project
+// may carry its problems' densities in a folder of its own, results/<problem>.json (results/<problem>.<variant>.json
+// for a variant), made by scripts/shipped-results.mjs. They are kept by the problem as read (readProblem: every value
+// worked out, the rule sets' figures in it) and by SOLVER_VERSION, which a person raises, not by the code's text as
+// .cache/densities is: so an edit to the solver that leaves its answers as they were keeps them, and a fresh copy of
+// the examples checks in seconds. Raise SOLVER_VERSION when a change to topopt's solver, the finite elements or cad's
+// share (holdEmpty, optimised) changes what a problem's densities come out as, and run the script:
+// packages/cad/test/shipped-results.test.mjs fails until every shipped file is made again. A file holds the shape drawn
+// from its densities too (drawing a solid takes half a minute more), kept by the problem and how it is drawn (its
+// outline settings): the same test draws the twisted tube's again and fails when this cad draws it otherwise, and a
+// shape drawn with other settings is drawn again here from the densities.
+// A shipped file comes with the workspace, from whoever handed it over, like a .cache/ folder (issue #708): it is read
+// only when it is a plain file (no link on its way from the workspace), no bigger than SHIPPED_MOST, reads as one, is for
+// this solver version and this very problem, and its densities are one figure from 0 to 1 for each cell of the
+// problem's grid. Otherwise it is passed over, the run says why, and the result is made here as if it were not there.
+// What it holds is then the problem's result: the drawing and the checks of the part run on it as on one made here.
+/**
+ * The solver version a project's shipped results are made by: raised by hand when the solver's answers change.
+ */
+export const SOLVER_VERSION = 1;
+/** The largest shipped results file read, in bytes: the showcase's are a few hundred kilobytes. */
+export const SHIPPED_MOST = 8 * 1024 * 1024;
+const SHIPPED_KIND = 'rulecad optimisation result';
+/**
+ * The key a problem's shipped result is kept by: the problem as read, and the solver version.
+ * @param {object} problem readProblem's problem @param {number} [version] @returns {string}
+ */
+export const shippedKey = (problem, version = SOLVER_VERSION) => digest(['shipped', version, problem]);
+/**
+ * Where a project's shipped result for a problem is: results/<name>.json, or results/<name>.<variant>.json; null for
+ * a variant whose name is not a plain word (it could not name a file there).
+ * @param {string} project @param {string} ref name, or name:variant @returns {string | null}
+ */
+export function shippedFile(project, ref) {
+  const [name, variant] = String(ref).split(':');
+  if (variant != null && !/^[\w-]+$/.test(variant)) return null;
+  return path.join(
+    paths.project(project),
+    'results',
+    `${plainName(name, 'problem name')}${variant != null ? `.${variant}` : ''}.json`,
+  );
+}
+// The fields of an optimisation's result besides its densities a shipped file may hold, each held to its kind (a
+// field it does not know, a mechanism's or a stress limit's, is refused: the script makes none of them yet)
+const finite = (x) => typeof x === 'number' && Number.isFinite(x),
+  fraction = (x) => finite(x) && x >= 0 && x <= 1;
+const RESULT_FIELDS = {
+  compliance: finite,
+  volume: fraction,
+  grey: fraction,
+  unsupported: fraction,
+  steps: (x) => Number.isInteger(x) && x >= 0 && x <= 1e6,
+  converged: (x) => typeof x === 'boolean',
+  seconds: (x) => finite(x) && x >= 0,
+  history: (x) => Array.isArray(x) && x.length <= 1e6 && x.every(finite),
+  warnings: (x) => Array.isArray(x) && x.length <= 100 && x.every((w) => typeof w === 'string' && w.length <= 2000),
+  cases: (x) =>
+    Array.isArray(x) &&
+    x.length <= 1000 &&
+    x.every(
+      (c) =>
+        c &&
+        typeof c === 'object' &&
+        !Array.isArray(c) &&
+        typeof c.name === 'string' &&
+        Object.entries(c).every(([k, v]) => k === 'name' || finite(v) || v === null),
+    ),
+};
+const NEEDED = ['compliance', 'volume', 'steps', 'converged', 'cases'];
+// The shape drawn from the densities, as optimised() makes it (a solid's surface, a flat part's outlines, and what the
+// drawing did), each field held to its kind
+const count = (x) => Number.isInteger(x) && x >= 0,
+  point = (n) => (q) => Array.isArray(q) && q.length === n && q.every(finite),
+  listOf = (most, each) => (x) => Array.isArray(x) && x.length <= most && x.every(each);
+const DRAWN_FIELDS = {
+  3: {
+    mesh: (m) =>
+      m &&
+      typeof m === 'object' &&
+      Object.keys(m).length === 2 &&
+      listOf(4e6, point(3))(m.vertices) &&
+      listOf(
+        8e6,
+        (f) => Array.isArray(f) && f.length === 3 && f.every((i) => count(i) && i < m.vertices.length),
+      )(m.faces),
+    solid: finite,
+    iso: fraction,
+    reduced: (x) =>
+      x &&
+      typeof x === 'object' &&
+      count(x.before) &&
+      count(x.after) &&
+      finite(x.tolerance) &&
+      Object.keys(x).length === 3,
+    dropped: listOf(1e5, finite),
+    emptied: count,
+    cleared: count,
+  },
+  2: { outlines: listOf(1e5, listOf(1e6, point(2))), area: finite },
+};
+const DRAWN_NEEDED = { 3: ['mesh', 'solid', 'iso'], 2: ['outlines', 'area'] };
+// Densities as a shipped file holds them: each cell's figure in 65,535ths (to within 0.00001 of the solver's), two
+// bytes each, little end first, deflated, in base64; the shape as JSON, deflated, in base64
+const LEVELS = 65535,
+  DRAWN_MOST = 64 * 1048576; // (the most a shipped shape unpacks to, in bytes)
+const pack = (bytes) => zlib.deflateRawSync(bytes, { level: 9 }).toString('base64');
+/**
+ * The key a shipped shape is kept by: the problem as read, how its shape is drawn (the outline's settings, voids)
+ * and the solver version. The drawing's code is not in it: shipped-results.test.mjs draws the twisted tube's again
+ * from its shipped densities, and fails when this cad draws it otherwise.
+ * @param {{ problem: object, outline: object, voids: string }} r readProblem's result @returns {string}
+ */
+export const drawnKey = (r) => digest(['shipped shape', SOLVER_VERSION, r.problem, r.outline, r.voids]);
+// The drawn shape's fields of an optimised() result
+const drawnOf = (result) =>
+  Object.fromEntries(Object.keys(DRAWN_FIELDS[result.dim]).flatMap((k) => (k in result ? [[k, result[k]]] : [])));
+/**
+ * A problem's result as a shipped file holds it (scripts/shipped-results.mjs writes it to results/): the solver
+ * version and the key, the grid, the result's figures and its densities, packed; and, with `drawn`, the shape drawn
+ * from those densities as unpacked (an optimised() result made from them), so a check need not draw it again.
+ * @param {string} ref @param {{ problem: object, outline: object, voids: string }} r readProblem's result
+ * @param {{ density: ArrayLike<number> }} o what topopt's optimise gave
+ * @param {{ nx: number, ny: number, nz?: number, h: number }} grid @param {object} [drawn] optimised()'s result
+ * @returns {string}
+ */
+export function shippedText(ref, r, o, grid, drawn) {
+  const levels = new Uint16Array(o.density.length);
+  for (let e = 0; e < levels.length; e++) levels[e] = Math.round(Math.min(1, Math.max(0, o.density[e])) * LEVELS);
+  const bytes = new Uint8Array(levels.length * 2);
+  levels.forEach((v, e) => {
+    bytes[2 * e] = v & 255;
+    bytes[2 * e + 1] = v >> 8;
+  });
+  const result = Object.fromEntries(Object.keys(RESULT_FIELDS).flatMap((k) => (o[k] !== undefined ? [[k, o[k]]] : [])));
+  return `${JSON.stringify(
+    {
+      kind: SHIPPED_KIND,
+      about: `What cad optimise found for ${ref}, shipped with the project so that a check needs no optimisation: made by scripts/shipped-results.mjs, read only while the problem and the solver version are what it was made for`,
+      problem: ref,
+      solver: SOLVER_VERSION,
+      key: shippedKey(r.problem),
+      grid,
+      result,
+      density: pack(bytes),
+      ...(drawn
+        ? { shape: { key: drawnKey(r), drawn: pack(Buffer.from(JSON.stringify(drawnOf(drawn)), 'utf8')) } }
+        : {}),
+    },
+    null,
+    1,
+  )}\n`;
+}
+/**
+ * A project's shipped result for a problem, read and held to what it says it is: { o } (topopt's result, its densities a
+ * Float64Array) and, where the file holds one for the problem as it is drawn now, { drawn } (the shape's fields of
+ * optimised()'s result); { skipped } (why the file there was passed over: it is made again here), or {} (there is none).
+ * @param {string} project @param {string} ref
+ * @param {{ problem: object, outline: object, voids: string, dim: number }} r readProblem's result
+ * @param {{ nx: number, ny: number, nz?: number, h: number }} grid the problem's grid, as discretised
+ * @returns {{ o?: object, drawn?: object, skipped?: string, file?: string }}
+ */
+export function readShipped(project, ref, r, grid) {
+  const file = host.name === 'node' ? shippedFile(project, ref) : null;
+  if (!file) return {};
+  const shown = path.relative(WS, file).split(path.sep).join('/');
+  let st;
+  try {
+    st = fs.lstatSync(file);
+  } catch {
+    return {}; // (none)
+  }
+  try {
+    const s = shippedJson(file, st);
+    heldTo(s, r, grid);
+    const o = { ...s.result, density: densitiesOf(s, grid) };
+    // Its shape, if it has one drawn as this problem is drawn now (else the shape is drawn here, from the densities)
+    if (s.shape === undefined || s.shape?.key !== drawnKey(r)) return { o, file: shown };
+    return { o, drawn: shippedShape(s, r.dim), file: shown };
+  } catch (e) {
+    if (!e.passed) throw e;
+    return { skipped: `its shipped result ${shown} was not used: ${e.message}`, file: shown };
+  }
+}
+// Why a shipped file is passed over, thrown to readShipped
+const passOver = (why) => {
+  throw Object.assign(new Error(why), { passed: true });
+};
+// A shipped file read: a plain file, and plain folders down to it from the workspace (never read through a link), no
+// bigger than SHIPPED_MOST, as JSON
+function shippedJson(file, st) {
+  if (notOwn(file, WS) !== null) passOver('it, or a folder on its way, is a link or not a plain file');
+  if (st.size > SHIPPED_MOST)
+    passOver(`it is ${round(st.size / 1048576, 1)} MB, more than the ${SHIPPED_MOST / 1048576} MB a result may be`);
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return passOver('it does not read as JSON');
+  }
+}
+// A shipped file held to what it says it is: a result, for this solver version, this very problem and its grid, its
+// figures each what an optimisation gives
+function heldTo(s, r, grid) {
+  if (!s || typeof s !== 'object' || s.kind !== SHIPPED_KIND) passOver(`it is not a "${SHIPPED_KIND}"`);
+  if (s.solver !== SOLVER_VERSION)
+    passOver(`it was made by solver version ${JSON.stringify(s.solver)}, and this cad's is ${SOLVER_VERSION}`);
+  if (s.key !== shippedKey(r.problem))
+    passOver('it was made for another problem (the problem file, or a rule it reads, has changed since)');
+  const g = s.grid;
+  if (!g || g.nx !== grid.nx || g.ny !== grid.ny || (g.nz ?? null) !== (grid.nz ?? null) || g.h !== grid.h)
+    passOver("its grid is not the problem's");
+  const res = s.result;
+  if (!res || typeof res !== 'object' || Array.isArray(res)) passOver('it has no result');
+  const bad =
+    Object.keys(res).find((k) => !Object.hasOwn(RESULT_FIELDS, k) || !RESULT_FIELDS[k](res[k])) ??
+    NEEDED.find((k) => !(k in res));
+  if (bad) passOver(`its result's "${bad}" is not what an optimisation gives`);
+}
+// Packed text unpacked to no more than it can be: a small file that would unpack to gigabytes stops there
+const unpack = (text, most) => {
+  if (typeof text !== 'string') throw new Error('not text');
+  return zlib.inflateRawSync(Buffer.from(text, 'base64'), { maxOutputLength: most });
+};
+// A shipped file's densities, one for each of the grid's cells, each 0 to 1
+function densitiesOf(s, grid) {
+  const cells = grid.nx * grid.ny * (grid.nz || 1);
+  let bytes;
+  try {
+    bytes = unpack(s.density, cells * 2);
+  } catch {
+    bytes = null;
+  }
+  if (bytes?.length !== cells * 2) passOver(`its densities do not unpack to the problem's ${cells} cells`);
+  const density = new Float64Array(cells);
+  for (let e = 0; e < cells; e++) density[e] = (bytes[2 * e] | (bytes[2 * e + 1] << 8)) / LEVELS; // (0 to 1, all of them)
+  return density;
+}
+// A shipped file's shape, each of its fields what a drawing gives
+function shippedShape(s, dim) {
+  let drawn;
+  try {
+    drawn = JSON.parse(unpack(s.shape.drawn, DRAWN_MOST).toString('utf8'));
+  } catch {
+    passOver('its shape does not unpack');
+  }
+  const fields = DRAWN_FIELDS[dim];
+  const wrong =
+    drawn && typeof drawn === 'object' && !Array.isArray(drawn)
+      ? (Object.keys(drawn).find((k) => !Object.hasOwn(fields, k) || !fields[k](drawn[k])) ??
+        DRAWN_NEEDED[dim].find((k) => !(k in drawn)))
+      : 'shape';
+  if (wrong) passOver(`its shape's "${wrong}" is not what a drawing gives`);
+  return drawn;
+}
+/**
+ * The key optimised() keeps a result's shape by (.cache/optimise/<key>.json), worked out as it works it out: by
+ * everything, this file's text among it. (Kept in step with optimised(), whose text is pinned: shipped-results.test.mjs
+ * holds the two to the same key.)
+ * @param {{ problem: object, outline: object, voids: string }} r readProblem's result @returns {string}
+ */
+export const shapeKey = (r) =>
+  digest([
+    VERSION,
+    r.problem,
+    r.outline,
+    r.voids,
+    source('@rulecad/topopt'),
+    source('@rulecad/fea'),
+    source('@rulecad/fea/geom'),
+    fs.readFileSync(new URL(import.meta.url), 'utf8'),
+  ]);
+// optimised()'s result, put together from its parts as it puts it together (kept in step with it: shipped-results.test
+// .mjs holds a result put together from a shipped shape to the one optimised() made)
+function assembled(ref, r, spec, o, drawn, hash) {
+  const named = (regions) => regions.map(({ triangles, ...x }) => x);
+  return {
+    problem: ref,
+    title: r.title,
+    hash,
+    dim: r.dim,
+    material: r.material.name,
+    ...(r.dim === 2 ? { thickness: r.problem.thickness } : {}),
+    grid: spec.grid,
+    origin: spec.origin,
+    regions: { keep: named(spec.regions.keep), avoid: named(spec.regions.avoid) },
+    ...drawn,
+    ...made(r, spec, o.density),
+    volume: o.volume,
+    compliance: o.compliance,
+    cases: o.cases,
+    ...(o.unsupported ? { unsupported: o.unsupported } : {}),
+    overhang: r.problem.overhang || null,
+    steps: o.steps,
+    converged: o.converged,
+    seconds: o.seconds,
+    history: o.history,
+    density: Array.from(o.density, (d) => round(d, 3)),
+    supports: named(r.problem.supports),
+    loads: named(r.problem.loads),
+  };
+}
+
+// ---------- what an optimisation will take (issue #520) ----------
+// Measured with cad optimise on the examples (issue #520), on an eight-core laptop of 2020 with 8 GB, under other work
+// (a load of 10 to 25): cells times steps a second, the middle of the showcase's three (the twisted tube, 23,040 cells,
+// 500 steps in 1,939 s: 5,900; the bin, 76,800 cells, 433 steps in 7,413 s: 4,500; the tree stand, 76,800 cells, 413
+// steps in 10,211 s: 3,100) and the lever bench's (5,600 cells, 211 steps in 57 s); and the memory the process held at
+// its most, a cell, past what it holds before it starts (the tree stand: 13.8 kB a cell with the threads, 4.7 kB
+// without; the threads' own workers some 350 MB more). A machine of its own runs quicker; the figures are for what to
+// expect, not a promise.
+const RATE = { 2: 20_000, 3: 4_500 },
+  BYTES_A_CELL = { js: { 2: 1_600, 3: 5_000 }, threads: { 2: 3_200, 3: 10_000 } },
+  BASE_BYTES = { js: 150 * 1048576, threads: 500 * 1048576 };
+/**
+ * The memory an optimisation or an analysis on a check may use, in bytes: $CAD_OPTIMISE_MEMORY megabytes if set (a
+ * number, 16 or more), else half the machine's memory. (Set from the environment only, never from a workspace's
+ * cad.config.json, so that a workspace handed over cannot lift it.)
+ * @param {Record<string, string | undefined>} [env] @returns {number}
+ */
+export function optimiseMemory(env = process.env) {
+  const raw = env.CAD_OPTIMISE_MEMORY;
+  if (raw == null || raw === '') return os.totalmem() / 2;
+  const n = Number(raw);
+  if (!(Number.isFinite(n) && n >= 16))
+    throw Object.assign(
+      new Error(
+        `CAD_OPTIMISE_MEMORY is ${JSON.stringify(raw)}: it should be a number of megabytes (16 or more), or unset for half this machine's memory`,
+      ),
+      { code: 'optimise.memory' },
+    );
+  return n * 1048576;
+}
+/**
+ * The memory the finite elements on a grid are expected to hold, in bytes, on the plain backend or the threads one.
+ * @param {{ nx: number, ny: number, nz?: number }} grid @param {'js' | 'threads'} kind @returns {number}
+ */
+export const memoryFor = (grid, kind) =>
+  BASE_BYTES[kind] + grid.nx * grid.ny * (grid.nz || 1) * BYTES_A_CELL[kind][grid.nz ? 3 : 2];
+// The backend the solver runs on: fea's choice by the grid's size (the threads on a big grid), unless the threads would
+// hold more than optimiseMemory allows and the plain backend would not (the threads keep each worker's operators)
+const backendFor = (grid) => {
+  const fea = feaBackendFor(grid);
+  return fea === jsBackend || memoryFor(grid, 'threads') <= optimiseMemory() ? fea : jsBackend;
+};
+const mb = (b) => (b >= 1073741824 ? `${round(b / 1073741824, 1)} GB` : `${Math.round(b / 1048576)} MB`);
+/**
+ * What an optimisation on this grid will take, for a line before it starts: its cells, steps, the time expected
+ * (from RATE) and the memory (memoryFor, on the backend backendFor picks).
+ * @param {{ grid: { nx: number, ny: number, nz?: number, h: number }, steps?: number }} spec discretise's spec
+ * @returns {{ cells: number, steps: number, seconds: number, bytes: number, line: string }}
+ */
+export function optimiseEstimate(spec) {
+  const { grid } = spec,
+    dim = grid.nz ? 3 : 2,
+    cells = grid.nx * grid.ny * (grid.nz || 1),
+    steps = spec.steps ?? (dim === 3 ? 500 : 300),
+    seconds = (cells * steps) / RATE[dim],
+    bytes = memoryFor(grid, backendFor(grid) === jsBackend ? 'js' : 'threads');
+  const time =
+    seconds < 60
+      ? 'under a minute'
+      : seconds < 5400
+        ? `about ${Math.round(seconds / 60) === 1 ? 'a minute' : `${Math.round(seconds / 60)} minutes`}`
+        : `about ${round(seconds / 3600, 1)} hours`;
+  const across = dim === 3 ? `${grid.nx} × ${grid.ny} × ${grid.nz}` : `${grid.nx} × ${grid.ny}`;
+  return {
+    cells,
+    steps,
+    seconds,
+    bytes,
+    line: `${across} cells (${cells.toLocaleString('en-GB')}), up to ${steps} steps: expect ${time} and ${mb(bytes)} of memory (on a laptop's eight cores; it stops sooner once it settles)`,
+  };
+}
+
+/**
+ * The optimised layout for a problem: from the workspace's cache when nothing it depends on has changed, else from the
+ * project's shipped result (results/: readShipped) when there is a sound one, else optimised here. A 2D result has
+ * outlines (closed loops in mm); a 3D one has a mesh ({ vertices, faces }, a closed surface in mm). Before it
+ * optimises, onRun is told why and what it will take (optimiseEstimate's line). On a check (capped), a run that would
+ * hold more memory than optimiseMemory allows is refused (code optimise.memory), naming cad optimise to run it alone.
+ * @param {string} project @param {string} ref
+ * @param {{ onStep?: Function, onRun?: (why: string, estimate: string) => void, fresh?: boolean, capped?: boolean, shipped?: boolean | 'densities' }} [options]
+ *   fresh: run it even if it's cached or shipped; onRun: called once if it has to optimise, with why (no result yet, the
+ *   solver has changed since the last one, the shipped one was passed over and why) and what to expect; capped: a
+ *   check's run, held to the memory cap; shipped: false to leave the project's shipped results unread, 'densities' to
+ *   read their densities and draw the shape here (scripts/shipped-results.mjs, which makes them)
+ * @returns {Promise<object>} the result, with shipped (the file it was taken from) when it came from one this time
+ */
+export async function optimisation(
+  project,
+  ref,
+  { onStep, onRun, fresh = false, capped = false, shipped = true } = {},
+) {
+  const reuse = !fresh && !process.env.CAD_NO_CACHE;
+  const r = await readProblem(project, ref),
+    densities = paths.cache('densities', `${densitiesKey(r.problem)}.json`);
+  let spec = null,
+    skipped = null,
+    from = null;
+  const discretised = () => (spec ??= discretise(r.problem));
+  // A sound shipped result, where the workspace keeps none, is taken into its cache as its own: the run below reads it
+  // there as one made here; with its shape, the shape too (else the run draws it from the densities)
+  if (reuse && shipped && !readCacheJson(densities)) {
+    const s = readShipped(project, ref, r, discretised().grid);
+    if (s.o && writeCacheFile(densities, JSON.stringify({ ...s.o, density: Array.from(s.o.density) }))) {
+      from = s.file;
+      const key = shapeKey(r);
+      if (s.drawn && shipped !== 'densities')
+        writeCacheFile(
+          paths.cache('optimise', `${key}.json`),
+          JSON.stringify(assembled(ref, r, spec, s.o, s.drawn, key)),
+        );
+    } else skipped = s.skipped ?? null;
+  }
+  // Called by the run just before it optimises (never when it has the densities or the shape kept): on a check, refused
+  // past the memory cap; then onRun is told why, what was passed over, and what it will take
+  const held = () => {
+    const estimate = optimiseEstimate(discretised());
+    if (capped && estimate.bytes > optimiseMemory())
+      throw located(
+        new Error(
+          `optimising ${ref} would hold about ${mb(estimate.bytes)} of memory (${estimate.cells.toLocaleString('en-GB')} cells), more than building a design may use here (${mb(optimiseMemory())}: half this machine's memory, or CAD_OPTIMISE_MEMORY megabytes). Run it on its own first, with cad optimise ${project}/${ref}: the check, and every build, then reads the result it keeps`,
+        ),
+        r.file,
+        'optimise.memory',
+      );
+    return estimate;
+  };
+  const before = (why) => onRun?.(skipped ? `${why}; ${skipped}` : why, held().line);
+  // (with CAD_NO_CACHE the run optimises without calling onRun, as before: the cap still holds)
+  if (process.env.CAD_NO_CACHE && !fresh) held();
+  const result = await optimised(project, ref, { onStep, fresh, onRun: before });
+  return from ? { ...result, cached: false, shipped: from } : result;
+}
+async function optimised(project, ref, { onStep, onRun, fresh = false } = {}) {
   const r = await readProblem(project, ref),
     topopt = source('@rulecad/topopt');
   // Two keeps: the densities, by the problem and the code that decides them (the slow part), and the shape drawn from
