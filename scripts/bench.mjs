@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Time budgets, kept out of the tests. A test that fails when the machine is busy fails for the wrong reason:
 // printcheck's 80 mm cube took 29 s of a 20 s budget under the coverage run, and a ratio of two timings on a shared
-// runner is no better (issue #453). So the tests count the work done instead (layers measured, cells and corners looked at, a
+// runner is no better (issue #453). So the tests count the work done instead (layers measured, edges and cells and corners looked at, a
 // refusal's message), and the times live here, to run by hand on a quiet machine before and after a change that could
 // make one of these slow:
 //   node scripts/bench.mjs                each benchmark, its time and its budget; exits 1 when one is over
@@ -10,7 +10,8 @@
 // times what each takes on a laptop of 2026, so a time near one is worth a look even when it passes.
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
-import { check, islands } from '@rulecad/printcheck';
+import { check, islands, seams } from '@rulecad/printcheck';
+import { block } from '../test/block.mjs';
 import { deflateRawSync } from 'node:zlib';
 import { fromSTL, fromTriangles, mesh, decode } from '@rulecad/model-link';
 
@@ -107,6 +108,32 @@ export const BENCHMARKS = [
       const a = await quickest(() => islands(cube(199), { layer: 0.2, overhang: 45 })),
         b = await quickest(() => islands(cube(200), { layer: 0.2, overhang: 45 }));
       return { ms: b, budget: 3 * a + 1000, said: `${b.toFixed(0)} ms against ${a.toFixed(0)} ms (budget 3 × + 1 s)` };
+    },
+  },
+  {
+    name: 'printcheck: seams() on a 40,000-triangle block with 1,224 open edges',
+    // (three minutes when each open edge was measured against every edge and triangle;
+    // packages/printcheck/test/seams-speed.test.mjs counts what each is measured against)
+    run: async () => {
+      const tris = block(100).filter((_, i) => i % 100);
+      const ms = await quickest(() => seams(tris));
+      return { ms, budget: 2000, said: `${ms.toFixed(0)} ms (budget 2,000 ms)` };
+    },
+  },
+  {
+    name: 'printcheck: seams() on a 40,000-triangle block full of T-junctions',
+    run: async () => {
+      const mid = (a, b) => [0, 1, 2].map((k) => (a[k] + b[k]) / 2),
+        tris = block(100).flatMap((t, i) =>
+          i % 20
+            ? [t]
+            : [
+                [t[0], mid(t[0], t[1]), t[2]],
+                [mid(t[0], t[1]), t[1], t[2]],
+              ],
+        );
+      const ms = await quickest(() => seams(tris));
+      return { ms, budget: 2000, said: `${ms.toFixed(0)} ms (budget 2,000 ms)` };
     },
   },
   {

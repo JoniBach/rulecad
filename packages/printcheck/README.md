@@ -110,7 +110,8 @@ Several parts printed together (a keycap with an inlaid legend in another colour
 its own. A part with `role: 'support'` is printed and then removed.
 
 Also exported: `bounds(triangles)` (`{ lo, hi, size }`), `seams(triangles)`
-(`{ gaps, tjunctions, hairlines, flipped }`), `flipped(triangles)` (the faces turned inside out, by their places),
+(`{ gaps, tjunctions, hairlines, flipped }`; `seams(triangles, eps, work)` adds to `work.looked` each edge and face an
+open edge was measured against, the work it did), `flipped(triangles)` (the faces turned inside out, by their places),
 `shape(triangles)` (`{ pieces, tips }`), `widest(polys, held, under)` (the bridge measurement, the widest circle's diameter to within 0.01 mm) and
 `ledges(polys, held, under)` (how far an underside reaches past its last support).
 

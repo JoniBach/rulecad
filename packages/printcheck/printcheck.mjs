@@ -1447,9 +1447,11 @@ function pointToTriangle(p, a, b, c) {
  * Open edges, sorted: real gaps, T-junctions (closed) and hairline seams (closed); and flipped, how many faces are
  * turned inside out (their edges are matched, by edges running the same way, so they are not gaps: see flipped()).
  * @param {Face[]} polys @param {number} [eps]
+ * @param {{ looked: number }} [work] if given, `looked` is raised by each edge and face an open edge was measured
+ *   against: the work done, which a test counts rather than timing seams()
  * @returns {{ gaps: number, tjunctions: number, hairlines: number, flipped: number }}
  */
-export function seams(polys, eps = 1e-3) {
+export function seams(polys, eps = 1e-3, work) {
   const key = (v) => `${Math.round(v[0] / eps)},${Math.round(v[1] / eps)},${Math.round(v[2] / eps)}`,
     segs = [],
     keys = [],
@@ -1476,13 +1478,19 @@ export function seams(polys, eps = 1e-3) {
   if (open.length) {
     // Each open edge is measured against its neighbours only, found in a grid of cubes, not against every edge and
     // every face: on a mesh with holes or many T-junctions that took minutes (#512)
-    const near = segmentGrid(segs, eps);
+    // (each edge and face handed back to be measured is counted, when the caller asks)
+    const tally = (list) => {
+        if (work) work.looked += list.length;
+        return list;
+      },
+      grid = segmentGrid(segs, eps),
+      near = { along: (a, b) => tally(grid.along(a, b)), at: (p) => tally(grid.at(p)) };
     let faces; // made the first time an edge is neither covered nor within a longer one
     for (const n of open) {
       const [a, b] = segs[n],
         [ka, kb] = keys[n];
       if (tjunction(a, b, near, eps)) tjunctions++;
-      else if (hairline(a, b, ka, kb, (faces ||= faceGrid(polys)), key)) hairlines++;
+      else if (hairline(a, b, ka, kb, (faces ||= faceGrid(polys)), key, tally)) hairlines++;
       else gaps++;
     }
   }
@@ -1515,10 +1523,10 @@ function tjunction(a, b, near, eps) {
 
 // A seam whose middle lies within HAIRLINE of another face (not one of its own) is a hairline left by booleans, far
 // narrower than anything the printer can make: closed, for printing
-function hairline(a, b, ka, kb, faces, key) {
+function hairline(a, b, ka, kb, faces, key, tally) {
   const mid = [0, 1, 2].map((k) => (a[k] + b[k]) / 2),
     own = (t) => t.some((v) => key(v) === ka) && t.some((v) => key(v) === kb);
-  return faces.at(mid).some((t) => !own(t) && pointToTriangle(mid, ...t) < HAIRLINE);
+  return tally(faces.at(mid)).some((t) => !own(t) && pointToTriangle(mid, ...t) < HAIRLINE);
 }
 
 // A grid of cubes (side cell, counted from lo) holding items by number: file(n, l, h) files item n in every cube the
