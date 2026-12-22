@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 import { namedFiles, options } from '../scripts/test.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+// Windows checks files out with CRLF line ends: read them with plain ones.
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
 const contributing = read('CONTRIBUTING.md');
 
 // The part of the page under a heading, to the next heading of its level or above
