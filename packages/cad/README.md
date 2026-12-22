@@ -2111,7 +2111,9 @@ its shipped one, if it is for this very problem (every value and rule figure it 
 and takes it as one made here: its shape too, where it was drawn with the problem's outline settings as they are now,
 else it draws the shape from the shipped densities. `cad optimise` says `(from the project's shipped result, ...)`. A
 shipped file that is for another problem (the problem has changed since), for another solver version, malformed, more
-than 8 MB or behind a link is not used: the run says why, and optimises. A problem with a stress or strain limit, or
+than 8 MB, behind a link or with a shape of more than two million triangles is not used: the run says why, and
+optimises. On a check, a problem whose grid is past the memory cap is not read from a shipped file either (drawing
+its shape holds memory by the cell too): `cad optimise` reads it. A problem with a stress or strain limit, or
 a mechanism, is always optimised where it is used: its result holds a report a shipped file does not keep. A results file comes from whoever made the
 workspace, as the designs do; the checks of the part still run on the shape. `node scripts/shipped-results.mjs
 <project folder>`, in the rulecad repository, makes a project's results again (for the problems its objects are built

@@ -327,6 +327,37 @@ test("a check's optimisation past the memory cap is refused, naming cad optimise
   }
 });
 
+test("a check past the memory cap is refused with a shipped result there too: drawing from the file's densities would hold the memory the cap keeps (attack round)", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    const project = arm(ws);
+    // a shipped file sound for the problem as it reads (its key, grid and figures), made here without optimising
+    inWs(
+      ws,
+      `const r = await m.readProblem('beam', 'arm'), { discretise } = await import('@rulecad/topopt');
+       const spec = discretise(r.problem),
+         density = Float64Array.from(spec.passive, (p) => (p === 1 ? 1 : p === 0 ? 0.5 : 0));
+       const text = m.shippedText('arm', r, { density, compliance: 1, volume: 0.5, steps: 40, converged: true,
+         cases: [{ name: 'down', compliance: 1 }] }, spec.grid);
+       (await import('node:fs')).mkdirSync(${JSON.stringify(path.join(project, 'results'))}, { recursive: true });
+       (await import('node:fs')).writeFileSync(m.shippedFile('beam', 'arm'), text);
+       return true;`,
+    );
+    const capped = cad.with({ env: { CAD_OPTIMISE_MEMORY: '16' } });
+    assert.match(capped.refused('optimise.memory', 'check', 'beam/arm', '--json'), /cad optimise beam\/arm/);
+    assert.ok(
+      !fs.existsSync(path.join(ws, '.cache', 'densities')) ||
+        !fs.readdirSync(path.join(ws, '.cache', 'densities')).some((f) => f.endsWith('.json')),
+      'nothing taken from the file',
+    );
+    // cad optimise, uncapped, reads it, and the check then builds from what it keeps
+    assert.match(capped.run('optimise', 'beam/arm').stdout, /from the project's shipped result/);
+    assert.doesNotMatch(capped('check', 'beam/arm'), /optimise\.memory/);
+  } finally {
+    done();
+  }
+});
+
 test("a solid's shipped shape is held to a drawing's: a face that names a corner it does not have passes the file over", () => {
   const { ws, done } = workspace();
   try {
@@ -346,6 +377,13 @@ test("a solid's shipped shape is held to a drawing's: a face that names a corner
     drawn.mesh.faces[0] = [0, 1, drawn.mesh.vertices.length];
     s.shape.drawn = zlib.deflateRawSync(Buffer.from(JSON.stringify(drawn))).toString('base64');
     fs.writeFileSync(file, JSON.stringify(s));
+    assert.match(read().skipped, /twist\.json was not used: its shape's "mesh" is not what a drawing gives/);
+    // (attack round) more triangles than cad reads from a mesh file (MESH_LIMITS, two million): a file of a few hundred
+    // kilobytes that unpacks to millions held a check for many minutes
+    drawn.mesh.faces = Array.from({ length: 2_000_001 }, () => [0, 1, 2]);
+    s.shape.drawn = zlib.deflateRawSync(Buffer.from(JSON.stringify(drawn))).toString('base64');
+    fs.writeFileSync(file, JSON.stringify(s));
+    assert.ok(fs.statSync(file).size < 1024 * 1024);
     assert.match(read().skipped, /twist\.json was not used: its shape's "mesh" is not what a drawing gives/);
   } finally {
     done();

@@ -10,7 +10,9 @@ bump: patch
   that leaves its answers alone keeps them), and the shape drawn from them. Where the workspace keeps no result,
   `cad check`, `cad optimise` and every build read a shipped one that is for this very problem and this cad's solver
   version, and take it as made here, with no optimisation and no drawing; one that is for another problem or solver
-  version, malformed, more than 8 MB or behind a link is passed over, the run says why, and it optimises as before.
+  version, malformed, more than 8 MB, behind a link, or with a shape of more triangles than cad reads from a mesh
+  file (two million) is passed over, the run says why, and it optimises as before. On a check, a problem whose grid is
+  past the memory cap is not read from a shipped file either: it stops with `optimise.memory`, as it would without one.
   A problem with a stress or strain limit, or a mechanism, is never read from a shipped file nor written to one (its
   result holds a report the file does not keep). The examples' showcase (twist, tree, bin) ships its results, so a
   fresh copy needs no optimisation: twist and tree check in under 20 s on a laptop; bin still takes about three

@@ -42,7 +42,7 @@ import {
 } from '@rulecad/topopt';
 import { islands } from '@rulecad/printcheck';
 import { turn, mul, inv, placeItems, jointValues } from '@rulecad/model-link';
-import { section, loops, slabLevels } from './mesh.mjs';
+import { section, loops, slabLevels, MESH_LIMITS } from './mesh.mjs';
 import { codeOnly } from './code-text.mjs';
 import { backendFor as feaBackendFor } from '@rulecad/fea/threads'; // the solver's work shared over the machine's cores, on grids big enough to pay (backendFor, below, holds it to the memory cap)
 import { grid as makeGrid, analyse, positions, besideHolds, jsBackend } from '@rulecad/fea';
@@ -887,15 +887,17 @@ const limited = (problem) => problem.stress != null || problem.strain != null ||
 const count = (x) => Number.isInteger(x) && x >= 0,
   point = (n) => (q) => Array.isArray(q) && q.length === n && q.every(finite),
   listOf = (most, each) => (x) => Array.isArray(x) && x.length <= most && x.every(each);
+// (no more triangles, or corners, than cad reads from a mesh file, MESH_LIMITS: a drawing of the kit's parts makes some
+// tens of thousands, and a small file that unpacks to millions would hold a check for many minutes)
 const DRAWN_FIELDS = {
   3: {
     mesh: (m) =>
       m &&
       typeof m === 'object' &&
       Object.keys(m).length === 2 &&
-      listOf(4e6, point(3))(m.vertices) &&
+      listOf(MESH_LIMITS.triangles, point(3))(m.vertices) &&
       listOf(
-        8e6,
+        MESH_LIMITS.triangles,
         (f) => Array.isArray(f) && f.length === 3 && f.every((i) => count(i) && i < m.vertices.length),
       )(m.faces),
     solid: finite,
@@ -911,7 +913,12 @@ const DRAWN_FIELDS = {
     emptied: count,
     cleared: count,
   },
-  2: { outlines: listOf(1e5, listOf(1e6, point(2))), area: finite },
+  2: {
+    outlines: (x) =>
+      listOf(1e5, listOf(MESH_LIMITS.triangles, point(2)))(x) &&
+      x.reduce((n, l) => n + l.length, 0) <= MESH_LIMITS.triangles,
+    area: finite,
+  },
 };
 const DRAWN_NEEDED = { 3: ['mesh', 'solid', 'iso'], 2: ['outlines', 'area'] };
 // Densities as a shipped file holds them: each cell's figure in 65,535ths (to within 0.00001 of the solver's), two
@@ -1222,7 +1229,12 @@ export async function optimisation(
   const discretised = () => (spec ??= discretise(r.problem));
   // A sound shipped result, where the workspace keeps none, is taken into its cache as its own: the run below reads it
   // there as one made here; with its shape, the shape too (else the run draws it from the densities)
-  if (reuse && shipped && !readCacheJson(densities)) {
+  // On a check (capped), a grid past the memory cap is not read from a shipped file either: drawing a shape from its
+  // densities holds memory by the cell as the optimisation does (a few kilobytes each), so a small file for a grid of
+  // millions of cells would hold the machine's memory where the check refuses at once without it (the run below refuses
+  // with optimise.memory, naming cad optimise, which reads the file uncapped)
+  const pastCap = () => capped && optimiseEstimate(discretised()).bytes > optimiseMemory();
+  if (reuse && shipped && !readCacheJson(densities) && !pastCap()) {
     const s = readShipped(project, ref, r, discretised().grid);
     if (s.o && writeCacheFile(densities, JSON.stringify({ ...s.o, density: Array.from(s.o.density) }))) {
       from = s.file;
