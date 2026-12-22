@@ -35,7 +35,10 @@ export const GUIDE_KINDS = {
   },
 };
 
-/** The working figures of the guides, each with what it rests on. */
+/**
+ * The working figures of the guides, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const GUIDE_DEFAULTS = {
   endLeast: rule(
     1,

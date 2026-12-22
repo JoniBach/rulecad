@@ -52,7 +52,10 @@ export const JIG_KINDS = {
   },
 };
 
-/** The working figures of the jigs, each with what it rests on. */
+/**
+ * The working figures of the jigs, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const JIG_DEFAULTS = {
   load: rule(
     20,

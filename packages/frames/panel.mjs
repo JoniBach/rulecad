@@ -97,7 +97,10 @@ export const SHEETS = {
   },
 };
 
-/** The working figures of panels and their printed parts, each with what it rests on. */
+/**
+ * The working figures of panels and their printed parts, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const PANEL_DEFAULTS = {
   gap: rule(
     0.5,

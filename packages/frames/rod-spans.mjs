@@ -14,7 +14,10 @@ const rule = ruleAt(CHECKED);
 const ROARK =
   "Roark's Formulas for Stress and Strain (Young and Budynas, 7th edition), table 8.1, case 1e (a point load on a beam whose ends are simply supported, at the middle: y = P L³ / 48 E I) and case 1d (both ends fixed: y = P L³ / 192 E I)";
 
-/** The working figures of a rod's sag and a lead screw's buckling and whip, each with what it rests on. */
+/**
+ * The working figures of a rod's sag and a lead screw's buckling and whip, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const SPAN_DEFAULTS = {
   sag: rule(
     0.1,

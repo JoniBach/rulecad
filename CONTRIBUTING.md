@@ -63,7 +63,13 @@ or say why it does not.
   not new. In `@rulecad/fixings` no line may run past 120 columns, comments and texts included: write a long finding
   in pieces joined by `+` (a test's title may run on, as the formatter keeps it on its line).
 - A small package is one `.mjs` file, or a few, each documented at the top and with JSDoc on what it exports (types
-  are made from that: `npm run types` fails on a module whose declarations wouldn't be published).
+  are made from that: `npm run types` fails on a module whose declarations wouldn't be published). After making
+  them, `npm run types` compiles a strict TypeScript project that imports every export of every typed package, with
+  the declarations themselves checked (no `--skipLibCheck`), and each ```` ```ts ```` block in their READMEs the same
+  way (`scripts/types-consumer.mjs`): an option a function reads that its `@param` leaves out, or a type that names
+  something that does not exist, fails it. Type a table of figures with an explicit `@type` (a `Record`), or it is
+  declared as a namespace. The main modules of frames, gears and printcheck start `// @ts-check`, so their JSDoc is
+  checked against the code as the declarations are made.
 - A check gives findings in the kit's one shape, `{ level, text, code, values?, refs?, ... }`, its level `pass`, `info`
   (a note, neither a pass nor a fault), `warn` or `fail`. The type is written once, in `scripts/finding-type.mjs`, and
   `npm run types` copies it into each package that gives findings as `finding-type.mjs` (committed and shipped, so no

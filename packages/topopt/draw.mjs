@@ -131,7 +131,8 @@ export function voids({ nx, ny, nz = 1, h }, density, { iso = 0.5, origin } = {}
  * The edges of a result at density 0.5 as closed loops in mm (marching squares on the densities averaged to the
  * cells' corners), solid on the left: outer edges counter-clockwise, holes clockwise. Smoothed (Taubin, which keeps
  * the size), simplified, and with loops smaller than minArea (mm²) dropped.
- * @param {{ nx: number, ny: number, h: number }} size @param {ArrayLike<number>} density @param {[number, number]} origin
+ * @param {{ nx: number, ny: number, nz?: number, h: number }} size a flat grid (nz 1 or left out)
+ * @param {ArrayLike<number>} density @param {[number, number]} origin
  * @param {{ smooth?: number, minArea?: number, tolerance?: number }} [options]
  * @returns {[number, number][][]}
  */
@@ -947,7 +948,7 @@ function fill(pts, faces, held, { up }, lo) {
  * cells become kept blocks.
  * @param {{ nx: number, ny: number, nz?: number, h: number }} size @param {ArrayLike<number>} density
  * @param {number} factor fine cells per coarse cell along each axis (a whole number, 1 for no change)
- * @param {{ keep?: ArrayLike<number>, method?: 'linear' | 'nearest' }} [options] keep: cells that always stay, carried to
+ * @param {{ keep?: ArrayLike<number>, method?: 'linear' | 'nearest', smooth?: number }} [options] keep: cells that always stay, carried to
  *   the fine grid; method: interpolated between coarse centres (linear, default), or each fine cell its coarse cell's
  *   value (nearest: the stairs kept exactly, for the smoother to round); smooth: box-blur passes over the fine cells (0)
  * @returns {{ grid: { nx: number, ny: number, nz?: number, h: number }, density: Float64Array, keep?: Uint8Array }}

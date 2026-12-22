@@ -9,7 +9,10 @@ const CHECKED = '2026-12-06';
 const rule = ruleAt(CHECKED);
 const sig = (x) => String(+Number(x).toPrecision(3));
 
-/** The working figures of a guide's rated life, each with what it rests on. */
+/**
+ * The working figures of a guide's rated life, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const LIFE_DEFAULTS = {
   life: rule(
     50,

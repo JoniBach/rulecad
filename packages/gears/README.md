@@ -329,6 +329,21 @@ a point.
 | Bevel pitch cone | tan δ₁ = sin Σ / (z₂/z₁ + cos Σ); R = r / sin δ; virtual teeth z / cos δ | Tredgold's approximation; Shigley, §13-12 |
 | Bevel face width | at most R / 3 | AGMA 2005 |
 
+## From TypeScript
+
+The package's types come from its JSDoc, and `npm run types` compiles this example strictly, so every option above is
+one TypeScript takes:
+
+```ts
+import { gearModel, mesh } from '@rulecad/gears';
+import type { GearModel, MeshResult } from '@rulecad/gears';
+
+const pinion: GearModel = gearModel({ module: 1, teeth: 18 });
+const wheel: GearModel = gearModel({ module: 1, teeth: 42 });
+const m: MeshResult = mesh(pinion, wheel, { centre: 30, width: 6 }); // the axes you plan, and the face width
+const rough: boolean = m.contact < 1.2;
+```
+
 ## Words used
 
 | Word | Meaning |

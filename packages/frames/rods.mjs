@@ -43,7 +43,10 @@ const want = () => FITTING_DEFAULTS.margin.value;
 // trapezoidal thread's (its thread named Tr..., ISO 2904's 30° thread, 15° a flank), else none known
 const flankOf = (screw) => fig(screw, 'flank_angle') ?? (/^Tr\d/i.test(String(fig(screw, 'thread') ?? '')) ? 15 : null);
 
-/** The working figures of rod guides and their drives, each with what it rests on. */
+/**
+ * The working figures of rod guides and their drives, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const ROD_DEFAULTS = {
   gap: rule(
     1,

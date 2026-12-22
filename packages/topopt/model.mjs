@@ -163,6 +163,11 @@ export function model(spec, options = {}) {
   };
   let last = null;
   // Each step solves only the load cases it optimises for (weight above 0); every case is solved when all is set
+  /**
+   * @param {ArrayLike<number>} x the design densities @param {number} beta the projection's sharpness
+   * @param {{ all?: boolean, multipliers?: { lam: Float64Array[], mu: number }, eta?: number, limits?: boolean }} [o]
+   *   multipliers: the stress limits' own, carried from the step before (none: zero, at the first step)
+   */
   const evaluate = (x, beta, { all = false, multipliers, eta = ETA, limits = false } = {}) => {
     const { made, phys } = layers(x, beta, eta),
       scale = new Float64Array(cells);

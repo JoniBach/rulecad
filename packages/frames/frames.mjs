@@ -1,3 +1,4 @@
+// @ts-check
 // @rulecad/frames: structures from beams, of any profile. This release reads a profile (a beam's constant section, as
 // a model from its rule set, its outline, and what that outline is worth beside the maker's sheet) and makes beams of
 // it: a length with its mass, its anchors, the operations on it (cut, mitre, tap, holes, pockets, notches) and its solid;

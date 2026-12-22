@@ -1,3 +1,4 @@
+// @ts-check
 // Gears for printed parts: involute spur gears, racks and internal (ring) gears drawn from their rules, each with its
 // numbers (pitch, base, tip and root diameters, tooth thickness), how a pair meshes (centre distance, ratio, contact
 // ratio, the phase that puts a tooth in a gap) and how it prints. The involute relations are the standard ones (ISO 53

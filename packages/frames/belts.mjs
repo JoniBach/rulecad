@@ -26,7 +26,10 @@ const short = (n) => String(n).replace(/^profile-/, '');
 const want = () => FITTING_DEFAULTS.margin.value;
 const KIT = 'A working figure of @rulecad/frames';
 
-/** The working figures of a belt drive, each with what it rests on. */
+/**
+ * The working figures of a belt drive, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const BELT_DEFAULTS = {
   tension: rule(
     25,

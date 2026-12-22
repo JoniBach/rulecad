@@ -45,7 +45,10 @@ const SPACINGS =
 const WEID =
   'Weidmüller TS 35X7.5 terminal rail data sheet: depth 7.5 mm, height 35 mm, thickness 1.00 mm, to DIN EN 60715, https://www.mouser.com/datasheet/3/864/1/8000006717_TS35X7.5_ST_KTB7650_VER_en.pdf';
 
-/** The working figures of the service fittings, each with what it rests on. */
+/**
+ * The working figures of the service fittings, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const SERVICE_DEFAULTS = {
   load: rule(
     50,
