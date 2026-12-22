@@ -11,8 +11,11 @@ bump: patch
   `cad check`, `cad optimise` and every build read a shipped one that is for this very problem and this cad's solver
   version, and take it as made here, with no optimisation and no drawing; one that is for another problem or solver
   version, malformed, more than 8 MB or behind a link is passed over, the run says why, and it optimises as before.
-  The examples' showcase (twist, tree, bin) ships its results, so a fresh copy checks each in seconds rather than
-  minutes to hours. `node scripts/shipped-results.mjs <project folder>` makes them again.
+  A problem with a stress or strain limit, or a mechanism, is never read from a shipped file nor written to one (its
+  result holds a report the file does not keep). The examples' showcase (twist, tree, bin) ships its results, so a
+  fresh copy needs no optimisation: twist and tree check in under 20 s on a laptop; bin still takes about three
+  minutes, all of it in the sliced print checks of its 250 mm tall lattice, not the optimisation.
+  `node scripts/shipped-results.mjs <project folder>` makes them again.
 - Before an optimisation, `cad optimise` and `cad check` say what it will take: the grid's cells, the most steps, and
   the time and memory to expect.
 - An optimisation a design's build needs is held to half the machine's memory (`CAD_OPTIMISE_MEMORY` megabytes sets

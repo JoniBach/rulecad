@@ -283,6 +283,27 @@ test('a sound shipped result is read in place of optimising; one for another pro
     fs.writeFileSync(problem, JSON.stringify({ ...JSON.parse(fs.readFileSync(problem, 'utf8')), volume: 0.45 }));
     remove(path.join(ws, '.cache'));
     assert.match(cad.run('optimise', 'beam/arm').stderr, /was not used: it was made for another problem/);
+    // A problem with a stress limit (or a mechanism) is never read from a shipped file, even one with its very key: a
+    // file keeps no stress report, so the result would read as one never held to the limit; nor is one written
+    fs.writeFileSync(problem, JSON.stringify({ ...JSON.parse(fs.readFileSync(problem, 'utf8')), stress: 20 }));
+    const forged = inWs(
+      ws,
+      `const r = await m.readProblem('beam', 'arm'), { discretise } = await import('@rulecad/topopt');
+       let refused = null;
+       try { m.shippedText('arm', r, { density: [0.5], compliance: 1 }, discretise(r.problem).grid); }
+       catch (e) { refused = e.message; }
+       return { key: m.shippedKey(r.problem), refused };`,
+    );
+    assert.match(forged.refused, /a stress limit or a mechanism, which a shipped result does not keep/);
+    fs.writeFileSync(file, JSON.stringify({ ...sound, key: forged.key }));
+    remove(path.join(ws, '.cache'));
+    const limited = cad.run('optimise', 'beam/arm');
+    assert.match(
+      limited.stderr,
+      /was not used: the problem has a stress or strain limit or is a mechanism/,
+      limited.out,
+    );
+    assert.doesNotMatch(limited.stdout, /shipped result/);
   } finally {
     remove(outside);
     done();

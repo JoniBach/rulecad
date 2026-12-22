@@ -879,6 +879,9 @@ const RESULT_FIELDS = {
     ),
 };
 const NEEDED = ['compliance', 'volume', 'steps', 'converged', 'cases'];
+// A problem whose result holds more than RESULT_FIELDS (a stress or strain limit's report, a mechanism's travel): never
+// shipped, as a file without those would read as a result that was never held to them
+const limited = (problem) => problem.stress != null || problem.strain != null || problem.output != null;
 // The shape drawn from the densities, as optimised() makes it (a solid's surface, a flat part's outlines, and what the
 // drawing did), each field held to its kind
 const count = (x) => Number.isInteger(x) && x >= 0,
@@ -936,6 +939,12 @@ const drawnOf = (result) =>
  * @returns {string}
  */
 export function shippedText(ref, r, o, grid, drawn) {
+  // (a stress limit's or a mechanism's result holds more than a shipped file keeps: those are made where they are used)
+  const unkept = Object.keys(o).filter((k) => k !== 'density' && !Object.hasOwn(RESULT_FIELDS, k));
+  if (unkept.length || limited(r.problem))
+    throw new Error(
+      `${ref}: its result holds ${unkept.length ? unkept.join(' and ') : 'a stress limit or a mechanism'}, which a shipped result does not keep: leave it out of the shipped results (--only names the problems to make)`,
+    );
   const levels = new Uint16Array(o.density.length);
   for (let e = 0; e < levels.length; e++) levels[e] = Math.round(Math.min(1, Math.max(0, o.density[e])) * LEVELS);
   const bytes = new Uint8Array(levels.length * 2);
@@ -1017,6 +1026,8 @@ function heldTo(s, r, grid) {
     passOver(`it was made by solver version ${JSON.stringify(s.solver)}, and this cad's is ${SOLVER_VERSION}`);
   if (s.key !== shippedKey(r.problem))
     passOver('it was made for another problem (the problem file, or a rule it reads, has changed since)');
+  if (limited(r.problem))
+    passOver('the problem has a stress or strain limit or is a mechanism, whose results are made here, never shipped');
   const g = s.grid;
   if (!g || g.nx !== grid.nx || g.ny !== grid.ny || (g.nz ?? null) !== (grid.nz ?? null) || g.h !== grid.h)
     passOver("its grid is not the problem's");

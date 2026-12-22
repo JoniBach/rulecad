@@ -1,27 +1,57 @@
-// The examples' showcase checks in seconds from its shipped results (issue #520): its parts are solids that take from
-// minutes to an hour to optimise, so the project carries what cad optimise found (projects/showcase/results/), and a
-// fresh copy of the examples, with no .cache/ of its own, draws the part from those instead of optimising.
+// The examples' showcase checks from its shipped results (issue #520): its parts are solids that take from half an
+// hour to hours to optimise, so the project carries what cad optimise found (projects/showcase/results/), and a fresh
+// copy of the examples, with no .cache/ of its own, builds the part from those instead of optimising. The test counts
+// the work, not the clock (CONTRIBUTING.md): the check is stopped the moment it says it is optimising, which it did
+// before the results shipped. Its time, about 15 s on a laptop, is held in scripts/bench.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { workspace } from './helpers.mjs';
+import { workspace, BIN, PROCESS_LIMIT } from './helpers.mjs';
 
 const BENCH = fileURLToPath(new URL('../../../examples/bench/', import.meta.url));
 
-test('cad check showcase/twist, in a fresh copy of the examples, finishes in under 30 s from the shipped results', () => {
-  const { ws, cad, done } = workspace();
+// cad check run in a workspace, stopped as soon as it prints "optimising": its exit, and what it printed
+const checkUntilOptimising = (ws, ref) =>
+  new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [BIN, 'check', ref], {
+      cwd: ws,
+      env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') },
+    });
+    let out = '',
+      optimising = false;
+    const limit = setTimeout(() => child.kill('SIGKILL'), PROCESS_LIMIT);
+    const read = (chunk) => {
+      out += chunk;
+      if (!optimising && /optimising/.test(out)) {
+        optimising = true;
+        child.kill('SIGKILL');
+      }
+    };
+    child.stdout.setEncoding('utf8').on('data', read);
+    child.stderr.setEncoding('utf8').on('data', read);
+    child.on('error', reject);
+    child.on('close', (status, signal) => {
+      clearTimeout(limit);
+      resolve({ status, signal, out, optimising });
+    });
+  });
+
+test('cad check showcase/twist, in a fresh copy of the examples, builds from the shipped results with no optimisation', async () => {
+  const { ws, done } = workspace();
   try {
     fs.copyFileSync(path.join(BENCH, 'cad.config.json'), path.join(ws, 'cad.config.json'));
     fs.cpSync(path.join(BENCH, 'projects', 'showcase'), path.join(ws, 'projects', 'showcase'), { recursive: true });
     assert.ok(!fs.existsSync(path.join(ws, '.cache')), 'nothing kept yet');
-    const started = Date.now(),
-      r = cad.with({ timeout: 120_000 }).run('check', 'showcase/twist'),
-      seconds = (Date.now() - started) / 1000;
-    assert.notEqual(r.status, null, `the check ran for over two minutes:\n${r.out}`);
-    assert.doesNotMatch(r.out, /optimising/, 'it read the shipped result rather than optimising');
-    assert.ok(seconds < 30, `the check took ${seconds.toFixed(1)} s:\n${r.out}`);
+    const r = await checkUntilOptimising(ws, 'showcase/twist');
+    assert.equal(r.optimising, false, `it optimised rather than reading the shipped result:\n${r.out}`);
+    assert.equal(r.signal, null, `the check was stopped:\n${r.out}`);
+    // its findings are warnings only (examples/expected-findings.json): it built, and checked the shape
+    assert.equal(r.status, 0, r.out);
+    assert.match(r.out, /Twisted|twist/i);
+    assert.match(r.out, /closed solid/);
   } finally {
     done();
   }
