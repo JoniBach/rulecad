@@ -7,7 +7,13 @@ The libraries' documentation site, published beside the model page at https://jo
   into the site with JSCAD's browser build, joined by an import map); the rest are shown with real output made at
   build time: boards from @rulecad/pcb, a project from create-rulecad, and `cad check`, `cad rules`, `cad preview`
   and `cad link` on it.
-- `md.mjs` turns the READMEs into HTML (no dependency).
+- `md.mjs` turns the READMEs into HTML (no dependency). Every heading gets an anchor as GitHub makes it (lower case,
+  spaces to hyphens, symbols dropped, `-1` and `-2` for repeats), so a `#link` works on GitHub and here alike, and a
+  page with three headings or more opens on a contents list. An anchor is only a-z, 0-9 and hyphens, and never one of
+  the ids a page's demonstration uses.
+- The cad, fixings, frames and flexures READMEs open on a contents list of their own, for GitHub and npm, between
+  `<!-- contents -->` and `<!-- /contents -->`: `node scripts/contents.mjs` writes it, `test/readme-contents.test.mjs`
+  fails when it is out of date, and the site leaves it out (its pages make their own).
 - `guides/` holds guides that stand on their own, one Markdown file each, built into a page of their own and listed on the
   index (`machines.md`: the arm from task to drawing, in commands, and a machine on a frame; `building-frames.md`: a profile from
   its spec sheet to a checked box, built square; `pilot-insert-nut.md`: choosing what a screw grips at its far end; `your-printer.md`: a printer's rule set, picked or

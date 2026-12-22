@@ -4,6 +4,56 @@ Structures built from beams. A beam is a length of a profile: an aluminium extru
 plain tube or angle, or a beam printed in plastic. Part of [rulecad](https://github.com/JoniBach/rulecad), a kit for
 designing physical things where every measurement says which rule it comes from.
 
+<!-- contents -->
+**Contents**
+
+- [A profile](#a-profile)
+  - [The model](#the-model)
+  - [Cells and faces](#cells-and-faces)
+  - [Outlines](#outlines)
+  - [Plain sections: a family and a size](#plain-sections-a-family-and-a-size)
+  - [A custom section](#a-custom-section)
+  - [What a check finds](#what-a-check-finds)
+- [A beam](#a-beam)
+  - [Anchors and addresses](#anchors-and-addresses)
+  - [Face names in an assembly](#face-names-in-an-assembly)
+  - [Operations](#operations)
+  - [The solid](#the-solid)
+  - [Mass beside the sheet](#mass-beside-the-sheet)
+- [Printed beams](#printed-beams)
+  - [Printable profiles](#printable-profiles)
+  - [A metal's profile printed standing up](#a-metals-profile-printed-standing-up)
+  - [What a printed beam is worth](#what-a-printed-beam-is-worth)
+  - [Creep, and the beam coupon's figures](#creep-and-the-beam-coupons-figures)
+  - [A splice for a beam longer than the bed](#a-splice-for-a-beam-longer-than-the-bed)
+- [The cut list](#the-cut-list)
+  - [A cut-and-drill sheet](#a-cut-and-drill-sheet)
+- [Joins](#joins)
+  - [Stiffness](#stiffness)
+- [Bought fittings](#bought-fittings)
+- [Printed fittings](#printed-fittings)
+- [Panels and doors](#panels-and-doors)
+- [Services: cables, boards, supplies and fans](#services-cables-boards-supplies-and-fans)
+- [Guides: a rail on a face](#guides-a-rail-on-a-face)
+- [Guides: wheels in a V-slot, and a printed slider](#guides-wheels-in-a-v-slot-and-a-printed-slider)
+- [Guides: rods, a lead screw and an endstop](#guides-rods-a-lead-screw-and-an-endstop)
+- [Guides: a belt drive](#guides-a-belt-drive)
+- [Ends and feet](#ends-and-feet)
+- [Jigs](#jigs)
+- [Squaring a frame](#squaring-a-frame)
+- [Slot nuts](#slot-nuts)
+  - [A printed carrier](#a-printed-carrier)
+  - [Your own slot, measured](#your-own-slot-measured)
+- [Frames from a size](#frames-from-a-size)
+  - [Profiles as choices for sizing](#profiles-as-choices-for-sizing)
+- [Checking a frame](#checking-a-frame)
+- [Refusal codes](#refusal-codes)
+- [Formulas](#formulas)
+- [What it rests on](#what-it-rests-on)
+- [Exports](#exports)
+- [Licence](#licence)
+<!-- /contents -->
+
 It reads a profile, which is everything the rest is built on, makes beams of it, works them, lists what to buy and
 cut, and fastens to them:
 
