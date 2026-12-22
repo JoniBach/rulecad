@@ -83,16 +83,16 @@ Almost every figure in the kit is a prediction or a published figure, not a meas
 works its margins and fits out from these figures, so they are only as good as the figures are.
 
 <!-- trust: written by node scripts/trust-note.mjs from the rule sets and the bench ledgers; do not edit by hand -->
-Of the 4,445 figures in the kit's 309 rule sets ([`packages/rules`](packages/rules)), 3 were measured on a print. Each figure carries its kind, which says how far to trust it:
+Of the 4,446 figures in the kit's 310 rule sets ([`packages/rules`](packages/rules)), 3 were measured on a print. Each figure carries its kind, which says how far to trust it:
 
 | Kind | Figures | What it means |
 |---|---|---|
 | measured | 3 | Measured on the real part or a test print, saying how and when. |
 | spec | 3,010 | From the maker’s data sheet or a standard, named in its source: it needs no test print. |
 | community | 732 | A widely used figure from a shop, a wiki or a forum: likely right, never checked by the kit. |
-| default | 130 | A setting that works, such as a slicer’s: `cad measured <assembly> --table` lists those a design assumes. |
+| default | 130 | A setting that works, such as a slicer’s: `cad measured <project>/<assembly> --table` lists those a design assumes. |
 | derived | 122 | Read off someone else’s model: check it against the real thing. |
-| estimate | 448 | A reasoned guess nobody has published: `cad check` names each one a design rests on, to measure. |
+| estimate | 449 | A reasoned guess nobody has published: `cad check` names each one a design rests on, to measure. |
 
 The bench holds the test pieces that measure the kit, and a ledger for each:
 

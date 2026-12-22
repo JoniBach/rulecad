@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   census,
   frontNote,
@@ -16,11 +17,12 @@ import {
   withNote,
   stale,
   ruleKinds,
+  projectFaults,
   PIECES,
   TARGETS,
 } from '../scripts/trust-note.mjs';
 
-const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const readme = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 test("the front README's trust note is the census of the rule sets and the ledgers", () => {
@@ -67,6 +69,7 @@ function fixture() {
     variants: { v: { kind: 'community', values: {}, rules: { w: rule('derived') } } },
   });
   put('packages/rules/package.json', { name: 'x' });
+  put('packages/rules/vocabulary.json', { words: {} });
   put('examples/bench/results.json', {
     predicted: { _doc: '', 'lever-bar': { down: 1 }, bracket: { down: 2 } },
     measured: { 'lever-bar': [[], [], []], bracket: [[], [], []] },
@@ -166,4 +169,39 @@ test('a waiting piece marked printed needs a photograph and a reading in its led
   // A row taken out is caught too
   f.put('README.md', f.read('README.md').replace(/^.*\/issues\/251\).*\n/m, ''));
   assert.ok(stale(f.dir).includes('README.md: "Printed and measured" has no row for issue #251'));
+});
+
+test('the census counts packs.json, a rule set of one estimate, as the rules README lists it', () => {
+  const { counts, sets } = ruleKinds();
+  const files = fs.readdirSync(path.join(ROOT, 'packages/rules')).filter((f) => f.endsWith('.json'));
+  assert.ok(files.includes('packs.json'));
+  assert.equal(sets, files.length - 2, 'every .json there but package.json and vocabulary.json is a rule set');
+  assert.ok(counts.estimate > 0);
+});
+
+test('another bench project called printed and measured is caught until its piece is marked printed', (t) => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.dir, { recursive: true, force: true }));
+  f.put('examples/bench/projects/gears/project.json', { description: 'Gears to be printed and measured: a sampler.' });
+  assert.deepEqual(stale(f.dir), []);
+  f.put('examples/bench/projects/gears/project.json', { description: 'Gears, printed and measured: a sampler.' });
+  assert.deepEqual(stale(f.dir), [
+    'examples/bench/projects/gears/project.json: says it was printed and measured, but none of its pieces is marked printed: say "to be printed"',
+  ]);
+  // Its piece (#130) marked printed, with a photograph: the description may say so
+  f.put('docs/photos/gears.jpg', 'jpeg');
+  f.put(
+    'README.md',
+    f
+      .read('README.md')
+      .replace(
+        '[#130](https://x/issues/130) | it | Not yet printed | — |',
+        '[#130](https://x/issues/130) | it | 2026-12-30 | [the plate](docs/photos/gears.jpg) |',
+      ),
+  );
+  assert.deepEqual(stale(f.dir), []);
+});
+
+test('every project on the real bench describes itself as its pieces stand', () => {
+  assert.deepEqual(projectFaults(readme(TARGETS.front)), []);
 });

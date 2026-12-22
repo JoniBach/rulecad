@@ -18,7 +18,8 @@ const MEANING = {
   measured: 'Measured on the real part or a test print, saying how and when.',
   spec: 'From the maker’s data sheet or a standard, named in its source: it needs no test print.',
   community: 'A widely used figure from a shop, a wiki or a forum: likely right, never checked by the kit.',
-  default: 'A setting that works, such as a slicer’s: `cad measured <assembly> --table` lists those a design assumes.',
+  default:
+    'A setting that works, such as a slicer’s: `cad measured <project>/<assembly> --table` lists those a design assumes.',
   derived: 'Read off someone else’s model: check it against the real thing.',
   estimate: 'A reasoned guess nobody has published: `cad check` names each one a design rests on, to measure.',
 };
@@ -29,8 +30,9 @@ const START =
     '<!-- trust: written by node scripts/trust-note.mjs from the rule sets and the bench ledgers; do not edit by hand -->',
   END = '<!-- /trust -->';
 
-// Files in packages/rules that are not rule sets (packages/rules/test/kinds.test.mjs reads the same)
-const NOT_SETS = ['package.json', 'vocabulary.json', 'packs.json'];
+// Files in packages/rules that are not rule sets. packs.json is one (its pack size is an estimate), though
+// packages/rules/test/kinds.test.mjs leaves it out of its check of spec sources.
+const NOT_SETS = ['package.json', 'vocabulary.json'];
 
 const read = (root, rel) => fs.readFileSync(`${root}/${rel}`, 'utf8');
 const json = (root, rel) => JSON.parse(read(root, rel));
@@ -209,30 +211,72 @@ export function stale(root = ROOT) {
         : null;
     if (said !== wording) out.push(`${rel}: describe the bench as "${wording}", as its ledger stands`);
   }
+  out.push(...projectFaults(read(root, TARGETS.front), root));
   out.push(...printedTableFaults(read(root, TARGETS.front), c, root));
   return out;
 }
 
+// "printed and measured", "printed and tested", "printed and load-tested", but not "to be printed and ..."
+const SAYS_PRINTED = /(?<!\bto be )\bprinted and (?:load-)?(?:measured|tested)\b/i;
+
 /**
- * The test pieces waiting to be printed, each by its issue, and for those with a ledger here whether it holds their
- * readings yet. The front README's "Printed and measured" table has a row for each.
+ * Every other project on the bench that calls itself printed and measured (or tested) in its description, while the
+ * front README's table has none of its pieces marked printed. The bench project itself follows its ledger (stale).
+ * @param {string} text the front README @param {string} [root] @returns {string[]}
+ */
+export function projectFaults(text, root = ROOT) {
+  const printed = markedPrinted(text),
+    out = [];
+  for (const name of fs.readdirSync(`${root}/examples/bench/projects`)) {
+    const rel = `examples/bench/projects/${name}/project.json`;
+    if (name === 'bench' || !fs.existsSync(`${root}/${rel}`)) continue;
+    if (!SAYS_PRINTED.test(json(root, rel).description ?? '')) continue;
+    if (PIECES.some((p) => p.project === name && printed.has(p.issue))) continue;
+    out.push(`${rel}: says it was printed and measured, but none of its pieces is marked printed: say "to be printed"`);
+  }
+  return out;
+}
+
+/**
+ * The test pieces waiting to be printed, each by its issue, the bench project that holds it (where one does), and for
+ * those with a ledger here whether it holds their readings yet. The front README's "Printed and measured" table has a
+ * row for each.
  */
 const someRows = (from, to) => (c) => c.measure.done.some((r) => r >= from && r <= to);
 export const PIECES = [
-  { issue: 32, measured: (c) => c.bench.measured.some((s) => s.startsWith('lever')) },
-  { issue: 36, measured: (c) => c.bench.measured.some((s) => s.startsWith('bracket')) },
+  { issue: 32, project: 'bench', measured: (c) => c.bench.measured.some((s) => s.startsWith('lever')) },
+  { issue: 36, project: 'bench', measured: (c) => c.bench.measured.some((s) => s.startsWith('bracket')) },
   { issue: 129 },
-  { issue: 130 },
+  { issue: 130, project: 'gears' },
   { issue: 163 },
   { issue: 190 },
   { issue: 197 },
   { issue: 202 },
-  { issue: 223, measured: (c) => someRows(22, 28)(c) || someRows(40, 47)(c) },
-  { issue: 251, measured: someRows(29, 33) },
-  { issue: 264, measured: someRows(34, 37) },
+  { issue: 223, project: 'benchmarks', measured: (c) => someRows(22, 28)(c) || someRows(40, 47)(c) },
+  { issue: 251, project: 'benchmarks', measured: someRows(29, 33) },
+  { issue: 264, project: 'benchmarks', measured: someRows(34, 37) },
   { issue: 276 },
 ];
 const NOT_YET = 'Not yet printed';
+
+/** The rows of the front README's "Printed and measured" table, each as its cells. @param {string} text */
+const tableRows = (text) => {
+  const at = text.indexOf('### Printed and measured');
+  return at < 0
+    ? []
+    : text
+        .slice(at)
+        .split('\n')
+        .filter((l) => /^\|/.test(l))
+        .map((l) => l.split('|').map((x) => x.trim()));
+};
+const rowOf = (rows, issue) => rows.find((r) => r.some((x) => x.includes(`/issues/${issue})`)));
+
+/** The issues whose row in the table says the piece was printed. @param {string} text the front README */
+function markedPrinted(text) {
+  const rows = tableRows(text);
+  return new Set(PIECES.filter((p) => (rowOf(rows, p.issue)?.[4] ?? NOT_YET) !== NOT_YET).map((p) => p.issue));
+}
 
 /**
  * What is wrong with the front README's "Printed and measured" table: a waiting piece with no row, or a row that says
@@ -240,16 +284,11 @@ const NOT_YET = 'Not yet printed';
  * @param {string} text the README @param {ReturnType<typeof census>} c @param {string} [root] @returns {string[]}
  */
 export function printedTableFaults(text, c, root = ROOT) {
-  const at = text.indexOf('### Printed and measured');
-  if (at < 0) return ['README.md has no "### Printed and measured" table'];
-  const rows = text
-    .slice(at)
-    .split('\n')
-    .filter((l) => /^\|/.test(l))
-    .map((l) => l.split('|').map((x) => x.trim()));
+  if (!text.includes('### Printed and measured')) return ['README.md has no "### Printed and measured" table'];
+  const rows = tableRows(text);
   const out = [];
   for (const p of PIECES) {
-    const row = rows.find((r) => r.some((x) => x.includes(`/issues/${p.issue})`)));
+    const row = rowOf(rows, p.issue);
     if (!row) {
       out.push(`README.md: "Printed and measured" has no row for issue #${p.issue}`);
       continue;
