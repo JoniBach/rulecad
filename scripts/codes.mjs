@@ -622,7 +622,9 @@ function between(text, what, body) {
  * @returns {{ file: string, now: string | null, written: string, marker?: string }[]}
  */
 export function documents(packages, root = ROOT) {
-  const read = (f) => (fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f), 'utf8') : null);
+  // (a checkout that turns line endings to CRLF, as on Windows, reads the same as one that does not)
+  const read = (f) =>
+    fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n') : null;
   const out = [];
   const page = 'docs/guides/finding-codes.md';
   out.push({ file: page, now: read(page), written: codesPage(packages) + '\n' });

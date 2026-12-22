@@ -81,7 +81,7 @@ const modules = (dir) => [
   `${dir}.mjs`,
   ...fs
     .readdirSync(path.join(ROOT, 'packages', dir))
-    .filter((f) => f.endsWith('.mjs') && ![`${dir}.mjs`, 'test.mjs'].includes(f))
+    .filter((f) => f.endsWith('.mjs') && ![`${dir}.mjs`, 'test.mjs', 'codes.mjs'].includes(f))
     .sort(),
 ];
 // fixings, frames, flexures and model-link: every module of the package (its main one first, the one the import map
