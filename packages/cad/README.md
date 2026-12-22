@@ -607,10 +607,11 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   `cad link` work out is returned as data by functions the command prints, so a program gets it without running the
   command:
   - `@rulecad/cad/status`: `status(project?)` gives `{ workspace, projects: [{ project, version, objects: [{ name,
-    last, kind, reasons }], unlisted }] }` (`kind`: `first` for an object never released, `null` when it is up to date, else the
-    release its changes need; `unlisted`: the designs in the project's `objects/` that its `project.json` does not
-    name, which `cad status` prints on a line of their own, `not listed in project.json`); `since(d)` gives one object's `{ last, kind, reasons }`; `diff(d, from, to?)` compares
-    two releases, or one with the object now; `projects()` lists the workspace's projects.
+    last, kind, reasons }], unlisted }] }` (`kind`: `first` for an object never released, `null` when it is up to
+    date, else the release its changes need; `unlisted`: the designs in the project's `objects/` that its
+    `project.json` does not name, which `cad status` prints on a line of their own, `not listed in project.json`);
+    `unlisted(project, listed)` gives those alone; `since(d)` gives one object's `{ last, kind, reasons }`; `diff(d,
+    from, to?)` compares two releases, or one with the object now; `projects()` lists the workspace's projects.
   - `@rulecad/cad/releases`: `release(ref, { message, bump, force, dryRun, push, trailer, all }, { onPlan, onTagged })`
     releases an object or a project (a git commit and a tag each) and gives `{ releases: [{ tag, kind, from, reasons,
     objects?, tagged, pushed }] }`; `onPlan` and `onTagged` are told of each release as it goes. `history(ref)` gives
