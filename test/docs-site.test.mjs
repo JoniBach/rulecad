@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { markdown, inline } from '../docs/md.mjs';
+import { markdown, inline, notADrawing } from '../docs/md.mjs';
 import { ROOT, NODE_ONLY, smallPackages, entries } from './browser-promise.mjs';
 import { decode } from '../packages/model-link/model-link.mjs';
 
@@ -61,6 +61,23 @@ test("docs: a code fence's language is written into the page only as a slug", ()
   assert.match(html, /^<pre><code>x<\/code><\/pre>$/);
 });
 
+test('docs: an SVG copied onto the site is a drawing only: anything that could run or load something is named', () => {
+  assert.equal(notADrawing('<svg><rect fill="url(#g)"/><!-- a note --><text>metadata: 5 &amp; 6</text></svg>'), null);
+  for (const svg of [
+    '<svg><script>alert(1)</script></svg>',
+    '<svg><rect onload="alert(1)"/></svg>',
+    '<svg><foreignObject><p>x</p></foreignObject></svg>',
+    '<svg><a xlink:href="&#106;avascript:alert(1)"><text>x</text></a></svg>',
+    '<svg><animate attributeName="href" to="javascript:alert(1)"/></svg>',
+    '<svg><use href="https://example.org/x.svg#y"/></svg>',
+    '<!DOCTYPE svg [<!ENTITY e "javascript:">]><svg/>',
+    '<svg><image href="data:image/png;base64,AA"/></svg>',
+    '<svg style="background:url(https://example.org/x.png)"/>',
+    '<svg><style>@import "https://example.org/x.css";</style></svg>',
+  ])
+    assert.ok(notADrawing(svg), svg);
+});
+
 // ---------- the site, built ----------
 
 let out;
@@ -85,6 +102,8 @@ test('docs: every package has a page, and the index links to each', () => {
   for (const d of dirs) {
     assert.ok(fs.existsSync(path.join(out, 'docs', d, 'index.html')), `${d} has a page`);
     assert.ok(index.includes(`href="${d}/"`), `the index links to ${d}`);
+    // a page with no demonstration has no heading for one
+    assert.doesNotMatch(read('docs', d, 'index.html'), /<h2>(?:Try|See) it<\/h2>\s*<h2>/, `${d}: an empty "See it"`);
   }
 });
 

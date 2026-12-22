@@ -13,6 +13,32 @@ const pictureAt = (u, image) => {
 };
 const PICTURE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
 
+// What a drawing may not hold. An SVG copied onto the site can be opened by its own address, and is then a page of the
+// site: anything that could run a script, follow or load an address, or spell one in a way a pattern can't read
+// (&#106; is a "j", and an entity declared in a <!DOCTYPE> can stand for anything) is refused.
+const NOT_DRAWING = [
+  [/<script\b/i, 'a script'],
+  [/\son[a-z]+\s*=/i, 'an event handler (on…=)'],
+  [
+    /<(?:foreignObject|iframe|embed|object|handler|use|a|animate\w*|set)\b/i,
+    'an element that can hold or reach a page',
+  ],
+  [/\bhref\s*=|javascript:|\bdata:/i, 'an address (href, javascript: or data:)'],
+  [/url\(\s*['"]?(?!#)/i, 'an address in a style (url() that is not #name)'],
+  [/@import/i, 'a style that loads another'],
+  [/&#|<!(?!--)/, 'a character reference or a declaration (&#…; or <!DOCTYPE)'],
+];
+
+/**
+ * Whether an SVG is a drawing and nothing more: what it holds that a drawing on the site may not, in words, or null.
+ * @param {string} svg the file's text
+ * @returns {string | null}
+ */
+export function notADrawing(svg) {
+  const found = NOT_DRAWING.find(([re]) => re.test(svg));
+  return found ? found[1] : null;
+}
+
 // A link may go to a web page (http, https), another page here (a relative path) or a heading (#): any other kind
 // (javascript:, data:, file:) is shown as its words with no link, as a README is read from people's pull requests
 const safeLink = (u) => {

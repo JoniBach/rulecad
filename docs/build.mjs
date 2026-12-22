@@ -11,7 +11,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { markdown, inline, contents, slugger } from './md.mjs';
+import { markdown, inline, contents, slugger, notADrawing } from './md.mjs';
 import { smallPackages, entries, NODE_ONLY } from '../test/browser-promise.mjs';
 import { shippedModules } from '../scripts/shipped.mjs';
 
@@ -173,7 +173,7 @@ try {
     stdio: 'ignore',
   });
   const proj = path.join(work, 'project');
-  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(proj, 'node_modules'));
+  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(proj, 'node_modules'), 'junction'); // (junction: Windows makes one with no rights)
   const tree = (dir, pre = '') =>
     fs
       .readdirSync(dir)
@@ -204,8 +204,6 @@ try {
     return m[0];
   };
   made.cad.link = `../../${fragment('home/soap-tray')}`;
-  cad('preview', 'home/soap-tray');
-  copy(path.join(proj, '.preview/home/soap-tray.png'), path.join(DOCS, 'cad/soap-tray.png'));
   // The models the model page's welcome offers to open (examples.json beside it, read by welcome() in the viewer's
   // view.mjs): the soap tray, a keycap from the thin-picro example, and the starter's lidded box, an assembly. (The
   // bench's drawing arm was the third choice: its link is 616 KB and takes a minute to make.)
@@ -219,6 +217,9 @@ try {
     { title: 'An MX keycap', hash: fragment('home/keycap') },
     { title: 'A box and its lid', hash: fragment('home/lidded-box') },
   ];
+  // (the picture last: one that can't be drawn here leaves the examples made)
+  cad('preview', 'home/soap-tray');
+  copy(path.join(proj, '.preview/home/soap-tray.png'), path.join(DOCS, 'cad/soap-tray.png'));
 } catch (e) {
   console.warn(`project not made: ${e.message.split('\n')[0]}`);
 } finally {
@@ -423,8 +424,8 @@ const linkFor = (dir) => (u) => {
 // A README's picture, copied beside its page as img/<slug>.<ext>: a path from the package's folder (drawings/m3.svg), or
 // the repository's own file by its raw.githubusercontent.com address (as frames and gears give theirs, so npm shows
 // them too). A picture from anywhere else is shown as its words: the site loads nothing from other sites. An SVG is
-// read first, and one that could run a script on the site (opened by its own address, it is a page of the site) stops
-// the build.
+// read first, and one that could run a script or load anything (opened by its own address, it is a page of the site)
+// stops the build: md.mjs's notADrawing() says what it holds.
 const RAW = 'https://raw.githubusercontent.com/JoniBach/rulecad/main/';
 const imageFor = (dir) => {
   const named = new Map();
@@ -437,12 +438,18 @@ const imageFor = (dir) => {
         ? path.join(ROOT, 'packages', dir, u)
         : null;
     if (!from || !fs.existsSync(from)) return null;
-    if (ext === 'svg' && /<script|<foreignObject|\son[a-z]+\s*=|javascript:/i.test(fs.readFileSync(from, 'utf8')))
+    // (a link in the repository that leads out of it is no picture of the repository's)
+    const real = path.relative(fs.realpathSync(ROOT), fs.realpathSync(from));
+    if (real.startsWith('..') || path.isAbsolute(real)) return null;
+    const unsafe = ext === 'svg' && notADrawing(fs.readFileSync(from, 'utf8'));
+    if (unsafe)
       throw new Error(
-        `docs: ${path.relative(ROOT, from)} holds a script or a handler: an SVG on the site is a drawing only`,
+        `docs: ${path.relative(ROOT, from)} holds ${unsafe}: an SVG on the site must be a drawing only, so take it out`,
       );
     const slug = path
       .relative(ROOT, from)
+      .split(path.sep)
+      .join('/')
       .replace(/\.[^.]+$/, '')
       .replace(/^packages\/[^/]+\//, '')
       .toLowerCase()
@@ -485,11 +492,12 @@ for (const dir of order) {
         ? 'npm install @rulecad/viewer   # then serve node_modules/@rulecad/viewer/site'
         : `npm install ${p.name}`;
   const shown = demo[dir] ? demo[dir]() : '',
-    tryIt = live ? ['try-it', 'Try it'] : ['see-it', 'See it'];
+    tryIt = runs ? ['try-it', 'Try it'] : ['see-it', 'See it'];
   // the README's headings get anchors GitHub's way, none of them an id the page has already
   const headings = [],
     reference = markdown(readme, {
       link: linkFor(dir),
+      image: imageFor(dir),
       shift: 1,
       ids: [...pageIds, ...idsIn(shown), tryIt[0], 'reference'],
       headings,
@@ -507,14 +515,13 @@ for (const dir of order) {
       );
   }
   // (a contents list: the demonstration, then the README's ## and ###, which sit under "Reference")
-  const toc = contents([{ depth: 2, id: tryIt[0], html: tryIt[1] }, ...headings]);
+  const toc = contents([...(shown ? [{ depth: 2, id: tryIt[0], html: tryIt[1] }] : []), ...headings]);
   const body = `<h1>${esc(p.name)}</h1>
 <p class="lede">${esc(intro[dir] || p.description)}</p>
 <div class="chips"><a class="chip" href="https://www.npmjs.com/package/${p.name}">npm ${esc(p.version)}</a><a class="chip" href="${REPO}/tree/main/packages/${dir}">source</a><span class="chip">${esc(p.license)}</span>${p.engines?.node ? `<span class="chip">Node ${esc(p.engines.node)}</span>` : ''}${runs ? '<span class="chip">runs in this page</span>' : ''}</div>
 <pre><code>${esc(install)}</code></pre>
 ${toc}
-${h2(...tryIt)}
-${shown}
+${shown ? `${h2(...tryIt)}\n${shown}` : ''}
 ${h2('reference', 'Reference')}
 <div class="readme">${reference}</div>`;
   const script = fs.existsSync(path.join(HERE, 'src/demos', `${dir}.mjs`))
