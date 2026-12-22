@@ -95,6 +95,9 @@ test('motors: printable takes a catalogue name, as fixings does, and so does mou
   assert.deepEqual(printable('nema17', PRINTER), printable(motorModel('nema17'), PRINTER));
   assert.deepEqual(mountModel('nema17', { plate: 4 }), mountModel(motorModel('nema17'), { plate: 4 }));
   assert.throws(() => mountModel('nema99', { plate: 4 }), /no motor "nema99"/);
+  // and so does the drawing of its curve, titled with the motor's name
+  const { torqueCurve } = await import('@rulecad/motors/diagram');
+  assert.equal(torqueCurve('nema17'), torqueCurve(motorModel('nema17')));
 });
 
 test('topopt: the density clean-up is printableDensities, and the old name is the same function for one release', async () => {

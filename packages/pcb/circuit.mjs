@@ -59,7 +59,7 @@ import {
   FAB_MINIMUMS,
   PASTE,
   SUB,
-  bounds,
+  outlineBox,
   checkBoard,
   leastDrill,
   platedBox,
@@ -71,7 +71,7 @@ import { copperLayers, planeVias, pours } from './planes.mjs';
 import { netTraces, portNames, schematic } from './schematic.mjs';
 import { clearSilkAfter, inward, keptCopper } from './kept.mjs';
 import { finishTracks, gapRepair, smoothRouted, viaHoleRepair } from './repair.mjs';
-export { bounds, holeSize, leastDrill, smtBounds } from './board-basics.mjs';
+export { outlineBox, bounds, holeSize, leastDrill, smtBounds } from './board-basics.mjs';
 export { finishTracks, gapRepair, smoothRouted, stubChains, viaHoleGaps, viaHoleRepair } from './repair.mjs';
 export { arrowPath, slideClear } from './kept.mjs';
 export { planesReady } from './planes.mjs';
@@ -83,7 +83,7 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
   board = { parts: [], traces: [], silk: [], ...board }; // the lists are optional
   if (board.outline) {
     if (board.outline.length < 3) throw new Error('a board outline needs at least 3 points');
-    board = { ...bounds(board.outline), ...board };
+    board = { ...outlineBox(board.outline), ...board };
   }
   const out = [],
     next = {},

@@ -10,7 +10,7 @@ import {
   overhangFilter,
   surface,
   inside,
-  bounds,
+  regionBounds,
   mma,
   printableDensities,
   refine,
@@ -415,7 +415,7 @@ test('3D regions: a box, a cylinder, and a closed mesh tell inside from out', ()
       false,
       `${axis} ${teardrop}: round the other side`,
     );
-    const b = bounds(r),
+    const b = regionBounds(r),
       q = 'xyz'.indexOf(teardrop[1]);
     assert.ok(
       Math.abs((teardrop[0] === '-' ? -b[q] : b[q + 3]) - 2 * Math.SQRT2) < 1e-9,

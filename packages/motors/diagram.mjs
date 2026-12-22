@@ -1,5 +1,5 @@
 // A motor's curve as a drawing: torque against speed, what it does at each speed, and where an assembly works it.
-import { performance } from './motors.mjs';
+import { motorModel, performance } from './motors.mjs';
 import { mm2 as mm } from '@rulecad/fixings/internal';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -12,6 +12,7 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
  * @returns {string} an SVG
  */
 export function torqueCurve(m, o = {}) {
+  if (typeof m === 'string') m = motorModel(m); // a name in the catalogue, as every motors function takes one (#490)
   const { supply, ratio = 1, efficiency = 1, at, width = 640, height = 380 } = o;
   const ask = (speed) => performance(m, { speed, ratio, efficiency, ...(supply != null ? { supply } : {}) });
   const first = ask(0),

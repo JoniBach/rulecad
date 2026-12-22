@@ -24,7 +24,10 @@
 // checks), and words.mjs (how messages write values). cad keeps an optimisation's densities by the code of the
 // modules that decide them, so draw.mjs, which only draws them, is imported by none of those (cad's densityCode).
 export { jsBackend } from '@rulecad/fea';
-export { resultant, discretise, dimension, inside, growRegion, bounds } from './regions.mjs';
+// regionBounds is bounds under the name it keeps (#490): bounds, its old name, stays for one release. (Named here, not
+// in regions.mjs, whose code is part of the key cad keeps optimised densities by: a rename there would optimise every
+// cached problem again.)
+export { resultant, discretise, dimension, inside, growRegion, bounds as regionBounds, bounds } from './regions.mjs';
 export {
   densityFilter,
   overhangFilter,

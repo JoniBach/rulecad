@@ -1,6 +1,6 @@
 // An SVG drawing as strokes in millimetres: paths, lines, shapes; transforms and nested groups; curves flattened to a
 // tolerance. Plain string parsing, so it runs anywhere with no DOM.
-import { refuse } from './kinematics.mjs';
+import { refusal } from './kinematics.mjs';
 
 const DEG = Math.PI / 180;
 const mm = 25.4;
@@ -28,14 +28,14 @@ function parseXML(text) {
     const end = ends.find(([open]) => text.startsWith(open, at));
     if (end) {
       const e = text.indexOf(end[1], at + end[0].length);
-      if (e < 0) throw refuse('svg.input', `svgToStrokes: this SVG has ${end[2]} that is never closed: it is refused`);
+      if (e < 0) throw refusal('svg.input', `svgToStrokes: this SVG has ${end[2]} that is never closed: it is refused`);
       at = e + end[1].length;
       continue;
     }
     re.lastIndex = at;
     if (!(m = re.exec(text))) {
       if (/^<!DOCTYPE/i.test(text.slice(at, at + 9)))
-        throw refuse('svg.input', 'svgToStrokes: this SVG has a <!DOCTYPE that is never closed: it is refused');
+        throw refusal('svg.input', 'svgToStrokes: this SVG has a <!DOCTYPE that is never closed: it is refused');
       at++;
       continue;
     }
@@ -54,7 +54,7 @@ function parseXML(text) {
       const el = { name: m[2], attrs, children: [] };
       stack[stack.length - 1].children.push(el);
       if (!m[4] && stack.push(el) > MAX_NESTING + 1)
-        throw refuse(
+        throw refusal(
           'svg.input',
           `svgToStrokes: this SVG nests its elements more than ${MAX_NESTING} deep (at <${m[2]}>), deeper than a drawing needs: it is refused`,
         );
@@ -147,7 +147,7 @@ const lengthMM = (l) =>
 // puts them there) halves to the full depth, 16 million points from one curve, and a few such fill memory.
 const MAX_POINTS = 2_000_000;
 const tooManyPoints = () =>
-  refuse(
+  refusal(
     'svg.input',
     `svgToStrokes: this SVG flattens to more than ${MAX_POINTS.toLocaleString('en-GB')} points, more than a drawing needs: it is refused (look for a curve or a scale far larger than the page)`,
   );
@@ -547,7 +547,7 @@ function viewportMatrix(el, opts, findings, top, ctx) {
   if (given) {
     const u = opts.unit === 'mm' ? 1 : opts.unit === 'px' ? UNIT_MM.px : opts.unit;
     if (!Number.isFinite(u) || !(u > 0))
-      throw refuse(
+      throw refusal(
         'svg.unit',
         `svgToStrokes: unit is 'mm', 'px' or the mm in one user unit (got ${JSON.stringify(opts.unit)})`,
       );
@@ -649,19 +649,19 @@ const NOTE = new Set(['text', 'image', 'use', 'foreignObject']);
  */
 export function svgToStrokes(svgText, opts = {}) {
   if (typeof svgText !== 'string' || !svgText.trim())
-    throw refuse(
+    throw refusal(
       'svg.input',
       `svgToStrokes: give the SVG's text (got ${svgText === '' ? 'an empty string' : typeof svgText})`,
     );
   const { tolerance = 0.1 } = opts;
   if (!Number.isFinite(tolerance) || !(tolerance > 0))
-    throw refuse(
+    throw refusal(
       'svg.tolerance',
       `svgToStrokes: tolerance is a distance in mm, above 0 (got ${JSON.stringify(tolerance)})`,
     );
   const root = parseXML(svgText),
     rootEl = root.children.find((e) => local(e.name) === 'svg');
-  if (!rootEl) throw refuse('svg.input', 'svgToStrokes: no <svg> element in this text');
+  if (!rootEl) throw refusal('svg.input', 'svgToStrokes: no <svg> element in this text');
   const findings = [],
     ctx = { userPerMm: 96 / mm, vw: 0, vh: 0 },
     strokes = [],

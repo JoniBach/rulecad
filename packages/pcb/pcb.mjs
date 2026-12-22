@@ -49,7 +49,8 @@ export { checks, BOARD_CHECKS } from './checks.mjs';
 export { fabFiles, kicadFiles, views, light, schematicPng, png } from './files.mjs';
 // (from circuit.mjs's modules: a board's bounds; where the autorouter's results are kept; the copper pour solver
 // loaded now, as cad's sandbox does before a board's design runs; the gaps between vias and tracks, which repair goes by)
-export { bounds } from './board-basics.mjs';
+// bounds is outlineBox's old name, kept for one release (#490)
+export { outlineBox, bounds } from './board-basics.mjs';
 export { routeStore } from './router.mjs';
 export { planesReady } from './planes.mjs';
 export { viaHoleGaps } from './repair.mjs';

@@ -12,8 +12,8 @@ import { smallPackages, entries } from './browser-promise.mjs';
 // Names that mean one thing in every library that exports them, and what that is
 const SAME = {
   printable: '(model, printer) to findings: how a part prints, in the kit one shape',
-  inside: '(shape, point) to true or false: is the point inside the shape',
-  bounds: 'the box round some points, polygons or a region',
+  inside: 'the shape first, then the point (pcb takes it as x, y): is the point inside the shape, true or false',
+  bounds: 'the box round some points or polygons, as its lowest and highest corners { lo, hi }',
   signedArea: "a closed loop's area, anticlockwise above 0",
   check: "the package's own input to findings: what is wrong with it",
   refuse: 'throws a refusal with its code, the one helper',
@@ -28,7 +28,7 @@ const SAME = {
 
 // Old names kept for one release, by library: the name each is now. Take them out in the release after.
 const KEPT = {
-  '@rulecad/topopt': { printable: 'printableDensities' },
+  '@rulecad/topopt': { printable: 'printableDensities', bounds: 'regionBounds' },
   '@rulecad/shapes': {
     countersink: 'countersinkCut',
     nutPocket: 'nutPocketCut',
@@ -40,7 +40,8 @@ const KEPT = {
   '@rulecad/flexures': { beamModel: 'shapedBeamModel' },
   '@rulecad/model-link': { mesh: 'mendMesh', frame: 'frameMatrix' },
   '@rulecad/motors/diagram': { curve: 'torqueCurve' },
-  '@rulecad/pcb': { grid: 'keyGrid', mount: 'mountHole' },
+  '@rulecad/pcb': { grid: 'keyGrid', mount: 'mountHole', bounds: 'outlineBox' },
+  '@rulecad/robots': { refuse: 'refusal' },
   '@rulecad/printcheck': { shape: 'meshPieces' },
 };
 
@@ -95,5 +96,30 @@ test('a name said to mean one thing is still exported by more than one library',
   for (const n of Object.keys(SAME)) {
     const ps = new Set(all.filter((e) => n in e.module && !KEPT[e.entry]?.[n]).map((e) => e.package));
     assert.ok(ps.size > 1, `${n} is exported by ${[...ps].join(', ') || 'none'} alone: take it out of SAME`);
+  }
+});
+
+// Words in SAME are only as good as what the functions do: the two that differed in what they give back (bounds gave
+// { lo, hi }, a centre and a size, or one list of numbers; refuse threw or gave the Error back) are held to it here.
+test('every library that exports bounds gives { lo, hi }, and every refuse throws', async () => {
+  const all = await exported();
+  for (const e of all) {
+    if (KEPT[e.entry]?.bounds === undefined && typeof e.module.bounds === 'function') {
+      const b = e.module.bounds([
+        [
+          [0, 0, 0],
+          [2, 0, 0],
+          [0, 3, 1],
+        ],
+      ]);
+      const flat = e.module.bounds([
+        [0, 0],
+        [2, 3],
+      ]);
+      const box = Array.isArray(b?.lo) ? b : flat;
+      assert.ok(Array.isArray(box?.lo) && Array.isArray(box?.hi), `${e.entry}: bounds gave ${JSON.stringify(box)}`);
+    }
+    if (KEPT[e.entry]?.refuse === undefined && typeof e.module.refuse === 'function')
+      assert.throws(() => e.module.refuse('test.code', 'words', {}), { code: 'test.code' }, `${e.entry}: refuse`);
   }
 });
