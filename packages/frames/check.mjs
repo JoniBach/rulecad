@@ -655,11 +655,12 @@ function namedPointsOf(list, beams) {
 function guideTravelsOf(list, beams) {
   return listOf(list, 'guides').map((g, i) => {
     const b = beams.get(g?.beam);
-    if (!b || !(Number.isFinite(g.from) && Number.isFinite(g.length)))
+    if (!b || !(Number.isFinite(g.from) && Number.isFinite(g.length) && g.length > 0))
       refused(
         'guides',
-        `frame: guide ${g?.id ?? i + 1} is { id, beam, from, length } on a beam of the frame, from and length in mm ` +
-          `(beams: ${[...beams.keys()].join(', ')})`,
+        `frame: guide ${g?.id ?? i + 1} is { id, beam, from, length } on a beam of the frame, from and length in mm, ` +
+          `its length above 0 (got from ${shown(g?.from)}, length ${shown(g?.length)}; ` +
+          `beams: ${[...beams.keys()].join(', ')})`,
       );
     const from = Math.max(0, g.from),
       to = Math.min(b.L, g.from + g.length);
@@ -850,7 +851,7 @@ export function frameSupports(input, beams, down) {
 /**
  * The joins step: each join between two beams of the frame, a's end on its station on b; then only what a support
  * holds through joins stays in the frame: a beam held by none is taken out of `beams` and named in `left`. A join to a
- * beam not in the frame is left out.
+ * beam left out (one with no modulus) is left out with it; a join to a beam the input does not have is refused.
  * @param {object[]} list the input's joins: { beams: [a, b], end, at, stiffness, index?, kind?, label? }
  * @param {{ beams: Map<string, object>, left: string[] }} fb frameBeams' (changed) @param {object[]} supports
  * @returns {object[]} the joins: { j, A, B, e, za, zb, k }, j the join as given
@@ -863,6 +864,14 @@ export function frameJoins(list, { beams, left }, supports) {
     const [ai, bi] = given.beams,
       A = beams.get(ai),
       B = beams.get(bi);
+    // (a join to a beam left out, as one with no modulus, is left out with it; one to a beam the input has not is refused)
+    const unknown = [ai, bi].filter((id) => !beams.has(id) && !left.includes(id));
+    if (unknown.length)
+      refused(
+        'joins',
+        `frame: join ${i + 1} is between two beams of the frame, and ${unknown.map((x) => shown(x)).join(' and ')} ` +
+          `${unknown.length > 1 ? 'are' : 'is'} none (beams: ${[...beams.keys()].join(', ')})`,
+      );
     if (!A || !B) return;
     const e = given.end ?? 'a';
     if (!['a', 'b'].includes(e) || !(typeof given.at === 'number' && Number.isFinite(given.at)))
@@ -870,6 +879,13 @@ export function frameJoins(list, { beams, left }, supports) {
         'joins',
         `frame: join ${i + 1} puts ${ai}'s end ("a" or "b") at a place along ${bi}, mm from its end a ` +
           `(got end ${shown(given.end)}, at ${shown(given.at)})`,
+      );
+    // (on b, not past its ends: a place beyond them would lengthen b in the solve)
+    if (given.at < -1 || given.at > B.L + 1)
+      refused(
+        'joins',
+        `frame: join ${i + 1} puts ${ai}'s end on ${bi} at ${n3(given.at, 1)} mm from its end a, which is off ${bi}: ` +
+          `give a place from 0 to its length, ${n3(B.L, 1)} mm`,
       );
     const k = given.stiffness;
     if (!isObject(k) || !(k.bending >= 0) || !(k.twist >= 0))
@@ -2032,7 +2048,7 @@ export function frameChecks(fm, f, options = {}) {
     if (e.code !== 'fea.frame.compression')
       f('info', `the frame's own buckling factor is not found: ${e.message}`, null, { code: 'frame.buckling' });
   }
-  // ---- frame.tip: whether it tips over on its feet, under its weight and under frame.rack's push (frametip.mjs) ----
+  // ---- frame.tip: whether it tips over on its feet, under its weight and under frame.rack's push (check-tip.mjs) ----
   let tip = null;
   try {
     const rk = rackOf(fm, options);
@@ -2109,6 +2125,35 @@ export function sideways(down) {
 // The panel a rack check tries in an open bay: a common sheet and thickness (both in SHEETS' stocked lists)
 const RACK_PANEL = { sheet: 'acrylic', thickness: 3 };
 
+// checkFrame's options, refused by name where a figure given is not a number above 0 (a limit of 0 gave "Infinity
+// times over", and a push that is no number a racking that is not found)
+function checkOptions(options) {
+  if (!isObject(options))
+    refused('options', `frame: checkFrame's options are { limit, accuracy, rack, excites } (got ${shown(options)})`);
+  const above0 = (x) => typeof x === 'number' && Number.isFinite(x) && x > 0;
+  const says = {
+    limit: 'the sag allowed, in mm',
+    accuracy: 'the sag and sway allowed where no limit is given, in mm',
+    'rack.load': 'the side push at the top, in N',
+    'rack.limit': 'the sway allowed under the side push, in mm',
+  };
+  if (options.rack != null && !isObject(options.rack))
+    refused(
+      'rack',
+      `frame: rack is { load, limit }: the side push in N and the sway allowed in mm (got ${shown(options.rack)})`,
+    );
+  const given = {
+    limit: options.limit,
+    accuracy: options.accuracy,
+    'rack.load': options.rack?.load,
+    'rack.limit': options.rack?.limit,
+  };
+  for (const [k, x] of Object.entries(given))
+    if (x != null && !above0(x)) refused(k, `frame: ${k} is ${says[k]}, a number above 0 (got ${shown(x)})`);
+  if (options.excites != null && !Array.isArray(options.excites))
+    refused('excites', `frame: excites is a list, each { kind, what, Hz, from } (got ${shown(options.excites)})`);
+}
+
 /**
  * A frame checked from plain data: structuralModel on the input, then frameChecks, each finding in the kit's finding shape
  * (level, text, code, values, refs, at, between, and card: the name of the card a fault is shown on, null for a pass
@@ -2119,6 +2164,7 @@ const RACK_PANEL = { sheet: 'acrylic', thickness: 3 };
  *   and each guide's beam sag
  */
 export function checkFrame(input, options = {}) {
+  checkOptions(options);
   const model = structuralModel(input),
     findings = [];
   const f = (level, text, card, extra = {}) => findings.push({ level, text, card: card ?? null, ...extra });

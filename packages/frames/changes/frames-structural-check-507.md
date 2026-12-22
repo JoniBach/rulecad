@@ -15,7 +15,8 @@ bump: minor
   findings. It imports nothing of Node's own, so it runs in a browser.
 - The finer pieces it is made of: `structuralModel` (the frame's model for `@rulecad/fea/frame`) and its steps,
   `frameChecks`, `solveAll`, `rackOf`, `tipOf`, `frameMode` and `frameShape` with their pictures, `baysOf`, and
-  `FRAME_CHECK` and `SHEET_STIFFNESS` (the working figures, each with its source). A frame that is no frame is refused
-  with `frames.input`.
+  `FRAME_CHECK` and `SHEET_STIFFNESS` (the working figures, each with its source). A frame that is no frame (a join to a beam
+  it has not, or placed off its beam, a guide's travel not above 0 long), or an option that is not a number above 0,
+  is refused with `frames.input`, naming the field.
 
 Upgrading: nothing to do; nothing that was there changes. No printed size moves.

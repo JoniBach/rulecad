@@ -1668,8 +1668,12 @@ the name of the card a fault goes on), the `model` and each case's solve (`resul
 | `frame.rack` | The sway under a side push at the top each way across, and what a gusset, a brace or a panel in an open bay would make of it |
 | `frame.frequency` | Its lowest modes against what shakes it |
 
-A frame that is no frame (a beam with no place, section or size, a join, load, item, point or guide on no beam of the
-frame, a support that says neither pinned, fixed nor resting) is refused with `frames.input` (Refusal codes). The
+A place along a beam (`z`, a guide's travel) past one of its ends is taken at that end. A frame that is no frame (a
+beam with no place, section or size, a join, load, item, point or guide on no beam of the frame, a join placed off its
+beam, a guide whose travel is not above 0 long, a support that says neither pinned, fixed nor resting) is refused with
+`frames.input` (Refusal codes), and so is an option that is not a number above 0 (`limit`, `accuracy`, `rack.load`,
+`rack.limit`), its `field` naming it. A beam with no modulus, shear modulus or second moments is left out by name, with
+its joins. The
 finer pieces are there too: `structuralModel` (the model alone, which `@rulecad/fea/frame` solves), its steps
 (`frameBeams`, `frameLoads`, `frameSupports`, `frameJoins`, `frameMesh`, `guessSupports`), `frameChecks(model, f,
 options)` (the checks, each finding said through `f(level, text, card, extra)`), `solveAll`, `rackOf`, `tipOf`,

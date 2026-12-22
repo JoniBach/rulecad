@@ -173,6 +173,40 @@ test('a frame that is no frame is refused by name', () => {
     code: 'frames.input',
     field: 'loads',
   });
+  // a join to a beam the input has not is refused, not left out unsaid (a misspelt name would free a corner)
+  assert.throws(() => structuralModel({ ...frame, joins: [{ ...frame.joins[0], beams: ['x1', 'z9'] }] }), {
+    code: 'frames.input',
+    field: 'joins',
+    message: /^frame: join 1 is between two beams of the frame, and "z9" is none/,
+  });
+  // a join's place is on its beam: one past b's end would lengthen b in the solve
+  assert.throws(() => structuralModel({ ...frame, joins: [{ ...frame.joins[0], at: 900 }] }), {
+    code: 'frames.input',
+    field: 'joins',
+    message: /^frame: join 1 puts x1's end on z1 at 900 mm from its end a, which is off z1/,
+  });
+  // a guide's travel is above 0 long: a travel of -5 mm was said to sag -Infinity mm and pass
+  assert.throws(() => structuralModel({ ...frame, guides: [{ id: 'g', beam: 'x1', from: 0, length: -5 }] }), {
+    code: 'frames.input',
+    field: 'guides',
+    message: /^frame: guide g is .*its length above 0 \(got from 0, length -5/,
+  });
+  // checkFrame's figures are above 0: a limit of -1 failed every beam, and a push that is no number was said as a
+  // racking not found
+  for (const [options, field] of [
+    [{ limit: -1 }, 'limit'],
+    [{ accuracy: 0 }, 'accuracy'],
+    [{ rack: { load: 'x' } }, 'rack.load'],
+    [{ rack: { limit: 0 } }, 'rack.limit'],
+    [{ rack: 5 }, 'rack'],
+  ])
+    assert.throws(() => checkFrame(frame, options), { code: 'frames.input', field }, JSON.stringify(options));
+  // a join to a beam left out (no modulus) is left out with it
+  const loose = structuralModel({
+    ...frame,
+    beams: frame.beams.map((b) => (b.id === 'x2' ? { ...b, E: undefined } : b)),
+  });
+  assert.ok(loose.missing.includes('x2') && loose.joins.every((x) => x.A.id !== 'x2' && x.B.id !== 'x2'));
   // a beam with no modulus is left out by name, not solved
   const soft = structuralModel({ beams: [{ ...frame.beams[0], E: undefined }] });
   assert.deepEqual([soft.empty, soft.missing], [true, ['z1']]);

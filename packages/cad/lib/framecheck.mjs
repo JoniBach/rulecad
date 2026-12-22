@@ -168,9 +168,6 @@ function movesWith(set, k) {
   return false;
 }
 
-// one still beam of the frame, as the frame's input takes it: its place, axis and section, its size across, and its
-// beam model (`m`, which cad's sizing and printed-beam checks read, and `model`, which the frame's gussets read). A
-// printed beam's strength and creep are the plastic's, for its pose
 // a beam model's moduli, strength and alloy: a printed beam's strength is the plastic's for its pose, along its layers
 // lying down, across them standing up
 function beamMaterial(m) {
@@ -184,6 +181,8 @@ function beamMaterial(m) {
     alloy: m.material?.name ?? mat?.name ?? null,
   };
 }
+// one still beam of the frame, as the frame's input takes it: its place, axis and section, its size across, and its
+// beam model (`m`, which cad's sizing and printed-beam checks read, and `model`, which the frame's gussets read)
 function frameBeam(o, k, W) {
   const m = o.beam,
     F = m.figures;
