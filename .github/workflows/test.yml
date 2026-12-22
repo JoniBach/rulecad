@@ -345,13 +345,22 @@ jobs:
             test/docs-shots/*.png
           if-no-files-found: ignore
   fresh-install:
-    # The packages as a stranger installs them: packed, no lockfile, every dependency resolved afresh.
+    # The packages as a stranger installs them: packed, no lockfile, every dependency resolved afresh; and
+    # create-rulecad as a stranger runs it, through npm, its machines' workspaces installed from their own package.json.
+    # On the oldest Node the packages say they run on (their engines, 22.13) as well as on 24. pcb states Node 24 (two
+    # libraries it draws with ask for it), but its boards build on 22 as before: the board paths run on both, so that
+    # a change that stops them on 22 shows here first (test/watch-loads.mjs watches them on 22.13 too).
+    name: fresh-install (node ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22.13.0, 24]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
       - run: npm ci
       - run: test/fresh-install.sh

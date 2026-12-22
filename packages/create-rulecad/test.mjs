@@ -270,11 +270,35 @@ test(
         encoding: 'utf8',
         maxBuffer: 1 << 26,
       });
-      assert.match(plot, /s|step|plot/i);
-      assert.ok(
-        fs.readdirSync(path.join(dir, 'exports/arm')).some((f) => f.endsWith('.steps.json')),
-        'a step file for the streamer',
+      // Its summary line, by hand: the test drawing on an A5 sheet is a 100 mm square (0.675 of the 148 mm side) round
+      // a circle of 35 mm radius, 400 + 2π × 35 = 619.9 mm of pen down, in two strokes
+      const summary = plot.match(/· 2 strokes, 620 mm drawn, \d+ mm of travel, ([\d.]+) s, with tool speed \d+ mm\/s/);
+      assert.ok(summary, plot);
+      // The step file for the streamer: the pen lifted at the start, then each stroke drawn between a pen down and a pen
+      // up, one move for each step between two of its points; the travel to the next stroke between them, pen up
+      const steps = JSON.parse(fs.readFileSync(path.join(dir, 'exports/arm/arm-test.steps.json'), 'utf8'));
+      assert.equal(steps.format, 'rulecad.steps/1');
+      assert.deepEqual(
+        steps.drawn.map((s) => s.name),
+        ['square', 'circle'],
       );
+      assert.equal(+steps.time.toFixed(1), +summary[1], 'the time the summary gives');
+      const pens = steps.blocks.flatMap((b, i) => (b.type === 'pen' ? [[i, b.state]] : []));
+      assert.deepEqual(
+        pens.map(([, s]) => s),
+        ['up', 'down', 'up', 'down', 'up'],
+      );
+      assert.equal(pens[0][0], 0, 'the pen lifted first');
+      assert.equal(pens.at(-1)[0], steps.blocks.length - 1, 'and last');
+      for (const [k, stroke] of steps.drawn.entries()) {
+        const [down, up] = [pens[1 + 2 * k][0], pens[2 + 2 * k][0]];
+        assert.equal(up - down - 1, stroke.points.length - 1, `${stroke.name}: a move for each step`);
+        assert.ok(
+          steps.blocks.slice(down + 1, up).every((b) => b.type === 'move'),
+          stroke.name,
+        );
+      }
+      assert.ok(pens[3][0] - pens[2][0] > 1, 'a travel to the circle, pen up');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -313,6 +337,8 @@ test('--machine arm sizes itself, refuses what it cannot make, and asks no one w
     assert.throws(() => make('y', '--machine', 'arm', '--sheet', 'a3'), /--sheet is a5, a4/);
     assert.throws(() => make('z', '--machine', 'arm', '--accuracy', '0'), /--accuracy is a number of mm above 0/);
     assert.ok(!fs.existsSync(path.join(root, 'hexapod')), "an option's value is not the folder");
+    for (const refused of ['x', 'y', 'z']) assert.ok(!fs.existsSync(path.join(root, refused)), `${refused}: no folder`);
+    assert.deepEqual(fs.readdirSync(root).sort(), ['a-leg', 'a4', 'big-leg', 'by-default'], 'only the four made');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
