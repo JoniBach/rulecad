@@ -34,6 +34,8 @@ export function inline(text, link = (u) => u) {
 export const slug = (text) =>
   text
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    // (an HTML tag is not text on GitHub, and an entity such as &amp; is a symbol, so both go)
+    .replace(/<\/?[a-z][^>]*>|&(#?[a-z0-9]+);/gi, '')
     .toLowerCase()
     .replace(/[^a-z0-9 -]/g, '')
     .replace(/ /g, '-');
@@ -87,9 +89,12 @@ export function contents(headings, { min = 3 } = {}) {
 }
 
 // The contents list a README keeps for GitHub and npm (scripts/contents.mjs writes it) sits between these two lines;
-// the page has its own, so the block is left off it
+// the page has its own, so the block is left off it. Only a contents list is: its title, blank lines and items that
+// each link to a heading here. Anything else between the markers (a heading, a paragraph, a code block) would be on
+// GitHub and not on the site, and a heading hidden so would number GitHub's anchors differently from the site's.
 const CONTENTS = /^<!--\s*contents\s*-->\s*$/,
-  CONTENTS_END = /^<!--\s*\/contents\s*-->\s*$/;
+  CONTENTS_END = /^<!--\s*\/contents\s*-->\s*$/,
+  CONTENTS_LINE = /^(\s*|\*\*Contents\*\*\s*|\s*- \[.*\]\(#[a-z0-9-]*\)\s*)$/;
 
 // options: link, to rewrite each link's address; shift, to set every heading that many levels deeper; ids, the ids the
 // page uses already (or a slugger() to share between calls); headings, a list to fill with each heading's depth as
@@ -112,9 +117,10 @@ export function markdown(src, { link, shift = 0, ids, headings } = {}) {
   while (i < lines.length) {
     const l = lines[i];
     if (CONTENTS.test(l)) {
-      // (only a block that ends: one left open hides nothing)
-      const end = lines.findIndex((x, j) => j > i && CONTENTS_END.test(x));
-      if (end > 0) {
+      // (only a block that ends, and holds a contents list alone: any other hides nothing)
+      let end = i + 1;
+      while (end < lines.length && !CONTENTS_END.test(lines[end]) && CONTENTS_LINE.test(lines[end])) end++;
+      if (end < lines.length && CONTENTS_END.test(lines[end])) {
         flush();
         i = end + 1;
         continue;

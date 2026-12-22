@@ -49,3 +49,8 @@ test('readme contents: the list holds the ## and ### headings by their GitHub an
   // a block with no end is a mistake to mend by hand, not one to write round
   assert.throws(() => withContents('# x\n\n<!-- contents -->\n\n## A\n'), /closed with/);
 });
+
+test('readme contents: a backslash in a heading does not break its item in the list', () => {
+  // ("[a\\]" would read as a bracket escaped, and the link would never close)
+  assert.match(contentsBlock('# x\n\n## a \\\n'), /^- \[a \\\\\]\(#a-\)$/m);
+});

@@ -31,8 +31,9 @@ export function contentsBlock(src) {
   const lines = headings
     .filter((h) => h.depth === 2 || h.depth === 3)
     .map((h) => {
-      // a link in a heading is shown as its words, as a link can't hold another; a bracket would end the link's words
-      const words = h.text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/([[\]])/g, '\\$1');
+      // a link in a heading is shown as its words, as a link can't hold another; a bracket would end the link's words, and a backslash
+      // would escape the bracket that ends them
+      const words = h.text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/([[\]\\])/g, '\\$1');
       return `${h.depth === 3 ? '  ' : ''}- [${words}](#${h.id})`;
     });
   return [START, '**Contents**', '', ...lines, END].join('\n');

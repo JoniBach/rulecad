@@ -34,6 +34,10 @@ test('docs anchors: a heading gets the slug GitHub gives it', () => {
     '10 × 20 mm, ±0.1': '10--20-mm-01',
     // markup is not text: a link is its words, bold and italic their letters
     '[Links](https://example.org/) and **bold** and *this*': 'links-and-bold-and-this',
+    // an HTML tag is not text, an entity is a symbol (GitHub reads "<kbd>Ctrl</kbd>" as "Ctrl", "&amp;" as "&")
+    'Press <kbd>Ctrl</kbd>': 'press-ctrl',
+    'Nuts &amp; bolts': 'nuts--bolts',
+    'a < b > c': 'a--b--c',
   };
   for (const [text, id] of Object.entries(cases)) assert.equal(slug(text), id, text);
 });
@@ -44,6 +48,7 @@ const github = (md) =>
   md
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/[`*]/g, '')
+    .replace(/<\/?[a-z][^>]*>|&(#?[a-z0-9]+);/gi, '')
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '')
     .replace(/ /g, '-');
@@ -170,4 +175,30 @@ test("docs anchors: a code block's language can't break out of its attribute eit
   assert.doesNotMatch(html, /<script| onmouseover="/);
   assert.match(html, /<pre data-lang="js&quot; onmouseover=&quot;alert\(1\)"><code>x<\/code><\/pre>/);
   assert.match(markdown('```js\nx\n```\n'), /^<pre data-lang="js"><code>x<\/code><\/pre>$/);
+});
+
+test('docs anchors: only a contents list can be left off the page, never a heading or text', () => {
+  // a block between the markers that holds anything but a contents list would be on GitHub and not on the site: a
+  // heading hidden so would number GitHub's anchors differently from the site's, and a warning would vanish
+  const headings = [];
+  const html = markdown('## Foo\n\n<!--contents-->\n## Foo\nA warning.\n<!-- /contents -->\n\n## Foo\n', { headings });
+  assert.deepEqual(
+    headings.map((h) => h.id),
+    ['foo', 'foo-1', 'foo-2'],
+  );
+  assert.match(html, /<p>A warning\.<\/p>/);
+  // nor can its end, put inside a code block, swallow what follows into that block
+  const fenced = markdown('<!-- contents -->\n```\n<!-- /contents -->\n```\n\n## After\n');
+  assert.match(fenced, /<h2 id="after">/);
+  // what scripts/contents.mjs writes is still left off
+  const list =
+    '<!-- contents -->\n**Contents**\n\n- [One](#one)\n  - [a\\] \\[b (c)](#a-b-c)\n- [Two](#two)\n<!-- /contents -->\n\n## One\n';
+  assert.doesNotMatch(markdown(list), /<ul>|Contents/);
+});
+
+test('docs anchors: many contents markers left open take no time', () => {
+  // (each used to look for its end through the rest of the file: 20,000 such lines took seconds)
+  const t = performance.now();
+  markdown('<!-- contents -->\n'.repeat(50000));
+  assert.ok(performance.now() - t < 2000, `${Math.round(performance.now() - t)} ms`);
 });
