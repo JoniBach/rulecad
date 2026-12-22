@@ -299,9 +299,9 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
 
 ## In TypeScript
 
-The package ships its types (a declaration file, ending .d.mts, beside each module), so an editor shows what each function takes, and
-a TypeScript program is checked against them. Many of the board functions still take and give plain objects
-(`any`); what is typed is held to it.
+The package ships its types (a declaration file, ending .d.mts, beside each module), so an editor shows what each
+function takes, and a TypeScript program is checked against them. Many of the board functions still take and give
+plain objects (`any`); what is typed is held to it.
 
 ```ts
 import { pinHeaders, kicadFiles } from '@rulecad/pcb';
