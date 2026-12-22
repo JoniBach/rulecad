@@ -267,6 +267,7 @@ test("the parts hold every test file once, the slowest spread apart, and the slo
   assert.deepEqual(
     slow(files),
     [
+      'packages/cad/test/assembly-memory.test.mjs',
       'packages/cad/test/bench-leg-crawl.test.mjs',
       'packages/cad/test/bench-leg-quadruped.test.mjs',
       'packages/cad/test/coupons.test.mjs',

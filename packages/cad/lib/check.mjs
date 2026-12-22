@@ -216,11 +216,12 @@ export async function checkObject(d, b, { set = {}, tag, raw } = {}) {
  * the rest under the pose's name, after its files' schema check: what cad check gives before a sweep, and what cad kit
  * and cad frame --size --write count.
  * @param {any} s the assembly built (lib/assembly.mjs buildAssembly)
- * @param {{ pose?: string, raw?: any }} [options] `pose`: that pose alone; `raw`: the assembly as it would be written,
- *   checked in place of its file's
+ * @param {{ pose?: string, raw?: any, progress?: (e: any) => void }} [options] `pose`: that pose alone; `raw`: the
+ *   assembly as it would be written, checked in place of its file's; `progress`: told how far the checks have got
+ *   (lib/progress.mjs), each event with its pose where there are several
  * @returns {Finding[]}
  */
-export function assemblyFindings(s, { pose, raw } = {}) {
+export function assemblyFindings(s, { pose, raw, progress } = {}) {
   const a = s.a,
     poses = pose ? [pose] : Object.keys(s.motion.poses);
   const file = path.join(paths.project(s.project), 'assemblies', `${s.name}.json`),
@@ -232,9 +233,10 @@ export function assemblyFindings(s, { pose, raw } = {}) {
       .filter((f) => host.exists(f))
       .flatMap((f) => schemaFindings(readJson(f), 'layout', own(f))),
   ];
-  let findings = assemblyChecks(s);
+  const inPose = (p) => (progress ? (e) => progress({ ...e, pose: p }) : undefined);
+  let findings = assemblyChecks(s, { progress: poses.length > 1 ? inPose(s.pose ?? poses[0]) : progress });
   if (poses.length > 1) {
-    const each = poses.map((p) => [p, assemblyChecks(s.at(p))]),
+    const each = poses.map((p) => [p, assemblyChecks(s.at(p), { progress: inPose(p) })]),
       same = (x) => each.every(([, list]) => list.some((y) => y.text === x.text && y.level === x.level));
     findings = [
       { level: 'pass', text: `${poses.length} poses checked: ${poses.join(', ')}`, code: 'poses', refs: { poses } },
@@ -267,14 +269,14 @@ export function assemblyFindings(s, { pose, raw } = {}) {
  * @param {{ ref?: string, pose?: string, set?: Record<string, string>, sweep?: boolean | string, steps?: number,
  *   progress?: (e: any) => void }} [options] `ref`: the assembly as asked for (its project and name unless given);
  *   `pose`: that pose alone; `set`: the values its items were built at; `sweep`: sweep every joint (true) or the one
- *   named, in `steps` steps (24 unless given), saying how far it has got to `progress`
+ *   named, in `steps` steps (24 unless given); `progress`: told how far the checks and the sweep have got
  * @returns {Promise<{ about: Record<string, any>, findings: Finding[] }>}
  */
 export async function checkAssembly(s, { ref, pose, set = {}, sweep: joint, steps = 24, progress } = {}) {
   const a = s.a,
     setTag = setSuffix(set),
     title = `${a.title || s.name}${pose ? ` (${pose})` : ''}${setTag ? ` (${setTag.slice(1)})` : ''}`;
-  const findings = assemblyFindings(s, { pose });
+  const findings = assemblyFindings(s, { pose, progress });
   if (joint) findings.push(...sweep(s, { joint: typeof joint === 'string' ? joint : undefined, steps, progress }));
   if (a.kind === 'plate') {
     const printed = s.parts.filter((p) => p.role !== 'reference'),

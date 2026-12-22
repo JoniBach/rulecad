@@ -203,8 +203,9 @@ or say why it does not.
   runs the packed create-rulecad through `npm exec` as `npm create rulecad` would, refuses the form without `--`,
   installs an arm's and a leg's workspace from their own `package.json` with no link to this repository's modules, and
   checks a part of each. Nightly (`.github/workflows/slow-tests.yml`, the tests marked SLOW): the whole assemblies,
-  `arm/arm` with its plot, `leg/stand` with its step of a gait, and each `frame/box` offered, and every printed part of
-  the arm at every sheet (`test/arm-sizes.test.mjs`).
+  `arm/arm` with its plot, `leg/stand` with its step of a gait, and each `frame/box` offered, every printed part of
+  the arm at every sheet (`test/arm-sizes.test.mjs`), and `arm/arm` from cold under a 1 GB heap with the cad process's
+  peak memory under 1 GB (`packages/cad/test/assembly-memory.test.mjs`).
 - **The examples sweep.** Every night, `cad check` runs on every object and assembly in `examples/` and what each says
   at warn or fail (its codes, not its words or figures) is compared with `examples/expected-findings.json`, which gives
   the reason for each one (`scripts/examples-sweep.mjs`, run by `test/examples-sweep.test.mjs` among the slow tests; the

@@ -47,6 +47,7 @@ import { writeOutput, madeElsewhere, checkDesign, writeDesign, copyDesignFolder 
 import { optimisation, ownResults, readProblem, picture, problemFile, densitiesKey } from './optimise.mjs';
 import { sig, howFar } from './analyses.mjs';
 import { checkObject, checkAssembly as checkAssemblyAll, assemblyFindings, fileFindings, setSuffix } from './check.mjs';
+import { progressLine } from './progress.mjs';
 import {
   setVariables,
   addToAssembly,
@@ -161,15 +162,16 @@ const sets = () =>
   );
 const suffix = setSuffix; // in file names: nothing that could name another folder (lib/check.mjs)
 
-// --progress: what a long build or sweep is doing, on one line of stderr
-const showProgress = (e) => {
-  if (!opt('progress')) return;
-  process.stderr.write(
-    `\r\x1b[K${e.stage === 'sweep' ? `sweeping ${e.joint} ${e.step}/${e.steps}` : `building ${e.item} (${e.done})`}`,
-  );
-};
+// The progress line: what a long build, sweep or check is doing, on one line of stderr (lib/progress.mjs). Always with
+// --progress; a check shows it unasked on a terminal once it has run two seconds; never with --json unless asked
+let progress = null;
+const progressNow = () =>
+  (progress ||= progressLine({ flag: !!opt('progress'), json: !!opt('json'), auto: given?.row.name === 'check' }));
+const showProgress = (e) => progressNow().show(e);
+const endProgress = () => progress?.end();
 // Findings: as text (a mark and the words), or with --json as data: { ...about, findings: [{ level, text, code, values, refs, at }] }
 function report(findings, about = {}) {
+  endProgress();
   if (opt('json')) console.log(JSON.stringify({ ...about, findings }, null, 2));
   else {
     const mark = { pass: '✓', warn: '!', fail: '✗', info: '·' };
@@ -178,6 +180,7 @@ function report(findings, about = {}) {
   return findings.some((r) => r.level === 'fail');
 }
 const say = (...a) => {
+  endProgress();
   if (!opt('json')) console.log(...a);
 }; // text output that --json leaves out
 
@@ -801,7 +804,10 @@ async function designCommand({ cmd, pos, ref }) {
       return;
     }
   }
+  if (cmd === 'check') showProgress({ stage: 'step', text: `building ${d.name}` });
   const b = opt('part') ? pick(await build(d, set), { part: opt('part') }) : await build(d, set);
+  if (cmd === 'check')
+    showProgress({ stage: 'step', text: `checking ${d.name}: how it prints, its fixings and analyses` });
   const tag = `${d.variant ? `-${d.variant}` : ''}${suffix(set)}${opt('part') ? `-${opt('part')}` : ''}`; // in file names
   const title = `${b.object.title || b.object.name}${d.variant ? ` (${d.variant})` : ''}`,
     version = b.object.version || '0.0.0';
@@ -1509,6 +1515,18 @@ async function assembly(cmd, ref) {
   const set = sets(),
     overrides = assemblyOverrides(ref, set),
     setTag = suffix(set); // (in file names, as an object's)
+  // The first check in a workspace builds every part and measures every pair that touches: minutes for a machine.
+  // Said once, before it starts, where the progress line would show (a terminal, or --progress); the overlaps kept
+  // (.cache/overlaps.json) are what a check before this one left
+  if (
+    cmd === 'check' &&
+    !opt('json') &&
+    (process.stderr.isTTY || opt('progress')) &&
+    !fs.existsSync(paths.cache('overlaps.json'))
+  )
+    process.stderr.write(
+      `The first check of an assembly builds every part and checks each pair that touches: it can take minutes. What it works out is kept (.cache), so later checks take seconds. To start smaller, check one part first (cad check ${ref.split('/')[0]}/<part>).\n`,
+    );
   const s = await buildAssembly(ref, [], overrides, { pose, progress: showProgress }),
     a = s.a,
     title = `${a.title || s.name}${pose ? ` (${pose})` : ''}${setTag ? ` (${setTag.slice(1)})` : ''}`;
@@ -2507,6 +2525,7 @@ function printed(d) {
 // How long a command that failed waits for work still in hand to finish before it lets it go, in milliseconds
 const LET_GO = 5000;
 main().catch(async (e) => {
+  endProgress();
   if (given ? opt('json') : args.includes('--json'))
     console.log(
       JSON.stringify(

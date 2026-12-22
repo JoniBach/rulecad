@@ -768,8 +768,12 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   needs left out) is refused with its file and field before anything is built from it, and an assembly with two
   items, joints or wires of one id is refused naming both (`assembly.ids`). A key the schema does not list (a
   misspelling) fails `cad check` beside its other findings.
-- **Progress:** `--progress` shows what a long check or sweep is building; a program passes `progress` to
-  `buildAssembly` and `sweep` and gets `{ stage, item | joint, … }` events.
+- **Progress:** a check that runs longer than two seconds says what it is doing on one line of the terminal (building
+  each item, the overlaps part by part, each fit, the joints, the finite-element checks of loads and motors, the gait's
+  poses), cleared before the findings. Output sent to a file or a pipe, and `--json`, get no line; `--progress` shows
+  it anywhere, from the start, for any command that builds an assembly. The first check of an assembly in a workspace
+  says first that it builds every part and takes minutes, and that later checks are kept. A program passes `progress`
+  to `buildAssembly`, `sweep` and `checkAssembly` and gets `{ stage, … }` events (`lib/progress.mjs` says each).
 - **Near an anchor:** a fit can name an item's faces near one of its anchors, `"a": "case@pivot"` (with `"within": 6`,
   mm; 10 by default): the pocket round a pivot rather than the whole case. A fit's finding says where its closest gap
   is (`at` in `--json`) and which anchor that's nearest (`… 0.4 mm from link@mount`).

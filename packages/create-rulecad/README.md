@@ -25,9 +25,15 @@ repository) is taken as empty.
 ```sh
 npm create rulecad my-arm -- --machine arm --sheet a5 --accuracy 0.3
 cd my-arm
+npx cad check arm/base
 npx cad check arm/arm
 npx cad plot arm/arm projects/arm/drawings/test.svg
 ```
+
+Check one part first (`npx cad check arm/base`, or `leg/thigh` for the leg): it takes seconds. The first check of the
+whole machine builds every part and checks each pair that touches, which takes a minute or more, with a line on the
+terminal saying what it is doing; what it works out is kept in the workspace's `.cache`, so the checks after it take
+seconds.
 
 `--machine arm` also makes a two-link arm that draws: sized for a landscape A5 or A4 sheet (`--sheet`, default A5; an A6 sheet
 fits inside the A5 arm's reach, as an A6 arm's 80 mm forearm is too short to carry its pen holder) and an
