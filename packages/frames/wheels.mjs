@@ -29,7 +29,10 @@ const box = (lo, hi) => cuboid({ size: hi.map((h, k) => h - lo[k]), center: hi.m
 const prism = (loop, h) => extrudeLinear({ height: h }, polygon({ points: ccw(loop) }));
 const short = (n) => String(n).replace(/^profile-/, '');
 
-/** The working figures of the wheels and the slider, each with what it rests on. */
+/**
+ * The working figures of the wheels and the slider, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const WHEEL_DEFAULTS = {
   gap: rule(
     0.5,

@@ -40,7 +40,10 @@ const rule = ruleAt(CHECKED);
 const prism = (loop, h) => extrudeLinear({ height: h }, polygon({ points: ccw(loop) }));
 const short = (p) => p.name.replace(/^profile-/, '');
 
-/** The working figures of the end parts, each with what it rests on. */
+/**
+ * The working figures of the end parts, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const END_DEFAULTS = {
   cap: rule(
     2,

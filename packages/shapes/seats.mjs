@@ -250,9 +250,10 @@ const SHAFT_FIT_NAMES = ['slide', 'press', 'run'];
  * side, plus the printer's hole compensation (printed holes come out that much small across; below 0 for a printer
  * whose holes come out large).
  * @param {number} shaft diameter
- * @param {{ fit?: 'slide' | 'press' | 'run' | number, across?: number, printer: { hole_comp: number, fit?: number } }} o
+ * @param {{ fit?: 'slide' | 'press' | 'run' | number, across?: number, printer: { hole_comp: number, fit?: number }, what?: string }} o
  *   fit: one of SHAFT_FITS, run (the printer's fit each side, for a part that turns on the shaft), or a gap each side
- *   in mm (below 0, a press); across: a D-shaft's width across its flat, to have the flat's line as drawn as well
+ *   in mm (below 0, a press); across: a D-shaft's width across its flat, to have the flat's line as drawn as well;
+ *   what: the name a message starts with (a caller's own, such as a motor's bore)
  * @returns {{ diameter: number, across?: number, each: number, comp: number, fit: string | number, kind: string }}
  *   each: the gap each side as drawn, before hole_comp; kind: how far that gap is trusted (measured, estimate, the
  *   derived for run, from the printer's rule; given for a number)
@@ -298,9 +299,9 @@ export function shaftBore(shaft, { fit = 'slide', across, printer, what = 'shaft
  * z = 0 to add (a tube lying down wouldn't print round). Going up from the bed (+z) the bore ends in a 45° cone, past
  * its length when it goes through (length is then the part's thickness).
  * @param {number} shaft diameter
- * @param {{ fit?: 'run' | 'slide' | 'press' | number, clearance?: number, length: number, wall?: number, through?: boolean, printer: object, at?: number[], into?: string }} o
+ * @param {{ fit?: 'run' | 'slide' | 'press' | number, clearance?: number, length: number, wall?: number, through?: boolean, printer: object, at?: number[], into?: string, what?: string }} o
  *   fit: as shaftBore (default run, the printer's fit each side, as a bearing turns on its shaft); clearance: a gap each
- *   side in mm, the same as a number for fit
+ *   side in mm, the same as a number for fit; what: the name a message starts with
  * @returns {object} a JSCAD geom3, with .bore the diameter as drawn and .clearance each side
  */
 export function plainBearing(

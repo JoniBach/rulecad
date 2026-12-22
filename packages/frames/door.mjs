@@ -50,7 +50,10 @@ const arc = (cx, cy, r, a0, a1, n = 16) =>
     return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
   });
 
-/** The working figures of the door's parts, each with what it rests on. */
+/**
+ * The working figures of the door's parts, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const DOOR_DEFAULTS = {
   pin: rule(
     'M4',

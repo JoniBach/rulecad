@@ -2,11 +2,15 @@
 // Type declarations for editors (autocomplete, hover docs), made from the packages' JSDoc: <name>.d.mts beside each
 // module. The code stays plain JavaScript; these are generated before publishing and never committed. First it copies
 // the one Finding type into the packages that give findings (committed, unlike the declarations).
+// Then it checks them as a user's project would read them: a strict TypeScript consumer of every export of every
+// typed package, and the TypeScript examples in their READMEs, compiled with the declarations checked too (no
+// --skipLibCheck); any error fails the run (scripts/types-consumer.mjs).
 //   node scripts/types.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { shippedModules } from './shipped.mjs';
+import { checkConsumer } from './types-consumer.mjs';
 
 // The kit's one Finding type (scripts/finding-type.mjs) is copied into each package that gives findings, as
 // finding-type.mjs beside its modules, so that every package has it without depending on another for it. The copies
@@ -90,3 +94,17 @@ for (const dir of TYPED) {
     console.log(`  ${made}`);
   }
 }
+
+// Making a declaration only proves the compiler can write one (it is made with --skipLibCheck, as each package's are
+// made apart from the rest): a strict consumer reading them all proves they can be used.
+const consumer = checkConsumer(process.cwd(), TYPED);
+if (!consumer.ok) {
+  console.error(consumer.output);
+  console.error(
+    `The declarations above do not compile in a strict TypeScript project (${consumer.files.join(', ')}): ` +
+      'put right the JSDoc they are made from (a type named that does not exist, or an option a function reads ' +
+      'that its @param leaves out) and run npm run types again.',
+  );
+  process.exit(1);
+}
+console.log(`  a strict consumer of every typed package compiles (${consumer.files.join(', ')})`);

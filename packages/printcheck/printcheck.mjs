@@ -1,3 +1,4 @@
+// @ts-check
 // Printability, from the faces and the printer's rules. Each finding is { level, text, code, ... }, its level 'pass',
 // 'info' (a note: neither a pass nor a fault), 'warn' or 'fail'.
 //   fits the bed · sits flat on it · a closed solid (slicers need one) · one piece · overhangs past the printer's limit
@@ -750,7 +751,7 @@ function closed({ polys, parts, eps }) {
  * The print checks, in the order check() runs them. Each takes the context (printContext) and returns its findings;
  * one whose `ends` is true stops the list when it finds anything (a solid inside out). Frozen: check() runs this list,
  * so a change to it would change check() for everything that imports printcheck.
- * @type {readonly ((ctx: PrintContext) => Finding[])[]}
+ * @type {readonly (((ctx: PrintContext) => Finding[]) & { ends?: boolean })[]}
  */
 export const PRINT_CHECKS = Object.freeze([
   fitsBed,
@@ -1363,6 +1364,7 @@ function freeHoles(polys, edges, count, held) {
     if (left === right) continue; // inside the underside (a T-junction), or a sliver
     outline.push({ a, b, m, out: left ? [-n[0], -n[1]] : n, held: held(a, b), len });
   }
+  /** @param {number[]} q @param {number[]} along */
   const hit = (q, [dx, dy]) => {
     // how far a ray from q runs before it meets the outline (Infinity: it gets away)
     let best = Infinity;
@@ -1717,6 +1719,7 @@ export function flipped(polys, eps = 1e-3) {
  * @param {Face[]} polys @param {number} [eps] @param {number} [drop] @param {number} [hang] how far a tip must hang, mm
  * @returns {{ pieces: { volume: number, box: { lo: number[], hi: number[] } }[], tips: number[][] }}
  */
+const SPANS = [2, 5, 20]; // layers: the spans a lean is held over (see islands)
 /**
  * The slicer's view: the mesh cut at every layer, each layer's regions checked against the one below. A region that
  * overlaps nothing in the layer below, within the overhang reach (a layer's height over the tangent of the limit, so a
@@ -1730,13 +1733,14 @@ export function flipped(polys, eps = 1e-3) {
  *   the overhang, just over each face and nowhere else; support_gap: a breakaway support's gap, mm (a layer just over
  *   such a gap is held by what lies the gap below, or two layers, as check() takes it; none: by the layer below only);
  *   onLayer: called as each layer is cut (progress)
- * @returns {{ islands: { z: number, area: number, at: number[], cells: number[][] }[], layers: number, measured: number, overhang: number }}
+ * @returns {{ islands: { z: number, area: number, at: number[], cells: number[][] }[], layers: number, measured: number, overhang: number, firstSprawl: number, fused: { at: number[], gap?: number }[] }}
  *   each island's layer (its z), its area (mm²), its centre, and its pixels' centres ([x, y], for whatever fixes it); how
  *   many layers were cut; how many of them were measured (a layer drawn the same as the one below is not: an upright
  *   cube is measured once, whatever its height); and overhang: the area (mm²) of layers lying further out than the one below can hold, but
- *   for what lies right over one of the flats
+ *   for what lies right over one of the flats; firstSprawl: the first layer's outline over a circle's of the same area
+ *   (1 for a disc, more for a sprawling footprint); fused: on the first layer, where two parts stand nearer than
+ *   firstGap (each at a point between them, and gap, how far apart, mm)
  */
-const SPANS = [2, 5, 20]; // layers: the spans a lean is held over (see islands)
 export function islands(
   polys,
   { layer = 0.2, overhang = 45, line = LINE, firstGap = 0, flats = [], support_gap = 0, onLayer } = {},
@@ -1745,7 +1749,7 @@ export function islands(
     throw new Error(
       `islands: layer and line are lengths above 0 and overhang an angle between 0 and 90 (got layer ${layer}, line ${line}, overhang ${overhang})`,
     );
-  if (!polys.length) return { islands: [], layers: 0, measured: 0, overhang: 0 };
+  if (!polys.length) return { islands: [], layers: 0, measured: 0, overhang: 0, firstSprawl: 0, fused: [] };
   // The pixel: a quarter of a line, or coarser on a big part so a layer stays under about a million pixels
   const { lo, hi } = bounds(polys),
     pitch = Math.max(line / 4, Math.max(hi[0] - lo[0], hi[1] - lo[1]) / 1000),
@@ -1807,6 +1811,7 @@ export function islands(
     overhangArea = 0,
     measured = 0; // layers drawn and measured (the rest were drawn the same as the one below)
   let firstSprawl = 0; // the first layer's outline against a circle's of the same area
+  /** @type {{ region?: number, at: number[], gap?: number }[]} */
   const fused = []; // on the first layer, regions nearer each other than firstGap: { at, gap } (the first layer spreads, and they print as one)
   const px = (x) => Math.floor((x - lo[0]) / pitch) + 3;
   // Only what the printer can lay counts: each layer is opened by half a line (eroded, then grown back), so anything

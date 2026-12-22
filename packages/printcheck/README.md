@@ -25,6 +25,18 @@ fault), `warn` or `fail`; a program looking for faults reads `warn` and `fail`. 
 checked as it will print, so its orientation is part of the design. Any CAD library's output works once
 triangulated.
 
+From TypeScript, the package's types name each of these (`npm run types` compiles this example strictly):
+
+```ts
+import { check } from '@rulecad/printcheck';
+import type { Face, Printer, Finding } from '@rulecad/printcheck';
+
+const printer: Printer = { bed: [256, 256, 256], overhang: 45, layer: 0.2, line: 0.42 };
+const triangles: Face[] = [[[0, 0, 0], [0, 4, 0], [20, 0, 0]]]; // yours: the model's faces
+const findings: Finding[] = check(triangles, printer, { slice: false }); // the layers left out, for a quick look
+const faults = findings.filter((f) => f.level === 'warn' || f.level === 'fail');
+```
+
 What it checks:
 
 - **Fits the bed** (`bed`, mm) and **sits on it**: lowest point at z = 0, with faces flat on the bed. `bed` is one
