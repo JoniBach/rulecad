@@ -43,6 +43,8 @@ export function contentsBlock(src) {
  * @param {string} src the README
  */
 export function withContents(src) {
+  // (a README checked out on Windows may have \r\n line ends: they are kept as they are)
+  if (src.includes('\r\n')) return withContents(src.replace(/\r\n/g, '\n')).replace(/\n/g, '\r\n');
   const lines = src.split('\n'),
     block = contentsBlock(src);
   const start = lines.indexOf(START),

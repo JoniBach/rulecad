@@ -10,7 +10,8 @@ The libraries' documentation site, published beside the model page at https://jo
 - `md.mjs` turns the READMEs into HTML (no dependency). Every heading gets an anchor as GitHub makes it (lower case,
   spaces to hyphens, symbols dropped, `-1` and `-2` for repeats), so a `#link` works on GitHub and here alike, and a
   page with three headings or more opens on a contents list. An anchor is only a-z, 0-9 and hyphens, and never one of
-  the ids a page's demonstration uses.
+  the ids a page's demonstration uses: a README heading that would need another anchor here than on GitHub stops the
+  build, saying which, so give it other words.
 - The cad, fixings, frames and flexures READMEs open on a contents list of their own, for GitHub and npm, between
   `<!-- contents -->` and `<!-- /contents -->`: `node scripts/contents.mjs` writes it, `test/readme-contents.test.mjs`
   fails when it is out of date, and the site leaves it out (its pages make their own).
