@@ -9,7 +9,11 @@
 // Each runs three times and its quickest time is the one judged. The budgets are those the tests used to hold, a few
 // times what each takes on a laptop of 2026, so a time near one is worth a look even when it passes.
 import { performance } from 'node:perf_hooks';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { check, islands, seams } from '@rulecad/printcheck';
 import { block } from '../test/block.mjs';
 import { deflateRawSync } from 'node:zlib';
@@ -176,6 +180,43 @@ export const BENCHMARKS = [
         budget: 8 * merge,
         said: `${mended.toFixed(0)} ms against ${merge.toFixed(0)} ms for the merge (budget 8 ×)`,
       };
+    },
+  },
+  {
+    name: 'cad: the showcase twist checked in a fresh copy of the examples, from its shipped results',
+    // (it optimised for over half an hour before the results shipped, issue #520;
+    // packages/cad/test/showcase-cached.test.mjs stops it if it optimises)
+    run: async () => {
+      const root = fileURLToPath(new URL('..', import.meta.url)),
+        bench = path.join(root, 'examples', 'bench');
+      const ms = await quickest(() => {
+        const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-bench-'));
+        try {
+          fs.writeFileSync(path.join(ws, 'package.json'), JSON.stringify({ type: 'module' }));
+          fs.symlinkSync(path.join(root, 'node_modules'), path.join(ws, 'node_modules'), 'junction');
+          fs.copyFileSync(path.join(bench, 'cad.config.json'), path.join(ws, 'cad.config.json'));
+          fs.cpSync(path.join(bench, 'projects', 'showcase'), path.join(ws, 'projects', 'showcase'), {
+            recursive: true,
+          });
+          const r = spawnSync(
+            process.execPath,
+            [path.join(root, 'packages/cad/bin/cad.mjs'), 'check', 'showcase/twist'],
+            {
+              cwd: ws,
+              encoding: 'utf8',
+              env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') },
+              timeout: 600_000,
+              killSignal: 'SIGKILL',
+            },
+          );
+          if (r.status !== 0 || /optimising/.test(r.stderr))
+            throw new Error(`the check did not build from the shipped results:\n${r.stdout}${r.stderr}`);
+        } finally {
+          fs.unlinkSync(path.join(ws, 'node_modules')); // (the link first, by itself: the kit's own packages stay)
+          fs.rmSync(ws, { recursive: true, force: true });
+        }
+      });
+      return { ms, budget: 30000, said: `${ms.toFixed(0)} ms (budget 30,000 ms)` };
     },
   },
   {

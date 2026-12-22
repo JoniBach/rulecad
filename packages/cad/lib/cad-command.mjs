@@ -44,7 +44,7 @@ import { schemaFindings, stopsBuild } from './schema.mjs';
 import { readJson } from './host.mjs';
 import { writeCacheFile, readCacheText } from './cache-file.mjs';
 import { writeOutput, madeElsewhere, checkDesign, writeDesign, copyDesignFolder } from './own-files.mjs';
-import { optimised, ownResults, readProblem, picture, problemFile, densitiesKey } from './optimise.mjs';
+import { optimisation, ownResults, readProblem, picture, problemFile, densitiesKey } from './optimise.mjs';
 import { sig, howFar } from './analyses.mjs';
 import { checkObject, checkAssembly as checkAssemblyAll, assemblyFindings, fileFindings, setSuffix } from './check.mjs';
 import {
@@ -209,8 +209,10 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   const rec = recorder(); // each step kept, so the run can be watched again (cad preview <project>/problems/<name>)
   try {
     ownResults();
-    r = await optimised(project, name, {
+    r = await optimisation(project, name, {
       fresh: !!opt('fresh') || !!view,
+      // before it optimises: why, and what it will take (its grid, its steps, the time and memory to expect)
+      onRun: (reason, estimate) => console.error(`optimising ${ref} (${reason}): ${estimate}`),
       onStep: (s) => {
         rec.step(s);
         if (live)
@@ -274,7 +276,9 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
         ),
   );
   if (opt('json')) return console.log(JSON.stringify((({ density, history, mesh, ...x }) => x)(r), null, 2));
-  console.log(`${r.title}${r.cached ? ' (cached)' : ` (${fmt(r.seconds)} s)`}`);
+  console.log(
+    `${r.title}${r.cached ? ' (cached)' : r.shipped ? ` (from the project's shipped result, ${r.shipped})` : ` (${fmt(r.seconds)} s)`}`,
+  );
   for (const c of r.cases) console.log(`  ${c.name}: ${howFar(c)}`);
   if (r.mechanism)
     console.log(

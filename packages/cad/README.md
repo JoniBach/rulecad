@@ -2095,6 +2095,31 @@ worked out again when something it depends on changes. `cad why <project>/<objec
 that is: the problem file, its rule sets and values, the parts and anchors it reads (and the assembly, joints and sweeps), where its filter came from, and
 the file the result is kept in.
 
+Before it optimises, `cad optimise` (and `cad check`, for a design whose result is not kept yet) says what to expect:
+the grid's cells, the most steps, and the time and memory it may take, from figures measured on an eight-core laptop
+(`24 × 24 × 40 cells (23,040), up to 500 steps: expect about 43 minutes and 720 MB of memory`). A solid part can take
+from half an hour to a few hours. An optimisation a design's build needs (on `cad check`, or any command that builds it) is
+held to half the machine's memory (`CAD_OPTIMISE_MEMORY`, in megabytes, sets another cap): it runs on one thread where
+the threads would hold more, and past the cap it stops with `optimise.memory`, naming `cad optimise
+<project>/<problem>` to run it on its own first; the check then reads the result that run keeps.
+
+**Shipped results.** A project can carry its problems' results with it, so that a first check of a solid part need not
+optimise it for hours: `projects/<project>/results/<problem>.json` (`<problem>.<variant>.json` for a variant),
+the densities `cad optimise` found, packed, and the shape drawn from them (a few hundred kilobytes for a solid part).
+The examples' showcase ships its three parts' this way. When the workspace keeps no result for a problem, cad reads
+its shipped one, if it is for this very problem (every value and rule figure it reads) and this cad's solver version,
+and takes it as one made here: its shape too, where it was drawn with the problem's outline settings as they are now,
+else it draws the shape from the shipped densities. `cad optimise` says `(from the project's shipped result, ...)`. A
+shipped file that is for another problem (the problem has changed since), for another solver version, malformed, more
+than 8 MB, behind a link or with a shape of more than two million triangles is not used: the run says why, and
+optimises. On a check, a problem whose grid is past the memory cap is not read from a shipped file either (drawing
+its shape holds memory by the cell too): `cad optimise` reads it. A problem with a stress or strain limit, or
+a mechanism, is always optimised where it is used: its result holds a report a shipped file does not keep. A results file comes from whoever made the
+workspace, as the designs do; the checks of the part still run on the shape. `node scripts/shipped-results.mjs
+<project folder>`, in the rulecad repository, makes a project's results again (for the problems its objects are built
+from by default); its test fails when they no longer match, or when this cad would draw the twisted tube's shape
+otherwise.
+
 A 3D result with a build direction is made printable before it's drawn: built up layer by layer from the bed, every
 cell that nothing holds up (an icicle, a loose bit, a sheet hanging under an edge: whatever the optimiser's smooth
 overhang filter let through) is emptied, with whatever rested on it; a bridge may run out half the printer's span,

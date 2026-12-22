@@ -1,6 +1,6 @@
 {
   "name": "showcase",
-  "description": "Parts chosen to show what topology optimisation does with empty space: small, quick to optimise, and skeletal.",
+  "description": "Parts chosen to show what topology optimisation does with empty space: skeletal solids that take from half an hour to a few hours each to optimise, so their results ship with the project (results/, made by scripts/shipped-results.mjs) and a first check of each needs no optimisation.",
   "material": "PLA",
   "objects": ["twist", "tree", "bin"]
 }

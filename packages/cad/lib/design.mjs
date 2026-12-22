@@ -44,7 +44,7 @@ import {
   designProject,
 } from './workspace.mjs';
 import { readLayout, hasLayout, keys, width, depth } from './layout.mjs';
-import { optimised, forDesign, ownResults } from './optimise.mjs';
+import { optimisation, forDesign, ownResults } from './optimise.mjs';
 import * as shapes from '@rulecad/shapes';
 import { designShapes } from './designshapes.mjs';
 import * as flexures from '@rulecad/flexures';
@@ -200,9 +200,14 @@ export async function problemsOf(d, object, values) {
         // Optimising here can take an hour on a big solid: say so, why, and (on a terminal) how far it's got
         const live = process.stderr.isTTY;
         ownResults();
-        const r = await optimised(d.project, ref, {
-          onRun: (why) =>
-            console.error(`optimising ${ref} (${why}; the result is kept until the problem or the solver changes)…`),
+        // (capped: an optimisation a build needs, on a check or any other command, is held to the memory cap, and refused
+        // past it with optimise.memory)
+        const r = await optimisation(d.project, ref, {
+          capped: true,
+          onRun: (why, estimate) =>
+            console.error(
+              `optimising ${ref} (${why}; the result is kept until the problem or the solver changes): ${estimate}…`,
+            ),
           onStep: (s) => {
             if (live)
               process.stderr.write(
