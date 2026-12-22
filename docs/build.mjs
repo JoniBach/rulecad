@@ -12,6 +12,8 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { markdown, inline, contents, slugger } from './md.mjs';
+import { smallPackages, entries, NODE_ONLY } from '../test/browser-promise.mjs';
+import { shippedModules } from '../scripts/shipped.mjs';
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url)),
@@ -50,87 +52,52 @@ copy(
   path.join(path.dirname(require.resolve('@jscad/modeling/package.json')), 'LICENSE'),
   path.join(ASSETS, 'jscad.LICENSE'),
 );
-const browser = {
-  robots: ['robots.mjs', 'kinematics.mjs', 'reach.mjs', 'svg.mjs', 'toolpath.mjs', 'gait.mjs'],
-  variables: ['variables.mjs'],
-  shapes: [
-    'shapes.mjs',
-    'enclosure.mjs',
-    'features.mjs',
-    'sizes.mjs',
-    'seats.mjs',
-    'profiles.mjs',
-    'seal.mjs',
-    'ops.mjs',
-    'optimised.mjs',
-  ],
-  fit: ['fit.mjs'],
-  printcheck: ['printcheck.mjs'],
-  'keyboard-layout': ['keyboard-layout.mjs'],
-  versions: ['versions.mjs'],
-  fea: ['fea.mjs', 'material.mjs', 'geom.mjs', 'refuse.mjs'],
-}; // (fea: frames bends a printed fitting with it; fea.mjs reads its materials through material.mjs; geom.mjs is the
-// geometry and small solves the kit's libraries share, @rulecad/fea/geom, which fea.mjs uses too; refuse.mjs is how the
-// kit's libraries refuse input, which fea.mjs offers and material.mjs uses)
-for (const [dir, files] of Object.entries(browser))
-  for (const f of files) copy(path.join(ROOT, 'packages', dir, f), path.join(ASSETS, 'lib', f));
-// A package whose modules share names with another's (fixings has a seats.mjs, as shapes has) goes in a folder of its own.
-// fixings reads its figures from the published rule sets as JSON modules (import … with { type: 'json' }): the import
-// map points @rulecad/rules/ at the copies made below, so the page runs on the same data the package ships with.
-const modules = (dir) => [
-  `${dir}.mjs`,
-  ...fs
-    .readdirSync(path.join(ROOT, 'packages', dir))
-    .filter((f) => f.endsWith('.mjs') && ![`${dir}.mjs`, 'test.mjs', 'codes.mjs'].includes(f))
-    .sort(),
-];
-// fixings, frames, flexures and model-link: every module of the package (its main one first, the one the import map
-// points at), so a module it gains loads too (flexures.mjs and model-link.mjs only gather their others: core.mjs,
-// compose.mjs, lamina.mjs and the rest; codec.mjs, read.mjs, bambu3mf.mjs and the rest)
-const nested = {
-  fixings: modules('fixings'),
-  frames: modules('frames'),
-  flexures: modules('flexures'),
-  'model-link': modules('model-link'),
-};
-for (const [dir, files] of Object.entries(nested)) {
-  for (const f of files) copy(path.join(ROOT, 'packages', dir, f), path.join(ASSETS, 'lib', dir, f));
-  browser[dir] = files;
+// Every small package (test/browser-promise.mjs: the packages that run in a browser), every module it ships, in a folder
+// of its own (fixings has a seats.mjs, as shapes has), and the import map from each package's exports: its main entry
+// and every subpath, less the Node-only extras. A module or a subpath a package gains loads on these pages with nothing
+// to add here; test/docs.browser.mjs imports every name in the map. fixings and motors read their figures from the
+// published rule sets as JSON modules (import … with { type: 'json' }): the map points @rulecad/rules/ at the copies
+// made below, so the pages run on the same data the packages ship with.
+const small = smallPackages(),
+  lib = {};
+for (const dir of small) {
+  lib[dir] = shippedModules(path.join(ROOT, 'packages', dir)).filter((f) => !NODE_ONLY.includes(`${dir}/${f}`));
+  for (const f of lib[dir]) copy(path.join(ROOT, 'packages', dir, f), path.join(ASSETS, 'lib', dir, f));
 }
-// topopt, every module of it, in a folder of its own too. It runs in a worker on its page, and a worker cannot use the
-// page's import map: its modules' imports of @rulecad/fea (and of its shared geometry, @rulecad/fea/geom) point at the
-// copies in the folder above instead, and a copy left importing any package by its name would stop the worker, so the
-// build stops first
+const mapped = small.flatMap((dir) =>
+  entries(dir)
+    .filter(({ file }) => !NODE_ONLY.includes(`${dir}/${file}`))
+    .map(({ name, file }) => {
+      if (!lib[dir].includes(file))
+        throw new Error(
+          `docs: ${name} points at ${file}, which ${dir}'s package.json "files" leaves out of the package`,
+        );
+      return [name, `../assets/lib/${dir}/${file}`];
+    }),
+);
+// topopt runs in a worker on its page, and a worker cannot use the page's import map: its copies' imports of
+// @rulecad/fea (and of its shared geometry, @rulecad/fea/geom) point at fea's copies instead, and a copy left importing
+// any package by its name would stop the worker, so the build stops first
 const fromFea = "from '@rulecad/fea';",
   fromGeom = "from '@rulecad/fea/geom';",
-  byName = /(?:\bfrom|^import|\bimport\()\s*'(?![./])/m,
-  topopt = modules('topopt');
-for (const f of topopt) {
+  byName = /(?:\bfrom|^import|\bimport\()\s*'(?![./])/m;
+for (const f of lib.topopt) {
   const text = fs
     .readFileSync(path.join(ROOT, 'packages/topopt', f), 'utf8')
-    .replaceAll(fromFea, "from '../fea.mjs';")
-    .replaceAll(fromGeom, "from '../geom.mjs';");
-  if (byName.test(text))
+    .replaceAll(fromFea, "from '../fea/fea.mjs';")
+    .replaceAll(fromGeom, "from '../fea/geom.mjs';");
+  // (a comment that shows an import is no import)
+  if (byName.test(text.replace(/^\s*\/\/.*$/gm, '')))
     throw new Error(
       `docs: topopt's ${f} imports a package by its name, which its page's worker cannot load: point its copy at the file, as @rulecad/fea's imports are pointed at fea.mjs`,
     );
   write(path.join(ASSETS, 'lib', 'topopt', f), text);
 }
-nested.topopt = browser.topopt = topopt;
 const importMap = {
   imports: {
     '@jscad/modeling': '../assets/jscad.mjs',
     '@rulecad/rules/': '../assets/data/rules/',
-    // the internal helpers fixings shares with frames and motors (a subpath of the package, not a module of its own)
-    '@rulecad/fixings/internal': '../assets/lib/fixings/util.mjs',
-    // the geometry and small solves the kit's libraries share (a subpath of @rulecad/fea, beside its fea.mjs)
-    '@rulecad/fea/geom': '../assets/lib/geom.mjs',
-    ...Object.fromEntries(
-      Object.entries(browser).map(([dir, [f]]) => [
-        `@rulecad/${dir}`,
-        `../assets/lib/${nested[dir] ? `${dir}/` : ''}${f}`,
-      ]),
-    ),
+    ...Object.fromEntries(mapped),
   },
 };
 
@@ -152,7 +119,7 @@ for (const f of fs.readdirSync(path.join(ruleDir, 'outlines')).filter((f) => f.e
   copy(path.join(ruleDir, 'outlines', f), path.join(ASSETS, 'data/rules/outlines', f));
 
 // ---- made here: boards from @rulecad/pcb, a project from create-rulecad, cad's own output ----
-const made = { boards: [], cad: {} };
+const made = { boards: [], cad: {}, examples: [] };
 try {
   // A 3 × 3 macropad from pcb's keyboard recipe: MX switches, a diode each, a Raspberry Pi Pico beside them, every track
   // drawn by rule from the published rule sets. Then the same board on a rounded outline.
@@ -227,23 +194,42 @@ try {
     }).trim();
   made.cad.check = cad('check', 'home/soap-tray');
   made.cad.rules = cad('rules', 'home/soap-tray').split('\n').slice(0, 24).join('\n');
-  made.cad.link = (
-    cad('link', 'home/soap-tray', '--long')
+  // a design's long link, as its #m= fragment alone: it opens on the model page wherever that is served
+  const fragment = (target) => {
+    const view = cad('link', target, '--long')
       .split('\n')
-      .find((l) => l.trim().startsWith('view')) || ''
-  )
-    .trim()
-    .replace(/^view\s+/, '')
-    .replace(/^https:\/\/jonibach\.github\.io\/rulecad\//, '../../');
+      .find((l) => l.trim().startsWith('view'));
+    const m = view?.match(/#m=\d+\.[\w-]+$/);
+    if (!m) throw new Error(`cad link ${target} gave no long link`);
+    return m[0];
+  };
+  made.cad.link = `../../${fragment('home/soap-tray')}`;
   cad('preview', 'home/soap-tray');
   copy(path.join(proj, '.preview/home/soap-tray.png'), path.join(DOCS, 'cad/soap-tray.png'));
+  // The models the model page's welcome offers to open (examples.json beside it, read by welcome() in the viewer's
+  // view.mjs): the soap tray, a keycap from the thin-picro example, and the starter's lidded box, an assembly. (The
+  // bench's drawing arm was the third choice: its link is 616 KB and takes a minute to make.)
+  for (const f of ['keycap.js', 'keycap.json'])
+    copy(
+      path.join(ROOT, 'examples/thin-picro/projects/thin-picro/objects', f),
+      path.join(proj, 'projects/home/objects', f),
+    );
+  made.examples = [
+    { title: 'A soap tray', hash: made.cad.link.slice('../../'.length) },
+    { title: 'An MX keycap', hash: fragment('home/keycap') },
+    { title: 'A box and its lid', hash: fragment('home/lidded-box') },
+  ];
 } catch (e) {
   console.warn(`project not made: ${e.message.split('\n')[0]}`);
 } finally {
   fs.rmSync(work, { recursive: true, force: true });
 }
+// (written even when empty, over the viewer's own empty list: a model page served without this site offers none)
+write(path.join(OUT, 'examples.json'), `${JSON.stringify(made.examples, null, 1)}\n`);
 
 // ---- the packages, grouped ----
+// Every folder in packages/ has a page: one that is in no group stops the build, as a library left off the site is
+// one nobody browsing it can find (fea, gears, motors and smooth were, until issue #432)
 const groups = [
   [
     'Design',
@@ -251,13 +237,33 @@ const groups = [
     ['cad', 'create-rulecad', 'variables', 'rules', 'shapes', 'fixings', 'frames', 'flexures', 'topopt', 'versions'],
   ],
   ['Check', 'Will it print? Does it fit?', ['printcheck', 'fit']],
-  ['Boards', 'Circuit boards from the same rules.', ['pcb']],
+  [
+    'Strength and motion',
+    'How far a part bends, how gears mesh, and what a motor can drive.',
+    ['fea', 'gears', 'motors'],
+  ],
+  ['Boards', 'Circuit boards from the same rules.', ['pcb', 'smooth']],
   ['Share', 'A model in a link, and the page that opens it.', ['model-link', 'viewer']],
   ['Keyboards', 'One layout file for plate, keycaps, case and board.', ['keyboard-layout']],
   ['Machines', 'Arms and axes as plain data: where they reach and how they draw.', ['robots']],
 ];
 const order = groups.flatMap((g) => g[2]);
+const packageDirs = fs
+  .readdirSync(path.join(ROOT, 'packages'))
+  .filter((d) => fs.existsSync(path.join(ROOT, 'packages', d, 'package.json')))
+  .sort();
+const ungrouped = packageDirs.filter((d) => !order.includes(d)),
+  gone = order.filter((d) => !packageDirs.includes(d));
+if (ungrouped.length)
+  throw new Error(
+    `docs: ${ungrouped.join(', ')} ${ungrouped.length === 1 ? 'is' : 'are'} in no group, so the site would have no page for ${ungrouped.length === 1 ? 'it' : 'them'}: add ${ungrouped.length === 1 ? 'it' : 'each'} to a group in docs/build.mjs, with an intro`,
+  );
+if (gone.length)
+  throw new Error(`docs: the groups in docs/build.mjs name ${gone.join(', ')}, which packages/ no longer has`);
 const name = (dir) => pkg(dir).name;
+// A page runs its package's own code when it has a demonstration script in docs/src/demos (rules' page searches the
+// rule sets in the page)
+const live = (dir) => dir === 'rules' || fs.existsSync(path.join(HERE, 'src/demos', `${dir}.mjs`));
 
 // ---- what each page demonstrates ----
 const stage3d = '<div class="stage"><span class="hint">Drag to turn, scroll to zoom</span></div>';
@@ -370,7 +376,16 @@ const intro = {
     'The model page: opens model links, checks dropped STL files, writes print files. Plain static files you can host anywhere.',
   'keyboard-layout':
     'One layout file that the plate, keycaps, case and board all read; and an importer for keyboard-layout-editor.com.',
+  fea: 'How far a part bends under load: finite elements on a grid of squares or cubes, frames of beams, and which members a frame should have. topopt, flexures, frames and gears work out their strength with it.',
+  gears:
+    "Gears for printed parts: spur gears, racks and ring gears drawn from their module, teeth and pressure angle, with each gear's numbers, how a pair meshes and how it prints.",
+  motors:
+    'Motors for printed machines: steppers, DC gear motors, servos and brushless motors by name, the solid to place, the mount that holds one, and the torque that reaches the output.',
+  smooth:
+    "Autorouted circuit-board tracks pulled tight: wiggles, detours and doubling-backs straightened, never closer to anything than the router left them. pcb's tracks go through it.",
 };
+for (const dir of order)
+  if (!intro[dir]) throw new Error(`docs: ${dir} has no intro in docs/build.mjs: one sentence on what it is for`);
 
 // ---- pages ----
 // (No content policy on these pages, unlike the model page's index.html: everything on them is written here, from the
@@ -405,6 +420,42 @@ const linkFor = (dir) => (u) => {
   if (m && order.includes(m[1])) return `../${m[1]}/${m[2] || ''}`;
   return `${REPO}/blob/main/packages/${dir}/${u.replace(/^\.\//, '')}`;
 };
+// A README's picture, copied beside its page as img/<slug>.<ext>: a path from the package's folder (drawings/m3.svg), or
+// the repository's own file by its raw.githubusercontent.com address (as frames and gears give theirs, so npm shows
+// them too). A picture from anywhere else is shown as its words: the site loads nothing from other sites. An SVG is
+// read first, and one that could run a script on the site (opened by its own address, it is a page of the site) stops
+// the build.
+const RAW = 'https://raw.githubusercontent.com/JoniBach/rulecad/main/';
+const imageFor = (dir) => {
+  const named = new Map();
+  return (u) => {
+    const ext = u.match(/\.(svg|png|jpe?g|gif|webp)$/i)?.[1].toLowerCase();
+    if (!ext || u.includes('..') || /[?#]/.test(u)) return null;
+    const from = u.startsWith(RAW)
+      ? path.join(ROOT, u.slice(RAW.length))
+      : /^[\w./-]+$/.test(u) && !u.startsWith('/')
+        ? path.join(ROOT, 'packages', dir, u)
+        : null;
+    if (!from || !fs.existsSync(from)) return null;
+    if (ext === 'svg' && /<script|<foreignObject|\son[a-z]+\s*=|javascript:/i.test(fs.readFileSync(from, 'utf8')))
+      throw new Error(
+        `docs: ${path.relative(ROOT, from)} holds a script or a handler: an SVG on the site is a drawing only`,
+      );
+    const slug = path
+      .relative(ROOT, from)
+      .replace(/\.[^.]+$/, '')
+      .replace(/^packages\/[^/]+\//, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    const src = `img/${slug}.${ext === 'jpeg' ? 'jpg' : ext}`;
+    if (named.has(src) && named.get(src) !== from)
+      throw new Error(`docs: ${dir}'s README has two pictures that would both be ${src}: rename one`);
+    named.set(src, from);
+    copy(from, path.join(DOCS, dir, src));
+    return src;
+  };
+};
 // The ids a page's demonstration uses, in its HTML and in what its scripts look up (#count, getElementById('demo')):
 // a heading's anchor never takes one (docs/md.mjs), or the script would find the heading in its element's place
 const SCRIPT_IDS = fs
@@ -426,7 +477,7 @@ for (const dir of order) {
   const p = pkg(dir),
     whole = fs.readFileSync(path.join(ROOT, 'packages', dir, 'README.md'), 'utf8'),
     readme = whole.replace(/^# .*\r?\n/, '');
-  const live = !!browser[dir] || ['rules'].includes(dir);
+  const runs = live(dir);
   const install =
     dir === 'create-rulecad'
       ? 'npm create rulecad@latest my-project'
@@ -459,7 +510,7 @@ for (const dir of order) {
   const toc = contents([{ depth: 2, id: tryIt[0], html: tryIt[1] }, ...headings]);
   const body = `<h1>${esc(p.name)}</h1>
 <p class="lede">${esc(intro[dir] || p.description)}</p>
-<div class="chips"><a class="chip" href="https://www.npmjs.com/package/${p.name}">npm ${esc(p.version)}</a><a class="chip" href="${REPO}/tree/main/packages/${dir}">source</a><span class="chip">${esc(p.license)}</span>${p.engines?.node ? `<span class="chip">Node ${esc(p.engines.node)}</span>` : ''}${live ? '<span class="chip">runs in this page</span>' : ''}</div>
+<div class="chips"><a class="chip" href="https://www.npmjs.com/package/${p.name}">npm ${esc(p.version)}</a><a class="chip" href="${REPO}/tree/main/packages/${dir}">source</a><span class="chip">${esc(p.license)}</span>${p.engines?.node ? `<span class="chip">Node ${esc(p.engines.node)}</span>` : ''}${runs ? '<span class="chip">runs in this page</span>' : ''}</div>
 <pre><code>${esc(install)}</code></pre>
 ${toc}
 ${h2(...tryIt)}
@@ -496,9 +547,9 @@ const index = `<h1>rulecad</h1>
 cd my-project && npx cad check home/soap-tray</code></pre>
 <p>${inline('Each library below has a page: what it is for, how to use it, and a demonstration. The ones marked *live* run their own code in this page.')}</p>
 ${guides.length ? `${h2(indexId('Guides'), 'Guides')}<p class="muted">Walked from start to finish, in commands.</p><div class="grid">${guides.map((g) => `<a class="card" href="${g.dir}/"><span class="kind">guide</span><h3>${esc(g.title)}</h3></a>`).join('')}</div>` : ''}
-${groups.map(([title, line, dirs]) => `${h2(indexId(title), title)}<p class="muted">${esc(line)}</p><div class="grid">${dirs.map((d) => `<a class="card" href="${d}/"><span class="kind">${esc(name(d))}${browser[d] || d === 'rules' ? ' · live' : ''}</span><h3>${esc(d)}</h3><p>${esc(intro[d] || pkg(d).description)}</p></a>`).join('')}</div>`).join('\n')}
+${groups.map(([title, line, dirs]) => `${h2(indexId(title), title)}<p class="muted">${esc(line)}</p><div class="grid">${dirs.map((d) => `<a class="card" href="${d}/"><span class="kind">${esc(name(d))}${live(d) ? ' · live' : ''}</span><h3>${esc(d)}</h3><p>${esc(intro[d] || pkg(d).description)}</p></a>`).join('')}</div>`).join('\n')}
 ${h2(indexId('How they fit together'), 'How they fit together')}
-<p>${inline('`cad` is the command line. It reads designs whose variables come from `variables` and rule sets such as `rules`, builds shapes with JSCAD and `shapes`, sizes holes and seats for screws with `fixings`, builds frames from aluminium beams with `frames`, checks them with `printcheck` and `fit`, releases them with `versions`, lays out keyboards with `keyboard-layout`, draws boards with `pcb`, and shares them with `model-link`, which the `viewer` opens. `create-rulecad` starts a project with all of it in place.')}</p>`;
+<p>${inline('`cad` is the command line. It reads designs whose variables come from `variables` and rule sets such as `rules`, builds shapes with JSCAD and `shapes`, sizes holes and seats for screws with `fixings`, builds frames from aluminium beams with `frames`, works out how far parts bend with `fea` (which `topopt` and `flexures` build on), draws gears with `gears` and picks motors with `motors`, checks them with `printcheck` and `fit`, releases them with `versions`, lays out keyboards with `keyboard-layout`, draws boards with `pcb` (its tracks pulled tight by `smooth`), and shares them with `model-link`, which the `viewer` opens. `create-rulecad` starts a project with all of it in place.')}</p>`;
 for (const g of guides) {
   const headings = [],
     html = markdown(g.text, {

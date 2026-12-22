@@ -107,6 +107,7 @@ export const MINUTES = {
   'packages/flexures/test/lamina-frame-contact.test.mjs': 0.5,
   'packages/cad/test/measured.test.mjs': 0.5,
   'packages/cad/test/showcase-cached.test.mjs': 0.5, // (an estimate, new with issue #520: one check of a solid part)
+  'test/docs-site.test.mjs': 0.5, // (an estimate, new with issue #432: builds the docs site, 21 s on a laptop)
   'packages/cad/test/set-printer-text.test.mjs': 0.4,
   'packages/cad/test/fasten-gaps.test.mjs': 0.4,
   'packages/cad/test/design-writes.test.mjs': 0.4,

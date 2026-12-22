@@ -76,6 +76,11 @@ npm pack @rulecad/viewer && tar xzf rulecad-viewer-*.tgz   # package/site/ is th
 - **Anything else:** Netlify, Cloudflare Pages, a Raspberry Pi running `python3 -m http.server`. It needs no headers
   or rewrites, just a `.mjs` file served as JavaScript.
 - Then point `cad` at it: `"viewUrl": "https://you.github.io/models/"` in your `cad.config.json`.
+- With no link, the page welcomes the visitor: what rulecad is, links to its docs and its source, and the drop zone.
+  It also offers up to three models to open, from `site/examples.json`: a list of `{ "title": "A soap tray", "hash":
+  "#m=…" }`, each hash a long link's fragment (what follows the page's address in a link `cad link --long` prints).
+  The package's own list is empty; the rulecad site's is made from the kit's designs when the site is built
+  (`docs/build.mjs`). A hash of any other form is left out.
 
 ## Working on it
 

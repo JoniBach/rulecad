@@ -54,6 +54,9 @@ ul.findings li { display: grid; grid-template-columns: 5.5ch minmax(0, 1fr); gap
 .figure { background: #fff; border-radius: 8px; padding: 8px; overflow: auto; }
 .figure img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .figure svg { display: block; width: 100%; height: auto; max-height: 520px; margin: 0 auto; }
+/* A README's picture, copied beside its page (docs/md.mjs), its words the caption under it */
+figure { margin: 16px 0; }
+figcaption { margin-top: 6px; }
 .out.nowrap { white-space: pre; }
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
 .card { border: 1px solid var(--line); border-radius: 12px; padding: 16px; text-decoration: none; display: grid; gap: 6px; background: var(--panel); }

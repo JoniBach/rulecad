@@ -154,14 +154,30 @@ const tooLong = (n) =>
 // would run out of memory (each triangle is drawn and checked as well as kept).
 const DROP = 2e6;
 const PRINTER = { bed: 256, overhang: 45, layer: 0.2, support_gap: 0.2, bridge: 5, line: 0.42 }; // a common FDM printer
+// Above the drop zone, what rulecad is, a few models to open and the way to the docs and the source (issue #432: a
+// visitor sent here by the README found only the drop zone). Its words are fixed: nothing from a link is written as HTML.
 function welcome() {
-  const box = document.createElement('label');
+  const intro = document.createElement('header'),
+    box = document.createElement('label');
+  intro.className = 'welcome';
+  intro.innerHTML =
+    '<h1>rulecad</h1>' +
+    '<p>Design things to 3D print as code, where every measurement says which rule it comes from. Check that they print ' +
+    'and fit, and share them as links that open on this page.</p>' +
+    '<nav aria-label="Examples" hidden><h2>Open an example</h2><ul></ul></nav>' +
+    '<p class="links"><a href="https://jonibach.github.io/rulecad/docs/">Read the docs</a>' +
+    '<a href="https://github.com/JoniBach/rulecad">rulecad on GitHub</a></p>';
   box.className = 'problem drop';
   box.innerHTML =
     '<span>Drop an STL file here, or choose one, to see it, check it for printing and make a link to share.<br>' +
     '<small>Nothing is uploaded: the model stays in your browser, and in the link.</small></span>' +
     '<span class="refused" role="alert" hidden></span><input type="file" accept=".stl" hidden>';
-  document.body.replaceChildren(box);
+  const welcomePage = document.createElement('main');
+  welcomePage.className = 'welcome-page';
+  welcomePage.append(intro, box);
+  document.body.replaceChildren(welcomePage);
+  document.title = 'rulecad: open a model';
+  examples(intro.querySelector('nav'));
   // A file the page can't read (not an STL, damaged, too big) is said in the box, which still takes another file
   // (or, once a model is shown, on the status line)
   const refuse = (message) =>
@@ -250,6 +266,30 @@ function welcome() {
     e.preventDefault();
     take(e.dataTransfer.files[0]);
   });
+}
+// The example models: examples.json beside the page, a list of { title, hash }, which the docs build writes from the
+// kit's own designs (the viewer's own copy is empty, so a page hosted elsewhere offers none). Each hash must be a long
+// link's fragment and nothing else, and its title is written as text, so a list edited by hand can't make the page
+// open anything else.
+async function examples(nav) {
+  let list;
+  try {
+    const r = await fetch('examples.json');
+    list = r.ok ? await r.json() : [];
+  } catch {
+    return; // (no list: the welcome goes without examples)
+  }
+  const items = (Array.isArray(list) ? list : [])
+    .filter((e) => typeof e?.title === 'string' && typeof e.hash === 'string' && /^#m=\d+\.[\w-]+$/.test(e.hash))
+    .slice(0, 3)
+    .map((e) => {
+      const li = document.createElement('li');
+      li.append(Object.assign(document.createElement('a'), { href: e.hash, textContent: e.title.slice(0, 60) }));
+      return li;
+    });
+  if (!items.length) return;
+  nav.querySelector('ul').replaceChildren(...items);
+  nav.hidden = false;
 }
 const page = document.body.cloneNode(true); // the page as it loads, to restore after the drop screen
 

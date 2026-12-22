@@ -1,6 +1,17 @@
 // A small Markdown renderer for the packages' READMEs: headings, paragraphs, lists (nested by indent), fenced code,
-// tables, block quotes, inline code, bold, italic and links. Enough for these READMEs, with no dependency.
+// tables, block quotes, inline code, bold, italic, links and images. Enough for these READMEs, with no dependency.
+// READMEs come from people's pull requests, so every attribute written here is fixed text or a name of a-z, 0-9 and
+// hyphens: a link's address, escaped, is the one exception (test/docs-links.test.mjs holds it).
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// The address of a picture as the page's image() gives it: a file the build copied beside the page, named by a slug.
+// Any other answer (null, or an address of any other form) leaves the picture as its words.
+const IMAGE_SRC = /^img\/[a-z0-9]+(?:-[a-z0-9]+)*\.(?:svg|png|jpe?g|gif|webp)$/;
+const pictureAt = (u, image) => {
+  const src = image(u);
+  return typeof src === 'string' && IMAGE_SRC.test(src) ? src : null;
+};
+const PICTURE = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
 
 // A link may go to a web page (http, https), another page here (a relative path) or a heading (#): any other kind
 // (javascript:, data:, file:) is shown as its words with no link, as a README is read from people's pull requests
@@ -11,9 +22,26 @@ const safeLink = (u) => {
   return !scheme || /^https?$/i.test(scheme[1]);
 };
 
-export function inline(text, link = (u) => u) {
-  const code = [];
-  let s = esc(text).replace(/`([^`]+)`/g, (_, c) => `\u0000${code.push(c) - 1}\u0000`);
+/**
+ * A line of Markdown as HTML: inline code, bold, italic, links and pictures.
+ * @param {string} text
+ * @param {(url: string) => string} [link] the address a link's href is given
+ * @param {(url: string) => string | null} [image] the address of a picture's copy beside the page (img/<slug>.svg),
+ *   or null: a picture with no copy, or with an address of any other form, is shown as its words
+ * @returns {string}
+ */
+export function inline(text, link = (u) => u, image = () => null) {
+  const code = [],
+    pictures = [];
+  // (the two placeholders below are made of these characters, so the text itself can't hold them)
+  let s = esc(text.replace(/[\u0000\u0001]/g, '')).replace(/`([^`]+)`/g, (_, c) => `\u0000${code.push(c) - 1}\u0000`);
+  // A picture before links, as ![words](address) holds [words](address). Its words are its caption, beside it, not an
+  // attribute: alt="" says the picture adds nothing the caption doesn't say
+  s = s.replace(PICTURE, (_, words, u) => {
+    const src = pictureAt(u.replace(/&amp;/g, '&'), image);
+    if (!src) return words;
+    return `\u0001${pictures.push(`<img src="${src}" alt="">${words ? ` <span class="muted">${words}</span>` : ''}`) - 1}\u0001`;
+  });
   s = s
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, u) => {
       const url = u.replace(/&amp;/g, '&');
@@ -22,7 +50,9 @@ export function inline(text, link = (u) => u) {
     })
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>');
-  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${code[i]}</code>`);
+  return s
+    .replace(/\u0001(\d+)\u0001/g, (_, i) => pictures[i])
+    .replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${code[i]}</code>`);
 }
 
 // A heading's anchor, as GitHub makes it (github-slugger): its words in lower case, spaces to hyphens, everything
@@ -101,17 +131,25 @@ const CONTENTS = /^<!--\s*contents\s*-->\s*$/,
 // written, its id and its text as HTML (for contents())
 /**
  * @param {string} src
- * @param {{ link?: (u: string) => string, shift?: number, ids?: Iterable<string> | ((text: string) => string),
+ * @param {{ link?: (u: string) => string, image?: (url: string) => string | null, shift?: number, ids?: Iterable<string> | ((text: string) => string),
  *   headings?: { depth: number, level: number, id: string, html: string, text: string }[] }} [options]
  */
-export function markdown(src, { link, shift = 0, ids, headings } = {}) {
+export function markdown(src, { link, image = () => null, shift = 0, ids, headings } = {}) {
   const anchor = typeof ids === 'function' ? ids : slugger(ids);
   const lines = src.replace(/\r/g, '').split('\n'),
     out = [];
   let i = 0;
   const para = [];
   const flush = () => {
-    if (para.length) out.push(`<p>${inline(para.join(' '), link)}</p>`);
+    const text = para.join(' '),
+      // a picture alone in its paragraph is a figure, its words the caption under it
+      only = [...text.matchAll(PICTURE)],
+      figure = only.length === 1 && only[0][0] === text ? pictureAt(only[0][2], image) : null;
+    if (figure)
+      out.push(
+        `<figure><div class="figure"><img src="${figure}" alt=""></div>${only[0][1] ? `<figcaption class="muted">${inline(only[0][1], link)}</figcaption>` : ''}</figure>`,
+      );
+    else if (para.length) out.push(`<p>${inline(text, link, image)}</p>`);
     para.length = 0;
   };
   while (i < lines.length) {
@@ -137,9 +175,9 @@ export function markdown(src, { link, shift = 0, ids, headings } = {}) {
       const lang = l.slice(3).trim(),
         body = [];
       for (i++; i < lines.length && !/^```/.test(lines[i]); i++) body.push(lines[i]);
-      // (escaped, quotes too: the language is written into an attribute, and a README is anyone's to write)
+      // (the fence's language is written into an attribute only as a slug: ```js" onclick="… is no language)
       out.push(
-        `<pre${lang ? ` data-lang="${esc(lang).replace(/"/g, '&quot;')}"` : ''}><code>${esc(body.join('\n'))}</code></pre>`,
+        `<pre${/^[a-z0-9-]+$/i.test(lang) ? ` data-lang="${lang.toLowerCase()}"` : ''}><code>${esc(body.join('\n'))}</code></pre>`,
       );
       i++;
       continue;
@@ -150,7 +188,7 @@ export function markdown(src, { link, shift = 0, ids, headings } = {}) {
       const n = Math.min(h[1].length + shift, 6),
         text = h[2].replace(/\s+#+\s*$/, '').trim(),
         id = anchor(text),
-        html = inline(text, link);
+        html = inline(text, link, image);
       headings?.push({ depth: h[1].length, level: n, id, html, text });
       // (the id is a-z, 0-9 and hyphens only: see slug())
       out.push(
@@ -167,13 +205,14 @@ export function markdown(src, { link, shift = 0, ids, headings } = {}) {
           lines[i]
             .replace(/^\||\|\s*$/g, '')
             .split(/(?<!\\)\|/)
-            .map((c) => c.trim()),
+            // a pipe in a cell is written \| so that it doesn't split the row; on the page it is a pipe, as on GitHub
+            .map((c) => c.trim().replace(/\\\|/g, '|')),
         );
       const body = rows.filter((r) => !r.every((c) => /^:?-+:?$/.test(c)));
       out.push(
-        `<div class="table"><table><thead><tr>${body[0].map((c) => `<th>${inline(c, link)}</th>`).join('')}</tr></thead><tbody>${body
+        `<div class="table"><table><thead><tr>${body[0].map((c) => `<th>${inline(c, link, image)}</th>`).join('')}</tr></thead><tbody>${body
           .slice(1)
-          .map((r) => `<tr>${r.map((c) => `<td>${inline(c, link)}</td>`).join('')}</tr>`)
+          .map((r) => `<tr>${r.map((c) => `<td>${inline(c, link, image)}</td>`).join('')}</tr>`)
           .join('')}</tbody></table></div>`,
       );
       continue;
@@ -182,7 +221,7 @@ export function markdown(src, { link, shift = 0, ids, headings } = {}) {
       flush();
       const q = [];
       for (; i < lines.length && /^>\s?/.test(lines[i]); i++) q.push(lines[i].replace(/^>\s?/, ''));
-      out.push(`<blockquote>${markdown(q.join('\n'), { link, shift, ids: anchor, headings })}</blockquote>`);
+      out.push(`<blockquote>${markdown(q.join('\n'), { link, image, shift, ids: anchor, headings })}</blockquote>`);
       continue;
     }
     if (/^\s*([-*]|\d+\.)\s+/.test(l)) {
@@ -194,7 +233,7 @@ export function markdown(src, { link, shift = 0, ids, headings } = {}) {
         i++
       )
         block.push(lines[i]);
-      out.push(list(block, link));
+      out.push(list(block, link, image));
       continue;
     }
     if (!l.trim()) {
@@ -210,7 +249,7 @@ export function markdown(src, { link, shift = 0, ids, headings } = {}) {
 }
 
 // A list block: items at the smallest indent; deeper lines belong to the item above (continuations or a nested list)
-function list(block, link) {
+function list(block, link, image) {
   const indent = (s) => s.match(/^\s*/)[0].length,
     base = Math.min(...block.filter((s) => /^\s*([-*]|\d+\.)\s/.test(s)).map(indent));
   const ordered = /^\s*\d+\./.test(block[0]),
@@ -224,7 +263,7 @@ function list(block, link) {
     .map(([first, ...rest]) => {
       const nested = rest.findIndex((s) => /^\s*([-*]|\d+\.)\s/.test(s));
       const text = [first, ...(nested < 0 ? rest : rest.slice(0, nested))].map((s) => s.trim()).join(' ');
-      return `<li>${inline(text, link)}${nested < 0 ? '' : list(rest.slice(nested), link)}</li>`;
+      return `<li>${inline(text, link, image)}${nested < 0 ? '' : list(rest.slice(nested), link, image)}</li>`;
     })
     .join('')}</${tag}>`;
 }
