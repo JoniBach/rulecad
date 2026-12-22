@@ -17,7 +17,7 @@
 // Builds are cached in .cache/builds/, by everything they're made from (CAD_NO_CACHE=1 to skip), and a lamina's slow
 // stages apart in .cache/stages/<design>/, a folder for each design (see stageStore).
 import { spawnSync } from 'node:child_process';
-import { located, lineOf } from './errors.mjs';
+import { CadError, located, lineOf } from './errors.mjs';
 import { host, readJson } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
 import { packMeshes, unpackMeshes, littleEndian } from './packed.mjs';
@@ -85,7 +85,7 @@ export function locate(ref) {
 // A design in its place is then known by its name, so every later step reads one path for it.)
 const designAt = (base, variant) => {
   if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`))
-    throw new Error(`no design at ${path.relative(WS, base)}.{js,json}`);
+    throw new CadError('design.missing', `no design at ${path.relative(WS, base)}.{js,json}`);
   const { project, name } = designProject(`${base}.js`, { releases: false }),
     dir = path.join(paths.projects, project);
   base = path.join(dir, 'objects', name);

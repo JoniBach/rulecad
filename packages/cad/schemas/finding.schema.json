@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jonibach.github.io/rulecad/schemas/finding.schema.json",
+  "title": "rulecad finding",
+  "description": "One result of a check, as cad check --json gives it in its findings: how it stands and its words, and for programs a code, the numbers behind it, what it rests on and where it is. The same shape whichever check gave it (finding-type.mjs is the same as a type). A check may add fields of its own, named in its README.",
+  "type": "object",
+  "required": ["level", "text"],
+  "properties": {
+    "level": {
+      "description": "How it stands: pass (the check is met), info (a note, neither a pass nor a fault), warn (worth a look) or fail (it will not print or work as drawn).",
+      "enum": ["pass", "info", "warn", "fail"]
+    },
+    "text": { "description": "What it says, in plain words, for people.", "type": "string" },
+    "code": {
+      "description": "What was checked (print.bridge, fasten.holes, overlap): the same whatever the words say. packages/cad/codes.mjs lists each with what it means and what to do.",
+      "type": "string",
+      "minLength": 1
+    },
+    "values": { "description": "The numbers behind it, by name (mm, N, g, ...).", "type": "object" },
+    "refs": { "description": "What it rests on: rules, parts, files.", "type": "object" },
+    "rule": { "description": "The one rule it rests on, where there is one.", "type": "string" },
+    "at": {
+      "description": "Where it is: a point in mm, [x, y, z] (or [x, y] on a flat part), or a named place. Always a point: the space a finding covers is its box.",
+      "anyOf": [
+        { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3 },
+        { "type": "string" }
+      ]
+    },
+    "box": {
+      "description": "The space it covers, from its lowest corner (lo) to its highest (hi), in mm.",
+      "type": "object",
+      "required": ["lo", "hi"],
+      "properties": {
+        "lo": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3 },
+        "hi": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3 }
+      }
+    },
+    "between": {
+      "description": "What it lies between: two points, or two named things.",
+      "type": "array",
+      "items": { "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "number" } }] }
+    },
+    "card": { "description": "A short line for a card or a list, where the text is long.", "type": "string" }
+  }
+}

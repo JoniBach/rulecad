@@ -74,6 +74,36 @@ on any command gives a refusal as data. `cad agents` writes AGENTS.md, how an AI
 `cad --version` says which cad this is. Two switches for the tool itself: `CAD_NO_CACHE=1` builds
 afresh, and `CAD_TRUST=1` runs designs in the tool's own process (see Sandbox).
 
+### What `--json` answers
+
+A command that answers with findings (`cad check`, `cad set`, `cad add`, `cad new`, `cad move`, `cad remove`,
+`cad export`, `cad plates`, `cad plot`, `cad beams --jigs`) gives with `--json` one shape, and a command that refuses
+gives the other, published as JSON Schemas beside the input files' (`schemas/check-output.schema.json`, each finding
+`schemas/finding.schema.json`):
+
+```json
+{ "format": "rulecad.check/1", "command": "check", "subject": "bathroom/soap-tray", "kind": "object", "findings": [] }
+{ "format": "rulecad.check/1", "command": "check", "error": { "code": "design.missing", "message": "no design at …" } }
+```
+
+- `format` names the shape and its version. **The version goes up when a key is taken away or renamed, or what a key
+  means changes**; a key added leaves it as it is, so a program reads the keys it knows and passes over the rest.
+- `command` is the command that answered; `subject` what it is about, as named on the command line; `kind` what sort of
+  thing that is: `object`, `board`, `assembly`, `problem` or `project`. An assembly's own kind (`fit`, `mechanism`,
+  `plate`) is `assemblyKind`.
+- Each command adds its own keys beside these: an object's check its `title`, `version`, `orientation` and `parts`,
+  an edit its `file`, `written` and `changes`, an export its `file`. The keys a check gave before the format came in
+  (`object`, `assembly`, `title`, `version`) stay for this release beside `subject` and `kind`; read those instead.
+- Each finding is `{ level, text, code, values, refs, at, box }`: `level` is `pass`, `info`, `warn` or `fail`; `at` is
+  always a point in mm (`[x, y, z]`, or `[x, y]` on a flat part) or a named place, and the space a finding covers is
+  its `box`, `{ lo, hi }`. `code` names what was checked; [the page of finding codes](../../docs/guides/finding-codes.md)
+  says what each means and what to do.
+- A refusal's `code` is one of the same list's refusals (`design.missing`, `set.range`, `command.usage`, ...), or
+  `cad.refused` for one with no code of its own yet: read its `message`. A value outside its variable's range is
+  `set.range` whether `cad set` or `cad check --set` met it.
+
+Other commands' `--json` (`cad values`, `cad rules list`, `cad list`, ...) give their own data, said with each.
+
 ### Projects and assemblies, by command
 
 Every edit to a project's or an assembly's file has a command that makes it and checks it, so neither file need be
@@ -116,10 +146,11 @@ anchors, a load's joint and anchor, a placed or mounted item's address, and an i
 changed and in every other entry that had them before), against what the build reads (each number written as an
 expression must name rules of a set in the assembly's `uses` or an item's values, as cad check reads it, and keep
 within the field's bounds once worked out; and the build's own first steps, which expand the frame, its joins, panels,
-mounts, wire runs and guides, must not refuse it), and refuses a bad one by name with nothing written: `--json` gives the refusal as `{ "error": {
+mounts, wire runs and guides, must not refuse it), and refuses a bad one by name with nothing written: `--json` gives the refusal as `{ "format", "command", "error": {
 "code", "message", "file", "path", "refs" } }`. `--dry-run` does it all and writes nothing. Done, it prints each change
-(`set frame.feet: "levelling" → "foot"`) and the checks; `--json` gives `{ "command", "file", "written", "dryRun",
-"changes": [{ "op", "path", "before", "after" }], "findings" }`, the findings in the kit's one shape. A generated
+(`set frame.feet: "levelling" → "foot"`) and the checks; `--json` gives `{ "format", "command", "subject", "kind", "file", "written",
+"dryRun", "changes": [{ "op", "path", "before", "after" }], "findings" }`, the findings in the kit's one shape (What
+`--json` answers, above). A generated
 frame's beams are not in the file, so `cad set` and `cad move` refuse them by name (`edit.generated`): change the
 frame's own fields, or write it out with `cad frame <ref> --expand` first.
 
@@ -632,8 +663,9 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   go ahead (it is refused on any finding that fails). A program gets the same findings without running the command:
   `checkObject(d, b, { set })`, given an object as `locate` finds it and `build` builds it (`@rulecad/cad/design`),
   and `checkAssembly(s, { pose, sweep })`, given an assembly as `buildAssembly` builds it (`@rulecad/cad/assembly`),
-  each give `{ about, findings }`, the same as `cad check --json` prints (`about` is the rest of what it prints: the
-  object or assembly, its title and version). They print nothing; an object's analyses write their reports next to
+  each give `{ about, findings }`, what `cad check --json` prints (`about` is the rest of what it prints: the
+  object or assembly, its title and version; the command adds `format`, `command`, `subject` and `kind`, and gives an
+  assembly's `kind` as `assemblyKind`, and a finding's box-shaped `at` as `box`: What `--json` answers). They print nothing; an object's analyses write their reports next to
   the previews, as `cad check` does.
 
   ```js

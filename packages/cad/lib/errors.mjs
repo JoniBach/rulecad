@@ -12,18 +12,25 @@ export class CadError extends Error {
   }
 }
 
+/**
+ * The code of an error that has none of its own: cad refused the command, for the reason its message gives. Never the
+ * bare word "error" (issue #504): a program reads this as "read the message", and a refusal met often enough to act
+ * on by program is given a code of its own (codes.mjs lists them).
+ */
+export const REFUSED = 'cad.refused';
+
 /** Mark an error with the file it came from (and a code, if it has none). @param {any} e @param {string} file @param {string} [code] */
 export function located(e, file, code) {
   if (e && typeof e === 'object') {
     if (!e.file) e.file = file;
-    if (!e.code || typeof e.code !== 'string' || /^ERR_/.test(e.code)) e.code = code || e.code || 'error';
+    if (!e.code || typeof e.code !== 'string' || /^ERR_/.test(e.code)) e.code = code || e.code || REFUSED;
   }
   return e;
 }
 
-/** An error as plain data: { code, message, file?, line?, path? }. @param {any} e */
+/** An error as plain data: { code, message, file?, line?, path? }; code REFUSED where it has none. @param {any} e */
 export const errorData = (e) => ({
-  code: e?.code || 'error',
+  code: (typeof e?.code === 'string' && e.code) || REFUSED,
   message: e?.message || String(e),
   ...(e?.file ? { file: e.file } : {}),
   ...(e?.line ? { line: e.line } : {}),

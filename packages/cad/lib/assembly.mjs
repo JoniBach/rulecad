@@ -2467,7 +2467,7 @@ export function checkAssembly(s, { progress } = {}) {
           ...(doubted ? { seam: 'small' } : {}),
           ...where,
         },
-        ...(worst.at ? { at: { lo: worst.at, hi: worst.at } } : {}),
+        ...(worst.at ? { at: worst.at } : {}), // (a point, where the gap is closest: the kit's one shape, issue #504)
       },
     );
   }
