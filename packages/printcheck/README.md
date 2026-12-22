@@ -102,14 +102,16 @@ The layer checks (islands, the first layer, overhang as sliced) are the slow par
 `check(triangles, printer, { slice: false })` leaves them out and says so (`print.unsliced`), for a page that shows
 a part at once and slices it off its own thread (the viewer does). A layer drawn the same as the one below (an upright
 wall) is not measured again, so a part's height costs little where its section does not change: `islands()` says how
-many layers it cut (`layers`) and how many of them it measured (`measured`).
+many layers it cut (`layers`) and how many of them it measured (`measured`), and the `print.islands` finding carries
+the same two numbers in its values.
 
 Several parts printed together (a keycap with an inlaid legend in another colour): pass
 `{ parts: [{ triangles, role }] }`. Then one part resting on another isn't an overhang, and each part must be closed on
 its own. A part with `role: 'support'` is printed and then removed.
 
 Also exported: `bounds(triangles)` (`{ lo, hi, size }`), `seams(triangles)`
-(`{ gaps, tjunctions, hairlines, flipped }`), `flipped(triangles)` (the faces turned inside out, by their places),
+(`{ gaps, tjunctions, hairlines, flipped }`; `seams(triangles, eps, work)` adds to `work.looked` each edge and face an
+open edge was measured against, the work it did), `flipped(triangles)` (the faces turned inside out, by their places),
 `shape(triangles)` (`{ pieces, tips }`), `widest(polys, held, under)` (the bridge measurement, the widest circle's diameter to within 0.01 mm) and
 `ledges(polys, held, under)` (how far an underside reaches past its last support).
 

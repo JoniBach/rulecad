@@ -147,31 +147,37 @@ test('seams() gives the counts of the old every-edge-against-every-edge test', (
   assert.ok(seams(meshes['a block with hairline seams']).hairlines > 0);
 });
 
-// seams() timed: a second go when the first is over the bound, as a busy test machine can stall one run (the old way
-// took minutes either way)
-function timed(tris) {
-  let best;
-  for (let go = 0; go < 2 && !(best?.took < 2000); go++) {
-    const t0 = performance.now(),
-      found = seams(tris),
-      took = performance.now() - t0;
-    if (!best || took < best.took) best = { found, took };
-  }
-  return best;
+// seams() counted: each edge and face an open edge was measured against (its work object). The time is not held here,
+// since a busy machine or a coverage run stretches it (seams() took 2.3 s of a 2 s budget under coverage, #453):
+// scripts/bench.mjs times these two blocks. The old way measured each open edge against every edge and every triangle,
+// some 160,000 for each of these blocks' open edges; the grid hands back about seventy
+function counted(tris) {
+  const work = { looked: 0 },
+    found = seams(tris, 1e-3, work);
+  return { found, looked: work.looked, open: found.gaps + found.tjunctions + found.hairlines };
 }
 
-test('seams() on a 40,000-triangle block with 1,224 open edges takes under 2 s', () => {
+test('seams() on a 40,000-triangle block with 1,224 open edges measures each against its neighbours only', () => {
   const tris = holes(block(100), 100);
   assert.equal(tris.length, 40392);
-  const { found, took } = timed(tris);
+  const { found, looked, open } = counted(tris);
   assert.equal(found.gaps, 1224);
   assert.deepEqual([found.tjunctions, found.hairlines, found.flipped], [0, 0, 0]);
-  assert.ok(took < 2000, `took ${(took / 1000).toFixed(1)} s`);
+  assert.ok(looked >= open && looked < 100 * open, `${looked} edges and faces measured against ${open} open edges`);
 });
 
-test('seams() on a 40,000-triangle block full of T-junctions takes under 2 s, all of them closed', () => {
-  const { found, took } = timed(split(block(100), 20));
+test('seams() on a 40,000-triangle block full of T-junctions measures each against its neighbours only, all of them closed', () => {
+  const { found, looked, open } = counted(split(block(100), 20));
   assert.ok(found.tjunctions > 1000, JSON.stringify(found));
   assert.deepEqual([found.gaps, found.hairlines], [0, 0]);
-  assert.ok(took < 2000, `took ${(took / 1000).toFixed(1)} s`);
+  assert.ok(looked >= open && looked < 100 * open, `${looked} edges and faces measured against ${open} open edges`);
+});
+
+test('seams() counts nothing where no edge is open, and its findings are the same whether or not it counts', () => {
+  const whole = block(20),
+    work = { looked: 0 };
+  assert.deepEqual(seams(whole, 1e-3, work), seams(whole));
+  assert.equal(work.looked, 0);
+  const holed = holes(whole, 50);
+  assert.deepEqual(seams(holed, 1e-3, { looked: 0 }), seams(holed));
 });

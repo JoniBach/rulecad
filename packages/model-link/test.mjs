@@ -15,6 +15,7 @@ import {
   jointValues,
   placeItems,
   fromShapes,
+  LIMITS,
 } from '@rulecad/model-link';
 import { token } from './test/token.mjs';
 
@@ -205,9 +206,12 @@ test('a link is held to its limits before it is unpacked or copied out: far corn
     shapes: [{ q: 1, p, t, label: 'big', role: 'part' }],
     place: Array.from({ length: 400 }, (_, n) => [0, 1, 0, 0, n, 0, 1, 0, 0, 0, 0, 1, 0]),
   };
-  const t0 = Date.now();
-  await assert.rejects(decode(token(many)), /model too big for a link/);
-  assert.ok(Date.now() - t0 < 2000, `refused in ${Date.now() - t0} ms`);
+  // (told by its message, not timed, #453: only the count of the copies, made before spread() builds any, says this;
+  // a model built first would be refused for its own triangles, in other words)
+  await assert.rejects(
+    decode(token(many)),
+    new RegExp(`^Error: model too big for a link: its copies hold more than ${LIMITS.triangles} triangles$`),
+  );
 });
 
 test("a 3MF carries the model's own title, and text in it is escaped; parts are kept by place or by a test", async () => {

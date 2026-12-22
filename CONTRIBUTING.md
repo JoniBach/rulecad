@@ -165,6 +165,17 @@ or say why it does not.
   a script run with node) is stopped past eight minutes unless the test gives its own `timeout`, and the test then
   fails with the step and everything the process printed (`RULECAD_TEST_PROCESS_MINUTES` changes it; 150 minutes in
   the nightly run). A test that starts a process another way gives it a `timeout` and `killSignal: 'SIGKILL'`.
+- **Count the work, not the clock.** A test that something is quick holds it to the work it did, counted (layers
+  measured, cells looked at, a refusal made before anything was built, told by its message), not to a time: a time
+  budget, or a ratio of two times, fails on a busy runner or under coverage for no fault of the change (issue #453:
+  printcheck's 80 mm cube took 29 s of its 20 s budget under coverage). Times go in `scripts/bench.mjs`, which
+  `npm test` does not run: `node scripts/bench.mjs` on a quiet machine, before and after a change that could make one
+  of its cases slow. Some older tests still hold a generous time as a guard against a hang; do not add more.
+- **Coverage and KiCad, weekly.** Once a week `.github/workflows/coverage.yml` measures how much of each quick
+  package's code its tests run (`node scripts/coverage.mjs`, `--only fit` for one package) and fails when a package's
+  branch coverage falls under its floor in that script. pcb's tests of what it hands to KiCad skip where KiCad is not
+  installed, as on the test workflow's runners; `.github/workflows/kicad.yml` installs KiCad on Linux and runs pcb's
+  tests with it, on each pull request that changes pcb and once a week.
 - **Tests that run nightly.** The slowest end-to-end tests are skipped on pull requests: the EXAMPLES.md walk-through
   (`packages/cad/test/examples.test.mjs`, about half an hour alone), the bench's quadruped checked whole as
   `leg/crawl` and `leg/quadruped` (`packages/cad/test/bench-leg-crawl.test.mjs` and `bench-leg-quadruped.test.mjs`,
