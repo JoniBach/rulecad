@@ -5,6 +5,25 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.9.2: The template's agent notes point at the page of finding codes; The machines' README says to check one part first; The guide and the arm's holder use printable(model, printer)
+
+### Changed
+
+- The template's `AGENTS.md` (a copy of `@rulecad/cad`'s) now says that what each finding code means, and what to do
+  about it, is on the kit's page of finding codes. Nothing else changes: no printed size moves.
+
+- A `--machine arm` or `--machine leg` workspace's README, and this package's README, say to check one part first
+  (`npx cad check arm/base`, `leg/thigh`), which takes seconds, and that the first check of the whole machine takes a
+  minute or more, says what it is doing as it goes, and is kept so later checks take seconds.
+
+Upgrading: nothing to do. No printed size moves.
+
+- AGENTS.md says every library's `printable` takes a model and the printer (#490), names shapes' `countersinkCut`
+  and `nutPocketCut` and a board's `v.pcb.mountHole`; the arm machine's holder checks its leaves with
+  `v.flexures.printable({ ..., material, model }, printer)`.
+
+Upgrading: nothing to do. No printed size moves.
+
 ## 0.9.1: follows @rulecad/cad 0.19.0
 
 ### Changed

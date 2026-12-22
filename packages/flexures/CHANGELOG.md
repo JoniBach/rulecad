@@ -4,6 +4,37 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.15.0: Finding codes listed with their meaning and fix; printable(part, printer), with the material and model in the part; shapedBeamModel; The types of beamSystem() and the body stage match what they take
+
+### Added
+
+- `@rulecad/flexures/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+- The README's table of lamina findings is written from the registry, so each code now has its levels and what to do
+  beside what it checks.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- `printable(part, printer)` is called as every library's `printable` is (#490): the material and the flexure's model
+  it checks the travel and the stop by come in the part, `{ thickness, width, travel, stop, material, model }`. The
+  kit's own calls (the generators' print findings, `compose`, the gripper, the strain report) now pass them so.
+- `beamModel` is now `shapedBeamModel`: @rulecad/frames' `beamModel` is a frame's beam, cut from a profile, and means
+  another thing. Its refusals name `shapedBeamModel`.
+
+Upgrading: `printable(part, printer, material, model)` and `beamModel` still work for one more release and give the
+same; move to `printable({ ...part, material, model }, printer)` and `shapedBeamModel`. No printed size moves.
+
+### Fixed
+
+- `beamSystem()` is typed with the `pins` it takes (a point on one body kept on the same point of another, free to
+  turn) and a beam's `density`, and the lamina body stage with the options it reads: the published types named
+  options of an untyped object, which failed to compile in a strict TypeScript project.
+
+For someone upgrading: nothing changes in what the package does, and no printed size moves.
+
 ## 0.14.1: follows @rulecad/fixings 0.7.0
 
 ### Changed

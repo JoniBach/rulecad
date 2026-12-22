@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/viewer",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "A model page you can host anywhere: open model links, or drop an STL to see it, check it for printing and share it. Plain static files; nothing is uploaded.",
   "type": "module",
   "files": [
@@ -41,9 +41,9 @@
     "@rulecad/robots"
   ],
   "devDependencies": {
-    "@rulecad/model-link": "^0.6.2",
-    "@rulecad/printcheck": "^0.8.1",
-    "@rulecad/robots": "^0.3.1",
+    "@rulecad/model-link": "^0.7.0",
+    "@rulecad/printcheck": "^0.9.0",
+    "@rulecad/robots": "^0.4.0",
     "esbuild": "^0.28.2",
     "three": "^0.187.0"
   }

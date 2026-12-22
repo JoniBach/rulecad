@@ -2,6 +2,16 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.9.0: Finding codes listed with their meaning and fix
+
+### Added
+
+- `@rulecad/variables/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
 ## 0.8.0: findings are typed with the kit's one Finding type, its level pass, info, warn or fail; A modulus in GPa, kPa or Pa is never taken as MPa
 
 ### Changed

@@ -2,6 +2,23 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.4.0: Finding codes listed with their meaning and fix; refuse is now refusal
+
+### Added
+
+- `@rulecad/robots/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- `refuse(code, text)` is now `refusal`: it gives the Error back for you to throw (`throw refusal(code, text)`), where
+  @rulecad/fea's `refuse` throws it itself (#490). One name now means one thing across the kit.
+
+Upgrading: `refuse` still works for one more release and is the same function; move to `refusal`. No result changes.
+
 ## 0.3.1: findings are typed with the kit's one Finding type, its level pass, info, warn or fail
 
 ### Changed

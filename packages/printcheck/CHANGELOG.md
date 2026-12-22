@@ -3,6 +3,44 @@
 What changed in each release, for someone upgrading a workspace. Releases before this file was started are described
 in their pull requests on GitHub.
 
+## 0.9.0: The islands finding says how many layers were cut and how many measured; Finding codes listed with their meaning and fix; shape is meshPieces; The types of islands() and the print checks match what they do
+
+### Added
+
+- `@rulecad/printcheck/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+- The `print.islands` finding's values now carry `layers` (how many layers the part was cut into) and `measured` (how
+  many of them were measured: a layer drawn the same as the one below is not), the two numbers `islands()` already
+  gave. They say how much work the slicing did, so a test can hold the check to its work rather than to a time, which
+  a busy machine stretches. Nothing else in the finding moves, and no printed size changes.
+- `seams(triangles, eps, work)` takes a third, optional argument: an object whose `looked` it raises by each edge and
+  face an open edge was measured against. Left out, `seams()` is as before.
+
+Upgrading: nothing to do. No refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- `shape(triangles)`, a part's pieces and its tips, is now `meshPieces`: @rulecad/pcb's `shape` is its board outlines
+  (#490).
+
+Upgrading: `shape` still works for one more release and is the same function; move to `meshPieces`. No finding
+changes.
+
+### Fixed
+
+- `islands()` is typed with its `onLayer` option (its description had been parted from it, so TypeScript rejected
+  the option) and with the two things it gives besides the islands: `firstSprawl` (the first layer's outline against
+  a circle's of the same area) and `fused` (where two parts stand nearer than `firstGap` on the first layer). Given no
+  faces, it now gives those two as well (0 and an empty list), as it does for any other mesh.
+- `bounds()` is typed: it takes the faces and gives `{ lo, hi, size }` (its types had said it took anything).
+- `PRINT_CHECKS` is typed with each check's `ends` mark (a check that stops the list when it finds anything).
+- The package's main module is now checked against its JSDoc (`// @ts-check`) when its types are made, so a type that
+  drifts from the code stops the release. The README shows the package used from TypeScript, and that example is
+  compiled strictly with the types.
+
+For someone upgrading: no finding changes and no printed size moves.
+
 ## 0.8.1: The README's first example runs as written, in a browser or in Node
 
 ### Changed
