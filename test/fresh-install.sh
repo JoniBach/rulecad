@@ -3,7 +3,9 @@
 # dependency afresh, which rulecad's own lockfile hides), then used: a design checked, a board checked and its KiCad
 # files exported (before the autorouter is installed, as a workspace with pcb alone has it), the board engine loaded, and no
 # web framework (React and the like) anywhere among them. First, @rulecad/pcb alone, weighed: what installing it brings
-# (test/install-weight.mjs says what it may not bring, and how much).
+# (test/install-weight.mjs says what it may not bring, and how much). Last, create-rulecad as a stranger runs it: through
+# npm from its tarball, an arm and a leg made, each installed from its own package.json and a part of each checked.
+# CI runs this on Node 22.13.0 and 24 (.github/workflows/test.yml).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
@@ -74,3 +76,53 @@ cd project
 if ! npx cad check home/soap-tray > check.out 2> check.err; then cat check.out check.err; exit 1; fi
 tail -2 check.out; cat check.err >&2
 if grep -q "manifold-3d isn't installed" check.err; then echo "the new workspace built with JSCAD, though manifold-3d is installed"; exit 1; fi
+
+# create-rulecad as a stranger runs it (issue #430): the packed initializer run through npm, in the form README and
+# EXAMPLES give (npm create rulecad my-arm -- --machine arm; npm exec is what npm create runs, and it takes the
+# tarball where npm create takes the name), then the new workspace installed from nothing but its own package.json:
+# no link to this repository's modules, so a package the workspace needs and does not list is missed here as it is
+# by a stranger. Its @rulecad packages come from the tarballs packed above, put in place of the registry's ranges
+# (the versions on npm may be older): cad in its dependencies, what cad depends on in overrides. A part of the arm and
+# a part of the leg are then checked: no failure and no warning but rules.estimate (a fresh machine's figures are
+# estimates until its bench measures them), and built with Manifold, as the workspace's cad.config.json asks.
+# The workspaces are made outside $WORK, whose node_modules would otherwise stand in for theirs.
+STRANGER="$(mktemp -d)"; trap 'rm -rf "$WORK" "$STRANGER"' EXIT
+CREATE=$(ls "$WORK"/create-rulecad-*.tgz)
+OVERRIDES=$(cd "$ROOT" && node -e "
+const seen = new Set(), go = (d) => { if (seen.has(d)) return; seen.add(d);
+  for (const n of Object.keys(require('./packages/' + d + '/package.json').dependencies ?? {}))
+    if (n.startsWith('@rulecad/')) go(n.slice(9)); };
+go('cad'); console.log([...seen].join(' '))")
+cd "$STRANGER"
+# Without the --, npm keeps --machine and --no-install for itself and passes on only the bare words: the initializer
+# must refuse, saying where the -- goes, and write nothing (it would have made a soap-tray workspace and installed it)
+if npm exec --yes --package="$CREATE" create-rulecad my-arm --machine arm --no-install > no-dash.out 2>&1; then
+  cat no-dash.out; echo "create-rulecad ran with the options npm kept for itself"; exit 1
+fi
+grep -q "put -- before the options" no-dash.out || { cat no-dash.out; echo "create-rulecad's refusal didn't say where the -- goes"; exit 1; }
+[ ! -e my-arm ] || { ls my-arm; echo "create-rulecad's refusal left a folder behind"; exit 1; }
+echo "without the --: refused, and nothing written"
+for MACHINE in arm:sun leg:shin; do
+  M=${MACHINE%%:*} PART=${MACHINE#*:}
+  npm exec --yes --package="$CREATE" create-rulecad -- my-$M --machine $M --no-install > my-$M.out 2>&1 || { cat my-$M.out; exit 1; }
+  (
+    cd my-$M
+    [ ! -e node_modules ] || { echo "create-rulecad --no-install made node_modules"; exit 1; }
+    node -e "
+const fs = require('fs'), p = JSON.parse(fs.readFileSync('package.json', 'utf8')), tgz = (d) =>
+  'file:' + fs.readdirSync('$WORK').find((f) => new RegExp('^rulecad-' + d + '-\\\\d').test(f)).replace(/^/, '$WORK/');
+if (!p.dependencies['@rulecad/cad']) throw new Error('the workspace lists no @rulecad/cad');
+p.dependencies['@rulecad/cad'] = tgz('cad');
+p.overrides = Object.fromEntries('$OVERRIDES'.split(' ').filter((d) => d !== 'cad').map((d) => ['@rulecad/' + d, tgz(d)]));
+fs.writeFileSync('package.json', JSON.stringify(p, null, 2));"
+    npm install --silent --no-audit --no-fund
+    npx cad check $M/$PART --json > check.json 2> check.err || { cat check.json check.err; echo "cad check $M/$PART failed"; exit 1; }
+    if grep -q "manifold-3d isn't installed" check.err; then cat check.err; echo "the $M workspace has no manifold-3d"; exit 1; fi
+    node -e "
+const r = JSON.parse(require('fs').readFileSync('check.json', 'utf8'));
+if (!r.findings) throw new Error(JSON.stringify(r.error ?? r));
+const bad = r.findings.filter((x) => (x.level === 'fail' || x.level === 'warn') && x.code !== 'rules.estimate');
+if (bad.length) { console.log(bad.map((x) => x.level + ' ' + x.code + ': ' + x.text).join('\n')); process.exit(1); }
+console.log('--machine $M through npm, installed from its package.json alone: $M/$PART checks clean (' + r.findings.length + ' findings)');"
+  )
+done

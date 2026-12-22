@@ -60,6 +60,7 @@ export const MINUTES = {
   'test/defects-slow.test.mjs': 2.6,
   'packages/create-rulecad/test/sizes-stand.test.mjs': 2.4,
   'packages/cad/test/fittings.test.mjs': 2.4,
+  'packages/create-rulecad/test/stranger.test.mjs': 2.4, // (an estimate, new with issue #430: 2.9 min on a laptop, 18 part checks)
   'packages/flexures/test/lamina-frame-sag.test.mjs': 2.4, // (new with issue #859: 2.5 min on a laptop, not yet timed on CI)
   'packages/flexures/test/lamina-body-stress.test.mjs': 2.3,
   'packages/topopt/test.mjs': 2.2,

@@ -35,7 +35,7 @@ git clone https://github.com/JoniBach/rulecad && cd rulecad
 npm install
 npm test               # every package, with node:test (scripts/test.mjs; the slowest few are skipped, see below)
 npm run test:browser   # the model page, the docs site and every package's entries in headless Chrome (needs Chrome or Chromium)
-test/fresh-install.sh  # the packages installed as a stranger gets them: no lockfile
+test/fresh-install.sh  # the packages installed as a stranger gets them: no lockfile; create-rulecad run through npm
 ```
 
 A pull request opens with a checklist of the rules below (`.github/pull_request_template.md`): tick each that applies,
@@ -187,6 +187,16 @@ or say why it does not.
   files that hold them, with it set. A test that takes several minutes and checks the same as quicker ones can be marked
   the same way: give it the option `SLOW` (from `packages/cad/test/helpers.mjs` in cad's tests), as in
   `test('...', SLOW, () => { ... })`. A fault only these tests catch shows in the nightly run, not on the pull request.
+- **create-rulecad's checks: each push and nightly.** On each push: the initializer's options and refusals
+  (`packages/create-rulecad/test/options.test.mjs`, `test.mjs`), every printed part of the arm and the leg checked
+  with no failure and no warning at every size offered that changes it (`test/stranger.test.mjs`, with
+  `test/arm-sizes.test.mjs` for the parts the arm's sheet changes), the frame's sizes standing
+  (`test/sizes-stand.test.mjs`), and the `fresh-install` job (`test/fresh-install.sh`, on Node 22.13.0 and 24), which
+  runs the packed create-rulecad through `npm exec` as `npm create rulecad` would, refuses the form without `--`,
+  installs an arm's and a leg's workspace from their own `package.json` with no link to this repository's modules, and
+  checks a part of each. Nightly (`.github/workflows/slow-tests.yml`, the tests marked SLOW): the whole assemblies,
+  `arm/arm` with its plot, `leg/stand` with its step of a gait, and each `frame/box` offered, and every printed part of
+  the arm at every sheet (`test/arm-sizes.test.mjs`).
 - **The examples sweep.** Every night, `cad check` runs on every object and assembly in `examples/` and what each says
   at warn or fail (its codes, not its words or figures) is compared with `examples/expected-findings.json`, which gives
   the reason for each one (`scripts/examples-sweep.mjs`, run by `test/examples-sweep.test.mjs` among the slow tests; the
