@@ -4,8 +4,14 @@
   "description": "Shape helpers for printed JSCAD designs: text that prints cleanly, anchors on a face, clean local cuts, and enclosure pieces (shells, lids, rails, print-safe holes).",
   "type": "module",
   "exports": {
-    "types": "./shapes.d.mts",
-    "default": "./shapes.mjs"
+    ".": {
+      "types": "./shapes.d.mts",
+      "default": "./shapes.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    }
   },
   "files": [
     "*.mjs",

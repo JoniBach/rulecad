@@ -25,11 +25,13 @@
     "./schema": "./lib/schema.mjs",
     "./errors": "./lib/errors.mjs",
     "./optimise": "./lib/optimise.mjs",
-    "./check": "./lib/check.mjs"
+    "./check": "./lib/check.mjs",
+    "./codes": "./codes.mjs"
   },
   "files": [
     "bin",
     "lib",
+    "codes.mjs",
     "finding-type.mjs",
     "schemas",
     "templates",

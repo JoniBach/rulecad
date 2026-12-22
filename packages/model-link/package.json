@@ -4,8 +4,14 @@
   "description": "Share a printable model as a link (the model lives in the URL), and write STL or multi-colour Bambu Studio 3MF files, in the browser or Node.",
   "type": "module",
   "exports": {
-    "types": "./model-link.d.mts",
-    "default": "./model-link.mjs"
+    ".": {
+      "types": "./model-link.d.mts",
+      "default": "./model-link.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    }
   },
   "files": [
     "*.mjs",

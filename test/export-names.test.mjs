@@ -24,6 +24,7 @@ const SAME = {
   snapPin: "flexures' snap pin, passed on by fixings",
   snapPinModel: "flexures' snap pin's model, passed on by fixings",
   snapSocket: "flexures' snap pin's socket, passed on by fixings",
+  codes: "the package's finding codes, each with its levels, its meaning and what to do (its ./codes entry)",
 };
 
 // Old names kept for one release, by library: the name each is now. Take them out in the release after.

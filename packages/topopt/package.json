@@ -4,8 +4,14 @@
   "description": "Topology optimisation for flat and solid parts: the stiffest layout of a fixed amount of material, printable without supports if asked, as outlines or a surface ready to print.",
   "type": "module",
   "exports": {
-    "types": "./topopt.d.mts",
-    "default": "./topopt.mjs"
+    ".": {
+      "types": "./topopt.d.mts",
+      "default": "./topopt.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    }
   },
   "files": [
     "*.mjs",

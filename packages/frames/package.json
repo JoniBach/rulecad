@@ -11,6 +11,10 @@
     "./check": {
       "types": "./check.d.mts",
       "default": "./check.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
     }
   },
   "types": "./frames.d.mts",

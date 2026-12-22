@@ -23,6 +23,10 @@
     "./geom": {
       "types": "./geom.d.mts",
       "default": "./geom.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
     }
   },
   "files": [

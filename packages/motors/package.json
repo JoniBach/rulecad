@@ -11,6 +11,10 @@
     "./diagram": {
       "types": "./diagram.d.mts",
       "default": "./diagram.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
     }
   },
   "types": "./motors.d.mts",
