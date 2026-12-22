@@ -38,10 +38,36 @@ npm install
 npm test               # every package, with node:test (scripts/test.mjs; the slowest few are skipped, see below)
 npm run test:browser   # the model page, the docs site and every package's entries in headless Chrome (needs Chrome or Chromium)
 test/fresh-install.sh  # the packages installed as a stranger gets them: no lockfile; create-rulecad run through npm
+npm run format         # lay the code out, before each commit
+npm run lint           # then the lint
 ```
 
 A pull request opens with a checklist of the rules below (`.github/pull_request_template.md`): tick each that applies,
 or say why it does not.
+
+### Running one test
+
+`npm test` runs every test file, which takes over an hour on a laptop, most of it `cad`'s. While you work, run the
+files your change bears on, and leave the whole of it to CI:
+
+- One file: `node --test packages/gears/test.mjs`. The test script takes file names too, as many as you give:
+  `npm test -- packages/gears/test.mjs` (or `node scripts/test.mjs packages/gears/test.mjs`) runs only those, with the
+  time limit CI gives each file, and refuses a name it cannot find. Until issue #492 it handed a file's name to
+  node --test ahead of every other file, so naming one ran them all: in an older checkout, use `node --test`.
+- One test in a file, by its name or a part of it:
+  `node --test --test-name-pattern="a yoke" packages/cad/test/fasten.test.mjs`.
+- A test marked SLOW (below) is skipped unless `RULECAD_SLOW_TESTS` is set:
+  `RULECAD_SLOW_TESTS=1 node --test packages/cad/test/examples.test.mjs`.
+- The browser tests one file at a time, the same way: `node --test test/exports.browser.mjs` (every small package in a
+  browser), `test/viewer.browser.mjs` (the model page), `test/docs.browser.mjs` (the docs site) and
+  `test/live.browser.mjs` (the live view). They need Chrome or Chromium, and skip without one; set `CAD_CHROME` to
+  its path where they do not find it.
+- On a machine with little memory, give `--test-concurrency=2`, so that no more than two files run at once.
+
+### How the code is written
+
+Plain JavaScript modules (`.mjs`), their types written in JSDoc, tested with `node:test`, and no build step: what is
+in the repository is what runs.
 
 - The layout of the code is the formatter's: run `npm run format` before you commit (Prettier, 120 columns, single
   quotes, set in `.prettierrc.json`). It formats every `.mjs` and `.js` under `packages`, `test`, `scripts` and `docs`,
@@ -79,6 +105,32 @@ or say why it does not.
   the shape out; a package that comes to give findings is added to the list in `scripts/types.mjs`, and
   `test/findings-shape.test.mjs` fails when a copy differs from the source. A test or filter that looks for faults
   reads `warn` and `fail`, not "anything but `pass`", which would count the notes.
+- Input a library cannot take is refused in one way: `refuse(code, text, { field, got })`, written once in
+  `packages/fea/refuse.mjs` (issue #481). It throws an Error whose message is `text`, in plain words, and which
+  carries for programs the `code` (`'<package>.<what>'`, as `fea.grid`), the `field` refused and the value it `got`. A
+  program branches on the code and the field, never on the words. fea, flexures, topopt and frames throw through it
+  (the lint fails a plain `throw new Error(...)` in fea, flexures and topopt); fixings, which does not depend on fea,
+  keeps a copy in `packages/fixings/util.mjs`, held to the same shape by `test/refusal-shape.test.mjs`; `cad` throws
+  its `CadError` (`packages/cad/lib/errors.mjs`), which carries a code the same way. A package that still throws a
+  plain Error moves onto `refuse` when it is next changed.
+- Every code, a finding's or a refusal's, is listed in its package's `codes.mjs` with what it means and what to do
+  about it (issue #503). `node scripts/codes.mjs` fails on a code the source gives that the list lacks, or one the
+  list holds that nothing gives any more; `node scripts/codes.mjs --write` then writes the page of every code,
+  `docs/guides/finding-codes.md`. A new code goes in the list in the same pull request.
+- One statement to a line, and a step with a name rather than a long expression: where a condition or a sum runs past
+  a line, give its parts names (`const reach = ...`, `const clear = ...`). Comments say why, in plain words, and a
+  module starts with a few lines on what it is for.
+- Names that live long say what they are (`fastenOf`, `profileModel`, `printer`). A name of one letter is for a short
+  scope, and a few recur across the kit with one meaning each:
+  - `d`: a design as found in the workspace (`locate(ref)` in `packages/cad/lib/design.mjs`: its project, name,
+    source and JSON);
+  - `b`: what building it gave (`build(d)`: its parts and their models);
+  - `s`: a built assembly (`buildAssembly(ref)` in `packages/cad/lib/assembly.mjs`: its JSON as `s.a`, its parts,
+    objects and motion);
+  - `f`: a check's findings sink, called as `f(level, text, ...)`, which adds one finding to the list;
+  - `p`: the parameters a part's function is given, and `m` the model made from them;
+  - `e`: an error caught; `o`: an object of options; `i`, `j`, `k`: counters; `lo` and `hi`: a box's two corners.
+  Any other one-letter name is set a line or two above where it is used; one used further away than that gets a word.
 - The small packages depend on nothing but each other, and run in browsers as well as Node. Two tests hold that
   promise. `test/zero-deps.test.mjs` (in `npm test`) reads every module they ship, subpaths included, for anything of
   Node's (`node:` imports, `require`, `process`, `Buffer`, `__dirname`, `__filename`, `import.meta.resolve`), and for
@@ -96,6 +148,32 @@ or say why it does not.
   package installs (its dependency closure in `package-lock.json`) needs a newer Node than the package states: raise
   the floor everywhere, or list the package there as an exception with its reason, and say the new number in the
   READMEs.
+- Plain words in messages and docs: say what happened and what to do, for people who aren't programmers too.
+- Designs are code: rulecad never runs code from a link, a rule file or a layout, and nothing may change that.
+- **Code written from someone else's.** Write from papers, standards and datasheets, not from someone else's code.
+  Code translated from another program stays under that program's licence, whatever this repository's licence says:
+  only translate code whose licence lets you, and then give it an entry in the package's `THIRD-PARTY.md` (naming the
+  file, the original, its copyright and its licence text) and list that file in the package's `files`. Say so at the
+  place in the code too, in words such as "ported from". `test/notices.test.mjs` fails on any source that mentions a
+  port, or a translation, with no such entry, and on any package installed with cad or pcb whose licence is not one
+  of the usual permissive ones (MIT, ISC, BSD, Apache-2.0, CC0, 0BSD, MPL-2.0) until it is named there with the reason
+  it is accepted. Never commit a copy of code whose authors reserve its rights, even as a test aid: keep it outside the
+  repository and say in the test where its numbers came from.
+
+### Pull requests
+
+- One concern to a pull request: one fault put right, or one thing added, with its tests, its documents and its change
+  notes. Something else you noticed on the way is an issue of its own, or a pull request of its own.
+- Small enough to review in one sitting: aim for a few hundred changed lines at most, not counting files a script
+  writes (`docs/guides/finding-codes.md`, the copies of `finding-type.mjs`) or a test's fixture. A larger piece
+  of work goes in as a series of pull requests, each of which leaves `main` working, rather than as one; say in the
+  first what the rest will do.
+- Each one is based on `main` and goes into `main`, never into another pull request's branch: when that branch merges
+  first, a pull request aimed at it never reaches `main`.
+- It merges only when the `tests` check has passed (below, "Protecting `main`").
+
+### Tests
+
 - New behaviour comes with a test. Fix a bug with a test that failed before the fix. New tests go in a file of their
   own (`packages/<name>/test/<topic>.test.mjs`, or `test/<topic>.test.mjs` across packages) rather than at the end of a
   package's `test.mjs`, so two pull requests don't add at the same place.
@@ -129,8 +207,6 @@ or say why it does not.
   leaves files there that later tests and commits pick up (issue #839). After each part of the tests CI runs
   `node scripts/stray-files.mjs`, which fails the part and names each file under `examples/` or `packages/` that is
   new, changed or deleted and not in a `.gitignore`; run it yourself after a test you are writing.
-- Run one file's tests alone: `node --test packages/cad/test/fasten.test.mjs`; one test in it:
-  `node --test --test-name-pattern="a yoke" packages/cad/test/fasten.test.mjs`.
 - A check is tested on what it should fail as well as on what it should pass. A new check, or a fix to one, adds a
   seeded defect to `test/defects/`: a small mesh or design wrong in exactly one way, the finding it must give, and a
   good twin (the same shape made right) that must pass. `test/defects/README.md` shows how. A seeded defect for a
@@ -196,15 +272,16 @@ or say why it does not.
   the same way: give it the option `SLOW` (from `packages/cad/test/helpers.mjs` in cad's tests), as in
   `test('...', SLOW, () => { ... })`. A fault only these tests catch shows in the nightly run, not on the pull request.
 - **create-rulecad's checks: each push and nightly.** On each push: the initializer's options and refusals
-  (`packages/create-rulecad/test/options.test.mjs`, `test.mjs`), every printed part of the arm and the leg checked
-  with no failure and no warning at every size offered that changes it (`test/stranger.test.mjs`, with
-  `test/arm-sizes.test.mjs` for the parts the arm's sheet changes), the frame's sizes standing
-  (`test/sizes-stand.test.mjs`), and the `fresh-install` job (`test/fresh-install.sh`, on Node 22.13.0 and 24), which
-  runs the packed create-rulecad through `npm exec` as `npm create rulecad` would, refuses the form without `--`,
-  installs an arm's and a leg's workspace from their own `package.json` with no link to this repository's modules, and
-  checks a part of each. Nightly (`.github/workflows/slow-tests.yml`, the tests marked SLOW): the whole assemblies,
-  `arm/arm` with its plot, `leg/stand` with its step of a gait, and each `frame/box` offered, every printed part of
-  the arm at every sheet (`test/arm-sizes.test.mjs`), and `arm/arm` from cold under a 1 GB heap with the cad process's
+  (`packages/create-rulecad/test/options.test.mjs` and `packages/create-rulecad/test.mjs`), every printed part of the
+  arm and the leg checked with no failure and no warning at every size offered that changes it
+  (`packages/create-rulecad/test/stranger.test.mjs`, with `packages/create-rulecad/test/arm-sizes.test.mjs` for the
+  parts the arm's sheet changes), the frame's sizes standing (`packages/create-rulecad/test/sizes-stand.test.mjs`), and
+  the `fresh-install` job (`test/fresh-install.sh`, on Node 22.13.0 and 24), which runs the packed create-rulecad
+  through `npm exec` as `npm create rulecad` would, refuses the form without `--`, installs an arm's and a leg's
+  workspace from their own `package.json` with no link to this repository's modules, and checks a part of each.
+  Nightly (`.github/workflows/slow-tests.yml`, the tests marked SLOW): the whole assemblies, `arm/arm` with its plot,
+  `leg/stand` with its step of a gait, and each `frame/box` offered, every printed part of the arm at every sheet
+  (`packages/create-rulecad/test/arm-sizes.test.mjs`), and `arm/arm` from cold under a 1 GB heap with the cad process's
   peak memory under 1 GB (`packages/cad/test/assembly-memory.test.mjs`).
 - **The examples sweep.** Every night, `cad check` runs on every object and assembly in `examples/` and what each says
   at warn or fail (its codes, not its words or figures) is compared with `examples/expected-findings.json`, which gives
@@ -226,17 +303,6 @@ or say why it does not.
   temporary folder, about 20 s and 900 MB), or the summary says it was not. It keeps a copy of each commit it builds in
   the system's temporary folder: copies unused for a day go at its next run, and `--clean` removes them all. A
   pull request labelled "no size change" fails when the table has a row. Its tests are `test/dimension-diff*.test.mjs`.
-- Plain words in messages and docs: say what happened and what to do, for people who aren't programmers too.
-- Designs are code: rulecad never runs code from a link, a rule file or a layout, and nothing may change that.
-- **Code written from someone else's.** Write from papers, standards and datasheets, not from someone else's code.
-  Code translated from another program stays under that program's licence, whatever this repository's licence says:
-  only translate code whose licence lets you, and then give it an entry in the package's `THIRD-PARTY.md` (naming the
-  file, the original, its copyright and its licence text) and list that file in the package's `files`. Say so at the
-  place in the code too, in words such as "ported from". `test/notices.test.mjs` fails on any source that mentions a
-  port, or a translation, with no such entry, and on any package installed with cad or pcb whose licence is not one
-  of the usual permissive ones (MIT, ISC, BSD, Apache-2.0, CC0, 0BSD, MPL-2.0) until it is named there with the reason
-  it is accepted. Never commit a copy of code whose authors reserve its rights, even as a test aid: keep it outside the
-  repository and say in the test where its numbers came from.
 
 ## Releasing
 

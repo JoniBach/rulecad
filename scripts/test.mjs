@@ -6,7 +6,12 @@
 //   node scripts/test.mjs --quick          only the files that take under 18 seconds (the quick verdict on a pull request)
 //   node scripts/test.mjs --slow           only the files that hold the slowest tests, and those tests run too
 //                                          (RULECAD_SLOW_TESTS=1): what the nightly run does
+//   node scripts/test.mjs <file> ...       only the test files named: test.mjs, or a name ending .test.mjs or
+//                                          .browser.mjs, read from where you run it or from the repository's root
+//                                          (`npm test -- packages/gears/test.mjs`); a name not found is refused
 // Anything else on the line goes to node --test, ahead of the files: `npm test -- --test-name-pattern="a yoke"`.
+// (Before issue #492 a file's name went that way too, so node --test was given it and then every other file: naming
+// one file ran the whole suite, over an hour of cad's tests.)
 //
 // node's own --test-shard splits the files by their place in the list, so two of the slowest could land in one part,
 // and a part takes as long as the files in it. This script shares the files out by how long each took on CI instead
@@ -370,10 +375,32 @@ export function timesReport(seconds, o = {}, minutes = MINUTES) {
   return { warnings, summary };
 }
 
+// A word on the command line that names a test file: test.mjs, or a name ending .test.mjs or .browser.mjs
+const TEST_FILE = /(^|[\\/])test\.mjs$|\.(test|browser)\.mjs$/;
+
 /**
- * What a command line asks for: `{ shard: [i, n] | null, quick, slow, fileMinutes, root, rest }`. fileMinutes is one
- * time limit for every file (--file-minutes, else RULECAD_TEST_FILE_MINUTES; null: each file's own, fileLimit), root
- * the folder whose test files run (--root; null: this repository).
+ * The test files named on the command line, as the run names them: from `root`, with forward slashes. Each is read
+ * from `cwd` first, then from `root`; a name that is neither is refused, rather than run as nothing.
+ * @param {string[]} names @param {string} [root] @param {string} [cwd]
+ * @returns {string[]}
+ */
+export function namedFiles(names, root = ROOT, cwd = process.cwd()) {
+  return names.map((n) => {
+    const abs = [path.resolve(cwd, n), path.resolve(root, n)].find((f) => fs.existsSync(f) && fs.statSync(f).isFile());
+    if (!abs)
+      throw new Error(
+        `There is no test file ${JSON.stringify(n)}, from ${cwd} or from ${root}: give its path, as packages/gears/test.mjs`,
+      );
+    const rel = path.relative(root, abs);
+    return rel.startsWith('..') || path.isAbsolute(rel) ? abs : rel.split(path.sep).join('/');
+  });
+}
+
+/**
+ * What a command line asks for: `{ shard: [i, n] | null, quick, slow, fileMinutes, root, files, rest }`. fileMinutes
+ * is one time limit for every file (--file-minutes, else RULECAD_TEST_FILE_MINUTES; null: each file's own,
+ * fileLimit), root the folder whose test files run (--root; null: this repository), files the test files named (test.mjs
+ * or a name ending .test.mjs: only those run), rest what goes to node --test.
  * @param {string[]} argv @param {Record<string, string | undefined>} [env]
  */
 export function options(argv, env = process.env) {
@@ -383,6 +410,7 @@ export function options(argv, env = process.env) {
     slow: false,
     fileMinutes: /** @type {number | null} */ (null),
     root: /** @type {string | null} */ (null),
+    files: /** @type {string[]} */ ([]),
     rest: /** @type {string[]} */ ([]),
   };
   const value = (a, i, name) => (a === name ? argv[i + 1] : a.slice(name.length + 1));
@@ -417,10 +445,16 @@ export function options(argv, env = process.env) {
       if (a === '--root') i++;
       if (!v) throw new Error('--root is the folder whose test files run (got nothing)');
       o.root = path.resolve(v);
-    } else o.rest.push(a);
+    } else if (!a.startsWith('-') && TEST_FILE.test(a)) o.files.push(a);
+    else o.rest.push(a);
   }
   if ([o.quick, o.slow, !!o.shard].filter(Boolean).length > 1)
     throw new Error('--shard, --quick and --slow each choose the files: give one of them');
+  if (o.files.length && (o.quick || o.slow || o.shard))
+    throw new Error(
+      `${o.files.join(', ')}: name the test files, or choose them with --shard, --quick or --slow, not both (to run the ` +
+        'slowest tests in a file named, set RULECAD_SLOW_TESTS=1)',
+    );
   return o;
 }
 
@@ -434,7 +468,21 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   }
   const root = o.root ?? ROOT;
   const all = testFiles(root);
-  const files = o.shard ? shard(all, ...o.shard) : o.quick ? quick(all) : o.slow ? slow(all, root) : all;
+  let files;
+  try {
+    files = o.files.length
+      ? namedFiles(o.files, root)
+      : o.shard
+        ? shard(all, ...o.shard)
+        : o.quick
+          ? quick(all)
+          : o.slow
+            ? slow(all, root)
+            : all;
+  } catch (e) {
+    console.error(/** @type {Error} */ (e).message);
+    process.exit(2);
+  }
   // (node --test given no files looks for tests everywhere, node_modules' own among them)
   if (!files.length) {
     console.log('no test files in this part');
@@ -451,7 +499,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     ...(o.slow ? { RULECAD_SLOW_TESTS: '1' } : {}),
   };
   console.log(
-    `${files.length} of ${all.length} test files${o.shard ? `, part ${o.shard[0]} of ${o.shard[1]}` : o.quick ? ', the quick ones' : o.slow ? ', those with the slowest tests' : ''}`,
+    `${files.length} of ${all.length} test files${o.files.length ? ', those named' : o.shard ? `, part ${o.shard[0]} of ${o.shard[1]}` : o.quick ? ', the quick ones' : o.slow ? ', those with the slowest tests' : ''}`,
   );
   // (beside the usual report, scripts/test-times.mjs writes each file's time to a file of its own, unless the line
   // names a reporter itself)

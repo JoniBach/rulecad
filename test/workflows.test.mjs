@@ -289,6 +289,7 @@ test('the test runner reads --shard i/n, --quick and --slow, and passes the rest
     slow: false,
     fileMinutes: null,
     root: null,
+    files: [],
     rest: [],
   });
   assert.deepEqual(options(['--shard=1/4', '--test-name-pattern=a yoke'], {}), {
@@ -297,6 +298,7 @@ test('the test runner reads --shard i/n, --quick and --slow, and passes the rest
     slow: false,
     fileMinutes: null,
     root: null,
+    files: [],
     rest: ['--test-name-pattern=a yoke'],
   });
   assert.equal(options(['--quick']).quick, true);
