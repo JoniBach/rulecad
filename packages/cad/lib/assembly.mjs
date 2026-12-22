@@ -186,6 +186,25 @@ export function duplicateIds(a, file) {
   return out;
 }
 
+// A part's faces moved to where it stands, made when first read: a pose that only some checks look at (a gait's
+// frames, a sweep's steps) moves only the faces they read, and none it never reads
+function pushMoved(out, p, move, part) {
+  for (const key of ['polygons', 'triangles'])
+    Object.defineProperty(part, key, {
+      get() {
+        const v = move(p[key]);
+        Object.defineProperty(part, key, { value: v, writable: true, enumerable: true, configurable: true });
+        return v;
+      },
+      set(v) {
+        Object.defineProperty(part, key, { value: v, writable: true, enumerable: true, configurable: true });
+      },
+      enumerable: true,
+      configurable: true,
+    });
+  out.push(part);
+}
+
 // buildAssembly('keyboard/keycap-on-switch') -> { a, project, name, items, parts, objects, fits, requires, values, num }
 //   parts: [{ name: 'cap.cap', item, leaf, role, label, geometry, polygons, triangles, shape, m }], placed. item: the
 //   top-level item it belongs to; leaf: the object instance (key-0-0.cap), for overlap checks inside components too;
@@ -590,15 +609,13 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
       if (src.sub) {
         for (const p of src.sub.parts) {
           if (p.role === 'support' && a.kind !== 'plate') continue;
-          out.push({
+          pushMoved(out, p, move, {
             ...p,
             name: `${id}.${p.name}`,
             item: id,
             leaf: `${id}.${p.leaf}`,
             label: `${id} ${p.label}`,
             geometry: transform(m, p.geometry),
-            polygons: move(p.polygons),
-            triangles: move(p.triangles),
             ...(p.collide ? { collide: transform(m, p.collide) } : {}),
             m: jscad.maths.mat4.multiply(jscad.maths.mat4.create(), m, p.m),
             ...(p.hardware
@@ -613,7 +630,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
       } else {
         for (const p of src.b.parts) {
           if (p.role === 'support' && a.kind !== 'plate') continue; // supports are snipped off before parts go together
-          out.push({
+          pushMoved(out, p, move, {
             name: `${id}.${p.name}`,
             item: id,
             leaf: id,
@@ -626,8 +643,6 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
             part: p.name,
             geometry: transform(m, p.geometry),
             ...(p.collide ? { collide: transform(m, p.collide) } : {}),
-            polygons: move(p.polygons),
-            triangles: move(p.triangles),
             shape: `${key}:${p.name}`,
             hash: `${src.b.hash}:${p.name}`,
             local: p.polygons,
@@ -714,15 +729,19 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
     if (typeof p === 'string' && others[p]) return others[p];
     const v = jointValues(motion, p),
       moved = partsAt(placeItems(motion, v));
-    return {
-      ...s,
-      parts: moved,
-      fastened: null,
-      pose: typeof p === 'string' ? p : null,
-      jointValues: v,
-      polygons: moved.flatMap((x) => x.polygons),
-      triangles: moved.flatMap((x) => x.triangles),
-    };
+    const posed = { ...s, parts: moved, fastened: null, pose: typeof p === 'string' ? p : null, jointValues: v };
+    // (the whole assembly's faces in that pose, gathered when first read: a gait's frame reads its parts alone)
+    for (const key of ['polygons', 'triangles'])
+      Object.defineProperty(posed, key, {
+        get() {
+          const all = moved.flatMap((x) => x[key]);
+          Object.defineProperty(posed, key, { value: all, writable: true, enumerable: true, configurable: true });
+          return all;
+        },
+        enumerable: true,
+        configurable: true,
+      });
+    return posed;
   };
   // A stepper's torque at speed follows its driver's supply: the bought supply's volts, where the assembly has one
   // (power.mjs holds the same supply against the draw); with none, @rulecad/motors' default
@@ -2142,7 +2161,15 @@ function massFinding(s, f) {
   );
 }
 
-export function checkAssembly(s) {
+/**
+ * An assembly's own checks in the pose it stands in: versions, overlaps, fits, joints, fasteners, loads, motors, the
+ * frame, the gait, the task and the order of assembly.
+ * @param {any} s the assembly built (buildAssembly), or one pose of it (s.at)
+ * @param {{ progress?: (e: any) => void }} [options] `progress`: told how far the checks have got, for a progress
+ *   line (lib/progress.mjs): each part's overlaps, each fit, each group of checks begun
+ * @returns {any[]} its findings
+ */
+export function checkAssembly(s, { progress } = {}) {
   // the screws found in this pose (at(pose) leaves them to be found again): the fasten and slot nut checks read the same
   if (!s.fastened && s.a.fasten?.length && fastening)
     s = { ...s, fastened: fastening.fastenOf(s, placeItems(s.motion, s.jointValues)) };
@@ -2181,7 +2208,8 @@ export function checkAssembly(s) {
     [0, 1, 2].every((k) => bx(a).lo[k] <= bx(b).hi[k] + 1e-6 && bx(b).lo[k] <= bx(a).hi[k] + 1e-6);
   const clashes = [],
     doubts = []; // (JSCAD's measure, in doubt: measureOverlap)
-  for (let i = 0; i < s.parts.length; i++)
+  for (let i = 0; i < s.parts.length; i++) {
+    progress?.({ stage: 'overlaps', done: i + 1, of: s.parts.length });
     for (let j = i + 1; j < s.parts.length; j++) {
       const pa = s.parts[i],
         pb = s.parts[j];
@@ -2210,6 +2238,7 @@ export function checkAssembly(s) {
           ...(depth != null ? { depth } : {}),
         });
     }
+  }
   const listed = (xs) =>
     xs
       .slice(0, 5)
@@ -2306,7 +2335,9 @@ export function checkAssembly(s) {
     return true;
   };
   const groups = new Map();
+  let fitsDone = 0;
   for (const x of s.fits) {
+    progress?.({ stage: 'fits', done: ++fitsDone, of: s.fits.length });
     if (x.poses && !x.poses.includes(s.pose)) continue; // a fit for some poses only: the folded screen over the keys
     if (x.holes) {
       holesFit(x);
@@ -2602,6 +2633,7 @@ export function checkAssembly(s) {
     );
   }
   // Joints: every value in its range (a ball's tip within its cone), and every loop closed
+  progress?.({ stage: 'check', what: 'the joints' });
   if (s.motion?.joints.length) {
     const outside = [];
     for (const j of s.motion.joints) {
@@ -2735,6 +2767,7 @@ export function checkAssembly(s) {
       }
     }
   }
+  progress?.({ stage: 'check', what: 'the screws and what they hold' });
   if (s.a.fasten?.length && fastening) fastening.fastenChecks(s, f, { placeItems });
   // A holes fit and a fit that fastens the same two items: one fasten says both, and knows the screw
   if (fastening)
@@ -2774,12 +2807,16 @@ export function checkAssembly(s) {
   frameSquareChecks(s, f);
   frameHeatChecks(s, f);
   massFinding(s, f);
+  progress?.({ stage: 'check', what: 'the running gear and wiring' });
   runningChecks(s, f, { axisOf, placeItems, jointValues, mul });
   if (s.wires?.length) wireChecks(s, f, { placeItems, jointValues, mul });
+  progress?.({ stage: 'check', what: 'the motors and their mounts (finite elements)' });
   motorChecks(s, f, { placeItems, jointValues, mul }, materialOf(s.project), belts);
   powerChecks(s, f);
+  progress?.({ stage: 'check', what: 'the loads on the parts (finite elements)' });
   const worked = loadChecks(s, f, { placeItems, jointValues, mul });
   // (join.drop after the frame's checks: a beam's drop is taken from the frame's own solve where it has one)
+  progress?.({ stage: 'check', what: 'the frame' });
   const solved = frameChecks(s, f, { placeItems, jointValues, mul });
   // (each rail guide's error budget after the frame's checks: its beam's sag is the frame's own where it is solved)
   guideBudgetFindings(s, f, solved);
@@ -2788,12 +2825,21 @@ export function checkAssembly(s) {
   footFindings(s, f, solved);
   sizeChecks(s, f, { placeItems, jointValues, mul });
   gripChecks(s, f, { accel: plannedAccel(s).accel });
-  gaitChecks(s, f, { jointValues, sweepOne: (v) => clashesOf(s.at(v), named), seamAdvice });
+  let gaitPoses = 0;
+  gaitChecks(s, f, {
+    jointValues,
+    sweepOne: (v) => {
+      progress?.({ stage: 'gait', done: ++gaitPoses });
+      return clashesOf(s.at(v), named);
+    },
+    seamAdvice,
+  });
   taskChecks(s, f, {
     deflection: worked?.deflection ?? null,
     stretch: belts.stretch,
     guideSag: solved?.guideSag ?? null,
   });
+  progress?.({ stage: 'check', what: 'the order of assembly' });
   orderChecks(s, f, { frame: frameBuild });
   // Plates print everything: no references
   if (s.a.kind === 'plate') {

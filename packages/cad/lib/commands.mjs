@@ -28,7 +28,7 @@ export const OPTIONS = {
   },
   part: { kind: 'value', about: 'only that part' },
   pose: { kind: 'value', about: "an assembly's pose by its name" },
-  progress: { kind: 'flag', about: 'what a long build or sweep is doing, on one line' },
+  progress: { kind: 'flag', about: 'what a long build, sweep or check is doing, on one line, wherever it goes' },
   trailer: { kind: 'value', about: 'a line added to the release commit ("Co-Authored-By: …")' },
   'dry-run': { kind: 'flag', about: 'say what it would write, and write nothing' },
   // the rest, each taken by the commands whose rows name it
