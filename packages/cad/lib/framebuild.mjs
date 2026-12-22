@@ -4,8 +4,8 @@
 // everything else. Each join's screws carry their key and how tight (fasten: the seat under the head, the lips of a
 // slot under a blind join's head, or the torque given).
 //   Sides: a bay is four beams round a rectangle in one plane (two parallel beams joined to two others square to them,
-//   or meeting them through a post, as the top and bottom rings of a corner-post box do: lib/bays.mjs, the finder cad
-//   check shares). Bays whose beams join each other and that share no beam are built flat on the bench as sides,
+//   or meeting them through a post, as the top and bottom rings of a corner-post box do: @rulecad/frames/check's baysOf,
+//   the finder cad check shares). Bays whose beams join each other and that share no beam are built flat on the bench as sides,
 //   squared, and then joined to the rest (a beam is in one side at most, so of two bays that share a post the first
 //   found is the side, and the other is squared once the frame is joined, as is every ring joined through posts). Beams that are in no side go on one at a time in the assembly's order, each joined to
 //   what is already there. A side goes on as one when a beam already there is joined to it, and only where the heads
@@ -30,7 +30,8 @@ import { readOwnText } from './host.mjs';
 import { cutListOf, sheetFile } from './beams.mjs';
 import { orderOf, fastenerText } from './order.mjs';
 import { preloadOf, trappedOf, closuresOf, nutGroupsOf } from './slotnuts.mjs';
-import { baysOf as findBays, joinStations } from './bays.mjs';
+import { baysOf as findBays } from '@rulecad/frames/check';
+import { joinStations } from './bays.mjs';
 import { mm2 as mm, dot, unit } from './helpers.mjs';
 
 const list = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
@@ -102,7 +103,7 @@ function linesOf(s) {
 const reach = (b, e) => (Math.abs(dot(b.X, e)) * b.w + Math.abs(dot(b.Y, e)) * b.h) / 2;
 
 /**
- * A frame's bays (lib/bays.mjs, the finder cad check's solve shares): four beams round a rectangle in one plane, each
+ * A frame's bays (@rulecad/frames/check's baysOf, the finder cad check's solve shares): four beams round a rectangle in one plane, each
  * neighbouring pair joined to each other or both joined to one beam there (the posts of a corner-post box's top and
  * bottom rings), each with its opening (inside face to inside face) and its diagonals. @param {object} s a built assembly
  * @returns {{ beams: string[], name: string, width: number, height: number, square: object, joins: number[], tolFrom: string[], through: string[] }[]}

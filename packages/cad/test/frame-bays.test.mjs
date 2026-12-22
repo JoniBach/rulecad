@@ -1,4 +1,4 @@
-// cad's tests of a frame's bays: one finder (lib/bays.mjs) for cad check's solve, frame.square, cad order and the build
+// cad's tests of a frame's bays: one finder (@rulecad/frames/check's baysOf, issue #507) for cad check's solve, frame.square, cad order and the build
 // page, which follows joins through a post, so a corner-post box's top and bottom rings are squared as well as its four
 // upright sides (issue #385). The shared helpers are in ./helpers.mjs.
 import { test } from 'node:test';

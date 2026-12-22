@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { workspace, write } from './helpers.mjs';
-import { tipOf, tipCheck } from '../lib/frametip.mjs';
+import { tipOf, tipCheck } from '@rulecad/frames/check';
 
 const WAYS = [
   { dir: [1, 0, 0], name: 'along x' },

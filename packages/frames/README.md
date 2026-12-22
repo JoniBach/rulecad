@@ -1592,6 +1592,96 @@ profile that is not square comes twice, as drawn and turned a quarter about its 
 tube or bar comes the same way, its figures worked out from its outline, so a frame of tubes is sized by the same
 solver. Refused by name: a profile whose material gives no modulus.
 
+## Checking a frame
+
+`@rulecad/frames/check` says whether a frame of beams is stiff and strong enough, from plain data: its beams placed,
+the joins between them with their springs, where it is held, and what it carries. It is the check the `cad` command
+runs on an assembly's frame (cad reads the assembly into this input and says what it finds), so a web page or a
+program of your own gets the same findings without the `cad` command. It imports nothing of Node's own, so it runs in
+a browser.
+
+The frame is solved by `@rulecad/fea/frame`: each beam cut into elements at every place something meets it, each join
+a rigid link from the other beam's axis to the beam's end with the join's spring there, under the beams' own weight and
+what they carry. Every figure is worked out twice, with the joins' springs (the honest estimate) and with the joins
+rigid (the stiff bound), and each finding gives both.
+
+```js
+import { checkFrame } from '@rulecad/frames/check';
+import { joinStiffness } from '@rulecad/frames';
+
+// a 20 x 20 aluminium extrusion, as figures
+const alu = { E: 69000, G: 26000, section: { A: 160, Iy: 6900, Iz: 6900, J: 1500 }, width: 20, height: 20, strength: 160, alloy: '6063-T5' };
+const post = (id, x, y) => ({ id, from: [x, y, 0], to: [x, y, 500], ...alu, grams: 250 });
+const k = joinStiffness('blind', { profile: { width: 20, height: 20 }, material: { modulus: 69000 }, length: 380, figures: { inertiaX: { value: 6900 }, inertiaY: { value: 6900 } } });
+
+const { findings } = checkFrame(
+  {
+    beams: [post('z1', 0, 0), post('z2', 400, 0), { id: 'x1', from: [10, 0, 490], to: [390, 0, 490], ...alu, grams: 190 }],
+    joins: [
+      { beams: ['x1', 'z1'], end: 'a', at: 490, stiffness: k, kind: 'blind' }, // x1's end a on z1, 490 mm up it
+      { beams: ['x1', 'z2'], end: 'b', at: 490, stiffness: k, kind: 'blind' },
+    ],
+    supports: [
+      { where: 'z1.a', beam: 'z1', z: 0, how: 'fixed' }, // bolted down
+      { where: 'z2.a', beam: 'z2', z: 0, how: 'fixed' },
+    ],
+    loads: [{ kg: 5, beam: 'x1', z: 190, where: 'the middle of x1' }],
+  },
+  { rack: { limit: 1 } }, // the sway allowed under the side push, mm
+);
+for (const x of findings) console.log(x.level, x.code, x.text);
+```
+
+What it takes (`structuralModel` reads it; mm, kg, N and MPa):
+
+| Field | What |
+|---|---|
+| `beams` | Each `{ id, from, to }` (its two ends; or `A`, `u` and `L`: its end a, its axis and its length), `E` and `G` (or `nu`), `section` `{ A, Iy, Iz, J }` (`Iy` about the axis across `top`), `width` and `height` (its section's size across), and where known `top` (the way its top face looks), `strength`, `alloy`, `grams` (its own weight) and `creep` (the share of its modulus a printed beam keeps under a load held for months). A beam with no modulus, shear modulus or second moments is left out, by name |
+| `joins` | Each `{ beams: [a, b], end, at, stiffness }`: a's end (`'a'` or `'b'`) on b, `at` mm from b's end a, with its spring as `joinStiffness` gives it; `index`, `kind`, `label` and `fitted` (a printed fitting's `{ item, model }`, whose strength `frame.stress` checks the join's moment against) name it in the findings |
+| `supports` | Where it is held: each `{ beam, z, how }`, `how` `'pinned'` (from moving), `'fixed'` (from turning too) or `'resting'` (from moving and twisting about the beam's length); `where` names it. None given: its feet, else its lowest beam ends, pinned, as a foot on a floor is |
+| `feet` | Each `{ id, kind, end: 'z1.a' }` or `{ id, kind, at: [x, y, z] }`: a foot, levelling foot, castor plate or stacking foot, which `frame.tip` stands the frame on |
+| `items`, `loads` | What it carries: each `{ kg, beam, z }`, its centre at `at` (on the beam where not given). An item is weighed; a load's sag is checked too, named by its `where` |
+| `panels` | Each `{ id, bay: [four beams], sheet, thickness, clips, kg }`: a panel on a bay, a shear web of the frame |
+| `points`, `guides` | Places whose sag is checked: `{ beam, z, where? }`, and a rail's travel `{ id, beam, from, length, tolerance? }`, held to its own tolerance where given |
+| `down` | The way gravity pulls, `[0, 0, -1]` unless said |
+
+What moves comes from the `cad` command, which places each item in every pose itself: `poses` (`{ label, values,
+places, axes }`), a mount a joint moves (`{ beam, joint, sign?, shift? }`), an item placed by `item` in each pose's
+`places`, and `onJoints` and `stalls` (a joint's load, and a motor stalled at a stop). A program of its own can leave
+them out: the frame is then solved as drawn.
+
+The options: `limit` (the sag allowed at every load, point and beam, mm, in place of a beam's span over `frame.sag`),
+`accuracy` (the sag and sway allowed where no limit is given, as a task's accuracy), `rack: { load, limit }` (the side
+push at the top in N, `frame.push` where not given, and the sway allowed in mm, the frame's height over `frame.sway`
+where not given) and `excites` (what a machine shakes the frame at, `{ kind: 'step' | 'move', what, Hz, from }` each).
+
+It gives `findings` in the kit's finding shape (`level`, `text`, `code`, `values`, `refs`, `at`, `between`, and `card`,
+the name of the card a fault goes on), the `model` and each case's solve (`results`):
+
+| Code | What it checks |
+|---|---|
+| `frame.solve` | What the frame is solved as: its beams and nodes, where it is held and why, what it carries, what is left out, and a way nothing holds it |
+| `frame.deflection` | The sag at each load, named point and guide, and every beam's own sag along its length, against its limit |
+| `frame.stress` | The worst stress in each beam against its strength, and the moment at each join against its printed fitting |
+| `frame.buckling` | Each beam in compression against Euler's load, and the whole frame's first buckling factor |
+| `frame.tip` | Whether, standing free on its feet, it tips over under its weight or the side push |
+| `frame.rack` | The sway under a side push at the top each way across, and what a gusset, a brace or a panel in an open bay would make of it |
+| `frame.frequency` | Its lowest modes against what shakes it |
+
+A place along a beam (`z`, a guide's travel) past one of its ends is taken at that end. A frame that is no frame (a
+beam with no place, section or size, a join, load, item, point or guide on no beam of the frame, a join placed off its
+beam, a guide whose travel is not above 0 long, a support that says neither pinned, fixed nor resting) is refused with
+`frames.input` (Refusal codes), and so is an option that is not a number above 0 (`limit`, `accuracy`, `rack.load`,
+`rack.limit`), its `field` naming it. A beam with no modulus, shear modulus or second moments is left out by name, with
+its joins. The
+finer pieces are there too: `structuralModel` (the model alone, which `@rulecad/fea/frame` solves), its steps
+(`frameBeams`, `frameLoads`, `frameSupports`, `frameJoins`, `frameMesh`, `guessSupports`), `frameChecks(model, f,
+options)` (the checks, each finding said through `f(level, text, card, extra)`), `solveAll`, `rackOf`, `tipOf`,
+`frameMode` and `frameShape` (the lowest mode and the deflected shape for a picture, with `frameModeSvg` and
+`frameShapeSvg`), `baysOf` (the bays four joined beams make), and `FRAME_CHECK` and `SHEET_STIFFNESS` (the working
+figures the checks rest on, each with its source). Heat, sizing a frame's profiles, the order of building it and the
+printed beams' own checks stay in the `cad` command for now.
+
 ## Refusal codes
 
 Every refusal is an `Error` whose message says, in words, what is wrong and what to give instead. Beside the words it
@@ -1825,6 +1915,7 @@ printed teeth's shear strength (`shear`), how square the belt must lie (`line`, 
 | `ROD_DEFAULTS`, `rodsLayout(profile, { face?, rod?, bearing?, spacing?, height?, screw?, nut?, support?, coupler?, motor? })`, `rodHolderModel(profile, { end?, spacing?, height?, screw?, leadNut?, support?, load?, ... })`, `rodHolder(m, { pose? })`, `motorPlateModel(profile, { motor, height?, coupler?, load?, ... })`, `motorPlate(m, { pose? })`, `rodCarriageModel(profile, { spacing?, height?, screw?, leadNut?, flag?, load?, ... })`, `rodCarriage(m, { pose? })`, `endstopMountModel(profile, { face, switch?, toward?, load?, ... })`, `endstopMount(m)`, `rodMargin(m, { force, moment }, { duty?, factor?, given? })`, `SPAN_DEFAULTS`, `rodSag(layout, load, { span, fixity?, limit?, weight? })`, `screwBuckling(screw, { length, thrust, fixity?, given? })`, `screwWhip(screw, { length, rpm, fixity?, given? })` | Rod guides and their drive: the layout from the sets, printed rod holders (with the screw's bearing), a motor plate for any catalogue motor, a carriage with its bearings, lead nut and endstop flag, an endstop's mount, the bearings' loads against their rating, the rods' sag, and the screw's buckling and whip |
 | `JIG_KINDS`, `JIG_DEFAULTS`, `drillGuideModel(beam, op, { from?, load? })`, `drillGuide(m, { pose?, mark? })`, `tapGuideModel(beam, op, { shank?, load? })`, `tapGuide(m, { pose?, mark? })`, `lengthStopModel(profile, length, { load? })`, `lengthStop(m, { part?, mark? })`, `squareCornerModel({ profile, face?, end?, length? }, { profile, face?, edge? }, { hand?, load? })`, `squareCorner(m, { pose?, mark? })` | Jigs for hand tools: a drill guide and a tap guide from a beam's operations, a cut-length stop with its gauge, and a squaring corner; each takes `printer` and `material` too |
 | `FRAME_KINDS`, `FRAME_JOINS`, `FRAME_FEET`, `FRAME_GEN`, `frameModel(kind, o)`, `box(o)`, `portal(o)`, `table(o)`, `gantry(o)`, `shelf(o)` | Frames from a size: the kinds, the joins (with their corners and whether the kit builds them) and feet a generator takes, its working figures, and each generator's beams, joins, ends and whole envelope (Frames from a size) |
+| `@rulecad/frames/check`: `checkFrame(input, options?)`, `structuralModel(input)`, `frameChecks(model, f, options?)`, `FRAME_CHECK`, `SHEET_STIFFNESS` and the rest (Checking a frame) | A frame's structural check from plain data: its model, solved, and its findings |
 | `squareness(width, height, { tolerance?, cuts?, plays? })` | A bay's two diagonals, inside corner to inside corner, and the difference between them to accept, stacked from its cuts and its joins' play, with the lean it stands for |
 | `END_DEFAULTS`, `endCapModel`, `endCap`, `footModel`, `foot`, `levellingFootModel`, `levellingFoot(m, { part: 'body' \| 'pad' })`, `castorPlateModel`, `castorPlate`, `stackingFootModel`, `stackingFoot`, `footAt(m, load, { from })` | The printed parts for a beam's end, and a foot as drawn judged at another load |
 | `beamModel(profile, { length, ends?, ops?, material?, given?, cells?, printed? })` | A beam's model: mass, centre of mass, figures, places, anchors, operations; printed, a printed part |

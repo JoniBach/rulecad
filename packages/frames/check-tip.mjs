@@ -16,7 +16,7 @@
 // and are not checked for tipping.
 // Units: mm, N, N·mm.
 
-import { dot, sub, scale, cross, unit } from './helpers.mjs';
+import { dot, sub, scale, cross, unit } from './check-vectors.mjs';
 
 const n3 = (x, d = 3) => String(+Number(x).toFixed(d)),
   r3 = (x) => +Number(x).toFixed(3),

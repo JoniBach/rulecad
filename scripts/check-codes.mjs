@@ -6,13 +6,15 @@
 // and so does a code on the list that now has its test (take it off) or that cad no longer gives.
 //
 // A code is found in cad's own source (packages/cad/lib and packages/cad/bin), and in the checks cad hands its work to
-// (packages/fixings/check.mjs, the screw check, since issue #506), written as one of
+// (packages/fixings/check.mjs, the screw check, since issue #506; packages/frames/check.mjs and check-tip.mjs, the
+// frame's structural check, since issue #507), written as one of
 //   code: 'fasten.stack'                 a finding's, or an error's, code
 //   new CadError('edit.part', ...)       a refusal
 //   say('fasten.slot', ...)              a finding through a file's own helper (say, warn, fail, code)
 // A code a check passes on from another package (`code: x.code`) is that package's, and its own tests hold it.
 //
-// A test counts for a code when a file under packages/cad/test/ (or packages/fixings/test/, for the screw check) names the code in quotes within six lines of the level
+// A test counts for a code when a file under packages/cad/test/ (or packages/fixings/test/, or
+// packages/frames/test/check.test.mjs, for the checks moved there) names the code in quotes within six lines of the level
 // 'fail' or 'warn' in quotes, or of a refusal (cad.refused, assert.throws or rejects, a refusal's error.code); or names
 // it in a helper or a name that holds its findings (const tension = (ref) => ..., const seat = f.filter(...)) that a
 // later line of the same test, or of the file for a helper of the whole file, uses within six lines of 'fail' or
@@ -46,8 +48,14 @@ export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The list of codes that had no test when the guard came in, which may only shrink. */
 export const ALLOWED = path.join(ROOT, 'test', 'check-codes.json');
 /** Where cad's codes are given, and where its tests are, from the repository's root: folders, or single files. */
-export const SOURCES = ['packages/cad/lib', 'packages/cad/bin', 'packages/fixings/check.mjs'];
-export const TESTS = ['packages/cad/test', 'packages/fixings/test'];
+export const SOURCES = [
+  'packages/cad/lib',
+  'packages/cad/bin',
+  'packages/fixings/check.mjs',
+  'packages/frames/check.mjs',
+  'packages/frames/check-tip.mjs',
+];
+export const TESTS = ['packages/cad/test', 'packages/fixings/test', 'packages/frames/test/check.test.mjs'];
 export const DEFECTS = 'test/defects';
 
 // A code: lower-case words joined by dots, each word letters, digits and hyphens (fasten.stack, inplace.first-layer,
