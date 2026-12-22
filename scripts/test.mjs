@@ -387,9 +387,10 @@ const TEST_FILE = /(^|[\\/])test\.mjs$|\.(test|browser)\.mjs$/;
 export function namedFiles(names, root = ROOT, cwd = process.cwd()) {
   return names.map((n) => {
     const abs = [path.resolve(cwd, n), path.resolve(root, n)].find((f) => fs.existsSync(f) && fs.statSync(f).isFile());
+    const where = path.resolve(cwd) === path.resolve(root) ? root : `${cwd} or from ${root}`;
     if (!abs)
       throw new Error(
-        `There is no test file ${JSON.stringify(n)}, from ${cwd} or from ${root}: give its path, as packages/gears/test.mjs`,
+        `There is no test file ${JSON.stringify(n)}, looked for from ${where}: give its path from the repository's root, as packages/gears/test.mjs`,
       );
     const rel = path.relative(root, abs);
     return rel.startsWith('..') || path.isAbsolute(rel) ? abs : rel.split(path.sep).join('/');
