@@ -38,13 +38,15 @@ import { satisfies } from '@rulecad/versions';
 import { bounds } from '@rulecad/printcheck';
 import { closest, closestAt, inside, distanceToFace, overlapAt } from '@rulecad/fit';
 import { keys as keyCentres, readLayout } from './layout.mjs';
+import { jointDriven, jointMoves, jointSlides, jointTurns } from './joint-kinds.mjs';
+import { ITEM_CARRIES, OBJECT_CARRIES, builderOf, carried, kindsOf, oneKind } from './items.mjs';
 import {
-  DOFS,
+  JOINTS,
+  jointType,
   frameMatrix as frame,
   turn,
   mul,
   inv,
-  pathLength,
   jointValues,
   placeItems,
   jointMatrix,
@@ -64,7 +66,7 @@ import {
   compoundEfficiency,
 } from '@rulecad/gears';
 import { ops as booleans } from '@rulecad/shapes';
-import { motorBuilt, motorDrives, shaftFits, loadsOf, motorChecks, shaftFit, axisOf } from './motors.mjs';
+import { motorDrives, shaftFits, loadsOf, motorChecks, shaftFit, axisOf } from './motors.mjs';
 import { runningChecks, seatFit, printerRules } from './seats.mjs';
 import { seatSize } from '@rulecad/shapes';
 import { wiresOf, wireChecks } from './wires.mjs';
@@ -74,18 +76,18 @@ import { powerChecks } from './power.mjs';
 import { loadChecks, beyond, plannedAccel } from './loads.mjs';
 import { gripChecks } from './grip.mjs';
 import { gaitOf, gaitChecks, gaitSequence } from './gait.mjs';
-import { boughtBuilt, boughtFindings, boughtSets } from './bought.mjs';
+import { boughtFindings } from './bought.mjs';
 import { orderChecks } from './order.mjs';
-import { beamBuilt, beamPlace, beamAddress, beamFindings, marksOf, framesContext } from './beams.mjs';
-import { fittingBuilt, fittingFindings, footFindings, plasticOf } from './fittings.mjs';
+import { beamPlace, beamAddress, beamFindings, marksOf, framesContext } from './beams.mjs';
+import { fittingFindings, footFindings, plasticOf } from './fittings.mjs';
 import { expandJoins, joinChecks, joinDropChecks } from './joins.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
 import { frameChecks } from './framecheck.mjs';
 import { sizeChecks } from './framesize.mjs';
 import { frameHeatChecks } from './frameheat.mjs';
-import { expandPanels, panelBuilt, panelFindings, PANEL_CHECK } from './panels.mjs';
+import { expandPanels, panelFindings, PANEL_CHECK } from './panels.mjs';
 import { expandServices, serviceFindings } from './services.mjs';
-import { expandGuides, guideBuilt, guideFindings, guideBudgetFindings } from './guides.mjs';
+import { expandGuides, guideFindings, guideBudgetFindings } from './guides.mjs';
 import { beltLoads } from './belts.mjs';
 import { slotNutChecks } from './slotnuts.mjs';
 import { frameSquareChecks, frameBuild } from './framebuild.mjs';
@@ -296,41 +298,17 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
   for (const [k, r] of Object.entries(a.requires || {})) requires.push({ object: k, range: r, from: ref });
   const built = new Map(); // each object or component is built once per set of values, however many copies are placed
   const source = async (it, extra) => {
-    if (it.motor) {
-      const key = JSON.stringify(['motor', it.id, it.motor]);
-      if (!built.has(key)) built.set(key, motorBuilt(it.motor, num, it.id));
+    // a motor, a bought part, a beam, a fitting, a panel or a guide's part: built as its kind says (lib/items.mjs)
+    const kind = builderOf(it);
+    if (kind?.key) {
+      const key = kind.key(it);
+      if (!built.has(key)) built.set(key, kind.build(it, { num, project }));
       return built.get(key);
     }
-    if (it.beam) {
-      const b = beamBuilt(it, num, it.id);
+    if (kind) {
+      const b = await kind.build(it, { num, project });
       if (!built.has(b.key)) built.set(b.key, b);
       return built.get(b.key);
-    } // (lib/beams.mjs)
-    if (it.fitting) {
-      const b = await fittingBuilt(it, it.id, framesContext(), plasticOf(project));
-      if (!built.has(b.key)) built.set(b.key, b);
-      return built.get(b.key);
-    } // (lib/fittings.mjs)
-    if (it.panel) {
-      const b = await panelBuilt(it, it.id);
-      if (!built.has(b.key)) built.set(b.key, b);
-      return built.get(b.key);
-    } // (lib/panels.mjs)
-    if (it._guide) {
-      const b = guideBuilt(it, it.id);
-      if (!built.has(b.key)) built.set(b.key, b);
-      return built.get(b.key);
-    } // (lib/guides.mjs)
-    if (it.bought) {
-      const key = JSON.stringify(['bought', it.id, it.bought, it.variant, it.set]);
-      if (!built.has(key))
-        built.set(
-          key,
-          boughtSets().get(it.bought) === 'motor'
-            ? motorBuilt({ model: it.bought }, num, it.id)
-            : boughtBuilt(it.bought, it, num, it.id),
-        );
-      return built.get(key);
     }
     // from: inputs worked out from items built before this one ({ "usb_y": "board.pcb.pico_y" }): numbers, in this
     // assembly's names, so a part can take a value only another part knows once it's built
@@ -421,10 +399,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
   for (const it of a.items || []) {
     if (!/^[a-z][\w-]*$/.test(it.id || ''))
       throw new Error(`each item needs an id (letters, digits, - or _): got ${JSON.stringify(it.id)}`);
-    if ([it.object, it.assembly, it.motor, it.bought, it.beam, it.fitting, it.panel].filter(Boolean).length !== 1)
-      throw new Error(
-        `item ${it.id}: give one of "object", "assembly", "motor", "bought", "beam", "fitting" or "panel"`,
-      );
+    if (kindsOf(it).length !== 1) throw new Error(oneKind(it.id));
     if (!it.beam && (it.to != null || it.roll != null))
       throw new Error(
         `item ${it.id}: to and roll place a beam by its ends: place ${it.object || it.assembly || it.motor?.model || it.bought} with at and rotate`,
@@ -585,13 +560,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
         version: src.version,
         built: src.b,
         role: src.role,
-        ...(src.set ? { set: src.set } : {}),
-        ...(src.variant ? { variant: src.variant } : {}),
-        ...(src.bought ? { bought: src.bought } : {}),
-        ...(src.motor ? { motor: src.motor } : {}),
-        ...(src.beam ? { beam: src.beam } : {}),
-        ...(src.fitting ? { fitting: src.fitting } : {}),
-        ...(src.panel ? { panel: src.panel } : {}),
+        ...carried(src, OBJECT_CARRIES),
         ...(it.have === true ? { have: true } : {}),
       }); // ("have" on the object: a repeat's copies and a component's parts keep it)
       items.push({
@@ -601,7 +570,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
         built: src.b,
         version: src.version,
         role: src.role,
-        ...(src.beam ? { beam: src.beam } : {}),
+        ...carried(src, ITEM_CARRIES),
       });
     }
   }
@@ -913,8 +882,9 @@ function motionOf(a, placed, num, ref, file) {
     const what = `joint ${j.id}`;
     if (!j.at && !/^[a-z][\w-]*$/.test(j.id || ''))
       throw new Error(`each joint needs an id (letters, digits, - or _): got ${JSON.stringify(j.id)}`);
-    if (!Object.hasOwn(DOFS, j.type))
-      throw new Error(`${what}: type is one of ${Object.keys(DOFS).join(', ')} (got ${JSON.stringify(j.type)})`);
+    const type = jointType(j.type); // (the joint types' table, @rulecad/model-link's JOINTS: an own entry, by name)
+    if (!type)
+      throw new Error(`${what}: type is one of ${Object.keys(JOINTS).join(', ')} (got ${JSON.stringify(j.type)})`);
     const p =
         j.parent == null
           ? { item: -1, frame: frame([0, 0, 0]) }
@@ -933,15 +903,15 @@ function motionOf(a, placed, num, ref, file) {
         `${what}: ${it.id} is placed by the joint, so it can't have at, rotate, repeat${it.beam ? ', or from and to' : ''}`,
       );
     children.add(c.item);
-    const path = j.type === 'path' ? (j.path || []).map((pt) => pt.map(num)) : undefined;
-    if (path && path.length < 2) throw new Error(`${what}: a path joint needs "path": two points or more`);
-    const kinds = DOFS[j.type],
+    const path = type.needs?.includes('path') ? (j.path || []).map((pt) => pt.map(num)) : undefined;
+    if (path && path.length < 2) throw new Error(`${what}: a ${j.type} joint needs "path": two points or more`);
+    const kinds = type.dofs,
       list = (x) => (x == null ? [] : [].concat(x));
     const lo = list(j.min),
       hi = list(j.max),
       val = list(j.value);
     const dofs = kinds.map((kind, i) => {
-      const range = j.type === 'path' ? [0, pathLength(path)] : kind === 'angle' ? LIMITS.angle : null;
+      const range = type.range ? type.range({ path }) : kind === 'angle' ? LIMITS.angle : null;
       const mn = lo[i] != null ? num(lo[i], `${what}: min`) : range?.[0],
         mx = hi[i] != null ? num(hi[i], `${what}: max`) : range?.[1];
       if (mn == null || mx == null) throw new Error(`${what}: give its ${kind} a min and max`);
@@ -1129,7 +1099,7 @@ function planetaries(list, joints, items, num) {
     const jointOf = (k) => joints.find((j) => j.child === k),
       moving = (k) => {
         const j = jointOf(k);
-        return j && j.type !== 'fixed' ? j : null;
+        return j && jointMoves(j) ? j : null;
       };
     const held = ['sun', 'carrier', 'ring'].filter((m) => !moving(idx[m]));
     if (held.length !== 1)
@@ -1146,15 +1116,14 @@ function planetaries(list, joints, items, num) {
       [drive, lead],
       [third, follower],
     ])
-      if (j.type !== 'revolute')
-        throw new Error(`${what}: the ${m} turns on a revolute (its joint ${j.id} is a ${j.type})`);
+      if (!jointTurns(j)) throw new Error(`${what}: the ${m} turns on a revolute (its joint ${j.id} is a ${j.type})`);
     if (follower.follow || follower.meshSpec)
       throw new Error(
         `${what}: ${follower.id} turns the ${third}, which follows the ${drive} here: give it no follow or mesh of its own`,
       );
     const planetJoints = planets.map((k) => {
       const j = jointOf(k);
-      if (!j || j.type !== 'revolute' || j.parent !== idx.carrier)
+      if (!j || !jointTurns(j) || j.parent !== idx.carrier)
         throw new Error(`${what}: planet ${items[k][0]} turns on a revolute on the carrier (${items[idx.carrier][0]})`);
       return j;
     });
@@ -1294,8 +1263,7 @@ function planetaries(list, joints, items, num) {
         P2 = num(g.output.planet),
         R2 = num(g.output.teeth),
         oc = { ...common };
-      if (!j2 || j2.type !== 'revolute')
-        throw new Error(`${what}: the output ring ${g.output.ring} turns on a revolute`);
+      if (!j2 || !jointTurns(j2)) throw new Error(`${what}: the output ring ${g.output.ring} turns on a revolute`);
       if (j2.follow || j2.meshSpec)
         throw new Error(`${what}: ${j2.id} follows the planets here: give it no follow or mesh of its own`);
       if (R2 - P2 !== R - P)
@@ -1651,7 +1619,7 @@ function gearMeshes(joints, items, num) {
     for (let k = i, n = 0; k >= 0 && n < 99; n++) {
       const j = byChild.get(k);
       if (!j) return true;
-      if (j.type !== 'fixed') return false;
+      if (jointMoves(j)) return false;
       k = j.parent;
     }
     return true;
@@ -1670,15 +1638,15 @@ function gearMeshes(joints, items, num) {
           .map((x) => x.id)
           .join(', ')}; got ${JSON.stringify(spec.with)})`,
       );
-    if (lead.type !== 'revolute')
+    if (!jointTurns(lead))
       throw new Error(`${what}: ${lead.id} is a ${lead.type}; the driver is a gear turning on a revolute`);
-    if (j.type !== 'revolute' && j.type !== 'prismatic')
+    if (!jointDriven(j))
       throw new Error(`${what}: a gear turns on a revolute, a rack slides on a prismatic (this is a ${j.type})`);
     const kind = spec.bevel
       ? 'bevel'
       : spec.worm
         ? 'worm'
-        : j.type === 'prismatic'
+        : jointSlides(j)
           ? 'rack'
           : spec.ring
             ? 'internal'
@@ -2661,7 +2629,7 @@ export function checkAssembly(s) {
     // Held by something: in a mechanism, every part but the first either turns or slides on a joint, or is fastened,
     // through a chain of fits with "fastens", to the first. A part only placed somewhere stays there in the model and
     // nowhere else: a ring gear resting on its case turns with the planets; a pawl resting on its post walks off it.
-    if (s.motion.joints.some((j) => j.type !== 'fixed')) {
+    if (s.motion.joints.some(jointMoves)) {
       const ids = s.motion.items.map((x) => x[0]);
       // (a beam placed by its ends is the frame, held where it is drawn: what is screwed to it is held by it)
       const held = new Set([
@@ -2704,7 +2672,7 @@ export function checkAssembly(s) {
       // A fit that fastens holds two items as one, but only a joint or an anchor moves them: one fastened to a part a
       // joint moves, and placed where it stands, stays behind in every pose and is left out of what that joint carries
       // (one also fastened to what stays, as a servo to its stand with its arm fastened to the horn, is held there)
-      const moving = s.motion.joints.filter((j) => !j.at && j.type !== 'fixed'),
+      const moving = s.motion.joints.filter((j) => !j.at && jointMoves(j)),
         across = (a, b) =>
           moving.find((jj) => beyond(s.motion, jj, ids.indexOf(a)) !== beyond(s.motion, jj, ids.indexOf(b)));
       const still = new Set([
@@ -2908,11 +2876,12 @@ export function sweep(s, { joint, steps = 24, progress } = {}) {
   const base = s.jointValues;
   for (const j of free)
     j.dofs.forEach(([lo, hi], d) => {
-      const suffix = DOFS[j.type][d] === 'angle' ? '°' : ' mm',
-        name = `${j.id}${j.dofs.length > 1 ? ` ${'xyz'[d] && j.type === 'ball' ? 'xyz'[d] : DOFS[j.type][d]}` : ''}`;
+      const type = jointType(j.type),
+        suffix = type.dofs[d] === 'angle' ? '°' : ' mm',
+        name = `${j.id}${j.dofs.length > 1 ? ` ${type.axes?.[d] ?? type.dofs[d]}` : ''}`;
       const bad = []; // [value, what, sure]
       // a door with its latch shut: also tried just off shut, finer than a step, so a hit within the first degree is seen
-      const held = (s.panels ?? []).find((p) => p.latch && p.joint === j.id && DOFS[j.type][d] === 'angle'),
+      const held = (s.panels ?? []).find((p) => p.latch && p.joint === j.id && type.dofs[d] === 'angle'),
         probe = held ? Math.min(PANEL_CHECK.latch_probe.value, (hi - lo) / steps) : 0;
       const values = [...Array(steps + 1).keys()].map((i) => lo + ((hi - lo) * i) / steps);
       if (probe > 0 && probe < (hi - lo) / steps) values.splice(1, 0, lo + probe);
@@ -2994,6 +2963,21 @@ export function shapes(parts) {
   return { shapes: list, place };
 }
 
+/**
+ * A joint's fields a link carries beyond the ones every joint has (@rulecad/model-link's joint: label, follow, path,
+ * cone, step), each copied by motionData where it is given (set, unless given says), through copy where its numbers
+ * are rounded. The fields cad keeps to itself (at, brake, slide: how a motor drives it) stay out of the link.
+ * test/items.test.mjs holds this table to model-link's.
+ * @type {Record<string, { given?: (x: any) => boolean, copy?: (x: any, round: (n: number) => number) => any }>}
+ */
+const LINK_JOINT = {
+  label: {},
+  follow: {},
+  path: { copy: (path, r) => path.map((p) => p.map(r)) },
+  cone: { given: (x) => x != null },
+  step: {},
+};
+
 // An assembly's joints, for the page's sliders: each part moves with its item (motion in @rulecad/model-link).
 // Without joints there is nothing to move, so no motion, unless `poses` is set: an assembly whose poses only redraw
 // parts (a tray folded by its own variable, no hinge) still needs the motion's poses for the page's pose buttons and
@@ -3025,7 +3009,7 @@ export function motionData(s, { poses = false } = {}) {
   return {
     motion: {
       items: mo.items.map(([n, ...m]) => [n, ...m.map(r)]),
-      joints: mo.joints.map(({ id, type, parent, child, a, b, dofs, label, follow, path, cone, step }) => ({
+      joints: mo.joints.map(({ id, type, parent, child, a, b, dofs, ...more }) => ({
         id,
         type,
         parent,
@@ -3033,11 +3017,11 @@ export function motionData(s, { poses = false } = {}) {
         a: a.map(r),
         b: b.map(r),
         dofs: dofs.map((d) => d.map(r)),
-        ...(label ? { label } : {}),
-        ...(follow ? { follow } : {}),
-        ...(path ? { path: path.map((p) => p.map(r)) } : {}),
-        ...(cone != null ? { cone } : {}),
-        ...(step ? { step } : {}),
+        ...Object.fromEntries(
+          Object.entries(LINK_JOINT)
+            .filter(([k, f]) => (f.given ?? Boolean)(more[k]))
+            .map(([k, f]) => [k, f.copy ? f.copy(more[k], r) : more[k]]),
+        ),
       })),
       poses: mo.poses,
       ...(s.pose ? { pose: s.pose } : {}),

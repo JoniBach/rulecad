@@ -5,6 +5,7 @@
 // about what a joint carries. It imports nothing of the kit's own but lib/helpers.mjs (which imports no command), so all
 // of them can import it without a loop.
 import { sub, dot, add, scale, norm, cross } from './helpers.mjs';
+import { jointDrive, jointSlides } from './joint-kinds.mjs';
 
 const G = 9.80665; // m/s²
 const rowsAt = (W, p) =>
@@ -178,7 +179,7 @@ export function loadAt(motion, masses, worlds, j, mul) {
  */
 export function driveLoadAt(motion, masses, loads, worlds, j, mul) {
   const L = loadAt(motion, masses, worlds, j, mul);
-  let total = j.type === 'prismatic' ? L.along : L.torque,
+  let total = jointSlides(j) ? L.along : L.torque,
     push = 0;
   for (const l of loads)
     if (l.joint !== j.id || l.beltWeight) continue;
@@ -205,9 +206,7 @@ export function countedFor(s, masses, loads, j) {
   const bits = [
     `the parts' own ${grams(parts)}`,
     ...(payload ? [`${grams(payload)} of payload`] : []),
-    ...(declared
-      ? [`${declared} declared ${j.type === 'prismatic' ? 'force' : 'torque'}${declared > 1 ? 's' : ''}`]
-      : []),
+    ...(declared ? [`${declared} declared ${jointDrive(j).effort}${declared > 1 ? 's' : ''}`] : []),
     ...(pushed ? [`the belt's push`] : []),
     given ? `gravity along [${g.join(', ')}]` : 'gravity down (-Z, as the assembly gives no "gravity")',
   ];

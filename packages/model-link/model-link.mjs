@@ -51,6 +51,8 @@ export { check, expand } from './read.mjs';
 // frame and mesh are frameMatrix's and mendMesh's old names, kept for one release (#490)
 export {
   DOFS,
+  JOINTS,
+  jointType,
   mul,
   inv,
   turn,

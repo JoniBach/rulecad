@@ -9,6 +9,7 @@ import { trainFrom, workingSpeed } from './motors.mjs';
 import { placeItems } from '@rulecad/model-link';
 import { writeOutput } from './own-files.mjs';
 import { dot } from './helpers.mjs';
+import { jointSlides } from './joint-kinds.mjs';
 
 const n3 = (x, d = 2) => String(Number(x.toFixed(d)));
 const CORNERS = ['lower left', 'lower right', 'upper right', 'upper left'];
@@ -443,7 +444,7 @@ function accuracyCheck(s, f, picture, worked) {
   if (!worst) return null;
   const big = [...worst.e.parts].sort((a, b) => b.mm - a.mm)[0],
     soft = worst.e.parts.filter((p) => p.kind === 'estimate');
-  const slides = new Set(s.motion.joints.filter((j) => j.type === 'prismatic').map((j) => j.id)); // (a sliding joint's terms are mm already)
+  const slides = new Set(s.motion.joints.filter(jointSlides).map((j) => j.id)); // (a sliding joint's terms are mm already)
   const name = (p) =>
     `${p.joint ? `${p.joint}'s ` : ''}${p.term}${p.angle != null && !slides.has(p.joint) ? ` (${n3(p.angle, 3)}°)` : ''}`;
   const unmeasured = list

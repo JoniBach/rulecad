@@ -2,7 +2,7 @@
 // A machine's margins at the pose on show (drawing.mjs): torque, reach, accuracy and heat, each against its limit.
 // It is given { T (the link's task), mo (its motion), chain, names, marginAt, jacobian (@rulecad/robots) }, and gives
 // update(worlds, q, tip), which sets every chip for the joints at q and the pen at tip.
-import { mul } from './model-link/model-link.mjs';
+import { mul, jointType } from './model-link/model-link.mjs';
 import { $ } from './common.mjs';
 
 export function marginStrip({ T, mo, chain, names, marginAt, jacobian }) {
@@ -66,7 +66,7 @@ export function marginStrip({ T, mo, chain, names, marginAt, jacobian }) {
           len = Math.hypot(...g),
           F = g.map((c) => (c * l.mass * G) / len);
         total +=
-          j.type === 'prismatic'
+          jointType(j.type)?.drive === 'slide' // (a slide: the weight along it; else its moment about the axis)
             ? dot(Z, F)
             : dot(
                 Z,

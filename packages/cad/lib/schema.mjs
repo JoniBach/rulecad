@@ -7,13 +7,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { near } from './errors.mjs';
+import { JOINTS } from '@rulecad/model-link';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'schemas');
 const cache = new Map();
 /** A schema by name: object, assembly, project, rules, layout, problem or outline. @param {'object' | 'assembly' | 'project' | 'rules' | 'layout' | 'problem' | 'outline'} name */
 export function schema(name) {
   if (!cache.has(name)) cache.set(name, JSON.parse(fs.readFileSync(path.join(DIR, `${name}.schema.json`), 'utf8')));
-  return cache.get(name);
+  const s = cache.get(name);
+  // An assembly's joint types are @rulecad/model-link's JOINTS, the one table of them: the file's own list is a copy
+  // for editors, held to the table by test/items.test.mjs
+  if (name === 'assembly') s.$defs.joint.properties.type.enum = Object.keys(JOINTS);
+  return s;
 }
 
 /** The keywords validate() implements: a schema that uses another is refused by test/schema-keywords.test.mjs, so no

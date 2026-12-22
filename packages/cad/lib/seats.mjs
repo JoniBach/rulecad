@@ -2,6 +2,7 @@
 // freely on its pin (joint.running), and whether a printed pocket is right for the bought bearing in it (fit.seat).
 import { createRequire } from 'node:module';
 import { sub, dot, cross, unit, top } from './helpers.mjs';
+import { jointTurns } from './joint-kinds.mjs';
 
 const require = createRequire(import.meta.url);
 const n3 = (x, d = 3) => String(Number(x.toFixed(d)));
@@ -135,7 +136,7 @@ export function runningChecks(s, f, { axisOf, placeItems, jointValues, mul }) {
   const refs = new Set(s.objects.filter((o) => o.role === 'reference').map((o) => String(o.id).split('.')[0]));
   const partsOf = (id) => s.parts.filter((p) => p.item === id || p.leaf === id);
   for (const j of motion.joints) {
-    if (j.type !== 'revolute' || j.parent < 0) continue;
+    if (!jointTurns(j) || j.parent < 0) continue; // (a seat for a pin a joint turns on)
     const a = ids[j.parent],
       b = ids[j.child];
     if (refs.has(a) || refs.has(b)) continue; // a bought part's seat is fit.seat's business

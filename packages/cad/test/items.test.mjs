@@ -1,0 +1,215 @@
+// What an item kind and a joint type mean is said in one table each (lib/items.mjs ITEMS; @rulecad/model-link's
+// JOINTS), and buildAssembly and motionData read them (Hardening 6.9, #474). These tests hold motionData to copying
+// every field a link's joint has, the item table to the kinds and copies buildAssembly has always had, a joint type
+// added to model-link's table to flowing through cad's assemblies with no other edit, and an assembly's joint type
+// to naming a type only by the table's own entries.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { CAD, BIN, BOX, workspace, object, write, runNode } from './helpers.mjs';
+
+const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+
+test("motionData copies every field a link's joint has, and none that cad keeps to itself", async () => {
+  const { motionData } = await import(new URL('./lib/assembly.mjs', CAD).href);
+  // the link's joint, as @rulecad/model-link's field table has it (a sibling package: the table, not a copy of it)
+  const { motionNode } = await import(new URL('../model-link/fields-machine.mjs', CAD).href);
+  const linkFields = Object.keys(motionNode.fields.joints.of.fields).map((k) => k.replace(/\?$/, ''));
+  // a joint built with every field cad gives one: the link's, then cad's own (at: placed by an address; brake; slide:
+  // how its motor drives it)
+  const joint = {
+    id: 'j',
+    type: 'path',
+    parent: -1,
+    child: 0,
+    a: I,
+    b: I,
+    dofs: [[0, 10, 0.1234567891]],
+    label: 'Lift',
+    follow: ['k', 2, 0],
+    path: [
+      [0, 0, 0],
+      [0, 0, 10.0000001234],
+    ],
+    cone: 0,
+    step: 1.8,
+    at: true,
+    brake: { torque: 1 },
+    slide: { mmPerTurn: 8 },
+  };
+  const s = { motion: { items: [['a']], joints: [joint], poses: {} }, fits: [], parts: [] };
+  const out = motionData(s).motion.joints[0];
+  assert.deepEqual(Object.keys(out), linkFields);
+  assert.deepEqual(out, {
+    id: 'j',
+    type: 'path',
+    parent: -1,
+    child: 0,
+    a: I,
+    b: I,
+    dofs: [[0, 10, 0.123457]],
+    label: 'Lift',
+    follow: ['k', 2, 0],
+    path: [
+      [0, 0, 0],
+      [0, 0, 10],
+    ],
+    cone: 0, // (a cone of 0 is a cone: given, not left out)
+    step: 1.8,
+  });
+  // a field not given stays out of the link, as it always has
+  const bare = motionData({ ...s, motion: { ...s.motion, joints: [{ ...joint, label: '', cone: null, step: 0 }] } });
+  assert.deepEqual(Object.keys(bare.motion.joints[0]), [
+    'id',
+    'type',
+    'parent',
+    'child',
+    'a',
+    'b',
+    'dofs',
+    'follow',
+    'path',
+  ]);
+});
+
+test('the item table: the kinds an item gives, the refusal that names them, and the fields each carries on', async () => {
+  const { ITEMS, OBJECT_CARRIES, ITEM_CARRIES, carried, kindsOf, oneKind, builderOf, GUIDE_ITEM } = await import(
+    new URL('./lib/items.mjs', CAD).href
+  );
+  assert.deepEqual(Object.keys(ITEMS), ['object', 'assembly', 'motor', 'bought', 'beam', 'fitting', 'panel']);
+  assert.equal(
+    oneKind('x'),
+    'item x: give one of "object", "assembly", "motor", "bought", "beam", "fitting" or "panel"',
+  );
+  assert.deepEqual(kindsOf({ id: 'x', beam: '2020', object: 'plate' }), ['object', 'beam']);
+  assert.deepEqual(kindsOf({ id: 'x', constructor: 'a', toString: 'b' }), []); // (only the table's own kinds)
+  // an object or an assembly is built from its file by buildAssembly; every other kind by its entry; a guide's part
+  // (a bought rail it draws) as the guide draws it
+  assert.equal(builderOf({ object: 'plate' }), null);
+  assert.equal(builderOf({ assembly: 'arm' }), null);
+  for (const kind of ['motor', 'bought', 'beam', 'fitting', 'panel'])
+    assert.equal(builderOf({ [kind]: 'x' }), ITEMS[kind], kind);
+  assert.equal(builderOf({ bought: 'mgn12', _guide: { part: 'rail' } }), GUIDE_ITEM);
+  // the copies: what was made with what (set, variant), and what it is, where set
+  assert.deepEqual(OBJECT_CARRIES, ['set', 'variant', 'bought', 'motor', 'beam', 'fitting', 'panel']);
+  assert.deepEqual(ITEM_CARRIES, ['beam']);
+  const src = {
+    key: 'k',
+    objName: 'beam:2020',
+    set: { w: 1 },
+    variant: '',
+    beam: { L: 300 },
+    bought: { part: 'beam' },
+  };
+  assert.deepEqual(carried(src, OBJECT_CARRIES), { set: { w: 1 }, bought: { part: 'beam' }, beam: { L: 300 } });
+  assert.deepEqual(carried(src, ITEM_CARRIES), { beam: { L: 300 } });
+});
+
+test("a joint type added to model-link's table flows through an assembly with no other edit; a name off the table's prototype is no type", () => {
+  const { ws, done } = workspace();
+  try {
+    const vars = {
+      w: { value: 40, unit: 'mm', rule: 'Width' },
+      d: { value: 20, unit: 'mm', rule: 'Depth' },
+      h: { value: 2, unit: 'mm', rule: 'Height' },
+    };
+    object(ws, 'demo/base', { variables: vars, anchors: { top: { at: [0, 0, 'h'] } } }, BOX);
+    object(ws, 'demo/nut', { variables: vars, anchors: { bottom: { at: [0, 0, 0] } } }, BOX);
+    const assembly = (type) =>
+      write(ws, 'projects/demo/assemblies/screw.json', {
+        title: 'Screw',
+        kind: 'fit',
+        items: [
+          { id: 'base', object: 'base' },
+          { id: 'nut', object: 'nut' },
+        ],
+        joints: [{ id: 'lift', type, parent: 'base.top', child: 'nut.bottom', min: 0, max: 720, value: 360 }],
+        poses: { half: { lift: 180 } },
+      });
+    const lib = pathToFileURL(path.join(path.dirname(BIN), '../lib/assembly.mjs')).href;
+    const run = (type) => {
+      assembly(type);
+      return JSON.parse(
+        runNode(
+          `an assembly whose joint is a ${JSON.stringify(type)}`,
+          [
+            '--input-type=module',
+            '-e',
+            `
+      import { JOINTS, placeItems, jointValues } from '@rulecad/model-link';
+      import { buildAssembly, motionData } from ${JSON.stringify(lib)};
+      // a screw: turns and rises together, 2 mm a turn, one value (an angle)
+      JOINTS.screw = {
+        dofs: ['angle'],
+        matrix: (j, [a]) => {
+          const c = Math.cos((a * Math.PI) / 180), s = Math.sin((a * Math.PI) / 180);
+          return [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, (a / 360) * 2];
+        },
+      };
+      try {
+        const s = await buildAssembly('demo/screw');
+        const m = motionData(s).motion, at = (v) => placeItems(m, jointValues(m, v))[1].filter((_, i) => i % 4 === 3);
+        console.log(JSON.stringify({ joint: m.joints[0], turn: at({ lift: 360 }), half: at('half') }));
+      } catch (e) {
+        console.log(JSON.stringify({ refused: e.message }));
+      }`,
+          ],
+          { cwd: ws, encoding: 'utf8' },
+        ),
+      );
+    };
+    const screw = run('screw');
+    assert.ok(screw.joint, JSON.stringify(screw));
+    assert.equal(screw.joint.type, 'screw');
+    assert.deepEqual(screw.joint.dofs, [[0, 720, 360]]); // an angle: its range as given
+    const r = (v) => v.map((x) => Math.round(x * 1e6) / 1e6);
+    assert.deepEqual(r(screw.turn), [0, 0, 4]); // a turn up: 2 mm, on the base's 2 mm top
+    assert.deepEqual(r(screw.half), [0, 0, 3]);
+    // an assembly's type is read as a link's is: by the table's own entries, never a name every object answers to
+    for (const type of ['__proto__', 'constructor', 'toString', 'hasOwnProperty'])
+      assert.match(
+        run(type).refused ?? '',
+        // (the file's form refuses it first: its joint types are the table's, the screw with them)
+        new RegExp(`type.* one of .*"?ball"?, "?path"?, "?screw"? \\(got "${type}"\\)`),
+        type,
+      );
+    // and a type given as a list of one name is no type either (a plain lookup reads ["revolute"] as "revolute")
+    assert.match(run(['revolute']).refused ?? '', /type.* one of .*\(got \["revolute"\]\)/);
+  } finally {
+    done();
+  }
+});
+
+test("the assembly file's schema lists model-link's joint types, the one table of them", () => {
+  const file = JSON.parse(fs.readFileSync(new URL('./schemas/assembly.schema.json', CAD), 'utf8'));
+  assert.deepEqual(file.$defs.joint.properties.type.enum, [
+    'fixed',
+    'revolute',
+    'prismatic',
+    'cylindrical',
+    'ball',
+    'path',
+  ]);
+  return import('@rulecad/model-link').then(({ JOINTS }) =>
+    assert.deepEqual(file.$defs.joint.properties.type.enum, Object.keys(JOINTS)),
+  );
+});
+
+test('no comparison in cad decides what a joint does by the name of its type', () => {
+  // A joint's freedoms, its unit, whether it slides or turns, and its transform are read from model-link's JOINTS
+  // through lib/joint-kinds.mjs. What may stay are requirements on a type a check names in its words (a wire runs
+  // along a path joint) and the types cad writes into the joints it makes (guides, panels, framegen).
+  const lib = new URL('./lib/', CAD);
+  const found = [];
+  for (const f of fs.readdirSync(lib).filter((x) => x.endsWith('.mjs'))) {
+    const text = fs.readFileSync(new URL(f, lib), 'utf8');
+    for (const line of text.split('\n'))
+      if (/\.type\s*[!=]==?\s*'(fixed|revolute|prismatic|cylindrical|ball|path)'|\bDOFS\b/.test(line))
+        found.push(`${f}: ${line.trim()}`);
+  }
+  assert.deepEqual(found, [
+    "wires.mjs: if (typeof v === 'string' && !v.includes('.') && !joints.some((j) => j.id === v && j.type === 'path'))",
+  ]);
+});
