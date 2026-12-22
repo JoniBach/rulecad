@@ -78,6 +78,8 @@ not take is refused by name. The full guide is @rulecad/cad's README.)
    value depends on, down to the rules (estimates marked). `--json` on check, values and why gives data to act on:
    each finding has a level, a code, its numbers and where it is. The level is `pass`, `info` (a note to read, such
    as a weight or a figure used because none was given: not a fault), `warn` or `fail`; report `warn` and `fail`.
+   What each code means and what to do about it is on the kit's page of finding codes (docs/guides/finding-codes.md,
+   on the docs site); a program reads the same list as `import { codes } from '@rulecad/cad/codes'`.
 3. `npx cad release <project>/<object> -m "what changed, for the person" --dry-run` shows the bump and why. If it's
    major, tell the person which interface values changed: earlier prints may no longer fit.
 4. Release only when the person agrees. Don't use `--force` without asking.

@@ -1,0 +1,19 @@
+// The codes @rulecad/shapes's findings and refusals carry, each with the levels it is given at ('refused' for an error
+// that refuses the input), what it means and what to do about it. A program reads them here
+// (import { codes } from '@rulecad/shapes/codes'); people read them on the kit's page of finding codes,
+// docs/guides/finding-codes.md, which is written from this file. scripts/codes.mjs holds this list to the package's
+// source: a code the source gives that is not here, or one here that it no longer gives, fails test/codes.test.mjs.
+
+/** @type {Record<string, { levels: string[], meaning: string, fix: string, anchor?: string }>} */
+export const codes = {
+  'engine.gap': {
+    levels: ['refused'],
+    meaning: "gap() was asked of the JSCAD engine: it needs the manifold engine's offsets.",
+    fix: "Use ops('manifold'), with manifold-3d installed in the workspace.",
+  },
+  'engine.missing': {
+    levels: ['refused'],
+    meaning: 'The manifold engine was asked for, and manifold-3d is not installed.',
+    fix: 'Run npm install manifold-3d in the workspace, or use the JSCAD engine.',
+  },
+};

@@ -4,12 +4,20 @@
   "description": "Is this mesh printable? Bed fit, flat base, overhangs, bridges, breakaway supports and watertightness, for any FDM printer.",
   "type": "module",
   "exports": {
-    "types": "./printcheck.d.mts",
-    "default": "./printcheck.mjs"
+    ".": {
+      "types": "./printcheck.d.mts",
+      "default": "./printcheck.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    }
   },
   "files": [
     "printcheck.mjs",
     "printcheck.d.mts",
+    "codes.mjs",
+    "codes.d.mts",
     "finding-type.mjs",
     "finding-type.d.mts",
     "README.md",

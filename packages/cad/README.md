@@ -2451,11 +2451,47 @@ An assembly with a motor, or with gears that follow a joint, plays its drive: `c
 
 ## Checks
 
+`cad check` checks each object in this order, and each finding carries its code. The list below is written from the
+kit's registries of codes (`codes.mjs` in each package); the [page of finding codes](https://jonibach.github.io/rulecad/docs/finding-codes/)
+has every code the kit gives, with what it means and what to do. The bed is the workspace's printer's (`printer.bed`,
+from its rule set), never a size fixed here.
+
+<!-- codes: checks, written by node scripts/codes.mjs --write from codes.mjs; do not edit -->
+- **`schema`** (pass, warn, fail, refused): The workspace's files against their schemas. Correct the field at the place the finding names.
+- **`units`** (warn, fail, refused): A unit in a file is not one rulecad draws in, or reads differently: every length is in millimetres. Give the figure in mm, or the unit the message names.
+- **`var.no-rule`** (warn): Variables have no rule saying why they are what they are. Give each a "rule": why the value is what it is.
+- **`lint.numbers`** (pass, fail): Every measurement is a variable: numbers other than 0, 1 and 2 in a design, or in the files of the workspace it imports, fail, as does a sum made of them alone. A file a script of the workspace wrote, that says so on its first line, is let through. Put each number in the design's variables, with its rule, or in a rule set.
+- **`object.no-name`** (warn): The object has no "name". Give it the file's name, so links and releases say what it is.
+- **`print.reference`** (pass): An object marked as a reference is not printed, so it gets no print checks. Nothing to do.
+- **`print.base`** (pass, fail): How much of the part lies flat on the bed. It fails when nothing does: the part would stand on an edge or a point. Turn the part so that a flat face is on the bed (z = 0), or give it a flat foot to stand on.
+- **`print.bed`** (pass, fail): The part's size against the printer's bed, from its rule set (printer.bed, the workspace's printer: one size, or a build volume [x, y, z]). Make the part smaller, split it into parts that are joined after printing, or turn it as the finding says when it would fit turned a quarter turn.
+- **`print.bed-near`** (pass): Undersides that lie within a layer or two of the bed: they are laid down with the first layers, so they need no support. Nothing to do: a note of what is printed with the first layers.
+- **`print.breakaway`** (pass): Undersides held by a breakaway support drawn into the model, with the gap the printer needs to snap it off. Nothing to do: snip the support off after printing.
+- **`print.bridge`** (pass, warn): A flat underside held at both ends, against the widest gap the printer can span (printer.bridge). Shorten the span, add a pillar or a breakaway support under it, or turn the part so the span is not flat.
+- **`print.closed`** (pass, warn): Whether the model is a closed solid: every edge met by faces on the other side. T-junctions and hairline seams under 0.01 mm count as closed; a wider gap, or faces turned inside out, is reported. Close the gaps the finding names (booleans of solids that only touch leave them: overlap them a little), and reverse any face turned inside out. Slicers often repair small gaps.
+- **`print.empty`** (fail): The model has no faces, so there is nothing to check. Check that the design returns its solid: each face three or more corners, each [x, y, z] in mm.
+- **`print.first-layer`** (pass, warn): Parts printed in place, against the first layer's spread: two parts on the bed nearer than printer.print_gap and twice printer.foot print as one. Move the parts apart on the bed, or lift one a layer off it.
+- **`print.first-layer.sprawl`** (warn): The first layer's outline is long for its area (a ladder or a skeleton on the bed): edges are where a first layer lifts and curls. Make the footprint smaller and solid, and put open work higher up the part.
+- **`print.inside-out`** (fail): Every face points inwards: the solid is inside out. Reverse every face's corners, or the exporter's winding.
+- **`print.island`** (pass, warn): A point of the model that starts in mid-air, with nothing under it to print on. Join it to the part below, add a support, or turn the part.
+- **`print.islands`** (pass, warn): Islands when sliced: a layer with a region that nothing in the layer below holds up. Join the region to the part below it, add a support, or turn the part.
+- **`print.ledge`** (warn): A flat underside that reaches out past what holds it, held at one side only, further than the printer can lay a line on nothing. Shorten the ledge, chamfer it to the printer.overhang angle, or support it.
+- **`print.mid-air`** (warn): A flat underside above the bed that starts in mid-air, held by nothing. Support it, draw a breakaway support under it with the printer's gap, or turn the part.
+- **`print.off-bed`** (fail): The lowest point of the part is not at z = 0, so it does not sit on the bed. Move the part down (or up) so its lowest point is at z = 0: a design is built the way it prints.
+- **`print.overhang`** (pass, info, warn): Sloped faces that lean out past the printer's overhang angle (printer.overhang). Where the part is sliced too, this is a note and the layers decide. Make the slope steeper than the overhang angle, add supports, or print the part another way up.
+- **`print.overhang.sliced`** (pass, warn): Sliced, the layers that lie out past what the layer below holds at the overhang angle and a line. Make the slope steeper, add supports, or print the part another way up.
+- **`print.pieces`** (pass, warn): How many separate pieces the model is: pieces loose from the main one print as loose parts. Join the loose pieces to the part if they should be one, or print them as parts of their own.
+- **`print.unsliced`** (info): The model was not sliced ({ slice: false }), so the layer checks (islands, the first layer, the overhang as sliced) were left out. Leave slice on, with the printer's layer height (printer.layer), to have the layers checked.
+- **`poses`** (pass): The poses checked. Nothing to do.
+<!-- /codes -->
+
+Two of them in more detail:
+
 - **Closed solids:** every edge must be matched by faces on the other side. T-junctions (an edge covered by several
   shorter ones) count as closed, and so do hairline seams: a seam within 0.01 mm of another face, which booleans leave
   and no printer can resolve. Anything wider is reported as a hole.
 
-- **Every measurement is a variable**: numbers other than 0, 1 and 2 in a design fail, and so does a sum made of them
+- **Every measurement is a variable** (`lint.numbers`): numbers other than 0, 1 and 2 in a design fail, and so does a sum made of them
   alone that comes to another number (`(2 + 2) * 2`; a half, `1 / 2`, passes as `v.w / 2` does). The files of the
   workspace a design imports are read too (a helper beside it, and whatever that imports), each number named by its
   file and line, as `cad release` does before it tags (a .json file it imports is data, and isn't read). Numbers in comments, strings and regex patterns don't count.
@@ -2466,8 +2502,5 @@ An assembly with a motor, or with gears that follow a joint, plays its drive: `c
     through only when the script is a file of the workspace and names the file it writes (other than by importing
     it); otherwise its numbers are checked as any other, and the finding says why the line didn't count. A file
     written by hand never takes the line: its numbers go in the design's variables, or in a rule set.
-- **Fits the bed** (256 mm), **sits on it** (lowest point z = 0, faces flat on it), **overhangs** past 45° (warning:
-  supports or another orientation), **closed solid** (warning: JSCAD's booleans can leave small gaps where solids
-  touch; slicers usually repair them).
 
 Z is up and the bed is z = 0: a design is built the way it prints.
