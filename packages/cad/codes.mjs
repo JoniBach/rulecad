@@ -755,6 +755,12 @@ export const codes = {
     meaning: 'An option was given that this command does not take.',
     fix: 'Run cad help <command> for the options it takes.',
   },
+  'optimise.memory': {
+    levels: ['refused'],
+    meaning:
+      'An optimisation would hold more memory than building a design may use, so it was not run during the build. Or CAD_OPTIMISE_MEMORY is not a number of megabytes.',
+    fix: 'Run it on its own first with cad optimise <project>/<object>: builds and checks then read the result it keeps. Or set CAD_OPTIMISE_MEMORY to a number of megabytes, 16 or more.',
+  },
   'option.unknown': {
     levels: ['refused'],
     meaning: 'There is no option by that name.',

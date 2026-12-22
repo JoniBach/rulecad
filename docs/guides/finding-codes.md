@@ -162,6 +162,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `name.clash` | refused | A project has an assembly and an object of the same name, so cad cannot tell which is meant. | Rename one of them. |
 | `object.exists` | refused | cad new was asked for an object that is already there. | Change its variables with cad set <project>/<name> name=value. |
 | `object.no-name` | warn | The object has no "name". | Give it the file's name, so links and releases say what it is. |
+| `optimise.memory` | refused | An optimisation would hold more memory than building a design may use, so it was not run during the build. Or CAD_OPTIMISE_MEMORY is not a number of megabytes. | Run it on its own first with cad optimise <project>/<object>: builds and checks then read the result it keeps. Or set CAD_OPTIMISE_MEMORY to a number of megabytes, 16 or more. |
 | `option.not-taken` | refused | An option was given that this command does not take. | Run cad help <command> for the options it takes. |
 | `option.unknown` | refused | There is no option by that name. | Run cad help <command> for the list (the message offers the nearest). |
 | `option.value` | refused | An option needs a value after it. | Give the value after the option. |
