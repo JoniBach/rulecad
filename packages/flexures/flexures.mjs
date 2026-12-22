@@ -21,7 +21,8 @@ export {
   leafModel,
   fixedGuided,
   fixedGuidedModel,
-  beamModel,
+  shapedBeamModel,
+  beamModel, // shapedBeamModel's old name, kept for one release (#490)
   pivotPair,
   pivotPairModel,
   parallelGuide,

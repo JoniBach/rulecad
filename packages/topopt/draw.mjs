@@ -1100,7 +1100,8 @@ export function despike({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, thin
 }
 
 /**
- * A result made printable before it's drawn. Built up layer by layer from the bed, a cell denser than iso stays only if
+ * A result made printable before it's drawn (printableDensities: the kit's other packages' printable(model, printer)
+ * gives findings; this rewrites densities, so it has a name of its own). Built up layer by layer from the bed, a cell denser than iso stays only if
  * something holds it up: a cell kept in the layer below, straight under it or next to that along one axis of the layer
  * (so nothing overhangs by more than 45°: a cell touching one below only at a corner leans 54.7° and is not held), or, within reach cells along its own layer, one that is (a short bridge). Kept regions
  * always stay, and hold up what's above them. Whatever's left hanging (an icicle, a loose bit, a sheet hanging under an
@@ -1111,11 +1112,11 @@ export function despike({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, thin
  *   '-y', …); keep: cells that always stay (non-zero); reach: how many cells a bridge may run out from what holds it
  * @returns {{ density: Float64Array, emptied: number }} the densities, and how many cells were emptied
  */
-export function printable({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, reach = 0 }) {
-  checkGrid('printable', { nx, ny, nz }, density);
+export function printableDensities({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, reach = 0 }) {
+  checkGrid('printableDensities', { nx, ny, nz }, density);
   const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
     dim = n.length,
-    { ax, sign } = buildAxis('printable (up)', up, dim);
+    { ax, sign } = buildAxis('printableDensities (up)', up, dim);
   const stride = [1, nx, nx * ny],
     other = [0, 1, 2].slice(0, dim).filter((a) => a !== ax),
     cells = n.reduce((p, c) => p * c, 1);
@@ -1178,6 +1179,13 @@ export function printable({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, re
     }
   return { density: out, emptied };
 }
+
+/**
+ * The old name of printableDensities, kept for one release: it takes and gives the same. Every other package's
+ * printable(model, printer) gives findings, so this one is to go.
+ * @deprecated use printableDensities
+ */
+export const printable = printableDensities;
 
 /**
  * A closed surface with fewer triangles: its edges collapsed, cheapest first, while every corner stays within

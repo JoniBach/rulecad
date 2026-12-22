@@ -9,13 +9,21 @@ export const loadRuleSet = (name) => createRequire(import.meta.url)(`@rulecad/ru
 
 // A rows × cols grid of keys at the key pitch, centred on the origin: [{ r, c, x, y, n }], n counting from 1, row 0
 // at the back (+y)
-export function grid(rows, cols, pitch) {
+/** @param {number} rows @param {number} cols @param {number} pitch mm @returns {{ r: number, c: number, n: number, x: number, y: number }[]} */
+export function keyGrid(rows, cols, pitch) {
   const keys = [];
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++)
       keys.push({ r, c, n: r * cols + c + 1, x: (c - (cols - 1) / 2) * pitch, y: ((rows - 1) / 2 - r) * pitch });
   return keys;
 }
+/**
+ * The old name of keyGrid, kept for one release (#490): @rulecad/fea's grid is a grid of cells for an analysis, and
+ * means another thing, so this one is keyGrid.
+ * @deprecated use keyGrid
+ * @type {typeof keyGrid}
+ */
+export const grid = keyGrid;
 
 // ---------- footprints, from rules ----------
 export const pad = (pin, x, y, hole, outer) => ({ pin, x, y, hole, outer }); // plated, round, relative to the part
@@ -30,19 +38,19 @@ const shown = (x) =>
 /**
  * A board's mounting hole, named by its screw's thread and sized from the thread's rule set (@rulecad/fixings reads
  * it): { x, y, d, keepout?, thread, fit } as a board's `holes` take them. The fab drills it, so the hole is the figure
- * as it stands, with nothing added for a printer: mount('M2', x, y) is m2.clearance, 2.4 mm.
+ * as it stands, with nothing added for a printer: mountHole('M2', x, y) is m2.clearance, 2.4 mm.
  * @param {string} thread the screw's thread: 'M2', 'M2.5', 'M3', '4-40'
  * @param {number} x @param {number} y where, in mm, in the board's frame
  * @param {{ fit?: 'clearance' | 'close' | 'loose', d?: number, keepout?: number, set?: object, sets?: object }} [o]
  *   fit: the clearance hole's fit (default the normal one); d: a hole the board's maker gives instead (a Pico's 2.1 mm),
  *   held to pass the thread; keepout: a radius from the hole's centre the router keeps tracks out of (a screw head's
  *   room); set: the thread's figures as a design reads them (v.m2), used first; sets: a workspace's rule sets by name,
- *   whose set for this thread is read before the kit's (cad binds them for v.pcb.mount)
+ *   whose set for this thread is read before the kit's (cad binds them for v.pcb.mountHole)
  * @returns {{ x: number, y: number, d: number, keepout?: number, thread: string, fit: string }}
  */
-export function mount(thread, x, y, o = {}) {
-  const what = 'mount',
-    example = "mount('M2', 10, 5) or mount('M2', 10, 5, { fit: 'close' })";
+export function mountHole(thread, x, y, o = {}) {
+  const what = 'mountHole',
+    example = "mountHole('M2', 10, 5) or mountHole('M2', 10, 5, { fit: 'close' })";
   if (o == null || typeof o !== 'object' || Array.isArray(o))
     throw new Error(`${what}: the options are an object ({ fit, d, keepout }), not ${shown(o)}: ${example}`);
   const known = ['fit', 'd', 'keepout', 'set', 'sets'],
@@ -100,6 +108,13 @@ export function mount(thread, x, y, o = {}) {
     fit: o.d != null ? 'given' : fit,
   };
 }
+/**
+ * The old name of mountHole, kept for one release (#490): @rulecad/motors' mount cuts a motor's mount into a part,
+ * and means another thing, so this one is mountHole.
+ * @deprecated use mountHole
+ * @type {typeof mountHole}
+ */
+export const mount = mountHole;
 
 // An MX switch, PCB mount: two pins, the centre post and the two fixing pegs
 export function mx(name, x, y, m, sch = {}) {

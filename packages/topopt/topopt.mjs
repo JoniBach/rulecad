@@ -39,7 +39,20 @@ export {
 export { model, virtualTemperature } from './model.mjs';
 export { mma } from './mma.mjs';
 export { optimise, grey } from './optimise.mjs';
-export { undercuts, voids, outlines, area, surface, settle, refine, despike, printable, reduce } from './draw.mjs';
+// printable is printableDensities' old name, kept for one release (#490)
+export {
+  undercuts,
+  voids,
+  outlines,
+  area,
+  surface,
+  settle,
+  refine,
+  despike,
+  printableDensities,
+  printable,
+  reduce,
+} from './draw.mjs';
 
 /**
  * The types a problem is written in, from regions.mjs (as before the split, for editors that name them from here)

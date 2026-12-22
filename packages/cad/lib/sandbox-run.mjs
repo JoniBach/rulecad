@@ -87,13 +87,14 @@ await Promise.allSettled([
   import(new URL('plane.mjs', import.meta.resolve('@rulecad/flexures')).href).then((plane) => plane.ready()),
   ...(pcb?.planesReady ? [pcb.planesReady()] : []),
 ]);
-const engineFor = () => ({
-  ...pcb,
-  mount: (thread, x, y, o = {}) => {
+// v.pcb.mountHole reads the workspace's thread sets (mount, its old name kept for one release, the same)
+const engineFor = () => {
+  const boundHole = (thread, x, y, o = {}) => {
     mounted = true;
-    return pcb.mount(thread, x, y, { sets: context?.sets, ...o });
-  },
-});
+    return pcb.mountHole(thread, x, y, { sets: context?.sets, ...o });
+  };
+  return { ...pcb, mountHole: boundHole, mount: boundHole };
+};
 // stdout carries the result, so what a design prints (console.log, to see a value) goes to stderr (shutStreams), which
 // the tool passes on
 const done = (o) => {

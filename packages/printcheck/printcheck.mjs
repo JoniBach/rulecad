@@ -412,7 +412,7 @@ function printsOf(ctx) {
     lazily(
       { tris },
       {
-        shape: () => shape(tris, eps, layer / 4),
+        shape: () => meshPieces(tris, eps, layer / 4),
         sliced: () =>
           islands(tris, {
             layer,
@@ -2086,7 +2086,14 @@ export function islands(
   return { firstSprawl, islands: out, layers: count, measured, overhang: overhangArea, fused };
 }
 
-export function shape(polys, eps = 1e-3, drop = 0.05, hang = 1) {
+/**
+ * A part's pieces (its faces joined where they share corners) and its tips: lowest points that hang, nothing within
+ * drop mm above them and the surface staying narrow within hang mm (a spike or an icicle, not a smoothed dip).
+ * @param {number[][][]} polys the part's triangles @param {number} [eps] mm, corners this close are one
+ * @param {number} [drop] mm @param {number} [hang] mm
+ * @returns {{ pieces: any[], tips: number[][] }}
+ */
+export function meshPieces(polys, eps = 1e-3, drop = 0.05, hang = 1) {
   const ids = new Map(),
     at = [],
     key = (v) => v.map((c) => Math.round(c / eps)).join(',');
@@ -2170,3 +2177,10 @@ export function shape(polys, eps = 1e-3, drop = 0.05, hang = 1) {
   });
   return { pieces, tips };
 }
+/**
+ * The old name of meshPieces, kept for one release (#490): @rulecad/pcb's shape is its board outlines, and means
+ * another thing, so this one is meshPieces.
+ * @deprecated use meshPieces
+ * @type {typeof meshPieces}
+ */
+export const shape = meshPieces;

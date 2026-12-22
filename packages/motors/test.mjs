@@ -389,7 +389,7 @@ test("the README's example runs as written and prints what the README says", asy
 });
 
 test('the curve is what performance says, with the working point and the load on it', async () => {
-  const { curve } = await import('@rulecad/motors/diagram');
+  const { torqueCurve: curve } = await import('@rulecad/motors/diagram');
   const svg = curve(motorModel('nema17'), { ratio: 38, efficiency: 0.47, at: { speed: 8, load: 0.735 } });
   assert.match(svg, /through 38:1/);
   assert.match(svg, /the load, 0\.73 N m/);

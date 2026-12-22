@@ -76,7 +76,8 @@ function threadSection(m, starts, pressureAngle, backlash, laid, limit) {
  * The model's print says how the thread prints standing: crest (its height over the pitch line, mm), lean (the
  * steepest the flank facing down leans from upright, degrees), sag (the area of that flank past the worm's own
  * overhang, seen from below, mm² for each mm of length) and flank (that flank whole, as [lean, area] by the degree).
- * @param {{ module: number, starts?: number, diameter?: number, pressureAngle?: number, backlash?: number, hand?: 'right' | 'left', friction?: number, flanks?: 'printed' | 'standard', overhang?: number }} p
+ * length: along its axis, mm, carried in the model when given (printable reads it: how tall it stands to print).
+ * @param {{ module: number, starts?: number, diameter?: number, length?: number, pressureAngle?: number, backlash?: number, hand?: 'right' | 'left', friction?: number, flanks?: 'printed' | 'standard', overhang?: number }} p
  */
 export function wormModel(p) {
   const what = 'wormModel';
@@ -153,6 +154,8 @@ export function wormModel(p) {
     flanks,
     overhang: limit,
     print: { crest: t.crest, lean: t.lean, sag, flank },
+    // its length along its axis, when given: what worm() draws, and how tall it stands to print (printable reads it)
+    ...(p.length === undefined ? {} : { length: size(what, 'length', p.length) }),
   };
 }
 
@@ -164,8 +167,9 @@ export function wormModel(p) {
  * @param {{ module: number, starts?: number, diameter?: number, length: number, bore?: number, pressureAngle?: number, backlash?: number, hand?: 'right' | 'left', flanks?: 'printed' | 'standard', overhang?: number }} p
  */
 export function worm(p) {
-  const w = wormModel(p),
-    length = size('worm', 'length', p.length),
+  // the length checked here first, so a worm with none is refused as worm's (wormModel takes one, or none)
+  const length = size('worm', 'length', p?.length),
+    w = wormModel(p),
     bore = p.bore == null || p.bore === 0 ? 0 : size('worm', 'bore', p.bore),
     m = w.module,
     r = w.pitch / 2;

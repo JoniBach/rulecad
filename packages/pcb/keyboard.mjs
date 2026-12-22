@@ -7,7 +7,7 @@
 //   rows     on the back copper: cathode to cathode under each row of switches, then right and up or down a lane
 //            beside the Pico to its pin
 // Diodes point from the switch to the row (COL2ROW in QMK's terms).
-import { loadRuleSet, mount, mx, pad, picoGpio, picoPin } from './parts.mjs';
+import { loadRuleSet, mountHole, mx, pad, picoGpio, picoPin } from './parts.mjs';
 
 // Keys from a layout file (lib/layout.mjs keys, in key units) -> [{ r, c, x, y, u, n, label }] in mm. The matrix row is
 // the layout row; the matrix column comes from lining every row up with the widest one: each row's keys take, in order,
@@ -63,7 +63,7 @@ export function fromLayout(list, pitch) {
 //                     under: the Pico on header pins under the board, components down, turned so its two rows of pins
 //                     lie in the gaps either side of key row mcu_row + 1, its USB out the mcu_side edge; the matrix is
 //                     drawn by rule and the connections to the Pico autorouted
-//   mcu_gap, mcu_side, mcu_row, mount_holes (1: an M2 hole in each corner, mount('M2'): m2.clearance), thickness
+//   mcu_gap, mcu_side, mcu_row, mount_holes (1: an M2 hole in each corner, mountHole('M2'): m2.clearance), thickness
 // matrix: each key's row and column and the GPIO each row and column uses, for checks and firmware.
 // Lanes beside the Pico, nearest first: each runs from `from` to `to` (its pin's height) and then in to its pin,
 // across every lane nearer than it, so a lane may be given a nearer place only if its run covers none of the other
@@ -465,7 +465,7 @@ export function keyboard(v, keys) {
     parts,
     traces,
     silk: marks,
-    holes: corners.map(([x, y]) => mount('M2', x, y, { set: v.m2 })),
+    holes: corners.map(([x, y]) => mountHole('M2', x, y, { set: v.m2 })),
   }; // (the m2 rules' clearance hole, as the fab drills it)
   const matrix = {
     keys: keys.map((k) => ({ key: `K${k.n}`, ...(k.label ? { label: k.label } : {}), row: k.r, col: k.c })),

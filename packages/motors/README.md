@@ -37,6 +37,11 @@ stepper 5 31 0.59 spec
 So the 48 mm NEMA 17 gets a 22.5 mm pocket for its boss and 3.5 mm holes for M3 × 9 screws, a D-bore 5.2 mm across and
 4.7 mm over its flat, and 16.7 N m at the output of 50:1 gears turning at 12 rpm.
 
+Every function that takes a motor's model takes its name in the catalogue too, as @rulecad/fixings takes a thread by
+name: `mountModel('nema17', { plate: 5 })` is `mountModel(motorModel('nema17'), { plate: 5 })`. A name not in the
+catalogue is refused as `motorModel` refuses it. `printable(model, printer)`, as every library has it, says a motor is
+bought, not printed.
+
 ## The motors
 
 | Name | What it is | Output | Torque |
@@ -145,7 +150,7 @@ strength(gearModel({ module: 1, teeth: 18 }), { width: 6, material: { strength: 
 | Brushless | T = K_t (V − n / KV) / R, at most K_t I_rated, K_t = 60 / (2π KV): nothing at its no-load speed, KV V | The motor constant in SI units (K_t = K_e); the back voltage takes the volts the winding resistance R has left. Without R, a straight line from K_t I_rated to nothing at KV V, marked an estimate |
 | Through gears | T_out = T ratio η, n_out = n / ratio | |
 
-`curve(model, { ratio, efficiency, at: { speed, load } })` from `@rulecad/motors/diagram` draws the torque against speed, as an SVG, with a working point and its load marked.
+`torqueCurve(model, { ratio, efficiency, at: { speed, load } })` from `@rulecad/motors/diagram` (its old name, `curve`, works for one more release) draws the torque against speed, as an SVG, with a working point and its load marked.
 
 A stepper's real curve is on its datasheet when the maker gives one; the kit doesn't have one for any motor yet, says so
 in `how`, and the straight model is on the cautious side of most motors but not all of them. Measure yours.

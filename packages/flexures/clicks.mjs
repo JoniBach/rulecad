@@ -536,7 +536,7 @@ export function youngBistableModel(p, m, o = {}) {
     'young.pins',
     { values: { pin: k.slip.name, slip: k.slip.hole.diameter, press: k.press.hole.diameter } },
   );
-  if (o.printer) for (const x of printable({ thickness: k.t, width: k.W }, o.printer, m)) out.push(x);
+  if (o.printer) for (const x of printable({ thickness: k.t, width: k.W, material: m }, o.printer)) out.push(x);
   let grams = null;
   if (m.density > 0) {
     const mv = (measureVolume(youngBistable(p, { part: 'mover' })) / 1000) * m.density,
@@ -1007,7 +1007,7 @@ export function tensuralBistableModel(p, m, o = {}) {
   );
   if (!ok)
     f('warn', 'the beam solver did not settle at every step: the force curve is a guide only', 'tensural.solver');
-  if (o.printer) for (const x of printable({ thickness: k.t, width: k.W }, o.printer, m)) out.push(x);
+  if (o.printer) for (const x of printable({ thickness: k.t, width: k.W, material: m }, o.printer)) out.push(x);
   let grams = null;
   if (m.density > 0) {
     grams = (measureVolume(tensuralBistable(p)) / 1000) * m.density;

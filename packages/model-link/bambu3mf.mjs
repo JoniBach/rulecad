@@ -20,7 +20,7 @@
 // slicer can name it.
 //   await bambu3mf([{ name, parts: [{ name, triangles, slot }] }], { bed, material }) -> Uint8Array (a zip)
 import { slotOk, SLOT_PROBLEM } from './model.mjs';
-import { mesh } from './mesh.mjs';
+import { mendMesh } from './mesh.mjs';
 import { zip } from './zip.mjs';
 /**
  * @typedef {import('./model-link.mjs').Triangle} Triangle
@@ -170,7 +170,7 @@ export async function bambu3mf(
       parts
         .map(
           (p) =>
-            `  <object id="${p.id}" p:UUID="${uuid(p.id, 1)}" type="model">${meshXml(mesh(p.triangles, work))}</object>\n`,
+            `  <object id="${p.id}" p:UUID="${uuid(p.id, 1)}" type="model">${meshXml(mendMesh(p.triangles, work))}</object>\n`,
         )
         .join('') +
       ' </resources>\n <build/>\n</model>\n';

@@ -19,7 +19,22 @@
 //   files.mjs         the files a fab needs, KiCad's files, and pictures of the board
 //   geometry.mjs      the board's own small geometry (the shared helpers come from @rulecad/fea/geom)
 // circuit.mjs builds a board's Circuit JSON, over board-basics, kept, planes, schematic, route-input, router and repair.
-export { grid, mount, mx, pico, picoPin, picoGpio, part, hybridSwitch, do35, stripModel, header } from './parts.mjs';
+// grid and mount are keyGrid's and mountHole's old names, kept for one release (#490)
+export {
+  keyGrid,
+  grid,
+  mountHole,
+  mount,
+  mx,
+  pico,
+  picoPin,
+  picoGpio,
+  part,
+  hybridSwitch,
+  do35,
+  stripModel,
+  header,
+} from './parts.mjs';
 export { xiao, qwiic, jstph } from './parts.mjs';
 export { fromLayout, laneOrder, keyboard } from './keyboard.mjs';
 export { fromKicad, footprint } from './footprints.mjs';

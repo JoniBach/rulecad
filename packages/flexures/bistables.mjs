@@ -371,7 +371,7 @@ export function tiltedBistableModel(p, m, o = {}) {
   });
   if (!sc.converged)
     f('warn', 'the beam solver did not settle at every step: the force curve is a guide only', 'bistable.solver');
-  if (o.printer) for (const x of printable({ thickness: k.t, width: k.W }, o.printer, m)) out.push(x);
+  if (o.printer) for (const x of printable({ thickness: k.t, width: k.W, material: m }, o.printer)) out.push(x);
   let grams = null;
   if (m.density > 0) {
     grams = (measureVolume(tiltedBistable(p)) / 1000) * m.density;
@@ -741,7 +741,7 @@ export function buckledSwitchModel(p, m, o = {}) {
       { values: { give, squeeze: k.sq } },
     );
   if (!ok) f('warn', 'the beam solver did not settle at every step: the force curve is a guide only', 'switch.solver');
-  if (o.printer) for (const x of printable({ thickness: k.t, width: k.W }, o.printer, m)) out.push(x);
+  if (o.printer) for (const x of printable({ thickness: k.t, width: k.W, material: m }, o.printer)) out.push(x);
   let grams = null;
   if (m.density > 0) {
     grams = (measureVolume(buckledSwitch(p)) / 1000) * m.density;
@@ -1538,7 +1538,7 @@ export function tiltedTristableModel(p, m, o = {}) {
     f('warn', 'the beam solver did not settle at every step: the force curve is a guide only', 'tristable.solver');
   if (o.printer)
     for (const t of new Set([A.t, B.t]))
-      for (const x of printable({ thickness: t, width: k.W }, o.printer, m)) out.push(x);
+      for (const x of printable({ thickness: t, width: k.W, material: m }, o.printer)) out.push(x);
   let grams = null;
   if (m.density > 0) {
     grams = (measureVolume(tiltedTristable(p)) / 1000) * m.density;

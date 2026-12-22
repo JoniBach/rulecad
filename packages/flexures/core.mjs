@@ -269,7 +269,7 @@ export function leaf(p) {
 export function leafModel(p, m) {
   m = need('leafModel', p, m, ['length', 'thickness', 'width']);
   profileSizes('leafModel', p);
-  if (shaped(p)) return beamModel(p, m, 'leaf');
+  if (shaped(p)) return shapedBeamModel(p, m, 'leaf');
   const { length: L, thickness: t, width: w } = p,
     { E } = m;
   const stiffness = (E * w * t ** 3) / (4 * L ** 3),
@@ -293,7 +293,7 @@ export function fixedGuided(p) {
 export function fixedGuidedModel(p, m) {
   m = need('fixedGuidedModel', p, m, ['length', 'thickness', 'width']);
   profileSizes('fixedGuidedModel', p);
-  if (shaped(p)) return beamModel(p, m, 'guided');
+  if (shaped(p)) return shapedBeamModel(p, m, 'guided');
   const { length: L, thickness: t, width: w } = p,
     { E } = m;
   const stiffness = (E * w * t ** 3) / L ** 3,
@@ -406,13 +406,19 @@ function straightBeamOutline(p, ends) {
  * @param {ShapedLeaf} p @param {Material} m @param {'leaf' | 'guided'} ends
  * @returns {Model & { least: number, energy: (travel: number) => number }}
  */
-export function beamModel(p, mat, ends = 'leaf') {
-  const { E } = need('beamModel', p, mat, ['length', 'thickness', 'width']);
-  profileSizes('beamModel', p);
+export function shapedBeamModel(p, mat, ends = 'leaf') {
+  const { E } = need('shapedBeamModel', p, mat, ['length', 'thickness', 'width']);
+  profileSizes('shapedBeamModel', p);
   return profiled(beamProfile(p, ends), p.length, p.width, E, ends);
 }
+/**
+ * The old name of shapedBeamModel, kept for one release (#490): @rulecad/frames' beamModel is a frame's beam, cut
+ * from a profile, and means another thing, so this one is shapedBeamModel.
+ * @deprecated use shapedBeamModel
+ */
+export const beamModel = shapedBeamModel;
 // A beam L long whose half-thickness is half(s) at s from its root, integrated in 600 slices (Euler-Bernoulli): a leaf
-// (a force at the tip) or a guided beam (the tip held from turning). What beamModel and the pinned leaf share.
+// (a force at the tip) or a guided beam (the tip held from turning). What shapedBeamModel and the pinned leaf share.
 function profiled(half, L, w, E, ends) {
   const n = 600,
     ds = L / n;
@@ -2300,15 +2306,18 @@ export function tweezersModel(p, m) {
 /**
  * How a flexure prints, as findings (pass, warn, fail, in plain words): the thickness in whole extrusion lines and at
  * least two of them, the width in whole layers, the strain at its travel against the material's limit, and whether a
- * stop bounds its travel.
- * @param {{ thickness: number, width: number, travel?: number, stop?: number | false }} p stop: the travel a stop allows,
- *   or false for a flexure with none (a warning: its travel could exceed the material's limit)
+ * stop bounds its travel. Called as every package's printable is, printable(part, printer): what the check needs
+ * beyond the printer is carried in the part.
+ * @param {{ thickness: number, width: number, travel?: number, stop?: number | false, material?: Material & { name?: string }, model?: Model }} p
+ *   stop: the travel a stop allows, or false for a flexure with none (a warning: its travel could exceed the
+ *   material's limit); material: with strainLimit, to check the travel and the stop; model: the flexure's model
+ *   (leafModel and the others), whose strain and travel they are checked by
  * @param {{ line: number, layer: number, wall_min?: number }} printer
- * @param {Material & { name?: string }} [material] with strainLimit, to check the travel
- * @param {Model} [model]
+ * @param {Material & { name?: string }} [material] the old form, kept for one release: give it in the part instead
+ * @param {Model} [model] the old form, kept for one release: give it in the part instead
  * @returns {import('./finding-type.mjs').Finding[]}
  */
-export function printable(p, printer, material, model) {
+export function printable(p, printer, material = p?.material, model = p?.model) {
   // its thickness and width checked as sizes (its stop may be false, for a flexure with none, so it is left out)
   need('printable', p && typeof p === 'object' ? { thickness: p.thickness, width: p.width } : p, [
     'thickness',

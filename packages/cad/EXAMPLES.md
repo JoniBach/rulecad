@@ -316,7 +316,7 @@ screwed into it.
 ```js projects/home/objects/pad.js
 // A key matrix on the keyboard recipe: the board and its matrix (rows, columns, GPIO) for the firmware.
 export function main (v) {
-  const keys = v.pcb.grid(v.rows, v.cols, v.mx.pitch)
+  const keys = v.pcb.keyGrid(v.rows, v.cols, v.mx.pitch)
   return v.pcb.keyboard(v, keys)
 }
 ```
@@ -332,9 +332,9 @@ npx cad export home/pad
 ```
 
 The board's mounting holes are named by their screws' thread. The keyboard recipe draws one in each corner with
-`v.pcb.mount('M2', x, y)`, which sizes it from the thread's rule set: `m2.clearance`, 2.4 mm (ISO 273's normal
+`v.pcb.mountHole('M2', x, y)`, which sizes it from the thread's rule set: `m2.clearance`, 2.4 mm (ISO 273's normal
 clearance hole), as the fab drills it, with nothing added for a printer. A board drawn by hand names its own the same
-way, in its `holes`: `v.pcb.mount('M2', 10, 5)`, or `v.pcb.mount('M2', 10, 5, { fit: 'close' })` for the close hole.
+way, in its `holes`: `v.pcb.mountHole('M2', 10, 5)`, or `v.pcb.mountHole('M2', 10, 5, { fit: 'close' })` for the close hole.
 
 ### The case
 
@@ -2538,7 +2538,7 @@ export function main (v) {
   const f = v.flexures, material = f.flexureMaterial({ modulus: v.petg.modulus, strength: v.petg.strength, name: 'PETG' })
   const leaf = { length: v.leaf_l, thickness: v.leaf_t, width: v.thick, gap: v.gap, taper: v.taper, fillet: v.fillet, shuttle: v.pen_x - v.block_x - v.leaf_l + v.pen_wall, base: v.block_x * 2 }
   const model = f.parallelGuideModel(leaf, { E: v.petg.modulus })
-  for (const x of f.printable({ thickness: v.leaf_t, width: v.thick, travel: v.travel }, v.printer, material, model)) if (x.level === 'fail') throw new Error(x.text)
+  for (const x of f.printable({ thickness: v.leaf_t, width: v.thick, travel: v.travel, material, model }, v.printer)) if (x.level === 'fail') throw new Error(x.text)
   const guide = translate([v.block_x, 0, 0], f.parallelGuide(leaf))
   const block = cuboid({ size: [v.block_x * 2, v.shuttle * 2, v.thick], center: [0, 0, v.half] })
   const frameBody = cuboid({ size: [v.frame_x + v.block_x, v.frame_top - v.frame_low, v.thick], center: [(v.frame_x - v.block_x) / 2, (v.frame_top + v.frame_low) / 2, v.half] })
@@ -3838,7 +3838,7 @@ export function main (v) {
   const bearing = { bore: v.rod_d, outer_diameter: v.lm_d, length: v.lm_l }
   const pockets = [-1, 1].map((s) => v.shapes.lm8uuPocket(bearing, { fit: 'press', printer: v.printer, at: [s * v.rod_gap, 0, v.high], into: '-z', through: true }))
   const nut = { flange_diameter: v.flange, flange_thickness: v.flange_t, body_diameter: v.nut_d, length: v.nut_l, hole_circle: v.hole_c, hole_count: v.holes, hole_diameter: v.hole_d }
-  const trap = v.shapes.nutTrap(nut, { printer: v.printer, at: [0, 0, v.high], depth: v.high + 1 })
+  const trap = v.shapes.nutTrapCut(nut, { printer: v.printer, at: [0, 0, v.high], depth: v.high + 1 })
   return v.ops.subtract(body, pockets, trap)
 }
 ```

@@ -411,7 +411,8 @@ hollows and hooked lips the dimensions do not describe, and come out 8 to 21% he
 
 `printable(x)` takes a beam's model, its solid or a profile's model. A beam given `printed` gets its `beam.printable`
 findings (below); any other beam, and a profile, fails: it is bought and cut, and what prints is the parts that fasten
-to it.
+to it. It takes a printer second, as every library's `printable(model, printer)` does, but reads the one the beam was
+made for.
 
 ## Printed beams
 

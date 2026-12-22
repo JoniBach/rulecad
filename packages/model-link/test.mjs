@@ -11,7 +11,7 @@ import {
   bambu3mf,
   filename,
   fromSTL,
-  frame,
+  frameMatrix,
   jointValues,
   placeItems,
   fromShapes,
@@ -110,7 +110,7 @@ test('bambu3mf with a date gives the same bytes every time', async () => {
 
 test('motion: each joint type moves its child as it says, followers follow, and a link carries it', async () => {
   const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
-    here = frame([0, 0, 0]),
+    here = frameMatrix([0, 0, 0]),
     r = (m) => m.map((x) => Math.round(x * 1000) / 1000 + 0);
   const at = (type, v, extra = {}) => {
     const mo = {
@@ -121,7 +121,7 @@ test('motion: each joint type moves its child as it says, followers follow, and 
           type,
           parent: 0,
           child: 1,
-          a: frame([10, 0, 0]),
+          a: frameMatrix([10, 0, 0]),
           b: here,
           dofs: v.map((x) => [-1000, 1000, x]),
           ...extra,

@@ -434,16 +434,21 @@ function rays(T) {
 /**
  * Is a point inside a closed solid? A ray from the point is followed through the solid's faces: an odd number of
  * crossings means inside. Used to follow a screw's path: clear where it should be a hole, solid where it should grip.
- * @param {Point} p @param {Face[]} faces a closed solid
+ * The shape comes first and the point second, as every package's inside takes them (pcb's, smooth's, topopt's). The
+ * old order, inside(point, faces), is still read for one release: a point is a list of numbers, and faces never are.
+ * @param {Face[]} faces a closed solid @param {Point} p
  * @returns {boolean}
  */
-export function inside(p, faces) {
+export function inside(faces, p) {
+  if (numbers(faces) && !numbers(p)) [faces, p] = [p, faces]; // the old order, kept for one release (#490)
   if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite))
     throw new Error(`inside: the point is [x, y, z] in numbers (got ${JSON.stringify(p)})`);
   let n = 0;
   for (const [a, b, c] of tris(faces)) if (crosses(p, RAY, a, b, c)) n++;
   return n % 2 === 1;
 }
+// A point, or something written as one (a list of numbers, not of faces): what tells inside's two orders apart
+const numbers = (x) => Array.isArray(x) && x.every((c) => !Array.isArray(c));
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

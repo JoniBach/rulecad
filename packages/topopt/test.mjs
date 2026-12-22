@@ -12,7 +12,7 @@ import {
   inside,
   bounds,
   mma,
-  printable,
+  printableDensities,
   refine,
   despike,
   reduce,
@@ -670,7 +670,7 @@ test('a twist: forces adding to nothing are reported as the moment they turn wit
   );
 });
 
-test('printable: hanging cells are emptied before a result is drawn; kept cells stay and hold things up; short bridges stay', () => {
+test('printableDensities: hanging cells are emptied before a result is drawn; kept cells stay and hold things up; short bridges stay', () => {
   const size = { nx: 5, ny: 1, nz: 4 },
     at = (i, k) => k * 5 + i,
     d = new Float64Array(20);
@@ -678,7 +678,7 @@ test('printable: hanging cells are emptied before a result is drawn; kept cells 
   [at(0, 0), at(0, 1), at(1, 2), at(3, 2), at(4, 3)].forEach((e) => (d[e] = 1));
   const keep = new Uint8Array(20);
   keep[at(4, 3)] = 1;
-  const r = printable(size, d, { up: '+z', keep });
+  const r = printableDensities(size, d, { up: '+z', keep });
   assert.equal(r.emptied, 1);
   assert.equal(r.density[at(3, 2)], 0);
   assert.equal(r.density[at(1, 2)], 1);
@@ -687,13 +687,13 @@ test('printable: hanging cells are emptied before a result is drawn; kept cells 
   const row = new Float64Array(20);
   [at(0, 0), at(0, 1), at(1, 1), at(2, 1), at(3, 1), at(3, 2)].forEach((e) => (row[e] = 1));
   // ((1, 1) rests on (0, 0) diagonally; (2, 1) and (3, 1) hang, and (3, 2) rests on them)
-  assert.equal(printable(size, row, { up: '+z', reach: 0 }).emptied, 3);
-  assert.equal(printable(size, row, { up: '+z', reach: 1 }).emptied, 1);
-  assert.equal(printable(size, row, { up: '+z', reach: 2 }).emptied, 0);
+  assert.equal(printableDensities(size, row, { up: '+z', reach: 0 }).emptied, 3);
+  assert.equal(printableDensities(size, row, { up: '+z', reach: 1 }).emptied, 1);
+  assert.equal(printableDensities(size, row, { up: '+z', reach: 2 }).emptied, 0);
   // Built the other way up, the bed is the top layer
   const flipped = new Float64Array(20);
   [at(2, 3), at(2, 2), at(2, 0)].forEach((e) => (flipped[e] = 1));
-  assert.equal(printable(size, flipped, { up: '-z' }).emptied, 1);
+  assert.equal(printableDensities(size, flipped, { up: '-z' }).emptied, 1);
 });
 
 test('a tip left hanging under a smoothed surface is lifted level with its neighbours, so nothing starts in mid-air', () => {

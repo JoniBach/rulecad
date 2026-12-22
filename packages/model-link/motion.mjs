@@ -60,9 +60,10 @@ const tz = (d) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, d];
 // Turned about x, then y, then z (degrees), as an assembly's rotate
 /** @type {(degrees: number[]) => number[]} */
 export const turn = ([x, y, z]) => mul(rz(z), mul(ry(y), rx(x)));
-// A frame from where it is, its z axis and the way its x axis points (default: along x, or y if z is along x)
+// A frame from where it is, its z axis and the way its x axis points (default: along x, or y if z is along x), as a
+// 3 × 4 matrix of 12 numbers, row by row
 /** @param {number[]} at @param {number[]} [axis] @param {number[]} [ref] @returns {number[]} */
-export function frame(at, axis = [0, 0, 1], ref) {
+export function frameMatrix(at, axis = [0, 0, 1], ref) {
   const unit = (v) => {
     const l = Math.hypot(...v);
     if (!(l > 1e-12)) throw new Error('an anchor axis has no length');
@@ -76,6 +77,13 @@ export function frame(at, axis = [0, 0, 1], ref) {
     y = cross(z, x);
   return [x[0], y[0], z[0], at[0], x[1], y[1], z[1], at[1], x[2], y[2], z[2], at[2]];
 }
+/**
+ * The old name of frameMatrix, kept for one release (#490): @rulecad/fea/frame's frame analyses a frame of beams, and
+ * means another thing, so this one is frameMatrix.
+ * @deprecated use frameMatrix
+ * @type {typeof frameMatrix}
+ */
+export const frame = frameMatrix;
 // The turn that takes z to v, the shortest way
 function zTo(v) {
   const l = Math.hypot(...v),

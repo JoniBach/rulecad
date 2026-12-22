@@ -1,6 +1,6 @@
 // Print files from a model (@rulecad/model-link): their names, STL in and out, and the 3MF of the parts picked.
 import { LIMITS, triangles, partsOf } from './model.mjs';
-import { mesh } from './mesh.mjs';
+import { mendMesh } from './mesh.mjs';
 import { bambu3mf } from './bambu3mf.mjs';
 /**
  * @typedef {import('./model-link.mjs').Triangle} Triangle
@@ -98,7 +98,7 @@ export function stl(m, keep, { generator = 'rulecad' } = {}) {
 export function stlFile(parts, { generator = 'rulecad', name = '' } = {}) {
   const work = { budget: 2e6 + 100 * parts.reduce((n, p) => n + p.length, 0) }; // one mend budget for the file
   const tris = parts.flatMap((p) => {
-      const { verts, tris: t } = mesh(p, work);
+      const { verts, tris: t } = mendMesh(p, work);
       return t.map((ids) => ids.map((i) => verts[i]));
     }),
     buf = new ArrayBuffer(84 + 50 * tris.length),

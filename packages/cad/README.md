@@ -307,12 +307,12 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
   fit on a shaft is an estimate until it is measured).
 - `v.flexures`: compliant mechanisms (`@rulecad/flexures`): `leaf`, `fixedGuided`, `parallelGuide`, `serpentine`,
   `notchHinge`, `bistable`, `livingHinge` as shapes, each with a `<name>Model(shape, { E })` giving its stiffness and the
-  strain at a travel, and `printable(shape, printer, material, model)` for how it prints. Drawn flat: bending along y,
-  width up z, so a flexure bends within its layers. Each snap pin drawn with `v.flexures.snapPin` (or
+  strain at a travel, and `printable({ ...shape, travel, material, model }, printer)` for how it prints. Drawn flat:
+  bending along y, width up z, so a flexure bends within its layers. Each snap pin drawn with `v.flexures.snapPin` (or
   `v.fixings.snapPin`) is kept with the build and held by `cad check` to the strain a pin named in a fit is held to
   (`pin.strain`, `fixings.snap_pin_brief` of the project's plastic): one whose halves would bend past it fails, naming
   the barb (`lip`) and the slot that would pass.
-- `v.motors`: motors (`@rulecad/motors`): `motorModel`, `mount` and `bore` for the holes a part needs round a motor and its shaft, `performance` for its torque and speed. In an assembly a motor is an item (see Motors).
+- `v.motors`: motors (`@rulecad/motors`): `motorModel`, `mount` and `bore` for the holes a part needs round a motor and its shaft, `performance` for its torque and speed. Each takes a motor's model or its name in the catalogue (`v.motors.mountModel('nema17', { plate })`). In an assembly a motor is an item (see Motors).
 - `v.fixings`: screws, nuts and inserts (`@rulecad/fixings`), bound to the project: `hole('M3', { kind: 'pilot', at })`
   for a hole sized by what it is for, `counterbore`, `countersink`, `nutPocket`, `nutTrap`, `squareNutSlot` and
   `insertBoss` for seats, `screw`, `nut`, `washer` and `insert` as light reference solids, `thread` for one cut to
@@ -327,7 +327,8 @@ so in one line (on stderr), so that a workspace from elsewhere can't send your l
   `slotModel`, `beamModel`, `beam` and `outline`. A profile measured into this workspace's `rules/` (`cad measure
   --profile`) is read before the kit's, with its outline. In an assembly a beam is an item (see Beams).
 - `v.gears`: gears (`@rulecad/gears`): `spur`, `rack` and `internal` as shapes, from a module and teeth, each with its
-  model (`gearModel`, `rackModel`, `internalModel`) and `printable(model, printer, width)`. Drawn flat: the axis up z,
+  model (`gearModel`, `rackModel`, `internalModel`, given the `width` to carry it) and `printable(model, printer)`.
+  Every library that has one takes `printable(model, printer)` and gives findings. Drawn flat: the axis up z,
   the first tooth on +x, the face on the bed. Two gears in an assembly mesh with a joint's `mesh` (see Joints).
 - A rule set can also carry `"footprints"` (pad data from @rulecad/pcb's `fromKicad`, with its source), which a
   board's code reads as `v.parts.footprints.usb_c`.

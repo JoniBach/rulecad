@@ -138,7 +138,7 @@ numbers with findings and the other the solid to cut or show.
 | `thread(m, { length, internal })` and `threadModel` | A real thread to print (2.4) |
 | `engagement`, `stripping`, `preload`, `seating` | Whether enough thread is engaged, the load that strips it, the clamp force from a tightening torque, the pressure under the head |
 | `lengthFor(stack, m)` | The sold length that passes through a stack and engages enough at the far end |
-| `printable(m)` | What a printer can make of it, as findings |
+| `printable(m, printer?)` | What a printer can make of it, as findings (the printer the model was made with) |
 
 Refusals are by name: a thread nobody has a set for, a head form that size is not made in, a length nobody sells, a
 pocket deeper than the part.

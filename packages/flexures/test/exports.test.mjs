@@ -131,6 +131,7 @@ const PUBLIC = [
   'serpentineModel',
   'shapeCurve',
   'shapeOf',
+  'shapedBeamModel',
   'size',
   'sliderCrank',
   'sliderCrankModel',

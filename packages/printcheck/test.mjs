@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { check, seams, bounds, shape, islands } from '@rulecad/printcheck';
+import { check, seams, bounds, meshPieces as shape, islands } from '@rulecad/printcheck';
 import { box } from '../../test/box.mjs';
 import { tri, union, translate, cuboid } from '../../test/jscad.mjs';
 import jscad from '@jscad/modeling';

@@ -488,10 +488,22 @@ export function beamAnchor(b, address) {
  * What a printer can make of it, as findings. A printed beam (beamModel's printed) says how it prints and what stops it:
  * a slot in a side face lying down, lips that hang out over the cavity, a length past the bed. A beam of a profile not
  * printed is bought and cut from stock, and so is a profile: both fail.
+ * Called as every package's printable is, printable(model, printer): a printed beam's findings were judged for the
+ * printer its model was made with (beamModel's printed), so a printer given here is not read.
  * @param {Beam | Profile | object} x a beam's or a profile's model, or a solid beam() or printedBeam() made
+ * @param {object} [printer] not read: a printed beam's model holds its own printer's findings
  * @returns {import('./finding-type.mjs').Finding[]}
  */
-export function printable(x) {
+export function printable(x, printer) {
+  if (printer != null && typeof printer !== 'object')
+    refuse(
+      'frames.input',
+      `printable: the printer is its figures ({ line, layer, ... }) or nothing, not ${shown(printer)}`,
+      {
+        field: 'printer',
+        got: printer,
+      },
+    );
   const m = x?.model?.kind === 'beam' ? x.model : x;
   if (m?.kind === 'beam' && m.printed) return m.findings.filter((f) => f.code === 'beam.printable');
   if (m?.kind === 'beam')

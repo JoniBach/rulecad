@@ -526,8 +526,8 @@ function screwHole(what, given, part, comp) {
  *   hole: the screws' holes as drawn, in mm
  * @returns {object} a JSCAD geom3 to subtract, with .flange and .body the diameters as drawn, and .hole the screws' holes as drawn
  */
-export function nutTrap(nut, { fit, hole: hole_, printer, at = [0, 0, 0], depth } = {}) {
-  const what = 'nutTrap',
+export function nutTrapCut(nut, { fit, hole: hole_, printer, at = [0, 0, 0], depth } = {}) {
+  const what = 'nutTrapCut',
     p = printerOf(what, printer),
     comp = size(what, 'printer.hole_comp', p.hole_comp, { zero: true }),
     gap = fit ?? 2 * size(what, 'printer.fit', p.fit),
@@ -543,7 +543,7 @@ export function nutTrap(nut, { fit, hole: hole_, printer, at = [0, 0, 0], depth 
     R = (flange + comp + gap) / 2;
   if (circle / 2 + (hole - comp) / 2 > R + 0.01 || circle / 2 - (hole - comp) / 2 < r)
     throw new Error(
-      `nutTrap: holes on a ${circle} mm circle don't fall between the ${body} mm body and the ${flange} mm flange`,
+      `nutTrapCut: holes on a ${circle} mm circle don't fall between the ${body} mm body and the ${flange} mm flange`,
     );
   const cuts = [tear(R, R, OUT, -t), tear(r, r, -t + EDGE, -D - OUT)],
     holes = Array.from({ length: n }, (_, i) => {
@@ -587,8 +587,8 @@ export function pulleyBore(
  * @param {{ pitch: number, width: number }} belt @param {{ length: number, height: number, wall: number, at?: number[] }} o
  * @returns {object} a JSCAD geom3 to add, x along the belt, z up
  */
-export function beltClamp(belt, { length, height, wall, at = [0, 0, 0] } = {}) {
-  const what = 'beltClamp',
+export function beltComb(belt, { length, height, wall, at = [0, 0, 0] } = {}) {
+  const what = 'beltComb',
     pitch = size(what, 'pitch', belt?.pitch),
     width = size(what, 'width', belt.width);
   size(what, 'length', length);
@@ -615,3 +615,17 @@ export function beltClamp(belt, { length, height, wall, at = [0, 0, 0] } = {}) {
   // drawn in x and z, pushed out along y: turned a quarter about x, it runs from -across to 0 in y, so moved half back
   return translate([at[0], at[1] + across / 2, at[2]], rotateX(Math.PI / 2, extrudeLinear({ height: across }, side)));
 }
+
+/**
+ * The old name of nutTrapCut, kept for one release (#490): @rulecad/fixings' nutTrap takes a thread by name and means
+ * another thing, so this one is nutTrapCut. (A lead-screw nut's pocket, flange and all.)
+ * @deprecated use nutTrapCut
+ */
+export const nutTrap = nutTrapCut;
+
+/**
+ * The old name of beltComb, kept for one release (#490): @rulecad/frames' beltClamp draws a belt clamp from its
+ * model (beltClampModel) and means another thing, so this one is beltComb.
+ * @deprecated use beltComb
+ */
+export const beltClamp = beltComb;

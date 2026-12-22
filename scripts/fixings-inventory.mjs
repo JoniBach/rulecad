@@ -396,7 +396,7 @@ export const DELIBERATE = [
   {
     file: 'examples/thin-picro/projects/thin-picro/objects/module.json',
     name: 'hole_d',
-    why: "The module is a drop-in for a Raspberry Pi Pico, so its two holes are the Pico's 2.1 mm, and cases made for a Pico fit it. It goes through v.pcb.mount('M2', ..., { d }), which reads the M2 set and refuses a hole that would not pass the screw; the set's clearance (2.4 mm) would move the fab drill",
+    why: "The module is a drop-in for a Raspberry Pi Pico, so its two holes are the Pico's 2.1 mm, and cases made for a Pico fit it. It goes through v.pcb.mountHole('M2', ..., { d }), which reads the M2 set and refuses a hole that would not pass the screw; the set's clearance (2.4 mm) would move the fab drill",
   },
   {
     file: 'examples/thin-picro/projects/thin-picro/objects/module.json',
@@ -621,7 +621,7 @@ export const SWEPT = [
   },
   {
     place: 'packages/keyboard-layout',
-    why: "Key positions only: no holes. A keyboard board's corner holes are pcb's mount('M2', { set: v.m2 }), which reads the M2 set; a case reads them through pcb.holes() and fastens with fasten",
+    why: "Key positions only: no holes. A keyboard board's corner holes are pcb's mountHole('M2', { set: v.m2 }), which reads the M2 set; a case reads them through pcb.holes() and fastens with fasten",
   },
   {
     place: 'packages/viewer',
@@ -637,7 +637,7 @@ export const SWEPT = [
   },
   {
     place: 'examples/bench/projects/arm/objects/zcar.json',
-    why: "The T8 nut's flange holes read t8_nut.mount_hole_diameter, the bought nut's own rule set, through shapes' nutTrap: no thread typed by hand",
+    why: "The T8 nut's flange holes read t8_nut.mount_hole_diameter, the bought nut's own rule set, through shapes' nutTrapCut: no thread typed by hand",
   },
 ];
 // The entry in DELIBERATE for a variable (by its file, its name and, in a document, its JSON block's path), or for a

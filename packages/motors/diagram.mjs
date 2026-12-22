@@ -6,12 +6,12 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 /**
  * Torque against speed, as an SVG: the curve performance() gives, with the working point marked and what it rests on.
- * @param {import('./motors.mjs').Motor} m a motorModel
+ * @param {import('./motors.mjs').Motor | string} m a motorModel, or a motor's name in the catalogue
  * @param {{ supply?: number, ratio?: number, efficiency?: number, at?: { speed: number, load?: number }, width?: number, height?: number }} [o]
  *   ratio and efficiency: of the gears after it (the curve is the output's); at: an output speed (rpm) and load (N m) to mark
  * @returns {string} an SVG
  */
-export function curve(m, o = {}) {
+export function torqueCurve(m, o = {}) {
   const { supply, ratio = 1, efficiency = 1, at, width = 640, height = 380 } = o;
   const ask = (speed) => performance(m, { speed, ratio, efficiency, ...(supply != null ? { supply } : {}) });
   const first = ask(0),
@@ -65,3 +65,11 @@ export function curve(m, o = {}) {
   );
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${out.join('')}</svg>\n`;
 }
+
+/**
+ * The old name of torqueCurve, kept for one release (#490): @rulecad/flexures' curve draws a curved flexure, and means
+ * another thing, so this one is torqueCurve.
+ * @deprecated use torqueCurve
+ * @type {typeof torqueCurve}
+ */
+export const curve = torqueCurve;

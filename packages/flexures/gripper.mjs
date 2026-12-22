@@ -592,10 +592,8 @@ export function gripperJawsModel(p, m, o) {
     );
   if (o.printer)
     for (const x of printable(
-      { thickness: k.t, width: k.W, travel: +k.stroke.toFixed(2), stop: +k.so.toFixed(2) },
+      { thickness: k.t, width: k.W, travel: +k.stroke.toFixed(2), stop: +k.so.toFixed(2), material: m, model: guide },
       o.printer,
-      m,
-      guide,
     ))
       out.push(x);
   else {

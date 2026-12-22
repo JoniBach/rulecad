@@ -1,7 +1,7 @@
 // Enclosure helpers: the pieces printed cases are made of, drawn the same way everywhere, so a family of parts looks
 // like one system. Footprints are in x and y, centred on 0; z is up, from the bed. Every slope is 45 degrees, so
 // everything prints without supports when the part lies as drawn.
-//   outline(w, h, { round, bevel })   a rectangle with rounded (round: radius) or cut (bevel: along each side) corners
+//   rectOutline(w, h, { round, bevel })   a rectangle with rounded (round: radius) or cut (bevel: along each side) corners
 //   slab({ width, height, depth, round, bevel, bottom, top })   a block on that outline; bottom and top slope its lower
 //     and upper edges in at 45 degrees (bottom: against elephant's foot; top: a bevelled front edge)
 //   shell({ ...slab, wall, floor })   a slab hollowed out from floor up, open at the top
@@ -24,8 +24,8 @@ const { translate, rotateX, rotateY } = jscad.transforms,
 const THIN = 1e-3; // the height of a slice that hulls join into slopes
 
 /** A rectangle with rounded or cut corners, centred on 0. @returns {object} geom2 */
-export function outline(w, h, { round = 0, bevel = 0, segments = 32 } = {}) {
-  if (!(w > 0) || !(h > 0)) throw new Error(`outline: ${w} × ${h} mm is not a shape`); // (NaN and missing too)
+export function rectOutline(w, h, { round = 0, bevel = 0, segments = 32 } = {}) {
+  if (!(w > 0) || !(h > 0)) throw new Error(`rectOutline: ${w} × ${h} mm is not a shape`); // (NaN and missing too)
   if (round > 0)
     return roundedRectangle({ size: [w, h], roundRadius: Math.min(round, w / 2 - THIN, h / 2 - THIN), segments });
   if (bevel > 0) {
@@ -55,7 +55,10 @@ const inset = (o, d) => ({
   bevel: o.bevel ? Math.max(o.bevel - d * (2 - Math.SQRT2), 0) : 0,
 });
 const slice = (o, d, z0, z1 = z0 + THIN) =>
-  translate([0, 0, z0], extrudeLinear({ height: z1 - z0 }, outline(o.width - d * 2, o.height - d * 2, inset(o, d))));
+  translate(
+    [0, 0, z0],
+    extrudeLinear({ height: z1 - z0 }, rectOutline(o.width - d * 2, o.height - d * 2, inset(o, d))),
+  );
 
 // A slab's sizes, checked in the name of the helper that was called (slab, shell or lid)
 function slabSizes(what, { width, height, depth, round = 0, bevel = 0, bottom = 0, top = 0 }) {
@@ -94,7 +97,7 @@ export function shell({ wall, floor, ...o }) {
   return seal(
     subtract(
       slab(o),
-      translate([0, 0, floor], extrudeLinear({ height: o.depth }, outline(room.width, room.height, room))),
+      translate([0, 0, floor], extrudeLinear({ height: o.depth }, rectOutline(room.width, room.height, room))),
     ),
   );
 }
@@ -121,7 +124,7 @@ export function lid({ width, height, round = 0, bevel = 0, thick, edge = 0, wall
   if (!lip) return plate;
   const out = inset(o, wall + fit),
     hole = inset(o, wall + fit + ring);
-  const band = subtract(outline(out.width, out.height, out), outline(hole.width, hole.height, hole));
+  const band = subtract(rectOutline(out.width, out.height, out), rectOutline(hole.width, hole.height, hole));
   // (the lip stands on the plate's back face: the seams round its foot joined, so plate and lip are one closed solid)
   return seal(union(plate, translate([0, 0, thick], extrudeLinear({ height: lip }, band))));
 }
@@ -204,3 +207,10 @@ export function vents({ count, width, pitch, length, depth }) {
     ),
   );
 }
+
+/**
+ * The old name of rectOutline, kept for one release (#490): @rulecad/frames' outline gives a profile's section and
+ * means another thing, so this one is rectOutline.
+ * @deprecated use rectOutline
+ */
+export const outline = rectOutline;

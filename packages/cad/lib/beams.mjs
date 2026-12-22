@@ -25,7 +25,7 @@ import {
   printedBeam,
   printedInPlace,
 } from '@rulecad/frames';
-import { frame } from '@rulecad/model-link';
+import { frameMatrix as frame } from '@rulecad/model-link';
 import { paths } from './workspace.mjs';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';

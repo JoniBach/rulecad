@@ -176,7 +176,7 @@ try {
     },
     { load },
   ).values;
-  const { board, matrix } = pcb.keyboard(v, pcb.grid(3, 3, v.mx.pitch));
+  const { board, matrix } = pcb.keyboard(v, pcb.keyGrid(3, 3, v.mx.pitch));
   const json = await pcb.render(board),
     found = await pcb.checks(json, v, matrix);
   const [drawing, schematic] = await pcb.views(json);

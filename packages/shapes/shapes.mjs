@@ -156,13 +156,33 @@ export function cut(a, b, margin = 0.05) {
   return geom3.create([...far, ...geom3.toPolygons(subtract(geom3.create(near), b))]);
 }
 
-export const size = (g) => {
+/**
+ * A solid's or an outline's size in plan, [x, y] in mm, from its bounding box.
+ * @param {object} g a JSCAD geom2 or geom3 @returns {number[]}
+ */
+export const planSize = (g) => {
   const [lo, hi] = measureBoundingBox(g);
   return [hi[0] - lo[0], hi[1] - lo[1]];
 };
+/**
+ * The old name of planSize, kept for one release (#490): @rulecad/flexures' size is its sizers, and means another
+ * thing, so this one is planSize.
+ * @deprecated use planSize
+ */
+export const size = planSize;
 export { scale };
-export { outline, slab, shell, lid, dovetail, gabled, diamond, vents } from './enclosure.mjs';
-export { countersink, teardropHole, nutPocket, crushRibs, wallOpening, plug } from './features.mjs';
+// the old names (outline, countersink, nutPocket, nutTrap, beltClamp, size) are kept for one release (#490)
+export { rectOutline, outline, slab, shell, lid, dovetail, gabled, diamond, vents } from './enclosure.mjs';
+export {
+  countersinkCut,
+  countersink,
+  teardropHole,
+  nutPocketCut,
+  nutPocket,
+  crushRibs,
+  wallOpening,
+  plug,
+} from './features.mjs';
 export {
   seatSize,
   bearingSeat,
@@ -172,8 +192,10 @@ export {
   shaftShoulder,
   clipGroove,
   lm8uuPocket,
+  nutTrapCut,
   nutTrap,
   pulleyBore,
+  beltComb,
   beltClamp,
 } from './seats.mjs';
 export { ops } from './ops.mjs';

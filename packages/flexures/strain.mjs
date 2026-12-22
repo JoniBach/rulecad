@@ -207,10 +207,13 @@ function jointStrain(mech, n, j) {
     most = Math.abs(u?.most || 0);
   if (printer)
     for (const x of flexures.printable(
-      { thickness: Math.min(...[j.params.thickness ?? j.params.neck].flat()), width: j.params.width },
+      {
+        thickness: Math.min(...[j.params.thickness ?? j.params.neck].flat()),
+        width: j.params.width,
+        material,
+        model: m,
+      },
       printer,
-      material,
-      m,
     ))
       f(x.level, `${n}: ${x.text}`, x.code, { joint: n });
   const e = Math.abs(m.strain(toModel(m.signed ? u?.most || 0 : most))); // (a curve isn't the same both ways: its strain the way it's moved)

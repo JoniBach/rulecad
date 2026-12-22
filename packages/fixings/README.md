@@ -1110,7 +1110,8 @@ fixings.fit sizes
 ### Printability
 
 `printable(x)` gives what a printer can make of anything this package draws, as findings: pass a model or the solid
-made from it. A hole, a seat or a printed thread gives its `.printable` finding for the direction it was drawn for
+made from it. It takes a printer second, as every library's `printable(model, printer)` does, but reads the one the
+model was made with. A hole, a seat or a printed thread gives its `.printable` finding for the direction it was drawn for
 (a teardrop on its side, a 45° roof going up from the bed, a laid-back flank). A fixing, and a screw, nut, washer or
 insert drawn as a light solid, is bought, so it fails, and says how to draw it with its thread.
 
