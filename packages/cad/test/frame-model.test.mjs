@@ -207,12 +207,12 @@ test('guessSupports: a beam on the floor pinned at its lowest ends would spin, s
 });
 
 test('mountStation: a mount on a slide moves along its beam with the joint, held within the beam', () => {
-  const joint = { id: 'g1', type: 'prismatic', a: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 50] };
+  const joint = { id: 'g1', slides: true, a: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 50] };
   const mt = { joint, beam: { L: 300 } };
   assert.equal(mountStation(mt, {}), 50);
   assert.equal(mountStation(mt, { g1: [100] }), 150);
   assert.equal(mountStation(mt, { g1: [400] }), 300);
-  assert.equal(mountStation({ ...mt, joint: { ...joint, type: 'revolute' } }, { g1: [100] }), 50);
+  assert.equal(mountStation({ ...mt, joint: { ...joint, slides: false } }, { g1: [100] }), 50);
   // on a second beam a riding beam rests on: turned by its sign, moved by its shift
   assert.equal(mountStation({ ...mt, sign: -1, shift: 300 }, { g1: [100] }), 150);
 });

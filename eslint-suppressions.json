@@ -11,7 +11,7 @@
   },
   "packages/cad/lib/assembly.mjs": {
     "complexity": {
-      "count": 6
+      "count": 5
     },
     "no-shadow": {
       "count": 12

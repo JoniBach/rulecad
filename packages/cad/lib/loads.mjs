@@ -20,6 +20,7 @@ import { carriageChecks } from './guides.mjs';
 import { loadsOn } from './belts.mjs';
 import * as modelLink from '@rulecad/model-link';
 import { sub, dot, scale, cross, norm } from './helpers.mjs';
+import { jointDriven, jointMoves, jointSlides } from './joint-kinds.mjs';
 
 const G = 9.80665;
 const n3 = (x, d = 2) => String(Number(x.toFixed(d)));
@@ -215,7 +216,7 @@ export function momentChecks(s, f, helpers, masses) {
     }
   })();
   for (const j of motion.joints) {
-    if (j.type !== 'revolute' && j.type !== 'prismatic') continue;
+    if (!jointDriven(j)) continue;
     if (specs.get(j.id)?._guide) continue; // (a guide's carriage: carriageChecks holds it to its ratings)
     let worst = null;
     for (const p of poses) {
@@ -416,7 +417,7 @@ export function deflectionChecks(s, f, helpers, masses) {
       for (let more = true; more;) {
         more = false;
         for (const x of motion.joints)
-          if (x.type === 'fixed' && group.has(x.parent) && !group.has(x.child)) {
+          if (!jointMoves(x) && group.has(x.parent) && !group.has(x.child)) {
             group.add(x.child);
             more = true;
           }
@@ -517,7 +518,7 @@ function gravityAt(motion, loads, j, { poses, slide, lever, placeItems, mul, all
 function rateOf(motion, x) {
   if (x.slide) return x.slide.mmPerTurn / (2 * Math.PI);
   // a slide's own or its first stage's figure is mm a degree, as trainFrom reads it: so 180 / π for mm a radian
-  let k = x.type === 'prismatic' ? 180 / Math.PI : 1,
+  let k = jointSlides(x) ? 180 / Math.PI : 1,
     j = x;
   while (j.follow) {
     const [lead, r] = j.follow;
@@ -544,7 +545,7 @@ function inertiaAtMotor(motion, carried, train, { base, mul }) {
     for (const { x, axis, k } of each)
       if (beyond(motion, x, m.item)) {
         const r = sub(P, axis.O),
-          dv = x.type === 'prismatic' ? axis.Z : cross(axis.Z, r);
+          dv = jointSlides(x) ? axis.Z : cross(axis.Z, r);
         v = v.map((q, i) => q + k * dv[i]);
       }
     I += m.kg * dot(v, v);
@@ -565,7 +566,7 @@ function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads
     d = motion.drives.find((x) => x.joint === t.root);
   if (!d) return null;
   // a slide moves t.slide mm for each degree of the joint that leads it: its lever, in mm per radian
-  const leverOf = (x, tx) => (x.type === 'prismatic' && tx.slide != null ? (tx.slide * 180) / Math.PI : null);
+  const leverOf = (x, tx) => (jointSlides(x) && tx.slide != null ? (tx.slide * 180) / Math.PI : null);
   const slide = leverOf(j, t) != null,
     lever = leverOf(j, t),
     at = axisOf(motion, base, j, mul).O;

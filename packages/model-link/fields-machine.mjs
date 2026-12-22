@@ -2,7 +2,7 @@
 // wires and the build page. The rest of the table is in fields.mjs, the node kinds in nodes.mjs.
 import { LIMITS } from './model.mjs';
 import { S, numbers, opt, nums, xyz, frame12, whole } from './nodes.mjs';
-import { DOFS } from './motion.mjs';
+import { JOINTS, jointType } from './motion.mjs';
 
 // ---------- motion ----------
 // Joints between items, so a page (or a tool) can move them: an assembly's hinges, rails and ball joints.
@@ -16,7 +16,7 @@ import { DOFS } from './motion.mjs';
 //   joint: { id, type, parent (item, -1 the world), child (item), a (the parent's anchor, 12 numbers, in its own
 //   frame), b (the child's anchor), dofs: [[min, max, value]], label?, follow?: [joint id, ratio, offset],
 //   path?: [[x, y, z], …], cone?, step? (a slider's step) }. At value 0 the child's anchor lies on the parent's.
-//   Types and their dofs: see DOFS.
+//   Types, their dofs and the fields each needs: see JOINTS (motion.mjs).
 const items = (cx) => cx.root.motion.items.length;
 const placeNode = S.int({
   min: 0,
@@ -31,8 +31,7 @@ const joint = S.obj(
   {
     id: S.text(),
     type: S.text({
-      test: (type) =>
-        Object.hasOwn(DOFS, type) ? '' : `must be one of the joint types: ${Object.keys(DOFS).join(', ')}`,
+      test: (type) => (jointType(type) ? '' : `must be one of the joint types: ${Object.keys(JOINTS).join(', ')}`),
     }),
     parent: S.int({ min: -1 }),
     child: S.int({ min: 0 }),
@@ -52,10 +51,12 @@ const joint = S.obj(
       if (j.parent >= n)
         return { at: ['parent'], why: `must be one of the ${n} items (0 to ${n - 1}), or -1, the world` };
       if (j.child >= n) return { at: ['child'], why: `must be one of the ${n} items (0 to ${n - 1})` };
-      const k = DOFS[j.type].length;
+      const t = jointType(j.type),
+        k = t.dofs.length;
       if (j.dofs.length !== k)
         return { at: ['dofs'], why: `must be ${k} [least, most, value] for a ${j.type} joint, not ${j.dofs.length}` };
-      if (j.type === 'path' && j.path == null) return { at: ['path'], why: 'is missing: a path joint needs its path' };
+      const missing = (t.needs ?? []).find((f) => j[f] == null);
+      if (missing) return { at: [missing], why: `is missing: a ${j.type} joint needs its ${missing}` };
       return '';
     },
   },

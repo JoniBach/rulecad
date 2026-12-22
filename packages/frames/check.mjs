@@ -450,16 +450,17 @@ const clampTo = (b, z) => Math.max(0, Math.min(b.L, z));
  * A mount's station on its beam at a set of joint values: where it is fixed (z), or where a moving joint puts it, a
  * slide along the beam moving it (a beam a riding beam also rests on, parallel to its joint's beam: the same station
  * there, turned by sign and moved by shift). Always on the beam, from 0 to its length.
- * @param {{ beam: { L: number }, z?: number, joint?: { id: string, type: string, a: number[] }, sign?: number, shift?: number }} mt
+ * @param {{ beam: { L: number }, z?: number, joint?: { id: string, slides?: boolean, a: number[] }, sign?: number, shift?: number }} mt
  *   joint: @rulecad/model-link's, its anchor `a` a 4 × 4 matrix by rows (a[11] the place along the beam, a[10] the
- *   slide's way along it)
+ *   slide's way along it), and slides: true where it moves the mount along (a prismatic joint; the caller reads that
+ *   from the joint's type, so this module needs no table of joint types)
  * @param {Record<string, number[]>} values each joint's value
  */
 export function mountStation(mt, values) {
   const j = mt.joint;
   if (!j) return clampTo(mt.beam, mt.z ?? 0);
   const z = j.a[11],
-    v = j.type === 'prismatic' ? (values[j.id]?.[0] ?? 0) : 0;
+    v = j.slides ? (values[j.id]?.[0] ?? 0) : 0;
   return clampTo(mt.beam, (mt.shift ?? 0) + (mt.sign ?? 1) * (z + v * j.a[10]));
 }
 

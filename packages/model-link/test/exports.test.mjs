@@ -8,6 +8,7 @@ import * as link from '@rulecad/model-link';
 const NAMES = [
   'DOFS',
   'FIELDS',
+  'JOINTS',
   'LIMITS',
   'VERSION',
   'bambu3mf',
@@ -27,6 +28,7 @@ const NAMES = [
   'fromTriangles',
   'inv',
   'jointMatrix',
+  'jointType',
   'jointValues',
   'mendMesh',
   'mesh',
@@ -50,7 +52,7 @@ test("the package's names are the ones it has always given", () => {
 });
 
 test('each name is what it was: functions are functions, tables are tables', () => {
-  const values = ['DOFS', 'FIELDS', 'LIMITS', 'VERSION'];
+  const values = ['DOFS', 'FIELDS', 'JOINTS', 'LIMITS', 'VERSION'];
   for (const name of NAMES)
     assert.equal(
       typeof link[name],

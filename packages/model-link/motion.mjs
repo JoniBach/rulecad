@@ -8,18 +8,7 @@
 //   joint: { id, type, parent (item, -1 the world), child (item), a (the parent's anchor, 12 numbers, in its own
 //   frame), b (the child's anchor), dofs: [[min, max, value]], label?, follow?: [joint id, ratio, offset],
 //   path?: [[x, y, z], …], cone? }. At value 0 the child's anchor lies on the parent's: same place, same axes.
-//   Types and their dofs (angles in degrees, distances in mm, along and about the anchor's z axis):
-//     fixed []; revolute [angle]; prismatic [distance]; cylindrical [angle, distance]; ball [x, y, z] (turned about x,
-//     then y, then z; cone: how far z may tip, in degrees); path [distance along path, a polyline in the parent's anchor
-//     frame, the child's z along it]
-export const DOFS = {
-  fixed: [],
-  revolute: ['angle'],
-  prismatic: ['distance'],
-  cylindrical: ['angle', 'distance'],
-  ball: ['angle', 'angle', 'angle'],
-  path: ['distance'],
-};
+//   Types and their dofs (angles in degrees, distances in mm, along and about the anchor's z axis): JOINTS below.
 const I3 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 // 3 × 4 transforms by rows: m · n, the inverse of a rigid one, and the turns and moves they're made from
 /** m · n, two 3 × 4 transforms by rows @param {number[]} m @param {number[]} n @returns {number[]} */
@@ -116,25 +105,56 @@ function along(points, s) {
 /** @type {(points: number[][]) => number} */
 export const pathLength = (points) =>
   points.slice(1).reduce((t, b, i) => t + Math.hypot(b[0] - points[i][0], b[1] - points[i][1], b[2] - points[i][2]), 0);
+// The joint types: what each type means, in one table. Adding a type is an entry here (and its tests): the link's
+// field table, cad's assemblies and the viewer all read it, by these fields:
+//   dofs: the joint's values, each an 'angle' (degrees) or a 'distance' (mm), along and about the anchor's z axis
+//   matrix(joint, values): the child's anchor in the parent's anchor frame at those values
+//   drive?: 'turn' or 'slide', where the joint has one freedom a motor, a gear or a load works through: a turn takes a
+//     torque (N m) and moves in degrees, a slide a force (N) and moves in mm. None where it has more than one, or none
+//   axes?: a name for each value where they differ by axis, not by kind (a ball's x, y and z)
+//   needs?: the fields a joint of the type must carry (a path joint's path)
+//   range?(joint): its values' range where the type sets one (along a path: 0 to the path's length)
+//     fixed: no values; revolute: [angle]; prismatic: [distance]; cylindrical: [angle, distance] (turned, then moved);
+//     ball: [x, y, z] (turned about x, then y, then z; cone: how far z may tip, in degrees); path: [distance along the
+//     path, a polyline in the parent's anchor frame, the child's z along it]
+// A link's type is untrusted text: look it up with jointType (an own entry, by its name), never JOINTS[type], so a
+// type such as "__proto__" or "constructor" is no type.
+/**
+ * @typedef {{ dofs: ('angle' | 'distance')[], matrix: (j: any, v: number[]) => number[], drive?: 'turn' | 'slide',
+ *   axes?: string, needs?: string[], range?: (j: any) => number[] }} JointType
+ */
+/** @type {Record<string, JointType>} */
+export const JOINTS = {
+  fixed: { dofs: [], matrix: () => [...I3] },
+  revolute: { dofs: ['angle'], matrix: (j, v) => rz(v[0]), drive: 'turn' },
+  prismatic: { dofs: ['distance'], matrix: (j, v) => tz(v[0]), drive: 'slide' },
+  cylindrical: { dofs: ['angle', 'distance'], matrix: (j, v) => mul(tz(v[1]), rz(v[0])) },
+  ball: { dofs: ['angle', 'angle', 'angle'], matrix: (j, v) => turn(v), axes: 'xyz' },
+  path: {
+    dofs: ['distance'],
+    matrix: (j, v) => along(j.path, v[0]),
+    needs: ['path'],
+    range: (j) => [0, pathLength(j.path)],
+  },
+};
+/**
+ * A joint type by its name, or undefined where there is no such type: an own entry of JOINTS only, so a name off the
+ * table's prototype ("__proto__", "constructor", "toString") or a name that is not text is no type.
+ * @param {unknown} type @returns {JointType | undefined}
+ */
+export const jointType = (type) => (typeof type === 'string' && Object.hasOwn(JOINTS, type) ? JOINTS[type] : undefined);
+/**
+ * Each joint type's values, by kind: { revolute: ['angle'], … }, read from JOINTS (the name links and the viewer have
+ * always used).
+ * @type {Record<string, string[]>}
+ */
+export const DOFS = Object.fromEntries(Object.entries(JOINTS).map(([type, t]) => [type, t.dofs]));
 // What a joint does at its values: the child's anchor, in the parent's anchor frame
 /** @param {{ id: string, type: string, path?: number[][] }} j @param {number[]} v @returns {number[]} */
 export function jointMatrix(j, v) {
-  switch (j.type) {
-    case 'fixed':
-      return [...I3];
-    case 'revolute':
-      return rz(v[0]);
-    case 'prismatic':
-      return tz(v[0]);
-    case 'cylindrical':
-      return mul(tz(v[1]), rz(v[0]));
-    case 'ball':
-      return turn(v);
-    case 'path':
-      return along(j.path, v[0]);
-    default:
-      throw new Error(`joint ${j.id}: no joint type "${j.type}" (${Object.keys(DOFS).join(', ')})`);
-  }
+  const t = jointType(j.type);
+  if (!t) throw new Error(`joint ${j.id}: no joint type "${j.type}" (${Object.keys(JOINTS).join(', ')})`);
+  return t.matrix(j, v);
 }
 // Every joint's values: each at its default, then the pose's, then the joints that follow another
 //   pose: a name in motion.poses, or { joint: value }; values: [number] per joint, by id

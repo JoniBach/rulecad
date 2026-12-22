@@ -5,6 +5,7 @@ import { peekRuleSet as loadRuleSet } from './rules.mjs';
 import { placeItems, jointValues, mul } from '@rulecad/model-link';
 import { positive } from './ranges.mjs';
 import { top } from './helpers.mjs';
+import { jointMoves } from './joint-kinds.mjs';
 
 /**
  * A wire's id: its own, or w1, w2 .. by its place in the list (`i` from 0), as the build and edit validation both name it.
@@ -61,7 +62,7 @@ function pointer(s, { mul }) {
 // Joint values to try: each named pose, each moving joint at its ends and middle, all together when few enough
 function samples(motion, jointValues) {
   const base = jointValues(motion, motion.pose ?? undefined),
-    free = motion.joints.filter((j) => !j.follow && j.type !== 'fixed' && j.dofs.length === 1),
+    free = motion.joints.filter((j) => !j.follow && jointMoves(j) && j.dofs.length === 1),
     out = [base];
   for (const p of Object.keys(motion.poses || {})) out.push(jointValues(motion, p));
   const levels = (j) => {

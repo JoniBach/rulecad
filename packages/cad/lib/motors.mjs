@@ -21,6 +21,7 @@ import { positive, within } from './ranges.mjs';
 import { solidFill } from './optimise.mjs';
 import { axisOf, partMasses, pointMasses, driveLoadAt, countedFor } from './carried.mjs';
 import { sub, add, dot, cross, norm, top } from './helpers.mjs';
+import { jointDrive, jointSlides, jointTurns } from './joint-kinds.mjs';
 
 const require = createRequire(import.meta.url);
 const n3 = (x, d = 3) => String(Number(x.toFixed(d)));
@@ -244,8 +245,8 @@ export function motorDrives(a, placed, joints, num, file) {
     const j = joints.find((x) => x.id === id);
     if (!j)
       throw new Error(`${what}: drives "${id}", which isn't a joint (${joints.map((x) => x.id).join(', ') || 'none'})`);
-    if (j.type === 'prismatic' && (spec.leadscrew || spec.belt)) j.slide = slideDrive(spec, where, j, num);
-    else if (j.type !== 'revolute')
+    if (jointSlides(j) && (spec.leadscrew || spec.belt)) j.slide = slideDrive(spec, where, j, num);
+    else if (!jointTurns(j))
       throw new Error(
         `${what}: a motor turns a revolute (${j.id} is a ${j.type}): drive the gear and let the slide follow it, or give "leadscrew" or "belt"`,
       );
@@ -391,12 +392,9 @@ export function loadsOf(a, anchor, num, joints, file) {
       throw new Error(
         `${what}: give a "mass" and "at", or a "joint" with its "torque" or "force" (joints: ${joints.map((x) => x.id).join(', ')})`,
       );
-    if (j.type === 'prismatic' ? l.force == null : l.torque == null)
-      throw new Error(
-        `${what}: ${j.id} is a ${j.type}, so give its ${j.type === 'prismatic' ? 'force (N)' : 'torque (N m)'}`,
-      );
-    const field = j.type === 'prismatic' ? 'force' : 'torque',
-      value = num(l[field], `${where}: ${field}`);
+    const { effort: field, effortUnit } = jointDrive(j);
+    if (l[field] == null) throw new Error(`${what}: ${j.id} is a ${j.type}, so give its ${field} (${effortUnit})`);
+    const value = num(l[field], `${where}: ${field}`);
     // (either way along the joint, so any sign: but a number, not an expression that came to NaN or Infinity)
     if (!Number.isFinite(value))
       throw new Error(`${where}: "${field}" is a number, ${field === 'force' ? 'in N' : 'in N m'} (got ${value})`);
@@ -413,7 +411,7 @@ export function trainFrom(motion, id) {
   let j = motion.joints.find((x) => x.id === id),
     ratio = 1,
     efficiency = 1,
-    slide = j.type === 'prismatic' ? 1 : null,
+    slide = jointSlides(j) ? 1 : null,
     locks = null;
   if (j.slide)
     return {
@@ -787,7 +785,7 @@ export function motorChecks(s, f, helpers, materialName, belts) {
         refs: { item: d.id },
       });
     else {
-      const slideRate = main.x.type === 'prismatic' ? (speedOut * 360 * main.t.slide) / 60 : null,
+      const slideRate = jointSlides(main.x) ? (speedOut * 360 * main.t.slide) / 60 : null,
         span = slideRate ? main.x.dofs[0][1] - main.x.dofs[0][0] : 0,
         time = slideRate ? span / slideRate : 60 / speedOut; // along a slide's travel, or a turn
       f(

@@ -1,4 +1,4 @@
-import { DOFS, jointValues, placeItems, mul, inv } from './model-link/model-link.mjs';
+import { jointType, jointValues, placeItems, mul, inv } from './model-link/model-link.mjs';
 import { $, el } from './common.mjs';
 import { creases } from './scene.mjs';
 
@@ -51,9 +51,11 @@ export function moving(mo, parts, mid, alts = new Map()) {
   const sliders = [];
   for (const j of free)
     j.dofs.forEach(([lo, hi], d) => {
-      const angle = DOFS[j.type][d] === 'angle',
+      // (the type's entry in model-link's JOINTS: an own entry, by name, as decode() checked the link's type against)
+      const type = jointType(j.type),
+        angle = type?.dofs[d] === 'angle',
         unit = angle ? '°' : ' mm';
-      const name = `${j.label || j.id}${j.dofs.length > 1 ? ` ${j.type === 'ball' ? 'xyz'[d] : DOFS[j.type][d]}` : ''}`;
+      const name = `${j.label || j.id}${j.dofs.length > 1 ? ` ${type?.axes?.[d] ?? type?.dofs[d]}` : ''}`;
       const row = el('label', 'joint'),
         out = el('b'),
         input = Object.assign(el('input'), {

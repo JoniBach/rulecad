@@ -30,7 +30,9 @@ const zip = await threemf(back);         // Uint8Array, a .3mf (one object, two 
   cylindrical, ball, path), named poses, and which item each part moves with. `jointValues(motion, pose)` gives every
   joint's values, followers included, and `placeItems(motion, values)` gives where each item is. The page uses these
   for its sliders, and `cad` uses the same functions to place an assembly, so both agree. The format is described at
-  the top of `motion.mjs`.
+  the top of `motion.mjs`. What each joint type means (its values, how it moves its child, whether a motor turns or
+  slides it) is one table, `JOINTS`; `jointType(name)` looks a type up in it, and gives nothing for a name that is not
+  one of its own entries, such as `"__proto__"` from a crafted link. `DOFS` is the same table read by kind.
 - **A machine's link:** a model can carry `task` (the tool's anchor and the plane it moves on, with what the margins read), `steps` (a step file cut down by `compactSteps(file)`, small enough for a link), `wires` (routes drawn faint, never parts) and `build` (the build page's text and numbers). All of it is checked as data when a link is decoded, and a page never runs any of it. The formats are in the comment at the top of the "a machine's link" section in `fields-machine.mjs`.
 - **Safety:** links are data, never code. `decode()` checks the format and sizes (`LIMITS`), refuses damaged links,
   and refuses links from a newer format version. A part's filament slot must be a whole number from 1 to 16, and a

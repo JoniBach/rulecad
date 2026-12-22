@@ -49,6 +49,7 @@ export {
   frameModeSvg,
   frameShapeSvg,
 } from '@rulecad/frames/check';
+import { jointDrive, jointMoves, jointSlides, jointTurns } from './joint-kinds.mjs';
 
 const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'];
 const rowsAt = (W, p) =>
@@ -156,7 +157,7 @@ export function frameSetting(s, helpers) {
 }
 
 // a joint that moves: not fixed, and not one placed by an address
-const moving = (j) => !j.at && j.type !== 'fixed';
+const moving = (j) => !j.at && jointMoves(j);
 // whether item k rides a moving joint somewhere up its chain of mounts
 function movesWith(set, k) {
   for (let i = k, n = 0; n < 99; n++) {
@@ -243,7 +244,9 @@ function mountOf(set, beams, k) {
     const j = set.byChild.get(i);
     if (!j) return null;
     if (moving(j)) mover = mover ?? j;
-    if (beams.has(set.ids[j.parent])) return { beam: beams.get(set.ids[j.parent]), joint: j, mover };
+    // (the joint as @rulecad/frames/check takes it: its facts as plain data, slides: whether it moves the mount along)
+    if (beams.has(set.ids[j.parent]))
+      return { beam: beams.get(set.ids[j.parent]), joint: { ...j, slides: jointSlides(j) }, mover };
     i = j.parent;
   }
   return null;
@@ -376,7 +379,7 @@ function jointLoads(set, beams, onJoints, loose) {
     onJoints.push({
       joint: j,
       value: Math.abs(l.value),
-      unit: j.type === 'prismatic' ? 'N' : 'N m',
+      unit: jointDrive(j).effortUnit,
       note: l.note ?? null,
       belt: l.belt ?? null,
       mount: mt,
@@ -424,7 +427,7 @@ function motorOnJoint(set, { d, j, t, mt, mm, hold }, onJoints, stalls) {
   const out = (T) =>
       t.slide != null ? (T * t.ratio * t.efficiency * 1000 * Math.PI) / (180 * t.slide) : T * t.ratio * t.efficiency,
     unit = t.slide != null ? 'N' : 'N m';
-  if (j.type === 'revolute') {
+  if (jointTurns(j)) {
     let avail = 0;
     try {
       avail = mountTorque(d);
