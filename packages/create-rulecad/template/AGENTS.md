@@ -1,8 +1,7 @@
 # Designing with rulecad: notes for AI agents
 
 This project designs physical things with the `cad` command (rulecad). Every measurement is a variable, and every
-variable says which rule it comes from. `npx cad help <command>` gives each command's options. These notes are the
-core; what only some designs need is in a topic note (listed at the end).
+variable says which rule it comes from. `npx cad help <command>` gives each command's options.
 
 ## A new part
 1. **Start from what it attaches to.** Ask what the part fits, holds or stands on, and draw those things first, as
@@ -29,15 +28,16 @@ core; what only some designs need is in a topic note (listed at the end).
   typed number: `v.fixings.hole('M3', { kind: 'pilot', at })` (`clearance`, `close`, `loose`, `pilot`, `tap`,
   `insert`, `thread`), `counterbore`, `countersink`, `nutPocket`, `nutTrap`, `squareNutSlot`, `insertBoss`. The check
   says what each was drawn to and its rule: report an estimate or a community figure, and measure it.
-- Use `v.shapes`' print-aware features (`teardropHole`, `crushRibs`, `wallOpening`) and `v.ops.union/subtract/intersect`
-  (Manifold with `manifold-3d` and `"engine": "manifold"`, as a new workspace has). An overlap finding that names
-  Manifold is settled by doing what it says, never by widening a bore or a gap.
+- Use `v.shapes`' print-aware features (`teardropHole`, `crushRibs`, `wallOpening`; `countersinkCut`, `nutPocketCut`
+  for a size that is no screw's) and `v.ops.union/subtract/intersect` (Manifold, as a new workspace has). An overlap
+  finding that names Manifold is settled by doing what it says, never by widening a bore or a gap.
 - Designs run sandboxed: they may import only <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`,
   `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings`<!-- /ALLOWED --> and
   files in their project, and can't write files or start programs. `console.log` shows a value. `design.time` or
-  `design.memory` (an hour, 4096 MB) is most often a loop that never ends: fix it.
+  `design.memory` (an hour, 4096 MB) is most often an endless loop: fix it; raise a limit only for a truly slow one.
 - Something printed under the part and removed after is a named `support` part (`return { cap, pillar }`). Try an
-  alternative as a **variant**, not a copy (`cad compare`); a part in another colour has a `filament`.
+  alternative as a **variant**, not a copy (`cad compare`; remove trial ones before a release); a part in another
+  colour has a `filament`.
 
 ## Assemblies
 - A `fit` assembly holds the part with what it fits (a `reference`), with `fits` whose ranges come from rules: an

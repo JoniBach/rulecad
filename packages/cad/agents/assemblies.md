@@ -59,3 +59,6 @@ screws a bracket on; "Joints and poses" and "Screwed joints" in the cad README s
 - Things that move are one assembly with joints and poses, not a copy per position: give the objects anchors, join
   them with joints, name the positions in `poses`, and run `cad check --sweep` to find where parts collide on the way.
 - Gears that drive each other are a joint's `mesh` or a `planetary`: the gears note (`npx cad agents gears`).
+- A big assembly that `cad show` can't put on a screen gets `display` inputs in its objects' .json, used for the
+  on-screen copy only (`{ "smooth": 24, "legend": "" }`: fewer segments, no legends); checks, exports and links use
+  the real values.

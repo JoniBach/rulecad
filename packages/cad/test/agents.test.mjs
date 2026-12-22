@@ -163,3 +163,36 @@ test('which topics a design uses: frames, machines, gears, boards, enclosures an
   // a comment's line is not a use
   assert.deepEqual(topicsOf({ object: {}, source: '// v.gears later\nreturn cuboid({})' }), []);
 });
+
+test("a board's first cad check names cad agents boards: a board is checked on a path of its own", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    write(ws, 'projects/p/project.json', { name: 'p', objects: ['b'] });
+    write(ws, 'projects/p/objects/b.json', {
+      name: 'b',
+      title: 'Board',
+      version: '0.1.0',
+      engine: 'pcb',
+      role: 'board',
+      uses: ['jlcpcb'],
+      parts: { board: { label: 'PCB' } },
+      variables: {
+        w: { value: 30, unit: 'mm', rule: 'Width' },
+        d: { value: 20, unit: 'mm', rule: 'Depth' },
+        thickness: { value: 'jlcpcb.thickness', unit: 'mm', rule: 'Standard' },
+      },
+    });
+    fs.writeFileSync(
+      path.join(ws, 'projects/p/objects/b.js'),
+      'export function main (v) { return { center: { x: 0, y: 0 }, width: v.w, height: v.d, thickness: v.thickness, parts: [], traces: [], silk: [], holes: [] } }\n',
+    );
+    cad('agents');
+    assert.deepEqual(
+      hints(cad.findings('check', 'p/b', '--json')).map((x) => x.refs.command),
+      ['npx cad agents boards'],
+    );
+    assert.deepEqual(hints(cad.findings('check', 'p/b', '--json')), [], 'said once');
+  } finally {
+    done();
+  }
+});

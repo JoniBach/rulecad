@@ -1418,6 +1418,7 @@ async function board(cmd, d, b, { title, version, tag }) {
     say(`${title} ${version}`);
     // (lib/check.mjs: a board's findings are put together where an object's are, so it gets the same warnings)
     const { about, findings } = await checkObject(d, b);
+    findings.push(...topicHints(topicsOf({ object: b.object, source: fs.readFileSync(d.js, 'utf8') }))); // (as an object's check)
     const failed = report(findings, about);
     if (b.object.orientation) say(`  ${b.object.orientation}`);
     process.exitCode = failed ? 1 : 0;
