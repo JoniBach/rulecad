@@ -116,7 +116,14 @@ result.material = JSON.parse(h.files.get(${JSON.stringify(path.join(ws, 'project
   assert.deepEqual(r.projects, ['home']);
   assert.deepEqual(r.status, {
     workspace: ws,
-    projects: [{ project: 'home', version: null, objects: [{ name: 'box', last: null, kind: 'first', reasons: [] }] }],
+    projects: [
+      {
+        project: 'home',
+        version: null,
+        objects: [{ name: 'box', last: null, kind: 'first', reasons: [] }],
+        unlisted: [],
+      },
+    ],
   });
   assert.deepEqual(r.since, { last: null, kind: 'first', reasons: [] });
   assert.equal(r.link.src, 'home/box@0.1.0+unreleased');

@@ -1,7 +1,9 @@
 # The benches
 
-Test blocks for rulecad's topology optimisation, to be printed and load-tested on one rig: five levers (2D, flat) and
-four wall brackets (3D). Every object here is in the `bench` project; the rules they share are in `rules/bench.json`.
+The kit's own workshop: twelve projects of designs to be printed and load-tested, measured or built, each showing one
+part of rulecad at work. The first, the `bench` project, is what gave the folder its name: test blocks for rulecad's
+topology optimisation, five levers (2D, flat) and four wall brackets (3D), to be loaded on one rig, with the rules they
+share in `rules/bench.json`. The table below lists every project.
 
 <!-- trust: written by node scripts/trust-note.mjs from the rule sets and the bench ledgers; do not edit by hand -->
 **Nothing here has been printed and load-tested yet.** Every figure below is a prediction until a ledger holds readings:
@@ -10,6 +12,39 @@ four wall brackets (3D). Every object here is in the `bench` project; the rules 
 - The flexure samplers ([`projects/flexures/results.json`](projects/flexures/results.json)): 23 specimens predicted, 0 measured.
 - The benchmark prints ([`projects/benchmarks/MEASURE.md`](projects/benchmarks/MEASURE.md)): 2 of 47 measurements have a result.
 <!-- /trust -->
+
+## Running it
+
+This folder is a workspace of its own: copy it anywhere and install the kit into it first. `npm install` reads
+`package.json` here and installs the `cad` command (`@rulecad/cad`) and the packages the designs and scripts import.
+Inside a checkout of rulecad, the root's `npm install` has done this already: don't run it again here.
+
+```sh
+npm install
+npx cad status                    # every project and its designs (and any its project.json doesn't list)
+npx cad check gears/tensioner     # build each part, check how it prints and how it goes together
+```
+
+## The projects
+
+Each project is a folder in `projects/`. "Works on paper" means its checks pass as the files stand; none of the
+projects has been printed and measured yet (the note above). Times are a first `cad check`, with nothing kept from an
+earlier run, on a laptop; an object's own check is usually quicker than its assembly's.
+
+| Project | What it shows | Key command | Status | Check takes |
+|---|---|---|---|---|
+| `arm` | A SCARA arm sized from its task (an A5 sheet, a pen, 0.3 mm at 50 mm/s), on a compound planetary gearbox; then lifting, with a gripper and a Z axis. [EXAMPLES chapters 12 and 13](../../packages/cad/EXAMPLES.md), [STREAMER.md](projects/arm/STREAMER.md) | `npx cad check arm/arm` | Works on paper: checks pass, with warnings of estimates still to measure; the firmware runs on a simulated board. Not built yet | about 40 s |
+| `axes` | A belt X axis on a 2020 beam, every line of it written by commands ([below](#a-belt-x-axis-on-a-2020)) | `npx cad check axes/x-belt` | Works on paper: passes with no warning. Not built yet | about 5 s |
+| `bench` | The lever and bracket benches: does the optimiser make a stiffer part, and how close are its predictions ([below](#the-lever-bench)) | `npx cad check bench/lever-bench` | Works on paper: checks pass (the lightened plate is warned as likely to break, on purpose). Not printed yet | about 45 s; each optimised bracket's own check 4 to 9 minutes, its optimisation first |
+| `benchmarks` | The measurements a robot joint rests on: small prints, one test each ([MEASURE.md](projects/benchmarks/MEASURE.md)) | `npx cad check benchmarks/fit-bar` | Works on paper, but for two: the holds coupon fails one check on purpose, and the print-in-place shoulder fails its support check. 2 of 47 measurements have a result | about 5 s |
+| `enclosures` | A pot whose lid snaps on, sized from the pull it must hold, and a box with a USB-C port checked against a plug | `npx cad check enclosures/snap-pot-closed` | Works on paper: checks pass. Not printed yet | about 5 s |
+| `fittings` | A kit of printed fittings for 2020 beams, sized from their loads ([below](#a-kit-of-fittings-for-2020)) | `npx cad check fittings/kit-2020` | Works on paper: checks pass. Not printed yet | about 10 s |
+| `flexures` | Samplers of printed flexures with predicted stiffness and travel, to measure; a folding tray, a lattice, a kirigami panel, a tube ([README](projects/flexures/README.md)) | `npx cad check flexures/sampler` | Works on paper: checks pass, with warnings about their first layers. Not measured yet | about 5 s |
+| `gears` | A gear sampler that sets the kit's backlash and smallest module, and a strap tensioner ([below](#the-gear-sampler)) | `node projects/gears/report.mjs` | Works on paper: checks pass; the tensioner's pawl seat is set by eye. Not printed yet | about 20 s |
+| `launcher` | A disc launcher whose spring, sear, trigger and feeder are printed flexures ([README](projects/launcher/README.md)) | `npx cad check launcher/launcher` | In progress: the in-line action fails the newer checks. Failed prints: the flat action printed poorly and the pinned-cartridge pistol failed | about 10 s; `launcher/inline` takes minutes |
+| `leg` | A leg from the arm's parts on a stand that reads its stance on a scale, and four of them as a quadruped. [EXAMPLES chapter 14](../../packages/cad/EXAMPLES.md), [STREAMER.md](projects/leg/STREAMER.md) | `npx cad check leg/stand` | Works on paper: checks pass, with warnings of estimates still to measure. Not built yet | about 2 minutes; the quadruped about half an hour |
+| `mechanisms` | Mechanisms printed flat in one piece and checked through their whole cycle: a key with a click, a wave spring, a push-push latch ([README](projects/mechanisms/README.md)) | `npx cad check mechanisms/key` | In progress: the key works on paper with two warnings, the wave spring fails the newer checks, the latch does not hold yet | about 20 s |
+| `showcase` | What topology optimisation does with empty space: skeletal parts, their optimisations shipped in `results/` | `npx cad check showcase/tree` | Works on paper: checks pass from the shipped results. `guitar` is not listed: its optimisation needs more than 8 GB | about 20 s |
 
 ## The lever bench
 
@@ -137,8 +172,9 @@ What the predictions say:
   about 100 mm² standing up (220 mm² of layers past 45° once sliced, which its check warns of); most printers
   bridge those, or print it with supports.
 - **How settled:** D at 45° changes 5.6% between 1 mm and 0.8 mm cells, so its check flags it not settled; read its
-  41 N/mm as within about 6%. The brackets' peak stresses (4–5 MPa, 7 to 9 times under PLA's strength) are at the
-  bolt holes, where the analysis holds the part rigidly: the real bolts and washers spread that load.
+  41 N/mm as within about 6%. The optimised brackets' peak stresses at the part's surface (B 5.2 MPa, C 6.3, D 8.9,
+  the worst of the two loads each, from `cad check`: 3.9 to 6.8 times under PLA's 35 MPa across its layers) are beside
+  the bolt holes, where the analysis holds the part rigidly: the real bolts and washers spread that load.
 - **What A's check warns of:** `cad check bench/bracket-web` gives three warnings. Sliced at 0.2 mm, 25 mm² of its
   layers lie out past 45°: standing on its back plate it is not quite free of supports (a slicer bridges that much,
   or add supports there). 6.31% of it is in members under 4 cells (3.2 mm) thick, its thin upright web, so its
@@ -203,17 +239,19 @@ standing on it; the pawl stands on a post on the frame, outside every gear's rea
 winding and never the held load. Herringbone teeth push nothing along their shafts, so the gears stay put without
 collars. `npx cad check gears/tensioner --sweep` turns the crank through a whole turn with both stages in phase.
 
-Predicted, for a 100 N pull on a 10 mm spool (1 N·m at the spool), each part sized to about twice what that needs:
+Predicted, for a 100 N pull on a 10 mm spool (1 N·m at the spool), each part sized to about twice what that needs.
+`node projects/gears/report.mjs` works the table out from the built parts' own values and prints its rows as they
+are here (a test holds this table to them):
 
 | What | Predicted | From |
 |---|---|---|
 | Force on the 40 mm crank | 4.6 N (95% a stage) | the ratio |
-| Teeth, worst stage (the second's pinion, module 1.25, 6 mm wide) | 13.9 MPa by Lewis, 2.8× under PLA's 39 MPa; 17.8 MPa by finite elements (2.2×) | `strength`, `toothStress` |
-| The pawl's click over each tooth | 5.1 N to lift it, 3.3 N at the rim | `ratchetModel` |
-| The pawl's strain at a tooth's height | 0.7%, under PLA's 2% | `ratchetModel` |
+| Teeth, worst stage (the second's pinion, module 1.25, 6 mm wide) | 13.9 MPa by Lewis, 2.8× under PLA's 39 MPa; 20.6 MPa by finite elements (1.9×) | `strength`, `toothStress` |
+| The pawl's click over each tooth | 5.1 N to lift it, 3.2 N at the rim | `ratchetModel` |
+| The pawl's strain at a tooth's height | 0.69%, under the 0.97% a PLA flexure may see | `ratchetModel` |
 | The pawl holding | 50 N end-on; it buckles at 97 N free-ended (1.9×) | Euler |
-| The pawl's post | under 3 MPa at its foot under that 50 N | bending, 12 mm square |
-| Material | 86 g of PLA: frame 22, spool shaft 41, middle shaft 13, crank and arm 9, pawl 1 | volumes |
+| The pawl's post | 2 MPa at its foot under that 50 N | bending, 12 × 16 mm |
+| Material | 88 g of PLA: frame 23.7, spool shaft 41.4, middle shaft 12.9, crank 3.1 and arm 5.8, pawl 1.1 | `cad check gears/tensioner` |
 
 The pawl is 35 mm long, to reach from a post outside the spool gear to the ratchet, and nine lines thick, so that
 length still holds: at three lines, as first drawn, holding 100 N would have folded it at 11 N.
