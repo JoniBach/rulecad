@@ -77,6 +77,57 @@ Or with no install at all, straight from a CDN in a web page:
 </script>
 ```
 
+## How far to trust the numbers
+
+Almost every figure in the kit is a prediction or a published figure, not a measurement on a print. `cad check`
+works its margins and fits out from these figures, so they are only as good as the figures are.
+
+<!-- trust: written by node scripts/trust-note.mjs from the rule sets and the bench ledgers; do not edit by hand -->
+Of the 4,446 figures in the kit's 310 rule sets ([`packages/rules`](packages/rules)), 3 were measured on a print. Each figure carries its kind, which says how far to trust it:
+
+| Kind | Figures | What it means |
+|---|---|---|
+| measured | 3 | Measured on the real part or a test print, saying how and when. |
+| spec | 3,010 | From the maker’s data sheet or a standard, named in its source: it needs no test print. |
+| community | 732 | A widely used figure from a shop, a wiki or a forum: likely right, never checked by the kit. |
+| default | 130 | A setting that works, such as a slicer’s: `cad measured <project>/<assembly> --table` lists those a design assumes. |
+| derived | 122 | Read off someone else’s model: check it against the real thing. |
+| estimate | 449 | A reasoned guess nobody has published: `cad check` names each one a design rests on, to measure. |
+
+The bench holds the test pieces that measure the kit, and a ledger for each:
+
+- The lever and bracket benches ([`results.json`](examples/bench/results.json)): 9 specimens predicted, 0 measured.
+- The flexure samplers ([`projects/flexures/results.json`](examples/bench/projects/flexures/results.json)): 23 specimens predicted, 0 measured.
+- The benchmark prints ([`projects/benchmarks/MEASURE.md`](examples/bench/projects/benchmarks/MEASURE.md)): 2 of 47 measurements have a result.
+
+So a margin, a stiffness, a fit or a pass from `cad check` is a prediction made from these figures until a print has
+measured it. Measure the figures your design rests on, on your own printer, before you rely on them.
+<!-- /trust -->
+
+### Printed and measured
+
+The test pieces waiting to be printed and measured, each with the issue that tracks it. A row is filled in, with the
+date, the figures and a photograph, as each is printed; `test/trust-note.test.mjs` fails on a row marked printed
+without a photograph in the repository, or before the piece's ledger holds a reading.
+
+| Test piece | Issue | Where its readings go | Printed | Photograph |
+|---|---|---|---|---|
+| The lever bench: five levers of equal mass under one load | [#32](https://github.com/JoniBach/rulecad/issues/32) | [`examples/bench/results.json`](examples/bench/results.json) | Not yet printed | — |
+| The bracket bench: four wall brackets of equal mass | [#36](https://github.com/JoniBach/rulecad/issues/36) | [`examples/bench/results.json`](examples/bench/results.json) | Not yet printed | — |
+| A macro focus slider on a rack and pinion: travel per turn and backlash | [#129](https://github.com/JoniBach/rulecad/issues/129) | The issue | Not yet printed | — |
+| The gear sampler plate, which sets the gears' defaults | [#130](https://github.com/JoniBach/rulecad/issues/130) | The issue | Not yet printed | — |
+| The motor actuator: play, holding torque and speed | [#163](https://github.com/JoniBach/rulecad/issues/163) | The issue | Not yet printed | — |
+| The arm draws | [#190](https://github.com/JoniBach/rulecad/issues/190) | The issue | Not yet printed | — |
+| The arm lifts | [#197](https://github.com/JoniBach/rulecad/issues/197) | The issue | Not yet printed | — |
+| The leg stands and steps | [#202](https://github.com/JoniBach/rulecad/issues/202) | The issue | Not yet printed | — |
+| The fixings and holds coupons | [#223](https://github.com/JoniBach/rulecad/issues/223) | [`MEASURE.md`](examples/bench/projects/benchmarks/MEASURE.md), rows 22 to 28 and 40 to 47 | Not yet printed | — |
+| The slot coupon | [#251](https://github.com/JoniBach/rulecad/issues/251) | [`MEASURE.md`](examples/bench/projects/benchmarks/MEASURE.md), rows 29 to 33 | Not yet printed | — |
+| The joint rig and a slot nut's hold | [#264](https://github.com/JoniBach/rulecad/issues/264) | [`MEASURE.md`](examples/bench/projects/benchmarks/MEASURE.md), rows 34 to 37 | Not yet printed | — |
+| A frame built from bought beams and measured | [#276](https://github.com/JoniBach/rulecad/issues/276) | The issue | Not yet printed | — |
+
+Measured a figure on your own printer? The "Correct a rule" issue form takes it ([CONTRIBUTING.md](CONTRIBUTING.md)),
+and `cad measured` writes it into your workspace's rule set, marked as measured.
+
 ## Why it's free
 
 Everything here was made with the help of language models, and those models were made from what people wrote and
