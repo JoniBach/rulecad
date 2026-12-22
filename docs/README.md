@@ -11,7 +11,8 @@ The libraries' documentation site, published beside the model page at https://jo
 - `guides/` holds guides that stand on their own, one Markdown file each, built into a page of their own and listed on the
   index (`machines.md`: the arm from task to drawing, in commands, and a machine on a frame; `building-frames.md`: a profile from
   its spec sheet to a checked box, built square; `pilot-insert-nut.md`: choosing what a screw grips at its far end; `your-printer.md`: a printer's rule set, picked or
-  drafted, then measured with the coupons). A guide
+  drafted, then measured with the coupons; `finding-codes.md`: every finding code with its meaning and fix, written by
+  `node scripts/codes.mjs --write` from each package's `codes.mjs`, never by hand). A guide
   is never named as a library: its page would replace the library's.
 - `src/` holds the style, the 3D stage the demos share, and one demo module per package.
 

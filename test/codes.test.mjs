@@ -5,6 +5,7 @@
 // of its codes has a test that builds it.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -152,6 +153,23 @@ export const many = { codes: ['demo.a', 'demo.b'] };
     for (const c of ['demo.wide', 'demo.fine', 'demo.stop', 'demo.a', 'demo.b']) assert.ok(given.has(c), c);
     assert.deepEqual([...given.get('demo.wide').levels], ['warn']);
     assert.deepEqual([...given.get('demo.stop').levels], ['refused']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("what a build copies in from another package and git ignores is not the package's own (the viewer's site/robots/)", async () => {
+  const root = fixture({
+    '.gitignore': 'packages/demo/site/copied/\n',
+    'packages/demo/package.json': JSON.stringify({ name: '@rulecad/demo', files: ['site'] }),
+    'packages/demo/site/page.mjs': `export const page = () => 'no codes here';\n`,
+    'packages/demo/site/copied/robots.mjs': `export const f = () => ({ level: 'fail', text: 'x', code: 'gait.stance' });\n`,
+  });
+  try {
+    spawnSync('git', ['init', '-q'], { cwd: root });
+    const { problems, packages } = await guard({ root });
+    assert.equal(packages.demo, undefined, 'the copied module is left out, so the package gives no codes');
+    assert.ok(!problems.some((p) => /@rulecad\/demo/.test(p)), problems.join('\n'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

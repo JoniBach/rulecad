@@ -698,7 +698,7 @@ export const codes = {
   'lamina.bite': {
     levels: ['pass', 'fail'],
     meaning:
-      "Which way the held load pushes the catch, from the physics' contact forces: under check.bite (5°) into the catch, it holds by friction or its own spring alone, and a printed catch slips.",
+      "Which way the held load pushes the catch: from the physics' contact forces, normal only, against how each contact point moves as the catch lets go. Under `check.bite` (5°) into the catch, it holds by friction or its own spring alone, and a printed catch slips.",
     fix: "Lean the catch's face further into it.",
   },
   'lamina.body': {
@@ -722,7 +722,7 @@ export const codes = {
   'lamina.coils': {
     levels: ['warn'],
     meaning:
-      "A spiral spring's coils close up as it winds: their gap at rest, since the stop sweeps the bodies and not the coils.",
+      "A spiral spring's coils close up as it winds: a warning with their gap at rest, since the stop sweeps the bodies and not the coils.",
     fix: 'Stop it before they touch, and check a wide turn with the beam solver.',
   },
   'lamina.collide': {
@@ -739,7 +739,7 @@ export const codes = {
   'lamina.fire': {
     levels: ['info', 'warn', 'fail'],
     meaning:
-      "Let go and stepped through time: each body's top speed, and the disc's exit speed and energy against a limit; a disc given less than fire.least of what the springs stored fails, and more than a tenth of mass added warns.",
+      "Let go and stepped through time: each body's top speed, and the disc's exit speed and energy against a limit. A disc given less than `fire.least` (default a quarter) of what the springs stored fails. Each shot says where all of what was stored is as the disc leaves (the disc, its spin as well as its flight, the other parts, the springs, the parts still pressed into what they hit, the flexures' own motion, the simulation's damping, and the rest, lost in its steps and contacts; a rest below nothing is said as energy the simulation's steps gained, which no design does) and how much mass the simulation added to keep its steps stable; more than a tenth warns, since the speeds then read low.",
     fix: 'Stiffer springs, a lighter disc, or less lost to the other parts.',
   },
   'lamina.flood': {
@@ -760,7 +760,7 @@ export const codes = {
   'lamina.force': {
     levels: ['info', 'fail'],
     meaning:
-      "The force a hand needs along each driven step, from the physics: a force curve. Over a hand's 50 N, it jams.",
+      "The force a hand needs along each driven step, from the physics: a force curve. The travel is the joint's own, as the state sets it (mm along a slide, mm of a leaf's tip, degrees for a turn), with how far the hand moved along its straight line beside it. Over a hand's 50 N, it jams.",
     fix: 'Softer springs or a longer lever, so the force stays under 50 N.',
   },
   'lamina.frame': {
@@ -795,7 +795,7 @@ export const codes = {
   'lamina.holds': {
     levels: ['pass', 'info', 'fail'],
     meaning:
-      'A catch holds: the joint pushing back towards rest jams on it, with the least friction it holds at and how far the catch must move to let go.',
+      'A catch holds: the joint pushing back towards rest jams on it. It says the least friction it holds at, and how far the catch must move to let go. A catch that bites presses into what it holds as it is moved: what it holds is cammed back out of it first.',
     fix: 'A steeper catch face, or more overlap.',
   },
   'lamina.holes': {
@@ -849,7 +849,7 @@ export const codes = {
   'lamina.peak': {
     levels: ['pass', 'info', 'fail'],
     meaning:
-      "Each flexure's real peak strain, by finite elements on a grid of squares: a peak at a square inside corner fails, since the strain there has no bound. A spiral spring's hub, or a body turning about its own middle, is noted.",
+      "Each flexure's real peak strain, by finite elements: the flexure and a band of each body it meets, laid on a grid of squares, held beyond the band at its root and pushed at its tip to the travel it reaches. A peak at a square inside corner fails: the strain there has no bound, and it is where a print yields. A spiral spring's hub, or a body turning about its own middle, is not a push along a line: it says so (info), and its strain is the model's.",
     fix: 'Round the inside corner, or thin the flexure.',
   },
   'lamina.physics': {
@@ -888,7 +888,7 @@ export const codes = {
   'lamina.room': {
     levels: ['pass', 'info', 'warn', 'fail'],
     meaning:
-      'In every frame, planned and as the physics moved it, nothing that moves runs into the frame deeper than half the gap; with the physics off, flexures bent as the kinematic model draws them warn at most.',
+      'In every frame, planned and as the physics moved it, the shot included, nothing that moves runs into the frame deeper than half the gap (a flexure where it is anchored aside). With the physics off, each flexure is checked in the planned frames, bent as the kinematic model draws it: what it runs into there is a warning, and a clear run is information, since that bend is an estimate.',
     fix: 'Cut more room in the frame where the finding says.',
   },
   'lamina.seat': {
@@ -910,7 +910,7 @@ export const codes = {
   'lamina.solver': {
     levels: ['warn', 'fail'],
     meaning:
-      "A step of the physics the beam solver did not settle, even in smaller steps, warns; where a hold, a flexure's most strain or the start of the shot rests on it, it fails.",
+      "A step of the physics the beam solver did not settle, even taken again in smaller steps, warns: the force and shapes there are its best try. Where a hold (`lamina.held`), a flexure's most strain (`lamina.beams`) or the start of the shot (`lamina.fire`) rests on such a step, it fails.",
     fix: 'Smaller steps, or a stiffer design that settles.',
   },
   'lamina.state': {

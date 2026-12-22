@@ -37,6 +37,7 @@
 //
 // scripts/check-codes.mjs is the other half for cad: whether a test builds each code's fault. test/codes.test.mjs holds
 // this one.
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -92,7 +93,29 @@ export function packageSources(root = ROOT) {
       .map((f) => `packages/${d}/${f}`);
     out.set(d, files);
   }
+  // What a build copies in from other packages and git ignores (the viewer's site/robots/, site/printcheck.mjs) is
+  // theirs, not the package's own: left in, the viewer would seem to give robots' and printcheck's codes once it is built
+  const ignored = ignoredBy(root, [...out.values()].flat());
+  if (ignored.size)
+    for (const [d, files] of out)
+      out.set(
+        d,
+        files.filter((f) => !ignored.has(f)),
+      );
   return out;
+}
+
+/**
+ * The files git ignores among the given ones (paths from the root); none where the root is not in a git checkout.
+ * @param {string} root @param {string[]} files
+ * @returns {Set<string>}
+ */
+function ignoredBy(root, files) {
+  if (!files.length) return new Set();
+  const r = spawnSync('git', ['check-ignore', '--stdin'], { cwd: root, input: files.join('\n'), encoding: 'utf8' });
+  // exit 0: some are ignored; 1: none are; anything else (not a checkout, no git): nothing can be said
+  if (r.status !== 0) return new Set();
+  return new Set(r.stdout.split('\n').filter(Boolean));
 }
 
 const parse = (file, text) => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
