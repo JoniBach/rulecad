@@ -20,6 +20,7 @@
 // Units: mm, N, N·mm, MPa, kg.
 import { frame as solveFrame, subdivide } from '@rulecad/fea/frame';
 import { refuse } from '@rulecad/fea';
+import { shown } from '@rulecad/fixings/internal';
 import { joinStiffness } from './join.mjs';
 import { PANEL_DEFAULTS } from './panel.mjs';
 import { baysOf as findBays } from './check-bays.mjs';
@@ -42,7 +43,6 @@ const fig = (x) => String(+Number(x).toPrecision(3));
 const small = (x) => x && Math.abs(x) < 0.1;
 const sagN = (x) => (small(x) ? fig(x) : n3(x)),
   sagR = (x) => (small(x) ? +Number(x).toPrecision(3) : r3(x));
-const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
 
 /** The working figures of the frame checks, each with what it rests on. */
 export const FRAME_CHECK = {
