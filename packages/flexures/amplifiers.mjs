@@ -276,7 +276,7 @@ export function bridgeAmplifierModel(p, m, o = {}) {
     `${code}.clear`,
     { at: clear.at, between: clear.between, values: { gap: clear.gap } },
   );
-  if (o.printer) for (const x of printable({ thickness: k.fx.t, width: k.W }, o.printer, m)) out.push(x);
+  if (o.printer) for (const x of printable({ thickness: k.fx.t, width: k.W, material: m }, o.printer)) out.push(x);
   const grams = gramsOf(o.rhombus ? rhombusAmplifier(p) : bridgeAmplifier(p), m, f, code);
   return {
     ratio,
@@ -432,7 +432,7 @@ export function leverAmplifierModel(p, m, o = {}) {
     { values: { strain: e, limit: lim, margin: sv.margin, input: limit } },
   );
   if (!r.converged) f('warn', `the beam solver did not settle: its ratio is a guide only`, 'lever.solver');
-  if (o.printer) for (const x of printable({ thickness: k.fx.t, width: k.W }, o.printer, m)) out.push(x);
+  if (o.printer) for (const x of printable({ thickness: k.fx.t, width: k.W, material: m }, o.printer)) out.push(x);
   const grams = gramsOf(leverAmplifier(p), m, f, 'lever');
   return { ratio, solved, stiffness, solvedStiffness, strain, limit, input, K: piv.K, grams, findings: out, rests };
 }

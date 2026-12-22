@@ -38,7 +38,17 @@ import { satisfies } from '@rulecad/versions';
 import { bounds } from '@rulecad/printcheck';
 import { closest, closestAt, inside, distanceToFace, overlapAt } from '@rulecad/fit';
 import { keys as keyCentres, readLayout } from './layout.mjs';
-import { DOFS, frame, turn, mul, inv, pathLength, jointValues, placeItems, jointMatrix } from '@rulecad/model-link';
+import {
+  DOFS,
+  frameMatrix as frame,
+  turn,
+  mul,
+  inv,
+  pathLength,
+  jointValues,
+  placeItems,
+  jointMatrix,
+} from '@rulecad/model-link';
 import {
   gearModel,
   internalModel,
@@ -2602,14 +2612,14 @@ export function checkAssembly(s) {
       const ring = x.ring != null ? x.num(x.ring) : h.hole_diameter,
         where = `hole at ${mm(h.x)}, ${mm(h.y)} mm`;
       const blocked = Array.from({ length: steps }, (_, i) => (depth * (i + 0.5)) / steps).find((t) =>
-        inside(at(h, 0, 0, t), faces),
+        inside(faces, at(h, 0, 0, t)),
       );
       if (blocked != null) {
         misses.push(`${where}: solid ${mm(blocked)} mm along the screw's path`);
         continue;
       }
       const round = Array.from({ length: steps }, (_, i) => (2 * Math.PI * i) / steps).filter(
-        (a) => !inside(at(h, ring * Math.cos(a), ring * Math.sin(a), depth / 2), faces),
+        (a) => !inside(faces, at(h, ring * Math.cos(a), ring * Math.sin(a), depth / 2)),
       );
       if (round.length)
         misses.push(`${where}: no material ${mm(ring)} mm from the screw on ${round.length} of ${steps} sides`);

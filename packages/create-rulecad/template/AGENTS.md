@@ -99,9 +99,11 @@ not take is refused by name. The full guide is @rulecad/cad's README.)
 - An overhang warning means supports: say so in `orientation`, or change the shape or orientation.
 - A part that moves by bending (a spring, a snap, a hinge with no pin) is a flexure from `v.flexures`: drawn flat, so it
   bends within its layers; give its thickness in whole lines (`printer.line`), and check its strain at the travel against
-  the material's limit with `v.flexures.printable`. PLA creeps held bent and fatigues; PETG or nylon for springs.
+  the material's limit with `v.flexures.printable({ thickness, width, travel, material, model }, printer)`: every
+  library's `printable` takes a model (or a part's figures) and the printer, and gives findings. PLA creeps held bent
+  and fatigues; PETG or nylon for springs.
 - Use the print-aware features in `v.shapes` before drawing your own: `teardropHole`, `crushRibs`, `wallOpening`
-  print without supports as drawn (and `countersink` and `nutPocket` for a size that is no screw's). Use `v.ops.union/subtract/intersect` for booleans: they
+  print without supports as drawn (and `countersinkCut` and `nutPocketCut` for a size that is no screw's). Use `v.ops.union/subtract/intersect` for booleans: they
   run in Manifold (faster, watertight) where the workspace has `manifold-3d` installed and `"engine": "manifold"` in
   cad.config.json, as a new workspace has, and in JSCAD otherwise, with no change to the design. JSCAD can leave seams
   that read as overlaps: an overlap finding that names Manifold (parts that "may overlap" or "may hit", or overlap by
@@ -292,7 +294,7 @@ not take is refused by name. The full guide is @rulecad/cad's README.)
   import Node's modules, read files outside the workspace or write any. A workspace with boards asks for no trust.
 - Parts come from rule sets where one exists (`v.pcb.xiao`, `qwiic`, `jstph`, `header`), or any standard footprint by
   name (`v.pcb.part('U2', 'soic8', x, y)`). Turn parts in quarter turns with `rotation`, held in a variable.
-- A board's mounting holes are named by their screws' thread, never typed: `v.pcb.mount('M2', x, y)` in its `holes`
+- A board's mounting holes are named by their screws' thread, never typed: `v.pcb.mountHole('M2', x, y)` in its `holes`
   is the thread's clearance hole from its rule set, as the fab drills it (`{ fit: 'close' }` or `'loose'` for the others).
 - Join pins with `nets` (`GND: ['U1.GND', 'J1.GND']`) and let the autorouter draw them; `cad check` runs the fab's
   design rules. Look at the copper preview: connectors should face the edge their plug comes from.

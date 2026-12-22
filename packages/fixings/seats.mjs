@@ -1,10 +1,11 @@
 // Seats: where a screw's head, a nut or an insert sits in a printed part. Each has a twin that gives the numbers with
 // findings (counterboreModel) and one that gives the solid (counterbore), and each prints without supports in the
 // direction it is drawn for. Sizes come from the thread's rules and the printer's; the shapes come from
-// @rulecad/shapes where it has one (countersink, nutPocket, teardropHole, wallOpening), which take plain dimensions.
+// @rulecad/shapes where it has one (countersinkCut, nutPocketCut, teardropHole, wallOpening), which take plain
+// dimensions.
 // A cutter starts at a point on a face (at) and goes into the part along a direction (into).
 import jscad from '@jscad/modeling';
-import { countersink as cone90, nutPocket as hexPocket, wallOpening } from '@rulecad/shapes';
+import { countersinkCut as cone90, nutPocketCut as hexPocket, wallOpening } from '@rulecad/shapes';
 import {
   DEFAULTS,
   fixingOf,
@@ -348,7 +349,7 @@ export function countersinkModel(m, o = {}) {
 
 /**
  * A countersink and its hole, to subtract, the head flush with the face at `at`. A 90° head goes through
- * @rulecad/shapes' countersink; another angle (an inch screw's 82°) is drawn here in the same form.
+ * @rulecad/shapes' countersinkCut; another angle (an inch screw's 82°) is drawn here in the same form.
  * @param {Fixing | string} m
  * @param {{ length?: number, hole?: string, printer?: object, into?: string, axis?: string, sets?: object,
  * at?: number[] }} [o] as countersinkModel
@@ -538,7 +539,7 @@ export function nutPocketModel(m, o = {}) {
 
 /**
  * A pocket for a nut, to subtract: open at the face at `at`, going in along the screw's axis. A hexagon goes through
- * @rulecad/shapes' nutPocket. The screw's hole is a hole() of its own.
+ * @rulecad/shapes' nutPocketCut. The screw's hole is a hole() of its own.
  * @param {Fixing | string} m
  * @param {{ kind?: string, depth?: number, fit?: string | number, hole?: string, printer?: object, into?: string,
  * axis?: string, sets?: object, at?: number[] }} [o] as nutPocketModel
@@ -1014,11 +1015,20 @@ export function insertBoss(m, o = {}) {
  * What a printer can make of it, as findings. A fixing is bought, so it fails, and so does a screw, a nut, a washer
  * or an insert drawn as a light solid; a hole's, a seat's or a printed thread's model (or the solid made from one)
  * gives its finding on how it prints in the direction it was drawn for, and so does hardware with its thread drawn.
+ * Called as every package's printable is, printable(model, printer): the printer each finding was judged for is the
+ * one the model was made with (holeModel(m, { printer })), so a printer given here is not read.
  * @param {object} x a fixing's model, a model from holeModel, threadModel, a seat's twin or a piece of hardware's, or a
  * solid one of them made
- * @returns {object[]} findings
+ * @param {object} [printer] not read: the model's own printer is the one its findings were judged for
+ * @returns {import('./finding-type.mjs').Finding[]} findings
  */
-export function printable(x) {
+export function printable(x, printer) {
+  if (printer != null && typeof printer !== 'object')
+    refuse(
+      'fixings.input',
+      `printable: the printer is its figures ({ line, layer, ... }) or nothing, not ${shown(printer)}`,
+      { field: 'printer', got: printer },
+    );
   const bought = (thread, item) => [
     finding(
       'fail',

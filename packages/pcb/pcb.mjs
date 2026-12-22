@@ -19,7 +19,22 @@
 //   files.mjs         the files a fab needs, KiCad's files, and pictures of the board
 //   geometry.mjs      the board's own small geometry (the shared helpers come from @rulecad/fea/geom)
 // circuit.mjs builds a board's Circuit JSON, over board-basics, kept, planes, schematic, route-input, router and repair.
-export { grid, mount, mx, pico, picoPin, picoGpio, part, hybridSwitch, do35, stripModel, header } from './parts.mjs';
+// grid and mount are keyGrid's and mountHole's old names, kept for one release (#490)
+export {
+  keyGrid,
+  grid,
+  mountHole,
+  mount,
+  mx,
+  pico,
+  picoPin,
+  picoGpio,
+  part,
+  hybridSwitch,
+  do35,
+  stripModel,
+  header,
+} from './parts.mjs';
 export { xiao, qwiic, jstph } from './parts.mjs';
 export { fromLayout, laneOrder, keyboard } from './keyboard.mjs';
 export { fromKicad, footprint } from './footprints.mjs';
@@ -34,7 +49,8 @@ export { checks, BOARD_CHECKS } from './checks.mjs';
 export { fabFiles, kicadFiles, views, light, schematicPng, png } from './files.mjs';
 // (from circuit.mjs's modules: a board's bounds; where the autorouter's results are kept; the copper pour solver
 // loaded now, as cad's sandbox does before a board's design runs; the gaps between vias and tracks, which repair goes by)
-export { bounds } from './board-basics.mjs';
+// bounds is outlineBox's old name, kept for one release (#490)
+export { outlineBox, bounds } from './board-basics.mjs';
 export { routeStore } from './router.mjs';
 export { planesReady } from './planes.mjs';
 export { viaHoleGaps } from './repair.mjs';

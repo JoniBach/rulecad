@@ -57,7 +57,7 @@ import {
 import { latticeCell, latticeBlock, latticeBlockModel, latticeFindings } from '@rulecad/flexures';
 import { grid, analyse } from '@rulecad/fea';
 import jscad from '@jscad/modeling';
-import { shape as pieces, check as printCheck } from '@rulecad/printcheck';
+import { meshPieces as pieces, check as printCheck } from '@rulecad/printcheck';
 import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
 const { measureVolume, measureBoundingBox } = jscad.measurements;

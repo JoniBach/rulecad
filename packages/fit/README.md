@@ -27,7 +27,8 @@ needs a CAD kernel's booleans, so that stays out of this package; with JSCAD it'
 
 Two smaller tools, for checks of your own (cad's assembly checks use both):
 
-- `inside(point, faces)`: is a point inside a closed solid? True or false, by counting how many of its faces a straight
-  line out from the point passes through: an odd number means inside.
+- `inside(faces, point)`: is a point inside a closed solid? True or false, by counting how many of its faces a
+  straight line out from the point passes through: an odd number means inside. The shape comes first, as every
+  package's `inside` takes it; the old order, `inside(point, faces)`, is still read for one release.
 - `distanceToFace(point, face)`: how far a point is from one face (a polygon), in mm, to its nearest point, inside it
   or on its edge.

@@ -24,7 +24,9 @@ import {
   area,
   bounds,
   resultant,
-  printable,
+  // topopt's printableDensities, by its old name here: optimised() calls it, and its code, comments and all, is part
+  // of the key cached densities are kept by, so a new name there would optimise every cached problem again
+  printableDensities as printable,
   refine,
   despike,
   reduce,

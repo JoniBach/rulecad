@@ -359,7 +359,7 @@ export function forceGaugeModel(p, m, o = {}) {
     );
   if (!s.converged)
     f('warn', 'the beam solver did not settle at every step: the ticks are a guide only', 'gauge.solver');
-  if (o.printer) for (const x of printable({ thickness: k.t, width: k.W }, o.printer, m)) out.push(x);
+  if (o.printer) for (const x of printable({ thickness: k.t, width: k.W, material: m }, o.printer)) out.push(x);
   let grams = null;
   if (m.density > 0 && drawn) {
     grams = (measureVolume(gaugeShape(what, k, s, 'all')) / 1000) * m.density;
@@ -807,7 +807,7 @@ export function slipClutchModel(p, m, o = {}) {
       "the beam solver did not settle on the arm's lift one way or both: the slip torques are a guide only",
       'clutch.solver',
     );
-  if (o.printer) for (const x of printable({ thickness: k.t, width: k.W }, o.printer, m)) out.push(x);
+  if (o.printer) for (const x of printable({ thickness: k.t, width: k.W, material: m }, o.printer)) out.push(x);
   let grams = null;
   if (m.density > 0) {
     grams = (measureVolume(slipClutch(p)) / 1000) * m.density;

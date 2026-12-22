@@ -114,8 +114,12 @@ function figureFits(what, n, f) {
   else if (/_(thread|screw)$/.test(n) && !threads().includes(v))
     throw new Error(`${what}: ${n} is a thread, one of ${threads().join(', ')} (got ${shown(v)})`);
 }
+// A motor's model, or one from the catalogue by name, as fixings takes a thread by name: mountModel('nema17', ...)
+// reads the same as mountModel(motorModel('nema17'), ...). A name not in the catalogue is refused as motorModel refuses it
 function isModel(what, m) {
-  if (!m || m.kind !== 'motor') throw new Error(`${what}: give a motor's model (motorModel), not ${shown(m)}`);
+  if (typeof m === 'string') return motorModel(m);
+  if (!m || m.kind !== 'motor')
+    throw new Error(`${what}: give a motor's model (motorModel) or its name in the catalogue, not ${shown(m)}`);
   return m;
 }
 
@@ -382,11 +386,11 @@ function steppedBore(d, flats, across, z0, z1, z2) {
 /**
  * The motor as a solid, to be seen in an assembly: its body, boss, shaft with its flat, and its tabs or ears. It is
  * bought, not printed.
- * @param {Motor} m @param {{ union: Function, subtract: Function }} [ops] the design's v.ops, so Manifold can read it
+ * @param {Motor | string} m @param {{ union: Function, subtract: Function }} [ops] the design's v.ops, so Manifold can read it
  * @returns {object} a JSCAD solid
  */
 export function motor(m, ops = booleans) {
-  isModel('motor', m);
+  m = isModel('motor', m);
   const { body, shaft } = motorParts(m, ops);
   return shaft ? closed(ops.union(body, shaft)) : body;
 }
@@ -394,10 +398,10 @@ export function motor(m, ops = booleans) {
 /**
  * The motor's body and its shaft as two solids (null where the bell is the output), so an assembly can let the shaft
  * turn in what it drives while the body stays checked against everything else.
- * @param {Motor} m @param {{ union: Function, subtract: Function }} [ops] @returns {{ body: object, shaft: object | null }}
+ * @param {Motor | string} m @param {{ union: Function, subtract: Function }} [ops] @returns {{ body: object, shaft: object | null }}
  */
 export function motorParts(m, ops = booleans) {
-  isModel('motor', m);
+  m = isModel('motor', m);
   const { body, boss, shaft, mount: h } = m,
     [cx, cy] = body.centre,
     parts = [];
@@ -615,7 +619,7 @@ function engagementSays(e, { thread, d, sunk }) {
  * @rulecad/fixings' models, their holes and seats its clearance hole and counterbore. Where the motor's holes are
  * tapped, the screw's engagement in them is checked (mount.engagement): the length past the plate, held to the
  * motor's mount_hole_depth, against one screw diameter (engagement.steel, the least any metal is given).
- * @param {Motor} m
+ * @param {Motor | string} m
  * @param {{ plate: number, printer?: object, screw?: string, counterbore?: boolean, recess?: number, pose?: 'motor' | 'outside' }} p
  *   plate: the part's thickness at the mount (mm); printer: its fit, hole_comp, layer; screw: the screws, by a fixing's
  *   name: a thread ('M3', for a motor's plain holes; the size they take if not said) or a whole screw with its length
@@ -634,7 +638,7 @@ function engagementSays(e, { thread, d, sunk }) {
  */
 export function mountModel(m, p) {
   const what = 'mount';
-  isModel(what, m);
+  m = isModel(what, m);
   if (!p || typeof p !== 'object')
     throw new Error(`${what}: give the part's { plate } (its thickness at the mount, mm), not ${shown(p)}`);
   const plate = positive(what, 'plate', p.plate),
@@ -752,11 +756,12 @@ export function mountModel(m, p) {
  * pose, said as mount.printable) with no supports: motor face down, the boss's pocket ends in a 45° cone; outer face
  * down, each counterbore ends in one, and a plate too thin to hold a head's height and its cone is refused, with what
  * to do about it.
- * @param {Motor} m @param {{ plate: number, printer?: object, screw?: string, counterbore?: boolean, recess?: number, pose?: 'motor' | 'outside' }} p as mountModel
+ * @param {Motor | string} m @param {{ plate: number, printer?: object, screw?: string, counterbore?: boolean, recess?: number, pose?: 'motor' | 'outside' }} p as mountModel
  * @param {{ union: Function, subtract: Function }} [ops] the design's v.ops
  * @returns {object} a JSCAD solid to subtract
  */
 export function mount(m, p, ops = booleans) {
+  m = isModel('mount', m);
   const g = mountModel(m, p),
     { plate, pocket, pocketDepth, shaftHole, holes, recess, printer: pr } = g,
     { body } = m,
@@ -854,14 +859,14 @@ export function mount(m, p, ops = booleans) {
 
 /**
  * A bore for the motor's shaft, as numbers, with what's wrong with it.
- * @param {Motor} m @param {{ depth: number, tip?: number, fit?: 'slide' | 'press', printer?: object }} p depth: the bore's
+ * @param {Motor | string} m @param {{ depth: number, tip?: number, fit?: 'slide' | 'press', printer?: object }} p depth: the bore's
  *   length; tip: how far from the bore's mouth the shaft's tip sits (default depth; more, if the tip comes out the far side)
  * @returns {{ depth: number, diameter: number, across: number, flats: number, flatFrom: number, grip: number, findings: object[] }}
  *   flatFrom: the height in the bore where the flat starts (the shaft's tip end is at depth); below it the bore is round, so the round root of the shaft can pass
  */
 export function boreModel(m, p) {
   const what = 'bore';
-  isModel(what, m);
+  m = isModel(what, m);
   if (!p || typeof p !== 'object') throw new Error(`${what}: give the bore's { depth } in mm, not ${shown(p)}`);
   const depth = positive(what, 'depth', p.depth),
     fit = p.fit ?? 'slide';
@@ -921,7 +926,7 @@ export function boreModel(m, p) {
  * the flat where the flat is. The shaft goes in from z = 0, its tip going to z = depth.
  * The bore is drawn as one closed solid, so it needs no booleans: a design's v.ops, which designs have passed as a
  * third argument, is not needed (and does no harm).
- * @param {Motor} m @param {{ depth: number, tip?: number, fit?: 'slide' | 'press', printer?: object }} p as boreModel
+ * @param {Motor | string} m @param {{ depth: number, tip?: number, fit?: 'slide' | 'press', printer?: object }} p as boreModel
  * @returns {object} a JSCAD solid to subtract
  */
 export function bore(m, p) {
@@ -935,11 +940,15 @@ export function bore(m, p) {
 }
 
 /**
- * A motor is bought, so a part list can't print one.
- * @param {Motor} m @returns {import('./finding-type.mjs').Finding[]}
+ * A motor is bought, so a part list can't print one. Called as every package's printable is, printable(model,
+ * printer): a motor fails on any printer, so the printer is not read. The model may be a catalogue name.
+ * @param {Motor | string} m @param {object} [printer] not read: a bought motor prints on none
+ * @returns {import('./finding-type.mjs').Finding[]}
  */
-export function printable(m) {
-  isModel('printable', m);
+export function printable(m, printer) {
+  m = isModel('printable', m);
+  if (printer != null && typeof printer !== 'object')
+    throw new Error(`printable: the printer is its figures ({ line, layer, ... }) or nothing, not ${shown(printer)}`);
   return [
     { level: 'fail', text: `${m.name} is a motor: it's bought and fitted, not printed`, code: 'motor.printable' },
   ];
@@ -1037,7 +1046,7 @@ function steppingCurve(m, n, { what, p, rests }) {
 
 /**
  * The torque and speed at the output, at a speed, through a ratio: what an assembly asks of its motor.
- * @param {Motor} m
+ * @param {Motor | string} m
  * @param {{ speed?: number, ratio?: number, efficiency?: number, supply?: number, volts?: number }} [p] speed: the output's, rpm (default 0, standing still);
  *   ratio: of the gears after the motor, input turns per output turn (default 1); efficiency: of those gears, 0 to 1 (default 1); supply: a stepper's driver supply, volts
  * @returns {{ output: { torque: number, torqueNmm: number, speed: number }, motor: { torque: number, torqueNmm: number, speed: number }, limit: number, ratio: number, efficiency: number, rests: string[], how: string, findings: object[] }}
@@ -1047,7 +1056,7 @@ function steppingCurve(m, n, { what, p, rests }) {
  */
 export function performance(m, p = {}) {
   const what = 'performance';
-  isModel(what, m);
+  m = isModel(what, m);
   const speed = p.speed ?? 0,
     ratio = p.ratio ?? 1,
     efficiency = p.efficiency ?? 1;

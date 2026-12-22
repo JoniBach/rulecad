@@ -100,10 +100,13 @@ const D = (k) => DEFAULTS[k].value;
 
 // The checks, in checks.mjs (shared with planetary.mjs and worm.mjs): every gear's parameters with core's defaults
 const common = (what, p) => checkCommon(what, p, DEFAULTS);
+// A gear's width (up z), carried in its model when given, so printable(model, printer) can count its layers: the
+// same width the solid (spur, helical, internal, rack) is drawn to, from the same parameters
+const widthOf = (what, p) => (p?.width === undefined ? {} : { width: size(what, 'width', p.width) });
 
 // ---------- the numbers ----------
 
-/** @typedef {{ module: number, teeth: number, pressureAngle?: number, shift?: number, backlash?: number, addendum?: number, dedendum?: number, rootFillet?: number, tipRound?: number }} GearSpec */
+/** @typedef {{ module: number, teeth: number, pressureAngle?: number, shift?: number, backlash?: number, addendum?: number, dedendum?: number, rootFillet?: number, tipRound?: number, width?: number }} GearSpec width: mm up z, carried in the model when given (printable counts its layers) */
 /**
  * @typedef {object} GearModel
  * @property {'external' | 'internal'} kind
@@ -114,6 +117,7 @@ const common = (what, p) => checkCommon(what, p, DEFAULTS);
  * @property {number} circularPitch π × module @property {number} basePitch π × module × cos(pressure angle)
  * @property {number} topLand the tooth's width across its tip (mm) @property {number} rootThickness the tooth's width where it meets the root (mm)
  * @property {{ pressureAngle: number, addendum: number, dedendum: number, rootFillet: number, tipRound: number }} rack the basic rack it was drawn from
+ * @property {number} [width] mm up z, when the parameters gave one: printable(model, printer) counts its layers
  */
 
 // The half-angle a tooth (or, for an internal gear, a space) takes at radius ρ, from its thickness s on the pitch circle
@@ -183,6 +187,7 @@ export function gearModel(p) {
     topLand: 2 * ra * Math.sin(tipHalf),
     rootThickness: 2 * Math.max(rf, rb) * Math.sin(rootHalf),
     rack: { pressureAngle, addendum: c.addendum, dedendum: c.dedendum, rootFillet: c.rootFillet, tipRound: c.tipRound },
+    ...widthOf(what, p),
   };
 }
 
@@ -238,6 +243,7 @@ export function internalModel(p) {
     topLand: 2 * Math.max(ra, rb) * Math.sin(toothHalf(Math.max(ra, rb))),
     rootThickness: 2 * rf * Math.sin(toothHalf(rf)),
     rack: { pressureAngle, addendum: c.addendum, dedendum: c.dedendum, rootFillet: c.rootFillet, tipRound: c.tipRound },
+    ...widthOf(what, p),
   };
 }
 
@@ -280,6 +286,7 @@ export function rackModel(p) {
     topLand: 2 * tipHalf,
     rootThickness: s + 2 * m * c.dedendum * Math.tan(a),
     rack: { pressureAngle, addendum: c.addendum, dedendum: c.dedendum, rootFillet: c.rootFillet, tipRound: c.tipRound },
+    ...widthOf(what, p),
   };
 }
 
@@ -1166,17 +1173,24 @@ export function rackPhase(pinion, at = 0) {
 
 // ---------- printing ----------
 
+// The width a gear's model carries (gearModel({ ..., width })), a worm's its length: what printable counts in layers
+const carriedWidth = (g) => (g?.kind === 'worm' ? g.length : g?.width);
+
 /**
  * How a gear prints on a printer ({ line, layer, nozzle?, wall_min?, overhang? }): the module against the nozzle,
  * lines across a tooth at its root and its tip, the width in layers, and for helical teeth how far they lean
  * (gear.helix). Given a worm's model (wormModel), the pose it prints in and whether its thread needs supports
  * there (gear.pose). overhang: the steepest lean from upright the printer lays with no support (default 45°).
- * Findings in the kit's shape, each placed on the first tooth.
+ * Findings in the kit's shape, each placed on the first tooth. Called as every package's printable is,
+ * printable(model, printer): the width is the model's own (gearModel({ ..., width })), a worm's its length
+ * (wormModel({ ..., length })).
  * @param {GearModel | ReturnType<typeof import('./worm.mjs').wormModel>} g
  * @param {{ line: number, layer: number, nozzle?: number, wall_min?: number, overhang?: number }} printer
- * @param {number} [width] the gear's width; a worm's length
+ * @param {number} [width] the old form, kept for one release: the gear's width (a worm's length), when the model
+ *   carries none. Give the width to the model instead.
+ * @returns {import('./finding-type.mjs').Finding[]}
  */
-export function printable(g, printer, width) {
+export function printable(g, printer, width = carriedWidth(g)) {
   if (!g || !['external', 'internal', 'rack', 'worm'].includes(g.kind))
     throw new Error(
       `printable: give a gear's model (gearModel, internalModel, rackModel or wormModel), not ${shown(g)}`,

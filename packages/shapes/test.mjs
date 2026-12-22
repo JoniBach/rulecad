@@ -1,6 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { text, anchor, size, outline, slab, shell, lid, dovetail, gabled, diamond } from '@rulecad/shapes';
+import {
+  text,
+  anchor,
+  planSize as size,
+  rectOutline as outline,
+  slab,
+  shell,
+  lid,
+  dovetail,
+  gabled,
+  diamond,
+} from '@rulecad/shapes';
 import jscad from '@jscad/modeling';
 const box = (g) => {
   const [lo, hi] = jscad.measurements.measureBoundingBox(g);
@@ -38,7 +49,7 @@ test('enclosure: slabs, shells and lids keep their sizes; slopes come off the ed
   const l = lid({ ...o, thick: 2.4, edge: 1.2, wall: 2, fit: 0.2, lip: 2, ring: 1.2 });
   assert.deepEqual(box(l), [72, 40, 4.4], 'plate and lip');
   assert.throws(() => slab({ ...o, depth: 2, top: 2 }), /need more than/);
-  assert.throws(() => outline(0, 4), /not a shape/);
+  assert.throws(() => outline(0, 4), /rectOutline: 0 × 4 mm is not a shape/);
   assert.deepEqual(box(slab({ width: 30, height: 20, depth: 5, bevel: 4 })), [30, 20, 5]);
 });
 
@@ -56,7 +67,13 @@ test('enclosure: a dovetail slot takes its rail, with the gap all round', () => 
 
 test('features: holes, pockets and ribs that print without supports in a part lying as drawn', async () => {
   const { check } = await import('@rulecad/printcheck');
-  const { countersink, teardropHole, nutPocket, crushRibs, wallOpening } = await import('@rulecad/shapes');
+  const {
+    countersinkCut: countersink,
+    teardropHole,
+    nutPocketCut: nutPocket,
+    crushRibs,
+    wallOpening,
+  } = await import('@rulecad/shapes');
   const { cuboid } = jscad.primitives,
     { translate } = jscad.transforms,
     { subtract } = jscad.booleans,
@@ -217,14 +234,19 @@ test('cut: a with b taken out, near faces only; b wholly inside a leaves a cavit
 });
 
 test("features refuse sizes that aren't sizes, by name; a through hole as long as its wall leaves no skin", async () => {
-  const { teardropHole, nutPocket, wallOpening, countersink } = await import('@rulecad/shapes');
+  const {
+    teardropHole,
+    nutPocketCut: nutPocket,
+    wallOpening,
+    countersinkCut: countersink,
+  } = await import('@rulecad/shapes');
   assert.throws(() => teardropHole({ d: 0, length: 5 }), /teardropHole: d is a size above 0 mm \(got 0\)/);
-  assert.throws(() => nutPocket({ flats: 5.5, height: -1, hole: 3 }), /nutPocket: height is a size above 0 mm/);
+  assert.throws(() => nutPocket({ flats: 5.5, height: -1, hole: 3 }), /nutPocketCut: height is a size above 0 mm/);
   assert.throws(
     () => wallOpening({ width: 10, height: 5 }),
     /wallOpening: depth is a size above 0 mm \(got undefined\)/,
   );
-  assert.throws(() => countersink({ hole: 3, head: 6 }), /countersink: length/);
+  assert.throws(() => countersink({ hole: 3, head: 6 }), /countersinkCut: length/);
   assert.throws(() => slab({ width: 10, height: 10, depth: 0 }), /slab: depth is a size above 0 mm/);
   // A 4 mm wall, a hole exactly 4 mm long: through, it comes out of the far face cleanly (a closed solid)
   const { check } = await import('@rulecad/printcheck');
@@ -336,7 +358,7 @@ test("seats: a bearing pocket to the printer's fit, ledge and relief, printing u
 });
 
 test('seats for a Z axis: a linear bearing, a lead-screw nut, a pulley bore and a belt grip, printing unsupported', async () => {
-  const { lm8uuPocket, nutTrap, pulleyBore, beltClamp } = await import('@rulecad/shapes');
+  const { lm8uuPocket, nutTrapCut: nutTrap, pulleyBore, beltComb: beltClamp } = await import('@rulecad/shapes');
   const { check } = await import('@rulecad/printcheck');
   const { cuboid } = jscad.primitives,
     { translate } = jscad.transforms,
@@ -408,15 +430,15 @@ test('seats for a Z axis: a linear bearing, a lead-screw nut, a pulley bore and 
   );
   assert.throws(
     () => nutTrap(bare, { printer: x1c }),
-    /nutTrap: give the screws' hole as drawn .*there is no screw size here/,
+    /nutTrapCut: give the screws' hole as drawn .*there is no screw size here/,
   );
-  assert.throws(() => nutTrap(bare, { hole: 0, printer: x1c }), /nutTrap: hole is a size above 0 mm/);
+  assert.throws(() => nutTrap(bare, { hole: 0, printer: x1c }), /nutTrapCut: hole is a size above 0 mm/);
   // shaftBore's measured slide: 5 + 2 × 0.05 + hole_comp 0.1 = 5.2 mm, as the fit bar's D-bore (it read the printer's slip as each side, 5.3)
   assert.equal(pulleyBore({ bore: 5 }, { length: 12, printer: x1c, at: [0, 0, 12], through: true }).bore, 5.2);
   ok(beltClamp({ pitch: 2, width: 6 }, { length: 20, height: 5, wall: 2 }), 'a belt grip, teeth up');
   assert.throws(
     () => beltClamp({ pitch: 0, width: 6 }, { length: 20, height: 5, wall: 2 }),
-    /beltClamp: pitch is a size/,
+    /beltComb: pitch is a size/,
   );
 });
 

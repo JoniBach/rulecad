@@ -61,13 +61,14 @@ export function main(v) {
 - **Silkscreen:** each entry of a board's `silk` is a label, `{ text, x, y, size, layer, rotation }`, or a solid bar,
   `{ rect: { x, y, w, h }, layer }`. Its `layer` is `'top'` or `'bottom'`; left out, it goes on the top. Any other
   layer is refused, naming the entry, as no fab file would print it.
-- **Mounting holes, by thread:** `mount('M2', x, y)` is a board's own hole for an M2 screw, sized from the thread's
-  rule set through @rulecad/fixings: `m2.clearance`, 2.4 mm (ISO 273's normal clearance hole). The fab drills it, so
+- **Mounting holes, by thread:** `mountHole('M2', x, y)` (its old name, `mount`, works for one more release) is a
+  board's own hole for an M2 screw, sized from the thread's rule set through @rulecad/fixings: `m2.clearance`, 2.4 mm
+  (ISO 273's normal clearance hole). The fab drills it, so
   nothing is added for a printer. `{ fit: 'close' }` or `{ fit: 'loose' }` take ISO 273's other two holes; `{ d: 2.1 }`
   takes a hole the board's maker gives (a Pico's), refused where it is no wider than the thread; `{ keepout: 1.5 }` keeps
-  the router's tracks that far from the hole's centre. Put the result in the board's `holes`: `holes: [mount('M2', 10,
-  5)]`. In a cad design, `v.pcb.mount` reads the workspace's own thread set (`rules/m2.json`) before the kit's. The
-  keyboard recipe's corner holes (`mount_holes: 1`) are `mount('M2')`. A case reads them (`board_holes`) and puts an
+  the router's tracks that far from the hole's centre. Put the result in the board's `holes`: `holes: [mountHole('M2',
+  10, 5)]`. In a cad design, `v.pcb.mountHole` reads the workspace's own thread set (`rules/m2.json`) before the
+  kit's. The keyboard recipe's corner holes (`mount_holes: 1`) are `mountHole('M2')`. A case reads them (`board_holes`) and puts an
   insert's boss under each (`v.fixings.insertBoss('M2', ...)`); an assembly then screws the board down with `fasten`
   and `"holes": "<item>.board"` (cad's EXAMPLES, chapter 6).
 - **Parts from KiCad:** `fromKicad(text)` turns a KiCad footprint (`.kicad_mod`, KiCad 6 or later; open a KiCad 5
@@ -222,7 +223,7 @@ A keyboard:
 ```js
 // projects/macropad/objects/board.js: main(v) returns a board, built with v.pcb
 export function main(v) {
-  const keys = v.pcb.grid(v.rows, v.cols, v.mx.pitch);
+  const keys = v.pcb.keyGrid(v.rows, v.cols, v.mx.pitch);
   return v.pcb.keyboard(v, keys);              // { board, matrix }
 }
 ```

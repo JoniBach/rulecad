@@ -1,10 +1,10 @@
-// The mesh mender (mesh(), run by stl() and threemf()) looks along each open edge for loose corners to split it at. It
+// The mesh mender (mendMesh(), run by stl() and threemf()) looks along each open edge for loose corners to split it at. It
 // used to search every 1 mm cell of the edge's box, so a link of a few dozen characters holding one long diagonal
 // triangle froze the writers for seconds to minutes (cost grew with the cube of the edge's length). These tests hold
 // it to the length of the edge, and check a mesh too big for the grid walk is still mended, in bounded time.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stl, threemf, mesh, check, LIMITS } from '@rulecad/model-link';
+import { stl, threemf, mendMesh, check, LIMITS } from '@rulecad/model-link';
 
 const time = async (f) => {
   const t0 = performance.now();
@@ -60,7 +60,7 @@ test('a 10 m open diagonal triangle still writes, in bounded time', async () => 
 
 test('a T-junction on a long diagonal edge is mended: the mesh comes out closed', async () => {
   for (const s of [10, 400, 1e4]) {
-    const [ms, out] = await time(() => mesh(tjunction(s)));
+    const [ms, out] = await time(() => mendMesh(tjunction(s)));
     assert.equal(out.tris.length, 6, 'the face along the edge is split at the loose corner');
     assert.deepEqual(open(out), [], `closed at ${s} mm`);
     assert.ok(ms < 1000, `mending at ${s} mm took ${ms.toFixed(0)} ms`);
@@ -68,7 +68,7 @@ test('a T-junction on a long diagonal edge is mended: the mesh comes out closed'
 });
 
 test('many loose corners along a 10 m diagonal edge, where looking at each loose corner is cheaper than the grid walk: all mended, in bounded time', async () => {
-  const [ms, out] = await time(() => mesh(tjunction(1e4, 40)));
+  const [ms, out] = await time(() => mendMesh(tjunction(1e4, 40)));
   assert.deepEqual(open(out), [], 'closed');
   assert.equal(out.tris.length, 3 + 41 + 40, 'the face along the edge is split at every loose corner');
   assert.ok(ms < 1000, `mending took ${ms.toFixed(0)} ms`);
@@ -101,7 +101,7 @@ test('short and axis-aligned edges mend as before', () => {
     [c[1], c[5], M],
     [c[0], M, c[4]],
   ]; // the front face, in three, with M on the top front edge
-  const out = mesh(tris);
+  const out = mendMesh(tris);
   assert.deepEqual(open(out), []);
   assert.equal(out.verts.length, 9);
 });
@@ -148,7 +148,7 @@ test('with many loose corners elsewhere, the grid walk (slanted edge) and the bo
     ['slanted', tjunction(50, 3)],
     ['square-on', square(50, 3)],
   ]) {
-    const out = mesh([...part, ...decoys]);
+    const out = mendMesh([...part, ...decoys]);
     assert.equal(
       out.tris.length,
       3 + 4 + 3 + decoys.length,
@@ -227,8 +227,8 @@ test('a link whose parts name more triangles than a link can hold, or more parts
 
 test('corners too far apart to measure are not taken for corners along every edge', () => {
   // past about 1e154 mm the squared length overflows and every corner looked to lie on the line: two triangles came
-  // out as 400,000 (only a tool calling mesh() directly can pass such numbers: links and STL files cannot hold them)
-  const out = mesh([
+  // out as 400,000 (only a tool calling mendMesh() directly can pass such numbers: links and STL files cannot hold them)
+  const out = mendMesh([
     [
       [0, 0, 0],
       [1e308, 1e308, 1e308],

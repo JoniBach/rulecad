@@ -1301,16 +1301,13 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     const ops = await shapes.ops(booleans(object)),
       df = (await import('./fixings.mjs')).designFixings({ ...bound(), ops }, flexures), // (loaded when a design is run here: the sandbox's runner has its own)
       ds = designShapes(shapes, { printer: fixed().context.printer });
-    // v.pcb.mount('M2', ...) reads the workspace's thread sets, as v.fixings does: such a build is known by them too
-    const engine = pcb
-      ? {
-          ...pcb,
-          mount: (thread, x, y, o = {}) => {
-            mounted = true;
-            return pcb.mount(thread, x, y, { sets: fixed().context.sets, ...o });
-          },
-        }
-      : null;
+    // v.pcb.mountHole('M2', ...) reads the workspace's thread sets, as v.fixings does: such a build is known by them
+    // too. (mount is its old name, kept for one release, and bound the same.)
+    const boundHole = (thread, x, y, o = {}) => {
+      mounted = true;
+      return pcb.mountHole(thread, x, y, { sets: fixed().context.sets, ...o });
+    };
+    const engine = pcb ? { ...pcb, mountHole: boundHole, mount: boundHole } : null;
     const w = watch(
       values,
       {

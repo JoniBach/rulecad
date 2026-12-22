@@ -110,7 +110,7 @@ export function main (v) {
   const left = rear ? -halfW : Math.min(-halfW, xs[0]), right = rear ? halfW : Math.max(halfW, xs[1])
   const top = mc.y + H / 2, bottom = keyBottom
   const outline = [[left, bottom], [right, bottom], [right, top], [left, top]].map(([x, y]) => ({ x, y }))
-  const holes = String(v.mount_rows).split(/[ ,]+/).map(Number).flatMap((r) => [-1, 1].map((sx) => v.pcb.mount('M2', sx * P / 2, -r * P - P / 2)))
+  const holes = String(v.mount_rows).split(/[ ,]+/).map(Number).flatMap((r) => [-1, 1].map((sx) => v.pcb.mountHole('M2', sx * P / 2, -r * P - P / 2)))
 
   // Silkscreen: each switch's outline; where the module goes (on the side it's fitted)
   const rect = (x, y, w, h, layer) => ({ rect: { x, y, w, h }, layer })

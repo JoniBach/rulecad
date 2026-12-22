@@ -48,8 +48,20 @@ export { LIMITS, fromTriangles, fromParts, fromShapes, triangles, partsOf, poses
 export { VERSION, encode, parseHash, fromGist, decode, compactSteps } from './codec.mjs';
 export { FIELDS } from './fields.mjs';
 export { check, expand } from './read.mjs';
-export { DOFS, mul, inv, turn, frame, pathLength, jointMatrix, jointValues, placeItems } from './motion.mjs';
+// frame and mesh are frameMatrix's and mendMesh's old names, kept for one release (#490)
+export {
+  DOFS,
+  mul,
+  inv,
+  turn,
+  frameMatrix,
+  frame,
+  pathLength,
+  jointMatrix,
+  jointValues,
+  placeItems,
+} from './motion.mjs';
 export { filename, fabName, fromSTL, stl, stlFile, thingOf, threemf } from './files.mjs';
-export { mesh } from './mesh.mjs';
+export { mendMesh, mesh } from './mesh.mjs';
 export { bambu3mf } from './bambu3mf.mjs';
 export { zip } from './zip.mjs';

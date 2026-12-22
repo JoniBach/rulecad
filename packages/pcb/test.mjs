@@ -267,7 +267,7 @@ test("mount: a board's mounting hole named by its thread and sized from the thre
   assert.equal(mount('M2', 0, 0, { sets: own }).d, 2.3);
   // refused by name, with what would do
   for (const [f, re] of [
-    [() => mount('M7', 0, 0), /mount: no thread "M7"\. There are: M1\.6, M2/],
+    [() => mount('M7', 0, 0), /mountHole: no thread "M7"\. There are: M1\.6, M2/],
     [() => mount('M2x6 cap', 0, 0), /name the thread alone \('M2'\)/],
     [() => mount('M2', '5', 0), /x is a number, in mm/],
     [() => mount('M2', 0, 0, { fit: 'tight' }), /fit is clearance, close, loose \(got "tight"\)/],

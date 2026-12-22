@@ -3,7 +3,7 @@
 // closed part is written without the mend's work.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromSTL, fromTriangles, encode, decode, mesh, LIMITS } from '@rulecad/model-link';
+import { fromSTL, fromTriangles, encode, decode, mendMesh, LIMITS } from '@rulecad/model-link';
 
 // A binary STL of n small triangles in rows, side `size` mm, `gap` mm apart (each its own, as a soup is), without
 // building them as lists
@@ -114,15 +114,15 @@ const sphere = (n) => {
 };
 test('a closed part is mended with no more work than merging its corners: no mend, no pinhole search', () => {
   // (the work counted, not timed: a ratio of two timings on a shared machine is a weak test, #453; scripts/bench.mjs
-  // times mesh() against fromTriangles. A closed part's corners are merged, each once, as fromTriangles merges them on
-  // its grid, and nothing of the mend's budget is spent: no edge looked along, no pinhole looked for. mesh() once took
+  // times mendMesh() against fromTriangles. A closed part's corners are merged, each once, as fromTriangles merges them on
+  // its grid, and nothing of the mend's budget is spent: no edge looked along, no pinhole looked for. mendMesh() once took
   // ten times as long as the merge, looking in 27 cells by name, as text, for every corner; the test below holds the
   // look-up to numbers)
   const tris = sphere(80000),
     seg = Math.round(Math.sqrt(80000 / 2)),
     corners = (seg - 1) * seg + 2, // a ring of seg at each of seg - 1 heights, and the two poles
     work = { budget: 1e6 };
-  const out = mesh(tris, work);
+  const out = mendMesh(tris, work);
   assert.equal(out.tris.length, tris.length, 'every triangle kept');
   assert.equal(work.budget, 1e6, 'none of the mend budget spent');
   assert.equal(out.verts.length, corners, 'each corner merged once');
@@ -137,7 +137,7 @@ test("a soup of 30,000 separate small triangles is written, the mend's work grow
   const spent = (n) => {
     const tris = fromSTL(binarySTL(n, 1, 2)), // (1 mm across: no pinhole to close)
       work = { budget: 1e12 },
-      out = mesh(tris, work);
+      out = mendMesh(tris, work);
     assert.equal(out.tris.length, n, 'every triangle written');
     return 1e12 - work.budget;
   };
@@ -164,11 +164,11 @@ test('the merge looks corners up by numbers mixed afresh each call, and still gi
       [c[1], near(c[2]), c[3]],
       [c[2], c[0], near(c[3])],
     ];
-    const once = mesh(tris);
+    const once = mendMesh(tris);
     assert.equal(once.verts.length, 4, `four corners at ${off} mm`);
     assert.equal(once.tris.length, 4);
-    assert.deepEqual(mesh(tris), once, 'the same each call');
+    assert.deepEqual(mendMesh(tris), once, 'the same each call');
   }
   const soup = fromSTL(binarySTL(3000, 0.4, 0.5));
-  assert.deepEqual(mesh(soup), mesh(soup), 'a soup, mended, the same each call');
+  assert.deepEqual(mendMesh(soup), mendMesh(soup), 'a soup, mended, the same each call');
 });

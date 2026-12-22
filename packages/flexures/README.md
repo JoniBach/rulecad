@@ -19,7 +19,7 @@ m.travel(pla.strainLimit); // 8.2 mm: how far before PLA's 0.97%
 m.strain(5);              // 0.0059 at 5 mm
 leaf(spring);             // the shape
 
-printable({ ...spring, travel: 5 }, { line: 0.42, layer: 0.2, wall_min: 0.84 }, pla, m);
+printable({ ...spring, travel: 5, material: pla, model: m }, { line: 0.42, layer: 0.2, wall_min: 0.84 });
 // [{ level: 'pass', text: '1.26 mm thick: 3 lines of 0.42 mm', code: 'flexure.lines' }, { level: 'pass', text: 'at 5 mm of travel the material sees 0.59% strain, within PLA limit of 1.0%', ... }]
 ```
 
@@ -115,11 +115,15 @@ Manifold engine reads it without falling back to JSCAD, and a slicer has nothing
 leave where one block meets another are joined, as `@rulecad/shapes`' `seal` joins them.) The one exception is
 `rollingJoint`'s fitted view (`part: 'all'`): four parts laid against each other to be seen, not printed as one.
 
-`printable(shape, printer, material, model)` says how it prints, as findings like `@rulecad/printcheck`'s: the
+`printable(part, printer)` says how it prints, as findings like `@rulecad/printcheck`'s: the
 thickness in whole extrusion lines (and at least two of them: `line` and `wall_min` from the printer's rules), the
 width in whole layers, and the strain at the travel against the material's `strainLimit`. Give it `stop: false` and it
 warns that nothing bounds the flexure's travel before the limit; give it the stop's travel and it checks that against
-the limit. `travelStop` draws the stop where the limit says.
+the limit. `travelStop` draws the stop where the limit says. The part carries what the check needs beyond the
+printer: `{ thickness, width, travel, stop, material, model }`, the material (with its `strainLimit`) and the
+flexure's model (`leafModel` and the others) to check the travel and the stop by. It is called as every package's
+`printable` is, `printable(model, printer)` (#490); the old form, `printable(shape, printer, material, model)`, gives
+the same for one more release.
 
 The printer is its values in mm, worked out: `{ line: 0.42, layer: 0.2, wall_min: 0.84 }`. A figure still written as a
 rule (the X1C's rule set says `wall_min` is `line * 2`), or missing, is refused by name (`flexure.printer`), as it is
@@ -642,7 +646,7 @@ block so they join. `thickness` is then the most it is.
 
 A square inside corner, where a bar meets its block, concentrates the strain. On a printed part that corner is where
 it yields and stays bent. A round of about the beam's thickness brings it back to beam theory's. A fully tapered beam
-bends 1.7 times as far as a bar before it reaches the same strain, and stores 1.7 times the energy. `beamModel`
+bends 1.7 times as far as a bar before it reaches the same strain, and stores 1.7 times the energy. `shapedBeamModel`
 integrates the beam's own profile, rounds included, and `size.forTravel` takes a `shape` to size one.
 
 ```js

@@ -162,7 +162,7 @@ compliance's own gradient. Otherwise `penalty` is 0 and `dc` is `dcompliance`.
 A slip in one number is refused by name before any maths, saying what to give: a filter, thickness (2D), modulus `E`,
 stress limit or bridge that is not a number above 0, `steps` under 1, a load with no force, a case's weight below 0 (or
 every case weighted 0), a `cases` entry naming no load case, a `bridge` without `overhang`, or a cell so small the grid
-would pass ten million cells. The helpers that draw and check results (`outlines`, `surface`, `printable`, `despike`,
+would pass ten million cells. The helpers that draw and check results (`outlines`, `surface`, `printableDensities`, `despike`,
 `voids`, `refine`) refuse a grid that is not whole numbers of cells, densities that are not one number a cell, and a
 build direction that is not a sign and an axis (`'+z'`); `mma` refuses a value or gradient that is not a number.
 Each refusal is thrown by `@rulecad/fea`'s `refuse`, as an `Error` that carries `code` (`topopt.size` for a filter of
@@ -189,7 +189,7 @@ so nothing starts in mid-air when it is sliced. Faces left steeper than the limi
 example above (40 steps), 2.5% of the surface's area overhangs past 45°, against 0.04% with `tip`. With `tip: true` in
 `overhang`, those faces are tipped back to the limit as well, the two in turn until neither finds any; it is off by
 default because tipping a face can leave a new tip at a corner, which slices as an island. A result optimised with a
-build direction keeps its cells to 45° (the overhang filter, and `printable`), so what overhangs further comes from
+build direction keeps its cells to 45° (the overhang filter, and `printableDensities`), so what overhangs further comes from
 smoothing their steps.
 
 `reduce` gives a closed surface fewer triangles. It collapses edges one at a time, cheapest first, by the quadric
@@ -214,8 +214,9 @@ On the 3D example's surface (17,820 triangles to 9,498) it takes about a second.
 | Collapse allowed | error ≤ tolerance², ends share exactly two corners, no face turned over 70° | Garland and Heckbert (1997); Dey and others (1999) |
 | A face hangs | its normal points down more than sin(limit) from level, and it isn't on the bed | the printer's overhang limit, degrees from vertical |
 
-`printable` makes a result printable before it's drawn, the hard way: built up layer by layer from the bed, a cell stays
-only if something holds it up (a cell in the layer below, straight under it or next to that along one axis of the layer,
+`printableDensities` (called `printable` until #490, a name kept for one more release: every other library's
+`printable(model, printer)` gives findings, and this rewrites densities) makes a result printable before it's drawn,
+the hard way: built up layer by layer from the bed, a cell stays only if something holds it up (a cell in the layer below, straight under it or next to that along one axis of the layer,
 the five cells the overhang filter uses; a cell that touches one below only at a corner leans 54.7° and is not held; or,
 within `reach` cells along its own layer, one that is: a short bridge); kept regions always stay. Whatever's left
 hanging is emptied, and with it, layer by layer, whatever rested on it. It's what `cad optimise` does to every 3D result

@@ -13,7 +13,7 @@
 // work: a mend budget shared by the parts of one file ({ budget }, spent as it goes), so a file of many parts cannot
 // spend a budget for each (stl, threemf and bambu3mf pass one); on its own a part gets a budget sized from it.
 /** @param {Triangle[]} tris @param {{ budget: number }} [work] @returns {{ verts: number[][], tris: number[][] }} */
-export function mesh(tris, work) {
+export function mendMesh(tris, work) {
   const MERGE = 1e-3,
     verts = [],
     index = new Map(),
@@ -268,3 +268,10 @@ export function mesh(tris, work) {
   }
   return { verts, tris: kept };
 }
+/**
+ * The old name of mendMesh, kept for one release (#490): @rulecad/gears' mesh sets two gears in mesh, and means another
+ * thing, so this one is mendMesh.
+ * @deprecated use mendMesh
+ * @type {typeof mendMesh}
+ */
+export const mesh = mendMesh;

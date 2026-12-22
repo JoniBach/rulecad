@@ -47,7 +47,7 @@ export function main (v) {
     // Each legend (the plain one, and a second such as the shifted character) placed at its anchor on the top
     const room = { width: face.w - 2 * v.legend_pad, depth: face.d - 2 * v.legend_pad }
     const placed = [[v.legend, v.legend_anchor], [v.legend2, v.legend2_anchor]].filter(([t]) => t).map(([t, at]) => {
-      const letters = v.shapes.text({ text: t, height: v.legend_size, stroke: v.legend_stroke, segments: v.corner_smooth }), [lw, ld] = v.shapes.size(letters)
+      const letters = v.shapes.text({ text: t, height: v.legend_size, stroke: v.legend_stroke, segments: v.corner_smooth }), [lw, ld] = v.shapes.planSize(letters)
       if (lw > room.width || ld > room.depth) throw new Error(`legend "${t}" is ${lw.toFixed(1)} × ${ld.toFixed(1)} mm: the top has room for ${room.width.toFixed(1)} × ${room.depth.toFixed(1)} (use a smaller legend_size)`)
       const [x, y] = v.shapes.anchor(room, [lw, ld], at)
       return { t, shape: translate([x, y * Math.cos(face.tilt)], letters), box: { left: x - lw / 2, front: y - ld / 2, right: x + lw / 2, back: y + ld / 2 } } // seen from above, a tilted top is shorter

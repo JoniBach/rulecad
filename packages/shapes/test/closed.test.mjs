@@ -37,17 +37,18 @@ const b608 = { bore: 8, outer_diameter: 22, width: 7 },
 const cases = [];
 const add = (name, make) => cases.push([name, make]);
 for (const [m, [hole, head]] of Object.entries(SCREWS))
-  for (const into of DIRECTIONS) add(`countersink ${m} ${into}`, () => S.countersink({ hole, head, length: 20, into }));
-add('countersink shorter than its cone', () => S.countersink({ hole: 3.4, head: 6.72, length: 1, into: '+x' }));
+  for (const into of DIRECTIONS)
+    add(`countersink ${m} ${into}`, () => S.countersinkCut({ hole, head, length: 20, into }));
+add('countersink shorter than its cone', () => S.countersinkCut({ hole: 3.4, head: 6.72, length: 1, into: '+x' }));
 add('countersink across, no teardrop', () =>
-  S.countersink({ hole: 3.4, head: 6.72, length: 9, into: '+y', teardrop: false }),
+  S.countersinkCut({ hole: 3.4, head: 6.72, length: 9, into: '+y', teardrop: false }),
 );
 for (const into of ['+x', '-y']) {
   add(`teardropHole ${into}`, () => S.teardropHole({ d: 3.4, length: 12, into }));
   add(`teardropHole ${into} through`, () => S.teardropHole({ d: 8, length: 5, into, through: true }));
 }
 for (const into of DIRECTIONS) {
-  add(`nutPocket ${into}`, () => S.nutPocket({ flats: 5.5, height: 2.4, hole: 3.4, into }));
+  add(`nutPocket ${into}`, () => S.nutPocketCut({ flats: 5.5, height: 2.4, hole: 3.4, into }));
   add(`wallOpening ${into}`, () =>
     S.wallOpening({ width: 12, height: 6, depth: 3, into: into.endsWith('z') ? '+x' : into, bridge: 5 }),
   );
@@ -103,14 +104,14 @@ for (const into of DIRECTIONS) {
   add(`plug usb-c ${into}`, () => S.plug(usbc, { into, length: 20, at: [1, 2, 3] }));
   add(`plug barrel ${into}`, () => S.plug(barrel, { into }));
 }
-add('nutTrap T8', () => S.nutTrap(t8nut, { printer }));
-add('nutTrap T8, shallow, screws given', () => S.nutTrap(t8nut, { printer, hole: 3.2, depth: 8, at: [1, 2, 20] }));
-add('nutTrap, six screws', () => S.nutTrap({ ...t8nut, hole_count: 6, hole_circle: 17 }, { printer }));
+add('nutTrap T8', () => S.nutTrapCut(t8nut, { printer }));
+add('nutTrap T8, shallow, screws given', () => S.nutTrapCut(t8nut, { printer, hole: 3.2, depth: 8, at: [1, 2, 20] }));
+add('nutTrap, six screws', () => S.nutTrapCut({ ...t8nut, hole_count: 6, hole_circle: 17 }, { printer }));
 add('shaftShoulder', () => S.shaftShoulder(8, { shoulder: 12, height: 3 }));
 add('clipGroove', () => S.clipGroove(8, { width: 1, depth: 0.5 }));
-add('beltClamp', () => S.beltClamp({ pitch: 2, width: 6 }, { length: 20, height: 4, wall: 2 }));
+add('beltClamp', () => S.beltComb({ pitch: 2, width: 6 }, { length: 20, height: 4, wall: 2 }));
 add('beltClamp, odd length', () =>
-  S.beltClamp({ pitch: 2, width: 9 }, { length: 15.3, height: 3, wall: 1.5, at: [1, 2, 3] }),
+  S.beltComb({ pitch: 2, width: 9 }, { length: 15.3, height: 3, wall: 1.5, at: [1, 2, 3] }),
 );
 for (const corner of [{ round: 6 }, { bevel: 4 }, {}, { round: 1 }]) {
   const o = { width: 72, height: 40, ...corner },
@@ -205,7 +206,7 @@ test('the redrawn cutters keep their sizes', () => {
   };
   // a countersink across: its head 6.72 wide, the teardrop's point r√2 up, from 0.1 outside the face to 20 in
   near(
-    S.countersink({ hole: 3.4, head: 6.72, length: 20, into: '+x' }),
+    S.countersinkCut({ hole: 3.4, head: 6.72, length: 20, into: '+x' }),
     [
       [-0.1, -3.36, -3.36],
       [20, 3.36, 3.36 * Math.SQRT2],
@@ -235,7 +236,7 @@ test('the redrawn cutters keep their sizes', () => {
   // a countersink shorter than its cone (1 mm, the cone 1.66 deep) keeps the whole cone, so the head still sits flush,
   // going down and across alike
   near(
-    S.countersink({ hole: 3.4, head: 6.72, length: 1 }),
+    S.countersinkCut({ hole: 3.4, head: 6.72, length: 1 }),
     [
       [-3.36, -3.36, -1.66],
       [3.36, 3.36, 0.1],
@@ -243,7 +244,7 @@ test('the redrawn cutters keep their sizes', () => {
     'short countersink',
   );
   near(
-    S.countersink({ hole: 3.4, head: 6.72, length: 1, into: '+x' }),
+    S.countersinkCut({ hole: 3.4, head: 6.72, length: 1, into: '+x' }),
     [
       [-0.1, -3.36, -3.36],
       [1.66, 3.36, 3.36 * Math.SQRT2],
@@ -252,7 +253,7 @@ test('the redrawn cutters keep their sizes', () => {
   );
   // a belt clamp: the block 20 long and 10 across, 4 high, its teeth 0.75 more
   near(
-    S.beltClamp({ pitch: 2, width: 6 }, { length: 20, height: 4, wall: 2 }),
+    S.beltComb({ pitch: 2, width: 6 }, { length: 20, height: 4, wall: 2 }),
     [
       [-10, -5, 0],
       [10, 5, 4.75],
@@ -281,7 +282,7 @@ test('cut from a block with JSCAD, a bearing seat and countersinks across leave 
   for (const m of ['M4', 'M5', 'M6', 'M8']) {
     const [hole, head] = SCREWS[m];
     assert.deepEqual(
-      findings(subtract(small, S.countersink({ hole, head, length: 40, into: '+x', at: [-20, 0, 12] }))),
+      findings(subtract(small, S.countersinkCut({ hole, head, length: 40, into: '+x', at: [-20, 0, 12] }))),
       [],
       m,
     );

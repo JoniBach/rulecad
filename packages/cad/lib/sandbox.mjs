@@ -15,7 +15,7 @@
 // It gets its values as data and sends back its parts' faces. A workspace that trusts its designs sets
 // "sandbox": false in cad.config.json (counted once the user has run cad trust there) or CAD_TRUST=1.
 // Board designs (engine pcb) run here too, with the board engine: the sandbox may then also read @rulecad/pcb and what
-// it loads (tscircuit's packages), the design gets v.pcb as it would in the tool's process (v.pcb.mount reads the
+// it loads (tscircuit's packages), the design gets v.pcb as it would in the tool's process (v.pcb.mountHole reads the
 // workspace's thread sets, handed in as data), the runner builds the board's Circuit JSON, and the reply carries it
 // (with the keyboard matrix and a cloned board's source) for the tool to check and make the board's solid and files
 // from. The autorouter's results come back the same way as a lamina's stages, for the tool to keep.
@@ -932,7 +932,7 @@ const HEAP_DEATH = /JavaScript heap out of memory|Reached heap limit|Ineffective
  * @param {'jscad' | 'manifold'} [request.engine] v.ops's booleans
  * @param {string[]} [request.optional] names main may read that aren't among the values (the display's own inputs)
  * @param {{ dir: string, salt: string, get: (k: string) => string | undefined, put: (k: string, text: string) => void } | null} [request.stages] where a lamina's slow stages are kept: the child reads them from this design's own folder of the cache, dir (it may read the workspace), and hands back what it made, which is written there
- * @param {{ frames?: object, fixings?: { sets?: object, printer?: object, material?: string | null } | null }} [request.bound] what the design's helpers are bound to: frames, the workspace's profile sets (lib/frames-context.mjs framesContext); fixings, what v.fixings is bound to (design.mjs fixingsContext), whose calls come back as fixings. A board's v.pcb.mount reads fixings.sets too
+ * @param {{ frames?: object, fixings?: { sets?: object, printer?: object, material?: string | null } | null }} [request.bound] what the design's helpers are bound to: frames, the workspace's profile sets (lib/frames-context.mjs framesContext); fixings, what v.fixings is bound to (design.mjs fixingsContext), whose calls come back as fixings. A board's v.pcb.mountHole reads fixings.sets too
  * @param {{ routes?: { dir: string, shared?: string | null, put: (k: string, text: string) => void } | null } | null} [request.board] set for a board design (engine pcb): routes, where the autorouter's results are kept (the child reads this design's own folder, dir, then the route cache the tool's own process writes, shared; what it routes is handed back and put in dir only)
  * @param {string[]} [request.read] more folders the sandbox may read (a copy of a workspace held in memory)
  * @param {string | null} [request.runner] the script the sandbox runs in place of sandbox-run.mjs (tests: a runner that fails), a file the sandbox may read
