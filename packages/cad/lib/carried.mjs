@@ -2,8 +2,8 @@
 // assembly declares, the task's payload) and the force and moment their weight puts on it. The motor checks
 // (motor.torque, motor.holds, lib/motors.mjs), motor.accel, joint.moment and link.deflection (lib/loads.mjs) and the
 // guides' carriage checks (lib/guides.mjs carriageChecks) all read this one list (pointMasses), so they cannot disagree
-// about what a joint carries. It imports nothing of the kit's own but lib/helpers.mjs (which imports no command), so all
-// of them can import it without a loop.
+// about what a joint carries. It imports nothing of the kit's own but lib/helpers.mjs and lib/joint-kinds.mjs (neither
+// imports a command), so all of them can import it without a loop.
 import { sub, dot, add, scale, norm, cross } from './helpers.mjs';
 import { jointDrive, jointSlides } from './joint-kinds.mjs';
 
