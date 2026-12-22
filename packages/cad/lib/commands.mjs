@@ -73,6 +73,7 @@ export const OPTIONS = {
   licence: { kind: 'value' },
   license: { kind: 'value' },
   line: { kind: 'value' },
+  list: { kind: 'flag' },
   long: { kind: 'flag' },
   m: { kind: 'value' },
   mass: { kind: 'value' },
@@ -222,9 +223,10 @@ export const COMMANDS = [
   {
     name: 'agents',
     group: 'design',
-    usage: '',
-    options: ['force'],
-    help: `  cad agents                        AGENTS.md: how an AI agent should design in this workspace [--force: over one edited here]`,
+    usage: '[topic]',
+    options: ['force', 'list'],
+    help: `  cad agents [topic]                AGENTS.md: how an AI agent should design in this workspace; with a topic (frames, gears,
+                                    boards…), its note into agents/ [--list: the topics] [--force: over one edited here]`,
   },
   {
     name: 'trust',

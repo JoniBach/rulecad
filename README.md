@@ -25,7 +25,9 @@ install: [jonibach.github.io/rulecad](https://jonibach.github.io/rulecad/).
 against the thing it fits, in about twenty minutes.
 
 Every new project gets an `AGENTS.md`: how an AI agent (Claude Code and others) should design there. Rules first,
-look at the preview, report fits with numbers. `npx cad agents` adds it to an existing project.
+look at the preview, report fits with numbers. It is short; what only some designs need (frames, machines, boards,
+enclosures, gears and more) is a topic note that `npx cad agents <topic>` adds, and `cad check` names the one a design
+needs. `npx cad agents` adds the core to an existing project.
 
 Also [`@rulecad/pcb`](packages/pcb), keyboard circuit boards from rules (Gerbers and a JLCPCB BOM, no framework), and
 [`@rulecad/rules`](packages/rules), researched facts (a Bambu Lab X1C, Cherry MX, OEM keycaps, the Raspberry Pi Pico,

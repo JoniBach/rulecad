@@ -15,6 +15,8 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 
 | Code | Levels | What it means | What to do |
 |---|---|---|---|
+| `agents.topic` | info | The design uses something (a frame, a motor, gears, a board) that a topic note for AI agents covers, and the workspace has AGENTS.md but not that note. | Nothing to do for a person. An AI agent runs the npx cad agents command it names and reads the note. Said once a topic. |
+| `agents.unknown` | refused | cad agents was given a topic it has no note on. | Use one of the topics it lists (npx cad agents --list says what each is about). |
 | `assembly.exists` | refused | cad new was asked for an assembly that is already there. | Change it with cad set, cad add, cad move and cad remove. |
 | `assembly.fastened` | warn | A part is fastened to one that moves on a joint, but is placed where it stands, so it stays put in every pose. | Put the part on the joint too (or its parent), so it moves with what it is fastened to. |
 | `assembly.frequency` | info | A machine's lowest mode, from the tool's stiffness and the mass it carries. | Nothing to do: a figure to read; stiffen the links or lighten the tool to raise it. |

@@ -45,4 +45,7 @@ npx cad order home/lidded-box                   # how it goes together, with the
   makers' pages or estimates to measure: `npx cad set home printer=mk4`. For any other,
   `npx cad rules draft printer <name>` writes one to edit, and the guide "Your printer" on the docs site says how.
 - `AGENTS.md` tells an AI agent (Claude Code and others) how to design here: rules first, look at the preview,
-  report fits with numbers. `CLAUDE.md` includes it.
+  report fits with numbers. `CLAUDE.md` includes it. What only some designs need (frames, machines, circuit boards,
+  cases, gears and more) is a topic note: `npx cad agents frames` adds that one, and `npx cad check` names the one a
+  design needs the first time it does. A circuit board's autorouter is installed on its own: a board that leaves
+  connections to it stops, when built without it, with the `npm install` line to run here.
