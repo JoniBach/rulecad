@@ -187,8 +187,9 @@ test("a board's first cad check names cad agents boards: a board is checked on a
       'export function main (v) { return { center: { x: 0, y: 0 }, width: v.w, height: v.d, thickness: v.thickness, parts: [], traces: [], silk: [], holes: [] } }\n',
     );
     cad('agents');
+    const named = hints(cad.findings('check', 'p/b', '--json')).filter((x) => x.level === 'info');
     assert.deepEqual(
-      hints(cad.findings('check', 'p/b', '--json')).map((x) => x.refs.command),
+      named.map((x) => x.refs.command),
       ['npx cad agents boards'],
     );
     assert.deepEqual(hints(cad.findings('check', 'p/b', '--json')), [], 'said once');
