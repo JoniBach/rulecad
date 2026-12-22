@@ -1,7 +1,15 @@
 # The benches
 
-Test blocks for rulecad's topology optimisation, printed and load-tested on one rig: five levers (2D, flat) and
+Test blocks for rulecad's topology optimisation, to be printed and load-tested on one rig: five levers (2D, flat) and
 four wall brackets (3D). Every object here is in the `bench` project; the rules they share are in `rules/bench.json`.
+
+<!-- trust: written by node scripts/trust-note.mjs from the rule sets and the bench ledgers; do not edit by hand -->
+**Nothing here has been printed and load-tested yet.** Every figure below is a prediction until a ledger holds readings:
+
+- The lever and bracket benches ([`results.json`](results.json)): 9 specimens predicted, 0 measured.
+- The flexure samplers ([`projects/flexures/results.json`](projects/flexures/results.json)): 23 specimens predicted, 0 measured.
+- The benchmark prints ([`projects/benchmarks/MEASURE.md`](projects/benchmarks/MEASURE.md)): 2 of 47 measurements have a result.
+<!-- /trust -->
 
 ## The lever bench
 
