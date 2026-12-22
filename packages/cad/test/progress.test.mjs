@@ -64,6 +64,31 @@ test('on a terminal the line is written over as it goes, a few times a second at
   }
 });
 
+test('anything else written while the line is up starts on a clean line, and the next event writes it again', () => {
+  let clock = 0;
+  const written = [],
+    stream = { isTTY: true, write: (s) => written.push(`err:${s}`) },
+    stdout = { write: (s) => written.push(`out:${s}`) },
+    line = progressLine({ auto: true, stream, others: [stdout], now: () => clock });
+  clock = AUTO_AFTER + 1;
+  line.show({ stage: 'build', item: 'a', done: 1 });
+  stream.write('copied the x1c rule set into rules/x1c.json: yours to keep and edit\n'); // (a note, as console.error)
+  stdout.write('a design said this\n'); // (once cleared, nothing more to clear)
+  clock += 200;
+  line.show({ stage: 'build', item: 'b', done: 2 });
+  line.end();
+  stream.write('after\n'); // (after the end, written as it is)
+  assert.deepEqual(written, [
+    'err:\r\x1b[Kbuilding a (1)',
+    'err:\r\x1b[K',
+    'err:copied the x1c rule set into rules/x1c.json: yours to keep and edit\n',
+    'out:a design said this\n',
+    'err:\r\x1b[Kbuilding b (2)',
+    'err:\r\x1b[K',
+    'err:after\n',
+  ]);
+});
+
 test("cad check --progress says an assembly's overlaps and fits as it checks them; piped without it, nothing", () => {
   const { ws, cad, done } = workspace();
   try {

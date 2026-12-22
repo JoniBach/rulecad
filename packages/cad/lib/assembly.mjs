@@ -189,20 +189,27 @@ export function duplicateIds(a, file) {
 // A part's faces moved to where it stands, made when first read: a pose that only some checks look at (a gait's
 // frames, a sweep's steps) moves only the faces they read, and none it never reads
 function pushMoved(out, p, move, part) {
+  facesWhenRead(part, (key) => move(p[key]));
+  out.push(part);
+}
+// An object's polygons and triangles, made by make(key) when first read and kept; set, they keep what is set, as a
+// plain field would
+function facesWhenRead(o, make) {
+  const keep = (key, value) =>
+    Object.defineProperty(o, key, { value, writable: true, enumerable: true, configurable: true });
   for (const key of ['polygons', 'triangles'])
-    Object.defineProperty(part, key, {
+    Object.defineProperty(o, key, {
       get() {
-        const v = move(p[key]);
-        Object.defineProperty(part, key, { value: v, writable: true, enumerable: true, configurable: true });
+        const v = make(key);
+        keep(key, v);
         return v;
       },
       set(v) {
-        Object.defineProperty(part, key, { value: v, writable: true, enumerable: true, configurable: true });
+        keep(key, v);
       },
       enumerable: true,
       configurable: true,
     });
-  out.push(part);
 }
 
 // buildAssembly('keyboard/keycap-on-switch') -> { a, project, name, items, parts, objects, fits, requires, values, num }
@@ -731,16 +738,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
       moved = partsAt(placeItems(motion, v));
     const posed = { ...s, parts: moved, fastened: null, pose: typeof p === 'string' ? p : null, jointValues: v };
     // (the whole assembly's faces in that pose, gathered when first read: a gait's frame reads its parts alone)
-    for (const key of ['polygons', 'triangles'])
-      Object.defineProperty(posed, key, {
-        get() {
-          const all = moved.flatMap((x) => x[key]);
-          Object.defineProperty(posed, key, { value: all, writable: true, enumerable: true, configurable: true });
-          return all;
-        },
-        enumerable: true,
-        configurable: true,
-      });
+    facesWhenRead(posed, (key) => moved.flatMap((x) => x[key]));
     return posed;
   };
   // A stepper's torque at speed follows its driver's supply: the bought supply's volts, where the assembly has one

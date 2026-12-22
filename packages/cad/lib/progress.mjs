@@ -50,20 +50,50 @@ export function progressText(e) {
 
 /**
  * A progress line on a stream: `show(e)` writes the event over the line when it shows (progressShown), and
- * `end()` clears the line, if one was written, before other output.
+ * `end()` clears the line, if one was written, before other output. While the line is up, anything else written to
+ * the stream, or to the other streams given (stdout, where it is the same terminal), clears it first, so a note such
+ * as "copied the x1c rule set …" starts on a line of its own rather than after the progress; the next event writes
+ * the line again.
  * @param {{ flag?: boolean, json?: boolean, auto?: boolean, stream?: { isTTY?: boolean, write: (s: string) => any },
- *   now?: () => number }} how as progressShown takes, with the stream (stderr unless given) and the clock
+ *   others?: { write: (...a: any[]) => any }[], now?: () => number }} how as progressShown takes, with the stream
+ *   (stderr unless given), the other streams written to the same screen (stdout when both are terminals, unless
+ *   given) and the clock
  * @returns {{ show: (e: any) => void, end: () => void }}
  */
-export function progressLine({ flag = false, json = false, auto = false, stream = process.stderr, now = Date.now }) {
-  const started = now();
+export function progressLine({
+  flag = false,
+  json = false,
+  auto = false,
+  stream = process.stderr,
+  others = stream === process.stderr && process.stderr.isTTY && process.stdout.isTTY ? [process.stdout] : [],
+  now = Date.now,
+}) {
+  const started = now(),
+    own = stream.write;
   let shown = false,
     last = -Infinity,
     lastStage = '',
     waiting = null,
-    timer = null;
+    timer = null,
+    held = null; // (each stream's own write, while the line is up and other writes clear it first)
+  const clear = () => {
+    if (shown) own.call(stream, '\r\x1b[K');
+    shown = false;
+  };
+  const hold = () => {
+    if (held) return;
+    held = [stream, ...others].map((out) => {
+      const was = out.write;
+      out.write = function (...a) {
+        clear();
+        return was.apply(this, a);
+      };
+      return [out, was];
+    });
+  };
   const write = (e) => {
-    stream.write(`\r\x1b[K${progressText(e)}`);
+    hold();
+    own.call(stream, `\r\x1b[K${progressText(e)}`);
     shown = true;
     last = now();
     lastStage = e.stage;
@@ -94,8 +124,9 @@ export function progressLine({ flag = false, json = false, auto = false, stream 
     waiting = null;
     if (timer) clearTimeout(timer);
     timer = null;
-    if (shown) stream.write('\r\x1b[K');
-    shown = false;
+    clear();
+    for (const [out, was] of held || []) out.write = was;
+    held = null;
   };
   return { show, end };
 }
