@@ -14,7 +14,9 @@
       Tests-only and CI-only changes need none. The `change-notes` check fails without one; for a change nobody
       installing the package would notice (a comment, a typo), label the pull request `no change note` instead.
 - [ ] No `version` in a package.json, no CHANGELOG and no `package-lock.json` is edited (a release pull request does those).
+- [ ] `npm run format` has been run, and `npm run format:check` and `npm run lint` pass.
 - [ ] Exported functions carry JSDoc, and `npm run types` passes.
+- [ ] It does one thing, small enough to review in one sitting (CONTRIBUTING.md, "Pull requests").
 - [ ] The small packages still run in a browser: nothing from `node:` in what they ship, and no new dependency.
 - [ ] Messages and documents are in plain words, for people who are not programmers.
 
