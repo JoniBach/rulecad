@@ -1,5 +1,7 @@
 // The documentation site in a real browser: build it, serve it, open every library page, and check that each runs
-// without a script error and that its demonstration draws something. Screenshots go to $DOCS_SHOTS when it's set.
+// without a script error and that its demonstration draws something; import every name in the pages' import map; and
+// open the front page (the model page with no link), its welcome and one of its example models. Screenshots go to
+// $DOCS_SHOTS when it's set.
 //   node --test test/docs.browser.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,7 +43,8 @@ const drawn = {
   // the MBB beam run to its end in a worker, as the 88-line code does it: 127 steps to a compliance of 218.80
   topopt:
     "/Settled after 127 steps in [\\d.]+ s: compliance 218\\.80, 50% of the beam filled/.test(document.getElementById('readout').textContent) && document.querySelectorAll('#chart polyline').length === 1",
-  index: "document.querySelectorAll('.card').length === 22",
+  // a card for each of the 21 packages and the 5 guides
+  index: "document.querySelectorAll('.card').length === 26",
 };
 
 test(
@@ -99,6 +102,57 @@ test(
         if (!ok) problems.push(`${p}: its demonstration drew nothing`);
         for (const e of errors) problems.push(`${p}: ${e}`);
       }
+      // Every name in the import map, imported once on a page that has the map (issue #432: @rulecad/flexures could
+      // not load through the hand-kept map, which had no @rulecad/fea/frame)
+      await send('Page.navigate', { url: `http://localhost:${port}/docs/fixings/` }, sessionId);
+      await new Promise((r) => setTimeout(r, 500));
+      const unloaded = await run(`(async () => {
+        const names = Object.keys(JSON.parse(document.querySelector('script[type=importmap]').textContent).imports)
+          .filter((n) => !n.endsWith('/'));
+        const failed = [];
+        for (const n of names) await import(n).catch((e) => failed.push(n + ': ' + e.message));
+        return { count: names.length, failed };
+      })()`);
+      assert.ok(unloaded?.count > 30, `the map names every module (${unloaded?.count})`);
+      for (const f of unloaded.failed) problems.push(`import map: ${f}`);
+      // The front page: the welcome above the drop zone, its examples (from examples.json, made by the build), the
+      // docs and the source; and an example opens as a model
+      errors.length = 0;
+      await send('Page.navigate', { url: `http://localhost:${port}/` }, sessionId);
+      let welcome = null;
+      for (let t = 0; t < 40 && !welcome?.examples; t++) {
+        await new Promise((r) => setTimeout(r, 250));
+        welcome = await run(`(() => {
+          const w = document.querySelector('.welcome');
+          return w && {
+            title: w.querySelector('h1')?.textContent,
+            docs: !!w.querySelector('a[href="https://jonibach.github.io/rulecad/docs/"]'),
+            github: !!w.querySelector('a[href="https://github.com/JoniBach/rulecad"]'),
+            examples: [...w.querySelectorAll('nav:not([hidden]) li a')].map((a) => a.getAttribute('href')),
+            drop: !!document.querySelector('.drop input'),
+          };
+        })()`);
+        if (!welcome?.examples?.length) welcome = { ...welcome, examples: null };
+      }
+      if (process.env.DOCS_SHOTS)
+        fs.writeFileSync(
+          path.join(process.env.DOCS_SHOTS, 'welcome.png'),
+          Buffer.from((await send('Page.captureScreenshot', { format: 'png' }, sessionId)).result.data, 'base64'),
+        );
+      assert.equal(welcome?.title, 'rulecad', 'the welcome names rulecad');
+      assert.ok(welcome.docs && welcome.github && welcome.drop, 'the docs, the source and the drop zone are there');
+      assert.ok(welcome.examples?.length >= 2, `two or three examples to open (${JSON.stringify(welcome.examples)})`);
+      await run(`document.querySelector('.welcome li a').click()`);
+      let opened = false;
+      for (let t = 0; t < 60 && !opened; t++) {
+        await new Promise((r) => setTimeout(r, 250));
+        opened = await run(
+          `!!document.querySelector('#stage canvas') && !!document.getElementById('title')?.textContent`,
+        );
+      }
+      assert.ok(opened, 'the first example opens as a model');
+      // (the model page asks for no icon, so the browser's own request for /favicon.ico is no fault of the page's)
+      for (const e of errors) if (!/\/favicon\.ico$/.test(e)) problems.push(`front page: ${e}`);
       assert.deepEqual(problems, []);
     } finally {
       await chrome?.stop();

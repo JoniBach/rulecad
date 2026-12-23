@@ -2,9 +2,9 @@
 // of Andreassen et al. (2011)'s 88-line code: its left edge is the line of symmetry (held across), its bottom right
 // corner rests on a roller (held up), and a unit load pushes down on its top left corner. Each step posts the
 // densities and the compliance; the end posts the totals. (A worker cannot use the page's import map, so the docs
-// build points topopt's own imports of @rulecad/fea at the copy in the folder above its own.)
+// build points topopt's own imports of @rulecad/fea at fea's copy, in a folder beside its own.)
 import { optimise } from '../lib/topopt/topopt.mjs';
-import { grid } from '../lib/fea.mjs';
+import { grid } from '../lib/fea/fea.mjs';
 
 onmessage = ({ data: { nx, ny, volume, filter } }) => {
   const g = grid({ nx, ny, h: 1 }),
