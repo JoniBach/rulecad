@@ -61,9 +61,9 @@ Most of the work is small. Of the 54 critical and high findings, 39 are under ha
 - **What was reviewed:** `main` at commit `e71ed25` (27 November 2026, after pull request 335). About 63,000 lines of
   source, 19,000 of tests, 303 rule sets, three example workspaces and the documents. One later commit (pull request
   333, a Windows race in the tests) is on `main` and was not reviewed.
-- **Who reviewed:** 36 review units, each carried out by a separate AI reviewer (Claude) with its own brief:
+- **Who reviewed:** 36 review units, each carried out by a separate AI reviewer with its own brief:
   17 package areas, 7 concerns that cut across packages, 3 hands-on journeys using the packages published on npm, and
-  9 further units set by two completeness checks. The orchestrator (Claude) set the briefs, read the
+  9 further units set by two completeness checks. The orchestrating agent set the briefs, read the
   code behind the three critical findings itself, and wrote this report.
 - **Method in each unit:** read the code in scope in full; run the README's examples; try good, edge and hostile
   input; check the main formulas against an outside reference; read the tests for what they do not assert. The

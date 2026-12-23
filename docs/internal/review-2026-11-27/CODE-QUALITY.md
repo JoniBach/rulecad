@@ -44,7 +44,7 @@ uses its words. It covers `main` at commit `e71ed25`.
   ESLint 9 with its recommended rules and common limits; jscpd for copied blocks; Prettier to reformat a copy; git
   and GitHub for history. Complexity counts 1 plus each `if`, loop, `case`, `catch`, `?:`, `&&`, `||` and `??`; a
   function that holds inner functions carries their branches.
-- **By six readers** (AI reviewers, Claude), one for each part of the code, all using one rubric of eight
+- **By six readers** (AI reviewers), one for each part of the code, all using one rubric of eight
   dimensions scored 1 to 5 (1 poor, 3 acceptable, 5 excellent). Each read eight or more files in full, chosen by
   rule so as not to pick only the worst: the three most changed and most complex, three of median size, and two that
   looked best. Each then read three functions cold and traced what a typical change would touch.
