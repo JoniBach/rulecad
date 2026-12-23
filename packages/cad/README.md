@@ -238,7 +238,7 @@ else the current folder:
   A value above the default is used once you have trusted the workspace (`cad trust`), as `"sandbox": false` is;
   until then the default holds, so a workspace cloned from elsewhere can't take the limits away by itself.
 - `targets`: optional. `show` puts a model on display: a module of yours, exporting `show({ title, ttl, mesh, card })`
-  (lib/targets.mjs describes it): a smart mirror, a second screen, a slicer. `shorten` stores a link's data for
+  (lib/targets.mjs describes it): a second display, a slicer. `shorten` stores a link's data for
   short links (`gist`: a secret Gist, through the `gh` command). Leave one out and `cad show` says so, and links stay
   long. `gist`, spelt exactly so, is the kit's own target; any other name is a module of yours, a path inside the
   workspace, and is asked about once (see Trust).

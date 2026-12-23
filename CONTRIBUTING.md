@@ -450,6 +450,11 @@ A **blocked release** starts again in one of these ways:
 - To see what a run would publish without publishing anything, start it on another branch:
   `gh workflow run publish.yml --ref <branch>`. It runs the plan, and stops there.
 
+The package table on the front page (README.md) is written from each package's `package.json`: after adding a
+package, or changing one's description or dependencies, run `node scripts/readme-table.mjs` (`test/readme-table.test.mjs`
+fails until you do). A description is 300 characters at most, and a package's `homepage` is its page on the
+documentation site, `https://jonibach.github.io/rulecad/docs/<folder>/`.
+
 A **new package** has to be published once by hand first: npm only lets the workflow publish packages that already
 exist. The workflow notices one before publishing anything and prints the commands (publish it, run `npm trust` for
 it, then re-run the same publish run). Run them one at a time: each asks for two-factor in the browser. `scripts/trust.sh`
