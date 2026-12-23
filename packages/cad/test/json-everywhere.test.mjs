@@ -264,3 +264,23 @@ test("an object's cad set --json answers as every edit does: the file in the wor
     done();
   }
 });
+
+test("cad measured --table --json names the printer's own rule set, whichever the project prints on", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    fastened(ws).write();
+    cad('set', 'demo', 'printer=mk4');
+    const a = cad.json('measured', 'demo/joint', '--table', '--json');
+    assert.deepEqual(
+      [a.format, a.command, a.subject, a.kind, a.printer],
+      [FORMAT, 'measured', 'demo/joint', 'assembly', 'mk4'],
+    );
+    assert.ok(Array.isArray(a.rows) && a.rows.length, 'its rows beside the printer');
+    assert.ok(
+      a.rows.some((x) => x.name.startsWith('mk4.')),
+      "the rows name the printer's rules by the same name",
+    );
+  } finally {
+    done();
+  }
+});
