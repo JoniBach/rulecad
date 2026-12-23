@@ -15,11 +15,21 @@ import { firstSentence, reference, referencePackages } from '../scripts/referenc
 const escape = (s) => s.replace(/[$]/g, '\\$&');
 const named = (readme, name) => new RegExp(`(?<![\\w$])${escape(name)}(?![\\w$])`).test(readme);
 
-test('every export of every package is named in its README or given a sentence on its reference page', async () => {
+test('every export of every package is named in its README (or a topic page of it) or given a sentence on its reference page', async () => {
   const missing = [],
     unlisted = [];
   for (const dir of referencePackages()) {
-    const readme = fs.readFileSync(path.join(ROOT, 'packages', dir, 'README.md'), 'utf8'),
+    // (a package's README, and the topic pages in its docs/ folder that the README links to: issue #439)
+    const docs = path.join(ROOT, 'packages', dir, 'docs');
+    const readme = [
+        fs.readFileSync(path.join(ROOT, 'packages', dir, 'README.md'), 'utf8'),
+        ...(fs.existsSync(docs)
+          ? fs
+              .readdirSync(docs)
+              .filter((f) => f.endsWith('.md'))
+              .map((f) => fs.readFileSync(path.join(docs, f), 'utf8'))
+          : []),
+      ].join('\n'),
       ref = reference(dir);
     for (const entry of ref.entries) {
       const mod = await import(pathToFileURL(path.join(ROOT, 'packages', dir, entry.file)).href),

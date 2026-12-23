@@ -1,11 +1,11 @@
 // The sandbox's import hook: code in the design's project may import the packages in ALLOWED (below: the one list,
-// which the README, AGENTS.md and sandbox.mjs follow, and test/sandbox-docs.test.mjs holds them to) and files of its
+// which docs/running-designs.md, AGENTS.md and sandbox.mjs follow, and test/sandbox-docs.test.mjs holds them to) and files of its
 // own project, nothing else (no node: modules: no files, network or processes). The tool's own modules are free.
 // Where Node has module.registerHooks (22.15 on) the hook runs in the design's own thread and sees require() as well as
 // import; before that it runs in a worker and sees only import. A CommonJS file has the CommonJS loader itself to hand
 // (module.constructor, require.cache), which can load Node's own modules past any hook: so no file of the project is
 // loaded as CommonJS (.cjs, or a .js file Node reads as CommonJS), on every Node. A design and its files are ES modules
-// (import and export), as the README says. The runner (sandbox-run.mjs) shuts the CommonJS loader to Node's own
+// (import and export), as docs/running-designs.md says. The runner (sandbox-run.mjs) shuts the CommonJS loader to Node's own
 // modules as well, before the design loads, for any other way to it (test/sandbox-loader.test.mjs tries them).
 // An allowed package is named plainly and must lead inside that package: '@jscad/modeling/../../graceful-fs' would
 // otherwise climb out of it to any file of the workspace, and a file outside the project isn't held to these rules.

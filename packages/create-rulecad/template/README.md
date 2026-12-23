@@ -14,7 +14,8 @@ npx cad new home/hook                           # your own design
 
 New to rulecad? [The tutorial](https://github.com/JoniBach/rulecad/blob/main/packages/cad/TUTORIAL.md) starts in this
 workspace and goes to a part of your own, checked against the screw it hangs on, in about twenty minutes.
-[The worked examples](https://github.com/JoniBach/rulecad/blob/main/packages/cad/EXAMPLES.md) carry on from there:
+[Your own part](https://jonibach.github.io/rulecad/docs/your-own-part/) is the next step: round corners, chamfers,
+screw holes from `v.fixings` and a fit of your own. [The worked examples](https://github.com/JoniBach/rulecad/blob/main/packages/cad/EXAMPLES.md) carry on from there:
 parts, variants, joints, boards, mechanisms, gears, motors and frames. Both name their designs so that nothing here is
 replaced as you follow them. Once `npm install` has run, the same pages are in `node_modules/@rulecad/cad/`
 (`TUTORIAL.md`, `EXAMPLES.md`).

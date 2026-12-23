@@ -57,6 +57,13 @@ test('docs anchors: every heading in the READMEs and guides has the same anchor 
   const files = [
     ...fs.readdirSync(path.join(ROOT, 'packages')).map((d) => path.join(ROOT, 'packages', d, 'README.md')),
     ...fs.readdirSync(path.join(ROOT, 'docs/guides')).map((f) => path.join(ROOT, 'docs/guides', f)),
+    // and the topic pages of a package's reference (packages/cad/docs: issue #439)
+    ...fs
+      .readdirSync(path.join(ROOT, 'packages'))
+      .filter((d) => fs.existsSync(path.join(ROOT, 'packages', d, 'docs')))
+      .flatMap((d) =>
+        fs.readdirSync(path.join(ROOT, 'packages', d, 'docs')).map((f) => path.join(ROOT, 'packages', d, 'docs', f)),
+      ),
   ].filter((f) => f.endsWith('.md') && fs.existsSync(f));
   let n = 0;
   for (const f of files) {

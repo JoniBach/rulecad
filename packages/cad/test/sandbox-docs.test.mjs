@@ -1,7 +1,7 @@
-// What the README's Sandbox paragraph promises, held to the code: the list of packages a design may import is the
+// What the reference's Sandbox section (docs/running-designs.md) promises, held to the code: the list of packages a design may import is the
 // hook's own (ALLOWED in lib/sandbox-hooks.mjs) wherever the documents give it, cad says once a run that the network
 // is open where Node's permission model doesn't cover it (before Node 25), and what a design can reach on this Node
-// is what the README's table says for it (sandbox-loader.test.mjs tries every other way round). The shared helpers
+// is what the sandbox table (docs/running-designs.md) says for it (sandbox-loader.test.mjs tries every other way round). The shared helpers
 // are in ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,7 +28,11 @@ const listed = (text, file) => {
 };
 
 test('sandbox docs: every document that lists what a design may import lists what the hook allows', () => {
-  for (const file of ['packages/cad/README.md', 'packages/cad/AGENTS.md', 'packages/create-rulecad/template/AGENTS.md'])
+  for (const file of [
+    'packages/cad/docs/running-designs.md',
+    'packages/cad/AGENTS.md',
+    'packages/create-rulecad/template/AGENTS.md',
+  ])
     assert.deepEqual(
       listed(read(file), file),
       ALLOWED,
@@ -97,11 +101,11 @@ test('sandbox docs: a run that builds two designs in the sandbox says the networ
   }
 });
 
-// The README's table, row by row, on the Node this runs on: a .cjs file in the design's project, which would have
+// The sandbox table (docs/running-designs.md), row by row, on the Node this runs on: a .cjs file in the design's project, which would have
 // Node's own modules by require() or module.constructor._load, isn't loaded at all; and the design tries the network
 // through its own standard output's socket class, which the runner never hands it (and Node's permission model
 // refuses from Node 25 on).
-test("sandbox docs: what a design can reach on this Node is what the README's table says", async () => {
+test('sandbox docs: what a design can reach on this Node is what the sandbox table (docs/running-designs.md) says', async () => {
   const server = net.createServer((s) => s.end()).listen(0, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   const { ws, cad, done } = workspace();
@@ -133,7 +137,7 @@ test("sandbox docs: what a design can reach on this Node is what the README's ta
       assert.match(
         said,
         /designs can't load .*\.cjs: it is a CommonJS file/,
-        `the README's table: on every Node no CommonJS file of the project is loaded (${name})`,
+        `the sandbox table (docs/running-designs.md): on every Node no CommonJS file of the project is loaded (${name})`,
       );
     }
     assert.ok(!fs.existsSync(pwned), 'no Node lets a design write a file');
