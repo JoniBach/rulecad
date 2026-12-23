@@ -25,6 +25,35 @@ fault), `warn` or `fail`; a program looking for faults reads `warn` and `fail`. 
 checked as it will print, so its orientation is part of the design. Any CAD library's output works once
 triangulated.
 
+## From JSCAD, with the kit's printer
+
+`triangles(solid)` turns a JSCAD solid (a geom3: what `cuboid`, `union` or `extrudeLinear` gives) into that list,
+transforms and all, and takes a list of solids as well. It reads the solid as plain data, so printcheck still needs no
+JSCAD of its own. The printer's limits are the kit's rule sets, read as plain values in a few lines (a cad design is
+handed them as `v`; the same lines are in the [shapes](https://github.com/JoniBach/rulecad/tree/main/packages/shapes#readme),
+[rules](https://github.com/JoniBach/rulecad/tree/main/packages/rules#readme) and
+[variables](https://github.com/JoniBach/rulecad/tree/main/packages/variables#readme) READMEs):
+
+```js
+import jscad from '@jscad/modeling';
+import { check, triangles } from '@rulecad/printcheck';
+import { resolve } from '@rulecad/variables';
+import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+const v = resolve({ uses: ['x1c'] }, { sets: { x1c } }).values;
+
+const block = jscad.primitives.cuboid({ size: [30, 30, 10], center: [0, 0, 5] }); // on the bed, z from 0
+const findings = check(triangles(block), v.x1c, { slice: false });
+console.log(findings.filter((f) => f.level === 'warn' || f.level === 'fail').length, 'faults');
+```
+
+```text
+0 faults
+```
+
+`v.x1c` is the X1C's rule set as numbers (`bed`, `overhang`, `layer`, `line`, `bridge`, …); `mk4`, `p1s` and
+`ender3-v3` are the other printers in the kit. Name each set in `uses` as its file is named and hand it in under that
+name.
+
 From TypeScript, the package's types name each of these (`npm run types` compiles this example strictly):
 
 ```ts

@@ -19,6 +19,7 @@ track's `leads` (`{ start, end }`, points from the stub's root to the track's en
 on it, it is cut back to where the track can leave cleanly, never into its first segment. `trimmed` then says what's
 left of it, so you can shorten that copper to match.
 
+<!-- no-run: needs a routed board's Circuit JSON, and its lead-ins; the next block runs smooth() on a track of its own -->
 <!-- not run in a browser: needs a routed board's Circuit JSON -->
 ```js
 import { smoothCircuit } from '@rulecad/smooth';

@@ -350,8 +350,24 @@ beside them, and `npx cad rules find <word>` searches it (`cad rules find nema -
 `test/kinds.test.mjs` holds every spec rule to this: its source must name a document, and a listing, a convention, or
 a page on a shop, wiki or forum that names no maker's or standard's document fails it.
 
-Use the sets with `@rulecad/variables` (`uses: ['x1c']`, then `x1c.line * 3` in any expression), or read
-the JSON from anywhere.
+**The sets as plain values.** Use the sets with `@rulecad/variables` (`uses: ['x1c']`, then `x1c.line * 3` in any
+expression), or read the JSON from anywhere. A cad design is handed the sets it names as `v` (`v.x1c.line`); anywhere
+else, four lines give the same plain values, every expression in the sets worked out and their units checked:
+
+```js
+import { resolve } from '@rulecad/variables';
+import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+import bearing608 from '@rulecad/rules/bearing-608.json' with { type: 'json' };
+const v = resolve({ uses: ['x1c', 'bearing-608'] }, { sets: { x1c, 'bearing-608': bearing608 } }).values;
+
+console.log(v.x1c.line, v['bearing-608'].outer_diameter); // the printer's line width and the bearing's outside, mm
+```
+
+```text
+0.42 22
+```
+
+Name each set in `uses` as its file is named (`bearing-608` for `bearing-608.json`), and hand it in under that name.
 
 **Printers.** Four printers ship, each with the stock 0.4 mm nozzle: `x1c` (Bambu Lab X1 Carbon), `p1s` (Bambu Lab
 P1S), `mk4` (Original Prusa MK4 and MK4S) and `ender3-v3` (Creality Ender-3 V3). Only the X1C's set holds figures

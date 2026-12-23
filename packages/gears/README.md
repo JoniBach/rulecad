@@ -274,8 +274,14 @@ gives both, `torque` in N·m and `torqueNmm`: hand the gears `torqueNmm`. A torq
 strength, where its 417.2 N·mm warns.
 
 ```js
-strength(gearModel({ module: 1, teeth: 18 }), { width: 6, material: { strength: 39, name: 'PLA' }, torque: 500 });
-// at 500 N·mm (0.5 N·m) the teeth see 30 MPa at their roots (Lewis, Y 0.309): 1.3× under PLA's 39 MPa, under the 2× asked
+import { strength, gearModel } from '@rulecad/gears';
+
+const { findings } = strength(gearModel({ module: 1, teeth: 18 }), { width: 6, material: { strength: 39, name: 'PLA' }, torque: 500 });
+console.log(findings[0].level, findings[0].text);
+```
+
+```text
+warn at 500 N·mm (0.5 N·m) the teeth see 30 MPa at their roots (Lewis, Y 0.309): 1.3× under PLA's 39 MPa, under the 2× asked
 ```
 
 It is a first number. A printed tooth is weaker than a moulded one where its layers and voids are, and stronger than

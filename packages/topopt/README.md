@@ -30,6 +30,39 @@ laptop, in Node).
 The material is `{ E, nu }` in MPa, or one from `@rulecad/rules` as it is: a rule set's `{ modulus, poisson }`, or the
 rule set itself, read through `@rulecad/fea`'s `material()`.
 
+### What `discretise` takes
+
+Every length is in mm, every force in N. A problem is in 2D when its space is (a region with x and y only), else in 3D.
+
+| Option | What it is | Default |
+|---|---|---|
+| `space` | Where material may go: a region, or a list of them | needed |
+| `keep` | Regions that must stay solid (bosses round bolt holes) | none |
+| `avoid` | Regions that must stay empty (holes, clearances); avoid wins over keep | none |
+| `supports` | Regions held still: each holds the nodes in it, in the directions `fix` names (`'x'`, `'y'`, `'xy'`, `'xyz'`): `fix: 'y'` is a roller, free to slide along x | `fix`: every direction |
+| `loads` | Regions pushed: each `force` (N) is shared by the nodes in it, in its load `case` | `case`: `'load'` |
+| `cases` | Each load case's weight, `{ down: 1, side: 0.5 }`; a case weighted 0 is solved only at the end, for its figures | 1 each |
+| `material` | `{ E, nu }` in MPa, a rule set's `{ modulus, poisson }`, or the rule set itself | needed |
+| `thickness` | A 2D part's thickness | needed in 2D |
+| `cell` | The grid's cell size | needed |
+| `volume` | The share of the space to fill, 0 to 1 (keep regions count towards it) | needed, or `stress` |
+| `stress`, `strain` | A limit on von Mises stress (MPa), or a strain limit in its place: the lightest layout under it ([Stress limits](#stress-limits)); with an `output`, the mechanism checked against it | none |
+| `robust` | Optimise the design as made a little thin and a little thick too | false |
+| `filter` | The density filter's radius: about the thinnest member | 1.5 cells |
+| `penal` | The penalty: stiffness grows as density to this power | 3 |
+| `projection` | Sharpen the result towards solid and empty (Heaviside projection) | true |
+| `steps` | At most this many steps | 300 in 2D, 500 in 3D, 1000 under a stress limit |
+| `overhang`, `bridge` | Printed this way up (`'+z'`, `'-y'`, …), with nothing past 45°; `bridge`, the widest gap the printer spans | none |
+| `output`, `input_spring` | A mechanism's output (`at`, a `size` or `r`, a `direction`, a `spring` in N/mm) and the spring its input pushes against ([Mechanisms](#mechanisms)) | none |
+| `mill`, `tool`, `cast`, `draft` | Process filters: milled from a side, with a tool's radius; cast in a mould, with a draft in degrees | none |
+| `symmetry`, `extrude` | The same either side of the middle planes, or each half or quarter turn; one section all along an axis | none |
+| `voids` | `'prevented'`: no enclosed empty pockets | `'allowed'` |
+| `feature` | The thinnest member made (a printer's two lines) | none |
+
+A region is a box (`at` its centre, `size`), a disc or ball (`at`, `r`), a cylinder (`at`, `r`, `length`, `axis`,
+`teardrop`), a polygon (`points`, 2D) or a closed mesh (`triangles`, 3D; with `flat: true`, a region of a 2D problem).
+`optimise(spec, { onStep })` calls `onStep` with each step's figures as it goes.
+
 A flat problem's region can be a box (`size`, x and y), a disc (`at`, `r`), a polygon (`points`), or a cylinder along
 z, which is a disc on the plate. Supports, loads and the output can be any of them: a support or load acts on the nodes
 inside it or within three quarters of a cell of it (`growRegion(region, mm)` grows a region by that rule), and a load
@@ -45,22 +78,35 @@ direction across its axis. It gets a 45° point that way, so it prints without s
 A part's mesh can be a region of a flat problem too: `{ triangles, flat: true }` is its section halfway up (a plate's
 outline, its holes open), so a flat part can be optimised within the blank it's cut from.
 
+<!-- slow: it takes about seven minutes (below) -->
 ```js
+import { discretise, optimise, surface, printableDensities } from '@rulecad/topopt';
+import { check } from '@rulecad/printcheck';
+
 const spec = discretise({
   space: { at: [10, 0, 43], size: [40, 40, 86] },
   keep: [{ at: [10, 0, 80], r: 5, length: 16, axis: 'x', teardrop: '-z' }],
   supports: [{ at: [10, 0, 1], size: [40, 40, 2] }],
   loads: [{ at: [10, 0, 80], r: 2.4, length: 16, axis: 'x', force: [0, -20, 0] }],
   material: { E: 2680, nu: 0.36 }, cell: 2.5, volume: 0.2, filter: 5,
-  overhang: '+z',                                    // printable standing this way up: no supports
+  overhang: '+z',                                    // optimised to print standing this way up
 });
 const result = optimise(spec);                       // multigrid solves each step
-const { vertices, faces } = surface(spec.grid, result.density, spec.origin, { overhang: { up: '+z', angle: 45 } });
+const keep = Uint8Array.from(spec.passive, (p) => (p === 1 ? 1 : 0)); // the kept cells always stay
+const { density } = printableDensities(spec.grid, result.density, { up: '+z', keep }); // nothing left hanging
+const { vertices, faces } = surface(spec.grid, density, spec.origin, { overhang: { up: '+z', angle: 45 } });
+const printer = { bed: 256, overhang: 45, layer: 0.2, line: 0.42, bridge: 5, support_gap: 0.2 };
+const findings = check(faces.map((f) => f.map((i) => vertices[i])), printer); // @rulecad/printcheck, on the surface
 ```
 
 **Time and memory.** This one is a grid of 16 × 16 × 40 cubes: about 1.6 s a step, so a run of 100 to 250 steps takes
-3 to 7 minutes (it stopped after 256 steps, in about 7 minutes, using about 200 MB; measured on a laptop, in Node). Its
-`surface` takes half a second. Watch `onStep` to tell a slow run from a stuck one. Halve a solid's cell and there are
+3 to 7 minutes (it stopped after 256 steps, in about 7 minutes, using about 200 MB; measured on a laptop, in Node: 394 s
+on 2026-12-23). Its `surface` takes half a second.
+
+**Check it before printing.** The optimiser holds the cells to 45° from the bed, and `printableDensities` empties any
+cell still left hanging (here none), but the smoothed surface can lean past the limit where it rounds off the cells'
+steps. Printcheck, on this one's surface, finds 26.5 mm² of sliced layers past 45° and a ledge 0.5 mm wide at z 60.6:
+read its findings, and support or reshape what it names. Watch `onStep` to tell a slow run from a stuck one. Halve a solid's cell and there are
 eight times as many cells to solve each step. A grid of more than ten million cells is refused by name: it would take
 hours a step and more memory than most computers have.
 
@@ -203,7 +249,22 @@ slices as an island). On the bracket bench's printable result, 0.1 mm (a quarter
 triangles to 21,124, the volume from 27.808 to 27.806 cm³, with no islands before or after.
 
 ```js
-const fewer = reduce({ vertices, faces }, { tolerance: 0.1, lo, hi, overhang: { up: '+z', angle: 45 } }); // lo, hi: the grid's corners
+import { surface, reduce } from '@rulecad/topopt';
+
+// a ball 16 mm across, as densities on a grid of 20 × 20 × 20 cells of 1 mm: solid inside, empty outside
+const grid = { nx: 20, ny: 20, nz: 20, h: 1 }, origin = [0, 0, 0];
+const density = Float64Array.from({ length: 20 ** 3 }, (_, e) => {
+  const [i, j, k] = [e % 20, Math.floor(e / 20) % 20, Math.floor(e / 400)];
+  return Math.hypot(i + 0.5 - 10, j + 0.5 - 10, k + 0.5 - 10) < 8 ? 1 : 0;
+});
+const { vertices, faces } = surface(grid, density, origin);
+const lo = origin, hi = origin.map((o) => o + 20 * grid.h);                     // the grid's corners
+const fewer = reduce({ vertices, faces }, { tolerance: 0.1, lo, hi, overhang: { up: '+z', angle: 45 } });
+console.log(faces.length, 'triangles to', fewer.faces.length);
+```
+
+```text
+7584 triangles to 2600
 ```
 
 On the 3D example's surface (17,820 triangles to 9,498) it takes about a second.
@@ -227,8 +288,19 @@ with a build direction.
 Stiffness alone puts material in sharp inside corners, where stress concentrates and cracks start. Give a stress limit
 (MPa) instead of a volume, and `optimise` finds the lightest layout that keeps every cell's von Mises stress under it:
 
+<!-- slow: it takes three and a half minutes (below) -->
 ```js
-const spec = discretise({ ...problem, volume: undefined, stress: 13 }); // pla.strength / 3
+import { discretise, optimise } from '@rulecad/topopt';
+
+const problem = {                                                   // the first example's
+  space: { at: [60, 0], size: [140, 40] },
+  keep: [{ at: [0, 0], r: 6 }, { at: [120, 0], r: 5 }],
+  avoid: [{ at: [0, 0], r: 2.8 }, { at: [120, 0], r: 2.3 }],
+  supports: [{ at: [0, 0], r: 2.8 }],
+  loads: [{ at: [120, 0], r: 2.3, force: [0, -20], case: 'down' }],
+  material: { E: 2680, nu: 0.36 }, thickness: 6, cell: 1, filter: 2.5,
+};
+const spec = discretise({ ...problem, stress: 13 }); // pla.strength / 3, in place of a volume
 const result = optimise(spec);
 result.stress;     // { peak, limit, held, within, runs, drawn: { peak, surface, at, beside, away, judged }, copies }: MPa
 result.grey;       // the share of design cells neither empty nor solid: under 0.1 is a clear part
@@ -350,6 +422,8 @@ A compliant mechanism is a part that moves by bending: push here, and there move
 step's, so the run goes the same way whatever the part's size, stiffness or force.
 
 ```js
+import { discretise, optimise } from '@rulecad/topopt';
+
 const spec = discretise({
   space: { at: [20, 10], size: [40, 20] }, cell: 1, volume: 0.3, filter: 1.5, material: { E: 1, nu: 0.3 }, thickness: 1,
   supports: [{ at: [0.5, 0.5], size: [1, 1] }, { at: [0.5, 19.5], size: [1, 1] }],
@@ -414,6 +488,14 @@ share of the length, times the material's E: a printed plastic's strain at yield
 modulus), and once optimised it is checked against it at its input force:
 
 ```js
+import { discretise, optimise } from '@rulecad/topopt';
+
+const inverter = {                                                  // the force inverter above, in PLA 4 mm thick
+  space: { at: [20, 10], size: [40, 20] }, cell: 1, volume: 0.3, filter: 1.5, thickness: 4,
+  supports: [{ at: [0.5, 0.5], size: [1, 1] }, { at: [0.5, 19.5], size: [1, 1] }],
+  loads: [{ at: [0.5, 10], size: [1, 2], force: [10, 0] }], input_spring: 0.268,
+  output: { at: [39.5, 10], size: [1, 2], direction: [-1, 0], spring: 0.268 },
+};
 const result = optimise(discretise({ ...inverter, material: { E: 2680, nu: 0.36 }, strain: 0.003 })); // PLA, 0.3%
 result.stress; // { peak, limit, strain, strainLimit, force, travel }
 ```
@@ -464,6 +546,30 @@ With projection off, it matches the 88-line MATLAB code of Andreassen and others
 
 - **The MBB beam** (60 × 20, volume 0.5): 127 steps to a compliance of 218.80.
 - **A short cantilever** (48 × 24, volume 0.4): 100 steps to 99.49.
+
+The MBB beam, as `discretise` takes it. The published code optimises the half beam: its left edge is the line of
+symmetry, so it is held across only (`fix: 'x'`), and its bottom right corner rests on a roller (`fix: 'y'`). The
+code has no projection and a filter of 1.5 cells, and its material has E 1 and ν 0.3. It takes about two seconds:
+
+```js
+import { discretise, optimise } from '@rulecad/topopt';
+
+const spec = discretise({
+  space: { at: [30, 10], size: [60, 20] },             // 60 × 20 cells of 1 mm
+  supports: [
+    { at: [0, 10], size: [0.1, 20], fix: 'x' },        // the left edge, the line of symmetry: held across
+    { at: [60, 0], r: 0.1, fix: 'y' },                 // a roller under the bottom right corner: held up
+  ],
+  loads: [{ at: [0, 20], r: 0.1, force: [0, -1] }],    // a unit load down on the top left corner
+  material: { E: 1, nu: 0.3 }, thickness: 1, cell: 1, volume: 0.5, filter: 1.5, projection: false,
+});
+const result = optimise(spec);
+console.log(result.steps, 'steps, compliance', result.history.at(-1).toFixed(2));
+```
+
+```text
+127 steps, compliance 218.80
+```
 
 The docs site runs the same MBB beam live in the browser, in a worker, to the same 127 steps and 218.80.
 

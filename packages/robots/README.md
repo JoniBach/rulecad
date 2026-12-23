@@ -42,7 +42,9 @@ before. Figures are millimetres; angles are degrees at the surface, radians only
 ## A chain
 
 ```js
-chain({ joints: [
+import { chain } from '@rulecad/robots';
+
+const arm = chain({ joints: [
   { name: 'shoulder', type: 'revolute', origin: [0, 0, 0], axis: [0, 0, 1], limits: [-120, 120], ratio: 8 },
   { name: 'elbow',    type: 'revolute', origin: [150, 0, 0], axis: [0, 0, 1], limits: [-150, 150], ratio: 8 }
 ], tool: [120, 0, 0] })
@@ -139,6 +141,7 @@ finding naming the stroke and the point, and `stepBlocks` will not take it.
 
 `stepBlocks` returns plain JSON, ready for a firmware or a sender:
 
+<!-- no-run: the file's shape, with a comment on each field, not code to run -->
 ```js
 { format: 'rulecad.steps/1',
   axes: [{ name, stepsPerUnit, unit }],   // steps per degree or mm

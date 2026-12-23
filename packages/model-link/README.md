@@ -23,6 +23,18 @@ const stlBytes = stl(back);              // Uint8Array, binary STL
 const zip = await threemf(back);         // Uint8Array, a .3mf (one object, two parts on slots 1 and 2)
 ```
 
+A JSCAD solid becomes a part's `triangles` with `triangles()` from `@rulecad/printcheck` (`npm install
+@rulecad/printcheck`; it reads the solid as plain data, transforms and all):
+
+```js
+import jscad from '@jscad/modeling';
+import { triangles } from '@rulecad/printcheck';
+import { fromParts, encode } from '@rulecad/model-link';
+
+const tray = jscad.primitives.cuboid({ size: [40, 30, 4], center: [0, 0, 2] });
+const link = `https://your-viewer.example/#m=${await encode({ title: 'Tray', ...fromParts([{ name: 'tray', triangles: triangles(tray) }]) })}`;
+```
+
 - **Precision:** corners are snapped to a grid about 1/5000 of the model's size, and shared corners are stored once.
 - **Many copies of one shape** (nine keycaps): `fromShapes()` stores each shape once and a transform per copy, and
   `decode()` expands them.

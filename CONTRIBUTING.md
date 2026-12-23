@@ -94,6 +94,14 @@ or say why it does not.
   line before it: `<!-- not run in a browser: needs a routed board's Circuit JSON -->`. A Node-only extra, offered
   under a path of its own and never imported by its package's main entry, is named in `NODE_ONLY` in
   `test/browser-promise.mjs` (today only `@rulecad/fea/threads`).
+- Every JavaScript block of every package's README runs with node as written, as a reader who copies it into a file
+  of their own runs it: `packages/<name>/test/readme.test.mjs` hands the README to `scripts/readme-blocks.mjs`, which
+  runs each block in a folder of its own and, where a ```` ```text ```` block follows it, holds it to printing exactly
+  that. So a block imports what it uses and sets up what it reads (the kit's rule sets as plain values, through
+  `@rulecad/variables`' `resolve`, as the shapes README shows). A block that cannot run says why on a line just above
+  it, `<!-- no-run: the file's shape, not code to run -->`; one that takes minutes says so,
+  `<!-- slow: about seven minutes -->`, and runs with the slowest tests (its package's readme test passes `SLOW`).
+  `node scripts/readme-blocks.mjs packages/<name>/README.md` gives each block's verdict, slow ones included.
 - Every package, and the root, states one lowest Node in its `engines`: `>=22.13`, which CI tests exactly (Node
   22.13.0) beside the newest 24. Below 22.13 the sandbox that `cad` runs designs in cannot start, so no `cad` command
   works there: `cad` says so in one line and stops (`packages/cad/lib/node-version.mjs` reads the floor from cad's

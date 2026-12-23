@@ -178,7 +178,11 @@ force below 0, are refused by name (past it the sums ran away: a travel of 0.9 o
 force of 10³⁰⁶ N).
 
 ```js
-elastica({ length: 40, thickness: 0.84, width: 8 }, pla, { travel: 20 }); // the PLA above
+import { elastica, flexureMaterial } from '@rulecad/flexures';
+import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
+
+const r = plaRules.rules, pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // the kit's PLA, as at the top
+elastica({ length: 40, thickness: 0.84, width: 8 }, pla, { travel: 20 });
 // { force: 1.35, travel: 20, shortening: 6.6, angle: 0.79, strain: 0.018, stiffness: 0.068, centreline: [...] }
 ```
 
@@ -432,8 +436,9 @@ also runs the beam solver on the drawn flexures, where the springs-and-pins sums
 
 ```js
 import { fourBar, fourBarModel, bridgeAmplifierModel, tiltedBistableModel, buckledSwitch, buckledSwitchModel, flexureMaterial } from '@rulecad/flexures';
+import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
-const pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // r: the kit's PLA rules, as at the top
+const r = plaRules.rules, pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // the kit's PLA, as at the top
 const flex = { length: 6, thickness: 0.84 };
 const m = fourBarModel({ ground: 40, crank: 15, coupler: 40, rocker: 30, angle: 60, width: 6, flex }, pla);
 m.kind;          // 'crank-rocker'
@@ -499,8 +504,9 @@ and 7.00 N switches it, at 1.62% and 10.6 g.
 
 ```js
 import { tiltedTristableModel, forceGauge, forceGaugeModel, slipClutch, slipClutchModel, flexureMaterial } from '@rulecad/flexures';
+import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
-const pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // r: the kit's PLA rules, as at the top
+const r = plaRules.rules, pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // the kit's PLA, as at the top
 const t = tiltedTristableModel({ outer: { length: 45, angle: 7 }, inner: { length: 32, angle: 7 }, thickness: 0.84, width: 6 }, pla);
 t.places;        // [0, 7.93, 13.31] mm down: where it rests
 const g = forceGaugeModel({ length: 40, thickness: 0.8, width: 6, range: 1.5, step: 0.5 }, pla);
@@ -558,8 +564,9 @@ its weaker way's slip torque, under the twice `clutch.torque` asks.
 
 ```js
 import { youngBistableModel, tensuralBistableModel, splitToothGear, splitToothGearModel, flexureMaterial } from '@rulecad/flexures';
+import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
-const pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // r: the kit's PLA rules, as at the top
+const r = plaRules.rules, pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // the kit's PLA, as at the top
 const y = youngBistableModel({ spacing: 46, thickness: 0.84, width: 6 }, pla);
 y.second;        // 60.7 degrees: the coupler's turn to where it rests again
 const t = tensuralBistableModel({ length: 18, spacing: 12, angle: 7, thickness: 0.84, width: 6 }, pla);
@@ -643,7 +650,13 @@ arithmetic:
   its strain at the travel or angle its pose gives it, whether a stop bounds it, and the worst of them named.
 
 ```js
-import { size, ports, report, constantForce } from '@rulecad/flexures';
+import { size, ports, report, constantForce, flexureMaterial } from '@rulecad/flexures';
+import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
+import { resolve } from '@rulecad/variables';
+import x1cRules from '@rulecad/rules/x1c.json' with { type: 'json' };
+
+const r = plaRules.rules, pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // the kit's PLA, as at the top
+const x1c = resolve({ uses: ['x1c'] }, { sets: { x1c: x1cRules } }).values.x1c; // the printer's rules, as plain values
 const trigger = size.constantForce({ force: 5, stroke: 6, width: 8, material: pla }, x1c);    // { leaf: 100, thickness: 3.36, crank: 50, … }
 const pin = ports('constantForce', trigger).pin.at;                                             // where the crank's pin goes
 report([{ name: 'trigger', kind: 'constantForce', params: trigger, travel: 6, stop: 8 }], x1c, pla).ok;
@@ -666,6 +679,12 @@ the thinnest that reaches it, lengthened to give just that. The result says its 
 ratio is the same strain at any size, so a design scales.
 
 ```js
+import { size, flexureMaterial } from '@rulecad/flexures';
+import { resolve } from '@rulecad/variables';
+import x1cRules from '@rulecad/rules/x1c.json' with { type: 'json' };
+
+const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }); // strain limit 1.25%
+const x1c = resolve({ uses: ['x1c'] }, { sets: { x1c: x1cRules } }).values.x1c; // the printer's rules, as plain values
 size.forTravel('parallelGuide', { travel: 12, energy: 50, width: 14, material: petg }, x1c);
 // { length: 87.8, thickness: 2.1, width: 14, force: 8.33, energy: 50, strain: 0.0098, ratio: 0.137 }
 ```
@@ -684,6 +703,12 @@ bends 1.7 times as far as a bar before it reaches the same strain, and stores 1.
 integrates the beam's own profile, rounds included, and `size.forTravel` takes a `shape` to size one.
 
 ```js
+import { size, flexureMaterial } from '@rulecad/flexures';
+import { resolve } from '@rulecad/variables';
+import x1cRules from '@rulecad/rules/x1c.json' with { type: 'json' };
+
+const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }); // strain limit 1.25%
+const x1c = resolve({ uses: ['x1c'] }, { sets: { x1c: x1cRules } }).values.x1c; // the printer's rules, as plain values
 size.forTravel('parallelGuide', { travel: 12, energy: 50, width: 14, material: petg, shape: { taper: 1, fillet: 2, least: 0.84 } }, x1c);
 // 71 mm leaves, against 88 for bars
 ```
@@ -1076,8 +1101,13 @@ Free-form points wander into tangles, so start it from a shape of the right kind
 folds an arm into its room as legs joined by round bends. Each arm must be long enough to spread the travel's strain
 (for a 12 mm stroke at 1%, 14 cm or more of a three-line arm), and a meander is how that length fits. From there the
 shaping moves everything. The launcher's in-line action (`launcher/inline`) is shaped this way, from five legs.
+The search below takes about seven minutes on a laptop (432 s): give it `onRound` to watch it.
 
+<!-- slow: its search takes about seven minutes -->
 ```js
+import { meander, shapeCurve, flexureMaterial } from '@rulecad/flexures';
+
+const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }); // strain limit 1.25%
 const job = { root: [44, 35], tip: [0, 5], start: 270, end: -90, region: { lo: [-18, 5.6], hi: [46, 35] }, gap: 0.3,
   thickness: [1.26, 4], moves: 'x', travel: -12, energy: 50, mirror: 0, width: [10, 20], margin: 0.8,
   guess: meander({ root: [44, 35], tip: [0, 5], legs: 5, lo: 7.5, hi: 33 }) };
@@ -1322,8 +1352,9 @@ into a carriage on two leaves from one post on the frame (a parallel guide, free
 stays straight; leaves held at both ends would stretch and stiffen).
 
 ```js
-import { balancedStrip, balancedStripModel } from '@rulecad/flexures';
+import { balancedStrip, balancedStripModel, flexureMaterial } from '@rulecad/flexures';
 
+const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }); // strain limit 1.25%
 const cell = { length: 90, thickness: 0.84, width: 6, squeeze: 0.28, base: 12 };
 const c = balancedStripModel(cell, petg);
 c.negative; // -0.133 N/mm: the strip alone at its middle, its pad turned 6°
@@ -1401,8 +1432,9 @@ least distance between their wall middles, less a wall); its `findings` check th
 its hinges' limit), the cone below folds two links that are not joined into each other, and `developable.gap` fails.
 
 ```js
-import { coneFourBar, coneFourBarModel } from '@rulecad/flexures';
+import { coneFourBar, coneFourBarModel, flexureMaterial } from '@rulecad/flexures';
 
+const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }); // strain limit 1.25%
 const cone = { radius: 26, angle: 20, wall: 2.5, height: 20, joints: [200, 140, 60, -20], hinge: { flex: 7, thickness: 0.84 } };
 const c = coneFourBarModel(cone, petg);
 c.links;    // { input: 19.69, coupler: 25.40, output: 25.40, ground: 37.49 } degrees between the axes

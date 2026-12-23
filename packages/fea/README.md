@@ -333,8 +333,21 @@ import { sizing } from '@rulecad/fea/frame';
 
 const bar = (b) => ({ name: `bar ${b}`, section: { A: b * b, Iy: b ** 4 / 12, Iz: b ** 4 / 12, J: 0.141 * b ** 4, cy: b / 2, cz: b / 2 },
   material: { E: 70000, nu: 0.33, density: 2.7, strength: 205 } });
-// model: a table, four 700 mm legs on pinned feet and a ring of rails 600 x 400 mm joined rigidly, its own weight
+// a table: four 700 mm legs on pinned feet and a ring of rails 600 x 400 mm joined rigidly, its own weight
 // and 20 kg at the middle of each long rail (nodes m1 and m2)
+const [W, D, H] = [600, 400, 700];
+const nodes = { f1: [0, 0, 0], f2: [W, 0, 0], f3: [0, D, 0], f4: [W, D, 0], t1: [0, 0, H], t2: [W, 0, H], t3: [0, D, H], t4: [W, D, H],
+  m1: [W / 2, 0, H], m2: [W / 2, D, H] };
+const { section, material } = bar(20), el = (id, a, b, of = id) => ({ id, of, a, b, section, material });
+const model = {
+  nodes,
+  elements: [el('z1', 'f1', 't1'), el('z2', 'f2', 't2'), el('z3', 'f3', 't3'), el('z4', 'f4', 't4'),       // legs
+    el('x1a', 't1', 'm1', 'x1'), el('x1b', 'm1', 't2', 'x1'), el('x2a', 't3', 'm2', 'x2'), el('x2b', 'm2', 't4', 'x2'), // long rails, in halves
+    el('y1', 't1', 't3'), el('y2', 't2', 't4')],                                                          // short rails
+  supports: { f1: 'pinned', f2: 'pinned', f3: 'pinned', f4: 'pinned' },
+  gravity: [0, 0, -9.81],
+  loads: [{ node: 'm1', force: [0, 0, -196.2] }, { node: 'm2', force: [0, 0, -196.2] }],
+};
 const r = sizing(model, {
   groups: { legs: ['z1', 'z2', 'z3', 'z4'], rails: ['x1', 'x2'], ends: ['y1', 'y2'] },   // by element id, or by `of`
   choices: [10, 15, 20, 25, 30].map(bar),
@@ -413,7 +426,13 @@ const r = layout({
 });
 r.volume;      // 8333.3 mm³: two bars of 8.33 mm², 833 N each
 r.members[0];  // { id: 'B-C', a: 'B', b: 'C', length: 500, area: 8.333, forces: [-833.3], kind: 'compression' }
-const f = layoutFrame(r, { material: { E: 200000, nu: 0.3, density: 7.85, strength: 275 } });
+const steel = { E: 200000, nu: 0.3, density: 7.85, strength: 275 };
+const tube = (D, t) => {                               // a round tube, D across and t thick, in mm
+  const d = D - 2 * t, I = (Math.PI * (D ** 4 - d ** 4)) / 64;
+  return { name: `tube ${D} x ${t}`, section: { A: (Math.PI * (D * D - d * d)) / 4, Iy: I, Iz: I, J: 2 * I, cy: D / 2, cz: D / 2 }, material: steel };
+};
+const tubes = [[8, 1], [10, 1], [12, 1], [16, 1.5], [20, 2]].map(([D, t]) => tube(D, t)); // the tubes you can buy
+const f = layoutFrame(r, { material: steel });
 const sized = sizing(f.model, { groups: { bars: f.members }, choices: tubes, cases: f.cases, limits: { stress: { margin: 2 }, buckling: { factor: 2, euler: 1 } } });
 const joints = layoutJoints(r, { material: 's275' });  // [{ node: 'C', members, problem }]: a problem file for each joint
 ```

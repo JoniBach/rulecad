@@ -61,6 +61,8 @@ its `kind` (`spec` from a datasheet, `community` as commonly quoted, `estimate` 
 **Measure yours and say so.** A figure you've measured replaces the catalogue's:
 
 ```js
+import { motorModel } from '@rulecad/motors';
+
 motorModel('nema17', { holding_torque: { value: 0.52, kind: 'measured', source: 'a known arm and a kitchen scale, 2026-11-09' } })
 ```
 
@@ -136,6 +138,8 @@ figure in N·mm, the unit of every torque in the kit's design libraries (`@rulec
 
 ```js
 import { strength, gearModel } from '@rulecad/gears';
+import { performance, motorModel } from '@rulecad/motors';
+
 const drive = performance(motorModel('nema17'), { speed: 300 });
 strength(gearModel({ module: 1, teeth: 18 }), { width: 6, material: { strength: 39, name: 'PLA' }, torque: drive.output.torqueNmm });
 ```
