@@ -107,15 +107,21 @@ test("every package has a CHANGELOG that opens with where it stands, and no vers
   assert.ok(dirs.length >= 21, `found the packages (${dirs.length})`);
   for (const d of dirs) {
     const file = `${ROOT}packages/${d}/CHANGELOG.md`;
-    assert.ok(fs.existsSync(file), `packages/${d} has a CHANGELOG.md`);
+    assert.ok(
+      fs.existsSync(file),
+      `packages/${d} has no CHANGELOG.md: add one, opening with a few words on where the package stands`,
+    );
     const text = fs.readFileSync(file, 'utf8');
     const s = sections(text);
-    assert.ok(s.length, `packages/${d}/CHANGELOG.md has a section for a version`);
+    assert.ok(s.length, `packages/${d}/CHANGELOG.md has no section for a version: write one for the version on npm`);
     const opening = text
       .slice(0, s[0].start)
       .replace(/^# .*\n/, '')
       .trim();
-    assert.ok(opening.length > 40, `packages/${d}/CHANGELOG.md opens with a few words before its first version`);
+    assert.ok(
+      opening.length > 40,
+      `packages/${d}/CHANGELOG.md has no opening: say what the package is and where it stands before its first version`,
+    );
     const versions = s.map((x) => x.version);
     assert.equal(new Set(versions).size, versions.length, `packages/${d}/CHANGELOG.md names a version twice`);
   }

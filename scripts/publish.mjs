@@ -10,8 +10,9 @@
 //   node scripts/publish.mjs [--dry-run]
 // Then, in a job of its own that may write to the repository but cannot publish, each new version gets a GitHub
 // Release, tagged <name>@<version> at the commit that was tested (RELEASE_SHA), its notes the version's section of the
-// package's CHANGELOG at that commit, with the commits that changed the package since its last release below it. RELEASES lists the versions the plan said were due; each one that is on npm
-// and has no release yet gets one, so running it again after a stopped run makes only what is missing.
+// package's CHANGELOG at that commit, with the commits that changed the package since its last release below it.
+// RELEASES lists the versions the plan said were due; each one that is on npm and has no release yet gets one, so
+// running it again after a stopped run makes only what is missing.
 //   RELEASE_SHA=<commit> RELEASES='<name>@<version> ...' node scripts/publish.mjs --releases-only
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -94,8 +95,8 @@ export function releaseNotes({ name, version, section, commits, previous }) {
 
 /**
  * A GitHub Release for each published version that has none yet: the version's CHANGELOG section, and the commits
- * that changed the package since its last release. Everything it asks of npm, GitHub, git and the clock can be given, so a test can run
- * it with stand-ins and without sleeping.
+ * that changed the package since its last release. Everything it asks of npm, GitHub, git and the clock can be given,
+ * so a test can run it with stand-ins and without sleeping.
  * @param {{ env?: Record<string, string | undefined>, packages?: { dir: string, name: string, version: string }[],
  *   onNpm?: (name: string, version: string) => boolean, gh?: (args: string[], quiet?: boolean) => void,
  *   git?: (...args: string[]) => string, sleep?: (ms: number) => void, now?: () => number,
