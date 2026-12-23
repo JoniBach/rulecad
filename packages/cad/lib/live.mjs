@@ -419,8 +419,7 @@ if (!isMainThread && workerData?.flag) {
         server.closeAllConnections();
         parentPort.close();
       };
-      // (stop asked for before the end came: nothing is held)
-      if (m.hold && Atomics.load(flag, 0) !== 1) {
+      if (m.hold) {
         timer = setTimeout(shut, m.hold);
         holding = shut;
       } else shut();

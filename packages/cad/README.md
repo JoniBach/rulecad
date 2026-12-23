@@ -16,6 +16,7 @@ from rules and checked as it turns. [The worked examples](EXAMPLES.md) build it 
 **Contents**
 
 - [Looking into a design, and changing it](#looking-into-a-design-and-changing-it)
+  - [Reading a check](#reading-a-check)
   - [What `--json` answers](#what---json-answers)
   - [Projects and assemblies, by command](#projects-and-assemblies-by-command)
 - [The workspace](#the-workspace)

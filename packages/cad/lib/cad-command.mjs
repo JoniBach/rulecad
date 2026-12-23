@@ -137,7 +137,7 @@ const openInSlicer = (f) => {
     throw new Error(
       process.platform === 'darwin'
         ? `${where} is written, but Bambu Studio couldn't open it (${said}). Install Bambu Studio, or open the file in the slicer you use`
-        : `${where} is written, but it couldn't be opened (${said}). Open it in the slicer you use`,
+        : `${where} is written, but it couldn't be opened (${said}). Open the file in the slicer you use`,
     );
   }
 };
