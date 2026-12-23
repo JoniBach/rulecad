@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CAD, workspace, write } from './helpers.mjs';
+import { CAD, workspace, write, remove } from './helpers.mjs';
 
 const at = (p) => fileURLToPath(new URL(p, CAD));
 const read = (p) => fs.readFileSync(at(p), 'utf8');
@@ -129,7 +129,7 @@ test("a frame project's first cad check names cad agents frames, once, and not w
     const said = hints(cad.findings('check', 'frame/rail', '--json'));
     assert.deepEqual(said, [], 'said once: the second check says nothing');
     // a workspace with the note is never told
-    fs.rmSync(path.join(ws, '.cache'), { recursive: true, force: true });
+    remove(path.join(ws, '.cache'));
     cad('agents', 'frames');
     assert.deepEqual(
       hints(cad.findings('check', 'frame/rail', '--json')).map((x) => x.refs.topic),
