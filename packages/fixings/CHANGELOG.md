@@ -4,6 +4,41 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.8.0: Solids typed with their models; Finding codes listed with their meaning and fix; The README opens on a contents list; printable(model, printer), as every library's
+
+### Fixed
+
+- The functions that draw a fixing (`hole`, `screw`, `washer`, the seats, pins, threads and snaps) were declared to
+  give a bare `object`, so `hole('M4', …).model` was refused in a strict TypeScript project. Each now gives a `Solid`
+  (a JSCAD geom3), with its `model` beside it where it has one: `hole`'s is a `Hole`. The README shows it in
+  TypeScript.
+
+Upgrading: nothing to do in JavaScript. No shape or figure changes, and no printed size moves.
+
+### Added
+
+- `@rulecad/fixings/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- The README opens on a contents list of its sections, each linked by the anchor GitHub and npm give its heading
+  (#438). `node scripts/contents.mjs` keeps the list in step with the headings, and a test fails when it falls behind.
+  On the docs site the same sections can be linked by the same anchors, and the page makes its own list.
+
+Upgrading: nothing to do. Only the README changes; no code, and no printed size, moves.
+
+- `printable(model, printer)` takes a printer second, as every library's `printable` does (#490). The findings are
+  still judged for the printer the model was made with (`holeModel(m, { printer })`), so a printer given here is not
+  read; one that is not an object is refused (code `fixings.input`).
+- The seats draw with @rulecad/shapes' new names for its cutters, `countersinkCut` and `nutPocketCut` (the same
+  cutters). fixings' own `countersink`, `nutPocket` and `nutTrap`, which take a thread by name, keep their names.
+
+Upgrading: nothing to do. No printed size moves.
+
 ## 0.7.0: The strength checks work out their numbers, then a verdict, then the words; Every refusal carries a code, and null input is refused by name; A screwed joint is checked from plain data, with no `cad` command
 
 ### Changed

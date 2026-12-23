@@ -3,6 +3,15 @@
 What changed in each release, for someone upgrading a workspace. A rule set's **values** are the figures designs
 read (`m3.clearance`, `x1c.hole_comp`). Each release says whether any value changed, and why.
 
+## 0.8.1: README examples run as written
+
+### Fixed
+
+- The README's JavaScript examples run as written, each copied into a file of its own. A new block shows the kit's rule
+  sets read as plain values in four lines, with what it prints. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
 ## 0.8.0: The README's table of rule sets is written from the set files; Rule sets for cable plugs and their sockets; three more printers, the Bambu Lab P1S, the Original Prusa MK4 and the Creality Ender-3 V3
 
 ### Changed

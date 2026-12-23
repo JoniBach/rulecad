@@ -5,6 +5,215 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.20.0: AGENTS.md is a short core, with topic notes from cad agents <topic>; Status, releases and links are library calls, and the edits run on a workspace in memory; Joint types and item kinds each come from one table; --json answers have published schemas, a format version and one finding shape; Type declarations for every library subpath; Progress on long checks, lower memory on assemblies; Shipped showcase results and time estimates; The frame's structural check runs in @rulecad/frames; optimise.memory is listed among cad's finding codes; Finding codes listed with their meaning and fix; The README opens on a contents list; v.pcb.mountHole is bound as v.pcb.mount was; the libraries' new names; README examples are run by a test; cad status names the designs a project's project.json does not list
+
+### Added
+
+- `cad agents <topic>` writes a topic's notes for AI agents into the workspace's `agents/` folder and adds its
+  include line to CLAUDE.md, once. The topics: assemblies, measure, flexures, enclosures, gears, boards, frames,
+  machines and optimise; `cad agents --list` names them with what each is about. A note edited here is kept unless
+  `--force`, as AGENTS.md is; an unknown topic is refused with the list (code `agents.unknown`).
+- Two notes are new: enclosures (a case read from its board, `wallOpening` centred on what passes through, fitting
+  the plug through a port; EXAMPLES chapter 6) and gears (a pair from module and teeth, the centre distance, racks
+  and planetaries, how a mesh is checked; EXAMPLES chapters 8 and 9).
+- `cad check` adds one note (`agents.topic`, level info) the first time a design uses a topic whose note a workspace
+  with AGENTS.md lacks (a frame, a motor or a guide, gears, a board, an optimised part, a flexure, a case's opening),
+  naming the `npx cad agents` command. Once a topic; a workspace with no AGENTS.md is told nothing.
+
+- `@rulecad/cad/status`: `status(project?)` gives each project with its version and its objects, each with its last
+  release and what has changed since (`{ workspace, projects: [{ project, version, objects: [{ name, last, kind,
+  reasons }] }] }`); `since(d)` gives one object's; `diff(d, from, to?)` compares two releases, or one with the object
+  as it is now; `projects()` lists the workspace's projects.
+- `@rulecad/cad/releases`: `release(ref, options, { onPlan, onTagged })` releases an object, a project, or with
+  `all` a project's every changed object and then the project, and gives each release as data (`{ tag, kind, from,
+  reasons, objects?, tagged, pushed }`); `history(ref)` gives an object's releases (with the prints logged of each)
+  and what is unreleased, or a project's releases.
+- `@rulecad/cad/links`: `link(ref, options)` builds an object and gives its links (`{ view, stl, 3mf, src, size,
+  title, version }`); `objectLink` and `assemblyLink` do the same for what is built already; `shortLink` makes a link
+  short through the workspace's shorten target; `linkTarget` says whether `cad link` would; `keepLinks` keeps long
+  links in `.cache/links/`.
+
+These used to be worked out inside the `cad` command, mixed with what it printed. The command now calls them and
+prints what they give, so a program (an editor, a web page) gets the same answers without starting the command.
+
+- Every `--json` answer that carries findings (`cad check`, the edits, `cad export`, `cad plates`, `cad plot`,
+  `cad beams --jigs`) and every refusal now starts `{ "format": "rulecad.check/1", "command", ... }`; an answer with
+  findings also says its `subject` (what it is about) and `kind` (`object`, `board`, `assembly`, `problem` or
+  `project`). The shapes are published as `schemas/check-output.schema.json` and `schemas/finding.schema.json`, and
+  the README's "What `--json` answers" says the version rule: it goes up when a key is taken away or renamed.
+- New refusal codes: `design.missing` (no design at the name given) and `cad.refused` (a refusal with no code of its
+  own yet, in place of `error`).
+
+- A project may carry its problems' optimisation results in `projects/<project>/results/<problem>.json`: the densities,
+  kept by the problem as read and a declared solver version rather than by the code's text (so an edit to the solver
+  that leaves its answers alone keeps them), and the shape drawn from them. Where the workspace keeps no result,
+  `cad check`, `cad optimise` and every build read a shipped one that is for this very problem and this cad's solver
+  version, and take it as made here, with no optimisation and no drawing; one that is for another problem or solver
+  version, malformed, more than 8 MB, behind a link, or with a shape of more triangles than cad reads from a mesh
+  file (two million) is passed over, the run says why, and it optimises as before. On a check, a problem whose grid is
+  past the memory cap is not read from a shipped file either: it stops with `optimise.memory`, as it would without one.
+  A problem with a stress or strain limit, or a mechanism, is never read from a shipped file nor written to one (its
+  result holds a report the file does not keep). The examples' showcase (twist, tree, bin) ships its results, so a
+  fresh copy needs no optimisation: twist and tree check in under 20 s on a laptop; bin still takes about three
+  minutes, all of it in the sliced print checks of its 250 mm tall lattice, not the optimisation.
+  `node scripts/shipped-results.mjs <project folder>` makes them again.
+- Before an optimisation, `cad optimise` and `cad check` say what it will take: the grid's cells, the most steps, and
+  the time and memory to expect.
+- An optimisation a design's build needs is held to half the machine's memory (`CAD_OPTIMISE_MEMORY` megabytes sets
+  another cap): on one thread where the threads would hold more, and past the cap it stops with `optimise.memory`,
+  naming `cad optimise <project>/<problem>` to run it on its own first. A solid's analysis likewise runs on one thread
+  where the threads would pass the cap.
+
+Upgrading: nothing to do. Kept densities stay kept (their key does not move: nothing is optimised again), kept shapes
+are drawn again once from them, as after any change to cad's optimiser, and no printed size moves. A build
+that optimises on a machine short of memory may now stop with `optimise.memory` where it ran before: run
+`cad optimise` for the problem it names, then check again.
+
+- `@rulecad/cad/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+- The README's Checks section lists what `cad check` checks, written from the registries, and says the bed is the
+  workspace's printer's (`printer.bed`) rather than a fixed 256 mm. AGENTS.md points at the page of finding codes.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+- `cad status` names, on a line of its own under each project, the designs in its `objects/` folder that its
+  `project.json` does not list in `"objects"`: `not listed in project.json: block, guitar`. Before, it listed only
+  the objects `project.json` named, so a project could hold far more than it showed (the bench's flexures showed 2 of
+  its 11 designs). A design is a pair of files, `<name>.js` and `<name>.json`; a helper module with no `.json` beside
+  it, or a `.json` with no `.js`, is not one.
+- `@rulecad/cad/status`: each project in `status()` carries `unlisted`, those designs' names, sorted (an empty list
+  when there are none), and `unlisted(project, listed)` gives them on their own.
+
+Upgrading: a project with designs its `project.json` leaves out prints one more line in `cad status` (and `cad history
+<project>`). A program that compares `status()` with a whole object sees the new `unlisted` field. To have a design
+released with its project, add it to `project.json`'s `"objects"`. No printed size moves.
+
+### Changed
+
+- AGENTS.md is a 79-line core (7 KB, from 366 lines and 37 KB): a new part (start from what it attaches to, rules
+  first), shapes, holes from `v.fixings`, assemblies in brief, changing a design, sharing and talking to the person,
+  and the list of topic notes. Everything it said on frames, machines, boards, optimised parts, flexures, measuring
+  and assemblies is in those notes, with the frames note now asking agents to pass on `frame.size.unchecked` with any
+  sizing.
+
+Upgrading: a workspace keeps its AGENTS.md until `npx cad agents --force` replaces it with the core; then add the
+notes its designs need (`npx cad agents frames`, or as `cad check` names them). No check passes or fails where it did
+not, and no printed size moves.
+
+- The edits (`@rulecad/cad/edit`: `setVariables`, `newObject`, `newAssembly`, `addToAssembly` and the rest) read and
+  write every file through the host, so they run on a workspace in memory (`memoryHost`) as well as on disk. On disk a
+  design file is still never written through a link (issues #706 and #707); in memory there are no links to follow.
+- A host is let off that guard only where it writes to memory alone (`memoryHost`'s own writing), never because of its
+  name: a host that calls itself `memory` but writes to disk, a workspace in memory that saves each file to disk too
+  (as an editor might), and a disk host of any other name have every design file, every removal and every rule set
+  copied into `rules/` held to it, and a link on the way is refused (code `design.link`) with nothing written. The
+  same holds for the links `keepLinks` and `shortLink` keep in `.cache/`, and for the build's cache.
+- A workspace in memory keeps no git, so its objects all read as unreleased, rather than cad trying to run git there.
+  The same goes for any host but Node's own file system: `release` there is refused (code `release.host`) before
+  anything is written, committed, tagged or run, since git would commit and tag the files on disk rather than the
+  ones the host holds and the release checked; a dry run still says what would be released; and `diff` finds no
+  release there, writing no release's copy to disk.
+
+Upgrading: nothing to do. `cad status`, `cad release`, `cad history`, `cad diff`, `cad link` and `cad show` print
+the same text and end the same way as before. Two small differences, both only when something goes wrong: where
+`cad status` meets a fault part way through a workspace (an object it can't read), it now says the fault without first
+printing the projects before it; and where an assembly's link can't be made, `cad link` no longer says first that the
+link carries its drawing. No printed size moves.
+
+- What a joint does (whether it moves, turns or slides, its unit, its transform) is read from `@rulecad/model-link`'s
+  `JOINTS` table, not from the name of its type in each check; the kinds of item an assembly holds, how each is built
+  and the fields each carries on are one table, `lib/items.mjs`; and the joint fields a link carries are one table that
+  `motionData` copies from (#474). Gears on revolutes, motors on revolutes and seats on turning joints are checked as
+  before. An assembly file's joint types are read from the same table, so the schema and the checks agree.
+
+Upgrading: nothing to do. `cad check` and model links give the same findings and links as before. No printed size
+moves.
+
+- A finding's `at` is always a point. The `fit` finding's `at` was a box of one point, `{ lo, hi }`; it is now that
+  point, `[x, y, z]`. Any finding a check gives with a box as its `at` is answered with the box as `box` and its middle
+  as `at`.
+- An assembly's own kind (`fit`, `mechanism`, `plate`) is `assemblyKind` in a check's answer, since `kind` now says
+  what sort of thing the subject is. The other keys a check gave before (`object`, `assembly`, `title`, `version`,
+  `orientation`, `parts`) stay beside the new ones for this release.
+- A value outside its variable's range is refused as `set.range` by `cad set` too (it was `edit.range`), as
+  `cad check --set` refuses it, and the value is printed rounded. A refusal no longer has the code `error`,
+  nor one of Node's own (`ENOENT`, `ERR_MODULE_NOT_FOUND`): those are `cad.refused` too.
+- `cad export` of a plate with `--json` no longer prints the file's path after the JSON: it is the answer's `file`.
+
+Upgrading: a program that reads `at` on a fit finding reads a point (`at`) instead of `at.lo`; one that reads an
+assembly check's `kind` reads `assemblyKind`; one that matches `edit.range` or `error` reads `set.range` or
+`cad.refused`. Nothing else is taken away. No check passes or fails differently, and no printed size moves.
+
+- A `cad check` that runs longer than two seconds now says what it is doing on one line of the terminal, without
+  `--progress`: each item built, the overlaps part by part, each fit, the joints, the finite-element checks of the
+  loads and the motors, each pose of a gait, the order of assembly. The line is cleared before the findings print,
+  and before any other note (a rule set copied into the workspace), so each starts on a line of its own. Output sent
+  to a file or a pipe, and `--json`, are unchanged: no line. `--progress` still shows the line anywhere, from the
+  start, and now with the check's stages too.
+- The first check of an assembly in a workspace (nothing kept in `.cache/overlaps.json` yet) says first, on the
+  terminal, that it builds every part and takes minutes, that later checks are kept, and to check one part first.
+
+Upgrading: the findings are the same, word for word. A script that reads stderr from a terminal sees the progress
+line; give `--json` or send stderr to a file to leave it out. No printed size moves.
+
+- `cad check`'s frame findings (`frame.solve`, `frame.deflection`, `frame.stress`, `frame.buckling`, `frame.tip`,
+  `frame.rack`, `frame.frequency`) are now worked out by `@rulecad/frames/check`: cad reads the assembly into that
+  package's plain input (placing every item in each pose, and working out what joints and motors push with) and says
+  what it finds. The printed beams' coupons and printability, the frame's heat, its sizing and its order of building
+  stay in cad.
+
+Upgrading: nothing to do. `cad check` gives the same findings, words and figures as before, and the frame's mode
+and shape pictures are drawn the same. No printed size moves.
+
+- The README opens on a contents list of its sections, each linked by the anchor GitHub and npm give its heading
+  (#438). `node scripts/contents.mjs` keeps the list in step with the headings, and a test fails when it falls behind.
+  On the docs site the same sections can be linked by the same anchors, and the page makes its own list.
+
+Upgrading: nothing to do. Only the README changes; no code, and no printed size, moves.
+
+- A board's `v.pcb.mountHole('M2', x, y)` reads the workspace's thread sets, as `v.pcb.mount` (its old name, kept for
+  one release and bound the same) did (#490).
+- cad calls the libraries by their new names: topopt's `printableDensities`, model-link's `mendMesh` and
+  `frameMatrix`, motors' `torqueCurve` and fit's `inside(faces, point)`.
+- The README, AGENTS.md and EXAMPLES.md use the new forms: `printable(model, printer)` in every library (a flexure's
+  material and model in the part, a gear's width in its model), `v.shapes.nutTrapCut`, `v.pcb.keyGrid` and
+  `v.pcb.mountHole`; `v.motors` takes a motor by its catalogue name.
+
+Upgrading: nothing to do; a design on the old names still builds for one more release. No printed size moves.
+
+### Fixed
+
+- `@rulecad/cad`'s library subpaths (`@rulecad/cad/assembly`, `/design`, `/check`, `/links`, `/codes` and the rest)
+  now ship type declarations: a `.d.mts` beside each module, named in each subpath's `types` condition. Before, an
+  editor showed no help for them, and a TypeScript project that imported one was refused ("could not find a
+  declaration file"). A finding is the kit's one `Finding` type (`import type { Finding } from '@rulecad/cad/check'`).
+- The JSDoc of `beamOf`, `chainOf`, `sweep`, `pick` and `checkSets` now says what each takes and gives, so their
+  declarations are made and read cleanly (the compiler now makes them for every module in `lib/` without an error).
+
+Upgrading: nothing to do in JavaScript. A TypeScript project that imported a subpath as untyped now has its types, and
+may see new errors where it relied on that. No finding, refusal or figure changes, and no printed size moves.
+
+- Checking an assembly in many poses (a leg's gait, an assembly's named poses) holds less memory: a part's faces in
+  another pose are moved only when a check reads them. The leg machine's `cad check leg/stand`, with its parts already
+  built, peaked at 943 MB and now peaks at 625 MB; the arm machine's first check stays under 1 GB with a 1 GB heap.
+
+Upgrading: nothing to do. The findings are the same, word for word. No printed size moves.
+
+- The showcase's description said its parts were quick to optimise; uncached, each takes from half an hour to over
+  two hours on a laptop. It now says their results ship with it.
+
+- `optimise.memory`, the refusal an optimisation gives when it would hold more memory than a build may use, is in
+  cad's `codes.mjs` and on the finding-codes page, with its meaning and what to do (#939).
+
+Upgrading: nothing to do. No printed size moves.
+
+- A test now runs the README's JavaScript examples as written, each copied into a file of its own (#431). The two
+  library examples that read a workspace's `home/box` are marked not to be run outside one, with that reason beside
+  them; nothing in what the README shows has changed.
+
+Upgrading: nothing to change; no printed size moves.
+
 ## 0.19.0: cad check's findings come from one library function, @rulecad/cad/check, which boards and releases use too; The screw length, planetary and fit checks take their words from small named helpers; The frame checks are cut into named steps, and frame.solve's sentence into clauses; The screw check runs in @rulecad/fixings, and cad reads the assembly into it; Commands start faster
 
 ### Added

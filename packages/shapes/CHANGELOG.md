@@ -4,6 +4,53 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.10.0: Solids and outlines typed by name; Finding codes listed with their meaning and fix; The names other libraries use for another thing are renamed; README examples run as written; shaftBore() and plainBearing() are typed with their what option
+
+### Fixed
+
+- The shape functions that gave a bare `object` now give a `Solid` (a JSCAD geom3) or an `Outline` (a JSCAD geom2),
+  as `@jscad/modeling`'s types name them, with the numbers some carry beside them (`bearingSeat`'s `.seat`, a bore's
+  `.bore` and `.clearance`, a plug's `.overmould`). Both types are exported from `@rulecad/shapes`.
+
+Upgrading: nothing to do in JavaScript. TypeScript code that read these as `object` now sees them typed. No shape
+changes, and no printed size moves.
+
+- Every example in the README now runs as written: each imports what it uses (`extrudeLinear` came from nowhere), and
+  those that read rule sets get them as plain values in four lines (`resolve` from `@rulecad/variables`), shown in a new
+  section, "The kit's rule sets as plain values". The bearing seat reads `v['bearing-608']` (the set's name; the README
+  said `v['608']`), and `ops()` is shown with `await`, as it returns a Promise (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
+- `shaftBore()` and `plainBearing()` are typed with `what`, the name their messages start with (a caller's own, as
+  a motor's bore gives it): they read it all along, but their types left it out, so the published types failed to
+  compile in a strict TypeScript project.
+
+For someone upgrading: nothing changes in what the package does, and no printed size moves.
+
+### Added
+
+- `@rulecad/shapes/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+Six names here meant one thing and another in a second library (#490), so each is renamed for what it draws here:
+
+- `countersink` is `countersinkCut`, `nutPocket` is `nutPocketCut` and `nutTrap` (a lead-screw nut's pocket) is
+  `nutTrapCut`: @rulecad/fixings' `countersink`, `nutPocket` and `nutTrap` take a thread by name.
+- `beltClamp` is `beltComb`: @rulecad/frames' `beltClamp` draws a clamp from its model.
+- `outline` is `rectOutline`: @rulecad/frames' `outline` is a profile's section.
+- `size` is `planSize` (an outline's or a solid's size in plan): @rulecad/flexures' `size` is its sizers.
+
+Their refusals name the new names.
+
+Upgrading: the old names still work for one more release and are the same functions; move to the new ones. No
+printed size moves.
+
 ## 0.9.2: The README's first example runs as written, in a browser or in Node
 
 ### Changed

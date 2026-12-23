@@ -4,6 +4,54 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.15.0: The seal function's type matches shapes; Finding codes listed with their meaning and fix; The README opens on a contents list; printable(part, printer), with the material and model in the part; shapedBeamModel; README examples run as written; The types of beamSystem() and the body stage match what they take
+
+### Fixed
+
+- `seal` is typed as returning a `Solid` (a JSCAD geom3), the same as the copy in `@rulecad/shapes`, which this file
+  is kept line for line with.
+
+Upgrading: nothing to do in JavaScript. TypeScript code sees a typed solid instead of `object`. No printed size moves.
+
+- The README's JavaScript examples run as written, each copied into a file of its own. Each block sets up its own
+  material and printer (`pla`, `petg`, `x1c` came from earlier blocks or from nowhere); the curve-shaping block says it
+  takes about seven minutes. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
+- `beamSystem()` is typed with the `pins` it takes (a point on one body kept on the same point of another, free to
+  turn) and a beam's `density`, and the lamina body stage with the options it reads: the published types named
+  options of an untyped object, which failed to compile in a strict TypeScript project.
+
+For someone upgrading: nothing changes in what the package does, and no printed size moves.
+
+### Added
+
+- `@rulecad/flexures/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+- The README's table of lamina findings is written from the registry, so each code now has its levels and what to do
+  beside what it checks.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- The README opens on a contents list of its sections, each linked by the anchor GitHub and npm give its heading
+  (#438). `node scripts/contents.mjs` keeps the list in step with the headings, and a test fails when it falls behind.
+  On the docs site the same sections can be linked by the same anchors, and the page makes its own list.
+
+Upgrading: nothing to do. Only the README changes; no code, and no printed size, moves.
+
+- `printable(part, printer)` is called as every library's `printable` is (#490): the material and the flexure's model
+  it checks the travel and the stop by come in the part, `{ thickness, width, travel, stop, material, model }`. The
+  kit's own calls (the generators' print findings, `compose`, the gripper, the strain report) now pass them so.
+- `beamModel` is now `shapedBeamModel`: @rulecad/frames' `beamModel` is a frame's beam, cut from a profile, and means
+  another thing. Its refusals name `shapedBeamModel`.
+
+Upgrading: `printable(part, printer, material, model)` and `beamModel` still work for one more release and give the
+same; move to `printable({ ...part, material, model }, printer)` and `shapedBeamModel`. No printed size moves.
+
 ## 0.14.1: follows @rulecad/fixings 0.7.0
 
 ### Changed
