@@ -157,13 +157,13 @@ live.onclick = () => lookAt(history.compliance.length - 1);
 chart.onpointerdown = chart.onpointermove = (e) => { if (e.type === 'pointermove' && !e.buttons) return; const r = chart.getBoundingClientRect(); lookAt(Math.round((e.clientX - r.left) / r.width * (history.compliance.length - 1))); };
 const events = new EventSource('events');
 events.onmessage = (e) => { const m = JSON.parse(e.data); if (m.about) about = m.about; if (m.history) history = m.history;
-  if (m.done) { finished = m.done; stop.disabled = true; events.close(); }
+  if (m.done) { finished = m.done; stop.textContent = 'Close the view'; stop.disabled = false; events.close(); }
   at.max = Math.max(0, history.compliance.length - 1);
   if (m.frame) newest = m.frame;
   if (follow) { shown = Number(at.max); at.value = shown; if (newest) draw(newest); if (Date.now() - lastModel > 2000 || finished) { lastModel = Date.now(); want3d(shown, newest.grid); } }
   if (finished) state.textContent = finished;
   plot(); table(); };
-stop.onclick = async () => { stop.disabled = true; await fetch('stop', { method: 'POST' }); document.getElementById('note').textContent = 'stopping after this step'; };
+stop.onclick = async () => { stop.disabled = true; await fetch('stop', { method: 'POST' }); document.getElementById('note').textContent = finished ? 'closed: this page no longer updates' : 'stopping after this step'; };
 </script>
 <script type="importmap">{ "imports": { "three": "/three/three.module.js" } }</script>
 <script type="module">
@@ -332,7 +332,8 @@ if (!isMainThread && workerData?.flag) {
     ];
   let latest = null,
     sent = null,
-    done = null;
+    done = null,
+    holding = null; // (while the end is shown for a time: what shuts the view at once)
   const send = (res, m) => res.write(`data: ${JSON.stringify(m)}\n\n`);
   const frame = (f) => ({
     ...f,
@@ -381,7 +382,11 @@ if (!isMainThread && workerData?.flag) {
       res.end(JSON.stringify(frames[Number(req.url.slice(7))]));
     } else if (req.url === '/stop' && req.method === 'POST') {
       Atomics.store(flag, 0, 1);
-      res.end('stopping');
+      // (once the run is over and the end is only being shown, stop ends the view itself, and so cad: issue #526)
+      if (holding) {
+        res.end('stopped');
+        holding();
+      } else res.end('stopping');
     } else if (req.url === '/') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(page(title));
@@ -406,13 +411,19 @@ if (!isMainThread && workerData?.flag) {
         send(c, { history, ...(latest ? { frame: latest } : {}), done });
         c.end();
       }
+      let timer = null;
       const shut = () => {
+        clearTimeout(timer);
+        holding = null;
         server.close();
         server.closeAllConnections();
         parentPort.close();
       };
-      if (m.hold) setTimeout(shut, m.hold);
-      else shut();
+      // (stop asked for before the end came: nothing is held)
+      if (m.hold && Atomics.load(flag, 0) !== 1) {
+        timer = setTimeout(shut, m.hold);
+        holding = shut;
+      } else shut();
       return;
     }
     // Timing: the mean of the last ten steps, and what's left at that pace (at most: it may settle sooner)

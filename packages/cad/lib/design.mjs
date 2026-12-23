@@ -17,7 +17,7 @@
 // Builds are cached in .cache/builds/, by everything they're made from (CAD_NO_CACHE=1 to skip), and a lamina's slow
 // stages apart in .cache/stages/<design>/, a folder for each design (see stageStore).
 import { spawnSync } from 'node:child_process';
-import { CadError, located, lineOf } from './errors.mjs';
+import { CadError, located, lineOf, near } from './errors.mjs';
 import { host, readJson } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
 import { packMeshes, unpackMeshes, littleEndian } from './packed.mjs';
@@ -31,7 +31,7 @@ import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
-import { resolve, loadRuleSet } from './rules.mjs';
+import { resolve, loadRuleSet, noRuleSet } from './rules.mjs';
 import {
   WS,
   config,
@@ -84,8 +84,18 @@ export function locate(ref) {
 // projects/<name>/, deeper in a project, at the top of the workspace or in another workspace is refused, issue #792.
 // A design in its place is then known by its name, so every later step reads one path for it.)
 const designAt = (base, variant) => {
-  if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`))
-    throw new CadError('design.missing', `no design at ${path.relative(WS, base)}.{js,json}`);
+  if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`)) {
+    // (a design in the same folder a letter or two from the name asked for: the name mistyped, issue #526)
+    const there = host.list(path.dirname(base)),
+      names = there
+        .filter((f) => f.endsWith('.json') && there.includes(`${f.slice(0, -5)}.js`))
+        .map((f) => f.slice(0, -5)),
+      guess = near(path.basename(base), names);
+    throw new CadError(
+      'design.missing',
+      `no design at ${path.relative(WS, base)}.{js,json}${guess ? `: did you mean "${guess}"?` : ''}`,
+    );
+  }
   const { project, name } = designProject(`${base}.js`, { releases: false }),
     dir = path.join(paths.projects, project);
   base = path.join(dir, 'objects', name);
@@ -707,7 +717,7 @@ export function fixingsContext(d) {
     peek = (n) => {
       plainName(n, 'rule set name');
       const f = [dir, ...RULE_DIRS].map((x) => path.join(x, `${n}.json`)).find((x) => host.exists(x));
-      if (!f) throw new Error(`no rule set "${n}" (rules/${n}.json)`);
+      if (!f) throw new Error(noRuleSet(n, [dir, ...RULE_DIRS]));
       files.push(f);
       return readJson(f);
     };

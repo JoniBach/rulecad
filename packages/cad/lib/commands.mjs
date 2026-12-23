@@ -51,6 +51,7 @@ export const OPTIONS = {
   expand: { kind: 'flag' },
   explode: { kind: 'flag' },
   export: { kind: 'flag' },
+  fails: { kind: 'flag', about: 'only the warnings and failures, and the tally' },
   feet: { kind: 'value' },
   fitting: { kind: 'value' },
   follow: { kind: 'value' },
@@ -429,8 +430,9 @@ export const COMMANDS = [
     usage: '<project>/<object>',
     min: 1,
     clash: true,
-    options: ['json', ...DESIGN, 'sweep', 'steps'],
-    help: `  cad check <project>/<object>      raw numbers in the design, then printability (exit 1 on a failure) [--json: findings as data]`,
+    options: ['json', ...DESIGN, 'sweep', 'steps', 'fails'],
+    help: `  cad check <project>/<object>      raw numbers in the design, then printability (exit 1 on a failure), ending with a
+                                    tally [--json: findings as data] [--fails: only the warnings and failures]`,
   },
   {
     name: 'preview',

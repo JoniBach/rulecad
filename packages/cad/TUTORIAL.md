@@ -40,9 +40,12 @@ Soap tray 0.1.0
   ✓ no islands in 60 layers of 0.2 mm
   ✓ closed solid
   orientation: Flat side down on the bed. Walls are straight up, so it prints without supports.
+  11 pass
 ```
 
-The first check also copies the printer's rule set into `rules/x1c.json`, as its first line says. It is yours now:
+The last line is the tally: how many checks passed, and how many notes, warnings and failures there were where there
+are any. A long check (an assembly's) says its warnings and failures again just above it, and `--fails` prints only
+those and the tally. The first check also copies the printer's rule set into `rules/x1c.json`, as its first line says. It is yours now:
 when you measure your own printer, correct the values there and every design follows.
 
 The workspace prints on a Bambu Lab X1C: `cad.config.json` says `"printer": "x1c"`. The kit also has the Bambu Lab

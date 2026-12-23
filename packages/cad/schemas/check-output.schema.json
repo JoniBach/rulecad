@@ -25,6 +25,18 @@
           "enum": ["object", "board", "assembly", "problem", "project", null]
         },
         "assemblyKind": { "description": "An assembly's own kind: fit, mechanism, plate, ...", "type": "string" },
+        "tally": {
+          "description": "How many of the findings there are at each level, given wherever the findings hold a pass, a warning or a failure (a check). It counts them all, also where --fails leaves out all but the warnings and failures.",
+          "type": "object",
+          "required": ["pass", "info", "warn", "fail"],
+          "properties": {
+            "pass": { "type": "integer", "minimum": 0 },
+            "info": { "type": "integer", "minimum": 0 },
+            "warn": { "type": "integer", "minimum": 0 },
+            "fail": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
+        },
         "findings": { "type": "array", "items": { "$ref": "finding.schema.json" } }
       }
     },

@@ -575,7 +575,8 @@ test("frame sizing: a table under a named load gets heavier long rails than legs
     const bad = (n, status = 0) => {
       const r = cad.run('check', `frame/${n}`);
       assert.equal(r.status, status, r.out);
-      return r.out.split('\n').filter((l) => /^\s*[✗!]/.test(l));
+      // (each once: a long check says its warnings and failures again at its end, issue #526)
+      return [...new Set(r.out.split('\n').filter((l) => /^\s*[✗!]/.test(l)))];
     };
     assert.deepEqual(
       bad('hfs5').map((l) => l.trim().slice(0, 18)),
@@ -667,9 +668,14 @@ test('frame sizing: a drawn table written in moves a deeper rail down its legs s
       ['z1.back@720', 'z1.back@740', 'z1.back@760'],
     );
     // it builds and checks with nothing failing; the one warning is the table's racking, as drawn
-    const bad = cad('check', 'frame/d')
-      .split('\n')
-      .filter((l) => /^\s*[✗!]/.test(l));
+    // (each once: a long check says its warnings and failures again at its end, issue #526)
+    const bad = [
+      ...new Set(
+        cad('check', 'frame/d')
+          .split('\n')
+          .filter((l) => /^\s*[✗!]/.test(l)),
+      ),
+    ];
     assert.deepEqual(
       bad.map((l) => l.trim().slice(0, 18)),
       ['! racked along y: '],

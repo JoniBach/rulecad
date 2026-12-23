@@ -12,6 +12,7 @@ import {
   finding,
   positive,
   oneOf,
+  closestOf,
   isNum,
   shown,
   mm,
@@ -382,10 +383,16 @@ export function hole(m, o = {}) {
   const h = holeModel(m, o),
     at = pointOf('hole', o.at);
   if (h.kind === 'thread') return threadedHole(h, at);
-  if (h.depth == null)
-    refuse('fixings.input', `hole: ${a(h.thread)} ${h.kind} hole needs depth, the thickness it passes through, in mm`, {
-      field: 'input',
-    });
+  if (h.depth == null) {
+    // (a key one or two letters from depth is the depth mistyped: said, as it is the reason there is none)
+    const typed = Object.keys(o).find((k) => k !== 'depth' && closestOf(k, ['depth']));
+    refuse(
+      'fixings.input',
+      `hole: ${a(h.thread)} ${h.kind} hole needs depth, the thickness it passes through, in mm` +
+        (typed ? ` (it was given ${shown(typed)}: did you mean depth?)` : ''),
+      { field: 'input' },
+    );
+  }
   if (h.teardrop)
     return Object.assign(teardropHole({ d: h.diameter, length: h.depth, at, into: h.into, through: h.through }), {
       model: h,

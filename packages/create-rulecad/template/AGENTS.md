@@ -53,7 +53,7 @@ variable says which rule it comes from. `npx cad help <command>` gives each comm
 2. `npx cad set <project>/<object> name=value`, then check, preview and look. `npx cad why <project>/<object>.<name>`
    shows what a value rests on. `--json` answers `{ format, command, subject, kind, findings }` (`format` is `rulecad.check/1`; a refusal
    is `{ format, command, error: { code, message } }`; schema: @rulecad/cad/schemas/check-output.schema.json). Every command but import-kle, clone, rules draw, animate and help takes `--json` (the README's table says what each gives). Each finding has a level (`pass`, `info`: a note,
-   `warn`, `fail`), a code, `values` and a place (`at`, `box`): report `warn` and `fail`. The kit's page of finding codes (docs/guides/finding-codes.md) says
+   `warn`, `fail`), a code, `values` and a place (`at`, `box`; an overlap's is the space the two share): report `warn` and `fail`. A check ends with a tally (`--json`: `tally`); `--fails` prints only the warnings, failures and tally. The kit's page of finding codes (docs/guides/finding-codes.md) says
    what each means and what to do; a program reads `import { codes } from '@rulecad/cad/codes'`.
 3. `npx cad release <project>/<object> -m "what changed, for the person" --dry-run` shows the bump and why; if it is
    major, say which interface values changed. Release only when the person agrees; no `--force` without asking.
