@@ -375,7 +375,7 @@ export function readCacheJson(file) {
  * the most each may hold (kept.mjs: 2 GB and 512 MB) and the builds beside them.
  */
 export const CACHE_SIZE = 4096;
-let sizeNoted = false;
+const sizeNoted = new WeakSet(); // (said once for each workspace: each has its own cad.config.json)
 /**
  * The size, in bytes, .cache/ is held to: $CAD_CACHE_SIZE, else "cacheSize" in cad.config.json, in megabytes; else
  * CACHE_SIZE. A value that is not a number of megabytes (at least 1) is said once on stderr, and the default used: a
@@ -388,8 +388,8 @@ export function cacheBudget(env = process.env, cfg = config) {
   if (raw == null) return CACHE_SIZE * 1024 * 1024;
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : NaN;
   if (Number.isFinite(n) && n >= 1) return n * 1024 * 1024;
-  if (!sizeNoted) {
-    sizeNoted = true;
+  if (!sizeNoted.has(workspace())) {
+    sizeNoted.add(workspace());
     const where = fromEnv ? 'CAD_CACHE_SIZE' : '"cacheSize" in cad.config.json';
     workspace().note(
       `Note: ${where} is ${JSON.stringify(raw)}: it should be a number of megabytes (at least 1). The cache is held to ${CACHE_SIZE}, the default.`,

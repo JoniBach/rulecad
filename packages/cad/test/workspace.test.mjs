@@ -11,7 +11,7 @@ import path from 'node:path';
 import { remove } from './helpers.mjs'; // (and the tests' own cache key, never the user's)
 import { memoryHost, insideRoot, useHost, readJson } from '../lib/host.mjs';
 import { openWorkspace, withWorkspace, workspace, paths, config, RULE_DIRS } from '../lib/workspace.mjs';
-import { build, locate } from '../lib/design.mjs';
+import { build, locate, boardRoutes } from '../lib/design.mjs';
 import { resolve } from '../lib/rules.mjs';
 
 const TEMPLATE = new URL('../templates/', import.meta.url);
@@ -78,6 +78,23 @@ test('/root2 is not inside /root: a memory host compares whole folder names', ()
       false,
       'a path in other capitals is looked up in memory, not read from the disc',
     );
+});
+
+// On the disc: a host in memory at <top>/ws reads a file of <top>/ws2 from the disc, where it is, as it reads anything
+// outside its root; comparing the start of the two names, it took <top>/ws2 for its own and found nothing there
+test('a memory host at a folder reads the files of a folder whose name only starts the same from the disc', () => {
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-memory-prefix-'));
+  try {
+    fs.mkdirSync(path.join(top, 'ws2'));
+    fs.writeFileSync(path.join(top, 'ws2', 'f.txt'), 'on the disc');
+    const h = memoryHost({ 'g.txt': 'in memory' }, { root: path.join(top, 'ws') });
+    assert.equal(h.exists(path.join(top, 'ws2', 'f.txt')), true);
+    assert.equal(h.readText(path.join(top, 'ws2', 'f.txt')), 'on the disc');
+    assert.deepEqual(h.list(path.join(top, 'ws2')), ['f.txt']);
+    assert.equal(h.readText(path.join(top, 'ws', 'g.txt')), 'in memory');
+  } finally {
+    remove(top);
+  }
 });
 
 test('two workspaces in memory, opened in one process, each read their own config and printer', () => {
@@ -161,6 +178,21 @@ test('each of two workspaces builds the template object in its own cache, and no
         [...h.files.keys()].every((f) => !insideRoot(other, f)),
         "neither host holds a file of the other's",
       );
+    // the route cache the board engine is given is one store, which writes to the workspace each lookup runs in: a
+    // store of the folder of whichever workspace last loaded the engine sent the other's routes there
+    const key = 'a'.repeat(64);
+    withWorkspace(a, () => boardRoutes.put(key, '{"from":"a"}'));
+    withWorkspace(b, () => boardRoutes.put(key, '{"from":"b"}'));
+    assert.equal(
+      withWorkspace(a, () => boardRoutes.get(key)),
+      '{"from":"a"}',
+    );
+    assert.equal(
+      withWorkspace(b, () => boardRoutes.get(key)),
+      '{"from":"b"}',
+    );
+    assert.ok(ha.files.has(path.join(ROOT, '.cache', 'routes', `${key}.json`)));
+    assert.ok(hb.files.has(path.join(ROOT2, '.cache', 'routes', `${key}.json`)));
     // resolve reads the rule sets of the workspace it is given
     const object = JSON.parse(ha.readText(path.join(ROOT, 'projects', 'demo', 'objects', 'box.json')));
     assert.equal(resolve(object, { project: 'demo', workspace: a }).values.width, 40);
@@ -202,6 +234,18 @@ test(
       assert.throws(() => withWorkspace(a, () => readJson(path.join(ra, 'rules', 'own.json'))), {
         code: 'workspace.outside',
       });
+      // the root in other capitals, on macOS and Windows, whose discs take it for the same folder: its link out is
+      // still refused (it was taken for a file outside the workspace, and read without a look)
+      if (process.platform === 'darwin') {
+        const other = path.join(path.dirname(ra), path.basename(ra).toUpperCase());
+        if (fs.existsSync(other))
+          assert.throws(() => withWorkspace(a, () => readJson(path.join(other, 'rules', 'own.json'))), {
+            code: 'workspace.outside',
+          });
+        assert.throws(() => withWorkspace(a, () => readJson(path.join(ra, 'RULES', 'own.json'))), {
+          code: 'workspace.outside',
+        });
+      }
       // the root through a link to its folder: its own files read, the link out still refused
       fs.symlinkSync(ra, path.join(top, 'a-link'), 'junction');
       const linked = openWorkspace(path.join(top, 'a-link'));

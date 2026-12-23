@@ -671,14 +671,33 @@ const sharedRoutes = (dir) => {
   };
 };
 /**
+ * The route cache the board engine is given (@rulecad/pcb routeStore): one store for the process, which reads and
+ * writes the route cache of the workspace each lookup runs in (routeCache, asked at the lookup). The engine keeps one
+ * store for the whole process, so a store of one workspace's folder, set as a board was built there, was used by a
+ * board building in another workspace open at the same time, which then read and wrote its routes in the first one's
+ * .cache/routes (issue #500).
+ */
+export const boardRoutes = {
+  /** @param {string} k @returns {string | undefined} */
+  get: (k) => {
+    const shared = routeCache();
+    return shared ? sharedRoutes(shared).get(k) : undefined;
+  },
+  /** @param {string} k @param {string} text */
+  put: (k, text) => {
+    const shared = routeCache();
+    if (shared) sharedRoutes(shared).put(k, text);
+  },
+};
+/**
  * The board engine, @rulecad/pcb, loaded when a board is first built, with its route cache set up; a missing install
  * is said in plain words.
  */
 export const pcbEngine = () =>
   import('@rulecad/pcb').then(
     (pcb) => {
-      const shared = routeCache();
-      pcb.routeStore?.(shared ? sharedRoutes(shared) : null);
+      // (none with CAD_NO_CACHE and no RULECAD_ROUTE_CACHE, which hold for the whole process)
+      pcb.routeStore?.(routeCache() ? boardRoutes : null);
       return pcb;
     },
     (e) => {
@@ -821,16 +840,16 @@ export const booleans = (object) => {
   if (process.env.CAD_ENGINE) return process.env.CAD_ENGINE;
   if (object.engine === 'jscad' || config.engine !== 'manifold') return 'jscad';
   if (manifoldInstalled()) return 'manifold';
-  if (!toldNoManifold) {
-    toldNoManifold = true;
+  if (!toldNoManifold.has(workspace())) {
+    toldNoManifold.add(workspace()); // (once for each workspace: each has its own cad.config.json)
     workspace().note(
       `Note: cad.config.json asks for the Manifold engine, but manifold-3d isn't installed here, so designs are built with JSCAD (slower, and its seams can read as overlaps). To use Manifold: npm install manifold-3d (in ${wsRoot()}). To keep JSCAD and not be told again: "engine": "jscad" in cad.config.json`,
     );
   }
   return 'jscad';
 };
-let toldNoManifold = false,
-  manifoldThere = null;
+const toldNoManifold = new WeakSet();
+let manifoldThere = null;
 // (found where the boolean engine looks for it, without loading it: a workspace's packages sit side by side)
 function manifoldInstalled() {
   if (manifoldThere == null)

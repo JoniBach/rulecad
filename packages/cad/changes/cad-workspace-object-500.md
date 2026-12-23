@@ -21,6 +21,12 @@ bump: minor
 - A memory host's test of what lies inside it compares whole folder names: one at `/rulecad-memory` read and wrote the
   files of `/rulecad-memory2` as its own. A root given with a trailing slash is the same folder, and on macOS and
   Windows a path that differs from it only in its capitals is looked up in memory, never read from the disc.
+- A board built in one workspace while another open in the same process built one too could read and write its
+  routes in the other's `.cache/routes`: the board engine keeps one route store for the process, and it was the
+  folder of whichever workspace loaded the engine last. The store now reads the workspace each lookup runs in.
+- On macOS and Windows, a path into the workspace spelt in other capitals (`Designs/rules/x.json` for
+  `designs/rules/x.json`) was taken for a file outside it and read without looking at its links, so a link in
+  `rules/` to a file elsewhere was read through it. It is now looked at as the workspace's own, and refused.
 - The library no longer prints: the notes it printed on stderr (the rule set copied, an optimisation begun, Manifold
   not installed, a cache key or size it could not use, a network warning, a board's fab zip left out of a link) are
   notes, which the `cad` command prints as before.
