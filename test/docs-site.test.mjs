@@ -61,6 +61,23 @@ test("docs: a code fence's language is written into the page only as a slug", ()
   assert.match(html, /^<pre><code>x<\/code><\/pre>$/);
 });
 
+test('docs: a list item keeps its later paragraphs and a list nested in it, as the topic pages write them (issue #439)', () => {
+  // a paragraph after a blank line, indented under the item, is the same item's (it was a paragraph after the list)
+  assert.equal(
+    markdown('- one\n\n  its second paragraph\n- two\n'),
+    '<ul><li><p>one</p><p>its second paragraph</p></li><li>two</li></ul>',
+  );
+  // and a list nested after such a paragraph stays in the item (it was three blocks)
+  assert.equal(
+    markdown('- a\n\n  para\n  - nested\n'),
+    '<ul><li><p>a</p><p>para</p><ul><li>nested</li></ul></li></ul>',
+  );
+  // a list that opens deeper than its later items draws, its marker left off (it used to stop the build)
+  assert.equal(markdown('  - indented first\n- top\n'), '<ul><li>indented first</li><li>top</li></ul>');
+  // a code block after a blank line is the page's, not the item's, as before
+  assert.match(markdown('- a\n\n```js\nx\n```\n'), /^<ul><li>a<\/li><\/ul>\n<pre data-lang="js">/);
+});
+
 test('docs: an SVG copied onto the site is a drawing only: anything that could run or load something is named', () => {
   assert.equal(notADrawing('<svg><rect fill="url(#g)"/><!-- a note --><text>metadata: 5 &amp; 6</text></svg>'), null);
   for (const svg of [

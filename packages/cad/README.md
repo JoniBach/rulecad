@@ -884,7 +884,6 @@ with numbers as expressions like an object's (schema: `schemas/problem.schema.js
   "avoid": [{ "at": [0, 0], "r": "m5.clearance / 2" }, { "at": [120, 0], "r": 2.3 }],
   "supports": [{ "at": [0, 0], "r": "m5.clearance / 2" }],
   "loads": [{ "at": [120, 0], "r": 2.3, "force": [0, -20], "case": "down" }]
-
 }
 ```
 

@@ -280,7 +280,7 @@ function list(block, link, image) {
   for (const l of block) {
     if (indent(l) === base && /^\s*([-*]|\d+\.)\s/.test(l)) items.push([l.replace(/^\s*([-*]|\d+\.)\s+/, '')]);
     // (a line before the first item at the list's own indent, a deeper one, starts an item of its own)
-    else if (!items.length) items.push([l.trim()]);
+    else if (!items.length) items.push([l.replace(/^\s*([-*]|\d+\.)\s+/, '').trim()]);
     else items.at(-1).push(l);
   }
   const tag = ordered ? 'ol' : 'ul';
