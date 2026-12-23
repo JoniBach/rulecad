@@ -77,6 +77,11 @@ export function taskOf(a, motion, num) {
   return out;
 }
 
+/**
+ * The arm's chain, from its motion, ending at the task's item and point.
+ * @param {object} s the assembly state
+ * @returns {ReturnType<typeof import('@rulecad/robots').chainFromMotion>}
+ */
 export const chainOf = (s) => chainFromMotion(s.motion, { tip: s.task.item, tool: s.task.point });
 
 // One sampling of the task, kept so the three checks and the picture read the same samples

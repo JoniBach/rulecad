@@ -17,6 +17,12 @@ import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
 import { guideLoad, finiteRatios } from './guide-loads.mjs';
 import { isNum, shown, mm2 as mm, r3, finding, fig, ruleAt } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { cuboid, cylinder, polygon, roundedRectangle } = jscad.primitives,
   { extrudeLinear, extrudeRotate } = jscad.extrusions,
@@ -344,7 +350,7 @@ function wheelRatings(w, seat, given) {
  * @param {string | object} profile the beam's profile
  * @param {{ wheel?: string | object, face?: string, wheels?: 3 | 4, pitch?: number, load?: number, printer?: object, material?: string | object, given?: object }} [o]
  *   face: the face the plate lies over (top); wheels: 4 (two a side) or 3 (one eccentric); pitch: the wheels' spacing along the beam, mm; load: the plate's design load, N
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function wheelsModel(profile, o = {}) {
   const what = 'wheelsModel';
@@ -635,7 +641,7 @@ function wheelKitMass(w, rt) {
 /**
  * A wheel plate's solid: fitted (its frame the carriage's) or upside down to print. Its fixed wheels' screws go through
  * plain holes; each eccentric's rim turns in a pocket from the underside, its screw through a hole wide enough for the
- * screw's circle as it turns. @param {object} m wheelsModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object}
+ * screw's circle as it turns. @param {object} m wheelsModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {Solid}
  */
 export function wheelPlate(m, o = {}) {
   if (m?.fitting !== 'wheel-plate')
@@ -674,7 +680,7 @@ export function wheelPlate(m, o = {}) {
  * rim that turns in the plate). collide: the part outside the beam's face only, for an overlap check against a plain
  * envelope; against a beam's link with its tracks cut (beam(m, { display: 'link', tracks: true })) the whole wheel is
  * checked, so a rim out of its track is found.
- * @param {object} m wheelsModel's @param {{ eccentric?: boolean, collide?: boolean }} [o] @returns {object} a JSCAD geom3
+ * @param {object} m wheelsModel's @param {{ eccentric?: boolean, collide?: boolean }} [o] @returns {Solid} a JSCAD geom3
  */
 export function vWheel(m, o = {}) {
   if (m?.fitting !== 'wheel-plate')
@@ -801,7 +807,7 @@ export function wheelMargin(m, load) {
  * and wear rest on working figures (WHEEL_DEFAULTS.friction and .pressure), which it says.
  * @param {string | object} profile the beam's profile
  * @param {{ face?: string, mode?: 'over' | 'in', length?: number, load?: number, printer?: object, material?: string | object, given?: object }} [o]
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function sliderModel(profile, o = {}) {
   const what = 'sliderModel';
@@ -1021,7 +1027,7 @@ export function sliderModel(profile, o = {}) {
   return m;
 }
 
-/** A slider's solid: on its side to print, or fitted. @param {object} m sliderModel's @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object }} [o] @returns {object} */
+/** A slider's solid: on its side to print, or fitted. @param {object} m sliderModel's @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object }} [o] @returns {Solid} */
 export function slider(m, o = {}) {
   if (m?.fitting !== 'slider')
     refuse('frames.kind', `slider: give a slider's model (sliderModel), not ${shown(m)}`, { field: 'model', got: m });

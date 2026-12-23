@@ -31,7 +31,7 @@ const INNER = 5; // the stress limits' multipliers are raised every INNER steps
 /**
  * The optimisation: from an even spread, step by step, until the densities stop changing (less than tol per step)
  * with projection at full sharpness, or steps run out.
- * @param {ReturnType<typeof import('./regions.mjs').discretise>} spec
+ * @param {import('./regions.mjs').Spec} spec
  * @param {{ onStep?: (s: { step: number, steps: number, compliance: number, change: number, beta: number, density: Float64Array }) => void, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend, tol?: number, move?: number }} [options]
  * @returns {{ density: Float64Array, compliance: number, cases: { name: string, compliance: number, deflection: number, stiffness: number }[], volume: number, grey: number, warnings?: string[], steps: number, converged: boolean, history: number[], seconds: number }}
  *   grey: the share of the design cells neither empty nor solid (see grey); under a stress limit, stress also has drawn:

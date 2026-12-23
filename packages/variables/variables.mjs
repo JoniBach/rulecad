@@ -492,7 +492,9 @@ export const PRINTER = 'printer';
  * printer: the name of the rule set "printer" stands for, where uses names it (the project's printer, as x1c): its rules
  * are then read as printer.<rule>, and the design reads them as values.printer. A set handed in as sets.printer wins.
  * @param {{ sets?: Record<string, RuleSet>, set?: Record<string, number | string>, display?: Record<string, number | string>, load?: (name: string) => RuleSet, printer?: string }} [options]
- * @returns {{ values: Record<string, any>, entries: Entry[], deps: Record<string, string[]> }} deps: each name with the names its own expression reads
+ * @returns {{ values: Record<string, any>, entries: Entry[], deps: Record<string, string[]>, units: { name: string, path: string, message: string }[] }}
+ *   deps: each name with the names its own expression reads; units: each variable whose expression mixes units, or
+ *   comes to a unit other than the one it says (empty when they all agree)
  */
 export function resolve(object, { sets = {}, set = {}, display = {}, load, printer } = {}) {
   // Names are looked up as an object's own, never inherited: a name nobody defined (toString) is unknown, not

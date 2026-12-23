@@ -2904,6 +2904,15 @@ function clashesOf(s, named) {
 
 // sweep(s, { joint, steps }) -> findings: each free joint (or the one named) moved through its range, the others held
 // at the assembly's pose, looking for parts that collide and loops that come apart on the way
+/**
+ * Each free joint (or the one named) moved through its range, the others held where the assembly has them: a finding
+ * for each, saying whether parts collide or a loop comes apart on the way.
+ * @param {any} s the assembly, read
+ * @param {{ joint?: string, steps?: number, progress?: (e: { stage: string, joint: string, step: number, steps: number }) => void }} [options]
+ *   joint: the one to move (all, when not given); steps: how many steps across each range (24); progress: told each
+ *   step, for a progress line
+ * @returns {import('../finding-type.mjs').Finding[]}
+ */
 export function sweep(s, { joint, steps = 24, progress } = {}) {
   const out = [],
     f = (level, text, card, extra) => out.push({ level, text, ...(card && { card }), ...extra });

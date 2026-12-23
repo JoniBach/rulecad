@@ -1136,9 +1136,11 @@ const SUPPORT_NEEDED = new Set(['print.ledge', 'print.mid-air', 'print.bridge', 
 // holds is a ledge too, unless the underside taken whole, the hole filled in, is a bridge within `bridge` mm.
 /**
  * The widest circle that fits in an underside, measured to its held-up edges (the bridge it makes).
- * @param {Face[]} polys @param {(edge: [Point, Point]) => boolean} [held] @param {Face[]} [under]
+ * @param {Face[]} polys the underside's faces
+ * @param {(a: Point, b: Point) => boolean} [held] whether an edge, from a to b, is held up (every edge, when not given)
+ * @param {Face[]} [under] the tops of breakaway supports one layer below
  * @param {number} [bridge] the longest bridge the printer spans, mm (5): an underside with a hole in it that is no wider, hole and all, is a bridge
- * @returns {number} mm
+ * @returns {number | null} mm, null if nothing holds it up
  */
 export function widest(polys, held = () => true, under = [], bridge = 5) {
   return spans(polys, held, under, bridge, [], 0, { enough: Infinity })?.span ?? null;
@@ -1191,7 +1193,9 @@ function finer(polys, best, farFrom, onTop, { enough = Infinity }) {
 /**
  * How far an underside reaches out past its last support, held on one side only (a ledge in the air): mm, 0 if it is
  * held on both sides everywhere (a bridge), null if nothing holds it.
- * @param {Face[]} polys @param {(edge: [Point, Point]) => boolean} [held] @param {Face[]} [under]
+ * @param {Face[]} polys the underside's faces
+ * @param {(a: Point, b: Point) => boolean} [held] whether an edge, from a to b, is held up (every edge, when not given)
+ * @param {Face[]} [under] the tops of breakaway supports one layer below
  * @param {number} [bridge] the longest bridge the printer spans, mm (5): an underside with a hole in it that is no wider, hole and all, is a bridge
  * @returns {number | null} mm
  */

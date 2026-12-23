@@ -14,6 +14,9 @@ import { along, bore, lathe, LIGHT } from './draw.mjs';
 import { directionOf, pointOf, optionsOf, said } from './holes.mjs';
 import { materialOf, weakest } from './strength.mjs';
 import { n1, n2, refuse } from './util.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
+ */
 
 const { cuboid, cylinder } = jscad.primitives;
 const { union, subtract } = jscad.booleans;
@@ -85,7 +88,7 @@ function snapShape(what, { diameter: d, length: L, lip, slot, lead, back }) {
  * @param {{ union: Function, subtract: Function }} [ops] the booleans to build it with: a design's v.ops, so a design
  * on
  *   Manifold gets its pin cut by Manifold (JSCAD's own seams are joined, so either way it is a closed solid)
- * @returns {object} a JSCAD geom3 standing on its foot at z = 0
+ * @returns {Solid} a JSCAD geom3 standing on its foot at z = 0
  */
 export function snapPin(p, ops = { union, subtract }) {
   const { diameter: d, length: L, lip = 0.4, slot, gap = 1, lead = 45, back = 45, head } = pinSizes('snapPin', p);
@@ -120,7 +123,7 @@ export function snapPin(p, ops = { union, subtract }) {
  * @param {{ diameter: number, depth: number, clearance?: number, wall?: number }} p depth: the block's thickness along
  *   the pin (the shaft's length, so the barb clears); clearance: round the peg, each side (default the X1C's
  *   snap_clearance, 0.05, measured); wall: round the hole (default 3)
- * @returns {object} a JSCAD geom3
+ * @returns {Solid} a JSCAD geom3
  */
 export function snapSocket(p) {
   const what = 'snapSocket';
@@ -820,7 +823,7 @@ export function pinModel(p, o = {}) {
  * @param {string | Pin} p @param {object} [o] as pinModel, and at: the point on the face where the hole starts; depth:
  *   how deep (default the thickness, else the pin's length); through: out of the far face (default true where depth is
  *   the thickness)
- * @returns {object} a JSCAD geom3 with .model holding pinModel's numbers
+ * @returns {Solid & { model: ReturnType<typeof pinModel> }} a JSCAD geom3 with .model holding pinModel's numbers
  */
 export function pinHole(p, o = {}) {
   const what = 'pinHole',
@@ -845,7 +848,7 @@ export function pinHole(p, o = {}) {
  * cylinder with its ends eased (a dowel's are rounded, a printed pin's chamfered against the first layer's spread).
  * @param {string | Pin} p @param {object} [o] as pinModel @param {{ union: Function, subtract: Function }} [ops] for a
  * snap pin
- * @returns {object} a JSCAD geom3 with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 with .model
  */
 export function pin(p, o = {}, ops) {
   const m = pinModel(p, o);

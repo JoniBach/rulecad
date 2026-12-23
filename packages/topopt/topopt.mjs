@@ -63,4 +63,5 @@ export {
  * @typedef {import('./regions.mjs').Support} Support
  * @typedef {import('./regions.mjs').Load} Load
  * @typedef {import('./regions.mjs').Problem} Problem
+ * @typedef {import('./regions.mjs').Spec} Spec
  */

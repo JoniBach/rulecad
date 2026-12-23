@@ -27,6 +27,12 @@ import { JOIN_TAP } from './join.mjs';
 import { section } from './profile.mjs';
 import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt, passOn, reason } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { polygon, cylinder } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -261,7 +267,7 @@ const seatOf = (thread, k, washer = false) => seatLimit(thread, 'cap', k.mat, k.
  * A printed end cap: a plate the size of the beam's outline, pegs pushed into each slot's opening and into the end's
  * bore, their roots chamfered. It prints plate down, pegs up. @param {string | object} profile
  * @param {{ end?: 'a' | 'b', thickness?: number, printer?: object, material?: string | object, given?: object }} [o]
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function endCapModel(profile, o = {}) {
   const what = 'endCapModel',
@@ -347,7 +353,7 @@ export function endCapModel(profile, o = {}) {
 /**
  * An end cap's solid: plate down, pegs up to print (pose 'print'), or fitted on the end (pose 'fit'), its pegs into
  * the beam; `tongues: false` leaves the pegs off (the plate alone, as an overlap check measures it, since the pegs
- * stand inside the beam's envelope). @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean }} [o] @returns {object}
+ * stand inside the beam's envelope). @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean }} [o] @returns {Solid}
  */
 export function endCap(m, o = {}) {
   if (m?.fitting !== 'end-cap')
@@ -419,7 +425,7 @@ function boltsFinding(m, F) {
  * fitting.margin (and a castor plate's fitting.seat) are said again at this load.
  * @param {object} m the part's model (footModel, levellingFootModel, castorPlateModel, stackingFootModel)
  * @param {number} F the load, N @param {{ from?: string }} [o] from: where the load comes from, said after it
- * @returns {object} the model at that load: load, stress, margin and findings changed, drawnFor the load it was drawn for
+ * @returns {FrameModel} the model at that load: load, stress, margin and findings changed, drawnFor the load it was drawn for
  */
 export function footAt(m, F, o = {}) {
   if (!FEET.includes(m?.fitting))
@@ -494,7 +500,7 @@ function padModel(what, kind, profile, o, keys, printedEnd = null) {
  * strength over the bearing stress under the named load.
  * @param {string | object} profile @param {{ end?: 'a' | 'b', thread?: string, load?: number, printer?: object, material?: string | object, given?: object }} [o]
  *   thread: for a printed beam's end, which takes a screw of this thread in an insert or a captive nut in its bore's place
- * @returns {object} its model: screws (into the bore), ops (the tap the beam's end needs)
+ * @returns {FrameModel} its model: screws (into the bore), ops (the tap the beam's end needs)
  */
 export function footModel(profile, o = {}) {
   const what = 'footModel',
@@ -574,7 +580,7 @@ export function footModel(profile, o = {}) {
   });
   return m;
 }
-/** A foot's solid, as it prints and as it is fitted (the same pose). @param {object} m @param {{ printer?: object, pose?: string }} [o] @returns {object} */
+/** A foot's solid, as it prints and as it is fitted (the same pose). @param {object} m @param {{ printer?: object, pose?: string }} [o] @returns {Solid} */
 export function foot(m, o = {}) {
   if (m?.fitting !== 'foot')
     refuse('frames.kind', `foot: give a foot's model (footModel), not ${shown(m)}`, { field: 'model', got: m });
@@ -596,7 +602,7 @@ export function foot(m, o = {}) {
  * in a hex nut sunk in the body (stud: its thread, as 'M8'). The body's screw goes in first, through the stud's bore.
  * Both parts print as they stand, threads upright.
  * @param {string | object} profile @param {{ end?: 'a' | 'b', stud?: string, range?: number, load?: number, printer?: object, material?: string | object, given?: object }} [o]
- * @returns {object} its model: parts body and pad (or the bought stud), range, screws, ops
+ * @returns {FrameModel} its model: parts body and pad (or the bought stud), range, screws, ops
  */
 export function levellingFootModel(profile, o = {}) {
   const what = 'levellingFootModel',
@@ -737,7 +743,7 @@ export function levellingFootModel(profile, o = {}) {
 }
 /**
  * A levelling foot's solid: the body (part 'body', default) or the pad (part 'pad'), each as it prints; fitted, the
- * pad sits screwed in at the middle of its range. @param {object} m @param {{ part?: 'body' | 'pad', pose?: 'print' | 'fit', printer?: object }} [o] @returns {object}
+ * pad sits screwed in at the middle of its range. @param {object} m @param {{ part?: 'body' | 'pad', pose?: 'print' | 'fit', printer?: object }} [o] @returns {Solid}
  */
 export function levellingFoot(m, o = {}) {
   if (m?.fitting !== 'levelling-foot')
@@ -839,7 +845,7 @@ function castorSeat(thread, k, bolt, half, near) {
  * @param {string | object} profile @param {{ holes: number[], thread: string, top?: number, end?: 'a' | 'b', load?: number, printer?: object, material?: string | object, given?: object }} o
  *   holes: [x, y] the castor's hole spacing, from its maker's drawing; thread: its bolts'; top: its top plate's
  *   thickness in mm (END_DEFAULTS.top, an estimate, where not given)
- * @returns {object} its model: screws (into the bore, and the castor's four bolts), hardware (the bolts, their nuts
+ * @returns {FrameModel} its model: screws (into the bore, and the castor's four bolts), hardware (the bolts, their nuts
  *   and any washers), torque (the bolts' tightening, N·m), ops (the tap the beam's end needs)
  */
 export function castorPlateModel(profile, o = {}) {
@@ -1038,7 +1044,7 @@ export function castorPlateModel(profile, o = {}) {
   });
   return m;
 }
-/** A castor plate's solid: beam side down to print; fitted, on the end with its castor side out. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object }} [o] @returns {object} */
+/** A castor plate's solid: beam side down to print; fitted, on the end with its castor side out. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object }} [o] @returns {Solid} */
 export function castorPlate(m, o = {}) {
   if (m?.fitting !== 'castor-plate')
     refuse('frames.kind', `castorPlate: give a castor plate's model (castorPlateModel), not ${shown(m)}`, {
@@ -1072,7 +1078,7 @@ export function castorPlate(m, o = {}) {
  * over the end of a beam of the same profile below, so one frame stands on another. Its socket's corners are rounded
  * as the beam's, with the fit. It prints its beam side down, the socket up.
  * @param {string | object} profile @param {{ end?: 'a' | 'b', depth?: number, load?: number, printer?: object, material?: string | object, given?: object }} [o]
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function stackingFootModel(profile, o = {}) {
   const what = 'stackingFootModel',
@@ -1156,7 +1162,7 @@ export function stackingFootModel(profile, o = {}) {
   });
   return m;
 }
-/** A stacking foot's solid: beam side down to print, as it is fitted. @param {object} m @param {{ printer?: object }} [o] @returns {object} */
+/** A stacking foot's solid: beam side down to print, as it is fitted. @param {object} m @param {{ printer?: object }} [o] @returns {Solid} */
 export function stackingFoot(m, o = {}) {
   if (m?.fitting !== 'stacking-foot')
     refuse('frames.kind', `stackingFoot: give a stacking foot's model (stackingFootModel), not ${shown(m)}`, {

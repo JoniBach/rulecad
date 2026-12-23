@@ -30,7 +30,7 @@ const SUPPORT = 10; // what a kept cell nothing holds up costs, in the part's co
  * dc is dcompliance. Cases weighted 0 are only solved with evaluate(x, beta, { all: true }); until then, u gives such a
  * case's displacements as last solved. Every array these give is the caller's to keep: no call changes what an earlier
  * one gave.
- * @param {ReturnType<typeof import('./regions.mjs').discretise>} spec
+ * @param {import('./regions.mjs').Spec} spec
  * @param {{ method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} [options]
  */
 export function model(spec, options = {}) {

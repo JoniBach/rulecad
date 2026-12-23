@@ -17,6 +17,12 @@ import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
 import { guideLoad, finiteRatios, lifeOptions, ratedLife, LIFE_DEFAULTS } from './guide-loads.mjs';
 import { isNum, shown, mm2 as mm, r3, finding, ruleAt, reason } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -156,7 +162,7 @@ const threadRules = (t) => SETS[String(t).toLowerCase().replace('.', '_')]?.rule
  * @param {string | object} set a rail's rule set or its name (rail-mgn12)
  * @param {{ variant?: string, length: number, carriages?: number, given?: object }} o
  *   variant: the carriage (MGN12C, standard; MGN12H, long); carriages: how many ride it, each its own share
- * @returns {object} its model: rail, carriage, holes, screws, lanes, travel, terms, findings
+ * @returns {FrameModel} its model: rail, carriage, holes, screws, lanes, travel, terms, findings
  */
 export function railModel(set, o = {}) {
   const what = 'railModel';
@@ -348,7 +354,7 @@ const railTravelSays = ({ n, variant, Lm, lane, travel }) =>
   `${n > 1 ? `each in its own ${mm(lane)} mm of the rail, ` : ''}travel ${mm(travel)} mm`;
 
 /**
- * A rail's solid in its frame, its counterbored holes cut. @param {object} m railModel's @returns {object} a JSCAD geom3
+ * A rail's solid in its frame, its counterbored holes cut. @param {object} m railModel's @returns {Solid} a JSCAD geom3
  */
 export function rail(m) {
   if (m?.guide !== 'rail')
@@ -363,7 +369,7 @@ export function rail(m) {
 
 /**
  * A carriage's solid in its frame (its middle at the origin, on the rail's face): its block over the rail with a
- * channel the rail runs in, and its four tapped holes drawn at the tap drill. @param {object} m railModel's @returns {object}
+ * channel the rail runs in, and its four tapped holes drawn at the tap drill. @param {object} m railModel's @returns {Solid}
  */
 export function carriage(m) {
   if (m?.guide !== 'rail')
@@ -660,7 +666,7 @@ export function railTerms(m, profile, o = {}) {
  * each screw goes in. It prints on its side, its section the first layer, with no supports.
  * @param {string | object} profile the beam's profile
  * @param {{ rail: string | object, face?: string, length?: number, load?: number, printer?: object, material?: string | object, given?: object }} o
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function railJigModel(profile, o = {}) {
   const what = 'railJigModel';
@@ -819,7 +825,7 @@ export function railJigModel(profile, o = {}) {
   return m;
 }
 
-/** A rail jig's solid: on its side to print, or fitted. @param {object} m railJigModel's @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object }} [o] @returns {object} */
+/** A rail jig's solid: on its side to print, or fitted. @param {object} m railJigModel's @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object }} [o] @returns {Solid} */
 export function railJig(m, o = {}) {
   if (m?.fitting !== 'rail-jig')
     refuse('frames.kind', `railJig: give a rail jig's model (railJigModel), not ${shown(m)}`, {

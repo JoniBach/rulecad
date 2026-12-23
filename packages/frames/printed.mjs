@@ -24,6 +24,12 @@ import { beamModel, beam } from './beam.mjs';
 import { PRINTED_DEFAULTS, printerFigures, printedSection } from './printing.mjs';
 import { isNum, shown, mm2 as mm, r3, finding } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { cuboid } = jscad.primitives,
   { subtract, union, intersect } = jscad.booleans;
@@ -105,7 +111,7 @@ function endPlugs(b, e, pl) {
  * as it is, the bed at z = 0.
  * @param {object} m a printed beam's model (beamModel with printed), or a profile with { length, printed, ... } as beamModel takes
  * @param {object} [o] beamModel's options, where m is a profile
- * @returns {object} a JSCAD geom3, with .model the beam's
+ * @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model the beam's
  */
 export function printedBeam(m, o = {}) {
   const b = printedModel('printedBeam', m, o),
@@ -123,7 +129,7 @@ export function printedBeam(m, o = {}) {
  * captive nut's slot and screw hole cut in (and a bore filled where a fixing takes its place), so a screw into its end
  * finds them, as the fasten checks read a part.
  * @param {object} m a printed beam's model (beamModel with printed) @param {object} [o] beam()'s options (display)
- * @returns {object} a JSCAD geom3, with .model the beam's
+ * @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model the beam's
  */
 export function printedInPlace(m, o = {}) {
   const b = printedModel('printedInPlace', m, {}),
@@ -156,7 +162,7 @@ export function printedInPlace(m, o = {}) {
  * @param {{ at?: number, moment?: number, thread?: string, printer?: object }} [o] at: the middle of the lap, mm from end a;
  *   moment: N·mm the joint must carry there; thread: the screws' (the largest from M5 down whose head's seat and nut's
  *   pocket fit under the slot); printer: as the beam's
- * @returns {object} { kind: 'splice', beam, at, lap, key, keyLength, screws, halves, pieces, capacity, need, share, findings, ... }
+ * @returns {FrameModel} { kind: 'splice', beam, at, lap, key, keyLength, screws, halves, pieces, capacity, need, share, findings, ... }
  */
 export function spliceModel(m, o = {}) {
   const what = 'spliceModel',

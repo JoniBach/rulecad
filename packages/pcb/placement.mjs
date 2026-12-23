@@ -90,7 +90,8 @@ export function addPins(circuit, ref, pads) {
  * inside `area` ({ minX, maxX, minY, maxY }), with a small triangle beside it pointing at the spot: for a pin with no
  * room for its label beside it.
  * o: { reach = 1.5, step = 0.1, gap = 0.15, char = 0.75 (a character's width over its height), area, near = 6 }.
- * @param {object[]} silk { text, x, y, size, rotation, to } @param {object} circuit @param {object} [o]
+ * @param {object[]} silk { text, x, y, size, rotation, to } @param {object} circuit
+ * @param {{ reach?: number, step?: number, gap?: number, char?: number, area?: { minX: number, maxX: number, minY: number, maxY: number } | null, near?: number }} [o]
  */
 export function clearLabels(
   silk,
