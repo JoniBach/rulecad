@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT } from './browser-promise.mjs';
@@ -59,4 +60,27 @@ test('a first sentence ends at a full stop before a space, not inside a figure o
   assert.equal(firstSentence('No full stop at the end'), 'No full stop at the end');
   assert.equal(firstSentence(''), '');
   assert.equal(firstSentence(undefined), '');
+});
+
+test('the reference reads the modules themselves, and takes a sentence whole and only from its own name', (t) => {
+  // npm run types leaves packages/<name>/*.d.mts beside the modules; the compiler then reads those for './a.mjs',
+  // and they keep no JSDoc on an untyped function, so a described export lost its sentence (the test failed after
+  // npm run types). A @typedef block just above `export { a, b } from` gave a and b the type's sentence. And a
+  // package named in the prose (@rulecad/cad) read as a tag, cutting the sentence before it.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-reference-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const put = (f, text) => fs.writeFileSync(path.join(dir, f), text);
+  put('package.json', JSON.stringify({ name: 'small', type: 'module', exports: { '.': './index.mjs' } }));
+  put(
+    'a.mjs',
+    '/** Twice a number. */\nexport const twice = (n) => 2 * n;\nexport const LIMIT = 3;\n' +
+      "/**\n * The codes @rulecad/small's findings carry. More.\n * @type {object}\n */\nexport const codes = {};\n",
+  );
+  put('a.d.mts', 'export function twice(n: any): number;\nexport const LIMIT: 3;\nexport const codes: object;\n');
+  put(
+    'index.mjs',
+    "/**\n * A level, as findings give it.\n * @typedef {'pass' | 'fail'} Level\n */\nexport { twice, LIMIT, codes } from './a.mjs';\n",
+  );
+  const got = Object.fromEntries(reference(dir).entries[0].exports.map((e) => [e.name, e.summary]));
+  assert.deepEqual(got, { codes: "The codes @rulecad/small's findings carry.", LIMIT: '', twice: 'Twice a number.' });
 });

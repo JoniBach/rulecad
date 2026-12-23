@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // A package's reference: every name each of its entries exports, with its signature as the type declarations give it
 // (scripts/types.mjs makes those from the same JSDoc) and the first sentence of its JSDoc. The docs site renders one
-// page of it per package (docs/build.mjs, at docs/<package>/reference/), and test/exports-documented.test.mjs fails for
+// page of it per package (docs/build.mjs, at docs/reference/<package>/), and test/exports-documented.test.mjs fails for
 // an export that neither its README names nor this gives a sentence for. It reads the modules themselves with the
-// TypeScript compiler, as scripts/types.mjs does, so it needs no declarations made first and writes nothing.
+// TypeScript compiler, as scripts/types.mjs does, so it needs no declarations made first and writes nothing (and
+// reads none: declarations left by npm run types are hidden from it).
 //   node scripts/reference.mjs <package folder name> ...   prints the reference as JSON (every package with none)
 //   reference(dir)        { name, entries: [{ name, file, exports: [{ name, kind, signature, summary }] }] }
 //   referencePackages()   the packages that have a reference: every package whose entries are modules
@@ -26,14 +27,17 @@ export function referencePackages() {
     .sort();
 }
 
+// a package's folder: a folder name under packages/, or a whole path (the test's own small packages)
+const folderOf = (dir) => (path.isAbsolute(dir) ? dir : path.join(ROOT, 'packages', dir));
+
 /**
  * What a package offers to be imported: each name in its exports (the main entry under the package's own name) with
  * the module it points at. A pattern export ("./*") names files, not modules, and is left out.
- * @param {string} dir the package's folder name
+ * @param {string} dir the package's folder name (or its whole path)
  * @returns {{ name: string, file: string }[]} file: from the package's folder, without a leading ./
  */
 export function packageEntries(dir) {
-  const pj = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', dir, 'package.json'), 'utf8'));
+  const pj = JSON.parse(fs.readFileSync(path.join(folderOf(dir), 'package.json'), 'utf8'));
   const target = (v) => (typeof v === 'string' ? v : v.default);
   const map =
     typeof pj.exports === 'string'
@@ -74,18 +78,59 @@ const cut = (s) => {
 };
 
 /**
+ * The rest of a JSDoc comment's text that the compiler took for tags: a package named in the prose, "the codes
+ * @rulecad/cad's findings carry", reads to it as a tag @rulecad, so the text stopped at "The codes" (issue #433's
+ * review found 16 sentences cut so). A tag whose text goes on from its name with a / is a scoped package's name;
+ * the first real tag ends the prose.
+ * @param {readonly { name: string, text?: ts.SymbolDisplayPart[] | string }[]} tags in the order they are written
+ * @returns {string} the text to add to the comment's own, '' when there is none
+ */
+const prose = (tags) => {
+  let out = '';
+  for (const t of tags) {
+    const text = typeof t.text === 'string' ? t.text : ts.displayPartsToString(t.text ?? []);
+    if (!text.startsWith('/')) break;
+    out += ` @${t.name}${text}`;
+  }
+  return out;
+};
+
+/**
  * The text of a JSDoc block on `export { name }`, which the compiler does not give the name (it gives it to none).
+ * Only on a statement that exports that one name, and never a block that declares a type (a @typedef or @callback
+ * just above `export { a, b } from …` says what the type is, not what a or b is: issue #433's review found LIMITS
+ * and four functions described as "A finding's level" that way).
  * @param {ts.Symbol} sym @returns {string}
  */
 const onExport = (sym) => {
-  const host = sym.declarations?.find((d) => ts.isExportSpecifier(d))?.parent?.parent;
-  return host
-    ? ts
-        .getJSDocCommentsAndTags(host)
-        .map((d) => (ts.isJSDoc(d) ? (ts.getTextOfJSDocComment(d.comment) ?? '') : ''))
-        .join(' ')
-    : '';
+  const spec = sym.declarations?.find((d) => ts.isExportSpecifier(d)),
+    host = spec?.parent?.parent;
+  if (!host || spec.parent.elements.length !== 1) return '';
+  return ts
+    .getJSDocCommentsAndTags(host)
+    .filter((d) => ts.isJSDoc(d) && !(d.tags ?? []).some((t) => ts.isJSDocTypedefTag(t) || ts.isJSDocCallbackTag(t)))
+    .map(
+      (d) =>
+        (ts.getTextOfJSDocComment(d.comment) ?? '') +
+        prose((d.tags ?? []).map((t) => ({ name: t.tagName.text, text: ts.getTextOfJSDocComment(t.comment) ?? '' }))),
+    )
+    .join(' ');
 };
+
+// The packages' own declaration files (packages/<name>/*.d.mts, made by npm run types and never committed) are
+// hidden from the compiler, so that it reads the modules themselves: with them there, an import of './files.mjs'
+// resolves to files.d.mts, which keeps no JSDoc on an untyped function and is as old as the last npm run types.
+const within = (f, top) => f.startsWith(top) && !f.slice(top.length).includes(`node_modules${path.sep}`);
+const own = (f, folder) => {
+  let real = path.resolve(f); // (the compiler's paths have forward slashes, on Windows too)
+  try {
+    real = fs.realpathSync(f);
+  } catch {
+    // (a file that is not there: the compiler asks after many)
+  }
+  return within(real, path.join(ROOT, 'packages') + path.sep) || within(real, folder + path.sep);
+};
+const isDeclaration = (f) => /\.d\.[cm]?ts$/.test(f);
 
 /**
  * One export as the reference shows it.
@@ -107,7 +152,9 @@ function describe(checker, sym) {
       : `const ${name}: ${checker.typeToString(type, decl, PRINT)}`;
   // the comment on the name where it is exported, else where it is made (a name passed on from another module)
   const docs = [
-    ...[sym, real].map((s) => ts.displayPartsToString(s.getDocumentationComment(checker))),
+    ...[sym, real].map(
+      (s) => ts.displayPartsToString(s.getDocumentationComment(checker)) + prose(s.getJsDocTags(checker)),
+    ),
     onExport(sym),
   ].find((t) => t.trim());
   return { name, kind, signature: cut(signature), summary: firstSentence(docs) };
@@ -115,14 +162,14 @@ function describe(checker, sym) {
 
 /**
  * A package's reference.
- * @param {string} dir the package's folder name
+ * @param {string} dir the package's folder name (or its whole path)
  * @returns {{ name: string, entries: { name: string, file: string, exports: { name: string, kind: string, signature: string, summary: string }[] }[] }}
  */
 export function reference(dir) {
-  const folder = path.join(ROOT, 'packages', dir),
+  const folder = folderOf(dir),
     list = packageEntries(dir),
     files = list.map((e) => path.join(folder, e.file));
-  const program = ts.createProgram(files, {
+  const options = {
     allowJs: true,
     checkJs: false,
     noEmit: true,
@@ -131,7 +178,11 @@ export function reference(dir) {
     module: ts.ModuleKind.NodeNext,
     moduleResolution: ts.ModuleResolutionKind.NodeNext,
     types: [],
-  });
+  };
+  const host = ts.createCompilerHost(options),
+    exists = host.fileExists.bind(host);
+  host.fileExists = (f) => !(isDeclaration(f) && own(f, fs.realpathSync(folder))) && exists(f);
+  const program = ts.createProgram(files, options, host);
   const checker = program.getTypeChecker();
   const entries = list.map((e, i) => {
     const source = program.getSourceFile(files[i]),

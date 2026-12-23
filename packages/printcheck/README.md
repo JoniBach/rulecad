@@ -156,7 +156,7 @@ Not checked, so a part can pass with these and still print badly or not at all:
 
 - **Walls thinner than a print line.** A 0.3 mm wall on a 0.42 mm line passes with no finding: the slicer may leave
   it out or lay one weak line. Draw walls at least two lines thick: the kit's designs size theirs from the printer's
-  `line` (`wall: x1c.line * 4`).
+  `line` (the starter project's box: `printer.line * 4`).
 - **Parts too small to print.** A 0.4 mm cube passes: nothing holds a part to a smallest size, and features under a
   line or two (pins, text, tips) come out as blobs or not at all.
 - **Strength.** How the part bears its load, which way its layers lie against it, and whether it is stiff enough
