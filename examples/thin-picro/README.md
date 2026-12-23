@@ -217,9 +217,14 @@ its documentation doesn't describe it, so check Sea-Picro's schematic before usi
 
 ## Build it
 
+This folder is a workspace of its own: copy it anywhere and run `npm install` in it first. It reads `package.json`
+here and installs the `cad` command (`@rulecad/cad`), the board engine (`@rulecad/pcb`) and the autorouter at the
+version the board engine asks for. Inside a checkout of rulecad, the root's `npm install` has done this already.
+
 Board designs run in the design sandbox, with the board engine, as every design does: there is nothing to trust first.
 
 ```sh
+npm install
 npx cad check thin-picro/module      # build, route and check (about 9 minutes from cold)
 npx cad preview thin-picro/module:with-headers   # the same board in 3D with pin headers fitted
 npx cad export thin-picro/module     # Gerbers, drill files, BOM and placement for JLCPCB

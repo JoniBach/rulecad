@@ -4,6 +4,14 @@
   "material": "PLA",
   "objects": [
     "sampler",
-    "spring"
+    "sampler2",
+    "sampler3",
+    "sampler4",
+    "spring",
+    "joints",
+    "lattice",
+    "kirigami",
+    "tray",
+    "tube"
   ]
 }
