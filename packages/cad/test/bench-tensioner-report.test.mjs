@@ -24,7 +24,8 @@ test("the bench README's tensioner table is what projects/gears/report.mjs print
     const rows = out.split('\n').filter((l) => l.startsWith('| '));
     assert.equal(rows.length, 7, `the report prints its seven rows:\n${out}`);
     assert.match(out, /\| Material \| \d+ g of PLA: frame [\d.]+, spool shaft [\d.]+/);
-    const readme = fs.readFileSync(path.join(BENCH, 'README.md'), 'utf8');
+    // Windows checks the file out with CRLF line ends: read it as the rows are printed
+    const readme = fs.readFileSync(path.join(BENCH, 'README.md'), 'utf8').replace(/\r\n/g, '\n');
     for (const row of rows)
       assert.ok(
         readme.includes(`\n${row}\n`),
