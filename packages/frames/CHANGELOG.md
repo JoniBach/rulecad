@@ -2,6 +2,77 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.9.0: A mount's joint says whether it slides; Models and solids typed by name; Finding codes listed with their meaning and fix; The README opens on a contents list; A frame's structural check from plain data, with no `cad` command; printable(model, printer), as every library's; README examples run as written; The working-figure tables have plain types for TypeScript
+
+### Changed
+
+- `@rulecad/frames/check`'s `mountStation` (and the structural model's mounts) reads `joint.slides`, true where the
+  joint moves the mount along its beam, in place of comparing the joint's `type` with `"prismatic"`: the caller, which
+  knows the joint types (`@rulecad/cad`), says it, so this package needs no table of them (#474).
+
+Upgrading: a program that builds the frame's input itself gives each mount's joint `slides: true` where it is a
+sliding joint. `cad check` does this already, and its findings do not change. No printed size moves.
+
+- The README opens on a contents list of its sections, each linked by the anchor GitHub and npm give its heading
+  (#438). `node scripts/contents.mjs` keeps the list in step with the headings, and a test fails when it falls behind.
+  On the docs site the same sections can be linked by the same anchors, and the page makes its own list.
+
+Upgrading: nothing to do. Only the README changes; no code, and no printed size, moves.
+
+- `printable(model, printer)` takes a printer second, as every library's `printable` does (#490). A printed beam's
+  findings are still the ones its model was made with, so a printer given here is not read; one that is not an object
+  is refused (code `frames.input`).
+
+Upgrading: nothing to do. No printed size moves.
+
+### Fixed
+
+- The part functions that gave a bare `object` now name what they give: each `...Model` function a `FrameModel` (its
+  kind, name, title, figures and findings, and the fields of its own its README entry names), each solid function a
+  `Solid` (a JSCAD geom3, as `@jscad/modeling`'s types name it), and those that give a solid with its model beside it
+  `Solid & { model: FrameModel }`. Both types are exported from `@rulecad/frames`.
+
+Upgrading: nothing to do in JavaScript. TypeScript code that read these as `object` now sees their fields, and may see
+new errors where it relied on `object`. No model, figure or finding changes, and no printed size moves.
+
+- The README's JavaScript examples run as written, each copied into a file of its own. Each block imports what it uses;
+  the two refusals are caught and their words printed. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
+- The working-figure tables (`BELT_DEFAULTS`, `DOOR_DEFAULTS`, `END_DEFAULTS`, `LIFE_DEFAULTS`, `GUIDE_DEFAULTS`,
+  `JIG_DEFAULTS`, `PANEL_DEFAULTS`, `SPAN_DEFAULTS`, `ROD_DEFAULTS`, `SERVICE_DEFAULTS` and `WHEEL_DEFAULTS`) are
+  declared for TypeScript as what they are, a table of rules by name (`Record<string, Rule>`), not as namespaces of
+  changeable values. The package's main module is now checked against its JSDoc (`// @ts-check`) when its types are
+  made, so a type that drifts from the code stops the release.
+
+For someone upgrading: nothing changes in JavaScript, and no printed size moves. In TypeScript a table's entries are
+now each a `Rule` (`value`, `unit`, `rule`, `kind`, `source`, `checked`), read by any name.
+
+### Added
+
+- `@rulecad/frames/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+- `@rulecad/frames/check`, a new subpath: `checkFrame(input, options)` solves a frame given as plain data (its beams
+  placed, the joins between them with their springs, where it is held, its feet, and the items and loads it carries)
+  and says what it finds, in the kit's finding shape: what it is solved as (`frame.solve`), the sag at each load,
+  point, guide and along each beam (`frame.deflection`), the stress in each beam and at each join with a printed
+  fitting (`frame.stress`), buckling (`frame.buckling`), tipping over on its feet (`frame.tip`), racking under a side
+  push and what bracing would do (`frame.rack`), and its lowest modes (`frame.frequency`). It is the check the `cad`
+  command runs on an assembly's frame, moved here from cad, so a web page or a program of your own gets the same
+  findings. It imports nothing of Node's own, so it runs in a browser.
+- The finer pieces it is made of: `structuralModel` (the frame's model for `@rulecad/fea/frame`) and its steps,
+  `frameChecks`, `solveAll`, `rackOf`, `tipOf`, `frameMode` and `frameShape` with their pictures, `baysOf`, and
+  `FRAME_CHECK` and `SHEET_STIFFNESS` (the working figures, each with its source). A frame that is no frame (a join to a beam
+  it has not, or placed off its beam, a guide's travel not above 0 long), or an option that is not a number above 0,
+  is refused with `frames.input`, naming the field.
+
+Upgrading: nothing to do; nothing that was there changes. No printed size moves.
+
 ## 0.8.0: Every refusal carries a code, and null options are refused by name; A rail's findings work out their numbers, then a verdict, then the words
 
 ### Added

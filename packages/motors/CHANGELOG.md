@@ -4,6 +4,35 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.6.0: Finding codes listed with their meaning and fix; A motor by its catalogue name everywhere; printable(model, printer); torqueCurve; README examples run as written
+
+### Added
+
+- Every function that takes a motor's model (`motor`, `motorParts`, `mountModel`, `mount`, `boreModel`, `bore`,
+  `printable`, `performance`, and the diagram's `torqueCurve`) takes its name in the catalogue too, as fixings takes a
+  thread by name: `mountModel('nema17', { plate: 4 })` is `mountModel(motorModel('nema17'), { plate: 4 })`. A name not
+  in the catalogue is refused as `motorModel` refuses it (#490).
+- `@rulecad/motors/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- `printable(model, printer)` takes a printer second, as every library's does; a motor fails on any printer, so it is
+  not read (one that is not an object is refused).
+- `@rulecad/motors/diagram`'s `curve` is now `torqueCurve`: @rulecad/flexures' `curve` draws a curved flexure.
+
+Upgrading: `curve` still works for one more release; move to `torqueCurve`. No printed size moves.
+
+### Fixed
+
+- The README's JavaScript examples run as written, each copied into a file of its own. The blocks after the first import
+  `motorModel` and `performance`. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
 ## 0.5.2: A screw a motor's mount cannot read keeps @rulecad/fixings' refusal code; The mount's checks of its plate and screws work out their numbers, then a verdict, then the words
 
 ### Changed

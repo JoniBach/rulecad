@@ -4,6 +4,40 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a gear's tip diameter, a tooth's thickness). Each release says whether any printed size moved, and why.
 Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.8.0: Finding codes listed with their meaning and fix; printable(model, printer), with the width carried in the model; README examples run as written; The gears module is checked against its types, with a TypeScript example
+
+### Added
+
+- `@rulecad/gears/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- `printable(model, printer)` is called as every library's `printable` is (#490): the width it counts in layers is
+  the model's own. `gearModel`, `internalModel` and `rackModel` carry a `width` when given one (the same parameters
+  `spur`, `internal` and `rack` take), and `wormModel` carries a worm's `length`. A width or length that is not a size
+  above 0 is refused by the model, by name.
+
+Upgrading: `printable(model, printer, width)` still works for one more release and gives the same findings; give the
+width to the model instead (`printable(gearModel({ module, teeth, width }), printer)`). A model made with no width
+counts no layers, as before. No printed size moves.
+
+- The package's main module is now checked against its JSDoc (`// @ts-check`) when its types are made, so a type
+  that drifts from the code stops the release. The README has a section, From TypeScript, whose example
+  (`mesh(pinion, wheel, { centre: 30, width: 6 })`) is compiled strictly with the package's types.
+
+For someone upgrading: nothing changes in what the package does, and no printed size moves.
+
+### Fixed
+
+- The README's JavaScript examples run as written, each copied into a file of its own. The strength block imports what
+  it uses and prints its finding. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
 ## 0.7.1: findings are typed with the kit's one Finding type, its level pass, info, warn or fail; A tooth's stress takes its point in a polygon and its distances from @rulecad/fea/geom
 
 ### Changed

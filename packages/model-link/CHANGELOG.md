@@ -1,5 +1,42 @@
 # Changelog: @rulecad/model-link
 
+## 0.7.0: One table of joint types, JOINTS, and jointType to look a type up safely; Finding codes listed with their meaning and fix; mesh is mendMesh and frame is frameMatrix; README examples run as written
+
+### Added
+
+- `JOINTS`: what each joint type means, in one table: its values (`dofs`), how it moves its child (`matrix`), whether a
+  motor or a load works on it as a turn or a slide (`drive`), the names of a ball's values (`axes`), the fields it
+  needs (a path joint's `path`) and the range a path sets. `jointMatrix`, the field table that checks a link, and
+  `@rulecad/cad` all read it, so a new joint type is an entry there and its tests (#474).
+- `jointType(name)`: a type's entry, or nothing where the name is not one of the table's own entries. A link is data
+  from anyone: a type such as `"__proto__"`, `"constructor"` or `"toString"`, or one that is not text, names no type.
+
+- `@rulecad/model-link/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- `DOFS` is now read from `JOINTS`: the same names and values as before.
+
+Upgrading: nothing to do. Links read and written are the same, and a link with a joint type that is not in the table
+is refused with the same message as before. No printed size moves.
+
+- `mesh(triangles, work)` is now `mendMesh`: @rulecad/gears' `mesh` sets two gears in mesh (#490).
+- `frame(at, axis, ref)` is now `frameMatrix`: @rulecad/fea/frame's `frame` analyses a frame of beams.
+
+Upgrading: `mesh` and `frame` still work for one more release and are the same functions; move to the new names. No
+file written changes.
+
+### Fixed
+
+- The README's JavaScript examples run as written, each copied into a file of its own. A new block shows a JSCAD solid
+  as a part's triangles through `triangles()` from `@rulecad/printcheck`. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
 ## 0.6.2: The README's first example runs as written, in a browser or in Node
 
 ### Changed

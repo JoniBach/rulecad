@@ -3,6 +3,48 @@
 What changed in each release, for someone upgrading a workspace. A **drilled size** here is a dimension the fab
 makes (a hole's diameter in the drill file). Each release says whether any drilled or printed size moved, and why.
 
+## 0.14.0: Type declarations shipped; The README says where the KiCad tests run; Finding codes listed with their meaning and fix; mount is mountHole, grid is keyGrid and bounds is outlineBox; README examples are run by a test
+
+### Fixed
+
+- `@rulecad/pcb` now ships type declarations (`pcb.d.mts`, one beside each module, and `codes.d.mts`), named in its
+  `exports` with a `types` condition. Before, a TypeScript project that imported it was refused ("could not find a
+  declaration file") and an editor showed no help.
+- `fabFiles`, `kicadFiles`, `pinHeaders` and `clearLabels` now say the options they read (`source`, `clearance`,
+  `track`, `edgeExempt`; a header's sizes; a label's `reach`, `area` and the rest) and what they give.
+
+Upgrading: nothing to do in JavaScript. TypeScript users get the types, and may see new errors where their code relied
+on the package being untyped. Many board functions still take and give plain objects. No board, file or check changes.
+
+- A test now runs the README's JavaScript examples as written, each copied into a file of its own (#431). The pad
+  data `fromKicad` gives, written out to read, is marked not to be run, with that reason beside it; nothing in what
+  the README shows has changed.
+
+Upgrading: nothing to change; no printed size moves.
+
+### Changed
+
+- The README says that the files `kicadFiles` writes need KiCad 9 or later, and that pcb's tests of KiCad's
+  design-rule check and fab files skip in the ordinary test runs (no KiCad there) and run in a CI job of their own
+  with KiCad 10 installed. Documentation only: no code or printed size changes.
+
+- `mount(thread, x, y)` is now `mountHole`: @rulecad/motors' `mount` cuts a motor's mount into a part (#490). Its
+  refusals name `mountHole`. In a cad design `v.pcb.mountHole` reads the workspace's thread sets, as `v.pcb.mount` did.
+- `grid(rows, cols, pitch)` is now `keyGrid`: @rulecad/fea's `grid` is a grid of cells for an analysis.
+- `bounds(points)` is now `outlineBox`: it gives an outline's centre, width and height, where @rulecad/fea/geom's and
+  @rulecad/printcheck's `bounds` give the lowest and highest corners (`{ lo, hi }`).
+
+Upgrading: `mount`, `grid` and `bounds` still work for one more release and are the same functions; move to the new names. No
+board changes.
+
+### Added
+
+- `@rulecad/pcb/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
 ## 0.13.2: follows @rulecad/fixings 0.7.0
 
 ### Changed

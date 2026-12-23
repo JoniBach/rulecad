@@ -2,6 +2,51 @@
 
 What changed in each release, for someone upgrading.
 
+## 0.9.0: discretise gives a named Spec type; Finding codes listed with their meaning and fix; printable is now printableDensities, and bounds is regionBounds; README examples run as written; The types of outlines(), refine() and a model's evaluate match what they take
+
+### Fixed
+
+- `discretise` was declared to give a bare `object`, so `optimise` and `model`, which take what it gives, were no
+  better typed. It now gives `Spec` (exported from `@rulecad/topopt`): the grid, its origin, each cell's state, the
+  held directions, the load cases and the problem's options carried on. `model` and `optimise` take a `Spec`.
+
+Upgrading: nothing to do. TypeScript code that read fields of the spec as `object` now sees them typed. No result
+changes.
+
+- The README's JavaScript examples run as written, each copied into a file of its own. Every block imports what it uses.
+  New: a table of what `discretise` takes, the MBB beam of the published 88-line code as a block that prints its 127
+  steps and 218.80, the 3D example made printable with `printableDensities` before it is drawn, with its run time, and
+  `reduce` shown on a surface of its own. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
+- `outlines()` takes a grid's `nz` (a flat grid: 1, or left out), `refine()` its `smooth` option (box-blur passes over
+  the fine cells) and a model's `evaluate` its `multipliers` (the stress limits' own, carried from the step before):
+  each read these all along, but their types left them out, so TypeScript rejected them and the published types
+  failed to compile in a strict project.
+
+For someone upgrading: nothing changes in what the package does, and no printed size moves.
+
+### Added
+
+- `@rulecad/topopt/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- `printable(size, density, { up, ... })`, which empties the cells nothing holds up, is now `printableDensities`
+  (#490). Every other library's `printable(model, printer)` gives findings; this one rewrites densities, so it has a
+  name of its own. Its refusals name `printableDensities`.
+- `bounds(region)` is now `regionBounds`: it gives one list of numbers (`[min x, min y, (min z), max x, ...]`), where
+  @rulecad/fea/geom's and @rulecad/printcheck's `bounds` give the lowest and highest corners (`{ lo, hi }`).
+
+Upgrading: `printable` and `bounds` still work for one more release and are the same functions; move to
+`printableDensities` and `regionBounds`.
+No result changes.
+
 ## 0.8.0: A 3D result's surface is a closed solid even where the part touches itself along an edge; every refusal carries a code, the field at fault and what it got, with its words kept; topopt takes its point in a polygon, its loop area and its small solve from @rulecad/fea/geom
 
 ### Fixed

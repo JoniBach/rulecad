@@ -1,5 +1,28 @@
 # Changelog: @rulecad/fit
 
+## 0.6.0: closestAt declares its overlap; inside(faces, point), the shape first as every library has it; README examples run as written
+
+### Fixed
+
+- `closestAt` gives `overlap: true` when the two solids run into each other, as its README says, but its type left
+  `overlap` out, so a strict TypeScript project reading `closestAt(a, b).overlap` was refused. It is now declared
+  (`overlap?: true`). The README shows it in TypeScript.
+
+Upgrading: nothing to do. No result changes.
+
+- The README's JavaScript examples run as written, each copied into a file of its own. A new block shows a JSCAD solid's
+  gap through `triangles()` from `@rulecad/printcheck`. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
+### Changed
+
+- `inside` takes the solid first and the point second, `inside(faces, point)`, as every library's `inside` does
+  (#490). The old order, `inside(point, faces)`, is still read for one release: a point is a list of numbers, and a
+  solid's faces never are, so the two cannot be mistaken.
+
+Upgrading: nothing breaks; move calls to `inside(faces, point)`. No answer changes.
+
 ## 0.5.5: The README's first example runs as written, in a browser or in Node
 
 ### Changed

@@ -1,5 +1,14 @@
 # Changelog: @rulecad/keyboard-layout
 
+## 0.2.2: README examples run as written
+
+### Fixed
+
+- The README's JavaScript examples run as written, each copied into a file of its own. The keyboard-layout-editor block
+  gives its raw data and prints what it reads. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
 ## 0.2.1: The README's first example runs as written, in a browser or in Node
 
 ### Changed

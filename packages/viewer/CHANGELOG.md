@@ -2,6 +2,24 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.7.0: The page reads what a joint does from model-link's table of joint types; The page with no link says what rulecad is and offers models to open
+
+### Changed
+
+- The page's joint sliders (degrees or mm, a ball's x, y and z) and its motor strip (a slide's weight along it) read
+  each joint's type from `@rulecad/model-link`'s `JOINTS` table through `jointType`, not by the type's name (#474).
+
+Upgrading: nothing to do. Every link opens and moves as before.
+
+- Opened with no link, the page shows a short welcome above the drop zone: the name, one sentence on what rulecad is,
+  up to three example models to open, and links to the docs and to the source on GitHub (#432). Before, it showed the
+  drop zone alone. The examples come from a new file, `site/examples.json`, which is empty in this package: list your
+  own models there as `{ "title", "hash" }`, each hash a long link's `#m=…` fragment (the README's "Host your own"
+  says how).
+
+Upgrading: nothing to do. Links open as before, and the drop zone works as before; a page you host shows no examples
+until you list some. No printed size changes.
+
 ## 0.6.1: follows @rulecad/model-link 0.6.2
 
 ### Changed

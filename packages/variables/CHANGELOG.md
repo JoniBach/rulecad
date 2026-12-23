@@ -2,6 +2,29 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.9.0: resolve declares its units; Finding codes listed with their meaning and fix; README examples run as written
+
+### Fixed
+
+- `resolve` gives `units`, the variables whose expressions mix units or come to another unit than they say, but its
+  type left them out, so `resolve(design).units` was refused in a strict TypeScript project. It is now declared
+  (`{ name, path, message }[]`). The README shows it in TypeScript.
+
+Upgrading: nothing to do. No result changes.
+
+- The README's JavaScript examples run as written, each copied into a file of its own. A new section shows the kit's
+  rule sets read as plain values in four lines, with what it prints. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
+### Added
+
+- `@rulecad/variables/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
 ## 0.8.0: findings are typed with the kit's one Finding type, its level pass, info, warn or fail; A modulus in GPa, kPa or Pa is never taken as MPa
 
 ### Changed

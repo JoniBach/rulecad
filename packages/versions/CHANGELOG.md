@@ -1,5 +1,11 @@
 # Changelog: @rulecad/versions
 
+## 0.4.5: follows @rulecad/variables 0.9.0
+
+### Changed
+
+- Takes @rulecad/variables 0.9.0.
+
 ## 0.4.4: The README's first example runs as written, in a browser or in Node
 
 ### Changed
