@@ -610,9 +610,13 @@ ${h2(indexId('Reference'), 'Reference')}
 ${h2(indexId('How they fit together'), 'How they fit together')}
 <p>${inline('`cad` is the command line. It reads designs whose variables come from `variables` and rule sets such as `rules`, builds shapes with JSCAD and `shapes`, sizes holes and seats for screws with `fixings`, builds frames from aluminium beams with `frames`, works out how far parts bend with `fea` (which `topopt` and `flexures` build on), draws gears with `gears` and picks motors with `motors`, checks them with `printcheck` and `fit`, releases them with `versions`, lays out keyboards with `keyboard-layout`, draws boards with `pcb` (its tracks pulled tight by `smooth`), and shares them with `model-link`, which the `viewer` opens. `create-rulecad` starts a project with all of it in place.')}</p>`;
 for (const g of guides) {
+  // a guide's pictures are named by their raw.githubusercontent.com address (a relative one is read from another
+  // folder on GitHub than here), and copied beside its page as a README's are; any other is shown as its words
+  const pictures = imageFor(g.dir);
   const headings = [],
     html = markdown(g.text, {
       link: (u) => (u.startsWith('../') || /^(https?:|mailto:|#)/.test(u) ? u : `${REPO}/blob/main/${u}`),
+      image: (u) => (u.startsWith(RAW) ? pictures(u) : null),
       headings,
     });
   // the contents list goes under the guide's title (a function, so that no "$&" in a heading is read as a pattern)

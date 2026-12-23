@@ -6,6 +6,12 @@ check them for printing and for fit, version them by what fits, share them as li
 from the model's link). Every measurement in a design is a variable,
 and every variable says which rule it comes from: the printer, a standard (Cherry MX), or something you measured.
 
+![A spool winder: a crank turns the spool four times a turn through a planetary gearbox, in six views](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-09-winder.png)
+
+A spool winder made with it, as `cad preview` draws it: a crank through a 4:1 planetary gearbox, every tooth drawn
+from rules and checked as it turns. [The worked examples](EXAMPLES.md) build it in chapter 9, and
+[the gallery](https://github.com/JoniBach/rulecad/blob/main/docs/guides/gallery.md) shows the rest.
+
 <!-- contents -->
 **Contents**
 

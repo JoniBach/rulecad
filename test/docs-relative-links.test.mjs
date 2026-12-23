@@ -120,8 +120,19 @@ test('docs relative links: a path to a document written in the kit (docs/....md)
 
 test('docs relative links: docs/ holds the user documentation and the builder, its working papers in docs/internal', () => {
   const top = fs.readdirSync(path.join(ROOT, 'docs')).filter((f) => !SKIP.test(f) && !f.startsWith('.'));
-  // fixings-and-frames.md is the fixings specification that code and a published rule set name by this path
-  const allowed = ['README.md', 'build.mjs', 'md.mjs', 'guides', 'src', 'internal', 'fixings-and-frames.md'];
+  // fixings-and-frames.md is the fixings specification that code and a published rule set name by this path; gallery
+  // holds the pictures scripts/gallery.mjs makes, and photos the photographs of printed parts (issue #437)
+  const allowed = [
+    'README.md',
+    'build.mjs',
+    'md.mjs',
+    'guides',
+    'src',
+    'internal',
+    'fixings-and-frames.md',
+    'gallery',
+    'photos',
+  ];
   assert.deepEqual(
     top.filter((f) => !allowed.includes(f)),
     [],
