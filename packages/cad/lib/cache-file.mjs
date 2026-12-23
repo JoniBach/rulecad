@@ -36,7 +36,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { host, nodeHost, cached, writesInMemory } from './host.mjs';
-import { WS, config } from './workspace.mjs';
+import { wsRoot, workspace, config } from './workspace.mjs';
 
 /**
  * The first thing on the way from the workspace (root) down to `file` that the tool must not write, read or remove
@@ -48,7 +48,7 @@ import { WS, config } from './workspace.mjs';
  * @param {string} file @param {string} [root] the workspace @param {{ folder?: boolean }} [options]
  * @returns {string | null}
  */
-export function notOwn(file, root = WS, { folder = false } = {}) {
+export function notOwn(file, root = wsRoot(), { folder = false } = {}) {
   const top = path.resolve(root);
   let p = path.resolve(file);
   if (!p.startsWith(top + path.sep)) return p;
@@ -72,7 +72,7 @@ export function notOwn(file, root = WS, { folder = false } = {}) {
  * where the host writes to memory alone (host.mjs writesInMemory), never by its name.
  * @param {string} file @param {string} [root] the workspace @returns {boolean}
  */
-export function ownCacheFile(file, root = WS) {
+export function ownCacheFile(file, root = wsRoot()) {
   if (writesInMemory()) return true; // (memoryHost's own writers, not a host that only calls itself 'memory': host.mjs)
   return notOwn(file, root) === null;
 }
@@ -84,7 +84,7 @@ export function ownCacheFile(file, root = WS) {
  * either the old file or the new one, never part of one.
  * @param {string} file @param {string} text @param {(bad: string) => never} refuse @param {string} [root] the workspace
  */
-export function writeOwnFile(file, text, refuse, root = WS) {
+export function writeOwnFile(file, text, refuse, root = wsRoot()) {
   let bad = notOwn(file, root);
   if (bad) refuse(bad);
   const dir = path.dirname(file);
@@ -106,7 +106,7 @@ export function writeOwnFile(file, text, refuse, root = WS) {
  * is removed as a link, what it leads to left alone (Node's rm does not follow links).
  * @param {string} dir @param {(bad: string) => never} refuse @param {string} [root] the workspace
  */
-export function removeOwnFolder(dir, refuse, root = WS) {
+export function removeOwnFolder(dir, refuse, root = wsRoot()) {
   const bad = notOwn(dir, root, { folder: true });
   if (bad) refuse(bad);
   fs.rmSync(dir, { recursive: true, force: true });
@@ -193,22 +193,24 @@ function keyIn(file) {
  */
 export function cacheKey() {
   const file = cacheKeyFile();
-  if (key && keyFor === file) return key;
-  keyFor = file;
+  // (looked at again for each workspace a run works in: one process may have two open, and the key must lie outside each)
+  const what = `${file}\n${wsRoot()}`;
+  if (key && keyFor === what) return key;
+  keyFor = what;
   try {
-    if (within(file, WS))
+    if (within(file, wsRoot()))
       throw new Error('it is inside the workspace, where a design could read it: keep it outside every workspace');
     key = keyIn(file);
   } catch (e) {
     key = crypto.randomBytes(32);
-    process.stderr.write(
-      `Note: cad could not use its cache key, ${file} (${e.message}), so what this run works out is not kept for the next one. Set CAD_CACHE_KEY to a file of your own outside the workspace to keep it.\n`,
+    workspace().note(
+      `Note: cad could not use its cache key, ${file} (${e.message}), so what this run works out is not kept for the next one. Set CAD_CACHE_KEY to a file of your own outside the workspace to keep it.`,
     );
   }
   return key;
 }
 // The name a kept file is vouched for under: its path in the workspace, with forward slashes
-const nameIn = (file) => path.relative(WS, path.resolve(file)).split(path.sep).join('/');
+const nameIn = (file) => path.relative(wsRoot(), path.resolve(file)).split(path.sep).join('/');
 const sha256 = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
 const macOf = (name, sha) => crypto.createHmac('sha256', cacheKey()).update(`${KEPT}\n${name}\n${sha}`).digest();
 /**
@@ -389,8 +391,8 @@ export function cacheBudget(env = process.env, cfg = config) {
   if (!sizeNoted) {
     sizeNoted = true;
     const where = fromEnv ? 'CAD_CACHE_SIZE' : '"cacheSize" in cad.config.json';
-    process.stderr.write(
-      `Note: ${where} is ${JSON.stringify(raw)}: it should be a number of megabytes (at least 1). The cache is held to ${CACHE_SIZE}, the default.\n`,
+    workspace().note(
+      `Note: ${where} is ${JSON.stringify(raw)}: it should be a number of megabytes (at least 1). The cache is held to ${CACHE_SIZE}, the default.`,
     );
   }
   return CACHE_SIZE * 1024 * 1024;
@@ -413,7 +415,7 @@ function roomInCache(n) {
     return true;
   }
   try {
-    pruneCache(path.join(WS, '.cache'), room - n);
+    pruneCache(path.join(wsRoot(), '.cache'), room - n);
   } catch {
     // (a cache that can't be pruned now is pruned by a later run)
   }

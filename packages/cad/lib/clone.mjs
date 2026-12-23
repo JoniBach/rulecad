@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 const nodePath = path;
-import { WS, refusePrinterAsSetName } from './workspace.mjs';
+import { wsRoot, refusePrinterAsSetName } from './workspace.mjs';
 import { checkDesign, writeDesign } from './own-files.mjs';
 import { pcbEngine } from './design.mjs';
 import { MESH_LIMITS } from './mesh.mjs';
@@ -278,7 +278,7 @@ export function modelFile(model, kicad, taken, mayUse = () => true) {
  * @returns {boolean}
  */
 export function ownMesh(file, source) {
-  const at = nodePath.join(WS, file);
+  const at = nodePath.join(wsRoot(), file);
   let st;
   try {
     st = fs.lstatSync(at);
@@ -338,7 +338,7 @@ async function fetchModels(circuit, got, { wrlMesh, stepBounds }, notes) {
           const { dir, name } = modelFile(path, src.kicad, taken, (f) => ownMesh(f, src.url || src.file)),
             file = `models/${dir}/${name}.json`;
           writeDesign(
-            nodePath.join(WS, file), // (never through a link: own-files.mjs)
+            nodePath.join(wsRoot(), file), // (never through a link: own-files.mjs)
             JSON.stringify({ source: src.url || src.file, licence: src.licence, triangles }),
           );
           out[path] = { mesh: file, licence: src.licence };
@@ -379,11 +379,11 @@ export async function cloneBoard(ref, name, o = {}) {
       'usage: cad clone <board.kicad_pcb | GitHub link> <name> [--source <link>] [--licence <licence>] [--force]  (name: lower case, digits and _)',
     );
   refusePrinterAsSetName(name, "a board's rule set");
-  const to = path.join(WS, 'rules', `${name}.json`);
+  const to = path.join(wsRoot(), 'rules', `${name}.json`);
   // never written through a link, a dangling one included (own-files.mjs): the rule set and the models' folder are
   // held to the guard before anything is fetched or written
   checkDesign(to);
-  if (!o.noModels) checkDesign(path.join(WS, 'models'), { folder: true });
+  if (!o.noModels) checkDesign(path.join(wsRoot(), 'models'), { folder: true });
   if (fs.existsSync(to) && !o.force) throw new Error(`rules/${name}.json already exists (--force to replace it)`);
   const { fromKicadPcb, clone, learnPlacement, wrlMesh, stepBounds } = await pcbEngine();
   if (!learnPlacement) throw new Error('cad clone needs @rulecad/pcb 0.3.8 or later: npm install @rulecad/pcb@latest');

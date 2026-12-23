@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fromParts, fromShapes, encode } from '@rulecad/model-link';
 import { fmt, peekRuleSet } from './rules.mjs';
-import { paths, config, DEFAULT_VIEW, printerOf } from './workspace.mjs';
+import { paths, config, DEFAULT_VIEW, printerOf, workspace } from './workspace.mjs';
 import { readJson } from './host.mjs';
 import { pcbEngine, locate, build } from './design.mjs';
 import { since } from './status.mjs';
@@ -54,16 +54,17 @@ export function printBed(project) {
 
 /**
  * The model page links open: CAD_VIEW_URL where it is set, else the workspace's viewUrl (the kit's own page unless
- * cad.config.json names another).
+ * cad.config.json names another), for the workspace a call works in.
+ * @returns {string}
  */
-export const VIEW = process.env.CAD_VIEW_URL || config.viewUrl;
+export const viewPage = () => process.env.CAD_VIEW_URL || config.viewUrl;
 /**
  * A line to print with links when they open a model page other than the kit's own: a workspace from elsewhere can
  * name any site in its cad.config.json, and the person sharing a link should see where it leads. Null for the kit's.
  * @param {string} [view] the page the links open
  * @returns {string | null}
  */
-export function viewNote(view = VIEW) {
+export function viewNote(view = viewPage()) {
   if (view === DEFAULT_VIEW) return null;
   const from = view === process.env.CAD_VIEW_URL ? 'CAD_VIEW_URL' : `"viewUrl" in cad.config.json`;
   return `note: these links open ${view}, the model page ${from} names, not the kit's own (${DEFAULT_VIEW})`;
@@ -88,7 +89,7 @@ export async function linkTo(model, { target = 'address', shortenable = true } =
         : '';
     throw new Error(`no link: ${e.message}${setUp}`);
   }
-  return `${VIEW}#m=${token}`;
+  return `${viewPage()}#m=${token}`;
 }
 
 // The rules sheet: each object's variables, then the rules they use (once each)
@@ -168,7 +169,7 @@ async function fabOf(boards) {
         zip: Buffer.from(await zip(Object.entries(files))).toString('base64'),
       });
     } catch (e) {
-      console.error(`  ${name}: no fab zip in the link (${String(e.message || e).split('\n')[0]})`);
+      workspace().note(`  ${name}: no fab zip in the link (${String(e.message || e).split('\n')[0]})`);
     }
   }
   return fab.length ? { fab } : {};
@@ -383,7 +384,7 @@ export async function shortLink(l) {
     cache[hash] = await (await targetOf('shorten'))(token, { desc: `model: ${l.src}` });
     writeCacheFile(file, JSON.stringify(cache, null, 2));
   }
-  const url = `${VIEW}#s=${cache[hash]}`;
+  const url = `${viewPage()}#s=${cache[hash]}`;
   return { ...l, view: url, stl: `${url}&get=stl`, '3mf': `${url}&get=3mf`, short: true };
 }
 

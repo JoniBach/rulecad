@@ -2,7 +2,7 @@
 // (then the tool's) by name. Everything but loading is in @rulecad/variables, which needs no files and runs anywhere.
 import path from 'node:path';
 import { host, readJson, writesInMemory } from './host.mjs';
-import { RULE_DIRS, WS, readOwnText, ruleSetOf } from './workspace.mjs';
+import { RULE_DIRS, wsRoot, workspace, withWorkspace, readOwnText, ruleSetOf } from './workspace.mjs';
 import { plainName } from './names.mjs';
 import { checkDesign, inWorkspace, writeDesign } from './own-files.mjs';
 import { CadError, near } from './errors.mjs';
@@ -41,11 +41,12 @@ export function loadRuleSet(name, dir) {
   plainName(name, 'rule set name');
   const file = (dir ? [dir] : RULE_DIRS).map((d) => path.join(d, `${name}.json`)).find((f) => host.exists(f));
   if (!file) throw new Error(noRuleSet(name, dir ? [dir] : RULE_DIRS));
-  const own = path.join(WS, 'rules', `${name}.json`);
+  const own = path.join(wsRoot(), 'rules', `${name}.json`);
   if (!dir && file !== own) {
     insideWorkspace(own);
     writeDesign(own, readOwnText(file)); // (whole, never through a link, on any host: own-files.mjs)
-    console.error(`copied the ${name} rule set into rules/${name}.json: yours to keep and edit`);
+    // (said as data, on the workspace's notes: the command prints it; a program shows it, or not)
+    workspace().note(`copied the ${name} rule set into rules/${name}.json: yours to keep and edit`);
   }
   // (a release's own rules are read from its folder: the workspace's copy may have been measured again since)
   return readJson(dir ? file : own);
@@ -67,7 +68,7 @@ export function insideWorkspace(file) {
     refuse: (bad) => {
       throw new CadError(
         'design.link',
-        `${path.relative(WS, bad)} is a link to somewhere else, so nothing was written to ${path.relative(WS, file)}: it could land outside the workspace (a file with a second name elsewhere, a hard link, counts as a link). Make ${path.relative(WS, bad)} a plain folder or file of the workspace's own`,
+        `${path.relative(wsRoot(), bad)} is a link to somewhere else, so nothing was written to ${path.relative(wsRoot(), file)}: it could land outside the workspace (a file with a second name elsewhere, a hard link, counts as a link). Make ${path.relative(wsRoot(), bad)} a plain folder or file of the workspace's own`,
         { file: bad },
       );
     },
@@ -87,10 +88,13 @@ export function peekRuleSet(name) {
 }
 // resolve() as @rulecad/variables describes it, loading the rule sets it isn't handed. "printer" in a design's uses
 // reads the printer of opts.project (project.json's, else cad.config.json's), unless opts.printer names one
-/** @param {object} object @param {{ project?: string, printer?: string, [k: string]: any }} [opts] */
-export const resolve = (object, { project, ...opts } = {}) =>
-  resolveWith(object, {
-    load: loadRuleSet,
-    ...opts,
-    printer: opts.printer ?? ((object?.uses || []).includes('printer') ? ruleSetOf('printer', project) : undefined),
-  });
+// (workspace: the workspace whose rule sets are read, workspace.mjs openWorkspace; else the one the call runs in)
+/** @param {object} object @param {{ project?: string, printer?: string, workspace?: any, [k: string]: any }} [opts] */
+export const resolve = (object, { project, workspace: w, ...opts } = {}) =>
+  withWorkspace(w, () =>
+    resolveWith(object, {
+      load: loadRuleSet,
+      ...opts,
+      printer: opts.printer ?? ((object?.uses || []).includes('printer') ? ruleSetOf('printer', project) : undefined),
+    }),
+  );

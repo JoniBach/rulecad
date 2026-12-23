@@ -8,7 +8,7 @@
 //   pictures/            with --pictures: the whole, and each step of the build that shows something
 // Written only for an assembly that cad check passes with nothing failing: a kit of a failing design is refused by name.
 import path from 'node:path';
-import { paths, WS } from './workspace.mjs';
+import { paths, wsRoot } from './workspace.mjs';
 import { CadError } from './errors.mjs';
 import { buildAssembly } from './assembly.mjs';
 import { shoppingList, flowText } from './list.mjs';
@@ -186,9 +186,9 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
     sheets.reduce(
       (x, sh) =>
         x
-          .split(path.relative(WS, sh.was))
+          .split(path.relative(wsRoot(), sh.was))
           .join(sh.kit)
-          .split(path.relative(WS, sh.was).split(path.sep).join('/'))
+          .split(path.relative(wsRoot(), sh.was).split(path.sep).join('/'))
           .join(sh.kit),
       t,
     );

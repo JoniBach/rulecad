@@ -6,7 +6,7 @@
 // lacks (topicHints, below), once per topic: a workspace with no AGENTS.md (no agent works there) is told nothing.
 import fs from 'node:fs';
 import path from 'node:path';
-import { WS, TOOL, paths } from './workspace.mjs';
+import { wsRoot, TOOL, paths } from './workspace.mjs';
 import { insideWorkspace } from './rules.mjs';
 import { writeDesign } from './own-files.mjs';
 import { writeCacheFile, readCacheText } from './cache-file.mjs';
@@ -84,7 +84,7 @@ export function topicsOf({ assembly, object, source = '' }) {
 }
 
 // A file of the workspace as the person sees it from where they are, with / between folders
-const said = (file) => path.relative(process.cwd(), path.join(WS, file)).split(path.sep).join('/') || file;
+const said = (file) => path.relative(process.cwd(), path.join(wsRoot(), file)).split(path.sep).join('/') || file;
 
 // A note's name as given on the command line: one of the notes, or refused with the list
 function noteNamed(topic) {
@@ -100,8 +100,8 @@ function noteNamed(topic) {
 // Write one of the kit's notes into the workspace, whole and never through a link; one edited here (or, with no record
 // of what cad last wrote, one that is not an earlier copy of ours) is kept unless `force`. CLAUDE.md includes it once.
 function writeNote(file, ours, { force, record, again }) {
-  const to = insideWorkspace(path.join(WS, file)),
-    claude = insideWorkspace(path.join(WS, 'CLAUDE.md'));
+  const to = insideWorkspace(path.join(wsRoot(), file)),
+    claude = insideWorkspace(path.join(wsRoot(), 'CLAUDE.md'));
   const mine = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : null,
     last = readCacheText(record) ?? null; // (never read through a link out, and only a record this user's cad kept)
   const ourCopy =
@@ -158,7 +158,7 @@ export function agents({ topic, force = false, list = false }) {
  * @returns {import('../finding-type.mjs').Finding[]}
  */
 export function topicHints(used) {
-  if (!used.length || !fs.existsSync(path.join(WS, 'AGENTS.md'))) return [];
+  if (!used.length || !fs.existsSync(path.join(wsRoot(), 'AGENTS.md'))) return [];
   const record = paths.cache('agents-hints.json');
   let named = [];
   try {
@@ -167,7 +167,7 @@ export function topicHints(used) {
   } catch {
     // (a record that does not read: every topic is named again)
   }
-  const missing = used.filter((t) => !named.includes(t) && !fs.existsSync(path.join(WS, 'agents', `${t}.md`)));
+  const missing = used.filter((t) => !named.includes(t) && !fs.existsSync(path.join(wsRoot(), 'agents', `${t}.md`)));
   if (!missing.length) return [];
   writeCacheFile(record, JSON.stringify([...named, ...missing]));
   return missing.map((t) => ({

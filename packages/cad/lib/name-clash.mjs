@@ -7,13 +7,13 @@
 import path from 'node:path';
 import { CadError } from './errors.mjs';
 import { host } from './host.mjs';
-import { WS, paths } from './workspace.mjs';
+import { wsRoot, paths } from './workspace.mjs';
 import { isPlainName } from './names.mjs';
 
 // The files under a name in a project: { assembly, object } (each a list of paths from the workspace, empty where none)
 function filesOf(project, name) {
   const dir = paths.project(project),
-    there = (f) => (host.exists(f) ? [path.relative(WS, f).split(path.sep).join('/')] : []);
+    there = (f) => (host.exists(f) ? [path.relative(wsRoot(), f).split(path.sep).join('/')] : []);
   return {
     assembly: there(path.join(dir, 'assemblies', `${name}.json`)),
     object: ['json', 'js'].flatMap((ext) => there(path.join(dir, 'objects', `${name}.${ext}`))),

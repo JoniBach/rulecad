@@ -1,0 +1,216 @@
+// The workspace as an object (issue #500): openWorkspace(root, host) opens a workspace of its own, so one process can
+// hold two, each reading its own cad.config.json, rule sets and files through its own host and writing its builds to
+// its own .cache/. Before, the workspace was found once as cad was first loaded (from the current folder, or
+// CAD_WORKSPACE) and every module read that one: a workspace in memory was ignored unless CAD_WORKSPACE named its root
+// first, and its host's test of "inside" compared the start of two names, so /root2 counted as inside /root.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { remove } from './helpers.mjs'; // (and the tests' own cache key, never the user's)
+import { memoryHost, insideRoot, useHost, readJson } from '../lib/host.mjs';
+import { openWorkspace, withWorkspace, workspace, paths, config, RULE_DIRS } from '../lib/workspace.mjs';
+import { build, locate } from '../lib/design.mjs';
+import { resolve } from '../lib/rules.mjs';
+
+const TEMPLATE = new URL('../templates/', import.meta.url);
+const template = (name) => fs.readFileSync(new URL(name, TEMPLATE), 'utf8');
+
+// A workspace in memory at `root`, printing on `printer`, with the kit's template object as projects/demo/objects/box,
+// `width` wide
+function inMemory(root, printer, width) {
+  const json = JSON.parse(template('object.json').replaceAll('NAME', 'box'));
+  json.variables.width.value = width;
+  return memoryHost(
+    {
+      'cad.config.json': JSON.stringify({ printer }),
+      'package.json': JSON.stringify({ type: 'module' }),
+      'projects/demo/project.json': JSON.stringify({ name: 'demo', objects: ['box'] }),
+      'projects/demo/objects/box.json': JSON.stringify(json, null, 2),
+      'projects/demo/objects/box.js': template('object.js').replaceAll('NAME', 'box'),
+    },
+    { root },
+  );
+}
+const ROOT = path.resolve('/root'),
+  ROOT2 = path.resolve('/root2');
+
+// What the library prints while `fn` runs (the console and stderr): it should be nothing
+async function printed(fn) {
+  const said = [],
+    write = process.stderr.write,
+    { log, error, warn } = console;
+  process.stderr.write = (chunk, ...rest) => (
+    said.push(String(chunk)),
+    rest.find((r) => typeof r === 'function')?.(),
+    true
+  );
+  console.log = console.error = console.warn = (...a) => said.push(a.join(' '));
+  try {
+    return { result: await fn(), said };
+  } finally {
+    process.stderr.write = write;
+    Object.assign(console, { log, error, warn });
+  }
+}
+
+test('/root2 is not inside /root: a memory host compares whole folder names', () => {
+  assert.equal(insideRoot(ROOT, path.join(ROOT, 'projects', 'p')), true);
+  assert.equal(insideRoot(ROOT, ROOT), true);
+  assert.equal(insideRoot(ROOT, `${ROOT}${path.sep}`), true, 'with a trailing separator, the folder itself');
+  assert.equal(insideRoot(ROOT, ROOT2), false);
+  assert.equal(insideRoot(ROOT, path.join(ROOT2, 'cad.config.json')), false);
+  assert.equal(insideRoot(ROOT, path.join(ROOT, '..', 'root2', 'x')), false, 'nor by ../ out of it');
+  // the host itself: a file of /root2 is not one of /root's
+  const a = memoryHost({ 'cad.config.json': '{}' }, { root: ROOT });
+  assert.equal(a.exists(path.join(ROOT, 'cad.config.json')), true);
+  assert.equal(a.exists(path.join(ROOT2, 'cad.config.json')), false, "read from the disc, where there's none");
+  a.writeText(path.join(ROOT, 'x.txt'), 'mine');
+  assert.deepEqual([...a.files.keys()].sort(), [path.join(ROOT, 'cad.config.json'), path.join(ROOT, 'x.txt')].sort());
+  // a root given with a trailing slash is the same folder
+  const b = memoryHost({ 'a.txt': 'a' }, { root: `${ROOT}/` });
+  assert.equal(b.root, ROOT);
+  assert.equal(b.readText(path.join(ROOT, 'a.txt')), 'a');
+  if (process.platform === 'darwin' || process.platform === 'win32')
+    assert.equal(
+      a.exists(path.join(ROOT.toUpperCase(), 'x.txt')),
+      false,
+      'a path in other capitals is looked up in memory, not read from the disc',
+    );
+});
+
+test('two workspaces in memory, opened in one process, each read their own config and printer', () => {
+  const a = openWorkspace(ROOT, inMemory(ROOT, 'mk4', 40)),
+    b = openWorkspace(ROOT2, inMemory(ROOT2, 'x1c', 25));
+  assert.equal(a.root, ROOT);
+  assert.equal(b.root, ROOT2);
+  assert.equal(a.config.printer, 'mk4');
+  assert.equal(b.config.printer, 'x1c');
+  assert.equal(a.configError, null);
+  assert.equal(a.printerOf('demo'), 'mk4');
+  assert.equal(b.printerOf('demo'), 'x1c');
+  assert.equal(a.paths.cache('builds'), path.join(ROOT, '.cache', 'builds'));
+  assert.equal(b.ruleDirs[0], path.join(ROOT2, 'rules'));
+  // and the module's own views (paths, config, RULE_DIRS) read whichever a call runs in
+  withWorkspace(a, () => {
+    assert.equal(workspace(), a);
+    assert.equal(config.printer, 'mk4');
+    assert.equal(paths.projects, path.join(ROOT, 'projects'));
+    assert.equal(RULE_DIRS[0], path.join(ROOT, 'rules'));
+    assert.deepEqual([...RULE_DIRS], a.ruleDirs);
+  });
+  withWorkspace(b, () => assert.equal(config.printer, 'x1c'));
+  // a memory host's root and the workspace's are one: another root is refused, not mixed
+  assert.throws(() => openWorkspace(ROOT2, inMemory(ROOT, 'mk4', 40)), { code: 'workspace.root' });
+});
+
+test('a memory host set with useHost is its own workspace, without CAD_WORKSPACE', () => {
+  delete process.env.CAD_WORKSPACE;
+  const undo = useHost(inMemory(ROOT, 'mk4', 40));
+  try {
+    assert.equal(workspace().root, ROOT);
+    assert.equal(config.printer, 'mk4');
+    assert.equal(locate('demo/box').js, path.join(ROOT, 'projects', 'demo', 'objects', 'box.js'));
+  } finally {
+    undo();
+  }
+});
+
+test('each of two workspaces builds the template object in its own cache, and nothing is printed', async () => {
+  const saved = process.env.CAD_NO_CACHE;
+  delete process.env.CAD_NO_CACHE;
+  try {
+    const ha = inMemory(ROOT, 'mk4', 40),
+      hb = inMemory(ROOT2, 'x1c', 25);
+    const a = openWorkspace(ROOT, ha),
+      b = openWorkspace(ROOT2, hb);
+    // (at once, so that each build's every step reads its own workspace through every await, not the other's)
+    const { result, said } = await printed(() =>
+      Promise.all([
+        build(locate('demo/box', { workspace: a }), {}, { trusted: true, workspace: a }),
+        build(locate('demo/box', { workspace: b }), {}, { trusted: true, workspace: b }),
+      ]),
+    );
+    const [ba, bb] = result;
+    assert.deepEqual(said, [], 'the library printed nothing');
+    assert.equal(ba.values.width, 40);
+    assert.equal(bb.values.width, 25);
+    // the rule set each printer reads, copied into its own workspace, said as data on the build and the workspace
+    assert.ok(ha.files.has(path.join(ROOT, 'rules', 'mk4.json')));
+    assert.ok(!ha.files.has(path.join(ROOT, 'rules', 'x1c.json')));
+    assert.ok(hb.files.has(path.join(ROOT2, 'rules', 'x1c.json')));
+    assert.ok(!hb.files.has(path.join(ROOT2, 'rules', 'mk4.json')));
+    assert.match(ba.notes.join('\n'), /copied the mk4 rule set into rules\/mk4\.json/);
+    assert.match(b.notes.join('\n'), /copied the x1c rule set into rules\/x1c\.json/);
+    // the outputs in each one's own .cache/, none in the other's
+    const kept = (h, root) => [...h.files.keys()].filter((f) => f.startsWith(path.join(root, '.cache') + path.sep));
+    assert.ok(
+      kept(ha, ROOT).some((f) => f.includes(`${path.sep}builds${path.sep}`)),
+      'a kept build in /root/.cache',
+    );
+    assert.ok(
+      kept(hb, ROOT2).some((f) => f.includes(`${path.sep}builds${path.sep}`)),
+      'a kept build in /root2/.cache',
+    );
+    for (const [h, other] of [
+      [ha, ROOT2],
+      [hb, ROOT],
+    ])
+      assert.ok(
+        [...h.files.keys()].every((f) => !insideRoot(other, f)),
+        "neither host holds a file of the other's",
+      );
+    // resolve reads the rule sets of the workspace it is given
+    const object = JSON.parse(ha.readText(path.join(ROOT, 'projects', 'demo', 'objects', 'box.json')));
+    assert.equal(resolve(object, { project: 'demo', workspace: a }).values.width, 40);
+  } finally {
+    if (saved != null) process.env.CAD_NO_CACHE = saved;
+  }
+});
+
+// Two workspaces on the disc, open in one process: a link in one to a file of the other is still a link out of it, and
+// is refused (workspace.outside), whichever was opened first; a root named with a trailing slash, or through a link to
+// its folder, is the same workspace
+const LINKS = { skip: process.platform === 'win32' && 'links need extra rights on Windows' };
+test(
+  'two workspaces on the disc: a link from one into the other is refused, and a root is one folder however named',
+  LINKS,
+  () => {
+    const top = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-two-workspaces-'));
+    try {
+      const [ra, rb] = ['a', 'b'].map((n) => path.join(top, n));
+      for (const [r, printer] of [
+        [ra, 'mk4'],
+        [rb, 'x1c'],
+      ]) {
+        fs.mkdirSync(path.join(r, 'rules'), { recursive: true });
+        fs.writeFileSync(path.join(r, 'cad.config.json'), JSON.stringify({ printer }));
+      }
+      fs.writeFileSync(path.join(rb, 'rules', 'own.json'), JSON.stringify({ name: 'own', rules: {} }));
+      fs.symlinkSync(path.join(rb, 'rules', 'own.json'), path.join(ra, 'rules', 'own.json'));
+      const b = openWorkspace(rb),
+        a = openWorkspace(`${ra}${path.sep}`);
+      assert.equal(a.root, ra, 'a trailing slash names the same folder');
+      assert.equal(a.config.printer, 'mk4');
+      assert.equal(b.config.printer, 'x1c');
+      assert.deepEqual(
+        withWorkspace(b, () => readJson(path.join(rb, 'rules', 'own.json'))),
+        { name: 'own', rules: {} },
+        'b reads its own file',
+      );
+      assert.throws(() => withWorkspace(a, () => readJson(path.join(ra, 'rules', 'own.json'))), {
+        code: 'workspace.outside',
+      });
+      // the root through a link to its folder: its own files read, the link out still refused
+      fs.symlinkSync(ra, path.join(top, 'a-link'), 'junction');
+      const linked = openWorkspace(path.join(top, 'a-link'));
+      assert.equal(linked.config.printer, 'mk4');
+      assert.throws(() => withWorkspace(linked, () => readJson(path.join(top, 'a-link', 'rules', 'own.json'))), {
+        code: 'workspace.outside',
+      });
+    } finally {
+      remove(top);
+    }
+  },
+);

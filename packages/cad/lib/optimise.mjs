@@ -12,7 +12,7 @@ import zlib from 'node:zlib';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { host, readJson } from './host.mjs';
 import { writeCacheFile, readCacheJson, notOwn } from './cache-file.mjs';
-import { WS, paths, printerOf, noLinksOut } from './workspace.mjs';
+import { wsRoot, paths, printerOf, noLinksOut } from './workspace.mjs';
 import { refuseMalformed } from './schema.mjs';
 import { plainName } from './names.mjs';
 import { resolve, evaluate, fmt } from './rules.mjs';
@@ -132,7 +132,7 @@ async function readOne(project, ref, link) {
     file = problemFile(project, name);
   if (!host.exists(file)) throw new Error(`no problem "${name}" (projects/${project}/problems/${name}.json)`);
   // (read against its schema first: a mistake is named by its field, not met as a JavaScript error: issue #523)
-  const p = refuseMalformed(readJson(file), 'problem', path.relative(WS, file));
+  const p = refuseMalformed(readJson(file), 'problem', path.relative(wsRoot(), file));
   if (variant && !p.variants?.[variant])
     throw new Error(
       `problem ${name} has no variant "${variant}" (variants: ${Object.keys(p.variants || {}).join(', ') || 'none'})`,
@@ -597,7 +597,7 @@ async function readOne(project, ref, link) {
   };
   if (dim === 2 && !(problem.thickness > 0))
     throw new Error(`${path.basename(file)}: a flat (2D) problem needs a thickness`);
-  problemFigures(problem, p, path.relative(WS, file), dim);
+  problemFigures(problem, p, path.relative(wsRoot(), file), dim);
   const outline = {
     smooth: p.outline?.smooth ?? 4,
     minArea: p.outline?.min_area != null ? ev(p.outline.min_area) : problem.cell ** 2 * 2,
@@ -997,7 +997,7 @@ export function shippedText(ref, r, o, grid, drawn) {
 export function readShipped(project, ref, r, grid) {
   const file = host.name === 'node' ? shippedFile(project, ref) : null;
   if (!file) return {};
-  const shown = path.relative(WS, file).split(path.sep).join('/');
+  const shown = path.relative(wsRoot(), file).split(path.sep).join('/');
   let st;
   try {
     st = fs.lstatSync(file);
@@ -1023,7 +1023,7 @@ const passOver = (why) => {
 // A shipped file read: a plain file, and plain folders down to it from the workspace (never read through a link), no
 // bigger than SHIPPED_MOST, as JSON
 function shippedJson(file, st) {
-  if (notOwn(file, WS) !== null) passOver('it, or a folder on its way, is a link or not a plain file');
+  if (notOwn(file, wsRoot()) !== null) passOver('it, or a folder on its way, is a link or not a plain file');
   if (st.size > SHIPPED_MOST)
     passOver(`it is ${round(st.size / 1048576, 1)} MB, more than the ${SHIPPED_MOST / 1048576} MB a result may be`);
   try {

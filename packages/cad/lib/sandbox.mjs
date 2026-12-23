@@ -26,7 +26,7 @@ import { constants as bufferConstants } from 'node:buffer';
 import * as nodeModule from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import {
-  WS,
+  wsRoot,
   TOOL,
   config,
   trusted,
@@ -35,6 +35,8 @@ import {
   ownFile,
   unlistedError,
   designProject,
+  routeCache,
+  workspace,
 } from './workspace.mjs';
 import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
@@ -63,7 +65,7 @@ export const sandboxed = () => !!flag && process.env.CAD_TRUST !== '1' && !(conf
 // what those load in turn (@rulecad/frames sizes a beam's operations through @rulecad/fixings). Node's permission
 // model follows a link inside these folders wherever it leads, so a link in the design's project or rules/ that leads
 // out of the workspace is refused before the sandbox starts (workspace.mjs noLinksOut, from design.mjs).
-function readable({ board = false, extra = [], own = [WS] } = {}) {
+function readable({ board = false, extra = [], own = [wsRoot()] } = {}) {
   const real = (p) => {
     try {
       return fs.realpathSync(p);
@@ -81,7 +83,7 @@ function readable({ board = false, extra = [], own = [WS] } = {}) {
       return null;
     }
   };
-  const fromWs = path.join(WS, 'package.json'),
+  const fromWs = path.join(wsRoot(), 'package.json'),
     fromTool = path.join(TOOL, 'package.json');
   // Every node_modules above the workspace and the tool (package lookups read their links), and where links lead
   const up = (dir) => {
@@ -94,7 +96,7 @@ function readable({ board = false, extra = [], own = [WS] } = {}) {
   const dirs = [
     ...own,
     TOOL,
-    ...[...up(WS), ...up(TOOL)].filter((d) => fs.existsSync(d)),
+    ...[...up(wsRoot()), ...up(TOOL)].filter((d) => fs.existsSync(d)),
     ...[
       ...ALLOWED, // (what a design may import, and what the runner loads besides)
       '@rulecad/rules/x1c.json',
@@ -321,7 +323,7 @@ function linkOnWay(named, file, js, projectDir) {
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
     return rel.split(path.sep).map((_, i, all) => path.join(from, ...all.slice(0, i + 1)));
   };
-  for (const p of steps(WS, named) || steps(realOf(WS), named) || [named])
+  for (const p of steps(wsRoot(), named) || steps(realOf(wsRoot()), named) || [named])
     if (isLink(p)) return { link: p, to: realOf(p), project: true };
   if (isWithin(js, projectDir) && path.resolve(js) !== projectDir) return null;
   for (const p of steps(named, path.resolve(file)) || []) {
@@ -333,7 +335,7 @@ function linkOnWay(named, file, js, projectDir) {
 }
 // The refusal for linkOnWay's link: code workspace.outside, naming the link, with what to do
 function linkedError({ link, to, project }, named) {
-  const rel = (p) => path.relative(WS, p).split(path.sep).join('/') || p;
+  const rel = (p) => path.relative(wsRoot(), p).split(path.sep).join('/') || p;
   return Object.assign(
     new Error(
       project
@@ -380,7 +382,7 @@ const linkOutError = ({ link, to, names, unlisted }) =>
       );
 // What the sandbox reads, as runSandboxed has it, but for the design's own cache folders (a run hands it those)
 const ownReads = (projectDir, { board = false, extra = [] } = {}) =>
-  readable({ board, extra, own: [projectDir, ...[path.join(WS, 'package.json')].filter((f) => !isLink(f))] });
+  readable({ board, extra, own: [projectDir, ...[path.join(wsRoot(), 'package.json')].filter((f) => !isLink(f))] });
 /**
  * The refusal runSandboxed gives a design whose project holds a link to a file or folder it may not read (another
  * project's, or one out of the workspace), or null: for a kept build, looked at before it is used (issue #762), so
@@ -401,7 +403,8 @@ export function projectLinkOut(file, { board = false } = {}) {
   }
   try {
     const projectDir = fs.realpathSync(named);
-    const shared = board && process.env.RULECAD_ROUTE_CACHE ? [path.resolve(process.env.RULECAD_ROUTE_CACHE)] : [];
+    const routes = board && routeCache(),
+      shared = routes ? [path.resolve(routes)] : [];
     const leads = linkOut(projectDir, ownReads(projectDir, { board, extra: shared }));
     return leads ? linkOutError(leads) : null;
   } catch {
@@ -962,7 +965,7 @@ export function runSandboxed({
   if (!warned) {
     warned = true;
     const w = networkWarning();
-    if (w) process.stderr.write(`Note: ${w}\n`);
+    if (w) workspace().note(`Note: ${w}`);
   }
   // (real paths: Node names an imported file by where it really is, so a workspace reached through a link still matches.
   // The project is the folder the design is in by its name, <project>/objects/<name>.js, as the tool keys its kept build
@@ -993,7 +996,7 @@ export function runSandboxed({
   // folder the sandbox reads anyway, never to another project or out of the workspace (linksIn)
   const own = [
     projectDir,
-    ...[path.join(WS, 'package.json')].filter((f) => !isLink(f)),
+    ...[path.join(wsRoot(), 'package.json')].filter((f) => !isLink(f)),
     ...[stages?.dir, board?.routes?.dir]
       .filter(Boolean)
       .map((dir) => ownFolder(path.resolve(dir)))

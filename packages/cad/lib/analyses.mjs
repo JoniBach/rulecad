@@ -5,7 +5,7 @@
 // It prints nothing: it gives findings, and writes only the reports and pictures it names in them.
 import path from 'node:path';
 import { fmt, evaluate } from './rules.mjs';
-import { WS, paths } from './workspace.mjs';
+import { wsRoot, paths } from './workspace.mjs';
 import { writeOutput } from './own-files.mjs';
 import { analysePart, readProblem, picture, settledFinding } from './optimise.mjs';
 
@@ -213,7 +213,11 @@ export async function analyses(b, d, tag = '') {
             stress: c.stress,
             ...(limit != null ? { limit } : {}),
           };
-          const refs = { problem: a.problem, part: part.name, ...(out ? { picture: path.relative(WS, out) } : {}) };
+          const refs = {
+            problem: a.problem,
+            part: part.name,
+            ...(out ? { picture: path.relative(wsRoot(), out) } : {}),
+          };
           const least = Math.min(safety ?? Infinity, fatigue ?? Infinity),
             judged = strengthJudged(least, minSafety, safety);
           // A peak beside a support or load is said, with the peak away from the cells beside them: there a hold on a few
@@ -349,9 +353,9 @@ export async function analyses(b, d, tag = '') {
         );
         found.push({
           level: 'info',
-          text: `report (${grid}): ${path.relative(WS, report)}`,
+          text: `report (${grid}): ${path.relative(wsRoot(), report)}`,
           code: 'fea.report',
-          refs: { report: path.relative(WS, report) },
+          refs: { report: path.relative(wsRoot(), report) },
         });
         return found;
       })()),

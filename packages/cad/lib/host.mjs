@@ -15,6 +15,7 @@
 //   the server itself. Node's host runs the design where it is; memoryHost copies the design's project from memory into
 //   a temporary folder for the sandbox to read, and removes it after. A host without runDesign runs a design only when
 //   the caller trusts it (build's { trusted: true }).
+import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -47,9 +48,32 @@ export const nodeHost = {
   runDesign: (request) => import('./sandbox.mjs').then((s) => s.runSandboxed(request)), // (loaded when first used: sandbox.mjs reads the workspace, which reads through this host)
 };
 
+// The host a call is served by: the host of the workspace it runs in (workspace.mjs openWorkspace and withWorkspace,
+// carried through every await of the call by an AsyncLocalStorage), else the process's own (useHost's, Node's unless a
+// test or a browser sets another). Two workspaces open in one process, each with its own host, so never share one.
+const scope = new AsyncLocalStorage();
 let current = nodeHost;
-/** The host the core uses now. */
-export const host = new Proxy({}, { get: (_, k) => current[k] });
+const inUse = () => scope.getStore()?.host ?? current;
+/** The host the core uses now: the workspace's own, inside withWorkspace; else the process's (useHost). */
+export const host = new Proxy({}, { get: (_, k) => inUse()[k] });
+/**
+ * The host object itself that `host` serves now (the workspace's own, else the process's).
+ * @returns {typeof nodeHost}
+ */
+export const hostInUse = () => inUse();
+/**
+ * The process's own host, as useHost last set it: what a call outside any workspace's scope is served by.
+ * @returns {typeof nodeHost}
+ */
+export const processHost = () => current;
+/**
+ * Run `fn` with `ws` as the workspace in use (workspace.mjs withWorkspace, which is what code outside this module
+ * calls): `host`, and every reader of the workspace, then serve that workspace, through every await of the call.
+ * @template T @param {{ host: object }} ws @param {() => T} fn @returns {T}
+ */
+export const inScope = (ws, fn) => scope.run(ws, fn);
+/** The workspace a call runs in (inScope), or undefined outside one. @returns {{ host: object } | undefined} */
+export const scoped = () => scope.getStore();
 /** Use another host (until the returned function is called). @param {Partial<typeof nodeHost>} h @returns {() => void} */
 export function useHost(h) {
   const before = current;
@@ -69,7 +93,10 @@ const MEMORY_WRITERS = new WeakSet();
  * whatever it is named. Where it does, the files it writes are not looked at on disk for links.
  * @returns {boolean}
  */
-export const writesInMemory = () => MEMORY_WRITERS.has(current.writeText) && MEMORY_WRITERS.has(current.remove);
+export const writesInMemory = () => {
+  const h = inUse();
+  return MEMORY_WRITERS.has(h.writeText) && MEMORY_WRITERS.has(h.remove);
+};
 
 // What a file is checked by before readJson reads it: workspace.mjs sets this to its ownFile, so that a JSON file of the
 // workspace (a rule set, a project, a design, an assembly) is read only where it really is inside the workspace, never
@@ -164,6 +191,22 @@ function toolModules() {
   return null;
 }
 
+// Whether `f` is the folder `root` or lies inside it, by whole folder names: /root2 is not inside /root, as it was when
+// this compared the start of the two names (a workspace in memory at /rulecad-memory then read and wrote the files of
+// /rulecad-memory2 as its own). On macOS and Windows, whose discs do not tell capitals from small letters, a path that
+// differs from root only in its capitals counts as inside too: it is then looked up in memory, where it is not, rather
+// than read from the disc, where it could be a file of the folder root names (issue #500).
+const FOLDS = process.platform === 'darwin' || process.platform === 'win32';
+/**
+ * Whether `f` is `root` or lies inside it, comparing whole folder names (capitals aside on macOS and Windows).
+ * @param {string} root @param {string} f @returns {boolean}
+ */
+export function insideRoot(root, f) {
+  const fold = (p) => (FOLDS ? p.toLowerCase() : p);
+  const rel = path.relative(fold(path.resolve(root)), fold(path.resolve(f)));
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
 /**
  * A workspace in memory: { [path]: text } under root. Reads outside root come from disk (the tool, its rule sets);
  * writes stay in memory. A design module is loaded from its text, its imports of @jscad/modeling and @rulecad/shapes
@@ -171,10 +214,11 @@ function toolModules() {
  * project's files into a temporary folder, with a link to the tool's packages, and runs it in the sandbox from there.
  * @param {Record<string, string>} files paths relative to root @param {{ root?: string }} [options]
  */
-export function memoryHost(files = {}, { root = path.resolve('/rulecad-memory') } = {}) {
+export function memoryHost(files = {}, { root = '/rulecad-memory' } = {}) {
+  root = path.resolve(root); // (given with a trailing slash, or ../ in it: the one folder)
   const mem = new Map(Object.entries(files).map(([k, v]) => [path.resolve(root, k), v])),
     times = new Map();
-  const inside = (f) => path.resolve(f).startsWith(root);
+  const inside = (f) => insideRoot(root, f);
   const tick = () => Date.now() + times.size;
   const req = createRequire(import.meta.url);
   const bare = (spec) => pathToFileURL(req.resolve(spec)).href;

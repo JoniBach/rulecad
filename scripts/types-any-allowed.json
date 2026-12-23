@@ -874,7 +874,6 @@
   "packages/cad/lib/wires.d.mts: wireRoutesOf(s)",
   "packages/cad/lib/wires.d.mts: wireRoutesOf() returns",
   "packages/cad/lib/workspace.d.mts: trust() returns",
-  "packages/cad/lib/workspace.d.mts: printerOf(project)",
   "packages/cad/lib/workspace.d.mts: ruleSetOf(u)",
   "packages/cad/lib/workspace.d.mts: ruleSetOf(project)",
   "packages/cad/lib/workspace.d.mts: ruleSetOf(dir)",

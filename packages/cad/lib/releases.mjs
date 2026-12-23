@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { insideWorkspace } from './rules.mjs';
-import { WS, paths } from './workspace.mjs';
+import { wsRoot, paths } from './workspace.mjs';
 import { host, readJson, readOwnText, writesInMemory } from './host.mjs';
 import { CadError } from './errors.mjs';
 import { locate, locateIn, build, readObject } from './design.mjs';
@@ -77,7 +77,7 @@ function releasable() {
         'not released: a release is kept in git (a commit and a tag), and git is not installed on this computer. Install it (https://git-scm.com), then release again',
       );
     throw new Error(
-      `not released: a release is kept in git (a commit and a tag), and ${WS} is not a git repository yet. Make it one and commit your designs (git init, then git add -A and git commit -m "My designs"), then release again`,
+      `not released: a release is kept in git (a commit and a tag), and ${wsRoot()} is not a git repository yet. Make it one and commit your designs (git init, then git add -A and git commit -m "My designs"), then release again`,
     );
   }
   try {
@@ -162,7 +162,7 @@ function commitAndTag(list, subject, tag, message, kept, { push = false, trailer
 function changelog(dir, heading, message, reasons) {
   const f = path.join(dir, 'CHANGELOG.md');
   const same = `## ${heading.slice(0, heading.indexOf(' ('))} (`,
-    logFile = path.relative(WS, f).split(path.sep).join('/');
+    logFile = path.relative(wsRoot(), f).split(path.sep).join('/');
   const entries = (text) => text.replace(/^# .*\n+/, '').split(/^(?=## )/m);
   const committed = new Map(); // heading -> how many committed entries have it
   try {
@@ -239,7 +239,7 @@ async function releaseObject(d, o, steps, { batch = false } = {}) {
   const allowed = [
     ...files(d, object, b),
     `projects/${d.project}/CHANGELOG.md`,
-    path.relative(WS, printsFile(d)).split(path.sep).join('/'),
+    path.relative(wsRoot(), printsFile(d)).split(path.sep).join('/'),
   ];
   if (!batch) {
     releasable(); // releaseAll checked these first
@@ -252,7 +252,7 @@ async function releaseObject(d, o, steps, { batch = false } = {}) {
   // (the tag records what the build read besides the design's own files: lib/versions.mjs readsLine)
   const notes = [b.circuit ? `engine: ${engineId()}` : '', readsLine(b)].filter(Boolean);
   commitAndTag(
-    [...files(d, object, b), log].filter((f) => fs.existsSync(path.join(WS, f))),
+    [...files(d, object, b), log].filter((f) => fs.existsSync(path.join(wsRoot(), f))),
     `${tag}: ${message}`,
     tag,
     `${kind}: ${message}${notes.length ? `\n\n${notes.join('\n')}` : ''}`,

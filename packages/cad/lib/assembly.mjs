@@ -29,7 +29,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluate, loadRuleSet } from './rules.mjs';
 import { estimatesFinding } from './estimates.mjs';
-import { WS, paths, printerOf, ruleSetOf } from './workspace.mjs';
+import { wsRoot, workspace, withWorkspace, paths, printerOf, ruleSetOf } from './workspace.mjs';
 import { plainName, isPlainName } from './names.mjs';
 import { refuseMalformed } from './schema.mjs';
 import { locateIn, build, readObject, jscad } from './design.mjs';
@@ -123,7 +123,7 @@ export function assemblyOverrides(ref, set) {
   const names = Object.keys(set);
   if (!names.length) return {};
   const [project] = ref.split('/'),
-    file = path.relative(WS, assemblyPath(ref)),
+    file = path.relative(wsRoot(), assemblyPath(ref)),
     a = readJson(assemblyPath(ref));
   // (the file against its schema first, as the build reads it: a malformed list is refused by file and field)
   refuseMalformed(a, 'assembly', file, duplicateIds(a, file));
@@ -231,7 +231,11 @@ function facesWhenRead(o, make) {
 // overrides: { itemId: { variable: value } }, set on this assembly's items by the assembly that uses it.
 // opts: { mirror: true } builds each object with its mirror settings (cad show); { assembly } builds that assembly, as
 // read, in place of the file's (cad frame --size --write checks what it would write before writing it).
-export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) {
+// opts.workspace: the workspace to build in (workspace.mjs openWorkspace), else the one the call runs in.
+export function buildAssembly(ref, stack = [], overrides = {}, opts = {}) {
+  return withWorkspace(opts.workspace, () => buildAssemblyHere(ref, stack, overrides, opts));
+}
+async function buildAssemblyHere(ref, stack, overrides, opts) {
   await measurer();
   const outer = overrides;
   const [project, name] = ref.split('/');
@@ -239,7 +243,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
   let a = opts.assembly ? structuredClone(opts.assembly) : readJson(assemblyPath(ref));
   // The file against its schema first, and each id in it once: a mistake is named by its file and field, never met later
   // as a JavaScript error naming neither (issue #523)
-  const file = `${path.relative(WS, assemblyPath(ref))}${opts.assembly ? ' (as it would be written)' : ''}`;
+  const file = `${path.relative(wsRoot(), assemblyPath(ref))}${opts.assembly ? ' (as it would be written)' : ''}`;
   refuseMalformed(a, 'assembly', file, duplicateIds(a, file));
   // A pose may set items' variables as well as joints ("cocked": { "run": -30, "action.travel": 25 }): a flexure bent
   // as the pose bends it, while the part itself is printed as drawn. The pose being built sets them on its items.
@@ -2051,17 +2055,22 @@ async function measurer() {
 
 // Overlaps between placed parts, remembered across runs (.cache/overlaps.json): a part is its build (the build cache's
 // hash: everything it's made from) and where it's placed, so after an edit only the pairs it touches are measured again
-const OVERLAPS = paths.cache('overlaps.json');
-let remembered = null,
-  fresh = 0;
+// (each workspace's own, kept on it while it is open: workspace.mjs Workspace kept)
+const OVERLAPS = () => paths.cache('overlaps.json');
+const memo = () => {
+  const k = workspace().kept;
+  if (!k.has('overlaps')) k.set('overlaps', { remembered: null, fresh: 0 });
+  return k.get('overlaps');
+};
 const solidOf = (p) => p.collide ?? p.geometry; // (a beam by its envelope: lib/beams.mjs)
 // What was measured of two placed parts, remembered under the measure's words: measured again where nothing good is kept
 function recalled(pa, pb, words, good, measure) {
   if (!pa.hash || !pb.hash) return measure(solidOf(pa), solidOf(pb));
-  remembered ||= (() => {
-    const kept = readCacheJson(OVERLAPS); // (one cut short or spoiled: nothing remembered)
+  const m = memo();
+  const remembered = (m.remembered ||= (() => {
+    const kept = readCacheJson(OVERLAPS()); // (one cut short or spoiled: nothing remembered)
     return kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
-  })();
+  })());
   const at = (p) =>
     `${p.hash}@${Array.from(p.m || [])
       .map((x) => Math.round(x * 1e6) / 1e6)
@@ -2073,7 +2082,7 @@ function recalled(pa, pb, words, good, measure) {
       .digest('hex');
   if (!good(remembered[k])) {
     remembered[k] = measure(solidOf(pa), solidOf(pb));
-    fresh++;
+    m.fresh++;
   }
   return remembered[k];
 }
@@ -2100,8 +2109,9 @@ function pairOverlap(pa, pb) {
 const pairDepth = (pa, pb) =>
   recalled(pa, pb, 'flush+crossing+tracks+films+on-surface+depth', (kept) => typeof kept === 'number', overlapDepth);
 function saveOverlaps() {
-  if (!fresh) return;
-  if (writeCacheFile(OVERLAPS, JSON.stringify(remembered))) fresh = 0; // (one that can't be written is only slower)
+  const m = memo();
+  if (!m.fresh) return;
+  if (writeCacheFile(OVERLAPS(), JSON.stringify(m.remembered))) m.fresh = 0; // (one that can't be written is only slower)
 }
 
 // A screw and what it is threaded into (its part, its nut, its insert) share space by design: fasten's hardware says which

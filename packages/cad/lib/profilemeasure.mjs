@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { signedArea, polygonSection, slotModel } from '@rulecad/frames';
 import { fmt } from './rules.mjs';
-import { WS, paths, RULE_DIRS } from './workspace.mjs';
+import { wsRoot, paths, RULE_DIRS } from './workspace.mjs';
 import { readJson } from './host.mjs';
 import { picture } from './preview.mjs';
 import { AXES, axisOf, readMesh, bounds, section, profiles, loops as chain, limitingLicence } from './mesh.mjs';
@@ -473,12 +473,12 @@ export async function measureProfile(file, o = {}) {
     throw new Error(
       `${path.basename(file)}: a profile is measured from an STL or 3MF model of the beam, or a DXF of its section (not ${ext || 'a file with no extension'})`,
     );
-  const rulesDir = path.join(WS, 'rules'),
+  const rulesDir = path.join(wsRoot(), 'rules'),
     to = path.join(rulesDir, `${name}.json`),
     outlineTo = path.join(rulesDir, 'outlines', `${name}.json`);
   // the kit holds no maker's outline: this writes to a workspace, never into the published rules
   const kit = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/rules/vocabulary.json')));
-  if (fs.realpathSync(fs.existsSync(rulesDir) ? rulesDir : WS).startsWith(fs.realpathSync(kit)))
+  if (fs.realpathSync(fs.existsSync(rulesDir) ? rulesDir : wsRoot()).startsWith(fs.realpathSync(kit)))
     throw new Error(
       "this is the kit's own rules folder: a measured outline goes into a workspace of your own, never into the kit",
     );
