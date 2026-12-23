@@ -37,6 +37,12 @@ The libraries' documentation site is published beside the model page at https://
   `node scripts/codes.mjs --write` from each package's `codes.mjs`, never by hand). A guide
   is never named as a library, nor `reference`: its page would replace that page.
 - `src/` holds the style, the 3D stage the demos share, and one demo module per package.
+- `gallery/` holds the pictures of the kit's own designs that `node scripts/gallery.mjs` makes with `cad preview`, and
+  `guides/gallery.md`, the page that shows them, which the script writes too. The front pages (the root README, cad's
+  README, TUTORIAL.md and EXAMPLES.md) show some of them. Every page names a picture by its address on
+  raw.githubusercontent.com, so GitHub, npm and this site all show it; the site copies it beside the page.
+  `photos/` is for photographs of printed parts, named the same way. `test/pictures.test.mjs` fails for a picture
+  that is not there, a front page with none, or a gallery page the script would write otherwise.
 
 ```sh
 npm run docs                               # builds the model page and the docs into docs/_site
