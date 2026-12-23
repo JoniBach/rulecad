@@ -87,6 +87,11 @@ export const codes = {
     meaning: 'A bought item of an assembly: what to buy, from its rule set.',
     fix: 'Nothing to do: the parts list.',
   },
+  'cad.refused': {
+    levels: ['refused'],
+    meaning: 'cad refused the command for the reason its message gives: a refusal with no code of its own yet.',
+    fix: 'Read the message: it says what was wrong and what to give instead.',
+  },
   'command.unknown': {
     levels: ['refused'],
     meaning: 'There is no cad command by that name.',
@@ -127,6 +132,11 @@ export const codes = {
     levels: ['refused'],
     meaning: 'The design used more memory than its limit, and was stopped.',
     fix: 'Make the design lighter (fewer or coarser shapes), or raise the limit in cad.config.json.',
+  },
+  'design.missing': {
+    levels: ['refused'],
+    meaning: 'There is no design (its .js and .json) at the place given.',
+    fix: 'Check the name (<project>/<object>), or make it with cad new.',
   },
   'design.place': {
     levels: ['refused'],
@@ -229,11 +239,6 @@ export const codes = {
     meaning: 'There is no place in the JSON to add the value to.',
     fix: 'Add the place first, or name one that is there.',
   },
-  'edit.range': {
-    levels: ['refused'],
-    meaning: "A value is outside its variable's tweak range.",
-    fix: 'Change the range first if it should go there.',
-  },
   'edit.referenced': {
     levels: ['refused'],
     meaning: 'An entry to remove is named by others.',
@@ -273,11 +278,6 @@ export const codes = {
     levels: ['refused'],
     meaning: '"engine" in cad.config.json is not one cad knows.',
     fix: 'Set it to "manifold" (with manifold-3d installed) or "jscad", or leave it out.',
-  },
-  error: {
-    levels: ['refused'],
-    meaning: 'An error with no code of its own.',
-    fix: 'Read its message; it names what went wrong.',
   },
   'fasten.load': {
     levels: ['pass', 'info', 'warn'],
@@ -936,6 +936,11 @@ export const codes = {
     levels: ['info'],
     meaning: 'How a bearing or shaft seat is drawn, and the fit it rests on.',
     fix: 'Nothing to do: the sizes to check on a test print.',
+  },
+  'set.range': {
+    levels: ['refused'],
+    meaning: "A value set (cad set, or cad check --set) is outside its variable's tweak range, or is not a number.",
+    fix: 'Give a number within the range the message names, or change the range first if it should go there.',
   },
   'service.mount': {
     levels: ['info'],

@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { validate, schema } from '../lib/schema.mjs';
 
 // cad's cache key (lib/cache-file.mjs), for every run of the command a test starts and every test that loads cad's own
 // modules: the tests' own, in the system's temporary folder, never the user's in ~/.config/rulecad
@@ -192,8 +193,28 @@ const told = (r) =>
   `cad ${r.args.join(' ')}\n(in ${r.ws})\nexited ${r.status ?? `on ${r.signal}${r.timedOut ? `: it ran past ${r.timeout / 1000} s, so it may hang` : ''}`}\n${r.out}`;
 
 /**
+ * What is wrong with a `--json` answer that carries findings or a refusal, against the published shape of them,
+ * schemas/check-output.schema.json (each finding against schemas/finding.schema.json): ["path: problem", ...], empty
+ * when it fits, and empty for an answer of another shape (cad values, cad rules list), which that schema does not cover.
+ * Every check a test reads through findingsOf, cad.findings or cad.json is held to it (issue #504).
+ * @param {any} json what the run printed, read as JSON
+ */
+export function answerProblems(json) {
+  if (!json || typeof json !== 'object' || Array.isArray(json) || !('findings' in json || 'error' in json)) return [];
+  return validate(json, schema('check-output')).map((x) => `${x.path}: ${x.message}`);
+}
+const heldToShape = (r) => {
+  const bad = answerProblems(r.json);
+  if (bad.length)
+    assert.fail(
+      `the --json answer is not in the published shape (schemas/check-output.schema.json):\n${bad.slice(0, 8).join('\n')}\n${told(r)}`,
+    );
+};
+
+/**
  * The findings a `--json` run printed, after checking its exit status agrees with them: 1 when a finding fails, 0 when
- * none does. A run that printed no findings, stopped, or exited otherwise fails the test.
+ * none does, and that the answer is in its published shape (answerProblems). A run that printed no findings, stopped,
+ * or exited otherwise fails the test.
  * @param {ReturnType<typeof runCad>} r the run
  */
 export function findingsOf(r) {
@@ -204,6 +225,7 @@ export function findingsOf(r) {
     assert.fail(
       `a run ${want ? 'with a failing finding should exit 1' : 'with no failing finding should exit 0'}, and this one did not:\n${told(r)}`,
     );
+  heldToShape(r);
   return findings;
 }
 
@@ -238,6 +260,7 @@ export function cadIn(ws, options = {}) {
       const r = go(args);
       if (r.status !== 0 && !AUDIT) assert.fail(`a run that should succeed did not:\n${told(r)}`);
       if (r.json === undefined) assert.fail(`the run printed no JSON:\n${told(r)}`);
+      heldToShape(r);
       return r.json;
     },
     refused: (want, ...args) => {

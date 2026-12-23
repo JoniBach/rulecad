@@ -15,7 +15,7 @@ import { paths, printerOf, ruleSetOf, RULE_DIRS } from './workspace.mjs';
 import { host, readOwnText } from './host.mjs';
 import { plainName, isPlainName } from './names.mjs';
 import { locate, readObject, objectSets } from './design.mjs';
-import { resolve, evaluate, peekRuleSet, isName } from './rules.mjs';
+import { resolve, evaluate, peekRuleSet, isName, fmt } from './rules.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
 import { framesContext } from './beams.mjs';
 import { plasticNamed, plasticOf, FOOT_NAMES, JOIN_NAMES } from './fittings.mjs';
@@ -119,9 +119,10 @@ export async function setVariables(ref, changes, { create = false, dryRun = fals
       const lo = typeof t.min === 'number' ? t.min : -Infinity,
         hi = typeof t.max === 'number' ? t.max : Infinity;
       if (v < lo || v > hi)
+        // (set.range, as cad check --set refuses the same value: one code for out of range, issue #504)
         throw new CadError(
-          'edit.range',
-          `${name} = ${v} is outside its range, ${t.min ?? '…'} to ${t.max ?? '…'} (change the range first if it should go there)`,
+          'set.range',
+          `${name} = ${fmt(v)} is outside its range, ${t.min ?? '…'} to ${t.max ?? '…'} (change the range first if it should go there)`,
           { file: d.json, path: `variables.${name}` },
         );
     }

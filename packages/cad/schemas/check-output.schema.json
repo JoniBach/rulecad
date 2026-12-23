@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://jonibach.github.io/rulecad/schemas/check-output.schema.json",
+  "title": "rulecad --json answer",
+  "description": "What cad prints with --json when a command answers with findings (cad check, cad set, cad add, cad export, cad plates, cad plot) or refuses: its format and version, the command, what it is about and its findings, or the refusal. A command adds keys of its own beside these (title, version, file, changes, ...). The format's version goes up when a key is taken away or renamed, or its meaning changes; a key added leaves it as it is.",
+  "anyOf": [{ "$ref": "#/$defs/answer" }, { "$ref": "#/$defs/refusal" }],
+  "$defs": {
+    "format": {
+      "description": "The name and version of this shape.",
+      "const": "rulecad.check/1"
+    },
+    "answer": {
+      "type": "object",
+      "required": ["format", "command", "subject", "kind", "findings"],
+      "properties": {
+        "format": { "$ref": "#/$defs/format" },
+        "command": { "description": "The command that answered: check, set, add, export, ...", "type": "string" },
+        "subject": {
+          "description": "What it is about, as named on the command line: <project>/<object>, <project>/<assembly>, <project>/<problem> or <project>.",
+          "type": ["string", "null"]
+        },
+        "kind": {
+          "description": "What sort of thing the subject is. An assembly's own kind (fit, mechanism, plate, ...) is assemblyKind.",
+          "type": ["string", "null"],
+          "enum": ["object", "board", "assembly", "problem", "project", null]
+        },
+        "assemblyKind": { "description": "An assembly's own kind: fit, mechanism, plate, ...", "type": "string" },
+        "findings": { "type": "array", "items": { "$ref": "finding.schema.json" } }
+      }
+    },
+    "refusal": {
+      "type": "object",
+      "required": ["format", "command", "error"],
+      "properties": {
+        "format": { "$ref": "#/$defs/format" },
+        "command": {
+          "description": "The command that refused, or null when the command line named none cad has.",
+          "type": ["string", "null"]
+        },
+        "error": {
+          "description": "Why it refused: a code for programs (packages/cad/codes.mjs lists each; cad.refused where it has none of its own), the message for people, and where known the file, its line and the JSON path to fix.",
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": { "type": "string", "minLength": 1 },
+            "message": { "type": "string" },
+            "file": { "type": "string" },
+            "line": { "type": "integer" },
+            "path": { "type": "string" },
+            "refs": {}
+          }
+        }
+      }
+    }
+  }
+}

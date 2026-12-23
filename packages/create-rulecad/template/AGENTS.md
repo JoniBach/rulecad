@@ -75,9 +75,14 @@ not take is refused by name. The full guide is @rulecad/cad's README.)
    these commands, not by hand: each checks its edit first, `--dry-run` shows it, and `--json` gives what changed and
    the checks. `cad remove` refuses to take out what other entries name and lists them; add `--with-refs` only once
    the person agrees those go too. `npx cad values` lists an object's numbers; `npx cad why <project>/<object>.<name>` shows what a
-   value depends on, down to the rules (estimates marked). `--json` on check, values and why gives data to act on:
-   each finding has a level, a code, its numbers and where it is. The level is `pass`, `info` (a note to read, such
-   as a weight or a figure used because none was given: not a fault), `warn` or `fail`; report `warn` and `fail`.
+   value depends on, down to the rules (estimates marked). `--json` on check, values and why gives data to act on.
+   A check's or an edit's answer is `{ format, command, subject, kind, findings }` (`format` is `rulecad.check/1`:
+   another version means a key was renamed or taken away), a refusal's `{ format, command, error: { code, message } }`
+   (`cad.refused`: no code of its own, read the message); both are published as schemas
+   (node_modules/@rulecad/cad/schemas/check-output.schema.json). Each finding has a level, a code, its numbers
+   (`values`) and where it is (`at`, a point in mm; `box`, the space it covers). The level is `pass`, `info` (a note
+   to read, such as a weight or a figure used because none was given: not a fault), `warn` or `fail`; report `warn`
+   and `fail`.
    What each code means and what to do about it is on the kit's page of finding codes (docs/guides/finding-codes.md,
    on the docs site); a program reads the same list as `import { codes } from '@rulecad/cad/codes'`.
 3. `npx cad release <project>/<object> -m "what changed, for the person" --dry-run` shows the bump and why. If it's
