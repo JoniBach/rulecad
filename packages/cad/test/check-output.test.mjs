@@ -226,6 +226,27 @@ export function main (v) {
     assert.equal(raw.level, 'fail');
     assert.match(raw.text, /Line 6 lists a polyhedron's faces, which number its corners rather than measure anything/);
     assert.deepEqual(raw.refs.faces, [6]);
+    // cad plates checks each bed as cad check does: the open part fails there too, on the plate the plates command
+    // writes and when that plate is checked by name
+    write('projects/home/assemblies/kit.json', {
+      title: 'Kit',
+      kind: 'fit',
+      items: [{ id: 'o', object: 'open', at: [0, 0, 0] }],
+    });
+    const plates = cad.run('plates', 'home/kit', '--json');
+    const onBed = plates.json.checks.flatMap((x) => x.findings).filter((x) => x.code === 'print.closed');
+    assert.deepEqual(
+      onBed.map((x) => x.level),
+      ['fail'],
+      JSON.stringify(onBed),
+    );
+    const plate = plates.json.plates[0].name;
+    const checked = cad.findings('check', `home/${plate}`, '--json').filter((x) => x.code === 'print.closed');
+    assert.deepEqual(
+      checked.map((x) => x.level),
+      ['fail'],
+      JSON.stringify(checked),
+    );
   } finally {
     done();
   }

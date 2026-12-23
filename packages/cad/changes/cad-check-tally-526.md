@@ -27,7 +27,7 @@ bump: minor
 
 - **A surface with holes in it now fails `cad check`** (`print.closed`, fail: edges with nothing on their other side).
   It was a warning: a slicer may patch the holes, but it guesses at the shape to do so. `cad release` is refused on it
-  in the same way. `@rulecad/printcheck` on its own still warns of it, as does the viewer.
+  in the same way, and `cad plates` (and `cad kit`) fail it in each bed's check. `@rulecad/printcheck` on its own still warns of it, as does the viewer.
 - The overlaps kept in `.cache/overlaps.json` are kept with their box, under new keys: the first assembly check after
   the update measures each pair that touches again (minutes, for a machine), and later checks read them as before.
 - `cad export --open`, where the 3MF can't be opened (no Bambu Studio on a Mac, nothing for .3mf files elsewhere), says
