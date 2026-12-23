@@ -28,6 +28,15 @@ import {
 } from './fitting.mjs';
 import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
+/**
+ * @typedef {import('./finding-type.mjs').Finding} Finding
+ */
 
 const { polygon, cuboid } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -221,7 +230,7 @@ export const sideToFit = (w) => [0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, -w / 2, 0, 
  * the round so a head's seat is whole. holes: { thread, y, top, kind }, from the face at height top down through the
  * part and its tongue, or { thread, y, depth, kind, from: 'face' }, a blind hole up from the contact face; pockets: { y, top, d, depth }, round pockets from the face at height top.
  * @param {{ loop: number[][], width: number, tongue?: object, holes?: object[], pockets?: object[], pr: object, ops?: object }} o
- * @returns {object} a JSCAD geom3 in its print pose
+ * @returns {Solid} a JSCAD geom3 in its print pose
  */
 export function sidePart({ loop, width, tongue = null, holes = [], pockets = [], pr, ops = null }) {
   const root = pfig(pr, 'fit'),
@@ -294,7 +303,7 @@ export function weigh(m, solid, density) {
 export { closing as closingFindings };
 /**
  * @internal A part's fitting.margin: its strength over its stress at its load, against the margin asked.
- * @param {{ margin: number, material: string, load: { force: number }, stress: number }} m @param {number} S the plastic's strength, MPa @param {string} marginText what the load does @returns {object}
+ * @param {{ margin: number, material: string, load: { force: number }, stress: number }} m @param {number} S the plastic's strength, MPa @param {string} marginText what the load does @returns {Finding}
  */
 export function marginFinding(m, S, marginText) {
   const ok = m.margin >= want() - 1e-9;
@@ -431,7 +440,7 @@ export function panelModel(sheet, thickness, o = {}) {
 /**
  * A panel's solid: the sheet from [0, 0] to its size on x and y, z from 0 to its thickness, its corners rounded and its
  * holes cut. @param {Panel} m panelModel's @param {{ printer?: object, ops?: object }} [o] ops: booleans to cut with, JSCAD's where left out
- * @returns {object} a JSCAD geom3, with .model
+ * @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model
  */
 export function panel(m, o = {}) {
   if (m?.kind !== 'panel')
@@ -479,7 +488,7 @@ export function panel(m, o = {}) {
  * thick enough that a screw sold engages its nut and stops short of the slot's floor. It prints on its side.
  * @param {string | object} profile @param {{ sheet: number, face?: string, thread?: string, head?: 'cap' | 'button', nut?: string, load?: number, grip?: number, printer?: object, material?: string | object, given?: object }} o
  *   sheet: the panel's thickness; grip: how far it reaches over the panel (default PANEL_DEFAULTS.grip)
- * @returns {object} the clip's model: edge (where the panel's edge goes, from the slot's centre line), height, screws, grams, margin, findings
+ * @returns {FrameModel} the clip's model: edge (where the panel's edge goes, from the slot's centre line), height, screws, grams, margin, findings
  */
 export function panelClipModel(profile, o = {}) {
   const what = 'panelClipModel';
@@ -590,7 +599,7 @@ export function panelClipModel(profile, o = {}) {
 /**
  * A panel clip's solid, from panelClipModel's model: on its side to print (pose 'print'), or fitted (pose 'fit').
  * tongues: false leaves the tongue off; ops: booleans to join and cut with.
- * @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object, printer?: object }} [o] @returns {object} a JSCAD geom3, with .model
+ * @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object, printer?: object }} [o] @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model
  */
 export function panelClip(m, o = {}) {
   if (m?.fitting !== 'panel-clip')
@@ -617,7 +626,7 @@ export function panelClip(m, o = {}) {
  * Its frame: the two slots' centre lines along x and y, crossing at the origin, the panel's corner toward +x +y, z out
  * of the faces. It prints its top face down.
  * @param {string | object} profile @param {{ sheet: number, face?: string, thread?: string, head?: 'cap' | 'button', nut?: string, load?: number, grip?: number, printer?: object, material?: string | object, given?: object }} o
- * @returns {object} the corner's model
+ * @returns {FrameModel} the corner's model
  */
 export function panelCornerModel(profile, o = {}) {
   const what = 'panelCornerModel';
@@ -703,7 +712,7 @@ export function panelCornerModel(profile, o = {}) {
 
 /**
  * A panel corner's solid: top face down to print (pose 'print'), or fitted (pose 'fit').
- * @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object, printer?: object }} [o] @returns {object} a JSCAD geom3, with .model
+ * @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object, printer?: object }} [o] @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model
  */
 export function panelCorner(m, o = {}) {
   if (m?.fitting !== 'panel-corner')
@@ -791,7 +800,7 @@ const lengthOk = (what, L) => {
  * A printed cover that closes a slot nothing uses: a thin flange on the face, a stem in the slot's opening and a barb
  * under each lip, leaning 45° so it prints. It prints lying down, its flange on the bed.
  * @param {string | object} profile @param {{ length: number, face?: string, printer?: object, material?: string | object, given?: object }} o
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function slotCoverModel(profile, o = {}) {
   const what = 'slotCoverModel';
@@ -883,7 +892,7 @@ export function slotCoverModel(profile, o = {}) {
   );
   return m;
 }
-/** A slot cover's solid: flange down to print (pose 'print'), or fitted (pose 'fit'). @param {object} m @param {{ pose?: 'print' | 'fit' }} [o] @returns {object} */
+/** A slot cover's solid: flange down to print (pose 'print'), or fitted (pose 'fit'). @param {object} m @param {{ pose?: 'print' | 'fit' }} [o] @returns {Solid} */
 export function slotCover(m, o = {}) {
   if (m?.fitting !== 'slot-cover')
     refuse('frames.kind', `slotCover: give a slot cover's model (slotCoverModel), not ${shown(m)}`, {
@@ -898,7 +907,7 @@ export function slotCover(m, o = {}) {
  * the fit, a groove as wide as the sheet with the fit, as deep as the lip and the cavity allow. Refused by name where
  * the sheet leaves walls thinner than the printer's lines allow. It prints lying down, its groove up.
  * @param {string | object} profile @param {{ sheet: number, length: number, face?: string, printer?: object, material?: string | object, given?: object }} o
- * @returns {object} its model: depth (how far the sheet goes into the slot past the face)
+ * @returns {FrameModel} its model: depth (how far the sheet goes into the slot past the face)
  */
 export function panelEdgeModel(profile, o = {}) {
   const what = 'panelEdgeModel';
@@ -984,7 +993,7 @@ export function panelEdgeModel(profile, o = {}) {
   );
   return m;
 }
-/** An in-slot panel edge's solid: floor down to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit' }} [o] @returns {object} */
+/** An in-slot panel edge's solid: floor down to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit' }} [o] @returns {Solid} */
 export function panelEdge(m, o = {}) {
   if (m?.fitting !== 'panel-edge')
     refuse('frames.kind', `panelEdge: give a panel edge's model (panelEdgeModel), not ${shown(m)}`, {
@@ -999,7 +1008,7 @@ export function panelEdge(m, o = {}) {
  * as high as the gap and the squeeze, so the closing door presses it onto the beam's face. Its walls lean 30° from
  * upright, so it prints lying on its base and folds rather than buckles. Best in PETG, which springs back where PLA creeps.
  * @param {{ gap: number, length: number, squeeze?: number, printer?: object, material?: string | object }} o
- * @returns {object} its model: strain (its walls' at the squeeze) against the plastic's limit
+ * @returns {FrameModel} its model: strain (its walls' at the squeeze) against the plastic's limit
  */
 export function gasketStripModel(o = {}) {
   const what = 'gasketStripModel';
@@ -1101,7 +1110,7 @@ export function gasketStripModel(o = {}) {
   );
   return m;
 }
-/** A gasket strip's solid, base down (its print pose and, turned over onto the door, its fitted one). @param {object} m @returns {object} */
+/** A gasket strip's solid, base down (its print pose and, turned over onto the door, its fitted one). @param {object} m @returns {Solid} */
 export function gasketStrip(m) {
   if (m?.fitting !== 'gasket-strip')
     refuse('frames.kind', `gasketStrip: give a gasket strip's model (gasketStripModel), not ${shown(m)}`, {

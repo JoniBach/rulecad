@@ -9,6 +9,9 @@
 // @rulecad/flexures keeps a copy of this file, line for line (it does not depend on @rulecad/shapes): its tests hold
 // the two the same, so a change here is made there too.
 import jscad from '@jscad/modeling';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
+ */
 
 const { geom3, poly3 } = jscad.geometries;
 
@@ -19,7 +22,7 @@ const { geom3, poly3 } = jscad.geometries;
  * along a line, say) is left as it is.
  * @param {object} solid a JSCAD geom3
  * @param {{ within?: number }} [o] within: how near two corners, or a corner and an edge, must be to be joined (mm)
- * @returns {object} a JSCAD geom3
+ * @returns {Solid} a JSCAD geom3
  */
 export function seal(solid, { within = 1e-5 } = {}) {
   if (!geom3.isA(solid)) throw new Error('seal: give a JSCAD solid (a geom3)');

@@ -297,6 +297,24 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
   line that installs the right one, rather than route with it.
 - Ordering is your click: `cad export` makes the fab zip and never places an order.
 
+## In TypeScript
+
+The package ships its types (a declaration file, ending .d.mts, beside each module), so an editor shows what each
+function takes, and a TypeScript program is checked against them. Many of the board functions still take and give
+plain objects (`any`); what is typed is held to it.
+
+```ts
+import { pinHeaders, kicadFiles } from '@rulecad/pcb';
+
+// a 2.54 mm header in two holes, with 3 mm of pin below the board
+const { boxes } = pinHeaders([{ x: 0, y: 0 }, { x: 2.54, y: 0 }], { below: 3 });
+console.log(boxes.length, boxes[0].min, boxes[0].max);
+
+declare const board: object[]; // yours: a board's Circuit JSON
+const files: Record<string, string> = await kicadFiles(board, 'macropad', { clearance: 0.2 });
+console.log(Object.keys(files)); // macropad.kicad_pcb, .kicad_sch, .kicad_pro, .kicad_dru
+```
+
 ## Licence
 
 MIT (see [LICENSE](LICENSE)). `fixedTraces` in route-input.mjs follows tscircuit's MIT-licensed `withFixedTraces`, and

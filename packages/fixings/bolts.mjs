@@ -11,6 +11,9 @@ import { materialOf, weakest } from './strength.mjs';
 import { n1, n2, refuse } from './util.mjs';
 import { threadModel } from './threads.mjs';
 import { screwModel, screw } from './hardware.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
+ */
 
 const { translate, rotateX } = jscad.transforms;
 
@@ -228,7 +231,8 @@ export function printedBoltModel(m, o = {}) {
  * as it prints: the head's top on the bed at z = 0, its tip up.
  * @param {string | object} m as printedBoltModel @param {object} [o] as
  * printedBoltModel @param {{ union: Function, subtract: Function }} [ops]
- * @returns {object} a JSCAD geom3 with .model holding printedBoltModel's numbers
+ * @returns {Solid & { model: ReturnType<typeof printedBoltModel> }}
+ *   a JSCAD geom3 with .model holding printedBoltModel's numbers
  */
 export function printedBolt(m, o = {}, ops) {
   const b = printedBoltModel(m, o),

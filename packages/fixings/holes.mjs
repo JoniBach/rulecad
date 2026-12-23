@@ -22,6 +22,9 @@ import {
 import { along, bore, OUT, DIRECTIONS } from './draw.mjs';
 import { materialClass, refuse } from './util.mjs';
 import { threadedHoleModel, threadedHole } from './threads.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
+ */
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -373,7 +376,7 @@ export function holeModel(m, o = {}) {
  *   mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', starts?:
  *   number, pitch?: number, segments?: number, display?: 'thread' | 'plain', flat?: boolean }} [o] as holeModel, and
  *   at: the point on the face where the hole starts. A clearance hole needs depth: the thickness it passes
- * @returns {object} a JSCAD geom3 to subtract, with .model holding holeModel's numbers
+ * @returns {Solid & { model: Hole }} a JSCAD geom3 to subtract, with .model holding holeModel's numbers
  */
 export function hole(m, o = {}) {
   const h = holeModel(m, o),

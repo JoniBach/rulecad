@@ -31,6 +31,12 @@ import {
   reason,
 } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { grid: feGrid, analyse, surfaceStress } = fea;
 const { polygon, cuboid } = jscad.primitives,
@@ -1297,7 +1303,7 @@ function bracketSolid(m, pr, tongues = true, ops = null) {
  * line on the slots' centre). tongues: false leaves them off (the body alone, which may not overlap a beam's envelope);
  * ops: booleans to join and cut with ({ union, subtract }, as @rulecad/shapes' ops gives), JSCAD's where left out.
  * @param {object | string} m a Bracket, or bracketModel's profile @param {object} [o] bracketModel's options, pose, tongues and ops
- * @returns {object} a JSCAD geom3, with .model
+ * @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model
  */
 export function bracket(m, o = {}) {
   const { pose = 'print', tongues = true, ops = null, ...rest } = o ?? {};
@@ -1669,7 +1675,7 @@ function plateSolid(m, pr, tongues = true, ops = null) {
  * 'fit': x along b, y along a, the contact face at z = 0 and the plate on +z, away from the beams). tongues: false leaves
  * them off; ops: booleans to join and cut with, as bracket's.
  * @param {object | string} m a Plate, or plateModel's profile @param {object} [o] plateModel's options, pose, tongues and ops
- * @returns {object} a JSCAD geom3, with .model
+ * @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model
  */
 export function plate(m, o = {}) {
   const { pose = 'print', tongues = true, ops = null, ...rest } = o ?? {};

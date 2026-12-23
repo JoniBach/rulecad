@@ -24,6 +24,15 @@ import {
   materialOf as sharedMaterialOf,
 } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
+/**
+ * @typedef {import('./finding-type.mjs').Finding} Finding
+ */
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -277,7 +286,7 @@ export function slotNutModel(which, change = {}, given = {}) {
  * it cannot be fitted at all. Where a slot's lips slope underneath (lip_angle), the nut seats lower, on its top corners, and
  * the room under the lips is measured from there.
  * @param {SlotNut | string} nut @param {import('./profile.mjs').Slot | string} slot @param {{ sets?: object, load?: Function }} [given]
- * @returns {object[]} findings, code slot_nut.fit or slot_nut.entry
+ * @returns {Finding[]} findings, code slot_nut.fit or slot_nut.entry
  */
 export function nutFit(nut, slot, given = {}) {
   const n = typeof nut === 'string' || !nut?.kind ? slotNutModel(nut, {}, given) : nut,
@@ -375,7 +384,7 @@ export function nutFit(nut, slot, given = {}) {
  * shaped to sit on them.
  * @param {SlotNut | string} nut @param {{ at?: number[], display?: 'preview' | 'link', given?: object }} [o]
  *   at: where its middle goes on the face (default the origin); display: link draws the body alone
- * @returns {object} a JSCAD geom3, with .model
+ * @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model
  */
 export function slotNut(nut, o = {}) {
   if (o === null || typeof o !== 'object' || Array.isArray(o))
@@ -987,7 +996,7 @@ function carrierSolid(m, fx) {
  * A printed carrier's solid, from carrierModel's model or its arguments. In the slot's frame (x along from the strip's
  * start, y across, z out of the face, the face at z = 0), or laid on the bed floor down to print.
  * @param {Carrier | string | object} m @param {object} [o] carrierModel's options, and pose: 'slot' (default) or 'print'
- * @returns {object} a JSCAD geom3, with .model
+ * @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model
  */
 export function carrier(m, o = {}) {
   const { pose = 'slot', ...rest } = o ?? {};
