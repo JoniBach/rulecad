@@ -26,7 +26,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/viewer"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/viewer#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/viewer/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },

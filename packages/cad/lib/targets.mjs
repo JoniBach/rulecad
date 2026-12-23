@@ -1,6 +1,6 @@
 // Targets: optional extras the command hands work to, named in cad.config.json's "targets". A name is either exactly one
 // of the kit's own (OWN_TARGETS in workspace.mjs: today only "gist"), or a module path inside the workspace, so anyone
-// can add their own (a smart mirror, a slicer, a printer). Every name but the kit's own is the workspace's code: it runs
+// can add their own (a second display, a slicer, a printer). Every name but the kit's own is the workspace's code: it runs
 // in the tool's process, so only once the workspace is trusted (cad trust), and never from outside the workspace. No
 // path is ever made from a name to find one of the kit's own.
 //   show:    export async function show({ title, ttl, mesh, card }) puts a model somewhere to look at.

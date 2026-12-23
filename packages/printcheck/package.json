@@ -40,7 +40,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/printcheck"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/printcheck#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/printcheck/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },

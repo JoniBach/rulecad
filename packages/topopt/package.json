@@ -37,7 +37,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/topopt"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/topopt#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/topopt/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
