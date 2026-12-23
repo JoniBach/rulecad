@@ -62,11 +62,11 @@ Two formats are versioned on their own, and their READMEs already say how; they 
 | `@rulecad/fea` | main entry; `./threads`, `./frame`, `./layout`, `./geom`, `./codes` | experimental |
 | `@rulecad/fit` | main entry | experimental |
 | `@rulecad/fixings` | main entry; `./check`, `./codes` (`./internal` is for the kit's own packages, never stable) | experimental |
-| `@rulecad/flexures` | main entry; `./codes` | experimental |
-| `@rulecad/frames` | main entry; `./check`, `./codes` | experimental |
+| `@rulecad/flexures` | main entry; `./bistables`, `./pivots`, `./lattices`, `./inputs`, `./codes` | experimental |
+| `@rulecad/frames` | main entry; `./check`, `./guides`, `./panels`, `./joints`, `./codes` | experimental |
 | `@rulecad/gears` | main entry; `./diagram`, `./codes` | experimental |
 | `@rulecad/keyboard-layout` | main entry | experimental |
-| `@rulecad/model-link` | main entry; `./codes` (the link format: as above) | experimental |
+| `@rulecad/model-link` | main entry; `./matrix`, `./codes` (the link format: as above) | experimental |
 | `@rulecad/motors` | main entry; `./diagram`, `./codes` | experimental |
 | `@rulecad/pcb` | main entry; `./codes` | experimental |
 | `@rulecad/printcheck` | main entry; `./codes` | experimental |
