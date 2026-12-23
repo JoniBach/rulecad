@@ -4,7 +4,9 @@ import { r4, toSegment, turnOf, unionFind } from './geometry.mjs';
 import { slideClear } from './kept.mjs';
 import { finding, measured, mm } from './board-finding.mjs';
 
-// A part's pads on the board (the circuit's frame), as render places them: turned, and mirrored in x on the back
+/**
+ * A part's pads on the board (the circuit's frame), as render places them: turned, and mirrored in x on the back
+ */
 export function padsOnBoard(part) {
   const m = part.layer === 'bottom' ? -1 : 1,
     t = (part.rotation * Math.PI) / 180,

@@ -75,3 +75,9 @@ nav.contents > ul { columns: 2 260px; column-gap: 32px; }
 nav.contents li { max-width: none; break-inside: avoid; }
 nav.contents a { color: var(--ink-2); }
 :target { scroll-margin-top: 16px; }
+/* reference pages: each export, its signature and its sentence */
+ul.exports { list-style: none; padding: 0; margin: 0 0 24px; }
+ul.exports > li { border-top: 1px solid var(--line); padding: 12px 0; }
+ul.exports code.name { font-weight: 600; }
+ul.exports pre { margin: 8px 0; padding: 8px 12px; white-space: pre-wrap; }
+ul.exports p { margin: 0; }

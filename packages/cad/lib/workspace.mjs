@@ -18,6 +18,9 @@ import { plainName } from './names.mjs';
 import { designPlace } from './design-place.mjs';
 import { CadError } from './errors.mjs';
 
+/**
+ * The cad package's own folder.
+ */
 export const TOOL = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 
 function find() {
@@ -28,6 +31,10 @@ function find() {
   }
 }
 
+/**
+ * The workspace's folder: CAD_WORKSPACE where it is set, else the nearest folder up from here with a cad.config.json,
+ * else the folder you are in.
+ */
 export const WS = find();
 
 // Links out of the workspace. A workspace can come from anyone, and git carries symbolic links: a rules/x.json, a
@@ -178,8 +185,10 @@ export { readOwnText };
 // Every JSON file the tool reads (readJson) is held to this: the workspace's rule sets, projects, designs, assemblies
 guardReads(ownFile);
 
-// A cad.config.json that doesn't parse is kept as configError for the command to report in its own words: this runs
-// as the tool is loaded, where an error would reach a person as a stack trace
+/**
+ * A cad.config.json that doesn't parse is kept as configError for the command to report in its own words: this runs
+ * as the tool is loaded, where an error would reach a person as a stack trace
+ */
 export let configError = null;
 /** The kit's own model page, which links open unless a workspace names another (viewUrl in cad.config.json). */
 export const DEFAULT_VIEW = 'https://jonibach.github.io/rulecad/';
@@ -194,7 +203,10 @@ export const config = (() => {
   return { printer: 'x1c', viewUrl: DEFAULT_VIEW, targets: {}, ...own };
 })();
 
-// Rule sets: the workspace's own first (your copies, with your measurements), then the published ones (@rulecad/rules).
+/**
+ * Rule sets: the workspace's own first (your copies, with your measurements), then the published ones
+ * (@rulecad/rules).
+ */
 export const RULE_DIRS = [
   ...new Set([path.join(WS, 'rules'), path.dirname(fileURLToPath(import.meta.resolve('@rulecad/rules/x1c.json')))]),
 ];
@@ -269,10 +281,13 @@ export function designProject(file, options) {
   );
 }
 
-// The printer a project's prints are checked against: project.json's "printer", else cad.config.json's. Either is a
-// rule set's name, which becomes part of a path (rules/<printer>.json, and the kit's), so it must be a plain name.
-// dir: the project's folder as a release has it (lib/versions.mjs materialise), so it draws for the printer it named then.
-// "printer" itself is not a printer's name: it is the name a design gives whichever printer its project names (below).
+/**
+ * The printer a project's prints are checked against: project.json's "printer", else cad.config.json's. Either is a
+ * rule set's name, which becomes part of a path (rules/<printer>.json, and the kit's), so it must be a plain name.
+ * dir: the project's folder as a release has it (lib/versions.mjs materialise), so it draws for the printer it named
+ * then. "printer" itself is not a printer's name: it is the name a design gives whichever printer its project names
+ * (below).
+ */
 export const printerOf = (project, dir = project && paths.project(project)) => {
   const f = dir && path.join(dir, 'project.json');
   const own = f && host.exists(f) && readJson(f).printer;
@@ -290,6 +305,10 @@ export const printerOf = (project, dir = project && paths.project(project)) => {
 // keeps reading it, as @rulecad/variables reads a set handed in as sets.printer: its designs draw what they drew.
 // dir: the project's folder as a release has it, whose rules/ is two folders up (lib/versions.mjs materialise).
 const PRINTER = 'printer';
+/**
+ * The rule set a name in a design's uses reads: the name itself, or for "printer" the project's printer (a
+ * workspace's own rules/printer.json is still read as it was).
+ */
 export const ruleSetOf = (u, project, dir) => {
   if (u !== PRINTER) return u;
   if (host.exists(path.join(dir ? path.join(dir, '..', '..', 'rules') : RULE_DIRS[0], `${PRINTER}.json`)))
@@ -314,9 +333,12 @@ export function refusePrinterAsSetName(name, what = 'a rule set') {
 // the user's own list (~/.config/rulecad/trusted.json, or $CAD_TRUSTED); asking for more later is asked again.
 import os from 'node:os';
 const TRUSTED = () => process.env.CAD_TRUSTED || path.join(os.homedir(), '.config', 'rulecad', 'trusted.json');
-// The kit's own targets, by exact name. A target is the kit's own only if its name is a key here, never because of
-// what its name looks like or because a file of that name happens to be in the kit: anything else in "targets" (a bare
-// name, a path with / or \, a ../ name that reaches one of the kit's modules) is the workspace's code, and asked about.
+/**
+ * The kit's own targets, by exact name. A target is the kit's own only if its name is a key here, never because of
+ * what its name looks like or because a file of that name happens to be in the kit: anything else in "targets" (a
+ * bare name, a path with / or \, a ../ name that reaches one of the kit's modules) is the workspace's code, and asked
+ * about.
+ */
 export const OWN_TARGETS = Object.freeze(
   Object.assign(Object.create(null), { gist: new URL('./targets/gist.mjs', import.meta.url).href }),
 );

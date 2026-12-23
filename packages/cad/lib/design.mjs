@@ -114,8 +114,15 @@ export function locateIn(project, name, where) {
 // expression, v.pcb.board_w in code): its variables, and what a board tells the parts around it (board_x, board_y,
 // board_w, board_d, and for code board_holes, board_parts (where each part is) and board_outline, for a shaped board). The object is built (cached) first. "macropad/pcb@^0.2.0" also checks
 // its version; "macropad/pcb@0.2.0" reads that release instead of the working copy.
+/**
+ * Whether a name in a design's uses is another object (project/name, with a slash) rather than a rule set.
+ */
 export const isObjectRef = (u) => String(u).includes('/');
 const building = new Set();
+/**
+ * The numbers of the objects a design uses ("macropad/pcb"), each built first if it must be, as rule sets named after
+ * them: { sets, extra, files }.
+ */
 export async function objectSets(d, object, { trusted = false } = {}) {
   const refs = (object.uses || []).filter(isObjectRef),
     sets = {},
@@ -178,7 +185,9 @@ export async function objectSets(d, object, { trusted = false } = {}) {
   return { sets, extra, files: [...new Set(files)].sort() };
 }
 
-// The layouts an object can pick, by name, from its layout variables' choices (built-ins like grid have no file)
+/**
+ * The layouts an object can pick, by name, from its layout variables' choices (built-ins like grid have no file)
+ */
 export function layoutsOf(d, object) {
   const out = {};
   for (const v of Object.values(object.variables || {}))
@@ -189,7 +198,9 @@ export function layoutsOf(d, object) {
   return out;
 }
 
-// The optimised layouts an object's problem variables pick, by name, for v.problems
+/**
+ * The optimised layouts an object's problem variables pick, by name, for v.problems
+ */
 export async function problemsOf(d, object, values) {
   const out = {};
   for (const [name, v] of Object.entries(object.variables || {}))
@@ -223,7 +234,9 @@ export async function problemsOf(d, object, values) {
   return out;
 }
 
-// A variant's inputs, under what's set explicitly
+/**
+ * A variant's inputs, under what's set explicitly
+ */
 export function variantSet(d, object, set = {}) {
   if (!d.variant) return set;
   const v = (object.variants || {})[d.variant];
@@ -640,6 +653,10 @@ const sharedRoutes = (dir) => {
     },
   };
 };
+/**
+ * The board engine, @rulecad/pcb, loaded when a board is first built, with its route cache set up; a missing install
+ * is said in plain words.
+ */
 export const pcbEngine = () =>
   import('@rulecad/pcb').then(
     (pcb) => {
@@ -809,6 +826,9 @@ function manifoldInstalled() {
   return manifoldThere;
 }
 
+/**
+ * A design's object file read, with its older fields read under their new names (display as mirror).
+ */
 export const readObject = (d) => {
   const o = readJson(d.json);
   if (o.display && !o.mirror) o.mirror = o.display;

@@ -202,12 +202,17 @@ export function partModels(json, { thickness, meshes = {} }) {
 }
 
 // ---------- building ----------
-// render(board) -> Circuit JSON (circuit.mjs)
-export const render = (board, options) => circuitJson(board, options); // options.route: a router in place of the autorouter
+/**
+ * A board description made into Circuit JSON (circuit.mjs), every part placed and every track drawn by rule
+ * (options.route: a router in place of the autorouter).
+ */
+export const render = (board, options) => circuitJson(board, options);
 
-// The board as a solid (previews, fits, the on-screen copy, the model page): the bare board, drilled, bottom at z = 0. Its
-// copper is drawn in the 2D views (views), not in 3D. The board is a 2D outline with its holes, extruded: its faces
-// triangulate cleanly (cylinders subtracted from a block leave long slivers).
+/**
+ * The board as a solid (previews, fits, the on-screen copy, the model page): the bare board, drilled, bottom at z =
+ * 0. Its copper is drawn in the 2D views (views), not in 3D. The board is a 2D outline with its holes, extruded: its
+ * faces triangulate cleanly (cylinders subtracted from a block leave long slivers).
+ */
 export function solids(json, { thickness, smooth = 16, models }) {
   // models: { file: triangles }, the parts' meshes (cad loads them) // smooth: segments per hole (a board without the variable gets 16)
   const { rectangle, circle, polygon } = jscad.primitives,
@@ -236,8 +241,10 @@ export function solids(json, { thickness, smooth = 16, models }) {
   return { board, ...(parts.length ? { components: jscad.geometries.geom3.fromPoints(parts) } : {}) }; // the parts' 3D models, where there are any
 }
 
-// What a built board tells the parts around it, as numbers an assembly can use (board.pico_y): its outline (centre and
-// size, mm, in the layout's frame) and, with the Pico under it, the Pico's centre
+/**
+ * What a built board tells the parts around it, as numbers an assembly can use (board.pico_y): its outline (centre
+ * and size, mm, in the layout's frame) and, with the Pico under it, the Pico's centre
+ */
 export function outputs(json, matrix) {
   const b = json.find((e) => e.type === 'pcb_board');
   return {

@@ -9,6 +9,10 @@ import { inspect } from './read.mjs';
  * @typedef {import('./model-link.mjs').Model} Model
  */
 
+/**
+ * The version of the link's format that encode() writes, carried in every link so that a later reader knows how to
+ * read it.
+ */
 export const VERSION = 1;
 const b64 = (bytes) => {
   let s = '';

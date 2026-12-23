@@ -7,6 +7,11 @@ The libraries' documentation site, published beside the model page at https://jo
   into the site with JSCAD's browser build, joined by an import map); the rest are shown with real output made at
   build time: boards from @rulecad/pcb, a project from create-rulecad, and `cad check`, `cad rules`, `cad preview`
   and `cad link` on it.
+- It makes a reference page for each package too, `reference/<package>/`, and a list of them at `reference/`: every
+  name each of its entries exports, with its signature and the first sentence of its JSDoc, read from the modules by
+  `scripts/reference.mjs` with the TypeScript compiler, as `npm run types` makes the declarations.
+  `test/exports-documented.test.mjs` fails for an export that its README does not name and its JSDoc gives no
+  sentence: give it a JSDoc block that opens on what it is.
 - `md.mjs` turns the READMEs into HTML (no dependency). Every heading gets an anchor as GitHub makes it (lower case,
   spaces to hyphens, symbols dropped, `-1` and `-2` for repeats), so a `#link` works on GitHub and here alike, and a
   page with three headings or more opens on a contents list. An anchor is only a-z, 0-9 and hyphens, and never one of
@@ -20,7 +25,7 @@ The libraries' documentation site, published beside the model page at https://jo
   its spec sheet to a checked box, built square; `pilot-insert-nut.md`: choosing what a screw grips at its far end; `your-printer.md`: a printer's rule set, picked or
   drafted, then measured with the coupons; `finding-codes.md`: every finding code with its meaning and fix, written by
   `node scripts/codes.mjs --write` from each package's `codes.mjs`, never by hand). A guide
-  is never named as a library: its page would replace the library's.
+  is never named as a library, nor `reference`: its page would replace that page.
 - `src/` holds the style, the 3D stage the demos share, and one demo module per package.
 
 ```sh

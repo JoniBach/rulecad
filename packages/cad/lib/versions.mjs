@@ -169,7 +169,14 @@ export function files(d, object, b) {
 // What a release records of its build's reads, in its tag's message (a line "reads: {…}"): the files its design
 // imported, whether it called v.fixings and v.frames, and the files of the objects it reads. Its rule sets aren't
 // listed: a release is rebuilt with every rule set its tag holds.
+/**
+ * What starts the line in a release's tag message that records its build's reads ("reads: {…}").
+ */
 export const READS = 'reads: ';
+/**
+ * The line a release's tag message records its build's reads in: the files its design imported, whether it called
+ * v.fixings and v.frames, and the files of the objects it reads.
+ */
 export const readsLine = (b) =>
   b?.reads
     ? `${READS}${JSON.stringify({
@@ -299,7 +306,9 @@ function rulesFrom(tag, t) {
   for (const n of names) if (/^(outlines\/)?[^/]+\.json$/.test(n)) t.put(`rules/${n}`);
 }
 
-// A released version's files, written under .versions/ so its imports still find node_modules. -> a design to build
+/**
+ * A released version's files, written under .versions/ so its imports still find node_modules. -> a design to build
+ */
 export function materialise(d, version) {
   const tag = `${d.project}/${d.name}@${version}`;
   let id;
@@ -386,8 +395,10 @@ export function inRelease(d, project, name) {
 
 // The board engine's identity: all its code, and the versions of the libraries that route, place and check a board. A
 // board's release tag records it ("engine: …"), and the build cache keys boards on it.
-// A package's version, from the package.json above its entry point (some packages don't export their package.json).
-// from: where to look from (a file URL), when it's another package's dependency, as tscircuit is the board engine's
+/**
+ * A package's version, from the package.json above its entry point (some packages do not export their package.json);
+ * from: where to look from, for another package's dependency.
+ */
 export function packageVersion(name, from = import.meta.url) {
   for (let dir = path.dirname(createRequire(from).resolve(name)); dir !== path.dirname(dir); dir = path.dirname(dir)) {
     const f = path.join(dir, 'package.json');
@@ -486,9 +497,11 @@ function taggedEngine(tag) {
   } // (the engine once lived in the workspace)
 }
 
-// Resolve a design as it is on disk, or as materialised from a release.
-// refs: the numbers of objects it reads (design.mjs objectSets), which a snapshot can't build itself.
-// reads: the text of each file it read besides its own (design.mjs readTexts), compared file by file by compare()
+/**
+ * Resolve a design as it is on disk, or as materialised from a release. refs: the numbers of objects it reads
+ * (design.mjs objectSets), which a snapshot can't build itself. reads: the text of each file it read besides its own
+ * (design.mjs readTexts), compared file by file by compare()
+ */
 export function snapshot(d, refs = {}, reads = null) {
   const object = readJson(d.json); // (the workspace's own files only where they really are inside it: host.mjs)
   // "printer" in uses: the printer its project names (a release's project as it was), as build reads it
@@ -516,7 +529,10 @@ export function snapshot(d, refs = {}, reads = null) {
 }
 
 // ---------- prints log ----------
-// projects/<project>/prints.jsonl: one JSON object a line: { date, object, version, set, material, result, note }
+/**
+ * The file a project's prints log is kept in: projects/<project>/prints.jsonl, one JSON object a line ({ date,
+ * object, version, set, material, result, note }).
+ */
 export const printsFile = (d) => path.join(d.dir, 'prints.jsonl');
 export function prints(d) {
   const f = printsFile(d);

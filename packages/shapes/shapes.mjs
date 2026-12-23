@@ -176,6 +176,7 @@ export const planSize = (g) => {
  * @deprecated use planSize
  */
 export const size = planSize;
+/** JSCAD's scale, passed on so that a design can size what these helpers draw without importing JSCAD for it. */
 export { scale };
 // the old names (outline, countersink, nutPocket, nutTrap, beltClamp, size) are kept for one release (#490)
 export { rectOutline, outline, slab, shell, lid, dovetail, gabled, diamond, vents } from './enclosure.mjs';

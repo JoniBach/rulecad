@@ -342,6 +342,15 @@ export function wiringSheet(rows) {
 // An assembly's wires with model-link's placing: their rows (lengths, gauges, pins), tubes to draw and routes. Here
 // rather than in assembly.mjs, which re-exports them, so list.mjs can use them without importing assembly.mjs back
 // (a loop of imports, issue #278).
+/**
+ * An assembly's wires as rows: their lengths, gauges and pins, placed by model-link.
+ */
 export const wiresFor = (s) => wireRows(s, { placeItems, jointValues, mul });
+/**
+ * An assembly's wires as tubes to draw, placed by model-link.
+ */
 export const wireTubesOf = (s) => wireTubes(s, { placeItems, mul });
+/**
+ * An assembly's wires' routes, placed by model-link.
+ */
 export const wireRoutesOf = (s) => wireRoutes(s, { placeItems, mul });

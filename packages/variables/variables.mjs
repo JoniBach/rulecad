@@ -27,10 +27,20 @@ const fail = (code, message, path) => Object.assign(new Error(message), { code, 
  * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
  * @typedef {import('./finding-type.mjs').Level} Level
  */
+/** The nine places an anchor variable may name: top, middle or bottom, then left, centre or right (tl to br). */
 export const ANCHORS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
-// A variable that holds a name or text, and the names it may hold (null: any text)
+/**
+ * Whether a variable holds a name or text (a choice, a text, an anchor, a layout or a problem) rather than a number.
+ */
 export const isName = (d) => !!(d.choice || ['text', 'anchor', 'layout', 'problem'].includes(d.type));
+/**
+ * The names a variable may hold: its choice, the nine anchors for an anchor, or null for any text.
+ */
 export const options = (d) => (d.type === 'anchor' ? ANCHORS : d.type === 'text' ? null : d.choice);
+/**
+ * A name or text variable's value held to the names it may hold: the value (a choice may be a number), or an Error,
+ * thrown, that says which names it may be.
+ */
 export function checkName(name, d, v) {
   const s = String(v),
     opts = options(d),
@@ -809,6 +819,8 @@ function rangeFindings(name, r, range, units, f) {
     );
 }
 /**
+ * What is wrong with a rule set, read against the vocabulary it is written in (units, fields, parts and the ranges
+ * values must fall in).
  * @param {RuleSet & { part?: string, interface?: Record<string, string> }} set
  * @param {{ units: string[], prefixes: string[], fields: Record<string, { unit?: string, choice?: string[], list?: boolean, points?: number }>, parts: Record<string, string[]>, checks?: Record<string, { when?: Record<string, unknown>, ascending?: string[], near?: string, to?: string, within?: string, says: string }[]>, ranges?: Record<string, { unit: string | null, low: number, high: number, says: string }> }} vocabulary
  * @returns {import('./finding-type.mjs').Finding[]} what's wrong with it: nothing, if it passes
@@ -964,6 +976,10 @@ export function checkRuleSet(set, vocabulary) {
   return out;
 }
 
+/**
+ * A value as a message says it: a number to two decimals at most, a list as its entries one after another, a name as
+ * itself.
+ */
 export const fmt = (n) =>
   typeof n === 'number' ? String(Number(n.toFixed(2))) : Array.isArray(n) ? n.map(fmt).join(', ') : String(n); // choices are names; a list rule, each entry
 

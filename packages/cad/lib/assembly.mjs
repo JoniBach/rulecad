@@ -104,10 +104,17 @@ let fastening = null; // lib/fasten.mjs, loaded with the first assembly that has
  */
 export const REPEAT_NAMES = { items: { copy: '#', grid: '#-#' } };
 
+/**
+ * The file an assembly is kept in, from its project/name: projects/<project>/assemblies/<name>.json.
+ */
 export const assemblyPath = (ref) => {
   const [project, name] = String(ref).split('/');
   return path.join(paths.project(project), 'assemblies', `${plainName(name, 'assembly name')}.json`);
 };
+/**
+ * Whether project/name (with or without @version) names an assembly the workspace has; a path or a name that climbs
+ * out is not one.
+ */
 export const isAssembly = (ref) => {
   const [project, name] = String(ref).split('@')[0].split('/');
   return isPlainName(project) && isPlainName(name) && host.exists(assemblyPath(`${project}/${name}`));
@@ -802,6 +809,9 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
 // every pose, and --sweep moves each joint through its range, looking for parts that collide.
 const rows = (m) => [m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14]]; // JSCAD's mat4 is column-major
 const toMat4 = (r) => [r[0], r[4], r[8], 0, r[1], r[5], r[9], 0, r[2], r[6], r[10], 0, r[3], r[7], r[11], 1];
+/**
+ * The range a joint's angle takes when its type gives none, in degrees: -180 to 180.
+ */
 export const LIMITS = { angle: [-180, 180] };
 function motionOf(a, placed, num, ref, file) {
   const { translate, rotate } = jscad.transforms,
@@ -1841,9 +1851,10 @@ export function meshFaces({ module, along, a, b }) {
   };
 }
 
-// Where each item's anchors are in a pose: [{ id: 'keyboard@pivot', item, at: [x, y, z] }]
-// Where an address is in the world, at these joint values: { id (its item), at, frame }, or null where it is not an
-// address on a beam (x1.top@120, x1.a.1). A beam's address it does not have is refused by name.
+/**
+ * Where an address is in the world, at these joint values: { id (its item), at, frame }, or null where it is not an
+ * address on a beam (x1.top@120, x1.a.1). A beam's address it does not have is refused by name.
+ */
 export function addressAt(s, n, values = s.jointValues) {
   const id = String(n).split('.')[0],
     it = s.items.find((x) => x.id === id);
@@ -1852,6 +1863,9 @@ export function addressAt(s, n, values = s.jointValues) {
     W = mul(placeItems(s.motion, values)[r.item], r.frame);
   return { id, at: [W[3], W[7], W[11]], frame: W };
 }
+/**
+ * Where each item's anchors are in a pose: [{ id: 'keyboard@pivot', item, at: [x, y, z] }].
+ */
 export function anchorsAt(s, values = s.jointValues) {
   const worlds = placeItems(s.motion, values);
   return (s.motion.marks || []).map((m) => {
@@ -2867,7 +2881,10 @@ export function checkAssembly(s, { progress } = {}) {
   return out;
 }
 
-// Each loop at the assembly's pose: how far apart its two anchors are (mm), and their axes (degrees, either way round)
+/**
+ * Each loop at the assembly's pose: how far apart its two anchors are (mm), and their axes (degrees, either way
+ * round)
+ */
 export function loopGaps(s) {
   const worlds = placeItems(s.motion, s.jointValues),
     I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];

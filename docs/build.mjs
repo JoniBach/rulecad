@@ -3,6 +3,8 @@
 // and its README as the reference) and an index, under docs/ beside the model page on GitHub Pages
 // (https://jonibach.github.io/rulecad/docs/). Packages that run in a browser are demonstrated live, with their own
 // code; the rest (the CLI, the project maker, the board engine) are shown with real output made here, at build time.
+// Each package also has a reference page, docs/reference/<package>/: every name its entries export, with its signature
+// and the first sentence of its JSDoc (scripts/reference.mjs), and docs/reference/ lists them.
 //   node docs/build.mjs [--out <dir>]   (default docs/_site; the model page's files are copied in too, so the
 //                                        result is the whole site: serve it and open /docs/)
 import fs from 'node:fs';
@@ -14,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { markdown, inline, contents, slugger, notADrawing } from './md.mjs';
 import { smallPackages, entries, NODE_ONLY } from '../test/browser-promise.mjs';
 import { shippedModules } from '../scripts/shipped.mjs';
+import { reference as referenceOf, referencePackages } from '../scripts/reference.mjs';
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url)),
@@ -261,6 +264,7 @@ if (ungrouped.length)
   );
 if (gone.length)
   throw new Error(`docs: the groups in docs/build.mjs name ${gone.join(', ')}, which packages/ no longer has`);
+const referenced = referencePackages(); // the packages with a reference page: every one with modules to import
 const name = (dir) => pkg(dir).name;
 // A page runs its package's own code when it has a demonstration script in docs/src/demos (rules' page searches the
 // rule sets in the page)
@@ -392,9 +396,10 @@ for (const dir of order)
 // (No content policy on these pages, unlike the model page's index.html: everything on them is written here, from the
 // repository, when the site is built, and no page reads a link or its own address: a demonstration shows only what
 // the visitor types into it. The model page shows whatever a link holds, from anyone, so it sets one.)
-const nav = (here) =>
-  `<header class="top"><nav aria-label="Libraries"><a class="home" href="../">rulecad</a>${order.map((d) => `<a href="../${d}/"${d === here ? ' aria-current="page"' : ''}>${d}</a>`).join('')}<a href="../../">model page</a><a href="${REPO}">GitHub</a></nav></header>`;
-const page = (title, desc, here, body, { map = false, script = '' } = {}) => `<!doctype html>
+// (base: the way from the page up to docs/, '../' from a library's page and '../../' from a reference page)
+const nav = (here, base = '../') =>
+  `<header class="top"><nav aria-label="Libraries"><a class="home" href="${base}">rulecad</a>${order.map((d) => `<a href="${base}${d}/"${d === here ? ' aria-current="page"' : ''}>${d}</a>`).join('')}<a href="${base}../">model page</a><a href="${REPO}">GitHub</a></nav></header>`;
+const page = (title, desc, here, body, { map = false, script = '', base = '../' } = {}) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -402,11 +407,11 @@ const page = (title, desc, here, body, { map = false, script = '' } = {}) => `<!
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect x=%272%27 y=%272%27 width=%2712%27 height=%2712%27 rx=%273%27 fill=%27none%27 stroke=%27%23fff%27 stroke-width=%272%27/%3E%3C/svg%3E">
-<link rel="stylesheet" href="${here ? '../' : ''}assets/style.css">
+<link rel="stylesheet" href="${here ? base : ''}assets/style.css">
 ${map ? `<script type="importmap">${JSON.stringify(importMap)}</script>` : ''}
 </head>
 <body>
-${here === null ? `<header class="top"><nav aria-label="Libraries"><a class="home" href="./">rulecad</a>${order.map((d) => `<a href="${d}/">${d}</a>`).join('')}<a href="../">model page</a><a href="${REPO}">GitHub</a></nav></header>` : nav(here)}
+${here === null ? `<header class="top"><nav aria-label="Libraries"><a class="home" href="./">rulecad</a>${order.map((d) => `<a href="${d}/">${d}</a>`).join('')}<a href="../">model page</a><a href="${REPO}">GitHub</a></nav></header>` : nav(here, base)}
 <main>
 ${body}
 </main>
@@ -523,6 +528,7 @@ for (const dir of order) {
 ${toc}
 ${shown ? `${h2(...tryIt)}\n${shown}` : ''}
 ${h2('reference', 'Reference')}
+${referenced.includes(dir) ? `<p class="muted">Every name the package exports, with its signature and what it is: <a href="../reference/${dir}/">the ${esc(p.name)} reference</a>.</p>` : ''}
 <div class="readme">${reference}</div>`;
   const script = fs.existsSync(path.join(HERE, 'src/demos', `${dir}.mjs`))
     ? `<script type="module" src="../assets/demos/${dir}.mjs"></script>`
@@ -532,6 +538,50 @@ ${h2('reference', 'Reference')}
     page(`${p.name}: rulecad`, intro[dir] || p.description, dir, body, { map: !!script, script }),
   );
 }
+// ---- reference pages: every export of each package, with its signature and the first sentence of its JSDoc ----
+// (read from the modules by scripts/reference.mjs, as the type declarations are made; a name with no sentence is one
+// its README describes, test/exports-documented.test.mjs holds that, and the page sends the reader there)
+const readmeOf = (dir) =>
+  order.includes(dir) ? `../../${dir}/#reference` : `${REPO}/tree/main/packages/${dir}#readme`;
+const references = referenced.map((dir) => {
+  const ref = referenceOf(dir),
+    p = pkg(dir),
+    ids = slugger(['contents']);
+  const entries = ref.entries.map((e) => ({ ...e, id: ids(e.name) }));
+  const item = (x) =>
+    `<li><code class="name">${esc(x.name)}</code><pre><code>${esc(x.signature)}</code></pre>${x.summary ? `<p>${esc(x.summary)}</p>` : `<p class="muted">Described in <a href="${readmeOf(dir)}">its README</a>.</p>`}</li>`;
+  const body = `<h1>${esc(p.name)} reference</h1>
+<p class="lede">Every name the package exports, entry by entry: its signature, as the type declarations give it, and the first sentence of its documentation. <a href="${readmeOf(dir)}">The README</a> says how they go together.</p>
+${contents(
+  entries.map((e) => ({ depth: 2, id: e.id, html: esc(e.name) })),
+  { min: 2 },
+)}
+${entries
+  .map(
+    (e) =>
+      `${h2(e.id, e.name)}<pre><code>import { … } from '${esc(e.name)}';</code></pre><ul class="exports">${e.exports.map(item).join('')}</ul>`,
+  )
+  .join('\n')}`;
+  write(
+    path.join(DOCS, 'reference', dir, 'index.html'),
+    page(`${p.name} reference: rulecad`, `Every export of ${p.name}, with its signature.`, dir, body, {
+      base: '../../',
+    }),
+  );
+  return { dir, name: p.name, count: entries.reduce((n, e) => n + e.exports.length, 0) };
+});
+write(
+  path.join(DOCS, 'reference', 'index.html'),
+  page(
+    'rulecad reference',
+    "Every package's exports, with their signatures.",
+    'reference',
+    `<h1>Reference</h1>
+<p class="lede">Every name each package exports, with its signature and the first sentence of its documentation, read from the code as the type declarations are made.</p>
+<ul class="exports">${references.map((r) => `<li><a href="${r.dir}/"><code class="name">${esc(r.name)}</code></a> <span class="muted">${r.count} names</span></li>`).join('')}</ul>`,
+  ),
+);
+
 // ---- guides: pages of their own, written in Markdown in docs/guides ----
 const guides = fs
   .readdirSync(path.join(HERE, 'guides'))
@@ -542,8 +592,8 @@ const guides = fs
       dir = f.replace(/\.md$/, ''),
       title = text.match(/^# (.*)$/m)?.[1] || dir;
     // a guide's page sits beside the libraries' pages, so one named as a library would write over its page
-    if (order.includes(dir))
-      throw new Error(`docs/guides/${f} would replace the ${dir} library's page: give the guide another name`);
+    if (order.includes(dir) || dir === 'reference')
+      throw new Error(`docs/guides/${f} would replace the ${dir} page: give the guide another name`);
     return { dir, title, text };
   });
 // (the index's headings can be linked too)
@@ -555,6 +605,8 @@ cd my-project && npx cad check home/soap-tray</code></pre>
 <p>${inline('Each library below has a page: what it is for, how to use it, and a demonstration. The ones marked *live* run their own code in this page.')}</p>
 ${guides.length ? `${h2(indexId('Guides'), 'Guides')}<p class="muted">Walked from start to finish, in commands.</p><div class="grid">${guides.map((g) => `<a class="card" href="${g.dir}/"><span class="kind">guide</span><h3>${esc(g.title)}</h3></a>`).join('')}</div>` : ''}
 ${groups.map(([title, line, dirs]) => `${h2(indexId(title), title)}<p class="muted">${esc(line)}</p><div class="grid">${dirs.map((d) => `<a class="card" href="${d}/"><span class="kind">${esc(name(d))}${live(d) ? ' · live' : ''}</span><h3>${esc(d)}</h3><p>${esc(intro[d] || pkg(d).description)}</p></a>`).join('')}</div>`).join('\n')}
+${h2(indexId('Reference'), 'Reference')}
+<p>${inline('Every name each package exports, with its signature and what it is: [the reference](reference/).')}</p>
 ${h2(indexId('How they fit together'), 'How they fit together')}
 <p>${inline('`cad` is the command line. It reads designs whose variables come from `variables` and rule sets such as `rules`, builds shapes with JSCAD and `shapes`, sizes holes and seats for screws with `fixings`, builds frames from aluminium beams with `frames`, works out how far parts bend with `fea` (which `topopt` and `flexures` build on), draws gears with `gears` and picks motors with `motors`, checks them with `printcheck` and `fit`, releases them with `versions`, lays out keyboards with `keyboard-layout`, draws boards with `pcb` (its tracks pulled tight by `smooth`), and shares them with `model-link`, which the `viewer` opens. `create-rulecad` starts a project with all of it in place.')}</p>`;
 for (const g of guides) {
@@ -581,5 +633,5 @@ write(
   ).replace('href="assets/style.css"', 'href="assets/style.css"'),
 );
 console.log(
-  `docs: ${order.length} library pages and an index in ${path.relative(process.cwd(), DOCS) || DOCS}${made.boards.length ? `, ${made.boards.length} boards drawn` : ''}${made.cad.check ? ', the starter project checked' : ''}`,
+  `docs: ${order.length} library pages, ${references.length} reference pages and an index in ${path.relative(process.cwd(), DOCS) || DOCS}${made.boards.length ? `, ${made.boards.length} boards drawn` : ''}${made.cad.check ? ', the starter project checked' : ''}`,
 );

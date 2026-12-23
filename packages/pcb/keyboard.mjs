@@ -9,9 +9,12 @@
 // Diodes point from the switch to the row (COL2ROW in QMK's terms).
 import { loadRuleSet, mountHole, mx, pad, picoGpio, picoPin } from './parts.mjs';
 
-// Keys from a layout file (lib/layout.mjs keys, in key units) -> [{ r, c, x, y, u, n, label }] in mm. The matrix row is
-// the layout row; the matrix column comes from lining every row up with the widest one: each row's keys take, in order,
-// the columns whose positions they are closest to (so a row with fewer keys leaves the columns it has no key for).
+/**
+ * Keys from a layout file (lib/layout.mjs keys, in key units) -> [{ r, c, x, y, u, n, label }] in mm. The matrix row
+ * is the layout row; the matrix column comes from lining every row up with the widest one: each row's keys take, in
+ * order, the columns whose positions they are closest to (so a row with fewer keys leaves the columns it has no key
+ * for).
+ */
 export function fromLayout(list, pitch) {
   const ks = list.map((k, i) => ({ label: k.label, u: k.u, n: i + 1, r: k.index, x: k.x * pitch, y: k.y * pitch }));
   const rows = [...new Set(ks.map((k) => k.r))].sort((a, b) => a - b),
@@ -65,9 +68,12 @@ export function fromLayout(list, pitch) {
 //                     drawn by rule and the connections to the Pico autorouted
 //   mcu_gap, mcu_side, mcu_row, mount_holes (1: an M2 hole in each corner, mountHole('M2'): m2.clearance), thickness
 // matrix: each key's row and column and the GPIO each row and column uses, for checks and firmware.
-// Lanes beside the Pico, nearest first: each runs from `from` to `to` (its pin's height) and then in to its pin,
-// across every lane nearer than it, so a lane may be given a nearer place only if its run covers none of the other
-// lanes' pins. { id: place }, 0 the nearest. (When no lane qualifies, the shortest run takes the place: the checks say)
+/**
+ * The order of the lanes beside the Pico, nearest first. Each runs from `from` to `to` (its pin's height) and then in
+ * to its pin, across every lane nearer than it, so a lane may be given a nearer place only if its run covers none of
+ * the other lanes' pins. { id: place }, 0 the nearest. (When no lane qualifies, the shortest run takes the place: the
+ * checks say)
+ */
 export function laneOrder(lanes) {
   const out = {},
     left = [...lanes],

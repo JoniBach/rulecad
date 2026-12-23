@@ -29,8 +29,11 @@ export const SLOTS = 16;
 export const slotOk = (s) => Number.isInteger(s) && s >= 1 && s <= SLOTS;
 export const SLOT_PROBLEM = `a part's filament slot must be a whole number from 1 to ${SLOTS}`;
 
-// fromTriangles([[[x,y,z] ×3], …]) -> { q, p, t }: shared corners merged on a grid ~1/5000 of the model's size.
-/** @param {Triangle[]} tris @returns {{ q: number, p: number[], t: number[] }} */
+/**
+ * A model ({ q, p, t }) from triangles, three corners [x, y, z] each, shared corners merged on a grid about a
+ * five-thousandth of the model's size.
+ * @param {Triangle[]} tris @returns {{ q: number, p: number[], t: number[] }}
+ */
 export function fromTriangles(tris) {
   // (triangles: three corners each; a quad or a polygon is split into a fan, not passed through as a broken model)
   if (tris.some((t) => !Array.isArray(t) || t.length < 3))
@@ -101,11 +104,15 @@ export function triangles(m, part) {
   return out;
 }
 
-// The model's parts, always at least one: [[name, role, label, first, count]]
+/**
+ * The model's parts, always at least one: [[name, role, label, first, count]]
+ */
 export const partsOf = (m) =>
   m.parts?.length ? m.parts.filter((x) => x[1] !== 'pose') : [['body', 'part', m.title || 'model', 0, m.t.length / 3]];
-// The shapes parts take only in poses (role "pose"), with their places: [{ k, part }]
-/** @param {Model} m @returns {{ k: number, part: any[] }[]} */
+/**
+ * The shapes parts take only in poses (role "pose"), with their places: [{ k, part }]
+ * @param {Model} m @returns {{ k: number, part: any[] }[]}
+ */
 export const posesOf = (m) => (m.parts || []).map((part, k) => ({ k, part })).filter((x) => x.part[1] === 'pose');
 
 // (the copies made, once the shapes and places are known to be sound; SPREAD: the fields it makes)

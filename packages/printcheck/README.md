@@ -21,6 +21,19 @@ Each finding is in the kit's one shape: a `level`, its `text`, and for programs 
 fault), `warn` or `fail`; a program looking for faults reads `warn` and `fail`. The type is `Finding`, in
 `finding-type.mjs`.
 
+What the levels mean, and which to act on:
+
+- `fail`: the part cannot print as it is: it does not fit the bed, it does not sit on the bed (its lowest point is
+  above z = 0, `print.off-bed`, with the gap in mm; or nothing of it lies flat there), it is turned inside out, or it
+  is empty. Change the part.
+- `warn`: it may print, but not as drawn without help: it needs supports (an underside or island in mid-air, a bridge
+  too wide, a ledge, an overhang past the limit), it has holes in its surface, a piece of it is loose, or two parts
+  join on the first layer. Read each one: supports in the slicer may be the answer.
+- `pass` and `info`: what was checked and found sound, and notes. Nothing to do.
+
+A program that stops a print, or a build, should stop on `fail` **and** on `warn`: a part that needs supports it does
+not have prints badly, with nothing failed. Stopping on `fail` alone lets such a part through.
+
 `triangles` is `[[[x, y, z], [x, y, z], [x, y, z]], …]` in millimetres, **Z up, the bed at z = 0**: the model is
 checked as it will print, so its orientation is part of the design. Any CAD library's output works once
 triangulated.
@@ -138,6 +151,22 @@ What it checks:
   on. Its faces point down, and for a millimetre above it the surface stays narrow. The face-by-face overhang check
   misses a tip like this, because each of its faces may slope at 45° or less. A shallow dip in a smoothed underside
   spreads wide, so it doesn't count.
+
+Not checked, so a part can pass with these and still print badly or not at all:
+
+- **Walls thinner than a print line.** A 0.3 mm wall on a 0.42 mm line passes with no finding: the slicer may leave
+  it out or lay one weak line. Draw walls at least two lines thick: the kit's designs size theirs from the printer's
+  `line` (`wall: x1c.line * 4`).
+- **Parts too small to print.** A 0.4 mm cube passes: nothing holds a part to a smallest size, and features under a
+  line or two (pins, text, tips) come out as blobs or not at all.
+- **Strength.** How the part bears its load, which way its layers lie against it, and whether it is stiff enough
+  (`@rulecad/fea` and `@rulecad/topopt` work that out).
+- **Fit.** Whether it fits what it goes with (`@rulecad/fit` measures the gap between two parts).
+- **The printer's own limits beyond its rule set**: cooling, speed, the material's shrinking and warping, and how the
+  slicer orders its lines.
+
+A part off the bed is not among these: a part whose lowest point is above z = 0 fails (`print.off-bed`), whatever
+else it gives, so a program that stops on `fail` stops on it.
 
 The layer checks (islands, the first layer, overhang as sliced) are the slow part, seconds on a curved part:
 `check(triangles, printer, { slice: false })` leaves them out and says so (`print.unsliced`), for a page that shows

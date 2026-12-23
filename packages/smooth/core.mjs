@@ -341,7 +341,9 @@ export const segSeg = (a, b, c, d) => segmentDistance(xy(a), xy(b), xy(c), xy(d)
  * @param {{ x: number, y: number }[]} poly @param {{ x: number, y: number }} p @returns {boolean}
  */
 export const inside = (poly, p) => pointInPolygon(xy(p), poly.map(xy));
-// The distance from the segment a-b to a shape's edge (0 if it reaches inside)
+/**
+ * The distance from the segment a-b to a shape's edge (0 if it reaches inside)
+ */
 export function distance(a, b, shape) {
   if (shape.circle) return Math.max(0, pointSeg(shape.circle, a, b) - shape.circle.r);
   if (shape.capsule) return Math.max(0, segSeg(a, b, shape.capsule.a, shape.capsule.b) - shape.capsule.r);
@@ -458,9 +460,11 @@ export function smoothCircuit(json, { movable = () => true, clearance, leads = (
   };
 }
 
-// Everything on a board a track keeps clear of, as smooth()'s obstacles: pads, plated holes and their copper, vias and
-// their holes, unplated holes (and a screw head's room round one), and every track not in skip (each segment a capsule).
-// net: netsOf(json); holeGap: the clearance a hole's edge keeps
+/**
+ * Everything on a board a track keeps clear of, as smooth()'s obstacles: pads, plated holes and their copper, vias
+ * and their holes, unplated holes (and a screw head's room round one), and every track not in skip (each segment a
+ * capsule). net: netsOf(json); holeGap: the clearance a hole's edge keeps
+ */
 export function copperOf(json, net, skip = new Set(), holeGap = 0.2) {
   const obstacles = [];
   for (const e of json) {
@@ -515,8 +519,10 @@ export function copperOf(json, net, skip = new Set(), holeGap = 0.2) {
   return obstacles;
 }
 
-// Each pad's, track's and via's net: the ports its source traces join (and their source nets), followed through
-// pcb_port, so copper of one net is one id. null for copper on no net
+/**
+ * Each pad's, track's and via's net: the ports its source traces join (and their source nets), followed through
+ * pcb_port, so copper of one net is one id. null for copper on no net
+ */
 export function netsOf(json) {
   const up = new Map(),
     find = (a) => {
@@ -549,6 +555,10 @@ export function netsOf(json) {
         : of(portSource.get(e.pcb_port_id));
 }
 
+/**
+ * A pad's shape as smooth()'s obstacles take it: a circle, a polygon, a pill (a capsule) or a rectangle, turned as
+ * the pad is.
+ */
 export function padShape(e) {
   if (e.shape === 'circle') return { circle: { x: e.x, y: e.y, r: e.radius } };
   if (e.shape === 'polygon') return { polygon: e.points };
