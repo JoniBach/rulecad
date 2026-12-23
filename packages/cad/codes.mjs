@@ -6,6 +6,17 @@
 
 /** @type {Record<string, { levels: string[], meaning: string, fix: string, anchor?: string }>} */
 export const codes = {
+  'agents.topic': {
+    levels: ['info'],
+    meaning:
+      'The design uses something (a frame, a motor, gears, a board) that a topic note for AI agents covers, and the workspace has AGENTS.md but not that note.',
+    fix: 'Nothing to do for a person. An AI agent runs the npx cad agents command it names and reads the note. Said once a topic.',
+  },
+  'agents.unknown': {
+    levels: ['refused'],
+    meaning: 'cad agents was given a topic it has no note on.',
+    fix: 'Use one of the topics it lists (npx cad agents --list says what each is about).',
+  },
   'assembly.exists': {
     levels: ['refused'],
     meaning: 'cad new was asked for an assembly that is already there.',

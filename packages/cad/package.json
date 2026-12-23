@@ -101,7 +101,8 @@
     "TUTORIAL.md",
     "EXAMPLES.md",
     "LICENSE",
-    "AGENTS.md"
+    "AGENTS.md",
+    "agents"
   ],
   "license": "MIT",
   "keywords": [

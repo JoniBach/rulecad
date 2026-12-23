@@ -48,6 +48,7 @@ import { writeOutput, madeElsewhere, checkDesign, writeDesign, copyDesignFolder 
 import { optimisation, ownResults, readProblem, picture, problemFile, densitiesKey } from './optimise.mjs';
 import { sig, howFar } from './analyses.mjs';
 import { checkObject, checkAssembly as checkAssemblyAll, assemblyFindings, fileFindings, setSuffix } from './check.mjs';
+import { agents as agentsNotes, topicsOf, topicHints } from './agents.mjs';
 import { progressLine } from './progress.mjs';
 import {
   setVariables,
@@ -732,34 +733,10 @@ function trustCommand() {
   );
 }
 
-// cad agents: the notes for AI agents, into this workspace (AGENTS.md, and CLAUDE.md pointing at it): neither written
-// through a link, which in a workspace from someone else could lead to a file of the user's elsewhere (rules.mjs)
-function agentsCommand({ o }) {
-  const to = insideWorkspace(path.join(WS, 'AGENTS.md')),
-    ours = fs.readFileSync(path.join(TOOL, 'AGENTS.md'), 'utf8'),
-    record = paths.cache('agents.md');
-  insideWorkspace(path.join(WS, 'CLAUDE.md'));
-  // An AGENTS.md as cad agents last wrote it (or, with no record of that, one that is an earlier copy of ours) is
-  // brought up to date; one edited here is kept, unless --force
-  const mine = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : null,
-    last = readCacheText(record) ?? null; // (never read through a link out, and only a record this user's cad kept)
-  const ourCopy =
-    mine === null || mine === ours || (last !== null ? mine === last : mine.startsWith(ours.split('\n')[0]));
-  if (!ourCopy && !o.force)
-    throw new Error(
-      "AGENTS.md here has been edited (or isn't rulecad's): it is kept as it is (cad agents --force replaces it)",
-    );
-  writeDesign(to, ours); // (whole, never through a link: own-files.mjs)
-  writeCacheFile(record, ours);
-  const claude = path.join(WS, 'CLAUDE.md');
-  if (!fs.existsSync(claude)) writeDesign(claude, '@AGENTS.md\n');
-  else {
-    const said = fs.readFileSync(claude, 'utf8');
-    if (!said.includes('@AGENTS.md')) writeDesign(claude, `${said}\n@AGENTS.md\n`);
-  }
-  return console.log(
-    `wrote ${path.relative(process.cwd(), to) || 'AGENTS.md'}: how an AI agent should design here (CLAUDE.md includes it)`,
-  );
+// cad agents: the notes for AI agents, into this workspace (AGENTS.md, or a topic's note into agents/, and CLAUDE.md
+// pointing at it), never written through a link; --list names the topics (lib/agents.mjs)
+function agentsCommand({ o, ref }) {
+  return console.log(agentsNotes({ topic: ref, force: !!o.force, list: !!o.list }));
 }
 
 // cad import-kle: a layout from keyboard-layout-editor.com into a project's layouts/
@@ -920,6 +897,8 @@ async function designCommand({ cmd, pos, ref }) {
   if (cmd === 'check') {
     say(`${title} ${version}${Object.keys(set).length ? ` (${suffix(set).slice(1)})` : ''}`);
     const { about, findings } = await checkObject(d, b, { set, tag }); // (lib/check.mjs: one list, for any program)
+    // the first time a design uses a topic whose notes for agents the workspace lacks, the command that writes them
+    findings.push(...topicHints(topicsOf({ object: b.object, source: fs.readFileSync(d.js, 'utf8') })));
     const failed = report(findings, about);
     if (b.object.orientation) say(`  orientation: ${b.object.orientation}`);
     if (b.parts.length > 1)
@@ -1482,6 +1461,7 @@ async function board(cmd, d, b, { title, version, tag }) {
     say(`${title} ${version}`);
     // (lib/check.mjs: a board's findings are put together where an object's are, so it gets the same warnings)
     const { about, findings } = await checkObject(d, b);
+    findings.push(...topicHints(topicsOf({ object: b.object, source: fs.readFileSync(d.js, 'utf8') }))); // (as an object's check)
     const failed = report(findings, { kind: 'board', ...about });
     if (b.object.orientation) say(`  ${b.object.orientation}`);
     process.exitCode = failed ? 1 : 0;
@@ -1595,6 +1575,7 @@ async function assembly(cmd, ref) {
         steps: sweepAll ? sweepSteps() : undefined,
         progress: showProgress,
       });
+    findings.push(...topicHints(topicsOf({ assembly: a }))); // (as an object's check: lib/agents.mjs)
     process.exitCode = report(findings, assemblyAbout(about)) ? 1 : 0;
     return;
   }
