@@ -1,6 +1,7 @@
 // A motor at work, in 2D, beside an assembly's preview: its curve with the working point marked, and the torque
 // through its train, a bar for each stage, against what the load needs there. The numbers are the check's own.
-import { mul, jointValues, placeItems } from '@rulecad/model-link';
+import { jointValues, placeItems } from '@rulecad/model-link';
+import { mul } from '@rulecad/model-link/matrix';
 import { torqueCurve as curve } from '@rulecad/motors/diagram';
 import { motorChecks, trainFrom, axisOf } from './motors.mjs';
 import { materialOf } from './list.mjs';

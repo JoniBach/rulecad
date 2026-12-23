@@ -2177,7 +2177,8 @@ async function frameCommand(ref) {
     raw = readJson(file);
   if (opt('size')) {
     const { frameSizing, sizingText, writeSizing, sizeOption } = await import('./framesize.mjs'),
-      { placeItems, jointValues, mul } = await import('@rulecad/model-link');
+      { placeItems, jointValues } = await import('@rulecad/model-link'),
+      { mul } = await import('@rulecad/model-link/matrix');
     const s = await buildAssembly(ref),
       r = frameSizing(s, { placeItems, jointValues, mul }, sizeOption(s) ?? undefined);
     if (!r)

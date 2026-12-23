@@ -2,7 +2,8 @@
 // poses. A wire that won't reach the elbow at full stretch, or is too thin for what it carries, is found here rather than
 // on the bench. "wires": [{ "from": "elbow.connector", "to": "board.Y", "via": ["upper.cable"], "gauge": "awg22" }]
 import { peekRuleSet as loadRuleSet } from './rules.mjs';
-import { placeItems, jointValues, mul } from '@rulecad/model-link';
+import { placeItems, jointValues } from '@rulecad/model-link';
+import { mul } from '@rulecad/model-link/matrix';
 import { positive } from './ranges.mjs';
 import { top } from './helpers.mjs';
 import { jointMoves } from './joint-kinds.mjs';

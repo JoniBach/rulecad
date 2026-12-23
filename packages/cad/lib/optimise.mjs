@@ -41,7 +41,8 @@ import {
   growRegion,
 } from '@rulecad/topopt';
 import { islands } from '@rulecad/printcheck';
-import { turn, mul, inv, placeItems, jointValues } from '@rulecad/model-link';
+import { placeItems, jointValues } from '@rulecad/model-link';
+import { turn, mul, inv } from '@rulecad/model-link/matrix';
 import { section, loops, slabLevels, MESH_LIMITS } from './mesh.mjs';
 import { codeOnly } from './code-text.mjs';
 import { backendFor as feaBackendFor } from '@rulecad/fea/threads'; // the solver's work shared over the machine's cores, on grids big enough to pay (backendFor, below, holds it to the memory cap)

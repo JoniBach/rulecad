@@ -26,7 +26,8 @@ import {
   FRAME_CHECK,
   n3,
 } from '@rulecad/frames/check';
-import { placeItems, jointValues, mul } from '@rulecad/model-link';
+import { placeItems, jointValues } from '@rulecad/model-link';
+import { mul } from '@rulecad/model-link/matrix';
 import { paths } from './workspace.mjs';
 import { massesOf, plannedAccel } from './loads.mjs';
 import { loadsOn } from './belts.mjs';

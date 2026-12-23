@@ -18,9 +18,7 @@ export {
   jacobian,
   manipulability,
   singularityDistance,
-  zeros,
   refusal,
-  refuse, // refusal's old name, kept for one release (#490)
 } from './kinematics.mjs';
 export { reach, sheetFrame, sheetPoint, sheetCorners, PAPER } from './reach.mjs';
 export { svgToStrokes } from './svg.mjs';

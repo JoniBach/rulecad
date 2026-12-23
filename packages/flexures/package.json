@@ -8,6 +8,22 @@
       "types": "./flexures.d.mts",
       "default": "./flexures.mjs"
     },
+    "./bistables": {
+      "types": "./topic-bistables.d.mts",
+      "default": "./topic-bistables.mjs"
+    },
+    "./pivots": {
+      "types": "./topic-pivots.d.mts",
+      "default": "./topic-pivots.mjs"
+    },
+    "./lattices": {
+      "types": "./topic-lattices.d.mts",
+      "default": "./topic-lattices.mjs"
+    },
+    "./inputs": {
+      "types": "./topic-inputs.d.mts",
+      "default": "./topic-inputs.mjs"
+    },
     "./codes": {
       "types": "./codes.d.mts",
       "default": "./codes.mjs"

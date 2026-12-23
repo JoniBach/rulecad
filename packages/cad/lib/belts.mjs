@@ -10,7 +10,8 @@
 // findings in any order. The order rule: a belt's push is at the guide's or the task's own acceleration, or the
 // default, never at the acceleration the motor checks plan (lib/loads.mjs plannedAccel), which itself counts the push.
 import { BELT_DEFAULTS, beltRub } from '@rulecad/frames';
-import { placeItems, jointValues, mul } from '@rulecad/model-link';
+import { placeItems, jointValues } from '@rulecad/model-link';
+import { mul } from '@rulecad/model-link/matrix';
 import { axisOf, beyond, partMasses, pointMasses } from './carried.mjs';
 import { materialOf } from './list.mjs';
 

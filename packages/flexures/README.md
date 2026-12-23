@@ -79,7 +79,9 @@ every limit, so a check would pass it): `leafModel({ length: 40, thick: 1, width
 thickness is needed, a size in mm above 0 (got nothing)". So does a design that is not an object, a model given no
 material, and geometry that cannot be (a contact leaf's stop at or past its tip, a notch hinge's neck as thick as its
 two notches). A value shown in a message is shown as it is: NaN as "NaN, not a number", not null. `need(what, sizes,
-material, required)` is that check, for a model of your own, and `said(value)` shows a value as the messages do.
+material, required)` is that check, for a model of your own, and `said(value)` shows a value as the messages do. Both
+come from `@rulecad/flexures/inputs`, with `printerOf` (`import { need, said } from '@rulecad/flexures/inputs'`);
+`said` and `printerOf` are in the main entry too, `need` no longer is.
 
 Every refusal in the package is thrown by `@rulecad/fea`'s one helper, `refuse`, as an `Error` that carries `code`
 (`flexure.size` above; `flexure.count` for a count, `flexure.material`, `flexure.printer`, `lattice.angle`, ...),
@@ -1465,12 +1467,26 @@ the kit's `tpu`, an estimate: neither maker's sheet gives a fatigue limit) and r
 ## What the package exports
 
 A stated list of names: each flexure and its model (the model is the flexure's name with `Model` after it), the
-composing, curve, beam-solver and lamina functions on this page, and the three checks for work of your own (`need`,
-`said`, `printerOf`). The helpers the flexures are built from (a beam's thickness along its length, a wave spring's or
-a spiral's centre line, the material and strain-verdict checks every model calls) stay inside the package, so they can
-change without breaking a design. The list is stated in `flexures.mjs` and held by a test; `beamProfile`,
-`materialOf`, `spiralPath`, `STRAIN_CAP`, `strainVerdict` and `waveSpringPath`, which an earlier version passed on by
-accident, are no longer exported.
+composing, curve, beam-solver and lamina functions on this page, and two of the three checks for work of your own
+(`said`, `printerOf`). The third, `need`, is a helper rather than a flexure, so it is on a subpath of its own,
+`@rulecad/flexures/inputs`, with the other two. The helpers the flexures are built from (a beam's thickness along its
+length, a wave spring's or a spiral's centre line, the material and strain-verdict checks every model calls) stay
+inside the package, so they can change without breaking a design. The list is stated in `flexures.mjs` and held by a
+test; `beamProfile`, `materialOf`, `spiralPath`, `STRAIN_CAP`, `strainVerdict` and `waveSpringPath`, which an earlier
+version passed on by accident, are no longer exported.
+
+The same functions are also given by topic, for a shorter list to find one in:
+
+- `@rulecad/flexures/bistables`: the flexures that snap over and stay (`bistable`, `tiltedBistable`, `buckledSwitch`,
+  `tiltedTristable`, `balancedStrip`, `youngBistable`, `tensuralBistable`, each with its model, and `snapCurve`).
+- `@rulecad/flexures/pivots`: the flexures that turn (the notch, elliptical, fillet, hyperbolic and living hinges,
+  `pivotPair`, `cartwheel`, `butterflyPivot`, `rollingJoint`, `splitTube`, the LET joint and its arrays, each with its
+  model, and `angleStop`).
+- `@rulecad/flexures/lattices`: `latticeCell`, `latticeBlock`, `latticeBlockModel` and `latticeFindings`.
+- `@rulecad/flexures/inputs`: `need`, `said` and `printerOf`, the checks for a model of your own.
+
+`import { notchHingeModel } from '@rulecad/flexures/pivots'` gives the very function `@rulecad/flexures` gives, so
+either import works and the two can be mixed.
 
 ## Sources
 
