@@ -57,7 +57,7 @@ const WEIGHED = {
       throw new Error(
         'packages/pcb/README.md no longer says what its install brings ("brings N packages and takes about M MB")',
       );
-    return `${m[1]} packages and about ${m[2]} MB installed`;
+    return `an install of ${m[1]} packages, about ${m[2]} MB`;
   },
 };
 
@@ -109,7 +109,7 @@ export function dependsOn(dir) {
   const { third, peers, optional } = needs(dir),
     extra = optional.length ? `; ${and(optional.map(known))} as an optional peer` : '';
   if (third.length) {
-    const what = third.length <= 3 ? and(third.map(known)) : `${third.length} packages`;
+    const what = third.length <= 3 ? and(third.map(known)) : `${third.length} packages it names`;
     return `Third-party: ${what}${WEIGHED[dir] ? ` (${WEIGHED[dir]()})` : ''}${extra}`;
   }
   if (peers.length) return `${and(peers.map((n) => `${known(n)} (peer)`))}${extra}`;

@@ -87,7 +87,7 @@ Something else may suit you better:
   makes, but `@rulecad/printcheck` judges a part only as a print from a printer that lays down plastic.
 - **The strength sums are linear.** `@rulecad/fea` treats a part as one even material whose stiffness does not change
   as it bends: large bends, yielding and the weaker bond between printed layers are outside it. Its README lists the
-  rest ([limits](packages/fea#frames-of-beams)).
+  frame solver's limits ([frames of beams](packages/fea#frames-of-beams)).
 - **The `cad` command needs Node 22.13 or later**, and runs on a computer, not in a browser; the small libraries run
   in both.
 
@@ -119,7 +119,7 @@ stays current:
 | [`@rulecad/fea`](packages/fea) | How far a part bends under load: finite elements on a grid of squares (2D) or cubes (3D), with a multigrid solver, and frames of beams (static, buckling and modes), in plain JavaScript. | None |
 | [`@rulecad/topopt`](packages/topopt) | Topology optimisation for flat and solid parts: the stiffest layout of a fixed amount of material, printable without supports if asked, as outlines or a surface ready to print. | None |
 | [`@rulecad/smooth`](packages/smooth) | Autorouted circuit-board tracks pulled tight: wiggles, detours and doubling-backs straightened wherever the straight run keeps its clearance. Only bend points are dropped, so ends, vias and every other track stay put. Works on Circuit JSON (tscircuit) or plain geometry. | None |
-| [`@rulecad/pcb`](packages/pcb) | Circuit boards from rules: parts from rule sets or any standard footprint, quarter-turn rotation, nets and autorouting; keyboards with every matrix track drawn by rule. Gerbers, KiCad files and a JLCPCB BOM. Circuit JSON written directly: no React. | Third-party: 23 packages (90 packages and about 110 MB installed); the autorouter as an optional peer |
+| [`@rulecad/pcb`](packages/pcb) | Circuit boards from rules: parts from rule sets or any standard footprint, quarter-turn rotation, nets and autorouting; keyboards with every matrix track drawn by rule. Gerbers, KiCad files and a JLCPCB BOM. Circuit JSON written directly: no React. | Third-party: 23 packages it names (an install of 90 packages, about 110 MB); the autorouter as an optional peer |
 <!-- /packages -->
 
 "Third-party" means installing it brings packages from outside rulecad; `@rulecad/pcb`'s README says what its install
@@ -227,7 +227,8 @@ npm install   # links the packages to each other; JSCAD comes in only to make te
 npm test      # node:test, no other tools
 ```
 
-Each small package is one `.mjs` file, or a few, with its documentation at the top of each. Rules for changes to them (all but cad, create-rulecad, pcb, rules and viewer): no dependencies but each other and a CAD kernel as a peer (a test checks),
-nothing that only runs in Node, and new behaviour comes with a test.
+Each small package is one `.mjs` file, or a few, with its documentation at the top of each. Rules for changes to them
+(all but cad, create-rulecad, pcb, rules and viewer): no dependencies but each other and a CAD kernel as a peer (a
+test checks), nothing that only runs in Node, and new behaviour comes with a test.
 
 The kit grew out of a rule-driven design project for 3D printing: a keyboard, its keycaps, case and circuit boards.
