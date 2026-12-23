@@ -1469,11 +1469,11 @@ the kit's `tpu`, an estimate: neither maker's sheet gives a fatigue limit) and r
 A stated list of names: each flexure and its model (the model is the flexure's name with `Model` after it), the
 composing, curve, beam-solver and lamina functions on this page, and two of the three checks for work of your own
 (`said`, `printerOf`). The third, `need`, is a helper rather than a flexure, so it is on a subpath of its own,
-`@rulecad/flexures/inputs`, with the other two. The helpers the flexures are built from (a beam's thickness along its length, a wave spring's or
-a spiral's centre line, the material and strain-verdict checks every model calls) stay inside the package, so they can
-change without breaking a design. The list is stated in `flexures.mjs` and held by a test; `beamProfile`,
-`materialOf`, `spiralPath`, `STRAIN_CAP`, `strainVerdict` and `waveSpringPath`, which an earlier version passed on by
-accident, are no longer exported.
+`@rulecad/flexures/inputs`, with the other two. The helpers the flexures are built from (a beam's thickness along its
+length, a wave spring's or a spiral's centre line, the material and strain-verdict checks every model calls) stay
+inside the package, so they can change without breaking a design. The list is stated in `flexures.mjs` and held by a
+test; `beamProfile`, `materialOf`, `spiralPath`, `STRAIN_CAP`, `strainVerdict` and `waveSpringPath`, which an earlier
+version passed on by accident, are no longer exported.
 
 The same functions are also given by topic, for a shorter list to find one in:
 
