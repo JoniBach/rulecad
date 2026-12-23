@@ -152,6 +152,10 @@ const CONTENTS = /^<!--\s*contents\s*-->\s*$/,
   CONTENTS_END = /^<!--\s*\/contents\s*-->\s*$/,
   CONTENTS_LINE = /^(\s*|\*\*Contents\*\*\s*|\s*- \[.*\]\(#[a-z0-9-]*\)\s*)$/;
 
+// A code fence's language as an attribute: written only when it is a slug (a-z, 0-9, hyphens), never as escaped text,
+// since a README is anyone's to write (```js" onclick="… is no language).
+const langAttr = (lang) => (/^[a-z0-9-]+$/i.test(lang) ? ` data-lang="${lang.toLowerCase()}"` : '');
+
 // options: link, to rewrite each link's address; shift, to set every heading that many levels deeper; ids, the ids the
 // page uses already (or a slugger() to share between calls); headings, a list to fill with each heading's depth as
 // written, its id and its text as HTML (for contents())
@@ -202,9 +206,7 @@ export function markdown(src, { link, image = () => null, shift = 0, ids, headin
         body = [];
       for (i++; i < lines.length && !/^```/.test(lines[i]); i++) body.push(lines[i]);
       // (the fence's language is written into an attribute only as a slug: ```js" onclick="… is no language)
-      out.push(
-        `<pre${/^[a-z0-9-]+$/i.test(lang) ? ` data-lang="${lang.toLowerCase()}"` : ''}><code>${esc(body.join('\n'))}</code></pre>`,
-      );
+      out.push(`<pre${langAttr(lang)}><code>${esc(body.join('\n'))}</code></pre>`);
       i++;
       continue;
     }

@@ -173,7 +173,8 @@ test("docs anchors: a code block's language can't break out of its attribute eit
   // (the same attack on the other attribute a README's own text is written into)
   const html = markdown('```js" onmouseover="alert(1)\nx\n```\n\n```"><script>alert(1)</script>\ny\n```\n');
   assert.doesNotMatch(html, /<script| onmouseover="/);
-  assert.match(html, /<pre data-lang="js&quot; onmouseover=&quot;alert\(1\)"><code>x<\/code><\/pre>/);
+  // (a language that is not a plain word is not written at all)
+  assert.match(html, /<pre><code>x<\/code><\/pre>/);
   assert.match(markdown('```js\nx\n```\n'), /^<pre data-lang="js"><code>x<\/code><\/pre>$/);
 });
 
