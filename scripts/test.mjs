@@ -111,6 +111,13 @@ export const MINUTES = {
   'packages/cad/test/release-cases.test.mjs': 0.5,
   'packages/flexures/test/lamina-frame-contact.test.mjs': 0.5,
   'packages/cad/test/json-everywhere.test.mjs': 1.5,
+  'packages/cad/test/edit-agrees-with-check.test.mjs': 1.2, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
+  'packages/cad/test/figure-ranges.test.mjs': 1.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
+  'packages/cad/test/sourced-figures.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
+  'packages/cad/test/fit-ranges.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
+  'packages/cad/test/commands-lib.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
+  'test/dimension-diff-cli.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
+  'packages/cad/test/frame-model.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
   'packages/cad/test/measured.test.mjs': 0.5,
   'packages/cad/test/showcase-cached.test.mjs': 0.5, // (an estimate, new with issue #520: one check of a solid part)
   'test/docs-site.test.mjs': 0.5, // (an estimate, new with issue #432: builds the docs site, 21 s on a laptop)
