@@ -1095,7 +1095,6 @@ codes](https://jonibach.github.io/rulecad/docs/finding-codes/) has every code th
 what to do. The bed is the workspace's printer's (`printer.bed`, from its rule set), never a size fixed here.
 
 <!-- codes: checks, written by node scripts/codes.mjs --write from codes.mjs; do not edit -->
-
 - **`schema`** (pass, warn, fail, refused): The workspace's files against their schemas. Correct the field at the place the finding names.
 - **`units`** (warn, fail, refused): A unit in a file is not one rulecad draws in, or reads differently: every length is in millimetres. Give the figure in mm, or the unit the message names.
 - **`var.no-rule`** (warn): Variables have no rule saying why they are what they are. Give each a "rule": why the value is what it is.
@@ -1122,7 +1121,6 @@ what to do. The bed is the workspace's printer's (`printer.bed`, from its rule s
 - **`print.pieces`** (pass, warn): How many separate pieces the model is: pieces loose from the main one print as loose parts. Join the loose pieces to the part if they should be one, or print them as parts of their own.
 - **`print.unsliced`** (info): The model was not sliced ({ slice: false }), so the layer checks (islands, the first layer, the overhang as sliced) were left out. Leave slice on, with the printer's layer height (printer.layer), to have the layers checked.
 - **`poses`** (pass): The poses checked. Nothing to do.
-
 <!-- /codes -->
 
 Two of them in more detail:
