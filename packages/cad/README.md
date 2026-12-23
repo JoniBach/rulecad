@@ -10,6 +10,7 @@ and every variable says which rule it comes from: the printer, a standard (Cherr
 **Contents**
 
 - [Looking into a design, and changing it](#looking-into-a-design-and-changing-it)
+  - [What `--json` answers](#what---json-answers)
   - [Projects and assemblies, by command](#projects-and-assemblies-by-command)
 - [The workspace](#the-workspace)
   - [Finding a rule set](#finding-a-rule-set)
