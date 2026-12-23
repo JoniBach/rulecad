@@ -49,9 +49,11 @@ const tz = (d) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, d];
 // Turned about x, then y, then z (degrees), as an assembly's rotate
 /** @type {(degrees: number[]) => number[]} */
 export const turn = ([x, y, z]) => mul(rz(z), mul(ry(y), rx(x)));
-// A frame from where it is, its z axis and the way its x axis points (default: along x, or y if z is along x), as a
-// 3 × 4 matrix of 12 numbers, row by row
-/** @param {number[]} at @param {number[]} [axis] @param {number[]} [ref] @returns {number[]} */
+/**
+ * A frame from where it is, its z axis and the way its x axis points (default: along x, or y if z is along x), as a 3
+ * × 4 matrix of 12 numbers, row by row
+ * @param {number[]} at @param {number[]} [axis] @param {number[]} [ref] @returns {number[]}
+ */
 export function frameMatrix(at, axis = [0, 0, 1], ref) {
   const unit = (v) => {
     const l = Math.hypot(...v);
@@ -102,7 +104,10 @@ function along(points, s) {
   }
   return [...I3];
 }
-/** @type {(points: number[][]) => number} */
+/**
+ * The length of a path through points [x, y, z], in the points' units.
+ * @type {(points: number[][]) => number}
+ */
 export const pathLength = (points) =>
   points.slice(1).reduce((t, b, i) => t + Math.hypot(b[0] - points[i][0], b[1] - points[i][1], b[2] - points[i][2]), 0);
 // The joint types: what each type means, in one table. Adding a type is an entry here (and its tests): the link's
@@ -149,8 +154,10 @@ export const jointType = (type) => (typeof type === 'string' && Object.hasOwn(JO
  * @type {Record<string, string[]>}
  */
 export const DOFS = Object.fromEntries(Object.entries(JOINTS).map(([type, t]) => [type, t.dofs]));
-// What a joint does at its values: the child's anchor, in the parent's anchor frame
-/** @param {{ id: string, type: string, path?: number[][] }} j @param {number[]} v @returns {number[]} */
+/**
+ * What a joint does at its values: the child's anchor, in the parent's anchor frame
+ * @param {{ id: string, type: string, path?: number[][] }} j @param {number[]} v @returns {number[]}
+ */
 export function jointMatrix(j, v) {
   const t = jointType(j.type);
   if (!t) throw new Error(`joint ${j.id}: no joint type "${j.type}" (${Object.keys(JOINTS).join(', ')})`);

@@ -30,7 +30,9 @@ import { checkDesign, writeDesign } from './own-files.mjs';
 import { nameClash, newNameClash } from './name-clash.mjs';
 import { top as rootOf } from './helpers.mjs';
 
-// A value from the command line: a number if it is one, otherwise an expression (or a name) as text
+/**
+ * A value from the command line: a number if it is one, otherwise an expression (or a name) as text
+ */
 export const parseValue = (s) =>
   s === undefined ? undefined : /^-?(\d+\.?\d*|\.\d+)(e-?\d+)?$/i.test(String(s).trim()) ? Number(s) : String(s);
 
@@ -1111,8 +1113,10 @@ export function parseSetting(s) {
   return parseValue(t);
 }
 
-// An address's parts: x1.at.0 is ["x1", "at", 0]; a key with a dot in it goes in brackets and quotes, as
-// frame.supports["z1.a"], and joins[3] is joins.3
+/**
+ * An address's parts: x1.at.0 is ["x1", "at", 0]; a key with a dot in it goes in brackets and quotes, as
+ * frame.supports["z1.a"], and joins[3] is joins.3
+ */
 export const segmentsOf = (a) =>
   [...String(a).matchAll(/\["((?:[^"\\]|\\.)*)"\]|\[(\d+)\]|([^.[\]]+)/g)].map((m) =>
     m[1] != null ? m[1] : m[2] != null ? Number(m[2]) : /^\d+$/.test(m[3]) ? Number(m[3]) : m[3],

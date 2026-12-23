@@ -8,7 +8,10 @@ import { bambu3mf } from './bambu3mf.mjs';
  */
 
 // ---------- files ----------
-// cap@0.6.0.stl; with what was picked, if not everything: staggered-cap-2-4.3mf
+/**
+ * A file name for a model: its source or title, with what was picked if not everything, and the extension
+ * (cap@0.6.0.stl, staggered-cap-2-4.3mf).
+ */
 export const filename = (m, ext, picked = '') =>
   `${[
     String(m.src || m.title || 'model')
@@ -21,8 +24,10 @@ export const filename = (m, ext, picked = '') =>
     .join('-')
     .replace(/[^\w@.=-]+/g, '-')}.${ext}`;
 
-// A fab zip's name as JLCPCB's upload takes it: letters, digits, _ and - before .zip, and none of the words it refuses
-// (eval, copy, convert, confirm). So module@0.7.1-fab.zip is saved as module-v0_7_1-fab.zip
+/**
+ * A fab zip's name as JLCPCB's upload takes it: letters, digits, _ and - before .zip, and none of the words it
+ * refuses (eval, copy, convert, confirm). So module@0.7.1-fab.zip is saved as module-v0_7_1-fab.zip
+ */
 export const fabName = (name) =>
   `${
     String(name)
@@ -117,8 +122,10 @@ export function stlFile(parts, { generator = 'rulecad', name = '' } = {}) {
   return new Uint8Array(buf);
 }
 
-// The printed thing a part belongs to: key-1-1.cap.legend -> key-1-1.cap, case.body -> case; a single object's parts
-// (cap, legend, pillar) are all one thing
+/**
+ * The printed thing a part belongs to: key-1-1.cap.legend -> key-1-1.cap, case.body -> case; a single object's parts
+ * (cap, legend, pillar) are all one thing
+ */
 export const thingOf = (name) => {
   const bits = String(name).split('.');
   return bits.length > 2 ? bits.slice(0, -1).join('.') : bits.length > 1 ? bits[0] : '';

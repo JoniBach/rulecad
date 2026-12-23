@@ -17,11 +17,20 @@ import ss304 from '@rulecad/rules/ss304.json' with { type: 'json' };
 /** How far a cutter starts outside the face it enters by, mm, so no faces lie on each other. */
 export const OUT = 0.1;
 
-/** @param {number} x @returns {number} x to a tenth */
+/**
+ * A number rounded to a tenth.
+ * @param {number} x @returns {number} x to a tenth
+ */
 export const n1 = (x) => +x.toFixed(1);
-/** @param {number} x @returns {number} x to a hundredth */
+/**
+ * A number rounded to a hundredth.
+ * @param {number} x @returns {number} x to a hundredth
+ */
 export const n2 = (x) => +x.toFixed(2);
-/** @param {number} x @returns {number} x to a thousandth */
+/**
+ * A number rounded to a thousandth.
+ * @param {number} x @returns {number} x to a thousandth
+ */
 export const r3 = (x) => +x.toFixed(3);
 /**
  * A number as a message says it, to so many decimals and no trailing zeros (a number as text is read as the number).
@@ -36,7 +45,10 @@ export const fixed = (x, digits) => String(+Number(x).toFixed(digits));
 export const mm = (x) => fixed(x, 3);
 /** A number as frames' messages say it, to two decimals (frames imports it as its mm). @param {number} x */
 export const mm2 = (x) => fixed(x, 2);
-/** @param {unknown} x @returns {x is number} whether x is a finite number */
+/**
+ * Whether x is a finite number.
+ * @param {unknown} x @returns {x is number} whether x is a finite number
+ */
 export const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 /**
  * What a function was handed, as a message shows it: undefined as "nothing", NaN and Infinity as themselves (JSON

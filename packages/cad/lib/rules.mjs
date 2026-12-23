@@ -15,6 +15,10 @@ export { ANCHORS, isName, options, checkName, evaluate, fmt } from '@rulecad/var
 // release can record them in git), and your own measurements are edits to your copy. The name is joined into both
 // paths, so it must be plain (lib/names.mjs): a name with ../ would read a file from elsewhere and write its copy
 // outside the workspace.
+/**
+ * A rule set by name: from dir if given, else the workspace's own, else the kit's, which is copied into the workspace
+ * the first time it is used.
+ */
 export function loadRuleSet(name, dir) {
   plainName(name, 'rule set name');
   const file = (dir ? [dir] : RULE_DIRS).map((d) => path.join(d, `${name}.json`)).find((f) => host.exists(f));
@@ -52,9 +56,11 @@ export function insideWorkspace(file) {
   });
   return file;
 }
-// A rule set read as it is, the workspace's if it has one: for figures a check only reads, leaving the workspace alone.
-// (Both read through readJson, which reads a file of the workspace only where it really is inside it: a rules/x.json
-// that is a link to a file elsewhere is refused, code workspace.outside. workspace.mjs ownFile.)
+/**
+ * A rule set read as it is, the workspace's if it has one: for figures a check only reads, leaving the workspace
+ * alone. (Both read through readJson, which reads a file of the workspace only where it really is inside it: a
+ * rules/x.json that is a link to a file elsewhere is refused, code workspace.outside. workspace.mjs ownFile.)
+ */
 export function peekRuleSet(name) {
   plainName(name, 'rule set name');
   const file = RULE_DIRS.map((d) => path.join(d, `${name}.json`)).find((f) => host.exists(f));

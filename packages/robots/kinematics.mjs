@@ -442,6 +442,9 @@ export function checkChain(spec) {
   return out;
 }
 
+/**
+ * A joint value of 0 for each joint a chain drives: its home pose.
+ */
 export const zeros = (c) => new Array(c.dof).fill(0);
 const expand = (c, q) => META.get(c).rule.map(([k, r, o]) => q[k] * r + o);
 

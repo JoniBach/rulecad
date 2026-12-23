@@ -3,7 +3,11 @@
 // kit's page of finding codes, docs/guides/finding-codes.md, written from this file. scripts/codes.mjs holds this
 // list to the package's source: a code the source gives that is not here, or one here that it no longer gives, fails.
 
-/** @type {Record<string, { levels: string[], meaning: string, fix: string, anchor?: string }>} */
+/**
+ * The codes @rulecad/printcheck's findings carry, by code: the levels each is given at, what it means and what to do
+ * about it.
+ * @type {Record<string, { levels: string[], meaning: string, fix: string, anchor?: string }>}
+ */
 export const codes = {
   'print.base': {
     levels: ['pass', 'fail'],

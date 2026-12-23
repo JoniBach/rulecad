@@ -52,6 +52,10 @@ export function printBed(project) {
   return ok(bed) || (Array.isArray(bed) && bed.length >= 2 && bed.slice(0, 2).every(ok)) ? bed : 256;
 }
 
+/**
+ * The model page links open: CAD_VIEW_URL where it is set, else the workspace's viewUrl (the kit's own page unless
+ * cad.config.json names another).
+ */
 export const VIEW = process.env.CAD_VIEW_URL || config.viewUrl;
 /**
  * A line to print with links when they open a model page other than the kit's own: a workspace from elsewhere can

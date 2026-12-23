@@ -518,8 +518,11 @@ draws the section with its slot and bore dimensions and that comparison, to hold
 ![MISUMI's HFS5-2020 rule set as a drawing](drawings/profile-2020-misumi-hfs5.svg)
 
 A dimension the maker prints is `spec` with its page. One scaled off the maker's drawing (the width of a slot's
-floor) is an `estimate` and says so; one borrowed from the section a profile is made to match is `community`. Not yet
-here: item's profiles, the 5 mm slot, V-slot, the small 10 and 15 mm beams, inch series and plain sections.
+floor) is an `estimate` and says so; one borrowed from the section a profile is made to match is `community`. Besides
+the 20 to 45 mm metric beams of Bosch Rexroth, MISUMI, Motedis and unbranded makers, there are item's (its 5 mm slot
+too), OpenBuilds' V-slot rails, the small 10 and 15 mm beams of MakerBeam and OpenBeam, 80/20's inch series, beams
+printed on the kit's printers, and plain sections (tube, round tube, bar, round bar, angle, channel) in aluminium and
+steel: `npx cad rules list --part profile` lists them.
 
 `cad rules draft mymotor --from datasheet.pdf` pulls the figures out of a datasheet's text for you to name and check. It
 marks every one `estimate`, and many datasheets are pictures it can't read at all: a person reads the datasheet, the

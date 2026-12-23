@@ -293,8 +293,10 @@ export function check(m) {
   return inspect(m).findings;
 }
 
-// Placed shapes -> one model ({ q, p, t, parts }), each copy its own part. Checked as decode() checks it.
-/** @param {any} m the placed-shapes form, { shapes, place, … } @returns {Model} @throws an Error saying what is wrong */
+/**
+ * Placed shapes -> one model ({ q, p, t, parts }), each copy its own part. Checked as decode() checks it.
+ * @param {any} m the placed-shapes form, { shapes, place, … } @returns {Model} @throws an Error saying what is wrong
+ */
 export function expand(m) {
   if (!Array.isArray(m?.shapes)) throw new Error(`${MODEL_GONE}: shapes must be a list`);
   const bad = readNode(m, S.obj(pickFields(PLACED.fields, ['shapes', 'place']), { skip: true }), [], {

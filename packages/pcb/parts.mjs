@@ -136,7 +136,9 @@ export function mx(name, x, y, m, sch = {}) {
   }; // the housing's footprint on the board
 }
 
-// A Raspberry Pi Pico on header pins, USB at the back (+y): pins 1 to 20 down its left edge, 21 to 40 up its right
+/**
+ * A Raspberry Pi Pico on header pins, USB at the back (+y): pins 1 to 20 down its left edge, 21 to 40 up its right
+ */
 export function pico(name, x, y, p, sch = {}) {
   const pins = [];
   for (let n = 1; n <= 40; n++) {
@@ -158,12 +160,17 @@ export function pico(name, x, y, p, sch = {}) {
   };
 }
 // Where a Pico pin is, from its centre
+/**
+ * Where a Pico's pin is, from its centre: pins 1 to 20 down its left edge, 21 to 40 up its right.
+ */
 export const picoPin = (n, p) => {
   const left = n <= 20,
     i = left ? n - 1 : 40 - n;
   return { x: ((left ? -1 : 1) * p.pin_rows) / 2, y: (19 / 2 - i) * p.pin_pitch };
 };
-// The Pico's GPIO pins down one edge: [{ pin, gpio }]
+/**
+ * The Pico's GPIO pins down one edge: [{ pin, gpio }]
+ */
 export const picoGpio = (side) =>
   Object.entries(loadRuleSet('pico').rules[`gpio_${side}`].pins).map(([pin, gpio]) => ({ pin: Number(pin), gpio }));
 
@@ -228,9 +235,11 @@ export function hybridSwitch(name, x, y, m, c, sch = {}) {
     courtyard: { w: Math.max(m.pcb_body, c.pcb_body), h: Math.max(m.pcb_body, c.pcb_body) },
   };
 }
-// A DO-35 axial diode (a 1N4148: d, the do35 rules) lying flat between its two leads, bent down 0.3 in apart: cathode
-// on the left (a square pad, and the band on its body), anode on the right, turned by rotation. Its 3D model is the body
-// and the leads, through the board (thickness) and trimmed below it
+/**
+ * A DO-35 axial diode (a 1N4148: d, the do35 rules) lying flat between its two leads, bent down 0.3 in apart: cathode
+ * on the left (a square pad, and the band on its body), anode on the right, turned by rotation. Its 3D model is the
+ * body and the leads, through the board (thickness) and trimmed below it
+ */
 export function do35(name, x, y, d, { rotation = 0, thickness = 1.6, sch = {}, mpn = '1N4148', layer = 'top' } = {}) {
   const h = d.pitch / 2,
     bl = d.body_length / 2,
@@ -269,9 +278,11 @@ export function do35(name, x, y, d, { rotation = 0, thickness = 1.6, sch = {}, m
   }; // bent down through the board
 }
 
-// A single-row 0.1 in strip's 3D model, for header() parts (its pins along the part's y, as header() lays them):
-// kind 'socket', a female socket's body (height tall) on the board; 'pins', a male header's spacer on the board and its
-// pins above it (pin_above past the spacer) and through it
+/**
+ * A single-row 0.1 in strip's 3D model, for header() parts (its pins along the part's y, as header() lays them): kind
+ * 'socket', a female socket's body (height tall) on the board; 'pins', a male header's spacer on the board and its
+ * pins above it (pin_above past the spacer) and through it
+ */
 export function stripModel(
   n,
   {

@@ -112,8 +112,10 @@ export async function kicadFiles(json, name, { clearance, track, edgeExempt: exe
   };
 }
 
-// The 2D views for the model page, as SVG drawings: [[name, svg]]. "Group: view" names group into one tab with a
-// choice inside it (Board: both sides, front, back).
+/**
+ * The 2D views for the model page, as SVG drawings: [[name, svg]]. "Group: view" names group into one tab with a
+ * choice inside it (Board: both sides, front, back).
+ */
 export async function views(json) {
   const { convertCircuitJsonToPcbSvg, convertCircuitJsonToSchematicSvg } = await import('circuit-to-svg');
   return [
@@ -138,6 +140,9 @@ export function light(svg) {
 }
 
 // The schematic as a PNG
+/**
+ * The schematic drawn as a PNG image, width pixels wide, written to the file out.
+ */
 export async function schematicPng(json, out, width = 1600) {
   const { convertCircuitJsonToSchematicSvg } = await import('circuit-to-svg'),
     { Resvg } = await import('@resvg/resvg-js');
@@ -150,6 +155,10 @@ export async function schematicPng(json, out, width = 1600) {
 }
 
 // The board drawn from above as a PNG (front copper, back copper, silkscreen, holes)
+/**
+ * The board drawn from above as a PNG image (front copper, back copper, silkscreen, holes), width pixels wide,
+ * written to the file out.
+ */
 export async function png(json, out, width = 1600) {
   const { convertCircuitJsonToPcbSvg } = await import('circuit-to-svg'),
     { Resvg } = await import('@resvg/resvg-js');

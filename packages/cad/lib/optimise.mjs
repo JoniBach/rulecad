@@ -89,8 +89,14 @@ const SOLVER = ['regions.mjs', 'optimise.mjs'];
  * @param {string} m a module's name ('@rulecad/fea', '@rulecad/topopt', '@rulecad/topopt/draw.mjs') @returns {string}
  */
 export const moduleSource = (m) => source(m);
+/**
+ * The file an optimisation problem is kept in: projects/<project>/problems/<name>.json; the name must be plain.
+ */
 export const problemFile = (project, name) =>
   path.join(paths.project(project), 'problems', `${plainName(name, 'problem name')}.json`); // (a name from a design's file: never ../)
+/**
+ * Whether the project has the problem a reference names (name, or name:variant).
+ */
 export const hasProblem = (project, ref) => host.exists(problemFile(project, String(ref).split(':')[0]));
 
 /**
@@ -1486,7 +1492,9 @@ const placeOf = (r) => {
   return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
 };
 
-// What a design gets as v.problems[name]: the outlines and regions to build from, and the numbers to report
+/**
+ * What a design gets as v.problems[name]: the outlines and regions to build from, and the numbers to report
+ */
 export const forDesign = ({ density, history, ...r }) => r;
 
 /**
@@ -1735,6 +1743,10 @@ export function settledFinding(problem, name, change, strength) {
 // plate on 2.5 mm cubes, solid only where a cube's centre is inside, is 5 mm thick, and bends 40% more). Rays run up
 // through each column of cubes, n × n of them (exact up the column, to within half their spacing across it); each enters the part through a face facing down and leaves through
 // one facing up, and the lengths inside each cube are averaged.
+/**
+ * How much of each cube of a grid the part fills, from 0 to 1, measured by rays run up through each column, so a wall
+ * between cell centres counts for what it is.
+ */
 export function solidFill(triangles, { nx, ny, nz, h }, origin, n = 4) {
   const R = nx * n,
     hits = Array.from({ length: R * ny * n }, () => []),

@@ -110,8 +110,10 @@ export const solid = (g) =>
 export const faces = (g) => geom3.toPolygons(g).map((p) => p.vertices.map((v) => [v[0], v[1], v[2]]));
 export const fromFaces = (list) => geom3.create(list.map((vs) => poly3.create(vs)));
 
-// Any JSCAD result -> polygons (corner lists), transforms applied. triangulate: also split faces at T-junctions (a
-// corner of one face in the middle of a neighbour's edge, left by booleans) so every edge pairs up, as slicers want.
+/**
+ * Any JSCAD result -> polygons (corner lists), transforms applied. triangulate: also split faces at T-junctions (a
+ * corner of one face in the middle of a neighbour's edge, left by booleans) so every edge pairs up, as slicers want.
+ */
 export function polygons(result, { triangulate = false } = {}) {
   const { geom3, geom2 } = jscad.geometries;
   const out = [];

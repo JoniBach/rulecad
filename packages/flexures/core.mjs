@@ -289,7 +289,11 @@ export function fixedGuided(p) {
   const { length, thickness, width } = p;
   return block(length / 2, 0, width / 2, [length, thickness, width]);
 }
-/** @param {Leaf} p @param {Material} m @returns {Model} */
+/**
+ * The sums for fixedGuided(), a fixed-guided leaf: its stiffness along y (N/mm), and the strain, travel and stress
+ * that go with each other.
+ * @param {Leaf} p @param {Material} m @returns {Model}
+ */
 export function fixedGuidedModel(p, m) {
   m = need('fixedGuidedModel', p, m, ['length', 'thickness', 'width']);
   profileSizes('fixedGuidedModel', p);
@@ -576,7 +580,11 @@ export function serpentine(p) {
     );
   return union(...parts);
 }
-/** @param {Leaf & { turns: number }} p @param {Material} m @returns {Model} */
+/**
+ * The sums for serpentine(), a spring of leaves joined end to end: its stiffness (N/mm), and the strain, travel and
+ * stress that go with each other.
+ * @param {Leaf & { turns: number }} p @param {Material} m @returns {Model}
+ */
 export function serpentineModel(p, mat) {
   const { E } = need('serpentineModel', p, mat, ['length', 'thickness', 'width', 'turns']);
   const { length: L, thickness: t, width: w, turns: n } = p;
@@ -734,6 +742,8 @@ export function bistable(p) {
   return union(...parts);
 }
 /**
+ * The sums for bistable(), a shallow arch clamped at both ends that snaps between two stable shapes: whether it
+ * does, the push to start it over, the travel to the other shape and the strain on the way.
  * @param {{ length: number, rise: number, thickness: number, width: number }} p @param {Material} m
  * @returns {{ bistable: boolean, Q: number, stiffness: number, travel: number, strain: number, stress: number }}
  *   Q: rise over thickness (bistable past 2.31); stiffness: at the start of a push, both beams, as straight
@@ -769,6 +779,8 @@ export function livingHinge(p) {
   );
 }
 /**
+ * The sums for livingHinge(), a thin strip that bends as a hinge: its stiffness (N·mm a radian), and the strain,
+ * angle and stress that go with each other.
  * @param {{ flex: number, thickness: number, width: number }} p @param {Material} m
  * @returns {{ stiffness: number, strain: (angle: number) => number, angle: (strain: number) => number, stress: (angle: number) => number }}
  *   stiffness in N·mm a radian (EI / l); angles in radians
@@ -960,7 +972,11 @@ export function compoundGuide(p) {
     block(length + end / 2, 0, width / 2, [end, full, width]), // the intermediate block, joining all four leaves
   );
 }
-/** @param {Leaf} p @param {Material} m @returns {Model & { drop: (travel: number) => number }} */
+/**
+ * The sums for compoundGuide(), two parallel guides in series that move a shuttle in a straight line: its
+ * stiffness (N/mm), the strain, travel and stress, and how far the shuttle drops off its line at a travel.
+ * @param {Leaf} p @param {Material} m @returns {Model & { drop: (travel: number) => number }}
+ */
 export function compoundGuideModel(p, m) {
   m = need('compoundGuideModel', p, m, ['length', 'thickness', 'width']);
   const one = fixedGuidedModel(p, m);
@@ -1199,6 +1215,8 @@ export function ellipticalHinge(p) {
   return subtract(bar, notch(t / 2 + b), notch(-t / 2 - b));
 }
 /**
+ * The sums for ellipticalHinge(), a notch hinge cut by two ellipses: its stiffness (N·mm a radian), and the strain,
+ * angle and stress that go with each other.
  * @param {{ along: number, across: number, neck: number, width: number }} p @param {Material & { concentration?: number }} m
  *   concentration: the notch's stress concentration (default 1.2, a well-rounded notch; a flatter ellipse's is less)
  * @returns {{ stiffness: number, strain: (angle: number) => number, angle: (strain: number) => number, stress: (angle: number) => number }}
@@ -1257,6 +1275,8 @@ export function cartwheel(p) {
   );
 }
 /**
+ * The sums for cartwheel(), two leaves crossing at a hub inside a rim, the hub turning where they cross: its
+ * stiffness (N·mm a radian), and the strain, angle and stress that go with each other.
  * @param {{ spoke: number, thickness: number, width: number, hub?: number }} p @param {Material} m
  * @returns {{ stiffness: number, strain: (angle: number) => number, angle: (strain: number) => number, stress: (angle: number) => number }}
  *   stiffness in N·mm a radian; angles in radians
@@ -1348,6 +1368,8 @@ export function filletHinge(p) {
   return notched(filletHalf(l, r, t), l + 2 * r, t + 2 * r, arm, width);
 }
 /**
+ * The sums for filletHinge(), a straight neck with rounded corners: its stiffness (N·mm a radian), and the strain,
+ * angle and stress that go with each other.
  * @param {{ flex: number, radius: number, neck: number, width: number }} p
  * @param {Material & { concentration?: number }} m concentration: at the corners' start (default 1.2, as the notch
  *   hinge's: an estimate, which a finite-element check measures)
@@ -1380,6 +1402,8 @@ const hyperbolicHalf = (a, b, t) => {
   return (x) => (t / 2) * Math.sqrt(1 + ((x - a) / c) ** 2);
 };
 /**
+ * The sums for hyperbolicHinge(), a notch hinge whose sides are hyperbolas: its stiffness (N·mm a radian), and the
+ * strain, angle and stress that go with each other.
  * @param {{ along: number, across: number, neck: number, width: number }} p
  * @param {Material & { concentration?: number }} m concentration: at the neck (default 1.2, an estimate as above)
  * @returns {{ stiffness: number, strain: (angle: number) => number, angle: (strain: number) => number, stress: (angle: number) => number }}
@@ -1770,6 +1794,8 @@ export function snapHook(p) {
   );
 }
 /**
+ * The sums for snapHook(), a hook on a leaf that clicks over a catch: the force to deflect it, the push to snap it in
+ * and to pull it out, and whether it holds.
  * @param {{ length: number, thickness: number, width: number, undercut: number, lead?: number, back?: number }} p
  * @param {Material & { friction?: number }} m friction: μ between hook and catch (default 0.3; printed plastics 0.2 to 0.6)
  * @returns {Model & { force: number, insertion: number, removal: number, holds: boolean, undercut: (strain: number) => number }}
@@ -1888,7 +1914,11 @@ export function foldedGuide(p) {
   parts.push(block(0, y2 - t / 2 - c - e / 2, width / 2, [2 * (x0 + L + e), e, width])); // the base bar
   return union(...parts);
 }
-/** @param {Leaf} p @param {Material} m @returns {Model & { drop: (travel: number) => number }} */
+/**
+ * The sums for foldedGuide(), a guide whose leaves fold back on themselves: its stiffness (N/mm), the strain, travel
+ * and stress, and how far it drops off its line at a travel.
+ * @param {Leaf} p @param {Material} m @returns {Model & { drop: (travel: number) => number }}
+ */
 export function foldedGuideModel(p, m) {
   m = need('foldedGuideModel', p, m, ['length', 'thickness', 'width']);
   return compoundGuideModel(p, m);
@@ -2096,6 +2126,8 @@ export function curvedLeaf(p) {
   );
 }
 /**
+ * The sums for curvedLeaf(), a leaf printed curved: its stiffness (N/mm), how far it may bend each way, and the
+ * strain its curve puts in as printed.
  * @param {Leaf & { rise: number }} p @param {Material} m
  * @returns {Model & { range: (strain: number) => [number, number], preset: number }} travel and strain from the curved
  *   rest, either way; range(strain): how far it may go each way, [toward straight, further curled]; preset: the strain
@@ -2129,6 +2161,8 @@ export function contactLeaf(p) {
   );
 }
 /**
+ * The sums for contactLeaf(), a leaf that meets a stop part way and stiffens: its stiffness before and after, where
+ * it meets the stop, and its force along the way.
  * @param {Leaf & { stop: number, gap: number }} p @param {Material} m
  * @returns {Model & { first: number, second: number, contact: number, force: (travel: number) => number }}
  *   first, second: the stiffness before and after contact (N/mm); contact: the tip travel where the beam meets the
@@ -2231,6 +2265,8 @@ export function parallelogram(p) {
   );
 }
 /**
+ * The sums for parallelogram(), two links on notch hinges that move a coupler parallel to itself: its stiffness
+ * (N/mm), and how far the coupler lifts and turns at a travel.
  * @param {{ link: number, width: number, radius: number, neck: number }} p @param {Material & { concentration?: number }} m
  * @returns {Model & { rise: (travel: number) => number, angle: (travel: number) => number }} stiffness at the coupler,
  *   N/mm; strain and travel through the hinges' angle; rise: how far the coupler lifts along y at a travel
@@ -2284,6 +2320,8 @@ export function tweezers(p) {
   return union(...parts);
 }
 /**
+ * The sums for tweezers(), two arms on a leaf spring that close their jaws when squeezed: its stiffness, the squeeze
+ * that closes them, and the grip they hold with.
  * @param {{ spring: number, thickness: number, width: number, arm: number, open: number }} p @param {Material} m
  * @returns {Model & { close: number, squeeze: (closing: number) => number, grip: (squeeze: number) => number }}
  *   stiffness: at the fingers (the spring as a fixed-guided leaf, N/mm); close: the squeeze that brings the jaws

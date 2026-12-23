@@ -132,6 +132,8 @@ export const MINUTES = {
   'packages/cad/test/overlap-seams.test.mjs': 0.4,
   'packages/cad/test/exit-hang.test.mjs': 0.4, // (an estimate, new with issue #798: 23 s on a laptop)
   'test/codes.test.mjs': 0.4, // (an estimate, new with issue #503: 20 s on a laptop, a scan of every package's source)
+  'test/exports-documented.test.mjs': 0.5, // (an estimate, new with issue #433: 27 s on a laptop, every package's
+  //                                          entries imported and read by the TypeScript compiler)
   'packages/cad/test/sandbox-reply.test.mjs': 0.3,
   'packages/cad/test/sandbox.test.mjs': 0.3,
   'packages/cad/test/blind-join-key.test.mjs': 0.3,

@@ -341,7 +341,7 @@ that reads lowest at its surface is kept, and `steps` counts every run's. If tha
 - **Supports and loads:** every cell is limited, those where the part is held and loaded too, so give them some area
   (a hole's edge, a pad): a force on a point is an unlimited stress there.
 
-The L-bracket (`reference/lbracket.mjs`), the usual test: a 100 mm square less its top-right 60 mm, held along the
+The L-bracket ([`reference/lbracket.mjs`](https://github.com/JoniBach/rulecad/blob/main/packages/topopt/reference/lbracket.mjs), in the repository), the usual test: a 100 mm square less its top-right 60 mm, held along the
 top of its upright arm and pushed down with 100 N at the end of its lower one, PLA 2 mm thick, on 1 mm cells. Each
 result is re-analysed as it would be made: its smoothed outline, on 0.5 mm cells.
 
@@ -350,7 +350,7 @@ result is re-analysed as it would be made: its smoothed outline, on 0.5 mm cells
 | Stiffest at 40% | 40.0% | 0.3% | 373 N·mm | – | – | 67.2 MPa |
 | Lightest under 25 MPa | 37.5% | 9.2% | 433 N·mm | 26.2 MPa | 28.5, 34.8 MPa | 37.8 MPa |
 
-![The L-bracket, stiffest and stress-limited](reference/lbracket.svg)
+![The L-bracket, stiffest and stress-limited](https://raw.githubusercontent.com/JoniBach/rulecad/main/packages/topopt/reference/lbracket.svg)
 
 For the same material, the stress-limited bracket draws its members together with filleted joints, and its peak stress
 falls by 44%. Two things to know:

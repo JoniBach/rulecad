@@ -4,15 +4,18 @@
  * @typedef {import('./model-link.mjs').Model} Model
  */
 
-// triangles -> { verts, tris }: corners within a micron merged, zero-area triangles (three corners in a line) dropped,
-// and the part closed. JSCAD's booleans leave T-junctions (a corner of one face in the middle of a neighbour's edge) and
-// lose the odd sliver face, so a part's faces don't join up: Bambu Studio says "manifold = no", splits it into fragments
-// and its repair can fill a legend's letters with sheets. So a triangle with a loose corner lying along its open edge is
-// split there, one corner at a time until none is left, and any pinhole still open (a loop of open edges less than a
-// millimetre round) is closed with a fan. Each part comes out as one closed body per piece (a keycap; each letter).
-// work: a mend budget shared by the parts of one file ({ budget }, spent as it goes), so a file of many parts cannot
-// spend a budget for each (stl, threemf and bambu3mf pass one); on its own a part gets a budget sized from it.
-/** @param {Triangle[]} tris @param {{ budget: number }} [work] @returns {{ verts: number[][], tris: number[][] }} */
+/**
+ * triangles -> { verts, tris }: corners within a micron merged, zero-area triangles (three corners in a line)
+ * dropped, and the part closed. JSCAD's booleans leave T-junctions (a corner of one face in the middle of a
+ * neighbour's edge) and lose the odd sliver face, so a part's faces don't join up: Bambu Studio says "manifold = no",
+ * splits it into fragments and its repair can fill a legend's letters with sheets. So a triangle with a loose corner
+ * lying along its open edge is split there, one corner at a time until none is left, and any pinhole still open (a
+ * loop of open edges less than a millimetre round) is closed with a fan. Each part comes out as one closed body per
+ * piece (a keycap; each letter). work: a mend budget shared by the parts of one file ({ budget }, spent as it goes),
+ * so a file of many parts cannot spend a budget for each (stl, threemf and bambu3mf pass one); on its own a part gets
+ * a budget sized from it.
+ * @param {Triangle[]} tris @param {{ budget: number }} [work] @returns {{ verts: number[][], tris: number[][] }}
+ */
 export function mendMesh(tris, work) {
   const MERGE = 1e-3,
     verts = [],
