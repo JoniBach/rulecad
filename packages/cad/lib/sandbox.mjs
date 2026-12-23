@@ -5,8 +5,8 @@
 // files of its own project, and loads no CommonJS file of the project (which would have the CommonJS loader to hand);
 // the runner (sandbox-run.mjs, with sandbox-lock.mjs) takes away fetch and its kin and process's own ways to Node's
 // modules, shuts the CommonJS loader to Node's modules, and gives the design plain streams in place of the standard
-// streams' sockets. What that leaves a design, Node version by Node version, is the table in the README's Sandbox
-// paragraph (its rows tried by test/sandbox-docs.test.mjs, sandbox-loader.test.mjs and sandbox.test.mjs): it can never
+// streams' sockets. What that leaves a design, Node version by Node version, is the table in the Sandbox section
+// of docs/running-designs.md (its rows tried by test/sandbox-docs.test.mjs, sandbox-loader.test.mjs and sandbox.test.mjs): it can never
 // write files or start programs, reads only what its imports name (its project's files, the allowed packages), and
 // reaches no socket by any way the tests know of. Before Node 25 that last rests on the runner alone, in the design's
 // own process, as the permission model doesn't cover the network: cad says so once a run (networkWarning). From Node

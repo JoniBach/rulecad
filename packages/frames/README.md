@@ -359,7 +359,7 @@ run along +x faces -y.
 
 In an assembly an address names the item first: `x1.a`, `x1.a.1`, `x1.top@120`, `x1.top.2@-20`, `x1.top@50%`. A place's
 anchor has its z out of the face and its x along the beam toward `b`, so a part placed at an address sits on the face
-with its own x along the beam. The cad README says where addresses are taken.
+with its own x along the beam. The cad reference's frames page (Beams) says where addresses are taken.
 
 ### Operations
 
@@ -742,7 +742,7 @@ drills a clearance hole right across b instead, and the screw's cap head sits on
 
 With `fitting: 'printed'`, a bracket, gusset or splice join has its fitting drawn by this release: `JOINS[kind].printed`
 names the generator, `j.fitting.made` is true, and no warning is given. Where the fitting goes depends on where the
-beams are, so the caller places it: cad's joins do (its README, Joins). With a bought fitting's set by name
+beams are, so the caller places it: cad's joins do (the cad reference's frames page, Joins). With a bought fitting's set by name
 (`fitting: 'fitting-motedis-bracket-20-b6'`), `j.fitting.bought` is that set's model and the stiffness is the set's
 (below). A kind whose fitting is not chosen, or comes later, says so in a `join.fitting` warning that names what there
 is, and adds no operations or screws. A join that

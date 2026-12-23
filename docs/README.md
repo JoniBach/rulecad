@@ -33,9 +33,13 @@ The libraries' documentation site is published beside the model page at https://
 - `guides/` holds guides that stand on their own, one Markdown file each, built into a page of their own and listed on the
   index (`machines.md`: the arm from task to drawing, in commands, and a machine on a frame; `building-frames.md`: a profile from
   its spec sheet to a checked box, built square; `pilot-insert-nut.md`: choosing what a screw grips at its far end; `your-printer.md`: a printer's rule set, picked or
-  drafted, then measured with the coupons; `finding-codes.md`: every finding code with its meaning and fix, written by
+  drafted, then measured with the coupons; `your-own-part.md`: a part of your own from an empty workspace to a checked
+  fit and a 3MF, replayed by `packages/cad/test/own-part-guide.test.mjs`; `finding-codes.md`: every finding code with its meaning and fix, written by
   `node scripts/codes.mjs --write` from each package's `codes.mjs`, never by hand). A guide
   is never named as a library, nor `reference`: its page would replace that page.
+- A package's `docs/` folder holds its topic pages (cad's reference is split into them: fits, fasten, frames, guides,
+  how designs run and more). Each is built into a page of its own under the package's, `<package>/<topic>/`, and a
+  link between them, or to the package's README, goes to its page on the site.
 - `src/` holds the style, the 3D stage the demos share, and one demo module per package.
 - `gallery/` holds the pictures of the kit's own designs that `node scripts/gallery.mjs` makes with `cad preview`, and
   `guides/gallery.md`, the page that shows them, which the script writes too. The front pages (the root README, cad's

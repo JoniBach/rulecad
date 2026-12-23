@@ -92,7 +92,7 @@ function closed() {
 export const git = (...args) => runGit([...closed(), ...args]);
 /**
  * A git command run as it would be by hand, the repository's hooks and settings in force: only for what a release
- * commits, tags and pushes (the cad README, "Programs cad starts"), where the user's own hooks and signing are wanted.
+ * commits, tags and pushes (docs/running-designs.md, "Programs cad starts"), where the user's own hooks and signing are wanted.
  */
 export const gitAsByHand = (...args) => runGit(args);
 

@@ -78,12 +78,17 @@ function refuseOtherLengths(json, kind, file, said) {
  * Set variables of an object: { name: value }, each with optional unit, rule, label; new ones only with create.
  * @param {string} ref project/object @param {Record<string, { value?: any, unit?: string, rule?: string, label?: string }>} changes
  * Every check runs before anything is written; dryRun runs them all and writes nothing.
- * @param {{ create?: boolean, dryRun?: boolean }} [options] @returns {Promise<{ file: string, changed: string[], written: boolean, dryRun?: true }>}
+ * @param {{ create?: boolean, dryRun?: boolean }} [options] @returns {Promise<{ file: string, changed: string[], written: boolean, dryRun?: true,
+ *   changes: { op: string, path: string, before?: any, after?: any }[], findings: import('../finding-type.mjs').Finding[] }>}
+ *   changed: the names (kept a release beside changes, each change as the other edits give theirs)
  */
 export async function setVariables(ref, changes, { create = false, dryRun = false } = {}) {
   const d = locate(ref),
     before = readOwnText(d.json);
   let text = before;
+  // each change as the other edits give theirs ({ op, path, before, after }, finish below): a new variable added
+  // whole, a field of one there set (issue #505)
+  const done = [];
   for (const [name, c] of Object.entries(changes)) {
     const exists = getAt(text, ['variables', name]) !== undefined;
     if (!exists && !create)
@@ -98,16 +103,22 @@ export async function setVariables(ref, changes, { create = false, dryRun = fals
         { file: d.json },
       );
     if (!exists) {
-      text = setAt(text, ['variables', name], {
+      const added = {
         value: c.value,
         ...(c.unit !== undefined ? { unit: c.unit } : {}),
         rule: c.rule,
         ...(c.label ? { label: c.label } : {}),
-      });
+      };
+      text = setAt(text, ['variables', name], added);
+      done.push({ op: 'add', path: `variables.${name}`, after: added });
       continue;
     }
     for (const k of ['value', 'unit', 'rule', 'label'])
-      if (c[k] !== undefined) text = setAt(text, ['variables', name, k], c[k]);
+      if (c[k] !== undefined) {
+        const was = getAt(text, ['variables', name, k]);
+        text = setAt(text, ['variables', name, k], c[k]);
+        done.push({ op: 'set', path: `variables.${name}.${k}`, before: was, after: c[k] });
+      }
   }
   const json = checked(d.json, text, 'object');
   try {
@@ -133,7 +144,15 @@ export async function setVariables(ref, changes, { create = false, dryRun = fals
   }
   const written = !dryRun && text !== before;
   if (written) writeDesign(d.json, text); // (whole, never through a link: own-files.mjs)
-  return { file: d.json, changed: Object.keys(changes), written, ...(dryRun ? { dryRun: true } : {}) };
+  return {
+    file: d.json,
+    changed: Object.keys(changes),
+    written,
+    ...(dryRun ? { dryRun: true } : {}),
+    changes: done,
+    // (as cad remove of a variable says it: the variables resolving within their ranges was held above, and refused)
+    findings: [{ level: 'pass', text: 'matches the object schema', code: 'schema' }],
+  };
 }
 
 // Whether an expression names a variable: as a word of its own, never after a dot (x1c.lip is the rule set's)

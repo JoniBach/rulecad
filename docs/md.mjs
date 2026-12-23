@@ -254,13 +254,8 @@ export function markdown(src, { link, image = () => null, shift = 0, ids, headin
     }
     if (/^\s*([-*]|\d+\.)\s+/.test(l)) {
       flush();
-      const block = [];
-      for (
-        ;
-        i < lines.length && (/^\s*([-*]|\d+\.)\s+/.test(lines[i]) || (/^\s+\S/.test(lines[i]) && block.length));
-        i++
-      )
-        block.push(lines[i]);
+      const block = listLines(lines, i);
+      i += block.length;
       out.push(list(block, link, image));
       continue;
     }
@@ -284,14 +279,71 @@ function list(block, link, image) {
     items = [];
   for (const l of block) {
     if (indent(l) === base && /^\s*([-*]|\d+\.)\s/.test(l)) items.push([l.replace(/^\s*([-*]|\d+\.)\s+/, '')]);
+    // (a line before the first item at the list's own indent, a deeper one, starts an item of its own)
+    else if (!items.length) items.push([l.replace(/^\s*([-*]|\d+\.)\s+/, '').trim()]);
     else items.at(-1).push(l);
   }
   const tag = ordered ? 'ol' : 'ul';
-  return `<${tag}>${items
-    .map(([first, ...rest]) => {
-      const nested = rest.findIndex((s) => /^\s*([-*]|\d+\.)\s/.test(s));
-      const text = [first, ...(nested < 0 ? rest : rest.slice(0, nested))].map((s) => s.trim()).join(' ');
-      return `<li>${inline(text, link, image)}${nested < 0 ? '' : list(rest.slice(nested), link, image)}</li>`;
-    })
-    .join('')}</${tag}>`;
+  return `<${tag}>${items.map((lines) => `<li>${listItem(lines, indent, link, image)}</li>`).join('')}</${tag}>`;
+}
+
+// A list item's insides: its words, in paragraphs where blank lines part them, and any list nested in it (the words
+// after a nested list, at the item's own indent, are a paragraph of the item again, as GitHub reads them)
+function listItem([first, ...rest], indent, link, image) {
+  const parts = [],
+    words = [first];
+  const flush = () => {
+    const paragraphs = words
+      .map((s) => s.trim())
+      .join('\n')
+      .split(/\n{2,}/)
+      .map((p) => p.trim().replace(/\n/g, ' '))
+      .filter(Boolean);
+    words.length = 0;
+    return paragraphs;
+  };
+  const paragraphs = [];
+  for (let j = 0; j < rest.length;) {
+    if (!/^\s*([-*]|\d+\.)\s/.test(rest[j])) {
+      words.push(rest[j++]);
+      continue;
+    }
+    // a nested list: its lines, to the first line of words that is not indented under its items
+    const at = indent(rest[j]),
+      nested = [],
+      under = (s) => !s.trim() || indent(s) > at || (indent(s) === at && /^\s*([-*]|\d+\.)\s/.test(s));
+    for (; j < rest.length && under(rest[j]); j++) nested.push(rest[j]);
+    while (nested.length && !nested.at(-1).trim()) nested.pop();
+    paragraphs.push(...flush());
+    parts.push(...paragraphs.splice(0).map((p) => ({ p })), { list: nested });
+  }
+  paragraphs.push(...flush());
+  parts.push(...paragraphs.map((p) => ({ p })));
+  const loose = parts.filter((x) => x.p).length > 1;
+  return parts
+    .map((x) =>
+      x.list ? list(x.list, link, image) : loose ? `<p>${inline(x.p, link, image)}</p>` : inline(x.p, link, image),
+    )
+    .join('');
+}
+
+// The lines of the list that starts at line i: its items and the lines indented under them. A blank line, and then a
+// line indented under the item, is a paragraph of the same item, as GitHub reads it (a code block or a comment there
+// is left to the reader of the page, as before)
+function listLines(lines, i) {
+  const block = [];
+  for (; i < lines.length; i++) {
+    if (/^\s*([-*]|\d+\.)\s+/.test(lines[i]) || (/^\s+\S/.test(lines[i]) && block.length)) block.push(lines[i]);
+    else if (!lines[i].trim() && looseItem(lines, i)) block.push('');
+    else break;
+  }
+  return block;
+}
+
+// Whether the blank line at i is inside a list item: the next line with words is indented under it, and is neither a
+// fenced block nor a comment (which the reader above takes as its own)
+function looseItem(lines, i) {
+  let k = i;
+  while (k < lines.length && !lines[k].trim()) k++;
+  return k < lines.length && /^\s{2,}\S/.test(lines[k]) && !/^\s*(`{3,}|~{3,}|<!--)/.test(lines[k]);
 }

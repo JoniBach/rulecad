@@ -199,6 +199,18 @@ function answer({ findings, subject, kind, command, ...own }) {
     findings: findings.map(oneShape),
   };
 }
+/**
+ * A --json answer that carries data and no findings (cad status, cad release, cad link, ...), in the same shape as
+ * answer's but for the findings: `{ format, command, subject, kind, ...the command's own keys }`, printed (issue #505).
+ * @param {{ subject?: string | null, kind?: string | null, command?: string, [key: string]: any }} a
+ */
+function printData({ subject, kind, command, ...own }) {
+  if (subject === undefined) subject = subjectRef();
+  if (kind === undefined) kind = kindOf(subject); // (null where it is none of answer's sorts: a model's file, a rule set)
+  console.log(
+    JSON.stringify({ format: FORMAT, command: command ?? given?.row.name ?? null, subject, kind, ...own }, null, 2),
+  );
+}
 // An assembly check's about as an answer's keys: its own kind (fit, mechanism, ...) as assemblyKind (answer)
 const assemblyAbout = ({ kind, ...about }) => ({
   subject: about.assembly,
@@ -583,6 +595,12 @@ function ruleSheets(what, names) {
       `drew ${path.relative(process.cwd(), to).split(path.sep).join('/')}: compare it with the datasheet`,
     );
   }
+  return draftRules(name, names);
+}
+
+// cad rules draft: a printer of your own (printer <name>), a part's every field (profile <name>, ...), or the figures in
+// a datasheet's text (<name> --from <file.pdf>), each into rules/<name>.json; --json says the file and what it holds
+function draftRules(name, names) {
   const save = (as, set) => {
     refusePrinterAsSetName(as); // (rules/printer.json would stand for every project's printer: workspace.mjs ruleSetOf)
     const to = insideWorkspace(
@@ -603,6 +621,7 @@ function ruleSheets(what, names) {
         `the kit has a rule set "${as}" already: name it in your project as it is (cad set <project> printer=${as}), or give --force to draft one of your own in its place in rules/${as}.json`,
       );
     const to = save(as, draftPrinter(as));
+    if (opt('json')) return printData({ subject: as, kind: null, file: rel(to), draft: 'printer' });
     return console.log(
       `a draft printer in ${path.relative(WS, to)}, every figure the X1C's, marked estimate: set each for your printer (docs/guides/your-printer.md), name it in a project with cad set <project> printer=${as}, then cad rules check ${as}`,
     );
@@ -613,6 +632,7 @@ function ruleSheets(what, names) {
       as = names[1];
     if (!as) throw new Error(`usage: cad rules draft ${part} <name>`);
     const to = save(as, draftPart(part, as));
+    if (opt('json')) return printData({ subject: as, kind: null, file: rel(to), draft: part });
     return console.log(
       `a draft ${part.replace('_', ' ')} in ${path.relative(WS, to)}, every figure an estimate: fill it from the maker's sheet (source, page, date), then cad rules check ${as} and cad rules draw ${as}`,
     );
@@ -623,11 +643,13 @@ function ruleSheets(what, names) {
     );
   refusePrinterAsSetName(name); // (before the sheet is read: rules/printer.json would stand for every project's printer)
   const { set, found } = draftSet(name, opt('from'));
+  if (!found && opt('json')) return printData({ subject: name, kind: null, file: null, figures: 0 });
   if (!found)
     return console.log(
       `no figures in ${opt('from')}'s text: it's probably a picture of a drawing, so read it by eye and write rules/${name}.json by hand`,
     );
   const to = save(name, set);
+  if (opt('json')) return printData({ subject: name, kind: null, file: rel(to), figures: found });
   return console.log(
     `${found} figures in ${path.relative(WS, to)}, every one an estimate: name them from the vocabulary, check them against the datasheet, then cad rules check ${name}`,
   );
@@ -726,8 +748,13 @@ function newRun({ o, ref }) {
 // cad trust: this workspace may do what its cad.config.json asks (designs outside the sandbox, its own targets)
 function trustCommand() {
   const what = asks();
-  if (!what.length) return console.log('this workspace asks for nothing outside the sandbox: nothing to trust');
+  // --json: what it asks for, and whether it is trusted now (nothing to trust: nothing written)
+  if (!what.length)
+    return opt('json')
+      ? printData({ asks: [], trusted: false })
+      : console.log('this workspace asks for nothing outside the sandbox: nothing to trust');
   trust();
+  if (opt('json')) return printData({ asks: what, trusted: true });
   return console.log(
     `trusted ${WS} for ${what.join(' and ')} (kept in your own list; a workspace that asks for more is asked again)`,
   );
@@ -736,7 +763,10 @@ function trustCommand() {
 // cad agents: the notes for AI agents, into this workspace (AGENTS.md, or a topic's note into agents/, and CLAUDE.md
 // pointing at it), never written through a link; --list names the topics (lib/agents.mjs)
 function agentsCommand({ o, ref }) {
-  return console.log(agentsNotes({ topic: ref, force: !!o.force, list: !!o.list }));
+  const said = agentsNotes({ topic: ref, force: !!o.force, list: !!o.list });
+  // --json: what it printed, as words in the answer
+  if (opt('json')) return printData({ subject: ref ?? null, kind: null, message: said });
+  return console.log(said);
 }
 
 // cad import-kle: a layout from keyboard-layout-editor.com into a project's layouts/
@@ -765,7 +795,7 @@ async function measureCommand({ o, ref }) {
     );
   if (o.profile) {
     const { measureProfile } = await import('./profilemeasure.mjs');
-    return measureProfile(ref, {
+    const r = await measureProfile(ref, {
       profile: o.profile,
       along: o.along,
       tol: o.tol && o.tol !== true ? o.tol : undefined,
@@ -773,7 +803,20 @@ async function measureCommand({ o, ref }) {
       licence: o.licence || o.license,
       force: !!o.force,
       pictures: !o['no-pictures'],
+      quiet: !!o.json,
     });
+    // --json: what it found (each slot and bore, the slot families) and the files it wrote; the section's outline is
+    // in the file it names, rules/outlines/<name>.json
+    if (o.json)
+      return printData({
+        subject: ref,
+        kind: null,
+        profile: r.name,
+        features: r.features,
+        groups: r.groups,
+        files: r.files.map(rel),
+      });
+    return;
   }
   if (/\.dxf$/i.test(ref))
     throw new Error(
@@ -785,7 +828,7 @@ async function measureCommand({ o, ref }) {
           .split(k === 'line' ? ';' : ',')
           .filter(Boolean)
       : [];
-  return measure(ref, {
+  const r = await measure(ref, {
     along: o.along,
     at: list('at'),
     line: list('line'),
@@ -794,7 +837,17 @@ async function measureCommand({ o, ref }) {
     licence: o.licence || o.license,
     force: !!o.force,
     pictures: !o['no-pictures'],
+    quiet: !!o.json,
   });
+  // --json: the report as data, its files by their paths in the workspace
+  if (o.json)
+    printData({
+      subject: ref,
+      kind: null,
+      ...r,
+      drawing: r.drawing && rel(r.drawing),
+      rules: r.rules && { ...r.rules, file: rel(r.rules.file) },
+    });
 }
 
 // The commands that build a design, an object or an assembly, and do what they do with it: check, preview, export,
@@ -833,7 +886,7 @@ async function designCommand({ cmd, pos, ref }) {
     if (!file || file.startsWith('--'))
       throw new Error(`usage: cad match ${ref} <model.stl|model.3mf> [--tol 0.2] [--place "rz90 t1,2,3"]`);
     const tol = opt('tol') ? Number(opt('tol')) : (printer(b, d).fit ?? 0.2);
-    const ok = await match(b, d, file, {
+    const r = await match(b, d, file, {
       place: opt('place'),
       tol,
       samples: Number(opt('samples')) || 20000,
@@ -841,8 +894,12 @@ async function designCommand({ cmd, pos, ref }) {
       title: `${title} ${version}`,
       tag,
       pictures: !opt('no-pictures'),
+      quiet: !!opt('json'),
     });
-    process.exitCode = ok ? 0 : 1;
+    // --json: the report as data, exit 1 as with words when the design is outside the tolerance
+    if (opt('json'))
+      printData({ subject: `${d.project}/${d.name}`, kind: 'object', version, ...r, pictures: r.pictures.map(rel) });
+    process.exitCode = r.ok ? 0 : 1;
     return;
   }
 
@@ -947,6 +1004,9 @@ async function designCommand({ cmd, pos, ref }) {
       out,
       explode: !!opt('explode'),
     });
+    // --json: the picture it drew, by its path in the workspace
+    if (opt('json'))
+      return printData({ subject: `${d.project}/${d.name}`, kind: 'object', version, files: [rel(out)] });
     return console.log(out);
   }
 
@@ -1042,8 +1102,14 @@ async function editVariables(ref) {
     }),
   );
   const r = await setVariables(ref, changes, { create: !!opt('new'), dryRun: !!opt('dry-run') });
-  if (opt('json')) return console.log(JSON.stringify(answer({ subject: ref, kind: 'object', ...r, findings: [] })));
-  console.log(`${r.dryRun ? `dry run, nothing written: would set` : 'set'} ${r.changed.join(', ')} in ${rel(r.file)}`);
+  // the answer every edit gives (edited): its file by its path in the workspace, each change, the checks; and, kept a
+  // release beside them, the names it changed (issue #505)
+  edited(
+    r,
+    'set',
+    { changed: r.changed },
+    `${r.dryRun ? 'would set' : 'set'} ${r.changed.join(', ')} in ${rel(r.file)}`,
+  );
 }
 
 // cad add item --object tray --set legend=007: each value read by the object's variable's kind, as cad set reads it
@@ -1479,6 +1545,8 @@ async function board(cmd, d, b, { title, version, tag }) {
       .join(' × ');
     const out = paths.preview(d.project, `${d.name}${tag}.png`);
     await preview(b.parts, { title: `${title} ${version}`, meta: `${size} mm · a circuit board`, out, explode: false });
+    if (opt('json'))
+      return printData({ subject: `${d.project}/${d.name}`, kind: 'board', version, files: [top, sch, out].map(rel) });
     return console.log(`${top}\n${sch}\n${out}`);
   }
   // export: exports/<project>/<name>-fab.zip (Gerbers, drills, BOM, placement: upload it to JLCPCB as it is), KiCad's
@@ -1635,7 +1703,8 @@ async function assembly(cmd, ref) {
       built,
     });
     // each motor at work beside it: its curve with the working point, and the torque through its train (said before
-    // the picture, which stays the last line, for whatever reads it)
+    // the picture, which stays the last line, for whatever reads it; with --json, every file in one answer)
+    const drawn = [];
     if (s.motion?.drives?.length && !pose && !opt('explode') && !check) {
       const { motorWork, workCurve, trainSvg } = await import('./motorsvg.mjs');
       for (const w of motorWork(s)) {
@@ -1645,10 +1714,12 @@ async function assembly(cmd, ref) {
         ]) {
           const file = paths.preview(s.project, `${s.name}-${w.id}-${kind}.svg`);
           writeOutput(file, svg);
-          console.log(file);
+          drawn.push(file);
+          say(file);
         }
       }
     }
+    if (opt('json')) return printData({ subject: ref, kind: 'assembly', files: [...drawn, out].map(rel) });
     return console.log(out);
   }
   if (cmd === 'export') {
@@ -1761,6 +1832,7 @@ async function printLinks(l) {
           : 'For short links, add "shorten": "gist" to "targets" in cad.config.json: each model you share is then stored in a secret GitHub Gist (needs the gh command, signed in).'
       }`,
     );
+  if (opt('json')) return printLinkData(l); // (the notes above on stderr, as with words)
   // One link: the page picks which parts go in a download (all of them, one key, only the case)
   if (opt('md'))
     return console.log(
@@ -1783,41 +1855,64 @@ async function printLinks(l) {
   console.log(`  3mf   ${l['3mf']}`);
 }
 
+// cad link --json (and cad show): the link as data. Its title and version, which design it is (src) and whether that
+// is a release, the long link's size, and the links themselves (with the one Markdown line --md prints) where they are
+// short or --long or --md asks for them; else the file of .cache/links they are kept in, as the words say it (a long
+// link is the whole model, megabytes for a keyboard)
+function printLinkData(l) {
+  const isRelease = !l.src.includes('+'),
+    md = `**${[l.title, l.version].filter(Boolean).join(' ')}**${isRelease ? '' : ' (not a release)'}: [View and download](${l.view})`,
+    kept = !l.short && !opt('long') && !opt('md') ? keepLinks(l) : null,
+    links = kept ? { file: rel(kept) } : { markdown: md, view: l.view, stl: l.stl, '3mf': l['3mf'] };
+  return printData({
+    title: l.title,
+    version: l.version,
+    src: l.src,
+    release: isRelease,
+    short: !!l.short,
+    size: l.size,
+    ...(l.steps ? { steps: l.steps } : {}),
+    ...links,
+  });
+}
+
 // ---------- versions ----------
 const today = () => new Date().toISOString().slice(0, 10);
 
 // cad release: each release (lib/releases.mjs) said as it is about to be made, and again once tagged
-function releaseRun({ o, ref }) {
-  return release(
-    ref,
-    {
-      message: o.m,
-      bump: o.bump,
-      force: !!o.force,
-      dryRun: !!o['dry-run'],
-      push: !!o.push,
-      trailer: o.trailer,
-      all: !!o.all,
+async function releaseRun({ o, ref }) {
+  const options = {
+    message: o.m,
+    bump: o.bump,
+    force: !!o.force,
+    dryRun: !!o['dry-run'],
+    push: !!o.push,
+    trailer: o.trailer,
+    all: !!o.all,
+  };
+  // --json: nothing said as it goes; the releases made (or, with --dry-run, that would be) as data once done
+  if (o.json) {
+    const { releases } = await release(ref, options);
+    return printData({ kind: kindOf(ref), ...(options.dryRun ? { dryRun: true } : {}), releases });
+  }
+  return release(ref, options, {
+    onPlan: (r) => {
+      if (r.objects)
+        return console.log(
+          `${r.tag} (${r.kind}): ${Object.entries(r.objects)
+            .map(([n, v]) => `${n}@${v}`)
+            .join(', ')}`,
+        );
+      console.log(`${r.tag} (${r.kind}${r.from ? `, from ${r.from}` : ''})`);
+      for (const x of r.reasons) console.log(`  ${x.kind.padEnd(5)} ${x.text}`);
     },
-    {
-      onPlan: (r) => {
-        if (r.objects)
-          return console.log(
-            `${r.tag} (${r.kind}): ${Object.entries(r.objects)
-              .map(([n, v]) => `${n}@${v}`)
-              .join(', ')}`,
-          );
-        console.log(`${r.tag} (${r.kind}${r.from ? `, from ${r.from}` : ''})`);
-        for (const x of r.reasons) console.log(`  ${x.kind.padEnd(5)} ${x.text}`);
-      },
-      onTagged: (r) =>
-        console.log(
-          r.objects // (a project's release)
-            ? `tagged ${r.tag}`
-            : `tagged ${r.tag}${r.pushed ? ' and pushed' : ' (not pushed: --push, or git push --follow-tags)'}`,
-        ),
-    },
-  );
+    onTagged: (r) =>
+      console.log(
+        r.objects // (a project's release)
+          ? `tagged ${r.tag}`
+          : `tagged ${r.tag}${r.pushed ? ' and pushed' : ' (not pushed: --push, or git push --follow-tags)'}`,
+      ),
+  });
 }
 
 // The object's variants, one a line: name, then its inputs
@@ -1854,11 +1949,19 @@ async function compareVariants(d, a, b) {
     out,
     explode: false,
   });
+  if (opt('json'))
+    return printData({ subject: `${d.project}/${d.name}`, kind: 'object', left: a, right: b, files: [rel(out)] });
   console.log(out);
 }
 
 // cad status: each project and its objects, from lib/status.mjs status()
 async function statusRun(project) {
+  // --json: the projects status() gives, each object with its last release and what changed since (the workspace's
+  // own folder left out: the paths a program reads are the workspace's, issue #505)
+  if (opt('json')) {
+    const { projects: list } = await status(project ?? null);
+    return printData({ subject: project ?? null, kind: project ? 'project' : null, projects: list });
+  }
   if (!project && !projects().length)
     return console.log(`no projects in ${WS} yet: cad new <project>/<object> starts one`);
   printStatus(await status(project ?? null));
@@ -2368,6 +2471,15 @@ function couponsCommand() {
     `  npx cad measured printer.pilot_m3=<figure>: a result written back into rules/${printerOf(null)}.json, for every design here to follow`,
   );
   say('  npx cad measured --export: what you measured, as a change to send to the kit');
+  // --json: the project made, its objects and the page that says how to read them
+  if (opt('json'))
+    printData({
+      subject: 'coupons',
+      kind: 'project',
+      made: 'projects/coupons',
+      objects: readJson(path.join(to, 'project.json')).objects ?? [],
+      measure: 'projects/coupons/MEASURE.md',
+    });
 }
 
 // cad measured [<project>/<assembly>] <name>=<value> …: with an assembly, its checks run either side and what moved is
@@ -2384,7 +2496,9 @@ async function measuredCommand(ref) {
       'usage: cad measured <project>/<assembly> --table: the figures that assembly rests on (a table is of one assembly)',
     );
   if (opt('table')) {
-    if (opt('json')) return console.log(JSON.stringify(await assumptions(ref), null, 2));
+    // --json: the same rows as data, in the answers' shape, the printer's own set named (printer: x1c), as the
+    // table's rows name its rules (issue #505)
+    if (opt('json')) return printData({ subject: ref, kind: 'assembly', ...(await assumptions(ref)) });
     const table = await assumptionsTable(ref);
     if (opt('out')) {
       writeTable(path.resolve(opt('out')), table);
@@ -2542,6 +2656,11 @@ async function historyRun(ref) {
 // cad diff: what changed between two releases, or since one (lib/status.mjs diff)
 async function diffRun(d, from, to) {
   const r = await diff(d, from, to);
+  // --json: what diff() gives, the release the changes need as bump (kind is the subject's sort, as in every answer)
+  if (opt('json')) {
+    const { kind: bump, ...rest } = r;
+    return printData({ subject: r.object, kind: 'object', ...rest, bump });
+  }
   console.log(`${r.object} ${r.from} → ${r.to || 'now'}: ${r.kind ? `a ${r.kind} change` : 'no changes'}`);
   for (const x of r.reasons) console.log(`  ${x.kind.padEnd(5)} ${x.text}`);
 }
@@ -2567,6 +2686,8 @@ function printed(d) {
     ...(opt('note') ? { note: opt('note') } : {}),
   };
   fs.appendFileSync(insideWorkspace(printsFile(d)), JSON.stringify(entry) + '\n'); // (never through a link: rules.mjs)
+  if (opt('json'))
+    return printData({ subject: `${d.project}/${d.name}`, kind: 'object', file: rel(printsFile(d)), entry });
   console.log(`logged in ${path.relative(WS, printsFile(d))}: ${d.name}@${version} ${result}`);
 }
 
@@ -2580,7 +2701,9 @@ main().catch(async (e) => {
         {
           // (the answers' one shape, schemas/check-output.schema.json: a refusal in place of the findings)
           format: FORMAT,
-          command: given?.row.name ?? null,
+          // (a command line refused before it was read whole, an option its command does not take say, still names
+          // the command it was for)
+          command: given?.row.name ?? commandRow(args.filter((a) => !a.startsWith('-')))?.name ?? null,
           error: errorData({ ...e, message: e.message, code: e.code, file: e.file && path.relative(WS, e.file) }),
         },
         null,

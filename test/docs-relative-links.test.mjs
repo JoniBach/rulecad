@@ -55,10 +55,20 @@ const bare = (to) => {
 };
 const exists = (p) => fs.existsSync(path.join(ROOT, p));
 
-// What a guide's "../name/" can lead to on the site: the index, a package's page or another guide's
+// What a guide's "../name/" can lead to on the site: the index, a package's page, one of a package's topic pages
+// (packages/<name>/docs/<topic>.md, at ../<name>/<topic>/) or another guide's
 const pages = new Set([
   '',
   ...fs.readdirSync(path.join(ROOT, 'packages')).filter((d) => exists(`packages/${d}/README.md`)),
+  ...fs
+    .readdirSync(path.join(ROOT, 'packages'))
+    .filter((d) => exists(`packages/${d}/docs`))
+    .flatMap((d) =>
+      fs
+        .readdirSync(path.join(ROOT, 'packages', d, 'docs'))
+        .filter((f) => f.endsWith('.md'))
+        .map((f) => `${d}/${f.replace(/\.md$/, '')}`),
+    ),
   ...fs
     .readdirSync(path.join(ROOT, 'docs/guides'))
     .filter((f) => f.endsWith('.md'))
@@ -112,8 +122,11 @@ test('docs relative links: a path to a document written in the kit (docs/....md)
   const wrong = [];
   for (const file of files) {
     const text = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    // (read from the root, or from the file's package: a package's README and code name its own docs/ by the path
+    // there, as packages/cad's do its topic pages)
+    const pkg = file.match(/^packages\/[^/]+\//)?.[0] || '';
     for (const m of text.matchAll(/(?<![\w./-])docs\/[\w./-]+\.md\b/g))
-      if (!exists(m[0])) wrong.push(`${file}: ${m[0]} is not there`);
+      if (!exists(m[0]) && !(pkg && exists(pkg + m[0]))) wrong.push(`${file}: ${m[0]} is not there`);
   }
   assert.deepEqual(wrong, []);
 });
@@ -155,6 +168,8 @@ test('docs relative links: the checker reads links as GitHub does', () => {
   assert.match(broken('docs/README.md', '../../x.md'), /out of the repository/);
   assert.equal(broken('docs/guides/machines.md', '../fixings/'), '');
   assert.match(broken('docs/guides/machines.md', '../nowhere/'), /no page/);
+  assert.equal(broken('docs/guides/your-own-part.md', '../cad/fasten/'), '');
+  assert.match(broken('docs/guides/your-own-part.md', '../cad/nowhere/'), /no page/);
   assert.equal(broken('docs/guides/machines.md', 'packages/cad/README.md'), '');
   assert.equal(external('https://x.org/'), true);
   assert.equal(external('#top'), true);
