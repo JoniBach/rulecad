@@ -38,6 +38,7 @@ import {
 } from './assembly.mjs';
 import { valuesOf, why } from './explain.mjs';
 import { CadError, errorData } from './errors.mjs';
+import { FORMAT, oneShape } from './answer.mjs';
 import { parse, helpText, commandHelp, rowOf as commandRow } from './commands.mjs';
 import { nameClash } from './name-clash.mjs';
 import { schemaFindings, stopsBuild } from './schema.mjs';
@@ -170,10 +171,46 @@ const progressNow = () =>
   (progress ||= progressLine({ flag: !!opt('progress'), json: !!opt('json'), auto: given?.row.name === 'check' }));
 const showProgress = (e) => progressNow().show(e);
 const endProgress = () => progress?.end();
-// Findings: as text (a mark and the words), or with --json as data: { ...about, findings: [{ level, text, code, values, refs, at }] }
+// The words of the command line after the command's own: what it is about (cad check bathroom/soap-tray), or null
+const subjectRef = () => (given ? (given.pos[given.row.name.split(' ').length] ?? null) : null);
+// What sort of thing a name is, for an answer's kind: an assembly, an object, or (no slash) a project
+const kindOf = (ref) =>
+  ref == null ? null : isAssembly(ref) ? 'assembly' : String(ref).includes('/') ? 'object' : 'project';
+/**
+ * The one shape of every --json answer that carries findings, schemas/check-output.schema.json (issue #504):
+ * `{ format, command, subject, kind, ...the command's own keys, findings }`. format names the shape and its version
+ * (FORMAT); command is the command that answered; subject what it is about (bathroom/soap-tray) and kind what sort of
+ * thing that is (object, board, assembly, problem, project). The keys each command gave before the format came in
+ * (object, assembly, title, version, ...) stay beside them for a release, so a program that reads them still works;
+ * an assembly's own kind (fit, mechanism, plate) is assemblyKind, since kind is now the subject's sort. Each finding
+ * takes the kit's one shape (oneShape).
+ * @param {{ findings: import('../finding-type.mjs').Finding[], subject?: string | null, kind?: string | null,
+ *   command?: string, [key: string]: any }} a
+ */
+function answer({ findings, subject, kind, command, ...own }) {
+  subject ??= own.object ?? own.assembly ?? subjectRef();
+  kind ??= kindOf(subject);
+  return {
+    format: FORMAT,
+    command: command ?? given?.row.name ?? null,
+    subject,
+    kind,
+    ...own,
+    findings: findings.map(oneShape),
+  };
+}
+// An assembly check's about as an answer's keys: its own kind (fit, mechanism, ...) as assemblyKind (answer)
+const assemblyAbout = ({ kind, ...about }) => ({
+  subject: about.assembly,
+  kind: 'assembly',
+  ...about,
+  ...(kind ? { assemblyKind: kind } : {}),
+});
+// Findings: as text (a mark and the words), or with --json as data, the one shape of answer above (answer). `about` is
+// the answer's keys: subject and kind where the command line doesn't say them, and the command's own
 function report(findings, about = {}) {
   endProgress();
-  if (opt('json')) console.log(JSON.stringify({ ...about, findings }, null, 2));
+  if (opt('json')) console.log(JSON.stringify(answer({ ...about, findings }), null, 2));
   else {
     const mark = { pass: '✓', warn: '!', fail: '✗', info: '·' };
     for (const r of findings) console.log(`  ${mark[r.level]} ${r.text}`);
@@ -195,7 +232,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   if (fs.existsSync(file)) {
     const bad = schemaFindings(readJson(file), 'problem', path.relative(WS, file));
     if (bad.length) {
-      report(bad);
+      report(bad, { subject: String(ref), kind: 'problem' });
       process.exitCode = 1;
       return;
     }
@@ -940,7 +977,7 @@ async function designCommand({ cmd, pos, ref }) {
     if (opt('json'))
       return console.log(
         JSON.stringify(
-          { object: `${d.project}/${d.name}`, version, file: path.relative(WS, out), findings: notes },
+          answer({ object: `${d.project}/${d.name}`, version, file: path.relative(WS, out), findings: notes }),
           null,
           2,
         ),
@@ -1005,7 +1042,7 @@ async function editVariables(ref) {
     }),
   );
   const r = await setVariables(ref, changes, { create: !!opt('new'), dryRun: !!opt('dry-run') });
-  if (opt('json')) return console.log(JSON.stringify(r));
+  if (opt('json')) return console.log(JSON.stringify(answer({ subject: ref, kind: 'object', ...r, findings: [] })));
   console.log(`${r.dryRun ? `dry run, nothing written: would set` : 'set'} ${r.changed.join(', ')} in ${rel(r.file)}`);
 }
 
@@ -1090,7 +1127,7 @@ async function editAssembly(what, ref) {
       screw: typeof opt('screw') === 'string' ? opt('screw') : undefined,
       dryRun: !!opt('dry-run'),
     });
-    if (opt('json')) return console.log(JSON.stringify(r));
+    if (opt('json')) return console.log(JSON.stringify(answer({ subject: ref, kind: 'assembly', ...r, findings: [] })));
     if (r.dryRun) console.log('dry run, nothing written:');
     for (const x of r.added)
       console.log(
@@ -1185,8 +1222,14 @@ function edited(r, command, extra = {}, head = null) {
   if (opt('json'))
     return console.log(
       JSON.stringify(
-        {
+        answer({
           command,
+          // (by the file it edits: an assembly cad new has not written yet is one all the same)
+          kind: /(^|\/)assemblies\//.test(rel(r.file))
+            ? 'assembly'
+            : /(^|\/)objects\//.test(rel(r.file))
+              ? 'object'
+              : 'project',
           file: rel(r.file),
           written: r.written,
           ...(r.dryRun ? { dryRun: true } : {}),
@@ -1194,7 +1237,7 @@ function edited(r, command, extra = {}, head = null) {
           ...extra,
           changes: r.changes,
           findings: r.findings,
-        },
+        }),
         null,
         2,
       ),
@@ -1419,7 +1462,7 @@ async function board(cmd, d, b, { title, version, tag }) {
     // (lib/check.mjs: a board's findings are put together where an object's are, so it gets the same warnings)
     const { about, findings } = await checkObject(d, b);
     findings.push(...topicHints(topicsOf({ object: b.object, source: fs.readFileSync(d.js, 'utf8') }))); // (as an object's check)
-    const failed = report(findings, about);
+    const failed = report(findings, { kind: 'board', ...about });
     if (b.object.orientation) say(`  ${b.object.orientation}`);
     process.exitCode = failed ? 1 : 0;
     return;
@@ -1464,7 +1507,13 @@ async function board(cmd, d, b, { title, version, tag }) {
   if (opt('json'))
     return console.log(
       JSON.stringify(
-        { object: `${d.project}/${d.name}`, version, files: written.map((f) => path.relative(WS, f)), findings: done },
+        answer({
+          kind: 'board',
+          object: `${d.project}/${d.name}`,
+          version,
+          files: written.map((f) => path.relative(WS, f)),
+          findings: done,
+        }),
         null,
         2,
       ),
@@ -1486,7 +1535,7 @@ async function assembly(cmd, ref) {
       bad = [...schemaFindings(json, 'assembly', file), ...duplicateIds(json, file)].filter(stopsBuild);
     if (bad.length) {
       say(`${json && typeof json.title === 'string' ? json.title : ref}`);
-      report(bad, { assembly: ref, kind: json?.kind || 'fit' });
+      report(bad, assemblyAbout({ assembly: ref, kind: json?.kind || 'fit' }));
       process.exitCode = 1;
       return;
     }
@@ -1527,7 +1576,7 @@ async function assembly(cmd, ref) {
         progress: showProgress,
       });
     findings.push(...topicHints(topicsOf({ assembly: a }))); // (as an object's check: lib/agents.mjs)
-    process.exitCode = report(findings, about) ? 1 : 0;
+    process.exitCode = report(findings, assemblyAbout(about)) ? 1 : 0;
     return;
   }
   if (cmd === 'animate') {
@@ -1629,9 +1678,14 @@ async function assembly(cmd, ref) {
             { material: printMaterial(s.project, s.a.packed?.material), bed: printBed(s.project), title },
           ),
     );
-    report(asStl ? stlNotes(printed) : filamentNotes(printed, fil));
+    // (with --json the file is in the answer, not a line after it, so what is printed reads as JSON: issue #504)
+    report(asStl ? stlNotes(printed) : filamentNotes(printed, fil), {
+      subject: ref,
+      kind: 'assembly',
+      file: path.relative(WS, out),
+    });
     if (opt('open')) openInSlicer(out);
-    return console.log(out);
+    return opt('json') ? undefined : console.log(out);
   }
   const link = async () => {
     const l = await assemblyLink(s, {
@@ -1848,12 +1902,14 @@ async function machineCommand(what, ref) {
   if (opt('json')) {
     console.log(
       JSON.stringify(
-        {
+        answer({
+          subject: ref,
+          kind: 'assembly',
           ok: r.ok,
           findings: r.findings,
           ...(r.time ? { time: r.time } : {}),
           ...(r.ok ? { file: m.writePlot(s, r, base).file } : {}),
-        },
+        }),
         null,
         2,
       ),
@@ -1882,7 +1938,14 @@ async function gaitPlot(m, s, ref) {
   if (opt('json')) {
     console.log(
       JSON.stringify(
-        { ok: r.ok, findings: r.findings, time: r.time, ...(r.ok ? { file: m.writeGait(s, r).file } : {}) },
+        answer({
+          subject: ref,
+          kind: 'assembly',
+          ok: r.ok,
+          findings: r.findings,
+          time: r.time,
+          ...(r.ok ? { file: m.writeGait(s, r).file } : {}),
+        }),
         null,
         2,
       ),
@@ -1975,7 +2038,8 @@ async function platesCommand(what, ref) {
   if (opt('json')) {
     console.log(
       JSON.stringify(
-        {
+        answer({
+          kind: 'assembly',
           assembly: ref,
           bed: r.bed,
           gap: r.gap,
@@ -1985,7 +2049,7 @@ async function platesCommand(what, ref) {
           findings: r.findings,
           checks: results,
           ...(jigRows ? { jigs: jigRows } : {}),
-        },
+        }),
         null,
         2,
       ),
@@ -2229,7 +2293,7 @@ async function listCommand(what, ref) {
     }
     delete shown.parts;
     process.exitCode = r.findings.some((f) => f.level === 'fail') ? 1 : 0;
-    if (opt('json')) return console.log(JSON.stringify(shown, null, 2));
+    if (opt('json')) return console.log(JSON.stringify(answer({ subject: ref, kind: 'assembly', ...shown }), null, 2));
     console.log(jigsText(ref, shown));
     if (shown.preview) say(shown.preview);
     return;
@@ -2512,7 +2576,12 @@ main().catch(async (e) => {
   if (given ? opt('json') : args.includes('--json'))
     console.log(
       JSON.stringify(
-        { error: errorData({ ...e, message: e.message, code: e.code, file: e.file && path.relative(WS, e.file) }) },
+        {
+          // (the answers' one shape, schemas/check-output.schema.json: a refusal in place of the findings)
+          format: FORMAT,
+          command: given?.row.name ?? null,
+          error: errorData({ ...e, message: e.message, code: e.code, file: e.file && path.relative(WS, e.file) }),
+        },
         null,
         2,
       ),

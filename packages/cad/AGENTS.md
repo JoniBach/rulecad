@@ -51,8 +51,10 @@ variable says which rule it comes from. `npx cad help <command>` gives each comm
 1. `npx cad history <project>/<object>` first: a failed print is the reason for most changes; fix the rule or variable
    it points at (a measured fit beats a community rule). A figure the person measured goes in with `cad measured`.
 2. `npx cad set <project>/<object> name=value`, then check, preview and look. `npx cad why <project>/<object>.<name>`
-   shows what a value rests on. `--json` gives each finding's level (`pass`, `info`: a note, `warn`, `fail`), code,
-   numbers and place: report `warn` and `fail`. The kit's page of finding codes (docs/guides/finding-codes.md) says
+   shows what a value rests on. `--json` answers `{ format, command, subject, kind, findings }` (`format` is
+   `rulecad.check/1`; a refusal is `{ format, command, error: { code, message } }`; schemas in
+   node_modules/@rulecad/cad/schemas/check-output.schema.json). Each finding has a level (`pass`, `info`: a note,
+   `warn`, `fail`), a code, `values` and a place (`at`, `box`): report `warn` and `fail`. The kit's page of finding codes (docs/guides/finding-codes.md) says
    what each means and what to do; a program reads `import { codes } from '@rulecad/cad/codes'`.
 3. `npx cad release <project>/<object> -m "what changed, for the person" --dry-run` shows the bump and why; if it is
    major, say which interface values changed. Release only when the person agrees; no `--force` without asking.

@@ -149,7 +149,8 @@ const WATCH = ['watch', 'allow-host', 'fresh', 'json'];
 /** The options several commands share, and the commands that take each (shown by cad help). */
 export const SHARED = ['json', 'set', 'part', 'pose', 'progress', 'trailer', 'dry-run'];
 /**
- * The options every command takes: --json, which gives a refusal as data ({ error: { code, message, … } }) whatever
+ * The options every command takes: --json, which gives a refusal as data ({ format, command, error: { code, message, … } },
+ * schemas/check-output.schema.json) whatever
  * the command, and the output too where the row names it among its options.
  */
 export const EVERY = ['json'];

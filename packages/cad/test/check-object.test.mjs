@@ -80,9 +80,11 @@ test("a board's check gives the raw-number finding's code and the warning for a 
     assert.ok(none, `a warning for the variable with no rule (got ${JSON.stringify(j.findings.map((f) => f.code))})`);
     assert.equal(none.level, 'warn');
     assert.deepEqual(none.refs.variables, ['w']);
-    // and @rulecad/cad/check gives a program the same findings, about the same board
+    // and @rulecad/cad/check gives a program the same findings, about the same board (the command adds the answer's
+    // own keys, issue #504: its format, the command, and the board as its subject and kind)
     const lib = checkInLibrary(ws, 'p/b');
-    const { findings, ...about } = j;
+    const { findings, format, command, subject, kind, ...about } = j;
+    assert.deepEqual([format, command, subject, kind], ['rulecad.check/1', 'check', 'p/b', 'board']);
     assert.deepEqual(lib.about, about);
     assert.deepEqual(lib.findings, findings);
   } finally {

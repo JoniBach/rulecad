@@ -33,6 +33,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `belt.stretch` | info | How far a belt stretches under its tension and load, and the error that adds at the carriage. | Nothing to do: a figure to read; a wider belt stretches less. |
 | `belt.tension` | pass, warn, fail | A belt's tension against its least static tension and its rated tension. | Set the tension the finding asks. |
 | `bought.item` | info | A bought item of an assembly: what to buy, from its rule set. | Nothing to do: the parts list. |
+| `cad.refused` | refused | cad refused the command for the reason its message gives: a refusal with no code of its own yet. | Read the message: it says what was wrong and what to give instead. |
 | `command.unknown` | refused | There is no cad command by that name. | Run cad help for the list (the message offers the nearest). |
 | `command.usage` | refused | A command was given the wrong arguments. | Give them as the usage line says. |
 | `coupons.exists` | refused | projects/coupons is there already, and cad coupons keeps it as it is. | Rename yours first (projects/coupons-old) and run cad coupons again to get the kit's newest. |
@@ -41,6 +42,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `design.link` | refused | cad would write through a link, or outside the workspace, so it wrote nothing there. | Keep the workspace's projects/, rules/ and models/ plain folders of its own. |
 | `design.main` | refused | The design has no exported main(v). | Export a main function: export function main(v) { ... }. |
 | `design.memory` | refused | The design used more memory than its limit, and was stopped. | Make the design lighter (fewer or coarser shapes), or raise the limit in cad.config.json. |
+| `design.missing` | refused | There is no design (its .js and .json) at the place given. | Check the name (<project>/<object>), or make it with cad new. |
 | `design.place` | refused | A design file is not in a project's objects folder, so it is not run. | Put it at projects/<project>/objects/<name>.js with its .json beside it. |
 | `design.run` | refused | The design failed as it ran: the error it gave is in the message. | Read the error and the line it names, and correct the design. |
 | `design.sandbox` | refused | The design tried something the sandbox does not allow: an import outside the kit's list, a CommonJS file, or reaching Node's own modules. | Import only what the message lists, as ES modules; do the work in the design itself. |
@@ -61,7 +63,6 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `edit.object` | refused | An item names an object, a variant or an assembly the project does not have. | Use one of the names the message lists (it offers the nearest). |
 | `edit.part` | refused | A fit or a fasten names an item or a part that is not there. | Use one of the items or parts the message lists. |
 | `edit.path` | refused | There is no place in the JSON to add the value to. | Add the place first, or name one that is there. |
-| `edit.range` | refused | A value is outside its variable's tweak range. | Change the range first if it should go there. |
 | `edit.referenced` | refused | An entry to remove is named by others. | Remove them first, or add --with-refs to remove them with it. |
 | `edit.refs` | pass | The names in the entries changed are all in the assembly. | Nothing to do. |
 | `edit.renumber` | refused | The edit would renumber entries that have no id of their own, which others name by number. | Give those entries ids first. |
@@ -70,7 +71,6 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `edit.value` | refused | A value starts like JSON and is not. | Write it as JSON (in single quotes in the shell), or as plain text. |
 | `edit.what` | refused | cad add was asked to add something it does not add. | Add one of the kinds the message lists. |
 | `engine.unknown` | refused | "engine" in cad.config.json is not one cad knows. | Set it to "manifold" (with manifold-3d installed) or "jscad", or leave it out. |
-| `error` | refused | An error with no code of its own. | Read its message; it names what went wrong. |
 | `fasten.load` | pass, info, warn | What a screwed joint carries, shared out to its screws, from the assembly's loads. | Read the share each screw takes; where it warns, give the load path the message asks. |
 | `fasten.suggest` | info | A hole fit and a fit that fastens are one screwed joint: a fasten would say both and check the screw. | Put a fasten in their place (cad add fasten). |
 | `fea.coarse` | warn | An analysis's part has much of itself in members only a cell or two thick, where the stiffness is rough. | Use a smaller cell. |
@@ -202,6 +202,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `screwLoad.margin` | pass, warn, fail | A fastened joint's screws against the load each carries, with the margin asked. | A larger thread, more screws, or less load. |
 | `seat.drawn` | info | How a bearing or shaft seat is drawn, and the fit it rests on. | Nothing to do: the sizes to check on a test print. |
 | `service.mount` | info | How a device is mounted on the frame, and what holds it. | Nothing to do: a note. |
+| `set.range` | refused | A value set (cad set, or cad check --set) is outside its variable's tweak range, or is not a number. | Give a number within the range the message names, or change the range first if it should go there. |
 | `shaft.bore` | fail | A part on a motor's shaft does not go round it at some place along it. | Draw the part's bore round the shaft there. |
 | `shaft.flat` | pass, fail | A part on a D-shaft: whether its bore meets the shaft's flat. | Draw the bore's flat where the shaft's is. |
 | `shaft.hoop` | pass, fail | The hoop stress a pressed part's bore takes on a shaft, against its plastic. | A thicker wall round the bore, or a looser press. |

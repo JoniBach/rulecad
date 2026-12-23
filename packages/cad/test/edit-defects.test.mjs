@@ -45,7 +45,7 @@ test('cad set, add, new and move refuse a wrong edit by its code and write nothi
     assert.equal(e.code, 'edit.incomplete');
     // a value outside the variable's range
     e = refused(cad.run('set', 'home/tray', 'width=-5', '--json'));
-    assert.equal(e.code, 'edit.range');
+    assert.equal(e.code, 'set.range', 'out of range has one code, the one cad check --set gives (issue #504)');
     // a value that starts like JSON and is not
     e = refused(cad.run('set', 'home/pair', 'title={nope', '--json'));
     assert.equal(e.code, 'edit.value');
