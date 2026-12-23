@@ -120,25 +120,56 @@ export const GALLERY = [
   chapter(17, 'Printed beams', 'case-printed', 'case/printed', 'A case for a Raspberry Pi 4 with every beam printed.'),
   // (the bench's arm and leg are worked examples 12 and 14, above)
   ...[
-    ['x-belt', 'axes/x-belt', 'A belt-driven X axis on a 2020 beam.'],
+    ['x-belt', 'axes/x-belt', 'An X axis', 'A belt-driven X axis on a 2020 beam.'],
     [
       'lever-bench',
       'bench/lever-bench',
+      'A bench of levers',
       'Five levers of the same mass, to load and compare: is the optimised one stiffer?',
     ],
-    ['fit-bar', 'benchmarks/fit-bar', 'A test print that measures how tight a fit your printer makes.'],
-    ['snap-pot', 'enclosures/snap-pot-closed', 'A pot whose lid snaps on, sized from the pull it must hold.'],
-    ['fittings', 'fittings/kit-2020', 'A kit of printed fittings for 2020 beams, sized from their loads.'],
-    ['flexure-sampler', 'flexures/sampler', 'A sampler of printed flexures, each with its predicted stiffness.'],
-    ['gear-sampler', 'gears/sampler', "A gear sampler that sets the kit's backlash and smallest module."],
-    ['launcher', 'launcher/launcher', 'A disc launcher whose spring, catch and trigger are printed flexures.'],
-    ['key', 'mechanisms/key', 'A key with a click, printed flat in one piece.'],
-    ['tree', 'showcase/tree', 'What topology optimisation does with empty space: a tree-like support.'],
-    ['twist', 'showcase/twist', 'A part optimised to resist twisting.'],
-    ['bin', 'showcase/bin', "A bin whose walls are the optimiser's lattice."],
+    ['fit-bar', 'benchmarks/fit-bar', 'A fit bar', 'A test print that measures how tight a fit your printer makes.'],
+    [
+      'snap-pot',
+      'enclosures/snap-pot-closed',
+      'A pot with a snap lid',
+      'A pot whose lid snaps on, sized from the pull it must hold.',
+    ],
+    [
+      'fittings',
+      'fittings/kit-2020',
+      'Fittings for 2020 beams',
+      'A kit of printed fittings for 2020 beams, sized from their loads.',
+    ],
+    [
+      'flexure-sampler',
+      'flexures/sampler',
+      'A flexure sampler',
+      'A sampler of printed flexures, each with its predicted stiffness.',
+    ],
+    [
+      'gear-sampler',
+      'gears/sampler',
+      'A gear sampler',
+      "A gear sampler that sets the kit's backlash and smallest module.",
+    ],
+    [
+      'launcher',
+      'launcher/launcher',
+      'A disc launcher',
+      'A disc launcher whose spring, catch and trigger are printed flexures.',
+    ],
+    ['key', 'mechanisms/key', 'A key that clicks', 'A key with a click, printed flat in one piece.'],
+    [
+      'tree',
+      'showcase/tree',
+      'An optimised tree stand',
+      'What topology optimisation does with empty space: a tree-like support.',
+    ],
+    ['twist', 'showcase/twist', 'An optimised twisted tube', 'A part optimised to resist twisting.'],
+    ['bin', 'showcase/bin', 'An optimised bin', "A bin whose walls are the optimiser's lattice."],
   ].map(
-    ([slug, target, shows]) =>
-      /** @type {Picture} */ ({ slug: `bench-${slug}`, group: BENCH, title: target, shows, ws: 'bench', target }),
+    ([slug, target, title, shows]) =>
+      /** @type {Picture} */ ({ slug: `bench-${slug}`, group: BENCH, title, shows, ws: 'bench', target }),
   ),
   {
     slug: 'thin-picro-macropad',

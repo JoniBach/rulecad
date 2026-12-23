@@ -89,53 +89,53 @@ script, not this page.
 
 ## The bench
 
-![axes/x-belt](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-x-belt.png)
+![An X axis](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-x-belt.png)
 
-**axes/x-belt.** A belt-driven X axis on a 2020 beam. Made with `npx cad preview axes/x-belt` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
+**An X axis.** A belt-driven X axis on a 2020 beam. Made with `npx cad preview axes/x-belt` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
 
-![bench/lever-bench](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-lever-bench.png)
+![A bench of levers](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-lever-bench.png)
 
-**bench/lever-bench.** Five levers of the same mass, to load and compare: is the optimised one stiffer? Made with `npx cad preview bench/lever-bench` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
+**A bench of levers.** Five levers of the same mass, to load and compare: is the optimised one stiffer? Made with `npx cad preview bench/lever-bench` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
 
-![benchmarks/fit-bar](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-fit-bar.png)
+![A fit bar](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-fit-bar.png)
 
-**benchmarks/fit-bar.** A test print that measures how tight a fit your printer makes. Made with `npx cad preview benchmarks/fit-bar` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
+**A fit bar.** A test print that measures how tight a fit your printer makes. Made with `npx cad preview benchmarks/fit-bar` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
 
-![enclosures/snap-pot-closed](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-snap-pot.png)
+![A pot with a snap lid](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-snap-pot.png)
 
-**enclosures/snap-pot-closed.** A pot whose lid snaps on, sized from the pull it must hold. Made with `npx cad preview enclosures/snap-pot-closed` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
+**A pot with a snap lid.** A pot whose lid snaps on, sized from the pull it must hold. Made with `npx cad preview enclosures/snap-pot-closed` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
 
-![fittings/kit-2020](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-fittings.png)
+![Fittings for 2020 beams](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-fittings.png)
 
-**fittings/kit-2020.** A kit of printed fittings for 2020 beams, sized from their loads. Made with `npx cad preview fittings/kit-2020` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
+**Fittings for 2020 beams.** A kit of printed fittings for 2020 beams, sized from their loads. Made with `npx cad preview fittings/kit-2020` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
 
-![flexures/sampler](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-flexure-sampler.png)
+![A flexure sampler](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-flexure-sampler.png)
 
-**flexures/sampler.** A sampler of printed flexures, each with its predicted stiffness. Made with `npx cad preview flexures/sampler` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
+**A flexure sampler.** A sampler of printed flexures, each with its predicted stiffness. Made with `npx cad preview flexures/sampler` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
 
-![gears/sampler](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-gear-sampler.png)
+![A gear sampler](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-gear-sampler.png)
 
-**gears/sampler.** A gear sampler that sets the kit's backlash and smallest module. Made with `npx cad preview gears/sampler` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
+**A gear sampler.** A gear sampler that sets the kit's backlash and smallest module. Made with `npx cad preview gears/sampler` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
 
-![launcher/launcher](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-launcher.png)
+![A disc launcher](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-launcher.png)
 
-**launcher/launcher.** A disc launcher whose spring, catch and trigger are printed flexures. Made with `npx cad preview launcher/launcher` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
+**A disc launcher.** A disc launcher whose spring, catch and trigger are printed flexures. Made with `npx cad preview launcher/launcher` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
 
-![mechanisms/key](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-key.png)
+![A key that clicks](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-key.png)
 
-**mechanisms/key.** A key with a click, printed flat in one piece. Made with `npx cad preview mechanisms/key` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
+**A key that clicks.** A key with a click, printed flat in one piece. Made with `npx cad preview mechanisms/key` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
 
-![showcase/tree](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-tree.png)
+![An optimised tree stand](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-tree.png)
 
-**showcase/tree.** What topology optimisation does with empty space: a tree-like support. Made with `npx cad preview showcase/tree` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
+**An optimised tree stand.** What topology optimisation does with empty space: a tree-like support. Made with `npx cad preview showcase/tree` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
 
-![showcase/twist](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-twist.png)
+![An optimised twisted tube](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-twist.png)
 
-**showcase/twist.** A part optimised to resist twisting. Made with `npx cad preview showcase/twist` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
+**An optimised twisted tube.** A part optimised to resist twisting. Made with `npx cad preview showcase/twist` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
 
-![showcase/bin](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-bin.png)
+![An optimised bin](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/bench-bin.png)
 
-**showcase/bin.** A bin whose walls are the optimiser's lattice. Made with `npx cad preview showcase/bin` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
+**An optimised bin.** A bin whose walls are the optimiser's lattice. Made with `npx cad preview showcase/bin` in [the bench](https://github.com/JoniBach/rulecad/blob/main/examples/bench).
 
 ## A board
 
