@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { compareVersions, firstPublishOrder, outputs, plan, planAt } from '../scripts/publish-plan.mjs';
+import { releases } from '../scripts/publish.mjs';
 
 const pkg = (dir, version, dependencies = {}) => ({
   dir,
@@ -329,5 +330,75 @@ test('first-publish.sh refuses a dirty tree, a commit not on origin/main or fail
     assert.doesNotMatch(ahead.out, /would/);
   } finally {
     fs.rmSync(top, { recursive: true, force: true });
+  }
+});
+
+// A GitHub Release's notes (issue #464): they used to be the package's commit titles alone ("worst of thin, as made and
+// thick (#39, #82)"), while its CHANGELOG section for the version, written for someone upgrading, went unused
+test("a version's GitHub Release opens with its CHANGELOG section, the commits below it", () => {
+  const SHA = 'b'.repeat(40);
+  const changelog = [
+    '# Changelog: @rulecad/gears',
+    '',
+    'Where the package stands.',
+    '',
+    '## 0.3.6: pairs at the centre distance given',
+    '',
+    '### Fixed',
+    '',
+    '- A pair is judged at the centre distance its assembly gives. No printed size moves.',
+    '',
+    '## 0.3.5: racks',
+    '',
+    '### Added',
+    '',
+    '- Racks.',
+    '',
+  ].join('\n');
+  const run = (RELEASES, log) => {
+    const made = [];
+    releases({
+      env: { RELEASE_SHA: SHA, RELEASES },
+      packages: [
+        { dir: 'gears', name: '@rulecad/gears', version: '0.3.6' },
+        { dir: 'fit', name: '@rulecad/fit', version: '0.4.2' },
+      ],
+      onNpm: () => true,
+      gh: (args) => {
+        if (args[1] === 'view') throw new Error('release not found');
+        made.push({ tag: args[2], notes: args[args.indexOf('--notes') + 1] });
+      },
+      git: (...a) => {
+        if (a[0] === 'show') {
+          assert.equal(a[1], `${SHA}:packages/gears/CHANGELOG.md`, 'read at the commit tested');
+          if (log === null) throw new Error('no such path');
+          return log;
+        }
+        if (a[0] === 'tag')
+          return a[2].startsWith('@rulecad/gears') ? '@rulecad/gears@0.3.6\n@rulecad/gears@0.3.5' : '';
+        return '- gear pairs are judged at the centre distance given (abc1234)';
+      },
+      log: () => {},
+    });
+    return made;
+  };
+  const [gears] = run('@rulecad/gears@0.3.6', changelog);
+  assert.ok(
+    gears.notes.startsWith(
+      '## 0.3.6: pairs at the centre distance given\n\n### Fixed\n\n- A pair is judged at the centre distance its assembly gives. No printed size moves.\n\n',
+    ),
+    gears.notes,
+  );
+  assert.doesNotMatch(gears.notes, /Racks|Where the package stands/, "only this version's section");
+  assert.match(gears.notes, /### Commits since @rulecad\/gears@0\.3\.5\n\n- gear pairs are judged .*\(abc1234\)/);
+  assert.match(
+    gears.notes,
+    /\[@rulecad\/gears on npm\]\(https:\/\/www\.npmjs\.com\/package\/@rulecad\/gears\/v\/0\.3\.6\)/,
+  );
+  // a version its CHANGELOG has no section for (or a package with no CHANGELOG) gets the commits, and says why
+  for (const log of [changelog.replace('## 0.3.6', '## 0.3.4'), null]) {
+    const [bare] = run('@rulecad/gears@0.3.6', log);
+    assert.match(bare.notes, /^@rulecad\/gears's CHANGELOG has no section for 0\.3\.6/, bare.notes);
+    assert.match(bare.notes, /- gear pairs are judged/);
   }
 });

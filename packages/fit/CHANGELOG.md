@@ -1,5 +1,13 @@
 # Changelog: @rulecad/fit
 
+What changed in each release, for someone upgrading a workspace. This file was started after the first releases: those
+are described in their pull requests on GitHub.
+
+Where it stands: `closest()`, `closestAt()` and `inside()` measure gaps and overlaps between meshes; `cad check` and
+`cad`'s assemblies use them for their fits. It is experimental, as every rulecad package is for now
+([STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md)): a patch only fixes faults, and a minor may
+change what it offers.
+
 ## 0.6.0: closestAt declares its overlap; inside(faces, point), the shape first as every library has it; README examples run as written
 
 ### Fixed

@@ -107,6 +107,20 @@ test('docs: every package has a page, and the index links to each', () => {
   }
 });
 
+test("docs: the what's new page gives every package's newest CHANGELOG section, and the index links to it", () => {
+  const page = read('docs/whats-new/index.html');
+  assert.ok(read('docs/index.html').includes('href="whats-new/"'), "the index links to what's new");
+  for (const d of dirs) {
+    const name = JSON.parse(fs.readFileSync(path.join(ROOT, 'packages', d, 'package.json'), 'utf8')).name;
+    const newest = fs
+      .readFileSync(path.join(ROOT, 'packages', d, 'CHANGELOG.md'), 'utf8')
+      .match(/^## (\d+\.\d+\.\d+)/m);
+    assert.ok(newest, `${d} has a section`);
+    assert.ok(page.includes(`${name} ${newest[1]} <a class="anchor"`), `${name} ${newest[1]} is on the page`);
+    assert.ok(page.includes(`packages/${d}/CHANGELOG.md`), `the page links to ${d}'s whole CHANGELOG`);
+  }
+});
+
 test("docs: no table on the site shows a backslash before a pipe, and cad's commands read as written", () => {
   for (const d of dirs) {
     const tables = read('docs', d, 'index.html').match(/<table>[\s\S]*?<\/table>/g) ?? [];

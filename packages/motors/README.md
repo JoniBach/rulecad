@@ -189,3 +189,8 @@ powerBudget([{ name: 'shoulder', current: 1.5, resistance: 1.1 }], { voltage: 24
 
 A chopper draws power, not the phase current, so a motor set to 2 A takes much less than 2 A from a 24 V supply. Microsteps add resolution, not accuracy.
 
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

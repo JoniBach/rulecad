@@ -327,11 +327,16 @@ or later (24 recommended). Nothing else changes, and no printed size moves.
 
 - `reference/top88.py` and `reference/top3d.py`, Python copies of Andreassen and others' top88.m and Liu and Tovar's top3d.m that the tests' reference numbers were worked out with, are gone from the repository: top88.m's authors reserve all rights to it, and top3d.m's terms were not checked. They were never in the npm package, so nothing you install changes. The tests keep the same numbers, and their comments and the README now cite the original codes and papers and say the numbers were worked out with copies kept outside the repository. To work them out again, run the original MATLAB codes, which each paper prints in full. The two files remain in the repository's git history; nothing a design builds, and no printed size, changes.
 
-## 0.3.8: robust stress limits and mechanisms
+## 0.3.8: robust stress limits and mechanisms; tool radius, draft, several sides, voids prevented, the thinnest member
+
+0.3.7 was never published to npm: its changes first went out in 0.3.8, and are listed here with its own.
+
+### Changed
 
 - Experimental: a robust mechanism under a stress or strain limit varies with the machine's floating point (within 2% of the limit to 5.7% over, and on one machine in more than one piece). The README says so and to check the drawn result.
 
 - A robust mechanism under a stress or strain limit stops only once the design as made keeps to it (within 2%). Its travel could settle first, and where it stopped then rested on the machine's floating point: on Linux the design as made ended 9% over, on macOS within the limit.
+
 ### Added
 
 - `robust: true` on a problem: the design is optimised as three copies, as made, eroded (a little thin, threshold
@@ -347,21 +352,6 @@ or later (24 recommended). Nothing else changes, and no printed size moves.
   peaks. `result.mechanism.copies`: every mechanism's copies' travels.
 - `densityFilter(size, radius, { pad })`: with pad, cells past the grid's edges count as empty (Clausen and
   Andreassen 2017). A robust mechanism uses it, and keeps the cells at its supports, input and output solid.
-
-### Fixed
-
-- The stress limits' gradient was projected at the design's threshold for every copy; it now uses the copy's own
-  (no effect before: only the design as made was ever limited).
-
-### Not done
-
-- The L-bracket's inside corner still stays sharp (issue 39): robust, on 1.6 mm cells, its peak as made is 27.5 MPa
-  against 25. Limiting cells at their corners or Gauss points empties the corner cell but takes 68 to 76% of the
-  space and does not settle; not built in. The README has the figures.
-- A limited robust mechanism's dilated copy can end over the limit (66% over on the inverter at 0.15%).
-
-## 0.3.7: tool radius, draft, several sides, voids prevented, the thinnest member
-### Added
 
 - `tool` (mm, with `mill`): a flat end mill's radius. `toolFilter` closes each layer across the tool's axis by a disc
   that size, so no pocket is narrower than the tool and every inside corner seen from it is rounded to its radius. In
@@ -380,11 +370,24 @@ or later (24 recommended). Nothing else changes, and no printed size moves.
 
 ### Fixed
 
+- The stress limits' gradient was projected at the design's threshold for every copy; it now uses the copy's own
+  (no effect before: only the design as made was ever limited).
+
 - An empty cell no longer crashes the optimality criteria's update.
 - A tool under a cell is refused with cells no bigger than the tool, rounded down (to the nearest, 1.237 mm asked
   for 1.24 mm cells, still too big).
 
-## 0.3.6: fewer triangles, problems in 2D from a part
+### Not done
+
+- The L-bracket's inside corner still stays sharp (issue 39): robust, on 1.6 mm cells, its peak as made is 27.5 MPa
+  against 25. Limiting cells at their corners or Gauss points empties the corner cell but takes 68 to 76% of the
+  space and does not settle; not built in. The README has the figures.
+- A limited robust mechanism's dilated copy can end over the limit (66% over on the inverter at 0.15%).
+
+## 0.3.6: fewer triangles, problems in 2D from a part; stress-limited optimisation
+
+0.3.5 was never published to npm: its changes first went out in 0.3.6, and are listed here with its own.
+
 ### Added
 
 - `reduce(mesh, { tolerance, lo, hi, overhang })`: a closed surface with fewer triangles. Edges are collapsed
@@ -395,9 +398,6 @@ or later (24 recommended). Nothing else changes, and no printed size moves.
   21,124 with the volume within 0.01%.
 - A part's mesh can be a region of a flat (2D) problem: `{ triangles, flat: true }`, its section halfway up.
 - The docs site runs the MBB beam live in the browser, in a worker, with this package's own code.
-
-## 0.3.5: stress-limited optimisation
-### Added
 
 - `strain`: a strain limit in place of `stress` (0.02 is 2%), times the material's E. Both at once is refused.
 - A mechanism (a problem with an `output`) given a stress or strain limit is optimised as before, then checked at its

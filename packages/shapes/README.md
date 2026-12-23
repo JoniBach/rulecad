@@ -291,3 +291,9 @@ console.log(v.x1c.line, v['bearing-608'].outer_diameter); // the printer's line 
 Name each set in `uses` as its file is named (`bearing-608` for `bearing-608.json`), and hand it in under that name.
 `npx cad rules list` lists every set in the kit; the [rules README](https://github.com/JoniBach/rulecad/tree/main/packages/rules#readme)
 lists them too, with what each holds.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

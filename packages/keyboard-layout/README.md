@@ -54,3 +54,9 @@ console.log(JSON.stringify(layout.rows), notes.length);
 Rows, widths, gaps and legends come across, and a shifted legend ("!" over "1") becomes `legend2`. What this format
 has no place for (rotated keys, rows nudged up or down, tall or stepped keys such as ISO Enter) is listed in `notes`,
 and those keys keep their place in the row. With the `cad` command: `npx cad import-kle layout.json keyboard/mine`.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

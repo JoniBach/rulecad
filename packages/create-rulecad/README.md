@@ -96,3 +96,9 @@ make the box in range and change its `"inside"`, `"profile"`, `"join"` or `"feet
 what that needs. `npx cad kit frame/box` writes the
 folder to build it from without the model: the build page, the shopping list, the plates to print, the jigs and each
 beam's cut-and-drill sheet. It does not ask: with no `--size` or `--profile` it makes the default.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

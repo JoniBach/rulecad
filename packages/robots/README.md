@@ -277,3 +277,9 @@ Statics, dynamics and joint-speed limits beyond a step-rate cap are not in the p
 start is local; with no start named, several are tried.
 
 MIT licensed.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

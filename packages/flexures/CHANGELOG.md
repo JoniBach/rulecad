@@ -732,7 +732,10 @@ takes a little longer. No printed size moves.
 
 - `lamina.frame` loaded the frame only at the end of each step, and only with the flexures' pull at their roots. A catch on the frame that something rides over, a stop or a wall something presses on, all push on the frame too, and a catch pushes hardest part-way through a step, so a frame that a catch bent shut half-way passed. The frame is now loaded with the physics' contact forces on it as well as the flexures' pull, both at each step's end and at the moment the most bears on it away from where it is held. The finding says which step, how far through it, and what loaded the frame then, with each force in newtons. If you upgrade, a lamina whose frame is pushed onto a moving part by a catch, a stop or a wall now warns or fails `lamina.frame` where it passed: stiffen the frame there, or tie it across. The warning that the frame isn't held where it is loaded now says so of what pushes on it as well as of its springs. A build kept in the cache works the frame stage out again once. No printed size changes.
 
-## 0.5.17: TPU flexures, the Kresling tube, the waterbomb, the cone, a balanced strip
+## 0.5.17: TPU flexures, the Kresling tube, the waterbomb, the cone, a balanced strip; the Young and tensural bistables, split-tooth gears
+
+0.5.16 was never published to npm: its changes first went out in 0.5.17, and are listed here with its own.
+
 ### Added
 
 - `kreslingTube`, `kreslingTubeModel` (issue #78): the Kresling fold printed standing in TPU, one piece: a floor, a wall
@@ -751,13 +754,6 @@ takes a little longer. No printed size moves.
   most, 2.33 times under the strain limit, 19.0 g; the arch's balanced cell wanted 409 mm of leaf for 1.86 mm.
 - `flexureMaterial` takes a rule set's `flex_strain` as the strain limit as it stands, and refuses a rubber (strength
   over modulus past 0.5) without one, by name. Stiff plastics are as before.
-
-### Printed sizes
-
-No existing printed size moved: the new parts are new.
-
-## 0.5.16: the Young and tensural bistables, split-tooth gears
-### Added
 
 - `youngBistable` and `youngBistableModel` (issue #76): the Young bistable mechanism of US 6215081, class I (both
   arms fixed-pinned segments in one link), as two prints, a mover and a ground, joined by two filament pins. The model
@@ -783,7 +779,14 @@ No existing printed size moved: the new parts are new.
 
 No printed size moved: the new parts are new, and nothing else's outline changed.
 
-## 0.5.15: kirigami, developable mechanisms, Kresling and zero-stiffness cells (#78, #79)
+### Printed sizes
+
+No existing printed size moved: the new parts are new.
+
+## 0.5.15: kirigami, developable mechanisms, Kresling and zero-stiffness cells (#78, #79); a tristable, a force gauge and a slip clutch
+
+0.5.14 was never published to npm: its changes first went out in 0.5.15, and are listed here with its own.
+
 ### Added
 
 - `rotatingSquares`, `rotatingSquaresModel`, `kirigamiFindings` (issues #78 and #79): a kirigami sheet of rotating
@@ -807,16 +810,6 @@ No printed size moved: the new parts are new, and nothing else's outline changed
 
 No printed size of an existing part moved.
 
-## 0.5.14: a tristable, a force gauge and a slip clutch
-### Fixed
-
-- `forceGaugeModel`: `gauge.ticks` fails whenever the ticks lie closer than two slots, as `forceGauge` refuses to cut
-  them. It used to pass any spacing of 1 mm or more, so ticks 1.0 to 1.2 mm apart passed while the drawing refused
-  them and the grams came back empty. No printed size moved.
-- The `SlipClutch` type's `sweep` reads its real default, 225 / arms (75° for three), not 90°.
-
-### Added
-
 - `tiltedTristable` and `tiltedTristableModel` (issue #76): two tilted-leaf bistables in series, one piece. The frame's
   leaves carry a stage, the stage's leaves carry the shuttle, so it rests in three places. The model runs the beam
   solver on the drawn leaves, the stage's bar and the frame's bar, and gives every place it rests, the push to each, the
@@ -832,6 +825,13 @@ No printed size of an existing part moved.
   curved cantilever's EI / r³ (φ/2 - sin 2φ / 4), the slip torque from the snap-fit wedge, the clicks a turn, the arms'
   strain against half the limit, and checks a torque it must carry (`clutch.torque`). A flank that would lock is
   refused by name.
+
+### Fixed
+
+- `forceGaugeModel`: `gauge.ticks` fails whenever the ticks lie closer than two slots, as `forceGauge` refuses to cut
+  them. It used to pass any spacing of 1 mm or more, so ticks 1.0 to 1.2 mm apart passed while the drawing refused
+  them and the grams came back empty. No printed size moved.
+- The `SlipClutch` type's `sweep` reads its real default, 225 / arms (75° for three), not 90°.
 
 ### Changed
 

@@ -17,6 +17,7 @@ import { markdown, inline, contents, slugger, notADrawing } from './md.mjs';
 import { smallPackages, entries, NODE_ONLY } from '../test/browser-promise.mjs';
 import { shippedModules } from '../scripts/shipped.mjs';
 import { reference as referenceOf, referencePackages } from '../scripts/reference.mjs';
+import { newest } from '../scripts/changelog.mjs';
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url)),
@@ -592,7 +593,7 @@ const guides = fs
       dir = f.replace(/\.md$/, ''),
       title = text.match(/^# (.*)$/m)?.[1] || dir;
     // a guide's page sits beside the libraries' pages, so one named as a library would write over its page
-    if (order.includes(dir) || dir === 'reference')
+    if (order.includes(dir) || dir === 'reference' || dir === 'whats-new')
       throw new Error(`docs/guides/${f} would replace the ${dir} page: give the guide another name`);
     return { dir, title, text };
   });
@@ -605,6 +606,8 @@ cd my-project && npx cad check home/soap-tray</code></pre>
 <p>${inline('Each library below has a page: what it is for, how to use it, and a demonstration. The ones marked *live* run their own code in this page.')}</p>
 ${guides.length ? `${h2(indexId('Guides'), 'Guides')}<p class="muted">Walked from start to finish, in commands.</p><div class="grid">${guides.map((g) => `<a class="card" href="${g.dir}/"><span class="kind">guide</span><h3>${esc(g.title)}</h3></a>`).join('')}</div>` : ''}
 ${groups.map(([title, line, dirs]) => `${h2(indexId(title), title)}<p class="muted">${esc(line)}</p><div class="grid">${dirs.map((d) => `<a class="card" href="${d}/"><span class="kind">${esc(name(d))}${live(d) ? ' · live' : ''}</span><h3>${esc(d)}</h3><p>${esc(intro[d] || pkg(d).description)}</p></a>`).join('')}</div>`).join('\n')}
+${h2(indexId("What's new"), "What's new")}
+<p>${inline("The newest release of every package, in its CHANGELOG's words, on one page: [what's new](whats-new/). [STABILITY.md](" + REPO + '/blob/main/STABILITY.md) says what a version number promises.')}</p>
 ${h2(indexId('Reference'), 'Reference')}
 <p>${inline('Every name each package exports, with its signature and what it is: [the reference](reference/).')}</p>
 ${h2(indexId('How they fit together'), 'How they fit together')}
@@ -623,6 +626,40 @@ for (const g of guides) {
     page(`${g.title}: rulecad`, g.title, g.dir, `<div class="readme">${body}</div>`),
   );
 }
+// ---- what's new: the newest section of every package's CHANGELOG, on one page (issue #464) ----
+// (a CHANGELOG's own links are read from its package's folder, as GitHub reads them)
+const whatsNewIds = slugger(['contents']);
+const releasesNow = order.map((dir) => {
+  const p = pkg(dir),
+    file = path.join(ROOT, 'packages', dir, 'CHANGELOG.md'),
+    s = fs.existsSync(file) ? newest(fs.readFileSync(file, 'utf8')) : null;
+  return { dir, p, s, id: whatsNewIds(p.name) };
+});
+/** One package's newest release on the page: its name and version, the section's title and its entries. */
+function releaseNow({ dir, p, s, id }) {
+  const heading = h2(id, `${p.name} ${s?.version ?? ''}`.trim());
+  const link = (u) => (/^(https?:|mailto:|#)/.test(u) ? u : `${REPO}/blob/main/packages/${dir}/${u}`);
+  const said = s
+    ? `${s.title ? `<p class="muted">${esc(s.title)}</p>` : ''}<div class="readme">${markdown(s.body, { ids: whatsNewIds, link })}</div>`
+    : '<p class="muted">No release written up yet.</p>';
+  return `${heading}${said}<p><a href="${REPO}/blob/main/packages/${dir}/CHANGELOG.md">Every release of ${esc(p.name)}</a> · <a href="../${dir}/">its page</a></p>`;
+}
+const whatsNew = `<h1>What's new</h1>
+<p class="lede">The newest release of each package, as its CHANGELOG gives it: what changed, for someone upgrading. A patch only fixes faults; a minor may add, change or break (<a href="${REPO}/blob/main/STABILITY.md">the stability policy</a>).</p>
+${contents(
+  releasesNow.map((r) => ({ depth: 2, id: r.id, html: esc(`${r.p.name} ${r.s?.version ?? ''}`.trim()) })),
+  { min: 2 },
+)}
+${releasesNow.map(releaseNow).join('\n')}`;
+write(
+  path.join(DOCS, 'whats-new', 'index.html'),
+  page(
+    "What's new: rulecad",
+    "The newest release of every rulecad package, in its CHANGELOG's words.",
+    'whats-new',
+    whatsNew,
+  ),
+);
 write(
   path.join(DOCS, 'index.html'),
   page(
@@ -633,5 +670,5 @@ write(
   ).replace('href="assets/style.css"', 'href="assets/style.css"'),
 );
 console.log(
-  `docs: ${order.length} library pages, ${references.length} reference pages and an index in ${path.relative(process.cwd(), DOCS) || DOCS}${made.boards.length ? `, ${made.boards.length} boards drawn` : ''}${made.cad.check ? ', the starter project checked' : ''}`,
+  `docs: ${order.length} library pages, ${references.length} reference pages, what's new and an index in ${path.relative(process.cwd(), DOCS) || DOCS}${made.boards.length ? `, ${made.boards.length} boards drawn` : ''}${made.cad.check ? ', the starter project checked' : ''}`,
 );

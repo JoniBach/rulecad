@@ -375,3 +375,9 @@ const rough: boolean = m.contact < 1.2;
 - D. W. Dudley, *Handbook of Practical Gear Design*, McGraw-Hill, 1984.
 - KHK, *Gear Technical Reference* (khkgears.net): undercut, profile shift, internal gears.
 - R. G. Budynas and J. K. Nisbett, *Shigley's Mechanical Engineering Design*, 10th ed., McGraw-Hill, 2015: the Lewis equation and form factors.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

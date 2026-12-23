@@ -681,3 +681,9 @@ MIT (see [LICENSE](LICENSE)), all of it. The method of moving asymptotes (`mma`)
 papers, his 1987 paper and his 2007 notes (in the references above), since version 0.4.0. Versions 0.2.2 to 0.3.9 carried
 a translation of his MATLAB code, which is under the GNU General Public License version 3 or later: if you copied `mma`
 from one of those, take it again from a later version.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

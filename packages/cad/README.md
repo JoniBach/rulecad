@@ -40,6 +40,7 @@ and every variable says which rule it comes from: the printer, a standard (Cherr
 - [Mechanisms printed flat](#mechanisms-printed-flat)
 - [Parts printed in place](#parts-printed-in-place)
 - [Checks](#checks)
+- [Stability](#stability)
 <!-- /contents -->
 
 ```sh
@@ -2622,3 +2623,9 @@ Two of them in more detail:
     written by hand never takes the line: its numbers go in the design's variables, or in a rule set.
 
 Z is up and the bed is z = 0: a design is built the way it prints.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

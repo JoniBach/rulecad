@@ -1,5 +1,13 @@
 # Changelog: @rulecad/keyboard-layout
 
+What changed in each release, for someone upgrading a workspace. This file was started after the first releases: those
+are described in their pull requests on GitHub.
+
+Where it stands: a small, settled format (rows of keys, their widths and any properties of each key) that `cad`,
+`@rulecad/versions` and the keyboard designs read. It is experimental, as every rulecad package is for now
+([STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md)): a patch only fixes faults, and a minor may
+change what it offers.
+
 ## 0.2.2: README examples run as written
 
 ### Fixed

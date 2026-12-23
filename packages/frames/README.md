@@ -52,6 +52,7 @@ designing physical things where every measurement says which rule it comes from.
 - [What it rests on](#what-it-rests-on)
 - [Exports](#exports)
 - [Licence](#licence)
+- [Stability](#stability)
 <!-- /contents -->
 
 It reads a profile, which is everything the rest is built on, makes beams of it, works them, lists what to buy and
@@ -2012,3 +2013,9 @@ It is called frames because "extrusion" also means filament leaving a nozzle.
 ## Licence
 
 MIT.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

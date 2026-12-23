@@ -2576,7 +2576,10 @@ rings, that passed can now warn or fail. No printed size moves. The next release
 - A target in cad.config.json is now the kit's own only when its name is exactly one of the kit's (today only `gist`). Every other name is the workspace's own code, run in the tool's process, and is asked about with `cad trust` first, whatever it looks like: a bare name (`"show": "show"`), a backslash path, or a `../` name that reaches one of the kit's modules. Before, those ran in a cloned workspace on its first `cad show` or `cad link --md` with nothing asked. A target outside the workspace's folder is refused even once trusted: put the module in the workspace and name it from there.
 - Upgrading: a workspace whose own target is named without a slash or extension is asked for `cad trust` once; after that it runs as before. Workspaces using `gist` change nothing. No printed size changes.
 
-## 0.7.97: robust: true
+## 0.7.97: robust: true; milled by a tool, cast with draft, a minimum feature, voids prevented; a rubber is refused as a printed fitting
+
+0.7.93 and 0.7.95 were never published to npm: their changes first went out in 0.7.97, and are listed here with its own.
+
 ### Added
 
 - A problem's `robust: true` (schema first): optimised as made, a little thin and a little thick (topopt's robust
@@ -2584,20 +2587,6 @@ rings, that passed can now warn or fail. No printed size moves. The next release
   whose worst copy moves furthest, and with a limit, optimised under it. `cad optimise` prints the copies: "made a
   little thin, peak stress X MPa; a little thick, Y MPa" (with a note where either is over the limit) and, for a
   mechanism, "made a little thin, its output moves X mm; a little thick, Y mm". Refused by name with a volume alone.
-
-### Printed sizes that moved
-
-- None.
-
-## 0.7.95: a rubber is refused as a printed fitting
-### Changed
-
-- A project whose material is a rubber (a rule set whose strength over its modulus is past 0.5, such as the kit's new
-  `tpu`) is refused by name for printed fittings, whose sums are for a stiff plastic, and a rubber is left out of the
-  plastics another refusal lists. No printed size moved.
-
-## 0.7.93: milled by a tool, cast with draft, a minimum feature, voids prevented
-### Added
 
 - A problem milled from several sides (`"mill": ["+z", "-z"]`), by a tool of a size (`"tool"`, mm), or cast with a
   draft (`"draft"`, degrees): the schema first. `cad optimise` says how it is made, the draft as made at the grid
@@ -2615,9 +2604,30 @@ rings, that passed can now warn or fail. No printed size moves. The next release
 - A refusal of a feature past three cells asks for cells of at least a third of it, rounded up (it asked for cells of
   1.33 mm or less for 4 mm, which it refused again), or a smaller feature.
 
-## 0.7.92: eight axes on a Mega 2560 (#199)
+### Printed sizes that moved
+
+- None.
+
+### Changed
+
+- A project whose material is a rubber (a rule set whose strength over its modulus is past 0.5, such as the kit's new
+  `tpu`) is refused by name for printed fittings, whose sums are for a stiff plastic, and a rubber is left out of the
+  plastics another refusal lists. No printed size moved.
+
+## 0.7.92: eight axes on a Mega 2560 (#199); problems at an assembly's joints, avoid regions from a sweep
+
+0.7.91 was never published to npm: its changes first went out in 0.7.92, and are listed here with its own.
+
+### Changed
+
 - The wiring sheet names a Mega slot's pins as step, dir and enable (D38, every slot's): the wire to a driver breakout carries EN, STEP, DIR and GND, and the axis's home switch is a wire of its own. A CNC shield's axis still names its limit pin.
 - The quadruped carries a 12 V supply (a Mean Well LRS-100-12 to buy: about 6 A for eight motors, an estimate) and a power wire to each breakout.
+
+- The bench quadruped and crawl carry a Mega 2560, a DRV8825 on a driver breakout for each motor and sixteen wires
+  (each motor to its breakout, each breakout's EN, STEP, DIR and GND to the Mega); each motor names its driver, so the
+  check says each trimmer's setting. The boards sit over the body as references; no printed size moved. EXAMPLES
+  chapter 14 says how the eight axes are wired, and `leg.robot_mass`'s rule names the Mega (its 4.2 kg is unchanged).
+
 ### Added
 
 - `cad machine` writes the machine's `controller`: the bought board the streamer runs on, a CNC Shield V3 (an Uno,
@@ -2627,16 +2637,6 @@ rings, that passed can now warn or fail. No printed size moves. The next release
 - `cad plot` on a gait holds the axes to the controller's slots: the quadruped's eight stream through the Mega, and an
   Uno still warns `stream.axes` past three, naming the Mega as the way to more.
 - The wiring sheet names a Mega slot's pins as it does a shield's.
-
-### Changed
-
-- The bench quadruped and crawl carry a Mega 2560, a DRV8825 on a driver breakout for each motor and sixteen wires
-  (each motor to its breakout, each breakout's EN, STEP, DIR and GND to the Mega); each motor names its driver, so the
-  check says each trimmer's setting. The boards sit over the body as references; no printed size moved. EXAMPLES
-  chapter 14 says how the eight axes are wired, and `leg.robot_mass`'s rule names the Mega (its 4.2 kg is unchanged).
-
-## 0.7.91: problems at an assembly's joints, avoid regions from a sweep
-### Added
 
 - Optimisation problems placed in an assembly (#28): `"in": { "assembly", "item", "pose", "z" }` puts a problem in
   an item's frame. A region, support or load can sit at one of the assembly's joints (`"joint": "hinge"`, read as an
@@ -2715,7 +2715,10 @@ rings, that passed can now warn or fail. No printed size moves. The next release
 
 - None.
 
-## 0.7.80: problems tied to designs, and optimisation you can watch again
+## 0.7.80: problems tied to designs, and optimisation you can watch again; strength in optimisation
+
+0.7.79 was never published to npm: its changes first went out in 0.7.80, and are listed here with its own.
+
 ### Added
 
 - A problem's regions, supports and loads can sit at another design's anchor: `"anchor": "plate.pivot"` in place of
@@ -2744,22 +2747,17 @@ rings, that passed can now warn or fail. No printed size moves. The next release
   `reduce`). `cad optimise` says how many triangles it had and has. Off unless given: no existing result changes.
   On the bracket bench's printable result, 0.1 mm took 75,592 triangles to 21,124 (27.808 to 27.806 cm³).
 
-### Changed
-
-- A problem with no `filter` is never filtered under two of the printer's lines (the thinnest wall it lays solid).
-  It was a cell and a half always, and still is wherever that is more: on an X1C's 0.42 mm lines, every cell of
-  0.56 mm or more. No existing problem's result moves: the kit's problems all give their filter or use cells of 1 mm
-  or more.
-
-## 0.7.79: strength in optimisation
-### Added
-
 - A problem takes `strain`, a strain limit (a share: `"pla.strength / pla.modulus / 2"`), in place of `stress`: the
   stress limit is it times the material's modulus. A mechanism given either is optimised as before and then checked:
   `cad optimise` gives its peak stress at its push and the push and output travel that take it to the limit.
 - The rule set schema takes `low` and `high` on a rule: the range it is found in.
 
 ### Changed
+
+- A problem with no `filter` is never filtered under two of the printer's lines (the thinnest wall it lays solid).
+  It was a cell and a half always, and still is wherever that is more: on an X1C's 0.42 mm lines, every cell of
+  0.56 mm or more. No existing problem's result moves: the kit's problems all give their filter or use cells of 1 mm
+  or more.
 
 - A project whose material has no rule set is refused with every plastic the workspace and the kit have a set for
   (abs, asa, pa_cf, petg and pla in the kit), where it named only pla and petg. A plastic is a set that gives

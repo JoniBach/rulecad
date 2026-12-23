@@ -189,3 +189,9 @@ To run or test one check on its own: `PRINT_CHECKS` (the checks, in the order `c
 (those run on each part printed), `printContext(model, printer, options)` (what the checks read; it refuses a printer
 it can't read, as `check()` does) and `notedTicks(findings)` (the last step, which turns a tick another finding
 contradicts into a note).
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.
