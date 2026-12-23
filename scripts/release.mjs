@@ -18,8 +18,10 @@
 // released one raised to it (create-rulecad's CAD too: PINS). A package whose range no longer allows a dependency's new
 // version is released too, as following it, and so is one that bundles a released package (its package.json
 // "bundles"). Before any of that, a dry run or a real one asks npm for the versions of every package an internal range
-// names, and refuses a range whose lowest version npm does not have. Then the lockfile (npm install), unless
-// --no-install. --dry-run writes nothing and says what it would do.
+// names, and refuses a range whose lowest version npm does not have. The example workspaces (examples/<name>/
+// package.json) are not packages and are never released, but each names the kit's packages it installs when copied out
+// of the repository: their ranges on a released package are raised too (EXAMPLES), and their floors checked with the
+// rest. Then the lockfile (npm install), unless --no-install. --dry-run writes nothing and says what it would do.
 // Any other option is refused before anything is read or written, and --help only prints the usage (an agent once ran
 // it with --help to read the usage, and it made a real release).
 //   node scripts/release.mjs [--dry-run] [--no-install] [--root <repo>]
@@ -264,6 +266,31 @@ export const PINS = [
   { dir: 'create-rulecad', file: 'index.mjs', name: '@rulecad/cad', pattern: /^const CAD = '([^']*)';$/m },
 ];
 
+// The folder of the example workspaces, each with a package.json that installs the kit (examples/bench, say). They are
+// not workspaces of the repository, so npm never raises their ranges: without the release doing it, a copied example
+// installed the kit as it was when its range was last written by hand (issue #442).
+export const EXAMPLES = 'examples';
+
+/**
+ * The example workspaces that name a package of the kit: each with its package.json (as text and read).
+ * @param {string} root @param {Set<string>} names the kit's packages
+ * @returns {{ dir: string, file: string, text: string, json: any }[]}
+ */
+function readExamples(root, names) {
+  const at = path.join(root, EXAMPLES);
+  if (!fs.existsSync(at)) return [];
+  return fs
+    .readdirSync(at)
+    .sort()
+    .map((d) => path.join(at, d, 'package.json'))
+    .filter((file) => fs.existsSync(file))
+    .map((file) => {
+      const text = fs.readFileSync(file, 'utf8');
+      return { dir: path.dirname(file), file, text, json: JSON.parse(text), pins: [] };
+    })
+    .filter((e) => internalRanges(e, names).length);
+}
+
 /**
  * A package's change notes waiting in its changes folder, and an old Unreleased section of its CHANGELOG as one more.
  * @param {string} d the package's folder name
@@ -346,7 +373,8 @@ function internalRanges(p, names) {
 /**
  * Each internal range whose floor is not a version npm has: a floor gives a dependent's lowest version, so one that
  * names a version never published (or names none) says nothing true about what the package needs. Every range in
- * dependencies, peerDependencies, optionalDependencies and devDependencies, and the pins, is read.
+ * dependencies, peerDependencies, optionalDependencies and devDependencies, the pins, and the example workspaces'
+ * ranges on the kit, is read.
  * @param {string} root the repository
  * @param {(name: string) => string[]} published the versions npm has of a package
  * @param {{ pins?: typeof PINS }} [o]
@@ -356,9 +384,13 @@ export function unpublishedFloors(root, published, { pins = PINS } = {}) {
   const pkgs = readPackages(root, pins),
     names = new Set([...pkgs.values()].map((p) => p.json.name)),
     out = [];
-  for (const [d, p] of pkgs)
+  const each = [
+    ...[...pkgs].map(([d, p]) => [`packages/${d}`, p]),
+    ...readExamples(root, names).map((e) => [path.relative(root, e.dir).replace(/\\/g, '/'), e]),
+  ];
+  for (const [d, p] of each)
     for (const r of internalRanges(p, names)) {
-      const where = r.section === 'pin' ? `packages/${d}'s ${r.name} pin` : `packages/${d}'s ${r.section}`;
+      const where = r.section === 'pin' ? `${d}'s ${r.name} pin` : `${d}'s ${r.section}`;
       for (const floor of rangeFloors(r.range))
         if (floor === null)
           out.push(`${where} gives ${r.name} the range ${r.range}, which names no lowest version: write ^x.y.z`);
@@ -373,7 +405,8 @@ export function unpublishedFloors(root, published, { pins = PINS } = {}) {
 /**
  * Plan (and with write, make) the release. @param {string} root the repository
  * @param {{ write?: boolean, pins?: typeof PINS }} [o] pins: ranges kept in code (PINS, unless given)
- * @returns {{ released: { name: string, from: string, to: string, title: string, notes: string[] }[], order: string[] }}
+ * @returns {{ released: { name: string, from: string, to: string, title: string, notes: string[] }[], order: string[], examples: string[] }}
+ *   examples: the example workspaces' package.json files whose ranges the release raises
  */
 export function release(root, { write = false, pins = PINS } = {}) {
   const stray = strayNotes(root);
@@ -443,6 +476,22 @@ export function release(root, { write = false, pins = PINS } = {}) {
     }
     raises.set(d, list);
   }
+  // and each example workspace's range on a released package, the same way (an example is never released itself)
+  const examples = readExamples(root, names).map((e) => {
+    const where = path.relative(root, e.file).replace(/\\/g, '/'),
+      list = [];
+    for (const r of internalRanges(e, names)) {
+      const dd = byName.get(r.name);
+      if (!to.has(dd)) continue;
+      const range = raiseRange(r.range, to.get(dd));
+      if (range === null)
+        throw new Error(
+          `${where} (${r.section}) gives ${r.name} the range ${r.range}, which does not allow its new version ${to.get(dd)}, and the release script raises only ^x.y.z, ~x.y.z and exact ranges: nothing was changed. Write the range as one of those, or widen it by hand, then run the release again.`,
+        );
+      list.push({ ...r, to: range });
+    }
+    return { ...e, where, raises: list };
+  });
   // publishing order: dependencies (and bundled packages) first
   const order = [],
     seen = new Set();
@@ -465,10 +514,20 @@ export function release(root, { write = false, pins = PINS } = {}) {
     title: titleOf(q),
     notes: q.notes.filter((n) => n.file).map((n) => path.relative(root, n.file)),
   }));
-  if (!write) return { released, order };
+  const raised = examples.filter((e) => e.raises.some((r) => r.to !== r.range)).map((e) => e.where);
+  if (!write) return { released, order, examples: raised };
   for (const [d, q] of plan) writeRelease(pkgs.get(d), to.get(d), titleOf(q), q.notes, raises.get(d));
-  return { released, order };
+  for (const e of examples) if (e.raises.length) fs.writeFileSync(e.file, raiseRanges(e.text, e.raises));
+  return { released, order, examples: raised };
 }
+
+// A package.json's text with each range raised, as written (no other line of it moves)
+const raiseRanges = (text, raises) => {
+  const quote = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  for (const r of raises.filter((x) => x.section !== 'pin'))
+    text = text.replace(new RegExp(`("${quote(r.name)}":\\s*")${quote(r.range)}"`, 'g'), `$1${r.to}"`);
+  return text;
+};
 
 /**
  * One package's release written: its version, its raised ranges (package.json and pins), one CHANGELOG section with the
@@ -477,11 +536,7 @@ export function release(root, { write = false, pins = PINS } = {}) {
  * @param {any[]} notes @param {{ section: string, name: string, range: string, to: string }[]} raises
  */
 function writeRelease(p, v, title, notes, raises) {
-  const quote = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  let text = p.text.replace(/("version":\s*")[^"]+"/, `$1${v}"`);
-  for (const r of raises.filter((x) => x.section !== 'pin'))
-    text = text.replace(new RegExp(`("${quote(r.name)}":\\s*")${quote(r.range)}"`, 'g'), `$1${r.to}"`);
-  fs.writeFileSync(p.file, text);
+  fs.writeFileSync(p.file, raiseRanges(p.text.replace(/("version":\s*")[^"]+"/, `$1${v}"`), raises));
   for (const r of raises.filter((x) => x.section === 'pin')) {
     const pin = p.pins.find((x) => x.name === r.name);
     fs.writeFileSync(
@@ -551,6 +606,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
       `${x.name} ${x.from} -> ${x.to}${x.title ? `: ${x.title}` : ''}${x.notes.length ? ` (${x.notes.length} note${x.notes.length > 1 ? 's' : ''})` : ''}`,
     );
   console.log(`publish in this order: ${r.order.join(', ')}`);
+  if (r.examples.length) console.log(`the kit's ranges raised in ${r.examples.join(', ')}`);
   if (dry) console.log('dry run: nothing written');
   else if (o.install) execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
 }

@@ -11,12 +11,14 @@ import { layout } from './objects/inline-layout.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 process.chdir(path.join(here, '../..')) // the workspace, before cad finds it
-const { resolve } = await import('../../../../packages/cad/lib/rules.mjs')
-const { locate } = await import('../../../../packages/cad/lib/design.mjs')
+const { resolve } = await import('@rulecad/cad/rules')
+const { locate } = await import('@rulecad/cad/design')
 const d = locate('launcher/inline'), v = resolve(JSON.parse(fs.readFileSync(d.json, 'utf8'))).values
 const material = f.flexureMaterial({ modulus: v.petg.modulus, strength: v.petg.strength }, { safety: v.safety })
 const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? null : process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true }
 const L = layout(v, f), t0 = Date.now(), watch = arg('watch'), dry = !!arg('dry'), evaluations = Number(arg('evaluations')) || v.evaluations
+// (--watch only: the live view of the shaping is the kit's own, not a part of @rulecad/cad, so it runs from a checkout
+// of rulecad; without --watch the script runs in a copy of the bench too)
 const { liveShape } = watch ? await import('../../../../packages/cad/lib/live-shape.mjs') : {}
 const view = watch ? await liveShape({ port: watch === true ? 8090 : Number(watch), title: 'Shaping the in-line action\'s arms', job: L.job, allowHosts: typeof arg('allow-host') === 'string' ? arg('allow-host').split(',') : [] }) : null
 if (view) console.log(`watching at ${view.url}`)

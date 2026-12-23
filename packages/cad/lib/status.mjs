@@ -73,10 +73,30 @@ export function projectFile(project) {
 }
 
 /**
+ * The designs in a project's objects/ folder that its project.json does not name in "objects": each a pair of files,
+ * <name>.js and <name>.json, with a plain name (a helper module with no .json beside it, or a .json with no .js, is not
+ * a design). Sorted. Before issue #442 cad status left them out without a word, so a project showed only some of what
+ * it holds.
+ * @param {string} project @param {string[]} listed the names project.json gives (a variant, name:variant, counts as
+ *   its design) @returns {string[]}
+ */
+export function unlisted(project, listed) {
+  const dir = path.join(paths.project(project), 'objects'),
+    files = new Set(host.list(dir)),
+    named = new Set(listed.map((n) => String(n).split(':')[0]));
+  return [...files]
+    .filter((f) => f.endsWith('.json'))
+    .map((f) => f.slice(0, -'.json'.length))
+    .filter((n) => isPlainName(n) && files.has(`${n}.js`) && !named.has(n))
+    .sort();
+}
+
+/**
  * The status of one project, or of every project in the workspace: each with its version and its objects, each object
- * with its last release and what has changed since (since()).
+ * with its last release and what has changed since (since()), and the designs in its objects/ folder that project.json
+ * does not list (unlisted()).
  * @param {string | null} [project] one project, or null for all
- * @returns {Promise<{ workspace: string, projects: { project: string, version: string | null, objects: { name: string, last: string | null, kind: string | null, reasons: { kind: string, text: string }[] }[] }[] }>}
+ * @returns {Promise<{ workspace: string, projects: { project: string, version: string | null, objects: { name: string, last: string | null, kind: string | null, reasons: { kind: string, text: string }[] }[], unlisted: string[] }[] }>}
  *   kind as since() gives it: 'first' unreleased, null up to date, else the release the changes need
  */
 export async function status(project = null) {
@@ -88,7 +108,7 @@ export async function status(project = null) {
       const s = await since(locateIn(p, name, `projects/${p}/project.json, its "objects"`));
       objects.push({ name, last: s.last ? s.last.version : null, kind: s.kind, reasons: s.reasons });
     }
-    out.push({ project: p, version: pj.version || null, objects });
+    out.push({ project: p, version: pj.version || null, objects, unlisted: unlisted(p, pj.objects || []) });
   }
   return { workspace: WS, projects: out };
 }

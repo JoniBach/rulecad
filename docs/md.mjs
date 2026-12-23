@@ -25,7 +25,87 @@ export function inline(text, link = (u) => u) {
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${code[i]}</code>`);
 }
 
-export function markdown(src, { link, shift = 0 } = {}) {
+// A heading's anchor, as GitHub makes it (github-slugger): its words in lower case, spaces to hyphens, everything
+// else dropped (a link counts as its words, and backticks, stars, quotes and arrows go), so that a #link written in a
+// README works on GitHub and here alike. Only a-z, 0-9 and hyphens are kept: a README comes from people's pull
+// requests, and its heading is written into an id attribute, so no character in it may end the attribute. (GitHub
+// keeps letters outside a-z and underscores too; test/docs-anchors.test.mjs fails on a heading that has one.)
+/** @param {string} text a heading as written in Markdown */
+export const slug = (text) =>
+  text
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    // (an HTML tag is not text on GitHub, and an entity such as &amp; is a symbol, so both go)
+    .replace(/<\/?[a-z][^>]*>|&(#?[a-z0-9]+);/gi, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 -]/g, '')
+    .replace(/ /g, '-');
+
+// Anchors unique within a page, as GitHub numbers repeats ("a", "a-1", "a-2"), never one of the ids the page already
+// uses (taken: a demonstration's own elements, whose script would otherwise find a heading in their place). A heading
+// of symbols alone, with no slug, is "section".
+/**
+ * @param {Iterable<string>} [taken] ids the page uses already
+ * @returns {(text: string) => string}
+ */
+export function slugger(taken = []) {
+  const seen = new Map([...taken].map((id) => [id, 0]));
+  return (text) => {
+    const base = slug(text) || 'section';
+    let id = base;
+    while (seen.has(id)) {
+      const n = seen.get(base) + 1;
+      seen.set(base, n);
+      id = `${base}-${n}`;
+    }
+    seen.set(id, 0);
+    return id;
+  };
+}
+
+// A contents list of a page's h2 and h3 headings (as written: ## and ###), the h3s in a list inside their h2's item;
+// none for a page of fewer than three, where a list is no help. headings is what markdown() collected.
+/**
+ * @param {{ depth: number, id: string, html: string }[]} headings
+ * @param {{ min?: number }} [options]
+ */
+export function contents(headings, { min = 3 } = {}) {
+  const shown = headings.filter((h) => h.depth === 2 || h.depth === 3);
+  if (shown.length < min) return '';
+  // (a heading's text may hold a link: a link can't sit inside the list's own link, so it is shown as its words)
+  const item = (h) => `<a href="#${h.id}">${h.html.replace(/<\/?a\b[^>]*>/g, '')}</a>`;
+  let html = '',
+    open = false;
+  for (const h of shown) {
+    // (an h3 before any h2 is an item of the top list)
+    if (h.depth === 3) html += `<li>${item(h)}</li>`;
+    else {
+      if (open) html += '</ul></li>';
+      html += `<li>${item(h)}<ul>`;
+      open = true;
+    }
+  }
+  if (open) html += '</ul></li>';
+  return `<nav class="contents" aria-label="Contents"><p>Contents</p><ul>${html.replace(/<ul><\/ul>/g, '')}</ul></nav>`;
+}
+
+// The contents list a README keeps for GitHub and npm (scripts/contents.mjs writes it) sits between these two lines;
+// the page has its own, so the block is left off it. Only a contents list is: its title, blank lines and items that
+// each link to a heading here. Anything else between the markers (a heading, a paragraph, a code block) would be on
+// GitHub and not on the site, and a heading hidden so would number GitHub's anchors differently from the site's.
+const CONTENTS = /^<!--\s*contents\s*-->\s*$/,
+  CONTENTS_END = /^<!--\s*\/contents\s*-->\s*$/,
+  CONTENTS_LINE = /^(\s*|\*\*Contents\*\*\s*|\s*- \[.*\]\(#[a-z0-9-]*\)\s*)$/;
+
+// options: link, to rewrite each link's address; shift, to set every heading that many levels deeper; ids, the ids the
+// page uses already (or a slugger() to share between calls); headings, a list to fill with each heading's depth as
+// written, its id and its text as HTML (for contents())
+/**
+ * @param {string} src
+ * @param {{ link?: (u: string) => string, shift?: number, ids?: Iterable<string> | ((text: string) => string),
+ *   headings?: { depth: number, level: number, id: string, html: string, text: string }[] }} [options]
+ */
+export function markdown(src, { link, shift = 0, ids, headings } = {}) {
+  const anchor = typeof ids === 'function' ? ids : slugger(ids);
   const lines = src.replace(/\r/g, '').split('\n'),
     out = [];
   let i = 0;
@@ -36,6 +116,16 @@ export function markdown(src, { link, shift = 0 } = {}) {
   };
   while (i < lines.length) {
     const l = lines[i];
+    if (CONTENTS.test(l)) {
+      // (only a block that ends, and holds a contents list alone: any other hides nothing)
+      let end = i + 1;
+      while (end < lines.length && !CONTENTS_END.test(lines[end]) && CONTENTS_LINE.test(lines[end])) end++;
+      if (end < lines.length && CONTENTS_END.test(lines[end])) {
+        flush();
+        i = end + 1;
+        continue;
+      }
+    }
     // a line that is only a comment is for the tools that read the file (a README block's "not run in a browser"), not the page
     if (/^<!--.*-->\s*$/.test(l)) {
       flush();
@@ -47,15 +137,25 @@ export function markdown(src, { link, shift = 0 } = {}) {
       const lang = l.slice(3).trim(),
         body = [];
       for (i++; i < lines.length && !/^```/.test(lines[i]); i++) body.push(lines[i]);
-      out.push(`<pre${lang ? ` data-lang="${lang}"` : ''}><code>${esc(body.join('\n'))}</code></pre>`);
+      // (escaped, quotes too: the language is written into an attribute, and a README is anyone's to write)
+      out.push(
+        `<pre${lang ? ` data-lang="${esc(lang).replace(/"/g, '&quot;')}"` : ''}><code>${esc(body.join('\n'))}</code></pre>`,
+      );
       i++;
       continue;
     }
     const h = l.match(/^(#{1,6})\s+(.*)/);
     if (h) {
       flush();
-      const n = Math.min(h[1].length + shift, 6);
-      out.push(`<h${n}>${inline(h[2], link)}</h${n}>`);
+      const n = Math.min(h[1].length + shift, 6),
+        text = h[2].replace(/\s+#+\s*$/, '').trim(),
+        id = anchor(text),
+        html = inline(text, link);
+      headings?.push({ depth: h[1].length, level: n, id, html, text });
+      // (the id is a-z, 0-9 and hyphens only: see slug())
+      out.push(
+        `<h${n} id="${id}">${html} <a class="anchor" href="#${id}" aria-label="Link to this section">#</a></h${n}>`,
+      );
       i++;
       continue;
     }
@@ -82,7 +182,7 @@ export function markdown(src, { link, shift = 0 } = {}) {
       flush();
       const q = [];
       for (; i < lines.length && /^>\s?/.test(lines[i]); i++) q.push(lines[i].replace(/^>\s?/, ''));
-      out.push(`<blockquote>${markdown(q.join('\n'), { link })}</blockquote>`);
+      out.push(`<blockquote>${markdown(q.join('\n'), { link, shift, ids: anchor, headings })}</blockquote>`);
       continue;
     }
     if (/^\s*([-*]|\d+\.)\s+/.test(l)) {
