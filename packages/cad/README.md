@@ -6,6 +6,41 @@ check them for printing and for fit, version them by what fits, share them as li
 from the model's link). Every measurement in a design is a variable,
 and every variable says which rule it comes from: the printer, a standard (Cherry MX), or something you measured.
 
+<!-- contents -->
+**Contents**
+
+- [Looking into a design, and changing it](#looking-into-a-design-and-changing-it)
+  - [Projects and assemblies, by command](#projects-and-assemblies-by-command)
+- [The workspace](#the-workspace)
+  - [Finding a rule set](#finding-a-rule-set)
+  - [Your copies of the kit's rule sets](#your-copies-of-the-kits-rule-sets)
+  - [What `cad rules check` holds a set to](#what-cad-rules-check-holds-a-set-to)
+- [Links](#links)
+- [Variables](#variables)
+- [Versions](#versions)
+  - [Measurements: `cad measured`](#measurements-cad-measured)
+- [Parts](#parts)
+- [Models from elsewhere](#models-from-elsewhere)
+- [Assemblies](#assemblies)
+  - [Screwed joints: `fasten`](#screwed-joints-fasten)
+  - [Pins, magnets and printed bolts](#pins-magnets-and-printed-bolts)
+  - [Joints and poses](#joints-and-poses)
+  - [Motors](#motors)
+  - [Beams](#beams)
+  - [A frame from a size](#a-frame-from-a-size)
+  - [The lightest profiles](#the-lightest-profiles)
+  - [Building it](#building-it)
+- [Optimised parts](#optimised-parts)
+  - [Solid parts (3D)](#solid-parts-3d)
+  - [Analysis](#analysis)
+- [Boards](#boards)
+  - [Speed](#speed)
+  - [Assemblies: values from other parts](#assemblies-values-from-other-parts)
+- [Mechanisms printed flat](#mechanisms-printed-flat)
+- [Parts printed in place](#parts-printed-in-place)
+- [Checks](#checks)
+<!-- /contents -->
+
 ```sh
 npm create rulecad my-designs        # a workspace with a soap tray to start from; or by hand:
 mkdir my-designs && cd my-designs
