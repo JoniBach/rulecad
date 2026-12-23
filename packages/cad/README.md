@@ -112,7 +112,8 @@ npx cad check bathroom/soap-tray --json          # findings as data: each with a
 schema, or variables that no longer resolve. Options go before or after the names; a misspelt command or option is
 refused by name, and so is an option the command does not take (`cad status home --torque 5`): `cad help` lists the
 commands, and `cad help <command>` (or `cad <command> --help`) one command's forms and every option it takes; `--json`
-on any command gives a refusal as data. `cad agents` writes AGENTS.md, how an AI agent should design in the workspace: a short core.
+gives the answer as data on every command that answers with data, and is refused on the few that answer only in words
+(What `--json` answers, below). `cad agents` writes AGENTS.md, how an AI agent should design in the workspace: a short core.
 `cad agents <topic>` writes a topic's note into `agents/` (frames, machines, boards, enclosures, gears, optimise and
 more; `cad agents --list` names them), and CLAUDE.md includes each; the first time a design uses a topic whose note a
 workspace with AGENTS.md lacks, `cad check` names the command (`agents.topic`, a note).
@@ -122,12 +123,14 @@ afresh, and `CAD_TRUST=1` runs designs in the tool's own process (see Sandbox).
 ### What `--json` answers
 
 A command that answers with findings (`cad check`, `cad set`, `cad add`, `cad new`, `cad move`, `cad remove`,
-`cad export`, `cad plates`, `cad plot`, `cad beams --jigs`) gives with `--json` one shape, and a command that refuses
-gives the other, published as JSON Schemas beside the input files' (`schemas/check-output.schema.json`, each finding
-`schemas/finding.schema.json`):
+`cad export`, `cad plates`, `cad plot`, `cad beams --jigs`) gives with `--json` one shape, one that answers with data
+and no findings (`cad status`, `cad release`, `cad link`, ...) the same shape without `findings`, and a command that
+refuses gives the other, published as JSON Schemas beside the input files' (`schemas/check-output.schema.json`, each
+finding `schemas/finding.schema.json`):
 
 ```json
 { "format": "rulecad.check/1", "command": "check", "subject": "bathroom/soap-tray", "kind": "object", "findings": [] }
+{ "format": "rulecad.check/1", "command": "status", "subject": "bathroom", "kind": "project", "projects": [] }
 { "format": "rulecad.check/1", "command": "check", "error": { "code": "design.missing", "message": "no design at …" } }
 ```
 
@@ -148,6 +151,32 @@ gives the other, published as JSON Schemas beside the input files' (`schemas/che
   `set.range` whether `cad set` or `cad check --set` met it.
 
 Other commands' `--json` (`cad values`, `cad rules list`, `cad list`, ...) give their own data, said with each.
+
+Which commands take `--json`, and what each gives (`cad help <command>` says the same of one):
+
+| Command | `--json` gives |
+|---|---|
+| `check`, `new`, `set`, `add`, `move`, `remove`, `export`, `plates`, `plot` | the answer with its findings, above; an edit's `file` (its path in the workspace), `written`, `dryRun` and `changes` |
+| `status` | `projects`: each project's `version` and `objects`, each with its `last` release, the `kind` of release its changes need (`first` before one) and the `reasons`, and the designs it does not list (`unlisted`) |
+| `release` (and `--dry-run`) | `releases`: each `tag`, `kind`, `from`, `reasons`, a project's `objects`, and whether it was `tagged` and `pushed`; nothing is said as it goes |
+| `diff` | `from`, `to` (null: now), `bump` (the release the changes need, null for none) and `reasons` |
+| `history` | an object's `releases` (with what was `printed`) and what is `unreleased`; a project's `releases` and `ledger`; an assembly's `ledger` |
+| `printed` | the `entry` written and its `file` |
+| `link`, `show` | `title`, `version`, `src`, `release` (false for a design with changes since its release), `short`, `size`, and the links (`view`, `stl`, `3mf`, and `markdown`, the one line `--md` prints) where they are short or `--long` or `--md` asks; else the `file` of `.cache/links` they are kept in |
+| `preview` | `files`: the pictures it drew (a problem's preview gives what `cad optimise --json` gives) |
+| `measure` | the model's `size`, `min`, `max`, `volume`, its `stretches` and `sections` along the axis, the `lines` asked for, and the `drawing` and draft `rules` it wrote; with `--profile`, the `features` and slot `groups` found and the `files` written |
+| `match` | `ok`, the `design`'s and the `reference`'s surface (`p95`, `max`, `mean`, `signed`, `level`), the `worst` places, the worst in each eighth `along` the longest axis, and the `pictures` |
+| `compare` | the `files` of the picture |
+| `measured` | what moved (`entries`, `moved`); `--table`: the `rows` still unmeasured and the `printer`'s rule set by its own name (`x1c`), in the answer's shape; `--export`, `--strike`: their data |
+| `trust` | what the workspace `asks` for, and whether it is `trusted` now |
+| `agents` | the files `written` |
+| `coupons` | the project `made`, its `objects` and the `measure` page |
+| `rules draft` | the `file` written, and `figures`, the count read from a sheet |
+| `values`, `why`, `rules`, `rules check`, `rules update`, `rules list`, `rules find`, `variants`, `optimise`, `machine`, `order`, `kit`, `list`, `frame`, `beams`, `wires` | their own data, said with each |
+
+`cad import-kle`, `cad clone`, `cad rules draw`, `cad animate` and `cad help` answer in words only (what they wrote, a
+drawing or a page to look at, the help text) and refuse `--json` (`option.not-taken`, the refusal itself as data), so
+a program that asks for data never reads words with exit 0.
 
 ### Projects and assemblies, by command
 

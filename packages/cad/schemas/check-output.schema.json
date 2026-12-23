@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://jonibach.github.io/rulecad/schemas/check-output.schema.json",
   "title": "rulecad --json answer",
-  "description": "What cad prints with --json when a command answers with findings (cad check, cad set, cad add, cad export, cad plates, cad plot) or refuses: its format and version, the command, what it is about and its findings, or the refusal. A command adds keys of its own beside these (title, version, file, changes, ...). The format's version goes up when a key is taken away or renamed, or its meaning changes; a key added leaves it as it is.",
-  "anyOf": [{ "$ref": "#/$defs/answer" }, { "$ref": "#/$defs/refusal" }],
+  "description": "What cad prints with --json when a command answers with findings (cad check, cad set, cad add, cad export, cad plates, cad plot), answers with data and no findings (cad status, cad release, cad link, cad preview, ...) or refuses: its format and version, the command, what it is about and its findings or its data, or the refusal. A command adds keys of its own beside these (title, version, file, changes, releases, ...). The format's version goes up when a key is taken away or renamed, or its meaning changes; a key added leaves it as it is.",
+  "anyOf": [{ "$ref": "#/$defs/answer" }, { "$ref": "#/$defs/data" }, { "$ref": "#/$defs/refusal" }],
   "$defs": {
     "format": {
       "description": "The name and version of this shape.",
@@ -25,6 +25,25 @@
           "enum": ["object", "board", "assembly", "problem", "project", null]
         },
         "assemblyKind": { "description": "An assembly's own kind: fit, mechanism, plate, ...", "type": "string" },
+        "findings": { "type": "array", "items": { "$ref": "finding.schema.json" } }
+      }
+    },
+    "data": {
+      "description": "An answer with data and no findings: the same keys as an answer's but findings, and the command's own beside them (cad status its projects, cad release its releases, cad link its links, cad preview its files).",
+      "type": "object",
+      "required": ["format", "command", "subject", "kind"],
+      "properties": {
+        "format": { "$ref": "#/$defs/format" },
+        "command": { "description": "The command that answered: status, release, link, ...", "type": "string" },
+        "subject": {
+          "description": "What it is about, as named on the command line (a design, a project, a model's file, a rule set), or null for the workspace.",
+          "type": ["string", "null"]
+        },
+        "kind": {
+          "description": "What sort of thing the subject is, where it is one of these; null for a model's file, a rule set or the workspace.",
+          "type": ["string", "null"],
+          "enum": ["object", "board", "assembly", "problem", "project", null]
+        },
         "findings": { "type": "array", "items": { "$ref": "finding.schema.json" } }
       }
     },

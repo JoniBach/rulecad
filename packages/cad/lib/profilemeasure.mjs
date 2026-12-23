@@ -456,10 +456,12 @@ function drawingSvg({ name, file, loops, feat, groups, bores, source, licence })
 
 // ---------- the command ----------
 /**
- * measureProfile(file, { profile, source, licence, along, tol, force, pictures }): the report, the outline and the
- * draft sets written to the workspace's rules/, and the drawing in .preview/measure/.
+ * measureProfile(file, { profile, source, licence, along, tol, force, pictures, quiet }): the report (printed unless
+ * quiet), the outline and the draft sets written to the workspace's rules/, and the drawing in .preview/measure/; gives
+ * what it found and the files it wrote, for cad measure --json.
  */
 export async function measureProfile(file, o = {}) {
+  const log = o.quiet ? () => {} : console.log; // (quiet: nothing printed, for cad measure --json)
   const name = String(o.profile);
   if (!/^[a-z][a-z0-9_-]*$/.test(name))
     throw new Error('--profile <name>: lower case, digits, - and _ (a rule set name, like profile-2020-mine)');
@@ -493,13 +495,13 @@ export async function measureProfile(file, o = {}) {
     feat = findFeatures(loops),
     source = o.source || path.basename(file),
     stamp = today();
-  console.log(`${path.basename(file)}: ${read.says}${turned ? ', turned a quarter turn to lie flat' : ''}`);
-  for (const n of read.notes || []) console.log(`  ${n}`);
+  log(`${path.basename(file)}: ${read.says}${turned ? ', turned a quarter turn to lie flat' : ''}`);
+  for (const n of read.notes || []) log(`  ${n}`);
   if (o.licence && limitingLicence(o.licence))
-    console.log(
+    log(
       `  ! licence "${o.licence}" limits reuse: measurements are facts, but the outline is the model's shape. Keep it in this workspace, and don't publish it or build it into a design under another licence`,
     );
-  console.log(
+  log(
     `  ${f2(feat.width)} × ${f2(feat.height)} mm, ${loops.length - 1} hole${loops.length === 2 ? '' : 's'}, area ${f2(feat.area)} mm²`,
   );
   // ---- slots: alike ones grouped, each group matched to a family or drafted as a new one ----
@@ -675,40 +677,38 @@ export async function measureProfile(file, o = {}) {
   for (const [f, set] of written) writeDesign(f, `${JSON.stringify(set, null, 2)}\n`);
   // ---- the report ----
   for (const g of groups)
-    console.log(
+    log(
       `  slot ${g.letter} × ${g.count} (${g.faces.join(', ')}): opening ${f2(g.opening)}, lip ${f2(g.lip)}, ${f2(g.cavityWidth)} under the lips, ${f2(g.cavityDepth)} deep${g.flankAngle ? `, floor ${f2(g.floorWidth)}` : ''}${g.trackWidth ? `, V mouth ${f2(g.trackWidth)} at ${f2(g.trackAngle)}°` : ''}\n    ${g.drafted ? `no slot family within ${tol} mm${g.near ? ` (nearest ${g.near.name}, ${f2(g.near.off)} off)` : ''}: drafted as ${g.family}` : `matches ${g.family} within ${f2(g.off)} mm`}`,
     );
   const grooves = Object.values(feat.faces)
     .flat()
     .filter((s) => s.kind === 'groove');
   for (const g of grooves)
-    console.log(
+    log(
       g.depth > 2 && g.mouth > 0.3 * Math.min(feat.width, feat.height)
         ? `  an open channel ${f2(g.mouth)} wide and ${f2(g.depth)} deep in the ${g.face} face (a C section): whatever slots are inside it are in the outline, not in the rules. Give the set cells_absent for them (see profile-4080-openbuilds-cbeam)`
         : `  a groove ${f2(g.mouth)} wide and ${f2(g.depth)} deep in the ${g.face} face, with no room under lips: not a slot for a nut`,
     );
-  if (!groups.length) console.log('  no slot for a nut found: written as a custom profile (its outline is all of it)');
+  if (!groups.length) log('  no slot for a nut found: written as a custom profile (its outline is all of it)');
   if (bore.length)
-    console.log(
-      `  ${bore.length} bore${bore.length === 1 ? '' : 's'} Ø${f2(rules.bore_diameter.value)} at the cells' middles`,
-    );
+    log(`  ${bore.length} bore${bore.length === 1 ? '' : 's'} Ø${f2(rules.bore_diameter.value)} at the cells' middles`);
   if (others.length)
-    console.log(
+    log(
       `  ${others.length} other round hole${others.length === 1 ? '' : 's'}: ${others.map((b) => `Ø${f2(b.diameter)} at ${f2(b.at[0])}, ${f2(b.at[1])}`).join('; ')} (in the outline, not in the rules)`,
     );
   if (feat.hollows.length)
-    console.log(
+    log(
       `  ${feat.hollows.length} hollow${feat.hollows.length === 1 ? '' : 's'}: ${feat.hollows.map((h) => `${f2(h.width)} × ${f2(h.height)}`).join(', ')} (in the outline, not in the rules)`,
     );
   const rel = (f) => path.relative(process.cwd(), f).split(path.sep).join('/');
-  console.log(
+  log(
     `\n  draft profile: ${rel(to)} (${Object.keys(rules).length} values, kind derived)\n  outline:       ${rel(outlineTo)} (${loops.length} loops${o.licence ? '' : '; no --licence given: say what terms the model came under'})`,
   );
-  for (const [f] of written.slice(0, -1)) console.log(`  draft slot:    ${rel(f)}`);
+  for (const [f] of written.slice(0, -1)) log(`  draft slot:    ${rel(f)}`);
   const svg = drawingSvg({ name, file, loops, feat, groups, bores: feat.bores, source, licence: o.licence }),
     svgTo = paths.preview('measure', `${name}-profile.svg`);
   writeOutput(svgTo, svg);
-  console.log(`  drawing:       ${rel(svgTo)}`);
+  log(`  drawing:       ${rel(svgTo)}`);
   if (o.pictures !== false) {
     const png = paths.preview('measure', `${name}-profile.png`);
     const size = svg.match(/width="(\d+)" height="(\d+)"/);
@@ -717,8 +717,8 @@ export async function measureProfile(file, o = {}) {
       png,
       { width: Number(size[1]), height: Number(size[2]) },
     );
-    console.log(`                 ${rel(png)}`);
+    log(`                 ${rel(png)}`);
   }
-  console.log(`\n  next: look at the drawing, then npx cad rules check ${name}, and npx cad rules draw ${name}`);
+  log(`\n  next: look at the drawing, then npx cad rules check ${name}, and npx cad rules draw ${name}`);
   return { name, loops, features: feat, groups, files: written.map(([f]) => f).concat(outlineTo, svgTo) };
 }
