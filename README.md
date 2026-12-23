@@ -141,6 +141,11 @@ with `values` and `refs` where they apply. The level is one of four: `pass`, `in
 fault: a weight, a figure used because none was given), `warn` or `fail`. A program that looks for faults reads `warn`
 and `fail`. Each package that gives findings carries the type as `finding-type.mjs`, for editors and typed programs.
 
+**Versions:** every package is below 1.0, and for now experimental: a patch only fixes faults, and a minor (0.8 to
+0.9) may add, change or break, so a caret range such as `^0.8.1` takes only fixes. [STABILITY.md](STABILITY.md) says
+what each version promises and how a part is deprecated before it goes, and [what's new](https://jonibach.github.io/rulecad/docs/whats-new/)
+gives the newest changes of every package on one page.
+
 Or with no install at all, straight from a CDN in a web page:
 
 ```html

@@ -50,6 +50,7 @@ from rules and checked as it turns. [The worked examples](EXAMPLES.md) build it 
 - [Mechanisms printed flat](#mechanisms-printed-flat)
 - [Parts printed in place](#parts-printed-in-place)
 - [Checks](#checks)
+- [Stability](#stability)
 <!-- /contents -->
 
 ```sh
@@ -1158,3 +1159,9 @@ What the check says before it builds anything:
   needs left out) is refused with its file and field before anything is built from it, and an assembly with two
   items, joints or wires of one id is refused naming both (`assembly.ids`). A key the schema does not list (a
   misspelling) fails `cad check` beside its other findings.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

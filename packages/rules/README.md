@@ -531,3 +531,9 @@ check and the drawing are how they catch a slip.
 **Corrections are the most useful contribution.** If you measured something, use the "Correct a rule" issue form on
 GitHub, or open a pull request with the value,
 `"kind": "measured"`, how you measured it, and the date.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

@@ -9,14 +9,16 @@
 // changed is left out, and the run is marked failed with what to do, so it isn't missed (publish-plan.mjs says why).
 //   node scripts/publish.mjs [--dry-run]
 // Then, in a job of its own that may write to the repository but cannot publish, each new version gets a GitHub
-// Release, tagged <name>@<version> at the commit that was tested (RELEASE_SHA), its notes the commits that changed
-// that package since its last release. RELEASES lists the versions the plan said were due; each one that is on npm
-// and has no release yet gets one, so running it again after a stopped run makes only what is missing.
+// Release, tagged <name>@<version> at the commit that was tested (RELEASE_SHA), its notes the version's section of the
+// package's CHANGELOG at that commit, with the commits that changed the package since its last release below it.
+// RELEASES lists the versions the plan said were due; each one that is on npm and has no release yet gets one, so
+// running it again after a stopped run makes only what is missing.
 //   RELEASE_SHA=<commit> RELEASES='<name>@<version> ...' node scripts/publish.mjs --releases-only
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { behindNote, caughtUpNote, earlierNote, planAt, readPackages, registry } from './publish-plan.mjs';
+import { sectionFor } from './changelog.mjs';
 
 // Run as a script, not when a test imports releases(). Node gives this module's address with links followed, so the
 // path it was started by is followed too: started through a linked folder, it must still publish, not quietly do nothing
@@ -76,9 +78,25 @@ const took = (ms) => {
 };
 
 /**
- * A GitHub Release for each published version that has none yet: what changed in this package since its last
- * release, in its commits' words. Everything it asks of npm, GitHub, git and the clock can be given, so a test can run
- * it with stand-ins and without sleeping.
+ * A GitHub Release's notes: the version's CHANGELOG section, written for someone upgrading, then the commits that
+ * changed the package, and its page on npm. A version with no section gets the commits alone, and says so.
+ * @param {{ name: string, version: string, section: string | null, commits: string, previous?: string }} o
+ *   section: the CHANGELOG's section for the version, its heading first (scripts/changelog.mjs); commits: a list, one
+ *   "- title (sha)" a line; previous: the package's last release's tag
+ * @returns {string}
+ */
+export function releaseNotes({ name, version, section, commits, previous }) {
+  const list = commits || '- Packaging only';
+  const npm = `[${name} on npm](https://www.npmjs.com/package/${name}/v/${version})${previous ? `, changes since ${previous}` : ''}`;
+  if (!section)
+    return `${name}'s CHANGELOG has no section for ${version}: the commits that changed the package are below.\n\n${list}\n\n${npm}\n`;
+  return `${section.trim()}\n\n### Commits${previous ? ` since ${previous}` : ''}\n\n${list}\n\n${npm}\n`;
+}
+
+/**
+ * A GitHub Release for each published version that has none yet: the version's CHANGELOG section, and the commits
+ * that changed the package since its last release. Everything it asks of npm, GitHub, git and the clock can be given,
+ * so a test can run it with stand-ins and without sleeping.
  * @param {{ env?: Record<string, string | undefined>, packages?: { dir: string, name: string, version: string }[],
  *   onNpm?: (name: string, version: string) => boolean, gh?: (args: string[], quiet?: boolean) => void,
  *   git?: (...args: string[]) => string, sleep?: (ms: number) => void, now?: () => number,
@@ -168,7 +186,14 @@ export function releases({
       '--',
       `packages/${dir}`,
     );
-    const notes = `${commits || '- Packaging only'}\n\n[${name} on npm](https://www.npmjs.com/package/${name}/v/${version})${previous ? `, changes since ${previous}` : ''}\n`;
+    // the CHANGELOG as the commit tested has it (the release pull request wrote this version's section there)
+    let changelog = '';
+    try {
+      changelog = git('show', `${sha}:packages/${dir}/CHANGELOG.md`);
+    } catch {
+      // no CHANGELOG at that commit: the notes say there is no section
+    }
+    const notes = releaseNotes({ name, version, section: sectionFor(changelog, version), commits, previous });
     gh(['release', 'create', tag, '--target', sha, '--title', tag, '--notes', notes]);
     made.push(tag);
   }

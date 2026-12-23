@@ -570,3 +570,9 @@ solve([2, 1, 1, 3], [3, 5], 2); // Float64Array [0.8, 1.4]: 2x + y = 3, x + 3y =
 - Young, Budynas (2002). *Roark's Formulas for Stress and Strain*, 7th ed. McGraw-Hill.
 - Zhang (1998). Solving large-scale linear programs by interior-point methods under the MATLAB environment.
   *Optimization Methods and Software* 10, 1–31.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

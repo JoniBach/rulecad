@@ -54,6 +54,21 @@ test('a change note: its title and bump from the front matter, patch by default,
   );
 });
 
+test('a note may say what is deprecated and what is removed, and the release keeps those headings (issue #464)', () => {
+  assert.equal(
+    groupEntries([
+      "### Deprecated\n\n- `latticeFindings`: use the model's findings. It goes in the next minor.",
+      '### Removed\n\n- `oldName`, deprecated in 0.4.0.\n\n### Fixed\n\n- a fix',
+      '### Deprecated\n\n- `--old`: use `--new`.',
+    ]),
+    "### Deprecated\n\n- `latticeFindings`: use the model's findings. It goes in the next minor.\n\n- `--old`: use `--new`.\n\n### Removed\n\n- `oldName`, deprecated in 0.4.0.\n\n### Fixed\n\n- a fix",
+  );
+  // CONTRIBUTING.md gives every heading a note may use
+  const contributing = fs.readFileSync(new URL('../CONTRIBUTING.md', import.meta.url), 'utf8');
+  for (const h of ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed'])
+    assert.ok(contributing.includes(`\`### ${h}\``), `CONTRIBUTING.md names ### ${h}`);
+});
+
 test('a release: each package with notes gets its next version and one CHANGELOG section, the notes are removed, released dependents take the new ranges, and the order to publish is dependencies first', () => {
   const root = repo({
     a: {

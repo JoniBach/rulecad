@@ -41,6 +41,7 @@ one rule set per thread, and this package holds no screw's numbers of its own. N
 - [Glossary](#glossary)
 - [Sources](#sources)
 - [Licence](#licence)
+- [Stability](#stability)
 <!-- /contents -->
 
 ```js
@@ -1339,3 +1340,9 @@ and its specification is `docs/fixings-and-frames.md` in the repository. In `@ru
 ## Licence
 
 MIT.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

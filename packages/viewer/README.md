@@ -97,3 +97,9 @@ and saves screenshots, and walks the page with Tab. `node --test packages/viewer
 colours and the parts list's buttons and names without a browser.
 
 three.js (MIT, `site/three.LICENSE`) draws the model.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

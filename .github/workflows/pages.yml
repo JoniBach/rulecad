@@ -11,7 +11,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: [packages/**, docs/**, scripts/reference.mjs, .github/workflows/pages.yml]
+    paths: [packages/**, docs/**, scripts/reference.mjs, scripts/changelog.mjs, .github/workflows/pages.yml]
   workflow_dispatch:
 permissions:
   contents: read

@@ -105,3 +105,9 @@ has: `{ exits, acute }`, for checks.
 The straight runs can be at any angle; they aren't snapped to 45°. Check the board again after smoothing, as with any
 change to copper. `@rulecad/pcb` does that itself: with `smooth: true`, it smooths the router's tracks, and puts back
 any track the design checks then find in a new error.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

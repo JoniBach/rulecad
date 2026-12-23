@@ -334,9 +334,17 @@ bump: minor
 - What changed, for someone upgrading a workspace. Say whether any printed size moved, and why.
 ```
 
-`bump` is `patch` (the default) for fixes and `minor` for anything new; in the design format, a change that breaks an
-existing design or an earlier print's fit is major, and is a version change made by hand. `title` is a few words for
-the release's heading.
+`bump` is `patch` (the default) for fixes and `minor` for anything new, and for any change that newly fails a design
+that passed or refuses input that was taken, even when it is the fix for a fault: a patch never stops a design
+building ([STABILITY.md](STABILITY.md) gives the whole policy, and which packages are stable). In the design format, a
+change that breaks an existing design or an earlier print's fit is major, and is a version change made by hand.
+`title` is a few words for the release's heading.
+
+The headings a note's entries go under are `### Added` (something new), `### Changed` (something that works
+differently), `### Deprecated` (something that still works but will go: say what to use instead, and keep it working
+for at least one minor), `### Removed` (something deprecated in an earlier minor, now gone) and `### Fixed`, with
+`### Printed sizes that moved` where a size moved. The release groups every note's entries under these headings in
+the package's CHANGELOG, and the version's GitHub Release opens with that section.
 
 Each `changes` folder keeps a `README.md`, which is not a note: the release leaves it, and the folder, in place. (When a
 release emptied the folder, git forgot it, and a pull request rebased across that release had its note moved beside
@@ -398,11 +406,19 @@ order (`.github/workflows/publish.yml`):
    what it can, for a package new to npm (below) and for a version left out because its files have changed since its
    release: a red run, not a warning in a green one, so no release is lost unnoticed.
 4. **The GitHub Releases.** A last job, which can write to the repository but cannot publish, makes a release for each
-   version that went out, tagged at the tested commit: the one that was published. npm can take several minutes to
+   version that went out, tagged at the tested commit: the one that was published. Its notes are the version's section
+   of the package's CHANGELOG at that commit, with the commits that changed the package since its last release below
+   it (a version with no section gets the commits alone, and its notes say so). npm can take several minutes to
    list a version it has just accepted, so the job asks again every half minute, for up to ten minutes over the whole
    run, and says in its log how long each version took to appear. A version still not listed by then gets no release
    and the job fails, naming it; once npm lists it, choose "Re-run failed jobs" on the run to make the missing
    releases (only those are made).
+
+**A version that never reached npm** (a release whose publish run failed, then was overtaken by the next) leaves a
+CHANGELOG section nobody can install. `node scripts/changelog.mjs --fold --dry-run` names each one, from npm's list
+of the package's versions, and without `--dry-run` moves it into the section of the next version npm has, under the
+same headings, with a line saying so; open the result as a pull request. The docs site's "What's new" page
+(`docs/whats-new/`) shows the newest section of every CHANGELOG.
 
 **While a release is being published** (from its merge until its publish run has finished, about an hour), other
 pull requests may merge as usual: the release's run publishes the release commit's own files, so nothing merged after

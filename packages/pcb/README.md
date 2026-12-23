@@ -321,3 +321,9 @@ console.log(Object.keys(files)); // macropad.kicad_pcb, .kicad_sch, .kicad_pro, 
 MIT (see [LICENSE](LICENSE)). `fixedTraces` in route-input.mjs follows tscircuit's MIT-licensed `withFixedTraces`, and
 the Gerber and drill writer in `vendor/` is tscircuit's MIT-licensed `circuit-json-to-gerber`: their copyright notices
 are in [THIRD-PARTY.md](THIRD-PARTY.md), which goes with any copy of the package.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

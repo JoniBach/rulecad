@@ -37,6 +37,7 @@ Needs JSCAD, [`@rulecad/fea`](https://github.com/JoniBach/rulecad/tree/main/pack
 - [What the models are good for](#what-the-models-are-good-for)
 - [What the package exports](#what-the-package-exports)
 - [Sources](#sources)
+- [Stability](#stability)
 <!-- /contents -->
 
 ```js
@@ -1523,3 +1524,9 @@ either import works and the two can be mixed.
 - Howell, L. L., and Masters, N., "Self-retracting fully compliant bistable micromechanism", US Patent 7,126,446, 2006: the coupling with tensural pivots (its FIGS. 1 to 3), drawn here as the tensural bistable.
 - Wilcox, D. L., and Howell, L. L., "Fully compliant tensural bistable micromechanisms (FTBM)", *Journal of Microelectromechanical Systems* 14(6), 1223-1235, 2005: the class's name (its text was not read here).
 - Smith, R., Ricks, D., and Morrise, J., "Compliant anti-backlash gear", US Patent Application 2023/0003291 A1, 2023: teeth as pairs of compliant members that pinch the mating tooth.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

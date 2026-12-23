@@ -1,5 +1,14 @@
 # Changelog: @rulecad/model-link
 
+What changed in each release, for someone upgrading a workspace. This file was started after the first releases: those
+are described in their pull requests on GitHub.
+
+Where it stands: the link format the model page (`@rulecad/viewer`) and `cad link` share, and the STL and 3MF writers.
+Every page keeps reading the links earlier versions made, and refuses a link from a newer format by name. The functions
+around it are experimental, as every rulecad package is for now
+([STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md)): a patch only fixes faults, and a minor may
+change what it offers.
+
 ## 0.7.0: One table of joint types, JOINTS, and jointType to look a type up safely; Finding codes listed with their meaning and fix; mesh is mendMesh and frame is frameMatrix; README examples run as written
 
 ### Added
