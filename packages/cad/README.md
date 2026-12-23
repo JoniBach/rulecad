@@ -13,7 +13,6 @@ from rules and checked as it turns. [The worked examples](EXAMPLES.md) build it 
 [the gallery](https://github.com/JoniBach/rulecad/blob/main/docs/guides/gallery.md) shows the rest.
 
 <!-- contents -->
-
 **Contents**
 
 - [Commands](#commands)
@@ -51,7 +50,6 @@ from rules and checked as it turns. [The worked examples](EXAMPLES.md) build it 
 - [Mechanisms printed flat](#mechanisms-printed-flat)
 - [Parts printed in place](#parts-printed-in-place)
 - [Checks](#checks)
-
 <!-- /contents -->
 
 ```sh
@@ -151,7 +149,9 @@ npx cad check bathroom/soap-tray --json          # findings as data: each with a
 ```
 
 `set` and `add` (`fit`, `joint`, `item`, `loop`, `pose`) refuse an edit that leaves the file broken: its JSON, its
-schema, or variables that no longer resolve. Options go before or after the names; a misspelt command or option is
+schema, or variables that no longer resolve.
+
+Options go before or after the names; a misspelt command or option is
 refused by name, and so is an option the command does not take (`cad status home --torque 5`): `cad help` lists the
 commands, and `cad help <command>` (or `cad <command> --help`) one command's forms and every option it takes; `--json`
 gives the answer as data on every command that answers with data, and is refused on the few that answer only in words
