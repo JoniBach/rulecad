@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { CAD, workspace } from './helpers.mjs';
-import { COMMANDS, OPTIONS, EVERY, parse, helpText, commandHelp, dryRunsText } from '../lib/commands.mjs';
+import { COMMANDS, OPTIONS, parse, helpText, commandHelp, dryRunsText } from '../lib/commands.mjs';
 
 const text = (f) => fs.readFileSync(new URL(f, CAD), 'utf8');
 const refusal = (args) => {
@@ -47,7 +47,10 @@ test('every command has one row, with its usage, its help, a run function and a 
   );
   // every option there is is taken by some command, and every option the command reads is one
   for (const k of Object.keys(OPTIONS))
-    assert.ok(EVERY.includes(k) || COMMANDS.some((r) => r.options.includes(k)), `--${k} is taken by a command`);
+    assert.ok(
+      COMMANDS.some((r) => r.options.includes(k)),
+      `--${k} is taken by a command`,
+    );
   for (const [, k] of bin.matchAll(/\bopt\('([\w-]+)'\)/g)) assert.ok(OPTIONS[k], `opt('${k}') reads an option`);
 });
 
@@ -58,7 +61,13 @@ test('cad help and cad help <command> are made from the table', () => {
   assert.match(all, /An option a command does not take is refused by name/);
   const status = commandHelp('status');
   assert.match(status, /cad status \[project\]/);
-  assert.match(status, /takes: --json \(a refusal as data\)/);
+  assert.match(status, /takes: --json \(the output as data\)/);
+  // a command that answers in words says it refuses --json (issue #505)
+  assert.match(commandHelp('animate'), /it answers in words, and refuses --json/);
+  assert.match(
+    all,
+    /--json {2,}the answer as data; every command but cad import-kle, clone, rules draw, animate and help/,
+  );
   const rules = commandHelp('rules');
   for (const form of ['check', 'update', 'list', 'find', 'draw', 'draft'])
     assert.match(rules, new RegExp(`usage: cad rules ${form}`), `cad help rules gives rules ${form}`);
@@ -111,8 +120,16 @@ test('an option the command does not take is refused by name, with a code; one n
     e.message,
     /cad kit builds home\/pair as its file says and takes no --set: try the value with cad check/,
   );
-  // --json is every command's: a refusal as data, whatever the command
-  for (const r of COMMANDS) assert.equal(parse([...r.name.split(' '), '--json']).o.json, true, `cad ${r.name} --json`);
+  // --json is taken where the command answers with data, and refused by name where it answers in words (issue #505;
+  // test/json-everywhere.test.mjs runs each)
+  for (const r of COMMANDS)
+    if (r.options.includes('json'))
+      assert.equal(parse([...r.name.split(' '), '--json']).o.json, true, `cad ${r.name} --json`);
+    else {
+      e = refusal([...r.name.split(' '), '--json']);
+      assert.equal(e.code, 'option.not-taken', `cad ${r.name} --json`);
+      assert.match(e.message, new RegExp(`cad ${r.name} takes no --json: it answers in words`));
+    }
 });
 
 test('the command line as before: options before or after the words, -m, and optional values that leave field=value', () => {

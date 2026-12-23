@@ -96,10 +96,15 @@ function sectionsSvg(panels, { title, note, axis }) {
 
 // ---- cad measure ----
 
-// measure(file, { along, at: ['10', '50'], line: ['0.6,2.5'], rules, source, licence, force, pictures }) -> prints the report;
-// writes the profiles' drawing, and draft rules when asked
+// What a command prints its report with: console.log, or nothing where it is quiet (--json gives the report as data)
+const logger = (quiet) => (quiet ? () => {} : console.log);
+
+// measure(file, { along, at: ['10', '50'], line: ['0.6,2.5'], rules, source, licence, force, pictures, quiet }) -> prints
+// the report (quiet: nothing printed, for --json) and gives it as data; writes the profiles' drawing, and draft rules
+// when asked
 export async function measure(file, o = {}) {
   if (!fs.existsSync(file)) throw new Error(`no file ${file}`);
+  const log = logger(o.quiet);
   // every figure in a rule set says where it was read: the model's page or maker, not only its file name
   if (o.rules && !(typeof o.source === 'string' && o.source.trim()))
     throw new CadError(
@@ -113,14 +118,14 @@ export async function measure(file, o = {}) {
     A = AXES[axis];
   const name = path.basename(file).replace(/\.[^.]+$/, '');
   const open = openEdges(tris);
-  console.log(
+  log(
     `${path.basename(file)}: ${tris.length} triangles${open ? `, ${open} open edges (not a closed solid: inside and outside are guesses)` : ', a closed solid'}`,
   );
-  console.log(
+  log(
     `  size ${B.size.map(f2).join(' × ')} mm: ${AXES.map((a, i) => `${a} ${range([B.min[i], B.max[i]])}`).join(', ')}; volume ${fmt(Math.round(volume(tris) / 10) / 100)} cm³`,
   );
   if (o.licence && limitingLicence(o.licence))
-    console.log(
+    log(
       `  ! licence "${o.licence}" limits reuse: measurements are facts, but don't copy the model's shape into a design under another licence`,
     );
 
@@ -132,18 +137,18 @@ export async function measure(file, o = {}) {
     if (!shapes[r.shape]) shapes[r.shape] = { ...r, first: r };
     r.shape = letter(r.shape);
   }
-  console.log(
+  log(
     `\n  along ${A}: ${runs.length} stretches, ${shapes.length} distinct cross-sections (positions from ${A} = ${f2(B.min[axis])})`,
   );
   for (const r of runs) {
     const len = r.to - r.from,
       at = `${f2(r.from)}..${f2(r.to)}`.padEnd(16);
-    console.log(
+    log(
       `    ${at} ${`(${f2(len)})`.padEnd(9)} ${r.varies ? 'changing: a taper, slope or curve' : r.empty ? 'empty' : `section ${r.shape}`}`,
     );
   }
   for (const [i, s] of shapes.entries()) {
-    console.log(
+    log(
       `\n  section ${letter(i)}: ${AXES[u]} ${range(s.extent.across)} (${f2(s.extent.across[1] - s.extent.across[0])} wide), ${AXES[w]} ${range(s.extent.up)} (${f2(s.extent.up[1] - s.extent.up[0])} high)${s.curved ? ', with sloped or curved sides' : ''}`,
     );
     for (const b of s.bands) {
@@ -151,7 +156,7 @@ export async function measure(file, o = {}) {
       const how = b.straight
         ? pieces(b.widest)
         : `${pieces(b.bottom)} at the bottom, ${pieces(b.top)} at the top, widest ${pieces(b.widest)}`;
-      console.log(
+      log(
         `    ${AXES[w]} ${range([b.from, b.to])}`.padEnd(24) +
           (b.pieces
             ? `${b.pieces} piece${b.pieces === 1 ? '' : 's'} at ${AXES[u]} ${how}`
@@ -168,11 +173,12 @@ export async function measure(file, o = {}) {
   });
   const found = lines.map((p) => ({ p, inside: spans(tris, axis, p) }));
   for (const l of found)
-    console.log(
+    log(
       `\n  along ${A} at ${AXES[u]} ${f2(l.p[0])}, ${AXES[w]} ${f2(l.p[1])}: inside ${l.inside.map(range).join(', ') || 'nowhere'}`,
     );
 
   // The drawing: each distinct section, and any asked for
+  let drawing = null;
   const panels = shapes.map((s, i) => ({
     title: `SECTION ${letter(i)} · ${A} ${f2(s.first.from)}..${f2(s.first.to)}`,
     layers: [{ segs: s.first.segs, style: 'design' }],
@@ -189,17 +195,48 @@ export async function measure(file, o = {}) {
       }),
       out,
     );
-    console.log(`\n  drawing: ${out}`);
+    log(`\n  drawing: ${out}`);
+    drawing = out;
   }
 
-  if (o.rules) writeDraft({ o, file, B, axis, runs, shapes, found });
+  const rules = o.rules ? writeDraft({ o, file, B, axis, runs, shapes, found, log }) : null;
+  return { ...measured(file, tris, B, axis, { open, runs, shapes, found }), drawing, rules };
+}
+
+// A measurement as data (cad measure --json): sizes in mm, positions along the axis as the words give them
+function measured(file, tris, B, axis, { open, runs, shapes, found }) {
+  const [u, w] = planeAxes(axis);
+  return {
+    file: path.basename(file),
+    triangles: tris.length,
+    closed: !open,
+    openEdges: open,
+    size: B.size,
+    min: B.min,
+    max: B.max,
+    volume: Math.round(volume(tris) / 10) / 100, // cm³
+    along: AXES[axis],
+    stretches: runs.map((r) => ({
+      from: r.from,
+      to: r.to,
+      ...(r.varies ? { varies: true } : r.empty ? { empty: true } : { section: r.shape }),
+    })),
+    sections: shapes.map((x, i) => ({
+      name: letter(i),
+      across: { axis: AXES[u], from: x.extent.across[0], to: x.extent.across[1] },
+      up: { axis: AXES[w], from: x.extent.up[0], to: x.extent.up[1] },
+      curved: !!x.curved,
+      bands: x.bands.map((b) => ({ from: b.from, to: b.to, pieces: b.pieces, widest: b.widest })),
+    })),
+    lines: found.map((l) => ({ at: l.p, inside: l.inside })),
+  };
 }
 
 // Draft rules from a measurement: kind estimate, every value traced to its source (and licence). Names are placeholders
 // (stretch2_from, sectionB_w): rename them for what they are before a design uses them. cad rules check warns
 // rules.draft, naming each placeholder that is left (sheet.mjs, PLACEHOLDER), so read off someone else's model they
 // never pass as trusted figures.
-function writeDraft({ o, file, B, axis, runs, shapes, found }) {
+function writeDraft({ o, file, B, axis, runs, shapes, found, log }) {
   const set = String(o.rules);
   if (!/^[a-z][a-z0-9_]*$/.test(set)) throw new Error('--rules <name>: lower case, digits and _ (a rule set name)');
   refusePrinterAsSetName(set, 'the rule set a measurement drafts');
@@ -256,16 +293,24 @@ function writeDraft({ o, file, B, axis, runs, shapes, found }) {
   );
   const doc = `Measured from ${path.basename(file)} by cad measure (along ${A}). kind estimate: read off someone else's model, so check it against the real thing; rename the placeholder names for what they are before a design uses them, and change a figure's kind once you have checked it.${o.licence ? ` The model's licence: ${o.licence}.` : ''}`;
   writeDesign(to, `${JSON.stringify({ _doc: doc, name: set, rules }, null, 2)}\n`);
-  console.log(
+  log(
     `\n  draft rules: ${path.relative(process.cwd(), to)} (${Object.keys(rules).length} values, kind estimate: rename them for what they are, then cad rules check ${set})`,
   );
+  return { set, file: to, values: Object.keys(rules).length };
 }
 
 // ---- cad match ----
 
-// match(b, d, file, { place, tol, samples, at, pictures }) -> report; exit code 1 when the design is outside the tolerance
-export async function match(b, d, file, { place, tol, samples = 20000, at = [], title, tag = '', pictures = true }) {
+// match(b, d, file, { place, tol, samples, at, pictures, quiet }) -> prints the report (quiet: nothing printed, for
+// --json) and gives it as data, ok false when the design is outside the tolerance (cad match exits 1)
+export async function match(
+  b,
+  d,
+  file,
+  { place, tol, samples = 20000, at = [], title, tag = '', pictures = true, quiet = false },
+) {
   if (!fs.existsSync(file)) throw new Error(`no file ${file}`);
+  const log = logger(quiet);
   const fan = (polys) => polys.flatMap((p) => p.slice(1, -1).map((_, i) => [p[0], p[i + 1], p[i + 2]]));
   const parts = b.parts.filter((p) => p.role !== 'support'),
     design = fan(parts.flatMap((p) => p.triangles));
@@ -275,12 +320,12 @@ export async function match(b, d, file, { place, tol, samples = 20000, at = [], 
   const placed = place ? { ...parsePlacement(place), name: place, score: null } : align(ref, design);
   const R = turn(ref, placed.M, placed.shift);
   const words = (p) => `${p.name === 'none' ? '' : `${p.name} `}t${p.shift.map(f2).join(',')}`.trim();
-  console.log(`${title} against ${path.basename(file)}`);
-  console.log(
+  log(`${title} against ${path.basename(file)}`);
+  log(
     `  placed ${place ? 'as asked' : 'by fitting it to the design'}: ${words(placed)}${place ? '' : ` (pin it with --place "${words(placed)}")`}`,
   );
   if (openEdges(ref))
-    console.log(`  ! the reference has ${openEdges(ref)} open edges: inside and outside are guesses near them`);
+    log(`  ! the reference has ${openEdges(ref)} open edges: inside and outside are guesses near them`);
 
   const D = deviation(design, R, { samples }),
     Rv = deviation(R, design, { samples });
@@ -289,13 +334,13 @@ export async function match(b, d, file, { place, tol, samples = 20000, at = [], 
   const level = (s) => (s.max <= tol ? 'pass' : s.p95 <= tol ? 'warn' : 'fail');
   const mark = { pass: '✓', warn: '!', fail: '✗' };
   const side = (x) => (x < 0 ? 'inside' : 'outside');
-  console.log(
+  log(
     `  ${mark[level(sd)]} the design's surface: 95% within ${f2(sd.p95)} mm of the reference, ${f2(sd.max)} at most (mean ${f2(sd.mean)}; on average ${f2(Math.abs(sd.signed))} mm ${side(sd.signed)} it)`,
   );
-  console.log(
+  log(
     `  ${mark[level(sr)]} the reference's surface: 95% within ${f2(sr.p95)} mm of the design, ${f2(sr.max)} at most (mean ${f2(sr.mean)})`,
   );
-  console.log(
+  log(
     `    tolerance ${f2(tol)} mm${place ? '' : ''}: ✓ everything within it, ! only the worst 5% past it, ✗ more than that`,
   );
 
@@ -303,16 +348,16 @@ export async function match(b, d, file, { place, tol, samples = 20000, at = [], 
     wr = worst(Rv.filter((x) => Math.abs(x.d) > tol));
   const where = (p) => AXES.map((a, i) => `${a} ${f2(p[i])}`).join(' ');
   if (wd.length) {
-    console.log('  where the design is off:');
+    log('  where the design is off:');
     for (const x of wd)
-      console.log(
+      log(
         `    ${where(x.p)}: ${f2(Math.abs(x.d))} mm ${x.d > 0 ? 'outside the reference (extra material)' : 'inside the reference (material missing, or clearance)'}`,
       );
   }
   if (wr.length) {
-    console.log('  where the reference has what the design lacks, or lacks what it has:');
+    log('  where the reference has what the design lacks, or lacks what it has:');
     for (const x of wr)
-      console.log(
+      log(
         `    ${where(x.p)}: the reference is ${f2(Math.abs(x.d))} mm ${x.d > 0 ? 'outside the design (material the design lacks)' : 'inside the design (the design has extra here)'}`,
       );
   }
@@ -327,10 +372,27 @@ export async function match(b, d, file, { place, tol, samples = 20000, at = [], 
     const i = Math.min(7, Math.max(0, Math.floor(((x.p[axis] - lo) / len) * 8)));
     bins[i] = Math.max(bins[i], Math.abs(x.d));
   }
-  console.log(`  worst in each eighth along ${AXES[axis]}: ${bins.map(f2).join(' · ')} mm`);
+  log(`  worst in each eighth along ${AXES[axis]}: ${bins.map(f2).join(' · ')} mm`);
 
   const ok = level(sd) !== 'fail' && level(sr) !== 'fail';
-  if (!pictures) return ok;
+  // the report as data: each surface's deviation (mm; signed, the design's: + outside the reference), the worst places
+  const surface = (x) => ({ level: level(x), p95: x.p95, max: x.max, mean: x.mean, signed: x.signed });
+  const data = {
+    ok,
+    model: path.basename(file),
+    placed: { asked: !!place, as: words(placed) },
+    openEdges: openEdges(ref),
+    tolerance: tol,
+    design: surface(sd),
+    reference: surface(sr),
+    worst: {
+      design: wd.map((x) => ({ at: x.p, by: x.d })),
+      reference: wr.map((x) => ({ at: x.p, by: x.d })),
+    },
+    along: { axis: AXES[axis], eighths: bins },
+    pictures: [],
+  };
+  if (!pictures) return data;
   // Pictures: the reference over the design, and sections through the worst places (and any asked for)
   const out = paths.preview(d.project, `${d.name}${tag}-match.png`);
   await preview([...parts, { name: 'reference', role: 'reference', label: 'reference', triangles: R }], {
@@ -364,6 +426,6 @@ export async function match(b, d, file, { place, tol, samples = 20000, at = [], 
     }),
     sOut,
   );
-  console.log(`  pictures: ${out}\n            ${sOut}`);
-  return ok;
+  log(`  pictures: ${out}\n            ${sOut}`);
+  return { ...data, pictures: [out, sOut] };
 }

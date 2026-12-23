@@ -862,9 +862,10 @@ const ruleAt = (name) => {
  * figure, what it is, the coupon in the kit that measures it, and whether this assembly is that coupon), each figure
  * a coupon in it measures that its set does not hold yet, and each prediction its checks make.
  * @param {string} ref project/assembly
- * @returns {Promise<{ assembly: string, rows: { name: string, value: any, unit: string, rule: string, trust: string,
+ * @returns {Promise<{ assembly: string, printer: string, rows: { name: string, value: any, unit: string, rule: string, trust: string,
  *   coupon: string | null, here: boolean, settle: string, was?: string, code?: string }[] }>} trust is the rule's kind
- *   (estimate, community, default), "none yet" for a coupon's figure the set lacks, or "prediction" (code: the check's)
+ *   (estimate, community, default), "none yet" for a coupon's figure the set lacks, or "prediction" (code: the check's);
+ *   printer is the rule set of the project's printer, by its own name (x1c), as the rows name its rules
  */
 export async function assumptions(ref) {
   const [project] = String(ref).split('/');
@@ -918,7 +919,7 @@ export async function assumptions(ref) {
       here: true,
       settle: settle(x.predict.name ?? x.code),
     });
-  return { assembly: ref, rows };
+  return { assembly: ref, printer, rows };
 }
 // a rule the assembly reads, as a row of the table if it is not settled (an estimate, a community figure, a default)
 function unsettledRow(name, est) {
