@@ -101,14 +101,14 @@ const findings = check(faces.map((f) => f.map((i) => vertices[i])), printer); //
 
 **Time and memory.** This one is a grid of 16 × 16 × 40 cubes: about 1.6 s a step, so a run of 100 to 250 steps takes
 3 to 7 minutes (it stopped after 256 steps, in about 7 minutes, using about 200 MB; measured on a laptop, in Node: 394 s
-on 2026-12-23). Its `surface` takes half a second.
+on 2026-12-23). Its `surface` takes half a second. Watch `onStep` to tell a slow run from a stuck one. Halve a
+solid's cell and there are eight times as many cells to solve each step. A grid of more than ten million cells is
+refused by name: it would take hours a step and more memory than most computers have.
 
 **Check it before printing.** The optimiser holds the cells to 45° from the bed, and `printableDensities` empties any
 cell still left hanging (here none), but the smoothed surface can lean past the limit where it rounds off the cells'
 steps. Printcheck, on this one's surface, finds 26.5 mm² of sliced layers past 45° and a ledge 0.5 mm wide at z 60.6:
-read its findings, and support or reshape what it names. Watch `onStep` to tell a slow run from a stuck one. Halve a solid's cell and there are
-eight times as many cells to solve each step. A grid of more than ten million cells is refused by name: it would take
-hours a step and more memory than most computers have.
+read its findings, and support or reshape what it names.
 
 ## How it works
 

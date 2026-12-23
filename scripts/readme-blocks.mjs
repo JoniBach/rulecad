@@ -26,7 +26,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const FENCE = /^```(js|javascript|mjs)\s*$/;
+const FENCE = /^ *```(js|javascript|mjs)\s*$/;
 const NO_RUN = /^<!--\s*no-run:\s*(.+?)\s*-->$/;
 const SLOW_BLOCK = /^<!--\s*slow:\s*(.+?)\s*-->$/;
 
@@ -48,15 +48,24 @@ export function readmeBlocks(markdown) {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n'),
     blocks = [];
   for (let i = 0; i < lines.length; i++) {
-    const open = lines[i].match(/^`{3,}/);
+    // a fence may be indented, inside a list item: its block's lines lose that indent
+    const open = lines[i].match(/^( *)(`{3,})/);
     if (!open) continue;
     if (!FENCE.test(lines[i])) {
       // any other fenced block is stepped over whole, so a ```js line inside a ````md block is not read as a fence
-      i = closing(lines, i, open[0].length);
+      i = closing(lines, i, open[2].length);
       continue;
     }
-    const end = closing(lines, i, 3),
-      block = { line: i + 1, code: lines.slice(i + 1, end).join('\n') + '\n' };
+    const indent = open[1].length,
+      end = closing(lines, i, 3),
+      block = {
+        line: i + 1,
+        code:
+          lines
+            .slice(i + 1, end)
+            .map((l) => dedent(l, indent))
+            .join('\n') + '\n',
+      };
     // the comments just above the fence, blank lines between them allowed
     for (let j = i - 1; j >= 0; j--) {
       const above = lines[j].trim();
@@ -72,7 +81,11 @@ export function readmeBlocks(markdown) {
     while (k < lines.length && !lines[k].trim()) k++;
     if (lines[k]?.trim() === '```text') {
       const stop = closing(lines, k, 3);
-      block.expected = lines.slice(k + 1, stop).join('\n') + '\n';
+      block.expected =
+        lines
+          .slice(k + 1, stop)
+          .map((l) => dedent(l, indent))
+          .join('\n') + '\n';
     }
     blocks.push(block);
     i = end;
@@ -82,9 +95,12 @@ export function readmeBlocks(markdown) {
 
 /** the line of the fence that closes the block opened at line i with n backticks (past the end when none does) */
 function closing(lines, i, n) {
-  for (let j = i + 1; j < lines.length; j++) if (/^`+\s*$/.test(lines[j]) && lines[j].trim().length >= n) return j;
+  for (let j = i + 1; j < lines.length; j++) if (/^ *`+\s*$/.test(lines[j]) && lines[j].trim().length >= n) return j;
   return lines.length;
 }
+
+/** a line of an indented block without the indent its fence has (fewer spaces, where it has fewer) */
+const dedent = (line, n) => line.slice(Math.min(n, line.length - line.trimStart().length));
 
 /**
  * Run one block as a reader would: in a folder of its own with the repository's node_modules linked in.

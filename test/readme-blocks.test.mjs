@@ -74,6 +74,35 @@ test('a no-run or slow comment above a fence says why, with other comments betwe
   assert.ok(!b.skip && !c.skip && !c.slow, 'a comment counts only straight above its fence');
 });
 
+test('a block indented in a list item is read too, without its indent, with its no-run comment and its output', () => {
+  const md = [
+    '- **A library:**',
+    '',
+    '  <!-- no-run: needs a workspace -->',
+    '  ```js',
+    "  const a = await status('home');",
+    '    a.go();',
+    '  ```',
+    '- Next:',
+    '',
+    '  ```js',
+    "  console.log('hi');",
+    '  ```',
+    '',
+    '  ```text',
+    '  hi',
+    '  ```',
+    '',
+    '  ```json',
+    '  ```js',
+    '  ```',
+  ].join('\n');
+  assert.deepEqual(readmeBlocks(md), [
+    { line: 4, code: "const a = await status('home');\n  a.go();\n", skip: 'needs a workspace' },
+    { line: 10, code: "console.log('hi');\n", expected: 'hi\n' },
+  ]);
+});
+
 test("a block runs in a folder of its own, imports the kit's packages, and fails on what it leaves undefined", async () => {
   const ok = await runBlock(
     "import { evaluate } from '@rulecad/variables';\nconsole.log(evaluate('2 * 3', () => 0));\n",

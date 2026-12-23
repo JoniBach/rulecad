@@ -658,6 +658,7 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
 
   A workspace in memory keeps no git, so there each object is unreleased.
 
+  <!-- no-run: it reads a cad workspace that holds an object home/box, so it runs in one, not in a folder of its own -->
   ```js
   import { status } from '@rulecad/cad/status';
   import { link } from '@rulecad/cad/links';
@@ -673,6 +674,7 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   object or assembly, its title and version). They print nothing; an object's analyses write their reports next to
   the previews, as `cad check` does.
 
+  <!-- no-run: it reads a cad workspace that holds an object home/box, so it runs in one, not in a folder of its own -->
   ```js
   import { locate, build } from '@rulecad/cad/design';
   import { checkObject } from '@rulecad/cad/check';

@@ -4,4 +4,4 @@
 import { test } from 'node:test';
 import { readmeTests } from '../../../scripts/readme-blocks.mjs';
 
-readmeTests(test, new URL('../README.md', import.meta.url), { atLeast: 1 });
+readmeTests(test, new URL('../README.md', import.meta.url), { atLeast: 3 });
