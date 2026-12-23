@@ -15,6 +15,12 @@
 import jscad from '@jscad/modeling';
 import { seal } from './seal.mjs';
 import { sizes, atLeast0, range } from './sizes.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
+ */
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom2.Geom2} Outline a JSCAD outline (geom2), as @jscad/modeling's types name it
+ */
 
 const { polygon, roundedRectangle, rectangle, cuboid } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -23,7 +29,7 @@ const { translate, rotateX, rotateY } = jscad.transforms,
   { hull } = jscad.hulls;
 const THIN = 1e-3; // the height of a slice that hulls join into slopes
 
-/** A rectangle with rounded or cut corners, centred on 0. @returns {object} geom2 */
+/** A rectangle with rounded or cut corners, centred on 0. @returns {Outline} */
 export function rectOutline(w, h, { round = 0, bevel = 0, segments = 32 } = {}) {
   if (!(w > 0) || !(h > 0)) throw new Error(`rectOutline: ${w} × ${h} mm is not a shape`); // (NaN and missing too)
   if (round > 0)
@@ -68,7 +74,7 @@ function slabSizes(what, { width, height, depth, round = 0, bevel = 0, bottom = 
     throw new Error(`${what}: slopes of ${bottom} and ${top} mm need more than ${depth} mm of depth`);
 }
 
-/** A block on an outline, its lower and upper edges sloped in at 45 degrees by bottom and top. @returns {object} geom3 */
+/** A block on an outline, its lower and upper edges sloped in at 45 degrees by bottom and top. @returns {Solid} */
 export function slab({ width, height, depth, round = 0, bevel = 0, bottom = 0, top = 0, segments = 32 }) {
   slabSizes('slab', { width, height, depth, round, bevel, bottom, top });
   const o = { width, height, round, bevel, segments };
@@ -76,7 +82,7 @@ export function slab({ width, height, depth, round = 0, bevel = 0, bottom = 0, t
   return hull(slice(o, bottom, 0), slice(o, 0, bottom, depth - top), slice(o, top, depth - THIN));
 }
 
-/** A slab hollowed from floor up, open at the top; the walls wall thick. @returns {object} geom3 */
+/** A slab hollowed from floor up, open at the top; the walls wall thick. @returns {Solid} */
 export function shell({ wall, floor, ...o }) {
   slabSizes('shell', o);
   sizes('shell', { wall, floor });
@@ -104,7 +110,7 @@ export function shell({ wall, floor, ...o }) {
 
 /**
  * A lid printed face down: a plate thick deep whose front edge slopes in by edge (on the bed), and on top a lip, ring
- * wide, that drops lip deep inside a shell's walls (wall thick) with fit to spare. @returns {object} geom3
+ * wide, that drops lip deep inside a shell's walls (wall thick) with fit to spare. @returns {Solid}
  */
 export function lid({ width, height, round = 0, bevel = 0, thick, edge = 0, wall, fit, lip, ring, segments = 32 }) {
   const o = { width, height, round, bevel, segments };
@@ -134,7 +140,7 @@ export function lid({ width, height, round = 0, bevel = 0, thick, edge = 0, wall
  * slot's flanks stand gap clear of the rail's, measured square to them (so gap × √2 wider each side across), and its
  * top gap above the rail's; it runs on 1 mm below y = 0, so it cuts cleanly out of the face it opens in.
  * @param {{ base: number, height: number, gap?: number }} options
- * @returns {object} a JSCAD geom2
+ * @returns {Outline} a JSCAD geom2
  */
 export function dovetail({ base, height, gap = 0 }) {
   sizes('dovetail', { base, height });

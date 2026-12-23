@@ -16,6 +16,13 @@ const PROTEL = {
   B_Paste: 'GBP',
   Edge_Cuts: 'GKO',
 };
+/**
+ * The files a board maker takes: Gerbers, drill files, the bill of materials and placements, by file name.
+ * @param {object[]} json the board (Circuit JSON) @param {string} name the files' name
+ * @param {{ source?: { circuit?: object[], arranged?: { kept?: any } } }} [options] source: the board a clone was made
+ *   from, whose own design-rule errors are said, not failed
+ * @returns {Promise<Record<string, string>>} file name to text
+ */
 export async function fabFiles(json, name, { source } = {}) {
   // Rounded pads and slots are more than the Gerber writer draws: it plots a rounded pad square, so its corners reach
   // into a plane cut round the true shape, and it can't drill a slot. KiCad plots those boards, and checks the very copper
@@ -79,6 +86,14 @@ function bom(json) {
 }
 
 // KiCad's own files, to check with kicad-cli or finish by hand: { 'name.kicad_pcb': text, 'name.kicad_sch': text }
+/**
+ * KiCad's own files for a board, to check with kicad-cli or finish by hand: its board, schematic, project and rules.
+ * @param {object[]} json the board (Circuit JSON) @param {string} name the files' name
+ * @param {{ clearance?: number, track?: number, edgeExempt?: { ref: string, edge: number }[], source?: { circuit?: object[], arranged?: { kept?: any } } }} [options]
+ *   clearance and track in mm (the board's when not given); edgeExempt: parts whose pads may come as close to the edge
+ *   as the source has them; source: the board a clone was made from
+ * @returns {Promise<Record<string, string>>} file name to text
+ */
 export async function kicadFiles(json, name, { clearance, track, edgeExempt: exempt, source } = {}) {
   const edgeExempt = exempt ?? kicadRules(json, await sourceErrors(json, source)).edgeExempt;
   const { CircuitJsonToKicadPcbConverter, CircuitJsonToKicadSchConverter } = await import('circuit-json-to-kicad');

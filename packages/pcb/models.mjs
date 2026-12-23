@@ -109,7 +109,9 @@ export function stepBounds(text) {
  * Pin headers under a board, for its 3D model: at each hole, a square pin through the board and a plastic spacer under
  * it, sized as a standard 2.54 mm male header (pin 0.64 mm square; spacer 2.54 mm square, 2.5 mm tall; 6 mm of pin
  * below it, 3 mm above). Give the result as a part's `model`: { boxes } in the part's frame, z from the board's top.
- * @param {{ x, y }[]} holes in the part's frame @param {object} [o] { thickness = 1.6, pitch = 2.54, pin = 0.64, spacer = 2.5, below = 6, above = 3 }
+ * @param {{ x: number, y: number }[]} holes in the part's frame
+ * @param {{ thickness?: number, pitch?: number, pin?: number, spacer?: number, below?: number, above?: number }} [o]
+ *   in mm: { thickness = 1.6, pitch = 2.54, pin = 0.64, spacer = 2.5, below = 6, above = 3 }
  */
 export function pinHeaders(
   holes,

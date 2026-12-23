@@ -415,8 +415,13 @@ function draftLeft(set, parts = {}) {
   return out;
 }
 
-/** Every named set checked (or all of them): [{ name, file, findings, notes? }]. A finding's level is fail, warn or info;
- * notes: what is said and never fails */
+/**
+ * Every named set checked (or all of them): [{ name, file, findings, notes? }]. A finding's level is fail, warn or info;
+ * notes: what is said and never fails.
+ * @param {string[]} [names] the sets to check, by name (every set, when none is given)
+ * @returns {{ name: string, file: string, findings: import('../finding-type.mjs').Finding[],
+ *   notes?: import('../finding-type.mjs').Finding[] }[]}
+ */
 export function checkSets(names = []) {
   const v = vocabulary(),
     all = allSets();

@@ -81,3 +81,23 @@ entries               // every variable and rule with its value, source and whet
 - **`generatedBy(source)`** reads the generated-data line a file a script wrote starts with,
   `// generated: <script> …`: the script's path, or null. `cad check` lets such a file's numbers through once it has
   seen the script is there and names the file.
+
+## In TypeScript
+
+The package's types (`variables.d.mts`) name a design, its variables and what `resolve` gives, units included:
+
+```ts
+import { resolve } from '@rulecad/variables';
+import type { DesignObject } from '@rulecad/variables';
+
+const design: DesignObject = {
+  variables: {
+    width: { value: 40, unit: 'mm' },
+    angle: { value: 30, unit: 'deg' },
+    sum: { value: 'width + angle', unit: 'mm' },
+  },
+};
+const { values, units } = resolve(design);
+for (const u of units) console.log(u.path, u.message); // variables.sum.value "sum" = width + angle: adds deg to mm
+console.log(values.width);
+```

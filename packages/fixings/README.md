@@ -83,6 +83,17 @@ So an M3 screw passes through a hole drawn 3.5 mm (the standard's 3.4 mm and the
 holes come out small), forms its own thread in a hole drawn 2.9 mm, which was measured on this printer, and hides its
 head in a seat 6 mm across and 3 mm deep. The screw weighs about 1.1 g.
 
+In TypeScript the same names come typed (`fixings.d.mts`): a solid such as `hole`'s is a JSCAD solid with its model
+beside it.
+
+```ts
+import { hole } from '@rulecad/fixings';
+
+const cut = hole('M4', { depth: 6, at: [0, 0, 6] });
+const across: number = cut.model.diameter; // the hole as drawn, mm
+console.log(across, cut.polygons.length);
+```
+
 Most functions come in pairs, as in `@rulecad/motors`. `holeModel` gives the numbers, what they rest on, and findings
 in the kit's one shape (`level`, `text`, `code`, `values`, `refs`). `hole` gives the JSCAD solid, with the same model
 on it as `.model`. Lengths are in mm, angles in degrees, masses in grams, forces in newtons, torques in newton

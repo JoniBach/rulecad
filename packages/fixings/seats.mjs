@@ -28,6 +28,9 @@ import {
 import { holeModel, directionOf, pointOf, optionsOf, said, inPart } from './holes.mjs';
 import { along, bore, lathe, teardrop, UP, OUT, SEGMENTS, DIRECTIONS } from './draw.mjs';
 import { refuse } from './util.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
+ */
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -244,7 +247,7 @@ export function counterboreModel(m, o = {}) {
  * @param {{ head?: string, depth?: number, diameter?: number, length?: number, thickness?: number, hole?: string,
  * printer?: object, into?: string, axis?: string, sets?: object, at?: number[] }} [o] as counterboreModel; at: the
  * point on the face
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function counterbore(m, o = {}) {
   const c = counterboreModel(m, o),
@@ -353,7 +356,7 @@ export function countersinkModel(m, o = {}) {
  * @param {Fixing | string} m
  * @param {{ length?: number, hole?: string, printer?: object, into?: string, axis?: string, sets?: object,
  * at?: number[] }} [o] as countersinkModel
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function countersink(m, o = {}) {
   const c = countersinkModel(m, o),
@@ -543,7 +546,7 @@ export function nutPocketModel(m, o = {}) {
  * @param {Fixing | string} m
  * @param {{ kind?: string, depth?: number, fit?: string | number, hole?: string, printer?: object, into?: string,
  * axis?: string, sets?: object, at?: number[] }} [o] as nutPocketModel
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function nutPocket(m, o = {}) {
   const p = nutPocketModel(m, o),
@@ -679,7 +682,7 @@ export function nutTrapModel(m, o = {}) {
  * @param {Fixing | string} m
  * @param {{ kind?: string, axis?: 'x' | 'y' | 'z', into?: string, depth: number, fit?: string | number, hole?: string,
  * printer?: object, sets?: object, flat?: number, at?: number[] }} o as nutTrapModel
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function nutTrap(m, o = {}) {
   const t = nutTrapModel(m, o),
@@ -730,7 +733,7 @@ export function squareNutSlotModel(m, o = {}) {
  * @param {Fixing | string} m
  * @param {{ axis?: 'x' | 'y' | 'z', into?: string, depth: number, fit?: string | number, printer?: object,
  * sets?: object, at?: number[] }} o as nutTrap
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function squareNutSlot(m, o = {}) {
   optionsOf('squareNutSlot', o, '{ depth: 6 }');
@@ -837,7 +840,7 @@ export function captiveNutModel(m, o = {}) {
  * is a hole() of its own, through the floor.
  * @param {Fixing | string} m @param {{ kind?: string, fit?: string | number, hole?: string, printer?: object,
  * sets?: object, at?: number[] }} [o] as captiveNutModel
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function captiveNut(m, o = {}) {
   const c = captiveNutModel(m, o);

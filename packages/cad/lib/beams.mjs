@@ -57,6 +57,7 @@ export { framesContext };
  * distance from from to to. Refused by name: an unknown key, no profile, printed neither true, false nor its options, a
  * length that disagrees with its ends, ends and at both given.
  * @param {object} it the item @param {(x: any) => number} num the assembly's expressions @param {object} [context] framesContext()'s
+ * @returns {{ model: ReturnType<typeof import('@rulecad/frames').beamModel>, length: number }}
  */
 export function beamOf(it, num, context = framesContext()) {
   const what = `item ${it.id}`,

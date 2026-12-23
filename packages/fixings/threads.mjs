@@ -27,6 +27,9 @@ import {
 } from './model.mjs';
 import { along, lathe, OUT, SEGMENTS, UP } from './draw.mjs';
 import { materialClass, refuse } from './util.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
+ */
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -897,7 +900,8 @@ export function threadSurface(t, o) {
  * pitch?: number, mate?: 'printed' | 'bought', gap?: number,
  *   flanks?: 'printed' | 'standard', leadIn?: number, segments?: number, display?: 'thread' | 'plain', top?: '+z' |
  *   '-z', axis?: 'x' | 'y' | 'z', flat?: boolean, variant?: string, sets?: object }} o as threadModel
- * @returns {object} a JSCAD geom3, with .model holding threadModel's numbers. Lying on its side (axis x or y) it runs
+ * @returns {Solid & { model: ReturnType<typeof threadModel> }}
+ *   a JSCAD geom3, with .model holding threadModel's numbers. Lying on its side (axis x or y) it runs
  *   along that axis from the origin, its flat facing down (a screw's) or its roof up (a hole's)
  */
 export function thread(spec, o = {}) {
@@ -1131,7 +1135,7 @@ export function threadedHole(h, at) {
  * thread down to z = -length. It prints standing on its head, so the model it is given is a thread with top: '-z'.
  * @param {{ head: string, length: number, headDiameter: number, headHeight: number, flats?: number, sink?: number }} s
  * a screw's numbers @param {Thread} t
- * @returns {object} a JSCAD geom3
+ * @returns {Solid} a JSCAD geom3
  */
 export function threadedScrew(s, t) {
   const n = t.segments,
@@ -1195,7 +1199,7 @@ export function threadedScrew(s, t) {
  * corner on x. It prints as it stands.
  * @param {{ kind: string, across: number, height: number }} nut a nut's numbers @param {Thread} t an internal thread as
  * long as the nut is high
- * @returns {object} a JSCAD geom3
+ * @returns {Solid} a JSCAD geom3
  */
 export function threadedNut(nut, t) {
   const sides = nut.kind === 'square' ? 4 : 6,

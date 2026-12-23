@@ -40,14 +40,19 @@ export function consumerSource(specifiers) {
 }
 
 /**
- * The TypeScript examples in a Markdown page: each block fenced as ```ts, ```typescript or ```mts.
+ * The TypeScript examples in a Markdown page: each block fenced as ```ts, ```typescript or ```mts, at the start of a
+ * line or indented under a list item (as cad's README has them), the indent taken off its lines.
  * @param {string} markdown the page
  * @returns {string[]} each block's code, without its fences
  */
 export function readmeBlocks(markdown) {
   const out = [];
-  for (const m of markdown.replace(/\r\n/g, '\n').matchAll(/^```(?:ts|typescript|mts)[ \t]*\n([\s\S]*?)^```[ \t]*$/gm))
-    out.push(m[1]);
+  for (const m of markdown
+    .replace(/\r\n/g, '\n')
+    .matchAll(/^([ \t]*)```(?:ts|typescript|mts)[ \t]*\n([\s\S]*?)^\1```[ \t]*$/gm)) {
+    const indent = m[1];
+    out.push(m[2].replace(/^.*$/gm, (line) => (line.startsWith(indent) ? line.slice(indent.length) : line)));
+  }
   return out;
 }
 

@@ -12,6 +12,12 @@ import { printOptions, printedOf } from './printing.mjs';
 import { isNum, shown, mm2 as mm, passOn, reason } from '@rulecad/fixings/internal';
 import { anticlockwise } from '@rulecad/fea/geom';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -366,7 +372,7 @@ export function beamModel(profile, o = {}) {
  * depth), for an overlap check where V-wheels run in them: a rim in its track is clear of it, a rim out of it is not.
  * @param {Beam | Profile | string | object} m a beam's model, or a profile with { length } as beamModel takes
  * @param {{ display?: 'link' | 'preview', tracks?: boolean, length?: number, ends?: any, material?: string, given?: object, cells?: number }} [o]
- * @returns {object} a JSCAD geom3, with .model holding beamModel's numbers (its anchors and mass)
+ * @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model holding beamModel's numbers (its anchors and mass)
  */
 export function beam(m, o = {}) {
   const what = 'beam';

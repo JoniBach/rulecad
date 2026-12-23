@@ -11,6 +11,12 @@
 //     depth (centred on 0, y to the back) at one of 9 anchors: tl tc tr / ml mc mr / bl bc br
 import jscad from '@jscad/modeling';
 import { ANCHORS } from '@rulecad/variables';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
+ */
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom2.Geom2} Outline a JSCAD outline (geom2), as @jscad/modeling's types name it
+ */
 
 const { vectorText } = jscad.text,
   { path2 } = jscad.geometries,
@@ -45,7 +51,7 @@ function arrow(char, height) {
  * between the centres of its strokes, so a capital stands `height` plus a stroke on the part. A number is written as
  * its figures.
  * @param {{ text: string | number, height: number, stroke: number, segments?: number }} options
- * @returns {object} a JSCAD geom2
+ * @returns {Outline} a JSCAD geom2
  */
 export function text({ text: input, height, stroke, segments = 8 }) {
   if (typeof input === 'number' && Number.isFinite(input)) input = String(input);
@@ -135,7 +141,7 @@ export function anchor({ width, depth }, [w, d], at = 'mc') {
 // cut(a, b): a with b taken out, touching only a's faces near b. JSCAD's subtract splits every face of a along the
 // planes of b's faces, however far away, and the splits can leave tiny gaps (a keycap's skirt, cut by its legend 8 mm
 // above). Here the faces clear of b's box pass through unchanged, and only the rest are cut.
-/** a with b taken out, cutting only a's faces near b. @param {object} a JSCAD geom3 @param {object} b JSCAD geom3 @param {number} [margin] @returns {object} */
+/** a with b taken out, cutting only a's faces near b. @param {Solid} a JSCAD geom3 @param {Solid} b JSCAD geom3 @param {number} [margin] @returns {Solid} */
 export function cut(a, b, margin = 0.05) {
   const { geom3 } = jscad.geometries,
     [lo, hi] = measureBoundingBox(b);

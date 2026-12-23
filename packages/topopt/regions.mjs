@@ -67,6 +67,26 @@ import { anObject, down2, fmt, got } from './words.mjs';
  * @property {number} [draft] with cast, the draft (degrees): the part narrows towards the side it is drawn off, a cell
  *   every whole number of layers in 1 / tan(draft), so at least this; the grid must be deep enough for one step
  */
+/**
+ * A problem on its grid, as discretise() gives it and optimise() and model() take it. It carries the problem's own
+ * options on as well (volume, filter, overhang, mill, symmetry and the rest, as Problem names them).
+ * @typedef {{
+ *   grid: { nx: number, ny: number, nz?: number, h: number },
+ *   origin: number[],
+ *   passive: Int8Array,
+ *   fixed: Uint8Array,
+ *   loads: { name: string, force: Float64Array, weight: number, size: number, moment?: number }[],
+ *   output?: { force: Float64Array, spring: number, input: Float64Array },
+ *   springs?: Float64Array,
+ *   material: { E: number, nu: number },
+ *   regions: { keep: Region[], avoid: Region[] },
+ *   [option: string]: any,
+ * }} Spec
+ * - grid: the cells along each axis (nz in 3D) and their size h, mm. origin: the grid's lowest corner, mm.
+ * - passive: each cell, 1 kept, -1 avoided, -2 outside the space, 0 free. fixed: each node's direction, 1 held.
+ * - loads: each load case's forces on the nodes, its weight and its resultant (size, N; moment, N mm).
+ * - output, springs: a mechanism's output and the springs on its input and output.
+ */
 
 /**
  * What a case's forces add up to: their total's size (N), and if that's nothing, the moment they turn the part with
@@ -224,7 +244,7 @@ function checkCases(cases, names) {
  * supports and loads go on the nodes in or near them that touch material that may be solid. A 3D grid's sides are
  * rounded up to a multiple of 2, 4 or 8 cells (extra cells are outside the space), so multigrid can halve it.
  * @param {Problem} p
- * @returns {object} a spec for optimise(), with origin (the grid's lowest corner, mm) and regions
+ * @returns {Spec} a spec for optimise(), with origin (the grid's lowest corner, mm) and regions
  */
 export function discretise(p) {
   anObject('discretise', p, 'problem', 'a problem: an object of its space, supports, loads, material and cell size');

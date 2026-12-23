@@ -71,7 +71,13 @@ or say why it does not.
   way (`scripts/types-consumer.mjs`): an option a function reads that its `@param` leaves out, or a type that names
   something that does not exist, fails it. Type a table of figures with an explicit `@type` (a `Record`), or it is
   declared as a namespace. The main modules of frames, gears and printcheck start `// @ts-check`, so their JSDoc is
-  checked against the code as the declarations are made.
+  checked against the code as the declarations are made. cad's library subpaths and pcb are typed too (the packages
+  typed, in the order they are made, are `TYPED` in `scripts/types-guard.mjs`). No exported function may come out
+  with `any` as a whole parameter or return type, as one does when its JSDoc block is missing or cut off from it (a
+  comment or a `const` between the two): those there were in December 2026 are listed in
+  `scripts/types-any-allowed.json`, and `npm run types` fails on a new one, and on one put right that is still listed,
+  so the list only shrinks. Name what a function gives rather than `object`: frames' `FrameModel`, a `Solid` (a JSCAD
+  geom3, `import('@jscad/modeling').geometries.geom3.Geom3`), the kit's `Finding`.
 - A check gives findings in the kit's one shape, `{ level, text, code, values?, refs?, ... }`, its level `pass`, `info`
   (a note, neither a pass nor a fault), `warn` or `fail`. The type is written once, in `scripts/finding-type.mjs`, and
   `npm run types` copies it into each package that gives findings as `finding-type.mjs` (committed and shipped, so no

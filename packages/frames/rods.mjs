@@ -31,6 +31,12 @@ import { partSetup, weigh, closingFindings, bendT, bendMargin } from './panel.mj
 import { guideLoad, finiteRatios, lifeOptions, ratedLife } from './guide-loads.mjs';
 import { isNum, shown, mm2 as mm, r3, up, finding, fig, keep, ruleAt } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -532,7 +538,7 @@ function legScrews(what, p, F, o, k) {
  * @param {string | object} profile
  * @param {{ face?: string, end?: 'a' | 'b', rod?: string, bearing?: string, spacing?: number, height?: number, screw?: string, leadNut?: string, support?: string | null, load?: number, thread?: string, head?: 'cap' | 'button', nut?: string, printer?: object, material?: string | object, given?: object }} [o]
  *   end: a (its outer face toward end a, the default) or b (turned to face b); leadNut: the lead screw's nut's set; nut: the slot nuts' kind
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function rodHolderModel(profile, o = {}) {
   const what = 'rodHolderModel';
@@ -707,7 +713,7 @@ export function rodHolderModel(profile, o = {}) {
   });
   return m;
 }
-/** A rod holder's solid: as it prints (on its outer face) or in its fitted frame. @param {object} m rodHolderModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
+/** A rod holder's solid: as it prints (on its outer face) or in its fitted frame. @param {object} m rodHolderModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {Solid} */
 export function rodHolder(m, o = {}) {
   if (m?.fitting !== 'rod-holder')
     refuse('frames.kind', `rodHolder: give a rod holder's model (rodHolderModel), not ${shown(m)}`, {
@@ -794,7 +800,7 @@ export function rodHolder(m, o = {}) {
  * @param {{ motor: string, face?: string, height?: number, coupler?: { length: number, D: number }, load?: number, thread?: string, head?: 'cap' | 'button', nut?: string, printer?: object, material?: string | object, given?: object }} o
  *   motor: its rule set (28byj48, nema14, nema17); height: the shaft's over the face (default the least the body clears);
  *   coupler: its length and diameter, where one goes on the shaft (default coupler-5-8's figures for a 5 mm shaft)
- * @returns {object} its model, with anchors motor (where the motor's own frame goes) and coupler (where its face is)
+ * @returns {FrameModel} its model, with anchors motor (where the motor's own frame goes) and coupler (where its face is)
  */
 export function motorPlateModel(profile, o = {}) {
   const what = 'motorPlateModel';
@@ -989,7 +995,7 @@ export function motorPlateModel(profile, o = {}) {
   });
   return m;
 }
-/** A motor plate's solid: as it prints (on its outer face) or in its fitted frame. @param {object} m motorPlateModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
+/** A motor plate's solid: as it prints (on its outer face) or in its fitted frame. @param {object} m motorPlateModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {Solid} */
 export function motorPlate(m, o = {}) {
   if (m?.fitting !== 'motor-plate')
     refuse('frames.kind', `motorPlate: give a motor plate's model (motorPlateModel), not ${shown(m)}`, {
@@ -1091,7 +1097,7 @@ export function motorPlate(m, o = {}) {
  * @param {string | object} profile
  * @param {{ face?: string, rod?: string, bearing?: string, spacing?: number, height?: number, screw?: string, leadNut?: string, flag?: { y: number, z: number }, load?: number, printer?: object, material?: string | object, given?: object }} [o]
  *   flag: where its tip reaches, in its frame (y across, z over the face: below 0 is beside the beam)
- * @returns {object} its model, with anchors slide (its joint), lm1 and lm2 (the bearings), nut and top
+ * @returns {FrameModel} its model, with anchors slide (its joint), lm1 and lm2 (the bearings), nut and top
  */
 export function rodCarriageModel(profile, o = {}) {
   const what = 'rodCarriageModel';
@@ -1309,7 +1315,7 @@ export function rodCarriageModel(profile, o = {}) {
   BEARING_SETS.set(m, BEARING_SETS.get(L));
   return m;
 }
-/** A rod carriage's solid: as it prints (on its far end) or in its fitted frame. @param {object} m rodCarriageModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
+/** A rod carriage's solid: as it prints (on its far end) or in its fitted frame. @param {object} m rodCarriageModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {Solid} */
 export function rodCarriage(m, o = {}) {
   if (m?.fitting !== 'rod-carriage')
     refuse('frames.kind', `rodCarriage: give a rod carriage's model (rodCarriageModel), not ${shown(m)}`, {
@@ -1382,7 +1388,7 @@ export function rodCarriage(m, o = {}) {
  * into the slot ahead of the lever, its head sunk in a counterbore so the carriage's flag passes over it. It prints on the
  * face side. @param {string | object} profile
  * @param {{ switch?: string, face: string, toward?: 1 | -1, load?: number, thread?: string, nut?: string, printer?: object, material?: string | object, given?: object }} o
- * @returns {object} its model: anchors.switch (the switch's own frame), lever (where its lever's face is, in the mount's frame)
+ * @returns {FrameModel} its model: anchors.switch (the switch's own frame), lever (where its lever's face is, in the mount's frame)
  */
 export function endstopMountModel(profile, o = {}) {
   const what = 'endstopMountModel';
@@ -1542,7 +1548,7 @@ const counterboreModelOf = (thread, k) => {
   const c = counterbore(thread, { head: 'cap', printer: k.pr, into: '-z', at: [0, 0, 0] }).model;
   return { diameter: c.diameter, depth: c.depth };
 };
-/** An endstop mount's solid, in its fitted frame (which is how it prints). @param {object} m endstopMountModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
+/** An endstop mount's solid, in its fitted frame (which is how it prints). @param {object} m endstopMountModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {Solid} */
 export function endstopMount(m, o = {}) {
   if (m?.fitting !== 'endstop-mount')
     refuse('frames.kind', `endstopMount: give an endstop mount's model (endstopMountModel), not ${shown(m)}`, {
