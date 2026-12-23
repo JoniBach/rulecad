@@ -14,6 +14,7 @@ const SAME = {
   printable: '(model, printer) to findings: how a part prints, in the kit one shape',
   inside: 'the shape first, then the point (pcb takes it as x, y): is the point inside the shape, true or false',
   bounds: 'the box round some points or polygons, as its lowest and highest corners { lo, hi }',
+  triangles: 'a shape or model as a list of triangles in mm, three corners [x, y, z] each',
   signedArea: "a closed loop's area, anticlockwise above 0",
   check: "the package's own input to findings: what is wrong with it",
   refuse: 'throws a refusal with its code, the one helper',

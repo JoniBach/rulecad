@@ -203,6 +203,8 @@ Tube, round tube, angle, channel, flat bar and round bar have no maker's sheet. 
 holds a starting size, and any other size is the family's name with the figures you have:
 
 ```js
+import { profileModel, section, beamFigures } from '@rulecad/frames';
+
 const tube = profileModel('tube', { width: 25, height: 25, wall: 2, material: 'al6063-t5' });
 tube.title;                                   // '25 x 25 x 2 tube, al6063-t5'
 section(tube).area;                           // 184 mm²: 25² less 21²
@@ -241,6 +243,8 @@ Family `custom` is any closed outline. A custom profile is its outline: the set 
 the material, and the outline comes with it, as `rules/outlines/<set name>.json` in a workspace or handed in:
 
 ```js
+import { profileModel, section } from '@rulecad/frames';
+
 const hat = { source: 'traced from my own bar', licence: 'my own measurement',
   loops: [[[-20, -10], [-10, -10], [-10, 8], [10, 8], [10, -10], [20, -10], [20, -8], [12, -8], [12, 10], [-12, 10], [-12, -8], [-20, -8]]] };
 const mine = profileModel('custom', { width: 40, height: 20, material: 's275' }, { outline: hat });
@@ -362,6 +366,8 @@ placed by an address on the beam: an end (`a`, `b`), an end's bore (`a.1`), or a
 end a (`top@120`, `top@-20` from end b, `top@50%`).
 
 ```js
+import { beamModel, workOrder } from '@rulecad/frames';
+
 const b = beamModel('2020-misumi-hfs5', { length: 300, ops: [
   { op: 'tap', at: 'a', thread: 'M5' },          // M5 in end a's bore, 10 mm deep: 2 diameters for aluminium
   { op: 'access', at: 'top@-10', thread: 'M5' }, // a Ø5.3 mm hole 10 mm from end b, for an M5 cap screw's 4 mm key
@@ -573,6 +579,8 @@ Both shares are estimates and the finding says so: printed PLA held at 0.3 of it
 study (Waseem et al., 2020), and the kit takes half that share with no long test behind it.
 
 ```js
+import { beamModel, beamCreep } from '@rulecad/frames';
+
 const b = beamModel('profile-2020-printed', { length: 240, material: 'petg', printed: true });
 beamCreep(b, { stress: 2.55 })    // { level: 'pass', code: 'beam.creep', values: { limit: 5.1, margin: 2, ... } }
 beamCreep(b, { stress: 1, sag: 0.3, limit: 0.5 })   // fails: 0.3 mm creeps to about 0.6 mm
@@ -1068,7 +1076,7 @@ const m = wheelsModel('2040-openbuilds', { wheel: 'v-wheel-solid', face: 'top', 
 m.wheels.map((w) => [w.x, w.y])   // [-20, -30.32], [20, -30.32] fixed; [-20, 30.32], [20, 30.32] on eccentrics
 m.length, m.gap, m.grams          // 63.9 mm over its wheels; the plate 1.5 mm over the face; 24.5 g of PLA
 wheelMargin(m, { force: [0, 0, -19.6], moment: [0, 0, 0] }).level   // 'pass': 2 kg, a quarter along each axle
-wheelsModel('2040-misumi-hfs5', {})   // refused: its front face has slot-6-misumi, a plain T-slot with no V track ...
+try { wheelsModel('2040-misumi-hfs5', {}) } catch (e) { console.log(e.message) } // refused: its front face has slot-6-misumi, a plain T-slot with no V track ...
 sliderModel('2020-misumi-hfs5', { mode: 'in', material: 'petg' })   // a block under the lips, 0.2 mm clear a side
 ```
 
@@ -1290,6 +1298,8 @@ sized for it. A bought levelling foot is judged at the same reaction against the
 `allowable_load` gives; a set with none is warned about, not judged.
 
 ```js
+import { footAt, levellingFootModel, footModel } from '@rulecad/frames';
+
 footAt(levellingFootModel('2020-misumi-hfs5'), 987).margin   // 1.56: short of the 2× asked
 footModel('2020-misumi-hfs5').bearing                       // { on: 'section', area: 182.488, pad: 505.118, section: 182.488 }
 ```
@@ -1415,9 +1425,11 @@ under the lips, as it sits once its screw is tight.
 | `nutFor(profile, face, thread, { kind?, given? })` | The nut for that face: one made for the slot's nut family (a slot's `nut_family`), of that thread and kind (any kind where none is asked), that fits; the strongest first. Its `others` name the rest that would do. Refused by name where there is none, naming the nuts made for that slot, and other families' nuts that fit it by their sizes |
 
 ```js
+import { nutFor } from '@rulecad/frames';
+
 nutFor('profile-2020-openbuilds', 'top', 'M5', { kind: 'drop-in' }).name; // 'slot-nut-6-openbuilds-m5-drop-in'
-nutFor('profile-2020-openbuilds', 'top', 'M8');
-// throws: nutFor: no M8 nut is made for profile-2020-openbuilds's top face (slot-6-openbuilds, nut family
+try { nutFor('profile-2020-openbuilds', 'top', 'M8') } catch (e) { console.log(e.message) }
+// refused: nutFor: no M8 nut is made for profile-2020-openbuilds's top face (slot-6-openbuilds, nut family
 // slot-6-openbuilds). Made for it: M5 drop-in (slot-nut-6-openbuilds-m5-drop-in). ...
 ```
 
@@ -1632,6 +1644,8 @@ takes, so a frame's beams can be given the lightest profiles that meet its limit
 `"frame": { "size" }`):
 
 ```js
+import { profileChoices, profileModel } from '@rulecad/frames';
+
 const [flat, edge] = profileChoices(profileModel('2040-misumi-hfs5'));
 flat;  // { name: '2040-misumi-hfs5', roll: 0, section: { A: 324, Iy: 13580, Iz: 51300, J, Wy, Wz }, material: { E: 69972, nu: 0.33, density: 2.7, strength: 205 }, mass: 0.88 }
 edge;  // the same, named '2040-misumi-hfs5 turned', roll: 90: standing on edge

@@ -356,37 +356,7 @@ test('bad input is refused by name, before any maths', () => {
   );
 });
 
-test("the README's example runs as written and prints what the README says", async () => {
-  const { execFileSync } = await import('node:child_process'),
-    os = await import('node:os'),
-    path = await import('node:path'),
-    { fileURLToPath } = await import('node:url');
-  const readme = fs.readFileSync(new URL('./README.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n'); // (git on Windows checks it out with CRLF)
-  const js = readme.match(/```js\n([\s\S]*?)```/)[1],
-    expected = readme.match(/```text\n([\s\S]*?)```/)[1];
-  // the example runs from a folder of its own in the system's temporary folder, never beside this package's sources
-  // (other tests list them, and npm would pack a file left there), with the repository's node_modules linked in
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-readme-')),
-    file = path.join(dir, 'example.mjs');
-  try {
-    fs.symlinkSync(
-      fileURLToPath(new URL('../../node_modules', import.meta.url)),
-      path.join(dir, 'node_modules'),
-      'junction',
-    );
-    fs.writeFileSync(file, js);
-    assert.equal(
-      execFileSync(process.execPath, [file], {
-        encoding: 'utf8',
-        timeout: 8 * 60_000,
-        killSignal: 'SIGKILL',
-      }).replace(/\r\n/g, '\n'),
-      expected,
-    );
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
+// (the README's examples run as written, and print what it shows, in test/readme.test.mjs)
 
 test('the curve is what performance says, with the working point and the load on it', async () => {
   const { torqueCurve: curve } = await import('@rulecad/motors/diagram');

@@ -62,6 +62,50 @@ export function bounds(polys) {
   return { lo, hi, size: hi.map((h, k) => h - lo[k]) };
 }
 
+/**
+ * A JSCAD solid as the list of triangles that check() and the kit's other packages that read a mesh take
+ * (@rulecad/fit, @rulecad/model-link): [[[x, y, z] ×3], …] in mm. It reads the solid as plain data (its `polygons`, each a list of
+ * `vertices`, and the `transforms` JSCAD keeps beside them until it is asked for them) and so needs no JSCAD of its
+ * own: the triangles are the same JSCAD's `geom3.toPolygons` would give, each polygon cut into a fan from its first
+ * corner, corners counter-clockwise seen from outside. Give one solid or a list of them (their triangles together).
+ * @param {{ polygons: { vertices: number[][] }[], transforms?: number[] } | { polygons: { vertices: number[][] }[], transforms?: number[] }[]} solid
+ *   a JSCAD geom3 (from cuboid, union, extrudeLinear, …), or a list of them
+ * @returns {Face[]} three corners each, plain numbers
+ */
+export function triangles(solid) {
+  const out = /** @type {Face[]} */ ([]);
+  for (const s of Array.isArray(solid) ? solid : [solid]) {
+    if (!s || !Array.isArray(s.polygons))
+      throw new TypeError(
+        'triangles() takes a JSCAD solid (a geom3, such as cuboid() gives) or a list of them: this has no polygons. ' +
+          'A 2D shape needs extruding first (extrudeLinear), and a mesh that is already triangles can go to check() as it is',
+      );
+    const m = s.transforms && s.transforms.length === 16 && !isIdentity(s.transforms) ? s.transforms : null;
+    // a transform that mirrors turns a solid inside out unless each face's corners are taken the other way round
+    const mirrors =
+      !!m &&
+      (m[1] * m[6] - m[2] * m[5]) * m[8] + (m[2] * m[4] - m[0] * m[6]) * m[9] + (m[0] * m[5] - m[1] * m[4]) * m[10] < 0;
+    for (const poly of s.polygons) {
+      const v = (poly.vertices ?? []).map((p) => (m ? place(m, p) : /** @type {Point} */ ([+p[0], +p[1], +p[2]])));
+      if (mirrors) v.reverse();
+      for (let i = 1; i + 1 < v.length; i++) out.push([v[0], v[i], v[i + 1]]);
+    }
+  }
+  return out;
+}
+
+const isIdentity = (/** @type {number[]} */ m) => m.every((x, i) => x === (i % 5 === 0 ? 1 : 0));
+
+// a corner moved by JSCAD's 4 × 4 matrix, kept column by column as JSCAD keeps it
+function place(/** @type {number[]} */ m, /** @type {number[]} */ [x, y, z]) {
+  const w = m[3] * x + m[7] * y + m[11] * z + m[15] || 1;
+  return /** @type {Point} */ ([
+    (m[0] * x + m[4] * y + m[8] * z + m[12]) / w,
+    (m[1] * x + m[5] * y + m[9] * z + m[13]) / w,
+    (m[2] * x + m[6] * y + m[10] * z + m[14]) / w,
+  ]);
+}
+
 // parts ([{ triangles, role }]): when parts print together (a keycap and its inlaid legend), an underside resting on
 // another part isn't an overhang, and each part must be closed on its own (their shared faces are inside the print).
 // printer: the printer's rules, any printer: { bed, overhang (degrees), layer, support_gap?, bridge?, line? } in mm.

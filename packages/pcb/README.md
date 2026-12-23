@@ -80,6 +80,7 @@ export function main(v) {
   keeps its turn and gets its solder paste. A through-hole pad that isn't round can turn only by quarter turns: one at
   another angle is refused by name. A slide switch's oval pad, as `fromKicad` gives it:
 
+  <!-- no-run: the pad data fromKicad gives, written out to read, not code to run -->
   ```js
   // (pad "1" thru_hole oval (at 0 0) (size 1.2 2) (drill oval 0.6 1.4) (layers "*.Cu" "*.Mask"))
   { pin: '1', x: 0, y: 0, hole: 0.6, outer: 2, rect: { w: 1.2, h: 2, offset: [0, 0], slot: [0.6, 1.4] } }

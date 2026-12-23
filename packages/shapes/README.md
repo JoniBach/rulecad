@@ -45,11 +45,12 @@ The pieces cases are made of, drawn one way everywhere, so a family of parts loo
 x and y, centred on 0, z up from the bed; every slope is 45 degrees, so they print without supports as drawn.
 
 ```js
+import jscad from '@jscad/modeling';
 import { shell, lid, dovetail, gabled } from '@rulecad/shapes';
 
 const box = shell({ width: 72, height: 72, depth: 17, round: 6, wall: 2.1, floor: 1.6, bottom: 0.4 }); // open at the top
 const front = lid({ width: 72, height: 72, round: 6, thick: 2.4, edge: 2, wall: 2.1, fit: 0.2, lip: 2, ring: 1.26 }); // printed face down
-const rail = extrudeLinear({ height: 17 }, dovetail({ base: 6, height: 1.6 }));       // and its slot: dovetail({ ..., gap: 0.4 })
+const rail = jscad.extrusions.extrudeLinear({ height: 17 }, dovetail({ base: 6, height: 1.6 })); // and its slot: dovetail({ ..., gap: 0.4 })
 const window = gabled([-1, 1], [-1, 4], [10, 13]);                                     // an opening in an upright wall
 ```
 
@@ -82,15 +83,26 @@ bearing's or a pulley's bore, and a linear bearing's rod hole. One that goes thr
 far face, `thickness` from the face it starts at (`bearingSeat` and `lm8uuPocket`; a plain bore's `length` is its
 thickness), and past it still ends in a cone, so a part thicker than that there gets no roof to bridge.
 
-```js
-import { bearingSeat, seatSize, shaftBore, plainBearing, pulleyBore, shaftShoulder, clipGroove } from '@rulecad/shapes'
+The sizes come from the kit's rule sets, read as plain values (see [The kit's rule sets as plain
+values](#the-kits-rule-sets-as-plain-values) below; a cad design is handed them as `v`):
 
-const seat = bearingSeat(v['608'], { fit: 'press', printer: v.x1c, at: [0, 0, 12], into: '-z', through: true, thickness: 12 })
-seat.seat.pocket                                     // 22.05: the diameter as drawn; clearance -0.05 once printed
+```js
+import { resolve } from '@rulecad/variables';
+import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+import bearing608 from '@rulecad/rules/bearing-608.json' with { type: 'json' };
+import { bearingSeat, plainBearing, shaftShoulder, clipGroove } from '@rulecad/shapes';
+const v = resolve({ uses: ['x1c', 'bearing-608'] }, { sets: { x1c, 'bearing-608': bearing608 } }).values;
+
+const seat = bearingSeat(v['bearing-608'], { fit: 'press', printer: v.x1c, at: [0, 0, 12], into: '-z', through: true, thickness: 12 })
+console.log(seat.seat.pocket)                        // 22.05: the diameter as drawn; clearance -0.05 once printed
 plainBearing(8, { length: 10, printer: v.x1c, at: [0, 0, 10], into: '-z', through: true })    // a bore to subtract
 plainBearing(8, { length: 10, wall: 2, printer: v.x1c })                                      // a bush, standing up, to add
 shaftShoulder(8, { shoulder: 12, height: 3, at: [0, 0, 20] })                                 // a collar: flat top, 45 degree underside
 clipGroove(8, { width: 1, depth: 0.5, at: [0, 0, 30] })                                       // a groove: flat lower face, sloped top
+```
+
+```text
+22.05
 ```
 
 | Figure | How it is worked out |
@@ -106,6 +118,11 @@ The slide fit was measured on the fit bar's D-bores (examples/bench/projects/ben
 X1C, 2026-11-10): a 5 mm shaft slides comfortably in a bore drawn 5.2 mm, is tight in 5.1 mm and will not go in 5.0 mm.
 
 ```js
+import { resolve } from '@rulecad/variables';
+import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+import { shaftBore, pulleyBore, plainBearing } from '@rulecad/shapes';
+const v = resolve({ uses: ['x1c'] }, { sets: { x1c } }).values;
+
 shaftBore(5, { printer: v.x1c })                        // { diameter: 5.2, each: 0.05, kind: 'measured', ... }: a hub that slides on
 shaftBore(5, { fit: 'press', across: 4.5, printer: v.x1c })    // 5.06 across, 4.56 across a D flat
 pulleyBore({ bore: 5 }, { length: 12, printer: v.x1c })          // 5.2: a pulley's grub screw bears on the shaft
@@ -119,7 +136,14 @@ has the printer's `hole_comp` in it), or else the nut's own `hole_diameter` (`mo
 plus `hole_comp`. Given neither, `nutTrapCut` refuses: there is no default screw.
 
 ```js
-const screws = fixings.holeModel('M3', { printer: v.x1c })                             // an M3 clearance hole, as drawn
+import { resolve } from '@rulecad/variables';
+import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+import t8 from '@rulecad/rules/t8-nut.json' with { type: 'json' };
+import { holeModel } from '@rulecad/fixings';
+import { nutTrapCut } from '@rulecad/shapes';
+const v = resolve({ uses: ['x1c', 't8-nut'] }, { sets: { x1c, 't8-nut': t8 } }).values;
+
+const screws = holeModel('M3', { printer: v.x1c })                                    // an M3 clearance hole, as drawn
 nutTrapCut(v['t8-nut'], { hole: screws.diameter, printer: v.x1c, at: [0, 0, 20] })  // or leave hole out: the nut's own 3.5 mm
 ```
 
@@ -141,12 +165,15 @@ these. The calls below are for sizes you have in hand.
 ```js
 import { countersinkCut, teardropHole, nutPocketCut, crushRibs, wallOpening } from '@rulecad/shapes'
 
-countersinkCut({ hole: v.hole, head: v.head, length: 16, at: [x, y, 0], into: '+z' }) // flat head flush with the face
-teardropHole({ d: v.hole, length: 20, at: [-10, 0, 5], into: '+x' })              // across a part: a 45° pointed roof
-nutPocketCut({ flats: v.flats, height: v.height, hole: v.hole, at: [x, y, 0], into: '+z' })
-nutPocketCut({ flats: v.flats, height: v.height, hole: v.hole, at: [-10, 0, 5], into: '+x', bridge: 4 }) // on its side
+const hole = 3.5, head = 6.9, flats = 5.7, height = 2.6, wall = 2, bridge = 5 // your sizes as drawn, in mm
+const [x, y, z] = [10, 5, 8]                                                     // where each goes on the part
+
+countersinkCut({ hole, head, length: 16, at: [x, y, 0], into: '+z' })      // flat head flush with the face
+teardropHole({ d: hole, length: 20, at: [-10, 0, 5], into: '+x' })         // across a part: a 45° pointed roof
+nutPocketCut({ flats, height, hole, at: [x, y, 0], into: '+z' })
+nutPocketCut({ flats, height, hole, at: [-10, 0, 5], into: '+x', bridge: 4 }) // on its side
 crushRibs({ at: [[-9.4, 5], [9.4, 5]], into: [[1, 0], [-1, 0]], z: [3, 5], radius: 0.84, protrude: 0.5 }) // to add
-wallOpening({ width: 12.75, height: 6.9, depth: v.wall, at: [x, 0, z], into: '-y', bridge: v.x1c.bridge })
+wallOpening({ width: 12.75, height: 6.9, depth: wall, at: [x, 0, z], into: '-y', bridge }) // the printer's bridge
 ```
 
 - A countersink from the side (`into` ±x or ±y) is a teardrop: its round parts get a 45° ridge on top.
@@ -179,10 +206,16 @@ the example below does. A flat plug lies flat whichever way it goes in. The over
 mouth, a little deeper than a real plug goes, so a recessed port passes only with room to spare.
 
 ```js
-// a USB-C port, centred on the socket's mouth, the overmould and the printer's fit each side (uses: ['usb-c', 'x1c'])
-const c = v['usb-c'], at = [x, 0, z]
-wallOpening({ width: c.overmould_width + 2 * v.x1c.fit, height: c.overmould_height + 2 * v.x1c.fit, depth: v.wall, at, into: '+y', bridge: v.x1c.bridge })
-plug(c, { at: [x, v.wall, z], into: '+y', length: 20 }) // in a reference object, fitted against the case with min the printer's fit
+import { resolve } from '@rulecad/variables';
+import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+import usbc from '@rulecad/rules/usb-c.json' with { type: 'json' };
+import { wallOpening, plug } from '@rulecad/shapes';
+const v = resolve({ uses: ['x1c', 'usb-c'] }, { sets: { x1c, 'usb-c': usbc } }).values;
+
+// a USB-C port in a 2 mm wall, centred on the socket's mouth, the overmould and the printer's fit each side
+const c = v['usb-c'], wall = 2, [x, z] = [0, 6], at = [x, 0, z]
+wallOpening({ width: c.overmould_width + 2 * v.x1c.fit, height: c.overmould_height + 2 * v.x1c.fit, depth: wall, at, into: '+y', bridge: v.x1c.bridge })
+plug(c, { at: [x, wall, z], into: '+y', length: 20 }) // in a reference object, fitted against the case with min the printer's fit
 ```
 
 The example enclosure `usb-box` (examples/bench, project enclosures) does this: its assembly fits the plug through the
@@ -204,6 +237,16 @@ export function main (v) {
 }
 ```
 
+Outside a design, call `ops` yourself. It returns a Promise (Manifold's engine loads before it can work), so `await` it:
+
+```js
+import jscad from '@jscad/modeling';
+import { ops } from '@rulecad/shapes';
+
+const { subtract } = await ops();                    // JSCAD's engine; await ops('manifold') for Manifold's
+const plate = subtract(jscad.primitives.cuboid({ size: [30, 20, 4] }), jscad.primitives.cylinder({ radius: 2, height: 10 }));
+```
+
 With Manifold, `gap(a, b, within)` gives the least distance between two solids' surfaces (Manifold's `minGap`), in
 mm: 0 where they touch or cross, `within` where nothing is nearer than that. cad checks parts printed in place with it.
 JSCAD has no distance query, so `gap` on the JSCAD engine refuses by name.
@@ -218,6 +261,33 @@ corner lying on another face's edge is put into that edge. A solid with no seams
 this package draws is closed already; `seal` is for a design's own JSCAD unions and cuts.
 
 ```js
+import jscad from '@jscad/modeling';
 import { seal } from '@rulecad/shapes'
+
+const body = jscad.primitives.cuboid({ size: [30, 20, 6] })
+const holes = [-8, 8].map((x) => jscad.primitives.cylinder({ radius: 1.7, height: 10, center: [x, 0, 0] }))
 const case_ = seal(jscad.booleans.subtract(body, holes)) // a closed solid, for Manifold or a slicer
 ```
+
+## The kit's rule sets as plain values
+
+A cad design is handed the rule sets it names as `v` (`v.x1c.line`, `v['bearing-608'].outer_diameter`). Anywhere
+else, four lines give you the same plain values: import each set's file from `@rulecad/rules`, and resolve them with
+`@rulecad/variables`, which works out every expression in them and checks their units.
+
+```js
+import { resolve } from '@rulecad/variables';
+import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+import bearing608 from '@rulecad/rules/bearing-608.json' with { type: 'json' };
+const v = resolve({ uses: ['x1c', 'bearing-608'] }, { sets: { x1c, 'bearing-608': bearing608 } }).values;
+
+console.log(v.x1c.line, v['bearing-608'].outer_diameter); // the printer's line width and the bearing's outside, mm
+```
+
+```text
+0.42 22
+```
+
+Name each set in `uses` as its file is named (`bearing-608` for `bearing-608.json`), and hand it in under that name.
+`npx cad rules list` lists every set in the kit; the [rules README](https://github.com/JoniBach/rulecad/tree/main/packages/rules#readme)
+lists them too, with what each holds.

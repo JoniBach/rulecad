@@ -101,3 +101,24 @@ const { values, units } = resolve(design);
 for (const u of units) console.log(u.path, u.message); // variables.sum.value "sum" = width + angle: adds deg to mm
 console.log(values.width);
 ```
+
+## The kit's rule sets as plain values
+
+The researched rule sets in [`@rulecad/rules`](https://github.com/JoniBach/rulecad/tree/main/packages/rules#readme)
+are files of this shape. A cad design is handed the sets it names as `v` (`v.x1c.line`); anywhere else, four lines give
+the same plain values: import each set's file, and resolve them.
+
+```js
+import { resolve } from '@rulecad/variables';
+import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+import bearing608 from '@rulecad/rules/bearing-608.json' with { type: 'json' };
+const v = resolve({ uses: ['x1c', 'bearing-608'] }, { sets: { x1c, 'bearing-608': bearing608 } }).values;
+
+console.log(v.x1c.line, v['bearing-608'].outer_diameter); // the printer's line width and the bearing's outside, mm
+```
+
+```text
+0.42 22
+```
+
+Name each set in `uses` as its file is named (`bearing-608` for `bearing-608.json`), and hand it in under that name.

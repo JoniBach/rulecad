@@ -147,6 +147,9 @@ export const MINUTES = {
   'test/defects.test.mjs': 0.3,
   'packages/cad/test/names.test.mjs': 0.3,
   'packages/cad/test/sandbox-imports.test.mjs': 0.3,
+  'packages/topopt/test/readme.test.mjs': 0.9, // (estimates, new with issue #431: the README blocks run on a laptop,
+  'packages/frames/test/readme.test.mjs': 0.5, //  their slow blocks left out; not yet timed on CI)
+  'packages/flexures/test/readme.test.mjs': 0.4,
 };
 const QUICK = 0.2; // the minutes a file not in the table counts for
 const WARN = 0.5; // the minutes past which a quick file is named in a warning: add it to the table

@@ -41,7 +41,14 @@ depth(layout)  // 2 rows
 ```js
 import { fromKLE } from '@rulecad/keyboard-layout';
 
-const { layout, notes } = fromKLE(rawData);   // its JSON download, or the text from its "Raw data" tab
+const rawData = `["Esc","Q","W","E"],
+[{w:1.5},"Tab","A","S"]`;                      // its JSON download, or the text from its "Raw data" tab
+const { layout, notes } = fromKLE(rawData);
+console.log(JSON.stringify(layout.rows), notes.length);
+```
+
+```text
+[["Esc","Q","W","E"],[["Tab",1.5],"A","S"]] 0
 ```
 
 Rows, widths, gaps and legends come across, and a shifted legend ("!" over "1") becomes `legend2`. What this format

@@ -15,6 +15,22 @@ const gap = closest(capTriangles, stemTriangles);   // 0.05: a press fit? a slid
 closest(capTriangles, stemTriangles, 5);            // look up to 5 mm away (default 2); farther is Infinity
 ```
 
+A JSCAD solid becomes such a list with `triangles()` from `@rulecad/printcheck` (it reads the solid as plain data):
+
+```js
+import jscad from '@jscad/modeling';
+import { triangles } from '@rulecad/printcheck';
+import { closest } from '@rulecad/fit';
+
+const stem = jscad.primitives.cuboid({ size: [4, 4, 4], center: [0, 0, 2] });          // its top at z 4
+const cap = jscad.primitives.cuboid({ size: [10, 10, 2], center: [0, 0, 5.15] });       // its underside at z 4.15
+console.log(closest(triangles(cap), triangles(stem)).toFixed(2), 'mm');
+```
+
+```text
+0.15 mm
+```
+
 It measures from each mesh's corners to the other's faces, and from each mesh's edges to the other's edges (Ericson,
 Real-Time Collision Detection 5.1.5 and 5.1.9), so the nearest two faces can be is found even where two edges pass
 each other mid-span. Two solids that run into each other have no gap, however far their corners are from each other's

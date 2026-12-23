@@ -276,6 +276,8 @@ test("the parts hold every test file once, the slowest spread apart, and the slo
       'packages/cad/test/sourced-figures.test.mjs',
       'packages/create-rulecad/test.mjs',
       'packages/create-rulecad/test/arm-sizes.test.mjs',
+      'packages/flexures/test/readme.test.mjs',
+      'packages/topopt/test/readme.test.mjs',
       'test/examples-standalone.test.mjs',
       'test/examples-sweep.test.mjs',
     ],
