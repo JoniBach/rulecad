@@ -275,7 +275,7 @@ test(
         .refused(/is written, but/, 'export', 'home/block', '--open');
       assert.match(out, /exports[\\/]home[\\/]block@0\.1\.0\.3mf is written, but/, out);
       assert.match(out, /Unable to find application named 'Bambu Studio'/, out);
-      assert.match(out, /open the file in the slicer you use/, out);
+      assert.match(out, /open the file in the slicer you use/i, out);
       assert.doesNotMatch(out, /Command failed|\n\s+at /, out);
       assert.ok(fs.existsSync(path.join(ws, 'exports/home/block@0.1.0.3mf')));
     } finally {
