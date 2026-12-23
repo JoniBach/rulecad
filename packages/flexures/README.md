@@ -5,6 +5,40 @@ JSCAD shape and a model: its stiffness, the strain its material sees at a travel
 Needs JSCAD, [`@rulecad/fea`](https://github.com/JoniBach/rulecad/tree/main/packages/fea) for its finite-element checks, and
 [`@rulecad/fixings`](https://github.com/JoniBach/rulecad/tree/main/packages/fixings), whose snap pins it passes on. Part of [rulecad](https://github.com/JoniBach/rulecad).
 
+<!-- contents -->
+**Contents**
+
+- [The flexures](#the-flexures)
+- [Printed flat](#printed-flat)
+- [Bent for real: the elastica](#bent-for-real-the-elastica)
+- [Out of the plane: the LET joint](#out-of-the-plane-the-let-joint)
+- [Folding: sheets printed flat that fold up](#folding-sheets-printed-flat-that-fold-up)
+- [Pinned where it must be: the constant-force mechanism](#pinned-where-it-must-be-the-constant-force-mechanism)
+- [Gripper jaws: a servo opens, springs grip](#gripper-jaws-a-servo-opens-springs-grip)
+  - [Against the arm's hand-built gripper](#against-the-arms-hand-built-gripper)
+- [Linkages, amplifiers and things that click](#linkages-amplifiers-and-things-that-click)
+  - [Three rests, a scale and a clutch](#three-rests-a-scale-and-a-clutch)
+  - [Two more bistables, and gear teeth with no play](#two-more-bistables-and-gear-teeth-with-no-play)
+- [Composing mechanisms](#composing-mechanisms)
+  - [Displacement first](#displacement-first)
+  - [Shaped beams: tapers and rounds](#shaped-beams-tapers-and-rounds)
+- [Lamina mechanisms](#lamina-mechanisms)
+  - [As it would behave: the physics](#as-it-would-behave-the-physics)
+  - [Modules](#modules)
+  - [More flexures](#more-flexures)
+  - [Springs that turn, and hinges that bend further](#springs-that-turn-and-hinges-that-bend-further)
+  - [Pivots that keep their axis, a joint that rolls, and a stage that turns](#pivots-that-keep-their-axis-a-joint-that-rolls-and-a-stage-that-turns)
+  - [Shaped by the solver: curves](#shaped-by-the-solver-curves)
+- [Joints that aren't flexures](#joints-that-arent-flexures)
+- [Lattices: a block that springs](#lattices-a-block-that-springs)
+- [Kirigami: rotating squares](#kirigami-rotating-squares)
+- [Negative- and zero-stiffness cells](#negative--and-zero-stiffness-cells)
+- [Developable mechanisms: a four-bar in a tube's wall](#developable-mechanisms-a-four-bar-in-a-tubes-wall)
+- [What the models are good for](#what-the-models-are-good-for)
+- [What the package exports](#what-the-package-exports)
+- [Sources](#sources)
+<!-- /contents -->
+
 ```js
 import { leaf, leafModel, parallelGuide, parallelGuideModel, serpentine, notchHinge, notchHingeModel, printable, flexureMaterial } from '@rulecad/flexures';
 import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };

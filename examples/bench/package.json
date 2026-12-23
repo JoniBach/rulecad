@@ -2,5 +2,13 @@
   "name": "rulecad-bench",
   "private": true,
   "type": "module",
-  "description": "Test blocks for rulecad's topology optimisation, to be printed and load-tested: levers (2D) and brackets (3D)."
+  "description": "Test blocks for rulecad's topology optimisation, to be printed and load-tested: levers (2D) and brackets (3D).",
+  "devDependencies": {
+    "@jscad/modeling": "^2.12.0",
+    "@rulecad/cad": "^0.19.0",
+    "@rulecad/flexures": "^0.14.1",
+    "@rulecad/gears": "^0.7.1",
+    "@rulecad/variables": "^0.8.0",
+    "manifold-3d": "^3.5.4"
+  }
 }

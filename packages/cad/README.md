@@ -6,6 +6,41 @@ check them for printing and for fit, version them by what fits, share them as li
 from the model's link). Every measurement in a design is a variable,
 and every variable says which rule it comes from: the printer, a standard (Cherry MX), or something you measured.
 
+<!-- contents -->
+**Contents**
+
+- [Looking into a design, and changing it](#looking-into-a-design-and-changing-it)
+  - [Projects and assemblies, by command](#projects-and-assemblies-by-command)
+- [The workspace](#the-workspace)
+  - [Finding a rule set](#finding-a-rule-set)
+  - [Your copies of the kit's rule sets](#your-copies-of-the-kits-rule-sets)
+  - [What `cad rules check` holds a set to](#what-cad-rules-check-holds-a-set-to)
+- [Links](#links)
+- [Variables](#variables)
+- [Versions](#versions)
+  - [Measurements: `cad measured`](#measurements-cad-measured)
+- [Parts](#parts)
+- [Models from elsewhere](#models-from-elsewhere)
+- [Assemblies](#assemblies)
+  - [Screwed joints: `fasten`](#screwed-joints-fasten)
+  - [Pins, magnets and printed bolts](#pins-magnets-and-printed-bolts)
+  - [Joints and poses](#joints-and-poses)
+  - [Motors](#motors)
+  - [Beams](#beams)
+  - [A frame from a size](#a-frame-from-a-size)
+  - [The lightest profiles](#the-lightest-profiles)
+  - [Building it](#building-it)
+- [Optimised parts](#optimised-parts)
+  - [Solid parts (3D)](#solid-parts-3d)
+  - [Analysis](#analysis)
+- [Boards](#boards)
+  - [Speed](#speed)
+  - [Assemblies: values from other parts](#assemblies-values-from-other-parts)
+- [Mechanisms printed flat](#mechanisms-printed-flat)
+- [Parts printed in place](#parts-printed-in-place)
+- [Checks](#checks)
+<!-- /contents -->
+
 ```sh
 npm create rulecad my-designs        # a workspace with a soap tray to start from; or by hand:
 mkdir my-designs && cd my-designs
@@ -402,7 +437,7 @@ fails), the version and changelog are put back as they were, and the release can
 releases and prints together.
 
 ```sh
-npx cad status                                     # versions, and what has changed since
+npx cad status                                     # versions, what has changed since, and designs not listed
 npx cad release keyboard/keycap -m "Looser slot" --dry-run    # see the suggested bump
 npx cad release keyboard/keycap -m "Looser slot" --push
 npx cad release keyboard --all -m "Legends" --push   # every changed object, then the project
@@ -610,9 +645,11 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   `cad link` work out is returned as data by functions the command prints, so a program gets it without running the
   command:
   - `@rulecad/cad/status`: `status(project?)` gives `{ workspace, projects: [{ project, version, objects: [{ name,
-    last, kind, reasons }] }] }` (`kind`: `first` for an object never released, `null` when it is up to date, else the
-    release its changes need); `since(d)` gives one object's `{ last, kind, reasons }`; `diff(d, from, to?)` compares
-    two releases, or one with the object now; `projects()` lists the workspace's projects.
+    last, kind, reasons }], unlisted }] }` (`kind`: `first` for an object never released, `null` when it is up to
+    date, else the release its changes need; `unlisted`: the designs in the project's `objects/` that its
+    `project.json` does not name, which `cad status` prints on a line of their own, `not listed in project.json`);
+    `unlisted(project, listed)` gives those alone; `since(d)` gives one object's `{ last, kind, reasons }`; `diff(d,
+    from, to?)` compares two releases, or one with the object now; `projects()` lists the workspace's projects.
   - `@rulecad/cad/releases`: `release(ref, { message, bump, force, dryRun, push, trailer, all }, { onPlan, onTagged })`
     releases an object or a project (a git commit and a tag each) and gives `{ releases: [{ tag, kind, from, reasons,
     objects?, tagged, pushed }] }`; `onPlan` and `onTagged` are told of each release as it goes. `history(ref)` gives

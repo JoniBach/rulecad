@@ -1816,6 +1816,8 @@ function printStatus(st) {
       console.log(
         `  ${x.name.padEnd(16)} ${x.last ? x.last.padEnd(8) : 'unreleased'} ${x.kind === 'first' ? '' : x.kind ? `changed since: needs a ${x.kind} release` : 'up to date'}`,
       );
+    // (designs in objects/ that project.json leaves out: named, so a project shows all it holds, issue #442)
+    if (p.unlisted?.length) console.log(`  not listed in project.json: ${p.unlisted.join(', ')}`);
   }
 }
 

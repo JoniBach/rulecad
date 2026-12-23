@@ -37,7 +37,7 @@
     "post": {
       "value": 12,
       "unit": "mm",
-      "rule": "Square: the pawl's 50 N at its top bends it to under 3 MPa"
+      "rule": "Across the pawl (16 mm along it): the pawl's 50 N at its top bends it to about 2 MPa (node projects/gears/report.mjs)"
     },
     "post_height": {
       "value": 14.4,

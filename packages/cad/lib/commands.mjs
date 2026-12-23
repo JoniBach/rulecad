@@ -508,7 +508,8 @@ export const COMMANDS = [
     group: 'versions',
     usage: '[project]',
     options: [],
-    help: `  cad status [project]              each object's version, and whether it has changes since its last release`,
+    help: `  cad status [project]              each object's version, and whether it has changes since its last release
+                                    (and, on a line of their own, the designs in objects/ that project.json does not list)`,
   },
   {
     name: 'release',
