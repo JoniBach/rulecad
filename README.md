@@ -4,6 +4,12 @@ A kit for designing physical things you can trace, check, share and print. Small
 JavaScript modules with **no dependencies** (shapes uses the JSCAD you already have), the same in a browser and in
 Node 22.13 or later, no build step, with types for your editor, MIT licensed (the rule data is CC0).
 
+![The soap tray every new project starts with: front, side, top, bottom and two three-quarter views](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/soap-tray.png)
+
+The soap tray every new project starts with, as `npx cad preview home/soap-tray` draws it (a photograph of one
+printed will go beside it). [The gallery](docs/guides/gallery.md) has a picture of each of the kit's own designs:
+gearboxes, a drawing arm, frames of beams, optimised parts and a keyboard board.
+
 **Documentation:** [a page for each library](https://jonibach.github.io/rulecad/docs/), with live demonstrations of
 the ones that run in a browser.
 

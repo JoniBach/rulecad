@@ -43,7 +43,6 @@ const KEPT = {
   '@rulecad/model-link': { mesh: 'mendMesh', frame: 'frameMatrix' },
   '@rulecad/motors/diagram': { curve: 'torqueCurve' },
   '@rulecad/pcb': { grid: 'keyGrid', mount: 'mountHole', bounds: 'outlineBox' },
-  '@rulecad/robots': { refuse: 'refusal' },
   '@rulecad/printcheck': { shape: 'meshPieces' },
 };
 

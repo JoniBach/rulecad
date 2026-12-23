@@ -142,6 +142,15 @@ test("docs: every picture in a package's README is on its page, copied beside it
   assert.ok(pictures >= 7, `the READMEs' pictures were found (${pictures})`);
 });
 
+test("docs: a guide's pictures are on its page, copied beside it, as the gallery's are (issue #437)", () => {
+  const guide = fs.readFileSync(path.join(ROOT, 'docs/guides/gallery.md'), 'utf8');
+  const want = [...guide.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)].length,
+    srcs = [...read('docs', 'gallery', 'index.html').matchAll(/<img src="(img\/[^"]+)" alt="">/g)].map((m) => m[1]);
+  assert.ok(want >= 20, `the gallery's pictures were found (${want})`);
+  assert.equal(srcs.length, want, `${want} pictures in the gallery, ${srcs.length} on its page`);
+  for (const s of srcs) assert.ok(fs.existsSync(path.join(out, 'docs', 'gallery', s)), `${s} is copied`);
+});
+
 test("docs: the pages' import map names every entry and subpath of every small package, each a file on the site", () => {
   const html = read('docs/fixings/index.html'),
     map = JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;

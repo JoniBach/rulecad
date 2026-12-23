@@ -19,6 +19,7 @@ import { sample, chainOf } from './task.mjs';
 import { carriageChecks } from './guides.mjs';
 import { loadsOn } from './belts.mjs';
 import * as modelLink from '@rulecad/model-link';
+import { mul as matrixMul } from '@rulecad/model-link/matrix';
 import { sub, dot, scale, cross, norm } from './helpers.mjs';
 import { jointDriven, jointMoves, jointSlides } from './joint-kinds.mjs';
 
@@ -668,7 +669,7 @@ function jointAccel(s, f, { placeItems, mul }, carried, { id, base, poses, loads
 
 // The plans worked out, one for each built assembly: plannedAccel depends only on the assembly as built
 const plans = new WeakMap();
-const MODEL_LINK = { placeItems: modelLink.placeItems, jointValues: modelLink.jointValues, mul: modelLink.mul };
+const MODEL_LINK = { placeItems: modelLink.placeItems, jointValues: modelLink.jointValues, mul: matrixMul };
 
 /**
  * The acceleration a task is planned at, and what the motors can give each joint: the one figure cad check says

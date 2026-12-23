@@ -53,9 +53,6 @@ export {
   DOFS,
   JOINTS,
   jointType,
-  mul,
-  inv,
-  turn,
   frameMatrix,
   frame,
   pathLength,
@@ -67,3 +64,26 @@ export { filename, fabName, fromSTL, stl, stlFile, thingOf, threemf } from './fi
 export { mendMesh, mesh } from './mesh.mjs';
 export { bambu3mf } from './bambu3mf.mjs';
 export { zip } from './zip.mjs';
+
+// The transform sums are on their own subpath, @rulecad/model-link/matrix (#491). The main entry passes them on for
+// one more release, the same functions, so a design that imports them from here keeps building.
+import { mul as matrixMul, inv as matrixInv, turn as matrixTurn } from './motion.mjs';
+/**
+ * m · n, two 3 × 4 transforms by rows. Moved to @rulecad/model-link/matrix (#491); kept here for one release.
+ * @deprecated import mul from @rulecad/model-link/matrix
+ * @type {typeof matrixMul}
+ */
+export const mul = matrixMul;
+/**
+ * The inverse of a rigid 3 × 4 transform. Moved to @rulecad/model-link/matrix (#491); kept here for one release.
+ * @deprecated import inv from @rulecad/model-link/matrix
+ * @type {typeof matrixInv}
+ */
+export const inv = matrixInv;
+/**
+ * A turn about x, then y, then z (degrees), as an assembly's rotate. Moved to @rulecad/model-link/matrix (#491); kept
+ * here for one release.
+ * @deprecated import turn from @rulecad/model-link/matrix
+ * @type {typeof matrixTurn}
+ */
+export const turn = matrixTurn;

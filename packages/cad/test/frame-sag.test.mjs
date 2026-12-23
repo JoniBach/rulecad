@@ -44,7 +44,8 @@ test('frame.deflection: a 3 m rail of 2020 on its own weight alone fails its spa
           `
           const { buildAssembly } = await import(${lib('assembly.mjs')});
           const { frameShape } = await import(${lib('framecheck.mjs')});
-          const { placeItems, jointValues, mul } = await import('@rulecad/model-link');
+          const { placeItems, jointValues } = await import('@rulecad/model-link');
+          const { mul } = await import('@rulecad/model-link/matrix');
           const sh = frameShape(await buildAssembly('frame/rail'), { placeItems, jointValues, mul });
           console.log(JSON.stringify({ most: sh.most, label: sh.label }));
         `,

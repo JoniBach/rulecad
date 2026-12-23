@@ -3,6 +3,8 @@
 A walk from an empty folder to a part of your own, checked against the thing it fits. It takes about twenty minutes
 and needs Node 22.13 or later. Every file and command here is run by the tests as written, so what you type is what works.
 
+![Where it ends: a wall hook of your own, checked against the screw that holds it up](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/tutorial-hook-on-screw.png)
+
 The words used:
 
 - **Workspace**: the folder your designs live in.

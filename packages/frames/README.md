@@ -51,6 +51,7 @@ designing physical things where every measurement says which rule it comes from.
 - [Formulas](#formulas)
 - [What it rests on](#what-it-rests-on)
 - [Exports](#exports)
+  - [Every export](#every-export)
 - [Licence](#licence)
 - [Stability](#stability)
 <!-- /contents -->
@@ -1954,6 +1955,22 @@ printed teeth's shear strength (`shear`), how square the belt must lie (`line`, 
 (`sold`). The hobby pulley's and idler's own sizes are `community` figures from their sellers.
 
 ## Exports
+
+Everything below comes from `@rulecad/frames`. The same functions are also given by topic, for a shorter list to
+find a part in:
+
+- `@rulecad/frames/guides`: what moves along a frame. Rails and their jig, V-wheels and the printed slider, rods with
+  their holders, carriage, motor plate and endstop mount, a rod's sag and a screw's buckling and whip, and a belt
+  drive (`rail`, `wheelsModel`, `rodsLayout`, `rodSag`, `beltLayout`, ...).
+- `@rulecad/frames/panels`: what closes a frame in. Panels and the printed parts that hold them, and a door's hinges,
+  handle, latch and catch (`panelModel`, `panelClip`, `hinge`, `latch`, ...).
+- `@rulecad/frames/joints`: what holds beams together. Joins and their stiffness, printed brackets and plates, bought
+  fittings, slot nuts and carriers (`joinModel`, `bracketModel`, `boughtFitting`, `slotNut`, ...).
+
+`import { railModel, rail } from '@rulecad/frames/guides'` gives the very functions `@rulecad/frames` gives, so either
+import works and the two can be mixed.
+
+### Every export
 
 | Export | What |
 |---|---|

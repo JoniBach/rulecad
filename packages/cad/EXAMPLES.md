@@ -10,6 +10,8 @@ examples use earlier files where it saves repeating them.
 
 ## 1. Parts: a support that breaks away, and a second filament
 
+![A tag with a raised legend in a second filament, on a brim that breaks away](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-01-tag.png)
+
 A tag with a raised legend on top, printed as one object in two filaments, standing on a breakaway brim. `main`
 returns named parts; the `.json` says what each is for.
 
@@ -70,6 +72,8 @@ The print file groups the three parts as one object, the legend on its own slot,
 
 ## 2. Variants, then a release
 
+![The long variant of the same tag: 80 mm, from the same design](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-02-tag-long.png)
+
 A variant is a named set of inputs, kept beside the design rather than as a copy: a long tag next to the standard
 one, a short one beside it. They are `variants` entries in the `.json` (values a variable's `tweak` range allows),
 built as `home/tag:long`.
@@ -117,6 +121,8 @@ npx cad release home/tag -m "First tag" --dry-run
 ```
 
 ## 3. Joints and poses: a lid on a hinge
+
+![A box with its lid on a hinge, shut](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-03-hinged-box.png)
 
 A box with a lid is one assembly, with the lid on a revolute joint between two anchors. The base and the lid name
 their anchors in their `.json`; the poses say where the joint stands. The workspace already has a `box` and a `lid` of
@@ -207,6 +213,8 @@ collides on the way. The link carries the joint as a slider: `npx cad link home/
 
 ## 4. A model from elsewhere: measured into rules, and matched
 
+![The box base that cad measure reads back](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-04-hinge-base.png)
+
 Something you must fit (a socket, a maker's part) is best measured from its model, not guessed. Here the model is the
 box base exported as a 3MF, standing in for a file from a model site: `cad measure` reads its sections into a draft
 rule set, and `cad match` lays the model over a design and reports how far apart their surfaces are.
@@ -223,6 +231,8 @@ The rule set `rules/basemodel.json` has every value as `kind: estimate` with the
 against its own export is exact; against someone else's model, a deliberate clearance shows as an even offset.
 
 ## 5. An optimised part, analysed
+
+![A lever arm with its material where it bends least](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-05-arm.png)
 
 A lever arm: where to put material so it bends least under a load, with bosses kept round the bolt and the pin. The
 problem is a file in the project's `problems/`.
@@ -283,6 +293,8 @@ or the solver changes. `check` analyses the part as drawn, on cells half the siz
 whether the stiffness has settled (and, with `min_safety`, the peak stress).
 
 ## 6. A board, and a case that reads it
+
+![A four-key pad on its board, screwed into its case](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-06-padcase.png)
 
 A four-key pad: keys in a matrix, one diode each, and a Pico beside them. Every track is drawn by rule; the
 checks run the fab's design rules. Then a printed case for it, which reads the board's size and holes, and the board
@@ -433,6 +445,8 @@ inserts, with the case's 18.3 g of plastic.
 
 ## 7. A mechanism printed flat
 
+![A leaf spring and a block that flicks, in one piece](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-07-flick.png)
+
 A leaf spring and a block that flicks, drawn in one plane and printed on its side. The lamina's checks come out with
 the print checks: it prints free, its sequence is clear, and a hard stop catches the leaf before its strain limit.
 
@@ -490,6 +504,8 @@ the force on each step. The launcher in `examples/bench/projects/launcher` is th
 frame, catches, a trigger, and a shot.
 
 ## 8. Gears: a focus slider on a rack and pinion
+
+![A focus slider: a knob turns a pinion, a rack carries the slide](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-08-slider.png)
 
 A slide for a phone or a small camera, moved by a knob: a pinion turns, and a rack carries the slide along. The gears
 come from `v.gears` (`@rulecad/gears`), drawn from their module and teeth; the assembly says which gear drives which,
@@ -644,6 +660,8 @@ To see the gears' geometry, `@rulecad/gears/diagram` draws a pair the way a text
 the line of action and the path of contact.
 
 ## 9. A gearbox: a spool winder through a planetary
+
+![A spool winder: a crank through a 4:1 planetary gearbox](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-09-winder.png)
 
 A crank that winds a spool four times for each turn: a planetary gearbox, the crank on the carrier, the spool on the
 sun, the ring held in the case. `planetary()` in `@rulecad/gears` finds the teeth for the ratio and checks that they
@@ -925,6 +943,8 @@ carrier, the same way`, and each planet's centre distance and contact ratio. The
 check fails it: it can't mesh with the sun and the ring at once there.
 
 ## 10. A motor: the focus slider, driven
+
+![The focus slider again, driven by a small geared stepper](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-10-driven.png)
 
 The same slide, with a 28BYJ-48 geared stepper in place of the knob: 5 V, a few pounds to buy, slow and strong. A motor in an
 assembly is an item with `"motor"`, drawn from `@rulecad/motors`, bought and not printed. Its shaft turns the joint it
@@ -1374,6 +1394,8 @@ measured figures.
 
 ## 11. A robot joint: a stepper through a compound planetary
 
+![A shoulder: a NEMA 17 through a 38:1 compound planetary](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-11-shoulder.png)
+
 A shoulder for a small desktop arm: a NEMA 17 turning a 38:1 gearbox on one axis, 500 g at 150 mm on the output. The
 gearbox is a compound planetary: two rings a few teeth apart, one held and one the output, with stepped planets (18 teeth on the
 held ring and the sun, 21 on the output ring). `compoundPlanetary` found the teeth; three planets of 18/21, a sun of 18,
@@ -1657,6 +1679,8 @@ the arm: stalled against a stop, the 7.44 N m at the output puts 33 MPa on the p
 equation, for teeth 8 mm wide), against PLA's 39. Give that a home switch, or a smaller current.
 
 ## 12. A machine from its task: a SCARA arm that draws
+
+![A two-link arm that draws on an A5 sheet](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-12-arm-scara.png)
 
 A two-link arm with a pen, standing on a bench, draws on an A5 sheet to 0.3 mm at 50 mm/s. That sentence is the
 design's first line and everything else follows from it: where the sheet goes, how long the links are, what turns them,
@@ -2833,6 +2857,8 @@ twist and the repeatability; the pen's drag, and whether the rubber bands bias t
 Print the shoulder's coupon before the whole arm, then measure, then `cad measured`, then read the budget again.
 
 ## 13. The same arm, lifting: upright, a gripper, a Z axis
+
+![The arm on a wall, with a gripper](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-13-arm-upright.png)
 
 Chapter 12's arm has vertical joints: gravity never loads a motor, the pen hardly weighs anything, and its figures are about drawing straight. This chapter bolts the same parts to a wall so the joints' axes are level. Now the motors hold the arm up, a payload hangs off the end, and the numbers that matter are the shoulder's torque, the bearing's moment, the links' bend and what happens with the power off. Every part of chapter 12's arm stays: the base, the gearboxes, the upper arm, the forearm. What's new is a compliant gripper where the pen holder bolted, and then, on its own stand, a small Z axis that could bolt to the same place.
 
@@ -4347,6 +4373,8 @@ Read the check's output and the table at the top together, and three things stan
 The figures that are `estimate` above wait on the bench: the gearbox's real efficiency for holding, the link's sag against FE, the leaf's force against `leafModel`, the friction of a jaw on what it holds and the jaw lever `lift.grip_lever`, the belt's working load, and the motor's torque figures as the catalogue gives them. Bench tests 14, 15 and 17 in `examples/bench/projects/benchmarks/MEASURE.md` measure the gearbox and the tool; for the gripper, the test is a 50 g weight on a thread held and shaken, then a 100 g one with a pad; for the Z axis, how far the carriage moves when a load is added, and whether the motor's gearbox slips. As in chapter 12, `cad measured` writes each result back where its estimate was, and the budget moves.
 
 ## 14. A leg from the arm's parts: a stand, then a quadruped on paper
+
+![One leg on a stand made from the arm's gearboxes](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-14-leg-stand.png)
 
 The shoulder gearbox that holds a drawing arm still also holds a leg up. This chapter takes the arm's hip and elbow, turns them on
 their side, and asks them to stand on a kitchen scale: one leg on a stand first, then four of them on a body as a design exercise.
@@ -6195,6 +6223,8 @@ Said plainly, because a gait that passes these checks is not a robot that walks:
 
 ## 15. Fixings: a bracket screwed on
 
+![A shelf bracket screwed to its wall plate](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-15-shelf.png)
+
 A small shelf bracket and the wall plate it screws to. Every hole and seat in them comes from `v.fixings`, named by its
 thread and never by a typed diameter: a counterbore and its clearance hole for the screws' heads, a pilot the screw
 cuts its own thread in, a boss for a heat-set insert, a slot a nut drops into, and countersinks. The assembly says which
@@ -6543,6 +6573,8 @@ pilots at five sizes, insert holes, nut pockets and slots at three fits, a count
 time it is built.
 
 ## 16. A frame: beams, joins and an axis
+
+![A box of 2020 beams with a moving axis along its top](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-16-frame-box.png)
 
 A small box of aluminium extrusion with a moving axis along its top: the kind of frame a camera slider, a plotter or a
 test rig starts from. Every beam is one profile, MISUMI's 2020 (`2020-misumi-hfs5`), placed by its two ends, so its
@@ -6901,6 +6933,8 @@ The frame's own sag and sway under the carriage's load, and its lowest frequency
 265 to 267).
 
 ## 17. Printed beams: a small case as a kit
+
+![A case for a Raspberry Pi 4 with every beam printed](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-17-case-printed.png)
 
 A case for a Raspberry Pi 4 with every beam printed: no bar to buy, no saw, no tap. The frame is drawn first in
 aluminium, MISUMI's 2020 (`2020-misumi-hfs5`), and the check is asked which of its beams could be printed in PETG

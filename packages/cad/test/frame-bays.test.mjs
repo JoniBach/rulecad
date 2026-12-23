@@ -66,7 +66,8 @@ test("the two readers of a frame's bays agree: cad check's solve and the build f
         const { buildAssembly } = await import(${lib('assembly.mjs')});
         const { frameModelOf } = await import(${lib('framecheck.mjs')});
         const { baysOf } = await import(${lib('framebuild.mjs')});
-        const { placeItems, jointValues, mul } = await import('@rulecad/model-link');
+        const { placeItems, jointValues } = await import('@rulecad/model-link');
+        const { mul } = await import('@rulecad/model-link/matrix');
         const key = (b) => [...b.beams].sort().join('-'), out = {};
         for (const name of ${JSON.stringify(Object.keys(frames))}) {
           const s = await buildAssembly('frame/' + name), fm = frameModelOf(s, { placeItems, jointValues, mul });

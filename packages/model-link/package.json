@@ -8,6 +8,10 @@
       "types": "./model-link.d.mts",
       "default": "./model-link.mjs"
     },
+    "./matrix": {
+      "types": "./matrix.d.mts",
+      "default": "./matrix.mjs"
+    },
     "./codes": {
       "types": "./codes.d.mts",
       "default": "./codes.mjs"

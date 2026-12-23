@@ -3,6 +3,7 @@
 // checks) were reachable from `@rulecad/flexures` and became names a design could rely on. The entry now lists its
 // names, and this test holds them to the list below: a name added or taken away is a deliberate change to the list.
 // Every name a README, another package, an example or a template uses is public; the rest of core.mjs is internal.
+// need, the input check, moved to the @rulecad/flexures/inputs subpath (#491).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as entry from '@rulecad/flexures';
@@ -99,7 +100,6 @@ const PUBLIC = [
   'models',
   'neckFE',
   'neckHingeModel',
-  'need',
   'notchHinge',
   'notchHingeModel',
   'parallelGuide',
@@ -176,6 +176,10 @@ const PUBLIC = [
 // core.mjs's helpers the flexures are built from, which the entry keeps to itself
 const INTERNAL = ['STRAIN_CAP', 'beamProfile', 'materialOf', 'spiralPath', 'strainVerdict', 'waveSpringPath'];
 
+// core.mjs's names given by a subpath and not by the entry: need, the input check for a model of your own, is on
+// @rulecad/flexures/inputs (#491), as a helper rather than a flexure
+const SUBPATH_ONLY = ['need'];
+
 test('the entry exports exactly the stated list of names', () => {
   const names = Object.keys(entry).sort(),
     added = names.filter((n) => !PUBLIC.includes(n)),
@@ -186,7 +190,7 @@ test('the entry exports exactly the stated list of names', () => {
 });
 
 test("core.mjs's internal helpers are not reachable from the entry", () => {
-  for (const n of INTERNAL) {
+  for (const n of [...INTERNAL, ...SUBPATH_ONLY]) {
     assert.ok(n in core, `${n} is still core.mjs's own`);
     assert.ok(!(n in entry), `${n} is reachable from @rulecad/flexures`);
   }
@@ -194,7 +198,9 @@ test("core.mjs's internal helpers are not reachable from the entry", () => {
 
 test('every name core.mjs exports is either public or listed as internal', () => {
   // a new export in core.mjs must be sorted on purpose, not left out of the entry by accident
-  const unsorted = Object.keys(core).filter((n) => !PUBLIC.includes(n) && !INTERNAL.includes(n));
+  const unsorted = Object.keys(core).filter(
+    (n) => !PUBLIC.includes(n) && !INTERNAL.includes(n) && !SUBPATH_ONLY.includes(n),
+  );
   assert.deepEqual(unsorted, [], `core.mjs exports names neither public nor internal: ${unsorted.join(', ')}`);
 });
 

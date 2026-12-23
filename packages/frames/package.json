@@ -12,6 +12,18 @@
       "types": "./check.d.mts",
       "default": "./check.mjs"
     },
+    "./guides": {
+      "types": "./topic-guides.d.mts",
+      "default": "./topic-guides.mjs"
+    },
+    "./panels": {
+      "types": "./topic-panels.d.mts",
+      "default": "./topic-panels.mjs"
+    },
+    "./joints": {
+      "types": "./topic-joints.d.mts",
+      "default": "./topic-joints.mjs"
+    },
     "./codes": {
       "types": "./codes.d.mts",
       "default": "./codes.mjs"

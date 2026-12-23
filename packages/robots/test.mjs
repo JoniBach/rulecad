@@ -10,7 +10,6 @@ import {
   jacobian,
   manipulability,
   singularityDistance,
-  zeros,
   reach,
   sheetFrame,
   sheetCorners,
@@ -23,6 +22,7 @@ import {
   replay,
   gaitBlocks,
 } from '@rulecad/robots';
+import { zeros } from './kinematics.mjs'; // (a helper of the package's own, not exported by it: #491)
 
 const near = (a, b, tol, what = '') => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b} (±${tol})`);
 const nearAll = (a, b, tol, what = '') => {

@@ -134,7 +134,8 @@ test('the belt, motor and load checks give the same findings run alone, in eithe
       import { loadChecks } from ${lib('loads.mjs')};
       import { motorWork } from ${lib('motorsvg.mjs')};
       import { materialOf } from ${lib('list.mjs')};
-      import { placeItems, jointValues, mul } from '@rulecad/model-link';
+      import { placeItems, jointValues } from '@rulecad/model-link';
+      import { mul } from '@rulecad/model-link/matrix';
       const helpers = { placeItems, jointValues, mul };
       async function run(order) {
         const s = await buildAssembly('frame/x-belt'), out = {};
@@ -206,7 +207,8 @@ test("the frame's solve hands each rail guide's beam sag to the error budget rat
       import { guideBudgetFindings } from ${lib('guides.mjs')};
       import { accuracyOf } from ${lib('task.mjs')};
       import { taskData } from ${lib('buildpage.mjs')};
-      import { placeItems, jointValues, mul } from '@rulecad/model-link';
+      import { placeItems, jointValues } from '@rulecad/model-link';
+      import { mul } from '@rulecad/model-link/matrix';
       const s = await buildAssembly('slide/axis'), found = [], budget = [];
       const keys = Object.keys(s);
       const solved = frameChecks(s, (level, text, card, extra = {}) => found.push({ code: extra.code, values: extra.values, refs: extra.refs }), { placeItems, jointValues, mul });
