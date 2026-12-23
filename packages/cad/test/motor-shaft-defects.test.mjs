@@ -8,7 +8,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import jscad from '@jscad/modeling';
 import { motorModel } from '@rulecad/motors';
-import { placeItems, jointValues, mul } from '@rulecad/model-link';
+import { placeItems, jointValues } from '@rulecad/model-link';
+import { mul } from '@rulecad/model-link/matrix';
 import { motorChecks, shaftFit } from '../lib/motors.mjs';
 
 const helpers = { placeItems, jointValues, mul };

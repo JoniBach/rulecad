@@ -40,17 +40,8 @@ import { closest, closestAt, inside, distanceToFace, overlapAt } from '@rulecad/
 import { keys as keyCentres, readLayout } from './layout.mjs';
 import { jointDriven, jointMoves, jointSlides, jointTurns } from './joint-kinds.mjs';
 import { ITEM_CARRIES, OBJECT_CARRIES, builderOf, carried, kindsOf, oneKind } from './items.mjs';
-import {
-  JOINTS,
-  jointType,
-  frameMatrix as frame,
-  turn,
-  mul,
-  inv,
-  jointValues,
-  placeItems,
-  jointMatrix,
-} from '@rulecad/model-link';
+import { JOINTS, jointType, frameMatrix as frame, jointValues, placeItems, jointMatrix } from '@rulecad/model-link';
+import { turn, mul, inv } from '@rulecad/model-link/matrix';
 import {
   gearModel,
   internalModel,

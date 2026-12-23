@@ -1,7 +1,8 @@
 // A motor turning what it drives, as one animated SVG: the gears cut across their shafts, each part's outline drawn
 // once and moved as a rigid body (a turn and a slide per frame), so a gearbox of fine teeth stays small. A section is
 // taken at the middle of each gear (rings, suns, planets) and of the part with the load, up to three, side by side.
-import { jointValues, placeItems, mul } from '@rulecad/model-link';
+import { jointValues, placeItems } from '@rulecad/model-link';
+import { mul } from '@rulecad/model-link/matrix';
 import { axisFrame, sliceAt } from './seats.mjs';
 import { loops } from './mesh.mjs';
 import { trainFrom, axisOf } from './motors.mjs';

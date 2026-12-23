@@ -6,7 +6,8 @@
 // tool comes from (its anchor's z points out along the screw): whatever stands on that line must go on after it.
 // Works on the assembly's top-level items; a component (an assembly used as an item) is one step.
 import crypto from 'node:crypto';
-import { placeItems, jointValues, mul } from '@rulecad/model-link';
+import { placeItems, jointValues } from '@rulecad/model-link';
+import { mul } from '@rulecad/model-link/matrix';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { paths } from './workspace.mjs';
 import { motorScrews } from './motors.mjs';

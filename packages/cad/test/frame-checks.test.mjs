@@ -1033,7 +1033,8 @@ test("frame checks: an open cube racks with a low stiffness and one brace stiffe
             `
       const { buildAssembly } = await import(${JSON.stringify(pathToFileURL(path.join(path.dirname(BIN), '../lib/assembly.mjs')).href)});
       const { frameChecks } = await import(${JSON.stringify(pathToFileURL(path.join(path.dirname(BIN), '../lib/framecheck.mjs')).href)});
-      const { placeItems, jointValues, mul } = await import('@rulecad/model-link');
+      const { placeItems, jointValues } = await import('@rulecad/model-link');
+      const { mul } = await import('@rulecad/model-link/matrix');
       const s = await buildAssembly('frame/gantry'), out = [];
       s.task = ${JSON.stringify(task)}; s.motion.drives = ${JSON.stringify(drives)};
       frameChecks(s, (level, text, card, extra) => out.push({ level, text, ...extra }), { placeItems, jointValues, mul });

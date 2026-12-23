@@ -24,13 +24,6 @@ const unit = (a) => {
 export function refusal(code, text) {
   return Object.assign(new Error(text), { code });
 }
-/**
- * The old name of refusal, kept for one release (#490): @rulecad/fea's refuse throws its refusal, where this one
- * gives the Error back for the caller to throw, so this one is refusal.
- * @deprecated use refusal
- * @type {typeof refusal}
- */
-export const refuse = refusal;
 
 /** @typedef {[number, number, number]} Vec3 */
 /** @typedef {number[]} Rigid a rigid transform: 12 numbers, three rows of four */
@@ -443,7 +436,8 @@ export function checkChain(spec) {
 }
 
 /**
- * A joint value of 0 for each joint a chain drives: its home pose.
+ * A joint value of 0 for each joint a chain drives: its home pose. The package's own helper, not exported by
+ * @rulecad/robots (#491).
  */
 export const zeros = (c) => new Array(c.dof).fill(0);
 const expand = (c, q) => META.get(c).rule.map(([k, r, o]) => q[k] * r + o);

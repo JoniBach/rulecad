@@ -1,4 +1,5 @@
-import { jointType, jointValues, placeItems, mul, inv } from './model-link/model-link.mjs';
+import { jointType, jointValues, placeItems } from './model-link/model-link.mjs';
+import { mul, inv } from './model-link/matrix.mjs';
 import { $, el } from './common.mjs';
 import { creases } from './scene.mjs';
 
