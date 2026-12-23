@@ -258,3 +258,119 @@ test(
     }
   },
 );
+
+// Other spellings of a workspace's folder (issue #500, the attack round): its accents written as a letter and a mark
+// (macOS takes é and e with a combining accent for one name), and a link elsewhere to the folder. Each names the
+// workspace's own files, so a link in its rules/ out to a file elsewhere is refused through them too; before, only
+// other capitals were taken for the workspace, and these read the file the link led to.
+test(
+  'a workspace named with its accents spelt otherwise, or through a link to its folder, still refuses a link out',
+  LINKS,
+  () => {
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-spellings-')));
+    try {
+      const ra = path.join(top, 'd\u00e9signs'),
+        rb = path.join(top, 'b');
+      for (const r of [ra, rb]) fs.mkdirSync(path.join(r, 'rules'), { recursive: true });
+      fs.writeFileSync(path.join(rb, 'secret.json'), '{"secret":1}');
+      fs.symlinkSync(path.join(rb, 'secret.json'), path.join(ra, 'rules', 'own.json'));
+      fs.symlinkSync(ra, path.join(top, 'alias'), 'junction');
+      const a = openWorkspace(ra),
+        refused = (f) =>
+          assert.throws(() => withWorkspace(a, () => readJson(f)), { code: 'workspace.outside' }, `read through ${f}`);
+      refused(path.join(ra, 'rules', 'own.json'));
+      refused(path.join(top, 'alias', 'rules', 'own.json'));
+      if (process.platform === 'darwin') {
+        refused(path.join(top, 'de\u0301signs', 'rules', 'own.json'));
+        refused(path.join(top, 'DE\u0301SIGNS', 'rules', 'own.json'));
+      }
+      // and a file of the folder the link leads out of is still read where it is named so (not the workspace's)
+      assert.deepEqual(
+        withWorkspace(a, () => readJson(path.join(rb, 'secret.json'))),
+        { secret: 1 },
+      );
+    } finally {
+      remove(top);
+    }
+  },
+);
+
+test(
+  'a memory host takes its root with its accents spelt otherwise for its own, on macOS',
+  { skip: process.platform !== 'darwin' },
+  () => {
+    const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-memory-accents-')));
+    try {
+      const root = path.join(top, 'd\u00e9signs');
+      fs.mkdirSync(root);
+      fs.writeFileSync(path.join(root, 'disc.txt'), 'on the disc');
+      const h = memoryHost({ 'mem.txt': 'in memory' }, { root });
+      assert.equal(insideRoot(root, path.join(top, 'de\u0301signs', 'disc.txt')), true);
+      assert.throws(
+        () => h.readText(path.join(top, 'de\u0301signs', 'disc.txt')),
+        { code: 'ENOENT' },
+        'not read from the disc',
+      );
+    } finally {
+      remove(top);
+    }
+  },
+);
+
+// Two workspaces in memory at the one folder (/rulecad-memory, unless given another), building at once: a design in one
+// that reads another's numbers was taken for a loop when the other workspace was building that one
+test('two workspaces in memory at one folder build designs that read each other by name at once', async () => {
+  const saved = process.env.CAD_NO_CACHE;
+  process.env.CAD_NO_CACHE = '1';
+  try {
+    const obj = (name, uses) => {
+      const j = JSON.parse(template('object.json').replaceAll('NAME', name));
+      if (uses) j.uses = [...(j.uses || []), uses];
+      return JSON.stringify(j);
+    };
+    const mem = (first) =>
+      memoryHost({
+        'cad.config.json': '{}',
+        'package.json': JSON.stringify({ type: 'module' }),
+        'projects/demo/project.json': JSON.stringify({ name: 'demo', objects: ['box', 'lid'] }),
+        'projects/demo/objects/box.json': obj('box', first === 'box' ? 'demo/lid' : null),
+        'projects/demo/objects/box.js': template('object.js').replaceAll('NAME', 'box'),
+        'projects/demo/objects/lid.json': obj('lid', first === 'lid' ? 'demo/box' : null),
+        'projects/demo/objects/lid.js': template('object.js').replaceAll('NAME', 'lid'),
+      });
+    const a = openWorkspace(undefined, mem('box')),
+      b = openWorkspace(undefined, mem('lid'));
+    assert.equal(a.root, b.root);
+    const [ra, rb] = await Promise.all([
+      build(locate('demo/box', { workspace: a }), {}, { trusted: true, workspace: a }),
+      build(locate('demo/lid', { workspace: b }), {}, { trusted: true, workspace: b }),
+    ]);
+    assert.ok(ra.values && rb.values);
+  } finally {
+    if (saved == null) delete process.env.CAD_NO_CACHE;
+    else process.env.CAD_NO_CACHE = saved;
+  }
+});
+
+// The note that Node below 25 keeps designs off the network by rulecad alone was said once a process: the second
+// workspace to run a design in the sandbox was never told
+test('each of two workspaces is told that its Node keeps designs off the network by rulecad alone', async (t) => {
+  const { networkWarning, canSandbox } = await import('../lib/sandbox.mjs');
+  if (!networkWarning() || !canSandbox())
+    return t.skip('this Node keeps designs off the network itself, or has no sandbox');
+  const saved = process.env.CAD_NO_CACHE;
+  process.env.CAD_NO_CACHE = '1';
+  try {
+    const a = openWorkspace(undefined, inMemory('/rulecad-memory', 'x1c', 40)),
+      b = openWorkspace(undefined, inMemory('/rulecad-memory', 'x1c', 25));
+    for (const w of [a, b]) await build(locate('demo/box', { workspace: w }), {}, { workspace: w });
+    for (const w of [a, b])
+      assert.ok(
+        w.notes.some((n) => /off the network/.test(n)),
+        w.notes.join('\n'),
+      );
+  } finally {
+    if (saved == null) delete process.env.CAD_NO_CACHE;
+    else process.env.CAD_NO_CACHE = saved;
+  }
+});

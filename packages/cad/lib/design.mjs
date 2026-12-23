@@ -135,7 +135,9 @@ export function locateIn(project, name, where) {
  * Whether a name in a design's uses is another object (project/name, with a slash) rather than a rule set.
  */
 export const isObjectRef = (u) => String(u).includes('/');
-const building = new Set();
+// (each workspace's own: two open in one process may each build a design of the same name at once, even at one folder,
+// as two workspaces in memory are at /rulecad-memory unless given another; issue #500)
+const building = new WeakMap();
 /**
  * The numbers of the objects a design uses ("macropad/pcb"), each built first if it must be, as rule sets named after
  * them: { sets, extra, files }.
@@ -149,10 +151,10 @@ export async function objectSets(d, object, { trusted = false } = {}) {
   for (const u of object.uses || [])
     if (!isObjectRef(u)) plainName(u, 'rule set name', `${path.relative(wsRoot(), d.json)}, in its "uses"`);
   if (!refs.length) return { sets, extra, files };
-  // (by workspace too: two workspaces open in one process may each build a design of the same name at once)
   const self = `${d.project}/${d.name}`,
-    mark = (ref) => `${wsRoot()}\n${ref}`;
-  building.add(mark(self));
+    w = workspace(),
+    mine = building.get(w) ?? building.set(w, new Set()).get(w);
+  mine.add(self);
   try {
     for (const u of refs) {
       // (from the object's file: a design reference, never a path that locate() would also take)
@@ -162,7 +164,7 @@ export async function objectSets(d, object, { trusted = false } = {}) {
         );
       const [ref, want] = u.split('@'),
         exact = /^\d+\.\d+\.\d+$/.test(want || '');
-      if (building.has(mark(ref)))
+      if (mine.has(ref))
         throw new Error(
           `${self} and ${ref} read each other's numbers: one of them has to give its numbers to the other, not both`,
         );
@@ -199,7 +201,7 @@ export async function objectSets(d, object, { trusted = false } = {}) {
       }
     }
   } finally {
-    building.delete(mark(self));
+    mine.delete(self);
   }
   return { sets, extra, files: [...new Set(files)].sort() };
 }

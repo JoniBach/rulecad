@@ -633,7 +633,7 @@ export function networkWarning(version = process.version) {
     ? `designs are kept off the network on Node ${major} by rulecad alone, not by Node itself: use Node 25 or above for designs you did not write`
     : null;
 }
-let warned = false; // (said once a run)
+const warned = new WeakSet(); // (said once for each workspace a run works in: each keeps its own notes, issue #500)
 
 // What a sandbox that stopped without a reply printed, in a few words: Node's own error line where it printed one (its
 // stack dump ends in a brace and Node's version), else its last three lines
@@ -962,8 +962,8 @@ export function runSandboxed({
   } catch (e) {
     return Promise.reject(located(e, d.js, 'design.limit'));
   }
-  if (!warned) {
-    warned = true;
+  if (!warned.has(workspace())) {
+    warned.add(workspace());
     const w = networkWarning();
     if (w) workspace().note(`Note: ${w}`);
   }

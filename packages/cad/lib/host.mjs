@@ -193,16 +193,18 @@ function toolModules() {
 
 // Whether `f` is the folder `root` or lies inside it, by whole folder names: /root2 is not inside /root, as it was when
 // this compared the start of the two names (a workspace in memory at /rulecad-memory then read and wrote the files of
-// /rulecad-memory2 as its own). On macOS and Windows, whose discs do not tell capitals from small letters, a path that
-// differs from root only in its capitals counts as inside too: it is then looked up in memory, where it is not, rather
+// /rulecad-memory2 as its own). On macOS and Windows, whose discs do not tell capitals from small letters (nor, on
+// macOS, an accented letter written whole from one written as a letter and a mark: é and e with a combining accent), a
+// path that differs from root only so counts as inside too: it is then looked up in memory, where it is not, rather
 // than read from the disc, where it could be a file of the folder root names (issue #500).
 const FOLDS = process.platform === 'darwin' || process.platform === 'win32';
 /**
- * Whether `f` is `root` or lies inside it, comparing whole folder names (capitals aside on macOS and Windows).
+ * Whether `f` is `root` or lies inside it, comparing whole folder names (capitals and accents' spelling aside on macOS
+ * and Windows).
  * @param {string} root @param {string} f @returns {boolean}
  */
 export function insideRoot(root, f) {
-  const fold = (p) => (FOLDS ? p.toLowerCase() : p);
+  const fold = (p) => (FOLDS ? p.normalize('NFC').toLowerCase() : p);
   const rel = path.relative(fold(path.resolve(root)), fold(path.resolve(f)));
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }

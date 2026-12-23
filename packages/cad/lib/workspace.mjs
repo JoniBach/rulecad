@@ -239,26 +239,30 @@ export function unlistedError(dir) {
     { code: 'workspace.outside', file: dir },
   );
 }
-// A path into one of these folders spelt in other capitals (/Users/me/Designs/rules/x.json for /Users/me/designs), as
-// macOS and Windows take it, spelt as the folder is: the discs there do not tell capitals from small letters, so the
-// path names a file of the workspace, and its links are looked at as any other's. Before, such a path was taken for one
-// outside the workspace and read without a look, so a link in rules/ to a file of yours elsewhere was read through it
-// (issue #500). Only where the two spellings are one folder on the disc (a disc that does tell them apart has two).
-const FOLDS = process.platform === 'darwin' || process.platform === 'win32';
+// A path into one of these folders spelt another way, spelt as the folder is: in other capitals
+// (/Users/me/Designs/rules/x.json for /Users/me/designs) or with its accents written as a letter and a mark (é as e and
+// a combining accent), which the discs of macOS and Windows take for the same name, or through a link elsewhere to the
+// workspace's folder (~/link-to-designs/rules/x.json). Each names a file of the workspace, and its links are looked at
+// as any other's. Before, such a path was taken for one outside the workspace and read without a look, so a link in
+// rules/ to a file of yours elsewhere was read through it (issue #500). Found by the disc itself: the first folder on
+// the path that is the workspace's folder (the same device and file number), never by comparing names.
 function ownSpelling(abs, roots) {
-  if (!FOLDS) return abs;
-  for (const r of roots) {
-    if (within(r, abs)) return abs;
-    const rel = path.relative(r.toLowerCase(), abs.toLowerCase());
-    if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) continue;
-    const n = rel ? rel.split(path.sep).length : 0,
-      parts = abs.split(path.sep),
-      top = parts.slice(0, parts.length - n).join(path.sep) || path.sep;
+  for (const r of roots) if (within(r, abs)) return abs;
+  let x;
+  try {
+    x = fs.statSync(roots[0]);
+  } catch {
+    return abs; // (no workspace folder there: nothing of it to name)
+  }
+  if (!x.ino) return abs; // (a disc that numbers no files, as some give 0 for each: one number would match every folder)
+  const disc = path.parse(abs).root, // (/, or C:\ on Windows: never C: alone, which is a folder of its own there)
+    parts = abs.slice(disc.length).split(path.sep).filter(Boolean);
+  for (let i = 0; i <= parts.length; i++) {
     try {
-      const [x, y] = [fs.statSync(r), fs.statSync(top)];
-      if (x.ino === y.ino && x.dev === y.dev) return path.join(r, ...parts.slice(parts.length - n));
+      const y = fs.statSync(path.join(disc, ...parts.slice(0, i)));
+      if (y.ino === x.ino && y.dev === x.dev) return path.join(roots[0], ...parts.slice(i));
     } catch {
-      // (either not there: not one folder)
+      return abs; // (a folder on the way not there: nor is anything below it)
     }
   }
   return abs;
@@ -348,7 +352,7 @@ export function noLinksOut(dirs) {
   try {
     for (const d of dirs) {
       if (!d) continue;
-      const abs = ownSpelling(path.resolve(d), [root, wsReal()]); // (in other capitals on macOS and Windows: the same)
+      const abs = ownSpelling(path.resolve(d), [root, wsReal()]); // (in other capitals, accents or through a link: the same)
       if (!within(root, abs) && !within(wsReal(), abs)) continue;
       ownFile(abs); // (the folder itself, or one on its way, a link out: projects/p or rules/ linked in from elsewhere)
       look(abs, abs);

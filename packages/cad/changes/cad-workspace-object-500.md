@@ -24,9 +24,17 @@ bump: minor
 - A board built in one workspace while another open in the same process built one too could read and write its
   routes in the other's `.cache/routes`: the board engine keeps one route store for the process, and it was the
   folder of whichever workspace loaded the engine last. The store now reads the workspace each lookup runs in.
-- On macOS and Windows, a path into the workspace spelt in other capitals (`Designs/rules/x.json` for
-  `designs/rules/x.json`) was taken for a file outside it and read without looking at its links, so a link in
-  `rules/` to a file elsewhere was read through it. It is now looked at as the workspace's own, and refused.
+- A path into the workspace spelt another way was taken for a file outside it and read without looking at its links,
+  so a link in `rules/` to a file elsewhere was read through it: in other capitals on macOS and Windows
+  (`Designs/rules/x.json` for `designs/rules/x.json`), with an accented letter written as a letter and a mark on macOS
+  (as a path copied from the Finder often is), or through a link elsewhere to the workspace's folder. Each is now
+  looked at as the workspace's own, found by the folder on the disc rather than by its name, and the link refused. A
+  memory host takes its root with its accents spelt otherwise for its own as well.
+- Two workspaces open in one process at the same folder (two in memory are both at `/rulecad-memory` unless given
+  another) could stop each other's builds: a design that reads another's numbers was refused as a loop when the other
+  workspace was building that design at the time.
+- The note that Node below 25 keeps designs off the network by rulecad alone was given to the first workspace of a
+  process only; each workspace that runs a design in the sandbox is now told.
 - The library no longer prints: the notes it printed on stderr (the rule set copied, an optimisation begun, Manifold
   not installed, a cache key or size it could not use, a network warning, a board's fab zip left out of a link) are
   notes, which the `cad` command prints as before.
