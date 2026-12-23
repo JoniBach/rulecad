@@ -41,7 +41,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/robots"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/robots#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/robots/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },

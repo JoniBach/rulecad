@@ -43,7 +43,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/gears"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/gears#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/gears/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },

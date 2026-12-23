@@ -38,7 +38,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/shapes"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/shapes#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/shapes/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },

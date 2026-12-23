@@ -28,7 +28,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/keyboard-layout"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/keyboard-layout#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/keyboard-layout/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },

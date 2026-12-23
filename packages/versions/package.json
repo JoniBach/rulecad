@@ -30,7 +30,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/versions"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/versions#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/versions/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },

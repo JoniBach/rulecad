@@ -45,7 +45,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/motors"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/motors#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/motors/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
