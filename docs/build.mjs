@@ -547,16 +547,16 @@ const references = referenced.map((dir) => {
   const ref = referenceOf(dir),
     p = pkg(dir),
     ids = slugger(['contents']);
-  const entries = ref.entries.map((e) => ({ ...e, id: ids(e.name) }));
+  const modules = ref.entries.map((e) => ({ ...e, id: ids(e.name) }));
   const item = (x) =>
     `<li><code class="name">${esc(x.name)}</code><pre><code>${esc(x.signature)}</code></pre>${x.summary ? `<p>${esc(x.summary)}</p>` : `<p class="muted">Described in <a href="${readmeOf(dir)}">its README</a>.</p>`}</li>`;
   const body = `<h1>${esc(p.name)} reference</h1>
 <p class="lede">Every name the package exports, entry by entry: its signature, as the type declarations give it, and the first sentence of its documentation. <a href="${readmeOf(dir)}">The README</a> says how they go together.</p>
 ${contents(
-  entries.map((e) => ({ depth: 2, id: e.id, html: esc(e.name) })),
+  modules.map((e) => ({ depth: 2, id: e.id, html: esc(e.name) })),
   { min: 2 },
 )}
-${entries
+${modules
   .map(
     (e) =>
       `${h2(e.id, e.name)}<pre><code>import { … } from '${esc(e.name)}';</code></pre><ul class="exports">${e.exports.map(item).join('')}</ul>`,
@@ -568,7 +568,7 @@ ${entries
       base: '../../',
     }),
   );
-  return { dir, name: p.name, count: entries.reduce((n, e) => n + e.exports.length, 0) };
+  return { dir, name: p.name, count: modules.reduce((n, e) => n + e.exports.length, 0) };
 });
 write(
   path.join(DOCS, 'reference', 'index.html'),
