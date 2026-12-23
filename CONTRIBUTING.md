@@ -297,7 +297,10 @@ with every release of theirs. The release reads ranges as npm does (`^1.2.3`, `^
 any other form rather than guess. It raises a released package's caret, tilde and exact ranges on another released
 package to the new version, keeps any other range that allows it, and refuses, writing nothing, one that does not.
 `create-rulecad` keeps cad's range in its code (`const CAD` in `index.mjs`, the cad a new workspace gets): the release
-raises it as it raises a range in `package.json` (the list is `PINS` in `scripts/release.mjs`). Before it plans
+raises it as it raises a range in `package.json` (the list is `PINS` in `scripts/release.mjs`). The example
+workspaces (`examples/bench/package.json`, `examples/thin-picro/package.json`) are not packages and are never released,
+but they name the kit's packages a copy of them installs: the release raises their ranges on a released package the
+same way, and checks their lowest versions against npm with the rest (`EXAMPLES` in `scripts/release.mjs`). Before it plans
 anything, a dry run or a real one asks npm for the versions of every package an internal range names, and refuses
 while a range's lowest version (`0.3.0` in `^0.3.0`) is one npm does not have: such a range promises a version nobody
 can install. Ranges are not raised on every release, only those of packages released together, since raising one

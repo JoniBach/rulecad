@@ -12,6 +12,37 @@ The figures live in [`@rulecad/rules`](https://github.com/JoniBach/rulecad/tree/
 one rule set per thread, and this package holds no screw's numbers of its own. Needs JSCAD. Part of
 [rulecad](https://github.com/JoniBach/rulecad).
 
+<!-- contents -->
+**Contents**
+
+- [Where each thing lives](#where-each-thing-lives)
+- [Start here: a plate with four counterbored holes and an insert boss](#start-here-a-plate-with-four-counterbored-holes-and-an-insert-boss)
+- [Naming a fixing](#naming-a-fixing)
+  - [The model](#the-model)
+  - [Your own rule sets](#your-own-rule-sets)
+- [Holes by purpose](#holes-by-purpose)
+- [Seats](#seats)
+- [Reference hardware](#reference-hardware)
+- [Threads cut for printing](#threads-cut-for-printing)
+- [Strength and length](#strength-and-length)
+- [Checking a screwed joint as drawn](#checking-a-screwed-joint-as-drawn)
+- [Pins](#pins)
+- [Printed bolts](#printed-bolts)
+- [Magnets](#magnets)
+- [Annular snaps](#annular-snaps)
+  - [A slotted skirt](#a-slotted-skirt)
+- [Measuring the printer's fits](#measuring-the-printers-fits)
+- [Refusals and printability](#refusals-and-printability)
+  - [Refusal codes](#refusal-codes)
+  - [Printability](#printability)
+- [Limits](#limits)
+- [What is measured and what is estimated](#what-is-measured-and-what-is-estimated)
+- [Formulas](#formulas)
+- [Glossary](#glossary)
+- [Sources](#sources)
+- [Licence](#licence)
+<!-- /contents -->
+
 ```js
 import { fixingModel, holeModel, hole, counterboreModel, nutPocketModel, screwModel, screw } from '@rulecad/fixings';
 

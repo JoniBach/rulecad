@@ -11,7 +11,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { markdown, inline } from './md.mjs';
+import { markdown, inline, contents, slugger } from './md.mjs';
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url)),
@@ -405,9 +405,27 @@ const linkFor = (dir) => (u) => {
   if (m && order.includes(m[1])) return `../${m[1]}/${m[2] || ''}`;
   return `${REPO}/blob/main/packages/${dir}/${u.replace(/^\.\//, '')}`;
 };
+// The ids a page's demonstration uses, in its HTML and in what its scripts look up (#count, getElementById('demo')):
+// a heading's anchor never takes one (docs/md.mjs), or the script would find the heading in its element's place
+const SCRIPT_IDS = fs
+  .readdirSync(path.join(HERE, 'src'), { recursive: true })
+  .filter((f) => f.endsWith('.mjs'))
+  .map((f) => fs.readFileSync(path.join(HERE, 'src', f), 'utf8'))
+  .join('\n');
+const idsIn = (text) =>
+  [
+    ...text.matchAll(
+      /(?:\bid=["']?|getElementById\(\s*['"`]|querySelector(?:All)?\(\s*['"`][^'"`]*#)([A-Za-z][\w-]*)/g,
+    ),
+  ].map((m) => m[1]);
+const pageIds = new Set(idsIn(SCRIPT_IDS));
+// a page's own h2, with its anchor as a README's headings have theirs
+const h2 = (id, text) =>
+  `<h2 id="${id}">${esc(text)} <a class="anchor" href="#${id}" aria-label="Link to this section">#</a></h2>`;
 for (const dir of order) {
   const p = pkg(dir),
-    readme = fs.readFileSync(path.join(ROOT, 'packages', dir, 'README.md'), 'utf8').replace(/^# .*\n/, '');
+    whole = fs.readFileSync(path.join(ROOT, 'packages', dir, 'README.md'), 'utf8'),
+    readme = whole.replace(/^# .*\r?\n/, '');
   const live = !!browser[dir] || ['rules'].includes(dir);
   const install =
     dir === 'create-rulecad'
@@ -415,14 +433,39 @@ for (const dir of order) {
       : dir === 'viewer'
         ? 'npm install @rulecad/viewer   # then serve node_modules/@rulecad/viewer/site'
         : `npm install ${p.name}`;
+  const shown = demo[dir] ? demo[dir]() : '',
+    tryIt = live ? ['try-it', 'Try it'] : ['see-it', 'See it'];
+  // the README's headings get anchors GitHub's way, none of them an id the page has already
+  const headings = [],
+    reference = markdown(readme, {
+      link: linkFor(dir),
+      shift: 1,
+      ids: [...pageIds, ...idsIn(shown), tryIt[0], 'reference'],
+      headings,
+    });
+  // Each anchor must be the one GitHub gives the heading (numbered over the whole README, its # title included), so
+  // that a #link works in both places: one moved on by an id the page uses already stops the build, with what to do
+  const onGitHub = slugger(),
+    title = whole.match(/^# (.*)/);
+  if (title) onGitHub(title[1].replace(/\s+#+\s*$/, '').trim());
+  for (const h of headings) {
+    const want = onGitHub(h.text);
+    if (h.id !== want)
+      throw new Error(
+        `packages/${dir}/README.md: the heading "${h.text}" would be linked as #${h.id} on the docs site but #${want} on GitHub (the page uses some ids of its own), so a link to it would work in one place only. Give the heading other words.`,
+      );
+  }
+  // (a contents list: the demonstration, then the README's ## and ###, which sit under "Reference")
+  const toc = contents([{ depth: 2, id: tryIt[0], html: tryIt[1] }, ...headings]);
   const body = `<h1>${esc(p.name)}</h1>
 <p class="lede">${esc(intro[dir] || p.description)}</p>
 <div class="chips"><a class="chip" href="https://www.npmjs.com/package/${p.name}">npm ${esc(p.version)}</a><a class="chip" href="${REPO}/tree/main/packages/${dir}">source</a><span class="chip">${esc(p.license)}</span>${p.engines?.node ? `<span class="chip">Node ${esc(p.engines.node)}</span>` : ''}${live ? '<span class="chip">runs in this page</span>' : ''}</div>
 <pre><code>${esc(install)}</code></pre>
-<h2>${live ? 'Try it' : 'See it'}</h2>
-${demo[dir] ? demo[dir]() : ''}
-<h2>Reference</h2>
-<div class="readme">${markdown(readme, { link: linkFor(dir), shift: 1 })}</div>`;
+${toc}
+${h2(...tryIt)}
+${shown}
+${h2('reference', 'Reference')}
+<div class="readme">${reference}</div>`;
   const script = fs.existsSync(path.join(HERE, 'src/demos', `${dir}.mjs`))
     ? `<script type="module" src="../assets/demos/${dir}.mjs"></script>`
     : '';
@@ -445,25 +488,31 @@ const guides = fs
       throw new Error(`docs/guides/${f} would replace the ${dir} library's page: give the guide another name`);
     return { dir, title, text };
   });
+// (the index's headings can be linked too)
+const indexId = slugger();
 const index = `<h1>rulecad</h1>
 <p class="lede">Design physical things as code, where every measurement says which rule it comes from: a printer's line width, a screw's clearance, a switch's stem. Check that they print and fit, version them by what fits what, draw their circuit boards from the same rules, and share them as links.</p>
 <pre><code>npm create rulecad@latest my-project
 cd my-project && npx cad check home/soap-tray</code></pre>
 <p>${inline('Each library below has a page: what it is for, how to use it, and a demonstration. The ones marked *live* run their own code in this page.')}</p>
-${guides.length ? `<h2>Guides</h2><p class="muted">Walked from start to finish, in commands.</p><div class="grid">${guides.map((g) => `<a class="card" href="${g.dir}/"><span class="kind">guide</span><h3>${esc(g.title)}</h3></a>`).join('')}</div>` : ''}
-${groups.map(([title, line, dirs]) => `<h2>${esc(title)}</h2><p class="muted">${esc(line)}</p><div class="grid">${dirs.map((d) => `<a class="card" href="${d}/"><span class="kind">${esc(name(d))}${browser[d] || d === 'rules' ? ' · live' : ''}</span><h3>${esc(d)}</h3><p>${esc(intro[d] || pkg(d).description)}</p></a>`).join('')}</div>`).join('\n')}
-<h2>How they fit together</h2>
+${guides.length ? `${h2(indexId('Guides'), 'Guides')}<p class="muted">Walked from start to finish, in commands.</p><div class="grid">${guides.map((g) => `<a class="card" href="${g.dir}/"><span class="kind">guide</span><h3>${esc(g.title)}</h3></a>`).join('')}</div>` : ''}
+${groups.map(([title, line, dirs]) => `${h2(indexId(title), title)}<p class="muted">${esc(line)}</p><div class="grid">${dirs.map((d) => `<a class="card" href="${d}/"><span class="kind">${esc(name(d))}${browser[d] || d === 'rules' ? ' · live' : ''}</span><h3>${esc(d)}</h3><p>${esc(intro[d] || pkg(d).description)}</p></a>`).join('')}</div>`).join('\n')}
+${h2(indexId('How they fit together'), 'How they fit together')}
 <p>${inline('`cad` is the command line. It reads designs whose variables come from `variables` and rule sets such as `rules`, builds shapes with JSCAD and `shapes`, sizes holes and seats for screws with `fixings`, builds frames from aluminium beams with `frames`, checks them with `printcheck` and `fit`, releases them with `versions`, lays out keyboards with `keyboard-layout`, draws boards with `pcb`, and shares them with `model-link`, which the `viewer` opens. `create-rulecad` starts a project with all of it in place.')}</p>`;
-for (const g of guides)
+for (const g of guides) {
+  const headings = [],
+    html = markdown(g.text, {
+      link: (u) => (u.startsWith('../') || /^(https?:|mailto:|#)/.test(u) ? u : `${REPO}/blob/main/${u}`),
+      headings,
+    });
+  // the contents list goes under the guide's title (a function, so that no "$&" in a heading is read as a pattern)
+  const toc = contents(headings),
+    body = /<\/h1>/.test(html) ? html.replace(/<\/h1>/, () => `</h1>${toc}`) : toc + html;
   write(
     path.join(DOCS, g.dir, 'index.html'),
-    page(
-      `${g.title}: rulecad`,
-      g.title,
-      g.dir,
-      `<div class="readme">${markdown(g.text, { link: (u) => (u.startsWith('../') || /^(https?:|mailto:|#)/.test(u) ? u : `${REPO}/blob/main/${u}`) })}</div>`,
-    ),
+    page(`${g.title}: rulecad`, g.title, g.dir, `<div class="readme">${body}</div>`),
   );
+}
 write(
   path.join(DOCS, 'index.html'),
   page(

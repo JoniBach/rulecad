@@ -428,6 +428,78 @@ test('every internal range floor is checked against the versions npm has, devDep
   }
 });
 
+test("an example workspace's ranges on the kit are raised with each release, its other ranges left alone, and it is never released itself (issue #442)", () => {
+  const example = (deps) =>
+    `${JSON.stringify({ name: 'rulecad-bench', private: true, devDependencies: deps }, null, 2)}\n`;
+  const make = (bench) => {
+    const root = repo({
+      cad: { version: '0.19.0', notes: { 'x.md': '---\ntitle: cad change\nbump: minor\n---\n- change' } },
+      gears: { version: '0.7.1', notes: { 'y.md': '---\ntitle: gears fix\n---\n- fix' } },
+      flexures: { version: '0.14.1' },
+    });
+    fs.mkdirSync(path.join(root, 'examples', 'bench'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'examples', 'bench', 'package.json'), bench);
+    // an example that installs nothing of the kit, and a file beside the examples that is not one
+    fs.mkdirSync(path.join(root, 'examples', 'bicycle'));
+    fs.writeFileSync(path.join(root, 'examples', 'bicycle', 'package.json'), example({ '@jscad/modeling': '^2.12.0' }));
+    fs.writeFileSync(path.join(root, 'examples', 'expected-findings.json'), '{}\n');
+    return root;
+  };
+  const bench = example({
+    '@jscad/modeling': '^2.12.0',
+    '@rulecad/cad': '^0.19.0',
+    '@rulecad/flexures': '^0.14.1',
+    '@rulecad/gears': '~0.7.1',
+  });
+  let root = make(bench);
+  try {
+    const dry = release(root);
+    assert.deepEqual(dry.examples, ['examples/bench/package.json']);
+    assert.equal(read(root, 'examples/bench/package.json'), bench, 'a dry run writes nothing');
+    const r = release(root, { write: true });
+    assert.deepEqual(
+      r.released.map((x) => [x.name, x.to]),
+      [
+        ['@rulecad/cad', '0.20.0'],
+        ['@rulecad/gears', '0.7.2'],
+      ],
+      'the example is not released, and nothing follows it',
+    );
+    assert.equal(
+      read(root, 'examples/bench/package.json'),
+      bench.replace('"^0.19.0"', '"^0.20.0"').replace('"~0.7.1"', '"~0.7.2"'),
+      "cad's and gears' ranges raised in their own form; flexures (not released) and @jscad/modeling left alone",
+    );
+    assert.equal(read(root, 'examples/bicycle/package.json'), example({ '@jscad/modeling': '^2.12.0' }));
+    assert.deepEqual(release(root).released, [], 'nothing left to release');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  // a range the script cannot raise is refused, with nothing written
+  root = make(example({ '@rulecad/cad': '>=0.18.0 <0.20.0' }));
+  try {
+    assert.throws(
+      () => release(root, { write: true }),
+      /examples\/bench\/package\.json \(devDependencies\) gives @rulecad\/cad/,
+    );
+    assert.match(read(root, 'packages/cad/package.json'), /"version": "0\.19\.0"/, 'no package written');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+  // and an example's floor is checked against npm as a package's is
+  root = make(example({ '@rulecad/cad': '^0.18.5' }));
+  try {
+    assert.deepEqual(
+      unpublishedFloors(root, (n) => (n === '@rulecad/cad' ? ['0.18.0', '0.19.0'] : ['0.7.1', '0.14.1'])),
+      [
+        "examples/bench's devDependencies gives @rulecad/cad the range ^0.18.5, but npm has no @rulecad/cad 0.18.5: raise it to a version npm has",
+      ],
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("the viewer's bundles are the packages its build copies into its site", () => {
   const viewer = new URL('../packages/viewer/', import.meta.url);
   const build = fs.readFileSync(new URL('scripts/build.mjs', viewer), 'utf8');
