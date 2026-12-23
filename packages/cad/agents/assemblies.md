@@ -2,7 +2,8 @@
 
 Notes for AI agents on assemblies (parts put together, checked where they meet), from `npx cad agents assemblies`.
 They add to AGENTS.md. EXAMPLES chapter 3 puts a lid on a hinge with joints and poses, and EXAMPLES chapter 15
-screws a bracket on; "Joints and poses" and "Screwed joints" in the cad README say the rest.
+screws a bracket on; the cad reference's topic pages "Joints and poses" (docs/joints-and-poses.md) and "Screws,
+pins and magnets" (docs/fasten.md) say the rest.
 
 ## Writing an assembly
 - Make one with `npx cad new <project>/<assembly> --assembly`, which puts the project's printer in its `uses` as

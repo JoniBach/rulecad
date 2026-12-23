@@ -61,6 +61,23 @@ test("docs: a code fence's language is written into the page only as a slug", ()
   assert.match(html, /^<pre><code>x<\/code><\/pre>$/);
 });
 
+test('docs: a list item keeps its later paragraphs and a list nested in it, as the topic pages write them (issue #439)', () => {
+  // a paragraph after a blank line, indented under the item, is the same item's (it was a paragraph after the list)
+  assert.equal(
+    markdown('- one\n\n  its second paragraph\n- two\n'),
+    '<ul><li><p>one</p><p>its second paragraph</p></li><li>two</li></ul>',
+  );
+  // and a list nested after such a paragraph stays in the item (it was three blocks)
+  assert.equal(
+    markdown('- a\n\n  para\n  - nested\n'),
+    '<ul><li><p>a</p><p>para</p><ul><li>nested</li></ul></li></ul>',
+  );
+  // a list that opens deeper than its later items draws, its marker left off (it used to stop the build)
+  assert.equal(markdown('  - indented first\n- top\n'), '<ul><li>indented first</li><li>top</li></ul>');
+  // a code block after a blank line is the page's, not the item's, as before
+  assert.match(markdown('- a\n\n```js\nx\n```\n'), /^<ul><li>a<\/li><\/ul>\n<pre data-lang="js">/);
+});
+
 test('docs: an SVG copied onto the site is a drawing only: anything that could run or load something is named', () => {
   assert.equal(notADrawing('<svg><rect fill="url(#g)"/><!-- a note --><text>metadata: 5 &amp; 6</text></svg>'), null);
   for (const svg of [
@@ -113,6 +130,28 @@ test("docs: no table on the site shows a backslash before a pipe, and cad's comm
     for (const t of tables) assert.ok(!t.includes('\\|'), `${d}: a cell shows \\|`);
   }
   assert.ok(read('docs/cad/index.html').includes('cad add fit|joint|item|beam'));
+});
+
+test("docs: the cad reference's topic pages each have a page under cad's, linked from it and linking back (issue #439)", () => {
+  const topics = fs
+    .readdirSync(path.join(ROOT, 'packages/cad/docs'))
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => f.replace(/\.md$/, ''));
+  assert.ok(topics.length >= 6, topics.join(', '));
+  const cad = read('docs/cad/index.html');
+  for (const t of topics) {
+    const html = read('docs/cad', t, 'index.html');
+    assert.ok(cad.includes(`href="${t}/"`) || cad.includes(`href="${t}/#`), `the cad page links to ${t}/`);
+    // its link back to the reference is the cad page, not the README on GitHub
+    assert.match(html, /href="\.\.\/"/, `${t} links back to the cad page`);
+    assert.match(html, /href="\.\.\/\.\.\/assets\/style\.css"/, `${t} finds the site's style`);
+    // a link to another topic page goes to its page beside this one; no link goes to a .md file on the site itself
+    for (const m of html.matchAll(/href="([^"]+)"/g))
+      assert.ok(/^(https?:|#|\.\.\/)/.test(m[1]) || m[1].startsWith('data:'), `${t}: ${m[1]}`);
+  }
+  assert.match(read('docs/cad/frames/index.html'), /href="\.\.\/frame-sizing\/#a-frame-from-a-size"/);
+  // and the guide that follows the tutorial is a page of its own, as every guide is
+  assert.ok(fs.existsSync(path.join(out, 'docs/your-own-part/index.html')));
 });
 
 test("docs: every picture in a package's README is on its page, copied beside it", () => {

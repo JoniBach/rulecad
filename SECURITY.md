@@ -27,9 +27,9 @@ Fixes go into the newest version of each package on npm. Older versions are not 
 
 - **The design sandbox:** a design run by `cad` that gets past what the sandbox allows it, such as writing or deleting
   files, starting programs, reading files outside its workspace, reaching the network or reading your environment
-  (see Sandbox in [the cad README](packages/cad/README.md)).
+  (see Sandbox in [How designs run](packages/cad/docs/running-designs.md#sandbox)).
 - **The trust list:** a workspace that turns the sandbox off, runs its own code or runs a board design without `cad
-  trust` having been run in it, or that gets more than what was trusted (see Trust in the cad README).
+  trust` having been run in it, or that gets more than what was trusted (see [Trust, asked once](packages/cad/docs/running-designs.md#trust-asked-once)).
 - **Model links and the viewer page:** a model link, or a file dropped on the model page
   ([`@rulecad/viewer`](packages/viewer), and [the hosted page](https://jonibach.github.io/rulecad/)), that runs code
   in the page, reads or sends anything it should not, or makes the page show something other than the model.
@@ -51,8 +51,7 @@ Fixes go into the newest version of each package on npm. Older versions are not 
   is ignored and worked out again (see Speed in the cad README). Someone who has your key file can vouch for files as
   you: keep it as you keep your trust list.
 - **Programs cad starts:** a `cad` command that starts a program lying in the workspace, by its name (git, `gh`, the
-  file browser) or through the git settings and hooks in the workspace's `.git` folder (see Programs cad starts in the
-  cad README). The one exception is below.
+  file browser) or through the git settings and hooks in the workspace's `.git` folder (see [Programs cad starts](packages/cad/docs/running-designs.md#programs-cad-starts)). The one exception is below.
 - **Publishing:** anything that would let someone publish a package under rulecad's name, or change one, without the
   maintainers.
 
@@ -67,7 +66,7 @@ Fixes go into the newest version of each package on npm. Older versions are not 
   do by hand, so the repository's own hooks, filters, signing and push settings run. In a workspace that came from
   someone else with its `.git` folder, look at its `.git/config` and `.git/hooks` first, or start its git afresh (move
   `.git` aside, then `git init`). Every other git command `cad` runs starts none of them.
-- What the cad README already says the sandbox does not shut, such as the network before Node 25, unless you find a
+- What the cad reference already says the sandbox does not shut ([Sandbox](packages/cad/docs/running-designs.md#sandbox)), such as the network before Node 25, unless you find a
   way through that it does not describe.
 - Faults in Node, JSCAD, a browser or another project rulecad uses: please report those to that project (tell us too
   if rulecad makes one worse).

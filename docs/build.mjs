@@ -420,11 +420,40 @@ ${script}
 </body>
 </html>
 `;
+// A package's topic pages: the Markdown files in its docs/ folder (the cad reference's, issue #439), each built into a
+// page of its own under the package's, docs/<package>/<topic>/
+const topicsOf = (dir) => {
+  const folder = path.join(ROOT, 'packages', dir, 'docs');
+  return fs.existsSync(folder)
+    ? fs
+        .readdirSync(folder)
+        .filter((f) => f.endsWith('.md'))
+        .sort()
+        .map((f) => f.replace(/\.md$/, ''))
+    : [];
+};
 const linkFor = (dir) => (u) => {
   if (/^(https?:|mailto:|#)/.test(u)) return u;
   const m = u.match(/^(?:\.\.\/)?(?:packages\/)?([a-z-]+)\/README\.md(#.*)?$/);
   if (m && order.includes(m[1])) return `../${m[1]}/${m[2] || ''}`;
+  // a link to one of the package's topic pages goes to its page beside this one
+  const t = u.match(/^(?:\.\/)?docs\/([a-z0-9-]+)\.md(#.*)?$/);
+  if (t && topicsOf(dir).includes(t[1])) return `${t[1]}/${t[2] || ''}`;
   return `${REPO}/blob/main/packages/${dir}/${u.replace(/^\.\//, '')}`;
+};
+// A topic page's links, from docs/<package>/<topic>/: the package's README is its page, another topic page the page
+// beside this one, another package's README its page; anything else is the file in the repository
+const topicLinkFor = (dir) => (u) => {
+  if (/^(https?:|mailto:|#)/.test(u)) return u;
+  const [file, hash] = u.split('#'),
+    at = hash ? `#${hash}` : '';
+  const to = path.posix.normalize(path.posix.join('packages', dir, 'docs', file));
+  if (to === `packages/${dir}/README.md`) return `../${at}`;
+  const topic = to.match(/^packages\/([a-z-]+)\/docs\/([a-z0-9-]+)\.md$/);
+  if (topic && topic[1] === dir && topicsOf(dir).includes(topic[2])) return `../${topic[2]}/${at}`;
+  const other = to.match(/^packages\/([a-z-]+)\/README\.md$/);
+  if (other && order.includes(other[1])) return `../../${other[1]}/${at}`;
+  return `${REPO}/blob/main/${to}${at}`;
 };
 // A README's picture, copied beside its page as img/<slug>.<ext>: a path from the package's folder (drawings/m3.svg), or
 // the repository's own file by its raw.githubusercontent.com address (as frames and gears give theirs, so npm shows
@@ -538,6 +567,32 @@ ${referenced.includes(dir) ? `<p class="muted">Every name the package exports, w
     page(`${p.name}: rulecad`, intro[dir] || p.description, dir, body, { map: !!script, script }),
   );
 }
+// ---- topic pages: a package's docs/*.md, each a page under the package's own (the cad reference's, issue #439) ----
+const topics = order.flatMap((dir) =>
+  topicsOf(dir).map((topic) => {
+    const text = fs.readFileSync(path.join(ROOT, 'packages', dir, 'docs', `${topic}.md`), 'utf8'),
+      title = text.match(/^# (.*)$/m)?.[1] || topic;
+    // (a topic page sits beside the package page's own files: img/, and the pictures a demonstration makes)
+    if (topic === 'img' || fs.existsSync(path.join(DOCS, dir, topic)))
+      throw new Error(`packages/${dir}/docs/${topic}.md would write over docs/${dir}/${topic} on the site: rename it`);
+    const pictures = imageFor(dir),
+      headings = [],
+      html = markdown(text, {
+        link: topicLinkFor(dir),
+        image: (u) => (u.startsWith(RAW) ? pictures(u) : null),
+        headings,
+      });
+    // the contents list goes under the page's title, as a guide's does
+    const toc = contents(headings),
+      body = /<\/h1>/.test(html) ? html.replace(/<\/h1>/, () => `</h1>${toc}`) : toc + html;
+    write(
+      path.join(DOCS, dir, topic, 'index.html'),
+      page(`${title}: ${pkg(dir).name}: rulecad`, title, dir, `<div class="readme">${body}</div>`, { base: '../../' }),
+    );
+    return { dir, topic, title };
+  }),
+);
+
 // ---- reference pages: every export of each package, with its signature and the first sentence of its JSDoc ----
 // (read from the modules by scripts/reference.mjs, as the type declarations are made; a name with no sentence is one
 // its README describes, test/exports-documented.test.mjs holds that, and the page sends the reader there)
@@ -637,5 +692,5 @@ write(
   ).replace('href="assets/style.css"', 'href="assets/style.css"'),
 );
 console.log(
-  `docs: ${order.length} library pages, ${references.length} reference pages and an index in ${path.relative(process.cwd(), DOCS) || DOCS}${made.boards.length ? `, ${made.boards.length} boards drawn` : ''}${made.cad.check ? ', the starter project checked' : ''}`,
+  `docs: ${order.length} library pages, ${topics.length} topic pages, ${references.length} reference pages and an index in ${path.relative(process.cwd(), DOCS) || DOCS}${made.boards.length ? `, ${made.boards.length} boards drawn` : ''}${made.cad.check ? ', the starter project checked' : ''}`,
 );

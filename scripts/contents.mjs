@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Contents lists for the kit's big references. The cad, fixings, frames and flexures READMEs are long, and each opens
-// on a list of its ## and ### headings, linked by the anchors GitHub and npm give them (and the docs site too: see
-// slug() in docs/md.mjs). The list sits between two comment lines, <!-- contents --> and <!-- /contents -->, which
+// (as does each topic page of the cad reference, in packages/cad/docs) on a list of its ## and ### headings, linked by
+// the anchors GitHub and npm give them (and the docs site too: see slug() in docs/md.mjs). The list sits between two comment lines, <!-- contents --> and <!-- /contents -->, which
 // this script rewrites; a README with no list yet gets one after its opening paragraph. The docs site leaves the block
 // out, as each page there makes its own list.
 //   node scripts/contents.mjs           brings the lists up to date
@@ -14,8 +14,18 @@ import { markdown } from '../docs/md.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-/** The READMEs that keep a contents list, from the repository's root. */
-export const READMES = ['cad', 'fixings', 'frames', 'flexures'].map((p) => `packages/${p}/README.md`);
+/** The topic pages of the cad reference (packages/cad/docs/*.md, issue #439), from the repository's root. */
+export const TOPIC_PAGES = fs
+  .readdirSync(path.join(ROOT, 'packages/cad/docs'))
+  .filter((f) => f.endsWith('.md'))
+  .sort()
+  .map((f) => `packages/cad/docs/${f}`);
+
+/** The READMEs that keep a contents list, and the cad reference's topic pages, from the repository's root. */
+export const READMES = [
+  ...['cad', 'fixings', 'frames', 'flexures'].map((p) => `packages/${p}/README.md`),
+  ...TOPIC_PAGES,
+];
 
 const START = '<!-- contents -->',
   END = '<!-- /contents -->';

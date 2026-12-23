@@ -43,8 +43,8 @@ const drawn = {
   // the MBB beam run to its end in a worker, as the 88-line code does it: 127 steps to a compliance of 218.80
   topopt:
     "/Settled after 127 steps in [\\d.]+ s: compliance 218\\.80, 50% of the beam filled/.test(document.getElementById('readout').textContent) && document.querySelectorAll('#chart polyline').length === 1",
-  // a card for each of the 21 packages and the 6 guides
-  index: "document.querySelectorAll('.card').length === 27",
+  // a card for each of the 21 packages and the 7 guides
+  index: "document.querySelectorAll('.card').length === 28",
 };
 
 test(

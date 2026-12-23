@@ -247,8 +247,13 @@ itself: nothing is uploaded.
 
 ## Where next
 
-[The worked examples](EXAMPLES.md) carry on from here, one for each of these, with the files to write and the
-commands to run, tested the same way as this page. Each is also a section of [the README](README.md):
+[Your own part](https://jonibach.github.io/rulecad/docs/your-own-part/) (`docs/guides/your-own-part.md` in the
+repository) is the next step: a part of your own from the first line, with round corners, a chamfer, holes for
+countersunk screws from `v.fixings`, and a socket sized from the dowel it holds, checked against that dowel.
+
+[The worked examples](EXAMPLES.md) carry on from there, one for each of these, with the files to write and the
+commands to run, tested the same way as this page. Each is also described in [the reference](README.md), in a section
+of its own or a topic page it links to:
 
 - **Parts**: a design that returns several named parts, supports that break away, a second colour.
 - **Variants**: named sets of inputs, side by side (`home/hook:long`).
