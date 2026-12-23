@@ -1,6 +1,16 @@
 # docs
 
-The libraries' documentation site, published beside the model page at https://jonibach.github.io/rulecad/docs/.
+**Looking for help with rulecad?** Read the documentation site,
+[jonibach.github.io/rulecad/docs](https://jonibach.github.io/rulecad/docs/): a page for each package, with a
+demonstration, and the guides. The guides are also here, in [`guides/`](guides/), one Markdown file each.
+
+The rest of this page is for people working on the site. This folder holds its builder and the guides, and the fixings
+and frames specification, [`fixings-and-frames.md`](fixings-and-frames.md). The project's working papers (reviews,
+triage and plans) are in [`internal/`](internal/).
+
+## The site builder
+
+The libraries' documentation site is published beside the model page at https://jonibach.github.io/rulecad/docs/.
 
 - `build.mjs` makes it: a page for each package (what it's for, how to install it, a demonstration, and its README as
   the reference) and an index. The packages that run in a browser are demonstrated live with their own code (copied

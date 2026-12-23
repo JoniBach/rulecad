@@ -10,11 +10,13 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SKIP = new Set(['node_modules', '.git', '.cache', 'dist']);
 
-// The Markdown files a reader or an agent copies commands from (a CHANGELOG records what was, and is left as it is)
+// The Markdown files a reader or an agent copies commands from (a CHANGELOG records what was, and is left as it is,
+// as are the working papers in docs/internal, which quote commands as they were run)
 function* documents(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (SKIP.has(e.name)) continue;
     const p = path.join(dir, e.name);
+    if (path.relative(ROOT, p).split(path.sep).join('/') === 'docs/internal') continue;
     if (e.isDirectory()) yield* documents(p);
     else if (e.name.endsWith('.md') && e.name !== 'CHANGELOG.md') yield p;
   }

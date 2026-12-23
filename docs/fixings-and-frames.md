@@ -83,7 +83,7 @@ bullet says so.
   suggests one where it finds the two older fits on a pair.
 - **There were no beams.** No rule set described a profile, and no item kind had a length. This is still so until
   the frames plan (section 4) is built. The gap analysis for
-  machines (`docs/robots-gap-analysis.md`) lists 2020 and 2040 extrusion, T-nuts and brackets as needed for a
+  machines (`docs/internal/robots-gap-analysis.md`) lists 2020 and 2040 extrusion, T-nuts and brackets as needed for a
   plotter and a printer.
 
 What already exists and is reused: rule sets with sources and kinds, `cad rules check` and `cad rules draw`, bought
@@ -696,5 +696,5 @@ Makers' catalogues to draw profile and slot rule sets from, each cited with its 
 supports: Bosch Rexroth, item, MISUMI, Motedis, 80/20, OpenBuilds, MakerBeam and OpenBeam for profiles; Hiwin for
 miniature rails.
 
-Within the kit: `docs/robots-gap-analysis.md` (what a machine needs, including frames), the cad README (assemblies,
+Within the kit: `docs/internal/robots-gap-analysis.md` (what a machine needs, including frames), the cad README (assemblies,
 joints, fits and bought items), and `packages/rules/vocabulary.json` (the names rule sets share).
