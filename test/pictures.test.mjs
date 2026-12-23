@@ -82,7 +82,11 @@ test("pictures: cad's pages and the guides name pictures by their address on Git
 });
 
 test('pictures: the gallery page is the one scripts/gallery.mjs writes, and each of its pictures is there and small', () => {
-  assert.equal(read(PAGE), galleryPage(), `${PAGE} is out of date: run node scripts/gallery.mjs --page`);
+  assert.equal(
+    read(PAGE).replace(/\r\n/g, '\n'),
+    galleryPage(),
+    `${PAGE} is out of date: run node scripts/gallery.mjs --page`,
+  );
   const slugs = GALLERY.map((p) => p.slug);
   assert.equal(new Set(slugs).size, slugs.length, 'each picture has a name of its own');
   for (const p of GALLERY) {
