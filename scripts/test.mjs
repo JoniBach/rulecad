@@ -110,6 +110,7 @@ export const MINUTES = {
   'packages/cad/test/belt-tension-spans.test.mjs': 0.5,
   'packages/cad/test/release-cases.test.mjs': 0.5,
   'packages/flexures/test/lamina-frame-contact.test.mjs': 0.5,
+  'packages/cad/test/json-everywhere.test.mjs': 1.5,
   'packages/cad/test/measured.test.mjs': 0.5,
   'packages/cad/test/showcase-cached.test.mjs': 0.5, // (an estimate, new with issue #520: one check of a solid part)
   'test/docs-site.test.mjs': 0.5, // (an estimate, new with issue #432: builds the docs site, 21 s on a laptop)
