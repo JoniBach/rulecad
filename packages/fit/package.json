@@ -8,6 +8,10 @@
       "types": "./fit.d.mts",
       "default": "./fit.mjs"
     },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    },
     "./worker": {
       "types": "./worker.d.mts",
       "default": "./worker.mjs"
@@ -16,6 +20,8 @@
   "files": [
     "fit.mjs",
     "fit.d.mts",
+    "codes.mjs",
+    "codes.d.mts",
     "worker.mjs",
     "worker.d.mts",
     "worker-protocol.mjs",
@@ -52,5 +58,8 @@
   "dependencies": {
     "@rulecad/printcheck": "^0.9.0"
   },
+  "bundles": [
+    "@rulecad/printcheck"
+  ],
   "types": "./fit.d.mts"
 }

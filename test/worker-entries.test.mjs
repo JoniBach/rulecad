@@ -52,6 +52,43 @@ test('each worker package offers ./worker, ships its bundle and the protocol, bu
   }
 });
 
+// A worker's bundle holds a copy of every kit package its package imports (fit's holds printcheck, topopt's fea), fixed
+// when the package is packed: so the package lists them under "bundles", and the release makes it again whenever one
+// of them is released (scripts/release.mjs), or a fix to printcheck would never reach fit's worker
+test('each worker package lists under "bundles" the other kit packages its worker bundle holds', async () => {
+  const { build } = await import('esbuild');
+  const byDir = new Map(
+    fs
+      .readdirSync(path.join(ROOT, 'packages'))
+      .filter((d) => fs.existsSync(path.join(ROOT, 'packages', d, 'package.json')))
+      .map((d) => [fs.realpathSync(path.join(ROOT, 'packages', d)), packageJson(d).name]),
+  );
+  for (const p of WORKER_PACKAGES) {
+    const { metafile } = await build({
+      entryPoints: [path.join(ROOT, 'packages', p, 'worker-body.mjs')],
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      write: false,
+      metafile: true,
+      outfile: 'worker.mjs',
+      logLevel: 'silent',
+    });
+    const held = new Set();
+    for (const input of Object.keys(metafile.inputs)) {
+      const real = fs.realpathSync(path.resolve(ROOT, input));
+      for (const [dir, name] of byDir) if (real.startsWith(dir + path.sep)) held.add(name);
+    }
+    const json = packageJson(p);
+    held.delete(json.name);
+    assert.deepEqual(
+      [...(json.bundles ?? [])].sort(),
+      [...held].sort(),
+      `packages/${p}/package.json "bundles" lists each kit package its dist/worker.mjs holds a copy of`,
+    );
+  }
+});
+
 test("the release and the fresh-install test pack the packages with their scripts, so each worker's bundle is made", () => {
   const publish = fs.readFileSync(path.join(ROOT, 'scripts/publish.mjs'), 'utf8');
   const call = publish.match(/\['publish', '--workspace'[^\]]*\]/)?.[0];
