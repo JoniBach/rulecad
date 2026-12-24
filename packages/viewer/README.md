@@ -85,7 +85,9 @@ npm pack @rulecad/viewer && tar xzf rulecad-viewer-*.tgz   # package/site/ is th
 ## Working on it
 
 `site/view.mjs` opens the page, `site/index.html` is its layout (and its content policy) and `site/view.css` its
-styles; `site/boot.js` says so when the page's script fails to load. Each part of the page is a module of its own in
+styles; `site/boot.js` says so when the page's script fails to load, or fails before the page is up (`view.mjs` marks
+the page `data-ready` once it has started and drawn a frame; until then any error the script reports is put on the
+status line, whatever is drawn by then). Each part of the page is a module of its own in
 `site/`: `project.mjs` (the model, its parts panel and controls, with `scene.mjs` and `parts-list.mjs`), `slicing.mjs`,
 `motion.mjs`, `wires.mjs`, `drawing.mjs` (a machine's pen, with `strip.mjs` and `playback.mjs`, loaded only for a link
 that has one), `build-page.mjs`, `split.mjs`, `rules-sheet.mjs` and `flat-views.mjs`, sharing the helpers in
@@ -94,8 +96,11 @@ that has one), `build-page.mjs`, `split.mjs`, `rules-sheet.mjs` and `flat-views.
 (into `site/model-link/`), the print check and its worker entry (built there as printcheck's prepack builds it) and
 `@rulecad/robots` (into `site/robots/`) in beside them (`--three` rebuilds the trimmed three.js after a name is added to
 its list). `node --test test/viewer.browser.mjs` from the repository root drops an STL into the page in headless Chrome
-and saves screenshots, and walks the page with Tab. `node --test packages/viewer/test/a11y.test.mjs` checks the text
-colours and the parts list's buttons and names without a browser.
+and saves screenshots, and walks the page with Tab; `node --test test/viewer-faults.browser.mjs` breaks the page on
+purpose (a frame that throws, a file the host lacks) and reads what it says. `node --test
+packages/viewer/test/a11y.test.mjs` checks the text colours and the parts list's buttons and names without a browser,
+and `packages/viewer/test/build-sections.test.mjs` holds what the build page takes apart of a link to what
+`@rulecad/model-link` checks a link for (`BUILD_SECTIONS` in its `fields-machine.mjs`): change the two together.
 
 three.js (MIT, `site/three.LICENSE`) draws the model.
 

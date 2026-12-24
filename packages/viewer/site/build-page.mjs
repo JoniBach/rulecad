@@ -7,6 +7,11 @@ import { fastenerText } from './model-link/model-link.mjs';
 // A link as the whole project, beside the model: what to buy, the plates, the wiring sheet, the assembly steps (each
 // showing the model at that step, the new part held off along its way on) and the machine's settings. All of it the
 // link's data, written as text.
+// What this takes apart of the link's build (each list it goes through, each object it reads a field of, each number
+// it does sums on) is what @rulecad/model-link checks a link for before the page is given it: BUILD_SECTIONS in its
+// fields-machine.mjs. packages/viewer/test/build-sections.test.mjs keeps the two in step (issue #657): it runs this
+// function over a full build page and fails on anything taken apart here that the table does not hold, and on anything
+// held there that is never read here. Change the two together.
 export function buildPage(model, { apply, view, foot, narrow, panel, spin }) {
   const box = $('build'),
     b = model.build,

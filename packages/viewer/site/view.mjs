@@ -309,4 +309,7 @@ async function examples(nav) {
 const page = document.body.cloneNode(true); // the page as it loads, to restore after the drop screen
 
 window.addEventListener('hashchange', () => location.reload());
-main();
+// The page says when it has finished starting (data-ready on its root element): main() has run to its end and the
+// frame after it, the model's first, has been drawn. Until then boot.js puts any error the script reports on the
+// status line, whatever is drawn by then; after it, a fault is said by the part of the page it happens in.
+main().then(() => requestAnimationFrame(() => document.documentElement.setAttribute('data-ready', '')));
