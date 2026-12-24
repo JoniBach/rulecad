@@ -16,6 +16,7 @@ one rule set per thread, and this package holds no screw's numbers of its own. N
 **Contents**
 
 - [Where each thing lives](#where-each-thing-lives)
+- [Loading the thread sets](#loading-the-thread-sets)
 - [Start here: a plate with four counterbored holes and an insert boss](#start-here-a-plate-with-four-counterbored-holes-and-an-insert-boss)
 - [Naming a fixing](#naming-a-fixing)
   - [The model](#the-model)

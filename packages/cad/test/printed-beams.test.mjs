@@ -157,8 +157,9 @@ test("a printed beam's end in a frame: a post printed standing takes a foot's sc
     // Hand: w = 0.5 kg/m x 9.80665 / 1000 = 0.0049033 N/mm (the sheet's mass per metre), E I = 69972 x 7420 N mm²
     // (al6n01-t5 and the sheet's second moment, both read from the beam's model below); fixed at both ends,
     // sag = w L⁴ / (384 E I) = 0.0049033 x 100⁴ / (384 x 69972 x 7420) = 2.46e-6 mm, given to three figures
-    const { beamModel } = await import('@rulecad/frames'),
-      m = beamModel('2020-misumi-hfs5', { length: 100 });
+    const { beamModel, load } = await import('@rulecad/frames');
+    await load();
+    const m = beamModel('2020-misumi-hfs5', { length: 100 });
     fs.writeFileSync(
       at('assemblies/stiff.json'),
       JSON.stringify({
@@ -185,7 +186,8 @@ test("a printed beam's end in a frame: a post printed standing takes a foot's sc
 test("beam.printable: every beam of a case-sized frame can be printed in PETG; a 400 mm gantry beam needs aluminium, by the margin it misses by; a printed beam in the frame checked at its pose's strength, with its creep", async () => {
   const { ws, done } = workspace();
   try {
-    const { beamModel } = await import('@rulecad/frames');
+    const { beamModel, load } = await import('@rulecad/frames');
+    await load();
     const at = (f) => path.join(ws, 'projects/frame', f);
     fs.mkdirSync(at('assemblies'), { recursive: true });
     fs.writeFileSync(at('project.json'), JSON.stringify({ name: 'frame', material: 'PLA', objects: [] }));
@@ -450,7 +452,8 @@ test("beam.printable: every beam of a case-sized frame can be printed in PETG; a
 test("beam.printable with a stalled motor (#302): a printed beam's options take the motor's stall against its stop, as frame.stress does, by the hand moment", async () => {
   const { ws, done } = workspace();
   try {
-    const { beamModel } = await import('@rulecad/frames');
+    const { beamModel, load } = await import('@rulecad/frames');
+    await load();
     const at = (f) => path.join(ws, 'projects/frame', f);
     fs.mkdirSync(at('assemblies'), { recursive: true });
     fs.writeFileSync(at('project.json'), JSON.stringify({ name: 'frame', material: 'PLA', objects: [] }));
