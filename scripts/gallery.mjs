@@ -26,7 +26,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 /** Where a picture of the repository is, for a page outside it: GitHub's own address for the file on main */
@@ -318,7 +319,7 @@ async function main(argv) {
   console.log(`${PAGE}: ${GALLERY.length} pictures`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href)
+if (startedDirectly(import.meta.url))
   main(process.argv.slice(2)).catch((e) => {
     console.error(e.message);
     process.exit(1);

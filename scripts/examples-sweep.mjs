@@ -39,7 +39,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 export const EXPECTED = path.join(ROOT, 'examples', 'expected-findings.json');
@@ -349,5 +350,4 @@ async function main() {
   if ((t.differ.length || t.unlisted.length) && !flag('--write')) process.exitCode = 1;
 }
 
-const named = process.argv[1];
-if (named && import.meta.url === pathToFileURL(path.resolve(named)).href) await main();
+if (startedDirectly(import.meta.url)) await main();

@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const eslint = path.join(path.dirname(createRequire(import.meta.url).resolve('eslint/package.json')), 'bin/eslint.js');
@@ -38,7 +39,7 @@ export function hint(output) {
   return lines.join('\n');
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (startedDirectly(import.meta.url)) {
   const run = spawnSync(process.execPath, [eslint, ...FOLDERS, ...process.argv.slice(2)], {
     cwd: root,
     encoding: 'utf8',

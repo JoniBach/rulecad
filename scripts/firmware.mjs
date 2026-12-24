@@ -19,6 +19,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 export const FQBN = 'arduino:avr:uno';
 /** The Uno's clock, Hz: its 16 MHz crystal (Arduino Uno Rev3 datasheet, "Clock Speed 16 MHz"); the Mega 2560's is the same
@@ -671,7 +672,7 @@ export function sketchMaxRate(source) {
   return +m[1];
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (startedDirectly(import.meta.url)) {
   const args = process.argv.slice(2);
   const list = sketches();
   if (args.includes('--list')) {

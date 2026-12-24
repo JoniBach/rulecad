@@ -23,7 +23,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 /** How long one question to npm may take before the plan gives up on it, in seconds. */
 export const NPM_SECONDS = 60;
@@ -345,11 +345,7 @@ export function firstPublishOrder(dirs, root = '.', npm = registry) {
   return { order: askedNew.map((p) => p.dir), already: asked.filter((p) => !fresh.includes(p)).map((p) => p.name) };
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) &&
-  process.argv[2] === '--first'
-) {
+if (startedDirectly(import.meta.url) && process.argv[2] === '--first') {
   // scripts/first-publish.sh: the folders to publish, one a line, in order; what npm has already on stderr
   try {
     const { order, already } = firstPublishOrder(process.argv.slice(3));
@@ -359,7 +355,7 @@ if (
     console.error(e.message);
     process.exit(1);
   }
-} else if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+} else if (startedDirectly(import.meta.url)) {
   let result;
   try {
     result = planAt();

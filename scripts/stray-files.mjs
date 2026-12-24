@@ -15,7 +15,8 @@
 // scratch folder first (packages/cad/test/helpers.mjs, workspace()), as the bench tests do.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 /** The folders that hold the kit's own files: nothing a test does may add to them or change them. */
 export const FOLDERS = ['examples', 'packages'];
@@ -88,7 +89,7 @@ export function report(files) {
   ].join('\n');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (startedDirectly(import.meta.url)) {
   const args = process.argv.slice(2);
   const at = args.indexOf('--root');
   const root = at >= 0 ? path.resolve(args[at + 1]) : path.join(path.dirname(fileURLToPath(import.meta.url)), '..');

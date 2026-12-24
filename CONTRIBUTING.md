@@ -175,6 +175,11 @@ in the repository is what runs.
   package installs (its dependency closure in `package-lock.json`) needs a newer Node than the package states: raise
   the floor everywhere, or list the package there as an exception with its reason, and say the new number in the
   READMEs.
+- A script in `scripts/` that is both run as a command and loaded by tests asks `startedDirectly(import.meta.url)`,
+  from `scripts/started.mjs`, before it does its work, and never compares `process.argv[1]` with its own path itself.
+  Started through a linked folder (macOS's `/tmp` is one) the two paths differ as written, and a script that compared
+  them ended at once, reporting success having done nothing (issue #877); the helper follows both to the file they
+  name. `test/scripts-started.test.mjs` fails on a script that reads the path itself.
 - Plain words in messages and docs: say what happened and what to do, for people who aren't programmers too.
 - Designs are code: rulecad never runs code from a link, a rule file or a layout, and nothing may change that.
 - **Code written from someone else's.** Write from papers, standards and datasheets, not from someone else's code.
