@@ -12,6 +12,10 @@
 // came, is noticed rather than lost behind a warning. And a version below the one npm gives as latest is "behind",
 // never published: a late run of an older release must not set npm's latest back.
 //   node scripts/publish-plan.mjs     what is due, said here and (in GitHub Actions) as the plan job's outputs
+// Each question to npm is given 60 seconds (RULECAD_NPM_SECONDS changes it): when npm does not answer, the plan stops
+// with a message naming the package it asked about, rather than hold the job until GitHub cancels it. The releases
+// job and the daily check of npm (scripts/publish.mjs, scripts/npm-behind.mjs) ask through the same registry, and
+// stop the same way.
 // The release workflow's first job runs this with read-only rights and nothing installed, so a run with nothing due
 // stops there; scripts/publish.mjs, in the job that may publish, makes the same plan again just before publishing.
 // Both need the history (fetch-depth: 0): the commit before the one checked out, to know which versions this commit
@@ -21,38 +25,66 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const npmView = (...args) => {
+/** How long one question to npm may take before the plan gives up on it, in seconds. */
+export const NPM_SECONDS = 60;
+
+/**
+ * The seconds one question to npm may take: 60, or what RULECAD_NPM_SECONDS says (a number above zero), for a slow
+ * line or a test.
+ * @param {Record<string, string | undefined>} [env] the environment
+ * @returns {number}
+ */
+export function npmSeconds(env = process.env) {
+  const asked = Number(env.RULECAD_NPM_SECONDS);
+  return asked > 0 && Number.isFinite(asked) ? asked : NPM_SECONDS;
+}
+
+/**
+ * One question to npm, `npm view <what> <field>`, with a time limit: what npm printed, or null when it said no (the
+ * version, or the package, is not there). A call that hangs is stopped at the limit and thrown as an error that names
+ * the package, so whatever asked stops there (the plan, the releases job, the daily check of npm): with no limit, one
+ * hung call held the releases job to its own limit, which failed the release with no word on why; and read as "not
+ * there", it would plan to publish a version npm has.
+ * @param {string} what the package, or name@version
+ * @param {string} field what to ask of it
+ * @param {number} seconds the limit
+ * @returns {string | null}
+ */
+function npmView(what, field, seconds) {
   try {
-    execFileSync('npm', ['view', ...args], { stdio: ['ignore', 'pipe', 'ignore'] });
-    return true;
-  } catch {
-    return false;
-  }
-};
-/** @type {(name: string) => string | null} */
-const npmLatest = (name) => {
-  try {
-    const out = execFileSync('npm', ['view', name, 'dist-tags.latest'], {
+    return execFileSync('npm', ['view', what, field], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-    return out || null;
-  } catch {
-    return null; // not on npm at all
+      timeout: seconds * 1000,
+      killSignal: 'SIGKILL',
+    });
+  } catch (e) {
+    if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'ETIMEDOUT') return null; // npm said no
+    throw new Error(
+      `npm did not answer within ${seconds} s when asked about ${what} (npm view ${what} ${field}), so this ` +
+        'stopped rather than wait for it. npm may be slow or down (https://status.npmjs.org): run it again later.',
+    );
   }
-};
+}
+
 /**
  * The registry, asked with `npm view`: is this version published, is the package there at all, and which version is
- * its latest.
+ * its latest. Each question has a time limit, and one npm does not answer in time stops the plan with an error naming
+ * the package.
+ * @param {{ seconds?: number }} [o] seconds: the limit on each question, by default npmSeconds()
  */
-export const registry = {
-  /** @type {(name: string, version: string) => boolean} */
-  onNpm: (name, version) => npmView(`${name}@${version}`, 'version'),
-  /** @type {(name: string) => boolean} */
-  exists: (name) => npmView(name, 'name'),
-  /** @type {(name: string) => string | null} */
-  latest: npmLatest,
-};
+export function npmRegistry({ seconds = npmSeconds() } = {}) {
+  return {
+    /** @type {(name: string, version: string) => boolean} */
+    onNpm: (name, version) => npmView(`${name}@${version}`, 'version', seconds) !== null,
+    /** @type {(name: string) => boolean} */
+    exists: (name) => npmView(name, 'name', seconds) !== null,
+    /** @type {(name: string) => string | null} */
+    latest: (name) => npmView(name, 'dist-tags.latest', seconds)?.trim() || null, // null: not on npm at all
+  };
+}
+/** The registry with the usual limit on each question (npmSeconds()). */
+export const registry = npmRegistry();
 
 /**
  * Two versions compared as npm compares them (major.minor.patch, a pre-release before its release): below zero when a
@@ -328,7 +360,15 @@ if (
     process.exit(1);
   }
 } else if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const result = planAt();
+  let result;
+  try {
+    result = planAt();
+  } catch (e) {
+    // npm did not answer in time, or the history is not there: say why in one line (an error in GitHub Actions)
+    console.log(`::error::${/** @type {Error} */ (e).message}`);
+    console.log('No plan was made, so the publish job does not run and nothing is published.');
+    process.exit(1);
+  }
   for (const p of result.publish) console.log(`+ ${p.name}@${p.version} is due`);
   for (const p of result.new)
     console.log(`! ${p.name}@${p.version} is new to npm: the publish job says how to publish it the first time`);

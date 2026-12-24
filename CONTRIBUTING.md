@@ -430,7 +430,10 @@ order (`.github/workflows/publish.yml`):
    was set by an earlier commit: when it is still not on npm, it goes out from this commit only if the package's files
    are the same as at the commit that set it; otherwise it is left out, and the publish job fails once it has
    published the rest (below). A run never publishes a version below the one npm gives as latest, so a late run of an
-   older release can't set npm back.
+   older release can't set npm back. Each question the plan asks npm is given 60 seconds (`RULECAD_NPM_SECONDS`
+   changes it): when npm does not answer, the plan stops and names the package it asked about, and nothing is
+   published, rather than the job waiting until GitHub cancels it with no word on why. Run it again when npm answers.
+   The releases job below asks npm the same way, and stops the same way, naming the package.
 3. **Publishing.** Only then does the publish job run, in the GitHub environment `npm-publish`. It is the only job
    that can publish to npm; it installs with `npm ci --ignore-scripts` (no dependency's install script runs there) and
    runs no tests, since they have passed already. Each version goes out with provenance. It fails, after publishing
