@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import jscad from '@jscad/modeling';
 import { pinModel, snapPin, snapPinModel } from '../fixings.mjs';
 import { load as loadFixings } from '@rulecad/fixings';
+import { relClose } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFixings();
 
@@ -16,8 +17,6 @@ const { cuboid } = jscad.primitives;
 const { intersect } = jscad.booleans;
 const { measureVolume } = jscad.measurements;
 const strainOf = (p) => p.findings.find((f) => f.code === 'pin.strain');
-const near = (got, want, share, label) =>
-  assert.ok(Math.abs(got - want) <= Math.abs(want) * share, `${label}: ${got}, where the hand sum is ${want}`);
 
 // Whether the drawn pin has plastic on its axis at height z: a speck 0.1 mm across there, kept where it meets the pin
 const solidAt = (pin, z) => measureVolume(intersect(pin, cuboid({ center: [0, 0, z], size: [0.1, 0.1, 0.1] }))) > 1e-4;
@@ -36,7 +35,7 @@ test("the default snap pin's halves are joined by a solid root above its foot, n
   assert.ok(solidAt(p, 1), 'the foot is solid across, on the axis');
   const root = rootOf(p);
   assert.ok(root != null && root >= 2, `the slot ends above the foot (the axis is solid up to ${root} mm)`);
-  near(root, 3, 0.03, 'a millimetre above the foot');
+  relClose(root, 3, 0.03, 'a millimetre above the foot');
 });
 
 test('the arm a snap pin is checked on is no longer than the part of its halves that bends in the drawn pin', () => {
@@ -52,7 +51,7 @@ test('the arm a snap pin is checked on is no longer than the part of its halves 
       arm = Math.sqrt((3 * t * lip) / (2 * m.snap.strain)),
       drawn = 2 + L + lip - rootOf(snapPin({ diameter: d, length: L, lip }));
     assert.ok(arm <= drawn + 0.06, `${name}: checked on ${arm.toFixed(2)} mm, its halves bend over ${drawn} mm`);
-    near(m.snap.arm, drawn, 0.02, `${name}: the arm it reports`);
+    relClose(m.snap.arm, drawn, 0.02, `${name}: the arm it reports`);
   }
 });
 
@@ -60,8 +59,8 @@ test("the default snap pin's strain by hand, and the pin the holds coupon prints
   // 'snap pin 4x6': the slot ends 1 mm above the 2 mm foot, at 3 mm; the barb's widest point is at 2 + 6 + 0.4 =
   // 8.4 mm, so each half bends over 5.4 mm. 3 × 1.5 × 0.4 / (2 × 5.4²) = 3.09%
   const m = pinModel('snap pin 4x6');
-  near(m.snap.arm, 5.4, 1e-6, 'the arm');
-  near(m.snap.strain, 0.0309, 0.005, 'the strain');
+  relClose(m.snap.arm, 5.4, 1e-6, 'the arm');
+  relClose(m.snap.strain, 0.0309, 0.005, 'the strain');
   assert.equal(strainOf(m).level, 'pass', strainOf(m).text);
   assert.match(
     strainOf(m).text,
@@ -69,7 +68,7 @@ test("the default snap pin's strain by hand, and the pin the holds coupon prints
   );
   // the holds coupon's middle 4 mm pin: shaft 6, barb 0.4, its slot ending 1 mm above the foot (MEASURE.md row 40)
   const coupon = 6 - 1 + 0.4 + (2 + 0.4); // shaft - 1 + lip + rise, as holds-coupon.js draws it
-  near(snapPinModel({ diameter: 4, slot: coupon }, { E: 2680 }).arm, m.snap.arm, 1e-9, 'the coupon pin');
+  relClose(snapPinModel({ diameter: 4, slot: coupon }, { E: 2680 }).arm, m.snap.arm, 1e-9, 'the coupon pin');
 });
 
 test("a split pin is held to the strain the kit's printed pins took, and the fit test's pins pass on it", () => {
@@ -80,11 +79,11 @@ test("a split pin is held to the strain the kit's printed pins took, and the fit
   const [a, b, c] = [fit(0.4, 45), fit(0.6, 45), fit(0.6, 75)];
   // each arm is the slot less the barb's lead (2 + barb at 45°): 9.2 - 2.4 = 6.8 mm for A, 9.2 - 2.6 = 6.6 mm for B
   // and C; 3 × 1.5 × 0.4 / (2 × 6.8²) = 1.95%, 3 × 1.5 × 0.6 / (2 × 6.6²) = 3.10%
-  near(a.snap.arm, 6.8, 1e-6, 'pin A arm');
-  near(c.snap.arm, 6.6, 1e-6, 'pin C arm');
-  near(a.snap.strain, 0.0195, 0.01, 'pin A');
-  near(b.snap.strain, 0.031, 0.01, 'pin B');
-  near(c.snap.strain, 0.031, 0.01, 'pin C');
+  relClose(a.snap.arm, 6.8, 1e-6, 'pin A arm');
+  relClose(c.snap.arm, 6.6, 1e-6, 'pin C arm');
+  relClose(a.snap.strain, 0.0195, 0.01, 'pin A');
+  relClose(b.snap.strain, 0.031, 0.01, 'pin B');
+  relClose(c.snap.strain, 0.031, 0.01, 'pin C');
   for (const [p, name] of [
     [a, 'A'],
     [b, 'B'],
@@ -92,7 +91,7 @@ test("a split pin is held to the strain the kit's printed pins took, and the fit
   ])
     assert.equal(strainOf(p).level, 'pass', `pin ${name}: ${strainOf(p).text}`);
   // PLA's split pin limit: 2.2 × 39 / 2680 = 3.2%, past the 1.02% an annular snap may take
-  near(strainOf(a).values.permissible, (2.2 * 39) / 2680, 0.005, 'the limit');
+  relClose(strainOf(a).values.permissible, (2.2 * 39) / 2680, 0.005, 'the limit');
   assert.match(strainOf(a).text, /fixings\.snap_pin_brief/);
   // and a pin bent past it fails: the holds coupon's 0.5 mm barb on the default pin, 3 × 1.5 × 0.5 / (2 × 5.5²) = 3.72%
   assert.equal(strainOf(pinModel('snap pin 4x6 barb 0.5')).level, 'fail');
@@ -111,7 +110,7 @@ test('a slot that runs into the foot is refused by name: the halves would be joi
   );
   // a slot that ends at the foot's top is joined by the whole foot: drawn, its halves bend over the whole shaft
   const flush = snapPinModel({ diameter: 4, length: 6, slot: 8.8 }, { E: 2680 });
-  near(flush.arm, 6.4, 1e-6, 'the arm on a slot down to the foot');
+  relClose(flush.arm, 6.4, 1e-6, 'the arm on a slot down to the foot');
   // and one that stops in the barb leaves nothing to bend
   assert.throws(() => snapPinModel({ diameter: 4, slot: 2 }, { E: 2680 }), /snapPinModel: the slot is 2 mm long/);
   // snapPinModel needs the shaft's length to place the default slot

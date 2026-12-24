@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { shippedModules } from '../../scripts/shipped.mjs';
 import { load as loadFrames } from '@rulecad/frames';
 import { load as loadFixings } from '@rulecad/fixings';
+import { byCode, relClose } from '../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await Promise.all([loadFrames(), loadFixings()]);
 
@@ -48,8 +49,6 @@ const plain = (family, w, h, more = {}) => ({
   part: 'profile',
   rules: { family: rule(family), width: rule(w, 'mm'), height: rule(h, 'mm'), ...more },
 });
-const within = (got, want, share, what) =>
-  assert.ok(Math.abs(got / want - 1) <= share, `${what}: ${got} is not within ${share * 100}% of ${want}`);
 
 test('the package: ready, typed, and needing only the rules it reads', () => {
   const pkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
@@ -131,16 +130,16 @@ test("area, centroid and second moments by the polygon formulas: a plate with a 
   const plate = plain('bar', 40, 20),
     hole = { ...plate, rules: { ...plate.rules, bore_diameter: rule(10, 'mm') } };
   const s = section(profileModel(hole), { torsion: false });
-  within(s.area, 40 * 20 - Math.PI * 25, 1e-9, 'area');
-  within(s.inertiaX, (40 * 20 ** 3) / 12 - (Math.PI * 10 ** 4) / 64, 1e-3, 'Ix');
-  within(s.inertiaY, (20 * 40 ** 3) / 12 - (Math.PI * 10 ** 4) / 64, 1e-3, 'Iy');
+  relClose(s.area, 40 * 20 - Math.PI * 25, 1e-9, 'area');
+  relClose(s.inertiaX, (40 * 20 ** 3) / 12 - (Math.PI * 10 ** 4) / 64, 1e-3, 'Ix');
+  relClose(s.inertiaY, (20 * 40 ** 3) / 12 - (Math.PI * 10 ** 4) / 64, 1e-3, 'Iy');
   assert.ok(Math.abs(s.centroid[0]) < 1e-9 && Math.abs(s.centroid[1]) < 1e-9 && Math.abs(s.inertiaXY) < 1e-6);
-  within(s.modulusX, s.inertiaX / 10, 1e-9, 'section modulus');
+  relClose(s.modulusX, s.inertiaX / 10, 1e-9, 'section modulus');
   // an angle 40 x 40 x 4: its centroid sits toward the corner, by the textbook sum of two rectangles
   const a = section(profileModel(plain('angle', 40, 40, { wall: rule(4, 'mm') })), { torsion: false }),
     A = 40 * 4 + 36 * 4,
     c = (40 * 4 * 20 + 36 * 4 * 2) / A - 20;
-  within(a.area, A, 1e-9, 'angle area');
+  relClose(a.area, A, 1e-9, 'angle area');
   assert.ok(Math.abs(a.centroid[0] - c) < 1e-9 && Math.abs(a.centroid[1] - c) < 1e-9);
   assert.ok(a.inertiaXY < 0, "an angle's axes are not its principal ones");
   assert.throws(
@@ -159,18 +158,23 @@ test("area, centroid and second moments by the polygon formulas: a plate with a 
 
 test("the torsion constant by Prandtl's stress function: a round bar, a rectangle and a thin square tube against their closed forms; a slit tube is far weaker", () => {
   const J = (set, o) => section(profileModel(set), o).torsion;
-  within(J(plain('round-bar', 20, 20)), (Math.PI * 20 ** 4) / 32, 0.01, 'a solid circle, pi d^4 / 32');
+  relClose(J(plain('round-bar', 20, 20)), (Math.PI * 20 ** 4) / 32, 0.01, 'a solid circle, pi d^4 / 32');
   let sum = 0;
   for (let n = 1; n < 200; n += 2) sum += Math.tanh((n * Math.PI * 20) / (2 * 10)) / n ** 5; // (Timoshenko's series for a rectangle a x b)
-  within(
+  relClose(
     J(plain('bar', 20, 10)),
     (1 / 3 - ((64 * 10) / (Math.PI ** 5 * 20)) * sum) * 20 * 10 ** 3,
     0.02,
     'a solid rectangle 20 x 10',
   );
   const tube = J(plain('tube', 40, 40, { wall: rule(2, 'mm') }));
-  within(tube, 2 * 38 ** 3 + (4 * 38 * 2 ** 3) / 3, 0.03, "a thin-walled square tube, Bredt plus the wall's own share"); // 4 A² t / s = t (a - t)³
-  within(
+  relClose(
+    tube,
+    2 * 38 ** 3 + (4 * 38 * 2 ** 3) / 3,
+    0.03,
+    "a thin-walled square tube, Bredt plus the wall's own share",
+  ); // 4 A² t / s = t (a - t)³
+  relClose(
     J(plain('round-tube', 30, 30, { wall: rule(2, 'mm') })),
     (Math.PI * (30 ** 4 - 26 ** 4)) / 32,
     0.02,
@@ -193,11 +197,11 @@ test("the torsion constant by Prandtl's stress function: a round bar, a rectangl
       [-20, 20],
     ],
   ]).torsion;
-  within(slit, (4 * 38 * 2 ** 3) / 3, 0.1, 'a slit tube');
+  relClose(slit, (4 * 38 * 2 ** 3) / 3, 0.1, 'a slit tube');
   assert.ok(tube / slit > 200);
   // and it settles: finer cells change a slotted section little
   const m = profileModel('2020-misumi-hfs5');
-  within(section(m, { cells: 160000 }).torsion, section(m).torsion, 0.03, 'finer cells');
+  relClose(section(m, { cells: 160000 }).torsion, section(m).torsion, 0.03, 'finer cells');
   const polar = section(m).inertiaX + section(m).inertiaY;
   assert.ok(section(m).torsion < polar / 10, 'a slotted section twists far more easily than its polar moment suggests');
   assert.throws(
@@ -450,7 +454,7 @@ test('a grid of cells both ways: the hollows round a place where four cells meet
           .sort((p, q) => p - q);
         for (let k = 0; k + 1 < xs.length; k += 2) metal += (xs[k + 1] - xs[k]) * h;
       }
-      within(s.area, metal, 0.002, `${what}: area by the polygon sum against the metal counted along scan lines`);
+      relClose(s.area, metal, 0.002, `${what}: area by the polygon sum against the metal counted along scan lines`);
       const one = section(profileModel(base.replace('2040', '2020')), { torsion: false }).area;
       assert.ok(
         s.area > 0.8 * across * up * one && s.area < 1.05 * across * up * one,
@@ -481,16 +485,16 @@ test('plain sections as families: any size from a base set, its figures worked o
     [null, null, null, null],
     'a plain section has faces and no slots',
   );
-  within(ts.area, 25 * 25 - 21 * 21, 1e-12, 'square tube area');
-  within(ts.inertiaX, (25 ** 4 - 21 ** 4) / 12, 1e-12, 'square tube I');
-  within(ts.massPerMetre, (184 * 2.7) / 1000, 1e-12, 'mass from the density');
+  relClose(ts.area, 25 * 25 - 21 * 21, 1e-12, 'square tube area');
+  relClose(ts.inertiaX, (25 ** 4 - 21 ** 4) / 12, 1e-12, 'square tube I');
+  relClose(ts.massPerMetre, (184 * 2.7) / 1000, 1e-12, 'mass from the density');
   const { m: rect, s: rs } = fig('tube', { width: 40, height: 20, wall: 2, material: 's275' });
   assert.equal(rect.title, '40 x 20 x 2 tube, s275');
-  within(rs.area, 40 * 20 - 36 * 16, 1e-12, 'rectangular tube area');
-  within(rs.inertiaX, (40 * 20 ** 3 - 36 * 16 ** 3) / 12, 1e-12, 'Ix');
-  within(rs.inertiaY, (20 * 40 ** 3 - 16 * 36 ** 3) / 12, 1e-12, 'Iy');
-  within(rs.massPerMetre, (224 * 7.85) / 1000, 1e-12, 'steel');
-  within(
+  relClose(rs.area, 40 * 20 - 36 * 16, 1e-12, 'rectangular tube area');
+  relClose(rs.inertiaX, (40 * 20 ** 3 - 36 * 16 ** 3) / 12, 1e-12, 'Ix');
+  relClose(rs.inertiaY, (20 * 40 ** 3 - 16 * 36 ** 3) / 12, 1e-12, 'Iy');
+  relClose(rs.massPerMetre, (224 * 7.85) / 1000, 1e-12, 'steel');
+  relClose(
     section(rect).torsion,
     (2 * 2 * 38 ** 2 * 18 ** 2) / (38 + 18),
     0.04,
@@ -503,25 +507,25 @@ test('plain sections as families: any size from a base set, its figures worked o
   );
   const { m: rt, s: rts } = fig('round-tube', { width: 30, height: 30, wall: 1.5 });
   assert.equal(rt.title, 'Ø30 x 1.5 round tube, al6063-t5');
-  within(rts.area, (Math.PI * (30 ** 2 - 27 ** 2)) / 4, 1e-9, 'round tube area');
-  within(rts.inertiaX, (Math.PI * (30 ** 4 - 27 ** 4)) / 64, 2e-3, 'round tube I');
+  relClose(rts.area, (Math.PI * (30 ** 2 - 27 ** 2)) / 4, 1e-9, 'round tube area');
+  relClose(rts.inertiaX, (Math.PI * (30 ** 4 - 27 ** 4)) / 64, 2e-3, 'round tube I');
   const { s: bs } = fig('bar', { width: 30, height: 5 });
-  within(bs.area, 150, 1e-12, 'flat bar');
-  within(bs.inertiaX, (30 * 5 ** 3) / 12, 1e-12, 'b h³ / 12');
-  within(bs.modulusX, (30 * 5 ** 2) / 6, 1e-12, 'b h² / 6');
+  relClose(bs.area, 150, 1e-12, 'flat bar');
+  relClose(bs.inertiaX, (30 * 5 ** 3) / 12, 1e-12, 'b h³ / 12');
+  relClose(bs.modulusX, (30 * 5 ** 2) / 6, 1e-12, 'b h² / 6');
   const { s: rb } = fig('round-bar', { width: 12, height: 12 });
-  within(rb.area, Math.PI * 36, 1e-9, 'round bar');
-  within(rb.inertiaY, (Math.PI * 12 ** 4) / 64, 1e-3, 'pi d⁴ / 64');
+  relClose(rb.area, Math.PI * 36, 1e-9, 'round bar');
+  relClose(rb.inertiaY, (Math.PI * 12 ** 4) / 64, 1e-3, 'pi d⁴ / 64');
   // a channel 40 x 20 x 3: web along the bottom, a flange up each side; the textbook sum of three rectangles
   const { s: cs } = fig('channel', { width: 40, height: 20, wall: 3 }),
     A = 40 * 3 + 2 * 17 * 3,
     yc = (40 * 3 * 1.5 + 2 * 17 * 3 * (3 + 8.5)) / A,
     Ix = (40 * 27) / 12 + 120 * (yc - 1.5) ** 2 + 2 * ((3 * 17 ** 3) / 12 + 51 * (11.5 - yc) ** 2);
-  within(cs.area, A, 1e-12, 'channel area');
+  relClose(cs.area, A, 1e-12, 'channel area');
   assert.ok(Math.abs(cs.centroid[1] - (yc - 10)) < 1e-9 && Math.abs(cs.centroid[0]) < 1e-9);
-  within(cs.inertiaX, Ix, 1e-9, 'channel Ix');
+  relClose(cs.inertiaX, Ix, 1e-9, 'channel Ix');
   const { s: as } = fig('angle', { width: 40, height: 25, wall: 3 });
-  within(as.area, 40 * 3 + 22 * 3, 1e-12, 'an angle with unequal legs');
+  relClose(as.area, 40 * 3 + 22 * 3, 1e-12, 'an angle with unequal legs');
   // every ready size is its family at that size
   for (const name of frames.profiles().filter((n) => /-(al|steel)-/.test(n))) {
     const m = profileModel(name),
@@ -559,14 +563,14 @@ test("beamFigures: the sheet's figure where the sheet gives one, the outline's w
     ['estimate', 'outline', 'mm⁴'],
     "MISUMI prints no torsion constant: worked out from the drawn outline, an estimate (it leaves out the extrusion's fillets and grooves)",
   );
-  within(sold.torsion.value, 809, 0.02, 'J');
+  relClose(sold.torsion.value, 809, 0.02, 'J');
   assert.match(sold.torsion.source, /worked out from the drawn outline of profile-2020-misumi-hfs5, an estimate/);
   const item = frames.beamFigures(profileModel('2020-item-5'));
   assert.deepEqual([item.torsion.value, item.torsion.from], [700, 'sheet'], 'item prints one: used as printed');
   const tube = frames.beamFigures(profileModel('tube', { width: 25, height: 25, wall: 2 }));
   for (const k of ['area', 'inertiaX', 'inertiaY', 'modulusX', 'modulusY', 'torsion', 'massPerMetre'])
     assert.deepEqual([tube[k].kind, tube[k].from], ['derived', 'outline'], `a tube's ${k} is worked out`);
-  within(
+  relClose(
     tube.torsion.value,
     2 * 23 ** 3 + (4 * 23 * 2 ** 3) / 3,
     0.05,
@@ -585,11 +589,11 @@ test('custom: any closed outline, its figures worked out, held to the size its s
     Ix = (30 * 27) / 12 + 90 * (13.5 - yc) ** 2 + (3 * 27 ** 3) / 12 + 81 * (-1.5 - yc) ** 2;
   assert.deepEqual([m.family, m.title, outline(m).measured], ['custom', '30 x 30 custom (profile-custom)', true]);
   assert.match(outline(m).source, /drawn for the kit/);
-  within(s.area, A, 1e-12, 'T area');
+  relClose(s.area, A, 1e-12, 'T area');
   assert.ok(Math.abs(s.centroid[1] - yc) < 1e-9);
-  within(s.inertiaX, Ix, 1e-9, 'T Ix');
-  within(s.inertiaY, (3 * 30 ** 3 + 27 * 3 ** 3) / 12, 1e-9, 'T Iy');
-  within(section(m).torsion, ((30 + 27) * 3 ** 3) / 3, 0.12, 'an open thin section: about the sum of b t³ / 3');
+  relClose(s.inertiaX, Ix, 1e-9, 'T Ix');
+  relClose(s.inertiaY, (3 * 30 ** 3 + 27 * 3 ** 3) / 12, 1e-9, 'T Iy');
+  relClose(section(m).torsion, ((30 + 27) * 3 ** 3) / 3, 0.12, 'an open thin section: about the sum of b t³ / 3');
   assert.deepEqual(profileFindings(m), []);
   // any other outline: a set of your own (or the family with your sizes), and the outline handed in
   const hat = {
@@ -614,8 +618,8 @@ test('custom: any closed outline, its figures worked out, held to the size its s
   };
   const own = profileModel('custom', { width: 40, height: 20, material: 's275' }, { outline: hat }),
     os = section(own, { torsion: false });
-  within(os.area, 2 * 10 * 2 + 2 * 16 * 2 + 24 * 2, 1e-12, 'a hat section: two feet, two webs and a top');
-  within(os.massPerMetre, (os.area * 7.85) / 1000, 1e-12, 'in steel');
+  relClose(os.area, 2 * 10 * 2 + 2 * 16 * 2 + 24 * 2, 1e-12, 'a hat section: two feet, two webs and a top');
+  relClose(os.massPerMetre, (os.area * 7.85) / 1000, 1e-12, 'in steel');
   assert.deepEqual(profileFindings(own, { torsion: false }), []);
   // the set's size is its outline's: said where they differ, and where the outline is not about its envelope's middle
   assert.deepEqual(
@@ -877,7 +881,7 @@ test('outline: closed loops from the interface values, the outside counter-clock
     s = section(mm, { torsion: false });
   assert.equal(outline(mm).measured, true);
   assert.equal(outline(mm).source, file.source);
-  within(s.area, 400 - 16, 1e-12, 'the measured area');
+  relClose(s.area, 400 - 16, 1e-12, 'the measured area');
   assert.equal(s.measured, true);
   assert.throws(() => readOutline({ ...file, licence: '' }), /an outline says its licence/);
   assert.throws(
@@ -955,9 +959,9 @@ test("section: every published profile's sheet beside its drawn outline, inside 
     );
   // MISUMI's 20 mm section, whose slot is fully dimensioned: the drawn area within 1% of the page's 183 mm²
   const s = section(profileModel('2020-misumi-hfs5'));
-  within(s.area, 183, 0.01, 'area');
-  within(s.inertiaX, 7420, 0.01, 'Ix');
-  within(s.massPerMetre, 0.5, 0.02, 'mass');
+  relClose(s.area, 183, 0.01, 'area');
+  relClose(s.inertiaX, 7420, 0.01, 'Ix');
+  relClose(s.massPerMetre, 0.5, 0.02, 'mass');
   assert.deepEqual(Object.keys(s.sheet).sort(), ['area', 'inertiaX', 'inertiaY', 'massPerMetre']);
 });
 
@@ -1139,17 +1143,17 @@ test("a 300 mm 2040 beam: its mass within 2% of the sheet's mass per metre, its 
   for (const name of ['2040-misumi-hfs5', '2040-item-5', '2040-bosch']) {
     const b = beamModel(name, { length: 300 }),
       p = b.profile;
-    within(b.mass, p.sheet.massPerMetre * 300, 0.02, `${name} mass, g`);
-    within(b.weight.sheet, p.sheet.massPerMetre * 300, 1e-12, `${name} the sheet's mass`);
-    within(
+    relClose(b.mass, p.sheet.massPerMetre * 300, 0.02, `${name} mass, g`);
+    relClose(b.weight.sheet, p.sheet.massPerMetre * 300, 1e-12, `${name} the sheet's mass`);
+    relClose(
       b.mass,
       (b.area * 300 * p.material.density) / 1000,
       1e-12,
       `${name} mass is the section's area x length x density`,
     );
     const s = section(p, { torsion: false });
-    within(s.inertiaX, p.sheet.inertiaX, 0.05, `${name} Ix`);
-    within(s.inertiaY, p.sheet.inertiaY, 0.05, `${name} Iy`);
+    relClose(s.inertiaX, p.sheet.inertiaX, 0.05, `${name} Ix`);
+    relClose(s.inertiaY, p.sheet.inertiaY, 0.05, `${name} Iy`);
     const link = beam(b, { display: 'link' });
     assert.ok(triangles(link) < 200, `${name} link: ${triangles(link)} triangles`);
     assert.equal(triangles(link), 12, 'a plain box');
@@ -1159,7 +1163,7 @@ test("a 300 mm 2040 beam: its mass within 2% of the sheet's mass per metre, its 
     ]);
     // the preview is the true section: its volume is the drawn area run the whole length
     const preview = beam(b);
-    within(jscad.measurements.measureVolume(preview), s.area * 300, 1e-6, `${name} preview volume`);
+    relClose(jscad.measurements.measureVolume(preview), s.area * 300, 1e-6, `${name} preview volume`);
     assert.deepEqual(
       jscad.measurements.measureBoundingBox(preview).map((c) => c.map((x) => +x.toFixed(6))),
       [
@@ -1175,16 +1179,17 @@ test("a 300 mm 2040 beam: its mass within 2% of the sheet's mass per metre, its 
       ['info beam.mass'],
     );
   }
-  assert.match(
-    beamModel('2040-misumi-hfs5', { length: 300 }).findings[0].text,
-    /264\.\d+ g, from the drawn section's 326\.2\d* mm² and al6n01-t5's density 2\.7 g\/cm³; the sheet's 0\.88 kg\/m gives 264 g \(\+0\.1%\)/,
-  );
+  const mass = byCode(beamModel('2040-misumi-hfs5', { length: 300 }), 'beam.mass')[0];
+  relClose(mass.values.mass, 264.26, 1e-4, "the 2040's mass, from its drawn section");
+  assert.equal(mass.values.sheet, 264, "and from the sheet's 0.88 kg/m");
+  assert.match(mass.text, /from the drawn section's 326\.2\d* mm² and al6n01-t5's density 2\.7 g\/cm³/);
+  assert.match(mass.text, /gives 264 g \(\+0\.1%\)/);
 });
 
 test("a beam's mass and centre of mass from its section and its alloy, and the sheet's figure said where the section is not the maker's", () => {
   // a plain tube, exactly: 25² less 21², 100 mm of 6063 at 2.7 g/cm³
   const t = beamModel('tube', { length: 100, material: 'al6063-t5' });
-  within(t.mass, ((25 * 25 - 21 * 21) * 100 * 2.7) / 1000, 1e-9, 'tube mass');
+  relClose(t.mass, ((25 * 25 - 21 * 21) * 100 * 2.7) / 1000, 1e-9, 'tube mass');
   assert.deepEqual(t.centreOfMass, [0, 0, 50]);
   // an angle's centre of mass is off the envelope's middle, toward its corner: x̄ = ȳ = (W² + W t - t²) / (2 (2W - t)) - W/2 for equal legs
   const W = 30,
@@ -1422,10 +1427,10 @@ test('operations on a beam: an end tapped M5 and an access hole 10 mm from the o
     cut = V(beam(b));
   const tapped = (Math.PI / 4) * (5 ** 2 - 4.2 ** 2) * 10,
     hole = (Math.PI / 4) * 5.3 ** 2 * 1.9;
-  within(whole - cut, tapped + hole, 0.03, 'metal taken out');
+  relClose(whole - cut, tapped + hole, 0.03, 'metal taken out');
   const onlyTap = whole - V(beam(beamModel('2020-misumi-hfs5', { length: 300, ops: [{ op: 'tap', at: 'a' }] })));
-  within(onlyTap, tapped, 0.03, 'the tap alone');
-  within(whole - cut - onlyTap, hole, 0.05, 'the access hole alone');
+  relClose(onlyTap, tapped, 0.03, 'the tap alone');
+  relClose(whole - cut - onlyTap, hole, 0.05, 'the access hole alone');
   // ends: 'tapped' is a tap at that end
   assert.deepEqual(
     beamModel('2040-misumi-hfs5', { length: 300, ends: { b: 'tapped' } })
@@ -1493,8 +1498,8 @@ test('a mitre: by angle about a named face, its length on the long side and said
     assert.equal(m.length, 300);
     assert.equal(mitre.shortLength, 280);
     // a 45° mitre on a 20 mm side takes half a 20 mm cube off the box, and the true section loses the same share
-    within(V(beam(m, { display: 'link' })), 20 * 20 * 300 - 20 ** 3 / 2, 1e-9, `${about} ${end} link`);
-    within(V(beam(m)), m.area * (300 - 10), 1e-6, `${about} ${end} preview`);
+    relClose(V(beam(m, { display: 'link' })), 20 * 20 * 300 - 20 ** 3 / 2, 1e-9, `${about} ${end} link`);
+    relClose(V(beam(m)), m.area * (300 - 10), 1e-6, `${about} ${end} preview`);
     assert.ok(
       m.findings.some(
         (f) =>
@@ -1617,7 +1622,7 @@ test("beam.op checks: a hole into a slot's lips or a bore's side, a tap deeper t
     ],
   );
   const n = beamModel('2020-misumi-hfs5', { length: 300, ops: [{ op: 'notch', at: 'top@50%', length: 12 }] });
-  within(
+  relClose(
     jscad.measurements.measureVolume(beam(beamModel('2020-misumi-hfs5', { length: 300 }))) -
       jscad.measurements.measureVolume(beam(n)),
     2 * 12 * 3 * 2,
@@ -1898,7 +1903,7 @@ test('slot nuts: every published nut fits the slot it is made for, weighs what i
       v <= n.volume * 1.03 && v >= n.volume * 0.85,
       `${name}'s solid, ${v} mm³, against its block's ${n.volume}`,
     );
-    within(n.mass, (n.volume * n.density.value) / 1000, 1e-3, `${name}'s mass`);
+    relClose(n.mass, (n.volume * n.density.value) / 1000, 1e-3, `${name}'s mass`);
     assert.ok(n.mass > 0.3 && n.mass < 20, `${name} weighs ${n.mass} g`);
   }
   // a figure from the sheet: Rexroth's 6 mm sliding block holds 3000 N with M5; MISUMI's HNTT5 is 10 x 10, 3.3 under its 0.8 tongue
@@ -2045,7 +2050,7 @@ test("a printed carrier slides into the slot of a profile drawn from the same ru
       Math.abs(bb[0][2]) < 1e-9 && Math.abs(bb[1][2] - (m.levels.bottom - m.levels.top)) < 1e-6,
       'laid on the bed',
     );
-    within(jscad.measurements.measureVolume(g), m.volume, 1e-6, 'grams from the solid');
+    relClose(jscad.measurements.measureVolume(g), m.volume, 1e-6, 'grams from the solid');
     if (holds === 'nut')
       assert.ok(
         m.levels.nutBottom <= m.levels.bottom - CARRIER_DEFAULTS.floor.value * 0.2 + 1e-9 &&
@@ -2057,7 +2062,7 @@ test("a printed carrier slides into the slot of a profile drawn from the same ru
   const s = carrierModel('slot-8-misumi', { thread: 'M5', count: 4, pitch: 20 });
   assert.deepEqual([s.count, s.total, s.at], [4, 73, [6.5, 26.5, 46.5, 66.5]]);
   const one = carrierModel('slot-8-misumi', { thread: 'M5' });
-  within(
+  relClose(
     s.grams,
     4 * one.grams + (3 * (20 - one.length) * Math.abs(signedArea(one.section)) * 1.24) / 1000,
     0.01,
@@ -2169,10 +2174,9 @@ test('joins: a blind join taps the end of a and puts an access hole across b in 
     [br.a.ops, br.b.ops, br.screws, br.findings.map((f) => `${f.level} ${f.code}`)],
     [[], [], [], ['warn join.fitting']],
   );
-  assert.match(
-    br.findings[0].text,
-    /A corner bracket is added once one is chosen.*A printed one is drawn now: give "fitting": "printed"\. A bought one is a set: give "fitting": "fitting-motedis-bracket-20-b6"/,
-  );
+  assert.deepEqual(br.findings[0].refs, { kind: 'bracket', sets: ['fitting-motedis-bracket-20-b6'] });
+  assert.match(br.findings[0].text, /A printed one is drawn now: give "fitting": "printed"\./);
+  assert.match(br.findings[0].text, /A bought one is a set: give "fitting": "fitting-motedis-bracket-20-b6"/);
   // printed: the caller draws it (fitting.mjs), so no warning; its estimate stays until the fitting's own replaces it
   const pb = joinModel('bracket', { beam: A, end: 'a' }, { beam: B, address: 'back@120' }, { fitting: 'printed' });
   assert.deepEqual(
@@ -2187,7 +2191,7 @@ test('joins: a blind join taps the end of a and puts an access hole across b in 
   const big = beamModel('4040-generic', { length: 300 });
   // (40 mm over 20, squared, and its M8 screw's stress area over an M5's: issue #402)
   const As = (d, p) => (Math.PI / 4) * (d - 0.9382 * p) ** 2;
-  within(
+  relClose(
     joinModel('splice', { beam: big, end: 'b' }, { beam: big, address: 'a' }).stiffness.scale,
     4 * (As(8, 1.25) / As(5, 0.8)),
     1e-6,
@@ -2200,9 +2204,10 @@ test('joins: a blind join taps the end of a and puts an access hole across b in 
     [shut.a.ops, shut.screws, shut.findings.map((f) => `${f.level} ${f.code}`)],
     [[], [], ['fail join.geometry']],
   );
+  assert.deepEqual(shut.findings[0].refs, { kind: 'blind', place: 'back.1' });
   assert.match(
     shut.findings[0].text,
-    /a blind join meets a slot, and profile-tube-al-20x20x2 x 300's back\.1 is a closed face: join it to a face with a slot, or use an end-tap join/,
+    /back\.1 is a closed face: join it to a face with a slot, or use an end-tap join/,
   );
 });
 
@@ -2379,7 +2384,6 @@ const prints = async (g, what) => {
     what,
   );
 };
-const coded = (m, code) => m.findings.filter((f) => f.code === code);
 
 test('a printed corner bracket for 2020 and for 4040 from one generator: each passes printcheck and reports its mass, stiffness and margin at a named load', async () => {
   const { bracketModel, bracket, FITTING_DEFAULTS } = frames;
@@ -2418,7 +2422,7 @@ test('a printed corner bracket for 2020 and for 4040 from one generator: each pa
       `${name}: margin ${m.margin}`,
     );
     // thick enough that a length sold engages the nut fully and stops 0.3 mm or more short of the slot's floor
-    const [scr] = coded(m, 'fitting.screw'),
+    const [scr] = byCode(m, 'fitting.screw'),
       nutB = frames.slotNutModel(m.tongues.b.nut),
       tip = m.screws[0].length - m.thickness;
     assert.equal(scr.level, 'pass');
@@ -2433,7 +2437,7 @@ test('a printed corner bracket for 2020 and for 4040 from one generator: each pa
     // the named load, the margin, the stiffness and the mass, as findings in the kit's one shape
     assert.equal(m.load.force, 100);
     assert.match(m.load.what, /^100 N across beam a at the upright's screw, [\d.]+ mm from the corner/);
-    const [margin] = coded(m, 'fitting.margin');
+    const [margin] = byCode(m, 'fitting.margin');
     assert.equal(margin.level, 'pass');
     assert.equal(margin.values.load, 100);
     assert.equal(margin.values.margin, m.margin);
@@ -2448,10 +2452,10 @@ test('a printed corner bracket for 2020 and for 4040 from one generator: each pa
       Math.abs(m.stiffness.bending - (100 * m.screwAt ** 2) / m.deflection) / m.stiffness.bending < 0.01,
       'the bending stiffness is F s² over the movement',
     );
-    assert.equal(coded(m, 'fitting.stiffness')[0].values.bending, m.stiffness.bending);
+    assert.equal(byCode(m, 'fitting.stiffness')[0].values.bending, m.stiffness.bending);
     assert.ok(m.grams > 0);
     assert.ok(Math.abs(m.grams - (m.volume * pla.density.value) / 1000) < 1e-3);
-    assert.equal(coded(m, 'fitting.mass')[0].values.grams, m.grams);
+    assert.equal(byCode(m, 'fitting.mass')[0].values.grams, m.grams);
     // the screws: one in each leg, square to it, at the same distance from the corner; the nut holds twice the pull
     assert.deepEqual(
       m.screws.map((s) => [s.leg, s.axis]),
@@ -2460,7 +2464,7 @@ test('a printed corner bracket for 2020 and for 4040 from one generator: each pa
         ['a', [-1, 0, 0]],
       ],
     );
-    assert.ok(coded(m, 'fitting.nut').every((f) => f.level === 'pass'));
+    assert.ok(byCode(m, 'fitting.nut').every((f) => f.level === 'pass'));
     // print-ready: printcheck passes it as it is laid to print, its first layer the whole L
     const g = bracket(m),
       bb = jscad.measurements.measureBoundingBox(g);
@@ -2492,8 +2496,8 @@ test('a bracket is sized from its load, a brace makes it stiffer, and its finite
     heavy = bracketModel('2020-misumi-hfs5', { load: 300 });
   assert.ok(heavy.sized > light.sized && heavy.thickness > light.thickness, 'a heavier load, a thicker leg');
   assert.ok(heavy.margin >= 2, `margin ${heavy.margin}`);
-  assert.match(coded(heavy, 'fitting.size')[0].text, /sized from the load/);
-  assert.match(coded(light, 'fitting.size')[0].text, /as thin as M5 lets it be, 5 mm/);
+  assert.match(byCode(heavy, 'fitting.size')[0].text, /sized from the load/);
+  assert.match(byCode(light, 'fitting.size')[0].text, /as thin as M5 lets it be, 5 mm/);
   const braced = bracketModel('2020-misumi-hfs5', { brace: true });
   assert.equal(braced.screwAt, light.screwAt, 'the brace keeps the screws where they were');
   assert.ok(braced.pocket > 0);
@@ -2645,10 +2649,10 @@ test('the parts that hold a panel: a clip, a corner, an in-slot edge, a slot cov
     true,
   );
   assert.ok(clip.height > 3 && clip.margin >= 2, `${clip.height} ${clip.margin}`);
-  assert.equal(coded(clip, 'fitting.screw')[0].level, 'pass');
+  assert.equal(byCode(clip, 'fitting.screw')[0].level, 'pass');
   assert.equal(clip.screws[0].length - clip.height > 0, true);
   assert.ok(clip.edge > clip.screws[0].at[1] + 2.75, "the panel stops clear of the screw's hole");
-  assert.equal(coded(clip, 'fitting.margin')[0].level, 'pass');
+  assert.equal(byCode(clip, 'fitting.margin')[0].level, 'pass');
   assert.ok(clip.grams > 0.5 && clip.grams < 5, `${clip.grams} g`);
   // a thicker sheet, a taller clip; a heavier load, a thicker reach over the panel
   assert.ok(panelClipModel('2020-misumi-hfs5', { sheet: 6 }).height > clip.height);
@@ -2676,7 +2680,7 @@ test('the parts that hold a panel: a clip, a corner, an in-slot edge, a slot cov
   await prints(slotCover(cover), 'a slot cover, flange down');
   const gasket = gasketStripModel({ gap: 10.2, length: 100 });
   assert.equal(gasket.material, 'petg');
-  assert.equal(coded(gasket, 'fitting.margin')[0].level, 'pass');
+  assert.equal(byCode(gasket, 'fitting.margin')[0].level, 'pass');
   await prints(gasketStrip(gasket), 'a gasket strip');
   assert.throws(() => panelClipModel('2020-misumi-hfs5', {}), /panelClipModel: sheet is the panel's thickness in mm/);
   assert.throws(
@@ -2693,7 +2697,7 @@ test("a door's hinge swings the door out and away from the frame; its handle, la
   assert.equal(za, h.standoff + 3, "at the door's outer face");
   assert.ok(h.standoff >= h.leaf + 2.75 + 1 - 1e-9, "the door passes over the frame leaf's heads");
   assert.ok(h.margin >= 2);
-  assert.equal(coded(h, 'fitting.pin')[0].level, 'pass');
+  assert.equal(byCode(h, 'fitting.pin')[0].level, 'pass');
   assert.match(h.hardware[0].name, /^M4x40 cap$/);
   // the door's section turned about the axis from shut to 180° never comes down to the frame leaf or the beams
   const door = [];
@@ -2717,7 +2721,7 @@ test("a door's hinge swings the door out and away from the frame; its handle, la
   );
   const hd = handleModel({ sheet: 3 });
   assert.ok(hd.margin >= 2);
-  assert.equal(coded(hd, 'fitting.screw')[0].level, 'pass');
+  assert.equal(byCode(hd, 'fitting.screw')[0].level, 'pass');
   await prints(handle(hd), 'a handle on its side');
   const l = latchModel('2020-misumi-hfs5', { sheet: 3, standoff: h.standoff });
   assert.ok(l.post >= h.standoff + 3);
@@ -2823,7 +2827,7 @@ test("the parts for a beam's end: an end cap, a foot, a levelling foot, a castor
     [stackingFootModel('2020-misumi-hfs5'), stackingFoot, 'a stacking foot'],
     [castorPlateModel('2020-misumi-hfs5', { holes: [38, 38], thread: 'M6' }), castorPlate, 'a castor plate'],
   ]) {
-    assert.equal(coded(m, 'fitting.screw')[0].level, 'pass', what);
+    assert.equal(byCode(m, 'fitting.screw')[0].level, 'pass', what);
     assert.deepEqual(m.ops, [{ op: 'tap', at: 'a', thread: 'M5', depth: 18.5 }], what);
     assert.ok(m.margin >= 2 && m.grams > 0, what);
     await prints(g(m), what);
@@ -2875,7 +2879,7 @@ test('a supply and a board mount on a beam from their own rule sets: the holes t
   );
   assert.deepEqual(s.anchors.device.at, [0, -13.35, s.thickness]);
   assert.match(
-    coded(s, 'fitting.device')[0].text,
+    byCode(s, 'fitting.device')[0].text,
     /set 13\.35 mm to the side so a key reaches each from under the plate beside the beam/,
   );
   assert.deepEqual(
@@ -2890,9 +2894,9 @@ test('a supply and a board mount on a beam from their own rule sets: the holes t
     ],
     'M5x12 into the slot, clear of the 99 mm case by the head and 1 mm',
   );
-  assert.equal(coded(s, 'fitting.device')[0].level, 'pass');
+  assert.equal(byCode(s, 'fitting.device')[0].level, 'pass');
   assert.match(
-    coded(s, 'fitting.device')[0].text,
+    byCode(s, 'fitting.device')[0].text,
     /3 mm in: as far as its maker allows \(supply-24v\.mount_hole_reach, spec\)/,
   );
   assert.ok(s.margin >= 2 && s.grams > 0 && s.grams < 30, `${s.grams} g`);
@@ -2910,10 +2914,10 @@ test('a supply and a board mount on a beam from their own rule sets: the holes t
   assert.deepEqual(b.device.holes[0], [-19.05, 24.13]);
   assert.deepEqual([b.fix, b.device.thread, b.device.head, b.device.length], ['through', 'M2.5', 'cap', 8]);
   assert.ok(b.standoff >= 3, 'stood off its soldered leads');
-  assert.match(
-    coded(b, 'fitting.head')[0].text,
-    /M2\.5 cap: the largest whose 4\.5 mm head sits whole on the board, its holes 2\.54 mm from its edges at the closest \(M3's head would overhang\)/,
-  );
+  const head = byCode(b, 'fitting.head')[0];
+  assert.deepEqual([head.level, head.values], ['pass', { thread: 'M2.5', head: 'cap' }]);
+  assert.match(head.text, /the largest whose 4\.5 mm head sits whole on the board/);
+  assert.match(head.text, /its holes 2\.54 mm from its edges at the closest \(M3's head would overhang\)/);
   assert.ok(b.device.engaged >= b.device.need, 'engagement.pla: 2.5 diameters');
   assert.equal(b.windows.length, 1, 'a window inside its holes saves plastic');
   assert.equal(
@@ -2970,7 +2974,7 @@ test("the services' other parts: a cable clip, a tie anchor, a fan mount, a drag
   assert.ok(clip.anchors.cable.at[2] > clip.flange);
   await prints(cableClip(clip), 'a cable clip');
   const tie = tieAnchorModel(P);
-  assert.equal(coded(tie, 'fitting.screw')[0].level, 'pass');
+  assert.equal(byCode(tie, 'fitting.screw')[0].level, 'pass');
   assert.ok(tie.tunnel.w >= 3.6);
   await prints(tieAnchor(tie), 'a tie anchor');
   const fan = fanMountModel(P, { size: 80 });
@@ -3001,7 +3005,7 @@ test("the services' other parts: a cable clip, a tie anchor, a fan mount, a drag
   await prints(spoolHolder(spool), 'a spool holder');
   for (const m of [clip, tie, fan, chain, din, spool]) {
     assert.ok(m.grams > 0, m.name);
-    assert.equal(coded(m, 'fitting.margin')[0].level, 'pass', m.name);
+    assert.equal(byCode(m, 'fitting.margin')[0].level, 'pass', m.name);
   }
   assert.throws(() => fanMountModel(P, { size: 50 }), /size is a fan's size in mm, one of 40, 60, 80, 92, 120/);
   assert.throws(() => dragChainEndModel(P, { holes: [[0, 0]] }), /screw is the end bracket's screws' thread/);
@@ -3071,11 +3075,11 @@ test("bought fittings: each set from its maker's sheet, what it mounts by, wheth
     for (const k of ['bending_stiffness', 'twist_stiffness'])
       assert.match(
         set.rules[k].rule,
-        /the same figure a join with "fitting": "bought" gets, so choosing this set changes no stiffness until the joint rig measures it/,
+        /the same figure a join with "fitting": "bought" gets, so choosing this set changes no stiffness/,
         `${m.set}.${k}`,
       );
     assert.match(
-      coded(m, 'fitting.stiffness')[0].text,
+      byCode(m, 'fitting.stiffness')[0].text,
       /N mm\/rad in bending .*: an estimate: .*the same figure a join with "fitting": "bought" gets/,
       m.set,
     );
@@ -3095,15 +3099,16 @@ test("bought fittings: each set from its maker's sheet, what it mounts by, wheth
       ...hm,
       rules: { ...hm.rules, bending_stiffness: rig, twist_stiffness: { ...rig, value: 4e5 } },
     });
+  const stiff = byCode(half, 'fitting.stiffness')[0];
+  assert.deepEqual(stiff.values, { bending: 1900000, twist: 500000 });
+  assert.deepEqual(stiff.refs, { kind_of_value: 'measured', twist_kind: 'estimate' });
+  assert.match(stiff.text, /bending measured on the joint rig on 2026-12-01 \(the joint rig: 0\.4 mm drop of c3\)/);
+  assert.match(stiff.text, /twist an estimate: .*working guess/);
   assert.match(
-    coded(half, 'fitting.stiffness')[0].text,
-    /in bending and 500000 in twist: bending measured on the joint rig on 2026-12-01 \(the joint rig: 0\.4 mm drop of c3\); twist an estimate: .*working guess/,
-  );
-  assert.match(
-    coded(both, 'fitting.stiffness')[0].text,
+    byCode(both, 'fitting.stiffness')[0].text,
     /: bending measured on the joint rig on 2026-12-01 \(.*\); twist measured on the joint rig on 2026-12-01 \(.*\)$/,
   );
-  assert.doesNotMatch(coded(both, 'fitting.stiffness')[0].text, /estimate|guess/);
+  assert.doesNotMatch(byCode(both, 'fitting.stiffness')[0].text, /estimate|guess/);
   // the hinge: two M4 button screws through each leaf, the frame leaf's into b (anchors b1, b2), the door leaf's a1, a2
   const hg = boughtFittingModel('fitting-motedis-hinge-20');
   assert.deepEqual(
@@ -3299,7 +3304,7 @@ test("a miniature rail on a beam: its holes at the pitch, its screws into slot n
   assert.equal(j.channel.width, 12.4);
   assert.deepEqual(j.key.slots, ['slot-6-misumi', 'slot-6-misumi']);
   assert.ok(j.key.depth >= 0.2 && j.key.depth <= 1);
-  assert.equal(coded(j, 'fitting.margin')[0].level, 'pass');
+  assert.equal(byCode(j, 'fitting.margin')[0].level, 'pass');
   assert.ok(j.margin >= 2 && j.grams > 0 && j.grams < 20);
   await prints(railJig(j), 'a rail jig');
   // refused by name
@@ -3347,32 +3352,31 @@ test('wheels: a carriage on V-wheels for a V-slot 2040 seats its wheels from the
   assert.equal(m.length, 63.9, "the wheels' 40 mm pitch and a 23.9 mm wheel");
   // the seat beside OpenBuilds' own plate (39.7 mm across a 20 mm rail): 0.94 mm wider in all. The fixed wheels cannot
   // move, so the eccentrics on the back take all of it, more than their 0.79 mm from mid-turn: a warning, not 0.47 a side
-  const seatF = coded(m, 'guide.seat')[0];
+  const seatF = byCode(m, 'guide.seat')[0];
   assert.equal(seatF.level, 'warn');
   assert.deepEqual(
     [seatF.values.mine, seatF.values.maker, seatF.values.difference, seatF.values.eccentric],
     [40.64, 39.7, 0.94, 0.79],
   );
-  assert.match(
-    seatF.text,
-    /40\.64 mm apart and OpenBuilds' own plate 39\.7 mm: 0\.94 mm wider, all of it taken up by the eccentrics on the back side, the fixed wheels being fixed\. That is more than the eccentric's 0\.79 mm either way from mid-turn: .*the eccentrics cannot bring their wheels in to the track/,
-  );
+  assert.equal(seatF.code, 'guide.seat');
+  assert.match(seatF.text, /0\.94 mm wider, all of it taken up by the eccentrics on the back side/);
+  assert.match(seatF.text, /the eccentrics cannot bring their wheels in to the track/);
   assert.match(
     seatF.text,
     /rests on the slot's and the wheel's figures \(track_width spec, track_angle spec, wheel_diameter spec, wheel_flat spec\)/,
   );
   assert.match(
-    coded(m, 'guide.preload')[0].text,
+    byCode(m, 'guide.preload')[0].text,
     /from 0\.79 mm into the track \(preload\) to 0\.79 mm clear of it, 1\.58 mm in all/,
   );
   // each wheel's rating from its plastic: Hertz line contact at 36 MPa, both flanks across, one along its axle
   const Es = 3100 / (1 - 0.35 ** 2),
     N = (Math.PI * (10.32 + 1.455 / 2) * (1.455 * Math.SQRT2) * 36 ** 2) / Es;
-  within(m.ratings.radial, 2 * N * Math.SQRT1_2, 0.01, 'radial');
-  within(m.ratings.axial, N * Math.SQRT1_2, 0.01, 'axial');
+  relClose(m.ratings.radial, 2 * N * Math.SQRT1_2, 0.01, 'radial');
+  relClose(m.ratings.axial, N * Math.SQRT1_2, 0.01, 'axial');
   // a carriage's loads shared out: 2 kg on the plate's middle presses along every axle, a quarter each
   const two = wheelMargin(m, { force: [0, 0, -2 * 9.80665], moment: [0, 0, 0] });
-  for (const w of two.wheels) within(w.axial, (2 * 9.80665) / 4, 1e-3, w.name);
+  for (const w of two.wheels) relClose(w.axial, (2 * 9.80665) / 4, 1e-3, w.name);
   assert.equal(two.level, 'pass');
   // pushed across toward +y, the -y side's two wheels take it
   const side = wheelMargin(m, { force: [0, 40, 0], moment: [0, 0, 0] });
@@ -3383,7 +3387,7 @@ test('wheels: a carriage on V-wheels for a V-slot 2040 seats its wheels from the
   // 3 kg 200 mm ahead pitches it past its wheels' ratings
   assert.equal(wheelMargin(m, { force: [0, 0, -3 * 9.80665], moment: [0, 3 * 9.80665 * 0.2, 0] }).level, 'fail');
   // the plate prints upside down, its first layer its top; sized from its load at twice the margin; weighed
-  assert.equal(coded(m, 'fitting.margin')[0].level, 'pass');
+  assert.equal(byCode(m, 'fitting.margin')[0].level, 'pass');
   assert.ok(m.margin >= 2 && m.grams > 5 && m.grams < 60);
   await prints(wheelPlate(m, { pose: 'print' }), 'a wheel plate');
   // three wheels, the mini wheel: one eccentric in the middle; its seat beside OpenBuilds' mini plate's 31.9 mm
@@ -3397,10 +3401,10 @@ test('wheels: a carriage on V-wheels for a V-slot 2040 seats its wheels from the
     ],
   );
   assert.match(
-    coded(mini, 'guide.seat')[0].text,
+    byCode(mini, 'guide.seat')[0].text,
     /31\.85 mm apart and OpenBuilds' own plate 31\.9 mm: 0\.05 mm closer, .*within the eccentric's 0\.79 mm/,
   );
-  assert.equal(coded(mini, 'guide.seat')[0].level, 'info');
+  assert.equal(byCode(mini, 'guide.seat')[0].level, 'info');
   // a wheel's collide solid stops at the beam's face; its rim reaches past it into the track
   const bound = (g) => jscad.measurements.measureBoundingBox(g);
   assert.ok(Math.abs(bound(vWheel(m, { collide: true }))[1][0] - 10.32) < 1e-6 && bound(vWheel(m))[1][0] > 11.9);
@@ -3416,7 +3420,12 @@ test('wheels: a carriage on V-wheels for a V-slot 2040 seats its wheels from the
   assert.ok(vol(jscad.booleans.intersect(tracked, placed(0.05))) > 0.05);
   assert.ok(vol(jscad.booleans.intersect(box, placed(0))) > 90);
   // each V track is cut along the beam (its V and the opening under it to the cavity's depth), a plain T-slot's box is whole
-  within(vol(box) - vol(tracked), 6 * 200 * (((9.16 + 6.25) / 2) * 1.455 + 6.25 * (6.1 - 1.455)), 0.001, 'six tracks');
+  relClose(
+    vol(box) - vol(tracked),
+    6 * 200 * (((9.16 + 6.25) / 2) * 1.455 + 6.25 * (6.1 - 1.455)),
+    0.001,
+    'six tracks',
+  );
   const plainB = frames.beamModel('2040-misumi-hfs5', { length: 200 });
   assert.equal(
     vol(frames.beam(plainB, { display: 'link', tracks: true })),
@@ -3447,14 +3456,14 @@ test("a printed slider over or in a slot: its clearance the printer's fit, its p
   assert.equal(over.clearance, 0.2);
   assert.equal(over.material, 'pla');
   assert.match(
-    coded(over, 'guide.friction')[0].text,
+    byCode(over, 'guide.friction')[0].text,
     /PLA on anodised aluminium taken as μ 0\.3 \(9 N to push it under 30 N\)/,
   );
-  assert.equal(coded(over, 'fitting.margin')[0].level, 'pass');
+  assert.equal(byCode(over, 'fitting.margin')[0].level, 'pass');
   await prints(slider(over), 'a slider over a slot');
   const inside = sliderModel('2020-misumi-hfs5', { mode: 'in', material: 'petg' });
   assert.equal(inside.material, 'petg');
-  assert.match(coded(inside, 'guide.entry')[0].text, /goes in from the beam's end/);
+  assert.match(byCode(inside, 'guide.entry')[0].text, /goes in from the beam's end/);
   assert.ok(Math.min(...inside.section.map((p) => p[1])) < -2, 'its block under the lips');
   await prints(slider(inside), 'a slider in a slot');
   // the overlap check's solid stands only over the face
@@ -3523,7 +3532,7 @@ test('rods: a layout from the rod, bearing, screw, nut and motor sets; holders, 
     'fitting.printable',
     'fitting.mass',
   ])
-    assert.equal(coded(h, c).length, 1, c);
+    assert.equal(byCode(h, c).length, 1, c);
   // at end b it is the same part turned to face a: its anchors and legs mirrored across the beam's middle line
   const hb = rodHolderModel(P, { spacing: 40, height: 13, screw: 't8-screw', support: 'bearing-608', end: 'b' });
   assert.deepEqual(hb.anchors.s1, { at: [-2, 0, 13], axis: [-1, 0, 0], ref: [0, 0, 1] });
@@ -3553,7 +3562,7 @@ test('rods: a layout from the rod, bearing, screw, nut and motor sets; holders, 
     ],
   );
   assert.match(
-    coded(mp, 'fitting.motor')[0].text,
+    byCode(mp, 'fitting.motor')[0].text,
     /2 M4 clearance holes \(4\.6 mm, through its ears to a nut\) through 6 mm, its 9 mm boss in a 1\.9 mm pocket/,
   );
   // and a NEMA 17's, tapped M3 on its 31 mm square, its shaft over the body's half-width; its 24 mm shaft needs no recess
@@ -3740,7 +3749,7 @@ test("belts: a belt drive's layout on a rail's carriage, its plate, clamp and id
   for (const x of [L.plate, L.clamp, L.block]) {
     assert.ok(x.grams > 2 && x.grams < 25 && x.margin >= 2, `${x.name}: ${x.grams} g, ${x.margin}×`);
     for (const code of ['fitting.size', 'fitting.margin', 'fitting.printable', 'fitting.mass'])
-      assert.equal(coded(x, code).length, 1, `${x.name} ${code}`);
+      assert.equal(byCode(x, code).length, 1, `${x.name} ${code}`);
   }
   for (const [g, what] of [
     [beltPlate(L.plate), 'a belt plate'],
@@ -3977,11 +3986,11 @@ test("jigs: a drill guide's bush sits where the beam's sheet dimensions the hole
     [g.bush.diameter, g.plate.thickness, g.tongue.width, g.tongue.depth, g.stop.thickness],
     [5.5, 10.6, 5.9, 1.8, 3.2],
   );
-  assert.match(
-    coded(g, 'jig.drill')[0].text,
-    /its bush sits 30 mm from end a, where the sheet dimensions the hole 30 mm from end a, on front\.1's slot centre line to within 0\.05 mm/,
-  );
-  assert.match(coded(g, 'fitting.mass')[0].text, /it weighs \d+\.\d+ g of pla/);
+  const drill = byCode(g, 'jig.drill')[0];
+  assert.deepEqual([drill.values.distance, drill.values.sheet, drill.values.within], [30, 30, 0.05]);
+  assert.deepEqual([drill.refs.place, drill.refs.from], ['front.1', 'a']);
+  assert.match(drill.text, /its bush sits 30 mm from end a, where the sheet dimensions the hole 30 mm from end a/);
+  assert.match(byCode(g, 'fitting.mass')[0].text, /it weighs \d+\.\d+ g of pla/);
   // a tap guide over end a's bore; a cut-length stop for 300 mm in two gauge pieces; a squaring corner within 0.5° of square
   const tg = tapGuideModel(
     b,
@@ -3995,7 +4004,7 @@ test("jigs: a drill guide's bush sits where the beam's sheet dimensions the hole
   assert.deepEqual([ls.gauge.pieces, ls.gauge.length, ls.within], [2, 150, 0.2]);
   const sc = squareCornerModel({ profile: '2020-misumi-hfs5' }, { profile: '2020-misumi-hfs5' });
   assert.ok(sc.square <= 0.5, `${sc.square}°`);
-  assert.equal(coded(sc, 'jig.square')[0].level, 'pass');
+  assert.equal(byCode(sc, 'jig.square')[0].level, 'pass');
   for (const [s, what] of [
     [tapGuide(tg), 'a tap guide'],
     [lengthStop(ls), 'a length stop'],
@@ -4006,7 +4015,7 @@ test("jigs: a drill guide's bush sits where the beam's sheet dimensions the hole
   for (const m of [tg, ls, sc]) {
     assert.ok(m.margin >= 2, `${m.name} at ${m.margin}×`);
     assert.ok(m.grams > 1, m.name);
-    assert.equal(coded(m, 'fitting.printable').length, 1);
+    assert.equal(byCode(m, 'fitting.printable').length, 1);
   }
   // refused by name
   assert.throws(
@@ -4126,10 +4135,8 @@ test("squareness stacks each cut and each join's play as an error budget stacks 
       ['j4 play', 0.061, 'estimate'],
     ],
   );
-  assert.match(
-    q.text,
-    /accept a difference of up to 1\.07 mm \(beams cut to ±0\.5 mm and the play of 4 joins, stacked worst case, every corner square; 0\.58 mm root-sum-square\)/,
-  );
+  assert.match(q.text, /accept a difference of up to 1\.07 mm \(beams cut to ±0\.5 mm and the play of 4 joins/);
+  assert.match(q.text, /stacked worst case, every corner square; 0\.58 mm root-sum-square\)/);
   // loosening the cut tolerance to ±1 widens it by 2 × 0.5 × 260 / d = 0.79262 mm, the cut terms' own lever
   const loose = frames.squareness(260, 200, { cuts, plays, tolerance: 1 });
   assert.ok(Math.abs(loose.accept - q.accept - 0.79) < 0.011, `${loose.accept} - ${q.accept}`);
@@ -4210,7 +4217,7 @@ test("measured joins: the joins set starts from the estimates, a measured figure
   // scaled for a 40 mm profile as the estimate is; and joinModel hands it on
   // (its side twice a 2020's, squared, and its M12 bore's stress area over an M5's)
   const As = (d, p) => (Math.PI / 4) * (d - 0.9382 * p) ** 2;
-  within(
+  relClose(
     joinStiffness('blind', beamModel('4040-misumi-hfs8', { length: 150 }), { given }).bending,
     9e5 * 4 * (As(12, 1.75) / As(5, 0.8)),
     1e-6,
@@ -4297,8 +4304,9 @@ test("printable profiles: each worked out from its slot family's nuts and the pr
   );
   assert.match(
     slot.rules.lip_thickness.rule,
-    /hold 638\.51 N in pla, 6\.38 times that pull, the side walls the weaker: .* the walls stand through the layers and bend across them at 35 MPa/,
+    /hold 638\.51 N in pla, 6\.38 times that pull, the side walls the weaker: /,
   );
+  assert.match(slot.rules.lip_thickness.rule, /bend across them at 35 MPa/);
   assert.deepEqual(
     [
       profile.rules.slot_top.value,
@@ -4353,16 +4361,16 @@ test('a printed section from its walls and infill: a solid square by the textboo
     bar = profileModel('profile-bar', { width: 20, height: 20 });
   // solid (infill 1): b h^3 / 12 = 20^4 / 12 = 13333 mm^4, 400 mm^2
   const solid = printedSection(bar, { walls: 1, infill: 1 });
-  within(solid.inertiaX, 20 ** 4 / 12, 0.005, 'solid');
-  within(solid.area, 400, 0.005, 'solid area');
+  relClose(solid.inertiaX, 20 ** 4 / 12, 0.005, 'solid');
+  relClose(solid.area, 400, 0.005, 'solid area');
   // a shell three lines thick (1.26 mm), no infill: (20^4 - 17.48^4) / 12 = 5553 mm^4, 400 - 17.48^2 = 94.4 mm^2
   const shell = printedSection(bar, { walls: 3, infill: 0 });
-  within(shell.inertiaX, (20 ** 4 - 17.48 ** 4) / 12, 0.02, 'shell');
-  within(shell.plastic, 400 - 17.48 ** 2, 0.02, 'shell plastic');
+  relClose(shell.inertiaX, (20 ** 4 - 17.48 ** 4) / 12, 0.02, 'shell');
+  relClose(shell.plastic, 400 - 17.48 ** 2, 0.02, 'shell plastic');
   // 40% infill: the inside counts at 0.4 (PRINTED_DEFAULTS.infill_stiffness 1): 5553 + 0.4 x 17.48^4 / 12 = 8665
   const mid = printedSection(bar, { walls: 3, infill: 0.4 });
-  within(mid.inertiaX, (20 ** 4 - 17.48 ** 4) / 12 + (0.4 * 17.48 ** 4) / 12, 0.02, '40% infill');
-  within(mid.plastic, 94.4 + 0.4 * 17.48 ** 2, 0.02, 'plastic laid');
+  relClose(mid.inertiaX, (20 ** 4 - 17.48 ** 4) / 12 + (0.4 * 17.48 ** 4) / 12, 0.02, '40% infill');
+  relClose(mid.plastic, 94.4 + 0.4 * 17.48 ** 2, 0.02, 'plastic laid');
   assert.throws(() => printedSection(bar, { walls: 2.5 }), /walls is a whole number of lines/);
   assert.throws(() => printedSection(bar, { infill: 40 }), /infill is a share from 0 to 1/);
 });
@@ -4380,7 +4388,7 @@ test('a 240 mm printed 2020 beam prints lying down with no support, takes a boug
   const sec = b.printed.section;
   assert.ok(Math.abs(b.mass - (sec.plastic * 240 * 1.24) / 1000) < 1e-3);
   assert.ok(b.mass > 50 && b.mass < 70, `${b.mass} g`);
-  assert.equal(coded(b, 'beam.mass')[0].refs.kind, 'estimate');
+  assert.equal(byCode(b, 'beam.mass')[0].refs.kind, 'estimate');
   assert.equal(b.figures.inertiaX.kind, 'estimate');
   assert.equal(b.material.modulus, 2680);
   // designed to carry the strength along its layers over the margin: 39 / 2 x I / c
@@ -4394,14 +4402,14 @@ test('a 240 mm printed 2020 beam prints lying down with no support, takes a boug
     ],
   );
   assert.deepEqual(b.ops, []);
-  assert.ok(coded(b, 'beam.end').every((f) => f.level === 'pass'));
+  assert.ok(byCode(b, 'beam.end').every((f) => f.level === 'pass'));
   // the slot's hold on the beam is the profile's: its walls, upright as it lies, bend across the layers at pla.strength_z 35 MPa
-  assert.equal(coded(b, 'beam.slot')[0].level, 'pass');
+  assert.equal(byCode(b, 'beam.slot')[0].level, 'pass');
   assert.ok(
     Math.abs(b.printed.slots[0].hold - frames.printedProfile(20).values.hold) < 1e-6 &&
       b.printed.slots[0].governs === 'wall',
   );
-  assert.deepEqual([coded(b, 'beam.slot')[0].values.lip, coded(b, 'beam.slot')[0].values.wall], [39, 35]);
+  assert.deepEqual([byCode(b, 'beam.slot')[0].values.lip, byCode(b, 'beam.slot')[0].values.wall], [39, 35]);
   // as it prints: on its bottom face along x, the slot on top (a 1 mm slab across the top at mid-length is 20 x 10 less the 6.1 opening)
   const g = frames.printedBeam(b),
     bb = jscad.measurements.measureBoundingBox(g);
@@ -4413,7 +4421,7 @@ test('a 240 mm printed 2020 beam prints lying down with no support, takes a boug
     ],
   );
   const slab = jscad.booleans.intersect(g, jscad.primitives.cuboid({ size: [10, 30, 1], center: [120, 0, 19.5] }));
-  within(jscad.measurements.measureVolume(slab), 10 * (20 - 6.1), 0.001, 'the slot is open at the top');
+  relClose(jscad.measurements.measureVolume(slab), 10 * (20 - 6.1), 0.001, 'the slot is open at the top');
   // the inserts' holes are in both ends: a probe 5 mm into each end, round the insert's line, is mostly hole
   for (const x of [2.5, 237.5]) {
     const probe = jscad.primitives.cuboid({ size: [5, 3, 3], center: [x, 0, 10 - 3.925] });
@@ -4446,7 +4454,7 @@ test('a printed beam stands or lies as it says, and is refused by name where it 
   assert.equal(st.material.modulus, 2160);
   // its lips, standing up, bend in the section, which is the layer: along the layers, at 39 MPa, not across them at 35.
   // A 100 N pull stresses each lip's root 15 MPa, so they hold 39 / 15 = 2.6 times it, 260 N
-  for (const f of coded(st, 'beam.slot')) {
+  for (const f of byCode(st, 'beam.slot')) {
     assert.deepEqual(
       [f.level, f.values.lip, f.values.wall, f.values.stress, f.values.margin],
       ['pass', 39, 39, 15, 2.6],
@@ -4504,13 +4512,13 @@ test("a printed beam's ends: a captive nut or an insert in place of a tap, each 
   );
   // a section with no end_thread has no printed end: said by name
   const plainBar = beamModel('profile-bar', { length: 100, printed: true, ends: 'insert' });
-  assert.match(coded(plainBar, 'beam.end')[0].text, /names no end_thread or end_at for a printed end/);
+  assert.match(byCode(plainBar, 'beam.end')[0].text, /names no end_thread or end_at for a printed end/);
 });
 
 test("a beam printed standing from a profile with a bore takes its end's screw in the bore's place: a captive nut where an insert has no room, the bore filled under it; a foot takes that thread; drawn in place with its ends", async () => {
   const { beamModel, printedBeam, printedInPlace, footModel } = frames;
   const end = (o) =>
-    coded(
+    byCode(
       beamModel('2020-misumi-hfs5', {
         length: 120,
         material: 'petg',
@@ -4523,10 +4531,11 @@ test("a beam printed standing from a profile with a bore takes its end's screw i
   // An M5 screw does not pass the bore (5 > 4.2), so M4 is the largest. Its insert needs 5.7 / 2 + 2.1 = 4.95 mm: no room
   const ins = end({});
   assert.equal(ins.level, 'fail');
-  assert.match(
-    ins.text,
-    /end a takes M4 in a heat-set insert .* in its 4\.2 mm bore's place .*: none does\): 4 mm of plastic round its middle, short of the hole/,
-  );
+  assert.equal(ins.code, 'beam.end');
+  assert.deepEqual(ins.values, { room: 4, need: 4.95 });
+  assert.deepEqual(ins.refs, { end: 'a', thread: 'M4', fixing: 'insert', bore: 4.2 });
+  assert.match(ins.text, /end a takes M4 in a heat-set insert .* in its 4\.2 mm bore's place/);
+  assert.match(ins.text, /4 mm of plastic round its middle, short of the hole/);
   // A captive nut: M4's corners need 7 / cos 30° / 2 + 0.42 = 4.46 mm, M3's 5.5 / cos 30° / 2 + 0.42 = 3.6 mm: M3 fits
   const nut = end({ end: 'nut' });
   assert.equal(nut.level, 'pass', nut.text);
@@ -4564,7 +4573,7 @@ test("a beam printed standing from a profile with a bore takes its end's screw i
   const ft = footModel('2020-misumi-hfs5', { material: 'petg', thread: 'M3' });
   assert.deepEqual([ft.thread, ft.screws[0].thread, ft.ops[0].thread], ['M3', 'M3', 'M3']);
   assert.match(
-    coded(ft, 'fitting.screw')[0].text,
+    byCode(ft, 'fitting.screw')[0].text,
     /^M3 cap through 3 mm of floor into the printed end's own M3 fixing/,
   );
   await prints(frames.foot(ft), 'a foot for an M3 printed end');
@@ -4720,10 +4729,10 @@ test("a splice's strength is the least of its halves' sections and its screws: a
     length: 400,
     printed: { infill: 1 },
   });
-  within(bar.printed.section.modulusX, (20 * 20 ** 2) / 6, 0.01, 'the whole bar');
+  relClose(bar.printed.section.modulusX, (20 * 20 ** 2) / 6, 0.01, 'the whole bar');
   const s = frames.spliceModel(bar),
     st = s.findings[2].values;
-  for (const h of ['a', 'b']) within(s.halves[h].modulus, (9.9 * 20 ** 2) / 6, 0.01, `half ${h}`);
+  for (const h of ['a', 'b']) relClose(s.halves[h].modulus, (9.9 * 20 ** 2) / 6, 0.01, `half ${h}`);
   // At its first screw each half still carries the whole moment, and the screw's hole and its seat or pocket cut its
   // section (read through the screw's axis). The bar takes M5 at y = 0: its 5.6 mm hole a teardrop from -2.8 to
   // 2.8 x root 2 = 3.96 right across the half. Half a: its head's seat, 10 across and 2.8 deep from its face, a teardrop
@@ -4731,9 +4740,9 @@ test("a splice's strength is the least of its halves' sections and its screws: a
   //   A = 9.9 x 5 + 7.1 x 2.2 + 7.1 x 3.11 + 9.9 x 2.93 = 116.2 mm², centroid -0.54, I = 5920 mm⁴,
   //   Z = 5920 / (10 + 0.54) = 561.7 mm³ (against 660 between the screws), 21.9 N·m at 39 MPa.
   // Half b: its nut's pocket 5.9 deep and 9.35 across the corners, -4.68 to 4.68: 9.9 - 5.9 = 4 wide there, Z = 600.2 mm³
-  within(s.halves.a.net, 561.7, 0.01, 'half a at its first screw');
-  within(s.halves.b.net, 600.2, 0.01, 'half b at its first screw');
-  within(st.a, 39 * 561.7, 0.01, 'half a carries');
+  relClose(s.halves.a.net, 561.7, 0.01, 'half a at its first screw');
+  relClose(s.halves.b.net, 600.2, 0.01, 'half b at its first screw');
+  relClose(st.a, 39 * 561.7, 0.01, 'half a carries');
   // the screws were made to carry what the halves do (the less of that and what is asked); the halves govern
   assert.ok(s.couple >= Math.min(st.a, st.b) - 1e-6);
   assert.equal(s.capacity, Math.min(st.a, st.b));
@@ -4769,10 +4778,9 @@ test("a printed beam's creep: a sustained stress against a share of its strength
     [a.level, a.code, a.values.margin, a.refs.kind, a.refs.pose],
     ['pass', 'beam.creep', 2, 'estimate', 'lying'],
   );
-  assert.match(
-    a.text,
-    /a sustained 2\.55 MPa against the 5\.1 MPa it may hold for months \(0\.15 of its 34 MPa along its layers, PRINTED_DEFAULTS\.creep, an estimate\): 2 times under it/,
-  );
+  assert.deepEqual(a.values, { stress: 2.55, limit: 5.1, margin: 2, strength: 34, share: 0.15 });
+  assert.match(a.text, /a sustained 2\.55 MPa against the 5\.1 MPa it may hold for months/);
+  assert.match(a.text, /PRINTED_DEFAULTS\.creep, an estimate\): 2 times under it/);
   assert.equal(beamCreep(standing, { stress: 2.55 }).values.margin, 1.353);
   const over = beamCreep(lying, { stress: 6 });
   assert.equal(over.level, 'fail');
@@ -5500,10 +5508,17 @@ test("slot nuts for MISUMI's 8 series (#308): HNTT8 and HNTF8, M4 to M8, from th
   const f15 = guideFit(railModel('rail-mgn15', { length: 200 }), 'profile-4040-misumi-hfs8').findings.find(
     (f) => f.level === 'fail',
   );
+  assert.deepEqual(
+    [f15.code, f15.values, f15.refs],
+    ['guide.fit', { thread: 'M3' }, { slot: 'slot-10-misumi', carrier: 'carrier-10-misumi-m3-nut' }],
+  );
+  assert.match(f15.text, /rail-mgn15's holes take M3, and the nuts there take M4, M5, M6, M8\./);
   assert.match(
     f15.text,
-    /no M3 slot nut is made for slot-10-misumi: rail-mgn15's holes take M3, and the nuts there take M4, M5, M6, M8\..*M3 drop-in \(slot-nut-8-misumi-m3-drop-in\).*A printed carrier holding M3 hex nuts fits slot-10-misumi/,
+    /M3 drop-in \(slot-nut-8-misumi-m3-drop-in\)/,
+    "a nut of another family's that fits by its sizes",
   );
+  assert.match(f15.text, /A printed carrier holding M3 hex nuts fits slot-10-misumi/);
   // a rail whose thread has a nut sold passes as before
   assert.equal(
     guideFit(railModel('rail-mgn12', { length: 200 }), 'profile-2020-misumi-hfs5').nut.name,
@@ -5549,18 +5564,23 @@ test("slot nuts for a 10 mm slot from a second maker (#308): Motedis' B-type rol
   assert.equal(g7.carrier.name, 'carrier-6-misumi-m2-nut-x13');
   assert.deepEqual([g7.carrier.count, g7.carrier.pitch, g7.carrier.total], [13, 15, 189]);
   const hold = g7.findings[1].values.hold;
-  within(
+  relClose(
     hold,
     (39 / Math.sqrt(3)) * 2 * Math.sqrt(3) * 4 * 2.9,
     0.001,
     'each nut punches through 2.9 mm of PLA round its flats',
   );
   assert.ok(Math.abs(hold / (1240 / 2) - 1.46) < 0.01);
-  assert.match(
-    g7.findings[1].text,
-    /^its 13 M2 screws go into hex nuts in a printed carrier strip in slot-6-misumi \(carrier-6-misumi-m2-nut-x13\), one at each hole 15 mm apart: 189 mm long, 9\.14 g, slid in from the beam's end; each nut holds about 905 N/,
+  const strip = g7.findings[1];
+  assert.equal(strip.code, 'guide.fit');
+  assert.deepEqual(
+    [strip.values.screws, strip.values.pitch, strip.refs.carrier],
+    [13, 15, 'carrier-6-misumi-m2-nut-x13'],
   );
-  within(g7.carrier.grams, (g7.carrier.volume * 1.24) / 1000, 0.001, "grams from its volume at PLA's 1.24 g/cm³");
+  relClose(strip.values.grams, 9.14, 0.001, "the carrier strip's grams");
+  assert.match(strip.text, /^its 13 M2 screws go into hex nuts in a printed carrier strip in slot-6-misumi/);
+  assert.match(strip.text, /189 mm long, 9\.14 g, slid in from the beam's end; each nut holds about 905 N/);
+  relClose(g7.carrier.grams, (g7.carrier.volume * 1.24) / 1000, 0.001, "grams from its volume at PLA's 1.24 g/cm³");
   // an MGN15's M3 on MISUMI's 4040 the same way; and where no carrier fits the slot, it fails by name with why
   assert.equal(
     guideFit(railModel('rail-mgn15', { length: 200 }), '4040-misumi-hfs8', { nut: 'printed' }).carrier.name,

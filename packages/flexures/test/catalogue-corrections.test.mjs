@@ -5,10 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as f from '@rulecad/flexures';
 import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
-
-const within = (a, b, share, what) =>
-  assert.ok(Math.abs(a / b - 1) <= share, `${what}: ${a} against ${b}, within ${share * 100}%`);
-const by = (list, code) => list.find((x) => x.code === code);
+import { firstByCode, relClose } from '../../../test/assert.mjs';
 
 // The README's clutch: three arms of 75°, 1.2 × 6, the ring's bore 15, a 1 mm depth, 30° flanks, μ 0.3
 const clutch = { radius: 15, thickness: 1.2, width: 6, depth: 1 };
@@ -72,24 +69,24 @@ function slipTorques() {
 test("a slip clutch's curved arms slip at two torques, forward and back, each the beam solver's with the flank's push along the bore; clutch.torque judges the smaller", () => {
   const ref = slipTorques();
   // the review's figures: 133.6 N·mm one way, 50.7 the other, where the model once said 73.5 both ways
-  within(ref.forward, 133.6, 0.002, 'the forward solve');
-  within(ref.back, 50.7, 0.002, 'the back solve');
+  relClose(ref.forward, 133.6, 0.002, 'the forward solve');
+  relClose(ref.back, 50.7, 0.002, 'the back solve');
   const c = f.slipClutchModel(clutch, pla, { torque: 30 });
-  within(c.torque.forward, ref.forward, 0.05, 'forward');
-  within(c.torque.back, ref.back, 0.05, 'back');
+  relClose(c.torque.forward, ref.forward, 0.05, 'forward');
+  relClose(c.torque.back, ref.back, 0.05, 'back');
   assert.ok(c.lift.forward > c.lift.back, 'forward the push along the bore fights the lift, back it helps');
   for (const way of ['forward', 'back']) {
-    within(c.push[way], c.lift[way] * 1.06115, 1e-4, `the wedge, ${way}`);
-    within(c.torque[way], 3 * 15.5 * c.push[way], 1e-9, `three arms at 15.5 mm, ${way}`);
+    relClose(c.push[way], c.lift[way] * 1.06115, 1e-4, `the wedge, ${way}`);
+    relClose(c.torque[way], 3 * 15.5 * c.push[way], 1e-9, `three arms at 15.5 mm, ${way}`);
   }
   // 30 N·mm is 2.6 times under the forward torque but only 1.69 times under the back one: it warns, by the weak way
-  const need = by(c.findings, 'clutch.torque');
+  const need = firstByCode(c.findings, 'clutch.torque');
   assert.equal(need.level, 'warn', need.text);
   assert.match(need.text, /turned back, the weaker way, it slips at 50\.7 N·mm, 1\.69x/);
   assert.equal(need.values.torque, c.torque.back);
-  assert.equal(by(c.findings, 'clutch.solver'), undefined, 'both solves settle');
+  assert.equal(firstByCode(c.findings, 'clutch.solver'), undefined, 'both solves settle');
   // the smaller torque sets the verdict: a load between the two fails, as the clutch slips at it the weak way
-  const level = (T) => by(f.slipClutchModel(clutch, pla, { torque: T }).findings, 'clutch.torque').level;
+  const level = (T) => firstByCode(f.slipClutchModel(clutch, pla, { torque: T }).findings, 'clutch.torque').level;
   assert.equal(level(c.torque.back / 2.5), 'pass');
   assert.equal(level((c.torque.back + c.torque.forward) / 2), 'fail');
   // the strain is the more strained way's
@@ -106,7 +103,7 @@ test("the README's clutch, in the kit's PLA, reports two slip torques and warns 
   const c = f.slipClutchModel(clutch, plaR, { torque: 30 });
   assert.deepEqual(Object.keys(c.torque), ['forward', 'back']);
   assert.ok(c.torque.back < 0.75 * c.torque.forward, `directional (${c.torque.forward}, ${c.torque.back})`);
-  assert.equal(by(c.findings, 'clutch.torque').level, 'warn');
+  assert.equal(firstByCode(c.findings, 'clutch.torque').level, 'warn');
 });
 
 test('a steep flank: back the lift is the least force that holds the arm in, forward the push along the bore holds the arm out and the clutch locks (clutch.lock)', () => {
@@ -120,40 +117,40 @@ test('a steep flank: back the lift is the least force that holds the arm in, for
       // back, the push helps the lift: positive and under the lift alone, near the linear figure
       linear = r0 / (1 + w * 0.4255);
     assert.ok(c.lift.back > 0 && c.lift.back < r0, `${angle}°: back ${c.lift.back} N, between 0 and ${r0}`);
-    within(c.lift.back, linear, 0.1, `${angle}°: back, near the linear lift`);
+    relClose(c.lift.back, linear, 0.1, `${angle}°: back, near the linear lift`);
     assert.equal(c.lift.forward, Infinity, `${angle}°: forward it locks`);
     assert.equal(c.torque.forward, Infinity);
-    const lock = by(c.findings, 'clutch.lock');
+    const lock = firstByCode(c.findings, 'clutch.lock');
     assert.equal(lock.level, 'fail');
     assert.match(lock.text, /turned forward it never slips/);
     assert.equal(lock.values.way, 'forward');
-    assert.match(by(c.findings, 'clutch.torque').text, /it locks the other way/);
-    assert.equal(by(c.findings, 'clutch.solver'), undefined, `${angle}°: the solves settle`);
+    assert.match(firstByCode(c.findings, 'clutch.torque').text, /it locks the other way/);
+    assert.equal(firstByCode(c.findings, 'clutch.solver'), undefined, `${angle}°: the solves settle`);
   }
   // at 45° forward is near the lock but slips, at a torque far over the back one
   const near = steep(45);
   assert.ok(near.torque.forward > 5 * near.torque.back && Number.isFinite(near.torque.forward));
-  assert.equal(by(near.findings, 'clutch.lock'), undefined);
+  assert.equal(firstByCode(near.findings, 'clutch.lock'), undefined);
 });
 
 test("a lattice cell with walls past a quarter of the slanted walls' length warns lattice.slender, in latticeCell and latticeFindings, pointing to latticeBlockModel", () => {
   const thick = { slant: 2, upright: 2, angle: 30, thickness: 1, depth: 5 },
     c = f.latticeCell(thick, pla),
-    w = by(c.findings, 'lattice.slender');
+    w = firstByCode(c.findings, 'lattice.slender');
   assert.equal(w.level, 'warn');
   assert.match(w.text, /0\.50 of their length, past the 0\.25/);
   assert.match(w.text, /latticeBlockModel/);
   assert.equal(w.values.ratio, 0.5);
-  const found = by(f.latticeFindings(thick, { line: 0.5, layer: 0.2 }), 'lattice.slender');
+  const found = firstByCode(f.latticeFindings(thick, { line: 0.5, layer: 0.2 }), 'lattice.slender');
   assert.equal(found.level, 'warn');
   // the bench's cell, t / l 0.084, and one at exactly a quarter, pass
   assert.equal(
-    by(f.latticeCell({ ...thick, slant: 10, thickness: 0.84 }, pla).findings, 'lattice.slender').level,
+    firstByCode(f.latticeCell({ ...thick, slant: 10, thickness: 0.84 }, pla).findings, 'lattice.slender').level,
     'pass',
   );
-  assert.equal(by(f.latticeCell({ ...thick, slant: 4 }, pla).findings, 'lattice.slender').level, 'pass');
+  assert.equal(firstByCode(f.latticeCell({ ...thick, slant: 4 }, pla).findings, 'lattice.slender').level, 'pass');
   assert.equal(
-    by(f.latticeFindings({ ...thick, slant: 4 }, { line: 0.5, layer: 0.2 }), 'lattice.slender').level,
+    firstByCode(f.latticeFindings({ ...thick, slant: 4 }, { line: 0.5, layer: 0.2 }), 'lattice.slender').level,
     'pass',
   );
 });
@@ -172,14 +169,18 @@ test('a cone four-bar checks that links not joined stay apart (developable.gap),
     printer = { line: 0.42, layer: 0.2 };
   // at the README's turn the links are far apart; turned -135° (far past the hinges' limit) two links not joined meet
   assert.ok(m.at(-3.7).gap > 20, `apart at -3.7° (${m.at(-3.7).gap})`);
-  assert.equal(by(f.coneFourBarFindings({ ...p, turn: -3.7 }, printer, petg, m), 'developable.gap').level, 'pass');
+  assert.equal(
+    firstByCode(f.coneFourBarFindings({ ...p, turn: -3.7 }, printer, petg, m), 'developable.gap').level,
+    'pass',
+  );
   assert.ok(m.at(-135).gap < 0, `they meet at -135° (${m.at(-135).gap})`);
-  const hit = by(f.coneFourBarFindings({ ...p, turn: -135 }, printer, petg, m), 'developable.gap');
+  const hit = firstByCode(f.coneFourBarFindings({ ...p, turn: -135 }, printer, petg, m), 'developable.gap');
   assert.equal(hit.level, 'fail');
   assert.match(hit.text, /links that are not joined stay -\d+\.\d\d mm apart, under 0\.3 mm/);
   // a wider clearance asked for, as the tube's findings take it
   assert.equal(
-    by(f.coneFourBarFindings({ ...p, turn: -3.7 }, printer, petg, m, { clearance: 30 }), 'developable.gap').level,
+    firstByCode(f.coneFourBarFindings({ ...p, turn: -3.7 }, printer, petg, m, { clearance: 30 }), 'developable.gap')
+      .level,
     'fail',
   );
   // as the cone flattens to a cylinder its gap is the tube's, turn for turn

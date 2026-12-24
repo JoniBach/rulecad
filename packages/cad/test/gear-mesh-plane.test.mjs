@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace, object, ROOT_MODULES } from './helpers.mjs';
+import { workspace, object, ROOT_MODULES, testDesign } from './helpers.mjs';
 
 test("a meshed pair's faces must overlap along their axes: lifted clear fails, a third off warns, one plane passes; the rack too", () => {
   const { ws, cad, done } = workspace();
@@ -18,8 +18,7 @@ test("a meshed pair's faces must overlap along their axes: lifted clear fails, a
       },
       anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] } },
     });
-    const GEAR =
-      'export function main (v) { return v.gears.spur({ module: v.module, teeth: v.teeth, width: v.width, bore: v.bore }) }\n';
+    const GEAR = testDesign('gear-spur');
     object(ws, 'demo/pinion', gear(18), GEAR);
     object(ws, 'demo/wheel', gear(30), GEAR);
     object(
@@ -33,14 +32,9 @@ test("a meshed pair's faces must overlap along their axes: lifted clear fails, a
         },
         anchors: { slide: { at: [0, 0, 0], axis: [1, 0, 0] } },
       },
-      'export function main (v) { return v.gears.rack({ module: v.module, teeth: v.teeth, width: v.width }) }\n',
+      testDesign('gear-rack'),
     );
-    object(
-      ws,
-      'demo/plate',
-      { variables: { t: { value: 2, unit: 'mm', rule: 'Plate' } } },
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cuboid({ size: [40, 30, v.t], center: [0, -40, v.t / 2] }) }\n",
-    );
+    object(ws, 'demo/plate', { variables: { t: { value: 2, unit: 'mm', rule: 'Plate' } } }, testDesign('plate-40x30'));
     fs.mkdirSync(path.join(ws, 'projects/demo/assemblies'));
     // the pinion, the wheel and the rack each lifted this far above the plate (no engage fit anywhere); shift, the
     // wheel's profile shift as its mesh gives it (the wheel is drawn unshifted)

@@ -119,7 +119,7 @@ test('the dimension diff as a command, on two real commits of the template', (t)
   );
   assert.match(
     text.out,
-    /^1 of 2 objects compared, \w+ to \w+: 0 made from the same files at both, 0 built again alike, 1 differ, 1 not compared \(/m,
+    /^1 of 2 objects compared, \w+ to \w+: 0 made from the same files at both, 0 built again alike, 1 differ, 1 not/m,
     'the counts add up to every object',
   );
 

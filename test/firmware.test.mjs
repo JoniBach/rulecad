@@ -35,6 +35,11 @@ const ARM = 'examples/bench/projects/arm',
   COPY = 'packages/create-rulecad/machines/arm/projects/arm';
 const LEG = 'examples/bench/projects/leg',
   LEG_COPY = 'packages/create-rulecad/machines/leg/projects/leg';
+// The firmware job's run of one machine on the simulated board: its steps and its machine, from the bench's exports
+const simulate = (dir, steps, machine) =>
+  `--simulate examples/bench/exports/${dir}/${steps}.steps.json --machine examples/bench/exports/${dir}/${machine}.machine.json`;
+// and every such run a step of the job makes, in order
+const simulated = (step) => [...step.matchAll(/--simulate \S+ --machine \S+/g)].map((m) => m[0]);
 
 test('firmware: every sketch in the kit is found, and the CI job compiles them and fails on an error', () => {
   const found = sketches().map((s) => s.file);
@@ -57,10 +62,7 @@ test('firmware: every sketch in the kit is found, and the CI job compiles them a
     assert.ok(job.includes(want), want);
   // the run that compiles is the job's last step, and it is never allowed to fail quietly
   const last = job.slice(job.lastIndexOf('      - '));
-  assert.match(
-    last,
-    /node scripts\/firmware\.mjs --simulate examples\/bench\/exports\/arm\/arm-test\.steps\.json --machine examples\/bench\/exports\/arm\/arm\.machine\.json/,
-  );
+  assert.ok(last.includes(`node scripts/firmware.mjs ${simulate('arm', 'arm-test', 'arm')}`), last);
   assert.doesNotMatch(last, /continue-on-error/);
   assert.doesNotMatch(
     yml.slice(yml.indexOf('\n  firmware:'), yml.indexOf('\n    steps:', yml.indexOf('\n  firmware:'))),
@@ -258,10 +260,8 @@ test("firmware: the loop's ceiling is measured speeding up and slowing down as w
   );
   // and the simulation run in CI uses this check, not the cruise's three-axis figure alone
   const script = flat(read('scripts/firmware.mjs'));
-  assert.match(
-    script,
-    /ceilings: measure \? Object\.fromEntries\(PHASES\.map\(\(p\) => \[p, all\.map\(\(k\) => ceiling\(fast, avr, k \+ 1, p, board\)\)\]\)\)/,
-  );
+  assert.match(script, /ceilings: measure \? Object\.fromEntries\(PHASES\.map\(\(p\) => \[p, all\.map\(/);
+  assert.match(script, /\(k\) => ceiling\(fast, avr, k \+ 1, p, board\)/);
   assert.match(script, /for \(const p of held\.problems\) fail\(p\)/);
   assert.doesNotMatch(script, /r\.ceilings\[2\] < max/);
 });
@@ -402,10 +402,10 @@ test("firmware: CI streams the leg's gait through the streamer as well as the ar
     job = yml.slice(yml.indexOf('\n  firmware:'), yml.indexOf('\n  dimensions:'));
   assert.match(job, /cad\.mjs machine leg\/stand && node \.\.\/\.\.\/packages\/cad\/bin\/cad\.mjs plot leg\/stand\n/);
   const last = job.slice(job.lastIndexOf('      - '));
-  assert.match(
-    last,
-    /--simulate examples\/bench\/exports\/arm\/arm-test\.steps\.json --machine examples\/bench\/exports\/arm\/arm\.machine\.json\n\s+--simulate examples\/bench\/exports\/leg\/stand-gait\.steps\.json --machine examples\/bench\/exports\/leg\/stand\.machine\.json/,
-  );
+  assert.deepEqual(simulated(last).slice(0, 2), [
+    simulate('arm', 'arm-test', 'arm'),
+    simulate('leg', 'stand-gait', 'stand'),
+  ]);
 });
 
 test("firmware: the sender names a gait file's cycles, time and start pose, and says the leg must stand in that pose", async () => {
@@ -416,10 +416,9 @@ test("firmware: the sender names a gait file's cycles, time and start pose, and 
   );
   assert.equal(send.gait({ kind: 'gait', cycles: 1, time: 2 }), ', 1 cycle of a gait, 2.0 s');
   assert.equal(send.gait({ format: 'rulecad.steps/1', blocks: [] }), '', 'a drawing says nothing more');
-  assert.match(
-    read(`${ARM}/send.mjs`),
-    /if \(file\.kind === 'gait'\) console\.log\(`a gait\$\{gait\(file\)\}: the streamer counts from where the motors stand now/,
-  );
+  const sender = read(`${ARM}/send.mjs`);
+  assert.match(sender, /if \(file\.kind === 'gait'\) console\.log\(`a gait\$\{gait\(file\)\}: /);
+  assert.match(sender, /the streamer counts from where the motors stand now/);
   // a file with more axes than the streamer's three is refused before anything is sent: the quadruped's eight
   assert.throws(
     () => send.linesOf({ format: 'rulecad.steps/1', axes: new Array(8).fill({}), blocks: [] }),
@@ -555,15 +554,13 @@ test("firmware: the quadruped's eight axes on a Mega 2560, the same streamer bui
     job,
     /cad\.mjs machine leg\/quadruped && node \.\.\/\.\.\/packages\/cad\/bin\/cad\.mjs plot leg\/quadruped\n/,
   );
-  assert.match(
-    job.slice(job.lastIndexOf('      - ')),
-    /--machine examples\/bench\/exports\/leg\/stand\.machine\.json\n\s+--simulate examples\/bench\/exports\/leg\/quadruped-gait\.steps\.json --machine examples\/bench\/exports\/leg\/quadruped\.machine\.json/,
-  );
+  assert.deepEqual(simulated(job.slice(job.lastIndexOf('      - '))).slice(-2), [
+    simulate('leg', 'stand-gait', 'stand'),
+    simulate('leg', 'quadruped-gait', 'quadruped'),
+  ]);
   const script = flat(read('scripts/firmware.mjs'));
-  assert.match(
-    script,
-    /const board = boardOf\(JSON\.parse\(fs\.readFileSync\(run\.machine, 'utf8'\)\)\), hex = built\[`\$\{arm\.dir\} \$\{board\}`\]\?\.hex;/,
-  );
+  assert.match(script, /const board = boardOf\(JSON\.parse\(fs\.readFileSync\(run\.machine, 'utf8'\)\)\)/);
+  assert.match(script, /hex = built\[`\$\{arm\.dir\} \$\{board\}`\]\?\.hex;/);
   assert.match(read(`${ARM}/STREAMER.md`), /## Eight axes on a Mega 2560/);
 });
 

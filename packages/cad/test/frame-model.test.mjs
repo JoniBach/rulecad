@@ -8,9 +8,8 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { workspace, write, BIN, CAD } from './helpers.mjs';
+import { workspace, write, BIN, CAD, runNode } from './helpers.mjs';
 import { mountStation } from '@rulecad/frames/check';
 import { frameOptions } from '../lib/framecheck.mjs';
 
@@ -44,8 +43,8 @@ function steps() {
     ...RAIL,
     frame: { supports: { 'x1.a': 'pinned', 'x1.b': 'resting' } },
   });
-  const out = execFileSync(
-    process.execPath,
+  const out = runNode(
+    'the out script',
     [
       '--input-type=module',
       '-e',
@@ -95,7 +94,7 @@ function steps() {
       console.log(JSON.stringify(out));
     `,
     ],
-    { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+    { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
   );
   seen = JSON.parse(out.trim().split('\n').at(-1));
   return seen;

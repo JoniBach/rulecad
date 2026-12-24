@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { workspace, BIN, ROOT_MODULES, CAD } from './helpers.mjs';
+import { workspace, BIN, ROOT_MODULES, CAD, testDesign, write as put, runNode } from './helpers.mjs';
 
 test('wires: longest through the poses, a gauge against what it carries, the sheet; a bad route refused by name', async () => {
   const { ws, cad, done } = workspace();
@@ -27,10 +26,7 @@ test('wires: longest through the poses, a gauge against what it carries, the she
         variables: { long: { value: 100, unit: 'mm', rule: 'Long' }, thick: { value: 5, unit: 'mm', rule: 'Thick' } },
       }),
     );
-    fs.writeFileSync(
-      path.join(ws, 'projects/home/objects/link.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, v.thick, v.thick], center: [v.long / 2, 0, v.thick / 2] }) }\n",
-    );
+    fs.writeFileSync(path.join(ws, 'projects/home/objects/link.js'), testDesign('bar-square'));
     const a = {
       title: 'Arm',
       kind: 'fit',
@@ -106,10 +102,7 @@ test('a task: reach and speed over a sheet, the error budget moved by a measurem
         },
       }),
     );
-    fs.writeFileSync(
-      path.join(ws, 'projects/home/objects/link.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, v.thick, v.thick], center: [v.long / 2, 0, v.thick / 2] }) }\n",
-    );
+    fs.writeFileSync(path.join(ws, 'projects/home/objects/link.js'), testDesign('bar-square'));
     const task = { tool: 'fore.tip', sheet: { size: 'a5', at: [180, 0, 30] }, speed: 50, accuracy: 0.6 };
     const asm = () => ({
       title: 'Arm',
@@ -257,10 +250,7 @@ test('loads on an upright arm: a tipping moment on its bearing, or printed clips
         },
       }),
     );
-    fs.writeFileSync(
-      path.join(ws, 'projects/home/objects/link.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long + 20, v.wide, v.thick], center: [v.long / 2, 0, 0] }) }\n",
-    );
+    fs.writeFileSync(path.join(ws, 'projects/home/objects/link.js'), testDesign('plate-wide'));
     fs.writeFileSync(
       path.join(ws, 'projects/home/objects/clip.json'),
       JSON.stringify({
@@ -271,10 +261,7 @@ test('loads on an upright arm: a tipping moment on its bearing, or printed clips
         variables: { side: { value: 2, unit: 'mm', rule: 'Side' }, tall: { value: 8, unit: 'mm', rule: 'Tall' } },
       }),
     );
-    fs.writeFileSync(
-      path.join(ws, 'projects/home/objects/clip.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.side, v.side, v.tall], center: [0, 0, v.tall / 2] }) }\n",
-    );
+    fs.writeFileSync(path.join(ws, 'projects/home/objects/clip.js'), testDesign('post-square'));
     const asm = (support, payload = 0.1, wide = 12) => ({
       title: 'Arm',
       kind: 'fit',
@@ -388,10 +375,7 @@ test('a gait in an assembly: a crawl checked through its cycle, motors against i
         variables: { long: { value: 90, unit: 'mm', rule: 'Long' }, side: { value: 6, unit: 'mm', rule: 'Side' } },
       }),
     );
-    fs.writeFileSync(
-      path.join(ws, 'projects/home/objects/link.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, v.side, v.side], center: [v.long / 2, 0, 0] }) }\n",
-    );
+    fs.writeFileSync(path.join(ws, 'projects/home/objects/link.js'), testDesign('bar-square-long'));
     fs.writeFileSync(
       path.join(ws, 'projects/home/objects/body.json'),
       JSON.stringify({
@@ -406,10 +390,7 @@ test('a gait in an assembly: a crawl checked through its cycle, motors against i
         },
       }),
     );
-    fs.writeFileSync(
-      path.join(ws, 'projects/home/objects/body.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, v.wide, v.thick] }) }\n",
-    );
+    fs.writeFileSync(path.join(ws, 'projects/home/objects/body.js'), testDesign('plate-centred'));
     const legs = [
         ['fl', 100, 60],
         ['fr', 100, -60],
@@ -569,14 +550,10 @@ test("a gait of one leg: its foot out of the hip anchor's plane, a joint behind 
       clearance: 8,
     },
   };
-  const write = (f, x) => {
-    fs.mkdirSync(path.dirname(path.join(ws, f)), { recursive: true });
-    fs.writeFileSync(path.join(ws, f), typeof x === 'string' ? x : JSON.stringify(x));
-  };
+  const write = (f, x) => put(ws, f, x);
   try {
     write('projects/home/project.json', { name: 'home', material: 'PLA', objects: ['link', 'shin'] });
-    const LINK =
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, 6, 6], center: [v.long / 2, 0, 0] }) }\n";
+    const LINK = testDesign('bar-6mm');
     write('projects/home/objects/link.json', {
       name: 'link',
       title: 'Link',
@@ -673,10 +650,7 @@ test("tool.grip reads the finger's own material when it names one; a link bends 
         z: { value: size[2], unit: 'mm', rule: 'Thick' },
       },
     });
-    write(
-      `projects/home/objects/${name}.js`,
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.x, v.y, v.z], center: [v.x / 2, 0, v.z / 2] }) }\n",
-    );
+    write(`projects/home/objects/${name}.js`, testDesign('block-xyz'));
   };
   try {
     write('projects/home/project.json', { name: 'home', material: 'PLA', objects: ['hub', 'bar'] });
@@ -775,8 +749,8 @@ test("services: the worked arm's shield and supply mount on a rail from their ow
       { id: 'psu', bought: 'supply-24v', variant: 'LRS-50-24', mount: { on: 'rail.top@-90' } },
     ]);
     const r = JSON.parse(
-      execFileSync(
-        process.execPath,
+      runNode(
+        'the r script',
         [
           '--input-type=module',
           '-e',
@@ -787,7 +761,7 @@ test("services: the worked arm's shield and supply mount on a rail from their ow
         bad: f.filter((x) => x.level === 'fail' || x.level === 'warn').map((x) => x.code + ': ' + x.text), said: f.filter((x) => /^(service\\.mount|wire\\.(run|length)|fitting\\.(device|head))$/.test(x.code) || (/^fasten\\.(end|length|engagement)$/.test(x.code) && /on its mount/.test(x.text))).map((x) => x.code + ': ' + x.text) }));
     `,
         ],
-        { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+        { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
       ),
     );
     // each device on its printed mount at its address, the mount listed just before it, the device placed by the mount
@@ -801,32 +775,25 @@ test("services: the worked arm's shield and supply mount on a rail from their ow
     assert.deepEqual(r.at, { shield: 'shield-mount.device', psu: 'psu-mount.device' });
     // the supply: into its own thread no further than Mean Well's L = 3 mm; the board: the Uno's 3.2 mm holes, M2.5 caps whose heads sit whole
     const said = r.said.join('\n');
+    assert.match(said, /fasten\.length: psu on its mount, from under it, 2 M3 button screws: M3x5 button chosen/);
     assert.match(
       said,
-      /fasten\.length: psu on its mount, from under it, 2 M3 button screws: M3x5 button chosen, the longest sold that goes no further than its maker allows: 2 mm under its head and 3 mm into psu/,
+      /the longest sold that goes no further than its maker allows: 2 mm under its head and 3 mm into psu/,
     );
-    assert.match(
-      said,
-      /fasten\.engagement: psu on its mount, from under it, 2 M3 button screws: 3 mm into psu's own thread, 6 turns: as far as its maker allows \(supply-24v\.mount_hole_reach, 3 mm\)/,
-    );
+    assert.match(said, /fasten\.engagement: psu on its mount, from under it, 2 M3 button screws: 3 mm into psu's own/);
+    assert.match(said, /6 turns: as far as its maker allows \(supply-24v\.mount_hole_reach, 3 mm\)/);
     assert.match(said, /fasten\.length: shield on its mount, 4 M2\.5 cap screws: M2\.5x8 cap chosen/);
-    assert.match(
-      said,
-      /service\.mount: psu: on a printed mount \(psu-mount\) at rail\.top@-90, held by its 2 tapped M3 holes from supply-24v's rule set/,
-    );
+    assert.match(said, /service\.mount: psu: on a printed mount \(psu-mount\) at rail\.top@-90/);
+    assert.match(said, /held by its 2 tapped M3 holes from supply-24v's rule set/);
     // the wire: 240 mm of it along the front slot, four clips no more than 100 mm apart, its length through them
     assert.deepEqual(
       r.runs.map((x) => [x.wire, x.along, x.length, x.count, x.pitch]),
       [['power', 'rail.front.1', 240, 4, 80]],
     );
-    assert.match(
-      said,
-      /wire\.run: power: 240 mm along rail\.front\.1 from 300 to 60 mm, held by 4 cable clips 80 mm apart \(no more than 100\) for a 6 mm bundle/,
-    );
-    assert.match(
-      said,
-      /wire\.length: power: psu\.terminals to shield\.top, \d+ mm with its 40 mm loop .*; 240 mm of it along rail\.front\.1, held by 4 cable clips/,
-    );
+    assert.match(said, /wire\.run: power: 240 mm along rail\.front\.1 from 300 to 60 mm/);
+    assert.match(said, /held by 4 cable clips 80 mm apart \(no more than 100\) for a 6 mm bundle/);
+    assert.match(said, /wire\.length: power: psu\.terminals to shield\.top, \d+ mm with its 40 mm loop/);
+    assert.match(said, /; 240 mm of it along rail\.front\.1, held by 4 cable clips/);
     // what is left: one warning, true of the Uno, whose 3.2 mm holes are wide for an M2.5 (an M3's head would overhang its edge)
     assert.deepEqual(
       r.bad.map((x) => x.split(':')[0]),
@@ -901,11 +868,16 @@ test("services: the worked arm's shield and supply mount on a rail from their ow
     assert.doesNotMatch(round, /^\s+✗ /m);
     assert.match(
       round,
-      /power: 360 mm along rail\.top\.1 from 20 to 380 mm, held by 6 cable clips no more than 100 mm apart but across psu-mount \((\d+(\.\d+)?) mm, a clip each side\), for a 6 mm bundle/,
+      /power: 360 mm along rail\.top\.1 from 20 to 380 mm, held by 6 cable clips no more than 100 mm apart/,
+    );
+    assert.match(round, /but across psu-mount \(\d+(\.\d+)? mm, a clip each side\), for a 6 mm bundle/);
+    assert.match(
+      round,
+      /! power: its run along rail\.top\.1 passes psu-mount \(psu's mount\) from 132\.75 to 267\.25 mm/,
     );
     assert.match(
       round,
-      /! power: its run along rail\.top\.1 passes psu-mount \(psu's mount\) from 132\.75 to 267\.25 mm: no clip goes under the plate, so one is set each side of it, and the wire must go round the mount there/,
+      /no clip goes under the plate, so one is set each side of it, and the wire must go round the mount/,
     );
     write(
       [{ id: 'psu', bought: 'supply-24v', variant: 'LRS-50-24', mount: { on: 'rail.top@200' } }],

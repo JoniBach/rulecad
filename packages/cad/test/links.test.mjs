@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace, object } from './helpers.mjs';
+import { workspace, object, testDesign } from './helpers.mjs';
 
 test('a link too long for chat says so, and how to get short ones', () => {
   const { ws, cad, done } = workspace();
@@ -17,7 +17,7 @@ test('a link too long for chat says so, and how to get short ones', () => {
           n: { value: 256, unit: 'segments', rule: 'Smooth' },
         },
       },
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.transforms.translate([0, 0, v.r], jscad.primitives.sphere({ radius: v.r, segments: v.n })) }\n",
+      testDesign('sphere'),
     );
     const r = cad.run('link', 'demo/ball', '--md');
     assert.equal(r.status, 0, r.out);
@@ -74,10 +74,7 @@ test("a machine's link: the task, the step file, the wires and the build page tr
         },
       }),
     );
-    fs.writeFileSync(
-      path.join(ws, 'projects/home/objects/link.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, v.thick, v.thick], center: [v.long / 2, 0, v.thick / 2] }) }\n",
-    );
+    fs.writeFileSync(path.join(ws, 'projects/home/objects/link.js'), testDesign('bar-square'));
     const task = { tool: 'fore.tip', sheet: { size: 'a5', at: [180, 0, 30] }, speed: 50, accuracy: 0.6 };
     const asm = {
       title: 'Arm',
@@ -204,10 +201,7 @@ test('a link for a machine working in a volume: flat along any axis, or a single
         variables: { side: { value: 6, unit: 'mm', rule: 'Side' } },
       }),
     );
-    fs.writeFileSync(
-      path.join(ws, 'projects/home/objects/link.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [100, v.side, v.side], center: [50, 0, 0] }) }\n",
-    );
+    fs.writeFileSync(path.join(ws, 'projects/home/objects/link.js'), testDesign('bar-100mm'));
     const asm = (volume) =>
       JSON.stringify({
         title: 'A',

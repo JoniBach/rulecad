@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { workspace, BIN, ROOT_MODULES, CAD } from './helpers.mjs';
+import { workspace, BIN, ROOT_MODULES, CAD, testDesign, write as put, runNode } from './helpers.mjs';
 
 test("a table fastened to a guide's carriage by a fit, but placed where it stands, is said to be left behind by name; placed on the carriage it moves with it and its mass is carried", () => {
   const { ws, cad, done } = workspace();
@@ -45,8 +44,10 @@ test("a table fastened to a guide's carriage by a fit, but placed where it stand
     const left = cad('check', 'frame/table');
     assert.match(
       left,
-      /! table is fastened to g1-carriage-1 \(a fit that fastens\), but only g1-carriage-1 moves on g1-1: table is placed where it stands, so it stays there in every pose and its mass is left out of what g1-1 carries \(joint\.moment\)\. Place table on g1-carriage-1 by an anchor or an address/,
+      /! table is fastened to g1-carriage-1 \(a fit that fastens\), but only g1-carriage-1 moves on g1-1: /,
     );
+    assert.match(left, /its mass is left out of what g1-1 carries \(joint\.moment\)\./);
+    assert.match(left, /Place table on g1-carriage-1 by an anchor or an address/);
     assert.match(left, /g1-carriage-1 on g1: 58 g carried/);
     // placed on the carriage: it moves with it, its mass carried, and nothing is said
     write('g1-carriage-1.top');
@@ -95,8 +96,8 @@ test('guides: an MGN12 rail on a 2020 beam lists its nuts and screws at its pitc
     });
     const probe = (name) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -112,7 +113,7 @@ test('guides: an MGN12 rail on a 2020 beam lists its nuts and screws at its pitc
         findings: checkAssembly(s).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs })) }));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     const by = (r, code) => r.findings.filter((x) => x.code === code);
@@ -252,8 +253,8 @@ test("guides: a carriage on V-wheels for a V-slot 2040 comes from the profile's 
     });
     const probe = (name) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -273,7 +274,7 @@ test("guides: a carriage on V-wheels for a V-slot 2040 comes from the profile's 
         findings: checkAssembly(s).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs })) }));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     const by = (r, code) => r.findings.filter((x) => x.code === code);
@@ -330,10 +331,9 @@ test("guides: a carriage on V-wheels for a V-slot 2040 comes from the profile's 
     // and a part across the track's line (a block 1 mm into the front face where w1 rolls, as an end cap or a crossing
     // beam would be) is found in the wheel's rim: the rim inside the face is part of what is checked
     assert.ok(w.stop > 1, `a block in the track's line: ${w.stop} mm³`);
-    assert.match(
-      by(w, 'guide.travel')[0].text,
-      /a plate on 4 v-wheel-solid wheels over x1's top face, 63\.9 mm long over its wheels, rolls from 50 to 450 mm along x1: travel 336\.1 mm/,
-    );
+    const travel = by(w, 'guide.travel')[0];
+    assert.match(travel.text, /a plate on 4 v-wheel-solid wheels over x1's top face, 63\.9 mm long over its wheels/);
+    assert.match(travel.text, /rolls from 50 to 450 mm along x1: travel 336\.1 mm/);
     // its wheels carry what is on it: 1 kg along their axles, a quarter each with the plate's own weight
     const [jm] = by(w, 'joint.moment');
     assert.equal(jm.level, 'pass');
@@ -454,10 +454,8 @@ test('guides: a belt X axis on a 2020 built by the edit commands, an MGN12H carr
     `,
       );
       return JSON.parse(
-        execFileSync(process.execPath, [path.join(ws, 'probe.mjs')], {
+        runNode('a script', [path.join(ws, 'probe.mjs')], {
           cwd: ws,
-          encoding: 'utf8',
-          maxBuffer: 1 << 26,
           env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') },
         }),
       );
@@ -554,10 +552,7 @@ test("guides: a belt Z axis adds the push at its acceleration to the weight, in 
         variables: { thick: { value: 6, unit: 'mm', rule: 'Its thickness', tweak: { min: 1, max: 20 } } },
       }),
     );
-    fs.writeFileSync(
-      path.join(dir, 'objects/pad.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [20, 8, v.thick], center: [0, -9, v.thick / 2] }) }\n",
-    );
+    fs.writeFileSync(path.join(dir, 'objects/pad.js'), testDesign('pad-20x8'));
     const write = (name, a) =>
       fs.writeFileSync(path.join(dir, `assemblies/${name}.json`), JSON.stringify({ title: name, kind: 'fit', ...a }));
     const beam = (id, from, to, profile = '2020-misumi-hfs5') => ({ id, beam: { profile }, from, to });
@@ -613,10 +608,8 @@ test("guides: a belt Z axis adds the push at its acceleration to the weight, in 
     `,
       );
       return JSON.parse(
-        execFileSync(process.execPath, [path.join(ws, 'probe.mjs')], {
+        runNode('a script', [path.join(ws, 'probe.mjs')], {
           cwd: ws,
-          encoding: 'utf8',
-          maxBuffer: 1 << 26,
           env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') },
         }),
       );
@@ -711,8 +704,7 @@ test("guides: chapter 13's Z axis rebuilt on a beam, its rods, screw, motor and 
     for (const [, info, body] of text.matchAll(/^```(\S*(?: \S+)?)\n([\s\S]*?)^```$/gm)) {
       const f = info.split(' ')[1];
       if (want.includes(f)) {
-        fs.mkdirSync(path.dirname(path.join(ws, f)), { recursive: true });
-        fs.writeFileSync(path.join(ws, f), body);
+        put(ws, f, body);
       }
     }
     for (const f of want) assert.ok(fs.existsSync(path.join(ws, f)), `${f} is in chapter 13`);
@@ -780,10 +772,8 @@ test("guides: chapter 13's Z axis rebuilt on a beam, its rods, screw, motor and 
     `,
       );
       return JSON.parse(
-        execFileSync(process.execPath, [path.join(ws, 'probe.mjs')], {
+        runNode('a script', [path.join(ws, 'probe.mjs')], {
           cwd: ws,
-          encoding: 'utf8',
-          maxBuffer: 1 << 26,
           env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') },
         }),
       );
@@ -941,7 +931,7 @@ test("guides: chapter 13's Z axis rebuilt on a beam, its rods, screw, motor and 
         { kind: 'rods', on: 'x1.top', length: 200 },
         { kind: 'screw', guide: 'g1', motor: { model: '28byj48' } },
       ]),
-      /guide 2: the motor plate and coupler-5-8 take 29\.5 mm before the stretch, and it starts 0 mm along x1: give the rods guide a "from" of at least 29\.5/,
+      /guide 2: the motor plate and coupler-5-8 take 29\.5 mm before the stretch, .*"from" of at least 29\.5/,
     );
     assert.match(
       bad([
@@ -993,8 +983,13 @@ test('guides on a frame: a rods guide on a beam joined at both ends shuts its ho
     assert.match(slide, /2 poses checked: g1-a, g1-b/);
     assert.match(
       slide,
-      /✗ g1: g1-holder-a's leg into x1's front slot: 1 slide-in nut \(slot-nut-6-misumi-m5-slide-in\) goes into x1's front slot at [\d.]+ mm, between x1's end a \(the blind join of x1\.a to p1\.back@120\) and x1's end b \(the blind join of x1\.b to p2\.front@120\), which close it at both ends/,
+      /✗ g1: g1-holder-a's leg into x1's front slot: 1 slide-in nut \(slot-nut-6-misumi-m5-slide-in\)/,
     );
+    assert.match(
+      slide,
+      /goes into x1's front slot at [\d.]+ mm, between x1's end a \(the blind join of x1\.a to p1\.back@120\)/,
+    );
+    assert.match(slide, /and x1's end b \(the blind join of x1\.b to p2\.front@120\), which close it at both ends/);
     // drop-in: through the opening, anywhere, for the holders' legs on both sides
     write({ nut: 'drop-in' });
     const drop = cad('check', 'frame/frame');
@@ -1009,10 +1004,12 @@ test('guides on a frame: a rods guide on a beam joined at both ends shuts its ho
       drop,
     );
     // its printed fittings on a plate: each item's fitting laid as it prints ("pose": "print"), checked as one print
-    assert.match(
-      cad('plates', 'frame/frame'),
-      /frame-base-1: pla, base, 3 parts, [\d.]+ g, about \d+ min: (g1-holder-a|g1-holder-b|g1-carriage-1), (g1-holder-a|g1-holder-b|g1-carriage-1), (g1-holder-a|g1-holder-b|g1-carriage-1)\n\s+frame-base-1: prints clean/,
-    );
+    const plates = cad('plates', 'frame/frame'),
+      base = plates.match(
+        /frame-base-1: pla, base, 3 parts, [\d.]+ g, about \d+ min: (.*)\n\s+frame-base-1: prints clean/,
+      );
+    assert.ok(base, `the base plate, with what is on it, prints clean:\n${plates}`);
+    assert.deepEqual(base[1].split(', ').sort(), ['g1-carriage-1', 'g1-holder-a', 'g1-holder-b']);
     const plate = JSON.parse(fs.readFileSync(path.join(ws, 'projects/frame/assemblies/frame-base-1.json'), 'utf8'));
     assert.deepEqual(plate.items.map((it) => [it.fitting?.kind, it.fitting?.pose]).sort(), [
       ['rod-carriage', 'print'],
@@ -1044,8 +1041,8 @@ test('guides: an MGN7 rail on a 2020 with "nut": "printed" places a printed carr
       }),
     );
     const r = JSON.parse(
-      execFileSync(
-        process.execPath,
+      runNode(
+        'the r script',
         [
           '--input-type=module',
           '-e',
@@ -1058,7 +1055,7 @@ test('guides: an MGN7 rail on a 2020 with "nut": "printed" places a printed carr
         findings: checkAssembly(s).map(({ level, code, text }) => ({ level, code, text })) }));
     `,
         ],
-        { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+        { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
       ),
     );
     // the strip is the printed part, 9.1 g; thirteen M2x8 cap screws, each into one of its thirteen M2 hex nuts (listed

@@ -42,10 +42,8 @@ test('frame sizing: a post and an arm joined blind name the join link the stress
       u = f.filter((x) => x.code === 'frame.size.unchecked');
     assert.equal(u.length, 1, f.map((x) => `${x.code}: ${x.text}`).join('\n'));
     assert.equal(u[0].level, 'info');
-    assert.match(
-      u[0].text,
-      /the stress limit does not reach 1 join link \(no strength and no section modulus\): their stress is not checked by the sizing/,
-    );
+    assert.match(u[0].text, /the stress limit does not reach 1 join link \(no strength and no section modulus\)/);
+    assert.match(u[0].text, /their stress is not checked by the sizing/);
   } finally {
     done();
   }

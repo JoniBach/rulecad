@@ -19,6 +19,7 @@ import {
   undercuts,
 } from '@rulecad/topopt';
 import { grid } from '@rulecad/fea';
+import { relClose } from '../../test/assert.mjs';
 
 // The reference values come from the 88-line MATLAB code, top88.m, of Andreassen, Clausen, Schevenels, Lazarov and
 // Sigmund (2011, Structural and Multidisciplinary Optimization 43, 1-16), with the density filter (ft = 2): the MBB
@@ -26,7 +27,6 @@ import { grid } from '@rulecad/fea';
 // load at the middle of the right edge) 48 x 24, volume 0.4, radius 2. They were worked out with a Python copy of that
 // code kept outside this repository, since its authors reserve all rights to it: to work them out again, run top88.m
 // itself (printed in the paper, and offered at www.topopt.mek.dtu.dk).
-const near = (a, b, rel = 1e-5) => Math.abs(a - b) <= rel * Math.abs(b);
 const spec = (nx, ny, volume, filter, hold, load) => {
   const g = grid({ nx, ny, h: 1 }),
     fixed = new Uint8Array(g.dofs),
@@ -65,8 +65,8 @@ test('the MBB beam matches the 88-line code step for step', () => {
     ),
   );
   assert.equal(r.steps, 127);
-  assert.ok(near(r.history[0], 1007.0221), `first ${r.history[0]}`);
-  assert.ok(near(r.history.at(-1), 218.8032), `last ${r.history.at(-1)}`);
+  relClose(r.history[0], 1007.0221, 1e-5, `first ${r.history[0]}`);
+  relClose(r.history.at(-1), 218.8032, 1e-5, `last ${r.history.at(-1)}`);
   assert.ok(Math.abs(r.volume - 0.5) < 1e-3);
 });
 
@@ -89,8 +89,8 @@ test('the short cantilever matches the 88-line code step for step', () => {
     ),
   );
   assert.equal(r.steps, 100);
-  assert.ok(near(r.history[0], 615.3317), `first ${r.history[0]}`);
-  assert.ok(near(r.history.at(-1), 99.4937), `last ${r.history.at(-1)}`);
+  relClose(r.history[0], 615.3317, 1e-5, `first ${r.history[0]}`);
+  relClose(r.history.at(-1), 99.4937, 1e-5, `last ${r.history.at(-1)}`);
 });
 
 // A small problem with everything on: kept and avoided cells, two load cases, the filter and projection
@@ -233,8 +233,8 @@ test('3D: a cantilever of cubes matches top3d step for step', () => {
     steps: 200,
   });
   assert.equal(r.steps, 145);
-  assert.ok(near(r.history[0], 44189.8256), `first ${r.history[0]}`);
-  assert.ok(near(r.history.at(-1), 4906.7282), `last ${r.history.at(-1)}`);
+  relClose(r.history[0], 44189.8256, 1e-5, `first ${r.history[0]}`);
+  relClose(r.history.at(-1), 4906.7282, 1e-5, `last ${r.history.at(-1)}`);
 });
 
 test('the overhang filter: nothing unsupported survives, and its gradient matches finite differences', () => {

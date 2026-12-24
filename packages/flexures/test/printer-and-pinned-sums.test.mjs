@@ -5,13 +5,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as f from '@rulecad/flexures';
+import { absClose, firstByCode } from '../../../test/assert.mjs';
 
 const pla = f.flexureMaterial({ modulus: 2680, strength: 39, name: 'PLA', density: 1.24 });
 const petg = f.flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 });
 const x1c = { line: 0.42, layer: 0.2, wall_min: 0.84 };
 const ruled = { line: 0.42, layer: 0.2, wall_min: 'line * 2' };
-const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
-const by = (list, c) => list.find((x) => x.code === c);
 
 const sheet = { pitch: 10, neck: 0.84, slot: 1.68, depth: 2, across: 6, rows: 6 };
 const block = { slant: 10, upright: 15, angle: -20, thickness: 0.84, depth: 6, across: 2, rows: 4, plate: 3 };
@@ -42,10 +41,13 @@ test("a flexure 0.3 mm thick with the X1C's wall_min still written as its rule i
   assert.throws(refused, (e) => e.code === 'flexure.printer' && /wall_min is a number in mm/.test(e.message));
   assert.throws(refused, /resolve the rule set first/);
   const worked = f.printable({ length: 40, thickness: 0.3, width: 8, travel: 5 }, x1c, pla);
-  assert.equal(by(worked, 'flexure.thin').level, 'fail');
-  assert.match(by(worked, 'flexure.thin').text, /under 2 lines of 0\.42 mm: too thin to print/);
+  assert.equal(firstByCode(worked, 'flexure.thin').level, 'fail');
+  assert.match(firstByCode(worked, 'flexure.thin').text, /under 2 lines of 0\.42 mm: too thin to print/);
   // with no wall_min, two lines: the same verdict
-  assert.equal(by(f.printable({ thickness: 0.3, width: 8 }, { line: 0.42, layer: 0.2 }), 'flexure.thin').level, 'fail');
+  assert.equal(
+    firstByCode(f.printable({ thickness: 0.3, width: 8 }, { line: 0.42, layer: 0.2 }), 'flexure.thin').level,
+    'fail',
+  );
 });
 
 test('every printable check in flexures refuses a printer figure that is not a number, and an empty printer, by name', () => {
@@ -106,9 +108,9 @@ test("the kirigami neck's peak strain is the converged mesh's: the table matches
   // coarser grid read lowest)
   const fresh = f.neckFE(0.5, 0.025),
     m = f.neckHingeModel({ neck: 1, radius: 0.5, depth: 1 }, { E: 1 });
-  near(m.strain(1) / fresh.strain, 1, 0.005, 'strain a radian, the table against a fresh solve');
+  absClose(m.strain(1) / fresh.strain, 1, 0.005, 'strain a radian, the table against a fresh solve');
   // the stiffness had already converged at 0.04: within 1% of the finer grid
-  near(m.stiffness / fresh.stiffness, 1, 0.012, 'stiffness over E b w²');
+  absClose(m.stiffness / fresh.stiffness, 1, 0.012, 'stiffness over E b w²');
 });
 
 test("rotating squares: the sheet's modulus and stiffness are pinned by the squares' energy, worked numerically, not by the code's closed forms", () => {
@@ -123,14 +125,14 @@ test("rotating squares: the sheet's modulus and stiffness are pinned by the squa
     b = sheet.depth,
     side = (a) => s * (Math.cos(a) + Math.sin(a)),
     L0 = side(a0);
-  near(L0, sheet.pitch, 1e-9, 'the cell is the pitch at rest');
+  absClose(L0, sheet.pitch, 1e-9, 'the cell is the pitch at rest');
   const cell = (da) => 2 * 0.5 * K * (2 * da) ** 2; // N·mm
   const E = [1e-4, 2e-4].map((da) => {
     const e = side(a0 + da) / L0 - 1;
     return (2 * cell(da)) / (e * e * L0 * L0 * b); // U = ½ E ε² V
   });
-  near(E[0] / E[1], 1, 1e-3, 'the finite differences have settled');
-  near(m.E / E[0], 1, 1e-3, "the model's modulus against the energy's");
+  absClose(E[0] / E[1], 1, 1e-3, 'the finite differences have settled');
+  absClose(m.E / E[0], 1, 1e-3, "the model's modulus against the energy's");
   // The sheet as drawn, pulled by its sides: 60 necks each turning 2 Δα, its width 6 s (cos α + sin α). Its stiffness
   // is d²U / dX² at rest, here by a central difference on the energy against the width
   const U = (da) => 60 * 0.5 * K * (2 * da) ** 2,
@@ -138,9 +140,9 @@ test("rotating squares: the sheet's modulus and stiffness are pinned by the squa
     h = 1e-4,
     dX = (X(h) - X(-h)) / 2,
     k = (U(h) - 2 * U(0) + U(-h)) / (dX * dX);
-  near(m.stiffness / k, 1, 1e-3, "the model's stiffness against the energy's");
+  absClose(m.stiffness / k, 1, 1e-3, "the model's stiffness against the energy's");
   // and the model's own force curve, read near rest, is the same
-  near(m.at(1e-4).force / 1e-4 / k, 1, 2e-3, 'the force curve near rest');
+  absClose(m.at(1e-4).force / 1e-4 / k, 1, 2e-3, 'the force curve near rest');
 });
 
 test('a guided leaf: the beam solver it is shaped by agrees with the published guided-beam stiffness, 12 E I / L³', () => {
@@ -164,8 +166,8 @@ test('a guided leaf: the beam solver it is shaped by agrees with the published g
   };
   const r = f.curveSolver(leaf, { E: 1810, strainLimit: 0.0125 }).solve(1, 0.25, 1e-9);
   assert.ok(r.converged);
-  near(r.force / ((1810 * 10) / 40 ** 3), 1, 0.005, 'the force against 12 E I δ / L³');
-  near(r.strain / 0.001875, 1, 0.005, 'the peak strain against 3 t δ / L²');
+  absClose(r.force / ((1810 * 10) / 40 ** 3), 1, 0.005, 'the force against 12 E I δ / L³');
+  absClose(r.strain / 0.001875, 1, 0.005, 'the peak strain against 3 t δ / L²');
 });
 
 const job = {
@@ -232,14 +234,14 @@ test('shapeCurve converges on a known curve: a straight guided leaf, sized to th
   // Per mm of width it stores ½ (E t³ / L³) δ² = ½ × 1810 / 64000 = 0.0141406 mJ, so the 1 mJ asked takes a width of
   // 70.718 mm, at a strain of 3 t δ / L² = 0.001875
   const hand = 1 / (0.5 * (1810 / 40 ** 3));
-  near(hand, 70.718, 1e-3, 'the width by hand');
+  absClose(hand, 70.718, 1e-3, 'the width by hand');
   const few = f.shapeCurve({ ...job, evaluations: 40 }),
     more = f.shapeCurve({ ...job, evaluations: 120 });
   for (const r of [few, more]) {
     assert.ok(r.ok, r.why.join('; '));
-    near(r.width / hand, 1, 0.005, `width after ${r.evaluations} evaluations`);
-    near(r.strain / 0.001875, 1, 0.005, `strain after ${r.evaluations} evaluations`);
-    near(r.energy, 1, 1e-6, 'it stores what was asked');
+    absClose(r.width / hand, 1, 0.005, `width after ${r.evaluations} evaluations`);
+    absClose(r.strain / 0.001875, 1, 0.005, `strain after ${r.evaluations} evaluations`);
+    absClose(r.energy, 1, 1e-6, 'it stores what was asked');
     for (const [, y] of r.params.points) assert.ok(Math.abs(y) < 0.3, `it stays straight (a point at y ${y})`);
   }
   assert.ok(more.score <= few.score + 1e-9, `more evaluations do no worse: ${more.score} against ${few.score}`);

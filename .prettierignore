@@ -24,5 +24,7 @@ packages/pcb/vendor/
 packages/create-rulecad/template/
 packages/create-rulecad/machines/
 packages/cad/templates/
+# cad's test designs, real JSCAD files read by testDesign() in packages/cad/test/helpers.mjs, in the same style
+packages/cad/test/fixtures/
 # the examples are designs too, in the same style: their code is part of each example's build key and size table
 examples/

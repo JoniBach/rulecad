@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { workspace, object, railPart, BIN, CAD } from './helpers.mjs';
+import { workspace, object, railPart, BIN, CAD, testDesign } from './helpers.mjs';
 
 test('mesh: the stretches with the same section, lines along a part, and STL and 3MF files read back', async () => {
   const m = await import('../lib/mesh.mjs');
@@ -149,17 +149,17 @@ test("cad measure --profile: a beam's section from a model or a DXF, as a draft 
     assert.match(out, /20 × 20 mm, 1 hole, area 182\.49 mm²/);
     assert.match(
       out,
-      /slot A × 4 \(top, bottom, front, back\): opening 6, lip 2, 12 under the lips, 6 deep, floor 5\.9\d?\n {4}matches slot-6-misumi within 0(\.0\d)? mm/,
+      /slot A × 4 \(top, bottom, front, back\): opening 6, lip 2, 12 under the lips, 6 deep, floor 5\.9\d?\n/,
     );
+    assert.match(out, /floor 5\.9\d?\n {4}matches slot-6-misumi within 0(\.0\d)? mm/);
     assert.match(out, /1 bore Ø4\.2\d? at the cells' middles/);
+    // golden message: measure
     assert.match(
       out,
       /licence "CC BY-NC-SA 4\.0" limits reuse: measurements are facts, but the outline is the model's shape\. Keep it in this workspace/,
     );
-    assert.match(
-      out,
-      /draft profile: rules\/profile-2020-measured\.json \(8 values, kind derived\)\n {2}outline: {7}rules\/outlines\/profile-2020-measured\.json \(2 loops\)/,
-    );
+    assert.match(out, /draft profile: rules\/profile-2020-measured\.json \(8 values, kind derived\)\n {2}outline: /);
+    assert.match(out, /\n {2}outline: {7}rules\/outlines\/profile-2020-measured\.json \(2 loops\)/);
     // the draft: each figure derived, with the model's source and licence; the slot named by the family it matched
     const set = read('rules/profile-2020-measured.json'),
       r = set.rules;
@@ -319,10 +319,8 @@ test("cad measure --profile: a beam's section from a model or a DXF, as a draft 
       ),
     );
     const fromDxf = cad('measure', 'section.dxf', '--profile', 'profile-2020-dxf', '--no-pictures');
-    assert.match(
-      fromDxf,
-      /section\.dxf: the DXF's outline\n {2}its units are inches: turned into mm\n {2}passed over: 1 TEXT\n {2}20 × 20 mm, 1 hole/,
-    );
+    assert.match(fromDxf, /section\.dxf: the DXF's outline\n {2}its units are inches: turned into mm\n/);
+    assert.match(fromDxf, /turned into mm\n {2}passed over: 1 TEXT\n {2}20 × 20 mm, 1 hole/);
     assert.match(
       fromDxf,
       /opening 6, lip 2, 12 under the lips, 6 deep, floor 5\.9\d?\n {4}matches slot-6-misumi within 0(\.0\d)? mm/,
@@ -468,9 +466,10 @@ test("cad measure --profile: a beam's section from a model or a DXF, as a draft 
     );
     stl('odd.stl', outline(odd).loops, 60);
     const drafted = cad('measure', 'odd.stl', '--profile', 'profile-2020-odd', '--no-pictures');
+    assert.match(drafted, /opening 7, lip 2\.5, 11\.4 under the lips, 5\.6 deep, floor 6\.4\d?\n {4}no slot family/);
     assert.match(
       drafted,
-      /opening 7, lip 2\.5, 11\.4 under the lips, 5\.6 deep, floor 6\.4\d?\n {4}no slot family within 0\.1 mm \(nearest slot-[a-z0-9-]+, 0\.\d+ off\): drafted as slot-7-2020-odd/,
+      /no slot family within 0\.1 mm \(nearest slot-[a-z0-9-]+, 0\.\d+ off\): drafted as slot-7-2020-odd/,
     );
     assert.match(drafted, /draft slot: {4}rules\/slot-7-2020-odd\.json/);
     const slot = read('rules/slot-7-2020-odd.json');
@@ -504,8 +503,9 @@ test("cad measure --profile: a beam's section from a model or a DXF, as a draft 
     assert.match(v, /turned a quarter turn to lie flat\n {2}40 × 20 mm, 3 holes/);
     assert.match(
       v,
-      /slot A × 6 \(top, bottom, front, back\): opening 6\.25, lip 1\.8\d?, 11 under the lips, 6\.1 deep, floor 5\.7\d?, V mouth 9\.16 at 9[01](\.\d+)?°\n {4}matches slot-6-openbuilds/,
+      /slot A × 6 \(top, bottom, front, back\): opening 6\.25, lip 1\.8\d?, 11 under the lips, 6\.1 deep, /,
     );
+    assert.match(v, /6\.1 deep, floor 5\.7\d?, V mouth 9\.16 at 9[01](\.\d+)?°\n {4}matches slot-6-openbuilds/);
     assert.match(v, /2 bores Ø4\.2\d? at the cells' middles/);
     assert.match(v, /1 hollow: 12\.2 × 16\.4 \(in the outline, not in the rules\)/);
     const vr = read('rules/profile-2040-v.json').rules;
@@ -565,10 +565,7 @@ test('cad measured: a measurement where the estimate was, what moved, the ledger
         variables: { side: { value: '200 * x1c.press', unit: 'mm', rule: 'A side, from the press' } },
       }),
     );
-    fs.writeFileSync(
-      path.join(ws, 'projects/home/objects/block.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.side, v.side, v.side], center: [v.side / 2, v.side / 2, v.side / 2] }) }\n",
-    );
+    fs.writeFileSync(path.join(ws, 'projects/home/objects/block.js'), testDesign('cube-from-corner'));
     fs.writeFileSync(
       path.join(ws, 'projects/home/assemblies/one.json'),
       JSON.stringify({
@@ -1012,8 +1009,13 @@ test("cad measured from the joint rig: a drop read on the dial becomes the join'
     );
     assert.match(
       d1.text,
-      /2 kg at c1\.b, 150 mm out from b0's face, drops it 0\.337 mm: 0\.042 mm the beam's own bending .* and 0\.294 mm the join turning on its 1\.500 N·m\/mrad spring \(an estimate, until the joint rig \(issue 264\) measures it\)\. .*cad measured home\/rig c1\.drop=<mm>/,
+      /2 kg at c1\.b, 150 mm out from b0's face, drops it 0\.337 mm: 0\.042 mm the beam's own bending/,
     );
+    assert.match(
+      d1.text,
+      /0\.294 mm the join turning on its 1\.500 N·m\/mrad spring \(an estimate, until the joint rig/,
+    );
+    assert.match(d1.text, /cad measured home\/rig c1\.drop=<mm>/);
     assert.deepEqual(
       [drop(before, 'c2').refs.rule, drop(before, 'c3').refs.rule],
       ['joins.bracket_printed_share', 'fitting-misumi-hmj5.bending_stiffness'],
@@ -1073,10 +1075,8 @@ test("cad measured from the joint rig: a drop read on the dial becomes the join'
     assert.match(nut.hold_along.rule, /slips/);
     // each spring's sentence is what was measured, not the estimate's "until the joint rig measures it"
     for (const r of [joins.blind_bending, joins.bracket_printed_share, anchor.bending_stiffness]) {
-      assert.match(
-        r.rule,
-        /measured on the joint rig .*: a beam held out by the join, the drop of its end under a hung mass less the beam's own bending/,
-      );
+      assert.match(r.rule, /measured on the joint rig .*: a beam held out by the join/);
+      assert.match(r.rule, /the drop of its end under a hung mass less the beam's own bending/);
       assert.doesNotMatch(r.rule, /guess|until the joint rig|estimate/);
     }
     assert.match(
@@ -1085,8 +1085,9 @@ test("cad measured from the joint rig: a drop read on the dial becomes the join'
     );
     assert.match(
       joins.bracket_printed_share.rule,
-      /^A bracket join with a printed fitting, as a share of the fitting's own bending stiffness by finite elements: the join's spring measured/,
+      /^A bracket join with a printed fitting, as a share of the fitting's own/,
     );
+    assert.match(joins.bracket_printed_share.rule, /by finite elements: the join's spring measured/);
     assert.match(
       anchor.bending_stiffness.rule,
       /^How stiffly this fitting holds the end of a beam against turning across its axis, its screws tight: measured/,
@@ -1196,7 +1197,12 @@ test("cad measured from the beam coupon: its sag becomes the modulus a printed b
     );
     assert.match(
       s1.text,
-      /^k1 is the beam coupon, printed lying down, across 220 mm between k1\.bottom@10 and k1\.bottom@230: 2 kg at k1\.bottom@50% sags it 0\.579 mm, .*cad measured benchmarks\/beam-test k1\.sag=<mm>, and the modulus goes to pla\.beam_modulus$/,
+      /^k1 is the beam coupon, printed lying down, across 220 mm between k1\.bottom@10 and k1\.bottom@230/,
+    );
+    assert.match(s1.text, /: 2 kg at k1\.bottom@50% sags it 0\.579 mm, /);
+    assert.match(
+      s1.text,
+      /cad measured benchmarks\/beam-test k1\.sag=<mm>, and the modulus goes to pla\.beam_modulus$/,
     );
     assert.ok(!before.some((x) => x.level === 'fail'), JSON.stringify(before.filter((x) => x.level === 'fail')));
     // written back: a sag of 0.7 mm on k1 and a break at 12 kg on k2

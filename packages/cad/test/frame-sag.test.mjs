@@ -4,9 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { workspace, write, BIN } from './helpers.mjs';
+import { workspace, write, BIN, runNode } from './helpers.mjs';
 
 const lib = (name) => JSON.stringify(pathToFileURL(path.join(path.dirname(BIN), `../lib/${name}`)).href);
 const PROJECT = { name: 'frame', material: 'PLA', objects: [] };
@@ -36,8 +35,8 @@ test('frame.deflection: a 3 m rail of 2020 on its own weight alone fails its spa
     );
     // the picture's figure: the worst movement along the beam, from its elements' stations, not its two end nodes
     const shape = JSON.parse(
-      execFileSync(
-        process.execPath,
+      runNode(
+        'the shape script',
         [
           '--input-type=module',
           '-e',
@@ -50,7 +49,7 @@ test('frame.deflection: a 3 m rail of 2020 on its own weight alone fails its spa
           console.log(JSON.stringify({ most: sh.most, label: sh.label }));
         `,
         ],
-        { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+        { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
       )
         .trim()
         .split('\n')

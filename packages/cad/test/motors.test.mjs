@@ -3,14 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace } from './helpers.mjs';
+import { workspace, testDesign, write as put } from './helpers.mjs';
 
 test('a motor in an assembly: on the axis of its joint, torque reaching a load, holding on and off, a shaft read from its bore', () => {
   const { ws, cad, done } = workspace();
-  const write = (f, x) => {
-    fs.mkdirSync(path.dirname(path.join(ws, f)), { recursive: true });
-    fs.writeFileSync(path.join(ws, f), typeof x === 'string' ? x : JSON.stringify(x));
-  };
+  const write = (f, x) => put(ws, f, x);
   const findings = (a) => cad.findings('check', `home/${a}`, '--json').filter((x) => /^(motor|shaft)\./.test(x.code));
   const code = (list, c) => list.filter((x) => x.code === c);
   try {
@@ -21,10 +18,7 @@ test('a motor in an assembly: on the axis of its joint, torque reaching a load, 
       anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] }, tip: { at: [100, 0, 0], axis: [0, 0, 1] } },
       variables: { long: { value: 110, unit: 'mm', rule: 'The arm' } },
     });
-    write(
-      'projects/home/objects/arm.js',
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, 6, 4], center: [v.long / 2 + 12, 0, 40] }) }\n",
-    );
+    write('projects/home/objects/arm.js', testDesign('arm-at-motor'));
     write('projects/home/objects/hub.json', {
       name: 'hub',
       version: '0.1.0',
@@ -38,10 +32,7 @@ test('a motor in an assembly: on the axis of its joint, torque reaching a load, 
         comp: { value: 0.1, unit: 'mm', rule: 'How much the printed hole shrinks', tweak: { min: -0.2, max: 0.2 } },
       },
     });
-    write(
-      'projects/home/objects/hub.js',
-      "import jscad from '@jscad/modeling'\nconst { cylinder } = jscad.primitives\nexport function main (v) {\n  const m = v.motors.motorModel('nema17'), hole = v.flat ? v.motors.bore(m, { depth: v.depth, tip: v.depth, fit: v.press ? 'press' : 'slide', printer: { hole_comp: v.comp } }, v.ops) : cylinder({ radius: 2.65, height: v.depth + 1, center: [0, 0, v.depth / 2], segments: 48 })\n  return v.ops.subtract(cylinder({ radius: 2.5 + v.wall, height: v.depth, center: [0, 0, v.depth / 2], segments: 48 }), hole)\n}\n",
-    );
+    write('projects/home/objects/hub.js', testDesign('motor-bore'));
     const arm = (motor, extra = {}) => ({
       title: 'Arm',
       kind: 'fit',
@@ -110,11 +101,8 @@ test('a motor in an assembly: on the axis of its joint, torque reaching a load, 
     assert.equal(cool.level, 'pass', cool.text);
     assert.match(cool.text, new RegExp(`at ${advised.replace('.', '\\.')} A, under PLA's`));
     // and says the case's temperature is an estimate, the maker's rise scaled by the current squared
-    assert.match(
-      cool.text,
-      /\(an estimate: nema17's [\d.]+ °C rise at rated current, scaled by the current squared \(its copper loss\), over a 25 °C room\)$/,
-      cool.text,
-    );
+    assert.match(cool.text, /\(an estimate: nema17's [\d.]+ °C rise at rated current, scaled by the current squared/);
+    assert.match(cool.text, /\(its copper loss\), over a 25 °C room\)$/);
     assert.match(
       code(light, 'motor.heat')[0].text,
       /°C at rated current \(an estimate: nema17's [\d.]+ °C rise at rated current, over a 25 °C room\), past where PLA softens/,
@@ -185,10 +173,7 @@ test('a motor in an assembly: on the axis of its joint, torque reaching a load, 
 
 test("a motor's mount bent by FE: a NEMA 17 on a 2 mm PLA plate fails on deflection and warns on heat, a 6 mm plate held close passes", () => {
   const { ws, cad, done } = workspace();
-  const write = (f, x) => {
-    fs.mkdirSync(path.dirname(path.join(ws, f)), { recursive: true });
-    fs.writeFileSync(path.join(ws, f), typeof x === 'string' ? x : JSON.stringify(x));
-  };
+  const write = (f, x) => put(ws, f, x);
   const findings = (a) => cad.findings('check', `home/${a}`, '--json').filter((x) => /^motor\./.test(x.code));
   try {
     write('projects/home/project.json', { name: 'home', material: 'PLA', objects: ['plate', 'wall', 'arm'] });
@@ -202,10 +187,7 @@ test("a motor's mount bent by FE: a NEMA 17 on a 2 mm PLA plate fails on deflect
         reach: { value: 60, unit: 'mm', rule: 'Out to the wall', tweak: { min: 25, max: 100 } },
       },
     });
-    write(
-      'projects/home/objects/plate.js',
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) {\n  const m = v.motors.motorModel('nema17')\n  return v.ops.subtract(cuboid({ size: [v.reach + 22, 42.3, v.thick], center: [(v.reach - 22) / 2, 0, v.thick / 2] }), v.motors.mount(m, { plate: v.thick }, v.ops))\n}\n",
-    );
+    write('projects/home/objects/plate.js', testDesign('motor-plate'));
     write('projects/home/objects/wall.json', {
       name: 'wall',
       version: '0.1.0',
@@ -214,20 +196,14 @@ test("a motor's mount bent by FE: a NEMA 17 on a 2 mm PLA plate fails on deflect
         reach: { value: 60, unit: 'mm', rule: 'As the plate', tweak: { min: 25, max: 100 } },
       },
     });
-    write(
-      'projects/home/objects/wall.js',
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.reach + 10 - v.at, 50, 30], center: [(v.reach + 10 + v.at) / 2, 0, -15] }) }\n",
-    );
+    write('projects/home/objects/wall.js', testDesign('motor-bracket-arm'));
     write('projects/home/objects/arm.json', {
       name: 'arm',
       version: '0.1.0',
       anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] } },
       variables: { long: { value: 60, unit: 'mm', rule: 'The arm' } },
     });
-    write(
-      'projects/home/objects/arm.js',
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, 6, 4], center: [v.long / 2 + 12, 0, 40] }) }\n",
-    );
+    write('projects/home/objects/arm.js', testDesign('arm-at-motor'));
     const bracket = (name, set, wall = {}) =>
       write(`projects/home/assemblies/${name}.json`, {
         title: 'Bracket',
@@ -286,8 +262,9 @@ test("a motor's mount bent by FE: a NEMA 17 on a 2 mm PLA plate fails on deflect
     assert.equal(fine[0].level, 'pass', fine[0].text);
     assert.match(
       fine[0].text,
-      /^m on plate: 4 M3x10 cap screws through 6 mm of plate engage 4 mm of the motor's 4\.5 mm of M3 thread \(nema17\.mount_hole_depth\)/,
+      /^m on plate: 4 M3x10 cap screws through 6 mm of plate engage 4 mm of the motor's 4\.5 mm/,
     );
+    assert.match(fine[0].text, /of M3 thread \(nema17\.mount_hole_depth\)/);
     assert.match(cad('order', 'home/thin'), /m to plate \(4 × M3x6 cap\) with a 2\.5 mm hex key/);
     // "screw": "M3x6" on the motor item: through 6 mm of plate it does not reach the motor's thread, and fails by name
     const short = JSON.parse(fs.readFileSync(path.join(ws, 'projects/home/assemblies/thick.json'), 'utf8'));
@@ -296,10 +273,8 @@ test("a motor's mount bent by FE: a NEMA 17 on a 2 mm PLA plate fails on deflect
     const bad = engaged('short');
     assert.equal(bad.length, 1);
     assert.equal(bad[0].level, 'fail');
-    assert.match(
-      bad[0].text,
-      /^m on plate: 4 M3x6 cap screws through 6 mm of plate do not reach the motor's thread: M3x6 cap ends at its face\. An M3x10 cap would engage 4 mm/,
-    );
+    assert.match(bad[0].text, /^m on plate: 4 M3x6 cap screws through 6 mm of plate do not reach the motor's thread/);
+    assert.match(bad[0].text, /M3x6 cap ends at its face\. An M3x10 cap would engage 4 mm/);
     assert.match(cad('list', 'home/short'), /4 ×\s+M3x6 cap/, 'the screw the item names is the one listed');
     // "screw": "M3x10 hex": hexagon heads, bought and fitted as named, turned with a spanner on their 5.5 mm flats (ISO 4017's M3), not a hex key
     const hex = JSON.parse(fs.readFileSync(path.join(ws, 'projects/home/assemblies/thick.json'), 'utf8'));
@@ -396,10 +371,7 @@ test('a motor driving a slide: through a lead screw that holds, or a belt that d
         variables: { side: { value: 10, unit: 'mm', rule: 'Side' } },
       }),
     );
-    fs.writeFileSync(
-      path.join(ws, 'projects/home/objects/block.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.side, v.side, v.side], center: [0, 0, v.side / 2] }) }\n",
-    );
+    fs.writeFileSync(path.join(ws, 'projects/home/objects/block.js'), testDesign('cube-side-on-bed'));
     const asm = (motor) => ({
       title: 'Z',
       kind: 'fit',
@@ -456,10 +428,7 @@ test('a motor driving a slide: through a lead screw that holds, or a belt that d
 
 test("a stepper on a supply: its torque at speed follows the supply's volts, not the 24 V default, and the working speed with it", () => {
   const { ws, cad, done } = workspace();
-  const write = (f, x) => {
-    fs.mkdirSync(path.dirname(path.join(ws, f)), { recursive: true });
-    fs.writeFileSync(path.join(ws, f), typeof x === 'string' ? x : JSON.stringify(x));
-  };
+  const write = (f, x) => put(ws, f, x);
   const torque = (a) => {
     const r = JSON.parse(cad('check', `home/${a}`, '--json'));
     assert.ok(r.findings, JSON.stringify(r));
@@ -473,10 +442,7 @@ test("a stepper on a supply: its torque at speed follows the supply's volts, not
       anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] }, tip: { at: [100, 0, 0], axis: [0, 0, 1] } },
       variables: { long: { value: 110, unit: 'mm', rule: 'The arm' } },
     });
-    write(
-      'projects/home/objects/arm.js',
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, 6, 4], center: [v.long / 2 + 12, 0, 40] }) }\n",
-    );
+    write('projects/home/objects/arm.js', testDesign('arm-at-motor'));
     const arm = (motor, more = []) => ({
       title: 'Arm',
       kind: 'fit',

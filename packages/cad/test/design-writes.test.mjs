@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { workspace, object, write, remove, CAD } from './helpers.mjs';
+import { workspace, object, write, remove, CAD, testDesign } from './helpers.mjs';
 
 const WINDOWS = process.platform === 'win32';
 // A link to a folder: a junction on Windows (no extra rights needed), a symbolic link elsewhere
@@ -165,7 +165,7 @@ test('cad plates: a plate file that is a link is refused aloud, not passed over 
       s.ws,
       'home/block',
       { variables: { side: { value: 10, unit: 'mm', rule: 'A side' } } },
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.side, v.side, v.side], center: [v.side / 2, v.side / 2, v.side / 2] }) }\n",
+      testDesign('cube-from-corner'),
     );
     write(s.ws, 'projects/home/assemblies/kit.json', {
       title: 'Kit',

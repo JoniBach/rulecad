@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace } from './helpers.mjs';
+import { workspace, testDesign, write as put } from './helpers.mjs';
 
 test('building it: the order worked out and refused when nothing reaches a part; plates by filament, re-packed only where a part changed', async () => {
   const { ws, cad, done } = workspace();
@@ -267,9 +267,9 @@ test("cad plates and cad kit: plates by material, a frame's jigs and its feet's 
     );
     assert.match(
       plates,
-      /frame\/box: \d+ jigs for its beams, [\d.]+ g, on 1 plate of their own \(cad beams frame\/box --jigs says what each is for\)\n\s+exports[\\/]frame[\\/]box\.jigs\.3mf: pla, \d+ parts/,
-      plates,
+      /frame\/box: \d+ jigs for its beams, [\d.]+ g, on 1 plate of their own \(cad beams frame\/box --jigs/,
     );
+    assert.match(plates, /says what each is for\)\n\s+exports[\\/]frame[\\/]box\.jigs\.3mf: pla, \d+ parts/, plates);
     assert.match(
       cad('list', 'frame/box'),
       /foot-z1-pad \(comes with foot-z1: printed beside it, screwed into it by hand\)/,
@@ -326,21 +326,33 @@ test("cad plates and cad kit: plates by material, a frame's jigs and its feet's 
     assert.match(readme, new RegExp(`\`cad check frame/box\`: ${passing} checks pass, none fail, none warn\\.`));
     // where each upright stands, without the pictures: a plan of the corners. Hand: the box is 200 + 2 x 20 = 240 mm
     // outside, so the uprights' centre lines stand 10 mm in from each side, at x and y of 10 and 230
+    // golden message: kit
     assert.match(
       readme,
       /## Where the uprights stand\n\nSeen from above, x to the right and y away from you: the front is the side nearest you \(least y\), the left the side of least x\. Each upright stands with its end a down\./,
     );
-    assert.match(
-      readme,
-      /\| z1 \| front left \| 10, 10 \| [A-Z] \|\n\| z2 \| front right \| 230, 10 \| [A-Z] \|\n\| z3 \| back left \| 10, 230 \| [A-Z] \|\n\| z4 \| back right \| 230, 230 \| [A-Z] \|/,
+    const corners = readme.split('\n').filter((l) => /^\| z\d \|/.test(l));
+    assert.deepEqual(
+      corners.map((l) => l.replace(/\| [A-Z] \|$/, '| mark |')),
+      [
+        '| z1 | front left | 10, 10 | mark |',
+        '| z2 | front right | 230, 10 | mark |',
+        '| z3 | back left | 10, 230 | mark |',
+        '| z4 | back right | 230, 230 | mark |',
+      ],
     );
     assert.match(readme, /\| C \| 1 \| profile-2020-misumi-hfs5 \| 258\.5 \| z1 \|/);
     assert.match(readme, /\| C \| tap M5 x 18\.5 at a; access Ø5\.3 at front\.1@28\.5;[^|]*\| sheets\/beam-C\.svg \|/);
     assert.match(readme, /\| 4 \| M5x16 cap \| 1 pack of 10, 6 spare \| foot-z1 screwed into z1's end a;/);
     assert.match(
       readme,
-      /foot-z1 \(fitting:levelling-foot-2020-misumi-hfs5-printed-m12-body\) goes on\n {3}- foot-z1 screwed into z1's end a \(1 × M5x16 cap\) with a 4 mm hex key[^\n]*\n {3}- Then screw foot-z1-pad \(printed beside it\) into foot-z1 by hand/,
+      /foot-z1 \(fitting:levelling-foot-2020-misumi-hfs5-printed-m12-body\) goes on\n {3}- foot-z1 /,
     );
+    assert.match(
+      readme,
+      /\n {3}- foot-z1 screwed into z1's end a \(1 × M5x16 cap\) with a 4 mm hex key[^\n]*\n {3}- Then/,
+    );
+    assert.match(readme, /\n {3}- Then screw foot-z1-pad \(printed beside it\) into foot-z1 by hand/);
     assert.match(readme, /: sheets\/beam-A\.svg\n/, 'a step names the sheet in the kit');
     assert.doesNotMatch(readme, /exports[\\/]|—/, 'nothing points outside the folder; no em dashes');
     assert.match(buy, /^kind,quantity,what,buy,for\n/);
@@ -370,10 +382,7 @@ test("cad plates and cad kit: plates by material, a frame's jigs and its feet's 
 
 test('"have": a bought part or motor in hand is listed apart from what is to buy, on cad list, its JSON and the kit\'s buy.csv; a printed item cannot be had', () => {
   const { ws, cad, done } = workspace();
-  const write = (f, x) => {
-    fs.mkdirSync(path.dirname(path.join(ws, f)), { recursive: true });
-    fs.writeFileSync(path.join(ws, f), typeof x === 'string' ? x : JSON.stringify(x));
-  };
+  const write = (f, x) => put(ws, f, x);
   try {
     write('projects/home/project.json', { name: 'home', material: 'PLA', objects: ['block'] });
     write('projects/home/objects/block.json', {
@@ -381,10 +390,7 @@ test('"have": a bought part or motor in hand is listed apart from what is to buy
       version: '0.1.0',
       variables: { long: { value: 30, unit: 'mm', rule: 'The block' } },
     });
-    write(
-      'projects/home/objects/block.js',
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, 20, 10], center: [0, 0, 5] }) }\n",
-    );
+    write('projects/home/objects/block.js', testDesign('bar-20x10'));
     const items = (have) => [
       { id: 'block', object: 'block' },
       { id: 'm', motor: { model: '17HS4401' }, at: [200, 0, 0], ...(have ? { have: true } : {}) },

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace, object } from './helpers.mjs';
+import { workspace, object, testDesign, write as put } from './helpers.mjs';
 
 test("gears in an assembly: mesh turns a joint into its mate's follower in phase, the centre distance is checked, and the sweep proves it turns", () => {
   const { ws, cad, done } = workspace();
@@ -17,8 +17,7 @@ test("gears in an assembly: mesh turns a joint into its mate's follower in phase
       },
       anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] } },
     });
-    const GEAR =
-      'export function main (v) { return v.gears.spur({ module: v.module, teeth: v.teeth, width: v.width, bore: v.bore }) }\n';
+    const GEAR = testDesign('gear-spur');
     object(ws, 'demo/pinion', gear(18), GEAR);
     object(ws, 'demo/wheel', gear(30), GEAR);
     object(
@@ -32,14 +31,9 @@ test("gears in an assembly: mesh turns a joint into its mate's follower in phase
         },
         anchors: { slide: { at: [0, 0, 0], axis: [1, 0, 0] } },
       },
-      'export function main (v) { return v.gears.rack({ module: v.module, teeth: v.teeth, width: v.width }) }\n',
+      testDesign('gear-rack'),
     );
-    object(
-      ws,
-      'demo/plate',
-      { variables: { t: { value: 2, unit: 'mm', rule: 'Plate' } } },
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cuboid({ size: [40, 30, v.t], center: [0, -40, v.t / 2] }) }\n",
-    );
+    object(ws, 'demo/plate', { variables: { t: { value: 2, unit: 'mm', rule: 'Plate' } } }, testDesign('plate-40x30'));
     fs.mkdirSync(path.join(ws, 'projects/demo/assemblies'));
     const train = (wheelAt, wheel = {}) =>
       fs.writeFileSync(
@@ -152,8 +146,7 @@ test('a planetary gearbox in an assembly: the carrier drives, the sun and every 
       },
       anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] } },
     });
-    const GEAR =
-      'export function main (v) { return v.gears.spur({ module: v.module, teeth: v.teeth, width: v.width, bore: v.bore }) }\n';
+    const GEAR = testDesign('gear-spur');
     object(ws, 'box/sun', gear(18), GEAR);
     object(ws, 'box/planet', gear(27), GEAR);
     object(
@@ -166,7 +159,7 @@ test('a planetary gearbox in an assembly: the carrier drives, the sun and every 
           width: { value: 6, unit: 'mm', rule: 'Face width' },
         },
       },
-      'export function main (v) { return v.gears.internal({ module: v.module, teeth: v.teeth, width: v.width }) }\n',
+      testDesign('gear-internal'),
     );
     // the carrier: a disc over the gears, inside the ring's tips, holding the planets' axles below it
     const at = (deg) => [22.5 * Math.cos((deg * Math.PI) / 180), 22.5 * Math.sin((deg * Math.PI) / 180), '0 - drop'];
@@ -187,14 +180,9 @@ test('a planetary gearbox in an assembly: the carrier drives, the sun and every 
           p2: { at: at(240), axis: [0, 0, 1] },
         },
       },
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cylinder({ radius: v.r, height: v.t, center: [0, 0, v.t / 2] }) }\n",
+      testDesign('disc'),
     );
-    object(
-      ws,
-      'box/case',
-      { variables: { t: { value: 2, unit: 'mm', rule: 'Base' } } },
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cylinder({ radius: 45, height: v.t, center: [0, 0, v.t / 2] }) }\n",
-    );
+    object(ws, 'box/case', { variables: { t: { value: 2, unit: 'mm', rule: 'Base' } } }, testDesign('disc-45'));
     fs.mkdirSync(path.join(ws, 'projects/box/assemblies'));
     const box = (third = 240) =>
       fs.writeFileSync(
@@ -259,11 +247,8 @@ test('a planetary gearbox in an assembly: the carrier drives, the sun and every 
       );
     box();
     const checked = cad('check', 'box/gearbox');
-    assert.match(
-      checked,
-      /the carrier drives the sun and the planets \(the ring held\): 5 turns of the sun for each turn of the carrier, the same way/,
-      checked,
-    );
+    assert.match(checked, /the carrier drives the sun and the planets \(the ring held\)/, checked);
+    assert.match(checked, /5 turns of the sun for each turn of the carrier, the same way/, checked);
     // the ring only placed on the case, nothing fastening it: said
     assert.match(checked, /! ring is placed, but nothing holds it: give it a joint, or fasten it/);
     assert.match(checked, /sun and p2: centre distance 22\.5 mm, as they need/);
@@ -297,7 +282,7 @@ test('a worm and its wheel in an assembly: the wheel follows a tooth a turn, in 
         variables: { ...vars, length: { value: 24, unit: 'mm', rule: 'Thread length' } },
         anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] } },
       },
-      'export function main (v) { return v.gears.worm({ module: v.module, length: v.length, bore: v.bore }) }\n',
+      testDesign('gear-worm'),
     );
     object(
       ws,
@@ -310,7 +295,7 @@ test('a worm and its wheel in an assembly: the wheel follows a tooth a turn, in 
         },
         anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] } },
       },
-      'export function main (v) { return v.gears.wormWheel({ module: v.module }, { teeth: v.teeth, width: v.width, bore: v.bore }) }\n',
+      testDesign('gear-worm-wheel'),
     );
     fs.mkdirSync(path.join(ws, 'projects/drive/assemblies'));
     const drive = (wheel) =>
@@ -380,8 +365,7 @@ test('bevel gears in an assembly: cones that share their apex mesh in phase at 9
       },
       anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] } },
     });
-    const BEVEL =
-      'export function main (v) { return v.gears.bevel({ module: v.module, teeth: v.teeth, mate: v.mate, bore: v.bore }) }\n';
+    const BEVEL = testDesign('gear-bevel');
     object(ws, 'corner/small', gear(20, 30), BEVEL);
     object(ws, 'corner/large', gear(30, 20), BEVEL);
     fs.mkdirSync(path.join(ws, 'projects/corner/assemblies'));
@@ -442,10 +426,7 @@ test('bevel gears in an assembly: cones that share their apex mesh in phase at 9
 
 test('a compound planetary whose planets mesh the output ring a tooth of their first step on: each planet takes the tooth that meshes both rings', () => {
   const { ws, cad, done } = workspace();
-  const write = (f, x) => {
-    fs.mkdirSync(path.dirname(path.join(ws, f)), { recursive: true });
-    fs.writeFileSync(path.join(ws, f), typeof x === 'string' ? x : JSON.stringify(x));
-  };
+  const write = (f, x) => put(ws, f, x);
   try {
     // Sun 18, planets 21 on it and the held ring of 60, 18 on the output ring of 57 (the print-in-place shoulder's
     // teeth). With both steps drawn alike, a planet 120° round meshes the output ring only if

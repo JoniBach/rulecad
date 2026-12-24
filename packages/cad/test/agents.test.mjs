@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CAD, workspace, write, remove } from './helpers.mjs';
+import { CAD, workspace, write, remove, testDesign } from './helpers.mjs';
 
 const at = (p) => fileURLToPath(new URL(p, CAD));
 const read = (p) => fs.readFileSync(at(p), 'utf8');
@@ -182,10 +182,7 @@ test("a board's first cad check names cad agents boards: a board is checked on a
         thickness: { value: 'jlcpcb.thickness', unit: 'mm', rule: 'Standard' },
       },
     });
-    fs.writeFileSync(
-      path.join(ws, 'projects/p/objects/b.js'),
-      'export function main (v) { return { center: { x: 0, y: 0 }, width: v.w, height: v.d, thickness: v.thickness, parts: [], traces: [], silk: [], holes: [] } }\n',
-    );
+    fs.writeFileSync(path.join(ws, 'projects/p/objects/b.js'), testDesign('board-blank'));
     cad('agents');
     const named = hints(cad.findings('check', 'p/b', '--json')).filter((x) => x.level === 'info');
     assert.deepEqual(

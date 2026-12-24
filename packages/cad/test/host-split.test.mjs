@@ -11,7 +11,7 @@ import path from 'node:path';
 import { over, memoryHost, useHost, hostInUse, defaultHost, readJson, hashOwnFile } from '../lib/host.mjs';
 import { nodeHost } from '../lib/host-node.mjs';
 import { openWorkspace, noLinksOut } from '../lib/workspace.mjs';
-import { remove } from './helpers.mjs';
+import { remove, testDesign } from './helpers.mjs';
 
 const FROM_DISC = ['runDesign', 'runMemoryDesign', 'loadModule', 'importsOf', 'hashFile'];
 const ROOT = path.resolve('/rulecad-host-split');
@@ -23,8 +23,7 @@ const FILES = {
     version: '0.1.0',
     variables: { w: { value: 10, unit: 'mm', rule: 'Width' } },
   }),
-  'projects/demo/objects/box.js':
-    "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cuboid({ size: [v.w, v.w, v.w], center: [0, 0, v.w / 2] }) }\n",
+  'projects/demo/objects/box.js': testDesign('cube-on-bed'),
 };
 // an editor's host: it holds the workspace's files itself, and gives nothing else
 const editorHost = () => {

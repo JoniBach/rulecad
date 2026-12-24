@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { workspace, write as put } from './helpers.mjs';
+import { workspace, write as put, testDesign } from './helpers.mjs';
 
 test('without manifold-3d, two equal-height parts on one plane overlapping 250 mm³ fail "no parts overlap"; face to face they pass', () => {
   const { ws, cad, done } = workspace(),
@@ -28,10 +28,7 @@ test('without manifold-3d, two equal-height parts on one plane overlapping 250 m
       version: '0.1.0',
       variables: { side: { value: 10, unit: 'mm', rule: 'A side' } },
     });
-    write(
-      'projects/home/objects/block.js',
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.side, v.side, v.side], center: [v.side / 2, v.side / 2, v.side / 2] }) }\n",
-    );
+    write('projects/home/objects/block.js', testDesign('cube-from-corner'));
     const pair = (name, at) =>
       write(`projects/home/assemblies/${name}.json`, {
         title: name,

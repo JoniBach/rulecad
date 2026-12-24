@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { workspace, fastened } from './helpers.mjs';
+import { relClose } from '../../../test/assert.mjs';
 
 // By hand: with its washer the M3x12 cap engages 6.5 mm of the base's PLA pilot. Its thread: 0.875 π d Le =
 // 0.875 × π × 3 × 6.5 = 53.603 mm² at 35 MPa (pla.strength_z, the weaker way of the print) / √3 = 20.207 MPa, over the
@@ -41,6 +42,7 @@ test("fasten: a washer over a printed pilot thread: every torque it says to tigh
       /with a 2\.5 mm hex key, to 0\.11 N m at most \(half what the thread strips at\)/,
     );
     // the seat's finding says the same: what the seat takes, and half that, and the thread's 0.11 N m under it
+    // golden message: check fasten.seat
     assert.match(
       seat.text,
       /takes 1012 N, a tightening of 0\.61 N m, so tighten to 0\.3 N m at most, half that \(fixings\.load_margin: a torque's clamp scatters by a quarter to a third\); its thread in pla, in its 2\.8 mm pilot as printed, strips at about 400 N, an estimate, so tighten to 0\.11 N m at most, half that$/,
@@ -49,10 +51,10 @@ test("fasten: a washer over a printed pilot thread: every torque it says to tigh
     // fasten.torque fails it, past what the thread strips at, naming the thread's 0.11 N m
     write({ fasten: { washer: true, torque: 1.2 } });
     r = check();
-    assert.match(
-      r.of('fasten.seat')[0].text,
-      /The seat takes 1012 N \(0\.61 N m\), and its thread in pla, in its 2\.8 mm pilot as printed, strips at about 400 N, an estimate: tighten to 0\.11 N m at most, half that$/,
-    );
+    const washered = r.of('fasten.seat')[0];
+    relClose(washered.values.force, 1011.7, 0.001, 'what the seat takes');
+    assert.match(washered.text, /The seat takes 1012 N \(0\.61 N m\), and its thread in pla, in its 2\.8 mm pilot/);
+    assert.match(washered.text, /strips at about 400 N, an estimate: tighten to 0\.11 N m at most, half that$/);
     assert.equal(r.of('fasten.torque')[0].level, 'fail');
     assert.match(r.of('fasten.torque')[0].text, /Tighten to 0\.11 N m at most$/);
     // and past half what the thread takes, under the head alone, it names no washer to keep that torque

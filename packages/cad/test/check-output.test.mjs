@@ -10,7 +10,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { workspace, write as put, remove } from './helpers.mjs';
+import { workspace, write as put, remove, testDesign } from './helpers.mjs';
 
 const BLOCK = {
   name: 'block',
@@ -18,8 +18,7 @@ const BLOCK = {
   version: '0.1.0',
   variables: { side: { value: 10, unit: 'mm', rule: 'A side' } },
 };
-const BLOCK_JS =
-  "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.side, v.side, v.side], center: [v.side / 2, v.side / 2, v.side / 2] }) }\n";
+const BLOCK_JS = testDesign('cube-from-corner');
 
 // A row of blocks: a and b run 5 mm into each other in x and 8 mm in y (400 mm³, in the box x 5..10, y 2..10,
 // z 0..10), c and d 1 mm into each other in x (100 mm³: x 49..50), and the rest 20 mm apart, each pair of

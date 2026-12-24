@@ -221,6 +221,24 @@ in the repository is what runs.
   `workspace()` of its own, nor start `bin/cad.mjs` itself, nor remove a folder with an `fs.rmSync` of its own:
   `split.test.mjs` and `runner.test.mjs` in `packages/cad/test/` fail if one does. To find every
   run that fails at once, run the tests with `CAD_TEST_AUDIT=<file>`: each is listed in the file, with its test's line.
+- **Codes first, one golden message per command, designs as files** (issue #462). A test reads a finding by its
+  `code`, `values` and `refs`, and a refusal by its `code` and `field`, and matches only the key phrase of the words
+  (`/4 mm of plastic round its middle/`), never the whole sentence: the code says what was found and the values what
+  was measured, while the words stay free to be improved. A test that pins a sentence whole breaks when it is reworded
+  or a rule set is added, far from the change. The one exception is each command's golden message: one assert per
+  command matches the full wording of its main message, so that a change to it is seen and reviewed, and the line
+  before that assert says `// golden message: <command>` (for `cad check`, one per check: `check frame.tip`).
+  `test/long-matches.test.mjs` fails on an `assert.match`
+  whose written-out pattern is over 120 characters anywhere else, and on two golden messages for one command in a
+  package. Figures are compared with `relClose(got, want, share, what)` (within a share of the hand sum) or
+  `absClose(got, want, tol, what)` (within a tolerance in the figure's units), and findings picked with
+  `byCode(findings, code)` and `firstByCode(findings, code)`, from `test/assert.mjs`, rather than a copy of one's own.
+  A design a cad test builds is a real JSCAD file in `packages/cad/test/fixtures/` (written in the designs' own style,
+  as `packages/cad/templates` are), given to `object()` or `write()` as `testDesign('<name>')` from
+  `packages/cad/test/helpers.mjs`; only a design made from the test's own figures stays in the test, in a template
+  literal. A file is written into a workspace with helpers' `write(ws, file, x)` and a script run with node through
+  its `runNode(step, args, { cwd, env })`, rather than an `fs.mkdirSync` and `fs.writeFileSync` or an `execFileSync`
+  of the test's own: `runNode` fails the test with the step and all the script printed, and stops it if it hangs.
 - A test never writes into the kit's own folders. To run cad on one of the kit's designs (the bench in
   `examples/bench`, say), copy its workspace, or the parts of it the test needs, into the `workspace()` first: cad
   copies each kit rule set a design reads into the workspace's `rules/` folder, so a run in `examples/bench` itself

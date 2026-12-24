@@ -88,10 +88,11 @@ test('a fold keeps what it cannot place: a section newer than npm, and refuses a
   assert.equal(kept.text, LOG);
   // two versions folded into one later version: one line names them both, oldest first
   const both = fold(LOG, ['0.3.8']);
-  assert.match(
-    both.text,
-    /^## 0\.3\.8: robust limits; problems from a part; fewer triangles; tool radius\n\n0\.3\.5, 0\.3\.6 and 0\.3\.7 were never published to npm: their changes first went out in 0\.3\.8/m,
-  );
+  const lines = both.text.split('\n'),
+    heading = lines.indexOf('## 0.3.8: robust limits; problems from a part; fewer triangles; tool radius');
+  assert.ok(heading >= 0, both.text);
+  assert.match(lines[heading + 2], /^0\.3\.5, 0\.3\.6 and 0\.3\.7 were never published to npm: /, 'under its heading');
+  assert.match(lines[heading + 2], /first went out in 0\.3\.8/);
   // a later version with no section of its own gets one
   const made = fold(LOG, ['0.3.6', '0.3.9']);
   assert.deepEqual(

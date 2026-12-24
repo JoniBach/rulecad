@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace, object, write } from './helpers.mjs';
+import { workspace, object, write, testDesign } from './helpers.mjs';
 
 test("a worm's mesh takes the flanks its object draws: worm.flanks is said of a laid-back thread and not of the rack's own", () => {
   const { ws, cad, done } = workspace();
@@ -36,7 +36,7 @@ test("a worm's mesh takes the flanks its object draws: worm.flanks is said of a 
         },
         anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] } },
       },
-      'export function main (v) { return v.gears.wormWheel({ module: v.module }, { teeth: v.teeth, width: v.width, bore: v.bore }) }\n',
+      testDesign('gear-worm-wheel'),
     );
     fs.mkdirSync(path.join(ws, 'projects/drive/assemblies'));
     // the worm along x, 20 mm over the wheel's axis (along y), the wheel's middle on the worm's axis
@@ -109,22 +109,14 @@ test("a motor on a plate: cad check passes on the mount's screws and plate, and 
       engine: 'manifold',
       variables: { thick: { value: 6, unit: 'mm', rule: 'The plate' } },
     });
-    write(
-      ws,
-      'projects/home/objects/plate.js',
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) {\n  const m = v.motors.motorModel('nema17')\n  return v.ops.subtract(cuboid({ size: [60, 60, v.thick], center: [0, 0, v.thick / 2] }), v.motors.mount(m, { plate: v.thick, pose: 'outside' }, v.ops))\n}\n",
-    );
+    write(ws, 'projects/home/objects/plate.js', testDesign('motor-plate-outside'));
     write(ws, 'projects/home/objects/arm.json', {
       name: 'arm',
       version: '0.1.0',
       anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] } },
       variables: { long: { value: 60, unit: 'mm', rule: 'The arm' } },
     });
-    write(
-      ws,
-      'projects/home/objects/arm.js',
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, 6, 4], center: [v.long / 2 + 12, 0, 40] }) }\n",
-    );
+    write(ws, 'projects/home/objects/arm.js', testDesign('arm-at-motor'));
     write(ws, 'projects/home/assemblies/bracket.json', {
       title: 'Bracket',
       kind: 'fit',

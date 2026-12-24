@@ -9,11 +9,11 @@ import fs from 'node:fs';
 import { CASES, WANT } from './finding-values.cases.mjs';
 import { stripping, preload, seating, screwLoad, printedBoltModel, holeModel, DEFAULTS } from '../fixings.mjs';
 import { load as loadFixings } from '@rulecad/fixings';
+import { absClose } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFixings();
 
 const FIXTURE = JSON.parse(fs.readFileSync(new URL('./finding-values.fixture.json', import.meta.url), 'utf8'));
-const near = (got, want, tol, what) => assert.ok(Math.abs(got - want) <= tol, `${what}: ${got} is not ${want}`);
 const codes = (r) => r.findings.map((f) => [f.code, f.level]);
 const valuesOf = (r, code) => r.findings.find((f) => f.code === code)?.values;
 
@@ -47,13 +47,13 @@ test('stripping: the shear area, the load that strips, the margin on the proof l
   ]);
   const load = valuesOf(r, 'stripping.load'),
     margin = valuesOf(r, 'stripping.margin');
-  near(load.area, area, 0.005, 'area');
-  near(load.shear, shear, 0.005, 'shear');
-  near(load.strip, strip, 0.05, 'strip');
+  absClose(load.area, area, 0.005, 'area');
+  absClose(load.shear, shear, 0.005, 'shear');
+  absClose(load.strip, strip, 0.05, 'strip');
   assert.equal(load.share, null);
-  near(margin.proof, M3proof, 0.05, 'proof');
-  near(margin.margin, strip / M3proof, 0.005, 'margin');
-  near(margin.depthFor, 6 / (strip / M3proof), 0.05, 'depthFor');
+  absClose(margin.proof, M3proof, 0.05, 'proof');
+  absClose(margin.margin, strip / M3proof, 0.005, 'margin');
+  absClose(margin.depthFor, 6 / (strip / M3proof), 0.05, 'depthFor');
   // a 2.9 mm hole leaves a tooth (3 - 2.9) / 2 = 0.05 mm deep of the standard's 5/8 √3/2 P (0.271 mm, to the micron):
   // under the overlap asked
   const h = stripping('M3', { depth: 6, material: 'pla', hole: 2.9 }),
@@ -63,8 +63,8 @@ test('stripping: the shear area, the load that strips, the margin on the proof l
     ['stripping.load', 'stripping.hole', 'stripping.margin'],
   );
   assert.equal(codes(h)[1][1], 'warn');
-  near(valuesOf(h, 'stripping.hole').share, share, 0.005, 'share');
-  near(valuesOf(h, 'stripping.load').strip, strip * share, 0.1, 'strip in the hole');
+  absClose(valuesOf(h, 'stripping.hole').share, share, 0.005, 'share');
+  absClose(valuesOf(h, 'stripping.load').strip, strip * share, 0.1, 'strip in the hole');
   // a load held: the margin is the strip over the load, its verdict against fixings.load_margin
   for (const [pull, level] of [
     [300, 'pass'],
@@ -74,7 +74,7 @@ test('stripping: the shear area, the load that strips, the margin on the proof l
     const s = stripping('M3', { depth: 6, material: 'petg', load: pull }),
       held = valuesOf(s, 'stripping.held');
     assert.equal(s.findings.at(-1).level, level, `${pull} N`);
-    near(held.margin, s.strip / pull, 0.005, `margin at ${pull} N`);
+    absClose(held.margin, s.strip / pull, 0.005, `margin at ${pull} N`);
     assert.equal(held.want, WANT);
   }
 });
@@ -85,10 +85,10 @@ test('preload: the clamp force from T = K d F and its share of the proof load, b
     ['preload.force', 'info'],
     ['preload.proof', 'pass'],
   ]);
-  near(valuesOf(r, 'preload.force').force, 500 / (K * M3.d), 0.05, 'force');
+  absClose(valuesOf(r, 'preload.force').force, 500 / (K * M3.d), 0.05, 'force');
   assert.equal(valuesOf(r, 'preload.force').K, K);
-  near(valuesOf(r, 'preload.proof').share, 500 / (K * M3.d) / M3proof, 0.0005, 'share');
-  near(valuesOf(r, 'preload.proof').proof, M3proof, 0.05, 'proof');
+  absClose(valuesOf(r, 'preload.proof').share, 500 / (K * M3.d) / M3proof, 0.0005, 'share');
+  absClose(valuesOf(r, 'preload.proof').proof, M3proof, 0.05, 'proof');
   // past 90% of proof warns, past all of it fails
   for (const [torque, level] of [
     [1700, 'warn'],
@@ -103,8 +103,8 @@ test('seating: the bearing ring under the head, the pressure on it, against half
     v = valuesOf(r, 'seating.pressure'),
     hole = holeModel('M3', { kind: 'clearance' }).diameter,
     area = (Math.PI / 4) * (r.bearing ** 2 - hole ** 2);
-  near(v.area, area, 0.005, 'area');
-  near(v.pressure, 300 / area, 0.05, 'pressure');
+  absClose(v.area, area, 0.005, 'area');
+  absClose(v.pressure, 300 / area, 0.05, 'pressure');
   assert.equal(v.limit, PLA);
   assert.equal(v.force, 300);
   // over half the strength warns, over all of it fails, under half passes
@@ -112,8 +112,8 @@ test('seating: the bearing ring under the head, the pressure on it, against half
   assert.equal(seating('M3', { material: 'pla', force: 150 }).findings[0].level, 'pass');
   assert.equal(seating('M3', { material: 'pla', force: 1000 }).findings[0].level, 'fail');
   // the most it takes: the strength over the ring, and the torque for it
-  near(r.most.force, PLA * area, 0.05, 'most');
-  near(r.most.torque, K * M3.d * PLA * area, 0.5, 'most torque');
+  absClose(r.most.force, PLA * area, 0.05, 'most');
+  absClose(r.most.torque, K * M3.d * PLA * area, 0.5, 'most torque');
 });
 
 test("screwLoad: the screw's, the thread's and the slip's margins, by hand", () => {
@@ -124,16 +124,16 @@ test("screwLoad: the screw's, the thread's and the slip's margins, by hand", () 
     codes(r).map(([c]) => c),
     ['screwLoad.margin', 'screwLoad.slip'],
   );
-  near(v.strip, strip, 0.05, 'strip');
+  absClose(v.strip, strip, 0.05, 'strip');
   // the preload is what leaves the thread fixings.load_margin times it, to ten N·mm of torque
   assert.ok(v.preload <= strip / WANT + 1e-9, `${v.preload} over ${strip / WANT}`);
-  near(v.thread, strip / v.preload, 0.005, 'thread margin');
+  absClose(v.thread, strip / v.preload, 0.005, 'thread margin');
   // the screw: (F + k T)² + 3 (k S)² = P², T = 0 here, so k = √(P² - F²) / (√3 S)
-  near(v.screw, Math.sqrt(v.proof ** 2 - v.preload ** 2) / (Math.sqrt(3) * 30), 0.005, 'screw margin');
+  absClose(v.screw, Math.sqrt(v.proof ** 2 - v.preload ** 2) / (Math.sqrt(3) * 30), 0.005, 'screw margin');
   assert.equal(v.margin, Math.min(v.screw, v.thread));
   const slip = valuesOf(r, 'screwLoad.slip'),
     mu = DEFAULTS.clamp_friction.value;
-  near(slip.slip, (mu * v.preload) / 30, 0.005, 'slip');
+  absClose(slip.slip, (mu * v.preload) / 30, 0.005, 'slip');
   // the level: under 1 fails, under the margin asked warns
   for (const [tension, level] of [
     [350, 'pass'],
@@ -152,6 +152,6 @@ test('printedBoltModel: the breaking load is the least of the three, and the mar
     s.governs,
     ['tension', 'strip', 'head'].find((k) => s[k] === s.breaking),
   );
-  near(l.margin, s.breaking / 1000, 0.005, 'margin');
+  absClose(l.margin, s.breaking / 1000, 0.005, 'margin');
   assert.equal(b.findings.find((f) => f.code === 'bolt.load').level, l.margin >= WANT ? 'pass' : 'warn');
 });

@@ -224,10 +224,10 @@ test("a screw's engagement in the motor's tapped holes: an M3x6 through 6 mm int
   // 2 mm in: short of a diameter
   const two = eng({ plate: 6, screw: 'M3x8' })[0];
   assert.equal(two.level, 'fail');
-  assert.match(
-    two.text,
-    /engage 2 mm of the motor's 4\.5 mm of M3 thread \(nema17\.mount_hole_depth\), 0\.67 diameters: less than the 3 mm \(engagement\.steel/,
-  );
+  assert.equal(two.code, 'mount.engagement');
+  assert.deepEqual(two.values, { engaged: 2, depth: 4.5, least: 3, length: 8, under: 6, count: 4 });
+  assert.deepEqual([two.refs.rule, two.refs.least], ['nema17.mount_hole_depth', 'engagement.steel']);
+  assert.match(two.text, /engage 2 mm of the motor's 4\.5 mm of M3 thread \(nema17\.mount_hole_depth\)/);
   // the length mountModel works out, and a counterbore that lets a shorter screw reach
   const own = eng({ plate: 5 })[0];
   assert.equal(own.level, 'pass');

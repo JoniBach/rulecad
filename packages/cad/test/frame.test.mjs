@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { workspace, object, BIN, ROOT_MODULES } from './helpers.mjs';
+import { workspace, object, BIN, ROOT_MODULES, testDesign, runNode } from './helpers.mjs';
 
 test("beams in an assembly: four placed by their ends make a rectangle, a plate at x1.top@50% sits on the slot's centre line, and an address past the end is refused with the length", () => {
   const { ws, cad, done } = workspace();
@@ -27,10 +26,7 @@ test("beams in an assembly: four placed by their ends make a rectangle, a plate 
       }),
     );
     // v.frames in a design: the tab is the slot's opening, read from the profile's slot family (through the sandbox)
-    fs.writeFileSync(
-      at('objects/plate.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) {\n  const p = v.frames.profileModel('2020-misumi-hfs5'), slot = p.slots[p.faces.top[0].slot]\n  return v.ops.union(cuboid({ size: [v.side, v.side, v.thick], center: [0, 0, v.thick / 2] }), cuboid({ size: [v.side / 2, slot.opening, v.thick], center: [0, 0, -v.thick / 2] }))\n}\n",
-    );
+    fs.writeFileSync(at('objects/plate.js'), testDesign('plate-slot-tongue'));
     const B = (id, from, to, beam = {}) => ({ id, beam: { profile: '2020-misumi-hfs5', ...beam }, from, to });
     const a = {
       title: 'Frame',
@@ -56,8 +52,8 @@ test("beams in an assembly: four placed by their ends make a rectangle, a plate 
     // where every part is: each beam's box, and the plate's
     const probe = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -68,7 +64,7 @@ test("beams in an assembly: four placed by their ends make a rectangle, a plate 
       console.log(JSON.stringify({ parts: Object.fromEntries(s.parts.map((p) => { const b = bounds(p.triangles); return [p.name, [r(b.lo), r(b.hi), p.role]]; })), findings: checkAssembly(s).map(({ level, code, text }) => ({ level, code, text })) }));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     let r = probe();
@@ -210,8 +206,8 @@ test('beam operations in an assembly: an end tapped M5 and an access hole by exp
     write();
     const probe = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -221,7 +217,7 @@ test('beam operations in an assembly: an end tapped M5 and an access hole by exp
       console.log(JSON.stringify({ ops: o.beam.ops.map((x) => [x.op, x.at, x.distance, x.depth ?? null]), lines: o.beam.ops.map((x) => x.line), triangles: p.triangles.length, collide: p.collide ? 1 : 0, findings: checkAssembly(s).filter((f) => /^beam\\./.test(f.code)).map(({ level, code, text }) => ({ level, code, text })) }));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     const r = probe();
@@ -292,8 +288,8 @@ test('joins between beams: a blind join taps one end and drills an access hole a
     write();
     const probe = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -303,7 +299,7 @@ test('joins between beams: a blind join taps one end and drills an access hole a
       console.log(JSON.stringify({ ops, hardware: s.hardware.map((h) => [h.kind, h.name, h.head]), findings: checkAssembly(s).filter((f) => /^(join|fasten|overlap)/.test(f.code)).map(({ level, code, text, values }) => ({ level, code, text, values })) }));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     let r = probe();
@@ -372,10 +368,13 @@ test('joins between beams: a blind join taps one end and drills an access hole a
     a.items[1].from = [125, 10, 0];
     a.items[1].to = [125, 210, 0];
     write();
+    const geometry = probe().findings.find((x) => x.code === 'join.geometry');
+    assert.deepEqual([geometry.level, geometry.values], ['fail', { gap: 0, along: 5, across: 0, angle: 0 }]);
     assert.match(
-      probe().findings.find((x) => x.code === 'join.geometry').text,
-      /y1's end a is 5 mm toward x1's end b from x1\.back@120: it meets x1 125 mm from its end a, so the join says x1\.back@125, or y1 moves/,
+      geometry.text,
+      /y1's end a is 5 mm toward x1's end b from x1\.back@120: it meets x1 125 mm from its end a/,
     );
+    assert.match(geometry.text, /so the join says x1\.back@125, or y1 moves/);
     // an end-tap join: a clearance hole right through x1, a cap screw on the front slot's lips
     a.items[1].from = [120, 10, 0];
     a.items[1].to = [120, 210, 0];
@@ -537,8 +536,8 @@ test('beam cut list and sheets: a box of twelve beams lists three lengths, the b
       assert.ok(svg.includes(t), `the sheet shows ${t}`);
     // each beam's mark in its label, the cut list's findings on cad check, and the sheets on the build page
     const r = JSON.parse(
-      execFileSync(
-        process.execPath,
+      runNode(
+        'the r script',
         [
           '--input-type=module',
           '-e',
@@ -549,7 +548,7 @@ test('beam cut list and sheets: a box of twelve beams lists three lengths, the b
       console.log(JSON.stringify({ labels: s.parts.filter((p) => /^[xz]1\\./.test(p.name)).map((p) => p.label), marks: s.objects.map((o) => o.mark).join(''), cut: checkAssembly(s).filter((f) => f.code === 'frame.cut').map((f) => f.level + ' ' + f.text), build: (await buildData(s)).build.beams }));
     `,
         ],
-        { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+        { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
       ),
     );
     assert.deepEqual(r.labels, [
@@ -668,8 +667,8 @@ test("jigs: a box's sixteen blind joins give its drill guides, a tap guide, a cu
     // line of a beyond the end that meets b), its plate meets no beam; the other hand, put
     // on the joins given the left, would hang its b tongue past the post's end
     const fitted = JSON.parse(
-      execFileSync(
-        process.execPath,
+      runNode(
+        'the fitted script',
         [
           '--input-type=module',
           '-e',
@@ -701,16 +700,15 @@ test("jigs: a box's sixteen blind joins give its drill guides, a tap guide, a cu
       console.log(JSON.stringify({ rows: out, tap: { kinds: [...new Set(t.jigs.map((x) => x.kind))], findings: t.findings.map((f) => f.level + ' ' + f.code + ' ' + f.text) } }));
     `,
         ],
-        { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+        { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
       ),
     );
     assert.equal(fitted.rows.length, 16);
     assert.deepEqual(fitted.tap.kinds, ['drill-guide', 'length-stop', 'square-corner']);
     assert.equal(fitted.tap.findings.length, 4);
-    assert.match(
-      fitted.tap.findings[0],
-      /^warn jig\.tap mark E \(x1, x2, x3, x4\), operation \d+: no tap guide: profile-2020-misumi-hfs5 x 260's op \d+ \(tap at a\.1\) taps bore a\.9, which profile-2020-misumi-hfs5 x 260 does not have: end a has a\.1/,
-    );
+    assert.match(fitted.tap.findings[0], /^warn jig\.tap mark E \(x1, x2, x3, x4\), operation \d+: no tap guide: /);
+    assert.match(fitted.tap.findings[0], /profile-2020-misumi-hfs5 x 260's op \d+ \(tap at a\.1\) taps bore a\.9, /);
+    assert.match(fitted.tap.findings[0], /which profile-2020-misumi-hfs5 x 260 does not have: end a has a\.1/);
     for (const f of fitted.rows) {
       assert.ok(f.inA > 100 && f.inB > 100, `${f.text}: its tongues in the slots (${f.inA}, ${f.inB} mm³)`);
       assert.ok(
@@ -755,10 +753,12 @@ test("jigs: a box's sixteen blind joins give its drill guides, a tap guide, a cu
     assert.ok(fs.statSync(path.join(ws, 'exports/frame/box.jigs.3mf')).size > 1000);
     assert.deepEqual(r.findings, []);
     // the text form; a hole too far from both ends for one print is a warning in place of a guide
+    const jigs = cad('beams', 'frame/box', '--jigs');
     assert.match(
-      cad('beams', 'frame/box', '--jigs'),
-      /drill-guide-2020-misumi-hfs5-5\.3-at-30 \[ABCD\]: 11\.\d+ g, 6\.66× at its load, prints clean: for A4 \(p2: access hole Ø5\.3 mm in back\.1, 30 mm from end a/,
+      jigs,
+      /drill-guide-2020-misumi-hfs5-5\.3-at-30 \[ABCD\]: 11\.\d+ g, 6\.66× at its load, prints clean: /,
     );
+    assert.match(jigs, /prints clean: for A4 \(p2: access hole Ø5\.3 mm in back\.1, 30 mm from end a/);
     fs.writeFileSync(
       at('assemblies/long.json'),
       JSON.stringify({
@@ -779,10 +779,19 @@ test("jigs: a box's sixteen blind joins give its drill guides, a tap guide, a cu
       l.jigs.map((x) => x.kind),
       ['length-stop'],
     );
+    assert.deepEqual(
+      [l.findings[0].code, l.findings[0].level, l.findings[0].refs],
+      ['jig.drill', 'warn', { mark: 'A', op: 3 }],
+    );
     assert.match(
       l.findings[0].text,
-      /mark A \(l1\), operation 3: no drill guide: .* is 500 mm from end a and 500 mm from end b: a guide that reaches it is [\d.]+ mm long, more than the 236 mm the printer's 256 mm bed takes\. Mark this hole from the sheet/,
+      /mark A \(l1\), operation 3: no drill guide: .* is 500 mm from end a and 500 mm from end b: /,
     );
+    assert.match(
+      l.findings[0].text,
+      /a guide that reaches it is [\d.]+ mm long, more than the 236 mm the printer's 256 mm bed takes\./,
+    );
+    assert.match(l.findings[0].text, /Mark this hole from the sheet/);
   } finally {
     done();
   }
@@ -858,8 +867,8 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     write();
     const probe = (order = false) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -870,7 +879,7 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
       console.log(JSON.stringify(out));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     let r = probe(true);
@@ -914,14 +923,24 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
         [0, 0.3, 160],
       ],
     );
+    assert.deepEqual(by('fasten.end', 0)[0].values, { thread: 4.1, floor: 6, height: 3.3, tongue: 0.8 });
     assert.match(
       by('fasten.end', 0)[0].text,
-      /ends in a slide-in nut under the lips of x1's top slot: slot-nut-6-misumi-m4-slide-in, 4\.1 mm of M4 thread from 1\.2 to 5\.3 mm under the face, the slot's floor at 6 mm/,
+      /ends in a slide-in nut under the lips of x1's top slot: slot-nut-6-misumi-m4-slide-in, /,
+    );
+    assert.match(
+      by('fasten.end', 0)[0].text,
+      /4\.1 mm of M4 thread from 1\.2 to 5\.3 mm under the face, the slot's floor at 6 mm/,
     );
     // the length: 3 mm of plate and the 2 mm lip under the head, a hex nut's height of thread (3.2 mm), the tip off the floor
+    assert.deepEqual(by('fasten.length', 0)[0].values, { length: 8, grip: 5, into: 3, floor: 1 });
     assert.match(
       by('fasten.length', 0)[0].text,
-      /M4x8 button chosen, the shortest sold that fits: 5 mm under its head \(plate and the slot's 2 mm lip\), 3\.8 mm into its nut, its tip 5 mm into the slot and 1 mm short of its floor/,
+      /M4x8 button chosen, the shortest sold that fits: 5 mm under its head /,
+    );
+    assert.match(
+      by('fasten.length', 0)[0].text,
+      /\(plate and the slot's 2 mm lip\), 3\.8 mm into its nut, its tip 5 mm into the slot and 1 mm short of its floor/,
     );
     assert.deepEqual(
       by('fasten.engagement', 0).map((x) => x.values),
@@ -932,6 +951,7 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
       by('frame.nut', 0).map((x) => [x.level, x.refs.joins, x.refs.alternative]),
       [['fail', [0, 1], 'slot-nut-6-misumi-m4-drop-in']],
     );
+    // golden message: check frame.nut
     assert.match(
       by('frame.nut', 0)[0].text,
       /2 slide-in nuts \(slot-nut-6-misumi-m4-slide-in\) go into x1's top slot at 140 and 160 mm, between x1's end a \(the blind join of x1\.a to p1\.back@120\) and x1's end b \(the blind join of x1\.b to p2\.front@120\), which close it at both ends: a slide-in nut goes in only from an open end\. slot-nut-6-misumi-m4-drop-in \(an M4 drop-in nut\) goes in through the opening anywhere: give "nut": "drop-in"/,
@@ -1009,9 +1029,15 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
         .map((x) => [x.values.along, x.values.wanted, x.values.distance]),
       [[150, 170, 20]],
     );
+    const apart = by('fasten.slot', 0).find((x) => x.level === 'fail');
+    assert.equal(apart.values.play, 0.3);
     assert.match(
-      by('fasten.slot', 0).find((x) => x.level === 'fail').text,
-      /the middle of its 2 screws \(140 to 160 mm from x1's end a\) is 150 mm along x1's top slot, and into says x1\.top@170, 170 mm: 20 mm apart, where their holes give 0\.3 mm\. Move plate 20 mm along x1/,
+      apart.text,
+      /the middle of its 2 screws \(140 to 160 mm from x1's end a\) is 150 mm along x1's top slot, /,
+    );
+    assert.match(
+      apart.text,
+      /and into says x1\.top@170, 170 mm: 20 mm apart, where their holes give 0\.3 mm\. Move plate 20 mm along x1/,
     );
     // one place written two ways: p1's own access hole at front@120 and the join's at front.1@120 are one hole, sized for
     // the button head's 3 mm key (m5.button_key), not a cap screw's 4 mm
@@ -1030,10 +1056,8 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     );
     const sheetOf = cad('beams', 'frame/frame').match(/mark \w+ \([^)]*\bp1\b[^)]*\), 1:\d+: (\S+)/)[1],
       sheet = fs.readFileSync(path.join(ws, sheetOf), 'utf8');
-    assert.match(
-      sheet,
-      /access hole Ø5\.3 mm in front\.1, 120 mm from end a \(80 from end b\), 14 mm deep \(through to the far side\) for a 3 mm key/,
-    );
+    assert.match(sheet, /access hole Ø5\.3 mm in front\.1, 120 mm from end a \(80 from end b\), /);
+    assert.match(sheet, /, 14 mm deep \(through to the far side\) for a 3 mm key/);
     assert.doesNotMatch(sheet, /4 mm key/);
     // a plate 2.999 mm thick: the stack is said to a hundredth, never "4.999 mm under its head"
     const fine = JSON.parse(JSON.stringify(a));
@@ -1041,10 +1065,12 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     fine.items[5].set = { thick: 2.999 };
     write(fine);
     r = probe();
+    assert.deepEqual(by('fasten.length', 0)[0].values, { length: 8, grip: 4.999, into: 3.001, floor: 0.999 });
     assert.match(
       by('fasten.length', 0)[0].text,
-      /M4x8 button chosen, the shortest sold that fits: 5 mm under its head \(plate and the slot's 2 mm lip\), 3\.8 mm into its nut/,
+      /M4x8 button chosen, the shortest sold that fits: 5 mm under its head /,
     );
+    assert.match(by('fasten.length', 0)[0].text, /\(plate and the slot's 2 mm lip\), 3\.8 mm into its nut/);
     // a plate drawn for slots 30 mm apart across a 2040's top face, whose slots are 20 mm apart: each screw 5 mm off
     const wide = JSON.parse(JSON.stringify(a));
     wide.items[2].beam.profile = '2040-misumi-hfs5';
@@ -1061,10 +1087,12 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
         ['fail', 5, 0.3],
       ],
     );
+    assert.match(by('fasten.slot', 0)[0].text, /plate's hole is 5 mm off the centre line of x1's top\.[12] slot, /);
     assert.match(
       by('fasten.slot', 0)[0].text,
-      /plate's hole is 5 mm off the centre line of x1's top\.[12] slot, where its 4\.6 mm hole lets an M4 screw move 0\.3 mm: the screw meets the face beside the slot, not its nut\. x1's top slots are 20 mm apart/,
+      /where its 4\.6 mm hole lets an M4 screw move 0\.3 mm: the screw meets the face beside the slot, not its nut\./,
     );
+    assert.match(by('fasten.slot', 0)[0].text, / x1's top slots are 20 mm apart/);
     // a 4 mm plate: no sold M4 length has a nut's height of thread and stops short of the floor
     const thick = JSON.parse(JSON.stringify(a));
     thick.items[5].set = { thick: 4 };
@@ -1076,17 +1104,22 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
       by('fasten.length', 0).map((x) => x.level),
       ['fail'],
     );
+    assert.deepEqual(by('fasten.length', 0)[0].values, { length: 10, grip: 6, into: 4 });
     assert.match(
       by('fasten.length', 0)[0].text,
-      /no M4 button screw is sold from 8\.4 to 9\.7 mm long, what 6 mm under its head \(plate and the slot's 2 mm lip\) leaves: 3\.2 mm in the nut and 0\.3 mm kept off the slot's floor \(M4x8 engages too little, M4x10 reaches the floor\)/,
+      /no M4 button screw is sold from 8\.4 to 9\.7 mm long, what 6 mm under its head /,
     );
+    assert.match(by('fasten.length', 0)[0].text, /leaves: 3\.2 mm in the nut and 0\.3 mm kept off the slot's floor /);
+    assert.match(by('fasten.length', 0)[0].text, /\(M4x8 engages too little, M4x10 reaches the floor\)/);
     // M4x10 given: it reaches the floor
     thick.fasten[0].screw = 'M4x10 button';
     write(thick);
     r = probe();
+    assert.deepEqual(by('fasten.length', 0)[0].values, { length: 10, grip: 6, into: 4, floor: 0 });
+    assert.match(by('fasten.length', 0)[0].text, /M4x10 button reaches the slot's floor: with 6 mm under its head /);
     assert.match(
       by('fasten.length', 0)[0].text,
-      /M4x10 button reaches the slot's floor: with 6 mm under its head its tip goes 6 mm into x1's top slot, whose floor is 6 mm under the face/,
+      /its tip goes 6 mm into x1's top slot, whose floor is 6 mm under the face/,
     );
     // refused by name: a slot the face has not got, a kind not made for the thread, a slot nut's kind into a part
     const refused = (change, pattern) => {
@@ -1219,10 +1252,8 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     // through end b once x3 is on: loaded through end a before x1, they would leave x3's head at 250 mm no way in, x1's
     // head at 30 mm closing end a and the nuts end b
     assert.match(text, /^frame\/box: from bars to a square frame\n/);
-    assert.match(
-      steps[0],
-      /^1\. Cut the beams: .*4 × E at 260 mm, 4 × F at 220 mm \(kerf 3 mm, 10 mm off each bar's first end; cut each mark against one stop\)$/,
-    );
+    assert.match(steps[0], /^1\. Cut the beams: .*4 × E at 260 mm, 4 × F at 220 mm /);
+    assert.match(steps[0], / \(kerf 3 mm, 10 mm off each bar's first end; cut each mark against one stop\)$/);
     assert.match(text, /profile-2020-misumi-hfs5: buy 1 × 4000 mm\n\s+bar 1, 4000 mm: .*; offcut 834/);
     assert.match(steps[1], /^2\. Drill and tap each mark as its sheet shows/);
     assert.match(
@@ -1247,8 +1278,15 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     // Worst 2 × 0.39631 + 4 × 0.06097 = 1.0365 -> 1.04; rss √(2 × 0.39631² + 4 × 0.06097²) = 0.5736 -> 0.57
     assert.match(
       steps[7],
-      /measure both diagonals, inside corner to inside corner: each 328\.02 mm across the 260 × 200 mm opening; accept a difference of up to 1\.04 mm \(beams cut to ±0\.5 mm and the play of 4 joins, stacked worst case, every corner square; 0\.57 mm root-sum-square\), about 0\.19° of lean\. Push the corners of the long diagonal together until the two are within that, then tighten each join to its torque and measure again$/,
+      /measure both diagonals, inside corner to inside corner: each 328\.02 mm across the 260 × 200 mm opening; /,
     );
+    assert.match(
+      steps[7],
+      /accept a difference of up to 1\.04 mm \(beams cut to ±0\.5 mm and the play of 4 joins, stacked worst case, /,
+    );
+    assert.match(steps[7], /every corner square; 0\.57 mm root-sum-square\), about 0\.19° of lean\. /);
+    assert.match(steps[7], /Push the corners of the long diagonal together until the two are within that, /);
+    assert.match(steps[7], /then tighten each join to its torque and measure again$/);
     assert.match(steps[12], /^13\. Square side 2, then tighten its joins: /);
     assert.match(steps[17], /^18\. Side 2 goes on as one, joined to y2, y4, y1 and y3$/);
     assert.match(
@@ -1257,10 +1295,8 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     );
     // the 220 × 260 bays (d = 340.588): y1 and y3 butt the posts and set the 220 mm width, 2 × 0.5 × 220 / d = 0.64592;
     // four joins' play along the 260 mm posts, 4 × 0.1 × 260 / d = 0.30535: 0.9513 -> 0.95 (the posts' own cuts set nothing)
-    assert.match(
-      text,
-      /p1, p4, y1 and y3: measure both diagonals, inside corner to inside corner: each 340\.59 mm across the 220 × 260 mm opening; accept a difference of up to 0\.95 mm/,
-    );
+    assert.match(text, /p1, p4, y1 and y3: measure both diagonals, inside corner to inside corner: each 340\.59 mm /);
+    assert.match(text, /each 340\.59 mm across the 220 × 260 mm opening; accept a difference of up to 0\.95 mm/);
     assert.deepEqual(
       steps.slice(19).map((l) => l.replace(/^\d+\. /, '')),
       [
@@ -1272,10 +1308,11 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     );
     // each join's screw with its key and torque: the lips of the post's slot under the head take 3677 N on 17.9 mm²,
     // 3.68 N m, and half that (fixings.load_margin), 1838.5 N, is 0.2 × 5 × 1838.5 / 1000 = 1.8385 N m, rounded down
-    assert.match(
-      text,
-      /4\. Side 1 \(p1, p2, x1 and x3\): x1 goes on, joined to p1\n\s+blind join of x1\.a to p1\.back@30 \(1 × M5x12 button\) with a 3 mm hex key, to 1\.83 N m at most \(half what the seat takes\)\n\s+Snug for now: tightened to its torque at step 8, once square\n/,
-    );
+    const step4 = text.slice(text.indexOf('4. Side 1 (p1, p2, x1 and x3): x1 goes on'));
+    assert.match(step4, /^4\. Side 1 \(p1, p2, x1 and x3\): x1 goes on, joined to p1\n/);
+    assert.match(step4, /^.*\n\s+blind join of x1\.a to p1\.back@30 \(1 × M5x12 button\) with a 3 mm hex key, /);
+    assert.match(step4, /^.*\n.*, to 1\.83 N m at most \(half what the seat takes\)\n/);
+    assert.match(step4, /^.*\n.*\n\s+Snug for now: tightened to its torque at step 8, once square\n/);
     assert.match(
       text,
       /Tightening, by kind of join:\n\s+blind \(16 joins, M5x12 button with a 3 mm hex key\): 1\.83 N m, at most/,
@@ -1324,8 +1361,8 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
     );
     // on cad check: frame.square for each bay, and the seat under a blind join's head with what its lips take
     const r = JSON.parse(
-      execFileSync(
-        process.execPath,
+      runNode(
+        'the r script',
         [
           '--input-type=module',
           '-e',
@@ -1337,14 +1374,19 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
       console.log(JSON.stringify({ order: page.order, pictures: pics.map((p) => p.n).join(), bench: [...new Set(pics.find((p) => p.n === 10).parts.map((p) => p.item))].sort(), moving: [...new Set(pics.find((p) => p.n === 10).parts.filter((p) => p.role === 'part').map((p) => p.item))], square: f.filter((x) => x.code === 'frame.square').map((x) => [x.level, x.refs.beams.join(), x.values.accept]), nut: f.find((x) => x.code === 'frame.nut' && /bracket/.test(x.text)).text, preload: f.find((x) => x.code === 'frame.preload').refs, steps: f.find((x) => x.code === 'assembly.order').values.steps, seat: f.find((x) => x.code === 'fasten.seat' && /x1\\.a/.test(x.text)), page: { steps: b.steps.length, bays: b.bays.map((x) => x.diagonal), torques: b.torques.length, stuck: b.stuck } }));
     `,
         ],
-        { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+        { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
       ),
     );
     // frame.nut and frame.preload name every closure on the nuts' way: both heads, and foot1 at end a beyond them
     assert.match(
       r.nut,
-      /go into p1's back slot before a join closes its way, from end a, past 30 and 250 mm \(foot1 off until then\), before the first made of the blind join of x1\.a to p1\.back@30 and the blind join of x3\.a to p1\.back@250, each of which closes that way \(or through end b before cap1 goes on\) \(frame\.preload\)$/,
+      /go into p1's back slot before a join closes its way, from end a, past 30 and 250 mm \(foot1 off until then\), /,
     );
+    assert.match(
+      r.nut,
+      /before the first made of the blind join of x1\.a to p1\.back@30 and the blind join of x3\.a to p1\.back@250, /,
+    );
+    assert.match(r.nut, /each of which closes that way \(or through end b before cap1 goes on\) \(frame\.preload\)$/);
     assert.deepEqual([r.preload.joins, r.preload.way], [[4, 0], 'a']);
     assert.equal(r.steps, 23, "cad check counts the frame build's steps");
     assert.deepEqual(r.square, [
@@ -1357,10 +1399,9 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
       [r.seat.level, r.seat.values.area, r.seat.values.limit, r.seat.values.torque],
       ['pass', 17.94, 205, 3.68],
     );
-    assert.match(
-      r.seat.text,
-      /on al6n01-t5 \(205 MPa\) the 17\.9 mm² either side of the opening takes 3677 N, a tightening of 3\.68 N m \(the lips' bending not counted: an estimate\), so tighten to 1\.83 N m at most, half that/,
-    );
+    assert.match(r.seat.text, /on al6n01-t5 \(205 MPa\) the 17\.9 mm² either side of the opening takes 3677 N, /);
+    assert.match(r.seat.text, /a tightening of 3\.68 N m \(the lips' bending not counted: an estimate\), /);
+    assert.match(r.seat.text, /so tighten to 1\.83 N m at most, half that/);
     assert.deepEqual(r.page, { steps: 23, bays: [328.02, 340.59, 340.59, 328.02], torques: 1, stuck: null });
     // the build page gives the frame's build as its one sequence (no assembly order beside it), and the pictures of cad
     // order --preview are numbered as its steps are: step 10 shows side 2 on the bench, x2 going on to p3
@@ -1435,18 +1476,31 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
       midJson.notFlat.map((x) => x.beams),
       [['p3', 'p4', 'x2', 'x4']],
     );
+    const why = midJson.notFlat[0].why;
+    assert.match(why, /^the heads of its joins to the frame go into slots that run different ways /);
     assert.match(
-      midJson.notFlat[0].why,
-      /^the heads of its joins to the frame go into slots that run different ways \(the blind join of \w+\.b to p\d\.bottom@\d+ along p\d, the blind join of m\.b to x4\.front@130 along x4\), so they can't all slide in as it goes on$/,
+      why,
+      /\(the blind join of \w+\.b to p\d\.bottom@\d+ along p\d, the blind join of m\.b to x4\.front@130 along x4\), /,
     );
+    assert.match(why, /, so they can't all slide in as it goes on$/);
     assert.match(midText, /The bay of p3, p4, x2 and x4 is built on the frame, not flat: the heads/);
     // m's heads go into x3's and x4's slots, each closed at both ends once its beam is joined: each screw is slid into its
     // slot from an end before that beam goes on, and m's join made with it in place (x4's slot runs across the way x4
     // goes on, down p4's slot, too)
+    const slide = midText
+      .split('\n')
+      .findIndex((l) => /\d+\. Slide an M5x12 button screw into x3's back slot head first/.test(l));
+    assert.ok(slide >= 0, "m's screw slid into x3's slot");
     assert.match(
-      midText,
-      /\d+\. Slide an M5x12 button screw into x3's back slot head first, through its end a, to 130 mm, for the blind join of m\.a to x3\.back@130, before the blind join of x3\.a to p1\.back@250 is made: that join is made with it in place, the screw turned into m's end through the access hole\n\s+\d+\. Side 1 \(p1, p2, x1 and x3\): x3 goes on/,
+      midText.split('\n')[slide],
+      /through its end a, to 130 mm, for the blind join of m\.a to x3\.back@130, /,
     );
+    assert.match(
+      midText.split('\n')[slide],
+      /before the blind join of x3\.a to p1\.back@250 is made: that join is made with it in place, /,
+    );
+    assert.match(midText.split('\n')[slide], /the screw turned into m's end through the access hole$/);
+    assert.match(midText.split('\n')[slide + 1], /^\s+\d+\. Side 1 \(p1, p2, x1 and x3\): x3 goes on/);
     const midSteps = midText
         .split('\n')
         .filter((l) => /^\s+\d+\. /.test(l))
@@ -1454,8 +1508,9 @@ export function main () { return cuboid({ size: [20, 20, 3], center: [0, 0, 1.5]
       x4At = midSteps.indexOf('x4 goes on, joined to p4 and m');
     assert.match(
       midSteps[x4At - 1],
-      /^Slide an M5x12 button screw into x4's front slot head first, through its end a, to 130 mm, for the blind join of m\.b to x4\.front@130, /,
+      /^Slide an M5x12 button screw into x4's front slot head first, through its end a, /,
     );
+    assert.match(midSteps[x4At - 1], /to 130 mm, for the blind join of m\.b to x4\.front@130, /);
     assert.doesNotMatch(midText, /Side 2/);
   } finally {
     done();
@@ -1507,9 +1562,14 @@ test("frame.heat: a frame grows with the air it runs in by its alloy's expansion
       [grow.values.change, grow.values.size, grow.values.grows],
       [25, [280, 0, 300], [0.1631, 0, 0.1748]],
     );
+    assert.match(grow.text, /^at 45 °C the frame is 25 °C warmer than the 20 °C it was built in, /);
     assert.match(
       grow.text,
-      /^at 45 °C the frame is 25 °C warmer than the 20 °C it was built in, so it grows by 0\.163 mm over the 280 mm its beams span in x, 0\.175 mm over the 300 mm its beams span in z; the longest beam, p1 \(300 mm\), by 0\.175 mm\. A frame of one material grows alike every way/,
+      /so it grows by 0\.163 mm over the 280 mm its beams span in x, 0\.175 mm over the 300 mm its beams span in z; /,
+    );
+    assert.match(
+      grow.text,
+      /the longest beam, p1 \(300 mm\), by 0\.175 mm\. A frame of one material grows alike every way/,
     );
     assert.deepEqual(grow.refs.expansion, ['al6n01-t5.expansion']);
     // the foot is within the bed's reach, so at 60 °C, over PLA's 57 °C (its heat deflection temperature); the cap is in
@@ -1522,10 +1582,8 @@ test("frame.heat: a frame grows with the air it runs in by its alloy's expansion
       /^foot1 \(foot-2020-misumi-hfs5, PLA\) works at 60 °C \(bed, [\d.]+ mm away\), 3 °C over its 57 °C softening point/,
     );
     const pass = warm.find((x) => x.level === 'pass');
-    assert.match(
-      pass.text,
-      /^1 printed fitting stays at least 10 °C under its plastic's softening point: the nearest is cap2 \(PLA\), 45 °C \(the air\) against 57 °C/,
-    );
+    assert.match(pass.text, /^1 printed fitting stays at least 10 °C under its plastic's softening point: /);
+    assert.match(pass.text, /: the nearest is cap2 \(PLA\), 45 °C \(the air\) against 57 °C/);
     // at 50 °C both are within 10 °C of softening: each warned
     assert.deepEqual(
       check('warmer')
@@ -1600,8 +1658,9 @@ test("frame.square: a bay's diagonals stack its cuts and its joins' play, loosen
     assert.deepEqual(side.refs.tolerance, ['profile-2020-misumi-hfs5.cut_tolerance']);
     assert.match(
       side.text,
-      /It rests on estimates \(join 1 \(blind\) play, .*\): measure the diagonals once it is squared and tightened, and give their difference to cad measured frame\/side frame\.square\.p1-p2-x1-x3=<mm>/,
+      /It rests on estimates \(join 1 \(blind\) play, .*\): measure the diagonals once it is squared and tightened, /,
     );
+    assert.match(side.text, /and give their difference to cad measured frame\/side frame\.square\.p1-p2-x1-x3=<mm>/);
     // loosened to ±1 mm (a hand saw, frame.cut.tolerance): the two cut terms double, 2 × 1 × 260 / 328.024 = 1.58524, so
     // the accepted difference widens by 2 × 0.5 × 260 / 328.024 = 0.79262 mm, to 1.03651 + 0.79262 = 1.82913 -> 1.83
     assert.equal(loose.values.accept, 1.83);
