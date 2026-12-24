@@ -449,7 +449,7 @@ const m = fourBarModel({ ground: 40, crank: 15, coupler: 40, rocker: 30, angle: 
 m.kind;          // 'crank-rocker'
 m.swing;         // [5.5, 5.7] degrees down and up before a joint reaches PLA's 0.97%
 m.torque(10);    // 75.6 N·mm at the crank, 10° on (the beam solver: 75.5)
-const s = buckledSwitchModel({ length: 50, thickness: 0.84, width: 6, squeeze: 0.4 }, pla); // the frame's default base, 10 mm
+const s = buckledSwitchModel({ length: 50, thickness: 0.84, width: 6, squeeze: 0.4 }, pla); // the frame's default base, 12 mm
 ```
 
 The figures for that four-bar, and for one of each of the others, all in PLA, 6 mm wide, joints 6 mm by 0.84 mm, each
@@ -460,14 +460,15 @@ part at its defaults (the switch as called above):
 | `fourBar`, links 15, 40, 30 on 40 | each joint 159.9 N·mm a radian; swung ±2.8° (to half the limit) the rocker turns 1.0° | 5.2 |
 | `bridgeAmplifier`, links 20 at 10° | cot 10° = 5.67; over 0.1 mm the rigid links give 5.93 and the drawn flexures 5.76; the strain limit stops the input at 0.536 mm (the links would lie flat at 0.608) | 5.7 |
 | `tiltedBistable`, leaves 30 at 8° | rises 4.18 mm; 7.39 N switches it, 1.00 mm in; it rests again 5.95 mm down, and 1.21 N brings it back (1.82 N on a rigid frame); 1.65% on the way | 13.7 |
-| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.120 mm; the strip pushes its pockets with 15.8 N and bows 2.03 mm; 5.70 N switches it either way; 1.4% | 9.6 (strip and frame) |
+| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.082 mm; the strip pushes its pockets with 15.8 N and bows 2.19 mm; 7.00 N switches it either way; 1.6% | 10.6 (strip and frame) |
 
 In the kit's PLA, whose limit is 0.97%, the four-bar and the bridge pass, and the two bistables fail `flexure.strain`:
-they snap through at 1.6% and 1.4%, past what PLA keeps. They show how each part works; to print one that lasts, give
-it thinner or longer leaves, or a tougher material, and check it again. The switch also warns `switch.frame`: its
-frame's default 10 mm bar gives 0.120 mm, over a quarter of the 0.4 mm squeeze, so the frame's stiffness counts as
-much as the strip's. A deeper bar holds it harder: with `base: 12` the frame gives 0.082 mm, the strip bows 2.19 mm
-and 7.00 N switches it, at 1.62% and 10.6 g.
+they snap through at 1.65% and 1.62%, past what PLA keeps. They show how each part works; to print one that lasts, give
+it thinner or longer leaves, or a tougher material, and check it again. The switch's frame counts too: the strip's
+push opens it, and what it gives comes off the squeeze. The frame's default 12 mm bar gives 0.082 mm, about a fifth of
+the 0.4 mm squeeze. A shallower bar gives more, and past a quarter of the squeeze the switch warns `switch.frame`, as
+the frame's stiffness then counts as much as the strip's: with `base: 10` the frame gives 0.120 mm, the strip bows
+2.03 mm and 5.70 N switches it, at 1.39% and 9.6 g.
 
 - **The slider-crank** pushes its slider with (T - dU/dθ) / |dx/dθ| for a torque T at the crank (virtual work, T in
   N·mm). The push grows as the crank and coupler come into line, the press's toggle. The slider rides a parallel
