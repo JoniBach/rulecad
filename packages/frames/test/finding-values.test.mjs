@@ -8,11 +8,11 @@ import fs from 'node:fs';
 import { CASES } from './finding-values.cases.mjs';
 import { railModel, guideFit } from '../frames.mjs';
 import { load as loadFrames } from '@rulecad/frames';
+import { byCode } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFrames();
 
 const FIXTURE = JSON.parse(fs.readFileSync(new URL('./finding-values.fixture.json', import.meta.url), 'utf8'));
-const of = (r, code) => r.findings.filter((f) => f.code === code);
 
 test('every case gives the findings recorded before the checks were cut up: level, code, values and text', () => {
   assert.deepEqual(Object.keys(FIXTURE).sort(), CASES.map(([name]) => name).sort(), 'the cases and the fixture');
@@ -31,19 +31,19 @@ test("railModel: its holes at the rail's pitch, its end holes against half the p
   // an MGN12 rail, holes 25 mm apart: 305 mm takes 12 holes, (305 - 11 × 25) / 2 = 15 mm from each end, over half
   // the pitch, so warned of; 300 mm leaves 12.5 mm, half the pitch exactly, which passes
   const r = railModel('rail-mgn12', { length: 305 });
-  assert.deepEqual(of(r, 'guide.holes')[0].values, { holes: 12, pitch: 25, end: 15 });
-  assert.deepEqual(of(r, 'guide.end')[0].values, { end: 15, pitch: 25, standard: 10 });
-  assert.equal(of(r, 'guide.end')[0].level, 'warn');
-  assert.deepEqual(of(railModel('rail-mgn12', { length: 300 }), 'guide.end'), []);
+  assert.deepEqual(byCode(r, 'guide.holes')[0].values, { holes: 12, pitch: 25, end: 15 });
+  assert.deepEqual(byCode(r, 'guide.end')[0].values, { end: 15, pitch: 25, standard: 10 });
+  assert.equal(byCode(r, 'guide.end')[0].level, 'warn');
+  assert.deepEqual(byCode(railModel('rail-mgn12', { length: 300 }), 'guide.end'), []);
   // travel: the length less the carriages' lengths, each carriage in its own share of the rail
-  const two = of(railModel('rail-mgn12', { length: 300, carriages: 2 }), 'guide.travel')[0].values;
+  const two = byCode(railModel('rail-mgn12', { length: 300, carriages: 2 }), 'guide.travel')[0].values;
   assert.equal(two.carriages, 2);
   assert.equal(two.lane, 150);
   assert.ok(Math.abs(two.travel - (150 - two.length)) < 1e-6, `${two.travel} = 150 - ${two.length}`);
 });
 
 test("guideFit: no slot nut of the rail's thread fails, naming the threads its nuts take and a printed carrier", () => {
-  const f = of(guideFit(railModel('rail-mgn7', { length: 200 }), '2020-misumi-hfs5'), 'guide.fit');
+  const f = byCode(guideFit(railModel('rail-mgn7', { length: 200 }), '2020-misumi-hfs5'), 'guide.fit');
   assert.deepEqual(
     f.map((x) => x.level),
     ['pass', 'fail'],
@@ -52,7 +52,7 @@ test("guideFit: no slot nut of the rail's thread fails, naming the threads its n
   assert.equal(f[1].refs.slot, 'slot-6-misumi');
   assert.equal(f[1].refs.carrier, 'carrier-6-misumi-m2-nut');
   // where no printed carrier fits either, none is named
-  const g = of(guideFit(railModel('rail-mgn7', { length: 200 }), '1515-openbeam'), 'guide.fit');
+  const g = byCode(guideFit(railModel('rail-mgn7', { length: 200 }), '1515-openbeam'), 'guide.fit');
   assert.equal(g[1].level, 'fail');
   assert.equal(g[1].refs.carrier, undefined);
 });

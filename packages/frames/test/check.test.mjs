@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { checkFrame, structuralModel, FRAME_CHECK } from '@rulecad/frames/check';
 import { joinStiffness } from '@rulecad/frames';
 import { load as loadFrames } from '@rulecad/frames';
+import { byCode } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFrames();
 
@@ -64,7 +65,6 @@ function box() {
   }
   return { beams, joins, loads: [{ kg: 5, beam: 'x1', z: 190, where: 'the middle of x1' }] };
 }
-const codes = (findings, code) => findings.filter((x) => x.code === code);
 
 test('a four-post frame given as plain data, bolted down at its feet, is solved and holds its load', () => {
   const held = ['z1', 'z2', 'z3', 'z4'].map((id) => ({ where: `${id}.a`, beam: id, z: 0, how: 'pinned' }));
@@ -81,18 +81,18 @@ test('a four-post frame given as plain data, bolted down at its feet, is solved 
     model.supports.map((x) => `${x.where} ${x.how}`),
     ['z1.a', 'z2.a', 'z3.a', 'z4.a'].map((x) => `${x} pinned`),
   );
-  assert.equal(codes(findings, 'frame.tip')[0].level, 'info', 'held down, it is not checked for tipping');
+  assert.equal(byCode(findings, 'frame.tip')[0].level, 'info', 'held down, it is not checked for tipping');
   assert.ok(results.length >= 1);
-  const [solve] = codes(findings, 'frame.solve');
+  const [solve] = byCode(findings, 'frame.solve');
   assert.match(solve.text, /^the frame is solved as 12 beams on \d+ nodes, held at z1\.a \(pinned, frame\.supports\)/);
   // the load's sag: a figure, held to the rail's span over frame.sag, and passed
-  const sag = codes(findings, 'frame.deflection').find((x) => x.refs.where === 'the middle of x1');
+  const sag = byCode(findings, 'frame.deflection').find((x) => x.refs.where === 'the middle of x1');
   assert.equal(sag.level, 'pass');
   assert.ok(sag.values.sag > 0 && sag.values.sag < sag.values.limit, JSON.stringify(sag.values));
   assert.equal(sag.values.limit, +(380 / FRAME_CHECK.sag.value).toFixed(3));
   assert.ok(sag.values.rigid <= sag.values.sag, 'rigid joins bound the sag from the stiff side');
   for (const code of ['frame.stress', 'frame.buckling', 'frame.rack', 'frame.frequency', 'frame.tip'])
-    assert.ok(codes(findings, code).length > 0, `${code} is said`);
+    assert.ok(byCode(findings, code).length > 0, `${code} is said`);
   assert.ok(
     findings.every((x) => x.level !== 'fail'),
     findings
@@ -100,7 +100,7 @@ test('a four-post frame given as plain data, bolted down at its feet, is solved 
       .map((x) => x.text)
       .join('\n'),
   );
-  assert.ok(codes(findings, 'frame.rack').every((x) => x.level === 'pass'));
+  assert.ok(byCode(findings, 'frame.rack').every((x) => x.level === 'pass'));
 });
 
 test('standing free on its lowest ends, a light frame tips over under the side push', () => {
@@ -109,14 +109,14 @@ test('standing free on its lowest ends, a light frame tips over under the side p
     model.supports.map((x) => `${x.where} ${x.why}`),
     ['z1.a', 'z2.a', 'z3.a', 'z4.a'].map((x) => `${x} a lowest end`),
   );
-  const tips = codes(findings, 'frame.tip').filter((x) => x.level === 'fail');
+  const tips = byCode(findings, 'frame.tip').filter((x) => x.level === 'fail');
   assert.ok(tips.length > 0);
   assert.ok(tips.every((x) => x.values.tips < x.values.load));
 });
 
 test('a frame held to a sway it cannot meet is warned for racking, with the change that would stiffen it', () => {
   const { findings } = checkFrame(box(), { rack: { load: 50, limit: 0.001 } });
-  const rack = codes(findings, 'frame.rack');
+  const rack = byCode(findings, 'frame.rack');
   assert.equal(rack.length, 2, 'racked each way across');
   for (const x of rack) {
     assert.equal(x.level, 'warn');
@@ -136,7 +136,7 @@ test('a load beyond the frame fails its sag, and a sag limit given holds every l
   const input = box();
   input.loads[0].kg = 400;
   const { findings } = checkFrame(input, { limit: 0.05 });
-  const sag = codes(findings, 'frame.deflection').find((x) => x.refs.where === 'the middle of x1');
+  const sag = byCode(findings, 'frame.deflection').find((x) => x.refs.where === 'the middle of x1');
   assert.equal(sag.level, 'fail');
   assert.equal(sag.values.limit, 0.05);
   assert.match(sag.card, /^the middle of x1: sags /);

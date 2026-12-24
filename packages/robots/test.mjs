@@ -22,12 +22,12 @@ import {
   replay,
   gaitBlocks,
 } from '@rulecad/robots';
+import { absClose } from '../../test/assert.mjs';
 import { zeros } from './kinematics.mjs'; // (a helper of the package's own, not exported by it: #491)
 
-const near = (a, b, tol, what = '') => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b} (±${tol})`);
 const nearAll = (a, b, tol, what = '') => {
   assert.equal(a.length, b.length, what);
-  a.forEach((x, i) => near(x, b[i], tol, `${what}[${i}]`));
+  a.forEach((x, i) => absClose(x, b[i], tol, `${what}[${i}]`));
 };
 const D = Math.PI / 180;
 const refused = (fn, code, words) =>
@@ -50,8 +50,8 @@ test('a 150 + 120 arm reaches (200, 50) both ways, by hand', () => {
   assert.ok(right.ok && left.ok);
   nearAll(right.q, [toward - lean, phi], 1e-9, 'right');
   nearAll(left.q, [toward + lean, -phi], 1e-9, 'left');
-  near(right.q[0], -21.06338, 1e-4);
-  near(right.q[1], 81.05098, 1e-4);
+  absClose(right.q[0], -21.06338, 1e-4);
+  absClose(right.q[1], 81.05098, 1e-4);
   for (const r of [right, left]) {
     const p = fk(arm, r.q).position;
     nearAll(p, [200, 50, 0], 1e-9, 'fk');
@@ -116,7 +116,7 @@ test('a chain with offsets, opposite axes and a rest angle still solves in close
   // the height is part of the target
   const off = ik(c, [150, 20, 99]);
   assert.equal(off.ok, false);
-  near(off.miss, 99 - 42, 1e-9, 'height');
+  absClose(off.miss, 99 - 42, 1e-9, 'height');
 });
 
 test('the numeric solver matches the closed form', () => {
@@ -141,16 +141,16 @@ test('a target past the reach is refused with the distance it misses by', () => 
   const arm = planar2R(150, 120);
   const out = ik(arm, [300, 0]);
   assert.equal(out.ok, false);
-  near(out.miss, 30, 1e-9);
-  near(out.error, 30, 1e-9);
+  absClose(out.miss, 30, 1e-9);
+  absClose(out.error, 30, 1e-9);
   assert.match(out.reason, /30\.000 mm/);
   assert.equal(out.code, 'reach');
   const inside = ik(arm, [10, 0]);
   assert.equal(inside.ok, false);
-  near(inside.miss, 20, 1e-9, 'inner hole');
+  absClose(inside.miss, 20, 1e-9, 'inner hole');
   const numeric = ik(arm, [320, 0], { method: 'numeric' });
   assert.equal(numeric.ok, false);
-  near(numeric.miss, 50, 1e-3, 'numeric');
+  absClose(numeric.miss, 50, 1e-3, 'numeric');
 });
 
 test('limits: a pose past them is refused with how far the nearest allowed pose misses', () => {
@@ -172,7 +172,7 @@ test('limits: a pose past them is refused with how far the nearest allowed pose 
   // the numeric solver honours limits too
   const n = ik(arm, [-100, 150], { method: 'numeric' });
   assert.equal(n.ok, false);
-  near(n.miss, r.miss, 1e-3, 'same closest pose');
+  absClose(n.miss, r.miss, 1e-3, 'same closest pose');
   // a target only one elbow reaches, within the limits, is found on that elbow; asking for the other is refused
   const half = planar2R(150, 120, {
     limits: [
@@ -196,7 +196,7 @@ test('angles outside (-180, 180] wrap into the limits', () => {
   const p = fk(arm, [370, 30]).position,
     r = ik(arm, p, { elbow: 'right' });
   assert.ok(r.ok);
-  near(r.q[0], 370, 1e-6);
+  absClose(r.q[0], 370, 1e-6);
 });
 
 test('XY and XYZ axes are found and solved directly', () => {
@@ -212,7 +212,7 @@ test('XY and XYZ axes are found and solved directly', () => {
   nearAll(r.q, [100, 50], 1e-12);
   const off = ik(xy, [300, 50]);
   assert.equal(off.ok, false);
-  near(off.miss, 300 - 205, 1e-9, 'past x');
+  absClose(off.miss, 300 - 205, 1e-9, 'past x');
   assert.equal(off.blocked, 'x');
   const xyz = chain({
     joints: [
@@ -235,7 +235,7 @@ test('a single slide far from the origin: its reach margin is how far it stands 
   });
   const r = reach(slide, { volume: { x: [350, 450], y: [10, 10], z: [400, 400] }, step: 10 });
   assert.equal(r.summary.reachable, r.summary.total);
-  near(
+  absClose(
     r.summary.margin,
     50,
     1e-9,
@@ -437,11 +437,11 @@ test('a follower moves with its leader in the Jacobian, and in the solver', () =
     e = 1e-6,
     J = jacobian(c, q);
   const f = (v) => fk(c, [v]).position;
-  for (let r = 0; r < 3; r++) near(J[r][0], (f(q[0] + e)[r] - f(q[0] - e)[r]) / (2 * e), 1e-5, 'row');
+  for (let r = 0; r < 3; r++) absClose(J[r][0], (f(q[0] + e)[r] - f(q[0] - e)[r]) / (2 * e), 1e-5, 'row');
   const target = f(25),
     r = ik(c, target, { start: [20] });
   assert.ok(r.ok);
-  near(r.q[0], 25, 1e-4);
+  absClose(r.q[0], 25, 1e-4);
 });
 
 test('the Jacobian is what finite differences say, in mm per degree and mm per mm', () => {
@@ -463,24 +463,24 @@ test('the Jacobian is what finite differences say, in mm per degree and mm per m
     dn[k] -= h;
     const a = fk(c, up).position,
       b = fk(c, dn).position;
-    for (let r = 0; r < 3; r++) near(J[r][k], (a[r] - b[r]) / (2 * h), 1e-4, `J[${r}][${k}]`);
+    for (let r = 0; r < 3; r++) absClose(J[r][k], (a[r] - b[r]) / (2 * h), 1e-4, `J[${r}][${k}]`);
   });
   // at q = 0, a straight arm: the shoulder moves the tool 270 mm per radian
   const arm = planar2R(150, 120);
-  near(jacobian(arm, [0, 0])[1][0], 270 * D, 1e-12);
-  near(jacobian(arm, [0, 0])[1][1], 120 * D, 1e-12);
+  absClose(jacobian(arm, [0, 0])[1][0], 270 * D, 1e-12);
+  absClose(jacobian(arm, [0, 0])[1][1], 120 * D, 1e-12);
 });
 
 test('manipulability is l1 l2 |sin q2| for two links, and singularityDistance knows both shapes', () => {
   const arm = planar2R(150, 120);
-  near(manipulability(arm, [13, 40]), 150 * 120 * Math.sin(40 * D), 1e-6);
-  near(manipulability(arm, [13, 0]), 0, 1e-6);
+  absClose(manipulability(arm, [13, 40]), 150 * 120 * Math.sin(40 * D), 1e-6);
+  absClose(manipulability(arm, [13, 0]), 0, 1e-6);
   const s = singularityDistance(arm, [0, 5]);
-  near(s.angle, 5, 1e-9);
+  absClose(s.angle, 5, 1e-9);
   assert.ok(s.stretched);
-  near(s.room, 270 - Math.hypot(150 + 120 * Math.cos(5 * D), 120 * Math.sin(5 * D)), 1e-9);
+  absClose(s.room, 270 - Math.hypot(150 + 120 * Math.cos(5 * D), 120 * Math.sin(5 * D)), 1e-9);
   const f = singularityDistance(arm, [0, 178]);
-  near(f.angle, 2, 1e-9);
+  absClose(f.angle, 2, 1e-9);
   assert.equal(f.stretched, false);
   refused(() => singularityDistance(chain({ links: [1, 2, 3] }), [0, 0, 0]), 'singularity.chain');
   // a third link in the plane keeps the plane's measure
@@ -497,13 +497,13 @@ test('reach over an A5 sheet: samples, corners and the worst of them', () => {
   assert.equal(r.findings[0].code, 'reach.ok');
   assert.equal(r.summary.corners.length, 4);
   const farthest = Math.hypot(74, 255);
-  near(r.summary.margin, Math.min(270 - farthest, 45 - 30), 1e-9, 'least margin is by hand');
-  near(r.summary.worst.margin, r.summary.margin, 0);
+  absClose(r.summary.margin, Math.min(270 - farthest, 45 - 30), 1e-9, 'least margin is by hand');
+  absClose(r.summary.worst.margin, r.summary.margin, 0);
   for (const s of r.samples) {
     assert.ok(s.reachable);
-    near(s.miss, 0, 0);
+    absClose(s.miss, 0, 0);
     nearAll(fk(arm, s.q).position, s.point, 1e-6, 'sample');
-    near(s.manipulability, manipulability(arm, s.q), 1e-9);
+    absClose(s.manipulability, manipulability(arm, s.q), 1e-9);
   }
   // corners in order: lower left first, as sheetCorners
   const corners = sheetCorners({ size: 'a5', at: [0, 150, 0] });
@@ -518,7 +518,7 @@ test('a sheet past the arm is reported at its worst sample, and limits shrink th
   assert.equal(f.code, 'reach.miss');
   assert.equal(f.level, 'fail');
   assert.ok(f.box.hi[1] > f.box.lo[1]);
-  near(r.summary.worst.miss, Math.hypot(105, 200 + 148.5) - 270, 0.5, 'worst corner, by hand');
+  absClose(r.summary.worst.miss, Math.hypot(105, 200 + 148.5) - 270, 0.5, 'worst corner, by hand');
   assert.ok(r.summary.margin < 0);
   nearAll(PAPER.a3, [297, 420], 0);
   assert.deepEqual(sheetFrame({ size: 'A6', landscape: true, at: [0, 0, 0] }).width, 148);
@@ -545,7 +545,7 @@ test('a sheet past the arm is reported at its worst sample, and limits shrink th
   );
   assert.equal(vol.summary.corners.length, 8);
   assert.equal(vol.summary.reachable, vol.summary.total);
-  near(vol.summary.margin, 10, 1e-9, 'the x axis, 10 mm from its stop');
+  absClose(vol.summary.margin, 10, 1e-9, 'the x axis, 10 mm from its stop');
 });
 
 test('a sheet stood upright has its own axes', () => {
@@ -614,7 +614,7 @@ test('every path command, absolute and relative', () => {
   );
   // a quarter circle by cubic and by arc: every point on the radius, both directions of sweep
   const onCircle = (points, c, r, tol) =>
-    points.forEach((p) => near(Math.hypot(p[0] - c[0], p[1] - c[1]), r, tol, 'on the circle'));
+    points.forEach((p) => absClose(Math.hypot(p[0] - c[0], p[1] - c[1]), r, tol, 'on the circle'));
   const k = (4 / 3) * (Math.SQRT2 - 1) * 10;
   const q1 = pts(`M10 0 C10 ${k} ${k} 10 0 10`);
   nearAll(q1.at(-1), [0, 10], 1e-9);
@@ -643,7 +643,7 @@ test('every path command, absolute and relative', () => {
   nearAll(q.at(-1), [20, 0], 1e-9);
   const y = (x) => 5 - ((x - 5) * (x - 5)) / 5,
     y2 = (x) => -y(x - 10);
-  q.forEach((p) => near(p[1], p[0] <= 10 ? y(p[0]) : y2(p[0]), 0.012, `parabola at ${p[0]}`));
+  q.forEach((p) => absClose(p[1], p[0] <= 10 ? y(p[0]) : y2(p[0]), 0.012, `parabola at ${p[0]}`));
   const qrel = pts('m0 0 q5 10 10 0 t10 0');
   nearAll(qrel.at(-1), [20, 0], 1e-9);
   const sm = pts('M0 0 C0 10 10 10 10 0 S20 -10 20 0');
@@ -703,11 +703,11 @@ test('lines, polylines, polygons, rects, rounded rects, circles and ellipses', (
     1e-9,
     'rect',
   );
-  near(Math.min(...l[4].points.map((p) => p[0])), 1, 1e-9);
+  absClose(Math.min(...l[4].points.map((p) => p[0])), 1, 1e-9);
   assert.equal(l[4].name, 'soft');
   assert.ok(l[4].points.length > 12, 'rounded');
-  l[5].points.forEach((p) => near(Math.hypot(p[0] - 50, p[1] - 60), 20, 0.006, 'circle'));
-  l[6].points.forEach((p) => near(((p[0] - 50) / 30) ** 2 + ((p[1] - 60) / 10) ** 2, 1, 0.004, 'ellipse'));
+  l[5].points.forEach((p) => absClose(Math.hypot(p[0] - 50, p[1] - 60), 20, 0.006, 'circle'));
+  l[6].points.forEach((p) => absClose(((p[0] - 50) / 30) ** 2 + ((p[1] - 60) / 10) ** 2, 1, 0.004, 'ellipse'));
   assert.equal(s.findings[0].code, 'svg.skipped');
 });
 
@@ -826,7 +826,7 @@ test('transforms: every kind, nested groups, in order', () => {
   const e = STROKE(
     `<svg width="100mm" height="100mm" viewBox="0 0 100 100"><circle transform="scale(2 1)" cx="0" cy="0" r="10"/></svg>`,
   ).strokes[0];
-  e.points.forEach((p) => near((p[0] / 20) ** 2 + (p[1] / 10) ** 2, 1, 0.004, 'stretched'));
+  e.points.forEach((p) => absClose((p[0] / 20) ** 2 + (p[1] / 10) ** 2, 1, 0.004, 'stretched'));
 });
 
 test('units: viewBox and width to millimetres', () => {
@@ -893,7 +893,7 @@ test('units: viewBox and width to millimetres', () => {
     `<?xml version="1.0"?>\n<!-- made by hand -->\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">\n<svg:svg xmlns:svg="http://www.w3.org/2000/svg" width='100mm' height='100mm' viewBox='0 0 100 100'><svg:rect x="0" y="0" width="1" height="1"/></svg:svg>`,
   );
   assert.equal(r.strokes.length, 1);
-  near(r.width, 100, 1e-9);
+  absClose(r.width, 100, 1e-9);
 });
 
 test('a curve stays within the tolerance of the true circle as it flattens', () => {
@@ -952,8 +952,8 @@ test('strokes are ordered to cut the travel, reversed when the far end is nearer
   );
   assert.equal(r.strokes[0].reversed, true);
   assert.ok(r.travel.after < r.travel.before);
-  near(r.travel.before, 100 + 180 + Math.hypot(10, 5), 1e-9, 'as given, by hand');
-  near(r.travel.after, 10 + 5 + 5, 1e-9, 'by hand');
+  absClose(r.travel.before, 100 + 180 + Math.hypot(10, 5), 1e-9, 'as given, by hand');
+  absClose(r.travel.after, 10 + 5 + 5, 1e-9, 'by hand');
   // never worse than given
   const ok = orderStrokes(
     [
@@ -1011,7 +1011,7 @@ test('a square stays square after joint-space interpolation on a two-link arm', 
     });
     assert.ok(worst <= tolerance, `tolerance ${tolerance}: ${worst}`);
     assert.ok(plan.moves[0].q.length > 8, 'it really is subdivided');
-    near(plan.length.draw, 400, tolerance * 8, 'perimeter');
+    absClose(plan.length.draw, 400, tolerance * 8, 'perimeter');
   }
   // without subdivision the joint-space chord bows out: the fine plan is doing the work
   const coarse = planToolpath(arm, [{ name: 'square', points: square }], { tolerance: 50 });
@@ -1083,7 +1083,7 @@ test('a move past the reach or a limit is refused, naming the stroke and the poi
   assert.match(f.text, /stroke 2 \("long"\), point 2/);
   assert.match(f.text, /by \d+\.\d+ mm/);
   assert.deepEqual(f.refs, { stroke: 1, name: 'long', point: 1 });
-  near(f.at[0], 300, 1e-9);
+  absClose(f.at[0], 300, 1e-9);
   assert.ok(f.values.miss > 40);
   refused(
     () =>
@@ -1171,9 +1171,9 @@ test('pen-up travel in joint space, and zUp lifts on a chain with a Z axis', () 
     plan.moves.map((m) => m.kind),
     ['plunge', 'draw', 'lift', 'travel', 'plunge', 'draw', 'lift'],
   );
-  near(plan.moves.at(-1).points.at(-1)[2], 5, 1e-9, 'ends lifted');
-  near(plan.moves[0].points[0][2], 5, 1e-9, 'starts above');
-  near(plan.moves[2].points.at(-1)[2], 5, 1e-9, 'lifts');
+  absClose(plan.moves.at(-1).points.at(-1)[2], 5, 1e-9, 'ends lifted');
+  absClose(plan.moves[0].points[0][2], 5, 1e-9, 'starts above');
+  absClose(plan.moves[2].points.at(-1)[2], 5, 1e-9, 'lifts');
   // a flat arm can only lift with its pen servo
   refused(
     () =>
@@ -1212,8 +1212,8 @@ test('step counts: from the steps per unit, or from step angle, microsteps and r
     speed: 40,
     accel: 400,
   });
-  near(b.axes[0].stepsPerUnit, (200 * 16 * 5) / 360, 1e-9, 'shoulder ratio');
-  near(b.axes[1].stepsPerUnit, (200 * 16 * 3) / 360, 1e-9, 'elbow ratio');
+  absClose(b.axes[0].stepsPerUnit, (200 * 16 * 5) / 360, 1e-9, 'shoulder ratio');
+  absClose(b.axes[1].stepsPerUnit, (200 * 16 * 3) / 360, 1e-9, 'elbow ratio');
   assert.equal(b.format, 'rulecad.steps/1');
   assert.equal(JSON.stringify(JSON.parse(JSON.stringify(b))), JSON.stringify(b), 'plain JSON');
   // a screw-driven axis uses its lead, and a joint's own ratio can be overridden
@@ -1239,7 +1239,7 @@ test('step counts: from the steps per unit, or from step angle, microsteps and r
     speed: 10,
     accel: 100,
   });
-  near(made.axes[0].stepsPerUnit, (200 * 8) / 8, 1e-9, 'lead');
+  absClose(made.axes[0].stepsPerUnit, (200 * 8) / 8, 1e-9, 'lead');
 });
 
 test('pen commands and dwell bracket each stroke; speed respects the acceleration limit', () => {
@@ -1289,7 +1289,7 @@ test('pen commands and dwell bracket each stroke; speed respects the acceleratio
       assert.equal(last, 0, 'stopped at a pen command');
       continue;
     }
-    near(m.entry, last, 1e-6, 'continuous speed');
+    absClose(m.entry, last, 1e-6, 'continuous speed');
     assert.ok(m.peak <= speed + 1e-9);
     assert.ok(m.entry <= m.peak + 1e-9);
     assert.ok(m.exit <= m.peak + 1e-9);
@@ -1299,13 +1299,13 @@ test('pen commands and dwell bracket each stroke; speed respects the acceleratio
   }
   assert.equal(last, 0, 'ends at rest');
   const e = estimate(b);
-  near(e.draw, 80, 0.6, 'draw length');
+  absClose(e.draw, 80, 0.6, 'draw length');
   assert.ok(e.travel > 30);
   // draw at speed with ramps, plus the dwell; the hand sum is a lower bound
   assert.ok(e.time > 80 / speed + 0.1 * 3 + 0.2 * 2);
-  near(e.pen, 0.7, 1e-9);
+  absClose(e.pen, 0.7, 1e-9);
   assert.ok(e.steps.every((s) => s > 0));
-  near(b.time, e.time, 0);
+  absClose(b.time, e.time, 0);
 });
 
 test('a corner slows to the junction speed; an axis rate limit slows a move and says so', () => {
@@ -1438,7 +1438,7 @@ test('an SVG with a 100 mm square and a circle replays from its step blocks with
   assert.deepEqual(r.steps, want);
   // and the estimate is sensible for 400 mm + a 220 mm circle at 40 mm/s
   const est = estimate(blocks);
-  near(est.draw, 400 + 2 * Math.PI * 35, 2, 'length');
+  absClose(est.draw, 400 + 2 * Math.PI * 35, 2, 'length');
   assert.ok(est.time > 600 / 40);
 });
 
@@ -1750,16 +1750,16 @@ test("a gait as step blocks: in time, held to each axis's rate, slowed where a j
   // its time (900 - 625) / 40000 + (900 - 5.2422) / 900 = 0.006875 + 0.994175 = 1.00105 s.
   // Block 0 from rest: 900² / 80000 = 10.125 steps up, 900 / 40000 + (900 - 10.125) / 900 = 1.01125 s.
   const [b0, b1, b2, b3] = r.blocks;
-  near(b0.rate.entry, 0, 1e-9, 'from rest');
-  near(b0.rate.peak, 900, 1e-9, 'at the pace');
-  near(b0.rate.exit, 900, 1e-9, 'straight on');
-  near(b1.rate.exit, 625, 1e-6, 'slowed at the reversal');
-  near(b2.rate.entry, 625, 1e-6);
-  near(b3.rate.exit, 0, 1e-9, 'to rest');
+  absClose(b0.rate.entry, 0, 1e-9, 'from rest');
+  absClose(b0.rate.peak, 900, 1e-9, 'at the pace');
+  absClose(b0.rate.exit, 900, 1e-9, 'straight on');
+  absClose(b1.rate.exit, 625, 1e-6, 'slowed at the reversal');
+  absClose(b2.rate.entry, 625, 1e-6);
+  absClose(b3.rate.exit, 0, 1e-9, 'to rest');
   assert.deepEqual([b0.accelSteps, b0.decelSteps, b1.accelSteps, b1.decelSteps], [10, 0, 0, 5]);
-  near(b0.time, 1.01125, 1e-6, 'block 0');
-  near(b1.time, 1.00105, 1e-5, 'block 1');
-  near(r.cycleTime, 2 * 1.01125 + 2 * 1.00105, 1e-4, 'a cycle');
+  absClose(b0.time, 1.01125, 1e-6, 'block 0');
+  absClose(b1.time, 1.00105, 1e-5, 'block 1');
+  absClose(r.cycleTime, 2 * 1.01125 + 2 * 1.00105, 1e-4, 'a cycle');
   assert.equal(r.findings.find((f) => f.code === 'gait.period').level, 'pass', 'within 5% of 4 s');
   assert.equal(r.findings.find((f) => f.code === 'steps.jump').values.slowed, 1);
   // No axis changes speed at a junction by more than its jump: each axis's speed is the block's rate in proportion
@@ -1785,8 +1785,8 @@ test("a gait as step blocks: in time, held to each axis's rate, slowed where a j
     posed.blocks.map((b) => b.kind),
     ['approach', 'gait', 'gait', 'gait', 'gait', 'return'],
   );
-  near(posed.blocks[0].rate.peak, 2000, 1e-9, 'the approach');
-  near(posed.blocks[0].time, 0.1, 1e-9);
+  absClose(posed.blocks[0].rate.peak, 2000, 1e-9, 'the approach');
+  absClose(posed.blocks[0].time, 0.1, 1e-9);
   assert.deepEqual(
     [0, 1].map((k) => posed.blocks.reduce((t, b) => t + b.steps[k], 0)),
     [0, 0],
@@ -1795,8 +1795,8 @@ test("a gait as step blocks: in time, held to each axis's rate, slowed where a j
   // two cycles run on through the first frame without stopping (a reverses there, so 625 again): at rest only at the ends
   const two = gaitBlocks(seq, { axes, cycles: 2 });
   assert.equal(two.blocks.length, 8);
-  near(two.blocks[3].rate.exit, 625, 1e-6, 'through the first frame, slowed only for a reversing');
-  near(two.time, 2 * two.cycleTime, 1e-9);
+  absClose(two.blocks[3].rate.exit, 625, 1e-6, 'through the first frame, slowed only for a reversing');
+  absClose(two.time, 2 * two.cycleTime, 1e-9);
   // refused by name
   refused(
     () => gaitBlocks({ period: 4, names: ['a'], q: [[0]] }, { axes }),

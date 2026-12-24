@@ -213,8 +213,7 @@ test('a sweep through a small overlap only JSCAD measured warns that the parts m
 });
 
 test('the workspace\'s "engine" in cad.config.json: an object\'s own engine wins, and a misspelt one is refused, also for an object that names its own', () => {
-  const ENGINE =
-    "import jscad from '@jscad/modeling'\nexport function main (v) { console.log(`booleans by ${v.ops.engine}`); return v.ops.union(jscad.primitives.cuboid({ size: [4, 4, 4] })) }\n";
+  const ENGINE = testDesign('engine-logged');
   const { ws, done } = workspace({ engine: 'manifold' });
   try {
     object(ws, 'p/plain', { variables: {} }, ENGINE);

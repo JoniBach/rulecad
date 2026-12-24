@@ -292,8 +292,7 @@ test("a workspace in memory runs its designs in the sandbox through the host's r
     mark = path.join(dir, 'ran.txt');
   fs.mkdirSync(tmp);
   try {
-    const shape =
-      "import jscad from '@jscad/modeling'\nimport { twice } from './size.mjs'\nexport function main (v) { return jscad.primitives.cuboid({ size: [v.w, twice(v.w), v.w] }) }\n";
+    const shape = testDesign('cuboid-imports-size');
     const built = memoryBuild(root, tmp, shape, {});
     assert.equal(built.code, null, built.message);
     assert.equal(

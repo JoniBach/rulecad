@@ -8,11 +8,11 @@ import fs from 'node:fs';
 import { CASES } from './finding-values.cases.mjs';
 import { motorModel, mountModel } from '../motors.mjs';
 import { load as loadMotors } from '@rulecad/motors';
+import { byCode } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadMotors();
 
 const FIXTURE = JSON.parse(fs.readFileSync(new URL('./finding-values.fixture.json', import.meta.url), 'utf8'));
-const of = (r, code) => r.findings.filter((f) => f.code === code);
 
 test('every case gives the findings recorded before the checks were cut up: level, code, values and text', () => {
   assert.deepEqual(Object.keys(FIXTURE).sort(), CASES.map(([name]) => name).sort(), 'the cases and the fixture');
@@ -30,12 +30,12 @@ test('every case gives the findings recorded before the checks were cut up: leve
 test("mount.engagement: the thread past the plate, up to the motor's depth, against one diameter, by hand", () => {
   const n17 = motorModel('nema17'); // (M3, tapped 4.5 mm deep)
   // M3x8 through 6 mm: 2 mm into the thread, under the 3 mm one diameter asks
-  const short = of(mountModel(n17, { plate: 6, screw: 'M3x8' }), 'mount.engagement')[0];
+  const short = byCode(mountModel(n17, { plate: 6, screw: 'M3x8' }), 'mount.engagement')[0];
   assert.equal(short.level, 'fail');
   assert.deepEqual(short.values, { engaged: 2, depth: 4.5, least: 3, length: 8, under: 6, count: 4 });
   // M3x12 through 5 mm: 7 mm past the plate, held to the 4.5 mm tapped, and warned that it bottoms out
   const long = mountModel(n17, { plate: 5, screw: 'M3x12' });
-  assert.deepEqual(of(long, 'mount.engagement')[0].values, {
+  assert.deepEqual(byCode(long, 'mount.engagement')[0].values, {
     engaged: 4.5,
     depth: 4.5,
     least: 3,
@@ -44,16 +44,16 @@ test("mount.engagement: the thread past the plate, up to the motor's depth, agai
     count: 4,
   });
   assert.deepEqual(
-    of(long, 'mount.screw').map((f) => f.level),
+    byCode(long, 'mount.screw').map((f) => f.level),
     ['warn'],
   );
   // a counterbore sinks the 3 mm head: M3x6 through 6 mm has 3 mm under its head, so 3 mm in, one diameter
-  const sunk = of(mountModel(n17, { plate: 6, screw: 'M3x6', counterbore: true }), 'mount.engagement')[0];
+  const sunk = byCode(mountModel(n17, { plate: 6, screw: 'M3x6', counterbore: true }), 'mount.engagement')[0];
   assert.equal(sunk.level, 'pass');
   assert.equal(sunk.values.engaged, 3);
   assert.equal(sunk.values.under, 3);
   // not reaching: engaged 0, and the screw's end said short of the face
-  const none = of(mountModel(n17, { plate: 6, screw: 'M3x4' }), 'mount.engagement')[0];
+  const none = byCode(mountModel(n17, { plate: 6, screw: 'M3x4' }), 'mount.engagement')[0];
   assert.equal(none.level, 'fail');
   assert.equal(none.values.engaged, 0);
 });
@@ -61,12 +61,12 @@ test("mount.engagement: the thread past the plate, up to the motor's depth, agai
 test('mount.plate: a plate under one and a half diameters warns; one no thicker than the pocket fails', () => {
   const n17 = motorModel('nema17');
   assert.deepEqual(
-    of(mountModel(n17, { plate: 2.6 }), 'mount.plate').map((f) => f.level),
+    byCode(mountModel(n17, { plate: 2.6 }), 'mount.plate').map((f) => f.level),
     ['warn'],
   );
   assert.deepEqual(
-    of(mountModel(n17, { plate: 2 }), 'mount.plate').map((f) => f.level),
+    byCode(mountModel(n17, { plate: 2 }), 'mount.plate').map((f) => f.level),
     ['fail', 'warn'],
   );
-  assert.deepEqual(of(mountModel(n17, { plate: 5 }), 'mount.plate'), []);
+  assert.deepEqual(byCode(mountModel(n17, { plate: 5 }), 'mount.plate'), []);
 });

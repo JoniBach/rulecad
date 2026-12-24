@@ -15,13 +15,13 @@ import {
   DEFAULTS,
 } from '@rulecad/motors';
 import { load as loadMotors } from '@rulecad/motors';
+import { absClose } from '../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadMotors();
 
 const { measureBoundingBox: bb, measureVolume: vol } = jscad.measurements;
 const { intersect, subtract } = jscad.booleans;
 const { translate } = jscad.transforms;
-const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b} (±${tol})`);
 const size = (g) => {
   const [a, b] = bb(g);
   return b.map((x, i) => x - a[i]);
@@ -40,10 +40,10 @@ test('each motor is drawn to its datasheet: body, shaft, holes', () => {
   ]) {
     const s = motor(motorModel(n)),
       [a, b] = bb(s);
-    near(b[0] - a[0], x, 0.03, `${n} x`);
-    near(b[1] - a[1], y, 0.03, `${n} y`);
-    near(-a[2], low, 1e-6, `${n} below`);
-    near(b[2], high, 1e-6, `${n} above`);
+    absClose(b[0] - a[0], x, 0.03, `${n} x`);
+    absClose(b[1] - a[1], y, 0.03, `${n} y`);
+    absClose(-a[2], low, 1e-6, `${n} below`);
+    absClose(b[2], high, 1e-6, `${n} above`);
     assert.ok(vol(s) > 0, n);
   }
   // the 28BYJ-48's shaft is 8 mm from the can's centre, its ears on the can's centre line 35 mm apart
@@ -83,8 +83,8 @@ test('every figure says how far to trust it and where it comes from; a variant, 
   assert.equal(motorModel('nema17', { body_length: 60 }).figures.body_length.kind, 'given');
   const g = motorModel('n20', { ratio: 50.185 }),
     base = motorModel('n20');
-  near(g.figures.stall_torque.value, base.figures.stall_torque.value / 2, 1e-6, 'half the ratio, half the torque');
-  near(g.figures.no_load_speed.value, base.figures.no_load_speed.value * 2, 1e-6, 'and twice the speed');
+  absClose(g.figures.stall_torque.value, base.figures.stall_torque.value / 2, 1e-6, 'half the ratio, half the torque');
+  absClose(g.figures.no_load_speed.value, base.figures.no_load_speed.value * 2, 1e-6, 'and twice the speed');
   assert.equal(g.figures.stall_torque.kind, 'derived');
 });
 
@@ -128,15 +128,15 @@ test('a servo goes through a slot, its tabs on the plate; a recess takes the bod
     plate = 3,
     neg = mount(m, { plate });
   const [a, b] = bb(neg);
-  near(a[2], -3.5, 1e-6, 'through');
-  near(b[2], 0.5, 1e-6, 'and just past the face');
+  absClose(a[2], -3.5, 1e-6, 'through');
+  absClose(b[2], 0.5, 1e-6, 'and just past the face');
   const blank = jscad.primitives.cuboid({ size: [60, 40, plate], center: [-5, 0, -plate / 2] }),
     part = subtract(blank, neg);
   assert.ok(vol(intersect(part, motor(m))) < 0.01, 'the body clears its slot');
   const n = motorModel('nema17'),
     deep = mount(n, { plate: 4, recess: 10 });
-  near(bb(deep)[0][2], -10.5, 1e-6, 'the recess');
-  near(size(deep)[0], 42.3 + 2 * 0.2, 1e-6, 'with the fit round the body');
+  absClose(bb(deep)[0][2], -10.5, 1e-6, 'the recess');
+  absClose(size(deep)[0], 42.3 + 2 * 0.2, 1e-6, 'with the fit round the body');
 });
 
 test('the mount cuts through @rulecad/fixings the solid it always cut: volume and bounds for every motor in the catalogue', () => {
@@ -194,10 +194,10 @@ test('the mount cuts through @rulecad/fixings the solid it always cut: volume an
     const [n, ...rest] = k.split(' '),
       g = mount(motorModel(n), cases[rest.join(' ')]),
       [a, b] = bb(g);
-    near(vol(g), volume, 1e-3, `${k}: volume`);
+    absClose(vol(g), volume, 1e-3, `${k}: volume`);
     for (let i = 0; i < 3; i++) {
-      near(a[i], lo[i], 1e-4, `${k}: low corner`);
-      near(b[i], hi[i], 1e-4, `${k}: high corner`);
+      absClose(a[i], lo[i], 1e-4, `${k}: low corner`);
+      absClose(b[i], hi[i], 1e-4, `${k}: high corner`);
     }
   }
   assert.equal(new Set(before.map(([k]) => k.split(' ')[0])).size, motors().length, 'every motor in the catalogue');
@@ -289,7 +289,12 @@ test('the D-bore takes its shaft, and the flat turns the part: round where the r
   );
   const press = boreModel(n, { depth: 10, fit: 'press' }),
     slide = boreModel(n, { depth: 10 });
-  near(slide.diameter - press.diameter, 2 * (DEFAULTS.fit.value - DEFAULTS.press.value), 1e-9, 'press against slide');
+  absClose(
+    slide.diameter - press.diameter,
+    2 * (DEFAULTS.fit.value - DEFAULTS.press.value),
+    1e-9,
+    'press against slide',
+  );
 });
 
 test('performance: a stepper flat to its corner, then constant power; a DC motor down its line; a geared stepper; a servo; a brushless', () => {
@@ -297,37 +302,37 @@ test('performance: a stepper flat to its corner, then constant power; a DC motor
     hold = 0.59,
     run = hold * Math.SQRT1_2,
     corner = (60 * 24) / (2 * 0.003 * 2 * 200);
-  near(corner, 600, 1e-9, 'corner speed');
-  near(performance(n, { speed: 0 }).output.torque, run, 1e-9, 'standing');
-  near(performance(n, { speed: 600 }).output.torque, run, 1e-9, 'at the corner');
-  near(performance(n, { speed: 1200 }).output.torque, run / 2, 1e-9, 'twice the corner speed: half');
-  near(performance(n, { speed: 300, supply: 12 }).motor.torque, run, 1e-9, 'corner at 12 V is 300 rpm');
-  near(performance(n, { speed: 600, supply: 12 }).motor.torque, run / 2, 1e-9, 'twice it');
+  absClose(corner, 600, 1e-9, 'corner speed');
+  absClose(performance(n, { speed: 0 }).output.torque, run, 1e-9, 'standing');
+  absClose(performance(n, { speed: 600 }).output.torque, run, 1e-9, 'at the corner');
+  absClose(performance(n, { speed: 1200 }).output.torque, run / 2, 1e-9, 'twice the corner speed: half');
+  absClose(performance(n, { speed: 300, supply: 12 }).motor.torque, run, 1e-9, 'corner at 12 V is 300 rpm');
+  absClose(performance(n, { speed: 600, supply: 12 }).motor.torque, run / 2, 1e-9, 'twice it');
   const geared = performance(n, { speed: 10, ratio: 50, efficiency: 0.8 });
-  near(geared.motor.speed, 500, 1e-9, 'through the ratio');
-  near(geared.output.torque, run * 50 * 0.8, 1e-9, 'and the efficiency');
+  absClose(geared.motor.speed, 500, 1e-9, 'through the ratio');
+  absClose(geared.output.torque, run * 50 * 0.8, 1e-9, 'and the efficiency');
   const dc = motorModel('n20'),
     half = performance(dc, { speed: 155 });
-  near(half.output.torque, 0.1667 / 2, 1e-4, 'half the free speed, half the stall torque');
+  absClose(half.output.torque, 0.1667 / 2, 1e-4, 'half the free speed, half the stall torque');
   const byj = performance(motorModel('28byj48'), { speed: 1 });
-  near(byj.output.torque, 0.0343, 1e-9, 'pull-in, at 68 Hz: under the 120 Hz it is measured at');
+  absClose(byj.output.torque, 0.0343, 1e-9, 'pull-in, at 68 Hz: under the 120 Hz it is measured at');
   // past 120 Hz it falls in a straight line to nothing at 600 Hz, where it only starts unloaded (issue #406)
-  near(performance(motorModel('28byj48'), { speed: (600 / 4096) * 60 }).output.torque, 0, 1e-9, 'at 600 Hz');
-  near(
+  absClose(performance(motorModel('28byj48'), { speed: (600 / 4096) * 60 }).output.torque, 0, 1e-9, 'at 600 Hz');
+  absClose(
     performance(motorModel('28byj48'), { speed: (360 / 4096) * 60 }).output.torque,
     0.0343 / 2,
     1e-9,
     'half way, 360 Hz',
   );
   assert.ok(performance(motorModel('28byj48'), { speed: 6 }).rests.includes('estimate'));
-  near(byj.limit, (600 / 4096) * 60, 1e-9, 'its 4096 half steps a turn');
+  absClose(byj.limit, (600 / 4096) * 60, 1e-9, 'its 4096 half steps a turn');
   assert.ok(byj.rests.includes('community'));
   assert.equal(motorModel('28byj48').stepAngle, 5.625 / 64);
   const s = performance(motorModel('sg90'));
-  near(s.output.torque, 0.1765, 1e-9, 'servo');
-  near(s.limit, 100, 1e-9, 'a sixth of a turn in 0.1 s is 100 rpm');
+  absClose(s.output.torque, 0.1765, 1e-9, 'servo');
+  absClose(s.limit, 100, 1e-9, 'a sixth of a turn in 0.1 s is 100 rpm');
   const b = performance(motorModel('bldc2204'));
-  near(b.output.torque, (60 / (2 * Math.PI * 260)) * 0.6, 1e-9, 'Kt I');
+  absClose(b.output.torque, (60 / (2 * Math.PI * 260)) * 0.6, 1e-9, 'Kt I');
   assert.ok(
     performance(motorModel('sg90'), { speed: 120 }).findings.some((f) => f.code === 'motor.speed'),
     'too fast is said',

@@ -634,10 +634,7 @@ test("tool.grip reads the finger's own material when it names one; a link bends 
     "the project's material when it names none",
   );
   const { ws, cad, done } = workspace();
-  const write = (f, x) => {
-    fs.mkdirSync(path.join(ws, path.dirname(f)), { recursive: true });
-    fs.writeFileSync(path.join(ws, f), typeof x === 'string' ? x : JSON.stringify(x));
-  };
+  const write = (f, x) => put(ws, f, x);
   const obj = (name, size, anchors) => {
     write(`projects/home/objects/${name}.json`, {
       name,

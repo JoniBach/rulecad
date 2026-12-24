@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workspace } from './helpers.mjs';
+import { byCode } from '../../../test/assert.mjs';
 
 const KIT = fileURLToPath(new URL('../../rules/', import.meta.url));
 // a kit set copied into the workspace's rules/ with some figures changed (as cad measured leaves a measured copy)
@@ -45,7 +46,6 @@ const axis = (bearing) => ({
     { kind: 'screw', guide: 'g1', screw: 't8-screw', motor: { model: '28byj48', microsteps: 1 } },
   ],
 });
-const one = (found, code) => found.filter((x) => x.code === code);
 
 test("a rods guide, its screw drive and its endstop read the workspace's own copies of their rule sets, and say so", () => {
   const { ws, cad, done } = workspace();
@@ -70,23 +70,23 @@ test("a rods guide, its screw drive and its endstop read the workspace's own cop
     copy(ws, 'endstop-10t85', { mount_hole_spacing: 10 });
     assembly(ws, 'z', axis('lm10-mine'));
     const own = cad.findings('check', 'arm/z', '--json'),
-      text = (code) => one(own, code).map((x) => x.text);
+      text = (code) => byCode(own, code).map((x) => x.text);
     // the rod's 10 mm and the bearing's 19 mm
-    assert.equal(one(own, 'rods.span')[0].values.diameter, 10);
+    assert.equal(byCode(own, 'rods.span')[0].values.diameter, 10);
     assert.match(text('rods.span')[0], /each rod-8 \(your own set\) rod sags/);
-    assert.equal(one(own, 'guide.bearings')[0].values.pocket, 19);
+    assert.equal(byCode(own, 'guide.bearings')[0].values.pocket, 19);
     assert.match(text('guide.travel')[0], /two rod-8 \(your own set\) rods .* two lm10-mine \(your own set\)/);
     assert.match(text('guide.rating')[0], /each lm10-mine \(your own set\) is rated/);
     // the nut's 24 mm flange and the screw's bearings' 23 mm, in the parts drawn for them
     assert.match(text('guide.nut')[0], /^g1-carriage-1: t8-nut \(your own set\)'s body/);
     assert.deepEqual(
-      one(own, 'guide.support').map((x) => x.values.pocket),
+      byCode(own, 'guide.support').map((x) => x.values.pocket),
       [23, 23],
     );
     assert.match(text('guide.support')[0], /bearing-608 \(your own set\) pressed/);
     // the motor's 12 mm shaft into the 30 mm coupler; the drive names both as the workspace's
     assert.match(text('fitting.motor')[0], /^g2-plate: 28byj48 \(your own set\) on its mounting face/);
-    const drive = one(own, 'guide.drive')[0];
+    const drive = byCode(own, 'guide.drive')[0];
     assert.match(drive.text, /through coupler-5-8 \(your own set\) to .* the t8-nut \(your own set\)/);
     assert.deepEqual(drive.refs.own.sort(), ['28byj48', 'bearing-608', 'coupler-5-8', 'lm10-mine', 'rod-8', 't8-nut']);
     assert.match(text('guide.coupler')[0], /into coupler-5-8 \(your own set\)/);
@@ -113,7 +113,7 @@ test("a bought fitting of the workspace's own at a beam's address is judged on i
         ],
       });
     caps('fitting-motedis-end-cap-20-b6');
-    const fit = one(cad.findings('check', 'arm/cap', '--json'), 'fitting.fit');
+    const fit = byCode(cad.findings('check', 'arm/cap', '--json'), 'fitting.fit');
     assert.deepEqual(
       fit.map((x) => [x.level, x.text]),
       [
@@ -129,7 +129,7 @@ test("a bought fitting of the workspace's own at a beam's address is judged on i
     );
     // its own figures judged: a cap of one's own made for 30 mm profiles fails on a 20 mm beam
     caps('my-big-cap');
-    const big = one(cad.findings('check', 'arm/cap', '--json'), 'fitting.fit').find((x) => x.refs.item === 'cap2');
+    const big = byCode(cad.findings('check', 'arm/cap', '--json'), 'fitting.fit').find((x) => x.refs.item === 'cap2');
     assert.equal(big.level, 'fail');
     assert.match(
       big.text,

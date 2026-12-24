@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { workspace, testDesign, write as put } from './helpers.mjs';
+import { byCode } from '../../../test/assert.mjs';
 
 test('a motor in an assembly: on the axis of its joint, torque reaching a load, holding on and off, a shaft read from its bore', () => {
   const { ws, cad, done } = workspace();
   const write = (f, x) => put(ws, f, x);
   const findings = (a) => cad.findings('check', `home/${a}`, '--json').filter((x) => /^(motor|shaft)\./.test(x.code));
-  const code = (list, c) => list.filter((x) => x.code === c);
   try {
     write('projects/home/project.json', { name: 'home', material: 'PLA', objects: ['arm', 'hub'] });
     write('projects/home/objects/arm.json', {
@@ -51,23 +51,23 @@ test('a motor in an assembly: on the axis of its joint, torque reaching a load, 
         { id: 'arm', object: 'arm' },
       ],
     });
-    assert.equal(code(findings('off'), 'motor.axis')[0].level, 'fail');
+    assert.equal(byCode(findings('off'), 'motor.axis')[0].level, 'fail');
     // a kilogram 100 mm out is 0.98 N m, more than the motor's 0.417 moving: failed, with the ratio that would do
     write('projects/home/assemblies/heavy.json', arm({}, { loads: [{ mass: 1, at: 'arm.tip' }] }));
     const heavy = findings('heavy'),
-      t = code(heavy, 'motor.torque')[0];
+      t = byCode(heavy, 'motor.torque')[0];
     assert.equal(t.level, 'fail');
     assert.match(t.text, /A ratio of [\d.]+:1 would give it 2 times/);
     assert.ok(Math.abs(t.values.needed - 0.980665) < 0.01, `${t.values.needed} N m at the worst angle`);
     assert.ok(
-      code(heavy, 'motor.holds').some((x) => x.level === 'fail'),
+      byCode(heavy, 'motor.holds').some((x) => x.level === 'fail'),
       'it slips with the power on, too',
     );
     // a tenth of that passes; it holds powered, and says it drops unpowered, past the detent torque
     write('projects/home/assemblies/light.json', arm({}, { loads: [{ mass: 0.15, at: 'arm.tip' }] }));
     const light = findings('light'),
-      h = code(light, 'motor.holds');
-    assert.equal(code(light, 'motor.torque')[0].level, 'pass');
+      h = byCode(light, 'motor.holds');
+    assert.equal(byCode(light, 'motor.torque')[0].level, 'pass');
     assert.ok(
       h.some((x) => x.level === 'warn' && /drops with the power off/.test(x.text)),
       h.map((x) => x.text).join('\n'),
@@ -87,24 +87,24 @@ test('a motor in an assembly: on the axis of its joint, torque reaching a load, 
       ],
     });
     assert.ok(
-      code(findings('braked'), 'motor.holds').some((x) => x.level === 'pass' && /a ratchet and pawl/.test(x.text)),
+      byCode(findings('braked'), 'motor.holds').some((x) => x.level === 'pass' && /a ratchet and pawl/.test(x.text)),
     );
     // heat: a stepper's 105 °C against PLA's 57, and the current to set
-    assert.match(code(light, 'motor.heat')[0].text, /Set the driver to [\d.]+ A/);
+    assert.match(byCode(light, 'motor.heat')[0].text, /Set the driver to [\d.]+ A/);
     // set to that, the case runs cool enough (its rise goes as the current squared)
-    const advised = /Set the driver to ([\d.]+) A/.exec(code(light, 'motor.heat')[0].text)[1];
+    const advised = /Set the driver to ([\d.]+) A/.exec(byCode(light, 'motor.heat')[0].text)[1];
     write(
       'projects/home/assemblies/cool.json',
       arm({ current: Number(advised) }, { loads: [{ mass: 0.15, at: 'arm.tip' }] }),
     );
-    const cool = code(findings('cool'), 'motor.heat')[0];
+    const cool = byCode(findings('cool'), 'motor.heat')[0];
     assert.equal(cool.level, 'pass', cool.text);
     assert.match(cool.text, new RegExp(`at ${advised.replace('.', '\\.')} A, under PLA's`));
     // and says the case's temperature is an estimate, the maker's rise scaled by the current squared
     assert.match(cool.text, /\(an estimate: nema17's [\d.]+ °C rise at rated current, scaled by the current squared/);
     assert.match(cool.text, /\(its copper loss\), over a 25 °C room\)$/);
     assert.match(
-      code(light, 'motor.heat')[0].text,
+      byCode(light, 'motor.heat')[0].text,
       /°C at rated current \(an estimate: nema17's [\d.]+ °C rise at rated current, over a 25 °C room\), past where PLA softens/,
     );
     // a shaft read from its bore
@@ -121,37 +121,37 @@ test('a motor in an assembly: on the axis of its joint, torque reaching a load, 
       });
     hub('good', {});
     assert.ok(
-      code(findings('good'), 'shaft.grip').some((x) => x.level === 'pass'),
+      byCode(findings('good'), 'shaft.grip').some((x) => x.level === 'pass'),
       JSON.stringify(findings('good')),
     );
     hub('round', { flat: 0 });
-    assert.match(code(findings('round'), 'shaft.flat')[0].text, /bore is round and the shaft has a flat/);
+    assert.match(byCode(findings('round'), 'shaft.flat')[0].text, /bore is round and the shaft has a flat/);
     hub('thin', { wall: 1, press: 1, comp: -0.1 }, 'press');
     assert.ok(
-      code(findings('thin'), 'shaft.hoop').some((x) => x.level === 'fail'),
+      byCode(findings('thin'), 'shaft.hoop').some((x) => x.level === 'fail'),
       JSON.stringify(findings('thin')),
     );
     hub('thick', { wall: 4, press: 1 }, 'press');
     assert.ok(
-      code(findings('thick'), 'shaft.hoop').some((x) => x.level === 'pass'),
+      byCode(findings('thick'), 'shaft.hoop').some((x) => x.level === 'pass'),
       JSON.stringify(findings('thick')),
     );
     // a slide fit, as a part printed in place needs: bore() draws a slide 5 + 2 × 0.05 + 0.1 = 5.2 mm across, 0.1 mm a
     // side; printed 0.1 mm smaller across (hole_comp), 0.05 mm a side is left. Its press bore, 5 − 2 × 0.02 + 0.1 =
     // 5.06 mm, 0.03 mm a side drawn, prints 0.02 mm a side tighter than the shaft: no slide, and no hoop check either
     hub('slid', {}, 'slide');
-    const slid = code(findings('slid'), 'shaft.slide')[0];
+    const slid = byCode(findings('slid'), 'shaft.slide')[0];
     assert.equal(slid.level, 'pass', slid.text);
     assert.ok(Math.abs(slid.values.printed - 0.05) < 0.01, `${slid.values.printed}`);
     assert.equal(slid.values.holeComp, 0.1);
     hub('stuck', { press: 1 }, 'slide');
     const stuck = findings('stuck');
-    assert.equal(code(stuck, 'shaft.slide')[0].level, 'fail');
+    assert.equal(byCode(stuck, 'shaft.slide')[0].level, 'fail');
     assert.ok(
-      Math.abs(code(stuck, 'shaft.slide')[0].values.printed + 0.02) < 0.01,
-      JSON.stringify(code(stuck, 'shaft.slide')[0].values),
+      Math.abs(byCode(stuck, 'shaft.slide')[0].values.printed + 0.02) < 0.01,
+      JSON.stringify(byCode(stuck, 'shaft.slide')[0].values),
     );
-    assert.equal(code(stuck, 'shaft.hoop').length, 0, 'a slide is never pressed on');
+    assert.equal(byCode(stuck, 'shaft.hoop').length, 0, 'a slide is never pressed on');
     // refusals by name
     write('projects/home/assemblies/nojoint.json', arm({ drives: 'nope' }));
     cad.refused(/drives "nope", which isn't a joint/, 'check', 'home/nojoint');

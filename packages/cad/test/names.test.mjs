@@ -9,12 +9,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runCad, ROOT_MODULES, object, remove } from './helpers.mjs';
+import { runCad, ROOT_MODULES, object, remove, testDesign } from './helpers.mjs';
 
 // The kit's rule sets, where the tool finds them (the folder of @rulecad/rules, as lib/workspace.mjs resolves it)
 const KIT = path.dirname(fs.realpathSync(fileURLToPath(import.meta.resolve('@rulecad/rules/x1c.json'))));
-const CUBE =
-  "import jscad from '@jscad/modeling'\nexport const main = (v) => jscad.primitives.cuboid({ size: [v.s, v.s, v.s], center: [0, 0, v.s / 2] })\n";
+const CUBE = testDesign('cube-arrow-main');
 const SIZE = { s: { value: 10, unit: 'mm', rule: 'Size' } };
 
 // A workspace in a scratch folder of its own, `depth` folders down, so anything written outside it is still found and removed
