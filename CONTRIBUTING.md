@@ -93,12 +93,15 @@ in the repository is what runs.
 - Then the lint: `npm run lint` (ESLint, rules in `eslint.config.mjs`), which CI's quick job runs after the format
   check. It reads the same files, and fails on a name declared and never used, an empty block (an empty `catch` hides a
   failure: say in a comment inside it why there is nothing to do), an object with the same key twice, a name that hides
-  one from an outer scope, and a function over complexity 30 (more than 30 paths through it: split it into named
-  functions). In `packages/cad/lib`, a function named as one of cad's shared helpers (`mm`, `mm2`, `top`, `isNamed`
+  one from an outer scope, a name used that nothing defines (an import removed or never written), and a function over
+  complexity 30 (more than 30 paths through it: split it into named functions). The names Node or a browser gives
+  without an import (`process`, `document`) are listed in `eslint.config.mjs`, only those the code uses: one list for
+  the pages and workers a browser runs (the docs site's, the viewer's, the packages' Web Worker entries) and one for
+  everything else, which Node runs. A new one is added there with the code that first needs it. In `packages/cad/lib`, a function named as one of cad's shared helpers (`mm`, `mm2`, `top`, `isNamed`
   and the vector sums, written once in `lib/helpers.mjs`) fails too: import it from there. Faults that were there
   before the lint came in are listed per file and rule in `eslint-suppressions.json`, so only new code is held to the
   rules (it lists only shadowed names and complexity: there
-  are no old unused names, empty blocks or repeated keys left, and none may be listed). Never add to that list by
+  are no old unused names, empty blocks or repeated keys left, and none may be listed, nor may an undefined name). Never add to that list by
   hand; when you fix one of its faults the lint says so, and `npm run lint -- --prune-suppressions` takes it off. The
   one exception: when you move or rename a listed file, rename its entry in the list to match, as its old faults are
   not new. In `@rulecad/fixings` no line may run past 120 columns, comments and texts included: write a long finding
