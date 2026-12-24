@@ -541,6 +541,41 @@ solve([2, 1, 1, 3], [3, 5], 2); // Float64Array [0.8, 1.4]: 2x + y = 3, x + 3y =
   for a singular matrix); `invert(A, n)` is Gauss-Jordan (null for a singular one); `cholesky(S, n)`,
   `choleskySolve(L, b, n)` and `choleskyInverse(S, n)` factor a symmetric matrix, solving a direction it lacks as 0.
 
+## Run it in a worker
+
+A fine grid takes seconds to solve, and a page that solves on its own thread stops answering meanwhile.
+`@rulecad/fea/worker` runs the heavy solves in a Web Worker:
+
+<!-- no-run: a page's code: Web Workers are a browser's, not Node's -->
+
+```js
+import { grid } from '@rulecad/fea';
+import { feaWorker } from '@rulecad/fea/worker';
+
+const fea = feaWorker();
+const g = grid({ nx: 100, ny: 10, h: 1 });
+const r = await fea.analyse({ grid: g, density, material: { E: 2680, nu: 0.36 }, thickness: 5, fixed, loads: [load] });
+const s = await fea.statics(model); // a frame of beams, as statics(model) from @rulecad/fea/frame
+fea.close();
+```
+
+It offers `analyse`, and `statics`, `buckling`, `modes` and `sizing` from `./frame` and `layout` from `./layout`, each
+as a promise of what the function gives. A grid as `grid()` makes it is sent as its size and made again in the worker.
+A `backend` cannot be sent (it is code): the worker solves with the package's own. In Node, `./threads` spreads one
+solve over several threads instead.
+
+The worker starts at the first call and answers one call at a time, in turn. What a call is given is copied to it,
+so it must be plain values, arrays and objects (no functions). A refusal comes back as an error with the same words
+and code as the function's own. `cancel()` stops the worker at once: every call still waiting fails with the code
+`worker.cancelled`, and the next call starts a new worker; `close()` does the same when the page is done with it.
+
+The worker's module, `dist/worker.mjs`, is the package and everything it imports in one file, made when the package
+is packed for npm, so it loads as published with no import map (a worker cannot use the page's import map, so a
+module that imports another package by its name does not load in one as it is). It is found beside `worker.mjs`;
+give `{ url }` if you serve it from somewhere else. Loaded from a CDN, the worker is started through a small module of
+the page's own, as a browser starts workers only from the page's own site. It needs Web Workers: a browser, Deno or
+Bun. In Node, call the package's functions directly.
+
 ## Sources
 
 - Amir, Aage, Lazarov (2014). On multigrid-CG for efficient topology optimization. *Structural and Multidisciplinary

@@ -11,15 +11,21 @@
     "./codes": {
       "types": "./codes.d.mts",
       "default": "./codes.mjs"
+    },
+    "./worker": {
+      "types": "./worker.d.mts",
+      "default": "./worker.mjs"
     }
   },
   "files": [
     "*.mjs",
     "*.d.mts",
     "!test.mjs",
+    "dist",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "!worker-body.mjs"
   ],
   "license": "MIT",
   "keywords": [
@@ -42,6 +48,7 @@
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
   "scripts": {
+    "prepack": "node ../../scripts/worker-bundle.mjs",
     "test": "node --test"
   },
   "dependencies": {

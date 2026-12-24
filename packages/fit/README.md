@@ -61,6 +61,39 @@ Two smaller tools, for checks of your own (cad's assembly checks use both):
 - `distanceToFace(point, face)`: how far a point is from one face (a polygon), in mm, to its nearest point, inside it
   or on its edge.
 
+## Run it in a worker
+
+Measuring two large meshes takes a while, and a page that measures on its own thread stops answering meanwhile.
+`@rulecad/fit/worker` runs the same checks in a Web Worker:
+
+<!-- no-run: a page's code: Web Workers are a browser's, not Node's -->
+
+```js
+import { fitWorker } from '@rulecad/fit/worker';
+
+const fits = fitWorker();
+const gap = await fits.closest(lid, box); // as closest(lid, box) gives it
+const { at } = await fits.closestAt(lid, box, 5);
+const clash = await fits.overlapAt(lid, box);
+fits.close();
+```
+
+`closest`, `closestAt` and `overlapAt` take each mesh as a list of faces, or as a typed array of triangles (x, y, z of
+each corner, nine numbers a triangle, as an STL reader gives them); either way it goes to the worker as one typed
+array, handed over rather than copied corner by corner.
+
+The worker starts at the first call and answers one call at a time, in turn. What a call is given is copied to it,
+so it must be plain values, arrays and objects (no functions). A refusal comes back as an error with the same words
+and code as the function's own. `cancel()` stops the worker at once: every call still waiting fails with the code
+`worker.cancelled`, and the next call starts a new worker; `close()` does the same when the page is done with it.
+
+The worker's module, `dist/worker.mjs`, is the package and everything it imports in one file, made when the package
+is packed for npm, so it loads as published with no import map (a worker cannot use the page's import map, so a
+module that imports another package by its name does not load in one as it is). It is found beside `worker.mjs`;
+give `{ url }` if you serve it from somewhere else. Loaded from a CDN, the worker is started through a small module of
+the page's own, as a browser starts workers only from the page's own site. It needs Web Workers: a browser, Deno or
+Bun. In Node, call the package's functions directly.
+
 ## Stability
 
 Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to

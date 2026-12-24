@@ -89,8 +89,9 @@ styles; `site/boot.js` says so when the page's script fails to load. Each part o
 `site/`: `project.mjs` (the model, its parts panel and controls, with `scene.mjs` and `parts-list.mjs`), `slicing.mjs`,
 `motion.mjs`, `wires.mjs`, `drawing.mjs` (a machine's pen, with `strip.mjs` and `playback.mjs`, loaded only for a link
 that has one), `build-page.mjs`, `split.mjs`, `rules-sheet.mjs` and `flat-views.mjs`, sharing the helpers in
-`common.mjs`. The page's workers are `check.mjs` (a dropped STL's print check), `slice.mjs`, `reach.mjs` and
-`make-file.mjs` (a download's STL or 3MF). `node scripts/build.mjs` copies the link format (into `site/model-link/`), the print check and
+`common.mjs`. The page's workers are `@rulecad/printcheck`'s own Web Worker entry (a dropped STL's print check, in `site/printcheck/`),
+`slice.mjs`, `reach.mjs` and `make-file.mjs` (a download's STL or 3MF). `node scripts/build.mjs` copies the link format
+(into `site/model-link/`), the print check and its worker entry (built there as printcheck's prepack builds it) and
 `@rulecad/robots` (into `site/robots/`) in beside them (`--three` rebuilds the trimmed three.js after a name is added to
 its list). `node --test test/viewer.browser.mjs` from the repository root drops an STL into the page in headless Chrome
 and saves screenshots, and walks the page with Tab. `node --test packages/viewer/test/a11y.test.mjs` checks the text

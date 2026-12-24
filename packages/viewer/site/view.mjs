@@ -21,6 +21,7 @@ import { $, status, saveBlob } from './common.mjs';
 import { show } from './project.mjs';
 import { split } from './split.mjs';
 import { flatViews } from './flat-views.mjs';
+import { printcheckWorker } from './printcheck/worker.mjs';
 
 // A board's fab zip, as the link carries it: the bytes saved as they are, under a name JLCPCB's upload takes (older
 // links carry names with @ and dots, which it refuses)
@@ -184,6 +185,7 @@ function welcome() {
     box.isConnected
       ? Object.assign(box.querySelector('.refused'), { textContent: message, hidden: false })
       : status(message);
+  let checking = null; // (the print check of the model last dropped, in its worker)
   const take = async (file) => {
     if (!file) return;
     // (a binary STL of DROP triangles is 100 MB; a text one of that size holds far fewer)
@@ -233,25 +235,38 @@ function welcome() {
         },
         tail = [said, linkNote];
       open(model, hash, [{ level: 'info', text: 'checking…' }, ...tail]);
-      const worker = new Worker(new URL('./check.mjs', import.meta.url), { type: 'module' }),
+      // (through @rulecad/printcheck's own worker entry, copied into printcheck/ by scripts/build.mjs: the quick checks
+      // are asked first, and the worker answers in turn; a model dropped meanwhile stops this one's checks)
+      checking?.close();
+      const checks = printcheckWorker(),
         flat = Float32Array.from(tris.flat(2));
-      worker.onmessage = ({ data }) => {
-        if (data.quick) {
+      checking = checks;
+      let done = false;
+      checks.check(flat, PRINTER, { slice: false }).then(
+        (quick) => {
+          if (done || checking !== checks) return;
           showFindings([
-            ...data.quick.filter((f) => f.code !== 'print.unsliced'),
+            ...quick.filter((f) => f.code !== 'print.unsliced'),
             { level: 'info', text: 'slicing it, layer by layer…' },
             ...tail,
           ]);
-          return;
-        }
-        worker.terminate();
-        showFindings(
-          data.findings
-            ? [...data.findings, ...tail]
-            : [{ level: 'warn', text: `the check stopped: ${data.error}` }, ...tail],
-        );
-      };
-      worker.postMessage({ tris: flat, printer: PRINTER }, [flat.buffer]);
+        },
+        () => {}, // (said by the whole check, below)
+      );
+      checks.check(flat, PRINTER).then(
+        (findings) => {
+          done = true;
+          if (checking !== checks) return;
+          checks.close();
+          showFindings([...findings, ...tail]);
+        },
+        (e) => {
+          done = true;
+          if (checking !== checks || e.code === 'worker.cancelled') return;
+          checks.close();
+          showFindings([{ level: 'warn', text: `the check stopped: ${e.message}` }, ...tail]);
+        },
+      );
     } catch (e) {
       problem(e.message);
     }

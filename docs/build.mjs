@@ -19,6 +19,7 @@ import { importMap as importMapOf, publishedImportMap } from '../scripts/import-
 import { shippedModules } from '../scripts/shipped.mjs';
 import { reference as referenceOf, referencePackages } from '../scripts/reference.mjs';
 import { newest } from '../scripts/changelog.mjs';
+import { bundleWorker, WORKER_PACKAGES } from '../scripts/worker-bundle.mjs';
 
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url)),
@@ -69,24 +70,12 @@ for (const dir of small) {
   lib[dir] = shippedModules(path.join(ROOT, 'packages', dir)).filter((f) => !NODE_ONLY.includes(`${dir}/${f}`));
   for (const f of lib[dir]) copy(path.join(ROOT, 'packages', dir, f), path.join(ASSETS, 'lib', dir, f));
 }
-// topopt runs in a worker on its page, and a worker cannot use the page's import map: its copies' imports of
-// @rulecad/fea (and of its shared geometry, @rulecad/fea/geom) point at fea's copies instead, and a copy left importing
-// any package by its name would stop the worker, so the build stops first
-const fromFea = "from '@rulecad/fea';",
-  fromGeom = "from '@rulecad/fea/geom';",
-  byName = /(?:\bfrom|^import|\bimport\()\s*'(?![./])/m;
-for (const f of lib.topopt) {
-  const text = fs
-    .readFileSync(path.join(ROOT, 'packages/topopt', f), 'utf8')
-    .replaceAll(fromFea, "from '../fea/fea.mjs';")
-    .replaceAll(fromGeom, "from '../fea/geom.mjs';");
-  // (a comment that shows an import is no import)
-  if (byName.test(text.replace(/^\s*\/\/.*$/gm, '')))
-    throw new Error(
-      `docs: topopt's ${f} imports a package by its name, which its page's worker cannot load: point its copy at the file, as @rulecad/fea's imports are pointed at fea.mjs`,
-    );
-  write(path.join(ASSETS, 'lib', 'topopt', f), text);
-}
+// The heavy packages' Web Worker entries (issue #510): each one's worker.mjs is copied with its other modules above,
+// and the module it starts, dist/worker.mjs (the package and all it imports in one module, which a worker loads with no
+// import map), is built beside it as the package's prepack builds it for npm. topopt's page runs its optimisation
+// through it.
+for (const p of WORKER_PACKAGES)
+  await bundleWorker(path.join(ROOT, 'packages', p), { out: path.join(ASSETS, 'lib', p, 'dist', 'worker.mjs') });
 const importMap = importMapOf({
   lib: (dir, file, name) => {
     if (!lib[dir].includes(file))
