@@ -31,7 +31,8 @@ to reach GitHub as well as npm. Install it beside pcb, at the version pcb is tes
 npm install @tscircuit/capacity-autorouter@0.0.982
 ```
 
-A board that needs it, built without it, stops and gives that line.
+A board that needs it, built without it, stops and gives that line. A board whose routes are all kept in the route
+cache (below) needs no router: its tracks are read back, and the router is loaded only for a route that isn't kept.
 
 **Any board.** Place parts from rule sets or any standard footprint, turn them in quarter turns, join their pins with
 nets, and let the autorouter draw the tracks:
@@ -138,7 +139,9 @@ export function main(v) {
   its pads at an angle; an acute corner traps etchant). If the design checks then find a new error, the board goes
   back as it was. A check lists anything left, and fails the board if it asked for finishing.
 - **Route cache:** set `RULECAD_ROUTE_CACHE` to a folder (cad sets `.cache/routes`) and a route the router has found
-  for an identical input is read back instead of searched again.
+  for an identical input is read back instead of searched again. The cache is read before the router is loaded, and a
+  route is kept under the router version pcb names, so a board whose routes are all kept builds where the router
+  isn't installed; one that needs a route that isn't kept, or a repair of a kept one, stops with the install line.
 - **Smoothing:** with `smooth: true`, the router's tracks are pulled tight once routed
   ([@rulecad/smooth](../smooth)): wiggles, detours and doubling-backs straightened wherever the straight run keeps
   `clearance`, sharp bends cut across. Only the router's tracks move, and drawn tracks never do. A clone's kept
@@ -233,7 +236,7 @@ export function main(v) {
 }
 ```
 
-pcb needs Node 24 or later: two of the libraries it draws with, `circuit-to-svg` and `jscad-electronics`, ask for it.
+pcb needs Node 24 or later: one of the libraries it draws with, `circuit-to-svg`, asks for it.
 
 ```sh
 npm install @rulecad/pcb
