@@ -115,8 +115,8 @@ Every refusal in the package is thrown by `@rulecad/fea`'s one helper, `refuse`,
 | `butterflyPivot` | Four blade pairs in series, all turning about one axis, the drift of each pair running against the next's (Henein et al. 2003): a pivot that keeps its axis | `butterflyPivotModel`: a pair 8EI/L × (1 + 3a/L + 3a²/L²), a the blades' inner ends from the axis; the pivot a quarter of that; `drift` from the beam solver | t/L × (2 + 3a/L) at a quarter of the turn |
 | `rollingJoint` | Two rollers held by crossed bands, one each way: they roll on each other with no friction or play (a CORE). Four parts: two rollers standing, two bands flat | `rollingJointModel`: none of its own; it turns twice as far as the contact moves, until a roller meets a lug | t / 2ρ at every angle, ρ = R + t/2 (Halverson et al. 2007) |
 | `xyThetaStage` | The XY stage with a cartwheel on its stage: x, y and a turn about z | `xyThetaStageModel`: the guides' 2 E w t³ / L³ (a little less at the hub, as the guides turn); about z the cartwheel in series with the stage turning, 2 E A c² / L + 2 E I / L a guide | the guides' 3tδ / L² or the spokes', the worse |
-| `snapHook` | A cantilever with a hook: pushed in it deflects and springs back behind the catch | the leaf's; `force` at the undercut, `insertion` and `removal` with friction μ (BASF, Bayer) | 3ty / 2L² at the undercut y |
-| `ratchetWheel`, `ratchetPawl` | Saw teeth on a pin and a leaf pawl: a one-way click | `ratchetModel`: the pawl's `lift` a tooth high and the `click` along the rim | the pawl's, at the tooth height |
+| `snapHook` | A cantilever with a hook: pushed in it deflects and springs back behind the catch | the leaf's; `force` at the undercut, `insertion` and `removal` with friction μ (BASF, Bayer); a μ past 0.6 warns (`flexure.friction`) | 3ty / 2L² at the undercut y |
+| `ratchetWheel`, `ratchetPawl` | Saw teeth on a pin and a leaf pawl: a one-way click | `ratchetModel`: the pawl's `lift` a tooth high and the `click` along the rim, with friction μ; a μ past 0.6 warns (`flexure.friction`) | the pawl's, at the tooth height |
 | `foldedGuide` | A shuttle on two folds, each a beam out to a floating truss and back to an anchor: a compound guide in a shorter box | E w t³ / L³ | 3t(δ/2) / L²; no drift |
 | `pinJoint` | A pin, a ring with an arm and a cap, printed in place a support gap apart: the joint to compare the flexures against | not compliant: `pinJointCheck` reads the printer's fit and support gap, and gives the ring's play | — |
 | `snapPin`, `snapSocket` | A barbed, slotted peg that clicks into a hole, printed standing. These live in `@rulecad/fixings` now and are passed on here unchanged | `snapPinModel`: two snap hooks' worth of `force`, `insertion` and `removal` | 3ty / 2L² in each half |
@@ -125,7 +125,7 @@ Every refusal in the package is thrown by `@rulecad/fea`'s one helper, `refuse`,
 | `parallelogram` | A four-bar with a notch hinge at each corner: the coupler moves sideways and stays parallel, rising a little | 4K / L² at the coupler | the hinges' at θ = asin(δ / L) |
 | `tweezers` | Two arms on a fixed-guided spring: squeeze to close the jaws; the simplest compliant gripper | E w t³ / L³ at the fingers | 3tδ / L² at a squeeze δ |
 | `gripperJaws` | Two jaws, each on a parallel guide with a stop both ways, resting closed and opened by a servo's double horn: the springs grip, so it holds with the power off | `gripperJawsModel`: the guide's 2 E w t³ / L³ in series with the bar's 3 E I / l³, the grip k (w - g) / 2 on an object w across | the guide's 3tδ / L² at the horn's stroke |
-| `curvedLeaf` | A leaf drawn as an arc, so its rest is the middle of its working range: a spring that works from a loaded rest | E w t³ / 4L³ | 3tδ / 2L² from the curved rest, either way; `preset` t / 2ρ already in the curve |
+| `curvedLeaf` | A leaf drawn as an arc, so its rest is the middle of its working range: a spring that works from a loaded rest. `length` is the chord, root to tip, and `rise` the arc's bow off it, at most half the length (a half circle): more is refused | E w t³ / 4L³ | 3tδ / 2L² from the curved rest, either way; `preset` t / 2ρ already in the curve |
 | `angleStop` | Posts at a pivot's arm end where its strain limit says the turn must end, less a margin | — | `angle`: factor × angle(strainLimit) |
 | `fourBar` | A four-bar on four short flexures: a crank-rocker turns a small swing into another; crank = rocker and coupler = ground make a parallelogram | `fourBarModel`: K = 1 / ∫ dx / EI at each joint, the crank's torque dU/dθ from the joints' ½ K ψ² | t ψ / 2l at the most turned joint (ψ its turn) |
 | `sliderCrank` | A crank, a coupler and a slider on a parallel guide, every joint a flexure: a press near the toggle, a pump's stroke | `sliderCrankModel`: the joints' and the guide's energy; the push (T - dU/dθ) / \|dx/dθ\| | the joints' and the guide's 3tδ / L² |
@@ -343,7 +343,9 @@ the slider's line (the model's `offset`), so the leaf prints straight and the cr
 flexure, so it is pinned: `constantForce` draws the coupler (a slider block, the leaf, a boss at its tip) and
 `constantForceCrank` the crank with a boss at each end, for pins of filament. `constantForceModel` gives
 `force(stroke)`, the `flat` stretch, the leaf's `strain(stroke)` and the stroke a strain allows. The force scales
-with the leaf's thickness cubed: 1.7 N at three lines (1.26 mm) on a 40 mm leaf 8 mm wide in PLA, 13 N at six.
+with the leaf's thickness cubed: 1.7 N at three lines (1.26 mm) on a 40 mm leaf 8 mm wide in PLA, 13 N at six. The
+`crank` is half the leaf's length unless given, and never longer than the leaf: a leaf shorter than its crank stands on
+end before the stroke is over and the slider jams, so that is refused by name (`flexure.geometry`, field `crank`).
 
 ## Gripper jaws: a servo opens, springs grip
 
