@@ -2122,7 +2122,10 @@ test('joins: a blind join taps the end of a and puts an access hole across b in 
   // the tap: as deep as aluminium's 2 diameters of M5 (10 mm), the screw's 1 mm tip room and 1.5 diameters more (7.5 mm)
   assert.deepEqual(j.a.ops, [{ op: 'tap', at: 'a.1', thread: 'M5', depth: 18.5 }]);
   // the access hole: across from back.1 on the same line, at the same distance, through every wall to the back slot
-  assert.deepEqual(j.b.ops, [{ op: 'access', at: 'front.1@120', thread: 'M5', head: 'button', through: 'beam' }]);
+  // (cross: a key's hole may cross another join's at the same height, issue #588)
+  assert.deepEqual(j.b.ops, [
+    { op: 'access', at: 'front.1@120', thread: 'M5', head: 'button', through: 'beam', cross: true },
+  ]);
   assert.deepEqual(
     [j.b.place, j.b.slot, j.b.distance, j.b.across],
     ['back.1', 'slot-6-misumi', 120, { place: 'front.1', slot: 'slot-6-misumi' }],
