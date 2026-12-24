@@ -747,7 +747,6 @@
   "packages/cad/lib/order.d.mts: orderChecks() returns",
   "packages/cad/lib/order.d.mts: stepPictures(s)",
   "packages/cad/lib/order.d.mts: stepPictures(r)",
-  "packages/cad/lib/order.d.mts: fastenerText(f)",
   "packages/cad/lib/order.d.mts: isBuilt(s)",
   "packages/cad/lib/order.d.mts: isBuilt() returns",
   "packages/cad/lib/order.d.mts: orderText(ref)",

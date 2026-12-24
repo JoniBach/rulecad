@@ -51,6 +51,10 @@ const link = `https://your-viewer.example/#m=${await encode({ title: 'Tray', ...
   `import { mul, inv, turn } from '@rulecad/model-link/matrix'`. The main entry still gives them for one release, the
   same functions, marked deprecated.
 - **A machine's link:** a model can carry `task` (the tool's anchor and the plane it moves on, with what the margins read), `steps` (a step file cut down by `compactSteps(file)`, small enough for a link), `wires` (routes drawn faint, never parts) and `build` (the build page's text and numbers). All of it is checked as data when a link is decoded, and a page never runs any of it. The formats are in the comment at the top of the "a machine's link" section in `fields-machine.mjs`.
+- **A build's words:** `fastenerText(f)` says one fastening of a build step in words: the fit, its screws by count and
+  name, the key that turns them and how tight (`lid to box (2 × M3 cap 12) with a 2.5 mm hex key, to 0.6 N m`). A
+  printed bolt is said as one: `to 0.2 N m and no further (a printed bolt, turned by hand, not tightened)`. `cad order`
+  and the model page's build page both write with it, so a shared link says what cad says.
 - **Safety:** links are data, never code. `decode()` checks the format and sizes (`LIMITS`), refuses damaged links,
   and refuses links from a newer format version. A part's filament slot must be a whole number from 1 to 16, and a
   board's fab file must be a zip holding only a board's files (Gerbers, drill files, parts list, placement and notes,
