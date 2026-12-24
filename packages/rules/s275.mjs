@@ -14,6 +14,7 @@ export default {
     },
     "poisson": {
       "value": 0.3,
+      "unit": "",
       "rule": "Poisson's ratio",
       "kind": "spec",
       "source": "EN 1993-1-1, 3.2.6",

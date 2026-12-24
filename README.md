@@ -169,7 +169,7 @@ Of the 4,446 figures in the kit's 310 rule sets ([`packages/rules`](packages/rul
 | spec | 3,010 | From the maker’s data sheet or a standard, named in its source: it needs no test print. |
 | community | 732 | A widely used figure from a shop, a wiki or a forum: likely right, never checked by the kit. |
 | default | 130 | A setting that works, such as a slicer’s: `cad measured <project>/<assembly> --table` lists those a design assumes. |
-| derived | 122 | Read off someone else’s model: check it against the real thing. |
+| derived | 122 | Worked out from other figures, or read off someone else’s model: check it against the real thing. |
 | estimate | 449 | A reasoned guess nobody has published: `cad check` names each one a design rests on, to measure. |
 
 The bench holds the test pieces that measure the kit, and a ledger for each:

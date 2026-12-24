@@ -702,7 +702,10 @@ export function holesIn(p) {
 // The tool a head is turned with, from the hexkey rule set: a hex key in a socket head (its size from the thread's set,
 // as the screw model gives it), a socket or a spanner on a hexagon head. radius: the room it needs round the screw's
 // axis; reach: how far over the head that room is needed (a key's long arm, put in along the axis). set: the hexkey
-// rule set's rules, or null where there is none (no tool is named then)
+// rule set's rules, or null where there is none (no tool is named then). A hex key of a size the set does not list (a
+// small key, an inch one) has no figures of its own there: its room is worked from its flats and its reach is the
+// long arm of the next listed size up (the largest, past the list's end), and `nearest` names that size, so that the
+// finding can say the key's figures are near and not its own (issue #550)
 function toolFor(model, form, fx, set) {
   if (!set) return null;
   const sizes = set.sizes.value,
@@ -731,6 +734,7 @@ function toolFor(model, form, fx, set) {
     size: s,
     radius: (exact ? set.corners.value[i] : s / Math.cos(Math.PI / 6)) / 2,
     reach: set.long_arm.value[i],
+    ...(exact ? {} : { nearest: sizes[i] }),
     tilt: set.ball_end_tilt?.value ?? 0,
     rests: ['hexkey.corners', 'hexkey.long_arm', 'hexkey.ball_end_tilt'],
   };
@@ -771,7 +775,14 @@ function accessOf(parts, tool, P, U) {
     }
   }
   return {
-    tool: { name: tool.name, size: tool.size, radius: r3(tool.radius), reach: tool.reach, rests: tool.rests },
+    tool: {
+      name: tool.name,
+      size: tool.size,
+      radius: r3(tool.radius),
+      reach: tool.reach,
+      rests: tool.rests,
+      ...(tool.nearest == null ? {} : { nearest: tool.nearest }),
+    },
     top: P.map(r3),
     axis: U.map(r3),
     blockers,

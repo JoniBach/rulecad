@@ -112,7 +112,7 @@ export const MOTOR_CHECK = {
   },
   room: {
     value: 25,
-    unit: '°C',
+    unit: 'degC',
     rule: "The room a motor works in, which its maker's temperature rise is added to for its case's temperature against what it is mounted on",
     kind: 'default',
     source: 'A working figure of @rulecad/cad: a warm room; a motor in an enclosure runs hotter',

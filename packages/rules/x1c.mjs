@@ -102,7 +102,7 @@ export default {
     },
     "overhang": {
       "value": 45,
-      "unit": "°",
+      "unit": "deg",
       "rule": "Steepest overhang from vertical that prints without supports",
       "kind": "community",
       "source": "Common FDM practice",

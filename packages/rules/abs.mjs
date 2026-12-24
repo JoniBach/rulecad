@@ -44,6 +44,7 @@ export default {
     },
     "poisson": {
       "value": 0.35,
+      "unit": "",
       "rule": "Poisson's ratio (Polymaker publish none): an estimate for a printed amorphous plastic, as the kit takes PLA's (0.36) and PETG's (0.38)",
       "kind": "estimate",
       "source": "An estimate of @rulecad/rules: no maker's data sheet gives one",
@@ -67,7 +68,7 @@ export default {
     },
     "softening": {
       "value": 100,
-      "unit": "°C",
+      "unit": "degC",
       "rule": "Heat deflection temperature, ISO 75 at 0.45 MPa: where a part under a little load starts to creep",
       "kind": "spec",
       "source": "Polymaker PolyLite ABS technical data sheet V5.6 (ISO 75), https://polymaker.com/wp-content/uploads/lana-downloads/TDS_Polymaker_PolyLite-ABS_V5.6_2025-12-30_EN.pdf",
