@@ -6,10 +6,10 @@
 //   slabLevels(tris, lo, hi, step) -> heights whose sections together cover what lies between z lo and hi
 //   align(moving, fixed) -> the turn and shift that best lays moving over fixed
 //   deviation(from, to) -> how far points on one surface are from the other, signed (+ outside, - inside)
-import fs from 'node:fs';
-import path from 'node:path';
-import zlib from 'node:zlib';
-import { constants as bufferLimits } from 'node:buffer';
+import fs from '#fs';
+import path from '#path';
+import zlib from '#zlib';
+import { constants as bufferLimits } from '#buffer';
 import { dot, sub } from './helpers.mjs';
 
 export const AXES = ['x', 'y', 'z'];

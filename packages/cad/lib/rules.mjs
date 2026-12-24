@@ -1,6 +1,6 @@
 // Rules from files: the variables and expressions of @rulecad/variables, with rule sets read from the workspace's rules/
 // (then the tool's) by name. Everything but loading is in @rulecad/variables, which needs no files and runs anywhere.
-import path from 'node:path';
+import path from '#path';
 import { host, readJson, writesInMemory } from './host.mjs';
 import { RULE_DIRS, wsRoot, workspace, withWorkspace, readOwnText, ruleSetOf } from './workspace.mjs';
 import { plainName } from './names.mjs';

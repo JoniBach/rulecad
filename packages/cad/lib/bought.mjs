@@ -1,8 +1,8 @@
 // Bought parts in assemblies: a bearing, a switch, a driver, a board, a supply or a frame's fitting named by its rule set, drawn from the
 // set's figures as a faint reference (never on a plate), with anchors from what it is. A motor is the same thing with a
 // shaft that turns a joint, so its item is built here too (lib/motors.mjs).
-import crypto from 'node:crypto';
-import fs from 'node:fs';
+import crypto from '#crypto';
+import fs from '#fs';
 import jscad from '@jscad/modeling';
 import { peekRuleSet as loadRuleSet } from './rules.mjs';
 import { RULE_DIRS } from './workspace.mjs';

@@ -5,7 +5,7 @@
 // imported any other project's files. Every place that works out a design's project goes through designProject
 // (workspace.mjs), which calls this with the workspace's own projects folders; host.mjs calls it for its copy of one.
 // No file is read here, and no link followed: a link on the way is the sandbox's to refuse (sandbox.mjs linkOnWay).
-import path from 'node:path';
+import path from '#path';
 
 /**
  * The project of a design file, by its path: `{ project, name, dir }` (dir the project's folder) where the file is

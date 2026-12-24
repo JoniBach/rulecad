@@ -9,7 +9,7 @@
 // the findings with what only the assembly knows: the key's way to each head with the order of assembly
 // (fasten.access) and what a joint carries (fasten.load). The screws, nuts, washers and inserts are placed as reference
 // parts (hardware, below): faint, checked for overlap, and carried into previews and links.
-import crypto from 'node:crypto';
+import crypto from '#crypto';
 import { fixingsFor, DEFAULTS, screwGroup, parseName, threads } from '@rulecad/fixings';
 import {
   jointOf as jointRead,

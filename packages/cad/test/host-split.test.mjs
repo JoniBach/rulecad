@@ -1,0 +1,81 @@
+// A host given in part is completed from Node's (over, issue #501), but never with Node's ways to run, load or hash a
+// design from the disc unless it reads files as Node does: a browser's host, or an editor's that holds its own files,
+// is not handed Node's sandbox to run the file on the disc in place of the text it holds. With no runDesign, a design
+// runs only when the caller trusts it, as for a workspace in memory.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { over, memoryHost, useHost, hostInUse, defaultHost } from '../lib/host.mjs';
+import { nodeHost } from '../lib/host-node.mjs';
+import { openWorkspace } from '../lib/workspace.mjs';
+
+const FROM_DISC = ['runDesign', 'runMemoryDesign', 'loadModule', 'importsOf', 'hashFile'];
+const ROOT = path.resolve('/rulecad-host-split');
+const FILES = {
+  'cad.config.json': '{}',
+  'projects/demo/project.json': JSON.stringify({ name: 'demo', objects: ['box'] }),
+  'projects/demo/objects/box.json': JSON.stringify({
+    name: 'box',
+    version: '0.1.0',
+    variables: { w: { value: 10, unit: 'mm', rule: 'Width' } },
+  }),
+  'projects/demo/objects/box.js':
+    "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cuboid({ size: [v.w, v.w, v.w], center: [0, 0, v.w / 2] }) }\n",
+};
+// an editor's host: it holds the workspace's files itself, and gives nothing else
+const editorHost = () => {
+  const files = new Map(Object.entries(FILES).map(([k, v]) => [path.join(ROOT, k), v]));
+  const m = memoryHost(FILES, { root: ROOT });
+  return { root: ROOT, files, exists: m.exists, readText: m.readText, readBytes: m.readBytes, list: m.list };
+};
+
+test("Node's host is the default in Node, and runs designs in the sandbox", () => {
+  assert.equal(defaultHost, nodeHost);
+  assert.equal(over(nodeHost), nodeHost);
+  for (const k of FROM_DISC) assert.equal(typeof nodeHost[k], 'function', k);
+});
+
+test("a host that reads its own files is not handed Node's ways to run, load or hash a design from the disc", () => {
+  const h = over(editorHost());
+  for (const k of FROM_DISC) assert.equal(h[k], undefined, k);
+  assert.equal(h.writeText, nodeHost.writeText, "what it leaves out is otherwise Node's");
+  assert.equal(h.name, 'custom', "nor is it taken for Node's file system, with Node's trust list");
+  assert.equal(over({ ...editorHost(), name: 'node' }).name, 'custom');
+  assert.equal(over({ ...editorHost(), name: 'editor' }).name, 'editor');
+  // one that gives its own keeps them
+  const runDesign = async () => ({});
+  assert.equal(over({ ...editorHost(), runDesign }).runDesign, runDesign);
+  // one that reads as Node does (it only writes elsewhere) is still Node's for running
+  const writer = over({ writeText: () => {} });
+  for (const k of FROM_DISC) assert.equal(writer[k], nodeHost[k], k);
+});
+
+test('useHost and openWorkspace complete a host the same way', () => {
+  const undo = useHost(editorHost());
+  try {
+    for (const k of FROM_DISC) assert.equal(hostInUse()[k], undefined, k);
+  } finally {
+    undo();
+  }
+  assert.equal(hostInUse(), nodeHost);
+  const w = openWorkspace(ROOT, editorHost());
+  for (const k of FROM_DISC) assert.equal(w.host[k], undefined, k);
+});
+
+test('a workspace in memory runs in the sandbox only over a host that can run a design from memory', () => {
+  assert.equal(typeof memoryHost(FILES, { root: ROOT }).runDesign, 'function', "over Node's host: the sandbox");
+  // over a browser's host (one with no way to run a design), a design runs only when trusted
+  const page = { name: 'page', exists: () => false, readText: () => '', list: () => [] };
+  assert.equal(memoryHost(FILES, { root: ROOT, outside: page }).runDesign, undefined);
+  // nor does a host that reads its own files lend memoryHost Node's runner by the back door
+  assert.equal(memoryHost(FILES, { root: ROOT, outside: editorHost() }).runDesign, undefined);
+});
+
+test("an editor's workspace won't run a design it isn't trusted to, rather than run the file on the disc", async () => {
+  const w = openWorkspace(ROOT, editorHost());
+  const { build, locate } = await import('../lib/design.mjs');
+  await assert.rejects(
+    w.run(() => build(locate('demo/box'), {})),
+    (e) => e.code === 'workspace.untrusted' && /held by the custom host/.test(e.message),
+  );
+});

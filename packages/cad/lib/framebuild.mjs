@@ -24,7 +24,7 @@
 // found stands over it (its covers): where no build reaches one, the build is refused with that reason.
 import { squareness, CUT_DEFAULTS, JOIN_PLAY } from '@rulecad/frames';
 import { placeItems } from '@rulecad/model-link';
-import path from 'node:path';
+import path from '#path';
 import { paths } from './workspace.mjs';
 import { readOwnText } from './host.mjs';
 import { cutListOf, sheetFile } from './beams.mjs';

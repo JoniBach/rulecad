@@ -8,7 +8,7 @@
 // Each finding is in the kit's one shape (finding-type.mjs). Nothing here prints: the command prints what these give.
 // Files are read through the host (lib/host.mjs), as the rest of the core reads them; the analyses write their
 // reports next to the previews, as cad check always has, and name them in their findings.
-import path from 'node:path';
+import path from '#path';
 import { check as printCheck } from '@rulecad/printcheck';
 import { host, readJson } from './host.mjs';
 import { wsRoot, withWorkspace, paths, ruleSetOf, printerOf } from './workspace.mjs';

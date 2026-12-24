@@ -8,12 +8,27 @@
 // load(file, read) gives a module's exports. read(file) gives a file's source, so a test can hand it modules that are
 // not on disk. A bare name (@rulecad/fea, @jscad/modeling) is resolved the way Node would from the importing file;
 // another @rulecad package goes through this loader too, anything else (JSCAD, Node's built-ins) through Node's own
-// require. The ES to CommonJS step is esbuild's, as the web app's is its own transform.
+// require. The ES to CommonJS step is esbuild's, as the web app's is its own transform. A "#" name (cad's own, issue
+// #501: its package.json "imports") is looked up in the importing package's "imports" and its Node target taken, as
+// a loader that reads them would: a file of the package goes through this loader, a Node built-in through require.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { transformSync } from 'esbuild';
+
+// A "#" name's Node target ("default") in the package.json nearest above the importing file, with that package's folder
+function hashTarget(file, id) {
+  for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+    const pj = path.join(dir, 'package.json');
+    if (fs.existsSync(pj)) {
+      const to = JSON.parse(fs.readFileSync(pj, 'utf8')).imports?.[id];
+      if (to == null) throw new Error(`${id} isn't in ${pj}'s imports`);
+      return [dir, typeof to === 'string' ? to : to.default];
+    }
+    if (path.dirname(dir) === dir) throw new Error(`no package.json above ${file}`);
+  }
+}
 
 export function loader(read = (f) => fs.readFileSync(f, 'utf8')) {
   const cache = new Map(),
@@ -41,6 +56,11 @@ export function loader(read = (f) => fs.readFileSync(f, 'utf8')) {
       resolve = (id) =>
         pathToFileURL(id.startsWith('.') ? path.resolve(path.dirname(file), id) : node.resolve(id)).href;
     const require = (id) => {
+      if (id.startsWith('#')) {
+        const [dir, target] = hashTarget(file, id);
+        if (target.startsWith('./')) return load(path.resolve(dir, target), id);
+        id = target;
+      }
       if (id.startsWith('.')) return load(path.resolve(path.dirname(file), id), id);
       if (id.startsWith('@rulecad/')) return load(node.resolve(id), id);
       return node(id);

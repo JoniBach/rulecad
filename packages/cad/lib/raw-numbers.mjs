@@ -7,7 +7,7 @@
 //   // generated: ../shape-hinge.mjs wrote this, the sear hinge's shape for the job below
 // and it is let through only when that script is a file of the workspace and names the file it writes (outside its
 // imports). A file that names no such script is checked as hand-written.
-import path from 'node:path';
+import path from '#path';
 import { lint, generatedBy } from '@rulecad/variables';
 import { wsRoot } from './workspace.mjs';
 import { host, readOwnText } from './host.mjs';

@@ -1,8 +1,8 @@
 // A machine's printed parts on beds: each object in its print orientation (as it's drawn, Z up, on the bed), grouped by
 // filament, spaced by the first-layer rule, and written as plate assemblies, so check and export treat them as prints.
 // Each plate remembers what's on it by the build's hash ("packed"): a changed part re-packs only its plate.
-import fs from 'node:fs';
-import path from 'node:path';
+import fs from '#fs';
+import path from '#path';
 import { bounds, check as printCheck } from '@rulecad/printcheck';
 import { locateIn, build } from './design.mjs';
 import { paths, printerOf } from './workspace.mjs';

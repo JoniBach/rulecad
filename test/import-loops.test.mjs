@@ -144,11 +144,15 @@ test('the walk finds a loop when one is put back', () => {
     'const re = /a\\/*b/;',
   ])
     assert.deepEqual(hid(where), [[at('g.mjs'), at('h.mjs')]], where);
-  // the repository's own case: cad's schema.mjs (whose line 1 is such a comment) and errors.mjs importing it back
+  // the repository's own case: cad's schema.mjs (whose line 1 is such a comment) and errors.mjs importing it back,
+  // round through host.mjs too (schema.mjs reads the kit's schemas through the host, which imports errors.mjs)
   const cad = sources(path.join(packages, 'cad', 'lib')),
     errors = path.join(packages, 'cad', 'lib', 'errors.mjs');
   cad.set(errors, "import { validate } from './schema.mjs';\n" + cad.get(errors));
-  assert.equal(shown(loops(cad)), 'packages/cad/lib/errors.mjs <-> packages/cad/lib/schema.mjs');
+  assert.equal(
+    shown(loops(cad)),
+    'packages/cad/lib/errors.mjs <-> packages/cad/lib/host.mjs <-> packages/cad/lib/schema.mjs',
+  );
 });
 
 // Each module a package offers (its package.json exports): what a design imports

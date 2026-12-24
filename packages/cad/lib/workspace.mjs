@@ -12,26 +12,39 @@
 //     targets   optional extras: show (put a model on display: a module of your own) and shorten (short links: "gist")
 //     designTimeout, designMemory   how long a design may run in the sandbox (seconds) and the memory it may hold
 //               (megabytes): sandbox.mjs designLimits; above the defaults, only once the workspace is trusted
-import fs from 'node:fs';
-import path from 'node:path';
-import { host, nodeHost, processHost, inScope, scoped, readJson, guardReads, readOwnText } from './host.mjs';
-import { fileURLToPath } from 'node:url';
+import fs from '#fs';
+import { env } from './env.mjs';
+import path from '#path';
+import {
+  host,
+  defaultHost,
+  over,
+  processHost,
+  inScope,
+  scoped,
+  readJson,
+  guardReads,
+  readOwnText,
+  kitFile,
+} from './host.mjs';
 import { plainName } from './names.mjs';
 import { designPlace } from './design-place.mjs';
 import { CadError } from './errors.mjs';
 
 /**
- * The cad package's own folder.
+ * The cad package's own folder, where the host in use as this module loads finds it (host.mjs kitFile: Node's, where
+ * Node finds it; a page's, /node_modules/@rulecad/cad).
  */
-export const TOOL = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
+export const TOOL = path.dirname(kitFile('@rulecad/cad/package.json'));
 
 // The workspace's folder for the command: $CAD_WORKSPACE, else the nearest folder up from here with a cad.config.json,
 // else the folder you are in
 function find() {
-  if (process.env.CAD_WORKSPACE) return path.resolve(process.env.CAD_WORKSPACE);
-  for (let dir = process.cwd(); ; dir = path.dirname(dir)) {
+  if (env.CAD_WORKSPACE) return path.resolve(env.CAD_WORKSPACE);
+  const here = globalThis.process?.cwd() ?? '/'; // (a page has no folder it is in: the top of its memory)
+  for (let dir = here; ; dir = path.dirname(dir)) {
     if (fs.existsSync(path.join(dir, 'cad.config.json'))) return dir;
-    if (dir === path.dirname(dir)) return process.cwd(); // none: where you are
+    if (dir === path.dirname(dir)) return here; // none: where you are
   }
 }
 
@@ -45,7 +58,7 @@ export const WS = find();
 
 // The kit's own rule sets (@rulecad/rules), found the first time a workspace's rule folders are asked for
 let kitRules = null;
-const kitRuleDir = () => (kitRules ??= path.dirname(fileURLToPath(import.meta.resolve('@rulecad/rules/x1c.json'))));
+const kitRuleDir = () => (kitRules ??= path.dirname(kitFile('@rulecad/rules/x1c.json'))); // (through the host: a page's holds them in memory)
 
 /** The kit's own model page, which links open unless a workspace names another (viewUrl in cad.config.json). */
 export const DEFAULT_VIEW = 'https://jonibach.github.io/rulecad/';
@@ -53,7 +66,8 @@ export const DEFAULT_VIEW = 'https://jonibach.github.io/rulecad/';
 /**
  * @typedef {object} Workspace
  * @property {string} root the workspace's folder
- * @property {typeof nodeHost} host how its files are read and written: Node's file system, or a workspace in memory
+ * @property {import('./host.mjs').Host} host how its files are read and written: Node's file system, or a workspace in
+ *   memory
  * @property {Record<string, any>} config its cad.config.json, over the defaults (read when first asked for)
  * @property {Error | null} configError a cad.config.json that doesn't read, kept for a command to report in its own words
  * @property {string[]} ruleDirs where its rule sets are looked for: its own rules/, then the kit's
@@ -74,12 +88,13 @@ export const DEFAULT_VIEW = 'https://jonibach.github.io/rulecad/';
  * settings, rule sets and files, and writes its outputs to that one's .cache/, exports/ and .preview/. Nothing is read
  * until it is asked for: cad.config.json on the first look at `config`.
  * @param {string} [root] the workspace's folder (a memory host's root where none is given)
- * @param {Partial<typeof nodeHost>} [withHost] the host its files are read through: Node's file system unless given; a
- *   memoryHost's root must be the workspace's
+ * @param {Partial<import('./host.mjs').Host>} [withHost] the host its files are read through: the default host (Node's
+ *   file system in Node) unless given, and what a host given in part leaves out (host.mjs over); a memoryHost's root
+ *   must be the workspace's
  * @param {{ onNote?: (text: string) => void }} [options] onNote: told of each note as it is made
  * @returns {Workspace}
  */
-export function openWorkspace(root, withHost = nodeHost, { onNote } = {}) {
+export function openWorkspace(root, withHost = defaultHost, { onNote } = {}) {
   const given = /** @type {any} */ (withHost);
   if (root == null && given.root == null)
     throw new CadError('workspace.root', "name the workspace's folder: openWorkspace(root, host)");
@@ -89,7 +104,7 @@ export function openWorkspace(root, withHost = nodeHost, { onNote } = {}) {
       'workspace.root',
       `this host holds the workspace at ${path.resolve(given.root)}, not ${top}: open the workspace at its host's root, or make the host with { root: ${JSON.stringify(top)} }`,
     );
-  const h = given === nodeHost ? nodeHost : { ...nodeHost, ...given };
+  const h = over(given);
   return makeWorkspace(top, () => h, onNote);
 }
 
@@ -184,8 +199,8 @@ export function workspace() {
   return (command ??= makeWorkspace(
     WS,
     processHost,
-    (text) => process.stderr.write(`${text}\n`),
-    !!process.stderr.isTTY,
+    (text) => globalThis.process?.stderr.write(`${text}\n`), // (a page's notes are kept as data alone)
+    !!globalThis.process?.stderr.isTTY,
   ));
 }
 /** The folder of the workspace a call works in (workspace().root). @returns {string} */
@@ -417,8 +432,7 @@ export const paths = {
  * RULECAD_ROUTE_CACHE.
  * @returns {string | null}
  */
-export const routeCache = () =>
-  process.env.RULECAD_ROUTE_CACHE || (process.env.CAD_NO_CACHE ? null : paths.cache('routes'));
+export const routeCache = () => env.RULECAD_ROUTE_CACHE || (env.CAD_NO_CACHE ? null : paths.cache('routes'));
 
 // Whether a folder is one a design's project may be directly in: the workspace's projects folder, by the workspace's
 // path or its real one (macOS spells its temporary folders through /var and /private/var), or, with releases, a
@@ -534,8 +548,8 @@ export function refusePrinterAsSetName(name, what = 'a rule set') {
 // every design does: they ask nothing.) A workspace cloned from elsewhere
 // could do that on its first command, so it is asked once: cad trust records this folder, with what it asked for, in
 // the user's own list (~/.config/rulecad/trusted.json, or $CAD_TRUSTED); asking for more later is asked again.
-import os from 'node:os';
-const TRUSTED = () => process.env.CAD_TRUSTED || path.join(os.homedir(), '.config', 'rulecad', 'trusted.json');
+import os from '#os';
+const TRUSTED = () => env.CAD_TRUSTED || path.join(os.homedir(), '.config', 'rulecad', 'trusted.json');
 /**
  * The kit's own targets, by exact name. A target is the kit's own only if its name is a key here, never because of
  * what its name looks like or because a file of that name happens to be in the kit: anything else in "targets" (a
@@ -581,7 +595,7 @@ const trustList = () => {
 /** Whether the user has trusted this workspace for all it asks. */
 export const trusted = (cfg = config) => {
   const a = asks(cfg);
-  if (!a.length || process.env.CAD_TRUST === '1') return true;
+  if (!a.length || env.CAD_TRUST === '1') return true;
   const t = trustList()[wsRoot()];
   return !!t && a.every((x) => t.includes(x));
 };

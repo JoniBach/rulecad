@@ -546,7 +546,7 @@ test('a design file edited in place is never written through a second name elsew
 // cache-file.mjs (the guarded writers) is one of these (matched by the start of its call, with the line after it), each with why it is not routed through the guard. A new one
 // fails here: write it with own-files.mjs (writeDesign, writeOutput) or add it below with its reason.
 const PLAIN_WRITES = {
-  'lib/host.mjs': [
+  'lib/host-node.mjs': [
     [
       'fs.mkdirSync(path.dirname(f)',
       "host.writeText: the node host's plain write, used only for a workspace in memory",

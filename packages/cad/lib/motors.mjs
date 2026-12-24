@@ -2,15 +2,16 @@
 // slider is the motor turning), and the assembly can say what it has to do: "loads" on joints or masses on links.
 // From those, what reaches each loaded joint through the meshes and planetaries, whether the joint holds with the
 // power on and off, and whether the shaft and its mount are fit for it.
-import { createRequire } from 'node:module';
 import { motorModel, motorParts, mountModel, performance } from '@rulecad/motors';
+import { env } from './env.mjs';
 import { stageEfficiency } from '@rulecad/gears';
 import { screwGroup } from '@rulecad/fixings';
 import { screwBuckling, screwWhip } from '@rulecad/frames';
 import { named } from './parts.mjs';
+import { readKitJson } from './host.mjs';
 import { referenceBuilt } from './bought.mjs';
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
-import { backendFor } from '@rulecad/fea/threads';
+import { backendFor } from '#fea-threads';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { feKey } from './fe-key.mjs';
 import { slowSolve } from './fe-note.mjs';
@@ -23,7 +24,6 @@ import { axisOf, partMasses, pointMasses, driveLoadAt, countedFor } from './carr
 import { sub, add, dot, cross, norm, top } from './helpers.mjs';
 import { jointDrive, jointSlides, jointTurns } from './joint-kinds.mjs';
 
-const require = createRequire(import.meta.url);
 const n3 = (x, d = 3) => String(Number(x.toFixed(d)));
 const G = 9.80665; // m/s²
 
@@ -566,7 +566,9 @@ const material = (name) => {
     // (a name from project.json: never a path out of the kit's rules)
     return {
       name: n,
-      ...Object.fromEntries(Object.entries(require(`@rulecad/rules/${n}.json`).rules).map(([k, r]) => [k, r.value])),
+      ...Object.fromEntries(
+        Object.entries(readKitJson(`@rulecad/rules/${n}.json`).rules).map(([k, r]) => [k, r.value]),
+      ),
     };
   } catch {
     return null;
@@ -1117,7 +1119,7 @@ export function mountFE({
     'mount',
     `${feKey('mount', [tris, holes, hole, plate, side, held, down, weight, centre, torque, tip, ref, E, nu, budget])}.json`,
   );
-  const kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+  const kept = !env.CAD_NO_CACHE && readCacheJson(file);
   if (kept) return kept;
   const { lo, hi } = box3(tris.flat()),
     span = sub(hi, lo);

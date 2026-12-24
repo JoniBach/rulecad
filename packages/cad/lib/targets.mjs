@@ -7,9 +7,9 @@
 //              mesh: { polygons } (one solid) or { shapes, place } (each shape once, then a 3 × 4 transform per copy);
 //              card: { title, items } (short lines) to go with it
 //   shorten: export async function shorten(data, { desc }) stores a model link's data and returns an ID for #s=<id>
-import fs from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import fs from '#fs';
+import path from '#path';
+import { pathToFileURL } from '#url';
 import { wsRoot, config, needTrust, isOwnTarget, OWN_TARGETS } from './workspace.mjs';
 
 /** Whether cad.config.json names a target of this kind ("show", "shorten"). */

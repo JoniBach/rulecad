@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { createRequire, builtinModules } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { remove } from './helpers.mjs';
 
@@ -313,6 +313,15 @@ test('a kept build is keyed by the kit figures its helper packages read: a corre
 // A kept FE result's key held @rulecad/fea's code but not cad's own share of the sum (loads.mjs, motors.mjs, and
 // optimise.mjs's solidFill), whose versions had to be raised by hand.
 const LIB = new URL('../lib/', import.meta.url);
+// cad's own '#' imports (package.json "imports"), as Node takes them: one of cad's modules ('./x.mjs'), a package, or
+// one of Node's own ('node:x'); a page's bundler takes the browser's stand-ins (lib/web/), which no build here runs
+const IMPORTS = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).imports;
+const asNode = (spec) => {
+  const to = spec.startsWith('#') ? IMPORTS[spec]?.default : null;
+  if (!to) return spec;
+  if (to.startsWith('./lib/')) return `./${to.slice('./lib/'.length)}`;
+  return builtinModules.includes(to) ? `node:${to}` : to;
+};
 const libFile = (f) => new URL(f, LIB).href;
 // buildInputs with some of cad's modules read as edited ({ 'parts.mjs': its new text }), every other as it is
 const buildWith = (edits = {}, seen = []) =>
@@ -346,6 +355,10 @@ test('a change to a cad module that only checks or reports keeps the build key',
 // runner comes to import, which is in neither list, fails the test below: put it in design.mjs's BUILD_MODULES if it
 // shapes what a build makes, or here with the reason it does not.
 const LEFT_OUT = {
+  'bytes.mjs':
+    "how text and bytes are counted and written as base64 (Node's Buffer, or the same by hand in a browser): the same bytes either way",
+  'env.mjs':
+    "the environment's settings, read as they are: a setting that changes a build is in its key where it is read",
   'errors.mjs': "a fault's message and line: what a build says when it fails, not what it makes",
   'host.mjs': 'reads the files a build is made from, which are in its key by their text',
   'sandbox.mjs':
@@ -384,7 +397,7 @@ function namedBy(file) {
     ...[...text.matchAll(/import\(\s*'([^']+)'\s*\)/g)].map((m) => m[1]),
     ...[...text.matchAll(/new URL\(\s*'(\.\/[\w-]+\.mjs)'/g)].map((m) => m[1]),
     ...[...text.matchAll(/path\.join\(\s*here,\s*'([\w-]+\.mjs)'\s*\)/g)].map((m) => `./${m[1]}`),
-  ];
+  ].map(asNode);
   return {
     own: [...new Set(specs.filter((s) => s.startsWith('./')).map((s) => s.slice(2)))],
     packages: [...new Set(specs.filter((s) => !s.startsWith('.') && !s.startsWith('node:')))],
@@ -475,6 +488,7 @@ const FE_LEFT_OUT = {
   './cache-file.mjs': 'where and how the result is written and read',
   './fe-key.mjs': 'the name it is kept under',
   './workspace.mjs': 'the folder it is kept in',
+  './env.mjs': 'whether it is kept at all (CAD_NO_CACHE)',
 };
 test("every function of cad's own an FE sum runs is in its key, and every module it calls is keyed or left out", async () => {
   const fe = await import('../lib/fe-key.mjs'),
@@ -494,7 +508,7 @@ test("every function of cad's own an FE sum runs is in its key, and every module
       for (const i of text.matchAll(/^import\s+\{([^}]*)\}\s+from\s+'([^']+)'/gm))
         for (const part of i[1].split(',')) {
           const [a, b] = part.trim().split(/\s+as\s+/);
-          if (a) imported[b ?? a] = { from: i[2], name: a };
+          if (a) imported[b ?? a] = { from: asNode(i[2]), name: a };
         }
       // (a name used, not an object's key of that name: { material: … })
       const body = all

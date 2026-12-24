@@ -8,9 +8,10 @@
 // paths, none inside the workspace (npm puts the workspace's node_modules/.bin on PATH, and a stranger's package can put
 // a "git" there), and on Windows only the kinds of file Windows starts without a shell (.com and .exe; a .bat or .cmd
 // needs one, and cad never starts a program through a shell). The program is then started by the full path found.
-import fs from 'node:fs';
-import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import fs from '#fs';
+import { env as ENV } from './env.mjs';
+import path from '#path';
+import { execFileSync } from '#child-process';
 import { wsRoot } from './workspace.mjs';
 
 // The real path of a folder or file (every link followed), or the path as it is where it is not there
@@ -49,7 +50,7 @@ function runnable(f, platform) {
  * @param {{ env?: NodeJS.ProcessEnv, platform?: NodeJS.Platform, avoid?: string[] }} [options]
  * @returns {string | null}
  */
-export function findProgram(name, { env = process.env, platform = process.platform, avoid = [wsRoot()] } = {}) {
+export function findProgram(name, { env = ENV, platform = process.platform, avoid = [wsRoot()] } = {}) {
   if (!/^[\w.-]+$/.test(name) || name.startsWith('.')) throw new Error(`not a program's name: ${name}`);
   const p = platform === 'win32' ? path.win32 : path.posix,
     // (Windows keeps its variables' names in any case: Path, PATH)

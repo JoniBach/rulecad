@@ -371,8 +371,8 @@ A workspace on the disc is `openWorkspace('/Users/me/designs')`, and a design is
 `build(locate('home/soap-tray', { workspace: w }), {}, { workspace: w })`.
 
 `openWorkspace(root, host)` gives `{ root, host, config, configError, ruleDirs, paths, printerOf, notes }`: the folder,
-the host its files are read and written through (Node's file system unless given; a memory host's root must be the
-workspace's), its `cad.config.json` over the defaults (read the first time it is asked for, a file that doesn't read
+the host its files are read and written through (Node's file system unless given, `nodeHost` from
+`@rulecad/cad/host-node`; a memory host's root must be the workspace's), its `cad.config.json` over the defaults (read the first time it is asked for, a file that doesn't read
 kept as `configError`), its rule folders (its own `rules/`, then the kit's), its folders (`paths.cache(…)`,
 `paths.exports(…)`) and the printer a project prints on.
 
@@ -384,6 +384,10 @@ A build reads only its own workspace's settings, rule sets and files, through it
 what it makes in that workspace's `.cache/`. A host set with `useHost(memoryHost(files))` is a workspace of its own at
 the memory host's root, with no `CAD_WORKSPACE` needed. Code that imports `WS`, `paths`, `config` or `RULE_DIRS`
 works on: `WS` is the command's workspace, found as above, and the others read whichever workspace a call runs in.
+
+cad's core (`/host`, `/workspace`, `/design`, `/schema`, `/edit`, `/explain`, `/links`) also loads in a browser
+through a bundler, with the workspace and the kit's files held in memory: a page has no sandbox, so it builds only
+the designs it trusts ([cad's core in a browser](docs/running-designs.md#cads-core-in-a-browser)).
 
 The library prints nothing. What it has to say (a kit's rule set copied into `rules/`, an optimisation begun, a
 setting it could not use) is a note: kept in the workspace's `notes`, and on a build's result as `notes` where the

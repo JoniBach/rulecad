@@ -1,5 +1,5 @@
 // Layout files: projects/<project>/layouts/<name>.json, in the format @rulecad/keyboard-layout describes and reads.
-import path from 'node:path';
+import path from '#path';
 import { host, readJson } from './host.mjs';
 import { wsRoot, paths } from './workspace.mjs';
 import { plainName } from './names.mjs';

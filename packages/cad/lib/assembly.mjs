@@ -22,11 +22,12 @@
 // Beams are held to each other by joins (lib/joins.mjs): { "kind": "blind", "a": "y1.a", "b": "x1.back@120" }. Each puts
 // its operations on both beams and its screws into fasten before anything is built, and is checked once it is.
 import { host, readJson } from './host.mjs';
+import { env } from './env.mjs';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
-import fs from 'node:fs';
-import crypto from 'node:crypto';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import fs from '#fs';
+import crypto from '#crypto';
+import path from '#path';
+import { fileURLToPath } from '#url';
 import { evaluate, loadRuleSet } from './rules.mjs';
 import { estimatesFinding } from './estimates.mjs';
 import { wsRoot, workspace, withWorkspace, paths, printerOf, ruleSetOf } from './workspace.mjs';
@@ -1084,7 +1085,7 @@ function measured(a, b, centre) {
       .update(JSON.stringify([gearsCode, a, b, +centre.toFixed(6)]))
       .digest('hex')}.json`,
   );
-  const kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+  const kept = !env.CAD_NO_CACHE && readCacheJson(file);
   if (kept) return kept;
   const r = contact(a, b, { centre, steps: 12 }),
     keep = { findings: r.findings, backlash: r.backlash, error: r.error };

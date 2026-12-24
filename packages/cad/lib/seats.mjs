@@ -1,10 +1,9 @@
 // Seats and running fits, read from the parts as drawn: a slice across the axis, rays out from it. Whether a child turns
 // freely on its pin (joint.running), and whether a printed pocket is right for the bought bearing in it (fit.seat).
-import { createRequire } from 'node:module';
+import { readKitJson } from './host.mjs';
 import { sub, dot, cross, unit, top } from './helpers.mjs';
 import { jointTurns } from './joint-kinds.mjs';
 
-const require = createRequire(import.meta.url);
 const n3 = (x, d = 3) => String(Number(x.toFixed(d)));
 
 // Coordinates about an axis: z along it from O, x and y across it
@@ -114,7 +113,7 @@ export function printerRules(s) {
   const pick = (name) => {
     try {
       return Object.fromEntries(
-        Object.entries(require(`@rulecad/rules/${name}.json`).rules).map(([k, r]) => [k, r.value]),
+        Object.entries(readKitJson(`@rulecad/rules/${name}.json`).rules).map(([k, r]) => [k, r.value]),
       );
     } catch {
       return null;

@@ -3,13 +3,10 @@
 // additionalProperties, minProperties, items, prefixItems, minItems, maxItems, uniqueItems, anyOf, oneOf and $ref to
 // $defs or to another of these schemas by its file name (KEYWORDS; test/schema-keywords.test.mjs fails on a schema that uses any other). Problems come back with the
 // path to fix (variables.cap_h.unti: not allowed, did you mean unit?).
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { near } from './errors.mjs';
+import { readKitJson } from './host.mjs';
 import { JOINTS } from '@rulecad/model-link';
 
-const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'schemas');
 const cache = new Map();
 /**
  * A schema by name: one of the files cad reads (object, assembly, project, rules, layout, problem, outline), or of
@@ -17,7 +14,7 @@ const cache = new Map();
  * @param {'object' | 'assembly' | 'project' | 'rules' | 'layout' | 'problem' | 'outline' | 'check-output' | 'finding'} name
  */
 export function schema(name) {
-  if (!cache.has(name)) cache.set(name, JSON.parse(fs.readFileSync(path.join(DIR, `${name}.schema.json`), 'utf8')));
+  if (!cache.has(name)) cache.set(name, structuredClone(readKitJson(`@rulecad/cad/schemas/${name}.schema.json`)));
   const s = cache.get(name);
   // An assembly's joint types are @rulecad/model-link's JOINTS, the one table of them: the file's own list is a copy
   // for editors, held to the table by test/items.test.mjs

@@ -1,7 +1,9 @@
 // The host: how the core reads and writes, so it runs on more than Node's file system. The core (resolve, build,
-// check) does its file work through `host`; the CLI uses Node's (the default). A test, or later a browser, swaps in
-// another with useHost: memoryHost(files) keeps a workspace in memory, reading anything outside it (the tool's
-// packages, the published rule sets) from disk.
+// check) does its file work through `host`; the command uses Node's (lib/host-node.mjs, the default in Node), a page in
+// a browser one of its own (lib/web/no-host.mjs holds nothing until it sets one). Another is set with useHost, or given
+// to one workspace (workspace.mjs openWorkspace): memoryHost(files) keeps a workspace in memory, reading anything
+// outside it (the tool's packages, the published rule sets) through the host it is given as `outside` (Node's, in Node).
+// This module itself uses nothing of Node's, so it loads in a browser (test/browser-core.test.mjs).
 //   host.exists(file)  host.readText(file)  host.writeText(file, text)  host.list(dir)  host.mtime(file)  host.size(file)
 //   host.readBytes(file): optional, a file's bytes (for a hash of a file that may not be text; text where a host has none:
 //   hashOwnFile)
@@ -13,57 +15,82 @@
 //   reach the network (sandbox.mjs's runSandboxed, whose request this is). build() uses it for every design it doesn't
 //   run in its own process, a board's too, so a host for a browser or an editor's server never runs a design's code in
 //   the server itself. Node's host runs the design where it is; memoryHost copies the design's project from memory into
-//   a temporary folder for the sandbox to read, and removes it after. A host without runDesign runs a design only when
-//   the caller trusts it (build's { trusted: true }).
-import { AsyncLocalStorage } from 'node:async_hooks';
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+//   a temporary folder for the sandbox to read, and removes it after (Node's runMemoryDesign). A host without runDesign
+//   (a page's: a browser has no sandbox) runs a design only when the caller trusts it (build's { trusted: true }).
+//   host.kitFile(spec): where the host finds a file of the kit's packages, by its name as an import names it
+//   ('@rulecad/rules/x1c.json', '@rulecad/cad/schemas/object.schema.json'), for the core to read through the host:
+//   Node's where Node resolves it; a page's at /node_modules/<spec> unless its host says otherwise
+//   host.moduleUrl(spec): the URL a design loaded from its text imports a package by ('@jscad/modeling'), where the host
+//   knows one (Node's); else the import is left for the page's import map
+//   host.resolveFrom(spec, from), host.lookupPaths(name, from): where a package is installed, as a module at `from`
+//   finds it (Node's require.resolve and its paths), for the salts worked out from the kit's sources (design.mjs);
+//   Node's alone
+// A host given in part takes the rest from the default (useHost, openWorkspace): never, though, Node's ways to run,
+// load or hash a design from the disc unless it reads the disc as Node's host does (over, below), so a host that reads
+// a workspace of its own never has a design of the same name on the disc run in its place.
+import { AsyncLocalStorage } from '#async-hooks';
+import crypto from '#crypto';
+import path from '#path';
+import { defaultHost } from '#default-host';
 import { CadError } from './errors.mjs';
-import { designPlace } from './design-place.mjs';
+import { utf8Length, utf8Bytes, toBase64 } from './bytes.mjs';
 
-/** Node's file system. */
-export const nodeHost = {
-  name: 'node',
-  exists: (f) => fs.existsSync(f),
-  readText: (f) => fs.readFileSync(f, 'utf8'),
-  readBytes: (f) => fs.readFileSync(f),
-  writeText: (f, text) => {
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, text);
-  },
-  list: (d) => (fs.existsSync(d) ? fs.readdirSync(d) : []),
-  mtime: (f) => fs.statSync(f).mtimeMs,
-  size: (f) => fs.statSync(f).size,
-  remove: (f) => fs.rmSync(f, { force: true }),
-  touch: (f) => {
-    const now = new Date();
-    fs.utimesSync(f, now, now);
-  },
-  loadModule: async (f) => (await import('./design-imports.mjs')).loadDesign(path.resolve(f)), // (its import hook is set up only when a design is first run here)
-  importsOf: async (f) => (await import('./design-imports.mjs')).importsOf(path.resolve(f)),
-  runDesign: (request) => import('./sandbox.mjs').then((s) => s.runSandboxed(request)), // (loaded when first used: sandbox.mjs reads the workspace, which reads through this host)
-};
+/**
+ * A host: how the core reads and writes a workspace (above). The default's (Node's, or a page's) where a host is given
+ * in part.
+ * @typedef {{ name: string, root?: string, exists: (f: string) => boolean, readText: (f: string) => string,
+ *   readBytes?: (f: string) => Uint8Array | string, writeText: (f: string, text: string) => void,
+ *   list: (d: string) => string[], mtime: (f: string) => number, size: (f: string) => number,
+ *   remove: (f: string) => void, touch: (f: string) => void, loadModule?: (f: string) => Promise<any>,
+ *   importsOf?: (f: string) => Promise<string[]>, runDesign?: (request: any) => Promise<any>,
+ *   runMemoryDesign?: (request: any, memory: { root: string, files: Map<string, string> }) => Promise<any>,
+ *   hashFile?: (f: string, most: number) => { hash: string, size: number }, kitFile?: (spec: string) => string,
+ *   moduleUrl?: (spec: string) => string, resolveFrom?: (spec: string, from: string) => string,
+ *   lookupPaths?: (name: string, from: string) => string[], files?: Map<string, string> }} Host
+ */
+
+/** The host in use where none is set: Node's file system in Node (host-node.mjs), none in a browser. */
+export { defaultHost };
+
+// What a design is run, loaded or hashed by straight from the disc: only for a host that reads files as the default
+// does (or that gives its own). A host that reads a workspace of its own (in memory, an editor's buffers) and took
+// these from Node's would have the sandbox run the design file on the disc, not the text the host holds.
+const FROM_DISC = ['runDesign', 'runMemoryDesign', 'loadModule', 'importsOf', 'hashFile'];
+const READS = ['exists', 'readText', 'readBytes', 'list'];
+/**
+ * A host given in part, completed from the default host: what it leaves out is the default's, but for the ways to run,
+ * load and hash a design from the disc (runDesign, runMemoryDesign, loadModule, importsOf, hashFile), which it takes
+ * only where it reads files as the default does (its exists, readText, readBytes and list are the default's own). Such
+ * a host is not named 'node' either, even if it says so: it is named 'custom' unless it gives a name of its own.
+ * @param {Partial<Host>} h @returns {Host}
+ */
+export function over(h) {
+  if (h === defaultHost) return defaultHost;
+  const whole = /** @type {any} */ ({ ...defaultHost, ...h });
+  const readsTheDisc = READS.every((k) => whole[k] === /** @type {any} */ (defaultHost)[k]);
+  if (readsTheDisc) return whole;
+  for (const k of FROM_DISC) if (!Object.hasOwn(h, k)) delete whole[k];
+  // (nor Node's name: the core takes a host named 'node' for Node's file system, with its trust list and sandbox)
+  if (whole.name === 'node') whole.name = 'custom';
+  return whole;
+}
 
 // The host a call is served by: the host of the workspace it runs in (workspace.mjs openWorkspace and withWorkspace,
 // carried through every await of the call by an AsyncLocalStorage), else the process's own (useHost's, Node's unless a
 // test or a browser sets another). Two workspaces open in one process, each with its own host, so never share one.
 const scope = new AsyncLocalStorage();
-let current = nodeHost;
+let current = /** @type {Host} */ (defaultHost);
 const inUse = () => scope.getStore()?.host ?? current;
 /** The host the core uses now: the workspace's own, inside withWorkspace; else the process's (useHost). */
 export const host = new Proxy({}, { get: (_, k) => inUse()[k] });
 /**
  * The host object itself that `host` serves now (the workspace's own, else the process's).
- * @returns {typeof nodeHost}
+ * @returns {Host}
  */
 export const hostInUse = () => inUse();
 /**
  * The process's own host, as useHost last set it: what a call outside any workspace's scope is served by.
- * @returns {typeof nodeHost}
+ * @returns {Host}
  */
 export const processHost = () => current;
 /**
@@ -74,10 +101,13 @@ export const processHost = () => current;
 export const inScope = (ws, fn) => scope.run(ws, fn);
 /** The workspace a call runs in (inScope), or undefined outside one. @returns {{ host: object } | undefined} */
 export const scoped = () => scope.getStore();
-/** Use another host (until the returned function is called). @param {Partial<typeof nodeHost>} h @returns {() => void} */
+/**
+ * Use another host (until the returned function is called): what it leaves out is the default host's (over).
+ * @param {Partial<Host>} h @returns {() => void}
+ */
 export function useHost(h) {
   const before = current;
-  current = { ...nodeHost, ...h };
+  current = over(h);
   return () => {
     current = before;
   };
@@ -120,37 +150,20 @@ const refused = (f, code, why) => Object.assign(new Error(`${f} ${why}`), { code
 /**
  * The SHA-256 of a file's bytes (hex) and how many there are, read through the host and checked first as readOwnText
  * checks it (a host that keeps only text, as a workspace in memory does, gives its text). For readers that hash a file
- * whatever it holds. Node's file system reads it a piece at a time, so a large file never sits in memory whole, and
- * opens it without waiting, so a named pipe (a FIFO, which waits for a writer that never comes) is refused at once,
- * with code ENOTFILE; a folder is refused with code EISDIR, and a file of more than `most` bytes with code EFBIG.
+ * whatever it holds. Node's file system reads it a piece at a time (host-node.mjs hashFile), so a large file never sits
+ * in memory whole, and opens it without waiting, so a named pipe (a FIFO, which waits for a writer that never comes) is
+ * refused at once, with code ENOTFILE; a folder is refused with code EISDIR, and a file of more than `most` bytes with
+ * code EFBIG.
  * @param {string} f @param {number} [most] @returns {{ hash: string, size: number }}
  */
 export function hashOwnFile(f, most = Infinity) {
-  const file = guard(f);
-  if (host.readBytes !== nodeHost.readBytes) {
-    const b = host.readBytes ? host.readBytes(file) : host.readText(file),
-      size = Buffer.byteLength(b);
-    if (size > most) throw refused(file, 'EFBIG', `holds more than ${most} bytes`);
-    return { hash: crypto.createHash('sha256').update(b).digest('hex'), size };
-  }
-  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
-  try {
-    const s = fs.fstatSync(fd);
-    if (s.isDirectory()) throw refused(file, 'EISDIR', 'is a folder');
-    if (!s.isFile()) throw refused(file, 'ENOTFILE', 'is neither a file nor a folder');
-    if (s.size > most) throw refused(file, 'EFBIG', `holds more than ${most} bytes`);
-    const h = crypto.createHash('sha256'),
-      buf = Buffer.allocUnsafe(Math.min(1 << 20, Math.max(1, s.size)));
-    let size = 0;
-    for (let got; (got = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) {
-      size += got;
-      if (size > most) throw refused(file, 'EFBIG', `holds more than ${most} bytes`);
-      h.update(buf.subarray(0, got));
-    }
-    return { hash: h.digest('hex'), size };
-  } finally {
-    fs.closeSync(fd);
-  }
+  const file = guard(f),
+    h = inUse();
+  if (h.hashFile) return h.hashFile(file, most);
+  const b = h.readBytes ? h.readBytes(file) : h.readText(file),
+    size = typeof b === 'string' ? utf8Length(b) : b.byteLength;
+  if (size > most) throw refused(file, 'EFBIG', `holds more than ${most} bytes`);
+  return { hash: crypto.createHash('sha256').update(b).digest('hex'), size };
 }
 
 /**
@@ -180,24 +193,13 @@ export function readJson(f) {
   }
 }
 
-// The folder of node_modules the tool finds JSCAD in: a copy of a project in memory reaches its packages through it
-function toolModules() {
-  for (
-    let d = path.dirname(createRequire(import.meta.url).resolve('@jscad/modeling'));
-    path.dirname(d) !== d;
-    d = path.dirname(d)
-  )
-    if (path.basename(d) === 'node_modules') return d;
-  return null;
-}
-
 // Whether `f` is the folder `root` or lies inside it, by whole folder names: /root2 is not inside /root, as it was when
 // this compared the start of the two names (a workspace in memory at /rulecad-memory then read and wrote the files of
 // /rulecad-memory2 as its own). On macOS and Windows, whose discs do not tell capitals from small letters (nor, on
 // macOS, an accented letter written whole from one written as a letter and a mark: é and e with a combining accent), a
 // path that differs from root only so counts as inside too: it is then looked up in memory, where it is not, rather
 // than read from the disc, where it could be a file of the folder root names (issue #500).
-const FOLDS = process.platform === 'darwin' || process.platform === 'win32';
+const FOLDS = ['darwin', 'win32'].includes(globalThis.process?.platform);
 /**
  * Whether `f` is `root` or lies inside it, comparing whole folder names (capitals and accents' spelling aside on macOS
  * and Windows).
@@ -210,20 +212,26 @@ export function insideRoot(root, f) {
 }
 
 /**
- * A workspace in memory: { [path]: text } under root. Reads outside root come from disk (the tool, its rule sets);
- * writes stay in memory. A design module is loaded from its text, its imports of @jscad/modeling and @rulecad/shapes
- * pointed at the installed packages, when it runs in the tool's process (trusted); otherwise runDesign copies its
- * project's files into a temporary folder, with a link to the tool's packages, and runs it in the sandbox from there.
- * @param {Record<string, string>} files paths relative to root @param {{ root?: string }} [options]
+ * A workspace in memory: { [path]: text } under root. Reads outside root go to `outside` (the tool, its rule sets: Node's
+ * file system in Node unless said; in a browser, a host of the page's that holds them); writes stay in memory. A design
+ * module is loaded from its text, its imports of @jscad/modeling and @rulecad/shapes pointed at the URLs `modules`
+ * gives, else those `outside` knows (Node's: the installed packages), else left for the page's import map, when it runs
+ * in the tool's process (trusted). Otherwise, where `outside` can run one from memory (Node's runMemoryDesign), its
+ * project's files are copied into a temporary folder, with a link to the tool's packages, and it runs in the sandbox
+ * from there; a host whose `outside` can't (a page's) has no runDesign, and runs a design only when trusted.
+ * @param {Record<string, string>} files paths relative to root
+ * @param {{ root?: string, outside?: Partial<Host>, modules?: Record<string, string> }} [options]
+ * @returns {Host & { root: string, files: Map<string, string> }}
  */
-export function memoryHost(files = {}, { root = '/rulecad-memory' } = {}) {
+export function memoryHost(files = {}, { root = '/rulecad-memory', outside = defaultHost, modules = {} } = {}) {
   root = path.resolve(root); // (given with a trailing slash, or ../ in it: the one folder)
+  const out = over(outside);
   const mem = new Map(Object.entries(files).map(([k, v]) => [path.resolve(root, k), v])),
     times = new Map();
   const inside = (f) => insideRoot(root, f);
   const tick = () => Date.now() + times.size;
-  const req = createRequire(import.meta.url);
-  const bare = (spec) => pathToFileURL(req.resolve(spec)).href;
+  const urlOf = (spec) => modules[spec] ?? out.moduleUrl?.(spec);
+  const missing = (f) => Object.assign(new Error(`ENOENT: no such file, '${f}'`), { code: 'ENOENT' });
   const writeText = (f, text) => {
       mem.set(path.resolve(f), text);
       times.set(path.resolve(f), tick());
@@ -233,86 +241,102 @@ export function memoryHost(files = {}, { root = '/rulecad-memory' } = {}) {
     };
   MEMORY_WRITERS.add(writeText);
   MEMORY_WRITERS.add(remove);
-  return {
+  const h = {
     name: 'memory',
     root,
     files: mem,
     exists: (f) =>
       inside(f)
         ? mem.has(path.resolve(f)) || [...mem.keys()].some((k) => k.startsWith(path.resolve(f) + path.sep))
-        : fs.existsSync(f),
+        : out.exists(f),
     readText: (f) => {
-      if (!inside(f)) return fs.readFileSync(f, 'utf8');
+      if (!inside(f)) return out.readText(f);
       const t = mem.get(path.resolve(f));
-      if (t == null) throw Object.assign(new Error(`ENOENT: no such file, '${f}'`), { code: 'ENOENT' });
+      if (t == null) throw missing(f);
       return t;
     },
     readBytes: (f) => {
-      if (!inside(f)) return fs.readFileSync(f);
+      if (!inside(f)) return out.readBytes ? out.readBytes(f) : out.readText(f);
       const t = mem.get(path.resolve(f));
-      if (t == null) throw Object.assign(new Error(`ENOENT: no such file, '${f}'`), { code: 'ENOENT' });
-      return Buffer.from(t, 'utf8');
+      if (t == null) throw missing(f);
+      return utf8Bytes(t);
     },
     writeText,
     list: (d) => {
-      if (!inside(d)) return fs.existsSync(d) ? fs.readdirSync(d) : [];
+      if (!inside(d)) return out.list(d);
       const p = path.resolve(d) + path.sep;
       return [
         ...new Set([...mem.keys()].filter((k) => k.startsWith(p)).map((k) => k.slice(p.length).split(path.sep)[0])),
       ];
     },
-    mtime: (f) => (inside(f) ? times.get(path.resolve(f)) || 0 : fs.statSync(f).mtimeMs),
-    size: (f) => (inside(f) ? Buffer.byteLength(mem.get(path.resolve(f)) ?? '', 'utf8') : fs.statSync(f).size),
+    mtime: (f) => (inside(f) ? times.get(path.resolve(f)) || 0 : out.mtime(f)),
+    size: (f) => (inside(f) ? utf8Length(mem.get(path.resolve(f)) ?? '') : out.size(f)),
     remove,
     touch: (f) => {
       times.set(path.resolve(f), tick());
     },
     loadModule: (f) => {
-      const src = (inside(f) ? mem.get(path.resolve(f)) : fs.readFileSync(f, 'utf8')).replace(
+      const src = (inside(f) ? mem.get(path.resolve(f)) : out.readText(f)).replace(
         /from\s+'(@jscad\/modeling|@rulecad\/shapes)'/g,
-        (_, s) => `from '${bare(s)}'`,
+        (whole, s) => (urlOf(s) ? `from '${urlOf(s)}'` : whole),
       );
-      return import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
+      return import(`data:text/javascript;base64,${toBase64(src)}`);
     },
     importsOf: async () => [], // (a module loaded from its text can't import a file of its project)
-    runDesign: async (request) => {
-      const { d } = request;
-      if (!inside(d.js)) return nodeHost.runDesign(request); // (a design on disk runs where it is)
-      // (its project, the folder copied: <root>/projects/<project>, from <project>/objects/<name>.js; anywhere else
-      // is refused by the build before it gets here, and by the sandbox in the copy, issue #792)
-      const place = designPlace(d.js, (f) => f === path.resolve(root, 'projects'));
-      if (!place)
-        throw new CadError(
-          'design.place',
-          `${d.js} is not in a project's objects folder, so the design isn't run: a design file belongs in its project's objects folder, as projects/<project>/objects/<name>.js with its .json beside it`,
-          { file: d.js },
-        );
-      const project = place.dir;
-      const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-memory-design-')));
-      try {
-        const copy = path.join(tmp, 'projects', path.basename(project));
-        for (const [f, text] of mem)
-          if (f.startsWith(project + path.sep)) {
-            const to = path.join(copy, path.relative(project, f));
-            fs.mkdirSync(path.dirname(to), { recursive: true });
-            fs.writeFileSync(to, text);
-          }
-        fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify({ type: 'module' }));
-        const modules = toolModules();
-        if (modules) fs.symlinkSync(modules, path.join(tmp, 'node_modules'), 'junction');
-        return await nodeHost.runDesign({
-          ...request,
-          d: { ...d, js: path.join(copy, path.relative(project, path.resolve(d.js))) },
-          read: [...(request.read || []), tmp],
-        });
-      } finally {
-        try {
-          fs.unlinkSync(path.join(tmp, 'node_modules'));
-        } catch {
-          // (the link was never made, or is gone already: the folder is removed whole below)
-        }
-        fs.rmSync(tmp, { recursive: true, force: true });
-      } // (the link first, on its own: never a walk into the tool's packages)
-    },
+    // (where the kit's packages are: the outside host's to say)
+    ...Object.fromEntries(KIT.filter((k) => out[k]).map((k) => [k, out[k]])),
   };
+  // (run in the sandbox only where the host outside can run a design from memory: Node's; a design outside the
+  // workspace, named by its path on the disc, runs where it is)
+  if (out.runMemoryDesign && out.runDesign) {
+    const fromMemory = out.runMemoryDesign,
+      onDisc = out.runDesign;
+    /** @type {any} */ (h).runDesign = async (request) =>
+      inside(request.d.js) ? fromMemory(request, { root, files: mem }) : onDisc(request);
+  }
+  return h;
+}
+
+const KIT = ['kitFile', 'moduleUrl', 'resolveFrom', 'lookupPaths'];
+const cannotFind = (spec) =>
+  new CadError(
+    'host.packages',
+    `this host can't look up where ${spec} is installed: work that needs to (a salt worked out from the kit's sources, a package's version) runs with Node's host`,
+  );
+/**
+ * The file `spec` names as a module at `from` finds it (Node's require.resolve from there), through the host in use.
+ * @param {string} spec @param {string} from a file (a package.json, or a module) @returns {string}
+ */
+export function resolveFrom(spec, from) {
+  const h = inUse();
+  if (!h.resolveFrom) throw cannotFind(spec);
+  return h.resolveFrom(spec, from);
+}
+/**
+ * The folders a module at `from` looks for package `name` in, nearest first (Node's require.resolve.paths), through the
+ * host in use; none where the host can't look.
+ * @param {string} name @param {string} from @returns {string[]}
+ */
+export const lookupPaths = (name, from) => inUse().lookupPaths?.(name, from) ?? [];
+
+/**
+ * Where the host in use finds a file of the kit's packages, by its name as an import names it ('@rulecad/rules/x1c.json',
+ * '@rulecad/cad/schemas/object.schema.json'): its kitFile's answer, else /node_modules/<spec>, where a page puts them.
+ * @param {string} spec @returns {string}
+ */
+export const kitFile = (spec) => inUse().kitFile?.(spec) ?? path.join('/node_modules', spec);
+
+// (each host's own: two hosts may hold two copies of the kit)
+const kitJson = new WeakMap();
+/**
+ * A JSON file of the kit's packages ('@rulecad/rules/pla.json'), read through the host in use the first time it is
+ * asked for, and kept: the kit's files don't change under a run.
+ * @param {string} spec @returns {any}
+ */
+export function readKitJson(spec) {
+  const h = inUse();
+  let kept = kitJson.get(h);
+  if (!kept) kitJson.set(h, (kept = new Map()));
+  if (!kept.has(spec)) kept.set(spec, JSON.parse(h.readText(kitFile(spec))));
+  return kept.get(spec);
 }
