@@ -14,7 +14,9 @@ your printer or your parts. If you measured something:
 - **Or a pull request**: change the value in `packages/rules/<set>.json`, set `"kind": "measured"`, and say how in
   `"rule"` and where in `"source"`. Set `"checked"` to the date. Then run `node scripts/trust-note.mjs`: it counts the
   figures by kind into the README's "How far to trust the numbers", and `test/trust-note.test.mjs` fails until the
-  count is current (so does a rule added or removed, and a reading added to a bench ledger).
+  count is current (so does a rule added or removed, and a reading added to a bench ledger). Run
+  `node scripts/rule-modules.mjs` too and commit the `<set>.mjs` it writes: the libraries read each set from that
+  module, made from its `.json`, and `packages/rules/test/modules.test.mjs` fails until it matches.
 
 Kinds, from most to least trusted: `measured` (you checked it), `spec` (the maker's or a standard body's own document,
 named in the source), `community` (a widely used figure from anyone else: a shop's listing, a wiki, KiCad's library, a
@@ -60,7 +62,8 @@ files your change bears on, and leave the whole of it to CI:
   `RULECAD_SLOW_TESTS=1 node --test packages/cad/test/examples.test.mjs`.
 - The browser tests one file at a time, the same way: `node --test test/exports.browser.mjs` (every small package in a
   browser), `test/viewer.browser.mjs` (the model page), `test/docs.browser.mjs` (the docs site) and
-  `test/live.browser.mjs` (the live view) and `test/cad-core.browser.mjs` (cad's core set in a page). They need Chrome or Chromium, and skip without one; set `CAD_CHROME` to
+  `test/live.browser.mjs` (the live view), `test/cad-core.browser.mjs` (cad's core set in a page) and
+  `test/cdn.browser.mjs` (every small package from servers that behave as esm.sh and jsDelivr do). They need Chrome or Chromium, and skip without one; set `CAD_CHROME` to
   its path where they do not find it.
 - On a machine with little memory, give `--test-concurrency=2`, so that no more than two files run at once.
 

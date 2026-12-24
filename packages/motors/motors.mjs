@@ -8,16 +8,16 @@
 // N m (as data sheets give torque; performance() gives N·mm beside it, torqueNmm, the unit of every torque in the
 // kit's design libraries), rpm, kg.
 import jscad from '@jscad/modeling';
-import nema17 from '@rulecad/rules/nema17.json' with { type: 'json' };
-import nema14 from '@rulecad/rules/nema14.json' with { type: 'json' };
-import byj from '@rulecad/rules/28byj48.json' with { type: 'json' };
-import n20 from '@rulecad/rules/n20.json' with { type: 'json' };
-import sg90 from '@rulecad/rules/sg90.json' with { type: 'json' };
-import mg90s from '@rulecad/rules/mg90s.json' with { type: 'json' };
-import bldc2204 from '@rulecad/rules/bldc2204.json' with { type: 'json' };
-import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
-import engagementSet from '@rulecad/rules/engagement.json' with { type: 'json' };
-import vocabulary from '@rulecad/rules/vocabulary.json' with { type: 'json' };
+import nema17 from '@rulecad/rules/nema17.mjs';
+import nema14 from '@rulecad/rules/nema14.mjs';
+import byj from '@rulecad/rules/28byj48.mjs';
+import n20 from '@rulecad/rules/n20.mjs';
+import sg90 from '@rulecad/rules/sg90.mjs';
+import mg90s from '@rulecad/rules/mg90s.mjs';
+import bldc2204 from '@rulecad/rules/bldc2204.mjs';
+import x1c from '@rulecad/rules/x1c.mjs';
+import engagementSet from '@rulecad/rules/engagement.mjs';
+import vocabulary from '@rulecad/rules/vocabulary.mjs';
 import { fixingModel, threads, holeModel, hole, counterboreModel, counterbore } from '@rulecad/fixings';
 import { shaftBore, SHAFT_FITS, seal } from '@rulecad/shapes';
 // the small helpers shared with fixings and frames; OUT: how far fixings' cutters start outside the face they enter by,

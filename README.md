@@ -13,7 +13,8 @@ printed will go beside it). [The gallery](docs/guides/gallery.md) has a picture 
 gearboxes, a drawing arm, frames of beams, optimised parts and a keyboard board.
 
 **Documentation:** [a page for each library](https://jonibach.github.io/rulecad/docs/), with live demonstrations of
-the ones that run in a browser.
+the ones that run in a browser. [Use it in a browser](docs/guides/browser.md) says how to load the libraries in a page:
+from a CDN with the kit's import map, from a CDN alone, or from your own copy of the files.
 
 **The tool:** [`@rulecad/cad`](packages/cad) is the `cad` command that puts them together. Design in JSCAD from
 rules you can trace, check for printing and fit, version by what fits, share as a link, and export for the printer:

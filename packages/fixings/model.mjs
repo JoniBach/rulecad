@@ -2,35 +2,35 @@
 // thread is one rule set in @rulecad/rules, so its numbers are open data and live there, not here; a workspace's own
 // rule set for a thread is used before the kit's. Also here: the name grammar, the printer's rules as fixings reads
 // them, and the few rules this package adds. Units: mm, degrees, grams.
-import m1_6 from '@rulecad/rules/m1_6.json' with { type: 'json' };
-import m2 from '@rulecad/rules/m2.json' with { type: 'json' };
-import m2_5 from '@rulecad/rules/m2_5.json' with { type: 'json' };
-import m3 from '@rulecad/rules/m3.json' with { type: 'json' };
-import m4 from '@rulecad/rules/m4.json' with { type: 'json' };
-import m5 from '@rulecad/rules/m5.json' with { type: 'json' };
-import m6 from '@rulecad/rules/m6.json' with { type: 'json' };
-import m8 from '@rulecad/rules/m8.json' with { type: 'json' };
-import m10 from '@rulecad/rules/m10.json' with { type: 'json' };
-import m12 from '@rulecad/rules/m12.json' with { type: 'json' };
-import unc_4_40 from '@rulecad/rules/unc_4_40.json' with { type: 'json' };
-import unc_6_32 from '@rulecad/rules/unc_6_32.json' with { type: 'json' };
-import unc_8_32 from '@rulecad/rules/unc_8_32.json' with { type: 'json' };
-import unc_10_24 from '@rulecad/rules/unc_10_24.json' with { type: 'json' };
-import unf_10_32 from '@rulecad/rules/unf_10_32.json' with { type: 'json' };
-import unc_1_4_20 from '@rulecad/rules/unc_1_4_20.json' with { type: 'json' };
-import unc_5_16_18 from '@rulecad/rules/unc_5_16_18.json' with { type: 'json' };
-import unc_3_8_16 from '@rulecad/rules/unc_3_8_16.json' with { type: 'json' };
-import pt_k22 from '@rulecad/rules/pt_k22.json' with { type: 'json' };
-import pt_k25 from '@rulecad/rules/pt_k25.json' with { type: 'json' };
-import pt_k30 from '@rulecad/rules/pt_k30.json' with { type: 'json' };
-import pt_k35 from '@rulecad/rules/pt_k35.json' with { type: 'json' };
-import pt_k40 from '@rulecad/rules/pt_k40.json' with { type: 'json' };
-import pt_k50 from '@rulecad/rules/pt_k50.json' with { type: 'json' };
-import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+import m1_6 from '@rulecad/rules/m1_6.mjs';
+import m2 from '@rulecad/rules/m2.mjs';
+import m2_5 from '@rulecad/rules/m2_5.mjs';
+import m3 from '@rulecad/rules/m3.mjs';
+import m4 from '@rulecad/rules/m4.mjs';
+import m5 from '@rulecad/rules/m5.mjs';
+import m6 from '@rulecad/rules/m6.mjs';
+import m8 from '@rulecad/rules/m8.mjs';
+import m10 from '@rulecad/rules/m10.mjs';
+import m12 from '@rulecad/rules/m12.mjs';
+import unc_4_40 from '@rulecad/rules/unc_4_40.mjs';
+import unc_6_32 from '@rulecad/rules/unc_6_32.mjs';
+import unc_8_32 from '@rulecad/rules/unc_8_32.mjs';
+import unc_10_24 from '@rulecad/rules/unc_10_24.mjs';
+import unf_10_32 from '@rulecad/rules/unf_10_32.mjs';
+import unc_1_4_20 from '@rulecad/rules/unc_1_4_20.mjs';
+import unc_5_16_18 from '@rulecad/rules/unc_5_16_18.mjs';
+import unc_3_8_16 from '@rulecad/rules/unc_3_8_16.mjs';
+import pt_k22 from '@rulecad/rules/pt_k22.mjs';
+import pt_k25 from '@rulecad/rules/pt_k25.mjs';
+import pt_k30 from '@rulecad/rules/pt_k30.mjs';
+import pt_k35 from '@rulecad/rules/pt_k35.mjs';
+import pt_k40 from '@rulecad/rules/pt_k40.mjs';
+import pt_k50 from '@rulecad/rules/pt_k50.mjs';
+import x1c from '@rulecad/rules/x1c.mjs';
 import { r3, mm, isNum, shown, near, finding, refuse } from './util.mjs';
-import engagementSet from '@rulecad/rules/engagement.json' with { type: 'json' };
-import s275 from '@rulecad/rules/s275.json' with { type: 'json' };
-import ss304 from '@rulecad/rules/ss304.json' with { type: 'json' };
+import engagementSet from '@rulecad/rules/engagement.mjs';
+import s275 from '@rulecad/rules/s275.mjs';
+import ss304 from '@rulecad/rules/ss304.mjs';
 
 const KIT = [
   m1_6,

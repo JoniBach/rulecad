@@ -7,7 +7,7 @@
 // the fit grips with. magnetSeat is the pocket to subtract, magnet the magnet's solid. Units: mm, N, MPa, grams.
 import jscad from '@jscad/modeling';
 import { crushRibs } from '@rulecad/shapes';
-import magnetSet from '@rulecad/rules/magnets.json' with { type: 'json' };
+import magnetSet from '@rulecad/rules/magnets.mjs';
 import { DEFAULTS, printerOf, rest, finding, positive, oneOf, isNum, shown, mm, r3 } from './model.mjs';
 import { along, bore, teardrop, UP, OUT } from './draw.mjs';
 import { directionOf, pointOf, optionsOf, said } from './holes.mjs';

@@ -8,7 +8,10 @@
   },
   "files": [
     "*.json",
+    "*.mjs",
     "outlines/*.json",
+    "outlines/*.mjs",
+    "!test.mjs",
     "drawings/*.svg",
     "README.md",
     "CHANGELOG.md",

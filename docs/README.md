@@ -17,6 +17,10 @@ The libraries' documentation site is published beside the model page at https://
   into the site with JSCAD's browser build, joined by an import map); the rest are shown with real output made at
   build time: boards from @rulecad/pcb, a project from create-rulecad, and `cad check`, `cad rules`, `cad preview`
   and `cad link` on it.
+- It publishes `importmap.json` beside the pages: the import map for everyone else's pages, every small package on
+  jsDelivr at the version in the repository, made from the packages' exports by `scripts/import-map.mjs` (which makes
+  the site's own map too). The guide [Use it in a browser](guides/browser.md) points readers at it, and
+  `test/cdn.browser.mjs` loads every package through it.
 - It makes a reference page for each package too, `reference/<package>/`, and a list of them at `reference/`: every
   name each of its entries exports, with its signature and the first sentence of its JSDoc, read from the modules by
   `scripts/reference.mjs` with the TypeScript compiler, as `npm run types` makes the declarations.

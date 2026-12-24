@@ -8,9 +8,9 @@
 // clear of the slot all round by the printer's fit; laid on the bed it prints floor down. Units: mm, grams, newtons.
 import jscad from '@jscad/modeling';
 import { nutTrapModel, nutTrap, holeModel, hole, DEFAULTS as FIX } from '@rulecad/fixings';
-import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
-import pla from '@rulecad/rules/pla.json' with { type: 'json' };
-import petg from '@rulecad/rules/petg.json' with { type: 'json' };
+import x1c from '@rulecad/rules/x1c.mjs';
+import pla from '@rulecad/rules/pla.mjs';
+import petg from '@rulecad/rules/petg.mjs';
 import { SETS, FIELDS } from './catalogue.mjs';
 import { anticlockwise } from '@rulecad/fea/geom';
 import { profileModel, slotModel, slotPath, slotNuts } from './profile.mjs';

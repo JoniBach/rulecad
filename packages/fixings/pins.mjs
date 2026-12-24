@@ -8,7 +8,7 @@
 // re-exports them from here). Units: mm, N, MPa, grams.
 import jscad from '@jscad/modeling';
 import { teardropHole, seal } from '@rulecad/shapes';
-import pinSet from '@rulecad/rules/pins.json' with { type: 'json' };
+import pinSet from '@rulecad/rules/pins.mjs';
 import { DEFAULTS, printerOf, rest, finding, positive, oneOf, isNum, shown, mm, r3 } from './model.mjs';
 import { along, bore, lathe, LIGHT } from './draw.mjs';
 import { directionOf, pointOf, optionsOf, said } from './holes.mjs';

@@ -369,6 +369,12 @@ console.log(v.x1c.line, v['bearing-608'].outer_diameter); // the printer's line 
 
 Name each set in `uses` as its file is named (`bearing-608` for `bearing-608.json`), and hand it in under that name.
 
+**Each set as a module too.** Beside every set's `.json` is a `.mjs` module with the same figures as its default
+export (`import x1c from '@rulecad/rules/x1c.mjs'`), made from the `.json` by the repository's
+`scripts/rule-modules.mjs`. A module loads everywhere: in Node, in a bundler, through an import map and from the CDNs,
+esm.sh and jsDelivr, which cannot hand on a `.json` file imported as JSON. The kit's own libraries import this form.
+[Use it in a browser](https://jonibach.github.io/rulecad/docs/browser/) says how to load the kit in a page.
+
 **Printers.** Four printers ship, each with the stock 0.4 mm nozzle: `x1c` (Bambu Lab X1 Carbon), `p1s` (Bambu Lab
 P1S), `mk4` (Original Prusa MK4 and MK4S) and `ender3-v3` (Creality Ender-3 V3). Only the X1C's set holds figures
 measured on a real print. In the other three only the published figures are `spec` (the build volume, and the nozzle

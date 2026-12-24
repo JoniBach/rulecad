@@ -17,7 +17,7 @@
 import jscad from '@jscad/modeling';
 import { fixingsFor, DEFAULTS, threads, MATERIALS, MATERIAL_CLASSES } from './fixings.mjs';
 import { classOfStock, mm, mm2, shown } from './util.mjs';
-import hexkeySet from '@rulecad/rules/hexkey.json' with { type: 'json' };
+import hexkeySet from '@rulecad/rules/hexkey.mjs';
 
 const { mat4, vec3 } = jscad.maths;
 const r3 = (x) => +x.toFixed(3);

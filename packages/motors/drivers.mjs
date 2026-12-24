@@ -1,9 +1,9 @@
 // Drivers and the power budget. A stepper's current is set on its driver: the driver's limits and the trimmer's voltage
 // follow from it, and the supply's size follows from the whole machine. Figures come from the rule sets; findings are in
 // the kit's shape: { level, text, code, values }.
-import a4988 from '@rulecad/rules/a4988.json' with { type: 'json' };
-import drv8825 from '@rulecad/rules/drv8825.json' with { type: 'json' };
-import tmc2209 from '@rulecad/rules/tmc2209.json' with { type: 'json' };
+import a4988 from '@rulecad/rules/a4988.mjs';
+import drv8825 from '@rulecad/rules/drv8825.mjs';
+import tmc2209 from '@rulecad/rules/tmc2209.mjs';
 
 const SETS = { a4988, drv8825, tmc2209 };
 const n3 = (x, d = 3) => String(Number(x.toFixed(d)));

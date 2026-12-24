@@ -1,7 +1,7 @@
 // A blind join's hex key and its head: whether the key, put in through the access hole drilled across the beam its head
 // sits in, reaches the head straight. cad's frame sizing (a join it would write) and the frame generators (a join they
 // would make) ask the same question, as fasten.access does of a built frame. Units: mm.
-import HEXKEY from '@rulecad/rules/hexkey.json' with { type: 'json' };
+import HEXKEY from '@rulecad/rules/hexkey.mjs';
 import { beamModel } from './beam.mjs';
 import { outline } from './profile.mjs';
 import { refuse } from '@rulecad/fea';

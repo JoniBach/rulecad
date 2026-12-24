@@ -221,6 +221,14 @@ test("the docs' own demos are read with the rest", () => {
   assert.deepEqual(codeIn({ 'docs/src/demos/screws.mjs': "import m3 from '@rulecad/rules/m3.json'\n" }), [
     ['docs/src', 'table', 'm3'],
   ]);
+  // and as the module made from the set (issue #508), which is how the kit's own packages import them now
+  assert.deepEqual(codeIn({ 'docs/src/demos/screws.mjs': "import m3 from '@rulecad/rules/m3.mjs'\n" }), [
+    ['docs/src', 'table', 'm3'],
+  ]);
+  assert.deepEqual(
+    codeIn({ 'docs/src/demos/screws.mjs': "import m3 from '@rulecad/rules/m3.json' with { type: 'json' };\n" }),
+    [['docs/src', 'table', 'm3']],
+  );
 });
 
 test('a design reading its sizes through destructuring or a chain of names it gives them is not flagged', () => {

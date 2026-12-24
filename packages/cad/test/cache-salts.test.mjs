@@ -284,13 +284,14 @@ test('a kept build is keyed by the kit figures its helper packages read: a corre
   const inputs = design.buildInputs(),
     salt = design.buildSaltOf(inputs);
   assert.equal(salt, design.buildSaltOf(design.buildInputs()), 'the same inputs, the same key');
-  const m3 = fs.readFileSync(require2.resolve('@rulecad/rules/m3.json'), 'utf8'),
-    nema17 = fs.readFileSync(require2.resolve('@rulecad/rules/nema17.json'), 'utf8');
-  assert.equal(inputs.figures['@rulecad/rules/m3.json'], m3, "fixings' M3 figures are in the key");
-  assert.equal(inputs.figures['@rulecad/rules/nema17.json'], nema17, "motors' NEMA 17 figures are in the key");
+  // (the helpers read the rule sets as the modules made from them, issue #508: the module's text is what is keyed)
+  const m3 = fs.readFileSync(require2.resolve('@rulecad/rules/m3.mjs'), 'utf8'),
+    nema17 = fs.readFileSync(require2.resolve('@rulecad/rules/nema17.mjs'), 'utf8');
+  assert.equal(inputs.figures['@rulecad/rules/m3.mjs'], m3, "fixings' M3 figures are in the key");
+  assert.equal(inputs.figures['@rulecad/rules/nema17.mjs'], nema17, "motors' NEMA 17 figures are in the key");
   const corrected = {
     ...inputs,
-    figures: { ...inputs.figures, '@rulecad/rules/m3.json': m3.replace(/"value": ([\d.]+)/, '"value": 99$1') },
+    figures: { ...inputs.figures, '@rulecad/rules/m3.mjs': m3.replace(/"value": ([\d.]+)/, '"value": 99$1') },
   };
   assert.notDeepEqual(corrected.figures, inputs.figures, 'a figure is changed');
   // every rule set a helper package names in its code (not its tests) is in the key, however it is imported

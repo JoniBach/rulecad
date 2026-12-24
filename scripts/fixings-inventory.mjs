@@ -727,7 +727,8 @@ function codeItems(f, place, read) {
 function tableItems(f, place, read) {
   const text = read(f) || '',
     out = [];
-  for (const s of text.matchAll(/^\s*import\s+\w+\s+from\s+'@rulecad\/rules\/([\w-]+)\.json'/gm))
+  // (a set imported as its .json or as the module made from it, m3.mjs, issue #508: the same table either way)
+  for (const s of text.matchAll(/^\s*import\s+\w+\s+from\s+'@rulecad\/rules\/([\w-]+)\.(?:json|mjs)'/gm))
     if (SET_FILE.test(s[1])) out.push({ place, file: f, name: s[1], kind: 'table' });
   return out;
 }

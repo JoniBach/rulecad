@@ -5,6 +5,10 @@ scratch/
 docs/_site/
 # made by scripts, not written by hand
 packages/*/*.d.mts
+# the rule sets' modules, made from their .json by scripts/rule-modules.mjs and checked byte for byte against it
+packages/rules/*.mjs
+!packages/rules/test.mjs
+packages/rules/outlines/*.mjs
 packages/viewer/site/three.min.js
 packages/viewer/site/model-link/
 packages/viewer/site/printcheck.mjs
