@@ -59,8 +59,8 @@ Two formats are versioned on their own, and their READMEs already say how; they 
 | `@rulecad/cad` | the `cad` command, its options and what it prints | experimental |
 | `@rulecad/cad` | subpaths `./workspace`, `./rules`, `./design`, `./layout`, `./assembly`, `./versions`, `./status`, `./releases`, `./preview`, `./targets`, `./threemf`, `./host`, `./host-node`, `./links`, `./edit`, `./explain`, `./schema`, `./errors`, `./optimise`, `./check`, `./codes` | experimental |
 | `create-rulecad` | `npm create rulecad` and the workspace it writes | experimental |
-| `@rulecad/fea` | main entry; `./threads`, `./frame`, `./layout`, `./geom`, `./codes` | experimental |
-| `@rulecad/fit` | main entry | experimental |
+| `@rulecad/fea` | main entry; `./threads`, `./frame`, `./layout`, `./geom`, `./codes`, `./worker` | experimental |
+| `@rulecad/fit` | main entry; `./codes`, `./worker` | experimental |
 | `@rulecad/fixings` | main entry; `./check`, `./codes` (`./internal` is for the kit's own packages, never stable) | experimental |
 | `@rulecad/flexures` | main entry; `./bistables`, `./pivots`, `./lattices`, `./inputs`, `./codes` | experimental |
 | `@rulecad/frames` | main entry; `./check`, `./guides`, `./panels`, `./joints`, `./codes` | experimental |
@@ -69,12 +69,12 @@ Two formats are versioned on their own, and their READMEs already say how; they 
 | `@rulecad/model-link` | main entry; `./matrix`, `./codes` (the link format: as above) | experimental |
 | `@rulecad/motors` | main entry; `./diagram`, `./codes` | experimental |
 | `@rulecad/pcb` | main entry; `./codes` | experimental |
-| `@rulecad/printcheck` | main entry; `./codes` | experimental |
+| `@rulecad/printcheck` | main entry; `./codes`, `./worker` | experimental |
 | `@rulecad/robots` | main entry; `./codes` | experimental |
 | `@rulecad/rules` | the rule sets, each a file (`./*`) | experimental |
 | `@rulecad/shapes` | main entry; `./codes` | experimental |
 | `@rulecad/smooth` | main entry | experimental |
-| `@rulecad/topopt` | main entry; `./codes` | experimental |
+| `@rulecad/topopt` | main entry; `./codes`, `./worker` | experimental |
 | `@rulecad/variables` | main entry; `./codes` | experimental |
 | `@rulecad/versions` | main entry | experimental |
 | `@rulecad/viewer` | the model page and its files | experimental |

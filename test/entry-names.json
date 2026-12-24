@@ -364,12 +364,21 @@
   "@rulecad/fea/codes": [
     "codes"
   ],
+  "@rulecad/fea/worker": [
+    "feaWorker"
+  ],
   "@rulecad/fit": [
     "closest",
     "closestAt",
     "distanceToFace",
     "inside",
     "overlapAt"
+  ],
+  "@rulecad/fit/codes": [
+    "codes"
+  ],
+  "@rulecad/fit/worker": [
+    "fitWorker"
   ],
   "@rulecad/fixings": [
     "BOLT_NUTS",
@@ -1302,6 +1311,9 @@
   "@rulecad/printcheck/codes": [
     "codes"
   ],
+  "@rulecad/printcheck/worker": [
+    "printcheckWorker"
+  ],
   "@rulecad/robots": [
     "PAPER",
     "PATTERNS",
@@ -1432,6 +1444,9 @@
   ],
   "@rulecad/topopt/codes": [
     "codes"
+  ],
+  "@rulecad/topopt/worker": [
+    "topoptWorker"
   ],
   "@rulecad/variables": [
     "ANCHORS",
