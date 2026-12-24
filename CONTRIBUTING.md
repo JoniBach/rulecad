@@ -60,7 +60,7 @@ files your change bears on, and leave the whole of it to CI:
   `RULECAD_SLOW_TESTS=1 node --test packages/cad/test/examples.test.mjs`.
 - The browser tests one file at a time, the same way: `node --test test/exports.browser.mjs` (every small package in a
   browser), `test/viewer.browser.mjs` (the model page), `test/docs.browser.mjs` (the docs site) and
-  `test/live.browser.mjs` (the live view). They need Chrome or Chromium, and skip without one; set `CAD_CHROME` to
+  `test/live.browser.mjs` (the live view) and `test/cad-core.browser.mjs` (cad's core set in a page). They need Chrome or Chromium, and skip without one; set `CAD_CHROME` to
   its path where they do not find it.
 - On a machine with little memory, give `--test-concurrency=2`, so that no more than two files run at once.
 

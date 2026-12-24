@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { over, memoryHost, useHost, hostInUse, defaultHost, readJson, hashOwnFile } from '../lib/host.mjs';
@@ -148,4 +149,16 @@ test('a host given in part refuses a file past the limit by its size, before rea
   } finally {
     remove(ws);
   }
+});
+
+test('where a package is installed cannot be looked up on a host with no files, and says so with its own code', () => {
+  // (a browser's bundler takes lib/web/no-host.mjs as the default host: node --conditions=browser does the same)
+  const hostUrl = new URL('../lib/host.mjs', import.meta.url).href;
+  const script = `import assert from 'node:assert';
+import { resolveFrom } from ${JSON.stringify(hostUrl)};
+assert.throws(() => resolveFrom('@rulecad/rules', '/x/package.json'), { code: 'host.packages' });`;
+  const r = spawnSync(process.execPath, ['--conditions=browser', '--input-type=module', '-e', script], {
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
 });

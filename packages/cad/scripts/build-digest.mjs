@@ -10,4 +10,3 @@ import { makeDigest } from '../lib/design.mjs';
 
 const file = new URL('../build-digest.json', import.meta.url);
 fs.writeFileSync(file, `${JSON.stringify(makeDigest(), null, 2)}\n`);
-console.log(`wrote ${file.pathname}`);
