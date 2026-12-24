@@ -151,9 +151,12 @@ export function main(v) {
   VBUS pads, both its A4) gets a track between them, as its net joins the first. Pads that touch (a half hole in its
   header pad) are one copper already, and a plane net's pads each reach the plane.
 - **Fab checks for vias:** a via's ring is measured against JLCPCB's figures for vias (`via_annular_min`, `via_annular`:
-  its pad 0.1 mm wider than its hole, 0.15 preferred), a plated hole's against those for holes. Each via's hole is
-  measured edge to edge to the nearest track of another net (`via_hole_track`, 0.2 mm): JLCPCB measures from the hole,
-  so a small via's thin ring leaves less room than the copper clearance suggests.
+  its pad 0.1 mm wider than its hole, 0.15 preferred), a plated hole's against those for holes. A via's hole and pad
+  are held to the fab's smallest (`via_hole`, `via_pad`) whatever their shape: a slotted via by its slot's narrow
+  side, a via in a rectangular or oval pad by the pad's smaller side, one in a pad drawn as an outline by the
+  outline's narrowest way across. A plated hole in a surface pad of its own pin (a chip's thermal via) is a via
+  here. Each via's hole is measured edge to edge to the nearest track of another net (`via_hole_track`, 0.2 mm):
+  JLCPCB measures from the hole, so a small via's thin ring leaves less room than the copper clearance suggests.
 - **Fab files, plotted by KiCad where they must be:** the Gerber writer plots a rounded pad square, so beside a copper
   plane its corners would short to it, and it can't drill a slot. For a board with either, `fabFiles` has KiCad plot the
   Gerbers and drill files from the very board its design-rule check has just passed, and refuses if the check finds an
@@ -242,7 +245,8 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
 
 - The checks are tscircuit's design rules and JLCPCB's limits measured from the board itself: track widths, holes (vias
   too; a hole with no size fails), each via's and plated hole's ring where it is thinnest (a slot on its narrow side, a
-  hole set off its pad's centre on its near side; under `annular_min` fails, under the recommended `annular` warns), the
+  hole set off its pad's centre on its near side, a slot in an L-shaped or notched pad all along its length; under
+  `annular_min` fails, under the recommended `annular` warns), the
   silkscreen's line widths and text heights, castellated holes, the board's size, and the matrix. A board says what
   vias the router may make (`via_hole`, `via_pad`; the recommended ring unless it says) and what silkscreen it draws
   (`silk_line`, `silk_text`); the keyboard recipe takes them from the fab's rules.
@@ -266,7 +270,7 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
   | | `pcb.finish.source` | the same, as a clone's source has them: warn |
   | `tracksAndGaps` | `pcb.tracks` | the narrowest track and nearest gap against the fab's least (`width`, `gap`) |
   | `makeable` | `pcb.makeable` | a board that can't be made: no size, a hole through its edge, two parts of one name |
-  | `ringsAndVias` | `pcb.via.size` | vias under the fab's hole and pad (`hole`, `pad`) |
+  | `ringsAndVias` | `pcb.via.size` | vias under the fab's hole and pad (`hole`: its narrowest drill, `pad`: its smallest copper width) |
   | | `pcb.ring` | the thinnest ring of a via or plated hole (`ring`): fail under the least, warn under what is recommended |
   | `viaHoleToTrack` | `pcb.via.track` | a track too near a via's hole (`gap`, `at`) |
   | `silkscreen` | `pcb.silkscreen` | lines and text the fab can't print (`line`, `text`) |

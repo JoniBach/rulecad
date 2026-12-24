@@ -162,12 +162,79 @@ export const copperSized = (e) =>
       : e.shape === 'hole_with_polygon_pad'
         ? e.pad_outline?.length >= 3
         : e.rect_pad_width > 0 && e.rect_pad_height > 0;
+// An outline's narrowest way across, in mm: for each of its sides, how far the outline reaches across that side's
+// direction, and the least of those (a convex outline's least width; one with a notch or an L by its whole reach)
+function leastAcross(points) {
+  let least = Infinity;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i],
+      b = points[(i + 1) % points.length],
+      l = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!l) continue;
+    const across = points.map((q) => ((q.x - a.x) * (b.y - a.y) - (q.y - a.y) * (b.x - a.x)) / l);
+    least = Math.min(least, Math.max(...across) - Math.min(...across));
+  }
+  return least;
+}
+/**
+ * The smallest width of the copper round a via's or a plated hole's hole, in mm, as a fab's least via pad is read
+ * against it: a round pad's diameter, an oval's or a rectangle's smaller side, an outline's narrowest way across.
+ * undefined where the copper has no size (copperSized).
+ * @param {object} e a pcb_via or a pcb_plated_hole of the board's Circuit JSON @returns {number | undefined}
+ */
+export function leastCopper(e) {
+  if (!copperSized(e)) return undefined;
+  if (e.type === 'pcb_via' || e.shape === 'circle') return e.outer_diameter;
+  if (e.shape === 'oval' || e.shape === 'pill') return Math.min(e.outer_width, e.outer_height);
+  if (e.shape === 'hole_with_polygon_pad') return leastAcross(e.pad_outline);
+  return Math.min(e.rect_pad_width, e.rect_pad_height);
+}
+// Is the outline convex (it turns one way at every corner)? An L, or a pad with a notch, is not
+function convex(points) {
+  let turn = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i],
+      b = points[(i + 1) % points.length],
+      c = points[(i + 2) % points.length],
+      cross = Math.sign((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x));
+    if (cross && turn && cross !== turn) return false;
+    turn ||= cross;
+  }
+  return true;
+}
+// How far the sides of a hole's core (a slot's middle line, a rectangular hole's sides) lie inside an outline of
+// copper, at their nearest to it, in mm: the least gap between a side of the core and a side of the outline. Where a
+// side of the core crosses the outline (the copper is cut away under the hole between the core's corners), 0 or
+// below: how far out of the copper the side goes, read at 64 places along it
+const STEPS = 64;
+function sidesDepth(core, outline, depth) {
+  const sides = core.length < 3 ? [[core[0], core[1]]] : core.map((q, i) => [q, core[(i + 1) % core.length]]);
+  let near = Infinity,
+    crossed = false;
+  for (const [a, b] of sides)
+    for (let j = 0; j < outline.length; j++) {
+      const c = outline[j],
+        d = outline[(j + 1) % outline.length];
+      crossed ||= segmentsCross(a, b, c, d);
+      near = Math.min(near, segmentsGap(a, b, c, d));
+    }
+  if (!crossed) return near;
+  const along = sides.flatMap(([a, b]) =>
+    Array.from({ length: STEPS + 1 }, (_, i) => ({
+      x: a.x + ((b.x - a.x) * i) / STEPS,
+      y: a.y + ((b.y - a.y) * i) / STEPS,
+    })),
+  );
+  return Math.min(0, ...along.map(depth));
+}
 // The narrowest copper ring round a via's or a plated hole's hole, in mm (below 0, the hole breaks out of its pad), or
 // null where the hole or its copper has no size. A round hole in a round pad: the pad's diameter less the hole's,
 // halved. Any other (a slot, a hole in a rectangular or oval pad, a hole off its pad's centre): for each point of the
 // hole's core (its centre, a slot's two ends, a square hole's corners), how far it lies inside the copper, less the
-// hole's radius; the shapes being convex, the narrowest ring is at one of those points (a slot is measured on its
-// narrow side, an off-centre hole on its thin side)
+// hole's radius; where the copper is convex, the narrowest ring is at one of those points (a slot is measured on its
+// narrow side, an off-centre hole on its thin side). A pad drawn as an outline need not be convex (an L, a notch):
+// its copper can come nearer the hole between the core's points than at any of them, so there each side of the
+// core is measured against each side of the outline too (sidesDepth; issue #807)
 export function ringOf(e) {
   if (!(leastDrill(e) > 0) || !copperSized(e)) return null;
   if (e.type === 'pcb_via' || (e.shape === 'circle' && e.hole_diameter != null && !e.hole_offset_x && !e.hole_offset_y))
@@ -178,7 +245,10 @@ export function ringOf(e) {
   // how far a point lies inside the copper: its rounding less the point's distance from the copper's core (a point,
   // a slot's middle line or a polygon; inside a polygon, the distance to its nearest side counts the other way)
   const depth = (q) => copper.r - (n >= 3 && inside(copper.pts, q.x, q.y) ? -1 : 1) * toEdge(copper.pts, q.x, q.y);
-  return Math.min(...bore.pts.map(depth)) - bore.r;
+  const atPoints = Math.min(...bore.pts.map(depth)),
+    dented = n >= 3 && bore.pts.length >= 2 && !convex(copper.pts);
+  const between = dented ? sidesDepth(bore.pts, copper.pts, depth) : Infinity;
+  return Math.min(atPoints, between) - bore.r;
 }
 // How far a shape (coreShape's) reaches past the edge of an outline (a closed list of points), in mm: above 0, it
 // crosses the edge by that much; 0 or below, it is inside, that far clear of the edge
