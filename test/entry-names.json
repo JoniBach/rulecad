@@ -33,6 +33,7 @@
     "insideWorkspace",
     "isName",
     "loadRuleSet",
+    "noRuleSet",
     "options",
     "peekRuleSet",
     "resolve"
@@ -259,6 +260,7 @@
     "checkAssembly",
     "checkObject",
     "fileFindings",
+    "openFails",
     "printChecks",
     "setSuffix",
     "unruled"

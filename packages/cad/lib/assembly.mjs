@@ -1885,15 +1885,35 @@ const seamAdvice = () =>
   solid
     ? 'Manifold couldn\'t read one part of each such pair as a closed solid (JSCAD\'s unions and cuts leave seams): "engine": "manifold" in that part\'s .json, or in cad.config.json, builds it with Manifold'
     : 'To measure exactly, install Manifold (npm install manifold-3d) and set "engine": "manifold" in cad.config.json';
-// measureOverlap(ga, gb) -> { volume, seam, rough? }. Where JSCAD measured it (no Manifold, or a shape Manifold
+// Where an overlap is: the box round the solid two parts share, { lo, hi } in mm (rounded to the µm), or null where
+// it has no faces. The box comes from the shared solid itself (Manifold's, or JSCAD's), so it is the overlap's, not the
+// parts'; fit's overlapAt says only that, and at one point where, the surfaces cross (issue #526)
+function boxOf(common) {
+  const polys = jscad.geometries.geom3.toPolygons(common);
+  if (!polys.length) return null;
+  const lo = [Infinity, Infinity, Infinity],
+    hi = [-Infinity, -Infinity, -Infinity];
+  for (const q of polys)
+    for (const v of q.vertices)
+      for (let k = 0; k < 3; k++) {
+        lo[k] = Math.min(lo[k], v[k]);
+        hi[k] = Math.max(hi[k], v[k]);
+      }
+  const um = (x) => Math.round(x * 1000) / 1000;
+  return { lo: lo.map(um), hi: hi.map(um) };
+}
+// measureOverlap(ga, gb) -> { volume, seam, rough?, box? }. Where JSCAD measured it (no Manifold, or a shape Manifold
 // couldn't read): seam is 'small' for an overlap under SEAM_SMALL, which is in doubt (a warning, not a failure), else
-// false; rough is set where what JSCAD found doesn't close into a solid, so its volume is about right at best.
+// false; rough is set where what JSCAD found doesn't close into a solid, so its volume is about right at best. box is
+// where the overlap is (boxOf), wherever there is one.
 function measureOverlap(ga, gb) {
   const fell = solid?.stats.fallbacks ?? 0;
   const common = (solid ? solid.intersect : jscad.booleans.intersect)(ga, gb);
   if (solid && solid.stats.fallbacks === fell) {
     const v = Math.abs(jscad.measurements.measureVolume(common)); // (Manifold's: a closed solid)
-    return { volume: v < 1e-6 ? 0 : v, seam: false };
+    if (v < 1e-6) return { volume: 0, seam: false };
+    const box = boxOf(common);
+    return { volume: v, seam: false, ...(box ? { box } : {}) };
   }
   // JSCAD's answer. A union in JSCAD can leave a seam open: a face of no thickness across a bore where two solids met
   // (a gear's top and the drum on it). Its intersection with a shaft in the bore is that face clipped to the shaft, and
@@ -1907,7 +1927,8 @@ function measureOverlap(ga, gb) {
   // volume beside a face plane they share: slower, so only here)
   const faces = (g) => jscad.geometries.geom3.toPolygons(g).map((q) => q.vertices);
   if (!overlapAt(faces(ga), faces(gb))) return { volume: 0, seam: false };
-  return { volume, seam: volume < SEAM_SMALL ? 'small' : false, ...(rough ? { rough } : {}) };
+  const box = boxOf(common);
+  return { volume, seam: volume < SEAM_SMALL ? 'small' : false, ...(rough ? { rough } : {}), ...(box ? { box } : {}) };
 }
 // The volume a mesh encloses (mm³), with flat faces of no thickness that lie in it left out: { volume, rough }.
 // Each face counts by where it is and the way it looks. Summed over a closed solid, (where a face is) × (its area,
@@ -2059,21 +2080,25 @@ function recalled(pa, pb, words, good, measure) {
 // (the words in front change whenever the measure does, so an answer remembered from before is measured again: flush
 // overlaps, which fit once read as touching and were remembered as 0, came with #371; a JSCAD answer in doubt or
 // rough, and its volume as what the faces found enclose, films left out, with #411; a corner lying on the other part's
-// surface, which fit once read as inside, with #516)
-const MEASURED = 'flush+crossing+tracks+films+on-surface';
-// pairOverlap(pa, pb) -> { volume, seam, rough? } (measureOverlap)
+// surface, which fit once read as inside, with #516; where the overlap is, its box beside its volume, with #526)
+const MEASURED = 'flush+crossing+tracks+films+on-surface+box';
+// pairOverlap(pa, pb) -> { volume, seam, rough?, box? } (measureOverlap). A kept answer is used only where it has a
+// volume, and a box wherever it is an overlap: one kept before boxes were (under other words, so never read) would be
+// measured again all the same
 function pairOverlap(pa, pb) {
-  const { volume, seam, rough } = recalled(
+  const { volume, seam, rough, box } = recalled(
     pa,
     pb,
     MEASURED,
-    (kept) => typeof kept?.volume === 'number',
+    (kept) => typeof kept?.volume === 'number' && (!(kept.volume > 0) || !!kept.box),
     measureOverlap,
   );
-  return { volume, seam: seam || false, ...(rough ? { rough: true } : {}) };
+  return { volume, seam: seam || false, ...(rough ? { rough: true } : {}), ...(box ? { box } : {}) };
 }
 // How deep two placed parts run into each other (mm: overlapDepth), remembered as their overlap is
-const pairDepth = (pa, pb) => recalled(pa, pb, `${MEASURED}+depth`, (kept) => typeof kept === 'number', overlapDepth);
+// (under the words it had before boxes came in, #526: a depth is measured as it was, so one kept stays good)
+const pairDepth = (pa, pb) =>
+  recalled(pa, pb, 'flush+crossing+tracks+films+on-surface+depth', (kept) => typeof kept === 'number', overlapDepth);
 function saveOverlaps() {
   if (!fresh) return;
   if (writeCacheFile(OVERLAPS, JSON.stringify(remembered))) fresh = 0; // (one that can't be written is only slower)
@@ -2220,28 +2245,41 @@ export function checkAssembly(s, { progress } = {}) {
       const may = allowance(pa, pb),
         o = overlapBeyond(pa, pb, may);
       if (!o) continue;
-      const { volume: v, seam, rough, depth } = o,
+      const { volume: v, seam, rough, depth, box: b } = o,
         // (a pair whose fit lets it press some, and which runs deeper)
-        deep = depth != null ? `, ${mm(depth)} mm deep where their fit allows ${mm(may)} mm` : '';
+        deep = depth != null ? `, ${mm(depth)} mm deep where their fit allows ${mm(may)} mm` : '',
+        // where: the middle of the overlap's box, and the box's size (issue #526)
+        centre = b ? [0, 1, 2].map((k) => Math.round(((b.lo[k] + b.hi[k]) / 2) * 1000) / 1000) : null,
+        where = b
+          ? `, centred at [${centre.map(mm).join(', ')}] in a space ${[0, 1, 2].map((k) => mm(b.hi[k] - b.lo[k])).join(' × ')} mm`
+          : '',
+        place = b ? { box: b, centre } : {};
       if (seam)
         doubts.push({
-          text: `${pa.name} and ${pb.name} may overlap by ${mm(v)} mm³${deep}`,
+          text: `${pa.name} and ${pb.name} may overlap by ${mm(v)} mm³${deep}${where}`,
           a: pa.name,
           b: pb.name,
           volume: v,
           seam,
+          ...place,
         });
       else
         clashes.push({
-          text: `${pa.name} and ${pb.name} overlap by ${rough ? 'about ' : ''}${mm(v)} mm³${deep}`,
+          text: `${pa.name} and ${pb.name} overlap by ${rough ? 'about ' : ''}${mm(v)} mm³${deep}${where}`,
           a: pa.name,
           b: pb.name,
           volume: v,
           ...(rough ? { rough } : {}),
           ...(depth != null ? { depth } : {}),
+          ...place,
         });
     }
   }
+  // A finding of overlaps is where the largest of them is: its centre (at) and its box (issue #526)
+  const largest = (xs) => {
+    const most = xs.filter((c) => c.box).sort((x, y) => y.volume - x.volume)[0];
+    return most ? { at: most.centre, box: most.box } : {};
+  };
   const listed = (xs) =>
     xs
       .slice(0, 5)
@@ -2259,14 +2297,16 @@ export function checkAssembly(s, { progress } = {}) {
       `${clashes.length} overlaps`,
       {
         code: 'overlap',
+        ...largest(clashes),
         values: { count: clashes.length },
         refs: {
-          overlaps: clashes.map(({ a, b, volume, rough, depth }) => ({
+          overlaps: clashes.map(({ a, b, volume, rough, depth, box: space, centre }) => ({
             a,
             b,
             volume,
             ...(rough ? { rough } : {}),
             ...(depth != null ? { depth } : {}),
+            ...(space ? { box: space, centre } : {}),
           })),
         },
       },
@@ -2285,8 +2325,17 @@ export function checkAssembly(s, { progress } = {}) {
       `${doubts.length} possible overlaps`,
       {
         code: 'overlap',
+        ...largest(doubts),
         values: { count: doubts.length },
-        refs: { overlaps: doubts.map(({ a, b, volume, seam }) => ({ a, b, volume, seam })) },
+        refs: {
+          overlaps: doubts.map(({ a, b, volume, seam, box: space, centre }) => ({
+            a,
+            b,
+            volume,
+            seam,
+            ...(space ? { box: space, centre } : {}),
+          })),
+        },
       },
     );
   // Fits: the closest gap between two named things, against a range. Copies of one fit are reported together, worst first.

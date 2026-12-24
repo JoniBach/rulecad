@@ -116,18 +116,31 @@ function stlNotes(parts) {
 }
 
 // --open: the 3MF in Bambu Studio (macOS), else whatever opens .3mf files (each found on PATH, never in the workspace:
-// lib/programs.mjs)
-const openInSlicer = (f) =>
-  process.platform === 'darwin'
-    ? runProgram('open', ['-a', 'Bambu Studio', f], {}, 'open, which opens the file in Bambu Studio,')
-    : runProgram(
+// lib/programs.mjs). Where it can't be opened (no Bambu Studio, no program for .3mf files), a plain refusal that says
+// the file is written all the same, and where, never the program's own words alone (issue #526)
+const openInSlicer = (f) => {
+  try {
+    if (process.platform === 'darwin')
+      runProgram('open', ['-a', 'Bambu Studio', f], { stdio: 'pipe' }, 'open, which opens the file in Bambu Studio,');
+    else
+      runProgram(
         process.platform === 'win32' ? 'explorer' : 'xdg-open',
         [f],
-        {},
+        { stdio: 'pipe' },
         process.platform === 'win32'
           ? "explorer, Windows' file browser,"
           : 'xdg-open, which opens a file in its program,',
       );
+  } catch (e) {
+    const said = String(e?.stderr || '').trim() || e?.message || String(e),
+      where = path.relative(WS, f) || f;
+    throw new Error(
+      process.platform === 'darwin'
+        ? `${where} is written, but Bambu Studio couldn't open it (${said}). Install Bambu Studio, or open the file in the slicer you use`
+        : `${where} is written, but it couldn't be opened (${said}). Open the file in the slicer you use`,
+    );
+  }
+};
 
 // The command line, read once against the table of commands (lib/commands.mjs) when main starts: its row, its words
 // (the command's first: cad values keyboard/case depth width --json) and its options, each read by its kind. An option
@@ -218,14 +231,56 @@ const assemblyAbout = ({ kind, ...about }) => ({
   ...about,
   ...(kind ? { assemblyKind: kind } : {}),
 });
+// How many findings there are of each level, for the line a check ends with and its --json answer's tally
+const tallyOf = (findings) => {
+  const n = { pass: 0, info: 0, warn: 0, fail: 0 };
+  for (const r of findings) if (r.level in n) n[r.level]++;
+  return n;
+};
+// The tally in words: '178 pass, 98 notes, 1 warning, 3 fail', each level only where there are some, so a check
+// with nothing failing has no "fail" in it at all (a script that looks for the word still finds only failures)
+const tallyText = (n) =>
+  [
+    n.pass && `${n.pass} pass`,
+    n.info && `${n.info} note${n.info === 1 ? '' : 's'}`,
+    n.warn && `${n.warn} warning${n.warn === 1 ? '' : 's'}`,
+    n.fail && `${n.fail} fail`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+// A check longer than this many lines has its warnings and failures said again at its end, together, so they are not
+// lost among the passes (an assembly's check runs to hundreds of lines; an object's to a dozen, which read as they are)
+const REPEAT_PAST = 20;
 // Findings: as text (a mark and the words), or with --json as data, the one shape of answer above (answer). `about` is
-// the answer's keys: subject and kind where the command line doesn't say them, and the command's own
-function report(findings, about = {}) {
+// the answer's keys: subject and kind where the command line doesn't say them, and the command's own. A check (any
+// list with a pass, a warning or a failure in it) ends with its tally, and a long one with its warnings and failures
+// again, together; --fails (cad check) prints only those and the tally, and with --json gives only those findings
+// (the tally still counts them all). `after`: lines said after the findings, before the tally (issue #526)
+function report(findings, about = {}, { after = [] } = {}) {
   endProgress();
-  if (opt('json')) console.log(JSON.stringify(answer({ ...about, findings }), null, 2));
+  const tally = tallyOf(findings),
+    checked = tally.pass + tally.warn + tally.fail > 0,
+    needs = (r) => r.level === 'warn' || r.level === 'fail',
+    fails = !!opt('fails');
+  if (opt('json'))
+    console.log(
+      JSON.stringify(
+        answer({ ...about, ...(checked ? { tally } : {}), findings: fails ? findings.filter(needs) : findings }),
+        null,
+        2,
+      ),
+    );
   else {
-    const mark = { pass: '✓', warn: '!', fail: '✗', info: '·' };
-    for (const r of findings) console.log(`  ${mark[r.level]} ${r.text}`);
+    const mark = { pass: '✓', warn: '!', fail: '✗', info: '·' },
+      line = (r) => console.log(`  ${mark[r.level]} ${r.text}`),
+      bad = findings.filter(needs);
+    for (const r of fails ? bad : findings) line(r);
+    if (!fails) for (const l of after) console.log(l);
+    if (!fails && bad.length && findings.length > REPEAT_PAST && bad.length < findings.length) {
+      console.log(`  The ${bad.length === 1 ? 'one' : bad.length} to look at again, together:`);
+      for (const r of bad) line(r);
+    }
+    if (checked) console.log(`  ${tallyText(tally)}`);
   }
   return findings.some((r) => r.level === 'fail');
 }
@@ -287,7 +342,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   // The page keeps showing the end for ten minutes (the process waits for it), so a finished run isn't a dead link
   if (view) {
     view.close(`finished: ${r.steps} steps${r.converged ? '' : ', not settled'}`, { hold: 10 * 60e3 });
-    say(`the live view shows the result for ten more minutes (Ctrl-C to stop it)`);
+    say(`the live view shows the result for ten more minutes (its Close the view button, or Ctrl-C, ends it)`);
   }
   const p = await readProblem(project, name),
     cells = r.dim === 3 ? `${r.grid.nx} × ${r.grid.ny} × ${r.grid.nz}` : `${r.grid.nx} × ${r.grid.ny}`;
@@ -956,10 +1011,14 @@ async function designCommand({ cmd, pos, ref }) {
     const { about, findings } = await checkObject(d, b, { set, tag }); // (lib/check.mjs: one list, for any program)
     // the first time a design uses a topic whose notes for agents the workspace lacks, the command that writes them
     findings.push(...topicHints(topicsOf({ object: b.object, source: fs.readFileSync(d.js, 'utf8') })));
-    const failed = report(findings, about);
-    if (b.object.orientation) say(`  orientation: ${b.object.orientation}`);
-    if (b.parts.length > 1)
-      say(`  parts: ${b.parts.map((p) => `${p.name}${p.role === 'support' ? ' (support)' : ''}`).join(', ')}`);
+    const failed = report(findings, about, {
+      after: [
+        ...(b.object.orientation ? [`  orientation: ${b.object.orientation}`] : []),
+        ...(b.parts.length > 1
+          ? [`  parts: ${b.parts.map((p) => `${p.name}${p.role === 'support' ? ' (support)' : ''}`).join(', ')}`]
+          : []),
+      ],
+    });
     process.exitCode = failed ? 1 : 0;
     return;
   }
@@ -1528,8 +1587,11 @@ async function board(cmd, d, b, { title, version, tag }) {
     // (lib/check.mjs: a board's findings are put together where an object's are, so it gets the same warnings)
     const { about, findings } = await checkObject(d, b);
     findings.push(...topicHints(topicsOf({ object: b.object, source: fs.readFileSync(d.js, 'utf8') }))); // (as an object's check)
-    const failed = report(findings, { kind: 'board', ...about });
-    if (b.object.orientation) say(`  ${b.object.orientation}`);
+    const failed = report(
+      findings,
+      { kind: 'board', ...about },
+      { after: b.object.orientation ? [`  ${b.object.orientation}`] : [] },
+    );
     process.exitCode = failed ? 1 : 0;
     return;
   }

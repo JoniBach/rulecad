@@ -123,11 +123,28 @@ export function fileFindings(d, object, { rules = true } = {}) {
  */
 export async function printChecks(b, d, how = {}) {
   const pr = printer(b, d),
-    { findings: sliced, cached: kept } = printFindings(b, pr);
-  how.cached = kept;
+    { findings: kept, cached } = printFindings(b, pr),
+    sliced = kept.map(openFails);
+  how.cached = cached;
   return b.object.printInPlace
     ? [...sliced, ...(await (await import('./inplace.mjs')).inPlaceChecks(b, pr, sliced))]
     : sliced;
+}
+/**
+ * printcheck's finding of a surface with holes in it (print.closed, a warning there, with the count of edges that have
+ * nothing on their other side) as cad check gives it: a failure, saying what to do (issue #526). A slicer may patch
+ * small holes, but it guesses at the shape to do so, so a part that is not closed is not ready to print. Faces turned
+ * inside out with no holes, and every other finding, are left as printcheck gives them.
+ * @param {Finding} x
+ * @returns {Finding}
+ */
+export function openFails(x) {
+  if (x.code !== 'print.closed' || x.level !== 'warn' || !(x.values?.gaps > 0)) return x;
+  return {
+    ...x,
+    level: 'fail',
+    text: `${x.text}. cad check fails a surface that is not closed: a slicer would have to guess where the holes' faces go. Make each edge meet another face (a polyhedron needs every face listed; a union of solids that only touch needs them to overlap a little)`,
+  };
 }
 
 // What only an object that is printed (not a board) is checked for: how it prints, what its mechanism, fixings, seats
@@ -287,7 +304,7 @@ export async function checkAssembly(s, { ref, pose, set = {}, sweep: joint, step
         printed.flatMap((p) => p.triangles),
         rules,
         { parts: printed },
-      ),
+      ).map(openFails),
     );
   }
   return {

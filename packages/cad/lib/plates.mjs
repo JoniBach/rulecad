@@ -14,6 +14,7 @@ import { printedParts, materialOf } from './list.mjs';
 import { fittingBuilt, plasticOf, companions } from './fittings.mjs';
 import { framesContext, beamBuilt, laidSpec } from './beams.mjs';
 import { checkDesign, writeDesign, removeDesign } from './own-files.mjs';
+import { openFails } from './check.mjs';
 
 const n3 = (x) => +x.toFixed(3);
 
@@ -307,7 +308,10 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
   };
 }
 
-/** Each plate's checks: what check says of a plate, the print check over the whole bed included. */
+/**
+ * Each plate's checks: what check says of a plate, the print check over the whole bed included (a surface with holes
+ * failing, as cad check fails it: check.mjs openFails, issue #526).
+ */
 export async function checkPlate(ref) {
   const s = await buildAssembly(ref),
     printer = printerOf(s.project),
@@ -319,6 +323,6 @@ export async function checkPlate(ref) {
       printed.flatMap((p) => p.triangles),
       rules,
       { parts: printed },
-    ),
+    ).map(openFails),
   ];
 }

@@ -1,0 +1,8 @@
+{
+  "check": "cad-print",
+  "about": "the whole cube is a closed solid, and passes",
+  "finding": "journey-newcomer-11",
+  "code": "print.closed",
+  "level": "pass",
+  "must_not": ["print.closed"]
+}

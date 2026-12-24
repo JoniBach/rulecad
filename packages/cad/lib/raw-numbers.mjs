@@ -41,19 +41,28 @@ function headerFault(file, by) {
   return null;
 }
 
+// A file's raw numbers (lint), and the lines of them that are a polyhedron's faces (a line naming faces or polyhedron):
+// corner numbers, not sizes, which the finding explains, as the rule holds them all the same (issue #526)
+function numbersIn(file, text) {
+  const numbers = lint(text),
+    rows = text.split('\n'),
+    faces = [...new Set(numbers.map((n) => n.line))].filter((l) => /\b(faces|polyhedron)\b/.test(rows[l - 1] ?? ''));
+  return { file, numbers, ...(faces.length ? { faces } : {}) };
+}
 /**
  * The raw numbers in a design and in the files of the workspace it imports.
  * @param {{ js: string }} d the design
  * @param {{ imports?: string[] }} b its build: imports, the files of the workspace it imported (paths inside it, with
  *   forward slashes)
- * @returns {{ file: string, numbers: { line: number, text: string }[], generated?: string, fault?: string, unread?: string }[]}
- *   the design's own .js first, then each file it imports: the numbers in it that should be variables, and for a file
+ * @returns {{ file: string, numbers: { line: number, text: string }[], faces?: number[], generated?: string, fault?: string,
+ *   unread?: string }[]} the design's own .js first, then each file it imports: the numbers in it that should be
+ *   variables (faces: the lines of them that list a polyhedron's faces), and for a file
  *   that says a script made it, that script (generated) when that holds, else why not (fault); for a file it imports
  *   that could not be read, why (unread)
  */
 export function rawNumbers(d, b) {
   const own = inside(path.resolve(d.js)),
-    out = [{ file: own, numbers: lint(readOwnText(d.js)) }];
+    out = [numbersIn(own, readOwnText(d.js))];
   for (const file of b.imports || []) {
     if (file === own || !isWorkspacePath(file)) continue; // (not the workspace's: a package, or the kit's)
     if (!CODE.test(file)) continue; // (data, such as a .json file imported whole: a place numbers may be named)
@@ -84,7 +93,7 @@ export function rawNumbers(d, b) {
     out.push(
       by && !fault
         ? { file, numbers: [], generated: by }
-        : { file, numbers: lint(text), ...(fault ? { fault: `its first line names ${by}, but ${fault}` } : {}) },
+        : { ...numbersIn(file, text), ...(fault ? { fault: `its first line names ${by}, but ${fault}` } : {}) },
     );
   }
   return out;
@@ -108,16 +117,26 @@ export function rawFindings(files) {
       code: 'lint.numbers',
       refs: { file: r.file, unread: r.unread, importedBy: own.file },
     }));
+  // (a polyhedron's faces are numbers that count its corners: where to keep them, so the rule still holds)
+  const faces = (r) =>
+    r.faces
+      ? `. ${r.faces.length === 1 ? `Line ${r.faces[0]} lists` : `Lines ${r.faces.join(', ')} list`} a polyhedron's faces, which number its corners rather than measure anything: keep the faces in a .json file beside the design and import it (import shape from './faces.json' with { type: 'json' }): a file a design imports is data, so its numbers are let through`
+      : '';
   const fails = files
     .filter((r) => r.numbers.length)
     .map((r) => ({
       level: 'fail',
       text:
         r === own
-          ? `numbers in ${name} that should be variables: ${lines(r)}`
-          : `numbers in ${r.file}, which ${name} imports, that should be variables: ${lines(r)}${r.fault ? ` (${r.fault})` : ''}`,
+          ? `numbers in ${name} that should be variables: ${lines(r)}${faces(r)}`
+          : `numbers in ${r.file}, which ${name} imports, that should be variables: ${lines(r)}${r.fault ? ` (${r.fault})` : ''}${faces(r)}`,
       code: 'lint.numbers',
-      refs: { file: r.file, numbers: r.numbers, ...(r === own ? {} : { importedBy: own.file }) },
+      refs: {
+        file: r.file,
+        numbers: r.numbers,
+        ...(r.faces ? { faces: r.faces } : {}),
+        ...(r === own ? {} : { importedBy: own.file }),
+      },
     }));
   if (fails.length || unread.length) return [...fails, ...unread];
   const made = imported.filter((r) => r.generated),

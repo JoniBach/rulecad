@@ -424,12 +424,27 @@ export function positive(what, k, v) {
     refuse('fixings.input', `${what}: ${k} is a number above 0, in mm (got ${shown(v)})`, { field: k, got: v });
   return v;
 }
+/**
+ * The one of `list` a mistyped word is one or two letters from (one, for a word of four letters or fewer, which two
+ * edits make into most others: "slot" is no "pilot"), or null (near: the edits between them).
+ * @param {unknown} v the word given @param {readonly unknown[]} list the words there are
+ * @returns {unknown} the nearest of them, or null
+ */
+export const closestOf = (v, list) => {
+  if (typeof v !== 'string') return null;
+  const best = list.map((n) => [n, near(v, String(n))]).sort((x, y) => x[1] - y[1])[0];
+  return best && best[1] <= (v.length <= 4 ? 1 : 2) ? best[0] : null;
+};
 export function oneOf(what, k, v, list) {
-  if (!list.includes(v))
-    refuse('fixings.input', `${what}: ${k} is ${list.slice(0, -1).join(', ')} or ${list.at(-1)} (got ${shown(v)})`, {
-      field: k,
-      got: v,
-    });
+  if (!list.includes(v)) {
+    const guess = closestOf(v, list);
+    refuse(
+      'fixings.input',
+      `${what}: ${k} is ${list.slice(0, -1).join(', ')} or ${list.at(-1)} ` +
+        `(got ${shown(v)}${guess != null ? `: did you mean ${shown(guess)}?` : ''})`,
+      { field: k, got: v },
+    );
+  }
   return v;
 }
 /** What a result rests on: a figure's name, value, kind and source, without its whole rule. */

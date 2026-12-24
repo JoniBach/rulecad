@@ -1,0 +1,8 @@
+{
+  "check": "cad-print",
+  "about": "a cube with a triangle missing has a hole in its surface: cad check fails it, as a slicer would have to guess the missing face",
+  "finding": "journey-newcomer-11",
+  "code": "print.closed",
+  "level": "fail",
+  "text": "holes"
+}

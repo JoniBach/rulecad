@@ -15,7 +15,7 @@ import { paths, printerOf, ruleSetOf, RULE_DIRS } from './workspace.mjs';
 import { host, readOwnText } from './host.mjs';
 import { plainName, isPlainName } from './names.mjs';
 import { locate, readObject, objectSets } from './design.mjs';
-import { resolve, evaluate, peekRuleSet, isName, fmt } from './rules.mjs';
+import { resolve, evaluate, peekRuleSet, isName, fmt, noRuleSet } from './rules.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
 import { framesContext } from './beams.mjs';
 import { plasticNamed, plasticOf, FOOT_NAMES, JOIN_NAMES } from './fittings.mjs';
@@ -834,7 +834,7 @@ function exprProblem({ x, node }, { uses, isItem, sets, project }) {
       );
     }
     const rules = rulesOf(p[0]);
-    if (!rules) throw new Error(`"${n}": there is no rule set "${p[0]}" (rules/${p[0]}.json, or the kit's)`);
+    if (!rules) throw new Error(`"${n}": there is ${noRuleSet(p[0])}`); // (the workspace's rules, or the kit's)
     if (!Object.hasOwn(rules, p[1] ?? '')) {
       const m = near(p[1] ?? '', Object.keys(rules));
       throw new Error(`"${n}": ${p[0]} has no rule "${p[1] ?? ''}"${m ? ` (did you mean "${m}"?)` : ''}`);

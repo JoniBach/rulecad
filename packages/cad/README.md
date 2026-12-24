@@ -17,6 +17,7 @@ from rules and checked as it turns. [The worked examples](EXAMPLES.md) build it 
 
 - [Commands](#commands)
 - [Looking into a design, and changing it](#looking-into-a-design-and-changing-it)
+  - [Reading a check](#reading-a-check)
   - [What `--json` answers](#what---json-answers)
   - [Projects and assemblies, by command](#projects-and-assemblies-by-command)
 - [The workspace](#the-workspace)
@@ -166,6 +167,23 @@ workspace with AGENTS.md lacks, `cad check` names the command (`agents.topic`, a
 `cad --version` says which cad this is. Two switches for the tool itself: `CAD_NO_CACHE=1` builds afresh, and
 `CAD_TRUST=1` runs designs in the tool's own process (see [Sandbox](docs/running-designs.md#sandbox)).
 
+### Reading a check
+
+`cad check` prints a line for each finding, each with its mark: `✓` a pass, `·` a note, `!` a warning and `✗` a
+failure. It ends with the tally, such as `178 pass, 98 notes, 1 warning, 3 fail` (a level with none is left out), and a check longer than twenty lines
+(an assembly's runs to hundreds) says its warnings and failures again just before the tally, together, so none is lost
+among the passes. `cad check <design> --fails` prints only the warnings, the failures and the tally; with `--json` it
+gives only those findings, and the `tally` still counts them all.
+
+- An overlap between two parts says where it is: the middle of the space they share and that space's size
+  (`centred at [7.5, 6, 5] in a space 5 × 8 × 10 mm`). With `--json`, each pair in the finding's `refs.overlaps` has
+  its `box` (`{ lo, hi }`, mm) and `centre`, and the finding's own `at` and `box` are the largest overlap's.
+- A surface with holes in it (edges with nothing on their other side) fails `cad check` (`print.closed`): a slicer
+  would have to guess where the missing faces go. `@rulecad/printcheck` on its own only warns of it.
+- A rule set, a design or a kind of hole one or two letters out of one there is gets a did-you-mean, and so does a
+  hole whose `depth` is mistyped. Where numbers in a design's code list a polyhedron's faces, the raw-number finding
+  says to keep the faces in a `.json` file the design imports, which is read as data.
+
 ### What `--json` answers
 
 A command that answers with findings (`cad check`, `cad set`, `cad add`, `cad new`, `cad move`, `cad remove`,
@@ -185,6 +203,8 @@ finding `schemas/finding.schema.json`):
 - `command` is the command that answered; `subject` what it is about, as named on the command line; `kind` what sort of
   thing that is: `object`, `board`, `assembly`, `problem` or `project`. An assembly's own kind (`fit`, `mechanism`,
   `plate`) is `assemblyKind`.
+- A check's answer (any whose findings hold a pass, a warning or a failure) has `tally`, how many findings there are at
+  each level: `{ pass, info, warn, fail }`.
 - Each command adds its own keys beside these: an object's check its `title`, `version`, `orientation` and `parts`,
   an edit its `file`, `written` and `changes`, an export its `file`. The keys a check gave before the format came in
   (`object`, `assembly`, `title`, `version`) stay for this release beside `subject` and `kind`; read those instead.

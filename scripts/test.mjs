@@ -116,6 +116,7 @@ export const MINUTES = {
   'packages/cad/test/sourced-figures.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
   'packages/cad/test/fit-ranges.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
   'packages/cad/test/commands-lib.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
+  'packages/cad/test/check-output.test.mjs': 0.6, // (an estimate, new with issue #526: about 25 s on a laptop)
   'test/dimension-diff-cli.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
   'packages/cad/test/frame-model.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
   'packages/cad/test/measured.test.mjs': 0.5,
