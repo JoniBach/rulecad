@@ -57,11 +57,11 @@ test("an OpenBeam box joined blind fails fasten.access at every head its key can
       access.filter((x) => x.level !== 'fail').map((x) => x.text),
       [],
     );
-    for (const x of access)
-      assert.match(
-        x.text,
-        /: a 2 mm hex key cannot reach the head: (z\d) stands over it, [\d.]+ mm up the screw's axis, and it is one of the parts the screw joins/,
-      );
+    for (const x of access) {
+      assert.equal(x.values.key, 2, 'a 2 mm hex key');
+      assert.deepEqual(x.refs.through, [x.refs.wall], 'the wall over the head is one of the parts the screw joins');
+      assert.match(x.text, /: a 2 mm hex key cannot reach the head: (z\d) stands over it/);
+    }
     // and the order check still says the build cannot be done
     assert.ok(findings.some((x) => x.code === 'assembly.order' && x.level === 'fail'));
   } finally {

@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { beltLayout, beltClampModel, railModel, runClips } from '../frames.mjs';
 import { load as loadFrames } from '@rulecad/frames';
+import { byCode } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFrames();
 
@@ -27,7 +28,6 @@ const rail = { from: 30, length: 300, width: m.rail.width, height: m.rail.height
     travel: lane.travel,
   };
 const layout = (o = {}) => beltLayout(P, { beam: 400, rail, carriage, ...o });
-const of = (L, code) => L.findings.filter((f) => f.code === code);
 const quick = (fn, re) => {
   const t0 = Date.now();
   assert.throws(fn, re);
@@ -47,17 +47,17 @@ test('a tension past the belt breaking strength, or a run of a billion clips, is
 });
 
 test('the layout passes its default tension, warns past the rated tension and fails under the least', () => {
-  const ok = of(layout(), 'belt.tension');
+  const ok = byCode(layout(), 'belt.tension');
   assert.deepEqual(
     ok.map((f) => f.level),
     ['pass'],
   );
   assert.deepEqual([ok[0].values.least, ok[0].values.rated, ok[0].values.breaking], [9.3, 173, 556]);
   // 500 N is 2.9 times the rated tension: on a 400 mm beam the block then meets the rail, so a 700 mm beam
-  const hi = of(beltLayout(P, { beam: 700, rail, carriage, tension: 500 }), 'belt.tension');
+  const hi = byCode(beltLayout(P, { beam: 700, rail, carriage, tension: 500 }), 'belt.tension');
   assert.equal(hi[0].level, 'warn', hi[0].text);
   assert.match(hi[0].text, /past gt2-belt-6's 173 N rated tension/);
-  const lo = of(layout({ tension: 5 }), 'belt.tension');
+  const lo = byCode(layout({ tension: 5 }), 'belt.tension');
   assert.equal(lo[0].level, 'fail', lo[0].text);
   assert.match(lo[0].text, /under gt2-belt-6's 9\.3 N least static tension/);
 });
@@ -66,15 +66,15 @@ test('an idler off square fails belt.line and a cut the tensioner cannot take up
   const L = layout();
   for (const code of ['belt.line', 'belt.tensioner'])
     assert.deepEqual(
-      of(L, code).map((f) => f.level),
+      byCode(L, code).map((f) => f.level),
       ['pass'],
       code,
     );
-  const crooked = of(layout({ across: 50 }), 'belt.line')[0];
+  const crooked = byCode(layout({ across: 50 }), 'belt.line')[0];
   assert.equal(crooked.level, 'fail', crooked.text);
   assert.match(crooked.text, /past the 0\.25° the belt is held to/);
   for (const cut of [100, 5000]) {
-    const t = of(layout({ cut }), 'belt.tensioner')[0];
+    const t = byCode(layout({ cut }), 'belt.tensioner')[0];
     assert.equal(t.level, 'fail', `${cut}: ${t.text}`);
     assert.match(t.text, /the tensioner's travel is used up; cut the belt/);
   }

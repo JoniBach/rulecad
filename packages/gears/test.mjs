@@ -17,8 +17,8 @@ import {
   rackPhase,
   printable,
 } from '@rulecad/gears';
+import { absClose } from '../../test/assert.mjs';
 
-const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b} (±${tol})`);
 const area = (pts) =>
   pts.reduce((s, p, i) => {
     const q = pts[(i + 1) % pts.length];
@@ -74,22 +74,22 @@ const closed = (g) => {
 test("a spur gear's numbers are the textbook's: module 2, 20 teeth", () => {
   const g = gearModel({ module: 2, teeth: 20, backlash: 0 });
   assert.equal(g.pitch, 40);
-  near(g.base, 40 * Math.cos((20 * Math.PI) / 180), 1e-12, 'base circle d cos α');
+  absClose(g.base, 40 * Math.cos((20 * Math.PI) / 180), 1e-12, 'base circle d cos α');
   assert.equal(g.tip, 44);
   assert.equal(g.root, 35);
-  near(g.thickness, Math.PI, 1e-12, 'tooth on the pitch circle πm/2');
+  absClose(g.thickness, Math.PI, 1e-12, 'tooth on the pitch circle πm/2');
   // the tip's width from the involute: s_a = d_a (s / d + inv α − inv α_a), cos α_a = d_b / d_a
   const inv = (a) => Math.tan(a) - a,
     aa = Math.acos(g.base / g.tip),
     sa = g.tip * (Math.PI / 40 + inv((20 * Math.PI) / 180) - inv(aa));
-  near(g.topLand, 2 * (g.tip / 2) * Math.sin(sa / g.tip), 1e-9, 'top land');
+  absClose(g.topLand, 2 * (g.tip / 2) * Math.sin(sa / g.tip), 1e-9, 'top land');
   // a shift moves the tip and root out by x m and thickens the tooth by 2 x m tan α
   const s = gearModel({ module: 2, teeth: 20, shift: 0.5, backlash: 0 });
   assert.equal(s.tip, 46);
   assert.equal(s.root, 37);
-  near(s.thickness - g.thickness, 2 * 0.5 * 2 * Math.tan((20 * Math.PI) / 180), 1e-12, 'shift thickens');
+  absClose(s.thickness - g.thickness, 2 * 0.5 * 2 * Math.tan((20 * Math.PI) / 180), 1e-12, 'shift thickens');
   // backlash: each gear takes half
-  near(
+  absClose(
     gearModel({ module: 2, teeth: 20, backlash: 0.2 }).thickness,
     Math.PI - 0.1,
     1e-12,
@@ -124,7 +124,7 @@ test('the drawn flanks are involutes: every flank normal touches the base circle
         n = [-t[1], t[0]],
         len = Math.hypot(...n);
       // the line along the normal through b passes rb from the centre
-      near(
+      absClose(
         Math.abs(b[0] * n[1] - b[1] * n[0]) / len,
         rb,
         0.004 * rb,
@@ -132,7 +132,7 @@ test('the drawn flanks are involutes: every flank normal touches the base circle
       );
     }
     const [a1, a2] = crossings(pts, g.pitch / 2, Math.PI / z);
-    near((a2 - a1) * (g.pitch / 2), g.thickness, 0.005 * m, `${z} teeth: thickness on the pitch circle`);
+    absClose((a2 - a1) * (g.pitch / 2), g.thickness, 0.005 * m, `${z} teeth: thickness on the pitch circle`);
   }
 });
 
@@ -153,7 +153,7 @@ test('a spur gear is a closed solid, as big as its outline, chamfered at the bed
     .toPolygons(g)
     .flatMap((q) => q.vertices)
     .filter((v) => Math.abs(v[2]) < 1e-9);
-  near(
+  absClose(
     Math.max(...atBed.map((v) => Math.hypot(v[0], v[1]))),
     0.5 * (24 * 1.5 + 3) - c,
     0.01,
@@ -195,22 +195,22 @@ test('a rack: straight flanks at the pressure angle, a circular pitch apart; a r
     .filter(([x, y]) => x > 0 && x < k.circularPitch / 2 && y > -1 && y < 1.4)
     .sort((a, b) => a[1] - b[1]);
   const slope = (flank.at(-1)[0] - flank[0][0]) / (flank.at(-1)[1] - flank[0][1]);
-  near(Math.atan(slope) * (180 / Math.PI), 20, 0.05, 'flank angle from vertical');
+  absClose(Math.atan(slope) * (180 / Math.PI), 20, 0.05, 'flank angle from vertical');
   const widthAt0 = (x0) => {
     const ys = pts.filter(([x, y]) => Math.abs(y) < 0.3 && x > x0 && x < x0 + k.circularPitch).map(([x]) => x);
     return Math.max(...ys) - Math.min(...ys);
   };
   assert.ok(Math.abs(widthAt0(0) - widthAt0(k.circularPitch)) < 0.05, 'every tooth the same');
-  near(k.length, 5 * Math.PI * 2, 1e-12, 'length');
+  absClose(k.length, 5 * Math.PI * 2, 1e-12, 'length');
   const r = internalModel({ module: 1, teeth: 60, backlash: 0 }),
     {
       loops: [, hole],
     } = internalProfile({ module: 1, teeth: 60, backlash: 0 });
-  near(r.space, Math.PI / 2, 1e-12, 'space on the pitch circle');
+  absClose(r.space, Math.PI / 2, 1e-12, 'space on the pitch circle');
   // the ring's tooth 0 on +x: its width on the pitch circle
   const xs = crossings(hole, 30),
     mid = xs.filter((a) => Math.abs(a) < Math.PI / 60 + 0.01);
-  near((mid.at(-1) - mid[0]) * 30, r.thickness, 0.01, 'ring tooth on the pitch circle');
+  absClose((mid.at(-1) - mid[0]) * 30, r.thickness, 0.01, 'ring tooth on the pitch circle');
   assert.ok(r.tip < r.pitch && r.root > r.pitch, 'teeth point inwards');
 });
 
@@ -218,9 +218,9 @@ test('mesh: centre distance, ratio and contact ratio as the formulas give them; 
   const a = gearModel({ module: 1, teeth: 20 }),
     b = gearModel({ module: 1, teeth: 40 });
   const m = mesh(a, b);
-  near(m.centre, 30, 1e-9, 'centre');
+  absClose(m.centre, 30, 1e-9, 'centre');
   assert.equal(m.ratio, -0.5);
-  near(m.contact, 1.635, 0.002, 'contact ratio of 20 on 40 at module 1 (worked by hand: 1.635)');
+  absClose(m.contact, 1.635, 0.002, 'contact ratio of 20 on 40 at module 1 (worked by hand: 1.635)');
   // closer eats the backlash (2 Δa tan α of it): 0.1 closer leaves 0.08 mm, 0.2 closer 0.004 (tight), 0.3 jams
   assert.equal(mesh(a, b, { centre: 29.9 }).findings.find((x) => x.code === 'mesh.centre').level, 'pass');
   assert.match(
@@ -245,10 +245,10 @@ test('mesh: centre distance, ratio and contact ratio as the formulas give them; 
   // a ring: the same way round, centres the difference apart
   const ring = internalModel({ module: 1, teeth: 60 }),
     ri = mesh(a, ring);
-  near(ri.centre, 20, 1e-9, 'ring centre');
+  absClose(ri.centre, 20, 1e-9, 'ring centre');
   assert.equal(ri.ratio, 1 / 3);
   assert.ok(ri.contact > 1.6, `ring contact ${ri.contact}`);
-  near(mesh(ring, a).ratio, 3, 1e-12, 'the other way round, the inverse');
+  absClose(mesh(ring, a).ratio, 3, 1e-12, 'the other way round, the inverse');
   // (KHK's trochoid condition, not a count of teeth: 52 in 60 clears by the backlash alone, 56 in 60 fouls)
   assert.equal(
     mesh(gearModel({ module: 1, teeth: 52 }), ring).findings.find((x) => x.code === 'mesh.interference').level,
@@ -262,8 +262,8 @@ test('mesh: centre distance, ratio and contact ratio as the formulas give them; 
   );
   // a rack: π d mm a turn
   const k = mesh(a, rackModel({ module: 1, teeth: 20 }));
-  near(k.ratio, Math.PI * 20, 1e-12, 'rack travel a turn');
-  near(k.centre, 10, 1e-9, 'rack centre');
+  absClose(k.ratio, Math.PI * 20, 1e-12, 'rack travel a turn');
+  absClose(k.centre, 10, 1e-9, 'rack centre');
   assert.ok(k.contact > 1.5, `rack contact ${k.contact}`);
   // what doesn't mesh
   assert.equal(mesh(a, gearModel({ module: 1.5, teeth: 20 })).findings[0].code, 'mesh.module');
@@ -445,16 +445,16 @@ test('helical and herringbone: the profile turns z tan β / r up the width, back
     return near0 + (Math.min(...a) + Math.max(...a)) / 2;
   };
   const h = helical(p);
-  near(tipAngle(h, 10, 10 * k) - tipAngle(h, 0), 10 * k, 1e-3, 'right hand: anticlockwise up z by w tan β / r');
-  near(
+  absClose(tipAngle(h, 10, 10 * k) - tipAngle(h, 0), 10 * k, 1e-3, 'right hand: anticlockwise up z by w tan β / r');
+  absClose(
     tipAngle(helical({ ...p, hand: 'left' }), 10, -10 * k) - tipAngle(helical({ ...p, hand: 'left' }), 0),
     -10 * k,
     1e-3,
     'left hand: the other way',
   );
   const hb = herringbone(p);
-  near(tipAngle(hb, 5, 5 * k) - tipAngle(hb, 0), 5 * k, 1e-3, 'herringbone: to the middle');
-  near(tipAngle(hb, 10) - tipAngle(hb, 0), 0, 1e-3, 'and back');
+  absClose(tipAngle(hb, 5, 5 * k) - tipAngle(hb, 0), 5 * k, 1e-3, 'herringbone: to the middle');
+  absClose(tipAngle(hb, 10) - tipAngle(hb, 0), 0, 1e-3, 'and back');
   for (const g of [
     h,
     hb,
@@ -498,12 +498,12 @@ test('helical pairs mesh at every height with opposite hands (a ring or rack wit
     );
   }
   const m = mesh(a, gearModel({ module: 1, teeth: 31, helix: 20, hand: 'left' }), { width: 8 });
-  near(m.overlap, (8 * Math.tan((20 * Math.PI) / 180)) / Math.PI, 1e-12, 'overlap ratio b tan β / π m');
+  absClose(m.overlap, (8 * Math.tan((20 * Math.PI) / 180)) / Math.PI, 1e-12, 'overlap ratio b tan β / π m');
   assert.ok(
     m.contact > mesh(gearModel({ module: 1, teeth: 18 }), gearModel({ module: 1, teeth: 31 })).contact + 0.9,
     'contact grows by the overlap',
   );
-  near(m.thrust, Math.tan((20 * Math.PI) / 180), 1e-12, 'thrust per newton');
+  absClose(m.thrust, Math.tan((20 * Math.PI) / 180), 1e-12, 'thrust per newton');
   assert.equal(
     mesh(
       gearModel({ ...p1, herringbone: true }),
@@ -550,21 +550,21 @@ test('planetary: teeth that put together for the ratio asked, nearest first; eve
   ]) {
     const { best, findings } = planetary(spec);
     assert.deepEqual([best.sun.teeth, best.planet.teeth, best.ring.teeth], teeth, JSON.stringify(spec));
-    near(best.ratio, ratio, 1e-12, 'ratio');
+    absClose(best.ratio, ratio, 1e-12, 'ratio');
     assert.equal(findings.find((x) => x.code === 'planetary.ratio').level, 'pass');
     assert.equal(best.ring.teeth, best.sun.teeth + 2 * best.planet.teeth, 'the ring is the sun and two planets across');
     assert.equal((best.sun.teeth + best.ring.teeth) % best.planets.length, 0, 'the planets go in evenly spaced');
   }
   // Willis, every way round: one way is the other's inverse
   const t = { sun: 18, ring: 72 };
-  near(
+  absClose(
     planetaryRatio(t, { held: 'ring', input: 'sun', output: 'carrier' }) *
       planetaryRatio(t, { held: 'ring', input: 'carrier', output: 'sun' }),
     1,
     1e-12,
     'inverse',
   );
-  near(planetaryRatio(t, { held: 'sun', input: 'ring', output: 'carrier' }), 90 / 72, 1e-12, 'sun held');
+  absClose(planetaryRatio(t, { held: 'sun', input: 'ring', output: 'carrier' }), 90 / 72, 1e-12, 'sun held');
   // asked for what doesn't fit: the nearest that does, said
   const small = planetary({ module: 1, ratio: 2.5, size: 80 });
   assert.equal(small.findings[0].level, 'fail');
@@ -610,11 +610,11 @@ test('strength by Lewis: σ = F / b m Y, the torque at a safety factor, helical 
   const { strength, lewisFactor } = await import('@rulecad/gears');
   assert.equal(lewisFactor(18), 0.309);
   assert.equal(lewisFactor(Infinity), 0.485);
-  near(lewisFactor(25), (0.337 + 0.346) / 2, 1e-12, 'between rows, along a line');
+  absClose(lewisFactor(25), (0.337 + 0.346) / 2, 1e-12, 'between rows, along a line');
   const pla = { strength: 39, name: 'PLA' },
     g = gearModel({ module: 1, teeth: 18 });
   const s = strength(g, { width: 6, material: pla, torque: 500 });
-  near(s.stress, 500 / 9 / (6 * 1 * 0.309), 1e-9, 'by hand: 55.6 N over 6 × 1 × 0.309');
+  absClose(s.stress, 500 / 9 / (6 * 1 * 0.309), 1e-9, 'by hand: 55.6 N over 6 × 1 × 0.309');
   assert.equal(s.findings[0].level, 'warn', '1.3× is under the 2× asked');
   assert.match(s.findings[0].text, /1\.3× under PLA's 39 MPa, under the 2× asked/);
   assert.equal(
@@ -622,7 +622,7 @@ test('strength by Lewis: σ = F / b m Y, the torque at a safety factor, helical 
     'fail',
     'past the strength: they break',
   );
-  near(
+  absClose(
     strength(g, { width: 6, material: pla, safety: 2 }).torque,
     (39 / 2) * 6 * 1 * 0.309 * 9,
     1e-9,
@@ -630,8 +630,8 @@ test('strength by Lewis: σ = F / b m Y, the torque at a safety factor, helical 
   );
   // helical: the normal module and the virtual teeth, a little weaker per tooth than the transverse numbers suggest
   const h = strength(gearModel({ module: 1, teeth: 18, helix: 30 }), { width: 6, material: pla, torque: 500 });
-  near(h.Y, lewisFactor(18 / Math.cos(Math.PI / 6) ** 3), 1e-12, 'virtual teeth z / cos³β');
-  near(h.stress, 500 / 9 / (6 * Math.cos(Math.PI / 6) * h.Y), 1e-9, 'normal module');
+  absClose(h.Y, lewisFactor(18 / Math.cos(Math.PI / 6) ** 3), 1e-12, 'virtual teeth z / cos³β');
+  absClose(h.stress, 500 / 9 / (6 * Math.cos(Math.PI / 6) * h.Y), 1e-9, 'normal module');
   assert.ok(
     strength(g, { width: 6, material: pla, torque: 500, speed: 600 }).stress > s.stress,
     "speed adds Barth's factor",
@@ -655,7 +655,7 @@ test('contact: the mesh measured from the drawn teeth agrees with the reckoning,
   assert.ok(nominal.error < 0.005, `transmission error under 5 µm: ${nominal.error}`);
   // apart: the play grows by about 2 Δa tan α
   const apart = contact(p18, p30, { centre: 24.2 });
-  near(apart.backlash.least, 0.15 + 2 * 0.2 * Math.tan((20 * Math.PI) / 180), 0.01, 'further apart');
+  absClose(apart.backlash.least, 0.15 + 2 * 0.2 * Math.tan((20 * Math.PI) / 180), 0.01, 'further apart');
   // closer: the play goes, then the teeth cross
   assert.equal(
     contact(p18, p30, { centre: 23.8 }).findings.find((x) => x.code === 'mesh.backlash').level,
@@ -701,7 +701,7 @@ test("a tooth by finite elements: the root of its loaded side, settled, about 1.
 test("worms: the thread's axial section is the basic rack's tooth, one lead a turn; the wheel's numbers, locking and efficiency", async () => {
   const { wormModel, worm, wormWheel, wormMesh } = await import('@rulecad/gears');
   const w = wormModel({ module: 1 });
-  near(w.leadAngle, Math.atan(1 / 10) / (Math.PI / 180), 1e-9, 'lead angle: atan(lead / π d)');
+  absClose(w.leadAngle, Math.atan(1 / 10) / (Math.PI / 180), 1e-9, 'lead angle: atan(lead / π d)');
   assert.equal(w.locks, true, 'a single start at μ 0.25 locks');
   // (the rack's own flanks: printed, the flank facing down is laid back and the crest comes lower, print-poses.test.mjs)
   const s = worm({ module: 1, length: 12, chamfer: 0, flanks: 'standard' });
@@ -728,7 +728,7 @@ test("worms: the thread's axial section is the basic rack's tooth, one lead a tu
   assert.equal(closed(wormWheel({ module: 1 }, { teeth: 30, width: 6 })), 0, 'the wheel closes');
   const m = wormMesh({ module: 1 }, { teeth: 30 });
   assert.equal(m.centre, 20);
-  near(m.ratio, 1 / 30, 1e-12, 'one tooth a turn');
+  absClose(m.ratio, 1 / 30, 1e-12, 'one tooth a turn');
   assert.equal(
     wormMesh({ module: 1, starts: 3, diameter: 8 }, { teeth: 30 }).locks,
     false,
@@ -742,16 +742,16 @@ test("bevel gears: cone angles that add to the shaft angle, Tredgold's virtual t
   const { bevelModel, bevel, bevelMesh } = await import('@rulecad/gears');
   const a = bevelModel({ module: 1.5, teeth: 20, mate: 30 }),
     b = bevelModel({ module: 1.5, teeth: 30, mate: 20 });
-  near(a.pitchAngle, Math.atan(20 / 30) / (Math.PI / 180), 1e-9, 'tan δ1 = z1 / z2 at 90°');
-  near(a.pitchAngle + b.pitchAngle, 90, 1e-9, 'they add to the shaft angle');
-  near(a.coneDistance, 15 / Math.sin(a.pitchAngle * (Math.PI / 180)), 1e-9, 'R = r / sin δ');
-  near(a.virtualTeeth, 20 / Math.cos(a.pitchAngle * (Math.PI / 180)), 1e-9, 'z / cos δ');
+  absClose(a.pitchAngle, Math.atan(20 / 30) / (Math.PI / 180), 1e-9, 'tan δ1 = z1 / z2 at 90°');
+  absClose(a.pitchAngle + b.pitchAngle, 90, 1e-9, 'they add to the shaft angle');
+  absClose(a.coneDistance, 15 / Math.sin(a.pitchAngle * (Math.PI / 180)), 1e-9, 'R = r / sin δ');
+  absClose(a.virtualTeeth, 20 / Math.cos(a.pitchAngle * (Math.PI / 180)), 1e-9, 'z / cos δ');
   const at60 = bevelModel({ module: 1, teeth: 20, mate: 20, shaftAngle: 60 });
-  near(at60.pitchAngle, 30, 1e-9, 'a 1:1 pair at 60°: 30° cones');
+  absClose(at60.pitchAngle, 30, 1e-9, 'a 1:1 pair at 60°: 30° cones');
   const s = bevel({ module: 1.5, teeth: 20, mate: 30, bore: 4 });
   assert.equal(closed(s), 0, 'closed');
   const [, hi] = jscad.measurements.measureBoundingBox(s);
-  near(hi[2], a.width * Math.cos(a.pitchAngle * (Math.PI / 180)), 1e-6, 'as tall as the face width along the axis');
+  absClose(hi[2], a.width * Math.cos(a.pitchAngle * (Math.PI / 180)), 1e-6, 'as tall as the face width along the axis');
   assert.equal(bevelMesh({ module: 1.5, teeth: 20 }, { module: 1.5, teeth: 30 }).ratio, 2 / 3);
   assert.throws(() => bevelModel({ module: 1.5, teeth: 20, mate: 30, width: 12 }), /over a third of the cone distance/);
   assert.throws(() => bevelModel({ module: 1, teeth: 10, mate: 40 }), /undercut \(as [\d.]+ on their back cone\)/);
@@ -762,7 +762,7 @@ test('a stage passes on its share of the power: per mesh, two in a planetary, a 
   const { stageEfficiency, wormModel } = await import('@rulecad/gears');
   assert.equal(stageEfficiency('spur'), 0.95);
   assert.equal(stageEfficiency('rack'), 0.95);
-  near(stageEfficiency('planetary'), 0.9025, 1e-9, 'two meshes');
+  absClose(stageEfficiency('planetary'), 0.9025, 1e-9, 'two meshes');
   assert.equal(stageEfficiency('spur', { efficiency: 0.9 }), 0.9);
   const w = wormModel({ module: 1, starts: 1 });
   assert.equal(stageEfficiency('worm', { worm: w }), w.efficiency);
@@ -774,13 +774,13 @@ test('a stage passes on its share of the power: per mesh, two in a planetary, a 
 test('a compound planetary: stepped planets on two rings, one centre distance, the ratio by Willis, all in phase', async () => {
   const { compoundPlanetary, compoundRatio, compoundEfficiency, mesh } = await import('@rulecad/gears');
   // by hand: sun 18, planets 18/21, rings 54/57: the carrier turns 18/72 of the sun, and the ring 1 - (54 × 21)/(18 × 57) of the carrier
-  near(
+  absClose(
     compoundRatio({ sun: 18, planet: 18, planet2: 21, ring: 54, ring2: 57 }),
     4 / (1 - (54 * 21) / (18 * 57)),
     1e-12,
     'Willis, twice',
   );
-  near(
+  absClose(
     compoundRatio({ sun: 18, planet: 18, planet2: 21, ring: 54, ring2: 57 }),
     -38,
     0.02,
@@ -794,7 +794,7 @@ test('a compound planetary: stepped planets on two rings, one centre distance, t
   );
   for (const t of [b.sun.teeth, b.planet.teeth, b.planet2.teeth, b.ring.teeth, b.ring2.teeth])
     assert.equal(t % 3, 0, `${t} is a multiple of the planets`);
-  near(mesh(b.planet2.model, b.ring2.model).centre, b.centre, 1e-9, 'one centre distance');
+  absClose(mesh(b.planet2.model, b.ring2.model).centre, b.centre, 1e-9, 'one centre distance');
   assert.ok(Math.abs(b.ratio + 38) / 38 < 0.05, `${b.ratio}`);
   assert.ok(
     !findings.some((x) => x.level === 'fail'),
@@ -875,19 +875,19 @@ test('a compound planetary printed in place: the print gap normal to every flank
     [18, 21, 18, 60, 57],
     'the bigger step on the sun and the held ring',
   );
-  near(b.printInPlace.backlash, 0.72642, 1e-4, 'backlash from the gap');
-  near(b.printInPlace.dedendum, 1.3, 1e-12, 'dedendum from the gap');
+  absClose(b.printInPlace.backlash, 0.72642, 1e-4, 'backlash from the gap');
+  absClose(b.printInPlace.dedendum, 1.3, 1e-12, 'dedendum from the gap');
   assert.equal(b.printInPlace.carrier, false, 'no carrier');
   for (const g of [b.sun, b.planet, b.planet2, b.ring, b.ring2]) {
     assert.equal(g.model.herringbone, true, 'herringbone');
     assert.equal(g.model.helix, 30);
-    near(g.model.backlash, 0.72642, 1e-4, 'drawn with it');
+    absClose(g.model.backlash, 0.72642, 1e-4, 'drawn with it');
   }
   assert.equal(b.sun.model.hand, 'right');
   for (const g of [b.planet, b.planet2, b.ring, b.ring2])
     assert.equal(g.model.hand, 'left', "outer gears in mesh of opposite hands, a ring of its pinion's");
   // a module-1 ring of 60 under the 1.3 dedendum: its root diameter is 60 + 2 × 1.3 = 62.6 mm (62.5 at 1.25)
-  near(b.ring.model.root, 62.6, 1e-9, "the ring's root moved out");
+  absClose(b.ring.model.root, 62.6, 1e-9, "the ring's root moved out");
   assert.ok(
     !findings.some((x) => x.level === 'fail'),
     findings
@@ -900,17 +900,17 @@ test('a compound planetary printed in place: the print gap normal to every flank
   // ring) and r2 = 9 (18, on the output ring), every mesh at j = 0.72642 mm:
   //   j |1 − r2/r1| / 2 + j (1 + r2/r1) / 2 + j = j (0.07143 + 0.92857 + 1) = 2 j = 1.45285 mm at the output's pitch
   //   circle, 28.5 mm out: 1.45285 / 28.5 = 0.050977 rad, 2.921°
-  near(b.play.mm, 1.45285, 1e-4, 'play, mm');
-  near(b.play.degrees, 2.921, 1e-3, 'play, degrees');
+  absClose(b.play.mm, 1.45285, 1e-4, 'play, mm');
+  absClose(b.play.degrees, 2.921, 1e-3, 'play, degrees');
   // The assembled gearbox beside it (chapter 11's: planets 18/21, rings 54/57, the 0.15 mm default backlash):
   //   r1 = 9, r2 = 10.5: 0.15 × (0.16667 / 2 + 2.16667 / 2 + 1) = 0.15 × 2.16667 = 0.325 mm, / 28.5 = 0.011404 rad, 0.6534°
   const asm = compoundPlanetary({ module: 1, ratio: -38, planets: 3, size: 75 }).best;
-  near(asm.play.mm, 0.325, 1e-9, 'assembled play, mm');
-  near(asm.play.degrees, 0.6534, 1e-3, 'assembled play, degrees');
+  absClose(asm.play.mm, 0.325, 1e-9, 'assembled play, mm');
+  absClose(asm.play.degrees, 0.6534, 1e-3, 'assembled play, degrees');
   assert.equal(asm.sun.model.herringbone, false, 'assembled: spur teeth, as before');
-  near(asm.sun.model.backlash, DEFAULTS.backlash.value, 1e-12, 'assembled: the default backlash, as before');
+  absClose(asm.sun.model.backlash, DEFAULTS.backlash.value, 1e-12, 'assembled: the default backlash, as before');
   // a plain planet (r2 = r1): the sun's mesh adds nothing, the two rings' all of theirs
-  near(
+  absClose(
     compoundPlay(
       { sun: 18, planet: 18, planet2: 18, ring: 54, ring2: 57, module: 1 },
       { sun: 0.2, ring: 0.1, ring2: 0.1 },

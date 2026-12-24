@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { workspace, write as put, CAD, remove } from './helpers.mjs';
+import { workspace, write as put, CAD, remove, testDesign } from './helpers.mjs';
 
 // A block, and an assembly of two of them run 5 mm into each other: its check finds an overlap and keeps it
 function blocks(ws) {
@@ -20,10 +20,7 @@ function blocks(ws) {
     version: '0.1.0',
     variables: { side: { value: 10, unit: 'mm', rule: 'A side' } },
   });
-  write(
-    'projects/home/objects/block.js',
-    "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.side, v.side, v.side], center: [v.side / 2, v.side / 2, v.side / 2] }) }\n",
-  );
+  write('projects/home/objects/block.js', testDesign('cube-from-corner'));
   write('projects/home/assemblies/into.json', {
     title: 'into',
     items: [

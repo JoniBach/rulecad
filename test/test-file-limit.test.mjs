@@ -72,6 +72,7 @@ test('waits for ever on a process', () => {
     assert.notEqual(r.signal, 'SIGKILL', `the run itself hung, and was stopped after 120 s:\n${out}`);
     assert.equal(r.status, 1, out);
     assert.ok(took < 60, `it failed in ${took} s, a limit of 3 s`);
+    // golden message: test.mjs time limit
     assert.match(
       out,
       /test\/hang\.test\.mjs ran for more than 3 seconds, the most one test file may run \(scripts\/test\.mjs\), so it was stopped/,
@@ -81,8 +82,9 @@ test('waits for ever on a process', () => {
     // (a file blocked in execFileSync can't send the results of the tests it finished: the note says where it waited)
     assert.match(
       out,
-      /It had been waiting [\d.]+ seconds on a process it started \(execFileSync: \S*node\S* -e .*setTimeout.*\), from .*hang\.test\.mjs:8:3/,
+      /It had been waiting [\d.]+ seconds on a process it started \(execFileSync: \S*node\S* -e .*setTimeout.*\), from /,
     );
+    assert.match(out, /on a process it started \(execFileSync: .*\), from .*hang\.test\.mjs:8:3/);
     assert.doesNotMatch(out, /fine\.test\.mjs ran for more than/);
     // every process the stopped file started is gone (looked at for a few seconds: ending takes a moment)
     const listed = fs.readFileSync(pids, 'utf8').trim().split('\n').map(Number);

@@ -66,8 +66,9 @@ export function main (v) {
     );
     assert.match(
       p[0].text,
-      /The lid, pinned to the base: 2 × snap pin 4x6 in sockets drawn 4\.1 mm \(x1c\.snap_clearance\), each the right length for lid and base/,
+      /The lid, pinned to the base: 2 × snap pin 4x6 in sockets drawn 4\.1 mm \(x1c\.snap_clearance\)/,
     );
+    assert.match(p[0].text, /each the right length for lid and base/);
     const load = found.find((x) => x.code === 'fit.pin.load');
     assert.ok(load && /carries .* N in shear/.test(load.text), JSON.stringify(load));
     // listed, by name, as a printed pin with its grams (no packs: it is printed), and named in its build step
@@ -83,9 +84,10 @@ export function main (v) {
     write({ pin: 'snap pin 4x8', count: 2 });
     p = pinsOf(check());
     assert.ok(p.length === 2 && p.every((x) => x.level === 'fail'), JSON.stringify(p));
+    assert.match(p[0].text, /The lid, pinned to the base: pin 1 at .* in lid and base: /);
     assert.match(
       p[0].text,
-      /The lid, pinned to the base: pin 1 at .* in lid and base: snap pin 4x8's shaft is 8 mm long, and the parts it goes through are 6 mm thick: it is too long for its part/,
+      /snap pin 4x8's shaft is 8 mm long, and the parts it goes through are 6 mm thick: it is too long/,
     );
     assert.equal(p[0].card, 'The lid, pinned to the base: pin too long');
     assert.deepEqual(p[0].values, { length: 8, room: 6 });
@@ -259,10 +261,8 @@ export function main (v) {
       ['pass'],
       JSON.stringify(m),
     );
-    assert.match(
-      m[0].text,
-      /The lid, held by magnets: 2 × disc magnet 8x3 N35 in press pockets drawn 8 mm \(x1c\.hole_comp, x1c\.magnet_press\) in box, each deep enough for the magnet/,
-    );
+    assert.match(m[0].text, /The lid, held by magnets: 2 × disc magnet 8x3 N35 in press pockets drawn 8 mm/);
+    assert.match(m[0].text, /\(x1c\.hole_comp, x1c\.magnet_press\) in box, each deep enough for the magnet/);
     const load = of(found, 'fit.magnet.load')[0];
     assert.equal(load.level, 'pass', JSON.stringify(load));
     assert.match(load.text, /disc magnet 8x3 N35 pulls 11\.51 N touching steel/);
@@ -435,7 +435,7 @@ export function main (v) {
     );
     assert.match(
       said({ pin: 'dowel 3x12', count: 2, fit: 'press' }, { bore: 3.5 })[0][1],
-      /right's hole is drawn 3\.5 mm, and dowel 3x12 wants 3\.05 mm for a press fit \(x1c\.hole_comp, x1c\.pin_press\): too big, it will be loose/,
+      /right's hole is drawn 3\.5 mm, and dowel 3x12 wants 3\.05 mm for a press fit .*: too big, it will be loose/,
     );
     assert.match(
       said({ pin: 'dowel 3x12', count: 3, fit: 'press' })[0][1],

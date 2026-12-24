@@ -139,10 +139,12 @@ test("a printed beam's end in a frame: a post printed standing takes a foot's sc
     // the bracket's 5 mm under the head and the 3.95 mm to the seat: 8.95 mm; M4x12's tip 12 - 5 = 7 mm in, so
     // 7 - 3.15 = 3.85 mm engaged (M4x10's would be 1.85), its floor 7.85 mm down, 0.85 mm past the tip
     assert.equal(len.level, 'pass', len.text);
+    assert.match(len.text, /M4x12 cap chosen, the shortest sold that fits: 8\.95 mm under its head/);
     assert.match(
       len.text,
-      /M4x12 cap chosen, the shortest sold that fits: 8\.95 mm under its head \(x1-p1-bracket and the 3\.95 mm down to its nut's seat under the slot's sloped 2 mm lips\), 3\.85 mm into its nut, its tip 7 mm into the slot and 0\.85 mm short of its floor/,
+      /\(x1-p1-bracket and the 3\.95 mm down to its nut's seat under the slot's sloped 2 mm lips\)/,
     );
+    assert.match(len.text, /3\.85 mm into its nut, its tip 7 mm into the slot and 0\.85 mm short of its floor/);
     assert.equal(eng.level, 'pass', eng.text);
     assert.equal(eng.values.engaged, 3.85);
     // a foot drawn for the aluminium post's M5 tap: its screw refused by name, with the thread the printed end takes
@@ -151,8 +153,9 @@ test("a printed beam's end in a frame: a post printed standing takes a foot's sc
     assert.equal(m5.level, 'fail');
     assert.match(
       m5.text,
-      /p1's end a is printed with an M3 captive nut in place of a tap, and the screw is M5: use an M3 screw \(a printed foot takes it as "thread": "M3"\)/,
+      /p1's end a is printed with an M3 captive nut in place of a tap, and the screw is M5: use an M3 screw/,
     );
+    assert.match(m5.text, /\(a printed foot takes it as "thread": "M3"\)/);
     // a stiff frame's sag, where three places read 0: a 100 mm aluminium 2020 held fixed at both ends, under its own weight
     // Hand: w = 0.5 kg/m x 9.80665 / 1000 = 0.0049033 N/mm (the sheet's mass per metre), E I = 69972 x 7420 N mm²
     // (al6n01-t5 and the sheet's second moment, both read from the beam's model below); fixed at both ends,
@@ -261,6 +264,7 @@ test("beam.printable: every beam of a case-sized frame can be printed in PETG; a
     const x1 = each.find((x) => x.refs.beam === 'x1');
     assert.deepEqual(Object.keys(x1.values.margins).sort(), ['buckling', 'creep', 'creepSag', 'deflection', 'stress']);
     assert.ok(x1.values.margins.creepSag < x1.values.margins.deflection, 'it sags more as it creeps');
+    // golden message: check beam.printable
     assert.match(
       x1.text,
       /^x1 can be printed in PETG, lying down \(profile-2020-printed, 62\.2 g\): its least margin is [\d.]+ times, its sag as it creeps\. .* It rests on the printed section's walls and infill, its plastic's figures and the creep shares \(estimates until the beam coupon is measured\), and 16 joins' springs .* as they are, made for metal beams$/,
@@ -269,8 +273,10 @@ test("beam.printable: every beam of a case-sized frame can be printed in PETG; a
     assert.equal(x1.refs.joins.length, 2);
     assert.match(
       x1.text,
-      /Its joins as drawn need changing to print it: blind join of x1\.a to z1\.back@240 screws into its end a, where a printed beam has an insert, no bore to tap or pocket; .*A bracket or a gusset on its top slot takes it/,
+      /Its joins as drawn need changing to print it: blind join of x1\.a to z1\.back@240 screws into its end a/,
     );
+    assert.match(x1.text, /where a printed beam has an insert, no bore to tap or pocket; /);
+    assert.match(x1.text, /A bracket or a gusset on its top slot takes it/);
     // all twelve printed together and solved once more: still within every limit
     assert.equal(all.level, 'pass');
     assert.deepEqual(
@@ -283,8 +289,13 @@ test("beam.printable: every beam of a case-sized frame can be printed in PETG; a
     );
     assert.match(
       all.text,
-      /^every beam of the frame can be printed in PETG \(12\), printed together and solved once more: the least margin is [\d.]+ on sag as it creeps \([\d.]+ mm at x1\.top@50%\); \d+ g of PETG in all\. 16 of its joins need changing to a bracket or a gusset/,
+      /^every beam of the frame can be printed in PETG \(12\), printed together and solved once more/,
     );
+    assert.match(
+      all.text,
+      /: the least margin is [\d.]+ on sag as it creeps \([\d.]+ mm at x1\.top@50%\); \d+ g of PETG in all\./,
+    );
+    assert.match(all.text, /16 of its joins need changing to a bracket or a gusset/);
     // refused by name
     write('case', { ...box, frame: { printed: { material: 'petg', colour: 'red' } } });
     assert.deepEqual(
@@ -428,10 +439,8 @@ test("beam.printable: every beam of a case-sized frame can be printed in PETG; a
         y3.values.drawnSag > 0.0075 && Math.abs(y3.values.margins.deflection - 1.02) < 0.005,
         `y3 held to the drawn ${y3.values.drawnSag} mm and 2%: ${y3.values.margins.deflection}`,
       );
-      assert.match(
-        y3.text,
-        /on sag \([\d.]+ mm at x2\.top@30% against [\d.]+ mm, the frame as drawn \([\d.]+ mm, already past its 0\.0075 mm there, printed or not\) and 2% more\)/,
-      );
+      assert.match(y3.text, /on sag \([\d.]+ mm at x2\.top@30% against [\d.]+ mm, the frame as drawn /);
+      assert.match(y3.text, /\([\d.]+ mm, already past its 0\.0075 mm there, printed or not\) and 2% more\)/);
       for (const b of [z3, x2]) assert.deepEqual([b.level, b.refs.printable], ['info', false], b.text);
       assert.ok(z3.values.sag > 1.5 * z3.values.drawnSag, 'printing z3 makes the sag much worse');
       assert.ok(
@@ -441,7 +450,19 @@ test("beam.printable: every beam of a case-sized frame can be printed in PETG; a
       assert.deepEqual(sum.refs.missed, ['x2.top@30%', 'x2 along its length']);
       assert.match(
         sum.text,
-        /As drawn, unprinted, the frame already misses [\d.]+ mm at x2\.top@30% \(against 0\.0075 mm\) \(frame\.deflection fails there\), [\d.]+ mm at x2 along its length \(against 0\.0075 mm\) \(along the beam, where frame\.deflection does not look: it checks the load points, named points and guides\): there a printed beam is held to the frame as drawn, within 2%, and blamed only where printing it makes that sag worse/,
+        /As drawn, unprinted, the frame already misses [\d.]+ mm at x2\.top@30% \(against 0\.0075 mm\)/,
+      );
+      assert.match(
+        sum.text,
+        /\(frame\.deflection fails there\), [\d.]+ mm at x2 along its length \(against 0\.0075 mm\)/,
+      );
+      assert.match(
+        sum.text,
+        /\(along the beam, where frame\.deflection does not look: it checks the load points, named points/,
+      );
+      assert.match(
+        sum.text,
+        /there a printed beam is held to the frame as drawn, within 2%, and blamed only where printing it/,
       );
     }
   } finally {
@@ -610,10 +631,8 @@ test('frame.deflection: a beam drawn printed is held to its sag after creep, the
     assert.equal(d.level, 'fail', d.text);
     assert.ok(Math.abs(d.values.creep - d.values.sag / 0.5) / d.values.creep < 0.01, JSON.stringify(d.values));
     assert.ok(Math.abs(d.values.sag - 0.273) < 0.002 && d.values.limit === 0.417, JSON.stringify(d.values));
-    assert.match(
-      d.text,
-      /after creep \(estimate\): [\d.]+ mm, x1 printed bending as if at 0\.5 of its modulus under a load held for months \(PRINTED_DEFAULTS\.creep_modulus, a working figure/,
-    );
+    assert.match(d.text, /after creep \(estimate\): [\d.]+ mm, x1 printed bending as if at 0\.5 of its modulus/);
+    assert.match(d.text, /under a load held for months \(PRINTED_DEFAULTS\.creep_modulus, a working figure/);
     assert.match(
       d.text,
       /against 0\.417 mm, x1's span, 150 mm, over 360 \(frame\.sag\): 1\.3\d times over after creep/,
@@ -653,9 +672,10 @@ test("frame.heat: a printed beam is held to its plastic's softening point as a p
       { id: 'y1', grows: 0.2796 },
     ]);
     assert.deepEqual(grow.refs.expansion.sort(), ['al6n01-t5.expansion', 'pla.expansion']);
+    assert.match(grow.text, /\. Its beams are of more than one material, which grow apart: /);
     assert.match(
       grow.text,
-      /\. Its beams are of more than one material, which grow apart: al6n01-t5 by 23\.3 x 10⁻⁶ \/K, pla by 68 x 10⁻⁶ \/K, so over 240 mm the difference is 0\.536 mm/,
+      /al6n01-t5 by 23\.3 x 10⁻⁶ \/K, pla by 68 x 10⁻⁶ \/K, so over 240 mm the difference is 0\.536 mm/,
     );
   } finally {
     done();
@@ -683,9 +703,10 @@ test("beam.printable's words: a sag missed along a beam is not said to be frame.
     );
     assert.doesNotMatch(x1.text, /needs/);
     assert.doesNotMatch(sum.text, /frame\.deflection says so/);
+    assert.match(sum.text, /the frame already misses [\d.]+ mm at x1 along its length \(against 0\.417 mm\)/);
     assert.match(
       sum.text,
-      /the frame already misses [\d.]+ mm at x1 along its length \(against 0\.417 mm\) \(along the beam, where frame\.deflection does not look: it checks the load points, named points and guides\)/,
+      /\(along the beam, where frame\.deflection does not look: it checks the load points, named points/,
     );
   } finally {
     done();

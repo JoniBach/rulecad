@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { castorPlateModel, footModel, levellingFootModel, stackingFootModel, END_DEFAULTS } from '../frames.mjs';
 import { load as loadFrames } from '@rulecad/frames';
+import { relClose } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFrames();
 
@@ -19,7 +20,6 @@ const closed = (m, F = END_DEFAULTS.load.value) => {
     y = (6 * (F / 2) * (hy - half)) / (m.size.x * t * t);
   return { x, y, worst: Math.max(x, y) };
 };
-const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol * Math.abs(b), `${what}: ${a} against ${b}`);
 
 test('a rectangular castor plate is checked on its long lever over its own section, and sized from it', () => {
   // the review's case: [100, 40], M6. Across x the lever is 50 - 10 = 40 mm over the plate's 54 mm depth; across y,
@@ -28,24 +28,24 @@ test('a rectangular castor plate is checked on its long lever over its own secti
   const m = castorPlateModel('2020-misumi-hfs5', { holes: [100, 40], thread: 'M6' }),
     c = closed(m);
   assert.ok(c.x > 4 * c.y, 'the long lever is the worse way');
-  near(m.stress, c.worst, 0.05, 'stress against the long-lever closed form');
-  near(m.margin, S / c.worst, 0.05, 'margin against the long-lever closed form');
+  relClose(m.stress, c.worst, 0.05, 'stress against the long-lever closed form');
+  relClose(m.margin, S / c.worst, 0.05, 'margin against the long-lever closed form');
   assert.ok(m.margin >= 2, `sized to the 2× asked (${m.margin})`);
   assert.ok(m.margin < 20, `no longer read many times stronger than it is (${m.margin})`);
   assert.equal(m.load.what, "250 N up the castor, half on each pair of its bolts, 40 mm past the beam's edge");
   // the same castor turned a quarter: its long lever is across y now, and its figures the same
   const turned = castorPlateModel('2020-misumi-hfs5', { holes: [40, 100], thread: 'M6' });
   assert.deepEqual([turned.thickness, turned.stress, turned.margin], [m.thickness, m.stress, m.margin]);
-  near(turned.stress, closed(turned).worst, 0.05, 'turned');
+  relClose(turned.stress, closed(turned).worst, 0.05, 'turned');
   // a square castor bends alike both ways, as before
   const sq = castorPlateModel('2020-misumi-hfs5', { holes: [60, 60], thread: 'M6' }),
     cs = closed(sq);
-  near(cs.x, cs.y, 1e-9, 'square: both ways alike');
-  near(sq.stress, cs.worst, 0.05, 'square');
+  relClose(cs.x, cs.y, 1e-9, 'square: both ways alike');
+  relClose(sq.stress, cs.worst, 0.05, 'square');
   // at a heavier load the plate grows thicker to keep the margin
   const heavy = castorPlateModel('2020-misumi-hfs5', { holes: [100, 40], thread: 'M6', load: 1250 });
   assert.ok(heavy.thickness > m.thickness, `${heavy.thickness} over ${m.thickness} mm`);
-  near(heavy.stress, closed(heavy, 1250).worst, 0.05, 'heavy');
+  relClose(heavy.stress, closed(heavy, 1250).worst, 0.05, 'heavy');
   assert.ok(heavy.margin >= 2, `heavy margin ${heavy.margin}`);
 });
 

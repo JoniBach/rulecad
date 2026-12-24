@@ -16,6 +16,7 @@ import {
 } from '../frames.mjs';
 import { SETS } from '../catalogue.mjs';
 import { load as loadFrames } from '@rulecad/frames';
+import { relClose } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFrames();
 
@@ -33,8 +34,6 @@ const bad = [
   ['nothing', undefined],
 ];
 const refused = /load is \{ force: \[along, across, out\], moment: \[roll, pitch, yaw\] \}, in N and N m/;
-const within = (got, want, tol, what) =>
-  assert.ok(Math.abs(got - want) <= tol * Math.abs(want), `${what}: ${got} is not within ${tol * 100}% of ${want}`);
 
 test('rodMargin refuses a load that is no load, by name', () => {
   for (const [what, load] of bad) assert.throws(() => rodMargin(rod, load), refused, what);
@@ -126,7 +125,7 @@ test("a rail carriage's rated life is (C / P)³ × 50 km, held to a duty", () =>
     { C, C0 } = rail.carriage.ratings,
     Peq = C0 * r.sum;
   assert.equal(C, 3720, "MGN12H's dynamic rating");
-  within(r.life_km, (C / Peq) ** 3 * 50, 0.01, 'life_km');
+  relClose(r.life_km, (C / Peq) ** 3 * 50, 0.01, 'life_km');
   const f = r.findings.find((x) => x.code === 'guide.life');
   assert.equal(f.level, 'info', 'no duty given: said, not judged');
   assert.equal(f.kind, 'estimate');
@@ -134,7 +133,7 @@ test("a rail carriage's rated life is (C / P)³ × 50 km, held to a duty", () =>
   // the load factor: 1.5 by default, the life over 1.5³
   const d = carriageMargin(rail, load);
   assert.equal(GUIDE_DEFAULTS.factor.value, 1.5);
-  within(d.life_km, r.life_km / 1.5 ** 3, 0.01, 'life_km at fw 1.5');
+  relClose(d.life_km, r.life_km / 1.5 ** 3, 0.01, 'life_km at fw 1.5');
   // under a duty it warns; over it it passes
   const short = carriageMargin(rail, load, { duty: d.life_km * 2 }).findings.find((x) => x.code === 'guide.life');
   assert.equal(short.level, 'warn');
@@ -153,7 +152,7 @@ test("a rod carriage's rated life is its most loaded bearing's, (C / P)³ × 50 
   const load = { force: [0, 10, -40], moment: [0.2, 0.1, 0] },
     r = rodMargin(rod, load, { factor: 1 }),
     worst = r.bearings.find((b) => b.name === r.worst);
-  within(r.life_km, (260 / worst.radial) ** 3 * 50, 0.01, 'life_km');
+  relClose(r.life_km, (260 / worst.radial) ** 3 * 50, 0.01, 'life_km');
   assert.equal(r.findings.find((x) => x.code === 'guide.life').level, 'info');
   const w = rodMargin(rod, load, { duty: r.life_km * 10 }).findings.find((x) => x.code === 'guide.life');
   assert.equal(w.level, 'warn');

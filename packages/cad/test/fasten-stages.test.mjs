@@ -13,6 +13,7 @@ import { jointOf } from '@rulecad/fixings/check';
 import { fastenChecks, CODES, SCREW_STAGES, stageSay } from '../lib/fasten.mjs';
 import { named } from '../lib/parts.mjs';
 import { jscad } from '../lib/design.mjs';
+import { absClose } from '../../../test/assert.mjs';
 
 // One relation of one screw whose findings are those given, said by fastenChecks: each finding's code and level
 const said = (found) => {
@@ -145,7 +146,7 @@ function alone(name, J = joint(), S = upTo(J, name)) {
     found: S.sc.found,
   };
 }
-const near = (a, b, tol = 1e-3) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b}`);
+const near = (a, b, tol = 1e-3) => absClose(a, b, tol);
 
 // ---------- each stage alone ----------
 test('fasten stage axis: the screw runs from the bracket into the base; a base off the axis stops it', () => {

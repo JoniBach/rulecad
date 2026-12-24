@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { workspace, BIN } from './helpers.mjs';
+import { workspace, BIN, runNode } from './helpers.mjs';
+import { relClose } from '../../../test/assert.mjs';
 
 test("the frame in a machine's error budget: an axis on a beam carries the beam's sag, solved with the frame, its straightness and its twist into task.accuracy as named terms", () => {
   const { ws, done } = workspace();
@@ -29,8 +29,8 @@ test("the frame in a machine's error budget: an axis on a beam carries the beam'
     fs.writeFileSync(at('assemblies/held.json'), JSON.stringify(loose));
     const probe = (name) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -40,7 +40,7 @@ test("the frame in a machine's error budget: an axis on a beam carries the beam'
       console.log(JSON.stringify(checkAssembly(s).filter((f) => /^(task\\.accuracy|frame\\.deflection)$/.test(f.code)).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs }))));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     const r = probe('axis'),
@@ -123,8 +123,8 @@ test("frame checks: a shelf frame with 5 kg at mid-span sags as a hand calculati
     const write = (x) => fs.writeFileSync(file, JSON.stringify(x));
     const probe = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -134,7 +134,7 @@ test("frame checks: a shelf frame with 5 kg at mid-span sags as a hand calculati
       console.log(JSON.stringify(checkAssembly(s).filter((f) => /^frame\\.(solve|deflection|stress|buckling)$/.test(f.code)).map(({ level, code, text, values, refs, at }) => ({ level, code, text, values, refs, at }))));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     write(shelf);
@@ -142,10 +142,11 @@ test("frame checks: a shelf frame with 5 kg at mid-span sags as a hand calculati
     const by = (code) => r.filter((x) => x.code === code),
       sag = () => by('frame.deflection')[0];
     // the model: 8 beams, the four leg feet the lowest ends, held pinned; every join's spring an estimate
-    assert.match(
-      by('frame.solve')[0].text,
-      /8 beams on 21 nodes, held at z1\.a \(pinned, a lowest end\), z2\.a \(pinned, a lowest end\), z3\.a \(pinned, a lowest end\), z4\.a \(pinned, a lowest end\)/,
-    );
+    const model = by('frame.solve')[0];
+    assert.deepEqual([model.values.beams, model.values.nodes], [8, 21]);
+    assert.deepEqual(model.refs.supports, ['z1.a', 'z2.a', 'z3.a', 'z4.a']);
+    assert.match(model.text, /8 beams on 21 nodes, held at z1\.a \(pinned, a lowest end\), /);
+    assert.equal(model.text.match(/\(pinned, a lowest end\)/g).length, 4, 'each leg foot pinned');
     assert.match(
       by('frame.solve')[0].text,
       /8 joins' springs \(8 blind: an estimate\), 8 of them an estimate until the joint rig \(issue 264\) measures it/,
@@ -182,6 +183,7 @@ test("frame checks: a shelf frame with 5 kg at mid-span sags as a hand calculati
     // with the frame's own weight beside the 5 kg: a little more, both ways; under span / 360 = 1.667 mm, and it says
     // which figure rests on what
     assert.deepEqual([sag().level, v.limit, v.sag > v.alone, v.rigid > v.aloneRigid], ['pass', 1.667, true, true]);
+    // golden message: check frame.deflection
     assert.match(
       sag().text,
       /^x1 at x1\.top@50% sags 0\.3\d\d mm, with the joins' springs; 0\.2\d\d mm with the joins rigid \(of these, 0\.31 and 0\.215 mm from the 5 kg there alone\)\. The first rests on 8 joins' springs \(8 blind: an estimate\), so the true sag lies near it, and the rigid figure is the least it can be: against 1\.667 mm, x1's span, 600 mm, over 360/,
@@ -337,8 +339,8 @@ test('frame checks: a figure on estimated joins says so even where the springs c
     const write = (x) => fs.writeFileSync(file, JSON.stringify(x));
     const probe = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -348,7 +350,7 @@ test('frame checks: a figure on estimated joins says so even where the springs c
       console.log(JSON.stringify(checkAssembly(s).filter((f) => /^frame\\.(solve|deflection)$/.test(f.code)).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs }))));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     let r;
@@ -432,8 +434,8 @@ test('frame checks: a portal in one plane on pinned feet and a beam pinned at bo
     const write = (x) => fs.writeFileSync(file, JSON.stringify(x));
     const probe = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -443,7 +445,7 @@ test('frame checks: a portal in one plane on pinned feet and a beam pinned at bo
       console.log(JSON.stringify(checkAssembly(s).filter((f) => /^frame\\.(solve|deflection|rack|buckling|frequency)$/.test(f.code)).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs }))));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     // 1. two 2020 posts 400 mm tall on pinned feet, a 600 mm rail x1 joined blind between them 390 mm up, 5 kg at its
@@ -481,10 +483,12 @@ test('frame checks: a portal in one plane on pinned feet and a beam pinned at bo
       sag = r.find((x) => x.code === 'frame.deflection');
     assert.equal(solve.level, 'info', solve.text);
     // said as how it moves, not as a freedom at a node (issue 304): the posts lean about their feet, the top along y
+    assert.deepEqual(solve.refs.how, ['the frame tips over along y']);
     assert.match(
       solve.text,
-      /Nothing holds it one way: the frame tips over along y \(free at z2\.b: rx\), with nothing resisting\. Its loads do not move it that way/,
+      /Nothing holds it one way: the frame tips over along y \(free at z2\.b: rx\), with nothing resisting\./,
     );
+    assert.match(solve.text, /Its loads do not move it that way/);
     assert.deepEqual(solve.refs.how, ['the frame tips over along y']);
     assert.deepEqual(solve.refs.held, [{ node: 'z2.b', freedom: 'rx' }]);
     assert.ok(sag, 'the sag is solved, not left to estimates');
@@ -500,10 +504,12 @@ test('frame checks: a portal in one plane on pinned feet and a beam pinned at bo
       'racked in its plane, it has a stiffness',
     );
     assert.equal(across.level, 'warn');
+    assert.equal(across.refs.direction, 'along y');
     assert.match(
       across.text,
-      /racked along y: nothing holds the frame that way, the frame tips over along y \(free at z2\.b: rx\), so 20 N pushed at the top \(frame\.push, an estimate\) moves it with nothing resisting/,
+      /racked along y: nothing holds the frame that way, the frame tips over along y \(free at z2\.b: rx\)/,
     );
+    assert.match(across.text, /so 20 N pushed at the top \(frame\.push, an estimate\) moves it with nothing resisting/);
     // Out of its plane the frame turns about the line through its feet, and its posts are squeezed (each carries half
     // the rail and the 5 kg): turned by θ, each post's compression N does N θ² h of work leaning it further, so
     // nothing in the frame stops it at any share of its load. It tips over: factor 0 (held at the post's top it read
@@ -511,18 +517,17 @@ test('frame checks: a portal in one plane on pinned feet and a beam pinned at bo
     const whole = r.find((x) => x.code === 'frame.buckling' && /whole frame/.test(x.text));
     assert.equal(whole.level, 'fail', whole.text);
     assert.equal(whole.values.factor, 0);
-    assert.match(
-      whole.text,
-      /the whole frame tips over under its load as drawn before anything buckles: nothing holds it one way, the frame tips over along y \(free at z2\.b: rx\)/,
-    );
+    assert.match(whole.text, /the whole frame tips over under its load as drawn before anything buckles: /);
+    assert.match(whole.text, /nothing holds it one way, the frame tips over along y \(free at z2\.b: rx\)/);
     assert.deepEqual(whole.refs.tipped, [{ node: 'z2.b', freedom: 'rx' }]);
     const mode = r.find((x) => x.code === 'frame.frequency');
     assert.equal(mode.level, 'warn', mode.text);
     assert.equal(mode.values.Hz, 0);
     assert.equal(mode.values.free, 1);
+    assert.match(mode.text, /the lowest mode is 0 Hz: nothing holds the frame one way, /);
     assert.match(
       mode.text,
-      /the lowest mode is 0 Hz: nothing holds the frame one way, the frame tips over along y \(free at z2\.b: rx\), so it moves that way with nothing resisting/,
+      /the frame tips over along y \(free at z2\.b: rx\), so it moves that way with nothing resisting/,
     );
     assert.ok(mode.values.modes[1] > 1, JSON.stringify(mode.values.modes));
     assert.match(solve.text, /its modes and buckling count it free \(frame\.frequency, frame\.buckling\)/);
@@ -542,6 +547,7 @@ test('frame checks: a portal in one plane on pinned feet and a beam pinned at bo
     // tip-over above), so the solve warns and every figure that rests on them says so. Racked along x it sways 0.259 mm
     // here where pinned feet gave 1.669 mm and a warning, and along y it passes at 0.411 mm though pinned feet leave it free
     assert.equal(gs.level, 'warn', gs.text);
+    // golden message: check frame.solve
     assert.match(
       gs.text,
       /Its supports are guessed: nothing says where it is held \(no feet, no "frame": \{ "supports" \}\), and on its lowest ends pinned, as a foot stands on a floor, nothing would hold it: the frame tips over along y \(free at z2\.b: rx\)\. So it is solved with z1\.a and z2\.a fixed, standing on their end faces, and every sag, rack, buckling and frequency figure rests on those ends held from turning, which nothing in the assembly gives\. Give it feet, or say how it is held in "frame": \{ "supports" \}/,
@@ -556,8 +562,11 @@ test('frame checks: a portal in one plane on pinned feet and a beam pinned at bo
     for (const x of onGuess) {
       assert.match(
         x.text,
-        /\. This rests on supports guessed, not given: z1\.a and z2\.a fixed, standing on their end faces, where on pinned feet nothing would hold it: the frame tips over along y \(free at z2\.b: rx\)$/,
+        /\. This rests on supports guessed, not given: z1\.a and z2\.a fixed, standing on their end faces, /,
+      );
+      assert.match(
         x.text,
+        /where on pinned feet nothing would hold it: the frame tips over along y \(free at z2\.b: rx\)$/,
       );
       assert.deepEqual(x.refs.guessed, ['z1.a', 'z2.a'], x.code);
     }
@@ -636,8 +645,8 @@ test('frame checks: a lid across the top of a corner-post box is a shear web on 
     const write = (x) => fs.writeFileSync(file, JSON.stringify(x));
     const probe = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -647,7 +656,7 @@ test('frame checks: a lid across the top of a corner-post box is a shear web on 
       console.log(JSON.stringify(checkAssembly(s).filter((f) => /^(frame\\.(solve|deflection|frequency)|panel\\.size)$/.test(f.code)).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs }))));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     const box = { title: 'Box', kind: 'fit', items, joins, frame: { points: ['x1.top@50%'] } };
@@ -707,8 +716,8 @@ test("frame checks: a gantry beam's weight is shared between the two side beams 
     const write = (x) => fs.writeFileSync(file, JSON.stringify(x));
     const probe = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -718,7 +727,7 @@ test("frame checks: a gantry beam's weight is shared between the two side beams 
       console.log(JSON.stringify(checkAssembly(s).filter((f) => /^frame\\.(solve|deflection)$/.test(f.code)).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs }))));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     // 1. a generated gantry: g (340 mm) lies across the top side beams y3 and y4, its joint on y3 10 mm from g's end a
@@ -827,8 +836,8 @@ test("frame checks: an open cube racks with a low stiffness and one brace stiffe
     const write = (name, x) => fs.writeFileSync(at(`assemblies/${name}.json`), JSON.stringify(x));
     const probe = (name) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -838,7 +847,7 @@ test("frame checks: an open cube racks with a low stiffness and one brace stiffe
       console.log(JSON.stringify(checkAssembly(s).filter((f) => /^frame\\.(solve|rack|frequency|buckling)$/.test(f.code)).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs }))));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     let r;
@@ -885,9 +894,15 @@ test("frame checks: an open cube racks with a low stiffness and one brace stiffe
     const x = rack('along x'),
       open = x.values.stiffness;
     assert.equal(x.level, 'pass');
+    assert.deepEqual([x.values.load, x.values.limit, x.values.height], [20, 0.975, 390]);
     assert.match(
       x.text,
-      /^racked along x: 20 N pushed at the top \(frame\.push, an estimate\) sways it 0\.\d+ mm with the joins' springs, \d+(\.\d)? N\/mm \(low: its open bays hold the push by their joins' bending alone\); 0\.\d+ mm, \d+ N\/mm, with the joins rigid\. It rests on 16 joins' springs \(16 blind: an estimate\): against 0\.975 mm, its height, 390 mm, over 400 \(frame\.sway\)/,
+      /^racked along x: 20 N pushed at the top \(frame\.push, an estimate\) sways it 0\.\d+ mm with the joins' springs/,
+    );
+    assert.match(x.text, /\(low: its open bays hold the push by their joins' bending alone\)/);
+    assert.match(
+      x.text,
+      /It rests on 16 joins' springs \(16 blind: an estimate\): against 0\.975 mm, its height, 390 mm, over 400/,
     );
     assert.ok(open > 20 && open < 150 && x.values.rigidStiffness > open * 2, JSON.stringify(x.values));
     const option = (kind, every) => x.values.options.find((o) => o.kind === kind && o.every === every);
@@ -1025,8 +1040,8 @@ test("frame checks: an open cube racks with a low stiffness and one brace stiffe
     write('gantry', gantry);
     const excite = (task, drives) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the excite script',
           [
             '--input-type=module',
             '-e',
@@ -1041,7 +1056,7 @@ test("frame checks: an open cube racks with a low stiffness and one brace stiffe
       console.log(JSON.stringify(out.filter((x) => x.code === 'frame.frequency')));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       )[0];
     assert.deepEqual(
@@ -1050,19 +1065,21 @@ test("frame checks: an open cube racks with a low stiffness and one brace stiffe
     );
     const slow = excite({ speed: 100, accel: 2000 }, []),
       fast = excite({ speed: 100, accel: 10000 }, []);
-    assert.match(
-      slow.text,
-      /The machine excites: the task's moves, ramping to 100 mm\/s in 0\.05 s, 20 Hz\. 3\.7 times over the moves' 20 Hz, where 2 is wanted$/,
-    );
+    assert.deepEqual([slow.values.excites[0].Hz, slow.values.excites[0].kind], [20, 'move']);
+    assert.match(slow.text, /The machine excites: the task's moves, ramping to 100 mm\/s in 0\.05 s, 20 Hz\./);
+    assert.match(slow.text, /3\.7 times over the moves' 20 Hz, where 2 is wanted$/);
     assert.match(
       fast.text,
       /under 2 times the moves' 100 Hz\. To lift it to 200 Hz takes about 7\.\d+ times the stiffness where x1 moves/,
     );
     const stepped = excite(null, [{ id: 'm', model: { name: 'nema17', stepAngle: 1.8 }, spec: { speed: 22.3 } }]);
     assert.equal(stepped.level, 'warn');
+    assert.equal(stepped.values.excites[0].kind, 'step');
+    relClose(stepped.values.excites[0].Hz, 74.333, 0.001, "m's full steps");
+    assert.match(stepped.text, /m's full steps at 22\.3 rpm, 74\.3 Hz\./);
     assert.match(
       stepped.text,
-      /m's full steps at 22\.3 rpm, 74\.3 Hz\. A mode within 20% of m's full steps at 22\.3 rpm \(the mode at 7\d\.\d Hz\): it rings while the motor runs at that speed/,
+      /A mode within 20% of m's full steps at 22\.3 rpm \(the mode at 7\d\.\d Hz\): it rings while the motor/,
     );
     assert.equal(stepped.refs.excites[0].from, "the motor item's speed");
     assert.match(
@@ -1087,8 +1104,8 @@ test('frame checks: a force on a slide and a torque on a hinge are carried into 
     const write = (x) => fs.writeFileSync(file, JSON.stringify(x));
     const probe = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -1098,7 +1115,7 @@ test('frame checks: a force on a slide and a torque on a hinge are carried into 
       console.log(JSON.stringify(checkAssembly(s).filter((f) => /^frame\\.(solve|deflection)$/.test(f.code)).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs }))));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     // A 600 mm 2020 beam x1 held fixed at its end a, level, its end b free. At b, on x1's top: a press, a slide
@@ -1165,9 +1182,15 @@ test('frame checks: a force on a slide and a torque on a hinge are carried into 
     // and the hinge at 0 and 90 and the three between: 11 poses; then the two together (frame.together), every
     // combination of their 5 places, 25, of which 9 are among those (the press at 0 with each hinge place, and the
     // hinge at 0 with each press place): 27 poses, each one way and the other
+    assert.deepEqual([force.solve.values.cases, force.solve.values.poses], [54, 27]);
+    assert.deepEqual(force.solve.refs.together.joints, ['press', 'hinge']);
     assert.match(
       force.solve.text,
-      /with 100 N on press carried into x1 through its joint, one way and then the other, in 27 poses \(press, hinge each swept and then together: every combination of their 5 places each\) \(54 cases\)/,
+      /with 100 N on press carried into x1 through its joint, one way and then the other, in 27 poses/,
+    );
+    assert.match(
+      force.solve.text,
+      /\(press, hinge each swept and then together: every combination of their 5 places each\) \(54 cases\)/,
     );
     assert.match(
       torque.solve.text,
@@ -1206,9 +1229,14 @@ test('frame checks: a force on a slide and a torque on a hinge are carried into 
     write(table);
     let s = probe().find((x) => x.code === 'frame.solve');
     assert.equal(s.level, 'warn', s.text);
+    assert.deepEqual(s.refs.guessed, ['z1.a', 'z2.a', 'z3.a', 'z4.a']);
     assert.match(
       s.text,
-      /Its supports are guessed: nothing says where it is held \(no feet, no "frame": \{ "supports" \}\), so it stands on its lowest ends, z1\.a, z2\.a, z3\.a and z4\.a, pinned, as feet stand on a floor, and every figure rests on that/,
+      /Its supports are guessed: nothing says where it is held \(no feet, no "frame": \{ "supports" \}\)/,
+    );
+    assert.match(
+      s.text,
+      /so it stands on its lowest ends, z1\.a, z2\.a, z3\.a and z4\.a, pinned, as feet stand on a floor/,
     );
     assert.deepEqual(s.refs.guessed, ['z1.a', 'z2.a', 'z3.a', 'z4.a']);
     write({
@@ -1221,7 +1249,7 @@ test('frame checks: a force on a slide and a torque on a hinge are carried into 
     // 3. "supports": {} names nowhere the frame is held: refused by name, not stood on nothing (by the schema, read
     // before anything is built: issue #523)
     write({ ...table, frame: { supports: {} } });
-    assert.throws(probe, (e) => /arm\.json[^\n]*\n {2}frame\.supports: needs at least 1 entry/.test(String(e.stderr)));
+    assert.throws(probe, (e) => /arm\.json[^\n]*\n {2}frame\.supports: needs at least 1 entry/.test(e.message));
   } finally {
     done();
   }
@@ -1236,8 +1264,8 @@ test('frame checks (#302): joints mounted on the frame are swept together; a mot
     const probe = (name, a) => {
       fs.writeFileSync(at(`assemblies/${name}.json`), JSON.stringify(a));
       return JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'a script',
           [
             '--input-type=module',
             '-e',
@@ -1247,7 +1275,7 @@ test('frame checks (#302): joints mounted on the frame are swept together; a mot
         console.log(JSON.stringify(checkAssembly(s).filter((f) => /^frame\\.(solve|deflection)$/.test(f.code)).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs }))));
       `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     };
@@ -1347,9 +1375,17 @@ test('frame checks (#302): joints mounted on the frame are swept together; a mot
       ],
     );
     assert.ok(Math.abs(st[0].value / F - 1) < 0.001, `stall push ${st[0].value} against ${F}`);
+    assert.deepEqual(
+      solve.refs.stalls.map((x) => [x.motor, x.end, x.hold]),
+      [
+        ['m1', 0, 0.59],
+        ['m1', 40, 0.59],
+      ],
+    );
+    assert.match(solve.text, /m1 stalled against press's stop at each end of its travel/);
     assert.match(
       solve.text,
-      /m1 stalled against press's stop at each end of its travel \(273\.\d+ N from its 0\.59 N m holding torque, on the stop and back on its mount on x1\)/,
+      /\(273\.\d+ N from its 0\.59 N m holding torque, on the stop and back on its mount on x1\)/,
     );
     const tip = sagAt(stalled, 'x1.top@600'),
       push = tip.values.sag - sagAt(bench, 'x1.top@600').values.sag;

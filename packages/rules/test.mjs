@@ -698,9 +698,10 @@ test('profiles and slots: one maker one set, named for size and maker, every fig
         continue;
       }
       if (name.includes('-misumi-')) {
+        assert.match(x.source, /MISUMI FA Mechanical Standard Components catalogue 2014, page 2-\d+, /, `${name}.${k}`);
         assert.match(
           x.source,
-          /MISUMI FA Mechanical Standard Components catalogue 2014, page 2-\d+, https:\/\/my\.misumi-ec\.com\/pdf\/fa\/2014\/p2_\d+\.pdf/,
+          /, https:\/\/my\.misumi-ec\.com\/pdf\/fa\/2014\/p2_\d+\.pdf/,
           `${name}.${k} names its page`,
         );
         assert.equal(x.kind, /scaled off/.test(x.source) ? 'estimate' : 'spec', `${name}.${k}`);

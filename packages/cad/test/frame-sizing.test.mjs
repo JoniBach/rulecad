@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { workspace, BIN } from './helpers.mjs';
+import { workspace, BIN, runNode } from './helpers.mjs';
 
 test('generated frames: a box asked for by its inside size expands into beams one profile width shorter at each butting end, checks clean with its joins and feet, changes every length with the profile, and writes out to edit by hand', () => {
   const { ws, cad, done } = workspace();
@@ -17,8 +16,8 @@ test('generated frames: a box asked for by its inside size expands into beams on
     const write = (n, x) => fs.writeFileSync(file(n), JSON.stringify({ title: n, kind: 'fit', ...x }));
     const probe = (n) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -33,7 +32,7 @@ test('generated frames: a box asked for by its inside size expands into beams on
         tips: f.filter((x) => x.level === 'fail' && x.code === 'frame.tip').map((x) => x.text) }));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     // 1. The specification's own example: a box round 300 x 300 x 350 mm in 2020 (p = 20 mm), joined blind, on levelling
@@ -81,10 +80,17 @@ test('generated frames: a box asked for by its inside size expands into beams on
       [r.generated.values.inside, r.generated.values.outside, r.generated.refs.arrangement],
       [[300, 300, 350], [340, 340, 408.5], 'face'],
     );
+    assert.equal(r.generated.code, 'frame.generated');
+    assert.deepEqual(r.generated.values.lengths, [
+      { length: 408.5, count: 4 },
+      { length: 300, count: 8 },
+    ]);
+    assert.match(r.generated.text, /^generated: a box of 2020-misumi-hfs5 \(20 mm\), joined blind: /);
     assert.match(
       r.generated.text,
-      /^generated: a box of 2020-misumi-hfs5 \(20 mm\), joined blind: the upright beams run through and the rest butt against their faces; inside 300 x 300 x 350 mm, outside 340 x 340 x 408\.5 mm; the bottom ring stands 18\.5 mm up the uprights, so its joins' holes clear the feet's tapped ends; 4 x 408\.5 mm: z1, z2, z3, z4; 8 x 300 mm/,
+      /the bottom ring stands 18\.5 mm up the uprights, so its joins' holes clear the feet's tapped ends/,
     );
+    assert.match(r.generated.text, /4 x 408\.5 mm: z1, z2, z3, z4; 8 x 300 mm/);
     assert.deepEqual(r.fastened, [
       ['foot-z1', 'z1', 'M5x16 cap'],
       ['foot-z2', 'z2', 'M5x16 cap'],
@@ -111,24 +117,26 @@ test('generated frames: a box asked for by its inside size expands into beams on
     assert.deepEqual(Object.values(probe('box').lengths), [386, 386, 386, 386, 280, 280, 280, 280, 280, 280, 280, 280]);
     // 3. cad frame says what it expands into; --expand writes it into the assembly, which builds the same frame by hand
     write('box', { frame: { ...ask, limit: 2 } });
+    // golden message: frame
     assert.match(
       cad('frame', 'frame/box'),
       /frame\/box: a box of 2020-misumi-hfs5 \(20 mm\), joined blind[^]*inside 300 x 300 x 350 mm, outside 340 x 340 x 408\.5 mm; the bottom ring stands 18\.5 mm up the uprights[^\n]*\n  4 x 408\.5 mm: z1, z2, z3, z4\n  8 x 300 mm: x1, x2, y1, y2, x3, x4, y3, y4\n16 joins \(blind\); 8 end fittings \(levelling-foot, end-cap\)/,
     );
     const unexpanded = fs.readFileSync(file('box'), 'utf8');
-    assert.match(
-      cad('frame', 'frame/box', '--expand', '--dry-run'),
-      /^dry run, nothing written: would write projects\/frame\/assemblies\/box\.json: the box as 12 beams, 16 joins and 8 fittings/,
-    );
+    const dry = cad('frame', 'frame/box', '--expand', '--dry-run');
+    assert.match(dry, /^dry run, nothing written: would write projects\/frame\/assemblies\/box\.json: /);
+    assert.match(dry, /: the box as 12 beams, 16 joins and 8 fittings/);
     assert.deepEqual(
       JSON.parse(cad('frame', 'frame/box', '--expand', '--dry-run', '--json')).expanded.joins.length,
       16,
     );
     assert.equal(fs.readFileSync(file('box'), 'utf8'), unexpanded, 'a dry run leaves the assembly as it was');
+    const expanded = cad('frame', 'frame/box', '--expand');
     assert.match(
-      cad('frame', 'frame/box', '--expand'),
-      /wrote projects[\\/]frame[\\/]assemblies[\\/]box\.json: the box as 12 beams, 16 joins and 8 fittings, to edit by hand \(its "frame" keeps only how it is solved\)/,
+      expanded,
+      /wrote projects[\\/]frame[\\/]assemblies[\\/]box\.json: the box as 12 beams, 16 joins and 8 fittings/,
     );
+    assert.match(expanded, /, to edit by hand \(its "frame" keeps only how it is solved\)/);
     const written = JSON.parse(fs.readFileSync(file('box'), 'utf8'));
     assert.deepEqual(
       [written.frame, written.items.length, written.joins.length, written.items[4], written.joins[0]],
@@ -351,8 +359,8 @@ test('generated frames: a portal, which lies in one plane and tips over on its f
     const write = (n, x) => fs.writeFileSync(file(n), JSON.stringify({ title: n, kind: 'fit', ...x }));
     const probe = (n) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -362,7 +370,7 @@ test('generated frames: a portal, which lies in one plane and tips over on its f
       console.log(JSON.stringify(f.filter((x) => x.level === 'fail' || x.level === 'warn').map((x) => x.code + ': ' + x.text)));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     // Two legs and a beam across, in the x-z plane, on levelling feet. A foot stops a leg's end moving and lets it
@@ -517,10 +525,9 @@ test("frame sizing: a table under a named load gets heavier long rails than legs
       ],
     );
     const check = cad.refused('(frame.sag)', 'check', 'frame/table'); // (as drawn, all 2020, its long rails sag)
-    assert.match(
-      check,
-      /sized: z1, z2, z3, z4: 2020-misumi-hfs5, 1\.44 kg, set by a join: with 1515-openbeam, blind join of x1\.a to z1\.back@710 does not go together \(an M5 screw[^;]*; x1, x2: 2040-misumi-hfs5 turned, 1\.408 kg, set by deflection/,
-    );
+    assert.match(check, /sized: z1, z2, z3, z4: 2020-misumi-hfs5, 1\.44 kg, set by a join: /);
+    assert.match(check, /with 1515-openbeam, blind join of x1\.a to z1\.back@710 does not go together \(an M5 screw/);
+    assert.match(check, /; x1, x2: 2040-misumi-hfs5 turned, 1\.408 kg, set by deflection/);
     // refused by name
     write('bad', { frame: { ...table, size: { profiles, groups: { rails: ['x1', 'q9'] } } }, loads });
     cad.refused(
@@ -549,10 +556,9 @@ test("frame sizing: a table under a named load gets heavier long rails than legs
       /dry run, nothing written: would write projects\/frame\/assemblies\/hfs5\.json, which cad check passes$/m,
     );
     assert.equal(fs.readFileSync(file('hfs5'), 'utf8'), unsized, 'a dry run leaves the assembly as it was');
-    assert.match(
-      cad('frame', 'frame/hfs5', '--size', '--write'),
-      /wrote projects[\\/]frame[\\/]assemblies[\\/]hfs5\.json: 8 beams given their profiles \(the generated frame written out expanded/,
-    );
+    const wrote = cad('frame', 'frame/hfs5', '--size', '--write');
+    assert.match(wrote, /wrote projects[\\/]frame[\\/]assemblies[\\/]hfs5\.json: /);
+    assert.match(wrote, /: 8 beams given their profiles \(the generated frame written out expanded/);
     const w = JSON.parse(fs.readFileSync(file('hfs5'), 'utf8'));
     assert.deepEqual(
       [w.frame, w.items.find((x) => x.id === 'x1'), w.items.find((x) => x.id === 'z1')],
@@ -756,9 +762,11 @@ test('frame sizing: racking is a limit where the frame asks it, set by a hand fi
         ['z1.b', 1, "the assembly's frame.rack.limit"],
       ],
     );
+    const post = cad('frame', 'frame/post', '--size');
+    assert.match(post, /4040-misumi-hfs8 \(drawn 2020-misumi-hfs5\) \| [\d.]+ \| racking: /);
     assert.match(
-      cad('frame', 'frame/post', '--size'),
-      /4040-misumi-hfs8 \(drawn 2020-misumi-hfs5\) \| [\d.]+ \| racking: with 3030-misumi-hfs6, the sway at z1\.b along x breaks its limit 1\.1[56] times over/,
+      post,
+      /racking: with 3030-misumi-hfs6, the sway at z1\.b along x breaks its limit 1\.1[56] times over/,
     );
     // limits.rack in its place: 2 mm lets 3030 through
     write('post2', {
@@ -794,8 +802,9 @@ test('frame sizing: racking is a limit where the frame asks it, set by a hand fi
       free = pr.limits.find((l) => l.limit === 'rack');
     assert.match(
       free.what,
-      /^not sized: nothing holds the frame along y, the frame tips over along y \(free at z2\.b: rx\); a brace or fixed feet, not a profile, holds it/,
+      /^not sized: nothing holds the frame along y, the frame tips over along y \(free at z2\.b: rx\)/,
     );
+    assert.match(free.what, /; a brace or fixed feet, not a profile, holds it/);
     assert.ok(pr.limits.some((l) => l.limit === 'deflection' && /racked along x/.test(l.what)));
   } finally {
     done();

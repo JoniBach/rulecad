@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { workspace, object, cadIn, remove, CAD, runNode } from './helpers.mjs';
+import { workspace, object, cadIn, remove, CAD, runNode, testDesign } from './helpers.mjs';
 
 const WINDOWS = process.platform === 'win32';
 // A link to a folder: a junction on Windows (no extra rights needed), a symbolic link elsewhere
@@ -75,7 +75,7 @@ function setUp() {
     w.ws,
     'home/block',
     { name: 'block', title: 'Block', version: '0.1.0', variables: { side: { value: 10, unit: 'mm', rule: 'A side' } } },
-    "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.side, v.side, v.side], center: [v.side / 2, v.side / 2, v.side / 2] }) }\n",
+    testDesign('cube-from-corner'),
   );
   fs.writeFileSync(
     path.join(w.ws, 'projects/home/project.json'),

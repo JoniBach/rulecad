@@ -109,10 +109,8 @@ test('a release: each package with notes gets its next version and one CHANGELOG
     assert.deepEqual(fs.readdirSync(path.join(root, 'packages/a/changes')), []);
     // b: its old Unreleased section folded in with its note; its range on a raised, as both are released
     const b = read(root, 'packages/b/CHANGELOG.md');
-    assert.match(
-      b,
-      /^# Changelog: @rulecad\/b\n\n## 0\.5\.2: gauges; an older entry\n\n### Added\n\n- a gauge\n\n- left from before\n\n## 0\.5\.1: x/,
-    );
+    const top = ['# Changelog: @rulecad/b', '', '## 0.5.2: gauges; an older entry', '', '### Added', '', '- a gauge'];
+    assert.ok(b.startsWith([...top, '', '- left from before', '', '## 0.5.1: x'].join('\n')), b);
     assert.ok(!/Unreleased/.test(b));
     assert.equal(JSON.parse(read(root, 'packages/b/package.json')).dependencies['@rulecad/a'], '^0.2.5');
     // c is not released: its range still covers a's patch, so it is left as it was

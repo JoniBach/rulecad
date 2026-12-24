@@ -167,9 +167,11 @@ test('fasten.slot: a 10 mm slide-in nut at 299 mm on a 300 mm beam fails, naming
       slot.map((x) => x.level),
       ['fail'],
     );
+    assert.deepEqual([slot[0].code, slot[0].values.along, slot[0].values.length], ['fasten.slot', 299, 10]);
+    assert.deepEqual([slot[0].values.end, slot[0].values.past], ['b', 4], 'it runs 4 mm past end b');
     assert.match(
       slot[0].text,
-      /299 mm from its end a, and its nut, slot-nut-6-misumi-m5-slide-in, is 10 mm long along the slot: it runs 4 mm past x1's end b/,
+      /its nut, slot-nut-6-misumi-m5-slide-in, is 10 mm long along the slot: it runs 4 mm past/,
     );
     assert.deepEqual(slot[0].values.span, [294, 304]);
     assert.equal(slot[0].values.end, 'b');
@@ -235,10 +237,12 @@ test("frame.nut: a slot nut that runs under a blind join's head fails, the head 
     const f = cad.findings('check', 'frame/tee', '--json'),
       crowd = f.filter((x) => x.code === 'frame.nut' && x.level === 'fail');
     assert.equal(crowd.length, 1, JSON.stringify(f.filter((x) => x.code === 'frame.nut')));
+    assert.deepEqual([crowd[0].values.along, crowd[0].values.by, crowd[0].refs.place], [128, 1.75, 'back.1']);
     assert.match(
       crowd[0].text,
-      /^the plate: the nut at 128 mm in x1's back slot .*runs into the head of the blind join of y1\.a to x1\.back@120, which sits in that slot at 120 mm \(9\.5 mm across\), by 1\.75 mm/,
+      /^the plate: the nut at 128 mm in x1's back slot .*runs into the head of the blind join of y1\.a/,
     );
+    assert.match(crowd[0].text, /which sits in that slot at 120 mm \(9\.5 mm across\), by 1\.75 mm/);
   } finally {
     done();
   }

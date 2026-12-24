@@ -7,14 +7,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { workspace, CAD } from './helpers.mjs';
+import { workspace, CAD, runNode } from './helpers.mjs';
+import { absClose } from '../../../test/assert.mjs';
 
 // Each assembly's findings that judge a foot at its load, and frame.tip's, from one process
 function judged(ws, names) {
   return JSON.parse(
-    execFileSync(
-      process.execPath,
+    runNode(
+      'a script',
       [
         '--input-type=module',
         '-e',
@@ -28,12 +28,11 @@ function judged(ws, names) {
       console.log(JSON.stringify(out));
     `,
       ],
-      { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+      { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
     ),
   );
 }
 const feetOf = (r) => r.filter((x) => x.code === 'fitting.margin');
-const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
 
 // the default box on printed levelling feet, 20 kg beside each upright on the bottom ring (so it stands under the push:
 // frame.tip passes it), racked with 200 N at its top
@@ -72,7 +71,7 @@ test("a box racked by 200 N judges each printed foot at the push's reaction, the
     const feet = feetOf(r.pushed);
     assert.deepEqual(feet.map((x) => x.refs.item).sort(), ['foot-z1', 'foot-z2', 'foot-z3', 'foot-z4']);
     for (const x of feet) {
-      near(x.values.load, want, 0.01 * want, `${x.refs.item} at the push's reaction`);
+      absClose(x.values.load, want, 0.01 * want, `${x.refs.item} at the push's reaction`);
       assert.ok(x.values.load > weight / 4 + 100, `more than its share of the weight alone: ${x.text}`);
       assert.match(
         x.text,
@@ -106,16 +105,23 @@ test('a foot placed by a point is judged at the reaction of the support nearest 
       z1 = pf.find((x) => x.refs.item === 'foot-z1'),
       stray = pf.find((x) => x.refs.item === 'stray');
     assert.equal(z1.refs.support, 'z1.a');
-    near(z1.refs.matched, 15, 0.01, 'matched 15 mm off');
-    near(z1.values.load, feet.find((x) => x.refs.item === 'foot-z1').values.load, 0.5, 'the same load as by address');
+    absClose(z1.refs.matched, 15, 0.01, 'matched 15 mm off');
+    absClose(
+      z1.values.load,
+      feet.find((x) => x.refs.item === 'foot-z1').values.load,
+      0.5,
+      'the same load as by address',
+    );
     assert.match(
       z1.text,
       /the frame's largest reaction at z1\.a, the support nearest the point it is placed at, 15 mm off/,
     );
     assert.equal(stray.values.load, 250);
+    assert.equal(stray.refs.support, undefined, 'matched to no support');
+    assert.match(stray.text, /the default 250 N for one foot, not the frame's load: it is placed by a point/);
     assert.match(
       stray.text,
-      /the default 250 N for one foot, not the frame's load: it is placed by a point, and the support nearest it, z\d\.a, is 22\d\.\d mm from where it stands, more than the 50 mm a foot is matched to a support within \(frame\.reach\)/,
+      /is 22\d\.\d mm from where it stands, more than the 50 mm a foot is matched to a support within/,
     );
   } finally {
     done();
@@ -173,7 +179,7 @@ test("a box on bought levelling feet judges each at the frame's reaction against
     feet = feetOf(judged(ws, ['bought']).bought);
     for (const x of feet) {
       assert.equal(x.values.allowable, 100);
-      near(x.values.margin, 100 / x.values.load, 0.01, x.refs.item);
+      absClose(x.values.margin, 100 / x.values.load, 0.01, x.refs.item);
       assert.equal(x.level, x.values.load > 100 ? 'fail' : 'pass', x.text);
       assert.match(x.text, /its maker allows 100 N on it \(an estimate\)/);
     }
@@ -232,7 +238,7 @@ test('a bought levelling foot from a set whose name says nothing of feet is stil
     assert.equal(x.level, 'pass', x.text);
     assert.equal(x.values.allowable, 400, x.text);
     assert.equal(x.refs.support, 'z1.a', x.text);
-    near(x.refs.matched, 15, 0.01, 'matched 15 mm off');
+    absClose(x.refs.matched, 15, 0.01, 'matched 15 mm off');
     assert.ok(x.values.load > 10, x.text);
   } finally {
     done();

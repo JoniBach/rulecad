@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, BIN, runNode, remove, SLOW } from './helpers.mjs';
+import { workspace, BIN, runNode, remove, SLOW, testDesign } from './helpers.mjs';
 
 const LIB = pathToFileURL(path.join(path.dirname(BIN), '../lib/optimise.mjs')).href;
 const BENCH = fileURLToPath(new URL('../../../examples/bench/', import.meta.url)),
@@ -151,10 +151,7 @@ function arm(ws) {
       variables: { problem: { type: 'problem', value: 'arm' }, t: { value: 4, unit: 'mm' } },
     }),
   );
-  fs.writeFileSync(
-    path.join(project, 'objects', 'arm.js'),
-    "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.extrusions.extrudeLinear({ height: v.t }, v.shapes.optimisedOutline(v.problems[v.problem])) }\n",
-  );
+  fs.writeFileSync(path.join(project, 'objects', 'arm.js'), testDesign('optimised-outline'));
   return project;
 }
 
@@ -169,10 +166,8 @@ test('a sound shipped result is read in place of optimising; one for another pro
     const first = cad.run('optimise', 'beam/arm');
     assert.equal(first.status, 0, first.out);
     // before it optimised, it said what it would take
-    assert.match(
-      first.stderr,
-      /optimising beam\/arm \(no result yet\): 31 × 12 cells \(372\), up to 40 steps: expect under a minute and \d+ MB of memory/,
-    );
+    assert.match(first.stderr, /optimising beam\/arm \(no result yet\): 31 × 12 cells \(372\), up to 40 steps: /);
+    assert.match(first.stderr, /up to 40 steps: expect under a minute and \d+ MB of memory/);
     // the script packs it into results/ (its densities kept above, then the shape drawn from them as packed)
     runNode(
       'scripts/shipped-results.mjs',

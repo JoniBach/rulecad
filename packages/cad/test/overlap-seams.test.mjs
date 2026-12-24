@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { workspace, object, write as put, findingsOf, runCad } from './helpers.mjs';
+import { workspace, object, write as put, findingsOf, runCad, testDesign } from './helpers.mjs';
 
 // The wheel: a 36-tooth spur gear with a 5.5 mm bore, a drum and a flared flange unioned on, the bore cut through,
 // all in JSCAD; then what the union left at its seams: a film across the bore (a flat 32-sided face at the gear's
@@ -46,10 +46,8 @@ const GEAR = {
     bore: { value: 5.5, unit: 'mm', rule: 'Shaft bore' },
   },
 };
-const SHAFT =
-  "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cylinder({ radius: v.d / 2, height: 40, center: [0, 0, 20] }) }\n";
-const BLOCK =
-  "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cuboid({ size: [v.side, v.side, v.side], center: [v.side / 2, v.side / 2, v.side / 2] }) }\n";
+const SHAFT = testDesign('rod-40mm');
+const BLOCK = testDesign('cube-side-corner');
 
 // A workspace whose runs can leave Manifold out. manifold-3d is installed in this repository, so it is hidden from a
 // run: importing it fails, as it does where it was never installed (as test/flush-overlap.test.mjs does)
@@ -215,8 +213,7 @@ test('a sweep through a small overlap only JSCAD measured warns that the parts m
 });
 
 test('the workspace\'s "engine" in cad.config.json: an object\'s own engine wins, and a misspelt one is refused, also for an object that names its own', () => {
-  const ENGINE =
-    "import jscad from '@jscad/modeling'\nexport function main (v) { console.log(`booleans by ${v.ops.engine}`); return v.ops.union(jscad.primitives.cuboid({ size: [4, 4, 4] })) }\n";
+  const ENGINE = testDesign('engine-logged');
   const { ws, done } = workspace({ engine: 'manifold' });
   try {
     object(ws, 'p/plain', { variables: {} }, ENGINE);

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace, object, CAD, remove } from './helpers.mjs';
+import { workspace, object, CAD, remove, testDesign } from './helpers.mjs';
 
 test("cad rules check, draw and draft: a set held to its rules, drawn from them, and a datasheet's figures offered, never trusted", () => {
   const { ws, cad, done } = workspace();
@@ -77,12 +77,18 @@ test("cad rules check, draw and draft: a set held to its rules, drawn from them,
     assert.match(copy.stdout, /1 of 1 rule sets pass/);
     assert.match(
       copy.stdout,
-      /m3: NOTE {2}clearance is also read as screw_clearance, head is also read as screw_head, head_height is also read as screw_head_height {2}\(rules\.alias\)/,
+      /m3: NOTE {2}clearance is also read as screw_clearance, head is also read as screw_head, /,
+    );
+    assert.match(copy.stdout, /head_height is also read as screw_head_height {2}\(rules\.alias\)/);
+    assert.match(
+      copy.stdout,
+      /m3: NOTE {2}your copy is used as it is; the kit's m3 now also has thread_form, thread, /,
     );
     assert.match(
       copy.stdout,
-      /m3: NOTE {2}your copy is used as it is; the kit's m3 now also has thread_form, thread, .* and \d+ more \(--json lists them\): copy any you want into rules\/m3\.json, or cad rules update m3 adds them all and keeps what is yours {2}\(rules\.new\)/,
+      /and \d+ more \(--json lists them\): copy any you want into rules\/m3\.json, or cad rules update m3/,
     );
+    assert.match(copy.stdout, /cad rules update m3 adds them all and keeps what is yours {2}\(rules\.new\)/);
     const added = JSON.parse(cad('rules', 'check', 'm3', '--json'))[0].notes.find((n) => n.code === 'rules.new').refs
       .rules;
     for (const k of ['pilot', 'nut_flats', 'insert_hole', 'lengths']) assert.ok(added.includes(k), `told of ${k}`);
@@ -258,10 +264,8 @@ test("cad rules for a beam's profile: a draft filled from a maker's sheet passes
     });
     const noOutline = run('rules', 'check', 'profile-hat');
     assert.equal(noOutline.status, 1);
-    assert.match(
-      noOutline.stdout,
-      /FAIL {2}profile-hat: a custom profile is its outline, and none came with it.*rules\/outlines\/profile-hat\.json.*\(profile\.model\)/,
-    );
+    assert.match(noOutline.stdout, /FAIL {2}profile-hat: a custom profile is its outline, and none came with it/);
+    assert.match(noOutline.stdout, /rules\/outlines\/profile-hat\.json.*\(profile\.model\)/);
     write('rules/outlines/profile-hat.json', {
       name: 'profile-hat',
       source: 'traced from my own bar',
@@ -468,6 +472,7 @@ test("cad rules for a beam's profile: a draft filled from a maker's sheet passes
       checked: '2026-11-20',
     });
     write('rules/my-nut.json', nut);
+    // golden message: rules check
     assert.match(
       cad('rules', 'check', 'my-nut'),
       /^my-nut: passes, 1 to know\n {2}WARN {2}11 of its 12 figures are still the draft's.*\(rules\.draft\)\n1 of 1 rule sets pass \(1 with something to know\)\n$/,
@@ -544,7 +549,7 @@ test('the printed plastics ABS, ASA and PA-CF load in cad values with their unit
           give: { value: 'pa_cf.strength / pa_cf.modulus', rule: 'Strain at strength' },
         },
       },
-      "import jscad from '@jscad/modeling'\nexport function main () { return jscad.primitives.cuboid({ size: [10, 10, 10], center: [0, 0, 5] }) }\n",
+      testDesign('cube-10mm'),
     );
     const all = JSON.parse(cad('values', 'demo/plastics', '--json')).values,
       at = (n) => all.find((v) => v.name === n);
@@ -583,7 +588,7 @@ test("a design reads the weak end of a printed plastic's range (pa_cf.strength_z
           },
         },
       },
-      "import jscad from '@jscad/modeling'\nexport function main () { return jscad.primitives.cuboid({ size: [10, 10, 10], center: [0, 0, 5] }) }\n",
+      testDesign('cube-10mm'),
     );
     const all = JSON.parse(cad('values', 'demo/weak', '--json')).values,
       at = (n) => all.find((v) => v.name === n);
@@ -616,7 +621,7 @@ test('cad why explains a rule of a set named with a hyphen as an expression writ
           mid: { value: 'pla_prusament.strength_z / 2', unit: 'MPa', rule: 'Half the value across the layers' },
         },
       },
-      "import jscad from '@jscad/modeling'\nexport function main () { return jscad.primitives.cuboid({ size: [10, 10, 10], center: [0, 0, 5] }) }\n",
+      testDesign('cube-10mm'),
     );
     const weak = JSON.parse(cad('why', 'demo/hyphen.weak', '--json')),
       end = weak.reads[0];

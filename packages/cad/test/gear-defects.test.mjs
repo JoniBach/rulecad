@@ -4,7 +4,7 @@
 // ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workspace, object, write } from './helpers.mjs';
+import { workspace, object, write, testDesign } from './helpers.mjs';
 
 test("bevel gears whose cones' apexes are apart fail mesh.bevel; with one apex they mesh", () => {
   const { ws, cad, done } = workspace();
@@ -18,8 +18,7 @@ test("bevel gears whose cones' apexes are apart fail mesh.bevel; with one apex t
       },
       anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] } },
     });
-    const BEVEL =
-      'export function main (v) { return v.gears.bevel({ module: v.module, teeth: v.teeth, mate: v.mate, bore: v.bore }) }\n';
+    const BEVEL = testDesign('gear-bevel');
     object(ws, 'corner/small', gear(20, 30), BEVEL);
     object(ws, 'corner/large', gear(30, 20), BEVEL);
     // the small gear up z, its apex 22.5 mm over its back; the large one pointing back along -x, its back end `at`

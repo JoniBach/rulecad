@@ -38,7 +38,7 @@ const joint = (more = {}) => ({
   ...more,
 });
 // the worst finding of each code (they come worst first)
-const byCode = (findings) => Object.fromEntries(findings.toReversed().map((x) => [x.code, x]));
+const firstOfEachCode = (findings) => Object.fromEntries(findings.toReversed().map((x) => [x.code, x]));
 
 test('a two-plate screwed joint is checked from plain data: one axis, a clearance hole, a pilot, a length chosen', () => {
   const { findings, relation } = checkJoint(joint());
@@ -51,7 +51,7 @@ test('a two-plate screwed joint is checked from plain data: one axis, a clearanc
     findings.filter((x) => x.level === 'warn' || x.level === 'fail').map((x) => `${x.code}: ${x.text}`),
     [],
   );
-  const by = byCode(findings);
+  const by = firstOfEachCode(findings);
   for (const code of [
     'fasten.holes',
     'fasten.stack',
@@ -77,7 +77,7 @@ test('a two-plate screwed joint is checked from plain data: one axis, a clearanc
 
 test('a screw too short to engage the thread its pilot asks fails, with the thread it has and the thread asked', () => {
   const { findings } = checkJoint(joint({ screw: 'M3x4 cap' })),
-    by = byCode(findings);
+    by = firstOfEachCode(findings);
   assert.equal(by['fasten.engagement'].level, 'fail');
   assert.ok(
     by['fasten.engagement'].text.startsWith(
@@ -92,13 +92,13 @@ test('a screw too short to engage the thread its pilot asks fails, with the thre
 
 test('parts that do not meet along the screw fail fasten.stack; a hole off the axis fails fasten.holes', () => {
   const apart = checkJoint(joint({ parts: { bracket: plate(14, 17, CLEAR), base: plate(0, 12, PILOT, 9) } }));
-  assert.equal(byCode(apart.findings)['fasten.stack'].level, 'fail');
+  assert.equal(firstOfEachCode(apart.findings)['fasten.stack'].level, 'fail');
   const off = checkJoint(
     joint({
       parts: { bracket: transforms.translate([1, 0, 0], plate(12, 15, CLEAR)), base: plate(0, 12, PILOT, 9) },
     }),
   );
-  assert.equal(byCode(off.findings)['fasten.holes'].level, 'fail');
+  assert.equal(firstOfEachCode(off.findings)['fasten.holes'].level, 'fail');
 });
 
 test('a joint that names no such part, or no screw, is refused by name', () => {
@@ -117,7 +117,7 @@ test('an axis, a part or a plastic that is not one is refused by name, not check
   refused({ material: 'unobtainium' }, /^Error: fasten: "material" is the plastic printed parts are made of/);
   assert.throws(() => checkJoint(null), /^Error: fasten: checkJoint takes the joint as/);
   // (a plastic the kit has, in capitals, is read as it is)
-  assert.equal(byCode(checkJoint(joint({ material: 'PETG' })).findings)['fasten.engagement'].level, 'pass');
+  assert.equal(firstOfEachCode(checkJoint(joint({ material: 'PETG' })).findings)['fasten.engagement'].level, 'pass');
 });
 
 // Every module @rulecad/fixings/check imports, and every module those import, down to the packages outside the kit

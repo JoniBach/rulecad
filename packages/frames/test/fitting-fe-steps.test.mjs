@@ -7,10 +7,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bracketModel, plateModel } from '../frames.mjs';
 import { load as loadFrames } from '@rulecad/frames';
+import { byCode } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFrames();
-
-const coded = (m, code) => m.findings.filter((f) => f.code === code);
 
 test("a PETG bracket from MISUMI's 2020 to the kit's printable 2020, on M4 drop-in nuts at 100 N, keeps twice its margin and takes a sold screw into both slot nuts", () => {
   const m = bracketModel('2020-misumi-hfs5', {
@@ -23,8 +22,8 @@ test("a PETG bracket from MISUMI's 2020 to the kit's printable 2020, on M4 drop-
   // (M4x10 into MISUMI's nut and M4x12 into the printable slot's, seated lower on its sloped lips, both fit only
   // from 4.45 to 5.6 mm of fitting)
   assert.ok(m.thickness <= 5.6, `${m.thickness} mm`);
-  const screw = coded(m, 'fitting.screw')[0],
-    margin = coded(m, 'fitting.margin')[0];
+  const screw = byCode(m, 'fitting.screw')[0],
+    margin = byCode(m, 'fitting.margin')[0];
   assert.equal(screw.level, 'pass', screw.text);
   assert.match(screw.text, /^M4x10 cap and M4x12 cap: /);
   assert.equal(margin.level, 'pass', margin.text);
@@ -43,8 +42,8 @@ test("a bracket's thickness goes up with its load, never down, and each keeps tw
 
 test("a gusset thickened so a sold screw fits is solved again there, and keeps twice its margin: OpenBeam's 1515 L gusset in PLA", () => {
   const m = plateModel('profile-1515-openbeam', { shape: 'L', material: 'pla' });
-  const margin = coded(m, 'fitting.margin')[0];
+  const margin = byCode(m, 'fitting.margin')[0];
   assert.equal(margin.level, 'pass', margin.text);
   assert.ok(m.margin >= 2, `margin ${m.margin} at ${m.thickness} mm`);
-  assert.equal(coded(m, 'fitting.screw')[0].level, 'pass');
+  assert.equal(byCode(m, 'fitting.screw')[0].level, 'pass');
 });

@@ -439,6 +439,14 @@ export const write = (ws, file, x) => {
   fs.writeFileSync(path.join(ws, file), typeof x === 'string' ? x : JSON.stringify(x));
 };
 
+/**
+ * A test design from ./fixtures, as the text of its file: a real JSCAD design (`<name>.js`, written in the designs'
+ * own style), to give object() or write(). A design a test makes from its own figures stays in the test.
+ * @param {string} name the fixture's name, its file's without `.js`
+ */
+export const testDesign = (name) =>
+  fs.readFileSync(new URL(`./fixtures/${name}.js`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+
 /** A box design of v.w × v.d × v.h standing on the bed, for object(). */
 export const BOX = `import jscad from '@jscad/modeling'
 const { cuboid } = jscad.primitives, { translate } = jscad.transforms

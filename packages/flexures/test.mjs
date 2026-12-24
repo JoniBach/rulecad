@@ -59,6 +59,7 @@ import { grid, analyse } from '@rulecad/fea';
 import jscad from '@jscad/modeling';
 import { meshPieces as pieces, check as printCheck } from '@rulecad/printcheck';
 import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
+import { absClose } from '../../test/assert.mjs';
 
 const { measureVolume, measureBoundingBox } = jscad.measurements;
 const onePiece = (g) => pieces(jscad.geometries.geom3.toPolygons(g).map((p) => p.vertices)).pieces.length === 1;
@@ -2431,36 +2432,35 @@ const jawsP = {
   jaws: { from: 20, to: 30, gap: 1 },
 };
 const petgJ = { E: 1810, strainLimit: 34 / 1810 / 1.5, density: 1.27, name: 'PETG' };
-const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b} (within ${tol})`);
 
 test("gripper jaws: the horn's stroke and push, the springs, the grip and what it holds, worked by hand", async () => {
   const { gripperJawsModel } = await import('@rulecad/flexures');
   const m = gripperJawsModel(jawsP, petgJ, { torque: 176.5, payload: 0.05, accel: 300 });
   // At rest the tip's top touches the bar: 18 sin a + 2.25 = 14, a = asin(11.75 / 18) = 40.751°. Fully open, 65°: the
   // tip's top is at 18 sin 65° + 2.25 = 16.3135 + 2.25, so each bar has moved 18 × 0.906308 - 11.75 = 4.5635 mm.
-  near(m.rest, 40.7514, 1e-3, 'rest angle');
-  near(m.stroke, 4.56354, 1e-4, 'stroke');
+  absClose(m.rest, 40.7514, 1e-3, 'rest angle');
+  absClose(m.stroke, 4.56354, 1e-4, 'stroke');
   // The push: 60% of 176.5 N·mm (an SG90's 0.1765 N·m) is 105.9 N·mm, half on each arm, over the lever 18 cos a across the push:
   // at rest 105.9 / (2 × 18 × 0.757549) = 3.8831 N; open, 105.9 / (2 × 18 × 0.422618) = 6.9606 N
-  near(m.push(m.rest), 3.8831, 1e-3, 'push at rest');
-  near(m.push(65), 6.9606, 1e-3, 'push open');
+  absClose(m.push(m.rest), 3.8831, 1e-3, 'push at rest');
+  absClose(m.push(65), 6.9606, 1e-3, 'push open');
   // Each guide: two fixed-guided leaves, 2 E w t³ / L³ = 2 × 1810 × 16 × 0.592704 / 59319 = 0.57872 N/mm. Fully open
   // it pulls back 0.57872 × 4.5635 = 2.6410 N: the servo pushes 6.9606, 2.64 times
-  near(m.spring / m.stroke, 0.57872, 1e-4, 'the guide');
-  near(m.findings.find((f) => f.code === 'gripper.servo').values.margin, 2.6356, 1e-3, 'servo margin');
+  absClose(m.spring / m.stroke, 0.57872, 1e-4, 'the guide');
+  absClose(m.findings.find((f) => f.code === 'gripper.servo').values.margin, 2.6356, 1e-3, 'servo margin');
   // The bar, a cantilever from the fork's front (-(18 + 2.25 + 1) = -21.25) to the jaws' middle (25): 46.25 mm,
   // 3 E I / l³ with I = 16 × 5³ / 12 = 166.67: 905000 / 98931.6 = 9.1478 N/mm. In series with the guide: 0.54428
-  near(m.bar, 9.1478, 1e-3, 'bar');
-  near(m.stiffness, 0.54428, 1e-4, 'jaw stiffness');
+  absClose(m.bar, 9.1478, 1e-3, 'bar');
+  absClose(m.stiffness, 0.54428, 1e-4, 'jaw stiffness');
   // An 8 mm object in a 1 mm gap holds each jaw 3.5 mm open: 0.54428 × 3.5 = 1.905 N
-  near(m.grip(8), 1.905, 1e-3, 'grip at 8 mm');
+  absClose(m.grip(8), 1.905, 1e-3, 'grip at 8 mm');
   assert.equal(m.grip(0.8), 0, 'narrower than the gap: nothing');
   // 50 g at 300 mm/s² needs 0.05 × (9.80665 + 0.3) = 0.50533 N; held by friction on two jaws, 2 × 0.4 × grip, twice
   // over: grip >= 1.2633 N, an object 1 + 2 × 1.2633 / 0.54428 = 5.642 mm across or more. The widest that goes in:
   // the gap and both strokes, less the print gap each side, 1 + 9.1271 - 0.6 = 9.527
-  near(m.need, 0.505333, 1e-5, 'need');
-  near(m.rated, 5.642, 1e-3, 'narrowest held twice over');
-  near(m.widest, 9.5271, 1e-3, 'widest');
+  absClose(m.need, 0.505333, 1e-5, 'need');
+  absClose(m.rated, 5.642, 1e-3, 'narrowest held twice over');
+  absClose(m.widest, 9.5271, 1e-3, 'widest');
   const grip = m.findings.find((f) => f.code === 'gripper.grip');
   assert.equal(grip.level, 'pass');
   assert.match(
@@ -2570,21 +2570,21 @@ test('gripper jaws: a stalled servo turns its horn on until the stops hold it, o
     base: 6,
   };
   const six = stop(arm, {});
-  near(six.values.tongue, 25.1708, 1e-3, 'the tongue');
-  near(six.values.angle, 73.904, 0.01, 'held at');
-  near(six.values.tip, 5.5444, 1e-3, 'the tip');
-  near(six.values.most, 5.4478, 1e-3, 'the lower jaw');
-  near(six.values.onStop, 25.1708 * (5.4478 - 4.8), 0.01, "its tongue's load");
-  near(six.values.toggle, 5.9081, 1e-3, 'at the toggle');
+  absClose(six.values.tongue, 25.1708, 1e-3, 'the tongue');
+  absClose(six.values.angle, 73.904, 0.01, 'held at');
+  absClose(six.values.tip, 5.5444, 1e-3, 'the tip');
+  absClose(six.values.most, 5.4478, 1e-3, 'the lower jaw');
+  absClose(six.values.onStop, 25.1708 * (5.4478 - 4.8), 0.01, "its tongue's load");
+  absClose(six.values.toggle, 5.9081, 1e-3, 'at the toggle');
   assert.ok(
     six.values.held && six.values.resists > 1 && six.values.resists < 1.1,
     'it stalls, but only just: 1.05 times',
   );
   assert.equal(six.level, 'warn');
-  assert.match(
-    six.text,
-    /turns to 73\.9°, where the stops hold it .* its jaw goes to 5\.45 mm.*: 82% of the leaves' limit of 6\.62 mm, past the 0\.8 travelStop allows; but they hold it under 2 times, and a servo that drove through to 90° would take a jaw to 5\.91 mm, 89%/,
-  );
+  assert.equal(six.code, 'gripper.stop');
+  assert.match(six.text, /turns to 73\.9°, where the stops hold it .* its jaw goes to 5\.45 mm/);
+  assert.match(six.text, /82% of the leaves' limit of 6\.62 mm, past the 0\.8 travelStop allows/);
+  assert.match(six.text, /a servo that drove through to 90° would take a jaw to 5\.91 mm, 89%/);
   // the tongue at 8 (57.6 N/mm): held at 76%, inside 0.8, but the stops resist only 1.75 times the stall torque, and
   // driven through a jaw would reach 86%: a warning; asked for 1.5 times, it passes
   const eight = { ...arm, stop: { ...arm.stop, tongue: 8 } };
@@ -2595,8 +2595,8 @@ test('gripper jaws: a stalled servo turns its horn on until the stops hold it, o
   // jaw 4.8564, F 8.301; lower l 14.792, kb 279.64, jaw (279.64 x 5.0515 + 83.6934 x 4.8) / 364.07 = 4.9835, F 19.029;
   // (8.301 + 19.029) x 18 x 0.35879 = 176.50 N mm. 4.9835 / 6.6167 = 75%, and the stops resist 2.16 times
   const ten = stop({ ...arm, stop: { ...arm.stop, tongue: 10 } }, {});
-  near(ten.values.angle, 68.974, 0.01, 'held at');
-  near(ten.values.most, 4.9835, 1e-3, 'the lower jaw');
+  absClose(ten.values.angle, 68.974, 0.01, 'held at');
+  absClose(ten.values.most, 4.9835, 1e-3, 'the lower jaw');
   assert.equal(ten.level, 'pass');
   assert.ok(ten.values.resists >= 2, `resists ${ten.values.resists}`);
   // leaves too soft for the stops to hold the servo: it drives through to 90°, a jaw at 5.96 mm; on 40 mm leaves
@@ -2604,11 +2604,9 @@ test('gripper jaws: a stalled servo turns its horn on until the stops hold it, o
   const through = stop({ ...arm, leaf: { ...arm.leaf, length: 40 } }, {});
   assert.equal(through.values.held, false);
   assert.equal(through.level, 'pass');
-  near(through.values.most, through.values.toggle, 1e-9, 'the toggle');
-  assert.match(
-    through.text,
-    /drives through to 90°, its toggle: the stops resist at most 0\.87 times that .*the tip goes 6\.25 mm out and a jaw to 5\.96 mm/,
-  );
+  absClose(through.values.most, through.values.toggle, 1e-9, 'the toggle');
+  assert.match(through.text, /drives through to 90°, its toggle: the stops resist at most 0\.87 times that/);
+  assert.match(through.text, /the tip goes 6\.25 mm out and a jaw to 5\.96 mm/);
 });
 
 test('gripper jaws: bad input is refused by name, before any sums', async () => {
@@ -2653,12 +2651,17 @@ test('gripper jaws: drawn flat at rest, the stops stop where the model says, the
     m = gripperJawsModel(p, petgJ, { torque: 176.5 });
   const all = gripperJaws(p),
     box = measureBoundingBox(all);
-  near(box[1][2], 16, 1e-6, 'as tall as the leaves are wide');
-  near(box[0][2], 0, 1e-6, 'on the bed');
-  near(box[1][0], 30, 1e-3, 'the jaws end at jaws.to');
-  near(box[0][0], m.at.back, 1e-3, 'the root blocks are the back');
-  near(measureBoundingBox(gripperJaws(p, { part: 'upper' }))[0][1], 0.5, 1e-3, "the upper jaw's face at half the gap");
-  near(
+  absClose(box[1][2], 16, 1e-6, 'as tall as the leaves are wide');
+  absClose(box[0][2], 0, 1e-6, 'on the bed');
+  absClose(box[1][0], 30, 1e-3, 'the jaws end at jaws.to');
+  absClose(box[0][0], m.at.back, 1e-3, 'the root blocks are the back');
+  absClose(
+    measureBoundingBox(gripperJaws(p, { part: 'upper' }))[0][1],
+    0.5,
+    1e-3,
+    "the upper jaw's face at half the gap",
+  );
+  absClose(
     measureVolume(all),
     measureVolume(gripperJaws(p, { part: 'ground' })) + 2 * measureVolume(gripperJaws(p, { part: 'upper' })),
     200,
@@ -2721,7 +2724,7 @@ test('gripper jaws: drawn flat at rest, the stops stop where the model says, the
     'a millimetre further, it would touch: the tongue is as wide as it may be',
   );
   // three inside corners on a jaw (fork to bar, both sides, and jaw to bar), each r² (1 - π/4) filled, 16 mm tall
-  near(
+  absClose(
     measureVolume(gripperJaws({ ...p, round: 1.5 }, { part: 'upper' })) -
       measureVolume(gripperJaws({ ...p, round: 0 }, { part: 'upper' })),
     3 * 2.25 * (1 - Math.PI / 4) * 16,
@@ -2763,20 +2766,20 @@ test("gripper jaws: the arm's jaws (examples/bench arm/jaws) sit on the yoke blo
     'every finding passes',
   );
   // the root blocks start at the yoke block's front: xs = block_x - back (8 + 71.92)
-  near(v.xs, v.block_x - m.at.back, 0.01, 'xs');
-  near(measureBoundingBox(gripperJaws(p, { part: 'ground' }))[0][0] + v.xs, v.block_x, 0.01, 'the drawn back');
+  absClose(v.xs, v.block_x - m.at.back, 0.01, 'xs');
+  absClose(measureBoundingBox(gripperJaws(p, { part: 'ground' }))[0][0] + v.xs, v.block_x, 0.01, 'the drawn back');
   // the rest angle the anchors use is the model's: asin((14 - 2.25) / 18) = 40.75°
-  near(v.rest_a, m.rest, 0.01, 'rest_a');
+  absClose(v.rest_a, m.rest, 0.01, 'rest_a');
   // 100 g at 300 mm/s²: 0.1 × (9.80665 + 0.3) = 1.0107 N; twice over by friction 0.4 on two jaws needs
   // 2 × 1.0107 / (2 × 0.4) = 2.5267 N a jaw; at k 0.6824 N/mm that is (w - 2) / 2 × 0.6824 >= 2.5267, w >= 9.405.
   // The widest that goes in: 2 + 2 × 4.5635 - 2 × 0.3 = 10.527
-  near(m.rated, 9.41, 0.01, '100 g held twice over from 9.41 mm');
-  near(m.widest, 10.53, 0.01, 'up to 10.53 mm');
+  absClose(m.rated, 9.41, 0.01, '100 g held twice over from 9.41 mm');
+  absClose(m.widest, 10.53, 0.01, 'up to 10.53 mm');
   // the opening stop at 4.8 mm and the tongue at 10 mm: the SG90 driven on at its full stall torque turns the horn to
   // 68.97°, where the stops hold it (worked by hand in the test above): the lower jaw at 4.98 mm, 75% of the leaves'
   // 6.62 mm limit, and the stops resist 2.16 times the stall torque, so a stronger servo still stalls on them
   const st = m.findings.find((f) => f.code === 'gripper.stop');
-  near(st.values.most, 4.9835, 1e-3, 'the lower jaw');
+  absClose(st.values.most, 4.9835, 1e-3, 'the lower jaw');
   assert.ok(st.values.held && st.values.resists >= 2);
   assert.match(st.text, /jaw goes to 4\.98 mm.*: 75% of the leaves' limit of 6\.62 mm$/);
   // the words say what the figures are: the gap at rest, and the horn's plane (width + 0.3 - 4.3 = 12) above the
@@ -2830,23 +2833,23 @@ test('LET arrays: joints in series share the fold, in parallel the moment; the p
     petg = { E: 1810, nu: 0.38 };
   const one = letJointModel(j, petg),
     m = letArrayModel({ ...j, series: 3, parallel: 2 }, petg);
-  near(m.stiffness, (2 * one.stiffness) / 3, 1e-9, 'm k / n');
-  near(m.strain(0.9), one.strain(0.3), 1e-12, 'each joint turns a third');
-  near(m.angle(0.01), 3 * one.angle(0.01), 1e-9, 'three times the fold for a strain');
+  absClose(m.stiffness, (2 * one.stiffness) / 3, 1e-9, 'm k / n');
+  absClose(m.strain(0.9), one.strain(0.3), 1e-12, 'each joint turns a third');
+  absClose(m.angle(0.01), 3 * one.angle(0.01), 1e-9, 'three times the fold for a strain');
   assert.equal(m.joints, 6);
   // c = slot / 2 + bar + slot = 2.5 from a joint's centre to its outer slot's far side; the land max(2 bar, 2) = 2, so
   // the pitch is 2c + 2 = 7, three joints span 3 × 5 + 2 × 2 = 19 across, two bands 2 × 12 + 1 = 25 along
-  near(m.pitch, 7, 1e-12, 'pitch');
-  near(m.across, 19, 1e-12, 'across');
-  near(m.along, 25, 1e-12, 'along');
+  absClose(m.pitch, 7, 1e-12, 'pitch');
+  absClose(m.across, 19, 1e-12, 'across');
+  absClose(m.along, 25, 1e-12, 'along');
   // one joint: the bodies end 2.5 from the pin, their corners 0.6 above it, so they meet at 180 - 2 atan(0.6 / 2.5) = 153.009°
-  near(deg(letArrayModel(j, petg).pinch), 180 - 2 * deg(Math.atan(0.6 / 2.5)), 1e-9, 'pinch');
-  near(deg(letArrayModel(j, petg).pinch), 153.009, 1e-3, 'pinch, by hand');
+  absClose(deg(letArrayModel(j, petg).pinch), 180 - 2 * deg(Math.atan(0.6 / 2.5)), 1e-9, 'pinch');
+  absClose(deg(letArrayModel(j, petg).pinch), 153.009, 1e-3, 'pinch, by hand');
   // folded flat (180°): one joint lays the panels on each other (0 - 1.2 = -1.2), two hold them a pitch apart
   // (7 sin 90° - 1.2 = 5.8), three 7 (sin 60° + sin 120°) - 1.2 = 10.924
-  near(letArrayModel(j, petg).gap(Math.PI), -1.2, 1e-9, 'one joint');
-  near(letArrayModel({ ...j, series: 2 }, petg).gap(Math.PI), 5.8, 1e-9, 'two');
-  near(letArrayModel({ ...j, series: 3 }, petg).gap(Math.PI), 10.924, 1e-3, 'three');
+  absClose(letArrayModel(j, petg).gap(Math.PI), -1.2, 1e-9, 'one joint');
+  absClose(letArrayModel({ ...j, series: 2 }, petg).gap(Math.PI), 5.8, 1e-9, 'two');
+  absClose(letArrayModel({ ...j, series: 3 }, petg).gap(Math.PI), 10.924, 1e-3, 'three');
   // drawn: between two 10 mm panels, one piece, on the bed
   const g = letArray({ ...j, series: 3, parallel: 2, panel: 10 }),
     box = measureBoundingBox(g);
@@ -2893,8 +2896,8 @@ test('a folding sheet: drawn flat in one piece and folded where its pins put it;
   const r = Math.hypot(2.5, 0.6),
     at = (phi) => 2 * r * Math.cos(Math.atan(0.6 / 2.5) + rad(phi) / 2);
   let c = await foldCheck(two(j), petg, { poses: { up: { fold: 140 } } });
-  near(c.poses.up.gap, at(140), 1e-3, 'at 140°');
-  near(c.poses.up.gap, 0.5824, 1e-3, 'by hand');
+  absClose(c.poses.up.gap, at(140), 1e-3, 'at 140°');
+  absClose(c.poses.up.gap, 0.5824, 1e-3, 'by hand');
   assert.ok(c.ok, 'clear');
   assert.deepEqual(c.poses.up.between, ['a', 'b']);
   c = await foldCheck(two(j), petg, { poses: { up: { fold: 156 } } });
@@ -2911,14 +2914,14 @@ test('a folding sheet: drawn flat in one piece and folded where its pins put it;
   // to (20 cos 140°, 0.6 + 20 sin 140°) = (-15.321, 13.456)
   const B = foldSheetModel(two(j), petg).bodies({ fold: 140 }).b,
     end = [B.R[0] * 20 + B.R[2] * 0.6 + B.t[0], B.R[6] * 20 + B.R[8] * 0.6 + B.t[2]];
-  near(end[0], 20 * Math.cos(rad(140)), 1e-9, 'over');
-  near(end[1], 0.6 + 20 * Math.sin(rad(140)), 1e-9, 'up off the bed');
-  near(end[1], 13.456, 1e-3, 'by hand');
+  absClose(end[0], 20 * Math.cos(rad(140)), 1e-9, 'over');
+  absClose(end[1], 0.6 + 20 * Math.sin(rad(140)), 1e-9, 'up off the bed');
+  absClose(end[1], 13.456, 1e-3, 'by hand');
   // two joints at 180°: each land stands upright, its corners 2r cos(13.496° + 45°) = 2.6866 from a panel's; the panels
   // themselves lie 7 - 1.2 = 5.8 apart, so the nearest pair is a panel and the land
   c = await foldCheck(two({ ...j, series: 2 }), petg, { poses: { flat: { fold: 180 } }, clearance: 5 });
-  near(c.poses.flat.gap, 2 * r * Math.cos(Math.atan(0.6 / 2.5) + rad(45)), 1e-3, 'panel to land');
-  near(c.poses.flat.gap, 2.6866, 1e-3, 'by hand');
+  absClose(c.poses.flat.gap, 2 * r * Math.cos(Math.atan(0.6 / 2.5) + rad(45)), 1e-3, 'panel to land');
+  absClose(c.poses.flat.gap, 2.6866, 1e-3, 'by hand');
   assert.ok(c.poses.flat.between.includes('fold.land1'));
   // a box's two walls on one joint each, standing at 90°: each wall stands 1.2 thick on its edge (19.4 to 20.6), from
   // 0.6 + 2.5 = 3.1 to 0.6 + 15 = 15.6 up. Walls the base's 40 overlap at the corner, 0.6 × 0.6 × 12.5 = 4.5 mm³;
@@ -2950,11 +2953,11 @@ test('a folding sheet: drawn flat in one piece and folded where its pins put it;
     ],
   });
   c = await foldCheck(box(40), petg, { poses: { standing: { e: 90, n: 90 } } });
-  near(-c.poses.standing.gap, 4.5, 1e-3, 'the corner overlap');
+  absClose(-c.poses.standing.gap, 4.5, 1e-3, 'the corner overlap');
   assert.deepEqual(c.poses.standing.between, ['east', 'north']);
   assert.equal(c.findings.find((f) => f.code === 'fold.clash').values.at, 1, 'in the pose, not on the way');
   c = await foldCheck(box(38), petg, { poses: { standing: { e: 90, n: 90 } } });
-  near(c.poses.standing.gap, Math.SQRT2 * 0.4, 1e-3, 'walls of 38');
+  absClose(c.poses.standing.gap, Math.SQRT2 * 0.4, 1e-3, 'walls of 38');
   assert.ok(c.ok);
   // drawn: flat, one piece on the bed; standing, the walls where the sums put them
   const flatBox = await foldSheet(box(38)),
@@ -2963,10 +2966,10 @@ test('a folding sheet: drawn flat in one piece and folded where its pins put it;
   assert.ok(onePiece(flatBox), 'one print, no loose corner');
   const loose = c.findings.find((f) => f.code === 'fold.loose');
   assert.equal(loose.values.panel, 'base');
-  near(loose.values.area, 0.999 ** 2, 1e-6, 'the corner left out');
-  near(measureBoundingBox(flatBox)[1][2], 1.2, 1e-5, 'flat');
-  near(up[1][0], 20.6, 1e-5, "the east wall's outer face");
-  near(up[1][2], 15.6, 1e-5, 'its top');
+  absClose(loose.values.area, 0.999 ** 2, 1e-6, 'the corner left out');
+  absClose(measureBoundingBox(flatBox)[1][2], 1.2, 1e-5, 'flat');
+  absClose(up[1][0], 20.6, 1e-5, "the east wall's outer face");
+  absClose(up[1][2], 15.6, 1e-5, 'its top');
   // a living hinge (web 0.4 on the bed, 2 wide, panels 1.6 sloped back 45°): strain t θ / 2l, and its pinch from the
   // steeper of the web's edge (atan(0.2 / 1) = 11.31°) and the panel's top (atan(1.4 / 2.2) = 32.47°): 115.06°
   const liv = {
@@ -2986,21 +2989,21 @@ test('a folding sheet: drawn flat in one piece and folded where its pins put it;
     ],
   };
   const lm = foldSheetModel(liv, petg).hinges.fold;
-  near(lm.strain(1), 0.4 / 4, 1e-12, 'strain');
-  near(deg(lm.pinch), 180 - 2 * deg(Math.atan(1.4 / 2.2)), 1e-9, 'pinch');
-  near(deg(lm.pinch), 115.06, 0.01, 'pinch, by hand');
+  absClose(lm.strain(1), 0.4 / 4, 1e-12, 'strain');
+  absClose(deg(lm.pinch), 180 - 2 * deg(Math.atan(1.4 / 2.2)), 1e-9, 'pinch');
+  absClose(deg(lm.pinch), 115.06, 0.01, 'pinch, by hand');
   // the check's bodies are the drawn ones: the panels' top corners sit 2.2 across and 1.4 above the pin (r = √(2.2² +
   // 1.4²) = 2.6077), so folded θ they are 2 r cos(32.47° + θ / 2) apart: at 113°, 5.2154 × cos(88.97°) = 0.0936 mm;
   // at the pinch they touch, and a degree past it they overlap (the clash found by the geometry, not only the pinch)
   const short = await foldCheck(liv, petg, { poses: { up: { fold: 113 } }, clearance: 0 });
   assert.ok(short.ok, 'just short of the pinch: clear');
-  near(
+  absClose(
     short.poses.up.gap,
     2 * Math.hypot(2.2, 1.4) * Math.cos(Math.atan(1.4 / 2.2) + rad(113) / 2),
     1e-3,
     'the gap, by hand',
   );
-  near(
+  absClose(
     (await foldCheck(liv, petg, { poses: { up: { fold: deg(lm.pinch) } }, clearance: 0 })).poses.up.gap,
     0,
     1e-3,
@@ -3019,7 +3022,7 @@ test('a folding sheet: drawn flat in one piece and folded where its pins put it;
   const st = c.findings.find((f) => f.code === 'fold.strain');
   assert.equal(st.level, 'fail');
   assert.match(st.text, /sees 9\.37% strain, over the limit of 1\.25%: it folds 12° at most/);
-  near(st.values.strain, 0.09365, 1e-5, 'the strain at 90°');
+  absClose(st.values.strain, 0.09365, 1e-5, 'the strain at 90°');
 });
 
 test('a Miura sheet folds rigidly: its facets keep their sides and angle at every fold, its creases turn as the hand sums say, and its webs set how far it folds', async () => {
@@ -3033,23 +3036,23 @@ test('a Miura sheet folds rigidly: its facets keep their sides and angle at ever
       for (let i = 0; i < 4; i++) {
         const e1 = v[j][i + 1].map((x, k) => x - v[j][i][k]),
           e2 = v[j + 1][i].map((x, k) => x - v[j][i][k]);
-        near(len(v[j][i + 1], v[j][i]), 10, 1e-9, `side a at ${fold}°`);
-        near(len(v[j + 1][i], v[j][i]), 12, 1e-9, `side b at ${fold}°`);
+        absClose(len(v[j][i + 1], v[j][i]), 10, 1e-9, `side a at ${fold}°`);
+        absClose(len(v[j + 1][i], v[j][i]), 12, 1e-9, `side b at ${fold}°`);
         const c = Math.abs(e1.reduce((s, x, k) => s + x * e2[k], 0)) / 120;
-        near(c, Math.cos(rad(60)), 1e-9, `the angle at ${fold}°`);
+        absClose(c, Math.cos(rad(60)), 1e-9, `the angle at ${fold}°`);
       }
   }
   // a = b = 1, γ 60°, tilted 30°: H = sin 30° sin 60° = 0.43301, L = √(1 - H²) = 0.90139, V = cos 60° / L = 0.55470,
   // S = √(1 - V²) = 0.83205. The creases between columns turn 2θ = 60°; between rows acos((H²S² - H²V² + L²S²) /
   // (H² + L²S²)) = acos((0.12981 - 0.05769 + 0.5625) / 0.75) = acos(0.84615) = 32.204°, alternately closing the top
   const u = miuraModel({ a: 1, b: 1, angle: 60, rows: 2, columns: 3 }).at(30);
-  near(u.cell.H, 0.43301, 1e-5, 'H');
-  near(u.cell.L, 0.90139, 1e-5, 'L');
-  near(u.cell.V, 0.5547, 1e-5, 'V');
-  near(u.cell.S, 0.83205, 1e-5, 'S');
-  for (const c of u.creases.filter((x) => x.kind === 'across')) near(c.turn, 60, 1e-9, 'across');
+  absClose(u.cell.H, 0.43301, 1e-5, 'H');
+  absClose(u.cell.L, 0.90139, 1e-5, 'L');
+  absClose(u.cell.V, 0.5547, 1e-5, 'V');
+  absClose(u.cell.S, 0.83205, 1e-5, 'S');
+  for (const c of u.creases.filter((x) => x.kind === 'across')) absClose(c.turn, 60, 1e-9, 'across');
   const along = u.creases.filter((x) => x.kind === 'along');
-  for (const c of along) near(c.turn, 32.204, 1e-3, 'along');
+  for (const c of along) absClose(c.turn, 32.204, 1e-3, 'along');
   assert.deepEqual(
     along.map((c) => c.top),
     [true, false, true],
@@ -3062,29 +3065,29 @@ test('a Miura sheet folds rigidly: its facets keep their sides and angle at ever
     m.at(0).size.map((x) => +x.toFixed(9)),
     [40 + 12 * 0.5, 3 * 12 * Math.sin(rad(60)), 0].map((x) => +x.toFixed(9)),
   );
-  near(m.at(89.99).cell.L, 10 * Math.cos(rad(60)), 1e-4, 'folded flat across');
+  absClose(m.at(89.99).cell.L, 10 * Math.cos(rad(60)), 1e-4, 'folded flat across');
   // printed with webs: a crease of web t on l wide strains t ψ / 2l. The zigzag creases turn most (2θ), so PETG at
   // 34 / 1810 / 1.5 = 1.2523% on a 0.4 mm web 2 mm wide folds to θ = e l / t = 0.012523 × 2 / 0.4 = 0.0626 rad, 3.588°
   const petg = { E: 1810, strainLimit: 34 / 1810 / 1.5 },
     web = { ...p, thickness: 1.6, hinge: { flex: 2, thickness: 0.4 } },
     w = miuraModel(web, petg);
-  near(w.fold, deg((petg.strainLimit * 2) / 0.4), 1e-6, 'the furthest fold');
-  near(w.fold, 3.588, 1e-3, 'by hand');
+  absClose(w.fold, deg((petg.strainLimit * 2) / 0.4), 1e-6, 'the furthest fold');
+  absClose(w.fold, 3.588, 1e-3, 'by hand');
   assert.equal(w.limit, 'strain');
   // a material that stretches further (10%, as a TPU might: an example, not a rule set) on a web 6 mm wide strains
   // to its limit at θ = 0.1 × 6 / 0.4 = 1.5 rad, past where the panels meet: the top-closing creases pinch at
   // 180 - 2 max(atan(0.4 / 6), atan(1.4 / (3 + 1.2))) = 180 - 2 × 18.435 = 143.13°, which a zigzag crease turns at θ = 71.565°
   const t = miuraModel({ ...web, hinge: { flex: 6, thickness: 0.4 } }, { E: 26, strainLimit: 0.1 });
   assert.equal(t.limit, 'pinch');
-  near(t.fold, (180 - 2 * deg(Math.atan(1.4 / 4.2))) / 2, 1e-6, 'the pinch, a zigzag crease turning 2θ');
-  near(t.fold, 71.565, 1e-3, 'by hand');
+  absClose(t.fold, (180 - 2 * deg(Math.atan(1.4 / 4.2))) / 2, 1e-6, 'the pinch, a zigzag crease turning 2θ');
+  absClose(t.fold, 71.565, 1e-3, 'by hand');
   // printed flat: one piece, the web the whole sheet on the bed, the panels up to the sheet's thickness
   const g = miura(web),
     b = measureBoundingBox(g);
   assert.ok(onePiece(g), 'one piece');
-  near(b[0][2], 0, 1e-9, 'on the bed');
-  near(b[1][2], 1.6, 1e-9, 'the panels');
-  near(b[1][0], 46, 1e-9, 'as wide as the sheet');
+  absClose(b[0][2], 0, 1e-9, 'on the bed');
+  absClose(b[1][2], 1.6, 1e-9, 'the panels');
+  absClose(b[1][0], 46, 1e-9, 'as wide as the sheet');
   // its volume: the web (the sheet's area, 12 parallelograms of 10 × 12 sin 60°, by 0.4) and each panel a frustum
   // from the web's top to 1.6, so at least the web and less than the whole sheet at full thickness
   const sheet = 12 * 10 * 12 * Math.sin(rad(60));
@@ -3357,7 +3360,7 @@ test("folding: the README's figures are the code's, and the workspace tray (exam
     'every fold finding passes',
   );
   for (const x of made.findings.filter((x) => x.code === 'fold.strain'))
-    near(x.values.strain, m.strain(Math.PI / 2), 1e-12, "the tray's joints are the README's");
+    absClose(x.values.strain, m.strain(Math.PI / 2), 1e-12, "the tray's joints are the README's");
   assert.ok(made.mechanism.poses.folded.gap >= 1.2 - 1e-9, 'its parts stay over 1.2 mm apart');
   assert.ok(readme.includes('every two parts stay over 1.2 mm apart'));
   assert.ok(onePiece(flat), 'one print');
@@ -3366,20 +3369,20 @@ test("folding: the README's figures are the code's, and the workspace tray (exam
   // standing: each wall's outer face at the first pin (30 - 1.5 × 6.68 = 19.98) plus the lands at 22.5°, 45° and 67.5°
   // (6.68 × 2.0137 = 13.451) plus half the sheet: 34.031; its top 0.6 + 13.451 + 9.98 (the wall past the last pin, 50 - 40.02) = 24.031
   const b = measureBoundingBox(folded);
-  near(
+  absClose(
     b[1][0],
     30 - 1.5 * 6.68 + 6.68 * (Math.cos(rad(22.5)) + Math.cos(rad(45)) + Math.cos(rad(67.5))) + 0.6,
     1e-4,
     "the wall's outer face",
   );
-  near(b[1][0], 34.031, 1e-3, 'by hand');
-  near(
+  absClose(b[1][0], 34.031, 1e-3, 'by hand');
+  absClose(
     b[1][2],
     0.6 + 6.68 * (Math.sin(rad(22.5)) + Math.sin(rad(45)) + Math.sin(rad(67.5))) + (45 - (25 + 1.5 * 6.68)),
     1e-4,
     'its top',
   );
-  near(b[1][2], 24.031, 1e-3, 'by hand');
+  absClose(b[1][2], 24.031, 1e-3, 'by hand');
   assert.ok(
     readme.includes(
       `so it stands about ${Math.round(b[1][2] - 0.6 - 6.68 * (Math.sin(rad(22.5)) + Math.sin(rad(45)) + Math.sin(rad(67.5))))} mm above them`,
@@ -3401,12 +3404,12 @@ test('a compliant four-bar: the parallelogram and the crank-rocker against their
   // 4 × 132.371 × 0.0872665 = 46.206 N·mm, and the rocker turns 5° too
   const par = fourBarModel({ ground: 30, crank: 20, coupler: 30, rocker: 20, angle: 90, width: 6, flex: flex0 }, plaG);
   assert.equal(par.kind, 'parallelogram');
-  near(par.K, 132.371, 1e-3, 'K');
-  near(par.torque(5), 46.206, 0.01, '4Kd');
-  near(par.rocker(5), 5, 1e-9, 'the rocker');
-  for (const v of Object.values(par.turns(5))) near(Math.abs(v), (5 * Math.PI) / 180, 1e-9, 'each joint');
-  near(par.strain(5), 0.07 * 0.0872665, 1e-6, 't/2l a radian');
-  near(par.swing[1], ((0.02 / 0.07) * 180) / Math.PI, 0.01, 'the swing at 2%: 0.02 / 0.07 rad = 16.37°');
+  absClose(par.K, 132.371, 1e-3, 'K');
+  absClose(par.torque(5), 46.206, 0.01, '4Kd');
+  absClose(par.rocker(5), 5, 1e-9, 'the rocker');
+  for (const v of Object.values(par.turns(5))) absClose(Math.abs(v), (5 * Math.PI) / 180, 1e-9, 'each joint');
+  absClose(par.strain(5), 0.07 * 0.0872665, 1e-6, 't/2l a radian');
+  absClose(par.swing[1], ((0.02 / 0.07) * 180) / Math.PI, 0.01, 'the swing at 2%: 0.02 / 0.07 rad = 16.37°');
   // the crank-rocker: A at 0, D at 40, crank 15 at 60°, coupler 40, rocker 30. BD² = 15² + 40² - 2 × 15 × 40 × cos 60°
   // = 1225, so BD = 35, and the transmission angle at rest is acos((40² + 30² - 35²) / (2 × 40 × 30)) = acos(0.53125)
   // = 57.91°. Shortest + longest 15 + 40 <= 40 + 30, the crank the shortest: a crank-rocker (Grashof)
@@ -3421,7 +3424,7 @@ test('a compliant four-bar: the parallelogram and the crank-rocker against their
   };
   const m = fourBarModel(cr, plaG, { printer: { line: 0.42, layer: 0.2, wall_min: 0.84 } });
   assert.equal(m.kind, 'crank-rocker');
-  near(m.transmission(0), 57.91, 0.01, 'the transmission angle');
+  absClose(m.transmission(0), 57.91, 0.01, 'the transmission angle');
   assert.deepEqual(
     m.findings.filter((x) => x.level !== 'pass').map((x) => x.code),
     [],
@@ -3444,12 +3447,12 @@ test('a compliant four-bar: the parallelogram and the crank-rocker against their
   for (const deg of [-10, 10]) {
     const s = m.solve(deg);
     assert.ok(s.converged);
-    near(s.torque / m.torque(deg), 1, 0.03, `torque at ${deg}°`);
+    absClose(s.torque / m.torque(deg), 1, 0.03, `torque at ${deg}°`);
   }
   // drawn at rest, one piece, as heavy as the model says
   const g = fourBar(cr);
   assert.ok(onePiece(g));
-  near((measureVolume(g) / 1000) * 1.24, m.grams, 1e-9, 'grams');
+  absClose((measureVolume(g) / 1000) * 1.24, m.grams, 1e-9, 'grams');
   assert.ok(m.clear.gap >= 0.3);
 });
 
@@ -3459,18 +3462,18 @@ test("a compliant slider-crank: the slider's place and rate by hand, the push fr
   const m = sliderCrankModel(p, plaG, { torque: 200 });
   // x = r cos θ + √(l² - r² sin² θ): at 100°, -2.6047 + √(1225 - 218.21) = 29.1251; at 110°, -5.1303 + 32.0362 =
   // 26.9059, so turning the crank 10° on slides it -2.2192 mm
-  near(m.slide(10), -2.2192, 1e-3, 'the slide at 10°');
+  absClose(m.slide(10), -2.2192, 1e-3, 'the slide at 10°');
   // dx/dθ = -r sin θ - r² sin θ cos θ / √(l² - r² sin² θ) = -14.7721 + 38.4777 / 31.7299 = -13.5595 mm a radian;
   // at rest the flexures ask nothing, so 200 N·mm (0.2 N·m) pushes 200 / 13.5595 = 14.750 N
-  near(m.rate(0), -13.5595, 1e-3, 'the rate');
-  near(m.force(0, 200), 14.75, 0.01, 'the push at rest');
+  absClose(m.rate(0), -13.5595, 1e-3, 'the rate');
+  absClose(m.force(0, 200), 14.75, 0.01, 'the push at rest');
   // turned on, the flexures and guide take their share: F = (T - torque) / |dx/dθ|
-  near(m.force(5, 200), (200 - m.torque(5)) / Math.abs(m.rate(5)), 1e-9, 'virtual work');
+  absClose(m.force(5, 200), (200 - m.torque(5)) / Math.abs(m.rate(5)), 1e-9, 'virtual work');
   const g = parallelGuideModel({ length: 25, thickness: 0.84, width: 6, fillet: 1 }, plaG);
-  near(m.guide, g.stiffness, 1e-12, 'the guide');
+  absClose(m.guide, g.stiffness, 1e-12, 'the guide');
   // the guide's drop at the stroke's end: 3δ² / 5L
   const end = Math.max(...m.stroke.map(Math.abs));
-  near(m.drop, (3 * end * end) / (5 * 25), 1e-12, 'the drop');
+  absClose(m.drop, (3 * end * end) / (5 * 25), 1e-12, 'the drop');
   assert.deepEqual(
     m.findings.filter((x) => x.level !== 'pass').map((x) => x.code),
     [],
@@ -3482,7 +3485,7 @@ test("a compliant slider-crank: the slider's place and rate by hand, the push fr
   );
   const shape = sliderCrank(p);
   assert.ok(onePiece(shape));
-  near((measureVolume(shape) / 1000) * 1.24, m.grams, 1e-9, 'grams');
+  absClose((measureVolume(shape) / 1000) * 1.24, m.grams, 1e-9, 'grams');
 });
 
 test('displacement amplifiers: the bridge, the rhombus and the lever, by hand and by the beam solver', async () => {
@@ -3497,24 +3500,24 @@ test('displacement amplifiers: the bridge, the rhombus and the lever, by hand an
   // the bridge, links 20 at 10°: cot 10° = 5.6713 at the start; its input as stiff as 2K / (L² sin² α) = 2 × 132.371
   // / (400 × 0.030154) = 21.949 N/mm
   const b = bridgeAmplifierModel({ link: 20, angle: 10, width: 6, flex: flex0 }, plaG, { input: 0.05 });
-  near(b.ratio, 5.6713, 1e-4, 'cot α');
-  near(b.stiffness, 21.949, 1e-3, "the input's stiffness");
+  absClose(b.ratio, 5.6713, 1e-4, 'cot α');
+  absClose(b.stiffness, 21.949, 1e-3, "the input's stiffness");
   // the rigid links' output over the stroke: v = 2L (sin α - sin α'), cos α' = cos α + u / 2L
   const a1 = Math.acos(Math.cos((10 * Math.PI) / 180) + 0.05 / 40);
-  near(b.output(0.05), 40 * (Math.sin((10 * Math.PI) / 180) - Math.sin(a1)), 1e-12, 'the output');
+  absClose(b.output(0.05), 40 * (Math.sin((10 * Math.PI) / 180) - Math.sin(a1)), 1e-12, 'the output');
   // the drawn flexures give less than the rigid links (they stretch and shear), but most of it; the solver's input is
   // within 10% of the pins'
   assert.ok(b.solved < b.output(0.05) / 0.05 && b.solved > 0.8 * b.ratio, `the bridge's ratio ${b.solved}`);
-  near(b.solvedStiffness / b.stiffness, 1, 0.1, "the solver's input stiffness");
+  absClose(b.solvedStiffness / b.stiffness, 1, 0.1, "the solver's input stiffness");
   // the rhombus, steeper: its ratio near cot 30° = 1.7321
   const r = rhombusAmplifierModel({ link: 25, angle: 30, width: 6, flex: flex0 }, plaG, { input: 0.2 });
-  near(r.ratio, 1.7321, 1e-4, 'cot 30°');
-  near(r.solved / (r.output(0.2) / 0.2), 1, 0.03, "the rhombus's ratio");
+  absClose(r.ratio, 1.7321, 1e-4, 'cot 30°');
+  absClose(r.solved / (r.output(0.2) / 0.2), 1, 0.03, "the rhombus's ratio");
   // the lever, pushed 10 from its pivot, out to 50: 5 times; its input K / a² = 1.3237 N/mm
   const l = leverAmplifierModel({ input: 10, output: 50, width: 6, flex: flex0 }, plaG, { input: 0.2 });
-  near(l.ratio, 5, 1e-12, 'b / a');
-  near(l.stiffness, 1.3237, 1e-4, 'K / a²');
-  near(l.solved / 5, 1, 0.05, "the solver's lever");
+  absClose(l.ratio, 5, 1e-12, 'b / a');
+  absClose(l.stiffness, 1.3237, 1e-4, 'K / a²');
+  absClose(l.solved / 5, 1, 0.05, "the solver's lever");
   for (const x of [b, r, l])
     assert.deepEqual(
       x.findings.filter((f) => f.level !== 'pass').map((f) => f.code),
@@ -3546,13 +3549,13 @@ test('a tilted-leaf bistable: stiff as two fixed-guided leaves at rest, snapping
   // 12EI/L³ cos²α = 0.35298 × 0.98063 = 0.34614; two leaves: 2 × 9.0668 = 18.134 N/mm. The rise is 30 sin 8° = 4.1752
   const p = { length: 30, angle: 8, thickness: 0.84, width: 6, fillet: 0 },
     m = tiltedBistableModel(p, plaG, { steps: 40 });
-  near(m.stiffness, 18.134, 1e-3, 'by hand');
-  near(m.solvedStiffness / m.stiffness, 1, 0.01, 'the solver at rest');
-  near(m.rise, 4.1752, 1e-4, 'the rise');
+  absClose(m.stiffness, 18.134, 1e-3, 'by hand');
+  absClose(m.solvedStiffness / m.stiffness, 1, 0.01, 'the solver at rest');
+  absClose(m.rise, 4.1752, 1e-4, 'the rise');
   // it snaps: the push peaks, falls through 0 where the leaves line up (the rise), pulls on, and rests again short of
   // twice the rise (the leaves stay bent over there)
   assert.ok(m.bistable && m.snap.force > 0 && m.back.force < 0);
-  near(m.middle, m.rise, 0.05, 'through 0 where the leaves line up');
+  absClose(m.middle, m.rise, 0.05, 'through 0 where the leaves line up');
   assert.ok(m.second > 1.2 * m.rise && m.second < 2 * m.rise, `rests again at ${m.second}`);
   assert.ok(m.strain < 0.02);
   // within the 2% limit, but over half it (1.65%): the one margin rule (strainVerdict) warns (#394)
@@ -3573,14 +3576,14 @@ test('a buckled-beam switch: squeezed into its frame it bows as the buckled stri
   // less (within 5%) and pushes about as the strip less its pad buckles: 12.745 × (49.6 / 45.6)² = 15.08 N (within 3%)
   const p = { length: 50, thickness: 0.84, width: 6, squeeze: 0.4, fillet: 0, base: 12 },
     m = buckledSwitchModel(p, plaG, { steps: 40 });
-  near(m.euler, 12.745, 1e-3, 'Euler');
-  near(m.rise / m.formula, 0.975, 0.025, 'the rise');
-  near(m.load / (m.euler * (49.6 / 45.6) ** 2), 1, 0.03, 'it pushes about its buckling load');
+  absClose(m.euler, 12.745, 1e-3, 'Euler');
+  absClose(m.rise / m.formula, 0.975, 0.025, 'the rise');
+  absClose(m.load / (m.euler * (49.6 / 45.6) ** 2), 1, 0.03, 'it pushes about its buckling load');
   assert.ok(m.give > 0 && m.give < 0.25 * 0.4, `the frame gives ${m.give}`);
   // its two states are mirrors: it rests again at twice the rise, and the push over equals the pull back within 5%
   assert.ok(m.bistable);
-  near(m.second / (2 * m.rise), 1, 0.01, 'the mirror');
-  near(-m.back.force / m.snap.force, 1, 0.05, 'the same either way');
+  absClose(m.second / (2 * m.rise), 1, 0.01, 'the mirror');
+  absClose(-m.back.force / m.snap.force, 1, 0.05, 'the same either way');
   // within the 2% limit, but over half it (1.62%): the one margin rule (strainVerdict) warns (#394)
   assert.deepEqual(
     m.findings.filter((f) => f.level !== 'pass').map((f) => `${f.level} ${f.code}`),
@@ -3590,7 +3593,12 @@ test('a buckled-beam switch: squeezed into its frame it bows as the buckled stri
   const strip = buckledSwitch(p, { part: 'strip' }),
     frame = buckledSwitch(p, { part: 'frame' });
   assert.ok(onePiece(strip) && onePiece(frame));
-  near(measureBoundingBox(strip)[1][0] - measureBoundingBox(strip)[0][0], 50 + 2 * 5, 1e-3, 'the strip and its tabs');
+  absClose(
+    measureBoundingBox(strip)[1][0] - measureBoundingBox(strip)[0][0],
+    50 + 2 * 5,
+    1e-3,
+    'the strip and its tabs',
+  );
   assert.throws(() => buckledSwitchModel({ ...p, squeeze: 6 }, plaG), /squeeze 6 is a tenth of the length or more/);
   assert.throws(() => buckledSwitch({ ...p, tab: [5] }), /tab is \[along x, across y\]/);
 });
@@ -3711,7 +3719,6 @@ test("the slider-crank's and four-bar's results carry everything their declared 
 });
 
 test("latticeCell: a honeycomb's and a re-entrant honeycomb's moduli, Poisson's ratios and wall strains are Gibson and Ashby's; bad cells are refused by name", () => {
-  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
   // A regular honeycomb: l = h = 6, θ = 30°, t = 0.84, E = 1810. t/l = 0.14, (t/l)³ = 0.002744, h/l + sin θ = 1.5.
   //   E1 = E2 = 1810 × 0.002744 × cos 30 / (1.5 × sin² 30) = 1810 × 0.002744 × 2.309401 = 11.4700 MPa; ν = 1
   //   G12 = 1810 × 0.002744 × 1.5 / (1 × 3 × cos 30) = 2.8675; density 0.14 × 3 / (2 cos 30 × 1.5) = 0.161658
@@ -3719,27 +3726,27 @@ test("latticeCell: a honeycomb's and a re-entrant honeycomb's moduli, Poisson's 
   //   buckling along y: 1810 × 0.686² π² × 0.002744 / (24 × 1 × cos 30) = 1.10986 MPa (Gibson and Ashby's 0.22 E (t/l)³)
   const pet = { E: 1810 },
     reg = latticeCell({ slant: 6, upright: 6, angle: 30, thickness: 0.84, depth: 6 }, pet);
-  near(reg.E1, 11.47, 1e-3, 'E1');
-  near(reg.E2, 11.47, 1e-3, 'E2');
-  near(reg.nu12, 1, 1e-12, 'nu12');
-  near(reg.nu21, 1, 1e-12, 'nu21');
-  near(reg.G12, 2.8675, 1e-3, 'G12');
-  near(reg.density, 0.161658, 1e-5, 'density');
-  near(reg.wall2, 0.727461, 1e-5, 'wall2');
-  near(reg.buckle2, 1.10986, 1e-4, 'buckle2');
-  near(reg.buckle2 / (1810 * 0.14 ** 3), 0.2234, 1e-3, 'the 0.22 of a regular cell');
+  absClose(reg.E1, 11.47, 1e-3, 'E1');
+  absClose(reg.E2, 11.47, 1e-3, 'E2');
+  absClose(reg.nu12, 1, 1e-12, 'nu12');
+  absClose(reg.nu21, 1, 1e-12, 'nu21');
+  absClose(reg.G12, 2.8675, 1e-3, 'G12');
+  absClose(reg.density, 0.161658, 1e-5, 'density');
+  absClose(reg.wall2, 0.727461, 1e-5, 'wall2');
+  absClose(reg.buckle2, 1.10986, 1e-4, 'buckle2');
+  absClose(reg.buckle2 / (1810 * 0.14 ** 3), 0.2234, 1e-3, 'the 0.22 of a regular cell');
   // Re-entrant: l = 6, h = 9, θ = −30°: h/l + sin θ = 1.5 − 0.5 = 1.
   //   E2 = 1810 × 0.002744 × 1 / cos³ 30 = 7.6466; E1 = 1810 × 0.002744 × cos 30 / (1 × 0.25) = 17.2049
   //   ν12 = cos² 30 / (1 × −0.5) = −1.5; ν21 = −0.5 / 0.75 = −0.6667. E1 ν21 = E2 ν12 (both −11.47), as they must
   const re = latticeCell({ slant: 6, upright: 9, angle: -30, thickness: 0.84, depth: 6 }, pet);
-  near(re.E2, 7.6466, 1e-3, 'E2');
-  near(re.E1, 17.2049, 1e-3, 'E1');
-  near(re.nu12, -1.5, 1e-12, 'nu12');
-  near(re.nu21, -2 / 3, 1e-12, 'nu21');
-  near(re.E1 * re.nu21, re.E2 * re.nu12, 1e-9, 'reciprocity');
+  absClose(re.E2, 7.6466, 1e-3, 'E2');
+  absClose(re.E1, 17.2049, 1e-3, 'E1');
+  absClose(re.nu12, -1.5, 1e-12, 'nu12');
+  absClose(re.nu21, -2 / 3, 1e-12, 'nu21');
+  absClose(re.E1 * re.nu21, re.E2 * re.nu12, 1e-9, 'reciprocity');
   assert.ok(re.reentrant && !reg.reentrant);
   // its narrowest opening: top point to bottom point, 9 − 2 × 6 × 0.5 − 0.84 / cos 30 = 2.03005
-  near(re.gap, 2.03005, 1e-4, 'gap');
+  absClose(re.gap, 2.03005, 1e-4, 'gap');
   const code = (fn) => {
     try {
       fn();
@@ -3797,8 +3804,7 @@ test("latticeCell: a honeycomb's and a re-entrant honeycomb's moduli, Poisson's 
 });
 
 test("latticeBlockModel: a wide block between sliding plates comes to Gibson and Ashby's E2, Poisson's ratio, wall strain and buckling; bonded plates stiffen a short block", () => {
-  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`),
-    pet = { E: 1810 };
+  const pet = { E: 1810 };
   // Thin walls (t / l = 0.033, so the walls' stretch the formulas leave out is small), 32 cells across, plates that
   // press without holding the walls across: the frame of beams is within 2.5% of E2 b W / H, the side edges' half
   // cells taking the rest, and within 1% of ν21 and of the wall strain 3 (t/l)(h/l + sin θ) / cos θ per strain
@@ -3811,9 +3817,9 @@ test("latticeBlockModel: a wide block between sliding plates comes to Gibson and
         pet,
       ),
       H = 2 * (h + 6 * Math.sin((angle * Math.PI) / 180));
-    near(m.stiffness / m.estimate, 0.985, 0.012, `${angle}°: the frame's stiffness over Gibson and Ashby's`);
-    near(m.poisson, m.cell.nu21, 0.01 * Math.abs(m.cell.nu21), `${angle}°: Poisson's ratio`);
-    near((m.strain(0.01) * H) / 0.01 / m.cell.wall2, 1, 0.01, `${angle}°: the walls' strain`);
+    absClose(m.stiffness / m.estimate, 0.985, 0.012, `${angle}°: the frame's stiffness over Gibson and Ashby's`);
+    absClose(m.poisson, m.cell.nu21, 0.01 * Math.abs(m.cell.nu21), `${angle}°: Poisson's ratio`);
+    absClose((m.strain(0.01) * H) / 0.01 / m.cell.wall2, 1, 0.01, `${angle}°: the walls' strain`);
   }
   // more cells across, less of the side edges: the ratio climbs towards 1
   const r = (n) => {
@@ -3830,22 +3836,21 @@ test("latticeBlockModel: a wide block between sliding plates comes to Gibson and
     { slant: 6, upright: 6, angle: 30, thickness: 0.42, depth: 10, across: 4, rows: 4, ends: 'sliding' },
     pet,
   );
-  near(b.buckling.force / (b.cell.buckle2 * b.size[0] * 10), 1, 0.03, 'buckling');
-  near(b.buckling.travel, b.buckling.force / b.stiffness, 1e-9, 'the travel it buckles at');
+  absClose(b.buckling.force / (b.cell.buckle2 * b.size[0] * 10), 1, 0.03, 'buckling');
+  absClose(b.buckling.travel, b.buckling.force / b.stiffness, 1e-9, 'the travel it buckles at');
   // bonded plates (the default) hold the walls' ends from sliding across: a block 8 cells wide and 2 rows tall, whose
   // cells want to spread (ν = 1), is several times stiffer than the formula says; sliding, it is a little softer
   const wide = { slant: 6, upright: 6, angle: 30, thickness: 0.84, depth: 10, across: 8, rows: 2 };
   const bonded = latticeBlockModel(wide, pet),
     sliding = latticeBlockModel({ ...wide, ends: 'sliding' }, pet);
   assert.ok(bonded.stiffness / bonded.estimate > 4, `bonded ${bonded.stiffness / bonded.estimate}`);
-  near(sliding.stiffness / sliding.estimate, 0.875, 0.01, 'sliding');
+  absClose(sliding.stiffness / sliding.estimate, 0.875, 0.01, 'sliding');
   // a re-entrant block draws its sides in; a honeycomb bulges them
   assert.ok(bonded.poisson > 0 && latticeBlockModel({ ...wide, upright: 9, angle: -30 }, pet).poisson < 0);
 });
 
 test("latticeBlock: the block's shape weighs what its model says, each inside corner rounded, and the bench's spring block is sized for its load with twice the margin", async () => {
   const fs = await import('node:fs');
-  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
   const petg = { E: 1810, strainLimit: 34 / 1810 / 1.5, density: 1.27, name: 'PETG' };
   // One cell across, two rows (honeycomb l = h = 6, θ = 30, t = 0.84, depth 6): the openings have 4 inside corners
   // of 90° at the plates (the half cells' uprights) and 14 of 120° (3 in each half cell, 4 in each of the two side
@@ -3857,28 +3862,28 @@ test("latticeBlock: the block's shape weighs what its model says, each inside co
   const one = { slant: 6, upright: 6, angle: 30, thickness: 0.84, depth: 6, across: 1, rows: 2 };
   const rounded = latticeBlockModel(one, petg),
     sharp = latticeBlockModel({ ...one, fillet: 0 }, petg);
-  near(rounded.volume - sharp.volume, 1.83118, 1e-4, 'the rounds');
+  absClose(rounded.volume - sharp.volume, 1.83118, 1e-4, 'the rounds');
   // the bench's block: re-entrant, l 10, h 15, θ −20°, two lines thick, 6 deep, 2 across, 4 rows, 3 mm plates
   const bench = { slant: 10, upright: 15, angle: -20, thickness: 0.84, depth: 6, across: 2, rows: 4, plate: 3 };
   const g = latticeBlock(bench),
     m = latticeBlockModel(bench, petg),
     box = measureBoundingBox(g);
-  near(measureVolume(g), m.volume, 1e-6 * m.volume, "the shape's volume is the model's");
+  absClose(measureVolume(g), m.volume, 1e-6 * m.volume, "the shape's volume is the model's");
   assert.ok(onePiece(g), 'one piece');
   // its box: x from −l cos 20 − t/2 = −9.8169 to 3 l cos 20 + t/2 = 28.6108; y from −3 to 4 (15 − 10 sin 20) + 3 = 49.3192
-  near(box[0][0], -9.8169, 1e-4, 'x0');
-  near(box[1][0], 28.6108, 1e-4, 'x1');
-  near(box[0][1], -3, 1e-9, 'y0');
-  near(box[1][1], 49.3192, 1e-4, 'y1');
+  absClose(box[0][0], -9.8169, 1e-4, 'x0');
+  absClose(box[1][0], 28.6108, 1e-4, 'x1');
+  absClose(box[0][1], -3, 1e-9, 'y0');
+  absClose(box[1][1], 49.3192, 1e-4, 'y1');
   // sized for 5 N: 5.09 N/mm takes it 0.98 mm, and the walls reach PETG's 1.25% at 2.03 mm (2.06 times); they buckle
   // at 30.3 N (6 times the load); its sides draw in 0.45 for each unit it is pressed; 3.72 g
   const travel = 5 / m.stiffness;
-  near(m.stiffness, 5.086, 0.005, 'stiffness');
-  near(m.travel(petg.strainLimit), 2.029, 0.005, 'travel to the limit');
-  near(m.travel(petg.strainLimit) / travel, 2.06, 0.01, 'margin');
-  near(m.buckling.force, 30.3, 0.1, 'buckling');
-  near(m.poisson, -0.448, 0.005, 'Poisson');
-  near(m.grams, 3.72, 0.005, 'grams');
+  absClose(m.stiffness, 5.086, 0.005, 'stiffness');
+  absClose(m.travel(petg.strainLimit), 2.029, 0.005, 'travel to the limit');
+  absClose(m.travel(petg.strainLimit) / travel, 2.06, 0.01, 'margin');
+  absClose(m.buckling.force, 30.3, 0.1, 'buckling');
+  absClose(m.poisson, -0.448, 0.005, 'Poisson');
+  absClose(m.grams, 3.72, 0.005, 'grams');
   const printer = { line: 0.42, layer: 0.2, wall_min: 0.84 },
     found = latticeFindings({ ...bench, travel }, printer, petg, m),
     by = (c) => found.find((f) => f.code === c);
@@ -3931,23 +3936,37 @@ test("latticeBlock: the block's shape weighs what its model says, each inside co
 });
 
 test("latticeCell: an ordinary honeycomb's narrowest opening runs straight across between its parallel slanted walls, and lattice.gap reads it", () => {
-  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`),
-    pet = { E: 1810 };
+  const pet = { E: 1810 };
   // l 1.8, h 0.2, θ 60, t 0.84. Up y between the points: 0.2 + 2 × 1.8 × 0.8660 − 0.84 / 0.5 = 1.638 mm. Across x
   // between the uprights: 2 × 1.8 × 0.5 − 0.84 = 0.96 mm. Straight across between two opposite slanted walls, along
   // their normal (sin θ, cos θ): cos 60 × (0.2 + 2 × 1.8 × sin 60) − 0.84 = 0.5 × 3.3177 − 0.84 = 0.819 mm, the narrowest,
   // and under two 0.42 mm lines (0.84 mm), so the walls print joined
   const thin = { slant: 1.8, upright: 0.2, angle: 60, thickness: 0.84, depth: 4 };
-  near(latticeCell(thin, pet).gap, 0.8188, 1e-3, 'slanted walls set the gap');
+  absClose(latticeCell(thin, pet).gap, 0.8188, 1e-3, 'slanted walls set the gap');
   const g = latticeFindings(thin, { line: 0.42, layer: 0.2 }).find((f) => f.code === 'lattice.gap');
   assert.equal(g.level, 'fail');
   assert.match(g.text, /0\.82 mm, under two lines/);
   // thin walls (t 0.01): l 5, h 1, θ 60 gives 0.5 × (1 + 10 × 0.8660) − 0.01 = 4.820, under 2 × 2.5 − 0.01 = 4.99;
   // l 5, h 2, θ 45 gives 0.7071 × (2 + 10 × 0.7071) − 0.01 = 6.404, under 2 × 3.5355 − 0.01 = 7.061
-  near(latticeCell({ slant: 5, upright: 1, angle: 60, thickness: 0.01, depth: 4 }, pet).gap, 4.82, 1e-3, 'l5 h1 θ60');
-  near(latticeCell({ slant: 5, upright: 2, angle: 45, thickness: 0.01, depth: 4 }, pet).gap, 6.4036, 1e-3, 'l5 h2 θ45');
+  absClose(
+    latticeCell({ slant: 5, upright: 1, angle: 60, thickness: 0.01, depth: 4 }, pet).gap,
+    4.82,
+    1e-3,
+    'l5 h1 θ60',
+  );
+  absClose(
+    latticeCell({ slant: 5, upright: 2, angle: 45, thickness: 0.01, depth: 4 }, pet).gap,
+    6.4036,
+    1e-3,
+    'l5 h2 θ45',
+  );
   // a regular cell is the same width each way: 2 × 6 × cos 30 − 0.84 = 9.552
-  near(latticeCell({ slant: 6, upright: 6, angle: 30, thickness: 0.84, depth: 6 }, pet).gap, 9.5523, 1e-3, 'regular');
+  absClose(
+    latticeCell({ slant: 6, upright: 6, angle: 30, thickness: 0.84, depth: 6 }, pet).gap,
+    9.5523,
+    1e-3,
+    'regular',
+  );
 });
 
 test('corner-filleted and hyperbolic hinges: the fillet hinge is a strip EI / l when its rounds are small and the circular notch when its flat is; it turns four times as far as a notch as deep; the hyperbola is the stiff, precise end', async () => {
@@ -3956,10 +3975,10 @@ test('corner-filleted and hyperbolic hinges: the fillet hinge is a strip EI / l 
   // 2680 × 0.395136 / 4 = 264.74 N·mm a radian; its strain tθ / 2l times 1.2 for the corners, so 2% at
   // θ = 2 × 4 × 0.02 / (0.84 × 1.2) = 0.1587 rad
   const strip = filletHingeModel({ flex: 4, radius: 0.001, neck: 0.84, width: 8 }, pla);
-  near(strip.stiffness, 264.74, 0.3, "a strip's EI / l");
-  near(strip.angle(0.02), 0.1587, 0.0005, "a strip's angle at 2%");
+  absClose(strip.stiffness, 264.74, 0.3, "a strip's EI / l");
+  absClose(strip.angle(0.02), 0.1587, 0.0005, "a strip's angle at 2%");
   // No flat: the neck is two quarter circles, the circular notch of the same radius (the elliptical hinge with equal axes)
-  near(
+  absClose(
     filletHingeModel({ flex: 0.001, radius: 1.5, neck: 0.84, width: 8 }, pla).stiffness,
     ellipticalHingeModel({ along: 1.5, across: 1.5, neck: 0.84, width: 8 }, pla).stiffness,
     2,
@@ -4001,8 +4020,8 @@ test('corner-filleted and hyperbolic hinges: the fillet hinge is a strip EI / l 
       .filter((v) => v[1] > 0);
     return Math.min(...p.map((v) => v[1]));
   };
-  near(thinnest(a), 0.42, 1e-6, "the fillet hinge's neck");
-  near(thinnest(h), 0.42, 1e-6, "the hyperbola's neck");
+  absClose(thinnest(a), 0.42, 1e-6, "the fillet hinge's neck");
+  absClose(thinnest(h), 0.42, 1e-6, "the hyperbola's neck");
   assert.throws(
     () => filletHingeModel({ flex: 4, radius: 1.5, neck: 0.84, width: 8 }, { ...pla, concentration: 0.5 }),
     /concentration is a factor of 1 or more/,
@@ -4039,37 +4058,37 @@ test("a spiral spring: the model is the beam solver's within 1% held at its hub'
       free = equilibrium(sys, { held: new Map([[d + 2, 1e-3]]) });
     const m = spiralSpringModel(p, pla),
       f = spiralSpringModel({ ...p, floating: true }, pla);
-    near(
+    absClose(
       m.stiffness / (held.reaction.get(d + 2) / 1e-3),
       1,
       0.01,
       `${p.turns} turns held: the model's stiffness over the solver's`,
     );
-    near(m.strain(1e-3) / held.strain.s, 1, 0.01, `${p.turns} turns held: the strain`);
-    near(f.stiffness / (free.reaction.get(d + 2) / 1e-3), 1, 0.01, `${p.turns} turns floating: the stiffness`);
-    near(f.strain(1e-3) / free.strain.s, 1, 0.01, `${p.turns} turns floating: the strain`);
+    absClose(m.strain(1e-3) / held.strain.s, 1, 0.01, `${p.turns} turns held: the strain`);
+    absClose(f.stiffness / (free.reaction.get(d + 2) / 1e-3), 1, 0.01, `${p.turns} turns floating: the stiffness`);
+    absClose(f.strain(1e-3) / free.strain.s, 1, 0.01, `${p.turns} turns floating: the strain`);
     assert.ok(m.strain(1) > f.strain(1), "holding the hub's centre bends the strip more on one side");
   }
   // Floating, the moment is even, so the strip's own stiffness is EI / L where it is t thick: L 146.3 mm, EI / L =
   // 2680 × 6 × 0.84³ / 12 / 146.28 = 5.43 N·mm a radian; the thickened ends (2t over a quarter turn each) add 11%
   const p = { hub: 4, turns: 3, pitch: 2.5, thickness: 0.84, width: 6 },
     f = spiralSpringModel({ ...p, floating: true }, pla);
-  near(f.length, 146.28, 0.05, "the strip's length");
-  near(f.stiffness / ((pla.E * 6 * 0.84 ** 3) / 12 / f.length), 1.108, 0.01, 'EI / L and the ends');
+  absClose(f.length, 146.28, 0.05, "the strip's length");
+  absClose(f.stiffness / ((pla.E * 6 * 0.84 ** 3) / 12 / f.length), 1.108, 0.01, 'EI / L and the ends');
   // Its strain is the even moment's t θ / 2L where the strip is thinnest: 0.84 / (2 × 146.28) = 0.002871 a radian, times
   // the moment's share there: T / (EI / L) = 1.108
-  near(f.strain(1), (1.108 * 0.84) / (2 * 146.28), 2e-5, 'the floating strain a radian');
+  absClose(f.strain(1), (1.108 * 0.84) / (2 * 146.28), 2e-5, 'the floating strain a radian');
   // The coils' least gap at rest is by the thickened ends: radially 2.5 - 1.5 × 0.84 = 1.24 mm, and across the coils,
   // which cross a radius on the slant, a little less: 1.2326 mm measured on the outline
   const m = spiralSpringModel(p, pla);
-  near(m.gap, 1.2326, 1e-4, 'the gap');
+  absClose(m.gap, 1.2326, 1e-4, 'the gap');
   const shape = spiralSpring(p),
     box = measureBoundingBox(shape);
   assert.ok(onePiece(shape), 'hub, strip and boss as one piece');
-  near(box[1][2] - box[0][2], 6, 1e-6, 'as tall as its width');
+  absClose(box[1][2] - box[0][2], 6, 1e-6, 'as tall as its width');
   // the strip's centreline ends at r = 4 + 3 × 2.5 = 11.5 on +x; the boss (radius 2 × 0.84 = 1.68, at least 2) reaches
   // in to its inner face, so out to 11.5 - 0.84 + 2 × 2 = 14.66
-  near(box[1][0], 14.66, 0.01, 'the boss outside the last coil');
+  absClose(box[1][0], 14.66, 0.01, 'the boss outside the last coil');
   assert.throws(
     () => spiralSpring({ ...p, pitch: 1.2 }),
     /pitch 1\.2 mm must be more than 1\.5 × the thickness \(1\.26 mm\)/,
@@ -4108,20 +4127,20 @@ test("a pinned-pinned leaf: a stiff link on two filleted pivots, the beam solver
         [d + 2, 0],
       ]),
     });
-  near(m.stiffness / (res.reaction.get(d + 1) / 0.01), 1, 0.01, 'the guided stiffness against the solver');
-  near(m.strain(0.01) / res.strain.l, 1, 0.01, 'the strain against the solver');
+  absClose(m.stiffness / (res.reaction.get(d + 1) / 0.01), 1, 0.01, 'the guided stiffness against the solver');
+  absClose(m.strain(0.01) / res.strain.l, 1, 0.01, 'the strain against the solver');
   // The pseudo-rigid-body model: pivots K 24.68 mm apart (20 + 4.68), the link turning δ / Lp, each pivot through it:
   // k = 2K / Lp² = 2 × 273.7 / 24.68² = 0.899 N/mm, against the integrated 0.873
-  near(m.apart, 24.68, 1e-9, 'pivot to pivot');
-  near(m.stiffness / ((2 * m.pivot) / m.apart ** 2), 1, 0.05, 'the PRBM');
+  absClose(m.apart, 24.68, 1e-9, 'pivot to pivot');
+  absClose(m.stiffness / ((2 * m.pivot) / m.apart ** 2), 1, 0.05, 'the PRBM');
   // Along it: each pivot's 3 mm flat 0.84 × 8 in series with the link 20 × 2.52 × 8 and the rounds: under
   // 1 / (2 × 3 / (2680 × 8 × 0.84) + 20 / (2680 × 8 × 2.52)) = 2122 N/mm, over a thousand times its sideways stiffness
   assert.ok(m.along < 2122 && m.along > 1000 * m.stiffness, `${m.along} N/mm along`);
   const shape = pinnedLeaf(p),
     box = measureBoundingBox(shape);
   assert.ok(onePiece(shape), 'blocks, pivots and link as one piece');
-  near(box[1][0], 3 + 29.36 + 3, 1e-6, 'blocks of 3 either end');
-  near(box[1][1] - box[0][1], 2.52, 1e-6, 'as high as the link');
+  absClose(box[1][0], 3 + 29.36 + 3, 1e-6, 'blocks of 3 either end');
+  absClose(box[1][1] - box[0][1], 2.52, 1e-6, 'as high as the link');
   assert.throws(
     () => pinnedLeafModel({ ...p, link: 1 }, pla),
     /link \(1 mm\) must be at least 1\.5 × the necks' thickness/,
@@ -4134,23 +4153,23 @@ test("an XY stage: two parallel guides in series at right angles, each axis one 
     m = xyStageModel(p, pla);
   // Each axis 2 E w t³ / L³ = 2 × 2680 × 8 × 1.26³ / 30³ = 3.1769 N/mm; along its leaves 2 E w t / L =
   // 2 × 2680 × 8 × 1.26 / 30 = 1800.96 N/mm
-  near(m.stiffness[0], 3.1769, 1e-4, 'x');
-  near(m.stiffness[1], 3.1769, 1e-4, 'y');
-  near(m.across, 1800.96, 1e-6, 'across');
+  absClose(m.stiffness[0], 3.1769, 1e-4, 'x');
+  absClose(m.stiffness[1], 3.1769, 1e-4, 'y');
+  absClose(m.across, 1800.96, 1e-6, 'across');
   // At [2, 1] mm: the second guide drops 3 × 2² / (5 × 30) = 0.08 mm along y, the first 3 × 1² / 150 = 0.02 along x
   const s = m.parasitic([2, 1]);
-  near(s[0], -0.02, 1e-12, 'stray along x');
-  near(s[1], -0.08, 1e-12, 'stray along y');
+  absClose(s[0], -0.02, 1e-12, 'stray along x');
+  absClose(s[1], -0.08, 1e-12, 'stray along y');
   // The strain is the worse axis's: a guided leaf's 3tδ / L², 3 × 1.26 × 2 / 900 = 0.0084 at 2 mm
-  near(m.strain([2, -1]), 0.0084, 1e-12, 'the strain at 2 mm');
+  absClose(m.strain([2, -1]), 0.0084, 1e-12, 'the strain at 2 mm');
   const shape = xyStage({ ...p, fillet: 1.26 }),
     box = measureBoundingBox(shape);
   assert.ok(onePiece(shape), 'both guides and the stage as one piece');
   // The first guide's base at x = -3; its shuttle 10 + 2 × 1.26 + 2 × 1.26 = 15.04 wide at x = 30, so out to 45.04;
   // the second's leaves rise 30 from the shuttle's top (7.52) to the stage, 3 deep: 40.52
-  near(box[0][0], -3, 1e-6, 'the base');
-  near(box[1][0], 45.04, 1e-6, 'the shuttle');
-  near(box[1][1], 40.52, 1e-6, 'the stage');
+  absClose(box[0][0], -3, 1e-6, 'the base');
+  absClose(box[1][0], 45.04, 1e-6, 'the shuttle');
+  absClose(box[1][1], 40.52, 1e-6, 'the stage');
   assert.throws(() => xyStage({ ...p, gap: 0 }), /xyStage: gap is a size above 0/);
 });
 
@@ -4160,11 +4179,11 @@ test('a split tube: Saint-Venant torsion of the open section by hand, a hundred 
     m = splitTubeModel(p, pla);
   // G = 2680 / (2 × 1.36) = 985.29 MPa; J = (2π × 5 - 1) × 0.84³ / 3 = 6.0092 mm⁴; k = G J / L = 296.04 N·mm a radian.
   // The peak shear G t θ / L as a tensile strain √3 G t / (L E) = 0.026745 a radian, so 2% at 0.7478 rad (42.8°)
-  near(m.stiffness, 296.04, 0.01, 'k');
-  near(m.strain(1), 0.026745, 1e-6, 'the strain a radian');
-  near(m.angle(0.02), 0.7478, 1e-4, 'the angle at 2%');
+  absClose(m.stiffness, 296.04, 0.01, 'k');
+  absClose(m.strain(1), 0.026745, 1e-6, 'the strain a radian');
+  absClose(m.angle(0.02), 0.7478, 1e-4, 'the angle at 2%');
   // Closed, J = 2π r³ t = 659.73 mm⁴: 32,502 N·mm a radian, 110 times as stiff
-  near(m.closed, 32501.6, 0.1, 'closed');
+  absClose(m.closed, 32501.6, 0.1, 'closed');
   assert.ok(m.closed / m.stiffness > 100);
   assert.deepEqual(
     m.findings.map((f) => [f.level, f.code]),
@@ -4173,8 +4192,8 @@ test('a split tube: Saint-Venant torsion of the open section by hand, a hundred 
   const shape = splitTube(p),
     box = measureBoundingBox(shape);
   assert.ok(onePiece(shape), 'one piece: the collars join it round the slot');
-  near(box[1][2], 26, 1e-6, 'a 20 mm slot between collars of 3');
-  near(box[1][0], 5.42, 1e-6, 'the wall out to r + t / 2');
+  absClose(box[1][2], 26, 1e-6, 'a 20 mm slot between collars of 3');
+  absClose(box[1][0], 5.42, 1e-6, 'the wall out to r + t / 2');
   const found = printCheck(
     jscad.geometries.geom3.toPolygons(shape).map((q) => q.vertices),
     { bed: 256, overhang: 45, layer: 0.2, support_gap: 0.2, bridge: 5 },
@@ -4206,14 +4225,14 @@ test('the new flexures have ports and models by name, so a report checks them an
       `${kind}: past its limit fails`,
     );
   }
-  near(
+  absClose(
     ports('filletHinge', kinds.filletHinge).pivot.at[0],
     9.5,
     1e-9,
     "the fillet hinge turns about its flat's middle",
   );
   const sp = ports('spiralSpring', kinds.spiralSpring);
-  near(sp.root.at[0], 14.66 - 2, 1e-9, "the spiral's root at its boss");
+  absClose(sp.root.at[0], 14.66 - 2, 1e-9, "the spiral's root at its boss");
   assert.equal(sp.moves, 'turn');
   // A lamina places a fillet hinge between two bodies, and checks its strain like any hinge
   const rect = (x0, y0, x1, y1) =>
@@ -4288,10 +4307,10 @@ test("a spiral spring's coils never overlap: under 1.25 turns its thickened ends
   ]) {
     const g = least(p),
       m = spiralSpringModel(p, pla);
-    near(m.gap, g, 1e-6, `${p.turns} turns: the model's gap is the outline's`);
+    absClose(m.gap, g, 1e-6, `${p.turns} turns: the model's gap is the outline's`);
     assert.ok(g > 0, `${p.turns} turns: the coils are apart (${g})`);
   }
-  near(
+  absClose(
     spiralSpringModel({ hub: 4, turns: 1.25, pitch: 1.6, thickness: 1, width: 6 }, pla).gap,
     0.1,
     1e-3,
@@ -4572,14 +4591,13 @@ test("kirigami: a one-sided neck's stiffness and strain are the kit's finite ele
   const f = await import('@rulecad/flexures'),
     fs = await import('node:fs'),
     { pathToFileURL, fileURLToPath } = await import('node:url');
-  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
   const petg = f.flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 });
   // The table's row at r / w = 1 (k 0.04088, strain 0.2991 a radian): its stiffness solved again on the same grid (25
   // cells across); its strain is tabulated from a finer grid (40 cells across, test/printer-and-pinned-sums.test.mjs
   // re-solves a row of it), which this coarser one reads a little under (0.2967)
   const fe = f.neckFE(1);
-  near(fe.stiffness, 0.04088, 0.0002, 'the stiffness over E b w², as tabulated');
-  near(fe.strain, 0.2967, 0.0005, 'the peak strain a radian on 25 cells');
+  absClose(fe.stiffness, 0.04088, 0.0002, 'the stiffness over E b w², as tabulated');
+  absClose(fe.strain, 0.2967, 0.0005, 'the peak strain a radian on 25 cells');
   assert.ok(fe.strain < 0.2991, 'under the converged figure tabulated');
   assert.ok(
     fe.strain > 1.2 * fe.flat,
@@ -4590,18 +4608,18 @@ test("kirigami: a one-sided neck's stiffness and strain are the kit's finite ele
   // 2 E b w^2.5 / (9π √(2r)) = 2 × 1810 × 2 × 0.646695 / (28.2743 × 1.296148) = 127.76, stiffer as it leaves out the roots.
   // PETG's limit 34 / 1810 / 1.5 = 1.2523%, so the neck turns 0.012523 / 0.2991 = 0.041869 rad = 2.399°
   const n = f.neckHingeModel({ neck: 0.84, radius: 0.84, depth: 2 }, petg);
-  near(n.stiffness, 104.42, 0.01, 'k by hand');
-  near(n.thinNeck, 127.76, 0.01, 'the thin-neck formula by hand');
-  near(n.limit, 0.041869, 1e-5, 'the turn at the strain limit');
-  near(n.strain(0.01), 0.002991, 1e-9, 'strain a radian');
+  absClose(n.stiffness, 104.42, 0.01, 'k by hand');
+  absClose(n.thinNeck, 127.76, 0.01, 'the thin-neck formula by hand');
+  absClose(n.limit, 0.041869, 1e-5, 'the turn at the strain limit');
+  absClose(n.strain(0.01), 0.002991, 1e-9, 'strain a radian');
   // the thin-neck formula comes nearer as the round end grows: at r / w = 6, 2 / (9π √12) = 0.020418 against 0.01952
   const ratio = (rho) =>
     f.neckHingeModel({ neck: 1, radius: rho, depth: 1 }, { E: 1 }).stiffness /
     f.neckHingeModel({ neck: 1, radius: rho, depth: 1 }, { E: 1 }).thinNeck;
-  near(ratio(6), 0.01952 / 0.020418, 1e-4, 'at r / w = 6');
+  absClose(ratio(6), 0.01952 / 0.020418, 1e-4, 'at r / w = 6');
   assert.ok(ratio(1) < ratio(3) && ratio(3) < ratio(6), 'nearer as r grows');
   // between rows, straight in log r and log k: at r / w = √1.5, halfway, √(0.04088 × 0.03507) = 0.037864
-  near(
+  absClose(
     f.neckHingeModel({ neck: 1, radius: Math.sqrt(1.5), depth: 1 }, { E: 1 }).stiffness,
     0.037864,
     1e-6,
@@ -4620,32 +4638,32 @@ test("kirigami: a one-sided neck's stiffness and strain are the kit's finite ele
   // α0 = atan(1.26 / 8.74) = 8.2035°; s (cos α0 + sin α0) = 8.74 + 1.26 = 10, the pitch
   const p = { pitch: 10, neck: 0.84, slot: 1.68, depth: 2, across: 6, rows: 6 },
     m = f.rotatingSquaresModel(p, petg);
-  near(m.side, 8.830357, 1e-6, 's');
-  near(m.rest, 8.20351, 1e-4, 'α0');
+  absClose(m.side, 8.830357, 1e-6, 's');
+  absClose(m.rest, 8.20351, 1e-4, 'α0');
   assert.equal(m.necks, 5 * 6 + 6 * 5);
   assert.equal(m.poisson, -1);
   // 7.4651 MPa: 242 times softer than PETG (Grima and Evans' modulus; test/printer-and-pinned-sums.test.mjs pins it,
   // and the stiffness below, by a second method: the necks' energy against the strain, by finite differences)
-  near(m.E, 7.4651, 1e-3, 'E by hand');
+  absClose(m.E, 7.4651, 1e-3, 'E by hand');
   // pulled by its sides: 60 necks' energy ½ K (2Δα)², width 6 s (cos α + sin α), so at rest 60 × 4K / (36 s² (cos α0 - sin α0)²)
   // = 25060.5 / (36 × (8.74 - 1.26)²) = 25060.5 / 2014.21 = 12.442 N/mm; a large sheet's E b rows / across is 14.93
-  near(m.stiffness, 12.442, 1e-3, 'stiffness by hand');
-  near(m.at(0.001).force / 0.001, m.stiffness, 1e-3, 'the force curve starts at it');
+  absClose(m.stiffness, 12.442, 1e-3, 'stiffness by hand');
+  absClose(m.at(0.001).force / 0.001, m.stiffness, 1e-3, 'the force curve starts at it');
   // the limit: each neck 2.399°, so the squares turn 1.1995° further, to α = 9.4030°: 6 s (cos α + sin α) - 60 =
   // 6 × 8.830357 × 1.149941 - 60 = 0.926 mm, 1.54% of the sheet
   const al = ((8.20351 + 2.398917 / 2) * Math.PI) / 180;
-  near(m.limit.stretch, 6 * 8.830357 * (Math.cos(al) + Math.sin(al)) - 60, 1e-4, 'the stretch at the limit');
-  near(m.limit.stretch, 0.926, 1e-3, 'by hand');
-  near(m.at(m.limit.stretch).strain, petg.strainLimit, 1e-6, 'the necks reach the limit there');
-  near(m.stretchFor(m.at(0.5).force), 0.5, 1e-6, 'stretchFor is the force curve read back');
+  absClose(m.limit.stretch, 6 * 8.830357 * (Math.cos(al) + Math.sin(al)) - 60, 1e-4, 'the stretch at the limit');
+  absClose(m.limit.stretch, 0.926, 1e-3, 'by hand');
+  absClose(m.at(m.limit.stretch).strain, petg.strainLimit, 1e-6, 'the necks reach the limit there');
+  absClose(m.stretchFor(m.at(0.5).force), 0.5, 1e-6, 'stretchFor is the force curve read back');
   assert.throws(() => m.stretchFor(-1), { code: 'kirigami.force' });
   // grams: the plate less 36 slots, each π r² + 4r (8.32 - 0.84) = 2.2167 + 25.1328 = 27.3495 mm², half where an edge
   // runs through it and a quarter at a corner: 25 + 20 / 2 + 4 / 4 = 36 whole ones, 984.58 mm², so 2615.42 mm²
-  near(m.area, 3600 - 36 * (Math.PI * 0.84 ** 2 + 4 * 0.84 * 7.48), 1e-6, 'area');
-  near(m.area, 2615.42, 0.01, 'by hand');
+  absClose(m.area, 3600 - 36 * (Math.PI * 0.84 ** 2 + 4 * 0.84 * 7.48), 1e-6, 'area');
+  absClose(m.area, 2615.42, 0.01, 'by hand');
   const g = f.rotatingSquares(p),
     box = measureBoundingBox(g);
-  near(measureVolume(g) / m.volume, 1, 0.002, 'the shape weighs what the model says');
+  absClose(measureVolume(g) / m.volume, 1, 0.002, 'the shape weighs what the model says');
   assert.ok(onePiece(g), 'one print');
   assert.deepEqual(
     box.map((c) => c.map((x) => +x.toFixed(6) + 0)),
@@ -4700,7 +4718,7 @@ test("kirigami: a one-sided neck's stiffness and strain are the kit's finite ele
   );
   const margin = by(made.findings, 'kirigami.strain').values.limit / by(made.findings, 'kirigami.strain').values.strain;
   assert.ok(margin >= 1.9 && margin <= 2.5, `about twice the margin: ${margin}`);
-  near(by(made.findings, 'kirigami.strain').values.force, V.load.value, 1e-6, "the stretch is the design pull's");
+  absClose(by(made.findings, 'kirigami.strain').values.force, V.load.value, 1e-6, "the stretch is the design pull's");
   assert.ok(
     V.load.rule.includes(`stretches it ${mech.stretch.toFixed(2)} mm`) &&
       V.load.rule.includes(`stretched ${mech.limit.toFixed(2)} mm`) &&
@@ -4719,12 +4737,11 @@ test("kirigami: a one-sided neck's stiffness and strain are the kit's finite ele
     `turn further (${(((petg.strainLimit / 0.1256) * 180) / Math.PI).toFixed(1)}° at r / w = 6)`,
   ])
     assert.ok(readme.includes(line), `the README should read ${line}`);
-  near(n.thinNeck / n.stiffness, 1.22, 0.005, "the README's 1.22");
+  absClose(n.thinNeck / n.stiffness, 1.22, 0.005, "the README's 1.22");
 });
 
 test("cells: a curved-beam cell's stiffness turns negative past its snap, Qiu's rise over thickness sets whether it stays over, and a spring as stiff cancels it over a range", async () => {
   const { curvedCellModel, balancedCellModel, flexureMaterial } = await import('@rulecad/flexures');
-  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
   const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG' }); // strain limit 34 / 1810 / 1.5 = 1.2523%
   // Qiu, Lang and Slocum: two cosine beams joined at the middle stay over when the rise is over 2.31 thicknesses.
   // 60 mm, 0.84 thick: a rise of 1.5 (Q 1.79) springs back, though its stiffness still turns negative past the snap;
@@ -4738,7 +4755,7 @@ test("cells: a curved-beam cell's stiffness turns negative past its snap, Qiu's 
   // the slope is the force curve's own: centred differences between steps
   const c = high.curve,
     i = 20;
-  near(c[i].slope, (c[i + 1].force - c[i - 1].force) / (c[i + 1].push - c[i - 1].push), 1e-9, 'a centred slope');
+  absClose(c[i].slope, (c[i + 1].force - c[i - 1].force) / (c[i + 1].push - c[i - 1].push), 1e-9, 'a centred slope');
   // a rise under a thickness has none to balance: the finding fails and the balanced cell is refused by name
   const flat = curvedCellModel({ length: 60, rise: 0.8, thickness: 0.84, width: 6 }, petg);
   assert.equal(flat.negative, null);
@@ -4760,11 +4777,11 @@ test("cells: a curved-beam cell's stiffness turns negative past its snap, Qiu's 
   const p = { length: 80, rise: 2.5, thickness: 0.84, width: 6 },
     b = balancedCellModel(p, petg),
     k = b.spring;
-  near(k, -b.cell.negative.least, 1e-12, 'the spring matches the least slope');
-  near(k, 1.32, 0.02, 'about 1.32 N/mm');
+  absClose(k, -b.cell.negative.least, 1e-12, 'the spring matches the least slope');
+  absClose(k, 1.32, 0.02, 'about 1.32 N/mm');
   const j = 30;
-  near(b.curve[j].force, b.cell.curve[j].force + k * b.cell.curve[j].push, 1e-12, 'forces add');
-  near(b.curve[j].slope, b.cell.curve[j].slope + k, 1e-12, 'slopes add');
+  absClose(b.curve[j].force, b.cell.curve[j].force + k * b.cell.curve[j].push, 1e-12, 'forces add');
+  absClose(b.curve[j].slope, b.cell.curve[j].slope + k, 1e-12, 'slopes add');
   assert.ok(
     b.flat && b.flat.from < b.cell.negative.at && b.flat.to > b.cell.negative.at,
     'the flat range is round the cancelling point',
@@ -4778,11 +4795,11 @@ test("cells: a curved-beam cell's stiffness turns negative past its snap, Qiu's 
   // each 1810 × 6 × 0.592704 / 37.195³ = 6436.8 / 51458 = 0.12509 N/mm, so ⌈1.3195 / 0.12509⌉ = 11 leaves
   const d = b.flat.to,
     l = Math.sqrt((3 * 0.84 * d) / (petg.strainLimit / 2));
-  near(b.leaves.length, l, 1e-9, 'leaf length');
-  near(b.leaves.each, (1810 * 6 * 0.84 ** 3) / l ** 3, 1e-12, 'each leaf');
+  absClose(b.leaves.length, l, 1e-9, 'leaf length');
+  absClose(b.leaves.each, (1810 * 6 * 0.84 ** 3) / l ** 3, 1e-12, 'each leaf');
   assert.equal(b.leaves.count, Math.ceil(k / b.leaves.each));
   if (Math.abs(d - 3.4375) < 1e-9) {
-    near(l, 37.195, 1e-3, 'by hand');
+    absClose(l, 37.195, 1e-3, 'by hand');
     assert.equal(b.leaves.count, 11);
   }
   // a spring too soft never cancels: the finding fails and names the stiffness wanted
@@ -4808,7 +4825,6 @@ test("developable: a four-bar in a tube's wall moves as the rigid linkage, its l
   const f = await import('@rulecad/flexures'),
     fs = await import('node:fs'),
     { pathToFileURL, fileURLToPath } = await import('node:url');
-  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
   const petg = f.flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }),
     R = 20,
     th = (5 * Math.PI) / 180;
@@ -4829,16 +4845,16 @@ test("developable: a four-bar in a tube's wall moves as the rigid linkage, its l
     const s = ((i + 0.5) * rr) / n;
     ends += (0.84 / (0.84 + 2 * (rr - Math.sqrt(rr * rr - s * s)))) ** 3 * (rr / n);
   }
-  near(ends, 0.43108, 1e-5, "a round corner's share");
-  near(m.hinge.length, 6.34 + 2 * ends, 1e-6, 'the web bends as its drawn profile');
-  near(m.links.input, R, 1e-9, 'input');
-  near(m.links.coupler, R * Math.sqrt(3), 1e-9, 'coupler');
-  near(m.hinge.stiffness, 248.257, 1e-3, 'K by hand');
-  r.turns.forEach((q, i) => near(q, [5, -5, 5, -5][i], 1e-9, `hinge ${i + 1}'s turn`));
-  near(r.torque, 86.658, 1e-3, 'torque by hand');
-  near(r.strain, 0.005089, 1e-7, 'strain by hand');
-  near(m.travel[1], 12.304, 1e-3, 'travel');
-  near(m.travel[0], -12.304, 1e-3, 'travel back');
+  absClose(ends, 0.43108, 1e-5, "a round corner's share");
+  absClose(m.hinge.length, 6.34 + 2 * ends, 1e-6, 'the web bends as its drawn profile');
+  absClose(m.links.input, R, 1e-9, 'input');
+  absClose(m.links.coupler, R * Math.sqrt(3), 1e-9, 'coupler');
+  absClose(m.hinge.stiffness, 248.257, 1e-3, 'K by hand');
+  r.turns.forEach((q, i) => absClose(q, [5, -5, 5, -5][i], 1e-9, `hinge ${i + 1}'s turn`));
+  absClose(r.torque, 86.658, 1e-3, 'torque by hand');
+  absClose(r.strain, 0.005089, 1e-7, 'strain by hand');
+  absClose(m.travel[1], 12.304, 1e-3, 'travel');
+  absClose(m.travel[0], -12.304, 1e-3, 'travel back');
   // The coupler moves without turning, by the input's end's move: B from (−R cos 30°, R sin 30°) about A by θ, so by
   // (−R sin θ, R (cos θ − 1)). A point at φ on its arc then lies √(1 + sin²θ + (cos θ − 1)² − 2 cos φ sin θ + 2 sin φ (cos θ − 1)) R
   // from the axis: the most and least over the arc from 150° to 30° (the model's 49 points) are how far it stands out and in
@@ -4856,17 +4872,17 @@ test("developable: a four-bar in a tube's wall moves as the rigid linkage, its l
       R
     );
   });
-  near(r.out.coupler, Math.max(0, ...ds), 1e-9, 'out, by hand');
-  near(r.in.coupler, Math.max(0, ...ds.map((x) => -x)), 1e-9, 'in, by hand');
+  absClose(r.out.coupler, Math.max(0, ...ds), 1e-9, 'out, by hand');
+  absClose(r.in.coupler, Math.max(0, ...ds.map((x) => -x)), 1e-9, 'in, by hand');
   assert.ok(r.out.coupler > 1 && r.in.coupler > 1, 'it leaves the surface both ways');
-  near(m.at(0).out.coupler, 0, 1e-9, 'at rest it is the tube');
+  absClose(m.at(0).out.coupler, 0, 1e-9, 'at rest it is the tube');
   // the shape: one piece, the tube's outline, its volume the model's (the pockets measured flat: within half a percent)
   const g = f.tubeFourBar(p),
     box = measureBoundingBox(g);
   assert.ok(onePiece(g), 'one print');
-  near(box[1][0], R + 1.25, 0.01, 'outer radius');
-  near(box[1][2], 20, 1e-9, 'height');
-  near(measureVolume(g) / m.volume, 1, 0.005, 'the shape weighs what the model says');
+  absClose(box[1][0], R + 1.25, 0.01, 'outer radius');
+  absClose(box[1][2], 20, 1e-9, 'height');
+  absClose(measureVolume(g) / m.volume, 1, 0.005, 'the shape weighs what the model says');
   // findings and refusals by name
   const printer = { line: 0.42, layer: 0.2, wall_min: 0.84 },
     by = (list, c) => list.find((x) => x.code === c);
@@ -4947,8 +4963,7 @@ test("developable: a four-bar in a tube's wall moves as the rigid linkage, its l
 
 test("Kresling: the second stable state is the closed form's, the panels stretch between the two, and PETG webs cannot take its folds", async () => {
   const { kreslingModel, flexureMaterial } = await import('@rulecad/flexures');
-  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`),
-    r = (d) => (d * Math.PI) / 180;
+  const r = (d) => (d * Math.PI) / 180;
   const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG' });
   // Six sides on R 20 (each 20 mm), standing 30 tall turned 100°: the side B_i T_i a² = 900 + 800 (1 - cos 100°) =
   // 1838.918, a = 42.8826; the diagonal b² = 900 + 800 (1 - cos 40°) = 1087.165, b = 32.9722. The second state turns
@@ -4962,32 +4977,32 @@ test("Kresling: the second stable state is the closed form's, the panels stretch
       hinge: { flex: 2, thickness: 0.4 },
     },
     k = kreslingModel(p, petg);
-  near(k.sides.polygon, 20, 1e-9, 'polygon side');
-  near(k.sides.side, 42.8826, 1e-4, 'a');
-  near(k.sides.diagonal, 32.9722, 1e-4, 'b');
+  absClose(k.sides.polygon, 20, 1e-9, 'polygon side');
+  absClose(k.sides.side, 42.8826, 1e-4, 'a');
+  absClose(k.sides.diagonal, 32.9722, 1e-4, 'b');
   assert.equal(k.bistable, true);
-  near(k.states[1].twist, 140, 1e-9, 'the second twist');
-  near(k.states[1].height, 20.6418, 1e-4, 'the second height');
+  absClose(k.states[1].twist, 140, 1e-9, 'the second twist');
+  absClose(k.states[1].height, 20.6418, 1e-4, 'the second height');
   // at the second state every side and diagonal is its length again: the same a and b from the second height and twist
-  near(Math.sqrt(k.states[1].height ** 2 + 800 * (1 - Math.cos(r(140)))), k.sides.side, 1e-9, 'a again');
-  near(Math.sqrt(k.states[1].height ** 2 + 800 * (1 - Math.cos(r(80)))), k.sides.diagonal, 1e-9, 'b again');
+  absClose(Math.sqrt(k.states[1].height ** 2 + 800 * (1 - Math.cos(r(140)))), k.sides.side, 1e-9, 'a again');
+  absClose(Math.sqrt(k.states[1].height ** 2 + 800 * (1 - Math.cos(r(80)))), k.sides.diagonal, 1e-9, 'b again');
   // flat: the top row x0 = (a² - b² + s²) / 2s = (1838.918 - 1087.165 + 400) / 40 = 28.7938 along, √(a² - x0²) = 31.7778 up
-  near(k.flat[1][0][0], 28.7938, 1e-4, 'x0');
-  near(k.flat[1][0][1], 31.7778, 1e-4, 'y0');
+  absClose(k.flat[1][0][0], 28.7938, 1e-4, 'x0');
+  absClose(k.flat[1][0][1], 31.7778, 1e-4, 'y0');
   assert.equal(k.flat[0].length, 7);
   // both states rest (no stretch, no force); between them the panels stretch and it takes a push to cross
   for (const st of k.states) {
     const a = k.at(st.height);
-    near(a.stretch, 0, 1e-6, `no stretch at ${st.height}`);
-    near(a.energy, 0, 1e-6, 'no energy');
+    absClose(a.stretch, 0, 1e-6, `no stretch at ${st.height}`);
+    absClose(a.energy, 0, 1e-6, 'no energy');
   }
   assert.ok(k.barrier.height < 30 && k.barrier.height > 20.64, 'the barrier lies between');
   assert.ok(k.barrier.energy > 0 && k.barrier.force > 0 && k.barrier.stretch > 0.005, JSON.stringify(k.barrier));
   // a crease folded ψ on a web t thick and l wide sees t ψ / 2l: the second state's diagonal folds over 150°, so a 0.4 mm
   // PETG web would want 0.4 × ψ / (2 × 0.012523) mm, over 40 mm, where the panels are 20
   const w = k.web[1];
-  near(w.strain, (0.4 * r(w.fold)) / 4, 1e-12, 'web strain');
-  near(w.length, (0.4 * r(w.fold)) / (2 * petg.strainLimit), 1e-9, 'web length');
+  absClose(w.strain, (0.4 * r(w.fold)) / 4, 1e-12, 'web strain');
+  absClose(w.length, (0.4 * r(w.fold)) / (2 * petg.strainLimit), 1e-9, 'web length');
   assert.ok(w.fold > 150 && w.length > 40);
   // too short for a second state: 15 tall at 100° (needs h² over 800 (cos 100° - cos 140°) = 474.0)
   assert.equal(kreslingModel({ sides: 6, radius: 20, height: 15, twist: 100 }).bistable, false);
@@ -5026,8 +5041,7 @@ test("kirigami: a neck a hair past the table's ends reads the end row, not a lin
 test("TPU: a rubber's flex_strain is its limit; the waterbomb base folds with every sector its own shape, and prints flat in TPU", async () => {
   const { waterbomb, waterbombModel, flexureMaterial } = await import('@rulecad/flexures'),
     fs = await import('node:fs');
-  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`),
-    r = (d) => (d * Math.PI) / 180;
+  const r = (d) => (d * Math.PI) / 180;
   const t = JSON.parse(
     fs.readFileSync(new URL('../rules/tpu.json', import.meta.url), 'utf8').replace(/\r\n/g, '\n'),
   ).rules;
@@ -5057,27 +5071,27 @@ test("TPU: a rubber's flex_strain is its limit; the waterbomb base folds with ev
   const p = { sides: 4, radius: 40, thickness: 1.6, hinge: { flex: 5.2, thickness: 0.4 } },
     m = waterbombModel(p, tpu),
     a = m.at(30);
-  near(a.side, 65.7966, 1e-4, "the side creases' droop");
-  near(a.folds.side, 60, 1e-6, 'the side crease folds 60°');
+  absClose(a.side, 65.7966, 1e-4, "the side creases' droop");
+  absClose(a.folds.side, 60, 1e-6, 'the side crease folds 60°');
   const v = a.vertices,
     angle = (x, y) =>
       (Math.acos((x[0] * y[0] + x[1] * y[1] + x[2] * y[2]) / Math.hypot(...x) / Math.hypot(...y)) * 180) / Math.PI;
-  for (let k = 1; k < 8; k++) near(angle(v[k], v[k + 1]), 45, 1e-9, `sector ${k} keeps its 45°`);
-  near(a.height, 40 * Math.sin(r(30)), 1e-9, 'the middle stands R sin 30° = 20 over the corners');
+  for (let k = 1; k < 8; k++) absClose(angle(v[k], v[k + 1]), 45, 1e-9, `sector ${k} keeps its 45°`);
+  absClose(a.height, 40 * Math.sin(r(30)), 1e-9, 'the middle stands R sin 30° = 20 over the corners');
   // the end: the side creases hang straight down at sin e_c = cos 45°, e_c = 45°; the corner creases fold flat (180°),
   // the side creases 180° - 360° / 4 = 90°. The webs: 0.4 π / (2 × 5.2) = 12.083% at the corners, 0.25 / 0.120830 =
   // 2.07 times under the limit
-  near(m.end, 45, 1e-9, 'the end');
+  absClose(m.end, 45, 1e-9, 'the end');
   assert.equal(m.fold, m.end);
   assert.equal(m.limit, null);
   const e = m.at(m.end);
-  near(e.folds.corner, 180, 1e-6, 'corners flat');
-  near(e.folds.side, 90, 1e-6, 'sides 90°');
-  near(e.strain.corner, (0.4 * Math.PI) / 10.4, 1e-9, 'corner web strain');
-  near(m.margin, 0.25 / ((0.4 * Math.PI) / 10.4), 1e-9, 'margin');
+  absClose(e.folds.corner, 180, 1e-6, 'corners flat');
+  absClose(e.folds.side, 90, 1e-6, 'sides 90°');
+  absClose(e.strain.corner, (0.4 * Math.PI) / 10.4, 1e-9, 'corner web strain');
+  absClose(m.margin, 0.25 / ((0.4 * Math.PI) / 10.4), 1e-9, 'margin');
   assert.ok(m.margin > 2);
   // the pinch: 180° - 2 atan((1.6 - 0.2) / (2.6 + 1.2)) = 139.55°, past the side creases' 90°
-  near(e.pinch, 180 - (2 * Math.atan(1.4 / 3.8) * 180) / Math.PI, 1e-9, 'pinch');
+  absClose(e.pinch, 180 - (2 * Math.atan(1.4 / 3.8) * 180) / Math.PI, 1e-9, 'pinch');
   assert.deepEqual(
     m.findings.map((x) => [x.level, x.code]),
     [
@@ -5094,10 +5108,10 @@ test("TPU: a rubber's flex_strain is its limit; the waterbomb base folds with ev
   // printed flat: the web the whole square on the bed (56.57 mm a side, 0.4 thick), the panels on it, one piece
   const g = waterbomb(p),
     box = measureBoundingBox(g);
-  near(box[1][2], 1.6, 1e-9, 'panels on top');
-  near(box[1][0], 40, 1e-9, 'corner on x');
+  absClose(box[1][2], 1.6, 1e-9, 'panels on top');
+  absClose(box[1][0], 40, 1e-9, 'corner on x');
   assert.ok(onePiece(g));
-  near(m.grams, (measureVolume(g) / 1000) * 1.2, 1e-9, 'grams');
+  absClose(m.grams, (measureVolume(g) / 1000) * 1.2, 1e-9, 'grams');
   assert.ok(measureVolume(g) > 3200 * 0.4 && measureVolume(g) < 3200 * 1.6, 'between the web alone and a solid sheet');
   const found = printCheck(
     jscad.geometries.geom3.toPolygons(g).map((q) => q.vertices),
@@ -5126,21 +5140,20 @@ test("TPU: a rubber's flex_strain is its limit; the waterbomb base folds with ev
 
 test("the Kresling tube printed standing in TPU: both states, each crease's turn from print, the webs within TPU's limit, and no overhang past 45°", async () => {
   const { kreslingTube, kreslingTubeModel, flexureMaterial } = await import('@rulecad/flexures');
-  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
   const tpu = flexureMaterial({ modulus: 9.2, strength: 29.6, flex_strain: 0.25, density: 1.2, name: 'TPU' });
   const p = { sides: 6, radius: 20, height: 30, twist: 100, wall: 0.8, panel: { thickness: 1.6 }, hinge: { flex: 4 } },
     m = kreslingTubeModel(p, tpu);
-  near(m.states[1].height, 20.6418, 1e-4, 'the second state');
-  near(m.states[1].twist, 140, 1e-9, 'its twist');
+  absClose(m.states[1].height, 20.6418, 1e-4, 'the second state');
+  absClose(m.states[1].twist, 140, 1e-9, 'its twist');
   // The floor's crease turns the lower triangle B0 B1 T0 about B0 B1, e = (-0.5, 0.866025, 0), out = (0.866025, 0.5, 0).
   // Printed, T0 = (-3.47296, 19.69616, 30): u0 = T0 - B0 = (-23.47296, 19.69616, 30), u0 · e = 28.79385 (the flat
   // pattern's x0), u = (-9.07603, -5.24001, 30), u · out = -10.48007, atan2(30, -10.48007) = 109.254°. Second state,
   // T0 = (-15.32089, 12.85575, 20.6418): u = (-20.92396, -12.08042, 20.6418), u · out = -24.16090, atan2(20.6418, -24.16090) = 139.491°: 30.236°
-  near(m.turns.floor, 139.491 - 109.254, 0.002, "the floor's crease");
-  near(m.turns.ring, m.turns.floor, 1e-9, "the ring's, the same turned over");
+  absClose(m.turns.floor, 139.491 - 109.254, 0.002, "the floor's crease");
+  absClose(m.turns.ring, m.turns.floor, 1e-9, "the ring's, the same turned over");
   // the webs: the wall, 0.8 thick, over 4 mm: the sides turn most, 65.345°: 0.8 × 1.140497 / 8 = 11.405%; the limit 25%
-  near(m.strain, (0.8 * m.turns.side * Math.PI) / 180 / 8, 1e-12, 'web strain');
-  near(m.strain, 0.11405, 1e-5, 'web strain figure');
+  absClose(m.strain, (0.8 * m.turns.side * Math.PI) / 180 / 8, 1e-12, 'web strain');
+  absClose(m.strain, 0.11405, 1e-5, 'web strain figure');
   assert.ok(m.margin > 2 && m.stretch < m.strain, `margin ${m.margin}`);
   assert.ok(m.barrier.force > 0 && m.barrier.height < 30 && m.barrier.height > 20.64);
   assert.ok(
@@ -5160,9 +5173,9 @@ test("the Kresling tube printed standing in TPU: both states, each crease's turn
   const g = kreslingTube(p),
     box = measureBoundingBox(g);
   assert.ok(onePiece(g));
-  near(box[0][2], 0, 1e-9, 'on its floor');
-  near(box[1][2], 32, 1e-9, 'the ring 2 over the top');
-  near(m.grams, (measureVolume(g) / 1000) * 1.2, 1e-9, 'grams');
+  absClose(box[0][2], 0, 1e-9, 'on its floor');
+  absClose(box[1][2], 32, 1e-9, 'the ring 2 over the top');
+  absClose(m.grams, (measureVolume(g) / 1000) * 1.2, 1e-9, 'grams');
   // in PETG the same webs crack: 11.4% against 1.25%
   const pg = kreslingTubeModel(p, flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG' }));
   assert.equal(pg.findings.find((x) => x.code === 'flexure.strain').level, 'fail');
@@ -5183,8 +5196,7 @@ test("the Kresling tube printed standing in TPU: both states, each crease's turn
 test("a four-bar on a cone: a spherical four-bar on the cone's rulings, the tube's as the cone flattens to a cylinder, printed on its wide end", async () => {
   const { coneFourBar, coneFourBarModel, coneFourBarFindings, tubeFourBarModel, flexureMaterial } =
     await import('@rulecad/flexures');
-  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`),
-    r = (d) => (d * Math.PI) / 180;
+  const r = (d) => (d * Math.PI) / 180;
   const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 });
   const p = {
       radius: 26,
@@ -5197,19 +5209,24 @@ test("a four-bar on a cone: a spherical four-bar on the cone's rulings, the tube
     m = coneFourBarModel(p, petg);
   // the links are the angles between the joints' axes: cos = sin² 20° cos 60° + cos² 20° = 0.058489 + 0.883022 =
   // 0.941511, 19.693° for the input; the ground's, 140° round: 0.116978 cos 140° + 0.883022 = 0.793412, 37.494°
-  near(m.links.input, (Math.acos(Math.sin(r(20)) ** 2 * 0.5 + Math.cos(r(20)) ** 2) * 180) / Math.PI, 1e-9, 'input');
-  near(m.links.input, 19.6931, 1e-4, 'input figure');
-  near(m.links.ground, 37.4945, 1e-4, 'ground');
+  absClose(
+    m.links.input,
+    (Math.acos(Math.sin(r(20)) ** 2 * 0.5 + Math.cos(r(20)) ** 2) * 180) / Math.PI,
+    1e-9,
+    'input',
+  );
+  absClose(m.links.input, 19.6931, 1e-4, 'input figure');
+  absClose(m.links.ground, 37.4945, 1e-4, 'ground');
   // each hinge a web down the slant, 20 / cos 20° = 21.2836 mm wide: E b t³ / 12 l = 1810 × 21.2836 × 0.592704 / 12 /
   // 6.20216 = 306.79 N·mm a radian (l the drawn web's bending length, as the tube's)
-  near(m.hinge.width, 20 / Math.cos(r(20)), 1e-9, 'the slant');
-  near(m.hinge.stiffness, (1810 * m.hinge.width * 0.84 ** 3) / 12 / m.hinge.length, 1e-9, 'K');
-  near(m.hinge.stiffness, 306.79, 0.01, 'K figure');
+  absClose(m.hinge.width, 20 / Math.cos(r(20)), 1e-9, 'the slant');
+  absClose(m.hinge.stiffness, (1810 * m.hinge.width * 0.84 ** 3) / 12 / m.hinge.length, 1e-9, 'K');
+  absClose(m.hinge.stiffness, 306.79, 0.01, 'K figure');
   // turned -3.7°, the coupler's joint turns 5.156°: 0.84 × 0.089993 / (2 × 6.20216) = 0.6094%, 2.05 times under PETG's 1.2523%
   const a = m.at(-3.7);
-  near(a.strain, (0.84 * r(Math.max(...a.turns.map(Math.abs)))) / (2 * m.hinge.length), 1e-12, 'strain');
-  near(a.strain, 0.006094, 1e-6, 'strain figure');
-  near(
+  absClose(a.strain, (0.84 * r(Math.max(...a.turns.map(Math.abs)))) / (2 * m.hinge.length), 1e-12, 'strain');
+  absClose(a.strain, 0.006094, 1e-6, 'strain figure');
+  absClose(
     a.turns.reduce((s, x) => s + x, 0),
     0,
     0.05,
@@ -5219,9 +5236,9 @@ test("a four-bar on a cone: a spherical four-bar on the cone's rulings, the tube
   // as the cone's angle goes to 0 its apex goes far off and it is the tube's planar four-bar, joint for joint
   const flat = coneFourBarModel({ ...p, radius: 20, angle: 0.03, height: 1 }, petg).at(3).turns,
     tube = tubeFourBarModel({ radius: 20, wall: 2.5, height: 1, joints: p.joints, hinge: p.hinge }, petg).at(3).turns;
-  flat.forEach((x, i) => near(x, tube[i], 1e-3, `joint ${i}`));
+  flat.forEach((x, i) => absClose(x, tube[i], 1e-3, `joint ${i}`));
   // the planar four-bar's own figures at a 3° input (brute force on the closing chord): -4.1783, 3.4460, -2.2677
-  near(tube[1], -4.1783, 1e-4, 'the planar coupler joint');
+  absClose(tube[1], -4.1783, 1e-4, 'the planar coupler joint');
   assert.ok(m.travel[0] < -3.7 && m.travel[1] > 3.7);
   const found = coneFourBarFindings({ ...p, turn: -3.7 }, { line: 0.42, layer: 0.2 }, petg, m);
   assert.deepEqual(
@@ -5245,9 +5262,9 @@ test("a four-bar on a cone: a spherical four-bar on the cone's rulings, the tube
   const g = coneFourBar(p),
     box = measureBoundingBox(g);
   assert.ok(onePiece(g));
-  near(box[0][2], 0, 1e-9, 'on its wide end');
-  near(box[1][2], 20, 1e-9, 'its height');
-  near(m.grams, (measureVolume(g) / 1000) * 1.27, 1e-9, 'grams');
+  absClose(box[0][2], 0, 1e-9, 'on its wide end');
+  absClose(box[1][2], 20, 1e-9, 'its height');
+  absClose(m.grams, (measureVolume(g) / 1000) * 1.27, 1e-9, 'grams');
   const pc = printCheck(
     jscad.geometries.geom3.toPolygons(g).map((q) => q.vertices),
     { bed: 256, overhang: 45, layer: 0.2, support_gap: 0.2, bridge: 5 },
@@ -5273,7 +5290,6 @@ test("a four-bar on a cone: a spherical four-bar on the cone's rulings, the tube
 
 test('the balanced strip cell: the buckled strip, its pad free to turn on a printed pin, cancelled by a two-leaf spring over most of its rise', async () => {
   const { balancedStrip, balancedStripModel, buckledSwitchModel, flexureMaterial } = await import('@rulecad/flexures');
-  const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
   const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 });
   const p = { length: 90, thickness: 0.84, width: 6, squeeze: 0.28, base: 12 },
     m = balancedStripModel(p, petg, { steps: 20 });
@@ -5281,8 +5297,8 @@ test('the balanced strip cell: the buckled strip, its pad free to turn on a prin
   // flat over far more than a square-held pad allows. The spring is 10% over the strip's: two leaves 0.84 by 6, 2 E W
   // t³ / l³ = 2 × 1810 × 6 × 0.592704 / l³, about 0.147 N/mm at l = 44 mm
   assert.ok(m.negative < 0, `${m.negative}`);
-  near(m.spring.stiffness, -1.1 * m.negative, 0.002 * m.spring.stiffness, 'the spring');
-  near(
+  absClose(m.spring.stiffness, -1.1 * m.negative, 0.002 * m.spring.stiffness, 'the spring');
+  absClose(
     m.spring.stiffness,
     (2 * 1810 * 6 * 0.84 ** 3) / m.spring.length ** 3,
     0.05 * m.spring.stiffness,
@@ -5319,7 +5335,7 @@ test('the balanced strip cell: the buckled strip, its pad free to turn on a prin
     2,
     'the strip and its disc on the stem, printed in place in the ring',
   );
-  near(m.grams, ((measureVolume(strip) + measureVolume(frame)) / 1000) * 1.27, 0.01, 'grams');
+  absClose(m.grams, ((measureVolume(strip) + measureVolume(frame)) / 1000) * 1.27, 0.01, 'grams');
   assert.throws(() => balancedStripModel({ ...p, within: 2 }, petg), /within is a share/);
   assert.throws(() => balancedStripModel({ ...p, spring: { gap: 2 } }, petg), /spring\.gap 2/);
 });
@@ -5385,17 +5401,17 @@ test("a force gauge: the beam solver's parallel guide is 24EI / L³, its ticks f
   // strain 3tδ / L² = 3 × 0.8 × 5.830 / 1600 = 0.874%, and the drop 3δ² / 5L = 3 × 5.83² / 200 = 0.510 mm
   const p = { length: 40, thickness: 0.8, width: 6, range: 1.5, step: 0.5, fillet: 0 },
     g = forceGaugeModel(p, plaG);
-  near(g.stiffness, 0.25728, 1e-5, '24EI / L³');
+  absClose(g.stiffness, 0.25728, 1e-5, '24EI / L³');
   assert.ok(
     Math.abs(g.solvedStiffness / g.stiffness - 1) < 0.01,
     `the solver's guide within 1% of the formula (${g.solvedStiffness})`,
   );
-  near(g.travel, 5.83, 0.06, 'the travel at the range, within 1%');
+  absClose(g.travel, 5.83, 0.06, 'the travel at the range, within 1%');
   assert.ok(
     g.strain > 0.00874 && g.strain < 1.15 * 0.00874,
     `the solver's strain at the range is the small-deflection 0.874%, a little more as it bends far (${g.strain})`,
   );
-  near(g.drop, 0.51, 0.03, "the needle's drop, 3δ² / 5L");
+  absClose(g.drop, 0.51, 0.03, "the needle's drop, 3δ² / 5L");
   // the ticks: 0 and ±0.5, ±1, ±1.5 N; a positive force moves the needle down (-y), 1 N about 1 / 0.25728 = 3.887 mm
   assert.deepEqual(
     g.ticks.map((x) => x.force),
@@ -5414,14 +5430,14 @@ test("a force gauge: the beam solver's parallel guide is 24EI / L³, its ticks f
   assert.match(far.text, /only 1\.\d+x the margin: longer or thinner leaves, or a smaller range/);
   // a calibration: 1 N read 1.1 on the scale, so a reading of 1.1 is 1 N
   const c = forceGaugeModel(p, plaG, { calibration: { load: 1, reading: 1.1 } });
-  near(c.factor, 1 / 1.1, 1e-12, 'load / reading');
-  near(c.read(1.1), 1, 1e-12, 'a reading corrected');
+  absClose(c.factor, 1 / 1.1, 1e-12, 'load / reading');
+  absClose(c.read(1.1), 1, 1e-12, 'a reading corrected');
   assert.equal(c.findings.find((x) => x.code === 'gauge.calibration').level, 'pass');
   // the shape: one piece, its grams its volume, the bottom face all of its footprint (one extrusion)
   const shape = forceGauge(p, plaG);
   assert.ok(onePiece(shape));
-  near(g.grams, (measureVolume(shape) / 1000) * 1.24, 1e-9, 'grams from the drawn volume');
-  near(measureBoundingBox(shape)[0][2], 0, 1e-9, 'from the bed');
+  absClose(g.grams, (measureVolume(shape) / 1000) * 1.24, 1e-9, 'grams from the drawn volume');
+  absClose(measureBoundingBox(shape)[0][2], 0, 1e-9, 'from the bed');
   // refused by name: a step past the range, ticks too close to cut, a calibration that is not one, leaves too close
   assert.throws(() => forceGaugeModel({ ...p, step: 2 }, plaG), /step 2 N is more than the range 1\.5 N/);
   assert.throws(
@@ -5441,7 +5457,7 @@ test("a slip clutch: each arm is the curved cantilever EI / r³ (φ/2 - sin 2φ 
   // EI = 2680 × 6 × 1.2³ / 12 = 2315.52 N·mm², r³ = 2803.221, so k = 2315.52 / (2803.221 × 0.785398) = 1.05172 N/mm
   const p = { radius: 15, thickness: 1.2, width: 6, depth: 1, arms: 2, sweep: 90 },
     c = slipClutchModel(p, plaG);
-  near(c.arc, 1.05172, 1e-4, 'the curved cantilever by hand');
+  absClose(c.arc, 1.05172, 1e-4, 'the curved cantilever by hand');
   assert.ok(Math.abs(c.solvedArc / c.arc - 1) < 0.02, `the solver's arm within 2% of it (${c.solvedArc})`);
   assert.ok(
     c.stiffness < c.solvedArc && c.stiffness > 0.9 * c.solvedArc,
@@ -5451,8 +5467,8 @@ test("a slip clutch: each arm is the curved cantilever EI / r³ (φ/2 - sin 2φ 
   // middle radius 15.5, two arms; each way, the lift solved with that push along the bore on the tip (a curved arm
   // is directional: test/catalogue-corrections.test.mjs holds the figures to the beam solver's)
   for (const way of ['forward', 'back']) {
-    near(c.push[way], c.lift[way] * 1.06115, 1e-4, `the wedge, ${way}`);
-    near(c.torque[way], 2 * 15.5 * c.push[way], 1e-9, `two arms at 15.5 mm, ${way}`);
+    absClose(c.push[way], c.lift[way] * 1.06115, 1e-4, `the wedge, ${way}`);
+    absClose(c.torque[way], 2 * 15.5 * c.push[way], 1e-9, `two arms at 15.5 mm, ${way}`);
   }
   assert.ok(c.lift.forward > c.lift.back, 'the push along the bore fights the lift forward and helps it back');
   assert.equal(c.clicks, 8);
@@ -5468,8 +5484,8 @@ test("a slip clutch: each arm is the curved cantilever EI / r³ (φ/2 - sin 2φ 
     ring = slipClutch(p, { part: 'ring' }),
     all = slipClutch(p);
   assert.ok(onePiece(hub) && onePiece(ring));
-  near(measureVolume(jscad.booleans.intersect(hub, ring)), 0, 1e-6, 'at rest the hub and the ring do not touch');
-  near(
+  absClose(measureVolume(jscad.booleans.intersect(hub, ring)), 0, 1e-6, 'at rest the hub and the ring do not touch');
+  absClose(
     measureVolume(all),
     measureVolume(hub) + measureVolume(ring),
     1e-6 * measureVolume(all),
@@ -5479,7 +5495,7 @@ test("a slip clutch: each arm is the curved cantilever EI / r³ (φ/2 - sin 2φ 
     measureVolume(jscad.booleans.intersect(jscad.transforms.rotateZ((3 * Math.PI) / 180, hub), ring)) > 0.1,
     "turned 3° held, the bumps run into their notches' flanks",
   );
-  near(c.grams, (measureVolume(all) / 1000) * 1.24, 1e-9, 'grams from the drawn volume');
+  absClose(c.grams, (measureVolume(all) / 1000) * 1.24, 1e-9, 'grams from the drawn volume');
   // refused by name: notches that are not a whole number of times the arms, a flank that locks, a hub with no room,
   // arms that leave no room between them
   assert.throws(() => slipClutchModel({ ...p, notches: 7 }, plaG), /notches is a whole number of times the 2 arms/);
@@ -5495,7 +5511,7 @@ test('a tristable: two tilted-leaf bistables in series rest in three places, the
   const { tiltedTristable, tiltedTristableModel, tiltedBistable } = await import('@rulecad/flexures');
   // The tilted bistable's outline is unchanged by sharing its leaves' and blocks' sums with the tristable: base 6,
   // no rounds, 4364.43 mm³ as before
-  near(
+  absClose(
     measureVolume(tiltedBistable({ length: 30, angle: 8, thickness: 0.84, width: 6, base: 6 })),
     4364.43,
     0.01,
@@ -5506,8 +5522,8 @@ test('a tristable: two tilted-leaf bistables in series rest in three places, the
   // rises down, and the inner pair then between 1 and 2 of the inner's further
   const p = { outer: { length: 45, angle: 7 }, inner: { length: 32, angle: 7 }, thickness: 0.84, width: 6 },
     t = tiltedTristableModel(p, plaG);
-  near(t.rises.outer, 45 * Math.sin((7 * Math.PI) / 180), 1e-9, 'outer rise');
-  near(t.rises.inner, 3.8998, 1e-4, 'inner rise');
+  absClose(t.rises.outer, 45 * Math.sin((7 * Math.PI) / 180), 1e-9, 'outer rise');
+  absClose(t.rises.inner, 3.8998, 1e-4, 'inner rise');
   assert.equal(t.stable, 3);
   assert.equal(t.tristable, true);
   const [, a, b] = t.places;
@@ -5522,7 +5538,7 @@ test('a tristable: two tilted-leaf bistables in series rest in three places, the
   assert.equal(t.findings.find((x) => x.code === 'tristable.rests').level, 'pass');
   const shape = tiltedTristable(p);
   assert.ok(onePiece(shape));
-  near(t.grams, (measureVolume(shape) / 1000) * 1.24, 1e-9, 'grams from the drawn volume');
+  absClose(t.grams, (measureVolume(shape) / 1000) * 1.24, 1e-9, 'grams from the drawn volume');
   assert.ok(onePiece(tiltedTristable(p, { part: 'stage' })), 'the stage is one body');
   // shallower pairs at 6°: the outer goes over and stays, the inner springs back
   const weak = tiltedTristableModel(
@@ -5590,8 +5606,8 @@ test("a force gauge whose ticks are too close to cut fails gauge.ticks by name, 
   assert.equal(ok.findings.find((x) => x.code === 'gauge.ticks').level, 'pass');
   // the slip clutch: left out, the sweep is 225 / arms (75° for three, 112.5° for two), and the typedef says so
   const c = (q) => f.slipClutchModel({ radius: 15, thickness: 1.2, width: 6, depth: 1, ...q }, plaG);
-  near(c({}).arc, c({ sweep: 75 }).arc, 1e-9, 'three arms sweep 75° by default');
-  near(
+  absClose(c({}).arc, c({ sweep: 75 }).arc, 1e-9, 'three arms sweep 75° by default');
+  absClose(
     c({ arms: 2, notches: 8 }).arc,
     c({ arms: 2, notches: 8, sweep: 112.5 }).arc,
     1e-9,
@@ -5616,12 +5632,12 @@ test("a butterfly pivot: four blade pairs in series share the turn, a quarter ea
   // block 1: (0.84 + 2 × 0.84 + 0.4) / sin 25° + 0.5 = 2.92 / 0.42262 + 0.5 = 7.4093 mm (over 0.4 L = 6).
   // I = 8 × 0.84³ / 12 = 0.395136 mm⁴; 4EI/L = 4 × 2680 × 0.395136 / 15 = 282.38; a/L = 0.49395, so
   // 1 + 3a/L + 3a²/L² = 3.21383. A pair: 2 × 282.38 × 3.21383 = 1815.1 N·mm a radian; four in series: 453.8
-  near(m.stage, 1815.1, 0.1, 'a pair');
-  near(m.stiffness, 453.78, 0.01, 'the pivot');
+  absClose(m.stage, 1815.1, 0.1, 'a pair');
+  absClose(m.stiffness, 453.78, 0.01, 'the pivot');
   // The strain at the inner end: t/L (2 + 3a/L) at a quarter of the turn = 0.056 × 3.48186 / 4 = 0.048746 a radian,
   // so 2% at 0.41029 rad (23.5°)
-  near(m.strain(1), 0.048746, 1e-6, 'the strain a radian');
-  near(m.angle(0.02), 0.41029, 1e-5, 'the angle at 2%');
+  absClose(m.strain(1), 0.048746, 1e-6, 'the strain a radian');
+  absClose(m.angle(0.02), 0.41029, 1e-5, 'the angle at 2%');
   // The beam solver on straight blades (no rounds), every block free but the base, the output turned a milliradian
   const sys = butterflyBeams(p, 2680, { rounds: false }),
     d = sys.body.output.dof,
@@ -5634,8 +5650,8 @@ test("a butterfly pivot: four blade pairs in series share the turn, a quarter ea
   // Then the stress, which a does not set alone: 0.35/15 × 2.75 × (10° / 4 = 0.043633 rad) × 113800 × 1.2 = 382 MPa,
   // 1.7% over the paper's 376
   const ti = butterflyPivotModel({ length: 15, thickness: 0.35, width: 10, inner: 3.75 }, { E: 113800 });
-  near((2 * ti.stiffness) / 1000, 2.1, 0.01, 'the hinge, N·m a radian');
-  near(1.2 * ti.stress(rad(10)), 382.3, 0.2, 'MPa at 10°');
+  absClose((2 * ti.stiffness) / 1000, 2.1, 0.01, 'the hinge, N·m a radian');
+  absClose(1.2 * ti.stress(rad(10)), 382.3, 0.2, 'MPa at 10°');
   assert.ok(Math.abs((1.2 * ti.stress(rad(10))) / 376 - 1) < 0.03);
   // Drift at 10°: each pair's drift runs against the next one's, so the output's axis moves far less than one pair's
   const th = rad(10),
@@ -5675,14 +5691,14 @@ test('a three-axis stage: the XY stage carrying a cartwheel; its x, y and turn a
   // 2 E A c² / L + 2 E I / L = 2 × 2680 × 10.08 × 5.63² / 30 + 2 × 2680 × 1.333584 / 30 = 57,084.9 + 238.3 = 57,323.1,
   // the two in series 28,661.6. The cartwheel: 16 × 2680 × 0.395136 / 10 × (1 + 0.6 + 0.12) = 2914.3. About z:
   // 1 / (1 / 2914.3 + 1 / 28661.6) = 2645.3 N·mm a radian
-  near(m.turn, 28661.6, 0.1, 'the XY stage turning');
-  near(m.pivot.stiffness, 2914.3, 0.1, 'the cartwheel');
-  near(m.stiffness[2], 2645.3, 0.1, 'about z');
+  absClose(m.turn, 28661.6, 0.1, 'the XY stage turning');
+  absClose(m.pivot.stiffness, 2914.3, 0.1, 'the cartwheel');
+  absClose(m.stiffness[2], 2645.3, 0.1, 'about z');
   // At the hub (cx = 30 + 12.52 / 2 = 36.26, cy = 39.26 - 0.5 + 15 = 53.76): along x the first guide turns under
   // F × 53.76 and the second under F × (53.76 - 6.26 - 15 = 32.5): 1 / 3.1769 + (53.76² + 32.5²) / 57323.1 = 0.383616,
   // 2.6068 N/mm. Along y only the first, F × (36.26 - 15 = 21.26): 0.314772 + 21.26² / 57323.1, 3.0993 N/mm
-  near(m.stiffness[0], 2.6068, 1e-3, 'x at the hub');
-  near(m.stiffness[1], 3.0993, 1e-3, 'y at the hub');
+  absClose(m.stiffness[0], 2.6068, 1e-3, 'x at the hub');
+  absClose(m.stiffness[1], 3.0993, 1e-3, 'y at the hub');
   // The beam solver: the four guide leaves and four spokes, each body free but the ground
   const E = 2680,
     line = (a, b) =>
@@ -5749,8 +5765,8 @@ test('a three-axis stage: the XY stage carrying a cartwheel; its x, y and turn a
     box = measureBoundingBox(shape),
     polys = jscad.geometries.geom3.toPolygons(shape).map((q) => q.vertices);
   assert.ok(onePiece(shape), 'guides, stage, pad and cartwheel as one piece');
-  near(box[1][0], 72.52, 1e-6, 'the arm');
-  near(box[1][1], 70.02, 1e-6, 'the rim');
+  absClose(box[1][0], 72.52, 1e-6, 'the arm');
+  absClose(box[1][1], 70.02, 1e-6, 'the rim');
   assert.deepEqual(
     printCheck(polys, { bed: 256, overhang: 45, layer: 0.2, support_gap: 0.2, bridge: 5 })
       .filter((x) => x.level !== 'pass')
@@ -5758,8 +5774,8 @@ test('a three-axis stage: the XY stage carrying a cartwheel; its x, y and turn a
     [],
     'it prints flat without support',
   );
-  near(m.strain([0, 0, 0.1]), m.pivot.strain(0.1), 1e-12, 'a turn strains the spokes');
-  near(m.strain([2, 0, 0]), 0.0084, 1e-12, 'a travel the leaves: 3 × 1.26 × 2 / 900');
+  absClose(m.strain([0, 0, 0.1]), m.pivot.strain(0.1), 1e-12, 'a turn strains the spokes');
+  absClose(m.strain([2, 0, 0]), 0.0084, 1e-12, 'a travel the leaves: 3 × 1.26 × 2 / 900');
   assert.throws(() => xyThetaStage({ ...p, pivot: undefined }), /xyThetaStage: pivot is the cartwheel on the stage/);
   assert.throws(
     () => xyThetaStageModel({ ...p, pivot: { spoke: 0 } }, pla),
@@ -5772,8 +5788,8 @@ test("a rolling-contact joint: the bands bend to the rollers' radius and no furt
   const p = { radius: 12, width: 10 },
     m = rollingJointModel(p, { ...pla, density: 1.24 });
   // A band 0.4 thick wrapped at ρ = 12 + 0.2 = 12.2: (0.4 / 2) / 12.2 = 0.016393, at every angle in the range
-  near(m.bend, 0.016393, 1e-6, 'the bend');
-  near(m.strain(0), m.strain(m.range), 0, 'the same at rest and at the end of the range');
+  absClose(m.bend, 0.016393, 1e-6, 'the bend');
+  absClose(m.strain(0), m.strain(m.range), 0, 'the same at rest and at the end of the range');
   assert.throws(
     () => m.strain(m.range + 0.1),
     /past the joint's range of \d+(\.\d)?° either way/,
@@ -5791,15 +5807,15 @@ test("a rolling-contact joint: the bands bend to the rollers' radius and no furt
     roller = rollingJoint(p, { part: 'roller' });
   for (const band of [outer, inner]) {
     const b = measureBoundingBox(band);
-    near(b[0][0], -1, 1e-6, 'the first bead');
-    near(b[1][0], 43.6274, 1e-4, 'the last bead');
+    absClose(b[0][0], -1, 1e-6, 'the first bead');
+    absClose(b[1][0], 43.6274, 1e-4, 'the last bead');
   }
   // The pull a band takes: (0.02 - 0.016393) × 2680 × (2 × 2.15) × 0.4 = 16.63 N (strips (10 - 0.6 - 0.8) / 4 = 2.15)
-  near(m.tension, 16.63, 0.01, 'the pull');
+  absClose(m.tension, 16.63, 0.01, 'the pull');
   // Fitted at rest, the rollers and bands do not overlap: the whole is the sum of its parts
   const V = measureVolume,
     fitted = rollingJoint(p, { part: 'bands' });
-  near(V(rollingJoint(p)), 2 * V(roller) + V(fitted), 0.05, 'nothing overlaps');
+  absClose(V(rollingJoint(p)), 2 * V(roller) + V(fitted), 0.05, 'nothing overlaps');
   for (const [name, g] of [
     ['roller', roller],
     ['outer band', outer],

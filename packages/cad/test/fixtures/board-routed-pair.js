@@ -1,0 +1,1 @@
+export function main (v) { return { center: { x: 0, y: 0 }, width: v.w, height: v.d, thickness: v.thickness, autoroute: true, track: v.track, parts: [v.pcb.part('R1', '0603', 0 - v.apart, 0), v.pcb.part('R2', '0603', v.apart, 0)], nets: { A: ['R1.1', 'R2.1'], B: ['R1.2', 'R2.2'] } } }

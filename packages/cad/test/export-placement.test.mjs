@@ -12,6 +12,7 @@ import { workspace, object, write } from './helpers.mjs';
 import { read3mf, unzip } from '../lib/mesh.mjs';
 import { threemf } from '../lib/threemf.mjs';
 import { fromSTL } from '@rulecad/model-link';
+import { absClose } from '../../../test/assert.mjs';
 
 const v = (value, rule) => ({ value, unit: 'mm', rule });
 // A box of w × d × h drawn from its corner (0, 0, 0), not about its middle
@@ -34,7 +35,7 @@ function boxOf(tris) {
       }
   return { lo, hi };
 }
-const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-3, `${what}: ${a}, not ${b}`);
+const near = (a, b, what) => absClose(a, b, 1e-3, what);
 
 // Each build item of a 3MF that bambu3mf wrote, as placed on the plate: the box round its meshes, moved by its transform
 function placed(bytes) {

@@ -6,11 +6,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { printedBoltModel, threadModel, stripping, screwLoad, holeModel, DEFAULTS } from '../fixings.mjs';
 import { load as loadFixings } from '@rulecad/fixings';
+import { relClose } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFixings();
 
-const near = (got, want, share, label) =>
-  assert.ok(Math.abs(got - want) <= Math.abs(want) * share, `${label}: ${got}, where the hand sum is ${want}`);
 // PLA's strength across its layers (pla.strength_z, 35 MPa: a printed bolt stands on its head, so its teeth shear
 // across the layers, the weaker way of the print) over √3
 const tau = 35 / Math.sqrt(3);
@@ -28,8 +27,8 @@ test('a printed M6 bolt in a printed nut strips over the teeth as drawn, by a ha
   const b = printedBoltModel('M6x20 hex printed'),
     width = 0.125 + 0.08 * slopes,
     area = (Math.PI * (5.51 - 2 * 0.08) * 5.2 * width) / 1;
-  near(b.strip.area, area, 0.05, 'the M6 strip area');
-  near(b.strip.load, tau * area, 0.05, 'the M6 strip load');
+  relClose(b.strip.area, area, 0.05, 'the M6 strip area');
+  relClose(b.strip.load, tau * area, 0.05, 'the M6 strip load');
   assert.equal(b.governs, 'strip', 'the teeth shear before the root parts (611.9 N)');
   assert.ok(b.breaking < 611.9);
   const strength = b.findings.find((f) => f.code === 'bolt.strength');
@@ -46,9 +45,9 @@ test("a printed M8 bolt's teeth strip before its root parts, by a hand sum from 
   const b = printedBoltModel('M8x20 hex printed'),
     width = 0.15625 + 0.163 * slopes,
     area = (Math.PI * (7.438 - 2 * 0.163) * 6.8 * width) / 1.25;
-  near(b.strip.area, area, 0.05, 'the M8 strip area');
-  near(b.strip.load, tau * area, 0.05, 'the M8 strip load');
-  near(b.strip.load, 1014, 0.05, 'about 1014 N');
+  relClose(b.strip.area, area, 0.05, 'the M8 strip area');
+  relClose(b.strip.load, tau * area, 0.05, 'the M8 strip load');
+  relClose(b.strip.load, 1014, 0.05, 'about 1014 N');
   assert.equal(b.governs, 'strip');
   assert.equal(b.breaking, b.strip.load);
   assert.ok(b.tension.load > b.strip.load);
@@ -110,8 +109,8 @@ test('stripping: a looser pilot strips at a lower load, and no hole keeps the fu
   assert.equal(full.strip, 999.9, 'no hole: the result is as it was');
   assert.equal(full.hole, null);
   assert.match(full.findings[0].text, /No hole was given, so the standard's full tooth is taken/);
-  near(tight.strip, 999.9 * (0.25 / tooth), 0.002, 'a 2.5 mm hole');
-  near(loose.strip, 999.9 * (0.05 / tooth), 0.002, 'a 2.9 mm hole');
+  relClose(tight.strip, 999.9 * (0.25 / tooth), 0.002, 'a 2.5 mm hole');
+  relClose(loose.strip, 999.9 * (0.05 / tooth), 0.002, 'a 2.9 mm hole');
   assert.ok(loose.strip < tight.strip && tight.strip < full.strip);
   assert.equal(tight.hole.diameter, 2.5);
   // a pilot large against the minor diameter warns
@@ -137,8 +136,8 @@ test('stripping: a looser pilot strips at a lower load, and no hole keeps the fu
   const printed = holeModel('M8', { kind: 'thread' }),
     s = stripping('M8', { depth: 12, material: 'pla', hole: printed });
   assert.equal(printed.threaded.drawn.minor, 7.112);
-  near(s.hole.engaged, (8 - 7.112) / 2, 0.001, 'the tooth the printed thread leaves a steel screw');
-  near(s.hole.share, (8 - 7.112) / 2 / ((5 / 8) * (Math.sqrt(3) / 2) * 1.25), 0.01, 'its share');
+  relClose(s.hole.engaged, (8 - 7.112) / 2, 0.001, 'the tooth the printed thread leaves a steel screw');
+  relClose(s.hole.share, (8 - 7.112) / 2 / ((5 / 8) * (Math.sqrt(3) / 2) * 1.25), 0.01, 'its share');
   assert.ok(s.hole.engaged > printed.threaded.overlap, 'more than it overlaps a printed bolt');
   assert.ok(s.strip < stripping('M8', { depth: 12, material: 'pla' }).strip);
   // drawn for a bought screw, its teeth reach as far as its overlap with that screw says

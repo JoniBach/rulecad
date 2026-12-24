@@ -5,11 +5,10 @@
 // of its own (the fault is asked for there), in a workspace of its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { remove } from './helpers.mjs';
+import { remove, runNode } from './helpers.mjs';
 
 const threaded = Number(process.versions.node.split('.')[0]) >= 22; // (before 22, the threads backend is plain JavaScript)
 
@@ -39,10 +38,9 @@ test(
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'cad-motors-thread-'));
     try {
       const out = JSON.parse(
-        execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+        runNode('the mount script', ['--input-type=module', '-e', script], {
           cwd: ws,
           env: { ...process.env, CAD_NO_CACHE: '1', FEA_THREADS: '3', FEA_THREADS_FAULT: 'exit' },
-          encoding: 'utf8',
           timeout: 120_000,
         }),
       );

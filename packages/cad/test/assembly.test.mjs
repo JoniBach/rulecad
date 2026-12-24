@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { workspace, object, BOX, BIN, runNode } from './helpers.mjs';
+import { workspace, object, BOX, BIN, runNode, testDesign } from './helpers.mjs';
 
 test('objects read each other: a frame sized from a plate follows it, versions are checked, and loops are named', () => {
   const { ws, cad, done } = workspace();
@@ -256,7 +256,7 @@ test("engage: a sleeve seated over a post passes; resting on the post's end, tou
         variables: { r: { value: 2, unit: 'mm', rule: 'Post' }, h: { value: 10, unit: 'mm', rule: 'Post' } },
         anchors: { top: { at: [0, 0, 'h'], axis: [0, 0, 1] } },
       },
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cylinder({ radius: v.r, height: v.h, center: [0, 0, v.h / 2] }) }\n",
+      testDesign('cylinder-on-bed'),
     );
     const sleeve = (anchorAt) =>
       object(
@@ -270,7 +270,7 @@ test("engage: a sleeve seated over a post passes; resting on the post's end, tou
           },
           anchors: { seat: { at: [0, 0, anchorAt], axis: [0, 0, 1] } },
         },
-        "import jscad from '@jscad/modeling'\nconst { cylinder } = jscad.primitives\nexport function main (v) { return jscad.booleans.subtract(cylinder({ radius: v.r, height: v.t, center: [0, 0, v.t / 2] }), cylinder({ radius: v.hole, height: v.t, center: [0, 0, v.t / 2] })) }\n",
+        testDesign('washer'),
       );
     fs.mkdirSync(path.join(ws, 'projects/shaft/assemblies'));
     fs.writeFileSync(
@@ -357,10 +357,7 @@ test('a bought bearing: placed from its set, turning a shaft, its printed seat r
         },
       }),
     );
-    fs.writeFileSync(
-      path.join(ws, 'projects/home/objects/housing.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nconst bearing = { bore: 8, outer_diameter: 22, width: 7 }\nexport function main (v) {\n  const seat = v.shapes.bearingSeat(bearing, { fit: v.off ? -0.05 + v.off : 'press', printer: v.x1c, at: [0, 0, v.tall], into: '-z', relief: 2, through: true })\n  return v.ops.subtract(cuboid({ size: [34, 34, v.tall], center: [0, 0, v.tall / 2] }), seat)\n}\n",
-    );
+    fs.writeFileSync(path.join(ws, 'projects/home/objects/housing.js'), testDesign('bearing-seat-block'));
     const a = {
       title: 'Seat',
       kind: 'fit',
@@ -444,10 +441,7 @@ test("a cylinder at an anchor with a rotate lies along the anchor's turned z, as
         },
       }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'block.js'),
-      "import jscad from '@jscad/modeling'\nexport function main () { return jscad.primitives.cuboid({ size: [20, 10, 10] }) }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'block.js'), testDesign('box-20x10x10'));
     const base = {
       title: 'A bracket on the block',
       uses: ['x1c'],

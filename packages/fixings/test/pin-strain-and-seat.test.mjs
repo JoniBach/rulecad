@@ -7,11 +7,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pinModel, seating } from '../fixings.mjs';
 import { load as loadFixings } from '@rulecad/fixings';
+import { relClose } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFixings();
 
-const near = (got, want, share, label) =>
-  assert.ok(Math.abs(got - want) <= Math.abs(want) * share, `${label}: ${got}, where the hand sum is ${want}`);
 const ring = (D, d) => (Math.PI / 4) * (D * D - d * d);
 // A split pin in PLA may strain 2.2 times its yield strain in one brief snap, the yield strain taken as strength over
 // modulus (fixings.snap_pin_brief, set from the launcher's fit test pins)
@@ -29,9 +28,9 @@ test('a snap pin bent past what PLA may take fails, naming the longest barb and 
     f = strainOf(p);
   assert.ok(f, 'a pin.strain finding');
   assert.equal(f.level, 'fail');
-  near(f.values.arm, 3, 1e-6, 'the arm');
-  near(f.values.strain, 0.2, 0.001, 'the strain');
-  near(f.values.permissible, PLA, 0.005, 'the permissible strain');
+  relClose(f.values.arm, 3, 1e-6, 'the arm');
+  relClose(f.values.strain, 0.2, 0.001, 'the strain');
+  relClose(f.values.permissible, PLA, 0.005, 'the permissible strain');
   const slot = Math.sqrt((3 * 1.5 * 0.8) / (2 * PLA)) + 2.8;
   assert.equal(f.values.barb, 0.18, 'the longest barb');
   assert.ok((3 * 1.5 * 0.18) / (2 * 3.62 ** 2) <= PLA && (3 * 1.5 * 0.19) / (2 * 3.61 ** 2) > PLA, 'by hand');
@@ -48,7 +47,7 @@ test('a snap pin bent past what PLA may take fails, naming the longest barb and 
   // passes on
   const q = pinModel('snap pin 3x4 barb 1', { slot: 3.5, load: 5, pull: 2 });
   assert.equal(strainOf(q).level, 'fail');
-  near(strainOf(q).values.strain, 1.5, 0.001, 'the 3x4 strain');
+  relClose(strainOf(q).values.strain, 1.5, 0.001, 'the 3x4 strain');
 });
 
 test("the kit's snap pins pass their strain, and the short pins with the default barb do not", () => {
@@ -60,11 +59,11 @@ test("the kit's snap pins pass their strain, and the short pins with the default
   }
   // 'snap pin 4x6': each half from 1 mm above the 2 mm foot to the barb's widest point, 2 + 6 + 0.4 = 8.4 mm, is
   // 5.4 mm: 3 × 1.5 × 0.4 / (2 × 5.4²) = 3.09%
-  near(strainOf(pinModel('snap pin 4x6')).values.strain, 0.0309, 0.01, 'the default strain');
+  relClose(strainOf(pinModel('snap pin 4x6')).values.strain, 0.0309, 0.01, 'the default strain');
   // 'snap pin 3x4': an arm of 4 + 0.4 - 1 = 3.4 mm, 3 × 1 × 0.4 / (2 × 3.4²) = 5.19%: a 0.22 mm barb passes
   const f = strainOf(pinModel('snap pin 3x4'));
   assert.equal(f.level, 'fail');
-  near(f.values.strain, 0.0519, 0.01, 'the 3x4 strain');
+  relClose(f.values.strain, 0.0519, 0.01, 'the 3x4 strain');
   assert.match(f.text, /'snap pin 3x4 barb 0\.22'/);
 });
 
@@ -79,7 +78,7 @@ test('an M3 hexagon head at 500 N on PLA bears on its 4.57 mm face and fails, by
   // ISO 4017's dw, min, 4.57 mm, round the 3.4 mm clearance hole drawn 3.5 mm: A = π/4 (4.57² - 3.5²) = 6.78 mm²,
   // so 500 N is 73.7 MPa where PLA bears 39. Read across its 5.5 mm flats it was 14.14 mm² and 35.4 MPa: a pass.
   const s = seating('M3', { head: 'hex', material: 'pla', force: 500 });
-  near(s.area, ring(4.57, 3.5), 0.005, 'the hexagon seat');
+  relClose(s.area, ring(4.57, 3.5), 0.005, 'the hexagon seat');
   assert.equal(s.area, 6.78);
   assert.equal(s.pressure, 73.7);
   assert.equal(s.within, false);
@@ -93,15 +92,15 @@ test('an M3 hexagon head at 500 N on PLA bears on its 4.57 mm face and fails, by
 
 test("an M3 cap head bears on ISO 4762's dw, 5.07 mm, not its 5.5 mm rim", () => {
   const s = seating('M3', { head: 'cap', material: 'pla', force: 300 });
-  near(s.area, ring(5.07, 3.5), 0.005, 'the cap seat');
+  relClose(s.area, ring(5.07, 3.5), 0.005, 'the cap seat');
   assert.equal(s.bearing, 5.07);
-  near(seating('M3', { head: 'button', material: 'pla', force: 300 }).area, ring(5, 3.5), 0.005, 'the button seat');
+  relClose(seating('M3', { head: 'button', material: 'pla', force: 300 }).area, ring(5, 3.5), 0.005, 'the button seat');
 });
 
 test('a head whose rule set has no bearing face keeps its outline, with a warning naming the missing figure', () => {
   // The inch sets give no dw: a 1/4-20 hexagon head is read across its 7/16 in flats, and the finding says so
   const s = seating('1/4-20 UNC', { head: 'hex', material: 'pla', force: 100 });
-  near(s.bearing, 11.1125, 0.001, 'the flats');
+  relClose(s.bearing, 11.1125, 0.001, 'the flats');
   const w = s.findings.find((f) => f.code === 'seating.face');
   assert.ok(w, 'a seating.face finding');
   assert.equal(w.level, 'warn');
@@ -110,7 +109,7 @@ test('a head whose rule set has no bearing face keeps its outline, with a warnin
 
 test('a countersunk head stays on its cone, and says the bearing face does not apply to it', () => {
   const s = seating('M3', { head: 'countersunk', material: 'pla', force: 300 });
-  near(s.area, ring(6.72, 3.5), 0.005, 'the cone, seen from above');
+  relClose(s.area, ring(6.72, 3.5), 0.005, 'the cone, seen from above');
   assert.equal(
     s.findings.find((f) => f.code === 'seating.face'),
     undefined,

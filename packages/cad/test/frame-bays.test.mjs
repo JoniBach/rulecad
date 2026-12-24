@@ -4,9 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { workspace, write, BIN } from './helpers.mjs';
+import { workspace, write, BIN, runNode } from './helpers.mjs';
 
 const lib = (name) => JSON.stringify(pathToFileURL(path.join(path.dirname(BIN), `../lib/${name}`)).href);
 const PROJECT = { name: 'frame', material: 'PLA', objects: [] };
@@ -57,8 +56,8 @@ test("the two readers of a frame's bays agree: cad check's solve and the build f
     };
     for (const [name, frame] of Object.entries(frames))
       write(ws, `projects/frame/assemblies/${name}.json`, generated(frame));
-    const out = execFileSync(
-      process.execPath,
+    const out = runNode(
+      'the out script',
       [
         '--input-type=module',
         '-e',
@@ -76,7 +75,7 @@ test("the two readers of a frame's bays agree: cad check's solve and the build f
         console.log(JSON.stringify(out));
       `,
       ],
-      { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+      { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
     );
     const r = JSON.parse(out.trim().split('\n').at(-1));
     for (const [name, { check, build }] of Object.entries(r)) {

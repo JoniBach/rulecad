@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { workspace, BIN, CAD, remove } from './helpers.mjs';
+import { workspace, BIN, CAD, remove, testDesign, runNode } from './helpers.mjs';
 
 // What a kept file of .cache/ holds past the line that vouches for it as the user's own (lib/cache-file.mjs)
 const keptBody = (f) => fs.readFileSync(f, 'utf8').replace(/^rulecad-kept [^\n]*\n/, '');
@@ -88,15 +87,12 @@ test('optimising a problem: cad optimise draws it and caches it, a design builds
         analysis: [{ problem: 'arm', max_deflection: 1, volume: 760, tolerance: 0.05 }],
       }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'arm.js'),
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.extrusions.extrudeLinear({ height: v.t }, v.shapes.optimisedOutline(v.problems[v.problem])) }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'arm.js'), testDesign('optimised-outline'));
     const first = cad('optimise', 'beam/arm');
     // its densities are kept under densitiesKey of its problem
     const kept = fs.readdirSync(path.join(ws, '.cache', 'densities')).filter((f) => f.endsWith('.json'));
-    const want = execFileSync(
-      process.execPath,
+    const want = runNode(
+      'the want script',
       [
         '--input-type=module',
         '-e',
@@ -105,7 +101,7 @@ test('optimising a problem: cad optimise draws it and caches it, a design builds
       console.log(densitiesKey((await readProblem('beam', 'arm')).problem));
     `,
       ],
-      { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+      { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
     ).trim();
     assert.deepEqual(kept, [`${want}.json`]);
     assert.match(first, /down: moves [\d.]+ mm along its load, [\d.]+ N\/mm/);
@@ -139,10 +135,13 @@ test('optimising a problem: cad optimise draws it and caches it, a design builds
       }),
     );
     const light = cad('optimise', 'beam/light');
-    assert.match(
-      light,
-      /peak stress [\d.]+ MPa, the limit 13 MPa( \(held to [\d.]+ MPa at the cells' centres, optimised \d times: the first read over the limit at its surface\))?\n/,
-    );
+    const peak = light.match(/peak stress [\d.]+ MPa, the limit 13 MPa(.*)\n/);
+    assert.ok(peak, light);
+    if (peak[1])
+      assert.match(
+        peak[1],
+        /^ \(held to [\d.]+ MPa at the cells' centres, optimised \d times: the first read over the limit/,
+      );
     // and the part as drawn (each cell solid or empty), at the cells' centres and at its surface; how grey it is, in
     // --json, as for every result
     assert.match(light, /as drawn, peak stress [\d.]+ MPa at the cells' centres, [\d.]+ MPa at its surface/);
@@ -182,10 +181,7 @@ test("3D: a problem whose space is another design's part, optimised, built as a 
         variables: { w: { value: 12, unit: 'mm' }, h: { value: 24, unit: 'mm' } },
       }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'envelope.js'),
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cuboid({ center: [0, 0, v.h / 2], size: [v.w, v.w, v.h] }) }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'envelope.js'), testDesign('envelope-post'));
     fs.writeFileSync(
       path.join(project, 'problems', 'post.json'),
       JSON.stringify({
@@ -210,35 +206,33 @@ test("3D: a problem whose space is another design's part, optimised, built as a 
         engine: 'manifold',
         variables: {
           problem: { type: 'problem', value: 'post', choice: ['post', 'none'] },
-          side: { value: 0, choice: [0, 1] },
-          lift: { value: 6, unit: 'mm' },
+          side: { value: 0, choice: [0, 1], rule: 'Drawn standing (0) or on its side (1)' },
+          lift: { value: 6, unit: 'mm', rule: 'How far up it is drawn on its side' },
+          w: { value: 12, unit: 'mm', rule: 'The plain post, as wide as the envelope' },
+          h: { value: 24, unit: 'mm', rule: 'and as tall' },
         },
         variants: { lying: { side: 1 }, plain: { problem: 'none' } },
         // Lying: drawn on its side, and turned back for the analysis
         analysis: [{ problem: 'post', rotate: [0, '0 - 90 * side', 0], move: ['lift * side', 0, 0] }],
       }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'post.js'),
-      "import jscad from '@jscad/modeling'\nconst { rotateY, translate } = jscad.transforms\nexport function main (v) { const s = v.problems ? v.shapes.optimisedSolid(v.problems[v.problem], { ops: v.ops }) : jscad.primitives.cuboid({ size: [12, 12, 24], center: [0, 0, 12] }); return v.side ? translate([0, 0, v.lift], rotateY(Math.PI / 2, s)) : s }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'post.js'), testDesign('post-optimised'));
     const out = cad('optimise', 'post/post');
     assert.match(out, /push: moves [\d.e-]+ mm along its load/);
     assert.match(out, /printable built \+z/);
     assert.ok(fs.existsSync(path.join(ws, '.preview', 'post', 'post-optimised.png')), 'a preview of the surface');
-    const RAW = 'numbers in post.js that should be variables'; // (the post's own design has typed sizes, failing that check; the rest is what is tested)
-    const checked = cad.refused(RAW, 'check', 'post/post');
+    const checked = cad('check', 'post/post');
     assert.match(checked, /closed solid/);
     assert.match(checked, /post push: moves [\d.e-]+ mm under 10 N/);
     const stiffness = (out) => Number(out.match(/post push: moves [\d.e-]+ mm under 10 N, ([\d.e+-]+) N\/mm/)[1]);
-    const lying = cad.refused(RAW, 'check', 'post/post:lying');
+    const lying = cad('check', 'post/post:lying');
     assert.match(lying, /24 × [\d.]+ × 12 mm, fits the bed/, 'drawn lying down');
     assert.ok(
       Math.abs(stiffness(lying) / stiffness(checked) - 1) < 0.02,
       `turned back, it analyses as it stands: ${stiffness(lying)} against ${stiffness(checked)} N/mm`,
     );
     // A variant with no problem builds without the optimiser: a rig, or the regions a problem reads
-    const plain = cad.refused(RAW, 'check', 'post/post:plain');
+    const plain = cad('check', 'post/post:plain');
     assert.match(plain, /12 × 12 × 24 mm, fits the bed/, 'drawn without the result');
     assert.doesNotMatch(plain, /optimising/);
     // Verified: on finer cells, checked against cells a quarter bigger, with a report; safety-critical, it's
@@ -252,12 +246,10 @@ test("3D: a problem whose space is another design's part, optimised, built as a 
     const o = JSON.parse(fs.readFileSync(objectFile, 'utf8'));
     o.analysis = [{ problem: 'post', cell: 1, min_safety: 2 }];
     fs.writeFileSync(objectFile, JSON.stringify(o));
-    const verified = cad.refused(RAW, 'check', 'post/post');
+    const verified = cad('check', 'post/post');
     assert.match(verified, /post push: stiffness [+-][\d.]+% from 1.25 mm cells/);
-    assert.match(
-      verified,
-      /✓ post push: peak stress [\d.]+ MPa at \([\d., -]+\)(, beside .*; judged on the peak beside it)?: [\d.]+× under pla's strength across its layers \(at least 2×\)/,
-    );
+    assert.match(verified, /✓ post push: peak stress [\d.]+ MPa at \([\d., -]+\)/);
+    assert.match(verified, /: [\d.]+× under pla's strength across its layers \(at least 2×\)/);
     assert.match(verified, /post is safety-critical and unverified/);
     const report = fs.readFileSync(path.join(ws, '.preview', 'post', 'post-report-post.md'), 'utf8');
     assert.match(report, /12 × 12 × 24 cells of 1 mm/);
@@ -268,7 +260,7 @@ test("3D: a problem whose space is another design's part, optimised, built as a 
     );
     o.verification = [{ kind: 'test', date: '2026-10-28', summary: 'Pushed with 10 N three times: moved 0.03 mm' }];
     fs.writeFileSync(objectFile, JSON.stringify(o));
-    cad.refused(/post is safety-critical: verified by test \(2026-10-28\)/, 'check', 'post/post');
+    assert.match(cad('check', 'post/post'), /post is safety-critical: verified by test \(2026-10-28\)/);
   } finally {
     done();
   }
@@ -438,20 +430,24 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
       path.join(project, 'problems', 'strained.json'),
       JSON.stringify({ ...spec, title: 'A strained inverter', strain: 'pla.strength / pla.modulus / 2' }),
     );
+    const strained = cad('optimise', 'mech/strained');
     assert.match(
-      cad('optimise', 'mech/strained'),
-      /peak stress [\d.]+ MPa at its input force \(strain [\d.]+%\), the limit 19\.5 MPa \(0\.728%\): it reaches the limit at [\d.]+ N of push, its output then [\d.e-]+ mm along/,
+      strained,
+      /peak stress [\d.]+ MPa at its input force \(strain [\d.]+%\), the limit 19\.5 MPa \(0\.728%\)/,
     );
+    assert.match(strained, /: it reaches the limit at [\d.]+ N of push, its output then [\d.e-]+ mm along/);
     // Stopped after one step, still near the even block it started from (whose output moves the way it is pushed),
     // it barely moves, and cad optimise says so
     fs.writeFileSync(
       path.join(project, 'problems', 'stopped.json'),
       JSON.stringify({ ...spec, title: 'A stopped inverter', steps: 1 }),
     );
+    const stopped = cad('optimise', 'mech/stopped');
     assert.match(
-      cad('optimise', 'mech/stopped'),
-      /warning: this mechanism barely moves: its output (goes the wrong way|travels less than the [\d.e-]+ mm the even block the optimiser started from moved it), so it does not do the job asked\. Run it again with the volume a hair either side/,
+      stopped,
+      /warning: this mechanism barely moves: its output (goes the wrong way|travels less than the)/,
     );
+    assert.match(stopped, /so it does not do the job asked\. Run it again with the volume a hair either side/);
   } finally {
     done();
   }
@@ -479,10 +475,7 @@ test("a problem at a design's anchors: its supports, loads and keeps follow the 
         },
       }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'plate.js'),
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cuboid({ size: [v.tip_x, v.thick, v.thick] }) }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'plate.js'), testDesign('bar-tip'));
     const arm = {
       title: 'An arm on the plate',
       uses: ['x1c'],
@@ -509,14 +502,11 @@ test("a problem at a design's anchors: its supports, loads and keeps follow the 
         variables: { problem: { type: 'problem', value: 'arm' }, t: { value: 4, unit: 'mm' } },
       }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'arm.js'),
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.extrusions.extrudeLinear({ height: v.t }, v.shapes.optimisedOutline(v.problems[v.problem])) }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'arm.js'), testDesign('optimised-outline'));
     const read = (ref) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the read script',
           [
             '--input-type=module',
             '-e',
@@ -525,7 +515,7 @@ test("a problem at a design's anchors: its supports, loads and keeps follow the 
       const r = await readProblem('lev', ${JSON.stringify(ref)}); console.log(JSON.stringify({ problem: r.problem, inputs: r.inputs }));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     // Placed where the plate's anchors are: x and y of them in this flat problem (the plate's thickness is its z, dropped)
@@ -581,10 +571,7 @@ test("a problem at a design's anchors: its supports, loads and keeps follow the 
         anchors: { hole: { at: [0, 0, 0] } },
       }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'ring.js'),
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.extrusions.extrudeLinear({ height: 1 }, v.shapes.optimisedOutline(v.problems[v.problem])) }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'ring.js'), testDesign('optimised-outline-1mm'));
     fs.writeFileSync(
       path.join(project, 'problems', 'loop.json'),
       JSON.stringify({ ...arm, keep: [], avoid: [], supports: [{ anchor: 'ring.hole', r: 1.6 }] }),
@@ -651,10 +638,8 @@ test('cad preview of a problem file: its run kept step by step as a page to watc
       return JSON.parse(/const RUN = (.*);\n/.exec(html)[1]);
     };
     const out = cad('preview', 'beam/problems/arm');
-    assert.match(
-      out,
-      /\.preview[\\/]beam[\\/]arm-optimised\.svg\n.*\.preview[\\/]beam[\\/]arm-run\.html\n {2}the run, step by step: open it to watch it again \((\d+) steps\)/,
-    );
+    assert.match(out, /\.preview[\\/]beam[\\/]arm-optimised\.svg\n.*\.preview[\\/]beam[\\/]arm-run\.html\n/);
+    assert.match(out, /arm-run\.html\n {2}the run, step by step: open it to watch it again \(\d+ steps\)/);
     const steps = Number(/watch it again \((\d+) steps\)/.exec(out)[1]),
       run = runOf(),
       r = JSON.parse(cad('optimise', 'beam/arm', '--json'));
@@ -787,10 +772,7 @@ test("a flat problem whose space is another design's part: its section halfway u
         },
       }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'blank.js'),
-      "import jscad from '@jscad/modeling'\nconst { cuboid, cylinder } = jscad.primitives\nexport function main (v) { return jscad.booleans.subtract(cuboid({ center: [v.l / 2, 0, v.t / 2], size: [v.l, v.w, v.t] }), cylinder({ center: [v.at, 0, v.t / 2], radius: v.hole, height: v.t * 2, segments: 32 })) }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'blank.js'), testDesign('plate-with-hole'));
     fs.writeFileSync(
       path.join(project, 'problems', 'arm.json'),
       JSON.stringify({
@@ -814,13 +796,10 @@ test("a flat problem whose space is another design's part: its section halfway u
         variables: { problem: { type: 'problem', value: 'arm' }, t: { value: 4, unit: 'mm' } },
       }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'arm.js'),
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.extrusions.extrudeLinear({ height: v.t }, v.shapes.optimisedOutline(v.problems[v.problem])) }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'arm.js'), testDesign('optimised-outline'));
     const spec = JSON.parse(
-      execFileSync(
-        process.execPath,
+      runNode(
+        'the spec script',
         [
           '--input-type=module',
           '-e',
@@ -831,7 +810,7 @@ test("a flat problem whose space is another design's part: its section halfway u
       console.log(JSON.stringify({ dim: r.dim, at: r.problem.space[0].at, grid: s.grid, origin: s.origin, passive: Array.from(s.passive) }));
     `,
         ],
-        { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+        { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
       ),
     );
     // A 30 × 12 grid of 1 mm cells over the plate, its middle the plate's (x and y only: it is flat; to a thousandth,
@@ -872,8 +851,7 @@ test('problems that read each other through designs built from them are refused 
     );
     // Two flat designs, each with an anchor h and built from a problem: xa from pb, yb from pa. Problem pa is held at
     // xa.h and pb at yb.h, so pa needs xa, which needs pb, which needs yb, which needs pa again
-    const js =
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.extrusions.extrudeLinear({ height: 1 }, v.shapes.optimisedOutline(v.problems[v.problem])) }\n";
+    const js = testDesign('optimised-outline-1mm');
     for (const [o, from] of [
       ['xa', 'pb'],
       ['yb', 'pa'],
@@ -893,10 +871,7 @@ test('problems that read each other through designs built from them are refused 
       path.join(project, 'objects', 'plate.json'),
       JSON.stringify({ name: 'plate', version: '0.1.0', anchors: { h: { at: [0, 0, 0] } } }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'plate.js'),
-      "import jscad from '@jscad/modeling'\nexport function main () { return jscad.primitives.cuboid({ size: [4, 4, 1] }) }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'plate.js'), testDesign('tile-4x4x1'));
     const base = {
       uses: ['x1c'],
       material: 'pla',
@@ -981,6 +956,7 @@ test('a problem milled, cast or printed in a powder bed: cad optimise says how i
     write('powder', { uses: ['dmls'], voids: 'refused', ...hollow });
     const r = cad.run('optimise', 'made/powder');
     assert.equal(r.status, 1, r.stdout + r.stderr);
+    // golden message: optimise
     assert.match(
       r.stdout,
       /error: 1 enclosed void \(27 mm³ at 0, 0, 6\): powder or a core can't get out: open it to the outside with an avoid region \(an escape hole\), or allow voids/,
@@ -1020,10 +996,8 @@ test('a problem milled, cast or printed in a powder bed: cad optimise says how i
     );
     const section = cad('optimise', 'made/section');
     assert.match(section, /milled from \+y: no undercuts/);
-    assert.match(
-      section,
-      /warning: [\d.]+% of the design is grey \(neither empty nor solid\): the outline drawn at half density is a guess, not a part/,
-    );
+    assert.match(section, /warning: [\d.]+% of the design is grey \(neither empty nor solid\)/);
+    assert.match(section, /: the outline drawn at half density is a guess, not a part/);
     assert.ok(JSON.parse(cad('optimise', 'made/section', '--json')).grey > 0.1);
   } finally {
     done();
@@ -1143,10 +1117,8 @@ test('a problem milled from two sides by a tool of a size, or cast with a draft 
     });
     const r = cad.run('optimise', 'made/walled');
     assert.equal(r.status, 1, r.stdout + r.stderr);
-    assert.match(
-      r.stdout,
-      /error: 1 enclosed void \(27 mm³ at 0, 0, 6\), left though voids were prevented \(a keep region or the space walls it in\)/,
-    );
+    assert.match(r.stdout, /error: 1 enclosed void \(27 mm³ at 0, 0, 6\), left though voids were prevented/);
+    assert.match(r.stdout, /\(a keep region or the space walls it in\)/);
   } finally {
     done();
   }
@@ -1219,8 +1191,8 @@ test('the bench lever milled (examples/bench lever E): its tool is the 4 mm end 
     for (const f of ['cad.config.json', 'rules', 'projects/bench'])
       fs.cpSync(path.join(bench, f), path.join(ws, f), { recursive: true });
     const r = JSON.parse(
-      execFileSync(
-        process.execPath,
+      runNode(
+        'the r script',
         [
           '--input-type=module',
           '-e',
@@ -1229,7 +1201,7 @@ test('the bench lever milled (examples/bench lever E): its tool is the 4 mm end 
     const r = await readProblem('bench', 'lever:milled'); console.log(JSON.stringify({ tool: r.problem.tool, mill: r.problem.mill, cell: r.problem.cell }));
   `,
         ],
-        { cwd: ws, encoding: 'utf8' },
+        { cwd: ws },
       ),
     );
     assert.deepEqual(r, { tool: 2, mill: '+z', cell: 1 });
@@ -1255,18 +1227,12 @@ test("a problem placed in an assembly: a support at one of its joints, and a par
         anchors: { pivot: { at: [0, 0, 4] } },
       }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'plate.js'),
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return v.problem === 'none' ? jscad.primitives.cuboid({ size: [40, 30, 4], center: [10, 0, 2] }) : jscad.extrusions.extrudeLinear({ height: 4 }, v.shapes.optimisedOutline(v.problems[v.problem])) }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'plate.js'), testDesign('optimised-outline-or-block'));
     fs.writeFileSync(
       path.join(project, 'objects', 'bar.json'),
       JSON.stringify({ name: 'bar', version: '0.1.0', anchors: { end: { at: [0, 0, 0] } } }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'bar.js'),
-      "import jscad from '@jscad/modeling'\nexport function main () { return jscad.primitives.cuboid({ size: [20, 4, 4], center: [10, 0, 2] }) }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'bar.js'), testDesign('bar-20x4x4'));
     // An arm on the plate's pivot, lying on top of it (z 4 to 8), and a gate swinging in the plate's own layer (z 0 to 4)
     // about a post at (30, 0), from pointing along +y (90 degrees) round to along -x (180 degrees)
     const bench = (max = 180) =>
@@ -1308,8 +1274,8 @@ test("a problem placed in an assembly: a support at one of its joints, and a par
     write('plate', problem);
     const read = (ref) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the read script',
           [
             '--input-type=module',
             '-e',
@@ -1324,7 +1290,7 @@ test("a problem placed in an assembly: a support at one of its joints, and a par
       } catch (e) { console.log(JSON.stringify({ error: e.message })); }
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     const r = read('plate');
@@ -1413,10 +1379,8 @@ test("a problem placed in an assembly: a support at one of its joints, and a par
       /kept\.json: a swept part \("gate"\) is a region to keep clear: put it under avoid/,
     );
     write('loose', { ...problem, in: undefined, avoid: [] });
-    assert.match(
-      read('loose').error,
-      /loose\.json: the joint "hinge" needs the problem placed in an assembly: "in": \{ "assembly": "<name>", "item": "<the item it is drawn in>" \}/,
-    );
+    assert.match(read('loose').error, /loose\.json: the joint "hinge" needs the problem placed in an assembly: /);
+    assert.match(read('loose').error, /"in": \{ "assembly": "<name>", "item": "<the item it is drawn in>" \}/);
   } finally {
     done();
   }
@@ -1478,10 +1442,7 @@ test("a flat problem keeps clear of all of a swept part within the plate's thick
       path.join(project, 'objects', 'plate.json'),
       JSON.stringify({ name: 'plate', version: '0.1.0', variables: { problem: { type: 'problem', value: 'plate' } } }),
     );
-    fs.writeFileSync(
-      path.join(project, 'objects', 'plate.js'),
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return v.problem === 'none' ? jscad.primitives.cuboid({ size: [40, 30, 4], center: [10, 0, 2] }) : jscad.extrusions.extrudeLinear({ height: 4 }, v.shapes.optimisedOutline(v.problems[v.problem])) }\n",
-    );
+    fs.writeFileSync(path.join(project, 'objects', 'plate.js'), testDesign('optimised-outline-or-block'));
     // The gate: a 6 mm stub on its post through the plate's layer (z 0 to 4), and a 20 x 4 mm arm from it at z 3 to 7,
     // in the plate's top 1 mm but never across its middle plane (z 2); without the stub, the arm alone
     const gate = (stub) =>
@@ -1538,8 +1499,8 @@ test("a flat problem keeps clear of all of a swept part within the plate's thick
     );
     const read = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the read script',
           [
             '--input-type=module',
             '-e',
@@ -1550,7 +1511,7 @@ test("a flat problem keeps clear of all of a swept part within the plate's thick
       catch (e) { console.log(JSON.stringify({ error: e.message })); }
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     // The arm's footprint covers the stub's, so it sweeps what a full-thickness 20 x 4 bar does (the test before this

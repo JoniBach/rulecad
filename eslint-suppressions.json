@@ -430,7 +430,7 @@
   },
   "packages/flexures/test.mjs": {
     "no-shadow": {
-      "count": 64
+      "count": 52
     }
   },
   "packages/frames/beam.mjs": {
@@ -768,7 +768,7 @@
   },
   "packages/topopt/test.mjs": {
     "no-shadow": {
-      "count": 9
+      "count": 8
     }
   },
   "packages/variables/test.mjs": {

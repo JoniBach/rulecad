@@ -60,9 +60,11 @@ test('cad frame gives the whole frame with its feet and end caps, and an outside
   const { cad, done } = workspace();
   try {
     cad('new', 'f/in', ...box, '--inside', '300,300,350', '--feet', 'levelling');
+    const inside = cad('frame', 'f/in');
+    assert.match(inside, /outside 340 x 340 x 408\.5 mm/);
     assert.match(
-      cad('frame', 'f/in'),
-      /outside 340 x 340 x 408\.5 mm[^]*overall, its feet and end caps fitted: 344 x 344 x 452\.1 mm, standing 41\.6 mm below the beams on its feet/,
+      inside,
+      /overall, its feet and end caps fitted: 344 x 344 x 452\.1 mm, standing 41\.6 mm below the beams/,
     );
     cad('new', 'f/out', ...box, '--outside', '340,340,408.5', '--feet', 'levelling');
     assert.match(cad('frame', 'f/out'), /overall, its feet and end caps fitted: 340 x 340 x 408\.5 mm/);

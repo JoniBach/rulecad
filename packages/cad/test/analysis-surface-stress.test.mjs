@@ -3,7 +3,7 @@
 // helpers are in ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workspace, object, write } from './helpers.mjs';
+import { workspace, object, write, testDesign } from './helpers.mjs';
 
 // A PLA cantilever 100 × 10 × 4 mm (its depth 10 mm in the problem's plane), held at its root, 10 N across its tip.
 // Beam theory: M c / I = F L (h / 2) / (t h³ / 12) = 10 × 100 × 5 / 333.3 = 15.0 MPa at the root's surface, so against
@@ -38,7 +38,7 @@ function cantilever(ws, analysis) {
       },
       analysis: [analysis],
     },
-    "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, v.deep, v.thick], center: [v.long / 2, 0, v.thick / 2] }) }\n",
+    testDesign('plate-on-bed'),
   );
   write(ws, 'projects/opt/project.json', { name: 'opt', material: 'PLA', objects: ['bar'] });
 }

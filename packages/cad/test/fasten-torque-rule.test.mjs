@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { workspace, fastened } from './helpers.mjs';
+import { relClose } from '../../../test/assert.mjs';
 
 const stepOf = (cad) =>
   JSON.parse(cad('order', 'demo/joint', '--json'))
@@ -23,10 +24,10 @@ test('fasten: the same nut joint is tightened alike with no load and with a ligh
     assert.deepEqual(r.fails, []);
     const free = stepOf(cad).tighten;
     assert.deepEqual(free, { torque: 0.11, given: false });
-    assert.match(
-      r.of('fasten.seat')[0].text,
-      /takes 3[67]\d N, a tightening of 0\.22 N m, so tighten to 0\.11 N m at most, half that \(fixings\.load_margin: a torque's clamp scatters by a quarter to a third\)/,
-    );
+    const seat = r.of('fasten.seat')[0];
+    relClose(seat.values.torque, 0.22, 0.03, 'the tightening the seat takes');
+    assert.match(seat.text, /takes 3[67]\d N, a tightening of 0\.22 N m, so tighten to 0\.11 N m at most, half that/);
+    assert.match(seat.text, /\(fixings\.load_margin: a torque's clamp scatters by a quarter to a third\)/);
     // 6 g hung on it (0.06 N): the torque cad order gives is within 5 per cent of the unloaded one
     write({ base: { end: 'trap' }, more: { gravity: [0, 0, 1], loads: [{ mass: 0.006, at: 'bracket.h2' }] } });
     r = check();
@@ -52,19 +53,21 @@ test('fasten.torque: a torque given for a steel screw into a printed thread is h
     let r = check();
     let t = r.of('fasten.torque');
     assert.ok(t.length && t.every((x) => x.level === 'pass'), t.map((x) => x.text).join('\n'));
-    assert.match(
-      t[0].text,
-      /at 0\.1 N m the screw clamps with about 166\.7 N .*2\.4 times under the 400 N its thread in pla, in its 2\.8 mm pilot as printed, is/,
-    );
+    assert.deepEqual([t[0].values.torque, t[0].values.force, t[0].values.margin], [0.1, 166.7, 2.4]);
+    relClose(t[0].values.strip, 400, 0.01, 'where the thread strips');
+    assert.match(t[0].text, /at 0\.1 N m the screw clamps with about 166\.7 N /);
+    assert.match(t[0].text, /2\.4 times under the 400 N its thread in pla, in its 2\.8 mm pilot as printed, is/);
     // 0.2 N m clamps with 333.3 N, 83% of the strip: it warns, naming the torque to keep to
     write({ fasten: { torque: 0.2, washer: true } });
     r = check();
     t = r.of('fasten.torque');
     assert.equal(t[0].level, 'warn', t[0].text);
+    assert.deepEqual([t[0].values.torque, t[0].values.force], [0.2, 333.3]);
     assert.match(
       t[0].text,
-      /at 0\.2 N m the screw clamps with about 333\.3 N .*more than half the 400 N its thread in pla, in its 2\.8 mm pilot as printed, is estimated to strip at.*Tighten to 0\.11 N m at most/,
+      /at 0\.2 N m the screw clamps with about 333\.3 N .*more than half the 400 N its thread in pla/,
     );
+    assert.match(t[0].text, /is estimated to strip at.*Tighten to 0\.11 N m at most/);
     assert.equal(t[0].values.most, 0.11);
     // 0.3 N m clamps with 500 N, past the strip: it fails
     write({ fasten: { torque: 0.3, washer: true } });

@@ -4,7 +4,7 @@
 // information (issue #750). The seeded defect is test/defects/fea-strength. The shared helpers are in ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workspace, object, write } from './helpers.mjs';
+import { workspace, object, write, testDesign } from './helpers.mjs';
 
 // A PLA plate 100 × 10 × 4 mm (its depth 10 mm in the problem's plane), held along its whole root and pushed across
 // its tip. Beam theory: F L (h / 2) / (t h³ / 12) = F × 100 × 5 / 333.3 = 1.5 F MPa at the root's surface, against
@@ -37,7 +37,7 @@ function plate(
       },
       analysis: [analysis],
     },
-    "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, v.deep, v.thick], center: [v.long / 2, 0, v.thick / 2] }) }\n",
+    testDesign('plate-on-bed'),
   );
   write(ws, 'projects/opt/project.json', { name: 'opt', material: 'PLA', objects: ['bar'] });
 }
