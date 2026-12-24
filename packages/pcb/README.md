@@ -170,9 +170,10 @@ export function main(v) {
   the nearest place clear of every pad and of the labels before it (the fab trims silkscreen off copper, so a label
   on a pad loses letters). A label for a pin hemmed in by its neighbours (`to`: where the pin is) goes to the nearest
   clear place instead, with a small triangle beside it pointing at the pin. Silkscreen text takes a `rotation`.
-- **Schematics without a layout:** parts with no place on the schematic (a clone's) are laid out in rows, biggest
-  first, each pin drawn once and labelled with its net, in place of wires across the sheet. After routing, silkscreen
-  labels the router's vias landed on slide clear too.
+- **Schematics without a layout:** parts with no place on the schematic (a clone's, or one made with `mx()`,
+  `pico()`, `hybridSwitch()` or `do35()` and given no `sch` with an `x` and a `y`) are laid out in rows, biggest
+  first, each chip's pin drawn once and labelled with its net, in place of wires across the sheet. After routing,
+  silkscreen labels the router's vias landed on slide clear too.
 - **Off the BOM and placement files:** a part with `bom: false` (edge pads, test points) isn't in the BOM, and one with
   `place: false` isn't in the placement file. `fromKicadPcb` reads both from KiCad's footprint attributes.
 - **Parts in 3D:** `fromKicadPcb` keeps each part's 3D model (its path, offset, scale, turn), and `cad clone` fetches

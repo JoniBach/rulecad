@@ -88,10 +88,14 @@ export function netTraces(board, port, joined = new Map()) {
 
 // ---- the schematic: each part at the place the board gives it, wires between neighbours, labels to the chip ----
 export function schematic(out, add, placed, board, port, netOf = new Map()) {
-  const sch = new Map();
+  const sch = new Map(),
+    named = new Set(); // the pins that carry their net's name already
   // Parts with no place of their own on the schematic (a clone's: their board places would pile them up) go in rows,
-  // biggest first, with room between for the net labels on their pins
-  const auto = placed.filter((p) => !p.part.sch),
+  // biggest first, with room between for the net labels on their pins. A part has a place only when its sch gives
+  // both x and y as numbers: mx(), pico(), hybridSwitch() and do35() hand on an empty sch ({}) when given none, and
+  // a sch that only names pins has no place either (issue #590: such a part was drawn at no position at all)
+  const hasPlace = (part) => Number.isFinite(part.sch?.x) && Number.isFinite(part.sch?.y);
+  const auto = placed.filter((p) => !hasPlace(p.part)),
     row = { x: 0, y: 0, h: 0 },
     width = Math.max(12, Math.sqrt(auto.length) * 3.5);
   for (const p of [...auto].sort((a, b) => b.sourcePorts.length - a.sourcePorts.length)) {
@@ -108,7 +112,7 @@ export function schematic(out, add, placed, board, port, netOf = new Map()) {
     row.h = Math.max(row.h, h);
   }
   for (const { part, comp, sourcePorts, at } of placed) {
-    const s = part.sch || at || { x: 0, y: 0 };
+    const s = hasPlace(part) ? part.sch : at;
     if (part.ftype === 'simple_chip') {
       // a box: pins 1 to 20 down the left, 21 to 40 up the right, 0.2 apart
       // laid out here, a pin with several pads (a chip's centre pad and its thermal holes) is drawn once
@@ -155,7 +159,8 @@ export function schematic(out, add, placed, board, port, netOf = new Map()) {
         sch.set(sp.source_port_id, sp2);
         // laid out here: each pin labelled with its net, in place of wires across the sheet
         const net = at && [sp.name, ...(sp.port_hints || [])].map((k) => netOf.get(`${part.name}.${k}`)).find(Boolean);
-        if (net)
+        if (net) {
+          named.add(sp.source_port_id);
           add('schematic_net_label', {
             text: net.replace(/^\//, ''),
             anchor_position: center,
@@ -163,6 +168,7 @@ export function schematic(out, add, placed, board, port, netOf = new Map()) {
             anchor_side: left ? 'right' : 'left',
             source_port_id: sp.source_port_id,
           });
+        }
       });
       for (const sp of sourcePorts)
         if (!sch.has(sp.source_port_id))
@@ -202,7 +208,9 @@ export function schematic(out, add, placed, board, port, netOf = new Map()) {
         sch.set(sp.source_port_id, sch.get(firsts.find((o) => o.name === sp.name).source_port_id));
   }
   // A wire between two parts' pins (L-shaped), or for a connection to the chip, a label at each end naming the pin
-  const labelled = new Set(placed.filter((p) => p.at).map((p) => p.part.name));
+  // (only a chip laid out here has its nets' names on its pins: a switch or a diode laid out here has a symbol, and
+  // keeps its wires and labels as one placed by its board does)
+  const labelled = new Set(placed.filter((p) => p.at && p.part.ftype === 'simple_chip').map((p) => p.part.name));
   for (const t of board.traces) {
     if (labelled.has(t.from[0]) && labelled.has(t.to[0])) continue; // their pins carry their nets' names already
     const a = port(...t.from),
@@ -216,7 +224,8 @@ export function schematic(out, add, placed, board, port, netOf = new Map()) {
       for (const [q, sp] of [
         [pa, a],
         [pb, b],
-      ])
+      ]) {
+        if (named.has(sp.source.source_port_id)) continue;
         add('schematic_net_label', {
           text: t.net ?? chip.source.name,
           anchor_position: q.center,
@@ -224,6 +233,7 @@ export function schematic(out, add, placed, board, port, netOf = new Map()) {
           anchor_side: q.side_of_component === 'left' ? 'right' : q.side_of_component === 'right' ? 'left' : 'top',
           source_port_id: sp.source.source_port_id,
         });
+      }
       continue;
     }
     const corner = { x: pb.center.x, y: pa.center.y };
