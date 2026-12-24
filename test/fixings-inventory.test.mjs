@@ -229,6 +229,22 @@ test("the docs' own demos are read with the rest", () => {
     codeIn({ 'docs/src/demos/screws.mjs': "import m3 from '@rulecad/rules/m3.json' with { type: 'json' };\n" }),
     [['docs/src', 'table', 'm3']],
   );
+  // and imported when it is asked for, as the rule set indexes do (issue #509): a set loaded by hand is a table too
+  assert.deepEqual(
+    codeIn({ 'docs/src/demos/screws.mjs': "const m3 = (await import('@rulecad/rules/m3.mjs')).default\n" }),
+    [['docs/src', 'table', 'm3']],
+  );
+  assert.deepEqual(
+    codeIn({ 'packages/shapes/sets.mjs': "export const M3 = { load: () => import('@rulecad/rules/m3.mjs') }\n" }),
+    [['packages/shapes', 'table', 'm3']],
+  );
+  // (the generated indexes are not: each reads its sets by name, with no figure of its own)
+  assert.deepEqual(
+    codeIn({
+      'packages/frames/rule-index.mjs': '  "m3": { part: "thread", load: () => import(\'@rulecad/rules/m3.mjs\') },\n',
+    }),
+    [],
+  );
 });
 
 test('a design reading its sizes through destructuring or a chain of names it gives them is not flagged', () => {

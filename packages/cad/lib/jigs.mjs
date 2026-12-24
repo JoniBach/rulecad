@@ -6,6 +6,7 @@
 // Each jig is marked with what it is for (mark and the sheet's operation number: A3; a length stop: A 260), cut into
 // a face that faces up as it prints, and laid out on the printer's bed as a plate: exports/<project>/<assembly>.jigs.3mf
 // (.jigs-2.3mf and on where one bed is not enough). cad beams <project>/<assembly> --jigs writes them.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import jscad from '@jscad/modeling';
 import {
   JOINS,

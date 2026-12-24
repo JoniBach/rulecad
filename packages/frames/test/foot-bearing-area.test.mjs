@@ -14,6 +14,10 @@ import {
   section,
   profileModel,
 } from '../frames.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await Promise.all([loadFrames(), loadFixings()]);
 
 const SECTION_2020 = 182.49; // mm², the 2020's drawn section (cad's beam.mass line)
 const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol * Math.abs(b), `${what}: ${a} against ${b}`);

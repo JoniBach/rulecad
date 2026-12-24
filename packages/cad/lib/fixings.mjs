@@ -7,12 +7,16 @@
 // (v.fixings.snapPin, or v.flexures.snapPin, the same function) is recorded by its figures, so cad check holds it to
 // the strain a pin named as a fastener is held to (lib/drawn-pins.mjs; issue #752). No files are read here: the
 // sandbox's runner uses it as the build does, and hands the pins back in its reply.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { fixingsFor } from '@rulecad/fixings';
 
 // The functions whose material is the part's (the plastic a pilot is formed in, what a thread or a head bears on)
 const IN_PART = ['hole', 'holeModel', 'engagement', 'stripping', 'seating'];
 // The functions that draw a hole to a figure and add the printer's hole compensation to it, which take printed: false
 const HOLES = ['hole', 'holeModel'];
+// fixings' load step (issue #509): every thread set is loaded before a design runs (kit-sets.mjs), so these are no-ops
+// for the kit's sets, and refuse a name fixings does not read
+const LOAD_STEP = ['load', 'isLoaded', 'ruleSets'];
 const isOptions = (o) => o && typeof o === 'object' && !Array.isArray(o);
 /** A drawn snap pin's figures, as snapPin takes them, with its defaults: what a pin record holds besides its count. */
 export const PIN_FIGURES = ['diameter', 'length', 'lip', 'slot', 'gap', 'lead', 'back', 'head'];
@@ -56,7 +60,8 @@ export function designFixings({ sets, printer, material, ops, printed = true } =
   };
   const fixings = {};
   for (const [k, f] of Object.entries(bound)) {
-    if (typeof f !== 'function') {
+    // (the load step is handed on as it is: loading a thread set is no call of the design's on v.fixings)
+    if (typeof f !== 'function' || LOAD_STEP.includes(k)) {
       fixings[k] = f;
       continue;
     }

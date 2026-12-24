@@ -6,6 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { beltLayout, beltClampModel, railModel, runClips } from '../frames.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 const P = '2020-misumi-hfs5';
 const m = railModel('rail-mgn12', { length: 300, variant: 'MGN12H' }),

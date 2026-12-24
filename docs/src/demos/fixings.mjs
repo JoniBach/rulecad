@@ -3,8 +3,11 @@
 // design asks for by a thread's name (clearance, pilot, insert, tapped) and the seats for its heads. The same calls a
 // design makes through v.fixings.
 import jscad from '@jscad/modeling';
-import { screw, nut, fixingModel, holeModel, counterboreModel, countersinkModel } from '@rulecad/fixings';
+import { screw, nut, fixingModel, holeModel, counterboreModel, countersinkModel, load } from '@rulecad/fixings';
 import { stage, triangles, slider, findingsList } from '../view3d.mjs';
+
+// (fixings loads its thread sets when asked, issue #509: the page picks any thread, so it loads them all, which are small)
+await load(['thread']);
 
 const { translate, rotateX } = jscad.transforms;
 const el = document.getElementById('demo'),

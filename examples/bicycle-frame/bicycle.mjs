@@ -3,8 +3,11 @@
 // The README beside this file says where every figure comes from; most are estimates.
 import { layout, layoutFrame, layoutJoints } from '@rulecad/fea/layout';
 import { sizing, frame } from '@rulecad/fea/frame';
-import { profileModel, profileChoices } from '@rulecad/frames';
+import { profileModel, profileChoices, load } from '@rulecad/frames';
 import { pathToFileURL } from 'node:url';
+
+// (frames loads its rule sets when asked, issue #509: the round tube's outline this frame is sized from, and its steel)
+await load(['profile-round-tube', 's275']);
 
 // The frame's fixed points, mm, rear axle at the origin, x forward and y up (a road frame's proportions: estimates)
 export const points = {

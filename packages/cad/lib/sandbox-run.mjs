@@ -3,6 +3,7 @@
 // A board design (board set) gets v.pcb, the board engine, and what it hands back is built into Circuit JSON here:
 // the reply carries that circuit (and the matrix, and a cloned board's source) in place of parts, and the tool makes
 // the board's solid from it. Routes the autorouter found are read from the tool's route cache and handed back.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import fs from 'node:fs';
 import * as shapes from '@rulecad/shapes';
 import * as flexures from '@rulecad/flexures';

@@ -7,8 +7,9 @@
 import { parseName, engagement, fixingModel, DEFAULTS as FIX } from '@rulecad/fixings';
 import { beamAnchor } from './beam.mjs';
 import { boughtFittings, boughtFittingModel } from './bought.mjs';
-import { shown, classOfStock, passOn, reason } from '@rulecad/fixings/internal';
+import { shown, classOfStock, passOn, reason, rethrowUnloaded } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+import { every } from './catalogue.mjs';
 
 const CHECKED = '2026-11-16';
 const SIDES = {
@@ -260,7 +261,8 @@ function stressArea(thread) {
   try {
     const fx = fixingModel(thread);
     return (Math.PI / 4) * (fx.major - (fx.form === 'unified' ? 0.9743 : 0.9382) * fx.pitch) ** 2;
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return null;
   }
 }
@@ -430,7 +432,8 @@ export function joinStiffness(kind, beam, o = {}) {
 const boughtKindOf = (name, given) => {
   try {
     return boughtFittingModel(name, { given }).fittingKind;
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return null;
   }
 };
@@ -517,7 +520,11 @@ export function joinModel(kind, a, b, o = {}) {
     w = `${what}: a ${kind} join of ${A.name} to ${B.name}`,
     given = o.given ?? {};
   // a bought fitting by its set's name: one of the kind this join takes
-  const sets = spec.bought ? boughtFittings(given).filter((n) => boughtKindOf(n, given) === spec.bought) : [];
+  // (the kit's bought fittings are all read to find those of the kind: refused until they are loaded, issue #509)
+  const sets =
+    spec.bought && every('fitting', w)
+      ? boughtFittings(given).filter((n) => boughtKindOf(n, given) === spec.bought)
+      : [];
   const named =
     o.fitting != null &&
     !FITTINGS.includes(o.fitting) &&
@@ -637,6 +644,7 @@ export function joinModel(kind, a, b, o = {}) {
     try {
       fm = boughtFittingModel(o.fitting, { given, profile: B.profile, other: A.profile, join: kind });
     } catch (x) {
+      rethrowUnloaded(x);
       passOn(x, `${w}: fitting: ${reason(x)}`);
     }
     if (kind === 'splice' && fm.shape !== 'straight')
@@ -735,6 +743,7 @@ export function joinModel(kind, a, b, o = {}) {
     try {
       n = parseName(String(o.screw));
     } catch (x) {
+      rethrowUnloaded(x);
       passOn(x, `${w}: screw: ${reason(x)}`);
     }
     if (!['screw', 'thread'].includes(n.item))
@@ -760,6 +769,7 @@ export function joinModel(kind, a, b, o = {}) {
   try {
     depth = joinTapDepth(thread, A.material);
   } catch (x) {
+    rethrowUnloaded(x);
     passOn(x, `${w}: screw: ${reason(x)}`);
   }
   out.a.ops.push({ op: 'tap', at: bore.name, thread, depth });

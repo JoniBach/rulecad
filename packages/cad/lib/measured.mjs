@@ -15,6 +15,7 @@
 // nothing said to have moved. The coupons come into a maker's workspace with cad coupons (packages/cad/templates/
 // coupons), and each source names the coupon's MEASURE.md there. exportMeasured gives what a workspace measured that
 // the kit lacks, as a diff of the kit's rule sets, to send upstream.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import fs from '#fs';
 import path from '#path';
 import { setAt } from './jsonedit.mjs';

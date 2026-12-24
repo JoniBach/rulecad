@@ -12,6 +12,7 @@
 // (joinFit), its hex key able to reach a blind join's head; and cad frame --size --write checks the design it would
 // write, as cad check does, and writes nothing that fails.
 // Units: mm, N, MPa, kg, Hz.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { sizing, frame as solveFrame } from '@rulecad/fea/frame';
 import {
   profileModel,

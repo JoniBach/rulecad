@@ -20,7 +20,7 @@
 // Units: mm, N, N·mm, MPa, kg.
 import { frame as solveFrame, subdivide } from '@rulecad/fea/frame';
 import { refuse } from '@rulecad/fea';
-import { shown } from '@rulecad/fixings/internal';
+import { shown, rethrowUnloaded } from '@rulecad/fixings/internal';
 import { joinStiffness } from './join.mjs';
 import { PANEL_DEFAULTS } from './panel.mjs';
 import { baysOf as findBays } from './check-bays.mjs';
@@ -1067,7 +1067,8 @@ export function guessSupports({ supports, keep, mesh, supportMap, down }) {
     ])
       try {
         free.push(...solveFrame(m).mechanisms);
-      } catch {
+      } catch (failed) {
+        rethrowUnloaded(failed);
         /* refused: said by the solve itself */
       }
   if (!free.length) return null;
@@ -2046,6 +2047,7 @@ export function frameChecks(fm, f, options = {}) {
       );
     }
   } catch (e) {
+    rethrowUnloaded(e);
     if (e.code !== 'fea.frame.compression')
       f('info', `the frame's own buckling factor is not found: ${e.message}`, null, { code: 'frame.buckling' });
   }
@@ -2056,22 +2058,26 @@ export function frameChecks(fm, f, options = {}) {
     tip = tipOf(fm, results, rk, sideways(down));
     tipCheck(tip, rk, f);
   } catch (e) {
+    rethrowUnloaded(e);
     f('info', `whether the frame tips over is not found: ${e.message}`, null, { code: 'frame.tip' });
   }
   let pushes = [];
   try {
     pushes = pushReactions(fm, rackOf(fm, options), tip);
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     // (the push is not solved: the feet are judged at the load cases alone, as frame.rack says why)
   }
   try {
     rackCheck(fm, f, { restsJoins, restsOn, tip, options });
   } catch (e) {
+    rethrowUnloaded(e);
     f('info', `the frame's racking is not found: ${e.message}`, null, { code: 'frame.rack' });
   }
   try {
     frequencyCheck(fm, f, { restsJoins, restsOn, heldSaid, excites: options.excites ?? [] });
   } catch (e) {
+    rethrowUnloaded(e);
     f('info', `the frame's modes are not found: ${e.message}`, null, { code: 'frame.frequency' });
   }
   const said = { results, limitFor, sagAt, sagAlong, restsJoins, restsOn, margin };
@@ -2101,6 +2107,7 @@ function pushReactions(fm, rk, tip) {
       spring = fs.statics({ loads, gravity: [0, 0, 0] });
       rigid = fr.statics({ loads, gravity: [0, 0, 0] });
     } catch (e) {
+      rethrowUnloaded(e);
       if (e.code === 'fea.frame.mechanism') continue;
       throw e;
     }
@@ -2275,6 +2282,7 @@ function rackCheck(fm, f, { restsJoins, restsOn, tip, options: given }) {
       sway = swayOf(base, dir);
       rigid = swayOf(fm.rigid, dir);
     } catch (e) {
+      rethrowUnloaded(e);
       if (e.code !== 'fea.frame.mechanism' || !e.driven) throw e;
       // a frame free to move this way (one plane on pinned feet, pushed across it): the push finds nothing to hold it
       const at = e.loose.map((l) => `${l.node} (${l.freedom})`).join(', '),
@@ -2534,7 +2542,8 @@ export function frameMode(fm) {
       scale: k,
       label: `lowest mode ${n3(Hz, 1)} Hz${fm.poses.length > 1 ? `, ${worst.c.label}` : ''}, ${beam} moving most; its movement drawn as a tenth of the frame's size (scaled)`,
     };
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return null;
   }
 }
@@ -2609,6 +2618,7 @@ function creptOf(fm, results) {
   try {
     solver = solveFrame(model);
   } catch (e) {
+    rethrowUnloaded(e);
     // (a fault in the kit is thrown on, not taken for a frame it cannot solve)
     if (e instanceof TypeError || e instanceof ReferenceError) throw e;
     return null;
@@ -2650,11 +2660,13 @@ export function solveAll(fm) {
     fs = solveFrame(fm.model);
     fr = solveFrame(fm.rigid);
   } catch (e) {
+    rethrowUnloaded(e);
     return { error: e.message, code: e.code };
   }
   try {
     results = solveCases(fm, fs, fr);
   } catch (e) {
+    rethrowUnloaded(e);
     if (e.code !== 'fea.frame.mechanism') throw e;
     return { error: e.message, code: e.code };
   }

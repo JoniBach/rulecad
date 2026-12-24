@@ -11,7 +11,7 @@ import { nutTrapModel, nutTrap, holeModel, hole, DEFAULTS as FIX } from '@ruleca
 import x1c from '@rulecad/rules/x1c.mjs';
 import pla from '@rulecad/rules/pla.mjs';
 import petg from '@rulecad/rules/petg.mjs';
-import { SETS, FIELDS } from './catalogue.mjs';
+import { SETS, FIELDS, every, threadSetName } from './catalogue.mjs';
 import { anticlockwise } from '@rulecad/fea/geom';
 import { profileModel, slotModel, slotPath, slotNuts } from './profile.mjs';
 import {
@@ -99,9 +99,8 @@ const nutSets = (given) => {
   const own = Object.values(given?.sets ?? {}).filter((s) => s?.part === 'slot_nut');
   return [
     ...own,
-    ...slotNuts()
-      .map((n) => SETS[n])
-      .filter((s) => !own.some((o) => o.name === s.name)),
+    // (every slot nut of the kit's is read: refused until they are all loaded, await frames.load(['slot_nut']))
+    ...every('slot_nut', 'nutFor').filter((s) => !own.some((o) => o.name === s.name)),
   ];
 };
 const squash = (t) => String(t).toUpperCase().replace(/\s+/g, '');
@@ -111,9 +110,10 @@ const threadSet = (t, given) => {
     .replace(/\./g, '_')
     .replace(/[^a-z0-9_]/g, '');
   const s = find(given)(k);
-  return s?.part === 'thread'
-    ? s
-    : (Object.values(SETS).find((x) => x.part === 'thread' && squash(x.rules.thread?.value) === squash(t)) ?? null);
+  if (s?.part === 'thread') return s;
+  // (found by the thread the index says each set is for, then read: refused where that set is not loaded yet)
+  const n = threadSetName((x) => squash(x) === squash(t));
+  return n ? SETS[n] : null;
 };
 
 /**

@@ -10,7 +10,17 @@ import jscad from '@jscad/modeling';
 import { fixingModel, holeModel, counterboreModel, engagement, HEAD_KEYS } from '@rulecad/fixings';
 import { pointWhere, pointSegmentDistance } from '@rulecad/fea/geom';
 import { outline } from './profile.mjs';
-import { isNum, shown, mm2 as mm, r3, OUT, classOfStock, passOn, reason } from '@rulecad/fixings/internal';
+import {
+  isNum,
+  shown,
+  mm2 as mm,
+  r3,
+  OUT,
+  classOfStock,
+  passOn,
+  reason,
+  rethrowUnloaded,
+} from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
 /**
  * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
@@ -397,6 +407,7 @@ function tapOp(o, op, { p, b, L, i, at, end, ow, num, MADE, cls, findings }) {
   try {
     h = holeModel(thread, { kind: 'tap', material: cls, printer: MADE, lead: 0 });
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${ow}: ${reason(e, 'hole')}`);
   }
   const fig = fixFigures(thread);
@@ -573,6 +584,7 @@ function holeOp(o, op, c) {
     const fig = thread != null ? fixFigures(thread) : null;
     sized = H.size(o, { thread, fig, diameter: given, deep, through, MADE, b, p, place });
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${ow}: ${reason(e, 'hole', 'counterbore')}`);
   }
   const { diameter, kind = null, rest = null, key = null, seat = null } = sized;

@@ -1,6 +1,7 @@
 // Model links: a design or an assembly as the model page's data (@rulecad/model-link): its parts (each on its filament
 // slot), the rules card and sheet, a board's 2D views, an assembly's joints. Used by cad link and cad show, which print
 // the links these make (objectLink, assemblyLink, shortLink: data, for a program to call too).
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import crypto from '#crypto';
 import { env } from './env.mjs';
 import path from '#path';

@@ -4,6 +4,7 @@
 // panels where asked and, for a gantry, its moving beam on a sliding joint with a pose at each end of its travel. The
 // expansion is what the rest of cad sees, so its joins, fastens, cut list and frame checks are a hand-drawn frame's.
 // cad frame <project>/<assembly> --expand writes it into the assembly, where it can be edited by hand.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { frameModel, FRAME_KINDS } from '@rulecad/frames';
 import { beamPlace, framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';

@@ -10,12 +10,12 @@
 // at z = H (carriage_height). A jig's fitted frame is a mount's (x along the beam, y across, z out of the face, 0 on
 // it); it prints on its side, its section the first layer. Units: mm, N, N m, kg, grams.
 import jscad from '@jscad/modeling';
-import { SETS } from './catalogue.mjs';
+import { SETS, setNames, needThreads } from './catalogue.mjs';
 import { profileOf, options, roundConcave, ccw } from './fitting.mjs';
 import { nutFor, NUT_KINDS, carrierModel } from './slotnut.mjs';
 import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
 import { guideLoad, finiteRatios, lifeOptions, ratedLife, LIFE_DEFAULTS } from './guide-loads.mjs';
-import { isNum, shown, mm2 as mm, r3, finding, ruleAt, reason } from '@rulecad/fixings/internal';
+import { isNum, shown, mm2 as mm, r3, finding, ruleAt, reason, rethrowUnloaded } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
 /**
  * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
@@ -112,11 +112,8 @@ export const GUIDE_DEFAULTS = {
   ...LIFE_DEFAULTS,
 };
 
-const RAILS = () =>
-  Object.values(SETS)
-    .filter((s) => s.part === 'rail')
-    .map((s) => s.name)
-    .sort();
+// (by the catalogue's index: loaded or not)
+const RAILS = () => setNames('rail').sort();
 /** The rail sets frames knows, by name. @returns {string[]} */
 export const rails = () => RAILS();
 
@@ -507,6 +504,7 @@ export function guideFit(m, profile, o = {}) {
     try {
       carrier = carrierModel(slot.name, { thread: m.rail.thread, count: m.holes.length, pitch: m.rail.pitch, given });
     } catch (e) {
+      rethrowUnloaded(e);
       f(
         'fail',
         `no printed carrier for an ${m.rail.thread} hex nut fits ${slot.name}: ${reason(e, 'carrierModel')}`,
@@ -528,6 +526,7 @@ export function guideFit(m, profile, o = {}) {
   try {
     nut = nutFor(p, face, m.rail.thread, { ...(o.nut ? { kind: o.nut } : {}), given });
   } catch (e) {
+    rethrowUnloaded(e);
     // the numbers: the threads the slot's nuts are made in, and a printed carrier that may fit where none is sold
     const missing = { m, o, slot, there: threadsSold(p, face, given), printed: printedCarrier(slot, m, given) };
     f(
@@ -548,11 +547,12 @@ export function guideFit(m, profile, o = {}) {
 }
 // The threads a slot nut is made in for a face, among the common ones
 const threadsSold = (p, face, given) =>
-  ['M3', 'M4', 'M5', 'M6', 'M8'].filter((t) => {
+  (needThreads(['M3', 'M4', 'M5', 'M6', 'M8'], 'guideFit'), ['M3', 'M4', 'M5', 'M6', 'M8']).filter((t) => {
     try {
       nutFor(p, face, t, { given });
       return true;
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       return false;
     }
   });
@@ -561,7 +561,8 @@ const threadsSold = (p, face, given) =>
 function printedCarrier(slot, m, given) {
   try {
     return carrierModel(slot.name, { thread: m.rail.thread, given });
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return null;
   }
 }

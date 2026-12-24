@@ -13,6 +13,11 @@ import al6061 from '@rulecad/rules/al6061.mjs';
 import al7075 from '@rulecad/rules/al7075.mjs';
 import s275 from '@rulecad/rules/s275.mjs';
 import ss304 from '@rulecad/rules/ss304.mjs';
+import { rethrowUnloaded } from './rule-sets.mjs';
+// (the catalogue that loads a package's rule sets when asked, issue #509, and fixings' own, which frames and motors
+// follow)
+export { ruleCatalogue, rethrowUnloaded, adoptRuleSets } from './rule-sets.mjs';
+export { fixingsRuleSets } from './catalogue.mjs';
 
 /** How far a cutter starts outside the face it enters by, mm, so no faces lie on each other. */
 export const OUT = 0.1;
@@ -241,6 +246,7 @@ export function materialClass(what, material, sets) {
     try {
       return read(said);
     } catch (e) {
+      rethrowUnloaded(e);
       // (a name it has no set for is refused with fixings.name; anything else wrong with the set is passed on)
       if (e?.code !== 'fixings.name') throw e;
       if (!other)

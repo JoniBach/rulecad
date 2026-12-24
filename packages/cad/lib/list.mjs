@@ -3,6 +3,7 @@
 // thread, length and head with its mass and the packs it is bought in, wires by gauge, the printed parts with their
 // grams and an estimate of the minutes, and the beams' cut list (each mark, the bars to buy and the cuts on each:
 // @rulecad/frames' cutList).
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { placeItems, jointValues } from '@rulecad/model-link';
 import { screwModel, pinModel, magnetModel } from '@rulecad/fixings';
 import { peekRuleSet as loadRuleSet } from './rules.mjs';

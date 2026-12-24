@@ -2,7 +2,9 @@
 // of the checks of a mount's plate and screws (mount.plate, mount.screw, mount.engagement) is given at each level it
 // can be. finding-values.fixture.json holds each case's findings, { level, code, values, text }, as they were before
 // those checks were cut into numbers, a verdict and a sentence.
-import { motorModel, mountModel } from '../motors.mjs';
+import { motorModel, mountModel, load } from '../motors.mjs';
+
+await load(); // (every rule set these cases read, before the first is made at import: issue #509)
 
 const n17 = motorModel('nema17');
 

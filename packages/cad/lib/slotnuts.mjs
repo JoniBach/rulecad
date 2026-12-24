@@ -7,6 +7,7 @@
 //     no way in, so the check fails and names the nut of that thread that goes in through the opening.
 //   frame.preload: the nuts with a way in that a join closes and none that stays open (the other end capped): they
 //     go into the slot before that join is made. cad order and the build page list them at the step that makes it.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { nutFor } from '@rulecad/frames';
 import { fixingModel } from '@rulecad/fixings';
 import { framesContext } from './beams.mjs';

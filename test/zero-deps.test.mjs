@@ -142,11 +142,16 @@ for (const p of packages)
             `${p}/${f} imports ${from} without depending on it`,
           ); // (a file of one, such as @rulecad/rules/nema17.json)
       }
-      // (a peer may be loaded when it's asked for, as Manifold is: any other import() could reach for anything; a type's
-      // import('./x.mjs') in a comment loads nothing)
+      // (a peer may be loaded when it's asked for, as Manifold is; and a rule set's module, named in full as a string, as
+      // the rule set indexes of fixings, frames and motors load each set when asked, issue #509: a bundler sees it as it
+      // sees a static import. Any other import() could reach for anything; a type's import('./x.mjs') in a comment
+      // loads nothing)
       for (const [, from] of src.replace(/^\s*(\*|\/\/).*$/gm, '').matchAll(/\bimport\(\s*([^)]*)\)/g))
         assert.ok(
-          PEERS.some((peer) => from === `'${peer}'`) && pj.peerDependencies?.[from.slice(1, -1)],
+          (PEERS.some((peer) => from === `'${peer}'`) && pj.peerDependencies?.[from.slice(1, -1)]) ||
+            (/^'@rulecad\/rules\/[a-z0-9][\w.-]*\.mjs'$/.test(from) &&
+              !from.includes('..') &&
+              pj.dependencies?.['@rulecad/rules']),
           `${p}/${f} loads ${from} as it runs`,
         );
       // node: as a module name, not a property; asking whether there is a process at all (globalThis.process?.) is safe anywhere

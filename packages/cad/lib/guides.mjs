@@ -11,6 +11,7 @@
 // fitting wheel-plate) on its sliding joint over the face "on" names, its wheels bought items held to it, rolling in the
 // V tracks either side over the stretch from..from + length; wheels on a face with no V track are refused with why. A
 // slider is a printed part (the fitting slider) on its sliding joint along the slot "on" names. Units: mm, N, N m, kg.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import jscad from '@jscad/modeling';
 import {
   railModel,

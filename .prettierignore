@@ -9,6 +9,10 @@ packages/*/*.d.mts
 packages/rules/*.mjs
 !packages/rules/test.mjs
 packages/rules/outlines/*.mjs
+# the index of the rule sets a package reads, and cad's import of them all, made by scripts/rule-index.mjs and checked
+# byte for byte against it
+packages/*/rule-index.mjs
+packages/cad/lib/kit-sets.mjs
 packages/viewer/site/three.min.js
 packages/viewer/site/model-link/
 packages/viewer/site/printcheck.mjs

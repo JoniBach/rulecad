@@ -2,6 +2,7 @@
 // drawing from what a set says a part mounts by (so whoever read a datasheet can compare the two by eye), and cad
 // rules draft pulls the figures out of a datasheet's text for a person to choose from. Nothing here writes a value
 // the kit trusts: a draft is all "estimate" until someone has checked it.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';

@@ -15,6 +15,9 @@ import {
   GUIDE_DEFAULTS,
 } from '../frames.mjs';
 import { SETS } from '../catalogue.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 const P = '2020-misumi-hfs5';
 const rod = rodCarriageModel(P, {}),

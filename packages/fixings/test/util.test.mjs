@@ -33,6 +33,9 @@ import {
 import * as model from '../model.mjs';
 import { OUT as drawOut } from '../draw.mjs';
 import { materialOf as strengthMaterialOf, MATERIALS } from '../strength.mjs';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFixings();
 
 test('the internal subpath is the module fixings itself reads its helpers from', () => {
   for (const k of ['r3', 'mm', 'isNum', 'shown', 'near', 'finding'])

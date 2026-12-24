@@ -13,6 +13,7 @@
 // writes), off the cut list; its findings say how it prints and what stops it.
 // Its operations ("ops": cut, mitre, tap, access, drill, counterbore, pocket, notch, deburr) are @rulecad/frames': each
 // is cut into its preview, a mitre into its envelope too, and their findings (beam.op) are the beam's.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import * as frames from '@rulecad/frames';
 import crypto from '#crypto';
 import {

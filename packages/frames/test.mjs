@@ -8,6 +8,10 @@ import { pointInPolygon as inside } from '@rulecad/fea/geom';
 import jscad from '@jscad/modeling';
 import { fileURLToPath } from 'node:url';
 import { shippedModules } from '../../scripts/shipped.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await Promise.all([loadFrames(), loadFixings()]);
 
 const {
   beamModel,

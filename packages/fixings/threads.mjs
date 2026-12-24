@@ -361,12 +361,16 @@ export function threadModel(spec, o = {}) {
     byLine = (DEFAULTS.thread_lines.value * line * P) / basicTooth,
     least = Math.max(byLayers, byLine);
   if (P < least - 1e-9) {
+    // (the smallest thread of its form that would print, named where every thread's set is loaded: with one not
+    // loaded, a smaller one might be missed, so the pitch that would print is said instead; issue #509)
+    let unloaded = false;
     const family = b.fx
       ? threadNames(o)
           .map((t) => {
             try {
               return fixingModel(t, {}, { sets: o.sets });
-            } catch {
+            } catch (failed) {
+              if (/** @type {any} */ (failed)?.code === 'rules.not-loaded') unloaded = true;
               return null;
             }
           })
@@ -379,7 +383,7 @@ export function threadModel(spec, o = {}) {
         `${DEFAULTS.thread_layers.value} layers to a pitch (${mm(byLayers)} mm at ${pr.cite('layer')} ` +
         `${mm(layer)} mm) and a tooth a line deep (a pitch of ${mm(r3(byLine))} mm at ${pr.cite('line')} ` +
         `${mm(line)} mm). ` +
-        ((family
+        ((family && !unloaded
           ? `The smallest ${b.fx.form} thread that would print is ${family.thread} (${mm(family.pitch)} mm pitch)`
           : `A pitch of ${mm(r3(least))} mm or more would print`) +
           `. ` +

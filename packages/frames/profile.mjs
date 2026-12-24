@@ -5,7 +5,7 @@
 // Every profile, slot family and slot nut is a rule set in @rulecad/rules, so the numbers are open data and live
 // there. A section is drawn in x (across, its width) and y (up, its height), with the middle of its envelope at the
 // origin; the beam runs along z. Its faces are top (+y), bottom (-y), front (-x) and back (+x). Units: mm, degrees.
-import { SETS, FIELDS, OUTLINES } from './catalogue.mjs';
+import { SETS, FIELDS, OUTLINES, peek, setNames, threadSetName } from './catalogue.mjs';
 import { polygonSection, torsionConstant, signedArea, gap } from './section.mjs';
 import { pointInPolygon } from '@rulecad/fea/geom';
 import { isNum, shown, near, mm2 } from '@rulecad/fixings/internal';
@@ -81,10 +81,8 @@ const guess = (name, among) => {
   const g = among.map((a) => [near(String(name), a), a]).sort((a, b) => a[0] - b[0])[0];
   return g && g[0] <= 3 ? ` (did you mean ${g[1]}?)` : '';
 };
-const ofPart = (part) =>
-  Object.values(SETS)
-    .filter((s) => s.part === part)
-    .map((s) => s.name);
+// (the kit's sets of a part, by the catalogue's index: loaded or not)
+const ofPart = (part) => setNames(part);
 
 /** @returns {string[]} the names of the profiles in the catalogue */
 export const profiles = () => ofPart('profile');
@@ -337,11 +335,9 @@ function threadSet(written, find) {
     const s = find(n);
     if (s?.part === 'thread') return s;
   }
-  return (
-    Object.values(SETS).find(
-      (s) => s.part === 'thread' && String(s.rules.thread?.value).toLowerCase() === w.toLowerCase(),
-    ) ?? null
-  );
+  // (found by the thread the index says each set is for, then read: refused where that set is not loaded yet)
+  const n = threadSetName((t) => t.toLowerCase() === w.toLowerCase());
+  return n ? SETS[n] : null;
 }
 // A face's slots as its rule writes them: one family or "closed" for all of them, or one of either per slot
 function faceSlots(what, name, rule, written, count) {
@@ -731,7 +727,7 @@ export function profileModel(which, change = {}, given = {}) {
         'frames.name',
         `${what}: ${name}: material names a material's rule set, and there is no "${v('material')}"${guess(
           v('material'),
-          Object.keys(SETS).filter((n) => SETS[n].rules.density),
+          setNames().filter((n) => peek(n)?.rules.density),
         )}`,
         { field: 'material' },
       );

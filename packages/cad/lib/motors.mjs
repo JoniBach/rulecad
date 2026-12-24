@@ -2,6 +2,7 @@
 // slider is the motor turning), and the assembly can say what it has to do: "loads" on joints or masses on links.
 // From those, what reaches each loaded joint through the meshes and planetaries, whether the joint holds with the
 // power on and off, and whether the shaft and its mount are fit for it.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { motorModel, motorParts, mountModel, performance } from '@rulecad/motors';
 import { env } from './env.mjs';
 import { stageEfficiency } from '@rulecad/gears';

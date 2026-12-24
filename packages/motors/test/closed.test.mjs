@@ -7,6 +7,9 @@ import jscad from '@jscad/modeling';
 import { ops } from '@rulecad/shapes';
 import { motors, motorModel, motor, motorParts, mount, bore } from '@rulecad/motors';
 import { assertClosed } from '../../../test/closed.mjs';
+import { load as loadMotors } from '@rulecad/motors';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadMotors();
 
 const cases = [];
 const add = (name, make) => cases.push([name, make]);

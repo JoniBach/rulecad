@@ -21,6 +21,9 @@ import { statics, sizing } from '@rulecad/fea/frame';
 import { discretise, optimise } from '@rulecad/topopt';
 import plaSet from '@rulecad/rules/pla.json' with { type: 'json' };
 
+// (fixings, frames and motors load their rule sets when asked, issue #509: every one is loaded here, as cad loads them)
+await Promise.all(['fixings', 'frames', 'motors'].map(async (p) => (await import(`@rulecad/${p}`)).load()));
+
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} against ${b}`);
 const PLA = { strength: 39, name: 'PLA' };
 // PLA's values as @rulecad/rules gives them, in its own spelling

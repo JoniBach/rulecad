@@ -305,6 +305,15 @@ test('a kept build is keyed by the kit figures its helper packages read: a corre
         assert.ok(spec in inputs.figures, `${name}/${f} reads ${spec}, which is not in the key`);
   }
   assert.notEqual(design.buildSaltOf(corrected), salt, 'a corrected M3 figure builds again');
+  // a set the helpers load only when asked (issue #509), named in their rule-index.mjs and imported nowhere up front:
+  // its figures are in the key all the same, and a corrected one builds again
+  const m4 = fs.readFileSync(require2.resolve('@rulecad/rules/m4.mjs'), 'utf8');
+  assert.equal(inputs.figures['@rulecad/rules/m4.mjs'], m4, "fixings' M4 figures, loaded when asked, are in the key");
+  const m4Corrected = {
+    ...inputs,
+    figures: { ...inputs.figures, '@rulecad/rules/m4.mjs': m4.replace(/"value": ([\d.]+)/, '"value": 99$1') },
+  };
+  assert.notEqual(design.buildSaltOf(m4Corrected), salt, 'a corrected M4 figure builds again');
 });
 
 // Issue #757. A kept build's key held design.mjs, fixings.mjs and frames.mjs of cad's own code, but a build also runs
@@ -381,6 +390,8 @@ const LEFT_OUT = {
     'which files a design read, and their digest: the key and a kept build hold those files by their text',
   'names.mjs': 'which names are allowed',
   'board-work.mjs': "runs the board engine's solids and checks in a thread: the engine is in a board's key (engineId)",
+  'kit-sets.mjs':
+    "loads every rule set frames, fixings and motors can load, before a design runs (issue #509): those sets are in the key by their text (kitFigures reads each package's rule-index.mjs), so whether one was loaded changes no build",
 };
 // The packages those modules import: the kit's helper packages a design calls are in the key by their code
 // (buildInputs), JSCAD by its version, the board engine by engineId; these are not, and why

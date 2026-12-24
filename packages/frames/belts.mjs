@@ -11,7 +11,7 @@
 // clamp's the carriage's top, the idler block's its own end toward a. Units: mm, N, kg, grams.
 import jscad from '@jscad/modeling';
 import { hole, holeModel, fixingModel, counterbore, washerModel, engagement } from '@rulecad/fixings';
-import { SETS } from './catalogue.mjs';
+import { SETS, peek, setNames } from './catalogue.mjs';
 import { FITTING_DEFAULTS, options, profileOf, printerOf, ccw, combine, screwOf, sold, slotSide } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, bendMargin } from './panel.mjs';
 import { isNum, shown, mm2 as mm, r3, up, finding, fig, keep, ruleAt } from '@rulecad/fixings/internal';
@@ -111,11 +111,8 @@ export const BELT_DEFAULTS = {
 };
 
 // ---------- the sets ----------
-const known = (part) =>
-  Object.values(SETS)
-    .filter((s) => s.part === part)
-    .map((s) => s.name)
-    .sort();
+// (the kit's sets of a part, by its index: loaded or not)
+const known = (part) => setNames(part).sort();
 const setOf = (what, key, part, name) => {
   const s = SETS[String(name ?? '').toLowerCase()];
   if (!s || s.part !== part)
@@ -209,7 +206,7 @@ function motorOf(what, name) {
       `${what}: ${s.name} is not a square-bodied motor with four tapped mounting holes (a NEMA frame's): a belt plate holds one of those, ${known(
         'motor',
       )
-        .filter((n) => fig(SETS[n], 'mount_pattern') === 'square')
+        .filter((n) => peek(n) && fig(peek(n), 'mount_pattern') === 'square')
         .join(' or ')}`,
       { field: 'input' },
     );

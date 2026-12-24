@@ -8,6 +8,9 @@ import assert from 'node:assert/strict';
 import jscad from '@jscad/modeling';
 import { check } from '@rulecad/printcheck';
 import { motorModel, mount, mountModel } from '@rulecad/motors';
+import { load as loadMotors } from '@rulecad/motors';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadMotors();
 
 const { cuboid } = jscad.primitives,
   { subtract } = jscad.booleans,

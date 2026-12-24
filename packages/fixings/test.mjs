@@ -7,6 +7,9 @@ import { check } from '@rulecad/printcheck';
 import * as shapes from '@rulecad/shapes';
 import { fileURLToPath } from 'node:url';
 import { shippedModules } from '../../scripts/shipped.mjs';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFixings();
 
 // A pattern written in pieces to keep the lines short: the pieces' sources joined, with the last piece's flags.
 const pattern = (...parts) => new RegExp(parts.map((p) => p.source).join(''), parts.at(-1).flags);
@@ -2612,6 +2615,10 @@ test('refused by name before any geometry: a pocket, a seat or a blind hole deep
         'fixingsFor',
         'lengthFor',
         'screwGroup',
+        // (the load step names rule sets, not a fixing: its refusals are in test/lazy-rules.test.mjs)
+        'load',
+        'isLoaded',
+        'ruleSets',
         ...PIN_FUNCTIONS,
       ].includes(k),
   ))

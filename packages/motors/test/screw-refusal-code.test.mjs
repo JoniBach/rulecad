@@ -3,6 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mountModel, motorModel } from '../motors.mjs';
+import { load as loadMotors } from '@rulecad/motors';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadMotors();
 
 test("a screw fixings cannot read is refused under the mount's name with fixings' code", () => {
   const motor = motorModel('nema17');

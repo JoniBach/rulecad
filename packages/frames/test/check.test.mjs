@@ -9,6 +9,9 @@ import { builtinModules, createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { checkFrame, structuralModel, FRAME_CHECK } from '@rulecad/frames/check';
 import { joinStiffness } from '@rulecad/frames';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 // A 20 x 20 aluminium extrusion's figures (about a Misumi HFS5-2020's), as a frame's input takes them
 const ALU = {

@@ -16,7 +16,10 @@ your printer or your parts. If you measured something:
   figures by kind into the README's "How far to trust the numbers", and `test/trust-note.test.mjs` fails until the
   count is current (so does a rule added or removed, and a reading added to a bench ledger). Run
   `node scripts/rule-modules.mjs` too and commit the `<set>.mjs` it writes: the libraries read each set from that
-  module, made from its `.json`, and `packages/rules/test/modules.test.mjs` fails until it matches.
+  module, made from its `.json`, and `packages/rules/test/modules.test.mjs` fails until it matches. A new set (or a
+  set renamed) for fixings, frames or motors also needs `node scripts/rule-index.mjs`, which writes the index each of
+  those packages loads its sets by (`packages/<name>/rule-index.mjs`) and cad's import of them all
+  (`packages/cad/lib/kit-sets.mjs`): commit those too. `test/rule-index.test.mjs` fails until they match.
 
 Kinds, from most to least trusted: `measured` (you checked it), `spec` (the maker's or a standard body's own document,
 named in the source), `community` (a widely used figure from anyone else: a shop's listing, a wiki, KiCad's library, a

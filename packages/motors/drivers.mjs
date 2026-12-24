@@ -1,11 +1,10 @@
 // Drivers and the power budget. A stepper's current is set on its driver: the driver's limits and the trimmer's voltage
 // follow from it, and the supply's size follows from the whole machine. Figures come from the rule sets; findings are in
 // the kit's shape: { level, text, code, values }.
-import a4988 from '@rulecad/rules/a4988.mjs';
-import drv8825 from '@rulecad/rules/drv8825.mjs';
-import tmc2209 from '@rulecad/rules/tmc2209.mjs';
+// (the drivers, by name, each loaded when asked: await motors.load(['tmc2209']); catalogue.mjs, issue #509)
+import { catalogue } from './catalogue.mjs';
 
-const SETS = { a4988, drv8825, tmc2209 };
+const SETS = catalogue.SETS;
 const n3 = (x, d = 3) => String(Number(x.toFixed(d)));
 /** How much of a supply's power reaches the coils: a chopper driver, about. */
 export const DRIVER_EFFICIENCY = 0.85;
@@ -19,8 +18,10 @@ export const DRIVER_EFFICIENCY = 0.85;
  *   per coil; vrefMax: the most voltage the reference pin takes
  */
 export function driver(name, { variant } = {}) {
-  const set = SETS[String(name).toLowerCase()];
-  if (!set) throw new Error(`driver: no driver "${name}" (${Object.keys(SETS).join(', ')})`);
+  // (a driver's set: refused with rules.not-loaded until it is loaded; a motor's name is no driver)
+  const n = String(name).toLowerCase(),
+    set = catalogue.names('driver').includes(n) ? SETS[n] : undefined;
+  if (!set) throw new Error(`driver: no driver "${name}" (${catalogue.names('driver').join(', ')})`);
   if (variant != null && !set.variants?.[variant])
     throw new Error(
       `driver: ${set.name} has no variant "${variant}" (${Object.keys(set.variants || {}).join(', ') || 'none'})`,

@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url';
 import jscad from '@jscad/modeling';
 import { checkJoint, CODES } from '@rulecad/fixings/check';
 import { fixingsFor } from '@rulecad/fixings';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFixings();
 
 const { primitives, booleans, transforms } = jscad,
   F = fixingsFor({}),

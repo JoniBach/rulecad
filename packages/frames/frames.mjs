@@ -34,6 +34,9 @@
  * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
  * @typedef {import('./finding-type.mjs').Level} Level
  */
+// (the load step: the kit's rule sets are loaded when asked, await frames.load([...]), before the calls that read
+// them; issue #509)
+export { load, isLoaded, ruleSets } from './catalogue.mjs';
 export * from './profile.mjs';
 export { beamModel, beam, beamAnchor, printable, workOrder } from './beam.mjs';
 export { blindKeyBlocked } from './keyreach.mjs';

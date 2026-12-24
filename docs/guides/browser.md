@@ -39,11 +39,19 @@ it from a plate, reads a NEMA 17 motor's mounting holes and an aluminium beam's 
 
 ```js
 import { booleans, primitives, measurements } from '@jscad/modeling';
-import { fixingModel, hole } from '@rulecad/fixings';
-import { motorModel } from '@rulecad/motors';
-import { profileModel } from '@rulecad/frames';
+import * as fixings from '@rulecad/fixings';
+import * as motors from '@rulecad/motors';
+import * as frames from '@rulecad/frames';
 import { leafModel, flexureMaterial } from '@rulecad/flexures';
 import pla from '@rulecad/rules/pla.mjs';
+
+// the rule sets this page reads, each fetched now and no other: the M3 thread, the motor and the beam
+await fixings.load(['m3']);
+await motors.load(['nema17']);
+await frames.load(['profile-2020-misumi-hfs5']);
+const { fixingModel, hole } = fixings,
+  { motorModel } = motors,
+  { profileModel } = frames;
 
 const m3 = fixingModel('M3x12 cap'); // an M3 cap screw, 12 mm long
 const plate = booleans.subtract(
@@ -69,6 +77,11 @@ document.body.append(
   `A 40 mm PLA leaf spring: ${spring.stiffness.toFixed(2)} N/mm.`,
 );
 ```
+
+fixings, frames and motors load their rule sets when asked, so a page fetches only the sets it uses: `await
+frames.load(['profile-2020-misumi-hfs5'])` fetches that profile's set and the sets it names (its slot, its bore's
+thread), and nothing else. A call that reads a set not loaded yet is refused with `rules.not-loaded`, which names the
+set and the load to make; `load()` with no names loads every set, and `load(['slot_nut'])` every set of a part.
 
 Serve the folder (step 3 says how) and open the page. The kit's own test (`test/cdn.browser.mjs`) runs this example
 through the published map.

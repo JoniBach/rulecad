@@ -32,8 +32,20 @@ import {
   bendT,
   PANEL_DEFAULTS,
 } from './panel.mjs';
-import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt, passOn, reason } from '@rulecad/fixings/internal';
+import {
+  isNum,
+  shown,
+  mm2 as mm,
+  r3,
+  up,
+  finding,
+  ruleAt,
+  passOn,
+  reason,
+  rethrowUnloaded,
+} from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+import { needThreads } from './catalogue.mjs';
 /**
  * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
  */
@@ -163,6 +175,7 @@ export function hingeModel(profile, o = {}) {
     pfx = fixingModel(pin);
     dfx = screwOf(what, dsc, 'button', k.pr);
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${what}: pin and screw are threads, as 'M3' (got ${shown(pin)}, ${shown(dsc)}): ${reason(e)}`);
   }
   const ph = screwOf(what, pin, 'cap', k.pr).hd,
@@ -735,11 +748,14 @@ export function magnetCatchModel(profile, o = {}) {
     sc = screwOf(what, sd.thread, 'button', k.pr),
     w = sd.cell,
     wall = r3(up(3 * k.line, 0.1));
+  // (every thread it may try is loaded first, or all are named at once: issue #509)
+  needThreads(['M3', 'M4', 'M5', 'M6', 'M8', 'M10'], what);
   const washers = ['M3', 'M4', 'M5', 'M6', 'M8', 'M10']
       .map((t) => {
         try {
           return washerModel(t);
-        } catch {
+        } catch (failed) {
+          rethrowUnloaded(failed);
           return null;
         }
       })
@@ -759,6 +775,7 @@ export function magnetCatchModel(profile, o = {}) {
   try {
     seat = seatOf({});
   } catch (e) {
+    rethrowUnloaded(e);
     // (no seller's pull for that size, fixings.pull, is drawn with a pull of 1 N, and said so; anything else is refused)
     if (e?.code !== 'fixings.pull') passOn(e, `${what}: ${reason(e, 'magnetSeatModel', 'magnetModel')}`);
     seat = seatOf({ pull: 1 });

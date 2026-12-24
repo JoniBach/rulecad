@@ -4,6 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { beltLayout, beltSpans, railModel } from '../frames.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 // the README's layout: an MGN12H rail 300 mm long from 30 mm on a 400 mm 2020, the kit's NEMA 17, GT2 pulley and idler
 const m = railModel('rail-mgn12', { length: 300, variant: 'MGN12H' }),

@@ -1,5 +1,6 @@
 // Drivers and supplies in an assembly: each stepper's driver is named by the bought item it plugs into, the current it is
 // set to is checked and the trimmer's voltage said, and the supply is held against the whole machine's draw.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { driver as driverModel, setting, powerBudget } from '@rulecad/motors';
 import { positive } from './ranges.mjs';
 

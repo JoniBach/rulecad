@@ -16,7 +16,7 @@
 // imports no Node built-in, so it runs in a browser.
 import jscad from '@jscad/modeling';
 import { fixingsFor, DEFAULTS, threads, MATERIALS, MATERIAL_CLASSES } from './fixings.mjs';
-import { classOfStock, mm, mm2, shown } from './util.mjs';
+import { classOfStock, mm, mm2, shown, rethrowUnloaded } from './util.mjs';
 import hexkeySet from '@rulecad/rules/hexkey.mjs';
 
 const { mat4, vec3 } = jscad.maths;
@@ -809,7 +809,8 @@ function lipsTake(F, alloy, fx, D, w) {
   try {
     limit = F.seating(fx, { head: 'button', material: { name, rules }, force: 1 }).limit;
     full = fullOf(F, fx);
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return null;
   }
   const K = DEFAULTS.nut_factor.value,
@@ -860,7 +861,8 @@ function printedThreads(F, m) {
   return [{}, { mate: 'bought' }].flatMap((o) => {
     try {
       return [F.threadModel(m, { internal: true, length: (m.pitch ?? 1) * 4, ...o })];
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       return []; // (no thread the fixings draw for it this way)
     }
   });
@@ -1303,7 +1305,8 @@ const materialRead = (F, fx, said) => {
     try {
       const e = F.engagement(fx, { depth: 1, material: m });
       return { name: e.material ?? m, cls: e.class, set: e.material != null };
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       return null;
     }
   };
@@ -1331,7 +1334,8 @@ const NUTS = ['hex', 'square', 'lock'];
 function holeDrawn(F, fx, kind) {
   try {
     return F.holeModel(fx, { kind });
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return null;
   }
 }
@@ -1349,6 +1353,7 @@ export function screwNamed({ F, material }, x, what) {
   try {
     fx = F.fixingModel(String(x.screw), {}, { anyLength: true });
   } catch (e) {
+    rethrowUnloaded(e);
     throw new Error(`${what}: ${e.message}`);
   }
   if (!['screw', 'thread'].includes(fx.item))
@@ -1361,6 +1366,7 @@ export function screwNamed({ F, material }, x, what) {
     try {
       F.printedBoltModel(fx, { length: fx.length ?? 20, material });
     } catch (e) {
+      rethrowUnloaded(e);
       throw new Error(`${what}: ${e.message.replace(/^printedBoltModel: /, '')}`);
     }
   }
@@ -1441,6 +1447,7 @@ export function hardwareGiven({ F }, x, what, { fx, form, wantNut }) {
     try {
       washer = F.washerModel(fx.thread);
     } catch (e) {
+      rethrowUnloaded(e);
       throw new Error(`${what}: ${e.message}`);
     }
   }
@@ -1449,6 +1456,7 @@ export function hardwareGiven({ F }, x, what, { fx, form, wantNut }) {
     try {
       nutModel(wantNut);
     } catch (e) {
+      rethrowUnloaded(e);
       throw new Error(`${what}: ${e.message}`);
     }
   }
@@ -2031,7 +2039,8 @@ function seatNutOf({ nutModel, wantNut }, end) {
       const n = nutModel(kind);
       if (across >= n.flats - 0.05 && across <= n.flats + 1 && (!seatNut || wantNut === kind))
         seatNut = { kind, model: n, across };
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       // (not a nut the fixings know: no nut seat of this kind)
     }
   }
@@ -2188,7 +2197,8 @@ function threadedEnd({ F, fx }, end) {
   try {
     const t = F.threadModel(fx, { internal: true, length: Math.max(end.depth, fx.pitch * 2) });
     if (end.free > fx.major - 2 * fx.pitch && end.free < fx.major + 1) return t;
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     // (no thread the fixings know for it: the hole is read as plain)
   }
   return null;
@@ -2238,7 +2248,8 @@ function endInDrawnHole(J, S, say, { hit, endValues }) {
   if (hit.kind === 'insert') {
     try {
       end.insert = F.insertModel(fx.thread);
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       end.insert = null;
     }
   }
@@ -2446,6 +2457,7 @@ function soldLength({ F, fx, form, washer }, { end }, stack, intoMat) {
     const pick = F.lengthFor(r3(stack), fx, { into, head: form, ...(washer ? { washer: true } : {}) });
     return { pick, none: null, need: pick.need };
   } catch (e) {
+    rethrowUnloaded(e);
     return { pick: null, none: e.message.replace(/^lengthFor: /, ''), need: null };
   }
 }
@@ -2471,7 +2483,8 @@ function needOf({ F, fx }, end, intoMat) {
       depth: 1,
       material: end.kind === 'pilot' ? 'plastic' : intoMat.known ? intoMat.name : (intoMat.cls ?? 'plastic'),
     }).need;
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return null;
   }
 }
@@ -2491,6 +2504,7 @@ function lengthDrawn({ F, fx, form, given }, { end }, say, { grip, pick, need })
   try {
     model = F.screwModel(fx, { length: L, head: form });
   } catch (e) {
+    rethrowUnloaded(e);
     sold = false;
     model = F.screwModel(fx, { length: L, head: form, anyLength: true });
     if (given != null) say('fasten.length', 'fail', e.message.replace(/^screw: /, ''));
@@ -2530,7 +2544,8 @@ function threadMostOf({ F, fx }, sc) {
         Math.floor(((DEFAULTS.nut_factor.value * fx.major * strip) / DEFAULTS.load_margin.value / 1000) * 100 + 1e-9) /
         100,
     };
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return null;
   }
 }
@@ -2951,7 +2966,8 @@ function seatTakesSays(J, S, say, { bearR, boreR, values, seatMat }) {
         material: seatMat.name,
         ...(torque != null ? { torque: torque * 1000 } : fx.printed ? { force: 1 } : {}),
       });
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       st = null;
     }
   } // (a printed bolt has no proof load to tighten to: only what the seat takes is read)
