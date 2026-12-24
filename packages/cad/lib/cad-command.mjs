@@ -133,7 +133,7 @@ const openInSlicer = (f) => {
       );
   } catch (e) {
     const said = String(e?.stderr || '').trim() || e?.message || String(e),
-      where = path.relative(WS, f) || f;
+      where = path.relative(wsRoot(), f) || f;
     throw new Error(
       process.platform === 'darwin'
         ? `${where} is written, but Bambu Studio couldn't open it (${said}). Install Bambu Studio, or open the file in the slicer you use`
