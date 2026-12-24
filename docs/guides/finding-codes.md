@@ -226,6 +226,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `wire.length` | info | A wire's length with its loop, and how it changes as the joints move. | Nothing to do: cut it to the length given. |
 | `wire.run` | info, warn | A wire's run along the frame and the clips that hold it. | Nothing to do; move the run where it warns. |
 | `workspace.outside` | refused | A design would read outside its own project's folder (through a link, a hard link, or the cache key), so it is not run. | Keep the design's files plain files of its own project, and the cache key outside the workspace. |
+| `workspace.root` | refused | A program opened a workspace without a folder, or with a memory host whose folder is not the one given. | Give openWorkspace the workspace's folder, and a memory host made with the same root. |
 | `workspace.untrusted` | refused | The workspace is not trusted to run its designs, or a design lies outside it. | Read its designs, then run cad trust once in that workspace. |
 
 ## @rulecad/fea

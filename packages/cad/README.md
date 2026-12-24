@@ -21,6 +21,7 @@ from rules and checked as it turns. [The worked examples](EXAMPLES.md) build it 
   - [What `--json` answers](#what---json-answers)
   - [Projects and assemblies, by command](#projects-and-assemblies-by-command)
 - [The workspace](#the-workspace)
+  - [A workspace in a program](#a-workspace-in-a-program)
   - [Finding a rule set](#finding-a-rule-set)
   - [Your copies of the kit's rule sets](#your-copies-of-the-kits-rule-sets)
   - [What `cad rules check` holds a set to](#what-cad-rules-check-holds-a-set-to)
@@ -373,9 +374,13 @@ A workspace on the disc is `openWorkspace('/Users/me/designs')`, and a design is
 the host its files are read and written through (Node's file system unless given; a memory host's root must be the
 workspace's), its `cad.config.json` over the defaults (read the first time it is asked for, a file that doesn't read
 kept as `configError`), its rule folders (its own `rules/`, then the kit's), its folders (`paths.cache(…)`,
-`paths.exports(…)`) and the printer a project prints on. `locate`, `build`, `resolve`, `checkObject`,
+`paths.exports(…)`) and the printer a project prints on.
+
+`locate`, `build`, `resolve`, `checkObject`,
 `checkAssembly` and `buildAssembly` take `{ workspace }`; `withWorkspace(w, fn)` runs any other call in `w`, through
-every `await`. A build reads only its own workspace's settings, rule sets and files, through its own host, and keeps
+every `await`.
+
+A build reads only its own workspace's settings, rule sets and files, through its own host, and keeps
 what it makes in that workspace's `.cache/`. A host set with `useHost(memoryHost(files))` is a workspace of its own at
 the memory host's root, with no `CAD_WORKSPACE` needed. Code that imports `WS`, `paths`, `config` or `RULE_DIRS`
 works on: `WS` is the command's workspace, found as above, and the others read whichever workspace a call runs in.
