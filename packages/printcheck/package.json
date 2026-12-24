@@ -11,6 +11,10 @@
     "./codes": {
       "types": "./codes.d.mts",
       "default": "./codes.mjs"
+    },
+    "./worker": {
+      "types": "./worker.d.mts",
+      "default": "./worker.mjs"
     }
   },
   "files": [
@@ -20,6 +24,11 @@
     "codes.d.mts",
     "finding-type.mjs",
     "finding-type.d.mts",
+    "worker.mjs",
+    "worker.d.mts",
+    "worker-protocol.mjs",
+    "worker-protocol.d.mts",
+    "dist",
     "README.md",
     "LICENSE"
   ],
@@ -45,6 +54,7 @@
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
   "scripts": {
+    "prepack": "node ../../scripts/worker-bundle.mjs",
     "test": "node --test"
   },
   "types": "./printcheck.d.mts"

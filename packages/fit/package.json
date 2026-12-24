@@ -4,12 +4,29 @@
   "description": "Do these parts fit? The closest gap between two meshes, fast enough for whole keyboards.",
   "type": "module",
   "exports": {
-    "types": "./fit.d.mts",
-    "default": "./fit.mjs"
+    ".": {
+      "types": "./fit.d.mts",
+      "default": "./fit.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    },
+    "./worker": {
+      "types": "./worker.d.mts",
+      "default": "./worker.mjs"
+    }
   },
   "files": [
     "fit.mjs",
     "fit.d.mts",
+    "codes.mjs",
+    "codes.d.mts",
+    "worker.mjs",
+    "worker.d.mts",
+    "worker-protocol.mjs",
+    "worker-protocol.d.mts",
+    "dist",
     "README.md",
     "LICENSE"
   ],
@@ -35,10 +52,14 @@
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
   "scripts": {
+    "prepack": "node ../../scripts/worker-bundle.mjs",
     "test": "node --test"
   },
   "dependencies": {
     "@rulecad/printcheck": "^0.9.0"
   },
+  "bundles": [
+    "@rulecad/printcheck"
+  ],
   "types": "./fit.d.mts"
 }

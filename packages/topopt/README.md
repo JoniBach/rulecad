@@ -110,6 +110,40 @@ cell still left hanging (here none), but the smoothed surface can lean past the 
 steps. Printcheck, on this one's surface, finds 26.5 mm² of sliced layers past 45° and a ledge 0.5 mm wide at z 60.6:
 read its findings, and support or reshape what it names.
 
+## Run it in a worker
+
+An optimisation takes seconds to minutes (the example at the top, half a minute), and a page that runs it on its own
+thread stops answering until it ends. `@rulecad/topopt/worker` runs it in a Web Worker, tells the page of each step
+as it is made, and can be stopped part way:
+
+<!-- no-run: a page's code: Web Workers are a browser's, not Node's -->
+
+```js
+import { discretise } from '@rulecad/topopt';
+import { topoptWorker } from '@rulecad/topopt/worker';
+
+const opt = topoptWorker();
+const spec = discretise({ /* as at the top */ });
+const result = await opt.optimise(spec, { onStep: (s) => draw(s.density) }); // as optimise(spec) gives it
+stopButton.onclick = () => opt.cancel(); // the run's promise fails with the code worker.cancelled
+```
+
+Each step comes to `onStep` with a copy of its densities. The spec is copied to the worker, as `discretise` gives it; a
+`backend` cannot be sent (it is code): the worker solves with `@rulecad/fea`'s own. The docs site's topology page runs
+its beam this way.
+
+The worker starts at the first call and answers one call at a time, in turn. What a call is given is copied to it,
+so it must be plain values, arrays and objects (no functions). A refusal comes back as an error with the same words
+and code as the function's own. `cancel()` stops the worker at once: every call still waiting fails with the code
+`worker.cancelled`, and the next call starts a new worker; `close()` does the same when the page is done with it.
+
+The worker's module, `dist/worker.mjs`, is the package and everything it imports in one file, made when the package
+is packed for npm, so it loads as published with no import map (a worker cannot use the page's import map, so a
+module that imports another package by its name does not load in one as it is). It is found beside `worker.mjs`;
+give `{ url }` if you serve it from somewhere else. Loaded from a CDN, the worker is started through a small module of
+the page's own, as a browser starts workers only from the page's own site. It needs Web Workers: a browser, Deno or
+Bun. In Node, call the package's functions directly.
+
 ## How it works
 
 The density method (SIMP: solid isotropic material with penalisation). Each cell has a density from 0 to 1, starting

@@ -123,6 +123,9 @@ jobs:
           node-version: 24 # npm 11.5 or later for trusted publishing
           registry-url: https://registry.npmjs.org
       - run: npm ci --ignore-scripts # no dependency's install script runs where the token can be asked for
+      # npm publish runs each package's own prepack, as npm pack does: the viewer's site, cad's build digest, and the
+      # Web Worker bundles of printcheck, fit, fea and topopt (scripts/worker-bundle.mjs, esbuild, which needs no
+      # install script of its own)
       - run: node scripts/publish.mjs
   releases:
     needs: [plan, publish]

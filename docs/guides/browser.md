@@ -143,3 +143,15 @@ default export is the same object. The libraries use the `.mjs` form, so they lo
 - `import pla from '@rulecad/rules/pla.json' with { type: 'json' }` works in Node, in a bundler and through an import
   map, but not through esm.sh or jsDelivr's `+esm`.
 - `await (await fetch(url)).json()` reads any rule set file as data, such as one of your own.
+
+## Heavy work off the page's thread
+
+A print check of a large model, a fit between two big meshes, a fine finite-element solve and above all a topology
+optimisation take from a second to minutes, and a page that runs them on its own thread stops answering meanwhile.
+`@rulecad/printcheck`, `@rulecad/fit`, `@rulecad/fea` and `@rulecad/topopt` each offer `./worker`
+(`import { printcheckWorker } from '@rulecad/printcheck/worker'`), which runs the same functions in a Web Worker and
+gives each call as a promise: `await printcheckWorker().check(faces, printer)`. topopt's reports each step as it goes
+and can be stopped part way. A worker cannot use the page's import map, so each package ships its worker's module
+built into one file, `dist/worker.mjs`, that needs none; it loads the same way from a CDN and from your own copy of
+the files. With a bundler, make sure that file is served too, and give its address as `{ url }` if it moves. Each
+package's README says more under "Run it in a worker".

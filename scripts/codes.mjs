@@ -581,7 +581,8 @@ function laminaTable(registry) {
 }
 
 // The codes cad check gives each object, in the order it checks them, for the Checks section of cad's README: cad's
-// own, then the print checks it runs through @rulecad/printcheck
+// own, then the print checks it runs through @rulecad/printcheck (its findings: not the refusals of its Web Worker
+// entry, worker.*, which cad check never gives)
 export const CAD_CHECKS = [
   ['cad', 'schema'],
   ['cad', 'units'],
@@ -598,7 +599,12 @@ function cadChecks(packages) {
   const out = [];
   for (const [pkg, which] of CAD_CHECKS) {
     const reg = packages[pkg]?.registry ?? {},
-      codes = which === '*' ? Object.keys(reg).sort() : [which];
+      codes =
+        which === '*'
+          ? Object.keys(reg)
+              .filter((c) => !c.startsWith('worker.'))
+              .sort()
+          : [which];
     for (const c of codes) {
       const e = reg[c];
       if (e) out.push(`- **\`${c}\`** (${levelsSaid(e.levels)}): ${e.meaning} ${e.fix}`);

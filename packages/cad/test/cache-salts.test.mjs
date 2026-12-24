@@ -47,6 +47,10 @@ const edit = (file, was, now) => {
   return { [file]: text.replace(was, now) };
 };
 
+// files that decide no result: the finding codes' list, the tests, and the Web Worker entry (worker.mjs, the page's side;
+// worker-body.mjs, what runs in the worker; worker-protocol.mjs, their messages), which no key reads
+const NOT_RESULTS = ['test.mjs', 'codes.mjs', 'worker.mjs', 'worker-body.mjs', 'worker-protocol.mjs'];
+
 test("the densities are kept by every module of topopt's that decides them, and by none that only draws a result", () => {
   const seen = [];
   codeWith({}, seen);
@@ -59,7 +63,7 @@ test("the densities are kept by every module of topopt's that decides them, and 
   // every module of the package is one or the other: a module added to topopt is read by one key or the other
   const modules = fs
     .readdirSync(topoptDir)
-    .filter((f) => f.endsWith('.mjs') && !['test.mjs', 'topopt.mjs', 'codes.mjs'].includes(f)); // codes.mjs only lists the finding codes: no key reads it
+    .filter((f) => f.endsWith('.mjs') && !NOT_RESULTS.includes(f) && f !== 'topopt.mjs');
   assert.deepEqual(modules.filter((f) => !read.includes(f)).sort(), ['draw.mjs']);
   // and the key reads them as they run: the same as from the files
   const problem = { size: [40, 20], volume: 0.4 };
@@ -114,9 +118,7 @@ test('a change to draw.mjs, which only draws a result, keeps the densities key, 
   assert.equal(optimise.densitiesKey(problem, codeWith(drawn)), was);
   // the shape's key (and a part's analysis's) reads topopt whole: every module, draw.mjs among them
   const whole = optimise.moduleSource('@rulecad/topopt');
-  for (const file of fs
-    .readdirSync(topoptDir)
-    .filter((f) => f.endsWith('.mjs') && !['test.mjs', 'codes.mjs'].includes(f)))
+  for (const file of fs.readdirSync(topoptDir).filter((f) => f.endsWith('.mjs') && !NOT_RESULTS.includes(f)))
     assert.ok(whole.includes(topoptFile(file)), `${file} is in the shape's key`);
 });
 

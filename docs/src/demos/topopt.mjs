@@ -1,5 +1,10 @@
-// @rulecad/topopt, live: the MBB beam optimised step by step in a worker. The canvas shows the whole beam (the half
-// the optimiser works on, and its mirror image across the line of symmetry); the chart, the compliance falling.
+// @rulecad/topopt, live: the MBB beam optimised step by step in a worker, through the package's own Web Worker entry
+// (@rulecad/topopt/worker), so the page stays responsive while it runs. The canvas shows the whole beam (the half the
+// optimiser works on, and its mirror image across the line of symmetry); the chart, the compliance falling. The half
+// beam is that of Andreassen et al. (2011)'s 88-line code: its left edge is the line of symmetry (held across), its
+// bottom right corner rests on a roller (held up), and a unit load pushes down on its top left corner.
+import { topoptWorker } from '@rulecad/topopt/worker';
+
 const el = document.getElementById('demo'),
   canvas = el.querySelector('#beam'),
   chart = el.querySelector('#chart'),
@@ -18,8 +23,33 @@ const ctx = canvas.getContext('2d'),
   small = document.createElement('canvas');
 small.width = 2 * nx;
 small.height = ny;
-let worker = null,
-  history = [];
+const worker = topoptWorker();
+let history = [],
+  running = 0;
+
+// The problem: the grid's nodes numbered as @rulecad/fea's grid() numbers them, the longer side changing slowest
+function spec(volume, filter) {
+  const node = (i, j) => i * (ny + 1) + j,
+    dofs = 2 * (nx + 1) * (ny + 1),
+    fixed = new Uint8Array(dofs),
+    force = new Float64Array(dofs);
+  for (let j = 0; j <= ny; j++) fixed[2 * node(0, j)] = 1;
+  fixed[2 * node(nx, 0) + 1] = 1;
+  force[2 * node(0, ny) + 1] = -1;
+  return {
+    grid: { nx, ny, h: 1 },
+    passive: new Int8Array(nx * ny),
+    fixed,
+    loads: [{ name: 'load', force, weight: 1, size: 1 }],
+    material: { E: 1, nu: 0.3 },
+    thickness: 1,
+    volume,
+    filter,
+    penal: 3,
+    projection: false,
+    steps: 1000,
+  };
+}
 
 // Densities as a picture: solid white, empty black; row 0 of the grid is the bottom of the beam
 function draw(density) {
@@ -55,34 +85,39 @@ function plot() {
 }
 
 function run() {
-  worker?.terminate();
+  worker.cancel(); // (a run still going is stopped: its promise fails, and is left unsaid, below)
   history = [];
   const volume = Number(volumeIn.value),
-    filter = Number(filterIn.value);
-  worker = new Worker(new URL('./topopt-worker.mjs', import.meta.url), { type: 'module' });
-  worker.onmessage = ({ data }) => {
-    if (data.done) {
-      readout.textContent = `${data.converged ? 'Settled' : 'Stopped'} after ${data.steps} steps in ${data.seconds.toFixed(1)} s: compliance ${data.compliance.toFixed(2)}, ${(data.volume * 100).toFixed(0)}% of the beam filled.${volume === 0.5 && filter === 1.5 ? ' The 88-line code gives 127 steps and 218.80 for this beam.' : ''}`;
-      stop.disabled = true;
-      worker = null;
-      return;
-    }
-    history.push(data.compliance);
-    draw(data.density);
-    plot();
-    readout.textContent = `step ${data.step}: compliance ${data.compliance.toFixed(2)}, largest change ${data.change.toFixed(3)}`;
-  };
-  worker.onerror = (e) => {
-    readout.textContent = `the run stopped: ${e.message}`;
-    stop.disabled = true;
-  };
+    filter = Number(filterIn.value),
+    me = ++running;
   stop.disabled = false;
-  worker.postMessage({ nx, ny, volume, filter });
+  worker
+    .optimise(spec(volume, filter), {
+      onStep: (s) => {
+        if (me !== running) return;
+        history.push(s.compliance);
+        draw(s.density);
+        plot();
+        readout.textContent = `step ${s.step}: compliance ${s.compliance.toFixed(2)}, largest change ${s.change.toFixed(3)}`;
+      },
+    })
+    .then(
+      (r) => {
+        if (me !== running) return;
+        readout.textContent = `${r.converged ? 'Settled' : 'Stopped'} after ${r.steps} steps in ${r.seconds.toFixed(1)} s: compliance ${r.history.at(-1).toFixed(2)}, ${(r.volume * 100).toFixed(0)}% of the beam filled.${volume === 0.5 && filter === 1.5 ? ' The 88-line code gives 127 steps and 218.80 for this beam.' : ''}`;
+        stop.disabled = true;
+      },
+      (e) => {
+        if (me !== running || e.code === 'worker.cancelled') return;
+        readout.textContent = `the run stopped: ${e.message}`;
+        stop.disabled = true;
+      },
+    );
 }
 go.addEventListener('click', run);
 stop.addEventListener('click', () => {
-  worker?.terminate();
-  worker = null;
+  running++;
+  worker.cancel();
   stop.disabled = true;
   readout.textContent = `stopped at step ${history.length}: compliance ${history.at(-1)?.toFixed(2) ?? 'none yet'}`;
 });

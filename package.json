@@ -9,7 +9,7 @@
   "license": "MIT",
   "scripts": {
     "test": "node scripts/test.mjs",
-    "test:browser": "node --test --test-concurrency=1 test/viewer.browser.mjs test/docs.browser.mjs test/live.browser.mjs test/exports.browser.mjs test/cad-core.browser.mjs test/cdn.browser.mjs",
+    "test:browser": "node --test --test-concurrency=1 test/viewer.browser.mjs test/docs.browser.mjs test/live.browser.mjs test/exports.browser.mjs test/cad-core.browser.mjs test/cdn.browser.mjs test/worker.browser.mjs",
     "types": "node scripts/types.mjs",
     "docs": "node packages/viewer/scripts/build.mjs && node docs/build.mjs",
     "format": "prettier --write \"{packages,test,scripts,docs}/**/*.{mjs,js}\" && prettier --write \"{packages,test,scripts,docs}/**/*.{mjs,js}\" --log-level warn",

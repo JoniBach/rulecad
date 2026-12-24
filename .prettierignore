@@ -17,6 +17,9 @@ packages/viewer/site/three.min.js
 packages/viewer/site/model-link/
 packages/viewer/site/printcheck.mjs
 packages/viewer/site/robots/
+# the Web Worker entries' bundles, made by scripts/worker-bundle.mjs (each package's prepack, the docs and viewer builds)
+packages/*/dist/
+packages/viewer/site/printcheck/
 # code copied from another project as it was published, byte for byte (packages/pcb/vendor/README.md)
 packages/pcb/vendor/
 # designs copied into people's workspaces, written in the designs' own style (no semicolons): they stay as people get

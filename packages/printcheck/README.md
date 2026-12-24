@@ -190,6 +190,39 @@ To run or test one check on its own: `PRINT_CHECKS` (the checks, in the order `c
 it can't read, as `check()` does) and `notedTicks(findings)` (the last step, which turns a tick another finding
 contradicts into a note).
 
+## Run it in a worker
+
+Checking a large model takes seconds (a model of 100,000 triangles takes about six), and a page that checks on its
+own thread stops answering meanwhile. `@rulecad/printcheck/worker` runs the same check in a Web Worker:
+
+<!-- no-run: a page's code: Web Workers are a browser's, not Node's -->
+
+```js
+import { printcheckWorker } from '@rulecad/printcheck/worker';
+
+const pc = printcheckWorker();
+const printer = { bed: 256, overhang: 45, layer: 0.2 };
+const findings = await pc.check(faces, printer); // as check(faces, printer) gives them
+const quick = await pc.check(triangles, printer, { slice: false }); // a Float32Array from an STL: 9 numbers a triangle
+pc.close();
+```
+
+`check` takes the faces as a list, as `check()` does, or as a typed array of triangles (x, y, z of each corner, nine
+numbers a triangle, as an STL reader gives them); either way they go to the worker as one typed array, handed over
+rather than copied corner by corner.
+
+The worker starts at the first call and answers one call at a time, in turn. What a call is given is copied to it,
+so it must be plain values, arrays and objects (no functions). A refusal comes back as an error with the same words
+and code as the function's own. `cancel()` stops the worker at once: every call still waiting fails with the code
+`worker.cancelled`, and the next call starts a new worker; `close()` does the same when the page is done with it.
+
+The worker's module, `dist/worker.mjs`, is the package and everything it imports in one file, made when the package
+is packed for npm, so it loads as published with no import map (a worker cannot use the page's import map, so a
+module that imports another package by its name does not load in one as it is). It is found beside `worker.mjs`;
+give `{ url }` if you serve it from somewhere else. Loaded from a CDN, the worker is started through a small module of
+the page's own, as a browser starts workers only from the page's own site. It needs Web Workers: a browser, Deno or
+Bun. In Node, call the package's functions directly.
+
 ## Stability
 
 Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
