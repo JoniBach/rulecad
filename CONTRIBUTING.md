@@ -14,7 +14,9 @@ your printer or your parts. If you measured something:
 - **Or a pull request**: change the value in `packages/rules/<set>.json`, set `"kind": "measured"`, and say how in
   `"rule"` and where in `"source"`. Set `"checked"` to the date. Then run `node scripts/trust-note.mjs`: it counts the
   figures by kind into the README's "How far to trust the numbers", and `test/trust-note.test.mjs` fails until the
-  count is current (so does a rule added or removed, and a reading added to a bench ledger).
+  count is current (so does a rule added or removed, and a reading added to a bench ledger). Run
+  `node scripts/rule-modules.mjs` too and commit the `<set>.mjs` it writes: the libraries read each set from that
+  module, made from its `.json`, and `packages/rules/test/modules.test.mjs` fails until it matches.
 
 Kinds, from most to least trusted: `measured` (you checked it), `spec` (the maker's or a standard body's own document,
 named in the source), `community` (a widely used figure from anyone else: a shop's listing, a wiki, KiCad's library, a
