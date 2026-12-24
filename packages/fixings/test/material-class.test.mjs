@@ -11,6 +11,9 @@ import * as internal from '@rulecad/fixings/internal';
 import { holeModel, engagement, fixingModel } from '../fixings.mjs';
 import { ENGAGEMENT } from '../model.mjs';
 import { threadedHoleModel } from '../threads.mjs';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFixings();
 
 // What each of the kit's material sets is, by what it is made of: its class, said here once by hand
 const MADE_OF = {

@@ -7,6 +7,7 @@
 // spring for a frame's solve, saying whether it was measured on the joint rig, and when, or is an estimate),
 // join.fitting (a kind whose fitting comes later), and join.drop (a beam held by one join and nothing else, a mass on it:
 // its drop, from the frame's own solve or on the joint rig, a prediction cad measured turns into the join's spring).
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { JOINS, JOIN_SCALE, joinModel } from '@rulecad/frames';
 import { placeItems } from '@rulecad/model-link';
 import { beamOf, beamPlace, framesContext } from './beams.mjs';

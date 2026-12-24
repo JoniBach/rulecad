@@ -6,6 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bracketModel, plateModel } from '../frames.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 const coded = (m, code) => m.findings.filter((f) => f.code === code);
 

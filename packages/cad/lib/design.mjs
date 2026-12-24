@@ -16,6 +16,7 @@
 // it hands back its circuit as data, and the tool makes the board's solid from it (boardBuild).
 // Builds are cached in .cache/builds/, by everything they're made from (CAD_NO_CACHE=1 to skip), and a lamina's slow
 // stages apart in .cache/stages/<design>/, a folder for each design (see stageStore).
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { spawnSync } from '#child-process';
 import { env } from './env.mjs';
 import { CadError, located, lineOf, near } from './errors.mjs';
@@ -333,14 +334,20 @@ const helperSources = (dir, read = source) =>
 // not the workspace's rules/ that a build's key reads by name: a release of @rulecad/rules that corrects one builds
 // again. Only the files imported, so a release that changes another set (a keyboard's) keeps every build. A set is
 // imported as the module made from its .json (m3.mjs, issue #508: a JSON module does not load from a CDN) or, as
-// before, as the .json itself: either is read.
-const KIT_FIGURE = /^import\s[^;]*?\sfrom\s+'(@rulecad\/rules\/[^']+\.(?:json|mjs))'/gm;
+// before, as the .json itself: either is read. Most sets are not imported up front but loaded when asked (issue #509),
+// each named by a line of the package's generated index (its rule-index.mjs, where each set's line ends in a load
+// function that imports @rulecad/rules/<set>.mjs): every set the index can load is read too, so a corrected thread or
+// profile builds again whether or not the design happened to load it.
+const KIT_FIGURE =
+  /^import\s[^;]*?\sfrom\s+'(@rulecad\/rules\/[^']+\.(?:json|mjs))'|^\s*"[^"]+":\s*\{[^\n]*\bload:\s*\(\)\s*=>\s*import\('(@rulecad\/rules\/[^']+\.mjs)'\)/gm;
 function kitFigures(dir) {
   const from = path.join(dir, 'package.json'),
     out = {};
   for (const f of host.list(dir).filter((x) => x.endsWith('.mjs') && x !== 'test.mjs' && !x.startsWith('.')))
-    for (const [, spec] of host.readText(path.join(dir, f)).matchAll(KIT_FIGURE))
+    for (const [, imported, indexed] of host.readText(path.join(dir, f)).matchAll(KIT_FIGURE)) {
+      const spec = imported ?? indexed;
       out[spec] ??= host.readText(resolveFrom(spec, from));
+    }
   return out;
 }
 /**

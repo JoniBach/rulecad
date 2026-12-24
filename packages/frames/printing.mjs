@@ -11,7 +11,7 @@
 // Units: mm, grams, newtons, MPa.
 import x1c from '@rulecad/rules/x1c.mjs';
 import { fixingModel } from '@rulecad/fixings';
-import { SETS } from './catalogue.mjs';
+import { SETS, every, needThreads } from './catalogue.mjs';
 import { pointInPolygon } from '@rulecad/fea/geom';
 import { outline, section } from './profile.mjs';
 import { isNum, shown, mm2 as mm, r3, up as stepUp, finding } from '@rulecad/fixings/internal';
@@ -296,8 +296,9 @@ export function printedProfile(series, o = {}) {
       field: 'pull',
       got: o.pull,
     });
-  const nuts = Object.values(SETS)
-    .filter((s) => s.part === 'slot_nut' && familyOf(v(s, 'slot')) === family && v(s, 'nut_kind') === kind)
+  // (a printed slot is drawn round every nut of its family: all the slot nuts are read)
+  const nuts = every('slot_nut', what)
+    .filter((s) => familyOf(v(s, 'slot')) === family && v(s, 'nut_kind') === kind)
     .sort((a, b) => a.name.localeCompare(b.name));
   const width = Math.max(...nuts.map((s) => v(s, 'width'))),
     height = Math.max(...nuts.map((s) => v(s, 'height'))),
@@ -361,6 +362,7 @@ export function printedProfile(series, o = {}) {
     solid = r3(series - cavityDepth),
     yc = r3(-cavityDepth / 2);
   // the ends: the largest thread whose heat-set insert, with its wall and a line to spare, fits in the solid under the slot
+  needThreads(END_THREADS, what); // (every thread it may try is loaded first, or all are named at once: issue #509)
   const endThread = END_THREADS.find((t) => {
     const f = fixingModel(t).figures,
       h = f.insert_hole?.value,
@@ -751,11 +753,8 @@ export function printOptions(what, x) {
 
 // the widest nut made for a slot's family, for its hold: the family's own nuts, any kind
 const widestNut = (slot) =>
-  Object.values(SETS)
-    .filter(
-      (s) =>
-        s.part === 'slot_nut' && familyOf(v(s, 'slot')) === slot.nutFamily && v(s, 'width') <= slot.cavityWidth + 1e-9,
-    )
+  every('slot_nut', 'the hold of a printed slot')
+    .filter((s) => familyOf(v(s, 'slot')) === slot.nutFamily && v(s, 'width') <= slot.cavityWidth + 1e-9)
     .sort((a, b) => v(b, 'width') - v(a, 'width') || v(a, 'length') - v(b, 'length'))[0] ?? null;
 
 /**
@@ -1254,7 +1253,9 @@ function boreEnd(p, kind, line) {
   if (bores.length !== 1) return null;
   const [bore] = bores,
     room = roomAt(p, bore.at, bore.diameter / 2),
-    passes = END_THREADS.filter((t) => fixingModel(t).major <= bore.diameter + 1e-9);
+    passes = (needThreads(END_THREADS, 'a printed beam'), END_THREADS).filter(
+      (t) => fixingModel(t).major <= bore.diameter + 1e-9,
+    );
   const fits = (t) => {
     const f = fixingModel(t).figures;
     return kind === 'insert'

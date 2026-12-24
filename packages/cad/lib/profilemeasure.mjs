@@ -3,6 +3,7 @@
 // model's shape, so it goes into the person's own workspace with its source and licence, and nowhere else: the kit
 // holds only outlines drawn for it. What is read off it (size, slots, bores) is measurement: kind derived, to check
 // against the bar in hand.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

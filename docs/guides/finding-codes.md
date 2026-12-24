@@ -347,6 +347,8 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `pin.tolerance` | info | Filament is sold within a tolerance coarser than the fit asked. | Measure the reel the pin is cut from. |
 | `preload.force` | info | The clamp force a torque gives a screw, by its nut factor K. | Nothing to do: a figure to read. |
 | `preload.proof` | pass, warn, fail | A screw's preload against its proof load. | Tighten to less, or use a stronger class of screw. |
+| `rules.not-loaded` | refused | A call reads a rule set that is not loaded yet. fixings, frames and motors load their rule sets when asked, so a page fetches only those it uses; the message names the set and the load to make. | Run the load the message gives first (await fixings.load(["m4"]), or load() for every set), then the call. |
+| `rules.unknown` | refused | load was given a name that is no set of the package's index (a path, an address, a set the package does not read, or a mistyped name): nothing is fetched. | Name the set as ruleSets() lists it, or the part it is of (thread, slot_nut). |
 | `screwLoad.margin` | pass, warn, fail | A screw's load against what it carries, with the margin asked. | A larger thread, more screws, or less load. |
 | `screwLoad.slip` | pass, warn | Whether a joint clamped by its preload slips under the load across it. | More preload, more screws, or a pin to take the load across. |
 | `seating.face` | warn | The face a head seats on is narrower than the head. | Draw a flat for the head, or add a washer. |

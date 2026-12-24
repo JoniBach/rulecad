@@ -3,6 +3,7 @@
 // from the parts as drawn (volume and density), the bought parts' rules, the loads the assembly declares with a mass and
 // the task's payload: one list (lib/carried.mjs pointMasses) that every check here, the motor checks and the guides'
 // carriage checks read. Findings in the assembly's shape.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
 import { env } from './env.mjs';
 import { jacobian } from '@rulecad/robots';

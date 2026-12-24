@@ -408,6 +408,20 @@ export const codes = {
     meaning: 'Whether a joint clamped by its preload slips under the load across it.',
     fix: 'More preload, more screws, or a pin to take the load across.',
   },
+  'rules.not-loaded': {
+    levels: ['refused'],
+    meaning:
+      'A call reads a rule set that is not loaded yet. fixings, frames and motors load their rule sets when asked, ' +
+      'so a page fetches only those it uses; the message names the set and the load to make.',
+    fix: 'Run the load the message gives first (await fixings.load(["m4"]), or load() for every set), then the call.',
+  },
+  'rules.unknown': {
+    levels: ['refused'],
+    meaning:
+      "load was given a name that is no set of the package's index (a path, an address, a set the package does " +
+      'not read, or a mistyped name): nothing is fetched.',
+    fix: 'Name the set as ruleSets() lists it, or the part it is of (thread, slot_nut).',
+  },
   'seating.face': {
     levels: ['warn'],
     meaning: 'The face a head seats on is narrower than the head.',

@@ -14,7 +14,7 @@
 // in. A carriage's frame: x along the beam about its middle, y and z as a holder's. Units: mm, N, N m, kg, grams.
 import jscad from '@jscad/modeling';
 import { hole, holeModel, fixingModel, engagement, counterbore, DEFAULTS as FIX } from '@rulecad/fixings';
-import { SETS } from './catalogue.mjs';
+import { SETS, setNames, needThreads } from './catalogue.mjs';
 import {
   FITTING_DEFAULTS,
   options,
@@ -136,11 +136,8 @@ export const ROD_DEFAULTS = {
 // ---------- the sets ----------
 // each rod layout's and rod carriage's bearing set, so that rodMargin reads the set the model was made from
 const BEARING_SETS = new WeakMap();
-const known = (part) =>
-  Object.values(SETS)
-    .filter((s) => s.part === part)
-    .map((s) => s.name)
-    .sort();
+// (the kit's sets of a part, by its index: loaded or not)
+const known = (part) => setNames(part).sort();
 // the sets read from given (given.sets, else given.load) rather than the kit's: a layout says which, so that a finding
 // can say whose figure it took (a workspace's own copy, measured, or the kit's)
 const OWN_SETS = new WeakSet();
@@ -191,6 +188,7 @@ function motorFigures(what, s) {
   if (typeof thread !== 'string') {
     // plain holes (a geared motor's ears): the largest metric thread whose major fits the hole, through it to a nut
     const d = fig(s, 'mount_hole_diameter');
+    needThreads(['M5', 'M4', 'M3', 'M2.5', 'M2'], what); // (every thread it may try is loaded first: issue #509)
     thread = ['M5', 'M4', 'M3', 'M2.5', 'M2'].find((t) => fixingModel(t).major <= d - 0.15 + 1e-9);
     if (!thread)
       refuse('frames.fit', `${what}: ${s.name}'s ${mm(d)} mm mounting holes take no metric screw from M2 up`, {
@@ -1143,6 +1141,7 @@ export function rodCarriageModel(profile, o = {}) {
   let pilots = null,
     hardware = [];
   if (nut) {
+    needThreads(['M2', 'M2.5', 'M3', 'M4', 'M5'], what); // (every thread it may try is loaded first: issue #509)
     const th = ['M2', 'M2.5', 'M3', 'M4', 'M5'].filter((x) => fixingModel(x).major <= nut.hole - 0.3 + 1e-9).at(-1),
       need = engagement(th, { depth: 1, material: k.mat.name }).need,
       lens = [...(fixingModel(th).figures.lengths?.value ?? [])].sort((a, b) => a - b);
@@ -1418,6 +1417,7 @@ export function endstopMountModel(profile, o = {}) {
     sc = screwOf(what, sd.thread, 'cap', k.pr),
     S = loadOf(what, o.load, ROD_DEFAULTS.switchLoad.value);
   // the switch's screws: the largest metric thread through its holes, through its body into pilots in the block
+  needThreads(['M3', 'M2.5', 'M2'], what); // (every thread it may try is loaded first: issue #509)
   const th = ['M3', 'M2.5', 'M2'].find((x) => fixingModel(x).major <= hd - 0.3 + 1e-9);
   if (!th)
     refuse('frames.fit', `${what}: ${sw.name}'s ${mm(hd)} mm holes take no screw from M2 up`, { field: 'sizes' });

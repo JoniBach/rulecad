@@ -3,6 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { motorModel, performance } from '@rulecad/motors';
+import { load as loadMotors } from '@rulecad/motors';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadMotors();
 
 const bldc = motorModel('bldc2204'),
   at = (m, speed) => performance(m, { speed }).motor.torque,

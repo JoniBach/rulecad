@@ -22,6 +22,7 @@
 // The steps of the parts that are not beams (and not a join's fitting) follow the assembly's order (lib/order.mjs); a
 // part a beam would stand over the screws of goes on before that beam. Every screw is held to what the assembly order
 // found stands over it (its covers): where no build reaches one, the build is refused with that reason.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { squareness, CUT_DEFAULTS, JOIN_PLAY } from '@rulecad/frames';
 import { placeItems } from '@rulecad/model-link';
 import path from '#path';

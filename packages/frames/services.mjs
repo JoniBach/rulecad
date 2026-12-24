@@ -23,8 +23,20 @@ import {
   screwOf,
 } from './fitting.mjs';
 import { partSetup, loadOk, weigh, closingFindings, bendT, bendMargin, sidePart, sideToFit } from './panel.mjs';
-import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt, passOn, reason } from '@rulecad/fixings/internal';
+import {
+  isNum,
+  shown,
+  mm2 as mm,
+  r3,
+  up,
+  finding,
+  ruleAt,
+  passOn,
+  reason,
+  rethrowUnloaded,
+} from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+import { needThreads } from './catalogue.mjs';
 /**
  * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
  */
@@ -679,7 +691,8 @@ export function deviceMountModel(profile, o = {}) {
     let dk = 0;
     try {
       dk = screwOf(what, r.mount_hole_thread.value, o.deviceHead ?? 'button', printerOf(what, o.printer)).dk;
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       // (no such screw head for the device: no room is left for one)
     }
     const c = half + dk / 2 + FITTING_DEFAULTS.reach.value,
@@ -728,10 +741,12 @@ export function deviceMountModel(profile, o = {}) {
     // the largest screw its holes pass whose head sits whole on the board, the holes being where they are from its edges
     const edge = r3(Math.min(...holes.map(([x, y]) => Math.min(w / 2 - Math.abs(x), d / 2 - Math.abs(y))))),
       dkOf = (t, h) => fixingModel(t).figures[h === 'cap' ? 'head' : `${h}_head`]?.value;
+    if (!o.screw) needThreads(['M5', 'M4', 'M3', 'M2.5', 'M2'], what); // (every thread it may try is loaded first: #509)
     const passes = (o.screw ? [o.screw] : ['M5', 'M4', 'M3', 'M2.5', 'M2']).filter((t) => {
       try {
         return fixingModel(t).major <= dia - 0.15;
-      } catch {
+      } catch (failed) {
+        rethrowUnloaded(failed);
         return false;
       }
     });
@@ -923,6 +938,7 @@ export function dragChainEndModel(profile, o = {}) {
   try {
     major = fixingModel(o.screw).major;
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${what}: screw: ${reason(e)}`);
   }
   const flange = o.flange ?? SERVICE_DEFAULTS.chainFlange.value,

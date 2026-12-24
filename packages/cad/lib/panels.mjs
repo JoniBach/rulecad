@@ -5,6 +5,7 @@
 // printed clips placed at a pitch along each edge, each with a fasten into its beam's slot. With "door" it is a door:
 // it stands off the faces on printed hinges along one beam, turns on a revolute joint (poses <id>-shut and <id>-open),
 // has a handle and a magnet catch, and the screws through it are fastens with their holes cut in it. Units: mm.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import {
   panelModel,
   panel,

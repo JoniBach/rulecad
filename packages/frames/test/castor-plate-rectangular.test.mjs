@@ -5,6 +5,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { castorPlateModel, footModel, levellingFootModel, stackingFootModel, END_DEFAULTS } from '../frames.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 const S = 39; // PLA's strength, MPa (pla.strength)
 // the closed form: a plate t thick and w wide, bent by M at its root, is stressed 6 M / (w t²)

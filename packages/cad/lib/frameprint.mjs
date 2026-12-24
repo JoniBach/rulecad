@@ -27,6 +27,7 @@
 // <beam>.break=<kg>), and the figure measured goes to the plastic's set: the modulus a printed beam bends at
 // (beam_modulus, or beam_modulus_z for one printed standing up) and the stress it breaks at (beam_strength, _z).
 // Units: mm, N, N·mm, MPa, kg.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { frame as solveFrame, subdivide } from '@rulecad/fea/frame';
 import { PRINTED_SERIES, PRINTED_DEFAULTS, JOINS, beamCreep, printerFigures } from '@rulecad/frames';
 import { beamOf } from './beams.mjs';

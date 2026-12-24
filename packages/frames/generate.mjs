@@ -22,8 +22,9 @@ import { fixingModel } from '@rulecad/fixings';
 import { beamModel } from './beam.mjs';
 import { blindKeyBlocked } from './keyreach.mjs';
 // (generate's messages say three decimals, fixings' mm, where the rest of frames says two)
-import { shown, r3, mm, passOn, reason } from '@rulecad/fixings/internal';
+import { shown, r3, mm, passOn, reason, rethrowUnloaded } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+import { needThreads, every } from './catalogue.mjs';
 
 /**
  * The kinds of frame there are, each with the size it takes (inside and outside: [width, depth, height], or a
@@ -214,13 +215,15 @@ export function frameModel(kind, o = {}) {
   try {
     m = generate(kind, o, [0, 0, 0]);
   } catch (e) {
+    rethrowUnloaded(e);
     // an outside too small for the beams, or for the join's taps, is refused counting the feet and caps as well: what
     // they add does not hang on the size, so it is read from the same frame made a metre larger each way
     const roomy = Array.isArray(o.outside) && o.inside == null && o.outside.every((v) => typeof v === 'number');
     let less = null;
     try {
       if (roomy) less = addedBy(kind, generate(kind, { ...o, outside: o.outside.map((v) => v + 1000) }, [0, 0, 0]));
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       less = null; // (the larger frame is refused as well: the refusal at the size asked stands)
     }
     if (!less?.some((x) => Math.abs(x) > 1e-9)) throw e;
@@ -296,6 +299,7 @@ function generate(kind, o, less) {
   try {
     P = profileModel(o.profile, {}, o.given ?? {});
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${w}: ${reason(e)}`);
   }
   if (Math.abs(P.width - P.height) > 1e-9)
@@ -346,6 +350,8 @@ function generate(kind, o, less) {
       { field: 'join.nut', got: join.nut },
     );
   buildable(w, join, o.given);
+  // (every thread it may try is loaded first, or all are named at once: issue #509)
+  needThreads(['M3', 'M4', 'M5', 'M6', 'M8', 'M10'], w);
   // the slot nut a printed fitting (the join's, or a brace's bracket) is drawn for: the first that goes in through the
   // opening and that the kit (or given) has for the profile's slot, drop-in first
   const nutKinds = (kind) =>
@@ -353,7 +359,8 @@ function generate(kind, o, less) {
       slotted.every((f) => {
         try {
           return !!nutFor(P, f, t, { kind, given: o.given ?? {} });
-        } catch {
+        } catch (failed) {
+          rethrowUnloaded(failed);
           return false;
         }
       }),
@@ -412,6 +419,7 @@ function generate(kind, o, less) {
     try {
       ({ fix, reach } = footFix(FRAME_FEET[feet], o.profile, o.given, footWith));
     } catch (e) {
+      rethrowUnloaded(e);
       passOn(e, `${w}: feet: ${reason(e)}`);
     }
   }
@@ -800,7 +808,8 @@ function boughtReach(name, given) {
   let m;
   try {
     m = boughtFittingModel(name, { given: given ?? {} });
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return null; // (cad names a set it cannot read where the foot is fitted)
   }
   return m.stand != null ? { along: m.stand, across: (m.base ?? 0) / 2 } : null;
@@ -813,7 +822,8 @@ function capReach(e, given) {
   try {
     const m = boughtFittingModel(e.bought, { given: given ?? {} });
     return { along: m.thickness || 2, across: (m.width ?? 0) / 2 }; // (2: as bought.mjs draws one that gives none)
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return { along: 0, across: 0 }; // (cad names a set it cannot read where the cap is fitted)
   }
 }
@@ -857,7 +867,8 @@ function tapsFit(w, P, join, kind, by, inside, add, less) {
   let d;
   try {
     d = joinTapDepth(thread, P.material);
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return; // (a screw that cannot be read is refused where the join is made, by name)
   }
   const least = r3(2 * d),
@@ -874,10 +885,12 @@ function tapsFit(w, P, join, kind, by, inside, add, less) {
 
 // The bought sets of a kind of fitting (bought.mjs' fitting_kind), the kit's and those given
 function setsOf(fittingKind, given) {
+  every('fitting', 'a generated join'); // (the kit's bought fittings are all read: refused until they are loaded)
   return boughtFittings(given ?? {}).filter((n) => {
     try {
       return boughtFittingModel(n, { given: given ?? {} }).fittingKind === fittingKind;
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       return false; // (a set that cannot be read is no choice; cad names its fault where it is used)
     }
   });
@@ -959,7 +972,8 @@ function screwFault(P, kind, thread, head, profile, from = 'join.screw') {
   let fx;
   try {
     fx = fixingModel(thread.replace(/x\d+(\.\d+)?$/, ''));
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return null;
   } // (joinModel refuses a screw it cannot read)
   const f = fx.figures,
@@ -1023,7 +1037,8 @@ function keyFault(P, thread) {
         why = blindKeyBlocked(B, place, P.slots[place.slot], thread, fx, P.name.replace(/^profile-/, ''));
         if (why) break;
       }
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       why = null; // (a beam or screw that cannot be modelled is refused where the join is made, by name)
     }
     keyFaults.set(k, why);
@@ -1033,7 +1048,7 @@ function keyFault(P, thread) {
 
 // The screws (as join.screw takes them) a blind or end-tap join could take in this profile, none where it has no bore
 const endScrews = (P, kind, profile) =>
-  P.bores.length
+  P.bores.length && (needThreads(END_THREADS, `${profile}'s end bore`), true)
     ? END_THREADS.filter((t) => !screwFault(P, kind, t, headOf(kind), profile)).map((t) => `${t} ${headOf(kind)}`)
     : [];
 

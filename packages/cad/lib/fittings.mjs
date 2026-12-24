@@ -3,6 +3,7 @@
 // (their results kept in .cache/fitting). A join with "fitting": "printed" adds its own: placed from where the two beams
 // are, its screws into slot nuts in both as fastens (so the fasten checks choose their lengths and count them), and its
 // own stiffness in place of the join's estimate.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import path from '#path';
 import { env } from './env.mjs';
 import crypto from '#crypto';

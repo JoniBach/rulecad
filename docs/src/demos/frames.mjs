@@ -14,9 +14,14 @@ import {
   outline,
   section,
   joinModel,
+  load,
 } from '@rulecad/frames';
 import { screw, fixingModel } from '@rulecad/fixings';
 import { stage, triangles, slider, findingsList } from '../view3d.mjs';
+
+// (frames loads its rule sets when asked, issue #509: this page shows every profile, the nuts and carriers made for
+// each and the joins, so it loads every set; a page that draws one part loads that one: await load(['slot-nut-...']))
+await load();
 
 const { transform } = jscad.transforms;
 const el = document.getElementById('demo'),

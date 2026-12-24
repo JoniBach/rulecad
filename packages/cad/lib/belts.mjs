@@ -9,6 +9,7 @@
 // push is handed it (motorChecks, guideFindings, taskChecks) or asks for it here (loadsOn), so the checks give the same
 // findings in any order. The order rule: a belt's push is at the guide's or the task's own acceleration, or the
 // default, never at the acceleration the motor checks plan (lib/loads.mjs plannedAccel), which itself counts the push.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { BELT_DEFAULTS, beltRub } from '@rulecad/frames';
 import { placeItems, jointValues } from '@rulecad/model-link';
 import { mul } from '@rulecad/model-link/matrix';

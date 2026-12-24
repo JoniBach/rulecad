@@ -19,6 +19,10 @@ import {
   torsionConstant,
 } from '../frames.mjs';
 import { seating } from '@rulecad/fixings';
+import { load as loadFrames } from '@rulecad/frames';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await Promise.all([loadFrames(), loadFixings()]);
 
 // Timoshenko's series for a solid rectangle a wide, b thick (a >= b): J = a b³ (1/3 - 64 b / (π⁵ a) Σ tanh(nπa/2b) / n⁵)
 const timoshenko = (a, b) => {

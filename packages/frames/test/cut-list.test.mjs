@@ -5,6 +5,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { beamModel, cutList, cutListText, packBars } from '../frames.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 test('aluminium and steel tubes of one profile are bought and cut on bars of their own', () => {
   const c = cutList([

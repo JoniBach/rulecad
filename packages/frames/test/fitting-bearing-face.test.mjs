@@ -5,6 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bracketModel } from '../frames.mjs';
 import { screwOf } from '../fitting.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await Promise.all([loadFrames(), loadFixings()]);
 
 test("a corner bracket's screw heads bear on ISO 4762's dw, not the head's rim", () => {
   const sc = screwOf('test', 'M4', 'cap');

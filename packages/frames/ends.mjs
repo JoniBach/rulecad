@@ -25,7 +25,18 @@ import { FITTING_DEFAULTS, options, profileOf, ccw, combine, screwOf, seatLimit,
 import { partSetup, loadOk, weigh, closingFindings, bendMargin, marginFinding } from './panel.mjs';
 import { JOIN_TAP } from './join.mjs';
 import { section } from './profile.mjs';
-import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt, passOn, reason } from '@rulecad/fixings/internal';
+import {
+  isNum,
+  shown,
+  mm2 as mm,
+  r3,
+  up,
+  finding,
+  ruleAt,
+  passOn,
+  reason,
+  rethrowUnloaded,
+} from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
 /**
  * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
@@ -471,7 +482,8 @@ function padModel(what, kind, profile, o, keys, printedEnd = null) {
     let fx;
     try {
       fx = fixingModel(printedEnd);
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       refuse('frames.input', `${what}: thread is the printed end's thread, as 'M3' (got ${shown(printedEnd)})`, {
         field: 'thread',
         got: printedEnd,
@@ -632,6 +644,7 @@ export function levellingFootModel(profile, o = {}) {
   try {
     st = studOf(stud);
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(
       e,
       `${what}: stud is 'printed' (the first of ${END_DEFAULTS.studs.value.join(', ')} that fits), a printed trapezoidal thread as 'Tr20x4', or a bought foot's thread, as 'M8' (got ${shown(o.stud)}): ${reason(e)}`,
@@ -915,6 +928,7 @@ export function castorPlateModel(profile, o = {}) {
   try {
     len = lengthFor([t, top], o.thread, { into: 'nut', head: 'cap', washer });
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(
       e,
       `${what}: no ${o.thread} cap bolt sold reaches through ${mm(t)} mm of plate and the castor's ${mm(top)} mm top plate into a nut: ${reason(e)}`,

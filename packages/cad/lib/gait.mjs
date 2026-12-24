@@ -2,6 +2,7 @@
 // @rulecad/robots, and the checks run through it: stability, the swinging legs' clearance, each joint's torque against its
 // motor, and the sweep along the sequence for one leg hitting another or the body.
 //   "gait": { "legs": ["fl.foot.tip", …], "pattern": "trot", "stride": 40, "lift": 15, "period": 1.2, "height": 120, "mass": 1.5 }
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { chainFromMotion, fk, gait } from '@rulecad/robots';
 import { performance } from '@rulecad/motors';
 import { trainFrom, workingSpeed, atCurrent } from './motors.mjs';

@@ -9,7 +9,7 @@ import jscad from '@jscad/modeling';
 import { profileModel, section, beamFigures, outline, DEFAULTS } from './profile.mjs';
 import { opsOf, opCutters } from './ops.mjs';
 import { printOptions, printedOf } from './printing.mjs';
-import { isNum, shown, mm2 as mm, passOn, reason } from '@rulecad/fixings/internal';
+import { isNum, shown, mm2 as mm, passOn, reason, rethrowUnloaded } from '@rulecad/fixings/internal';
 import { anticlockwise } from '@rulecad/fea/geom';
 import { refuse } from '@rulecad/fea';
 /**
@@ -337,6 +337,7 @@ export function beamModel(profile, o = {}) {
   try {
     done = opsOf(b, list, beamAnchor, { printed: !!pr });
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${what}: ${reason(e, 'beamAnchor')}`);
   }
   for (const x of done.ops)

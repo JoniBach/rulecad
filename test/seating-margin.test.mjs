@@ -9,6 +9,9 @@ import assert from 'node:assert/strict';
 import { seating, fixingModel, DEFAULTS } from '@rulecad/fixings';
 import { seatLimit } from '../packages/frames/fitting.mjs';
 
+// (fixings, frames and motors load their rule sets when asked, issue #509: every one is loaded here, as cad loads them)
+await Promise.all(['fixings', 'frames', 'motors'].map(async (p) => (await import(`@rulecad/${p}`)).load()));
+
 const want = DEFAULTS.load_margin.value;
 
 test("frames' seatLimit names the torques it did before seating() kept the margin", () => {

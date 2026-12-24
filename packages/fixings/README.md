@@ -16,6 +16,7 @@ one rule set per thread, and this package holds no screw's numbers of its own. N
 **Contents**
 
 - [Where each thing lives](#where-each-thing-lives)
+- [Loading the thread sets](#loading-the-thread-sets)
 - [Start here: a plate with four counterbored holes and an insert boss](#start-here-a-plate-with-four-counterbored-holes-and-an-insert-boss)
 - [Naming a fixing](#naming-a-fixing)
   - [The model](#the-model)
@@ -45,7 +46,8 @@ one rule set per thread, and this package holds no screw's numbers of its own. N
 <!-- /contents -->
 
 ```js
-import { fixingModel, holeModel, hole, counterboreModel, nutPocketModel, screwModel, screw } from '@rulecad/fixings';
+import { fixingModel, holeModel, hole, counterboreModel, nutPocketModel, screwModel, screw, load } from '@rulecad/fixings';
+await load(['m3']);
 
 const m = fixingModel('M3x12 cap');                          // or 'M3', '1/4-20 x 1/2 button', 'M4 lock nut', 'K30x10'
 console.log(m.thread, m.pitch, m.head.diameter, m.figures.clearance.value, m.figures.clearance.kind, m.figures.tap_drill.value);
@@ -104,6 +106,7 @@ fully is refused as a figure in N·m given by mistake.
 
 | Section | Functions |
 |---|---|
+| [Loading the thread sets](#loading-the-thread-sets) | `load`, `isLoaded`, `ruleSets` |
 | [Start here](#start-here-a-plate-with-four-counterbored-holes-and-an-insert-boss) | A whole part from four calls |
 | [Naming a fixing](#naming-a-fixing) | `fixingModel`, `parseName`, `threads`, `fixingsFor` |
 | [Holes by purpose](#holes-by-purpose) | `hole`, `holeModel` |
@@ -135,6 +138,33 @@ live elsewhere, each for a reason:
 | A countersink, a nut pocket and a nut trap from plain figures, crush ribs, a teardrop hole | `@rulecad/shapes` | shapes draws from plain numbers and reads no rule sets; this package calls the same shapes with a thread's figures, so moving them would make a cycle |
 | Slot nuts, carriers, brackets, hinges, latches, cable clips | `@rulecad/frames` | each is shaped to a beam's slot |
 
+## Loading the thread sets
+
+Each thread's figures are a rule set in `@rulecad/rules` (`m3`, `unc_1_4_20`, `pt_k30`), about 20 KB each. fixings
+does not fetch all 24 as it starts: each is loaded when asked, by name, before the calls that read it, and the calls
+then stay as they always were, not async. Only M3, the kit's most common screw, is loaded from the start:
+
+```js
+import { load, holeModel, threads, isLoaded, ruleSets } from '@rulecad/fixings';
+
+await load(['m4']);
+console.log(holeModel('M4').diameter, isLoaded('m3'), isLoaded('m4'), isLoaded('m5'), threads().length, ruleSets().length);
+```
+
+```text
+4.6 true true false 24 24
+```
+
+`load(names)` takes the sets' names as `@rulecad/rules` names them, `'thread'` for all of them, or nothing for all of
+them. A call that reads a thread not loaded yet is refused with the code `rules.not-loaded`, naming the load to make
+first (`Run await fixings.load(["m4"]) first`); a name fixings does not read is refused with `rules.unknown`, and nothing
+is fetched (a set is found only as a name in the package's own index, `rule-index.mjs`, never by a path made from the
+name). `threads()` and the names a fixing is written in are read from that index, so they need nothing loaded. A
+thread set of your own is handed to the call (`{ sets }`), as before, and the kit's set for the same thread is loaded
+too, for the figures yours leaves out. `@rulecad/frames` and `@rulecad/motors` load the threads their own sets name
+here as they load them. Where start-up time does not matter (a script in Node, a test), `await load()` once at the
+start keeps every call as it was; `@rulecad/cad` loads every set before a design runs, so a design needs no load step.
+
 ## Start here: a plate with four counterbored holes and an insert boss
 
 Install the package and JSCAD (`npm install @rulecad/fixings @jscad/modeling`), and this is a whole part: a plate
@@ -142,7 +172,8 @@ Install the package and JSCAD (`npm install @rulecad/fixings @jscad/modeling`), 
 
 ```js
 import jscad from '@jscad/modeling';
-import { counterbore, counterboreModel, insertBoss, lengthFor } from '@rulecad/fixings';
+import { counterbore, counterboreModel, insertBoss, lengthFor, load } from '@rulecad/fixings';
+await load(['m3']);
 
 const { subtract, union } = jscad.booleans;
 const plate = jscad.primitives.cuboid({ size: [50, 40, 8], center: [0, 0, 4] });   // 8 mm thick, its top at z = 8
@@ -208,7 +239,8 @@ The threads there are rule sets for (`threads()` lists them): M1.6, M2, M2.5, M3
 K40 and K50. A size has only what its standard makes: M2.5 has no button head, M12 no square nut and no insert.
 
 ```js
-import { fixingModel, threads } from '@rulecad/fixings';
+import { fixingModel, threads, load } from '@rulecad/fixings';
+await load(['unc_1_4_20', 'm4', 'm3']);
 
 fixingModel('1/4-20 x 1/2 button').head.diameter   // 11.1 mm, with m.figures.button_head.source saying where from
 fixingModel('M4 lock nut').nut.height              // 5 mm
@@ -255,7 +287,8 @@ marked `from: 'workspace'` or `from: 'kit'`. A thread the kit has no set for (M1
 thread and gets its own project's figures. It is the hook a host calls once per design: this package reads no files.
 
 ```js
-import { fixingsFor } from '@rulecad/fixings';
+import { fixingsFor, load } from '@rulecad/fixings';
+await load(['m3']);
 
 const mine = { name: 'mk4', rules: { hole_comp: { value: 0.15, unit: 'mm', kind: 'measured', source: 'a test print' } } };
 const fixings = fixingsFor({ printer: mine });
@@ -313,7 +346,8 @@ a name none of these is refused. With `thickness`, a blind hole deeper than the 
 
 ```js
 import jscad from '@jscad/modeling';
-import { hole, holeModel } from '@rulecad/fixings';
+import { hole, holeModel, load } from '@rulecad/fixings';
+await load(['m3']);
 
 const plate = jscad.primitives.cuboid({ size: [30, 20, 8], center: [0, 0, 4] });
 const part = jscad.booleans.subtract(plate,
@@ -373,7 +407,8 @@ Each has a twin with `Model` on its name (`counterboreModel`) that gives the num
 
 ```js
 import jscad from '@jscad/modeling';
-import { counterbore, nutTrap, nutTrapModel, insertBoss, captiveNutModel, hole } from '@rulecad/fixings';
+import { counterbore, nutTrap, nutTrapModel, insertBoss, captiveNutModel, hole, load } from '@rulecad/fixings';
+await load(['m3', 'm4']);
 
 const { subtract, union } = jscad.booleans;
 const plate = jscad.primitives.cuboid({ size: [40, 20, 10], center: [0, 0, 5] });
@@ -403,7 +438,8 @@ anchors an assembly places the part by, in the form a motor's are: `{ origin: [x
 
 ```js
 import jscad from '@jscad/modeling';
-import { screw, nut, counterbore, counterboreModel } from '@rulecad/fixings';
+import { screw, nut, counterbore, counterboreModel, load } from '@rulecad/fixings';
+await load(['m3']);
 
 const plate = jscad.booleans.subtract(jscad.primitives.cuboid({ size: [20, 20, 10], center: [0, 0, 5] }), counterbore('M3', { length: 10, at: [0, 0, 10] }));
 const s = screw('M3x12 cap'), seat = 10 - counterboreModel('M3').depth;      // the seat's floor
@@ -479,7 +515,8 @@ whole screw as one closed solid, to print standing on its head, and `nut(m, { di
 as it stands.
 
 ```js
-import { threadModel, screw, nut } from '@rulecad/fixings';
+import { threadModel, screw, nut, load } from '@rulecad/fixings';
+await load(['thread']); // (every thread: the refusal at the end names the smallest that would print)
 
 const t = threadModel('M10', { length: 20 });
 console.log(t.drawn.major, t.drawn.minor, t.clearance, t.flank.down, t.overhang.standard, t.overlap);
@@ -551,7 +588,8 @@ washer and `sunk` for a counterbore's depth. `into` says what it ends in:
 Where no sold length fits it is refused by name, with the nearest length and by how much it misses.
 
 ```js
-import { engagement, stripping, preload, torqueFor, seating, lengthFor } from '@rulecad/fixings';
+import { engagement, stripping, preload, torqueFor, seating, lengthFor, load } from '@rulecad/fixings';
+await load(['m3']);
 
 console.log(engagement('M3', { depth: 6, material: 'pla' }).need);           // 6 mm is short: 7.5 mm would do
 const s = stripping('M3', { depth: 6, material: 'pla' });
@@ -598,7 +636,8 @@ threaded hole's model (how far its drawn tips reach into the screw's crests, wha
 half the standard's tooth it warns (`stripping.hole`). `screwLoad` passes it on.
 
 ```js
-import { stripping } from '@rulecad/fixings';
+import { stripping, load } from '@rulecad/fixings';
+await load(['m3']);
 
 for (const hole of [2.5, 2.9]) console.log(hole, stripping('M3', { depth: 6, material: 'pla', hole }).strip);
 ```
@@ -630,8 +669,9 @@ Node's own, so it runs in a browser.
 
 ```js
 import jscad from '@jscad/modeling';
-import { hole } from '@rulecad/fixings';
+import { hole, load } from '@rulecad/fixings';
 import { checkJoint } from '@rulecad/fixings/check';
+await load(['m3']);
 
 const { cuboid } = jscad.primitives,
   { subtract } = jscad.booleans,
@@ -803,7 +843,8 @@ held to `load_margin`. Below the smallest pitch the printer resolves it is refus
 smallest thread that prints: M6 at 0.2 mm layers.
 
 ```js
-import { printedBoltModel, printedBolt } from '@rulecad/fixings';
+import { printedBoltModel, printedBolt, load as loadFixings } from '@rulecad/fixings';
+await loadFixings(['thread']); // (every thread: the refusal at the end names the smallest that would print)
 
 const pair = printedBoltModel('M8x20 hex printed', { load: 200 });
 console.log(pair.root, pair.rootArea, pair.tension.load, pair.strip.load, pair.breaking, pair.governs, pair.margin);
@@ -1132,12 +1173,15 @@ have.
 | `fixings.rule` | A rule set without the figure the sums need, or with one written wrongly | `counterboreModel('K30')` (a screw for plastic has no clearance hole) |
 | `fixings.fit` | Each input is sound, but what they make does not fit, hold or print: deeper than the part, too thin a wall, a thread too fine for the printer, no sold length that fits | `nutPocketModel('M4', { thickness: 3 })` |
 | `fixings.pull` | A magnet whose maker's pull the kit does not hold: give it as `{ pull }`, in N | `magnetModel('disc magnet 7x3')` |
+| `rules.not-loaded` | A rule set the call reads is not loaded yet: run the load the message names first (`await load(['m4'])`). `@rulecad/frames` and `@rulecad/motors` give it too | `holeModel('M4')` before `load(['m4'])` |
+| `rules.unknown` | `load` was given a name the package reads no rule set by: a set of another package, a path, an address, or no name at all. Nothing is fetched | `load(['../m3'])` |
 
 A refusal one function passes on from another (a material read for a seat, say) keeps the first refusal's code, field
 and value: only its words are the caller's.
 
 ```js
-import { holeModel, fixingModel, nutPocketModel } from '@rulecad/fixings';
+import { holeModel, fixingModel, nutPocketModel, load } from '@rulecad/fixings';
+await load(['m3', 'm4']);
 
 for (const refused of [() => holeModel('M3', { depth: -2 }), () => fixingModel('M7'), () => nutPocketModel('M4', { thickness: 3 })]) {
   try { refused(); } catch (e) { console.log(e.code, e.field); }
@@ -1159,7 +1203,8 @@ model was made with. A hole, a seat or a printed thread gives its `.printable` f
 insert drawn as a light solid, is bought, so it fails, and says how to draw it with its thread.
 
 ```js
-import { printable, holeModel, screwModel, nutPocketModel, fixingModel } from '@rulecad/fixings';
+import { printable, holeModel, screwModel, nutPocketModel, fixingModel, load } from '@rulecad/fixings';
+await load(['m3', 'm2_5', 'm4']);
 
 console.log(printable(holeModel('M3', { axis: 'x' }))[0].text);
 console.log(printable(screwModel('M3x12 cap'))[0].level);

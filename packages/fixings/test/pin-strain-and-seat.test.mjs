@@ -6,6 +6,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pinModel, seating } from '../fixings.mjs';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFixings();
 
 const near = (got, want, share, label) =>
   assert.ok(Math.abs(got - want) <= Math.abs(want) * share, `${label}: ${got}, where the hand sum is ${want}`);

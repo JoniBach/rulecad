@@ -11,7 +11,7 @@
 // across toward the beam's face it runs on, its origin on the axle at the wheel's middle plane. A slider's frame is a
 // mount's: x along the beam, y across, z out of the face (0 on it). Units: mm, N, N m, MPa, kg, grams.
 import jscad from '@jscad/modeling';
-import { SETS } from './catalogue.mjs';
+import { SETS, setNames } from './catalogue.mjs';
 import { profileOf, options, roundConcave, ccw } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
 import { guideLoad, finiteRatios } from './guide-loads.mjs';
@@ -162,11 +162,8 @@ export const WHEEL_DEFAULTS = {
   ),
 };
 
-const WHEELS = () =>
-  Object.values(SETS)
-    .filter((s) => s.part === 'wheel')
-    .map((s) => s.name)
-    .sort();
+// (by the catalogue's index: loaded or not)
+const WHEELS = () => setNames('wheel').sort();
 /** The V-wheel sets frames knows, by name. @returns {string[]} */
 export const wheels = () => WHEELS();
 const setOf = (what, part, set, given = {}, list) => {

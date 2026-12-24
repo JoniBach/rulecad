@@ -8,13 +8,8 @@
 // N m (as data sheets give torque; performance() gives N·mm beside it, torqueNmm, the unit of every torque in the
 // kit's design libraries), rpm, kg.
 import jscad from '@jscad/modeling';
-import nema17 from '@rulecad/rules/nema17.mjs';
-import nema14 from '@rulecad/rules/nema14.mjs';
-import byj from '@rulecad/rules/28byj48.mjs';
-import n20 from '@rulecad/rules/n20.mjs';
-import sg90 from '@rulecad/rules/sg90.mjs';
-import mg90s from '@rulecad/rules/mg90s.mjs';
-import bldc2204 from '@rulecad/rules/bldc2204.mjs';
+// (the motors, by name, each loaded when asked: await motors.load(['nema17']); catalogue.mjs, issue #509)
+import { catalogue } from './catalogue.mjs';
 import x1c from '@rulecad/rules/x1c.mjs';
 import engagementSet from '@rulecad/rules/engagement.mjs';
 import vocabulary from '@rulecad/rules/vocabulary.mjs';
@@ -22,7 +17,18 @@ import { fixingModel, threads, holeModel, hole, counterboreModel, counterbore } 
 import { shaftBore, SHAFT_FITS, seal } from '@rulecad/shapes';
 // the small helpers shared with fixings and frames; OUT: how far fixings' cutters start outside the face they enter by,
 // so a cut drawn from over the face starts where the motor's own cutters always have
-import { r3, isNum, shown, near, mm, fixed, OUT as LIP, passOn, reason } from '@rulecad/fixings/internal';
+import {
+  r3,
+  isNum,
+  shown,
+  near,
+  mm,
+  fixed,
+  OUT as LIP,
+  passOn,
+  reason,
+  rethrowUnloaded,
+} from '@rulecad/fixings/internal';
 
 /**
  * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
@@ -34,6 +40,7 @@ import { r3, isNum, shown, near, mm, fixed, OUT as LIP, passOn, reason } from '@
  * @typedef {import('./finding-type.mjs').Level} Level
  */
 export { driver, setting, powerBudget, DRIVER_EFFICIENCY } from './drivers.mjs';
+export { load, isLoaded, ruleSets } from './catalogue.mjs';
 
 const { cuboid, cylinder, cylinderElliptic, polygon } = jscad.primitives;
 const { extrudeLinear } = jscad.extrusions;
@@ -43,13 +50,14 @@ const booleans = { union: jscad.booleans.union, subtract: jscad.booleans.subtrac
 // design's own ops may be JSCAD's. Anything else a design's ops give back (Manifold's is closed already) passes as it is
 const closed = (g) => (jscad.geometries.geom3.isA(g) ? seal(g) : g);
 
-const CATALOGUE = Object.fromEntries([nema17, nema14, byj, n20, sg90, mg90s, bldc2204].map((s) => [s.name, s]));
+// (the motors' names and their variants', from the catalogue's index: none of their sets need be loaded to be found)
+const MOTORS = catalogue.names('motor');
 const key = (s) =>
   String(s)
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
 const ALIASES = {
-  ...Object.fromEntries(Object.keys(CATALOGUE).map((n) => [key(n), n])),
+  ...Object.fromEntries(MOTORS.map((n) => [key(n), n])),
   byj48: '28byj48',
   '28byj': '28byj48',
   mg90: 'mg90s',
@@ -57,7 +65,7 @@ const ALIASES = {
   gimbal2204: 'bldc2204',
   n20gearmotor: 'n20',
 };
-for (const s of Object.values(CATALOGUE)) for (const v of Object.keys(s.variants || {})) ALIASES[key(v)] = s.name;
+for (const n of MOTORS) for (const v of catalogue.entry(n).variants ?? []) ALIASES[key(v)] = n;
 
 /**
  * The rules this package adds to the motors' own figures, each with what it comes from.
@@ -124,7 +132,7 @@ function isModel(what, m) {
 }
 
 /** @returns {string[]} the names of the motors in the catalogue */
-export const motors = () => Object.keys(CATALOGUE);
+export const motors = () => [...MOTORS];
 
 /**
  * @typedef {{ value: number | string, unit?: string, kind: string, source: string, rule?: string }} Figure
@@ -161,7 +169,7 @@ export function motorModel(which, change = {}) {
         `${what}: no motor "${which}"${guess && guess[0] <= 3 ? ` (did you mean ${guess[1]}?)` : ''}. There are: ${motors().join(', ')}. For another motor, hand in a rule set of your own in the same names`,
       );
     }
-    set = CATALOGUE[name];
+    set = catalogue.SETS[name]; // (refused with rules.not-loaded until it is loaded: await motors.load([name]))
     variant = Object.entries(set.variants || {}).find(([v]) => key(v) === k)?.[1] ?? null;
   }
   if (!set || typeof set !== 'object' || !set.rules)
@@ -475,6 +483,7 @@ function screwOf(what, m, said) {
       try {
         return fixingModel(name, {}, { anyLength: true });
       } catch (e) {
+        rethrowUnloaded(e);
         passOn(e, `${what}: ${reason(e, 'fixingModel')}`);
       }
     };

@@ -12,7 +12,7 @@ import { DEFAULTS, printerOf, rest, finding, positive, oneOf, isNum, shown, mm, 
 import { along, bore, teardrop, UP, OUT } from './draw.mjs';
 import { directionOf, pointOf, optionsOf, said } from './holes.mjs';
 import { materialOf } from './strength.mjs';
-import { n1, n2, refuse } from './util.mjs';
+import { n1, n2, refuse, rethrowUnloaded } from './util.mjs';
 /**
  * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
  */
@@ -112,7 +112,8 @@ export const isMagnetName = (name) => {
   try {
     parseMagnet(/** @type {string} */ (name));
     return true;
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return false;
   }
 };

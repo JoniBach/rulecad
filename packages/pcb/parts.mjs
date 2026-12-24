@@ -2,10 +2,14 @@
 // headers and connectors, and any standard footprint (part).
 import { createRequire } from 'node:module';
 import { fixingModel } from '@rulecad/fixings';
+import { adoptRuleSets, fixingsRuleSets } from '@rulecad/fixings/internal';
 // The published rule sets a footprint's pins come from (a Pico's GPIO, a XIAO's labels): read from @rulecad/rules as
 // published, not through @rulecad/cad, which pcb would then depend on (and cad names pcb: a loop), and which copies a
 // set into the current folder when it reads one
 export const loadRuleSet = (name) => createRequire(import.meta.url)(`@rulecad/rules/${name}.json`);
+// (fixings loads its thread sets when asked, issue #509, which mountHole cannot wait for: a board's holes may be for
+// any thread, so every thread set fixings reads is read here, each by its name in fixings' index, and handed to it)
+adoptRuleSets(fixingsRuleSets.names('thread').map(loadRuleSet));
 
 // A rows × cols grid of keys at the key pitch, centred on the origin: [{ r, c, x, y, n }], n counting from 1, row 0
 // at the back (+y)

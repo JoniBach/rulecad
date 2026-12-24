@@ -2,63 +2,17 @@
 // thread is one rule set in @rulecad/rules, so its numbers are open data and live there, not here; a workspace's own
 // rule set for a thread is used before the kit's. Also here: the name grammar, the printer's rules as fixings reads
 // them, and the few rules this package adds. Units: mm, degrees, grams.
-import m1_6 from '@rulecad/rules/m1_6.mjs';
-import m2 from '@rulecad/rules/m2.mjs';
-import m2_5 from '@rulecad/rules/m2_5.mjs';
-import m3 from '@rulecad/rules/m3.mjs';
-import m4 from '@rulecad/rules/m4.mjs';
-import m5 from '@rulecad/rules/m5.mjs';
-import m6 from '@rulecad/rules/m6.mjs';
-import m8 from '@rulecad/rules/m8.mjs';
-import m10 from '@rulecad/rules/m10.mjs';
-import m12 from '@rulecad/rules/m12.mjs';
-import unc_4_40 from '@rulecad/rules/unc_4_40.mjs';
-import unc_6_32 from '@rulecad/rules/unc_6_32.mjs';
-import unc_8_32 from '@rulecad/rules/unc_8_32.mjs';
-import unc_10_24 from '@rulecad/rules/unc_10_24.mjs';
-import unf_10_32 from '@rulecad/rules/unf_10_32.mjs';
-import unc_1_4_20 from '@rulecad/rules/unc_1_4_20.mjs';
-import unc_5_16_18 from '@rulecad/rules/unc_5_16_18.mjs';
-import unc_3_8_16 from '@rulecad/rules/unc_3_8_16.mjs';
-import pt_k22 from '@rulecad/rules/pt_k22.mjs';
-import pt_k25 from '@rulecad/rules/pt_k25.mjs';
-import pt_k30 from '@rulecad/rules/pt_k30.mjs';
-import pt_k35 from '@rulecad/rules/pt_k35.mjs';
-import pt_k40 from '@rulecad/rules/pt_k40.mjs';
-import pt_k50 from '@rulecad/rules/pt_k50.mjs';
 import x1c from '@rulecad/rules/x1c.mjs';
 import { r3, mm, isNum, shown, near, finding, refuse } from './util.mjs';
 import engagementSet from '@rulecad/rules/engagement.mjs';
 import s275 from '@rulecad/rules/s275.mjs';
 import ss304 from '@rulecad/rules/ss304.mjs';
+import { fixingsRuleSets } from './catalogue.mjs';
 
-const KIT = [
-  m1_6,
-  m2,
-  m2_5,
-  m3,
-  m4,
-  m5,
-  m6,
-  m8,
-  m10,
-  m12,
-  unc_4_40,
-  unc_6_32,
-  unc_8_32,
-  unc_10_24,
-  unf_10_32,
-  unc_1_4_20,
-  unc_5_16_18,
-  unc_3_8_16,
-  pt_k22,
-  pt_k25,
-  pt_k30,
-  pt_k35,
-  pt_k40,
-  pt_k50,
-];
-const KIT_BY_NAME = Object.fromEntries(KIT.map((s) => [s.name, s]));
+// The kit's thread sets, by name, each loaded when asked (catalogue.mjs, issue #509): the index says each set's thread
+// without loading it, so a thread is found by how it is written before its set is loaded
+const KIT = fixingsRuleSets;
+const kitThread = (name) => KIT.entry(name)?.thread;
 
 /**
  * The rules this package adds to the threads' and the printer's own, each with what it comes from.
@@ -607,12 +561,9 @@ const keysOf = (text) => {
   const k = squash(text);
   return [...new Set([k, k.replace(/un[cf]$/, ''), k.replace(/^pt/, '')])];
 };
-const index = (sets) => {
-  const out = new Map();
-  for (const s of sets) for (const k of keysOf(s.rules.thread.value)) if (!out.has(k)) out.set(k, s);
-  return out;
-};
-const KIT_INDEX = index(KIT);
+// (the kit's: each key to its set's name, read from the index, so its set need not be loaded to be found)
+const KIT_INDEX = new Map();
+for (const n of KIT.names()) for (const k of keysOf(kitThread(n))) if (!KIT_INDEX.has(k)) KIT_INDEX.set(k, n);
 const isSet = (s) => !!s && typeof s === 'object' && !!s.rules && typeof s.rules === 'object';
 // A workspace's sets, by the thread each is for: the one its `thread` rule names, or (an older set, from before threads
 // said what they were) the kit's set of the same name
@@ -629,8 +580,7 @@ function ownIndex(what, sets) {
   const out = new Map();
   for (const [n, s] of Array.isArray(sets) ? sets.map((x) => [x?.name, x]) : Object.entries(sets)) {
     if (!isSet(s)) continue;
-    const text =
-      typeof s.rules.thread?.value === 'string' ? s.rules.thread.value : KIT_BY_NAME[s.name ?? n]?.rules.thread.value;
+    const text = typeof s.rules.thread?.value === 'string' ? s.rules.thread.value : kitThread(s.name ?? n);
     if (text) for (const k of keysOf(text)) if (!out.has(k)) out.set(k, { ...s, name: s.name ?? n });
   }
   OWN.set(sets, out);
@@ -643,9 +593,9 @@ function ownIndex(what, sets) {
  */
 export function threads(opts = {}) {
   const own = [...new Set([...ownIndex('threads', opts?.sets).values()])].map(
-    (s) => s.rules.thread?.value ?? KIT_BY_NAME[s.name].rules.thread.value,
+    (s) => s.rules.thread?.value ?? kitThread(s.name),
   );
-  return [...new Set([...own, ...KIT.map((s) => s.rules.thread.value)])];
+  return [...new Set([...own, ...KIT.names().map(kitThread)])];
 }
 
 const HEAD_FIGURES = {
@@ -859,7 +809,9 @@ export function fixingModel(name, change = {}, opts = {}) {
     );
   const key = squash(p.thread),
     own = ownIndex(what, opts?.sets).get(key),
-    kit = KIT_INDEX.get(key);
+    // (the kit's set for the thread, refused (rules.not-loaded) where it is not loaded yet: await fixings.load([...]))
+    kitName = KIT_INDEX.get(key),
+    kit = kitName ? KIT.SETS[kitName] : undefined;
   if (!own && !kit) {
     const all = threads(opts),
       // (one near miss is a slip: 10-32 UNC; several, as round M7, are no help)

@@ -11,6 +11,7 @@
 // How the model is made and solved, what the loads are and why every figure is worked out twice (with the joins'
 // springs, and rigid) is said at the head of packages/frames/check.mjs.
 // Units: mm, N, N·mm, MPa, kg.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import {
   structuralModel,
   frameChecks as checkFrame,

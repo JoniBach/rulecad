@@ -12,7 +12,7 @@
 // and a foot's the end's address frame (z out of the end); a hinge's pin along y at x = 0, its leaves on z = 0.
 // Units: mm, N, N mm/rad, the currency its seller lists.
 import jscad from '@jscad/modeling';
-import { SETS } from './catalogue.mjs';
+import { SETS, peek, setNames } from './catalogue.mjs';
 import { profileModel } from './profile.mjs';
 import { isNum, shown, mm2 as mm, r3, finding } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
@@ -57,9 +57,13 @@ export const boughtFittings = (given = {}) =>
         })
       : []),
     ...new Set(
-      [...Object.values(SETS), ...Object.values(given.sets ?? {})]
-        .filter((s) => s?.part === 'fitting')
-        .map((s) => s.name),
+      // (the kit's by its index, loaded or not, and the workspace's own)
+      [
+        ...setNames('fitting'),
+        ...Object.values(given.sets ?? {})
+          .filter((s) => s?.part === 'fitting')
+          .map((s) => s.name),
+      ],
     ),
   ].sort();
 
@@ -129,8 +133,8 @@ export function boughtFittingModel(which, o = {}) {
     // (a set of the user's own, from given, or handed in as read with figures not the kit's: its findings say so)
     own:
       typeof which === 'string'
-        ? set !== SETS[which]
-        : !SETS[set.name] || JSON.stringify(set.rules) !== JSON.stringify(SETS[set.name].rules),
+        ? set !== peek(which)
+        : !peek(set.name) || JSON.stringify(set.rules) !== JSON.stringify(peek(set.name).rules),
     fittingKind: kind,
     fitting: spec.fitting,
     what: spec.what,

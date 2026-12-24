@@ -6,6 +6,7 @@
 // Before the items are built, each mount is added as a fitting item with its fastens (into the slot, and into or
 // through the device) and the device placed on it; each run's clips are added at their places along the slot and the
 // wire routed through them, so its length follows the beam. Units: mm.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { beamAnchor, runClips, SERVICE_DEFAULTS } from '@rulecad/frames';
 import { beamOf, framesContext, onItem } from './beams.mjs';
 import { fittingModel } from './fittings.mjs';

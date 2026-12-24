@@ -599,12 +599,21 @@ export const DELIBERATE = [
   ),
 ];
 
-// Files that import thread sets by name and are no screw table: a generated catalogue of every rule set a package
-// reads, one import per set so a bundler can see them, holding no figure of its own and choosing no screw by thread.
+// Files that import thread sets by name and are no screw table: a generated index of every rule set a package reads,
+// one import() per set so a bundler can see them and a page fetches only those it loads (issue #509), holding no
+// figure of its own and choosing no screw by thread. (fixings' own index is a size table already: packages/fixings/.)
 export const CATALOGUES = [
   {
-    file: 'packages/frames/catalogue.mjs',
-    why: "Every profile, slot, slot nut, thread and material set @rulecad/frames reads, imported by name for a bundler (the docs page): its threads are the ones profiles' bores tap to, read as sets, with no figure typed here.",
+    file: 'packages/frames/rule-index.mjs',
+    why: "Every profile, slot, slot nut, thread and material set @rulecad/frames reads, by name, each imported when it is loaded (made by scripts/rule-index.mjs): its threads are the ones profiles' bores tap to, read as sets, with no figure typed here.",
+  },
+  {
+    file: 'packages/cad/lib/kit-sets.mjs',
+    why: 'Every set the three indexes hold, imported by name and handed to their catalogues before any design runs (made by scripts/rule-index.mjs): a list of names, with no figure typed here.',
+  },
+  {
+    file: 'packages/motors/rule-index.mjs',
+    why: 'Every motor and driver set @rulecad/motors reads, by name, each imported when it is loaded (made by scripts/rule-index.mjs): no thread set, and no figure typed here.',
   },
 ];
 
@@ -727,9 +736,12 @@ function codeItems(f, place, read) {
 function tableItems(f, place, read) {
   const text = read(f) || '',
     out = [];
-  // (a set imported as its .json or as the module made from it, m3.mjs, issue #508: the same table either way)
-  for (const s of text.matchAll(/^\s*import\s+\w+\s+from\s+'@rulecad\/rules\/([\w-]+)\.(?:json|mjs)'/gm))
-    if (SET_FILE.test(s[1])) out.push({ place, file: f, name: s[1], kind: 'table' });
+  // (a set imported as its .json or as the module made from it, m3.mjs, issue #508: the same table either way; and
+  // imported when it is asked for, import('@rulecad/rules/m3.mjs') as the indexes do, issue #509)
+  for (const s of text.matchAll(
+    /^\s*import\s+\w+\s+from\s+'@rulecad\/rules\/([\w-]+)\.(?:json|mjs)'|\bimport\(\s*'@rulecad\/rules\/([\w-]+)\.(?:json|mjs)'/gm,
+  ))
+    if (SET_FILE.test(s[1] ?? s[2])) out.push({ place, file: f, name: s[1] ?? s[2], kind: 'table' });
   return out;
 }
 

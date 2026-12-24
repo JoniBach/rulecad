@@ -8,7 +8,8 @@ at this speed, through this ratio, what torque reaches the output? Its figures l
 numbers of its own for any motor. Needs JSCAD. Part of [rulecad](https://github.com/JoniBach/rulecad).
 
 ```js
-import { motorModel, motor, mount, mountModel, bore, boreModel, performance } from '@rulecad/motors';
+import { motorModel, motor, mount, mountModel, bore, boreModel, performance, load } from '@rulecad/motors';
+await load(['nema17']);
 
 const m = motorModel('nema17');                              // or '17HS4401', '28BYJ-48', 'sg90', …
 console.log(m.type, m.shaft.diameter, m.mount.spacing, m.figures.holding_torque.value, m.figures.holding_torque.kind);
@@ -42,6 +43,17 @@ name: `mountModel('nema17', { plate: 5 })` is `mountModel(motorModel('nema17'), 
 catalogue is refused as `motorModel` refuses it. `printable(model, printer)`, as every library has it, says a motor is
 bought, not printed.
 
+## Loading the motors
+
+Each motor and driver is a rule set in `@rulecad/rules`. motors does not fetch them all as it starts: each is loaded
+when asked, by name, before the calls that read it, and the calls then stay as they always were, not async.
+`load(['nema17'])` loads that motor and the thread its mounting screws take (in `@rulecad/fixings`); `load('motor')` or
+`load('driver')` loads every one of a part, and `load()` every set. A call on a set not loaded yet is refused with the
+code `rules.not-loaded`, naming the load to make first; a name motors does not read is refused with `rules.unknown`,
+and nothing is fetched. `isLoaded(name)` says whether a set is loaded, and `ruleSets(part)` lists the names motors
+reads, loaded or not; `motors()` and the names a motor goes by (its variants, `'17HS4401'`) are read from the same
+index, so they need nothing loaded. `@rulecad/cad` loads every set before a design runs, so a design needs no load step.
+
 ## The motors
 
 | Name | What it is | Output | Torque |
@@ -61,7 +73,8 @@ its `kind` (`spec` from a datasheet, `community` as commonly quoted, `estimate` 
 **Measure yours and say so.** A figure you've measured replaces the catalogue's:
 
 ```js
-import { motorModel } from '@rulecad/motors';
+import { motorModel, load } from '@rulecad/motors';
+await load(['nema17']);
 
 motorModel('nema17', { holding_torque: { value: 0.52, kind: 'measured', source: 'a known arm and a kitchen scale, 2026-11-09' } })
 ```
@@ -138,7 +151,8 @@ figure in N·mm, the unit of every torque in the kit's design libraries (`@rulec
 
 ```js
 import { strength, gearModel } from '@rulecad/gears';
-import { performance, motorModel } from '@rulecad/motors';
+import { performance, motorModel, load } from '@rulecad/motors';
+await load(['nema17']);
 
 const drive = performance(motorModel('nema17'), { speed: 300 });
 strength(gearModel({ module: 1, teeth: 18 }), { width: 6, material: { strength: 39, name: 'PLA' }, torque: drive.output.torqueNmm });
@@ -170,7 +184,8 @@ driver's trimmer sets one of them (an A4988's and a DRV8825's the peak, a TMC220
 than its 2.8 A peak. A stepper's rated current, per phase on its sheet, is best set as the peak.
 
 ```js
-import { driver, setting, powerBudget } from '@rulecad/motors'
+import { driver, setting, powerBudget, load } from '@rulecad/motors'
+await load(['a4988', 'tmc2209'])
 
 setting(driver('a4988'), 1.2).vref                 // 0.653 V for 1.2 A peak, by the module's sense resistor: read yours
 setting(driver('tmc2209'), { peak: 1.2 }).vref     // 1.195 V: the same coil current, set as 0.85 A RMS

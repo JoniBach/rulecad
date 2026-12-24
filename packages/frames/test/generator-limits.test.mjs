@@ -9,6 +9,9 @@ import assert from 'node:assert/strict';
 import jscad from '@jscad/modeling';
 import { box, gantry, shelf, table, FRAME_JOINS } from '../generate.mjs';
 import { levellingFootModel, levellingFoot, endCapModel, endCap } from '../ends.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 const H = '2020-misumi-hfs5';
 const bb = (g) => jscad.measurements.measureBoundingBox(g);

@@ -6,6 +6,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HEADS, screwModel } from '../fixings.mjs';
 import * as hardware from '../hardware.mjs';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFixings();
 
 const { HEAD_OUTLINES } = hardware;
 

@@ -1,5 +1,6 @@
 // A motor at work, in 2D, beside an assembly's preview: its curve with the working point marked, and the torque
 // through its train, a bar for each stage, against what the load needs there. The numbers are the check's own.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { jointValues, placeItems } from '@rulecad/model-link';
 import { mul } from '@rulecad/model-link/matrix';
 import { torqueCurve as curve } from '@rulecad/motors/diagram';

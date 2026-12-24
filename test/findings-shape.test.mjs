@@ -13,6 +13,9 @@ import { fileURLToPath } from 'node:url';
 import jscad from '@jscad/modeling';
 import { shippedMatcher } from '../scripts/shipped.mjs';
 
+// (fixings, frames and motors load their rule sets when asked, issue #509: every one is loaded here, as cad loads them)
+await Promise.all(['fixings', 'frames', 'motors'].map(async (p) => (await import(`@rulecad/${p}`)).load()));
+
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = path.join(root, 'scripts', 'finding-type.mjs');
 const LEVELS = ['pass', 'info', 'warn', 'fail'];

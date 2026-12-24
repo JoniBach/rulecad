@@ -6,6 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+// (fixings, frames and motors load their rule sets when asked, issue #509: every one is loaded here, as cad loads them)
+await Promise.all(['fixings', 'frames', 'motors'].map(async (p) => (await import(`@rulecad/${p}`)).load()));
+
 const LEVELS = ['pass', 'info', 'warn', 'fail'];
 const PRINTER = { line: 0.42, layer: 0.2, wall_min: 0.84 };
 const PLA = { E: 2680, nu: 0.36, strainLimit: 0.02, name: 'PLA' };

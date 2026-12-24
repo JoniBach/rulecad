@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import jscad from '@jscad/modeling';
 import { check, triangles } from '@rulecad/printcheck';
 import { mount, mountModel } from '@rulecad/motors';
+import { load as loadMotors } from '@rulecad/motors';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadMotors();
 
 const PRINTER = {
   bed: 256,

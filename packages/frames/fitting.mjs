@@ -29,8 +29,10 @@ import {
   materialOf as sharedMaterialOf,
   passOn,
   reason,
+  rethrowUnloaded,
 } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+import { needThreads } from './catalogue.mjs';
 /**
  * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
  */
@@ -210,6 +212,7 @@ export const profileOf = (what, p, given) => {
   try {
     return profileModel(p, {}, given);
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${what}: ${reason(e, 'profileModel')}`);
   }
 };
@@ -251,7 +254,8 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
       .map((kind) => {
         try {
           return nutFor(p, face, t, { kind, given });
-        } catch {
+        } catch (failed) {
+          rethrowUnloaded(failed);
           return null;
         }
       })
@@ -259,6 +263,8 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
   let t = thread,
     nuts;
   if (t == null) {
+    // (every thread it may try is loaded first, or all are named at once: issue #509)
+    needThreads(['M10', 'M8', 'M6', 'M5', 'M4', 'M3'], what);
     for (const c of ['M10', 'M8', 'M6', 'M5', 'M4', 'M3']) {
       nuts = nutsOf(c);
       if (nuts.length) {
@@ -270,6 +276,7 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
       try {
         nutFor(p, face, 'M5', { given });
       } catch (e) {
+        rethrowUnloaded(e);
         passOn(e, `${what}: ${reason(e, 'nutFor')}`);
       }
       // (nuts are made for the slot, none of the kind asked: say which kinds there are)
@@ -279,7 +286,8 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
             NUT_KINDS.filter((kind) => {
               try {
                 return !!nutFor(p, face, c, { kind, given });
-              } catch {
+              } catch (failed) {
+                rethrowUnloaded(failed);
                 return false;
               }
             }),
@@ -297,6 +305,7 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
     try {
       nutFor(p, face, t, { ...(nut ? { kind: nut } : {}), given });
     } catch (e) {
+      rethrowUnloaded(e);
       passOn(e, `${what}: ${reason(e, 'nutFor')}`);
     }
   }
@@ -589,6 +598,7 @@ const tried = (solve) => (t) => {
   try {
     return solve(t);
   } catch (e) {
+    rethrowUnloaded(e);
     if (e?.code === 'frames.grid') return null;
     throw e;
   }
@@ -648,7 +658,8 @@ function tipWindow(sd, thread) {
   let hex = has;
   try {
     hex = fixingModel(thread).figures.nut_height?.value ?? has;
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     // (no nut figures for the thread: the height given stands)
   }
   return { lo: r3(from + Math.min(has, hex)), hi: r3(sd.slot.cavityDepth - FITTING_DEFAULTS.floor.value) };
@@ -656,7 +667,8 @@ function tipWindow(sd, thread) {
 const soldOf = (thread) => {
   try {
     return [...(fixingModel(thread).figures.lengths?.value ?? [])].sort((a, b) => a - b);
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return [];
   }
 };
@@ -708,6 +720,7 @@ export function screwOf(what, thread, head, pr) {
   try {
     fx = fixingModel(thread);
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${what}: thread: ${reason(e)}`);
   }
   const fig = head === 'cap' ? 'head' : `${head}_head`,

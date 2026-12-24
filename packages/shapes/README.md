@@ -139,8 +139,9 @@ plus `hole_comp`. Given neither, `nutTrapCut` refuses: there is no default screw
 import { resolve } from '@rulecad/variables';
 import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
 import t8 from '@rulecad/rules/t8-nut.json' with { type: 'json' };
-import { holeModel } from '@rulecad/fixings';
+import { holeModel, load } from '@rulecad/fixings';
 import { nutTrapCut } from '@rulecad/shapes';
+await load(['m3']); // (fixings loads a thread's rule set when asked)
 const v = resolve({ uses: ['x1c', 't8-nut'] }, { sets: { x1c, 't8-nut': t8 } }).values;
 
 const screws = holeModel('M3', { printer: v.x1c })                                    // an M3 clearance hole, as drawn
