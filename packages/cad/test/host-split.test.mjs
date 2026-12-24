@@ -4,10 +4,13 @@
 // runs only when the caller trusts it, as for a workspace in memory.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { over, memoryHost, useHost, hostInUse, defaultHost } from '../lib/host.mjs';
+import { over, memoryHost, useHost, hostInUse, defaultHost, readJson } from '../lib/host.mjs';
 import { nodeHost } from '../lib/host-node.mjs';
-import { openWorkspace } from '../lib/workspace.mjs';
+import { openWorkspace, noLinksOut } from '../lib/workspace.mjs';
+import { remove } from './helpers.mjs';
 
 const FROM_DISC = ['runDesign', 'runMemoryDesign', 'loadModule', 'importsOf', 'hashFile'];
 const ROOT = path.resolve('/rulecad-host-split');
@@ -78,4 +81,45 @@ test("an editor's workspace won't run a design it isn't trusted to, rather than 
     w.run(() => build(locate('demo/box'), {})),
     (e) => e.code === 'workspace.untrusted' && /held by the custom host/.test(e.message),
   );
+});
+
+// A host given in part is named 'custom' (over), and the guard against links out of the workspace once skipped every
+// host not named 'node': so an editor's host that reads the disc through a function of its own (its open buffers, else
+// the file) read a project's file that is a link to a file of the user's elsewhere as the workspace's own, where
+// Node's host, and the same host before over() renamed it, refused. Only memoryHost's own workspace skips the guard.
+test('a host given in part that reads the disc is held to the guard against links out of the workspace', (t) => {
+  const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-host-links-')));
+  const elsewhere = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-elsewhere-')));
+  try {
+    fs.writeFileSync(path.join(elsewhere, 'mine.json'), JSON.stringify({ secret: 42 }));
+    fs.mkdirSync(path.join(ws, 'projects', 'demo', 'objects'), { recursive: true });
+    fs.writeFileSync(path.join(ws, 'cad.config.json'), '{}');
+    const link = path.join(ws, 'projects', 'demo', 'objects', 'box.json');
+    try {
+      fs.symlinkSync(path.join(elsewhere, 'mine.json'), link, 'file');
+    } catch (e) {
+      if (process.platform === 'win32' && e.code === 'EPERM')
+        return t.skip('this system makes no link to a file without extra rights');
+      throw e;
+    }
+    const editor = { readText: (f) => fs.readFileSync(f, 'utf8'), runDesign: nodeHost.runDesign };
+    for (const h of [nodeHost, editor, { ...editor, name: 'node' }, { ...editor, name: 'editor' }]) {
+      const w = openWorkspace(ws, h);
+      assert.throws(() => w.run(() => readJson(link)), { code: 'workspace.outside' }, w.host.name);
+      assert.throws(
+        () => w.run(() => noLinksOut([path.join(ws, 'projects', 'demo')])),
+        { code: 'workspace.outside' },
+        w.host.name,
+      );
+    }
+    // a workspace in memory has no links: its files are read as it holds them
+    const m = openWorkspace(ws, memoryHost({ 'projects/demo/objects/box.json': '{"name":"box"}' }, { root: ws }));
+    assert.deepEqual(
+      m.run(() => readJson(link)),
+      { name: 'box' },
+    );
+  } finally {
+    remove(ws);
+    remove(elsewhere);
+  }
 });

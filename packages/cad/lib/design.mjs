@@ -19,7 +19,7 @@
 import { spawnSync } from '#child-process';
 import { env } from './env.mjs';
 import { CadError, located, lineOf, near } from './errors.mjs';
-import { host, readJson, kitFile, resolveFrom, lookupPaths } from './host.mjs';
+import { host, readJson, kitFile, resolveFrom, lookupPaths, writesInMemory } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
 import { packMeshes, unpackMeshes, littleEndian } from './packed.mjs';
 import jscad from '@jscad/modeling';
@@ -1040,8 +1040,9 @@ async function boardBuild(pcb, board, values, object, d, until = null) {
   Object.assign(values, pcb.outputs(board.circuit, board.matrix));
   const meshes = {};
   const inWs = (file) => {
-    // (on Node's file system, by real paths: /var and /private/var are one folder, a link out is out)
-    if (host.name !== 'node') return true;
+    // (on the disc, by real paths: /var and /private/var are one folder, a link out is out; for any host but a workspace
+    // in memory, as workspace.mjs ownFile)
+    if (writesInMemory()) return true;
     try {
       const rel = path.relative(fs.realpathSync(wsRoot()), fs.realpathSync(file));
       return !!rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..');

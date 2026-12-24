@@ -26,6 +26,7 @@ import {
   guardReads,
   readOwnText,
   kitFile,
+  writesInMemory,
 } from './host.mjs';
 import { plainName } from './names.mjs';
 import { designPlace } from './design-place.mjs';
@@ -290,7 +291,11 @@ function ownSpelling(abs, roots) {
  * @returns {string}
  */
 export function ownFile(file) {
-  if (host.name !== 'node') return file; // (a workspace in memory has no links)
+  // (a workspace in memory has no links: memoryHost's own writers, whatever the host is named. Any other host is held
+  // to the guard, a host given in part too, which over() names 'custom' however it reads: an editor's that reads the
+  // disc through functions of its own would otherwise read a link out of the workspace as the workspace's own. On a
+  // host with no disc behind it, the look finds nothing and the file is read as it is)
+  if (writesInMemory()) return file;
   const root = wsRoot(),
     abs = ownSpelling(path.resolve(file), [root, wsReal()]),
     base = within(root, abs) ? root : within(wsReal(), abs) ? wsReal() : null;
@@ -329,7 +334,7 @@ export function ownFile(file) {
  * @param {string[]} dirs
  */
 export function noLinksOut(dirs) {
-  if (host.name !== 'node') return;
+  if (writesInMemory()) return; // (as ownFile: only memoryHost's own workspace has no disc to hold a link)
   const root = wsRoot(),
     walked = workspace().walked;
   const look = (dir, shown) => {

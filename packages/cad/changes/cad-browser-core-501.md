@@ -31,6 +31,10 @@ bump: minor
   Before, a host that held its own files (an editor's) ran designs through Node's sandbox, which read the design's file
   on the disc, not the text the host held; it now runs a design only when the caller trusts it
   (`{ trusted: true }`), as a workspace in memory does, and is refused (`workspace.untrusted`) otherwise.
+- Every host but a workspace in memory (`memoryHost`'s own) is held to the guard against links out of the workspace,
+  whatever it is named: a file of the workspace that is a link to a file elsewhere is refused (`workspace.outside`),
+  not read. Before, only a host named `node` was, so a host given in part that read the disc through a function of its
+  own read such a link as the workspace's own.
 - `memoryHost(files, { root, outside, modules })` takes the host its reads outside the workspace go to (`outside`,
   Node's unless given) and where a design's `@jscad/modeling` and `@rulecad/shapes` imports lead (`modules`). It runs
   designs in the sandbox only where that host can.
