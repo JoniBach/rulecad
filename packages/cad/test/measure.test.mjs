@@ -205,7 +205,7 @@ test("cad measure --profile: a beam's section from a model or a DXF, as a draft 
     assert.deepEqual([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], [-10, 10, -10, 10]);
     assert.deepEqual(
       fs.readdirSync(new URL('../rules/outlines/', CAD)),
-      ['profile-custom.json'],
+      ['profile-custom.json', 'profile-custom.mjs'], // (the kit's one outline, and the module made from it: issue #508)
       'nothing measured goes into the kit',
     );
     // the slot found, against the set the beam was drawn from: within 0.1 mm, figure by figure
