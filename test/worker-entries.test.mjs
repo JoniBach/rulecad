@@ -262,8 +262,11 @@ test('faces are packed into one typed array and back unchanged; triangles as a t
 const SHIM = `
 import { parentPort, workerData } from 'node:worker_threads';
 globalThis.postMessage = (m) => parentPort.postMessage(m);
-parentPort.on('message', (data) => globalThis.onmessage?.({ data }));
+// a message that arrives before the module has set onmessage waits for it (a browser's worker holds them the same way)
+const early = [];
+parentPort.on('message', (data) => (globalThis.onmessage ? globalThis.onmessage({ data }) : early.push(data)));
 await import(workerData);
+for (const data of early.splice(0)) globalThis.onmessage?.({ data });
 `;
 class NodeWorker {
   constructor(url, { type, name } = {}) {
