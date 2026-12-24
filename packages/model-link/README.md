@@ -90,8 +90,9 @@ const link = `https://your-viewer.example/#m=${await encode({ title: 'Tray', ...
 - **On the bed:** each object of a 3MF stands on the bed (its lowest point at z = 0) with its middle at the bed's
   centre, wherever it was drawn. Several keep their places, the group centred, when none overlaps another seen from
   above and they fit the bed; otherwise they go side by side in rows, and a set that can't fit one bed is refused with
-  a message saying so. `bambu3mf(objects, { bed: [250, 210], gap: 5 })` sets the bed (256 mm by default) and the gap
-  between objects laid side by side.
+  a message saying so (the error is marked `tooMany: true`, so a program can tell it from any other failure and offer
+  fewer parts, as the model page does). `bambu3mf(objects, { bed: [250, 210], gap: 5 })` sets the bed (256 mm by
+  default) and the gap between objects laid side by side.
 - **The material:** `bambu3mf(objects, { material: 'PETG' })`, and `threemf(m)` for a link with a `material`, name it
   in the model's metadata (`rulecad:material`) and as each filament slot's type (`filament_type` in
   `Metadata/project_settings.config`), so a slicer can show it. Without a material the file has neither.

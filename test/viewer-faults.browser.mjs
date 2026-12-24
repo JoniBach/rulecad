@@ -1,5 +1,6 @@
 // What the model page says when something of its own fails, in a real browser: the page served as a web host serves
-// it, with a fault the test puts in (a frame that throws, a promise nobody takes, a file the host lacks).
+// it, with a fault the test puts in (a frame that throws, a promise nobody takes, a file the host lacks), and what it
+// says and saves when a download is made or cannot be.
 // Needs Chrome or Chromium ($CAD_CHROME); skipped without one.
 //   node --test test/viewer-faults.browser.mjs
 import { test } from 'node:test';
@@ -11,8 +12,9 @@ import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import jscad from '@jscad/modeling';
-import { fromTriangles, encode } from '@rulecad/model-link';
+import { fromTriangles, fromParts, stl, encode } from '@rulecad/model-link';
 import { tri } from './jscad.mjs';
+import { box } from './box.mjs';
 import { CHROME, startChrome, devtools } from './chrome.mjs';
 
 const SITE = fileURLToPath(new URL('../packages/viewer/site/', import.meta.url));
@@ -55,6 +57,19 @@ async function tab(dir, before) {
     await chrome.stop();
     throw e;
   }
+}
+
+// The test's folder removed, Chrome's profile with it. Chrome's helper processes can go on writing there after it has
+// stopped, on a busy machine for seconds, and a file written while the folder is being emptied leaves it not empty:
+// the whole removal is tried again, for up to about a minute, before the test fails for it
+async function tidy(dir) {
+  for (let tries = 1; ; tries++)
+    try {
+      return fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch (e) {
+      if (tries >= 60) throw e;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
 }
 
 const STATUS = `(document.getElementById('status')?.textContent ?? '')`,
@@ -151,7 +166,84 @@ test(
     } finally {
       server.close();
       await page?.chrome.stop();
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      await tidy(dir);
+    }
+  },
+);
+
+// Issue #870: a model dropped onto the page as mid.stl was saved as mid.stl.stl (its source kept the file's extension,
+// and the file's name added another), and every failed download ended "Tick fewer parts in the parts panel", even
+// when the cause was something fewer parts cannot cure, such as a worker that did not start.
+test(
+  'a dropped mid.stl is saved as mid.stl, and a download that fails asks for fewer parts only when there are too many',
+  { skip: !CHROME && 'no Chrome', timeout: 300000 },
+  async () => {
+    execFileSync(process.execPath, [BUILD], { stdio: 'ignore' }); // the page's link format, current
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'viewer-downloads-'));
+    const file = path.join(dir, 'mid.stl');
+    fs.writeFileSync(file, stl({ title: 'mid', ...fromTriangles(box([0, 0, 0], [20, 10, 5])) }));
+    // two things 200 mm square (a part named left.tray belongs to the thing left): more than one 256 mm bed takes,
+    // side by side or in rows
+    const two = await encode({
+      title: 'two trays',
+      ...fromParts(
+        ['left.tray', 'right.tray'].map((name) => ({ name, label: name, triangles: box([0, 0, 0], [200, 200, 5]) })),
+      ),
+    });
+    const gone = new Set(),
+      { server, port } = serve(gone);
+    // (a file the page saves is noted, by its name, in place of being handed to the browser's downloads)
+    const SAVES = `(() => {
+      window.rulecadSaved = [];
+      HTMLAnchorElement.prototype.click = function () { window.rulecadSaved.push(this.download); };
+    })()`;
+    let page;
+    try {
+      page = await tab(dir, SAVES);
+      const { send, sessionId, run, until } = page;
+      const get = (kind) => run(`document.querySelector('[data-get="${kind}"]').click()`);
+      const said = async (words) => {
+        const found = await until(`${words}.test(${STATUS})`);
+        return [found, `the status line reads "${await run(STATUS)}"`];
+      };
+
+      // mid.stl dropped on the page, then downloaded as each kind of file
+      await send('Page.navigate', { url: `http://localhost:${port}/?drop` }, sessionId);
+      assert.ok(await until(`!!document.querySelector('.drop input')`), 'the drop screen shows');
+      await send('DOM.enable', {}, sessionId);
+      const root = (await send('DOM.getDocument', {}, sessionId)).result.root,
+        input = (await send('DOM.querySelector', { nodeId: root.nodeId, selector: '.drop input' }, sessionId)).result;
+      await send('DOM.setFileInputFiles', { nodeId: input.nodeId, files: [file] }, sessionId);
+      assert.ok(await until(`document.getElementById('title')?.textContent === 'mid'`), 'the dropped model opens');
+      await get('stl');
+      assert.ok(...(await said('/^Downloaded mid\\.stl$/')));
+      await get('3mf');
+      assert.ok(...(await said('/^Downloaded mid\\.3mf$/')));
+      assert.deepEqual(await run('window.rulecadSaved'), ['mid.stl', 'mid.3mf'], 'the files saved, by name');
+
+      // Too many things for one bed: the 3MF is refused, and fewer parts is the cure, so the page says so
+      await send('Page.navigate', { url: `http://localhost:${port}/?two#m=${two}` }, sessionId);
+      assert.ok(await until(`document.getElementById('title')?.textContent === 'two trays'`), 'the link opens');
+      await get('3mf');
+      assert.ok(
+        ...(await said(
+          `/^No 3MF: these 2 objects don't fit side by side on one 256 × 256 mm bed.*\\. Tick fewer parts in the parts panel$/`,
+        )),
+      );
+
+      // The download's worker does not start (the host lacks its file): said as it is, with no word of fewer parts
+      gone.add('/make-file.mjs');
+      await send('Page.navigate', { url: `http://localhost:${port}/?stale#m=${two}` }, sessionId);
+      assert.ok(await until(`document.getElementById('title')?.textContent === 'two trays'`), 'the link opens again');
+      await get('stl');
+      assert.ok(...(await said(`/^No STL: the page couldn't make it \\(.+\\)\\.$/`)));
+      assert.doesNotMatch(await run(STATUS), /fewer parts/i, 'fewer parts would not start the worker');
+      assert.deepEqual(await run('window.rulecadSaved'), [], 'and nothing was saved');
+      page.close();
+    } finally {
+      server.close();
+      await page?.chrome.stop();
+      await tidy(dir);
     }
   },
 );
