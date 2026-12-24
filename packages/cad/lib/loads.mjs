@@ -4,6 +4,7 @@
 // the task's payload: one list (lib/carried.mjs pointMasses) that every check here, the motor checks and the guides'
 // carriage checks read. Findings in the assembly's shape.
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
+import { env } from './env.mjs';
 import { jacobian } from '@rulecad/robots';
 import { performance } from '@rulecad/motors';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
@@ -160,7 +161,7 @@ function bearingMargin(rows, loads) {
  */
 export function clipStress(tris, force, modulus, nu, cell) {
   const file = paths.cache('clip', feKey('clip', [tris, force, modulus, nu, cell])),
-    kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+    kept = !env.CAD_NO_CACHE && readCacheJson(file);
   if (kept) return kept;
   const { lo, hi } = extent(tris),
     n = hi.map((h, k) => Math.max(1, Math.ceil((h - lo[k]) / cell)));
@@ -320,7 +321,7 @@ export function momentChecks(s, f, helpers, masses) {
  */
 export function linkFE(tris, O, far, force, E, nu, cell) {
   const file = paths.cache('link', feKey('link', [tris, O, far, force, E, nu, cell])),
-    kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+    kept = !env.CAD_NO_CACHE && readCacheJson(file);
   if (kept) return kept;
   const { lo, hi } = extent(tris),
     n = hi.map((h, k) => Math.max(1, Math.ceil((h - lo[k]) / cell)));

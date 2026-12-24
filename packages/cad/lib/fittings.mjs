@@ -3,14 +3,12 @@
 // (their results kept in .cache/fitting). A join with "fitting": "printed" adds its own: placed from where the two beams
 // are, its screws into slot nuts in both as fastens (so the fasten checks choose their lengths and count them), and its
 // own stiffness in place of the join's estimate.
-import fs from 'node:fs';
-import path from 'node:path';
-import crypto from 'node:crypto';
-import { createRequire } from 'node:module';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import path from '#path';
+import { env } from './env.mjs';
+import crypto from '#crypto';
 import * as frames from '@rulecad/frames';
 const { bracketModel, bracket, plateModel, plate } = frames;
-import { readJson } from './host.mjs';
+import { host, readJson, kitFile, resolveFrom } from './host.mjs';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { paths, RULE_DIRS } from './workspace.mjs';
 import { named } from './parts.mjs';
@@ -112,26 +110,30 @@ const strip = (e) => String(e?.message ?? e).replace(/^(bracketModel|plateModel|
 // lines: frames keys its results by its own code and fea's exported functions (fittingCode), which it can read in a
 // browser; on disk they are kept by all of fea's code as well, the functions it does not export among them, and the
 // shared geometry and small solves fea.mjs and frames take from @rulecad/fea/geom (geom.mjs)
-const feaCode = (() => {
-  const framesDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/frames'))),
-    find = createRequire(pathToFileURL(path.join(framesDir, 'package.json')).href);
-  return crypto
+// (read through the host the first time a fitting is kept or looked up: never as this module loads)
+let feaKept = null;
+const feaCode = () => {
+  if (feaKept) return feaKept;
+  const from = path.join(path.dirname(kitFile('@rulecad/frames')), 'package.json');
+  feaKept = crypto
     .createHash('sha256')
-    .update(
-      ['@rulecad/fea', '@rulecad/fea/geom'].map((m) => codeOnly(fs.readFileSync(find.resolve(m), 'utf8'))).join('\n'),
-    )
+    .update(['@rulecad/fea', '@rulecad/fea/geom'].map((m) => codeOnly(host.readText(resolveFrom(m, from)))).join('\n'))
     .digest('hex');
-})();
+  return feaKept;
+};
 const fittingFile = (key) =>
-  paths.cache('fitting', `${crypto.createHash('sha256').update(`${feaCode}\n${key}`).digest('hex').slice(0, 24)}.json`);
+  paths.cache(
+    'fitting',
+    `${crypto.createHash('sha256').update(`${feaCode()}\n${key}`).digest('hex').slice(0, 24)}.json`,
+  );
 /** The finite elements' results kept on disk, as the motor mount's are: .cache/fitting/<hash>.json (CAD_NO_CACHE skips it). */
 export const fittingCache = {
   get(key) {
-    if (process.env.CAD_NO_CACHE) return undefined;
+    if (env.CAD_NO_CACHE) return undefined;
     return readCacheJson(fittingFile(key));
   },
   set(key, v) {
-    if (process.env.CAD_NO_CACHE) return;
+    if (env.CAD_NO_CACHE) return;
     writeCacheFile(fittingFile(key), JSON.stringify(v)); // (one that cannot be written is solved again next time)
   },
 };
@@ -195,7 +197,7 @@ export function plastics() {
   for (const d of RULE_DIRS) {
     let files = [];
     try {
-      files = fs.readdirSync(d).filter((f) => f.endsWith('.json'));
+      files = host.list(d).filter((f) => f.endsWith('.json'));
     } catch {
       continue;
     }

@@ -14,7 +14,7 @@
 // Its operations ("ops": cut, mitre, tap, access, drill, counterbore, pocket, notch, deburr) are @rulecad/frames': each
 // is cut into its preview, a mitre into its envelope too, and their findings (beam.op) are the beam's.
 import * as frames from '@rulecad/frames';
-import crypto from 'node:crypto';
+import crypto from '#crypto';
 import {
   beamModel,
   beam,

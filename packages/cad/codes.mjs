@@ -244,6 +244,16 @@ export const codes = {
     meaning: 'An item names an object, a variant or an assembly the project does not have.',
     fix: 'Use one of the names the message lists (it offers the nearest).',
   },
+  'browser.needs-node': {
+    levels: ['refused'],
+    meaning: 'This work needs Node (the disc, threads, programs, the sandbox or the board engine) and a page has none.',
+    fix: 'Do this part in Node, or build only a trusted design from files held in memory.',
+  },
+  'host.packages': {
+    levels: ['refused'],
+    meaning: "The host in use cannot look up where the kit's packages are installed.",
+    fix: "Run this with Node's host, or give the host a resolveFrom.",
+  },
   'edit.part': {
     levels: ['refused'],
     meaning: 'A fit or a fasten names an item or a part that is not there.',

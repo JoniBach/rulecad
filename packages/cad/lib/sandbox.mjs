@@ -40,7 +40,7 @@ import {
 } from './workspace.mjs';
 import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
-import { STAGES_MOST, ROUTES_MOST } from './kept.mjs';
+import { STAGES_MOST, ROUTES_MOST, STAGE_KEY, ROUTE_KEY, stageFile } from './kept.mjs';
 import { keptHeads, cacheKeyFile, isWithin } from './cache-file.mjs';
 import { ALLOWED, NOTES_FD } from './sandbox-hooks.mjs';
 import { whereIs } from './programs.mjs';
@@ -462,13 +462,12 @@ function replyFault(r, board, imports) {
   );
 }
 
-/** The form of a stage's key, as the stage cache makes it: a stage's name, a dash and the 64 hex digits of a SHA-256. */
-export const STAGE_KEY = /^[a-z][a-z0-9 _-]{0,39}-[0-9a-f]{64}$/;
-
 // How many stages one reply may hand back, and how much text in all (kept.mjs, which the runner keeps to): a reply past
 // either is refused whole, since it would fill the disk, or push the design's honest stages out of its folder of the
 // cache. Routes likewise.
 export { STAGES_MOST, ROUTES_MOST };
+// (the forms of the cache's keys, and where a stage is kept: kept.mjs's, here too for the sandbox's own readers)
+export { STAGE_KEY, ROUTE_KEY, stageFile };
 // What is wrong with a reply's stages or routes past its cap, or null
 const overCap = (o, most, what) => {
   const all = Object.values(o),
@@ -477,17 +476,6 @@ const overCap = (o, most, what) => {
   if (bytes > most.bytes) return `it hands back ${bytes} bytes of ${what}, more than the ${most.bytes} a build makes`;
   return null;
 };
-
-/**
- * The file a stage of the cache is kept in, or null when its key would put it anywhere but directly in `dir`.
- * @param {string} dir the stages folder @param {unknown} key @returns {string | null}
- */
-export function stageFile(dir, key) {
-  if (typeof key !== 'string' || !key) return null;
-  const file = path.resolve(dir, `${key}.json`),
-    rel = path.relative(path.resolve(dir), file);
-  return rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..') && path.basename(rel) === rel ? file : null;
-}
 
 const plain = (x) =>
   x !== null && typeof x === 'object' && !Array.isArray(x) && Object.getPrototypeOf(x) === Object.prototype;
@@ -520,8 +508,6 @@ const pinRecord = (x) =>
   x.count >= 1;
 const fields = (o, kinds) => Object.entries(o).find(([k, x]) => !(k in kinds) || typeof x !== kinds[k]);
 
-/** The form of a route's key, as @rulecad/pcb's route cache makes it: the 64 hex digits of a SHA-256. */
-export const ROUTE_KEY = /^[0-9a-f]{64}$/;
 // A key JSON.parse keeps as a plain field that Object.assign and the like would take as the object's prototype
 const polluting = (x) => {
   for (const stack = [x]; stack.length;) {

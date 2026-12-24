@@ -1,7 +1,7 @@
 // What an object's numbers are, and why: `cad values` and `cad why`. A value's explanation is the tree of names its
 // expression reads, down to the rules (each with its kind and source), following other objects' values into their own
 // designs (link.l = keyboard.link_l, explained in the keyboard).
-import path from 'node:path';
+import path from '#path';
 import { locate, build, isObjectRef } from './design.mjs';
 import { wsRoot, paths } from './workspace.mjs';
 import { host } from './host.mjs';

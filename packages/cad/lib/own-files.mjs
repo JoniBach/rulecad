@@ -18,13 +18,13 @@
 //
 // The design files cad makes among the workspace's own (projects/, rules/, models/: issue #707) are written here too,
 // below, under the same rule (writeDesign, checkDesign, removeDesign, copyDesignFolder; refused as design.link).
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import fs from '#fs';
+import os from '#os';
+import path from '#path';
 import { notOwn, writeOwnFile, removeOwnFolder } from './cache-file.mjs';
 import { wsRoot } from './workspace.mjs';
 import { CadError } from './errors.mjs';
-import { host, nodeHost, writesInMemory } from './host.mjs';
+import { host, defaultHost, writesInMemory } from './host.mjs';
 
 /**
  * The error for a link (or something else that is not cad's own plain file or folder) on the way to a file cad makes:
@@ -194,7 +194,7 @@ export function takeOutput(made, to) {
 // links on disk only where the host writes to memory alone (host.mjs writesInMemory: memoryHost's own writers, not a
 // host that only calls itself 'memory', nor one made from memoryHost that saves to disk too); on any other host they
 // are, before its writeText or remove is called.
-const ownHost = () => host.writeText === nodeHost.writeText;
+const ownHost = () => host.writeText === defaultHost.writeText;
 
 /**
  * The error for a link (or something else that is not the workspace's own plain file or folder) on the way to a design

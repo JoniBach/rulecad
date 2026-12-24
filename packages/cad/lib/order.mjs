@@ -5,7 +5,8 @@
 // no order exists, and that is a finding, assembly.order. A fit with "access": "<item>.<anchor>" names where a screw's
 // tool comes from (its anchor's z points out along the screw): whatever stands on that line must go on after it.
 // Works on the assembly's top-level items; a component (an assembly used as an item) is one step.
-import crypto from 'node:crypto';
+import crypto from '#crypto';
+import { env } from './env.mjs';
 import { placeItems, jointValues } from '@rulecad/model-link';
 import { mul } from '@rulecad/model-link/matrix';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
@@ -602,7 +603,7 @@ function orderFile(s) {
 export function orderOf(s) {
   if (s.orderSteps) return s.orderSteps;
   const file = orderFile(s);
-  const kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+  const kept = !env.CAD_NO_CACHE && readCacheJson(file);
   if (kept) return (s.orderSteps = kept);
   const r = assemblyOrder(s);
   writeCacheFile(file, JSON.stringify(r)); // (one that can't be written is only slower)

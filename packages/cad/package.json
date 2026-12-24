@@ -6,6 +6,9 @@
   "bin": {
     "cad": "bin/cad.mjs"
   },
+  "scripts": {
+    "prepack": "node scripts/build-digest.mjs"
+  },
   "exports": {
     "./workspace": {
       "types": "./lib/workspace.d.mts",
@@ -55,6 +58,10 @@
       "types": "./lib/host.d.mts",
       "default": "./lib/host.mjs"
     },
+    "./host-node": {
+      "types": "./lib/host-node.d.mts",
+      "default": "./lib/host-node.mjs"
+    },
     "./links": {
       "types": "./lib/links.d.mts",
       "default": "./lib/links.mjs"
@@ -88,12 +95,81 @@
       "default": "./codes.mjs"
     }
   },
+  "imports": {
+    "#path": {
+      "browser": "./lib/web/path.mjs",
+      "types": "./lib/web/node/path.d.cts",
+      "default": "path"
+    },
+    "#url": {
+      "browser": "./lib/web/url.mjs",
+      "types": "./lib/web/node/url.d.ts",
+      "default": "url"
+    },
+    "#crypto": {
+      "browser": "./lib/web/crypto.mjs",
+      "types": "./lib/web/node/crypto.d.ts",
+      "default": "crypto"
+    },
+    "#os": {
+      "browser": "./lib/web/os.mjs",
+      "types": "./lib/web/node/os.d.ts",
+      "default": "os"
+    },
+    "#fs": {
+      "browser": "./lib/web/fs.mjs",
+      "types": "./lib/web/node/fs.d.ts",
+      "default": "fs"
+    },
+    "#async-hooks": {
+      "browser": "./lib/web/async-hooks.mjs",
+      "types": "./lib/web/node/async_hooks.d.ts",
+      "default": "async_hooks"
+    },
+    "#zlib": {
+      "browser": "./lib/web/zlib.mjs",
+      "types": "./lib/web/node/zlib.d.ts",
+      "default": "zlib"
+    },
+    "#buffer": {
+      "browser": "./lib/web/buffer.mjs",
+      "types": "./lib/web/node/buffer.d.ts",
+      "default": "buffer"
+    },
+    "#child-process": {
+      "browser": "./lib/web/child-process.mjs",
+      "types": "./lib/web/node/child_process.d.ts",
+      "default": "child_process"
+    },
+    "#worker-threads": {
+      "browser": "./lib/web/worker-threads.mjs",
+      "types": "./lib/web/node/worker_threads.d.ts",
+      "default": "worker_threads"
+    },
+    "#fea-threads": {
+      "browser": "./lib/web/fea-threads.mjs",
+      "default": "@rulecad/fea/threads"
+    },
+    "#sandbox": {
+      "browser": "./lib/web/no-sandbox.mjs",
+      "default": "./lib/sandbox.mjs"
+    },
+    "#pcb": {
+      "browser": "./lib/web/no-pcb.mjs",
+      "default": "@rulecad/pcb"
+    },
+    "#default-host": {
+      "browser": "./lib/web/no-host.mjs",
+      "default": "./lib/host-node.mjs"
+    }
+  },
   "files": [
     "bin",
     "lib",
     "codes.mjs",
     "*.d.mts",
     "finding-type.mjs",
+    "build-digest.json",
     "schemas",
     "templates",
     "README.md",

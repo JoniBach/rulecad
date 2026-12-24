@@ -4,7 +4,7 @@
 // EXAMPLES chapter 3 made such a pair in the workspace npm create rulecad makes). So a name that is both is refused,
 // naming both files, by every command given it (lib/cad-command.mjs), and cad new and the edits of an assembly (lib/edit.mjs)
 // refuse to make or change one.
-import path from 'node:path';
+import path from '#path';
 import { CadError } from './errors.mjs';
 import { host } from './host.mjs';
 import { wsRoot, paths } from './workspace.mjs';

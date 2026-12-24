@@ -9,7 +9,7 @@ import { peekRuleSet as loadRuleSet } from './rules.mjs';
 import { motorScrews } from './motors.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { readJson } from './host.mjs';
-import path from 'node:path';
+import path from '#path';
 import { volume } from './mesh.mjs';
 import { wiresFor } from './wires.mjs';
 import { companions } from './fittings.mjs';

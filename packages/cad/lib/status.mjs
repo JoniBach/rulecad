@@ -1,7 +1,7 @@
 // A workspace's status, as data: its projects, and for each of their objects its last release and what has changed
 // since. cad status prints it; a program (an editor, a web page) calls status() and since() itself, on any host
 // (host.mjs: a workspace in memory too, which keeps no releases, so every object of it is unreleased).
-import path from 'node:path';
+import path from '#path';
 import { wsRoot, paths } from './workspace.mjs';
 import { host, readJson } from './host.mjs';
 import { isPlainName } from './names.mjs';

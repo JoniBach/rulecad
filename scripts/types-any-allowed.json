@@ -598,6 +598,7 @@
   "packages/cad/lib/gait.d.mts: framesOf() returns",
   "packages/cad/lib/host.d.mts: cached() returns",
   "packages/cad/lib/host.d.mts: readJson() returns",
+  "packages/cad/lib/host.d.mts: readKitJson() returns",
   "packages/cad/lib/host.d.mts: readOwnText() returns",
   "packages/cad/lib/items.d.mts: builderOf(it)",
   "packages/cad/lib/items.d.mts: carried(from)",

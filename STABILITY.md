@@ -57,7 +57,7 @@ Two formats are versioned on their own, and their READMEs already say how; they 
 | Package | What it offers | Status |
 |---|---|---|
 | `@rulecad/cad` | the `cad` command, its options and what it prints | experimental |
-| `@rulecad/cad` | subpaths `./workspace`, `./rules`, `./design`, `./layout`, `./assembly`, `./versions`, `./status`, `./releases`, `./preview`, `./targets`, `./threemf`, `./host`, `./links`, `./edit`, `./explain`, `./schema`, `./errors`, `./optimise`, `./check`, `./codes` | experimental |
+| `@rulecad/cad` | subpaths `./workspace`, `./rules`, `./design`, `./layout`, `./assembly`, `./versions`, `./status`, `./releases`, `./preview`, `./targets`, `./threemf`, `./host`, `./host-node`, `./links`, `./edit`, `./explain`, `./schema`, `./errors`, `./optimise`, `./check`, `./codes` | experimental |
 | `create-rulecad` | `npm create rulecad` and the workspace it writes | experimental |
 | `@rulecad/fea` | main entry; `./threads`, `./frame`, `./layout`, `./geom`, `./codes` | experimental |
 | `@rulecad/fit` | main entry | experimental |

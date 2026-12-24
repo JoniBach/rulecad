@@ -20,3 +20,4 @@ docs/_site/
 test/docs-shots/
 scratch/
 .cache/
+packages/cad/build-digest.json

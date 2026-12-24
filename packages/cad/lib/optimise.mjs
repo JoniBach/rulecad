@@ -4,13 +4,14 @@
 // cad check). The problem file is the source: a result is derived from it, cached by everything it's made from, and
 // remade only when one of those changes. A name may pick a variant: lever:both. A 3D region can be a named part of
 // another design in the project ({ "part": "envelope.body" }), as it's built.
-import fs from 'node:fs';
-import path from 'node:path';
-import crypto from 'node:crypto';
-import os from 'node:os';
-import zlib from 'node:zlib';
-import { AsyncLocalStorage } from 'node:async_hooks';
-import { host, readJson } from './host.mjs';
+import fs from '#fs';
+import { env as ENV } from './env.mjs';
+import path from '#path';
+import crypto from '#crypto';
+import os from '#os';
+import zlib from '#zlib';
+import { AsyncLocalStorage } from '#async-hooks';
+import { host, readJson, kitFile } from './host.mjs';
 import { writeCacheFile, readCacheJson, notOwn } from './cache-file.mjs';
 import { wsRoot, paths, printerOf, noLinksOut } from './workspace.mjs';
 import { refuseMalformed } from './schema.mjs';
@@ -45,7 +46,7 @@ import { placeItems, jointValues } from '@rulecad/model-link';
 import { turn, mul, inv } from '@rulecad/model-link/matrix';
 import { section, loops, slabLevels, MESH_LIMITS } from './mesh.mjs';
 import { codeOnly } from './code-text.mjs';
-import { backendFor as feaBackendFor } from '@rulecad/fea/threads'; // the solver's work shared over the machine's cores, on grids big enough to pay (backendFor, below, holds it to the memory cap)
+import { backendFor as feaBackendFor } from '#fea-threads'; // the solver's work shared over the machine's cores, on grids big enough to pay (backendFor, below, holds it to the memory cap)
 import { grid as makeGrid, analyse, positions, besideHolds, jsBackend } from '@rulecad/fea';
 import { isNamed } from './helpers.mjs';
 
@@ -62,10 +63,7 @@ const source = (m) => {
       .map(([file, text]) => `${file}\n${text}`)
       .join('\n');
   const beside = /^(@rulecad\/topopt)\/([\w-]+\.mjs)$/.exec(m);
-  return fs.readFileSync(
-    beside ? new URL(beside[2], import.meta.resolve(beside[1])) : new URL(import.meta.resolve(m)),
-    'utf8',
-  );
+  return host.readText(beside ? path.join(path.dirname(kitFile(beside[1])), beside[2]) : kitFile(m)); // (through the host)
 };
 // topopt's modules reached from the given ones through their imports of each other (from './x.mjs'), each file's name
 // with its text, in order of name
@@ -1153,7 +1151,7 @@ const RATE = { 2: 20_000, 3: 4_500 },
  * cad.config.json, so that a workspace handed over cannot lift it.)
  * @param {Record<string, string | undefined>} [env] @returns {number}
  */
-export function optimiseMemory(env = process.env) {
+export function optimiseMemory(env = ENV) {
   const raw = env.CAD_OPTIMISE_MEMORY;
   if (raw == null || raw === '') return os.totalmem() / 2;
   const n = Number(raw);
@@ -1227,7 +1225,7 @@ export async function optimisation(
   ref,
   { onStep, onRun, fresh = false, capped = false, shipped = true } = {},
 ) {
-  const reuse = !fresh && !process.env.CAD_NO_CACHE;
+  const reuse = !fresh && !ENV.CAD_NO_CACHE;
   const r = await readProblem(project, ref),
     densities = paths.cache('densities', `${densitiesKey(r.problem)}.json`);
   let spec = null,
@@ -1269,7 +1267,7 @@ export async function optimisation(
   };
   const before = (why) => onRun?.(skipped ? `${why}; ${skipped}` : why, held().line);
   // (with CAD_NO_CACHE the run optimises without calling onRun, as before: the cap still holds)
-  if (process.env.CAD_NO_CACHE && !fresh) held();
+  if (ENV.CAD_NO_CACHE && !fresh) held();
   const result = await optimised(project, ref, { onStep, fresh, onRun: before });
   return from ? { ...result, cached: false, shipped: from } : result;
 }
@@ -1530,7 +1528,7 @@ export async function analysePart(triangles, project, ref, { cell } = {}) {
         )
         .digest('hex')}.json`,
     );
-    const kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+    const kept = !ENV.CAD_NO_CACHE && readCacheJson(file);
     if (kept) {
       const { density, ...x } = kept;
       return { ...x, density: Float64Array.from(density) };

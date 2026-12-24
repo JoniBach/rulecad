@@ -3,7 +3,7 @@
 // and volume as findings, and a report of each written next to the previews (Markdown, and the same as JSON). Moved
 // here from the cad command's own file (issue #498), so that a program other than the command gets the same findings.
 // It prints nothing: it gives findings, and writes only the reports and pictures it names in them.
-import path from 'node:path';
+import path from '#path';
 import { fmt, evaluate } from './rules.mjs';
 import { wsRoot, paths } from './workspace.mjs';
 import { writeOutput } from './own-files.mjs';

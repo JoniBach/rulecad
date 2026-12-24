@@ -1,8 +1,9 @@
 // Model links: a design or an assembly as the model page's data (@rulecad/model-link): its parts (each on its filament
 // slot), the rules card and sheet, a board's 2D views, an assembly's joints. Used by cad link and cad show, which print
 // the links these make (objectLink, assemblyLink, shortLink: data, for a program to call too).
-import crypto from 'node:crypto';
-import path from 'node:path';
+import crypto from '#crypto';
+import { env } from './env.mjs';
+import path from '#path';
 import { fromParts, fromShapes, encode } from '@rulecad/model-link';
 import { fmt, peekRuleSet } from './rules.mjs';
 import { paths, config, DEFAULT_VIEW, printerOf, workspace } from './workspace.mjs';
@@ -57,7 +58,7 @@ export function printBed(project) {
  * cad.config.json names another), for the workspace a call works in.
  * @returns {string}
  */
-export const viewPage = () => process.env.CAD_VIEW_URL || config.viewUrl;
+export const viewPage = () => env.CAD_VIEW_URL || config.viewUrl;
 /**
  * A line to print with links when they open a model page other than the kit's own: a workspace from elsewhere can
  * name any site in its cad.config.json, and the person sharing a link should see where it leads. Null for the kit's.
@@ -66,7 +67,7 @@ export const viewPage = () => process.env.CAD_VIEW_URL || config.viewUrl;
  */
 export function viewNote(view = viewPage()) {
   if (view === DEFAULT_VIEW) return null;
-  const from = view === process.env.CAD_VIEW_URL ? 'CAD_VIEW_URL' : `"viewUrl" in cad.config.json`;
+  const from = view === env.CAD_VIEW_URL ? 'CAD_VIEW_URL' : `"viewUrl" in cad.config.json`;
   return `note: these links open ${view}, the model page ${from} names, not the kit's own (${DEFAULT_VIEW})`;
 }
 /**

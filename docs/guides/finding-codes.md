@@ -33,6 +33,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `belt.stretch` | info | How far a belt stretches under its tension and load, and the error that adds at the carriage. | Nothing to do: a figure to read; a wider belt stretches less. |
 | `belt.tension` | pass, warn, fail | A belt's tension against its least static tension and its rated tension. | Set the tension the finding asks. |
 | `bought.item` | info | A bought item of an assembly: what to buy, from its rule set. | Nothing to do: the parts list. |
+| `browser.needs-node` | refused | This work needs Node (the disc, threads, programs, the sandbox or the board engine) and a page has none. | Do this part in Node, or build only a trusted design from files held in memory. |
 | `cad.refused` | refused | cad refused the command for the reason its message gives: a refusal with no code of its own yet. | Read the message: it says what was wrong and what to give instead. |
 | `command.unknown` | refused | There is no cad command by that name. | Run cad help for the list (the message offers the nearest). |
 | `command.usage` | refused | A command was given the wrong arguments. | Give them as the usage line says. |
@@ -114,6 +115,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `guide.jig` | info, fail | The printed jig that lines a guide's rail up, or why there is none. | Read the reason; line the rail up by hand where there is no jig. |
 | `guide.rating` | info | A guide's rated loads against those it carries. | Nothing to do: figures to read. |
 | `guide.travel` | info | A guide's travel along its beam. | Nothing to do: a figure to read. |
+| `host.packages` | refused | The host in use cannot look up where the kit's packages are installed. | Run this with Node's host, or give the host a resolveFrom. |
 | `inplace.bed` | pass, fail | Parts printed in place each stand on the bed: one that starts on another cannot come apart. | Give each part a face on the bed. |
 | `inplace.first-layer` | pass, fail | Parts printed in place stand far enough apart on the first layer, with its spread (print_gap and twice foot). | Move the parts apart there, to the gap the finding names. |
 | `inplace.gap` | pass, warn, fail | Parts printed in place are far enough apart everywhere (print_gap) to print apart. | Move the parts apart where the finding says; install manifold-3d to have the gaps measured. |

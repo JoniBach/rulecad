@@ -7,6 +7,7 @@ to making shapes.
 **Contents**
 
 - [Hosts](#hosts)
+  - [cad's core in a browser](#cads-core-in-a-browser)
 - [Status, releases and links as a library](#status-releases-and-links-as-a-library)
 - [Checks as a library](#checks-as-a-library)
 - [Engines](#engines)
@@ -22,14 +23,67 @@ to making shapes.
 
 ## Hosts
 
-The core (resolve, build, check) reads and writes through a host (`lib/host.mjs`): Node's file system for the CLI, or
-`memoryHost(files)`, a workspace in memory (reading the tool's own packages from disk), for tests and, later, a
-browser. `useHost(h)` switches the process's host; a workspace opened with its own host (`openWorkspace(root, host)`,
-see A workspace in a program in the README) uses that one, so two workspaces never share one.
+The core (resolve, build, check, edit) reads and writes through a host (`lib/host.mjs`), and that module uses nothing
+of Node's, so the core loads in a browser too (below).
+
+Node's host, `nodeHost` (`lib/host-node.mjs`, imported from `@rulecad/cad/host-node`), is Node's file system, with what
+only Node can do for a build: the sandbox a design runs in, loading a trusted design in the tool's own process, and
+finding the kit's packages where npm put them. It is the
+host in Node unless another is set, as package.json's `"imports"` lead `#default-host` there in Node (a browser's
+bundler takes `lib/web/no-host.mjs`, a host with no files, in its place).
+
+`memoryHost(files, { root, outside })` is a workspace in memory, which reads what is not in it (the tool's own
+packages, the kit's rule sets) through `outside`: Node's file system in Node unless said.
+
+`useHost(h)` switches the process's host; a workspace opened with its own host (`openWorkspace(root, host)`, see A
+workspace in a program in the README) uses that one, so two workspaces never share one.
+
+A host given in part (`useHost({ name: 'editor', writeText })`) takes what it leaves out from the default host, but
+never Node's ways to run, load or hash a design from the disc (`runDesign`, `runMemoryDesign`, `loadModule`,
+`importsOf`, `hashFile`) unless it reads files as Node's host does: a host that reads a workspace of its own has no
+sandbox until it is given one, and runs a design only when the caller trusts it (`build(d, {}, { trusted: true })`).
+So the sandbox never runs the design file on the disc in place of the text a host holds.
+
+Nor is such a host named `node`, the name the core gives Node's file system with its trust list: it is `custom` unless
+it names itself.
+
+### cad's core in a browser
+
+The core set, `@rulecad/cad/host`, `/workspace`, `/design`, `/schema`, `/edit`, `/explain` and `/links`, loads in a
+browser through a bundler (esbuild, Vite, Rollup: any that reads a package's `"imports"` with the `browser`
+condition). Each of Node's modules the core names is a `#` import there: in Node it is Node's own, and in a browser a
+stand-in in `lib/web/` that does the same without Node (paths, hashes) or refuses, saying it needs Node (the disc,
+threads, programs, the sandbox, the board engine).
+
+`packages/cad/test/browser-core.test.mjs` bundles the set and fails on any of Node's modules in it, and
+`test/cad-core.browser.mjs` builds the template's box in headless Chrome.
+
+A page holds its files in memory: the workspace in one memory host, and the kit's files the core reads (the rule sets
+of `@rulecad/rules`, cad's `schemas/` and `templates/`, and cad's `build-digest.json`, which its package holds) in
+another, at `/node_modules/<package>/<file>`, given as the workspace's `outside`. The page's import map names
+`@jscad/modeling` (and `manifold-3d`, for a workspace whose engine is Manifold), which the designs import too. A page
+has no sandbox: its host has no `runDesign`, so a design is built there only when the page trusts it.
+
+<!-- no-run: it is a page's script, bundled for a browser, with the kit's files fetched into memory -->
+```js
+import { memoryHost } from '@rulecad/cad/host';
+import { openWorkspace } from '@rulecad/cad/workspace';
+import { locate, build } from '@rulecad/cad/design';
+
+const { kit, workspace } = await (await fetch('/files.json')).json(); // { path: text } of each
+const outside = memoryHost(kit, { root: '/node_modules' });
+const w = openWorkspace('/ws', memoryHost(workspace, { root: '/ws', outside }));
+const d = locate('home/box', { workspace: w });
+const b = await w.run(() => build(d, {}, { trusted: true })); // only a design the page trusts
+```
+
+Run each call in the workspace (`w.run`, or a function's `workspace` option), or set its host with `useHost`: outside
+both, the core reads the page's default host, which holds nothing. Boards, optimisation and the finite elements'
+threads need Node and are refused in a page.
 
 The model-link building (`lib/links.mjs`) and the joints' data for the page (`motionData`) are in the library too, so
-other programs make the same links without the CLI: `import { memoryHost, useHost } from '@rulecad/cad/host'`, and
-likewise `/design`, `/assembly`, `/links`, `/edit`, `/explain`, `/schema`, `/errors`, `/optimise`, `/rules`,
+other programs make the same links without the CLI: `import { memoryHost, useHost } from '@rulecad/cad/host'`
+(`nodeHost` from `@rulecad/cad/host-node`), and likewise `/design`, `/assembly`, `/links`, `/edit`, `/explain`, `/schema`, `/errors`, `/optimise`, `/rules`,
 `/workspace`, `/versions`, `/layout`, `/preview`, `/targets`, `/threemf`, `/check`, `/status`, `/releases`.
 
 The edits (`@rulecad/cad/edit`: `setVariables`, `newObject`, `addToAssembly` and the rest) read and write through the

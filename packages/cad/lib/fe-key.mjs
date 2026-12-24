@@ -8,9 +8,9 @@
 // to raise.
 //
 // The versions are kept for a change no code here shows: results of another meaning kept under the same kind.
-import fs from 'node:fs';
-import crypto from 'node:crypto';
+import crypto from '#crypto';
 import { codeOnly, declarations } from './code-text.mjs';
+import { host, kitFile } from './host.mjs';
 
 /** Each FE cache's version: raise one only when its results come to mean something else under the same name (a change to the code that works them out moves the key by itself: feCode). */
 export const FE_CACHE_VERSIONS = Object.freeze({ clip: 2, link: 2, mount: 5 });
@@ -40,7 +40,7 @@ export const FE_CAD = Object.freeze({
     './optimise.mjs': ['solidFill'],
   },
 });
-const source = (m) => fs.readFileSync(new URL(import.meta.resolve(m)), 'utf8');
+const source = (m) => host.readText(kitFile(m)); // (through the host: a page holds the kit's files in memory)
 const hash = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
 /**

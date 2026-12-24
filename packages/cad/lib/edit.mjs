@@ -3,8 +3,7 @@
 // its schema, an object's variables must still resolve, and an assembly must still read as the next cad check reads
 // it (its names, its numbers and the build's own first steps: issue #529). Used by cad set, cad add and cad remove; a
 // program can call them too.
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import path from '#path';
 import { setAt, appendAt, getAt, removeAt } from './jsonedit.mjs';
 import { validate, schema, unitFindings } from './schema.mjs';
 import { CadError, near } from './errors.mjs';
@@ -12,7 +11,7 @@ import { paths, printerOf, ruleSetOf, RULE_DIRS } from './workspace.mjs';
 // Every file is read and written through the host (host.mjs), so the edits run on a workspace in memory too; a file of
 // the workspace is read only where it really is inside it (readOwnText), and written only through own-files.mjs's
 // writeDesign, never through a link
-import { host, readOwnText } from './host.mjs';
+import { host, readOwnText, kitFile } from './host.mjs';
 import { plainName, isPlainName } from './names.mjs';
 import { locate, readObject, objectSets } from './design.mjs';
 import { resolve, evaluate, peekRuleSet, isName, fmt, noRuleSet } from './rules.mjs';
@@ -1704,7 +1703,7 @@ export function newObject(ref, { dryRun = false } = {}) {
       { file: there },
     );
   const texts = ['js', 'json'].map((ext) =>
-    host.readText(fileURLToPath(new URL(`../templates/object.${ext}`, import.meta.url))).replaceAll('NAME', name),
+    host.readText(kitFile(`@rulecad/cad/templates/object.${ext}`)).replaceAll('NAME', name),
   );
   const object = JSON.parse(texts[1]);
   const problems = validate(object, schema('object'));

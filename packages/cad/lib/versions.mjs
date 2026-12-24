@@ -3,14 +3,13 @@
 //   minor: something added that doesn't break fits: a new interface variable, a new tweakable option, a rule set used
 //   patch: anything else (print quality, tolerances that aren't interface, the shape's code, the rules it uses)
 // A project release (keyboard@1.0.0) records which version of each object it contains.
-import fs from 'node:fs';
-import path from 'node:path';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import crypto from 'node:crypto';
+import fs from '#fs';
+import path from '#path';
+import { fileURLToPath } from '#url';
+import crypto from '#crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
 import { wsRoot, paths, ruleSetOf } from './workspace.mjs';
-import { host, readJson, readOwnText, writesInMemory } from './host.mjs';
+import { host, readJson, readOwnText, writesInMemory, resolveFrom } from './host.mjs';
 import { plainName, isPlainName, isWorkspacePath } from './names.mjs';
 import { readLayout, hasLayout } from './layout.mjs';
 import { newer } from '@rulecad/versions';
@@ -400,10 +399,10 @@ export function inRelease(d, project, name) {
  * from: where to look from, for another package's dependency.
  */
 export function packageVersion(name, from = import.meta.url) {
-  for (let dir = path.dirname(createRequire(from).resolve(name)); dir !== path.dirname(dir); dir = path.dirname(dir)) {
+  for (let dir = path.dirname(resolveFrom(name, from)); dir !== path.dirname(dir); dir = path.dirname(dir)) {
     const f = path.join(dir, 'package.json');
-    if (fs.existsSync(f)) {
-      const pj = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (host.exists(f)) {
+      const pj = JSON.parse(host.readText(f));
       if (pj.name === name) return pj.version;
     }
   }
@@ -466,7 +465,7 @@ const geomOf = (read, ...from) => {
   for (const f of from) {
     let file;
     try {
-      file = createRequire(f).resolve('@rulecad/fea/geom');
+      file = resolveFrom('@rulecad/fea/geom', f);
     } catch {
       continue; // (not there for this one: the next)
     }
@@ -483,7 +482,7 @@ const geomOf = (read, ...from) => {
 export const engineId = (read = readText) => {
   const pcb = import.meta.resolve('@rulecad/pcb'),
     dir = path.dirname(fileURLToPath(pcb));
-  const smooth = createRequire(pcb).resolve('@rulecad/smooth');
+  const smooth = resolveFrom('@rulecad/smooth', pcb);
   return engineHash(`${sources(dir, read)}\n${sources(path.dirname(smooth), read)}\n${geomOf(read, pcb, smooth)}`);
 };
 // From a tag's message, or for releases before tags recorded it, from the engine's code in the repo at the tag

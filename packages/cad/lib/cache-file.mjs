@@ -31,11 +31,13 @@
 // has been moved to another name, or that has no such line (made by an older cad), is a miss: removed and made again.
 // The key never goes to a design's sandbox: the tool checks the stages and the routes a sandboxed design may read before
 // it starts the design, and hands it only a hash of each one's text to compare (keptHeads, kept.mjs keptText).
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import crypto from 'node:crypto';
-import { host, nodeHost, cached, writesInMemory } from './host.mjs';
+import fs from '#fs';
+import { env as ENV } from './env.mjs';
+import { fromHex, utf8Length } from './bytes.mjs';
+import os from '#os';
+import path from '#path';
+import crypto from '#crypto';
+import { host, defaultHost, cached, writesInMemory } from './host.mjs';
 import { wsRoot, workspace, config } from './workspace.mjs';
 
 /**
@@ -119,7 +121,7 @@ const KEPT = 'rulecad-kept 1',
  * The file this user's cache key is kept in: $CAD_CACHE_KEY, else ~/.config/rulecad/cache-key (beside the trust list).
  * @param {Record<string, string | undefined>} [env] @returns {string}
  */
-export const cacheKeyFile = (env = process.env) =>
+export const cacheKeyFile = (env = ENV) =>
   path.resolve(env.CAD_CACHE_KEY || path.join(os.homedir(), '.config', 'rulecad', 'cache-key'));
 // `f` by the real path of the nearest folder above it that is there (/private/var for /var on macOS), so that a file
 // not made yet is placed as the folders that will hold it really are. `real`: Node's own real path, which keeps the
@@ -164,7 +166,7 @@ function keyIn(file) {
   const read = () => {
     const text = fs.readFileSync(file, 'utf8').trim();
     if (!/^[0-9a-f]{64}$/.test(text)) throw new Error('it does not hold a key cad made (64 hexadecimal digits)');
-    return Buffer.from(text, 'hex');
+    return fromHex(text);
   };
   try {
     return read();
@@ -189,7 +191,7 @@ function keyIn(file) {
  * This user's cache key (cacheKeyFile), made the first time it is needed. One that can't be read or made, or that lies
  * inside the workspace (where a design could read it), is said once on stderr and a key of this run's own used instead:
  * what the run keeps is then read back by this run alone, and every later run works it out again (slower, never wrong).
- * @returns {Buffer}
+ * @returns {Uint8Array}
  */
 export function cacheKey() {
   const file = cacheKeyFile();
@@ -197,6 +199,11 @@ export function cacheKey() {
   const what = `${file}\n${wsRoot()}`;
   if (key && keyFor === what) return key;
   keyFor = what;
+  if (!globalThis.process?.versions?.node) {
+    // (a page has no disc to keep a key on, nor a cache that outlives it: a key of its own while it is open)
+    key = crypto.randomBytes(32);
+    return key;
+  }
   try {
     if (within(file, wsRoot()))
       throw new Error('it is inside the workspace, where a design could read it: keep it outside every workspace');
@@ -228,7 +235,7 @@ export function sealKept(name, text) {
 export function keptHead(name, line) {
   const m = KEPT_LINE.exec(line);
   if (!m) return null;
-  return crypto.timingSafeEqual(macOf(name, m[1]), Buffer.from(m[2], 'hex')) ? m[1] : null;
+  return crypto.timingSafeEqual(macOf(name, m[1]), fromHex(m[2])) ? m[1] : null;
 }
 /**
  * What a kept file holds past its first line, when that line vouches for it (keptHead) and the text is the text it was
@@ -293,11 +300,11 @@ export function writeCacheFile(file, text, { name, root, signed = true } = {}) {
   try {
     if (root ? notOwn(file, root) !== null : !ownCacheFile(file)) return false;
     const whole = signed ? sealKept(name ?? nameIn(file), text) : text;
-    if (!root && host.writeText !== nodeHost.writeText) {
+    if (!root && host.writeText !== defaultHost.writeText) {
       host.writeText(file, whole); // (a host of another kind, a workspace in memory: what it writes is its own business)
       return true;
     }
-    if (!root && !roomInCache(Buffer.byteLength(whole))) return false;
+    if (!root && !roomInCache(utf8Length(whole))) return false;
     writeOwnFile(
       file,
       whole,
@@ -382,7 +389,7 @@ const sizeNoted = new WeakSet(); // (said once for each workspace: each has its 
  * cache too big or too small is only slower or fuller, never wrong.
  * @param {Record<string, string | undefined>} [env] @param {Record<string, any>} [cfg] @returns {number}
  */
-export function cacheBudget(env = process.env, cfg = config) {
+export function cacheBudget(env = ENV, cfg = config) {
   const fromEnv = env.CAD_CACHE_SIZE != null && env.CAD_CACHE_SIZE !== '';
   const raw = fromEnv ? env.CAD_CACHE_SIZE : cfg.cacheSize;
   if (raw == null) return CACHE_SIZE * 1024 * 1024;
