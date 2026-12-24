@@ -9,7 +9,7 @@
 // imports). A file that names no such script is checked as hand-written.
 import path from 'node:path';
 import { lint, generatedBy } from '@rulecad/variables';
-import { WS } from './workspace.mjs';
+import { wsRoot } from './workspace.mjs';
 import { host, readOwnText } from './host.mjs';
 import { isWorkspacePath } from './names.mjs';
 
@@ -17,12 +17,12 @@ const posix = (f) => f.split(path.sep).join('/');
 // The files read as code: JavaScript (and TypeScript, which Node may run). A .json file a design imports is data, a
 // place a measurement may be named (as in the design's own .json), so it is not read for raw numbers
 const CODE = /\.[cm]?[jt]s$/i;
-const inside = (abs) => posix(path.relative(WS, abs));
+const inside = (abs) => posix(path.relative(wsRoot(), abs));
 
 // Why a file's generated header doesn't hold, or null when it does: the script is a file of the workspace, not the file
 // itself, and its text names the file by its path from the script's folder, other than in an import
 function headerFault(file, by) {
-  const abs = path.resolve(WS, file),
+  const abs = path.resolve(wsRoot(), file),
     script = path.resolve(path.dirname(abs), by),
     rel = inside(script);
   if (!isWorkspacePath(rel)) return `${by} is not a file of the workspace`;
@@ -68,7 +68,7 @@ export function rawNumbers(d, b) {
     if (!CODE.test(file)) continue; // (data, such as a .json file imported whole: a place numbers may be named)
     let text;
     try {
-      text = readOwnText(path.resolve(WS, file));
+      text = readOwnText(path.resolve(wsRoot(), file));
     } catch (e) {
       // (a file the build listed that can't be read now: gone since, or not a plain file of the workspace. Said as a
       // finding naming it, never as the system's own error, issue #762)

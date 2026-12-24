@@ -59,11 +59,12 @@ const r3 = (x) => +x.toFixed(3);
 const an = (t) => (/^(?:[aeiou8]|M\d)/i.test(String(t)) ? 'an' : 'a'); // (an M3 screw, a 6-32 screw)
 
 // ---------- the project's fixings ----------
-const bound = new Map();
+const bound = new Map(); // (by the project's folder: two workspaces open in one process may each have a project of a name)
 export function fixingsOf(project) {
-  const { context, hash } = fixingsContext({ project, dir: paths.project(project) });
-  if (bound.get(project)?.hash !== hash)
-    bound.set(project, {
+  const dir = paths.project(project),
+    { context, hash } = fixingsContext({ project, dir });
+  if (bound.get(dir)?.hash !== hash)
+    bound.set(dir, {
       hash,
       F: fixingsFor({
         ...(Object.keys(context.sets).length ? { sets: context.sets } : {}),
@@ -73,7 +74,7 @@ export function fixingsOf(project) {
       printer: context.printer?.name ?? 'x1c',
       sets: context.sets,
     });
-  return bound.get(project);
+  return bound.get(dir);
 }
 // A piece of hardware as a part's shape, made once for each name: the light solid of @rulecad/fixings, its faces, a hash.
 // m is a model (a screw) or a thread's name (a nut, a washer, an insert), so a thread's name is the key as it is

@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { WS } from './workspace.mjs';
+import { wsRoot } from './workspace.mjs';
 
 // The real path of a folder or file (every link followed), or the path as it is where it is not there
 const real = (p) => {
@@ -49,7 +49,7 @@ function runnable(f, platform) {
  * @param {{ env?: NodeJS.ProcessEnv, platform?: NodeJS.Platform, avoid?: string[] }} [options]
  * @returns {string | null}
  */
-export function findProgram(name, { env = process.env, platform = process.platform, avoid = [WS] } = {}) {
+export function findProgram(name, { env = process.env, platform = process.platform, avoid = [wsRoot()] } = {}) {
   if (!/^[\w.-]+$/.test(name) || name.startsWith('.')) throw new Error(`not a program's name: ${name}`);
   const p = platform === 'win32' ? path.win32 : path.posix,
     // (Windows keeps its variables' names in any case: Path, PATH)
@@ -78,12 +78,14 @@ export function findProgram(name, { env = process.env, platform = process.platfo
 
 const found = new Map();
 /**
- * findProgram for the workspace, looked for once a run: a full path, or null.
+ * findProgram for the workspace, looked for once a run: a full path, or null. Once for each workspace a run works in:
+ * a program found outside one workspace may be inside another open in the same process.
  * @param {string} name @returns {string | null}
  */
 export function whereIs(name) {
-  if (!found.has(name)) found.set(name, findProgram(name));
-  return found.get(name);
+  const key = `${wsRoot()}\n${name}`;
+  if (!found.has(key)) found.set(key, findProgram(name));
+  return found.get(key);
 }
 
 /**

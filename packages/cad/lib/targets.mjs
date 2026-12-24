@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { WS, config, needTrust, isOwnTarget, OWN_TARGETS } from './workspace.mjs';
+import { wsRoot, config, needTrust, isOwnTarget, OWN_TARGETS } from './workspace.mjs';
 
 /** Whether cad.config.json names a target of this kind ("show", "shorten"). */
 export const hasTarget = (kind) => !!config.targets?.[kind];
@@ -40,12 +40,12 @@ export async function target(kind) {
           return path.resolve(f);
         }
       },
-      file = path.resolve(WS, name),
-      rel = path.relative(real(WS), real(file));
+      file = path.resolve(wsRoot(), name),
+      rel = path.relative(real(wsRoot()), real(file));
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
       throw Object.assign(
         new Error(
-          `the ${kind} target ${name} (cad.config.json) is outside this workspace (${WS})${real(file) !== file ? `: it leads to ${real(file)}` : ''}, so it isn't run. Put the module in the workspace's folder and name it from there (a copy, not a link to one elsewhere)`,
+          `the ${kind} target ${name} (cad.config.json) is outside this workspace (${wsRoot()})${real(file) !== file ? `: it leads to ${real(file)}` : ''}, so it isn't run. Put the module in the workspace's folder and name it from there (a copy, not a link to one elsewhere)`,
         ),
         { code: 'workspace.outside' },
       );

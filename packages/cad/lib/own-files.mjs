@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { notOwn, writeOwnFile, removeOwnFolder } from './cache-file.mjs';
-import { WS } from './workspace.mjs';
+import { wsRoot } from './workspace.mjs';
 import { CadError } from './errors.mjs';
 import { host, nodeHost, writesInMemory } from './host.mjs';
 
@@ -32,10 +32,10 @@ import { host, nodeHost, writesInMemory } from './host.mjs';
  * @param {string} bad what notOwn found @returns {never}
  */
 export function outputRefused(bad) {
-  const name = path.relative(WS, bad) || bad;
+  const name = path.relative(wsRoot(), bad) || bad;
   throw new CadError(
     'output.link',
-    `${name} is a link (or not a plain folder or file of this workspace's own: a file with a second name elsewhere, say), so cad did not write or remove anything through it: it could lead outside this workspace (${WS}). What cad makes goes in exports/ and .preview/, and cad makes it again whenever it is asked: look at where the link leads, then remove ${name} (a folder of the workspace's own is made in its place) and run the command again`,
+    `${name} is a link (or not a plain folder or file of this workspace's own: a file with a second name elsewhere, say), so cad did not write or remove anything through it: it could lead outside this workspace (${wsRoot()}). What cad makes goes in exports/ and .preview/, and cad makes it again whenever it is asked: look at where the link leads, then remove ${name} (a folder of the workspace's own is made in its place) and run the command again`,
     { file: bad },
   );
 }
@@ -60,7 +60,7 @@ const real = (dir) => {
  */
 function inside(file) {
   const abs = path.resolve(file),
-    top = path.resolve(WS);
+    top = path.resolve(wsRoot());
   if (abs.startsWith(top + path.sep)) return abs;
   const ws = real(top);
   if (ws == null) return null;
@@ -73,7 +73,7 @@ function inside(file) {
 // `file` under the workspace, for a workspace in memory: by its path alone (nothing on disk names it another way)
 function inMemory(file) {
   const abs = path.resolve(file);
-  return abs.startsWith(path.resolve(WS) + path.sep) ? abs : null;
+  return abs.startsWith(path.resolve(wsRoot()) + path.sep) ? abs : null;
 }
 
 /**
@@ -116,7 +116,7 @@ export function copyOutput(from, to) {
 export function removeOutput(file) {
   const own = inside(file);
   if (own) {
-    const bad = notOwn(own, WS);
+    const bad = notOwn(own, wsRoot());
     if (bad) outputRefused(bad);
   }
   fs.rmSync(own || file, { force: true });
@@ -137,7 +137,7 @@ export function removeOutputFolder(dir) {
  * @param {string} dir @param {string} start @param {string} end
  */
 export function removeOutputsNamed(dir, start, end) {
-  const bad = notOwn(dir, WS, { folder: true });
+  const bad = notOwn(dir, wsRoot(), { folder: true });
   if (bad) outputRefused(bad);
   if (!fs.existsSync(dir)) return;
   for (const f of fs.readdirSync(dir)) if (f.startsWith(start) && f.endsWith(end)) removeOutput(path.join(dir, f));
@@ -152,7 +152,7 @@ export function removeOutputsNamed(dir, start, end) {
 export async function madeElsewhere(to, make) {
   const own = inside(to);
   if (own) {
-    const bad = notOwn(own, WS);
+    const bad = notOwn(own, wsRoot());
     if (bad) outputRefused(bad);
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cad-made-'));
@@ -202,17 +202,17 @@ const ownHost = () => host.writeText === nodeHost.writeText;
  * @param {string} bad what notOwn found @returns {never}
  */
 export function designRefused(bad) {
-  const rel = path.relative(WS, bad),
+  const rel = path.relative(wsRoot(), bad),
     out = !rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
   if (out)
     throw new CadError(
       'design.link',
-      `${bad} is outside this workspace (${WS}), so cad did not write anything there: the designs it makes go in the workspace's own projects/, rules/ and models/`,
+      `${bad} is outside this workspace (${wsRoot()}), so cad did not write anything there: the designs it makes go in the workspace's own projects/, rules/ and models/`,
       { file: bad },
     );
   throw new CadError(
     'design.link',
-    `${rel} is a link (or not a plain folder or file of this workspace's own: a file with a second name elsewhere, say), so cad did not write, replace or remove anything through it: it could lead outside this workspace (${WS}). Look at where it leads; then make ${rel} a plain folder or file of the workspace's own (copy in what you mean to keep, and remove the link) and run the command again`,
+    `${rel} is a link (or not a plain folder or file of this workspace's own: a file with a second name elsewhere, say), so cad did not write, replace or remove anything through it: it could lead outside this workspace (${wsRoot()}). Look at where it leads; then make ${rel} a plain folder or file of the workspace's own (copy in what you mean to keep, and remove the link) and run the command again`,
     { file: bad },
   );
 }
@@ -230,7 +230,7 @@ export function checkDesign(file, { folder = false, refuse = designRefused } = {
     own = memory ? inMemory(file) : inside(file);
   if (!own) refuse(path.resolve(file));
   if (memory) return own;
-  const bad = notOwn(own, WS, { folder });
+  const bad = notOwn(own, wsRoot(), { folder });
   if (bad) refuse(bad);
   return own;
 }

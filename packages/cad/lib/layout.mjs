@@ -1,7 +1,7 @@
 // Layout files: projects/<project>/layouts/<name>.json, in the format @rulecad/keyboard-layout describes and reads.
 import path from 'node:path';
 import { host, readJson } from './host.mjs';
-import { WS, paths } from './workspace.mjs';
+import { wsRoot, paths } from './workspace.mjs';
 import { plainName } from './names.mjs';
 
 /**
@@ -19,7 +19,7 @@ export const hasLayout = (project, name, dir) => host.exists(layoutPath(project,
  */
 export function readLayout(project, name, dir) {
   const f = layoutPath(project, name, dir);
-  if (!host.exists(f)) throw new Error(`no layout "${name}" (${path.relative(WS, f)})`);
+  if (!host.exists(f)) throw new Error(`no layout "${name}" (${path.relative(wsRoot(), f)})`);
   return readJson(f);
 }
 

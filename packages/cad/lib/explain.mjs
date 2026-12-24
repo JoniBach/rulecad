@@ -3,7 +3,7 @@
 // designs (link.l = keyboard.link_l, explained in the keyboard).
 import path from 'node:path';
 import { locate, build, isObjectRef } from './design.mjs';
-import { WS, paths } from './workspace.mjs';
+import { wsRoot, paths } from './workspace.mjs';
 import { host } from './host.mjs';
 
 /**
@@ -18,11 +18,11 @@ export async function problemInputs(project, ref) {
   const kept = paths.cache('densities', `${densitiesKey(r.problem)}.json`);
   return {
     problem: ref,
-    file: path.relative(WS, r.file).split(path.sep).join('/'),
+    file: path.relative(wsRoot(), r.file).split(path.sep).join('/'),
     title: r.title,
     material: r.material.name,
     ...r.inputs,
-    densities: path.relative(WS, kept).split(path.sep).join('/'),
+    densities: path.relative(wsRoot(), kept).split(path.sep).join('/'),
     made: host.exists(kept),
   };
 }

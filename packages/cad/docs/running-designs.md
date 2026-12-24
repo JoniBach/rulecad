@@ -24,7 +24,8 @@ to making shapes.
 
 The core (resolve, build, check) reads and writes through a host (`lib/host.mjs`): Node's file system for the CLI, or
 `memoryHost(files)`, a workspace in memory (reading the tool's own packages from disk), for tests and, later, a
-browser. `useHost(h)` switches.
+browser. `useHost(h)` switches the process's host; a workspace opened with its own host (`openWorkspace(root, host)`,
+see A workspace in a program in the README) uses that one, so two workspaces never share one.
 
 The model-link building (`lib/links.mjs`) and the joints' data for the page (`motionData`) are in the library too, so
 other programs make the same links without the CLI: `import { memoryHost, useHost } from '@rulecad/cad/host'`, and

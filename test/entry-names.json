@@ -9,21 +9,25 @@
     "WS",
     "asks",
     "config",
-    "configError",
     "designProject",
     "isOwnTarget",
     "needTrust",
     "noLinksOut",
+    "openWorkspace",
     "outsideError",
     "ownFile",
     "paths",
     "printerOf",
     "readOwnText",
     "refusePrinterAsSetName",
+    "routeCache",
     "ruleSetOf",
     "trust",
     "trusted",
-    "unlistedError"
+    "unlistedError",
+    "withWorkspace",
+    "workspace",
+    "wsRoot"
   ],
   "@rulecad/cad/rules": [
     "ANCHORS",
@@ -41,6 +45,7 @@
   "@rulecad/cad/design": [
     "BUILD_MODULES",
     "boardChecks",
+    "boardRoutes",
     "booleans",
     "build",
     "buildInputs",
@@ -158,16 +163,20 @@
     "guardReads",
     "hashOwnFile",
     "host",
+    "hostInUse",
+    "inScope",
+    "insideRoot",
     "memoryHost",
     "nodeHost",
+    "processHost",
     "readJson",
     "readOwnText",
+    "scoped",
     "useHost",
     "writesInMemory"
   ],
   "@rulecad/cad/links": [
     "TOO_LONG",
-    "VIEW",
     "assemblyLink",
     "assemblyModel",
     "filaments",
@@ -181,7 +190,8 @@
     "printMaterial",
     "sheet",
     "shortLink",
-    "viewNote"
+    "viewNote",
+    "viewPage"
   ],
   "@rulecad/cad/edit": [
     "LIST_OF",

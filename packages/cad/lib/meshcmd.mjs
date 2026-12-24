@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fmt } from './rules.mjs';
-import { WS, paths, refusePrinterAsSetName } from './workspace.mjs';
+import { wsRoot, paths, refusePrinterAsSetName } from './workspace.mjs';
 import { checkDesign, writeDesign } from './own-files.mjs';
 import { CadError } from './errors.mjs';
 import { picture, preview } from './preview.mjs';
@@ -240,7 +240,7 @@ function writeDraft({ o, file, B, axis, runs, shapes, found, log }) {
   const set = String(o.rules);
   if (!/^[a-z][a-z0-9_]*$/.test(set)) throw new Error('--rules <name>: lower case, digits and _ (a rule set name)');
   refusePrinterAsSetName(set, 'the rule set a measurement drafts');
-  const to = path.join(WS, 'rules', `${set}.json`);
+  const to = path.join(wsRoot(), 'rules', `${set}.json`);
   checkDesign(to); // (never written through a link, a dangling one included: own-files.mjs)
   if (fs.existsSync(to) && !o.force) throw new Error(`rules/${set}.json already exists (--force to replace it)`);
   const [u, w] = planeAxes(axis),

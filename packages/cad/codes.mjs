@@ -1078,6 +1078,11 @@ export const codes = {
       "A design would read outside its own project's folder (through a link, a hard link, or the cache key), so it is not run.",
     fix: "Keep the design's files plain files of its own project, and the cache key outside the workspace.",
   },
+  'workspace.root': {
+    levels: ['refused'],
+    meaning: 'A program opened a workspace without a folder, or with a memory host whose folder is not the one given.',
+    fix: "Give openWorkspace the workspace's folder, and a memory host made with the same root.",
+  },
   'workspace.untrusted': {
     levels: ['refused'],
     meaning: 'The workspace is not trusted to run its designs, or a design lies outside it.',

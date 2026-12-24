@@ -21,6 +21,7 @@ from rules and checked as it turns. [The worked examples](EXAMPLES.md) build it 
   - [What `--json` answers](#what---json-answers)
   - [Projects and assemblies, by command](#projects-and-assemblies-by-command)
 - [The workspace](#the-workspace)
+  - [A workspace in a program](#a-workspace-in-a-program)
   - [Finding a rule set](#finding-a-rule-set)
   - [Your copies of the kit's rule sets](#your-copies-of-the-kits-rule-sets)
   - [What `cad rules check` holds a set to](#what-cad-rules-check-holds-a-set-to)
@@ -350,6 +351,43 @@ else the current folder:
   server answers only to this computer's own names and addresses, so a web page open in your browser can't read the
   part from it.
 - Designs are code: run only designs you trust. Links and rule files are data and never run.
+
+### A workspace in a program
+
+A program that uses cad as a library (an editor, a language server, a test) opens each workspace it works on, and one
+process can hold several:
+
+```js
+import { openWorkspace } from '@rulecad/cad/workspace';
+import { memoryHost } from '@rulecad/cad/host';
+
+const files = (printer) => ({ 'cad.config.json': JSON.stringify({ printer }) });
+const a = openWorkspace('/a', memoryHost(files('mk4'), { root: '/a' })); // held in memory
+const b = openWorkspace('/b', memoryHost(files('x1c'), { root: '/b' }));
+console.log(a.printerOf(), b.printerOf()); // mk4 x1c
+```
+
+A workspace on the disc is `openWorkspace('/Users/me/designs')`, and a design is built in it with
+`build(locate('home/soap-tray', { workspace: w }), {}, { workspace: w })`.
+
+`openWorkspace(root, host)` gives `{ root, host, config, configError, ruleDirs, paths, printerOf, notes }`: the folder,
+the host its files are read and written through (Node's file system unless given; a memory host's root must be the
+workspace's), its `cad.config.json` over the defaults (read the first time it is asked for, a file that doesn't read
+kept as `configError`), its rule folders (its own `rules/`, then the kit's), its folders (`paths.cache(…)`,
+`paths.exports(…)`) and the printer a project prints on.
+
+`locate`, `build`, `resolve`, `checkObject`,
+`checkAssembly` and `buildAssembly` take `{ workspace }`; `withWorkspace(w, fn)` runs any other call in `w`, through
+every `await`.
+
+A build reads only its own workspace's settings, rule sets and files, through its own host, and keeps
+what it makes in that workspace's `.cache/`. A host set with `useHost(memoryHost(files))` is a workspace of its own at
+the memory host's root, with no `CAD_WORKSPACE` needed. Code that imports `WS`, `paths`, `config` or `RULE_DIRS`
+works on: `WS` is the command's workspace, found as above, and the others read whichever workspace a call runs in.
+
+The library prints nothing. What it has to say (a kit's rule set copied into `rules/`, an optimisation begun, a
+setting it could not use) is a note: kept in the workspace's `notes`, and on a build's result as `notes` where the
+build said anything. The `cad` command prints them on stderr as they come.
 
 ### Finding a rule set
 

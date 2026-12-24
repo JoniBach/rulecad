@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
-import { WS, paths, ruleSetOf } from './workspace.mjs';
+import { wsRoot, paths, ruleSetOf } from './workspace.mjs';
 import { host, readJson, readOwnText, writesInMemory } from './host.mjs';
 import { plainName, isPlainName, isWorkspacePath } from './names.mjs';
 import { readLayout, hasLayout } from './layout.mjs';
@@ -20,7 +20,7 @@ import { notOwn, writeOwnFile, removeOwnFolder } from './cache-file.mjs';
 // git, found by cad itself on PATH and never in the workspace (programs.mjs), run in the workspace
 const GIT = 'git, which keeps releases,';
 const runGit = (args) =>
-  runProgram('git', args, { cwd: WS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }, GIT).trimEnd();
+  runProgram('git', args, { cwd: wsRoot(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }, GIT).trimEnd();
 
 // git's own settings can name programs for it to run, and a workspace that comes with its .git folder (an archive, a
 // copy) brings its .git/config and .git/hooks with it. Of the commands cad runs to read a workspace's releases and
@@ -60,7 +60,7 @@ function closed() {
       'git',
       ['--no-pager', 'config', '--list', '-z'],
       {
-        cwd: WS,
+        cwd: wsRoot(),
         stdio: ['ignore', 'pipe', 'pipe'],
         maxBuffer: 64 * 1024 * 1024,
       },
@@ -145,7 +145,7 @@ const layoutNames = (d, object) =>
     .filter((n) => hasLayout(d.project, n, d.layoutsDir));
 
 // A file's path in git's terms: relative to the workspace, forward slashes on every system (git show tag:path needs them)
-const rel = (f) => path.relative(WS, f).split(path.sep).join('/');
+const rel = (f) => path.relative(wsRoot(), f).split(path.sep).join('/');
 
 // The files a design depends on, relative to the workspace (its git repo): its .js and .json, the rule sets and the
 // layouts it uses, and, given its build (b), everything else the build read (design.mjs readsOf): the files its design
@@ -229,17 +229,17 @@ const importedBy = (from, text) =>
 // in a model link). So nothing under .versions/ is written, read or removed through a link (cache-file.mjs notOwn,
 // the guard .cache/ has too): one found is refused, named, and nothing is written or removed (issue #696).
 function linkRefused(bad) {
-  const name = path.relative(WS, bad) || bad;
+  const name = path.relative(wsRoot(), bad) || bad;
   throw Object.assign(
     new Error(
-      `${name} is a link (or not the plain folder or file cad makes there: a file with a second name elsewhere, say), so cad does not unpack or read a released version through it: it could lead outside this workspace (${WS}). cad keeps its copies of released versions in .versions/ and makes them again when they are needed: look at where the link leads, then remove the .versions folder and run the command again`,
+      `${name} is a link (or not the plain folder or file cad makes there: a file with a second name elsewhere, say), so cad does not unpack or read a released version through it: it could lead outside this workspace (${wsRoot()}). cad keeps its copies of released versions in .versions/ and makes them again when they are needed: look at where the link leads, then remove the .versions folder and run the command again`,
     ),
     { code: 'versions.link', file: bad },
   );
 }
 // A path under .versions/ that may be read or written: it, and every folder on its way, plain or not there yet
 const ownVersionPath = (p, folder = false) => {
-  const bad = notOwn(p, WS, { folder });
+  const bad = notOwn(p, wsRoot(), { folder });
   if (bad) linkRefused(bad);
   return p;
 };

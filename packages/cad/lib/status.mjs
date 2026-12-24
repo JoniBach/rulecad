@@ -2,7 +2,7 @@
 // since. cad status prints it; a program (an editor, a web page) calls status() and since() itself, on any host
 // (host.mjs: a workspace in memory too, which keeps no releases, so every object of it is unreleased).
 import path from 'node:path';
-import { WS, paths } from './workspace.mjs';
+import { wsRoot, paths } from './workspace.mjs';
 import { host, readJson } from './host.mjs';
 import { isPlainName } from './names.mjs';
 import { locateIn, readObject, objectSets, readTexts } from './design.mjs';
@@ -110,5 +110,5 @@ export async function status(project = null) {
     }
     out.push({ project: p, version: pj.version || null, objects, unlisted: unlisted(p, pj.objects || []) });
   }
-  return { workspace: WS, projects: out };
+  return { workspace: wsRoot(), projects: out };
 }

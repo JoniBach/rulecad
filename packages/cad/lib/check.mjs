@@ -11,7 +11,7 @@
 import path from 'node:path';
 import { check as printCheck } from '@rulecad/printcheck';
 import { host, readJson } from './host.mjs';
-import { WS, paths, ruleSetOf, printerOf } from './workspace.mjs';
+import { wsRoot, withWorkspace, paths, ruleSetOf, printerOf } from './workspace.mjs';
 import { loadRuleSet, fmt } from './rules.mjs';
 import { isPlainName } from './names.mjs';
 import { printer, boardChecks } from './design.mjs';
@@ -25,7 +25,7 @@ import { analyses } from './analyses.mjs';
 
 /** @typedef {import('../finding-type.mjs').Finding} Finding */
 
-const own = (f) => path.relative(WS, f);
+const own = (f) => path.relative(wsRoot(), f);
 
 /**
  * Values set for a run (`--set name=value,…`) as they read in the names of files and in a title: `-name=value` each,
@@ -91,7 +91,7 @@ export function fileFindings(d, object, { rules = true } = {}) {
           .filter((u) => typeof u === 'string' && !u.includes('/'))
           .map(setOf)
           .filter(Boolean)
-          .map((u) => path.join(WS, 'rules', `${u}.json`))
+          .map((u) => path.join(wsRoot(), 'rules', `${u}.json`))
           .filter((f) => host.exists(f))
       : [];
   const problemFiles = [
@@ -186,10 +186,14 @@ async function madeFindings(d, b, tag, how) {
  * @param {any} b the object built (lib/design.mjs build, or pick for one part)
  * @param {{ set?: Record<string, string>, tag?: string, raw?: ReturnType<typeof rawNumbers> }} [options] `set`: the
  *   values the build was given; `tag`: added to the names of the files the analyses write (the variant and the values
- *   set, unless given); `raw`: the design's raw numbers, when the caller has read them already
+ *   set, unless given); `raw`: the design's raw numbers, when the caller has read them already; `workspace`: the
+ *   workspace it was built in (workspace.mjs openWorkspace), else the one the call runs in
  * @returns {Promise<{ about: Record<string, any>, findings: Finding[] }>}
  */
-export async function checkObject(d, b, { set = {}, tag, raw } = {}) {
+export function checkObject(d, b, options = {}) {
+  return withWorkspace(options.workspace, () => checkObjectHere(d, b, options));
+}
+async function checkObjectHere(d, b, { set = {}, tag, raw } = {}) {
   const object = `${d.project}/${d.name}`,
     title = `${b.object.title || b.object.name}${d.variant ? ` (${d.variant})` : ''}`,
     version = b.object.version || '0.0.0';
@@ -286,10 +290,14 @@ export function assemblyFindings(s, { pose, raw, progress } = {}) {
  * @param {{ ref?: string, pose?: string, set?: Record<string, string>, sweep?: boolean | string, steps?: number,
  *   progress?: (e: any) => void }} [options] `ref`: the assembly as asked for (its project and name unless given);
  *   `pose`: that pose alone; `set`: the values its items were built at; `sweep`: sweep every joint (true) or the one
- *   named, in `steps` steps (24 unless given); `progress`: told how far the checks and the sweep have got
+ *   named, in `steps` steps (24 unless given); `progress`: told how far the checks and the sweep have got;
+ *   `workspace`: the workspace it was built in, else the one the call runs in
  * @returns {Promise<{ about: Record<string, any>, findings: Finding[] }>}
  */
-export async function checkAssembly(s, { ref, pose, set = {}, sweep: joint, steps = 24, progress } = {}) {
+export function checkAssembly(s, options = {}) {
+  return withWorkspace(options.workspace, () => checkAssemblyHere(s, options));
+}
+async function checkAssemblyHere(s, { ref, pose, set = {}, sweep: joint, steps = 24, progress } = {}) {
   const a = s.a,
     setTag = setSuffix(set),
     title = `${a.title || s.name}${pose ? ` (${pose})` : ''}${setTag ? ` (${setTag.slice(1)})` : ''}`;

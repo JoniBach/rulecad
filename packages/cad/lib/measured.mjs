@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { setAt } from './jsonedit.mjs';
 import { CadError } from './errors.mjs';
-import { paths, WS, RULE_DIRS, printerOf, ruleSetOf } from './workspace.mjs';
+import { paths, wsRoot, workspace, RULE_DIRS, printerOf, ruleSetOf } from './workspace.mjs';
 import { peekRuleSet, insideWorkspace } from './rules.mjs';
 import { readOwnText } from './host.mjs';
 import { checkDesign, writeDesign, writeOutput } from './own-files.mjs';
@@ -38,9 +38,9 @@ const today = () => new Date().toISOString().slice(0, 10),
  * @param {string | null} project
  */
 export const ledgerFile = (project) =>
-  project ? path.join(paths.project(project), 'ledger.jsonl') : path.join(WS, 'ledger.jsonl');
+  project ? path.join(paths.project(project), 'ledger.jsonl') : path.join(wsRoot(), 'ledger.jsonl');
 // a project's folder, or with no project the workspace (whose printer is cad.config.json's, and which has no plastic)
-const projectDir = (project) => (project ? paths.project(project) : WS);
+const projectDir = (project) => (project ? paths.project(project) : wsRoot());
 
 // The coupons that settle a figure, each as a source names it: where it is in this workspace (the MEASURE.md of the
 // project that holds it: the project measured first, then the one cad coupons adds, then any other), so a rule set
@@ -202,7 +202,7 @@ function ruleFile(name) {
     );
   const set = name.slice(0, dot),
     rule = name.slice(dot + 1);
-  const file = path.join(WS, 'rules', `${set}.json`);
+  const file = path.join(wsRoot(), 'rules', `${set}.json`);
   // the workspace's copy is written, so never through a link (own-files.mjs): a rules/<set>.json that is a link to a
   // file not there yet (fs.existsSync says false) would otherwise have the kit's set copied outside through it
   checkDesign(file);
@@ -714,7 +714,7 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
   insideWorkspace(ledgerFile(project)); // (the ledger, written after them, held to the guard before the first set is)
   for (const [file, w] of texts) {
     writeDesign(file, w.text); // (never through a link: own-files.mjs)
-    if (w.copied) console.error(w.copied);
+    if (w.copied) workspace().note(w.copied);
   }
   // (with no assembly there are no checks to run again: nothing is said to have moved)
   const after = ref == null ? [] : await findingsOf(ref),
@@ -1042,7 +1042,7 @@ export function strikeLedger(ref, date, which) {
   // the rule set the figure went into: the workspace's copy, if the name is a rule's
   let rule = null;
   const dot = name.indexOf('.'),
-    file = dot > 0 ? path.join(WS, 'rules', `${name.slice(0, dot)}.json`) : null;
+    file = dot > 0 ? path.join(wsRoot(), 'rules', `${name.slice(0, dot)}.json`) : null;
   if (file && fs.existsSync(file)) {
     let held;
     try {
@@ -1051,7 +1051,7 @@ export function strikeLedger(ref, date, which) {
       held = undefined; // (a set that does not read: nothing to say of it)
     }
     if (held) {
-      const rel = path.relative(WS, file).split(path.sep).join('/'),
+      const rel = path.relative(wsRoot(), file).split(path.sep).join('/'),
         same = struck.some((e) => e.measured === held.value);
       rule = {
         file: rel,
@@ -1080,7 +1080,7 @@ export function strikeLedger(ref, date, which) {
  *   rules: { name: string, value: any, unit: string, checked: string | null, source: string }[] }[], diff: string }}
  */
 export function exportMeasured() {
-  const own = path.join(WS, 'rules'),
+  const own = path.join(wsRoot(), 'rules'),
     kitDir = RULE_DIRS.at(-1),
     sets = [],
     alone = [],
