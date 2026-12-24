@@ -148,6 +148,28 @@ test('load refuses any name frames reads no set by, and fetches nothing for it',
   );
 });
 
+test('load refuses a value its message cannot write out (a BigInt, a list that holds itself) with rules.unknown too', async () => {
+  const loop = [];
+  loop.push(loop);
+  for (const names of [1n, [1n], loop, ['m3', loop]]) {
+    const e = await frames.load(/** @type {any} */ (names)).then(
+      () => null,
+      (x) => x,
+    );
+    assert.equal(e?.code, 'rules.unknown', `${typeof names}: ${e?.message}`);
+    assert.equal(e.field, 'names');
+  }
+});
+
+test('load reads each set once, however often a list names it, so a long list of one name does not hang a page', async () => {
+  const t0 = Date.now();
+  const got = await frames.load([...Array(200_000).fill('thread'), ...Array(200_000).fill('m4')]);
+  assert.ok(got.includes('m4') && got.includes('m3'), 'every thread set is loaded');
+  assert.equal(new Set(got).size, got.length, 'each name once');
+  // (it took minutes when every copy of every name was read again; a few hundred milliseconds now)
+  assert.ok(Date.now() - t0 < 20_000, `took ${Date.now() - t0} ms`);
+});
+
 // What a page's bundler makes of one import: the entry and the files it imports up front (each rule set's import() is
 // a file of its own, fetched when the set is loaded), minified, with JSCAD and Manifold left for the page's import map
 async function bundled(name, pkg) {

@@ -27,9 +27,15 @@
 // A refusal in the kit's one shape (the same as util.mjs's refuse, which this module does not import: util.mjs hands
 // this one on)
 const refused = (code, text, field, got) => Object.assign(new Error(text), { code, field, got });
-// (a word as a message shows it: cut short, so a long string handed in is not printed back whole)
+// (a word as a message shows it: cut short, so a long string handed in is not printed back whole; a value JSON cannot
+// write, a BigInt or a list that holds itself, is named by its type, so the refusal is still the coded one)
 const said = (x) => {
-  const s = typeof x === 'string' ? JSON.stringify(x) : x === undefined ? 'nothing' : String(JSON.stringify(x) ?? x);
+  let s;
+  try {
+    s = typeof x === 'string' ? JSON.stringify(x) : x === undefined ? 'nothing' : String(JSON.stringify(x) ?? x);
+  } catch {
+    s = Array.isArray(x) ? 'a list' : typeof x === 'bigint' ? `${x}n` : 'an object';
+  }
   return s.length > 60 ? `${s.slice(0, 57)}...` : s;
 };
 const squash = (t) => String(t).toUpperCase().replace(/\s+/g, '');
@@ -162,11 +168,15 @@ export function ruleCatalogue({ pkg, index, preloaded = [], follows = [] }) {
         'names',
         names,
       );
-    const out = [];
+    // (each set once: a part named many times is expanded once)
+    const out = new Set(),
+      partsDone = new Set();
     for (const n of list) {
-      if (has(index, n)) out.push(n);
-      else if (typeof n === 'string' && parts.has(n) && n !== '') out.push(...parts.get(n));
-      else
+      if (has(index, n)) out.add(n);
+      else if (typeof n === 'string' && parts.has(n) && n !== '') {
+        if (!partsDone.has(n)) for (const p of parts.get(n)) out.add(p);
+        partsDone.add(n);
+      } else
         throw refused(
           'rules.unknown',
           `${pkg}.load: @rulecad/${pkg} reads no rule set named ${said(n)}. Name one of its sets as @rulecad/rules ` +
@@ -179,7 +189,7 @@ export function ruleCatalogue({ pkg, index, preloaded = [], follows = [] }) {
           n,
         );
     }
-    return out;
+    return [...out];
   };
 
   /** @param {string | string[]} [names] */
@@ -190,7 +200,8 @@ export function ruleCatalogue({ pkg, index, preloaded = [], follows = [] }) {
       words = new Set();
     let todo = start;
     while (todo.length) {
-      const fresh = todo.filter((n) => !seen.has(n));
+      // (each name once, however often it was asked for or named: a list of the same name many times is one load)
+      const fresh = [...new Set(todo)].filter((n) => !seen.has(n));
       for (const n of fresh) seen.add(n);
       const got = await Promise.all(fresh.map(one));
       todo = [];
