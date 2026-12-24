@@ -21,13 +21,11 @@
 // Its holes are read from the parts as drawn, its screws placed as reference parts, and it holds as a fit that fastens does.
 // Beams are held to each other by joins (lib/joins.mjs): { "kind": "blind", "a": "y1.a", "b": "x1.back@120" }. Each puts
 // its operations on both beams and its screws into fasten before anything is built, and is checked once it is.
-import { host, readJson } from './host.mjs';
+import { host, readJson, kitFile } from './host.mjs';
 import { env } from './env.mjs';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
-import fs from '#fs';
 import crypto from '#crypto';
 import path from '#path';
-import { fileURLToPath } from '#url';
 import { evaluate, loadRuleSet } from './rules.mjs';
 import { estimatesFinding } from './estimates.mjs';
 import { wsRoot, workspace, withWorkspace, paths, printerOf, ruleSetOf } from './workspace.mjs';
@@ -1070,12 +1068,13 @@ function gravityOf(a, num, file) {
 let gearsCode = null;
 function measured(a, b, centre) {
   gearsCode ||= (() => {
-    const dir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/gears')));
-    return fs
-      .readdirSync(dir)
+    // (where the host finds the kit's gears, and read through it, as design.mjs reads the helper packages' sources)
+    const dir = path.dirname(kitFile('@rulecad/gears'));
+    return host
+      .list(dir)
       .filter((f) => f.endsWith('.mjs') && f !== 'test.mjs' && !f.startsWith('.'))
       .sort()
-      .map((f) => fs.readFileSync(path.join(dir, f), 'utf8'))
+      .map((f) => host.readText(path.join(dir, f)))
       .join('');
   })();
   const file = paths.cache(
