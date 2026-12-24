@@ -160,6 +160,15 @@ export function hashOwnFile(f, most = Infinity) {
   const file = guard(f),
     h = inUse();
   if (h.hashFile) return h.hashFile(file, most);
+  // (its size first, where the host can say it: a host given in part reads with Node's readBytes, which would take a
+  // file of a gigabyte into memory whole before it was refused; one whose size can't be told is read, and measured)
+  let told;
+  try {
+    told = h.size?.(file);
+  } catch {
+    told = undefined;
+  }
+  if (told > most) throw refused(file, 'EFBIG', `holds more than ${most} bytes`);
   const b = h.readBytes ? h.readBytes(file) : h.readText(file),
     size = typeof b === 'string' ? utf8Length(b) : b.byteLength;
   if (size > most) throw refused(file, 'EFBIG', `holds more than ${most} bytes`);

@@ -35,6 +35,9 @@ bump: minor
   whatever it is named: a file of the workspace that is a link to a file elsewhere is refused (`workspace.outside`),
   not read. Before, only a host named `node` was, so a host given in part that read the disc through a function of its
   own read such a link as the workspace's own.
+- A file a build hashes that is past the size it may be is refused by its size before it is read, on any host that
+  can say a file's size: a host given in part, which hashes with Node's `readBytes`, took the whole file into memory
+  first.
 - `memoryHost(files, { root, outside, modules })` takes the host its reads outside the workspace go to (`outside`,
   Node's unless given) and where a design's `@jscad/modeling` and `@rulecad/shapes` imports lead (`modules`). It runs
   designs in the sandbox only where that host can.

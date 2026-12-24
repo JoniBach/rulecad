@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { over, memoryHost, useHost, hostInUse, defaultHost, readJson } from '../lib/host.mjs';
+import { over, memoryHost, useHost, hostInUse, defaultHost, readJson, hashOwnFile } from '../lib/host.mjs';
 import { nodeHost } from '../lib/host-node.mjs';
 import { openWorkspace, noLinksOut } from '../lib/workspace.mjs';
 import { remove } from './helpers.mjs';
@@ -121,5 +121,31 @@ test('a host given in part that reads the disc is held to the guard against link
   } finally {
     remove(ws);
     remove(elsewhere);
+  }
+});
+
+// Nor is it handed Node's hashFile, which refuses a file past its limit by its size before reading a byte: the hash
+// was then made from Node's readBytes, which took the whole file into memory first (a project's file of a gigabyte, a
+// gigabyte of memory, twice a build). Its size is asked first, where the host can tell it.
+test('a host given in part refuses a file past the limit by its size, before reading it', () => {
+  const ws = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-host-big-')));
+  try {
+    const big = path.join(ws, 'big.bin');
+    fs.writeFileSync(big, Buffer.alloc(4096));
+    let read = 0;
+    const editor = {
+      readText: (f) => fs.readFileSync(f, 'utf8'),
+      readBytes: (f) => (read++, fs.readFileSync(f)),
+    };
+    const w = openWorkspace(ws, editor);
+    assert.equal(w.host.hashFile, undefined);
+    assert.throws(() => w.run(() => hashOwnFile(big, 1024)), { code: 'EFBIG' });
+    assert.equal(read, 0, 'refused by its size, not read');
+    assert.equal(w.run(() => hashOwnFile(big, 4096)).size, 4096);
+    // and one whose readBytes is Node's own, as a host that gives only its readText has
+    const plain = openWorkspace(ws, { readText: editor.readText });
+    assert.throws(() => plain.run(() => hashOwnFile(big, 1024)), { code: 'EFBIG' });
+  } finally {
+    remove(ws);
   }
 });
