@@ -14,7 +14,8 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { markdown, inline, contents, slugger, notADrawing } from './md.mjs';
-import { smallPackages, entries, NODE_ONLY } from '../test/browser-promise.mjs';
+import { smallPackages, NODE_ONLY } from '../test/browser-promise.mjs';
+import { importMap as importMapOf, publishedImportMap } from '../scripts/import-map.mjs';
 import { shippedModules } from '../scripts/shipped.mjs';
 import { reference as referenceOf, referencePackages } from '../scripts/reference.mjs';
 import { newest } from '../scripts/changelog.mjs';
@@ -59,26 +60,15 @@ copy(
 // Every small package (test/browser-promise.mjs: the packages that run in a browser), every module it ships, in a folder
 // of its own (fixings has a seats.mjs, as shapes has), and the import map from each package's exports: its main entry
 // and every subpath, less the Node-only extras. A module or a subpath a package gains loads on these pages with nothing
-// to add here; test/docs.browser.mjs imports every name in the map. fixings and motors read their figures from the
-// published rule sets as JSON modules (import … with { type: 'json' }): the map points @rulecad/rules/ at the copies
-// made below, so the pages run on the same data the packages ship with.
+// to add here (scripts/import-map.mjs makes the map); test/docs.browser.mjs imports every name in it. fixings, frames
+// and motors read their figures from the published rule sets, as the modules made from them (m3.mjs, issue #508): the
+// map points @rulecad/rules/ at the copies made below, so the pages run on the same data the packages ship with.
 const small = smallPackages(),
   lib = {};
 for (const dir of small) {
   lib[dir] = shippedModules(path.join(ROOT, 'packages', dir)).filter((f) => !NODE_ONLY.includes(`${dir}/${f}`));
   for (const f of lib[dir]) copy(path.join(ROOT, 'packages', dir, f), path.join(ASSETS, 'lib', dir, f));
 }
-const mapped = small.flatMap((dir) =>
-  entries(dir)
-    .filter(({ file }) => !NODE_ONLY.includes(`${dir}/${file}`))
-    .map(({ name, file }) => {
-      if (!lib[dir].includes(file))
-        throw new Error(
-          `docs: ${name} points at ${file}, which ${dir}'s package.json "files" leaves out of the package`,
-        );
-      return [name, `../assets/lib/${dir}/${file}`];
-    }),
-);
 // topopt runs in a worker on its page, and a worker cannot use the page's import map: its copies' imports of
 // @rulecad/fea (and of its shared geometry, @rulecad/fea/geom) point at fea's copies instead, and a copy left importing
 // any package by its name would stop the worker, so the build stops first
@@ -97,13 +87,18 @@ for (const f of lib.topopt) {
     );
   write(path.join(ASSETS, 'lib', 'topopt', f), text);
 }
-const importMap = {
-  imports: {
-    '@jscad/modeling': '../assets/jscad.mjs',
-    '@rulecad/rules/': '../assets/data/rules/',
-    ...Object.fromEntries(mapped),
+const importMap = importMapOf({
+  lib: (dir, file, name) => {
+    if (!lib[dir].includes(file))
+      throw new Error(`docs: ${name} points at ${file}, which ${dir}'s package.json "files" leaves out of the package`);
+    return `../assets/lib/${dir}/${file}`;
   },
-};
+  rules: '../assets/data/rules/',
+  jscad: '../assets/jscad.mjs',
+});
+// The map for everyone else's pages: every package on jsDelivr at the version released, for the browser guide
+// (docs/guides/browser.md) to point at
+write(path.join(DOCS, 'importmap.json'), `${JSON.stringify(publishedImportMap(), null, 2)}\n`);
 
 // ---- data: the published rule sets ----
 const ruleDir = path.join(ROOT, 'packages/rules'),
@@ -114,12 +109,13 @@ for (const f of fs
   .sort()) {
   const set = JSON.parse(fs.readFileSync(path.join(ruleDir, f), 'utf8'));
   copy(path.join(ruleDir, f), path.join(ASSETS, 'data/rules', f));
+  copy(path.join(ruleDir, f.replace(/\.json$/, '.mjs')), path.join(ASSETS, 'data/rules', f.replace(/\.json$/, '.mjs'))); // (the module the packages import)
   sets.push({ name: set.name || f.replace('.json', ''), doc: set._doc || '', rules: set.rules });
 }
 write(path.join(ASSETS, 'data/rulesets.json'), JSON.stringify(sets));
 // frames also reads the vocabulary the sets are written in, and the measured outlines beside them
-copy(path.join(ruleDir, 'vocabulary.json'), path.join(ASSETS, 'data/rules/vocabulary.json'));
-for (const f of fs.readdirSync(path.join(ruleDir, 'outlines')).filter((f) => f.endsWith('.json')))
+for (const f of ['vocabulary.json', 'vocabulary.mjs']) copy(path.join(ruleDir, f), path.join(ASSETS, 'data/rules', f));
+for (const f of fs.readdirSync(path.join(ruleDir, 'outlines')).filter((f) => /\.(json|mjs)$/.test(f)))
   copy(path.join(ruleDir, 'outlines', f), path.join(ASSETS, 'data/rules/outlines', f));
 
 // ---- made here: boards from @rulecad/pcb, a project from create-rulecad, cad's own output ----

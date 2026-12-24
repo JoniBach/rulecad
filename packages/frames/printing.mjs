@@ -9,7 +9,7 @@
 // at the printer's overhang angle (a flat lip hangs out over the cavity), or facing the bed with a floor narrow enough to
 // bridge; a slot in a side face hangs its upper lip in mid-air. So the kit's printable profiles have one slot, on top.
 // Units: mm, grams, newtons, MPa.
-import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+import x1c from '@rulecad/rules/x1c.mjs';
 import { fixingModel } from '@rulecad/fixings';
 import { SETS } from './catalogue.mjs';
 import { pointInPolygon } from '@rulecad/fea/geom';

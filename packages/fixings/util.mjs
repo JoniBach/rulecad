@@ -3,16 +3,16 @@
 // from what a function was handed. Internal: the three packages import it as @rulecad/fixings/internal, and it may
 // change in any release. Each package keeps the precision its messages always had: mm says three decimals, as
 // fixings and motors always have; frames imports mm2 as its mm, two decimals; fixed says as many as asked.
-import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
-import pla from '@rulecad/rules/pla.json' with { type: 'json' };
-import petg from '@rulecad/rules/petg.json' with { type: 'json' };
-import abs from '@rulecad/rules/abs.json' with { type: 'json' };
-import asa from '@rulecad/rules/asa.json' with { type: 'json' };
-import pa_cf from '@rulecad/rules/pa_cf.json' with { type: 'json' };
-import al6061 from '@rulecad/rules/al6061.json' with { type: 'json' };
-import al7075 from '@rulecad/rules/al7075.json' with { type: 'json' };
-import s275 from '@rulecad/rules/s275.json' with { type: 'json' };
-import ss304 from '@rulecad/rules/ss304.json' with { type: 'json' };
+import x1c from '@rulecad/rules/x1c.mjs';
+import pla from '@rulecad/rules/pla.mjs';
+import petg from '@rulecad/rules/petg.mjs';
+import abs from '@rulecad/rules/abs.mjs';
+import asa from '@rulecad/rules/asa.mjs';
+import pa_cf from '@rulecad/rules/pa_cf.mjs';
+import al6061 from '@rulecad/rules/al6061.mjs';
+import al7075 from '@rulecad/rules/al7075.mjs';
+import s275 from '@rulecad/rules/s275.mjs';
+import ss304 from '@rulecad/rules/ss304.mjs';
 
 /** How far a cutter starts outside the face it enters by, mm, so no faces lie on each other. */
 export const OUT = 0.1;

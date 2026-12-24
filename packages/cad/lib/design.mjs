@@ -328,11 +328,13 @@ const helperSources = (dir, read = source) =>
     .map((f) => read(pathToFileURL(path.join(dir, f)).href))
     .join('');
 // The kit's rule sets a helper package's modules import (fixings' threads, pins and magnets; motors' motors and
-// drivers; frames' profiles, slots and fittings): { '@rulecad/rules/<file>.json': its text }, each read where that
+// drivers; frames' profiles, slots and fittings): { '@rulecad/rules/<file>.mjs': its text }, each read where that
 // package finds it. A design that calls the helper is made from those figures as much as from its code, and they are
 // not the workspace's rules/ that a build's key reads by name: a release of @rulecad/rules that corrects one builds
-// again. Only the files imported, so a release that changes another set (a keyboard's) keeps every build.
-const KIT_FIGURE = /^import\s[^;]*?\sfrom\s+'(@rulecad\/rules\/[^']+\.json)'/gm;
+// again. Only the files imported, so a release that changes another set (a keyboard's) keeps every build. A set is
+// imported as the module made from its .json (m3.mjs, issue #508: a JSON module does not load from a CDN) or, as
+// before, as the .json itself: either is read.
+const KIT_FIGURE = /^import\s[^;]*?\sfrom\s+'(@rulecad\/rules\/[^']+\.(?:json|mjs))'/gm;
 function kitFigures(dir) {
   const from = path.join(dir, 'package.json'),
     out = {};

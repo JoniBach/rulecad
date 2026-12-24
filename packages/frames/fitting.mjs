@@ -13,9 +13,9 @@ import jscad from '@jscad/modeling';
 import { hole, holeModel, counterbore, fixingModel, seating, DEFAULTS as FIX } from '@rulecad/fixings';
 import * as fea from '@rulecad/fea';
 import { anticlockwise, pointInPolygon } from '@rulecad/fea/geom';
-import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
-import pla from '@rulecad/rules/pla.json' with { type: 'json' };
-import petg from '@rulecad/rules/petg.json' with { type: 'json' };
+import x1c from '@rulecad/rules/x1c.mjs';
+import pla from '@rulecad/rules/pla.mjs';
+import petg from '@rulecad/rules/petg.mjs';
 import { profileModel } from './profile.mjs';
 import { nutFor, NUT_KINDS } from './slotnut.mjs';
 import {

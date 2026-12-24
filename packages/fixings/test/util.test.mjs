@@ -4,9 +4,10 @@
 // motors, two in frames (mm2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
-import pla from '@rulecad/rules/pla.json' with { type: 'json' };
-import petg from '@rulecad/rules/petg.json' with { type: 'json' };
+// (the modules fixings imports, issue #508: the same objects, which printerSet and materialOf hand back as they are)
+import x1c from '@rulecad/rules/x1c.mjs';
+import pla from '@rulecad/rules/pla.mjs';
+import petg from '@rulecad/rules/petg.mjs';
 import {
   OUT,
   n1,

@@ -6,7 +6,7 @@
 // printed: the flank of each tooth that faces down is laid back to the printer's overhang, the printer's thread_gap is
 // left between it and its mate, and each end has a lead-in. Units: mm, degrees.
 import jscad from '@jscad/modeling';
-import t8screw from '@rulecad/rules/t8-screw.json' with { type: 'json' };
+import t8screw from '@rulecad/rules/t8-screw.mjs';
 import {
   DEFAULTS,
   fixingOf,
