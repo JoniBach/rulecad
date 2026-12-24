@@ -35,6 +35,12 @@ published value to these.
   a part came out a different size, did not fit, or failed where the checks passed it. It asks for the design, the
   printer, the plastic, and what you measured against what the design says.
 
+Each form puts a label on its reports: `bug` for these two, `rules` for "Correct a rule". When a form names a label
+the repository does not have, GitHub leaves it off without a word and the report arrives unlabelled. So the labels the
+forms use are kept in one list, `.github/labels.yml`: a new label goes on the list and in the repository together (on
+GitHub: Issues, Labels, New label), and `test/community-labels.test.mjs` fails on a form that names a label the list
+lacks.
+
 ## Code
 
 ```sh
