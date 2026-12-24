@@ -893,7 +893,10 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   (nearer a fixture's outline than the printed frame's), however near the frame it is, and the finding names what
   pushes there (`fixtures`). A part that touches the frame in more than one place, or pushes on it more than one way
   (a wedge pressed between two faces), in a step as in the shot, pushes on each face where it bears there, not with the
-  sum of them, which all but cancels, at their middle, which can fall between the faces. A spring rooted, or a push
+  sum of them, which all but cancels, at their middle, which can fall between the faces. The finding names each face's
+  push on its own ("on one face of the frame"): two pushes are one face's when they push the same way, within an
+  eighth of a turn, and bear in line across that way, within 1 mm. So the two faces of a V-notch, pushed more than an
+  eighth of a turn apart, are two pushes. A spring rooted, or a push
   landing, where there is no frame is put on the nearest frame: the finding names each with how far it was moved
   (`moved`), and one moved further than two of the plate's cells warns, as how the frame bends there is a guess (root
   the flexure in the frame; draw the frame out to where the push bears, or give the part it bears on as a fixture). A
