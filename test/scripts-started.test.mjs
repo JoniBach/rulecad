@@ -31,6 +31,8 @@ function linked(target, fn) {
     fs.symlinkSync(real, link, 'junction');
     fn({ link, real });
   } finally {
+    // the link by itself first, so that nothing removing the folder can follow it into the repository
+    fs.rmSync(link, { force: true });
     fs.rmSync(top, { recursive: true, force: true });
   }
 }
@@ -85,6 +87,21 @@ test('every script in scripts/ asks the one helper, and none compares the paths 
   ])
     assert.ok(asks.includes(name), `scripts/${name} asks the helper`);
   assert.ok(asks.length >= 29, `${asks.length} scripts ask the helper`);
+});
+
+test('the two scripts kept outside scripts/ ask the helper too', () => {
+  linked(ROOT, ({ link }) => {
+    const run = (script, ...args) =>
+      spawnSync(process.execPath, [path.join(link, script), ...args], { cwd: ROOT, encoding: 'utf8', timeout: 60_000 });
+    // with no folder to weigh it refuses: before, it ended with success, having weighed nothing
+    const weigh = run('test/install-weight.mjs');
+    assert.equal(weigh.status, 1, weigh.stderr);
+    assert.match(weigh.stderr, /say which installed project to weigh/);
+  });
+  // machines.mjs says nothing when all is in step, so a run could not tell doing its work from doing none
+  const machines = fs.readFileSync(path.join(ROOT, 'packages/create-rulecad/scripts/machines.mjs'), 'utf8');
+  assert.match(machines, /if \(startedDirectly\(import\.meta\.url\)\)/);
+  assert.doesNotMatch(machines, /process\.argv\[1\]/);
 });
 
 test('a script started through a linked folder does its work', () => {
