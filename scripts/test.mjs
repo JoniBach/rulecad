@@ -360,24 +360,29 @@ export const slow = (files, root = ROOT) =>
 
 /**
  * What a run's times say, from the seconds each file's tests took (scripts/test-times.mjs): `warnings`, one for each
- * quick file (not in MINUTES) that took more than half a minute, when the run was the quick one; and `summary`, a
- * table of every file that took 0.3 minutes or more, beside its time in MINUTES, slowest first, for refreshing it.
+ * quick file (not in MINUTES) that took more than half a minute, when the run was the quick one, on Linux (the table's
+ * minutes are Linux's: a file put in it for being slow on macOS or Windows alone would no longer run there on a pull
+ * request, issue #655); and `summary`, a table of every file that took 0.3 minutes or more, beside its time in
+ * MINUTES, slowest first, for refreshing it.
  * @param {Record<string, number>} seconds file (from the repository's root, forward slashes) to seconds
- * @param {{ quick?: boolean }} [o] @param {Record<string, number>} [minutes]
+ * @param {{ quick?: boolean, platform?: string }} [o] platform: process.platform's name for where it ran (Linux when
+ *   not given)
+ * @param {Record<string, number>} [minutes]
  * @returns {{ warnings: string[], summary: string }}
  */
 export function timesReport(seconds, o = {}, minutes = MINUTES) {
   const rows = Object.entries(seconds)
     .map(([f, s]) => /** @type {[string, number]} */ ([f, s / 60]))
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-  const warnings = o.quick
-    ? rows
-        .filter(([f, m]) => !(f in minutes) && m > WARN)
-        .map(
-          ([f, m]) =>
-            `${f} took ${m.toFixed(1)} minutes, and the quick job runs only files that take under 0.3: add it to MINUTES in scripts/test.mjs, so that it runs in the parts alone`,
-        )
-    : [];
+  const warnings =
+    o.quick && (o.platform ?? 'linux') === 'linux'
+      ? rows
+          .filter(([f, m]) => !(f in minutes) && m > WARN)
+          .map(
+            ([f, m]) =>
+              `${f} took ${m.toFixed(1)} minutes, and the quick job runs only files that take under 0.3: add it to MINUTES in scripts/test.mjs, so that it runs in the parts alone`,
+          )
+      : [];
   const slower = rows.filter(([, m]) => m >= 0.3);
   const summary = slower.length
     ? [
@@ -586,7 +591,7 @@ if (startedDirectly(import.meta.url)) {
     const seconds = Object.fromEntries(
       Object.entries(JSON.parse(fs.readFileSync(timesFile, 'utf8') || '{}')).map(([f, s]) => [named(f), s]),
     );
-    const { warnings, summary } = timesReport(seconds, o);
+    const { warnings, summary } = timesReport(seconds, { quick: o.quick, platform: process.platform });
     for (const w of warnings)
       console.log(process.env.GITHUB_ACTIONS ? `::warning title=A quick test file has grown slow::${w}` : w);
     if (summary && process.env.GITHUB_STEP_SUMMARY)

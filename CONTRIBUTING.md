@@ -305,7 +305,8 @@ in the repository is what runs.
   reaches npm, but it is the next thing to put right. When your change could behave differently there (how a process is
   started, a path, a file's line ends) and a slower test covers it, or it mends such a fault, label the pull request
   `every platform` and push again: the run then tests every file on both, as `main`'s does. A quick file can take
-  longer on these machines, so add one to the table when the Linux quick job warns of it, not when only they do.
+  longer on these machines: only the Linux quick job warns of one grown slow, and a file slow only on them stays out of
+  the table, or it would no longer run there on a pull request.
 - **Time limits on test files and the processes they start.** `scripts/test.mjs` stops a test file that runs past its
   limit, with every process it started, and the run fails, naming the file in the log and in the job's summary (issue
   #798: a file that hung held its part until CI cancelled the job, 50 minutes in, and the log never said which).
