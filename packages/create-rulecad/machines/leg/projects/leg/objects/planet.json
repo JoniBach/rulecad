@@ -3,18 +3,18 @@
   "name": "planet",
   "title": "Stepped planet",
   "version": "0.1.0",
-  "uses": ["x1c"],
+  "uses": ["x1c", "gearbox"],
   "engine": "manifold",
   "orientation": "The wider step on the bed",
   "anchors": {
     "axis": {"at": [0, 0, "width * 2 + gap"], "axis": [0, 0, -1]}
   },
   "variables": {
-    "gap": {"value": 0.3, "unit": "mm", "rule": "Clear of the motor plate"},
-    "module": {"value": 1, "unit": "mm", "rule": "The gears'"},
-    "low": {"value": 18, "rule": "On the sun and the held ring"},
+    "gap": {"value": "gearbox.gear_gap", "unit": "mm", "rule": "Clear of the motor plate"},
+    "module": {"value": "gearbox.module", "unit": "mm", "rule": "The gears'"},
+    "low": {"value": "(gearbox.ring_teeth - gearbox.sun_teeth) / 2", "rule": "On the sun and the held ring"},
     "high": {"value": 21, "rule": "On the output ring"},
-    "width": {"value": 8, "unit": "mm", "rule": "Each stage"},
+    "width": {"value": "gearbox.gear", "unit": "mm", "rule": "Each stage"},
     "segments": {"value": 128, "rule": "The 45 degree cone under the top step's teeth: fine enough that it stays on the wider step's root"}
   }
 }

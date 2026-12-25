@@ -20,7 +20,7 @@ parts measure them, one test each. Every part has a plain, solid first layer. So
 | 9. Joint rig (when you build frames of beams) | `joint-hanger` × 3, `joint-gauge`, `nut-puller`, and the rig's printed corner bracket (`cad plates benchmarks/joint-test` lays out all six) | 82 g, about 90 minutes | 34 to 37 |
 | 10. Beam coupon (when you print beams for a frame; once in each plastic) | `k1`, a printed 1515 beam lying down, and `k2`, the same standing up (`cad plates benchmarks/beam-test` lays out both) | 79 g, about 2 hours | 38, 39 |
 
-Do 1 and 2 first, and change the parts that follow to the sizes that won: `comp` in `test-arm` and `shoulder-sun`, `bore` and `backlash` in the mesh rig's parts.
+Do 1 and 2 first, and change the parts that follow to the sizes that won: `comp` in `test-arm` and `shoulder-sun`, and `rig_bore` and `rig_backlash` in `rules/benchmarks.json`, which the mesh rig and both its gears read.
 
 ## Setting up the stand
 

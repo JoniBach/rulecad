@@ -95,19 +95,21 @@ in the repository is what runs.
   check. It reads the same files, and fails on a name declared and never used, an empty block (an empty `catch` hides a
   failure: say in a comment inside it why there is nothing to do), an object with the same key twice, a name that hides
   one from an outer scope, a name used that nothing defines (an import removed or never written), and a function over
-  complexity 30 (more than 30 paths through it: split it into named functions). The names Node or a browser gives
-  without an import (`process`, `document`) are listed in `eslint.config.mjs`, only those the code uses: one list for
-  the pages and workers a browser runs (the docs site's, the viewer's, the packages' Web Worker entries) and one for
-  everything else, which Node runs. A new one is added there with the code that first needs it. In `packages/cad/lib`,
-  a function named as one of cad's shared helpers (`mm`, `mm2`, `top`, `isNamed` and the vector sums, written once in
-  `lib/helpers.mjs`) fails too: import it from there. Faults that were there before the lint came in are listed per
-  file and rule in `eslint-suppressions.json`, so only new code is held to the rules (it lists only shadowed names and
-  complexity: there are no old unused names, empty blocks or repeated keys left, and none may be listed, nor may an
-  undefined name). Never add to that list by hand; when you fix one of its faults the lint says so, and
-  `npm run lint -- --prune-suppressions` takes it off. The one exception: when you move or rename a listed file,
-  rename its entry in the list to match, as its old faults are not new. In `@rulecad/fixings` no line may run past 120
-  columns, comments and texts included: write a long finding
-  in pieces joined by `+` (a test's title may run on, as the formatter keeps it on its line).
+  complexity 30 (more than 30 paths through it: split it into named functions). The examples (`examples/`), which the
+  formatter leaves in the designs' own style, are linted for two of these only, a name never used and an empty block:
+  makers copy them, and a figure worked out and never used there may be a step that was lost, so remove the name or put
+  the step back (`test/lint-examples.test.mjs`). The names Node or a browser gives without an import (`process`,
+  `document`) are listed in `eslint.config.mjs`, only those the code uses: one list for the pages and workers a browser
+  runs (the docs site's, the viewer's, the packages' Web Worker entries) and one for everything else, which Node runs. A
+  new one is added there with the code that first needs it. In `packages/cad/lib`, a function named as one of cad's
+  shared helpers (`mm`, `mm2`, `top`, `isNamed` and the vector sums, written once in `lib/helpers.mjs`) fails too:
+  import it from there. Faults that were there before the lint came in are listed per file and rule in
+  `eslint-suppressions.json`, so only new code is held to the rules (it lists only shadowed names and complexity: there
+  are no old unused names, empty blocks or repeated keys left, and none may be listed, nor may an undefined name). Never
+  add to that list by hand; when you fix one of its faults the lint says so, and `npm run lint -- --prune-suppressions`
+  takes it off. The one exception: when you move or rename a listed file, rename its entry in the list to match, as its
+  old faults are not new. In `@rulecad/fixings` no line may run past 120 columns, comments and texts included: write a
+  long finding in pieces joined by `+` (a test's title may run on, as the formatter keeps it on its line).
 - A small package is one `.mjs` file, or a few, each documented at the top and with JSDoc on what it exports (types
   are made from that: `npm run types` fails on a module whose declarations wouldn't be published). After making
   them, `npm run types` compiles a strict TypeScript project that imports every export of every typed package, with

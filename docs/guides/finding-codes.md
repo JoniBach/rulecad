@@ -226,6 +226,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `var.no-rule` | warn | Variables have no rule saying why they are what they are. | Give each a "rule": why the value is what it is. |
 | `var.referenced` | refused | A variable to remove is read by others. | Change them first, then remove it. |
 | `var.unknown` | refused | There is no variable by that name. | Use one of the variables the message lists, or add it with --new, a unit and a rule. |
+| `vars.literal` | info | How many of the design's variables are bare numbers, out of all of them. | Nothing to do for a figure this design alone uses; put one that two designs share in a rule set, with its kind and source, and read it from there. |
 | `versions.link` | refused | cad would unpack or read a released version through a link, so it did not. | Keep the versions folder a plain folder of the workspace's own. |
 | `wire.gauge` | pass, warn, fail | A wire's gauge against the current it carries; nothing is checked where no gauge is given. | Give the wire a gauge that carries the current. |
 | `wire.length` | info | A wire's length with its loop, and how it changes as the joints move. | Nothing to do: cut it to the length given. |

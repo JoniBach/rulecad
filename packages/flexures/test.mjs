@@ -2735,12 +2735,15 @@ test('gripper jaws: drawn flat at rest, the stops stop where the model says, the
 
 test("gripper jaws: the arm's jaws (examples/bench arm/jaws) sit on the yoke block where the design says, and hold the upright arm's 100 g twice over", async () => {
   const { gripperJaws, gripperJawsModel, flexureMaterial } = await import('@rulecad/flexures'),
+    { resolve } = await import('@rulecad/variables'),
     fs = await import('node:fs');
   const read = (rel) =>
     JSON.parse(fs.readFileSync(new URL(`../../examples/bench/${rel}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n'));
-  const v = Object.fromEntries(
-    Object.entries(read('projects/arm/objects/jaws.json').variables).map(([k, x]) => [k, x.value]),
-  );
+  // the design's variables worked out, as cad does: some read the arm's rule set, some the kit's (issue #544)
+  const has = (rel) => fs.existsSync(new URL(`../../examples/bench/${rel}`, import.meta.url));
+  const v = resolve(read('projects/arm/objects/jaws.json'), {
+    load: (name) => read(has(`rules/${name}.json`) ? `rules/${name}.json` : `../../packages/rules/${name}.json`),
+  }).values;
   const lift = read('rules/lift.json').rules;
   const p = {
     width: v.width,

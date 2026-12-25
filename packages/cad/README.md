@@ -1183,6 +1183,7 @@ what to do. The bed is the workspace's printer's (`printer.bed`, from its rule s
 - **`schema`** (pass, warn, fail, refused): The workspace's files against their schemas. Correct the field at the place the finding names.
 - **`units`** (warn, fail, refused): A unit in a file is not one rulecad draws in, or reads differently: every length is in millimetres. Give the figure in mm, or the unit the message names.
 - **`var.no-rule`** (warn): Variables have no rule saying why they are what they are. Give each a "rule": why the value is what it is.
+- **`vars.literal`** (info): How many of the design's variables are bare numbers, out of all of them. Nothing to do for a figure this design alone uses; put one that two designs share in a rule set, with its kind and source, and read it from there.
 - **`lint.numbers`** (pass, fail): Every measurement is a variable: numbers other than 0, 1 and 2 in a design, or in the files of the workspace it imports, fail, as does a sum made of them alone. A file a script of the workspace wrote, that says so on its first line, is let through. Put each number in the design's variables, with its rule, or in a rule set.
 - **`object.no-name`** (warn): The object has no "name". Give it the file's name, so links and releases say what it is.
 - **`print.reference`** (pass): An object marked as a reference is not printed, so it gets no print checks. Nothing to do.

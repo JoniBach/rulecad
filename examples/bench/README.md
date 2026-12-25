@@ -44,7 +44,7 @@ earlier run, on a laptop; an object's own check is usually quicker than its asse
 | `launcher` | A disc launcher whose spring, sear, trigger and feeder are printed flexures ([README](projects/launcher/README.md)) | `npx cad check launcher/launcher` | In progress: the in-line action fails the newer checks. Failed prints: the flat action printed poorly and the pinned-cartridge pistol failed | about 10 s; `launcher/inline` takes minutes |
 | `leg` | A leg from the arm's parts on a stand that reads its stance on a scale, and four of them as a quadruped. [EXAMPLES chapter 14](../../packages/cad/EXAMPLES.md), [STREAMER.md](projects/leg/STREAMER.md) | `npx cad check leg/stand` | Works on paper: checks pass, with warnings of estimates still to measure. Not built yet | about 2 minutes; the quadruped about half an hour |
 | `mechanisms` | Mechanisms printed flat in one piece and checked through their whole cycle: a key with a click, a wave spring, a push-push latch ([README](projects/mechanisms/README.md)) | `npx cad check mechanisms/key` | In progress: the key works on paper with three warnings (one an estimate still to measure), the wave spring fails the newer checks, the latch does not hold yet | about 20 s |
-| `showcase` | What topology optimisation does with empty space: skeletal parts, their optimisations shipped in `results/` | `npx cad check showcase/tree` | Works on paper: checks pass from the shipped results. `guitar` is not listed: its optimisation needs more than 8 GB | about 20 s |
+| `showcase` | What topology optimisation does with empty space: skeletal parts, their optimisations shipped in `results/` | `npx cad check showcase/tree` | Works on paper: checks pass from the shipped results. `guitar` is not listed: its optimisation needs more than 8 GB; its gables are drawn a little steeper than 45° to work round a boolean's tilt (limit 4 in [LIMITS.md](../LIMITS.md)) | about 20 s |
 
 ## The lever bench
 
@@ -260,7 +260,7 @@ Every part prints without supports: the crank's arm is its own part, printed fla
 crank shaft; the second pinion's teeth run straight down onto the gear under them; the ratchet sits on a spacer as wide
 as itself; the spool's top flange slants in at 45°; the frame prints base down, its pins and post standing. Not yet right: the pawl's seat on
 the ratchet is set by eye (the check allows it into the teeth, where it would bend); checking it as a flexure through the ratchet's turn is
-for the flexures package's lamina tools, next.
+for the flexures package's lamina tools, next (limit 5 in [LIMITS.md](../LIMITS.md)).
 
 To measure: the pull it holds before the pawl gives (buckles or slips), the force on the crank at 50 and 100 N, and
 whether the clicks are crisp.

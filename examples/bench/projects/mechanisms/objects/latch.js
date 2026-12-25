@@ -9,7 +9,7 @@ const rect = (x0, y0, x1, y1) => polygon({ points: [[x0, y0], [x1, y0], [x1, y1]
 
 // The plunger: on a guide from a post on the left, a button up, the leaf and pin hanging down. Its port is the pin's
 // rest place
-function plunger (v, f) {
+function plunger (v) {
   const half = v.guide_gap / 2 + v.guide_t + v.round, x0 = v.guide_len, x1 = x0 + v.plunger_w, mid = (x0 + x1) / 2
   const low = 0 - half - v.wall, pinY = low - v.leaf_len - v.pin
   return {
@@ -32,11 +32,11 @@ function track (v, f, drift) {
     [[0, 0 - v.roof], [s, 0 - v.roof - v.drop]], // the roof sends it right
     [[s, 0 - v.roof - v.drop], [s, 0 - d + v.drop]], // down the right side
     [[s, 0 - d + v.drop], [l, 0 - d]], // along the floor to under the cleft
-    [[l, 0 - d], [l * v.one_third, 0 - c]], // up into the cleft
-    [[0 - l * v.one_third, 0 - c], [0 - s, 0 - d]], // pressed again: out of the cleft, down to the left
+    [[l, 0 - d], [v.cleft_half, 0 - c]], // up into the cleft
+    [[0 - v.cleft_half, 0 - c], [0 - s, 0 - d]], // pressed again: out of the cleft, down to the left
     [[0 - s, 0 - d], [0 - s, 0 - v.roof - v.drop]], // up the left side
     [[0 - s, 0 - v.roof - v.drop], [0 - l, 0 - w]], // home
-    [[l * v.one_third, 0 - c], [0 - l * v.one_third, 0 - c]], // the cleft itself
+    [[v.cleft_half, 0 - c], [0 - v.cleft_half, 0 - c]], // the cleft itself
   ]
   const paths = raw.map((seg) => seg.map(([x, y]) => [x - drift(0 - y), y]))
   const band = (a, b) => jscad.hulls.hull(circle({ center: a, radius: w, segments: v.smooth }), circle({ center: b, radius: w, segments: v.smooth }))
@@ -51,7 +51,7 @@ export function main (v) {
   const f = v.flexures, g = v.gap
   const material = f.flexureMaterial({ modulus: v.petg.modulus, strength: v.petg.strength, name: 'PETG' })
   const printer = { line: v.x1c.line, layer: v.x1c.layer, wall_min: v.x1c.wall_min }
-  const p = f.place(plunger(v, f), { name: 'p' })
+  const p = f.place(plunger(v), { name: 'p' })
   const guideModel = f.parallelGuideModel({ length: v.guide_len, thickness: v.guide_t, width: v.height, gap: v.guide_gap, taper: v.taper, least: v.guide_t, fillet: v.round }, material)
   const cam = f.place(track(v, f, (q) => guideModel.drop(q)), { name: 'cam', at: p.ports.pin.at })
   const press = { 'p.guide': 0 - v.stroke }

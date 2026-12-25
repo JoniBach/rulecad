@@ -7,8 +7,9 @@ each joint carries. It runs in a few seconds:
 node examples/bicycle-frame/bicycle.mjs
 ```
 
-It uses `@rulecad/fea/layout` (the layout), `@rulecad/fea/frame` (sizing the tubes) and `@rulecad/frames` (the tube
-sections). The test `test/bicycle-frame.test.mjs` runs it and checks what it prints.
+It uses `@rulecad/fea/layout` (the layout), `@rulecad/fea/frame` (sizing the tubes), `@rulecad/frames` (the tube
+sections) and `@rulecad/rules` (the steel). The test `test/bicycle-frame.test.mjs` runs it and checks what it finds,
+and `test/bicycle-problems.test.mjs` checks the joints it writes.
 
 ## The problem
 
@@ -39,7 +40,9 @@ Three load cases, each carried alone:
 
 The rider's mass, the pedal force and the braking are estimates, not figures from a standard. The members are steel
 (S275, from the kit's rule set `s275`: 275 MPa yield, 210 GPa modulus, 7.85 g/cm³), held to half the yield, and a joint
-costs as much as 600 mm of tube, which keeps the layout to a few long tubes.
+costs as much as 600 mm of tube, which keeps the layout to a few long tubes. The script reads the steel's figures from
+the rule set and types none in, so a change to the set reaches the frame; the margin of 2 on the yield is the
+script's own, an estimate, named `margin`.
 
 ## What it finds
 
@@ -59,6 +62,13 @@ need; real frames are sized by what a flat layout leaves out: the pedal's push t
 and dents.
 
 Each of the bottom bracket, the seat cluster and the head tube's bottom is handed on as a problem file for the voxel
-optimiser (`cad optimise`), the tubes as stubs carrying the sized frame's forces in each case. Saved as
-`problems/seat.json` in a project of a workspace, `cad optimise <project>/seat` shapes that joint (a flat 24 x 24
-cell problem, under a second).
+optimiser (`cad optimise`), the tubes as stubs carrying the sized frame's forces in each case. `--write` saves them.
+Give it a project's folder in a workspace (the folder is made if it is not there), and it writes `problems/bb.json`,
+`problems/seat.json` and `problems/head.json` in it:
+
+```
+node examples/bicycle-frame/bicycle.mjs --write ../my-designs/projects/bike
+```
+
+Then, in that workspace, `npx cad optimise bike/seat` shapes that joint (a flat 24 x 24 cell problem, a few
+seconds), and `bike/bb` and `bike/head` the other two. Without `--write` the script writes nothing.

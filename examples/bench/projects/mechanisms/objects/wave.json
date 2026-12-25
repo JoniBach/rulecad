@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "uses": [
     "x1c",
-    "petg"
+    "petg",
+    "mechanisms"
   ],
   "material": "PETG",
   "engine": "manifold",
@@ -16,7 +17,7 @@
   },
   "variables": {
     "height": {
-      "value": 6,
+      "value": "mechanisms.height",
       "unit": "mm",
       "rule": "How tall it prints: the spring's width"
     },
@@ -54,12 +55,12 @@
       "rule": "Segments in each bend"
     },
     "wall": {
-      "value": 3,
+      "value": "mechanisms.wall",
       "unit": "mm",
       "rule": "The channel's walls and the base"
     },
     "cap": {
-      "value": 3,
+      "value": "mechanisms.block",
       "unit": "mm",
       "rule": "The plunger's cap over the last leg"
     },
@@ -79,7 +80,7 @@
       "rule": "Room between the bends and the channel's walls, for them to spread as it squashes"
     },
     "stop": {
-      "value": 8.5,
+      "value": "press + 0.5",
       "unit": "mm",
       "rule": "How far the plunger can go before its wings meet the ledges: past a press, short of the spring's limit"
     },

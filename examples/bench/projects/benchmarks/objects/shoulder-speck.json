@@ -4,7 +4,8 @@
   "title": "Carrier (not printed)",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "Nothing to print: the planets ride on the sun and the two rings. This carries their joints in the assembly.",
@@ -61,7 +62,7 @@
   },
   "variables": {
     "r": {
-      "value": 0.2,
+      "value": "benchmarks.speck",
       "unit": "mm",
       "rule": "A speck"
     },
@@ -76,17 +77,17 @@
       "rule": "Well clear of the gears"
     },
     "sixty": {
-      "value": 60,
+      "value": "benchmarks.planet_turn",
       "unit": "deg",
       "rule": "Each planet from the x axis"
     },
     "half_turn": {
-      "value": 180,
+      "value": "benchmarks.half_turn",
       "unit": "deg",
       "rule": "Degrees to radians"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }
