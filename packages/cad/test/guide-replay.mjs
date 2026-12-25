@@ -97,8 +97,15 @@ function runLine(line, cwd) {
   return { status: r.status, out: r.out, cwd };
 }
 
-// What a command printed holds, but for the spaces between its words
-const holds = (out, want) => (want instanceof RegExp ? want.test(out) : out.replace(/\s+/g, ' ').includes(want));
+/**
+ * Whether a command printed `want`, but for the spaces between its words. cad prints some paths as the system writes
+ * them, so on Windows a path is read with / as the guide shows it.
+ * @param {string} out what it printed @param {string | RegExp} want
+ */
+export function holds(out, want) {
+  const printed = out.replaceAll('\\', '/');
+  return want instanceof RegExp ? want.test(printed) : printed.replace(/\s+/g, ' ').includes(want);
+}
 
 // The assembly a guide shows whole is the file the commands before it wrote
 function sameAssembly(body, cwd) {

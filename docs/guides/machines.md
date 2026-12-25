@@ -167,7 +167,7 @@ signal wire on one of the Mega's slots `S0` to `S7`. `cad machine` reads the boa
 writes eight numbers a block for it. The quadruped is in the kit's bench, not in a workspace made for a leg, so run
 these in `examples/bench` of a copy of [the repository](https://github.com/JoniBach/rulecad):
 
-<!-- no-run: the quadruped is in the kit's bench, not in a workspace made here; the firmware job of the kit's tests runs these there -->
+<!-- no-run: the quadruped is in the kit's bench, not in a workspace made here; the firmware job of the kit's tests makes its files there and streams them -->
 ```sh
 npx cad machine leg/quadruped          # controller: the Mega; fl_hd on S0, fl_kd on S1, ... br_kd on S7
 npx cad plot leg/quadruped             # exports/leg/quadruped-gait.steps.json: three cycles of the trot

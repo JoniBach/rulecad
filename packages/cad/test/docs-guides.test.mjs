@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CAD, SLOW, object, remove, testDesign, write } from './helpers.mjs';
-import { guideBlocks, guideText, replayGuide, stepProblems } from './guide-replay.mjs';
+import { guideBlocks, guideText, holds, replayGuide, stepProblems } from './guide-replay.mjs';
 
 const kitRules = (name) => JSON.parse(fs.readFileSync(new URL(`../rules/${name}.json`, CAD), 'utf8'));
 
@@ -36,7 +36,8 @@ const drawPlate = (ws) =>
     testDesign('guide-plate'),
   );
 
-const CHECK = 'npx cad check frame/box';
+const CHECK = 'npx cad check frame/box',
+  PASSES = /^ +\d+ pass, \d+ notes$/m; // nothing failing and nothing to warn of
 const SET_TASK =
   'npx cad set frame/slide task.tool=g1-carriage-1.top "task.volume.x=[100,240]" "task.volume.y=[10,10]" "task.volume.z=[421.5,421.5]" task.accuracy=0.5 task.speed=100 task.accel=1000';
 
@@ -70,11 +71,24 @@ const FRAMES = [
       ['about 8 N at the top tips it', /so 8\.\d+ N there tips it, lifting z3\.a/],
       ["only the frame's own 2.1 kg holds the box down", /its 69\.2 N holds it down/], // (the 5 kg, 49.03 N, and 2.06 kg)
     ],
+    // (the first of the two ways to put it right, which the walk does not take, then taken back)
+    also: [
+      { run: 'npx cad set frame/box loads.0.mass=2.5', says: [['npx cad set frame/box loads.0.mass=2.5', '5 → 2.5']] },
+      {
+        run: 'npx cad add load frame/box --mass 2.5 --at x4.top@50%',
+        says: [['npx cad add load frame/box --mass 2.5 --at x4.top@50%', 'loads.1']],
+      },
+      { run: CHECK, says: [['There are two ways to put it right', PASSES]] },
+      { run: 'npx cad remove frame/box loads.1' },
+      { run: 'npx cad set frame/box loads.0.mass=5' },
+    ],
   },
   {
     run: CHECK,
     says: [
-      ['passes with nothing failing and nothing to warn of', /^ +\d+ pass, \d+ notes$/m],
+      ['passes with nothing failing and nothing to warn of', PASSES],
+      ['every end is joined or capped | 24 ends', 'every beam end is joined or capped (24 ends)'],
+      ['1.50 N·m/mrad bending, 0.30 twist', 'taken as 1.50 N·m/mrad in bending and 0.30 N·m/mrad in twist'],
       ['16 × M5x12 button, 10 mm into each tapped end', /M5x12 button chosen.* 10 mm into x1/],
       [
         '0.047 mm (0.035 rigid) against 0.833 mm',
@@ -140,6 +154,12 @@ const FRAMES = [
         /✗ g1-a: x3 under guide g1.* sags 0\.0494 mm.*against 0\.016 mm/,
       ],
     ],
+    // (the load taken off and put back, as section 9 builds the box with it)
+    also: [
+      { run: 'npx cad remove frame/box loads.0', says: [['`cad remove frame/box loads.0`', 'removed loads.0']] },
+      { run: CHECK, says: [['and it checks clean', PASSES]] },
+      { run: 'npx cad add load frame/box --mass 5 --at x3.top@50%' },
+    ],
   },
   { run: 'npx cad list frame/box' },
   {
@@ -179,9 +199,15 @@ const MACHINES = [
   },
   {
     run: 'npx cad machine arm/arm',
-    says: [['exports/arm/arm.machine.json', /exports[\\/]arm[\\/]arm\.machine\.json/]],
+    says: ['exports/arm/arm.machine.json'],
   },
-  { run: 'npx cad plot arm/arm projects/arm/drawings/test.svg', says: ['.preview/arm/'] },
+  {
+    run: 'npx cad plot arm/arm projects/arm/drawings/test.svg',
+    says: ['.preview/arm/'],
+    also: [
+      { run: 'npx cad plot arm/arm --calibrate', says: [['npx cad plot arm/arm --calibrate', 'arm-calibration']] },
+    ],
+  },
   {
     run: 'node projects/arm/send.mjs exports/arm/arm-test.steps.json --machine exports/arm/arm.machine.json --dry-run',
     says: [['faster than the streamer takes (8000 steps/s)', /dry run: .*takes 8000/]],
@@ -253,6 +279,12 @@ test('the guides hold the commands and the words the replays hold them to', () =
   ])
     assert.deepEqual(stepProblems(guideText(name), steps), [], name);
   assert.ok(guideText('machines.md').includes(`\`${SLIDE.run}\``));
+});
+
+test('a path the guides show is found as Windows prints it', () => {
+  assert.ok(holds('frame/box: the kit to build it from, in exports\\frame\\box-kit\\', 'exports/frame/box-kit/'));
+  assert.ok(holds('.preview\\arm\\arm-test.html', '.preview/arm/'));
+  assert.ok(!holds('exports\\frame\\box\\', 'exports/frame/box-kit/'));
 });
 
 test("the arm's fixings in the machines guide add up to the count under them", () => {

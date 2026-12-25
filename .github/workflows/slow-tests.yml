@@ -1,7 +1,8 @@
 # The slowest end-to-end tests, which the test workflow skips: the EXAMPLES.md walk-through (about half an hour alone),
 # the bench's quadruped checked whole as leg/crawl and leg/quadruped (about half an hour each, a file each so that they
-# run side by side), the frames and machines guides replayed (docs/guides, a few minutes each), the fresh --machine workspaces checked from end to end (three to five minutes each) and the
-# examples sweep (test/examples-sweep.test.mjs: every example design's cad check compared with
+# run side by side), the frames and machines guides replayed (docs/guides, a few minutes each), the fresh
+# --machine workspaces checked from end to end (three to five minutes each) and the examples sweep
+# (test/examples-sweep.test.mjs: every example design's cad check compared with
 # examples/expected-findings.json, so that an example which comes to fail or gains a warning shows). They are
 # marked SLOW in their files and run when RULECAD_SLOW_TESTS is set; node scripts/test.mjs --slow runs the files that
 # hold them, with it set.
