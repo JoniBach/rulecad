@@ -338,7 +338,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `lengthFor.chosen` | pass | The screw length chosen for the job: what it engages, and the room left before it bottoms out. | Nothing to do. |
 | `lengthFor.depth` | info | How deep to draw the blind hole for the length chosen. | Draw the hole that deep or deeper. |
 | `lengthFor.longer` | info | The next length up, and why it does not fit. | Nothing to do: a choice to read. |
-| `lengthFor.named` | pass, warn | A length written in the screw's name ('M3x20 cap'), judged against the joint: it fits, or it is too short or too long. The screw given back is the shortest sold that fits, which may be another. | Use the sold length the finding names, or change the stack or the far end so the length named fits. |
+| `lengthFor.named` | pass, warn | A length written in the screw's name ('M3x20 cap'), judged against the joint: it fits, or it is too short, too long or not a length sold. The screw given back is the shortest sold that fits, which may be another. | Use the sold length the finding names, or change the stack or the far end so the length named fits. |
 | `lengthFor.shorter` | info | The next length down, and why it does not fit. | Nothing to do: a choice to read. |
 | `magnet.hold` | pass, warn, fail | Magnets' pull against the load they must hold, with the margin asked. | More or larger magnets, a smaller gap, or less load. |
 | `magnet.mass` | info | A magnet's mass. | Nothing to do: a figure to read. |

@@ -134,6 +134,20 @@ test('a named length that fits passes, whether it is the shortest or a longer on
   assert.equal(byCode(lengthFor(3, 'M3 button', { into: 'insert' }), 'lengthFor.named').length, 0);
 });
 
+test('a named length that would fit but is not sold is not passed: it says so, and names the sold one', () => {
+  // m3.lengths has 8 and 10 mm, and no 9: 9 mm engages 6 mm of a nut that asks 2.4
+  const l = lengthFor(3, 'M3x9 cap', { into: 'nut' }),
+    said = firstByCode(l, 'lengthFor.named');
+  assert.equal(l.name, 'M3x6 cap');
+  assert.equal(said.level, 'warn');
+  assert.deepEqual(said.refs, { screw: 'M3x9 cap', fits: 'fits', chosen: 'M3x6 cap', sold: false });
+  assert.match(said.text, /M3x9 cap, the length named, would fit, but it is not a length sold \(m3\.lengths\)/);
+  assert.match(said.text, /M3x6 cap is the shortest sold that fits/);
+  // a printed screw is printed at any length, so a half millimetre is no fault
+  const printed = lengthFor(6, 'M8x26.5 hex printed', { into: { kind: 'thread', depth: 22, material: 'pla' } });
+  assert.equal(firstByCode(printed, 'lengthFor.named').level, 'pass');
+});
+
 // ---------- a captive nut's pause ----------
 test("a captive nut's pause is a whole number of layers, and its words name that height and its layer", () => {
   // The floor at 3.1 mm on 0.2 mm layers: the nut's 2.4 mm and a layer make 2.6 mm, to 5.7 mm, between layers 28
@@ -163,6 +177,12 @@ test('a captive nut on a floor that is on a layer is drawn as it was, and every 
     assert.ok(m.height >= 2.6 - 1e-9 && m.height < 2.8 - 1e-9, `the walls are raised by less than a layer`);
     assert.ok(text.includes(`z = ${m.pause} mm, once layer ${m.layer} is down`), text);
   }
+});
+
+test("a crumb left by a sum in the floor's height does not raise a captive nut's pocket by a layer", () => {
+  const c = captiveNutModel('M3', { at: [0, 0, 3.0000005] });
+  assert.deepEqual([c.pause, c.layer, c.height], [5.6, 28, 2.6]);
+  assert.equal('raised' in firstByCode(c, 'captiveNut.drawn').values, false);
 });
 
 // ---------- a threaded hole's mate ----------
@@ -212,6 +232,26 @@ test("a metric size is read as a number: 'M3.0' is M3, 'M2.50' is M2.5, and 'M10
     ['M3', 'M2.5', 'M2.5', 'M10', 'M10', 'M3'],
   );
   assert.equal(parseName('M3.0x12').length, 12);
+});
+
+test("a workspace's own set for a thread it writes as 'M3.0' or 'M3.50' is still found by that name", () => {
+  const own = (thread, across) => ({
+    name: `own_${across}`,
+    rules: {
+      thread: { value: thread, kind: 'given', source: 'a test' },
+      thread_form: { value: 'metric', kind: 'given', source: 'a test' },
+      major_diameter: { value: across, unit: 'mm', kind: 'given', source: 'a test' },
+      pitch: { value: 0.6, unit: 'mm', kind: 'given', source: 'a test' },
+    },
+  });
+  const sets = [own('M3.50', 3.5), own('M3.0', 3)];
+  for (const n of ['M3.50', 'M3.5']) assert.equal(fixingModel(n, {}, { sets }).set, 'own_3.5', n);
+  for (const n of ['M3.0', 'M3']) assert.equal(fixingModel(n, {}, { sets }).set, 'own_3', n);
+});
+
+test("a fixing handed in where another belongs is said with its article: 'an insert, not a screw'", () => {
+  assert.match(refusal(() => lengthFor(6, 'M3 insert', { into: 'nut' })).message, /is an insert, not a screw/);
+  assert.match(refusal(() => lengthFor(6, 'M3 nut', { into: 'nut' })).message, /is a nut, not a screw/);
 });
 
 // ---------- a printer's figure far out ----------

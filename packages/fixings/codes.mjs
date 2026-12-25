@@ -272,8 +272,8 @@ export const codes = {
   'lengthFor.named': {
     levels: ['pass', 'warn'],
     meaning:
-      "A length written in the screw's name ('M3x20 cap'), judged against the joint: it fits, or it is too short " +
-      'or too long. The screw given back is the shortest sold that fits, which may be another.',
+      "A length written in the screw's name ('M3x20 cap'), judged against the joint: it fits, or it is too short, " +
+      'too long or not a length sold. The screw given back is the shortest sold that fits, which may be another.',
     fix: 'Use the sold length the finding names, or change the stack or the far end so the length named fits.',
   },
   'lengthFor.shorter': {

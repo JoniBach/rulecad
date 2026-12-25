@@ -596,10 +596,10 @@ washer and `sunk` for a counterbore's depth. `into` says what it ends in:
 Where no sold length fits it is refused by name, with the nearest length and by how much it misses.
 
 A screw named with a length (`lengthFor(3, 'M3x20 cap', { into: 'insert' })`) has that length judged too. The
-`lengthFor.named` finding says whether it fits, is too short or is too long (a warning), and names the sold length that
-fits; the screw given back is still the shortest sold that fits, here M3x6. Into a nut the thread asked is the nut's
-height and no more, so the shortest screw may end flush with the nut's far face: pick the next length up where the
-screw's chamfered tip should stand clear of the nut.
+`lengthFor.named` finding says whether it fits, or is too short, too long or not a length sold (a warning), and names
+the sold length that fits; the screw given back is still the shortest sold that fits, here M3x6. Into a nut the
+thread asked is the nut's height and no more, so the shortest screw may end flush with the nut's far face: pick the
+next length up where the screw's chamfered tip should stand clear of the nut.
 
 ```js
 import { engagement, stripping, preload, torqueFor, seating, lengthFor, load } from '@rulecad/fixings';

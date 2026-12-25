@@ -425,8 +425,8 @@ export const rest = (name, f) => ({
   source: f.source,
 });
 // (said aloud: an em-three, an eight, an eleven, an eighteen; a ten, a quarter, a tee-arr)
-const article = (s) => (/^(M|8|11(?!\d)|18(?!\d))/.test(s) ? 'an' : 'a');
-/** "an M3", "an 8-32 UNC", "a 1/4-20 UNC", "a PT K30", "a Tr8x2". */
+const article = (s) => (/^(M|8|11(?!\d)|18(?!\d)|[aeiou])/.test(s) ? 'an' : 'a');
+/** "an M3", "an insert", "an 8-32 UNC", "a 1/4-20 UNC", "a PT K30", "a Tr8x2". */
 export const a = (thread) => `${article(thread)} ${thread}`;
 
 // ---------- the name grammar ----------
@@ -469,6 +469,9 @@ const NUT_WORDS = { hex: 'hex', square: 'square', lock: 'lock', nyloc: 'lock' };
 const NOISE = ['screw', 'bolt', 'head', 'plain', 'heat-set'];
 const ITEMS = ['nut', 'washer', 'insert'];
 const squash = (s) => String(s).toLowerCase().replace(/[\s#]/g, '');
+// A metric size is read as a number, so 'M3.0' is M3 and 'M2.50' is M2.5: the zeros after its point say nothing
+const plainSize = (s) =>
+  s.replace(/^(m\d+(?:\.\d*?[1-9])?)\.?0+(?!\d)/i, (all, size) => (all.includes('.') ? size : all));
 const inches = (text) => {
   const [whole, frac] = /\//.test(text)
       ? /\s/.test(text.trim())
@@ -498,8 +501,7 @@ export function parseName(name) {
   const s = name.trim();
   let t, thread, form;
   if ((t = /^m\s*(\d+(?:\.\d+)?)/i.exec(s))) {
-    // (a size is read as a number, so 'M3.0' is M3 and 'M2.50' is M2.5: the zeros after its point say nothing)
-    thread = `M${t[1].includes('.') ? t[1].replace(/\.?0+$/, '') : t[1]}`;
+    thread = plainSize(`M${t[1]}`);
     form = 'metric';
   } else if ((t = /^(?:pt\s*)?k\s*(\d+)/i.exec(s))) {
     thread = `K${t[1]}`;
@@ -572,10 +574,10 @@ export function parseName(name) {
 }
 
 // ---------- rule sets by thread ----------
-// The keys a thread is found by: as written, and an inch thread without its series, a plastic screw without its maker's
-// PT
+// The keys a thread is found by: as written (a metric size as a number, as a name's is), and an inch thread without its
+// series, a plastic screw without its maker's PT
 const keysOf = (text) => {
-  const k = squash(text);
+  const k = plainSize(squash(text));
   return [...new Set([k, k.replace(/un[cf]$/, ''), k.replace(/^pt/, '')])];
 };
 // (the kit's: each key to its set's name, read from the index, so its set need not be loaded to be found)

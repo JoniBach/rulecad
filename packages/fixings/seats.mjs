@@ -769,10 +769,11 @@ export function captiveNutModel(m, o = {}) {
       field: 'layer',
       got: layer,
     });
-  // A printer pauses between two layers, so the pause is a whole number of layers above the bed: the first that leaves
-  // the nut its slack. The pocket's walls end there, so on a floor that is not on a layer they are a little higher
+  // A printer pauses between two layers, so the pause is a whole number of layers above the bed. A floor that is not on
+  // a layer is printed on the next one, and the walls stand their full height over that, so they are a little higher
+  // (the floor is read to a thousandth, as every size here is, so a crumb left by a sum does not cost a layer)
   const least = layers(nut.height + DEFAULTS.nut_slack.value * layer, layer),
-    pause = layers(at[2] + least, layer),
+    pause = layers(r3(at[2] + least), layer),
     n = Math.round(pause / layer),
     height = r3(pause - at[2]),
     raised = r3(height - least),

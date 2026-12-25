@@ -7,8 +7,8 @@ bump: minor
 
 - `lengthFor` judges a length written in the screw's name. `lengthFor(3, 'M3x20 cap', { into: 'insert' })` used to
   give back `M3x6 cap` without a word about the 20 mm asked for. It still gives back the shortest sold length that
-  fits, and a new finding, `lengthFor.named`, says whether the length named fits (a pass), is too short or is too long
-  (a warning), and names the sold length that fits.
+  fits, and a new finding, `lengthFor.named`, says whether the length named fits (a pass), or is too short, too
+  long or not a length sold (a warning), and names the sold length that fits.
 - A printer's `hole_comp` over 1 mm is still used as it was given, but every hole, seat, nut pocket, magnet pocket,
   pin hole and printed thread drawn from it now carries a warning, `printer.figure`: that far out it is likelier a
   slip of the decimal point, or a figure in another unit, than a printer. A `hole_comp` of 5 used to draw an 8.4 mm
@@ -30,7 +30,8 @@ bump: minor
   unit said once, in the option's own name. A length is still refused "in mm".
   A program that reads a refusal's words should read its `code` and `field` instead, which are as they were.
 - A refusal of a thread too short for its lead-ins says "an M8 thread", not "a M8 thread"; a thread given as a
-  diameter and a pitch is "an 8 x 1.25 thread".
+  diameter and a pitch is "an 8 x 1.25 thread". A fixing handed in where another belongs is "an
+  insert, not a screw", not "a insert".
 - A metric size is read as a number, so `'M3.0x12'` is `M3x12 cap` where it was refused as no thread "M3.0".
 
 ### Printed sizes that moved
