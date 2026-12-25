@@ -2316,11 +2316,10 @@ async function kitCommand(ref) {
     );
 }
 
-// cad frame --size --write: the design it would write, built and checked as cad check checks it; refused, naming the
+// cad frame --size --write: the design it would write (next, built as n), checked as cad check checks it; refused, naming the
 // failing checks (each code and how many, the first three in full), where any check would fail
-async function refuseFailing(ref, next) {
-  const n = await buildAssembly(ref, [], {}, { assembly: next }),
-    failing = assemblyFindings(n, { raw: next }).filter((x) => x.level === 'fail');
+function refuseFailing(ref, next, n) {
+  const failing = assemblyFindings(n, { raw: next }).filter((x) => x.level === 'fail');
   if (!failing.length) return;
   const count = new Map();
   for (const x of failing) count.set(x.code ?? 'check', (count.get(x.code ?? 'check') ?? 0) + 1);
@@ -2334,6 +2333,89 @@ async function refuseFailing(ref, next) {
   );
 }
 
+// cad frame --size: the lightest profiles, with the figures of the frame as it would be written; --write writes them in
+async function sizeCommand(ref, file, raw, expandFrame) {
+  const { frameSizing, sizingChanges, writtenSizing, writeSizing, sizeOption } = await import('./framesize.mjs'),
+    { placeItems, jointValues } = await import('@rulecad/model-link'),
+    { mul } = await import('@rulecad/model-link/matrix');
+  const helpers = { placeItems, jointValues, mul },
+    s = await buildAssembly(ref),
+    tried = frameSizing(s, helpers, sizeOption(s) ?? undefined);
+  if (!tried)
+    throw new Error(`${ref} has no frame to size: its beams need joins between them, or "frame": { "supports" }`);
+  const write = !!opt('write');
+  if (write && !tried.ok)
+    throw new Error(
+      `${ref}: no profile in the list meets every limit, so nothing is written (cad frame ${ref} --size says how near it comes)`,
+    );
+  const changes = tried.ok && sizingChanges(tried),
+    next = () => writeSizing(raw, raw.frame?.kind != null ? expandFrame(raw, s.num).a : raw, tried);
+  if (!write) {
+    // the figures as written; where the profiles cannot be written in, those tried, saying why
+    let r = tried,
+      unwritten = null;
+    if (changes)
+      try {
+        r = writtenSizing(tried, await buildAssembly(ref, [], {}, { assembly: next() }), helpers);
+      } catch (e) {
+        // (a fault in the code is thrown on, not said as a design that cannot be written)
+        if (e instanceof TypeError || e instanceof ReferenceError) throw e;
+        unwritten = e.message;
+      }
+    return saySizing(ref, r, { note: `(${sizingNote(ref, r, changes, unwritten)})` });
+  }
+  // the profiles drawn are already the ones chosen: nothing to write, and a generated frame stays generated
+  if (!changes)
+    return saySizing(ref, tried, {
+      more: { file: rel(file), written: false, unchanged: true },
+      note: `nothing written: every beam already has the profile chosen for it, so ${rel(file)} stays as it is`,
+    });
+  const a = next(),
+    built = await buildAssembly(ref, [], {}, { assembly: a });
+  refuseFailing(ref, a, built);
+  const r = writtenSizing(tried, built, helpers);
+  if (!r.asWritten.ok) {
+    const w = r.asWritten.worst;
+    throw new Error(
+      `${ref}: as written, the frame breaks its ${w.limit} limit at ${w.where} ${+w.ratio.toFixed(3)} times over (its beams move and change length with the profiles they meet), so nothing is written. Leave the profile that breaks it out of frame.size.profiles, then size again`,
+    );
+  }
+  if (opt('dry-run'))
+    // the sizing and the checks above, nothing written
+    return saySizing(ref, r, {
+      more: { file: rel(file), written: false, dryRun: true },
+      note: `dry run, nothing written: would write ${rel(file)}, which cad check passes`,
+    });
+  writeDesign(file, `${JSON.stringify(a, null, 2)}\n`); // (whole, never through a link: own-files.mjs)
+  return saySizing(ref, r, {
+    more: { file: path.relative(wsRoot(), file) },
+    note: `wrote ${path.relative(wsRoot(), file)}: ${r.rows.reduce((t, x) => t + x.beams.length, 0)} beams given their profiles${raw.frame?.kind != null ? ' (the generated frame written out expanded, as --expand does, as a generator takes one profile)' : ''}; their lines are kept (a deeper beam that would stand past the end of the one it meets moves along it), so check the joins and ends of any beam that changed size`,
+  });
+}
+
+// what cad frame --size ends with: how to write the profiles in, only where that changes something, else why not
+function sizingNote(ref, r, changes, unwritten) {
+  if (!r.ok) return 'nothing to write in: no profile in the list meets every limit';
+  if (!changes) return 'nothing to write in: every beam already has the profile chosen for it';
+  if (unwritten) return `these figures are of the frame as drawn, as the profiles cannot be written in: ${unwritten}`;
+  if (!r.asWritten.ok)
+    return '--write would write nothing: leave the profile that breaks the limit as written out of frame.size.profiles';
+  return `cad frame ${ref} --size --write writes these profiles into the assembly`;
+}
+
+// a sizing said: its data with --json (more added), else its table and a note under it
+async function saySizing(ref, r, { more = {}, note }) {
+  const { sizingText } = await import('./framesize.mjs');
+  if (opt('json')) {
+    const { ok, total, drawn, tried, search, rows: groups, limits, sags, turnedDown, unchecked, asWritten } = r,
+      said = { ok, total, drawn, tried, search, groups, limits, sags, turnedDown, unchecked };
+    return console.log(
+      JSON.stringify({ assembly: ref, ...said, ...(asWritten ? { asWritten } : {}), ...more }, null, 2),
+    );
+  }
+  console.log(`${opt('write') ? '' : `${ref}: `}${sizingText(r).join('\n')}\n${note}`);
+}
+
 // cad frame: a generated frame as it expands, and --expand writes the expansion into the assembly, to edit by hand
 async function frameCommand(ref) {
   if (!isAssembly(ref))
@@ -2341,61 +2423,7 @@ async function frameCommand(ref) {
   const { expandFrame, frameText } = await import('./framegen.mjs');
   const file = assemblyPath(ref),
     raw = readJson(file);
-  if (opt('size')) {
-    const { frameSizing, sizingText, writeSizing, sizeOption } = await import('./framesize.mjs'),
-      { placeItems, jointValues } = await import('@rulecad/model-link'),
-      { mul } = await import('@rulecad/model-link/matrix');
-    const s = await buildAssembly(ref),
-      r = frameSizing(s, { placeItems, jointValues, mul }, sizeOption(s) ?? undefined);
-    if (!r)
-      throw new Error(`${ref} has no frame to size: its beams need joins between them, or "frame": { "supports" }`);
-    const rows = r.rows,
-      out = {
-        assembly: ref,
-        ok: r.ok,
-        total: r.total,
-        drawn: r.drawn,
-        tried: r.tried,
-        search: r.search,
-        groups: rows,
-        limits: r.limits,
-        unchecked: r.unchecked,
-      };
-    if (opt('write')) {
-      if (!r.ok)
-        throw new Error(
-          `${ref}: no profile in the list meets every limit, so nothing is written (cad frame ${ref} --size says how near it comes)`,
-        );
-      // the profiles drawn are already the ones chosen: nothing to write, and a generated frame stays generated
-      if (rows.every((x) => !x.roll && x.drawn.length === 1 && x.drawn[0] === x.profile.replace(/^profile-/, ''))) {
-        if (opt('json'))
-          return console.log(JSON.stringify({ ...out, file: rel(file), written: false, unchanged: true }, null, 2));
-        console.log(sizingText(r).join('\n'));
-        return console.log(
-          `nothing written: every beam already has the profile chosen for it, so ${rel(file)} stays as it is`,
-        );
-      }
-      const next = writeSizing(raw, raw.frame?.kind != null ? expandFrame(raw, s.num).a : raw, r);
-      await refuseFailing(ref, next);
-      if (opt('dry-run')) {
-        // the sizing and the checks above, nothing written
-        if (opt('json'))
-          return console.log(JSON.stringify({ ...out, file: rel(file), written: false, dryRun: true }, null, 2));
-        console.log(sizingText(r).join('\n'));
-        return console.log(`dry run, nothing written: would write ${rel(file)}, which cad check passes`);
-      }
-      writeDesign(file, `${JSON.stringify(next, null, 2)}\n`); // (whole, never through a link: own-files.mjs)
-      if (opt('json')) return console.log(JSON.stringify({ ...out, file: path.relative(wsRoot(), file) }, null, 2));
-      console.log(sizingText(r).join('\n'));
-      return console.log(
-        `wrote ${path.relative(wsRoot(), file)}: ${rows.reduce((t, x) => t + x.beams.length, 0)} beams given their profiles${raw.frame?.kind != null ? ' (the generated frame written out expanded, as --expand does, as a generator takes one profile)' : ''}; their lines are kept (a deeper beam that would stand past the end of the one it meets moves along it), so check the joins and ends of any beam that changed size`,
-      );
-    }
-    if (opt('json')) return console.log(JSON.stringify(out, null, 2));
-    return console.log(
-      `${ref}: ${sizingText(r).join('\n')}\n(cad frame ${ref} --size --write writes these profiles into the assembly)`,
-    );
-  }
+  if (opt('size')) return sizeCommand(ref, file, raw, expandFrame);
   if (raw.frame?.kind == null)
     throw new Error(
       `${ref} asks for no generated frame: give it "frame": { "kind": "box", "inside": [300, 300, 350], "profile": "2020-misumi-hfs5", "join": "blind" }`,

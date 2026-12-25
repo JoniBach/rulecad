@@ -148,14 +148,17 @@ joins' springs, the loads and mounted items):
   chosen.
 
   A blind join needs a bore in a's end and a slot in b's face whose opening passes the bore's screw and holds its
-  button head under the lips, the head no wider than the slot is under them, and a straight hex key that reaches the
+  button head under the lips, the head no wider than the slot is under them and no taller than the room there (as
+  `fasten.seat` holds it once written), and a straight hex key that reaches the
   head through the access hole across b (OpenBeam's slot floor, slanting down to a narrow groove, stops a 2 mm key
   short of an M3 head in its own slot); an end-tap join a bore in a's end, and a cap head wider than the opening of a
   slot on b's far face; a bought fitting must fit both profiles (its set's `fitting.fit`).
 
   A printed fitting is drawn for the profiles it joins; a pair of profiles it cannot be drawn for is a join that does
   not go together. A group whose next lighter profile breaks a join says so as what set it ("set by a join": with
-  1515-openbeam, an M5 screw from a 2040's bore does not pass OpenBeam's 3.2 mm slot opening).
+  1515-openbeam, an M5 screw from a 2040's bore does not pass OpenBeam's 3.2 mm slot opening). A profile whose joins go
+  together neither with itself nor with the profiles chosen is named with the reason, whether or not the limits are
+  met: `turned down for a join: 4040-misumi-hfs8 (...)`, in `--json` as `turnedDown`.
 - Racking: where the assembly gives `"frame": { "rack" }` or `"limits": { "rack": mm }`, each way across the side
   push `frame.rack` uses, alone and with no weight, is a case of its own, and the sway at each top node is held to
   the limit `frame.rack` uses (or `limits.rack`). A way nothing holds the frame (one plane on pinned feet) is said and
@@ -195,12 +198,21 @@ moment against its fitting's strength, where the kit gives one); `--size` prints
 `cad frame <project>/<assembly> --size` prints the table:
 
 ```
-sized: 3.348 kg of grouped beams (drawn 2.74 kg), 14 designs solved (every design ranked by mass)
+sized: 3.348 kg of grouped beams (drawn 2.74 kg), 6 designs solved (every design ranked by mass)
 group | profile | kg | set by | margin
-z1, z2, z3, z4 | 2020-misumi-hfs5 | 1.44 | a join: with 1515-openbeam, blind join of x1.a to z1.back@710 does not go together (an M5 screw (2040-misumi-hfs5's bore) does not pass 1515-openbeam's 3.2 mm slot opening) | 7.29x
-x1, x2 | 2040-misumi-hfs5 turned (drawn 2020-misumi-hfs5) | 1.408 | deflection: with 2020-misumi-hfs5, the sag at x1@400 breaks its limit 1.96 times over | 2.56x
-y1, y2 | 2020-misumi-hfs5 | 0.5 | a join: with 1515-openbeam, blind join of y1.a to z1.top@710 does not go together (an M3 button head, 5.7 mm across, pulls through 2020-misumi-hfs5's 6 mm slot opening) | 3.33x
+z1, z2, z3, z4 | 2020-misumi-hfs5 | 1.44 | a join: with 1515-openbeam, blind join of x1.a to z1.back@710 does not go together (an M5 screw (2040-misumi-hfs5's bore) does not pass 1515-openbeam's 3.2 mm slot opening) | 7.11x
+x1, x2 | 2040-misumi-hfs5 turned (drawn 2020-misumi-hfs5) | 1.408 | deflection: with 2020-misumi-hfs5, the sag at x1@400 breaks its limit 1.96 times over | 2.69x
+y1, y2 | 2020-misumi-hfs5 | 0.5 | a join: with 1515-openbeam, blind join of y1.a to z1.top@710 does not go together (an M3 button head, 5.7 mm across, pulls through 2020-misumi-hfs5's 6 mm slot opening) | 3.36x
+sags as written: 0.8276 mm at x1.top@50% against 2.222 mm; 0.827 mm at x2.top@50% against 2.222 mm; 0.4128 mm at y1.top@50% against 1.389 mm
+the masses, margins and sags are of the frame as written, whose beams move and change length with the profiles they meet; tried on the lines as drawn, the margin was 7.29x for z1, z2, z3, z4, 2.64x for x1, x2
 ```
+
+The figures are those `cad check` gives once the profiles are written in. The profiles are tried on the lines as drawn,
+but written in, a beam between posts of another size is longer or shorter and a ring may move, so the frame is solved
+once more as it would be written; the last line gives the margins it was tried at, where one differs by over 1%. What a
+lighter profile breaks ("1.96 times over") stays as it was tried. Then come the profiles turned down for a join, the
+limits, and how to write the profiles in, where that would change a beam. `--json` gives the same (`sags`,
+`turnedDown`, `asWritten`). `frame.size` in `cad check` gives the figures as tried, and says so.
 
 "Set by" is the limit the group's next lighter profile breaks, the other groups as chosen: what stops it being any
 lighter, or the join it would not make. A group already at the lightest in the list says so. With `"limits": {
@@ -229,9 +241,8 @@ head under the lips, and a blind join's hex key able to reach the head through i
 screw, nut, length and seat.
 
 What it rests on: the joins' springs are estimates until the joint rig measures them, each worked out for the profiles
-tried; the sizing solves the drawn layout, with each beam's line where it is drawn, so a figure on the written frame
-differs a little (the table in HFS5, its 2040 rails lowered 10 mm to keep its top level, sags 0.87 mm at a long rail's
-middle as sized and 0.83 mm as written).
+tried; the choice is made on the drawn layout, with each beam's line where it is drawn, and its figures given on the
+written one. Where the frame as written breaks a limit the one tried met, `--size` says so and `--write` writes nothing.
 
 With 512 designs or fewer every one is ranked by mass and the first that meets the limits is the lightest; with more,
 the search goes by steps and lands near the lightest. Racking (`frame.rack`) is not a sizing limit: it is a bay's to

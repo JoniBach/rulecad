@@ -10,7 +10,9 @@
 // a table: each group's profile, the limit that set it (the one its next lighter profile breaks) and the margin,
 // written into the assembly by cad frame --size --write. Every join a lighter profile would make must go together
 // (joinFit), its hex key able to reach a blind join's head; and cad frame --size --write checks the design it would
-// write, as cad check does, and writes nothing that fails.
+// write, as cad check does, and writes nothing that fails. The profiles are tried on the lines as drawn; written in, a
+// beam between posts of another size is longer or shorter, so the figures cad frame --size prints are of the frame as it
+// would be written, solved once more (writtenSizing).
 // Units: mm, N, MPa, kg, Hz.
 import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { sizing, frame as solveFrame } from '@rulecad/fea/frame';
@@ -148,8 +150,8 @@ const looks = (ax, n) => ax.X.map((v, k) => v * n[0] + ax.Y[k] * n[1]);
  * Whether a join still goes together when its beams take other profiles: a's end on b's face where the drawn join
  * meets it (the face of b's new profile that looks the same way in the world). A blind join needs a bore in a's end and
  * a slot in b's face whose opening passes the screw (the bore's thread) and holds its button head under the lips, the
- * head no wider than the slot's cavity; an end-tap join a bore in a's end and, where b's far face has a slot, a cap
- * head wider than its opening. A bought fitting must fit both profiles (its set's fitting.fit). A printed fitting is
+ * head no wider than the slot's cavity and no taller than the room there (as fasten.seat holds it); an end-tap join a
+ * bore in a's end and, where b's far face has a slot, a cap head wider than its opening. A bought fitting must fit both profiles (its set's fitting.fit). A printed fitting is
  * drawn for the profiles it joins, so it goes with any; a join whose fitting comes later is not held to one. A blind
  * join's hex key must also reach its head through the access hole across b (keyBlocked), as fasten.access needs it: an
  * OpenBeam's slanted slot floor keeps the key off a head in its own slot. Null where it fits, else why not.
@@ -206,6 +208,10 @@ export function joinFit(x, pa, pb, given, beamOf = beamAt) {
       return `${a(thread)} ${thread} button head, ${fx.head.across} mm across, pulls through ${name(Bm)}'s ${sl.opening} mm slot opening`;
     if (fx.head.across > sl.cavityWidth)
       return `${a(thread)} ${thread} button head, ${fx.head.across} mm across, does not go into ${name(Bm)}'s slot, ${sl.cavityWidth} mm wide under its lips`;
+    // (the room at the cavity's full width, as the fastening's seat reads it: lib/fasten.mjs)
+    const room = sl.straight > 0 ? sl.straight : sl.cavityDepth - sl.lip;
+    if (fx.head.height > room + 1e-9)
+      return `${a(thread)} ${thread} button head, ${fx.head.height} mm high, does not fit under the lips of ${name(Bm)}'s slot, which has ${n3(room)} mm at its full width`;
     return keyBlocked(B, place, sl, thread, fx, name(Bm));
   }
   // end-tap: the screw through b, its cap head on b's far face
@@ -223,7 +229,9 @@ const a = () => 'an'; // (a metric thread's name is said em: an M5, an M3)
 const beamAt = (profile, length) => beamModel(profile, { length });
 
 // Whether a blind join's hex key reaches its head straight (@rulecad/frames' blindKeyBlocked), the key's width across
-// its corners from the workspace's hexkey set where it has one
+// its corners from the workspace's hexkey set where it has one. The section is the same all along a beam, so it is
+// worked out once a profile, place and screw: a frame asks it of every join
+const keyMemo = new WeakMap();
 function keyBlocked(B, place, sl, thread, fx, bName) {
   let corners = null;
   try {
@@ -233,7 +241,11 @@ function keyBlocked(B, place, sl, thread, fx, bName) {
   } catch {
     // (no hexkey set: the kit's)
   }
-  return blindKeyBlocked(B, place, sl, thread, fx, bName, corners);
+  if (!keyMemo.has(B.profile)) keyMemo.set(B.profile, new Map());
+  const memo = keyMemo.get(B.profile),
+    key = `${place.name}|${thread}|${corners}`;
+  if (!memo.has(key)) memo.set(key, blindKeyBlocked(B, place, sl, thread, fx, bName, corners));
+  return memo.get(key);
 }
 
 // a place's face as a fitting names it: the face, or the place where the face has several (a 2040's top.1)
@@ -298,8 +310,13 @@ export function joinSpring(x, pa, pb, o, beamOf = beamAt) {
  * meets the frame's limits. Null where the assembly has no frame to solve. Refused by name: frame.size as sizeOption
  * refuses it, a group naming no beam of the frame or a beam twice, a profile set that does not exist or has no modulus.
  * @param {object} s a built assembly @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
- * @param {object} [given] frame.size in place of the assembly's own
- * @returns {null | { ok: boolean, rows: object[], limits: object[], total: number, drawn: number, tried: number, search: string, feet: string[], sized: object, fm: object }}
+ * @param {object} [given] frame.size in place of the assembly's own; with asDrawn, each group keeps the profile it is
+ *   drawn in and the joins their own springs, for its figures alone
+ * @returns {null | { ok: boolean, rows: object[], limits: object[], total: number, drawn: number, tried: number, search: string,
+ *   sags: { where: string, sag: number, limit: number, case: string | null }[], turnedDown: { profile: string, groups: string[], where: string, why: string }[],
+ *   feet: string[], sized: object, places: Map<string, string>, opt: object, fm: object }}
+ *   sags: at each named point and each load that stays still; turnedDown: the profiles whose joins do not go together, for which groups
+ *   and why; places: each sag limit's name to the node or beam it is held at
  */
 export function frameSizing(s, helpers, given) {
   const opt = given ?? sizeOption(s) ?? sizeOption({ ...s, a: { ...s.a, frame: { ...s.a.frame, size: {} } } });
@@ -320,6 +337,7 @@ export function frameSizing(s, helpers, given) {
     }
     groups[g] = list;
   }
+  const drawnName = (id) => fm.beams.get(id).m.profile.name.replace(/^profile-/, '');
   const near = FRAME_SIZING.match.value,
     auto = [];
   for (const b of fm.beams.values()) {
@@ -358,7 +376,12 @@ export function frameSizing(s, helpers, given) {
   // the limits: the frame checks' own, or the assembly's in their place
   const margin = FRAME_CHECK.margin.value,
     deflection = [],
+    places = new Map(),
     limitRows = [];
+  const holdSag = (key, d) => {
+    deflection.push(d);
+    places.set(key, d.node ?? d.member);
+  };
   const limitOf = (b, own) =>
     opt.limits.deflection != null
       ? { value: opt.limits.deflection, from: 'frame.size.limits.deflection' }
@@ -369,16 +392,17 @@ export function frameSizing(s, helpers, given) {
           : s.task?.accuracy != null
             ? { value: s.task.accuracy, from: "the task's accuracy" }
             : { value: b.L / FRAME_CHECK.sag.value, from: `${b.id}'s span over ${FRAME_CHECK.sag.value} (frame.sag)` };
-  for (const l of fm.loads) {
+  for (const [i, l] of fm.loads.entries()) {
     const b = l.beam ?? l.mount.beam,
-      lim = limitOf(b);
+      lim = limitOf(b),
+      key = `load ${i} ${l.where}`;
     // a load that moves with a joint is held to its limit wherever along the beam it is; a still one at its node
     if (l.beam || !l.mount.mover) {
       const n = fm.nodeAt(b, l.beam ? l.z : fm.mountStation(l.mount, fm.cases[0].values));
-      deflection.push({ node: n, limit: lim.value, along: fm.down });
+      holdSag(key, { node: n, limit: lim.value, along: fm.down });
       limitRows.push({ limit: 'deflection', where: n, what: l.where, value: lim.value, from: lim.from });
     } else {
-      deflection.push({ member: b.id, limit: lim.value, along: fm.down });
+      holdSag(key, { member: b.id, limit: lim.value, along: fm.down });
       limitRows.push({
         limit: 'deflection',
         where: b.id,
@@ -391,7 +415,7 @@ export function frameSizing(s, helpers, given) {
   for (const p of fm.points) {
     const n = fm.nodeAt(p.beam, p.z),
       lim = limitOf(p.beam);
-    deflection.push({ node: n, limit: lim.value, along: fm.down });
+    holdSag(`point ${p.where}`, { node: n, limit: lim.value, along: fm.down });
     limitRows.push({ limit: 'deflection', where: n, what: p.where, value: lim.value, from: lim.from });
   }
   for (const g of fm.guides) {
@@ -401,7 +425,7 @@ export function frameSizing(s, helpers, given) {
         ? { value: g.tolerance.value, from: `the rail's own parallelism (${g.tolerance.note ?? g.tolerance.term})` }
         : null,
     );
-    deflection.push({ member: g.beam.id, from: g.from, to: g.to, limit: lim.value, along: fm.down });
+    holdSag(`guide ${g.id}`, { member: g.beam.id, from: g.from, to: g.to, limit: lim.value, along: fm.down });
     limitRows.push({
       limit: 'deflection',
       where: g.beam.id,
@@ -418,7 +442,7 @@ export function frameSizing(s, helpers, given) {
       frameLimit = asked ? opt.limits.deflection : s.a.frame?.limit != null ? s.num(s.a.frame.limit) : null;
     for (const b of fm.beams.values()) {
       const held = heldAlong(fm, b);
-      deflection.push({
+      holdSag(`beam ${b.id}`, {
         member: b.id,
         limit: frameLimit ?? b.L / FRAME_CHECK.sag.value,
         along: fm.down,
@@ -490,7 +514,8 @@ export function frameSizing(s, helpers, given) {
         continue;
       }
       rackCases.push({ label, loads, gravity: [0, 0, 0], limits: ['deflection'] });
-      for (const n of rk.top) deflection.push({ node: n, limit: lim.value, along: dir, cases: [label] });
+      for (const [i, n] of rk.top.entries())
+        holdSag(`${label} ${i}`, { node: n, limit: lim.value, along: dir, cases: [label] });
       limitRows.push({
         limit: 'deflection',
         where: rk.top.join(', '),
@@ -576,13 +601,16 @@ export function frameSizing(s, helpers, given) {
     }
     return springMemo.get(key);
   };
-  const fits = (design) => {
+  // what does not go together in a design; a printed fitting is drawn for each pair of profiles by finite elements, so
+  // with known it is not drawn again only to say so
+  const fits = (design, known = false) => {
     const out = [];
     for (const x of pairs) {
       const pa = asSized(x.A, design),
         pb = asSized(x.B, design);
       if (pa.drawn && pb.drawn) continue;
       const key = `${x.j.index}|${pa.name}|${pa.roll}|${pb.name}|${pb.roll}`;
+      if (known && x.j.fitting === 'printed' && !fitMemo.has(key)) continue;
       if (!fitMemo.has(key))
         fitMemo.set(
           key,
@@ -628,12 +656,14 @@ export function frameSizing(s, helpers, given) {
     limits,
     cases,
     by: opt.by,
-    ...(pairs.length ? { fits } : {}),
-    ...(springs.length ? { ends } : {}),
+    ...(opt.asDrawn
+      ? { only: Object.fromEntries(Object.entries(groups).map(([g, ids]) => [g, [drawnName(ids[0])]])) }
+      : { ...(pairs.length ? { fits: (design) => fits(design) } : {}), ...(springs.length ? { ends } : {}) }),
   });
+  const turnedDown = opt.asDrawn ? [] : turnedDownOf(sized.groups, choices, (design) => fits(design, true));
   const rows = sized.groups.map((g) => {
     const c = byName.get(g.choice),
-      drawn = [...new Set(g.members.map((id) => fm.beams.get(id).m.profile.name.replace(/^profile-/, '')))];
+      drawn = [...new Set(g.members.map(drawnName))];
     const drawnKg = g.members.reduce((t, id) => t + fm.beams.get(id).grams / 1000, 0);
     return {
       group: g.name,
@@ -669,6 +699,8 @@ export function frameSizing(s, helpers, given) {
     ok: sized.ok,
     rows,
     limits: limitRows,
+    sags: sagsOf(sized.checks, places, fm.nodes),
+    turnedDown,
     total: r3(sized.total),
     drawn: r3(drawn),
     tried: sized.tried,
@@ -677,7 +709,97 @@ export function frameSizing(s, helpers, given) {
     unchecked: sized.unchecked,
     feet: [...(fm.feet?.keys() ?? [])],
     sized,
+    places,
+    opt,
     fm,
+  };
+}
+
+// the sag at each named point and each load that stays still, from the sizing's checks (its worst case), nearest its
+// limit first. A guide or a load that moves is held along its beam, where the beam's own sag is held too and the check
+// gives the worse of them, so neither has a figure of its own here
+function sagsOf(checks, places, nodes) {
+  const out = [];
+  for (const [key, at] of places) {
+    const where = nodes[at] ? /^(?:load \d+|point) (.*)$/.exec(key)?.[1] : null,
+      c = where != null ? checks.find((x) => x.limit === 'deflection' && x.where === String(at)) : null;
+    if (c) out.push({ where, sag: +c.value.toPrecision(4), limit: r3(c.allowed), case: c.case ?? null });
+  }
+  return out.sort((p, q) => q.sag / q.limit - p.sag / p.limit);
+}
+
+// The profiles of the list turned down for their joins: one whose joins do not go together with every group in it, for
+// each group it does not fit with the others as chosen, and why. misfits: what does not go together in a design
+function turnedDownOf(groups, choices, misfits) {
+  const chosen = Object.fromEntries(groups.map((g) => [g.name, g.choice])),
+    out = [];
+  for (const profile of new Set(choices.map((c) => c.profile))) {
+    const names = choices.filter((c) => c.profile === profile).map((c) => c.name),
+      alone = names.map((n) => misfits(Object.fromEntries(groups.map((g) => [g.name, n]))));
+    if (alone.some((m) => !m.length)) continue;
+    const no = groups.filter((g) => names.every((n) => misfits({ ...chosen, [g.name]: n }).length)).map((g) => g.name);
+    if (no.length) out.push({ profile, groups: no, ...alone[0][0] });
+  }
+  return out;
+}
+
+/**
+ * Whether writing the sizing in would change any beam: false where every beam is drawn in the profile chosen for it.
+ * @param {{ rows: object[] }} r frameSizing's @returns {boolean}
+ */
+export const sizingChanges = (r) =>
+  !r.rows.every((x) => !x.roll && x.drawn.length === 1 && x.drawn[0] === x.profile.replace(/^profile-/, ''));
+
+/**
+ * The sizing with the figures of the frame as written, not as tried. The profiles are tried on the lines as drawn, but a
+ * beam between posts of another size is written longer or shorter, so its sag and margins are not quite those tried (a
+ * box drawn in 3030 and written in 2020 has beams 20 mm longer between its posts). The written frame is solved as cad
+ * check solves it, and each group's mass, length and margin, the limits and the sags are taken from that; what a lighter
+ * profile breaks stays as it was tried.
+ * @param {object} r frameSizing's @param {object} s the assembly writeSizing gives, built
+ * @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
+ * @returns {object} r with those figures, and asWritten: { ok, worst, tried }: whether the written frame meets every
+ *   limit, the check nearest to breaking or broken, and the groups whose margin as tried is over 1 % away, each { group, margin }
+ */
+export function writtenSizing(r, s, helpers) {
+  const w = frameSizing(s, helpers, {
+    ...r.opt,
+    profiles: [...new Set(r.rows.map((x) => x.profile))],
+    groups: Object.fromEntries(r.rows.map((x) => [x.group, x.beams])),
+    asDrawn: true,
+  });
+  // the check that set a group, on the written frame: a sag by the load or beam it is of, as its node has moved
+  const checkOf = ({ limit, where }) => {
+    const at =
+      limit === 'deflection'
+        ? [...r.places].filter(([, x]) => String(x) === where).map(([key]) => String(w.places.get(key)))
+        : [where];
+    return w.sized.checks
+      .filter((c) => c.limit === limit && at.includes(c.where))
+      .reduce((p, q) => (!p || q.ratio > p.ratio ? q : p), null);
+  };
+  const rows = r.rows.map((x) => {
+    const own = w.rows.find((y) => y.group === x.group),
+      c = x.governs && x.governs.limit !== 'fit' ? checkOf(x.governs) : null;
+    return {
+      ...x,
+      length: own.length,
+      kg: own.kg,
+      margin: c ? r3(1 / c.ratio) : own.margin,
+      governs: c ? { ...x.governs, value: r3(c.value), allowed: r3(c.allowed), case: c.case } : x.governs,
+    };
+  });
+  const tried = r.rows
+    .filter((x, i) => x.margin != null && Math.abs(x.margin / rows[i].margin - 1) > 0.01)
+    .map((x) => ({ group: x.group, margin: x.margin }));
+  return {
+    ...r,
+    rows,
+    limits: w.limits,
+    sags: w.sags,
+    total: w.total,
+    unchecked: w.unchecked,
+    asWritten: { ok: w.ok, worst: w.worst, tried },
   };
 }
 
@@ -744,8 +866,39 @@ export function uncheckedText(list) {
   return `the stress limit does not reach ${all}: their stress is not checked by the sizing`;
 }
 
+// the profiles turned down for their joins, in words; null where there are none
+function turnedDownText(r) {
+  if (!r.turnedDown.length) return null;
+  const each = r.turnedDown.map(({ profile, groups, where, why }) => {
+    const some = groups.length < r.rows.length ? ` for ${groups.join(' and for ')}` : '';
+    return `${profile}${some} (${where} does not go together: ${why})`;
+  });
+  return `turned down for a join: ${each.join('; ')}`;
+}
+// the limit a sizing's worst check breaks, and by how much
+const brokenSaid = (w) => {
+  const what = /^racked /.test(w.case ?? '') ? `racking (${w.case})` : w.limit;
+  return `${what} at ${w.where} ${n3(w.ratio, 2)} times over`;
+};
+// what the frame as written comes to: its sags nearest their limits, and the margins that differ from those tried
+function figuresText(r) {
+  const lines = [],
+    as = r.asWritten,
+    most = r.sags.slice(0, 3).map((x) => `${n3(x.sag, 4)} mm at ${x.where} against ${n3(x.limit)} mm`);
+  if (most.length) lines.push(`sags${as ? ' as written' : ''}: ${most.join('; ')}`);
+  if (as?.tried.length)
+    lines.push(
+      `the masses, margins and sags are of the frame as written, whose beams move and change length with the ` +
+        `profiles they meet; tried on the lines as drawn, the margin was ` +
+        as.tried.map((x) => `${n3(x.margin, 2)}x for ${x.group}`).join(', '),
+    );
+  if (as && !as.ok) lines.push(`as written, the frame breaks ${brokenSaid(as.worst)}`);
+  return lines;
+}
+
 /**
- * The sizing as a table, one line a group. @param {object} r frameSizing's @returns {string[]}
+ * The sizing as a table, one line a group, with the sags nearest their limits and the profiles turned down for a join.
+ * @param {object} r frameSizing's, or writtenSizing's @returns {string[]}
  */
 export function sizingText(r) {
   const lines = [
@@ -761,6 +914,9 @@ export function sizingText(r) {
         ` | ${n3(x.kg, 3)} | ${sayLimit(x.governs)} | ` +
         `${x.margin == null ? '-' : `${n3(x.margin, 2)}x`}`,
     );
+  lines.push(...figuresText(r));
+  const down = turnedDownText(r);
+  if (down) lines.push(down);
   lines.push(`limits: ` + r.limits.map((l) => `${l.limit} ${limitSaid(l)} (${l.from})`).join('; '));
   const passed = uncheckedText(r.unchecked);
   if (passed) lines.push(`not checked: ${passed}`);
@@ -790,21 +946,20 @@ export function sizeChecks(s, f, helpers) {
         `${x.governs ? `set by ${sayLimit(x.governs)}, ${n3(x.margin, 2)} times inside ${x.governs.limit === 'fit' ? 'its nearest limit' : 'it'} as chosen` : 'the lightest in the list'}`,
     )
     .join('; ');
-  const broke =
-    r.worst && /^racked /.test(r.worst.case ?? '')
-      ? `racking (${r.worst.case}) at ${r.worst.where}`
-      : `${r.worst?.limit} at ${r.worst?.where}`;
+  const changes = r.ok && sizingChanges(r),
+    down = turnedDownText(r);
   f(
     r.ok ? 'info' : 'warn',
-    `${r.ok ? 'sized' : `no profile in the list meets every limit: the nearest breaks ${broke} ${n3(r.worst.ratio, 2)} times over`}` +
-      `: ${text}. ${n3(r.total, 3)} kg of grouped beams against ${n3(r.drawn, 3)} kg drawn (cad ` +
-      `frame --size --write writes the profiles in)` +
+    `${r.ok ? 'sized' : `no profile in the list meets every limit: the nearest breaks ${brokenSaid(r.worst)}`}` +
+      `: ${text}. ${n3(r.total, 3)} kg of grouped beams against ${n3(r.drawn, 3)} kg drawn` +
+      `${changes ? ' (solved on the lines as drawn: cad frame --size gives the figures as written, and --size --write writes the profiles in)' : ''}` +
+      `${down ? `. ${down.replace(/^t/, 'T')}` : ''}` +
       `${r.feet?.length ? `. ${feetText(r.feet).replace(/^t/, 'T')}` : ''}`,
     r.ok ? null : 'frame.size: not met',
     {
       code: 'frame.size',
       values: { kg: r.total, drawn: r.drawn, tried: r.tried },
-      refs: { groups: r.rows, limits: r.limits, search: r.search },
+      refs: { groups: r.rows, limits: r.limits, search: r.search, turnedDown: r.turnedDown },
     },
   );
   // what the stress limit passed over (a join's rigid link, a panel: no strength, no section modulus), said once, so

@@ -308,7 +308,8 @@ beams along x are the nearest their limit, at a margin of 17.8 times: the 0.047 
 `npx cad frame frame/box --size --write` writes the profiles it chose into the assembly, and where nothing changes, as
 here, says so and writes nothing, so the box stays a generated one. Before it writes, it checks the design it would
 write as `cad check` does, and writes nothing that would fail: it names the checks instead, so fix what they say or
-take the profile that breaks them out of the list. A printed foot written in takes its new profile's screw and tapped
+take the profile that breaks them out of the list. The sags and margins `--size` prints are those of the frame as it
+would be written, so they are the ones `cad check` gives afterwards. A printed foot written in takes its new profile's screw and tapped
 end (a 1515's M3, a 2020's M5).
 
 ## 7. Nuts, and parts on a beam
