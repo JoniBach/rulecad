@@ -31,6 +31,8 @@
 //   node scripts/test.mjs --file-minutes 20     one limit for every file, in minutes (0: none), in place of the
 //                                               table's; RULECAD_TEST_FILE_MINUTES says the same
 //   node scripts/test.mjs --root <folder>       the test files of another folder (this script's own tests)
+// A run stopped from outside (Ctrl+C, a closed terminal, a time limit's SIGTERM) ends its tests the same way, and takes
+// its temporary folders away (issue #815).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -534,8 +536,34 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.log('no test files in this part');
     process.exit(0);
   }
+  // The run's temporary folders, removed when it ends, however it does. (Tried again for a moment: a process just
+  // ended may have been writing in one.)
+  const folders = /** @type {string[]} */ ([]);
+  const folder = (name) => {
+    folders.push(fs.mkdtempSync(path.join(os.tmpdir(), name)));
+    return folders[folders.length - 1];
+  };
+  const tidy = () => {
+    for (const d of folders) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  };
+  // Stopped from outside: node --test, every test file's process and every process under them are ended, or they would
+  // go on with nothing watching their time limits, and the folders are removed. Listened for before the first folder is
+  // made; the runner is set by the time a signal can be answered. The exit is a stopped command's, 128 and the signal's
+  // number. On Windows only Ctrl+C (SIGINT) and a closed console window (SIGHUP) reach a process: it has no SIGTERM,
+  // and a kill from another process there ends this one outright, so nothing can be tidied then.
+  let runner = /** @type {import('node:child_process').ChildProcess | null} */ (null);
+  for (const signal of /** @type {NodeJS.Signals[]} */ (['SIGTERM', 'SIGINT', 'SIGHUP']))
+    process.on(signal, () => {
+      if (runner?.pid) killTree(runner.pid);
+      try {
+        tidy();
+      } finally {
+        console.error(`\nStopped from outside (${signal}): the tests that were running were ended, so this run fails.`);
+        process.exit(128 + os.constants.signals[signal]);
+      }
+    });
   // Where each file's process notes itself as running (scripts/test-running.mjs), for the time limit
-  const running = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-test-running-'));
+  const running = folder('rulecad-test-running-');
   // (cad's cache key, packages/cad/lib/cache-file.mjs: the tests' own, in the system's temporary folder, never the
   // user's in ~/.config/rulecad)
   const env = {
@@ -550,7 +578,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   // (beside the usual report, scripts/test-times.mjs writes each file's time to a file of its own, unless the line
   // names a reporter itself)
   const timed = !o.rest.some((a) => a.startsWith('--test-reporter'));
-  const timesFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-test-times-')), 'times.json');
+  const timesFile = path.join(folder('rulecad-test-times-'), 'times.json');
   const reporters = timed
     ? [
         '--test-reporter=spec',
@@ -590,7 +618,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
         Math.max(100, Math.min(5000, (least * 60_000) / 4)),
       )
     : () => {};
-  const runner = spawn(
+  runner = spawn(
     process.execPath,
     [
       '--import',
@@ -602,15 +630,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     ],
     { cwd: root, stdio: 'inherit', env },
   );
+  const started = runner;
   const status = await new Promise((resolve) => {
-    runner.on('error', (e) => {
+    started.on('error', (e) => {
       console.error(`node --test could not start: ${e.message}`);
       resolve(1);
     });
-    runner.on('exit', (code) => resolve(code ?? 1));
+    started.on('exit', (code) => resolve(code ?? 1));
   });
   unwatch();
-  fs.rmSync(running, { recursive: true, force: true });
   if (timed && fs.existsSync(timesFile)) {
     const seconds = Object.fromEntries(
       Object.entries(JSON.parse(fs.readFileSync(timesFile, 'utf8') || '{}')).map(([f, s]) => [named(f), s]),
@@ -624,7 +652,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
         `### The slower test files\n\nEach file's tests' minutes in this run, beside the table in scripts/test.mjs that shares the files out.\n\n${summary}\n\n`,
       );
   }
-  fs.rmSync(path.dirname(timesFile), { recursive: true, force: true });
+  tidy();
   // (said again at the end, where it is read first: the run's own report may have buried it)
   if (stopped.length) {
     const line = `Stopped at the time limit for one test file, so this run fails: ${stopped.join(', ')}. See issue #798 and "How CI runs the tests" in CONTRIBUTING.md.`;

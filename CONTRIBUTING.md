@@ -293,6 +293,8 @@ in the repository is what runs.
   a script run with node) is stopped past eight minutes unless the test gives its own `timeout`, and the test then
   fails with the step and everything the process printed (`RULECAD_TEST_PROCESS_MINUTES` changes it; 150 minutes in
   the nightly run). A test that starts a process another way gives it a `timeout` and `killSignal: 'SIGKILL'`.
+  Stop a run with Ctrl+C, or end the script's process, and it ends the tests it started and removes its temporary
+  folders before it stops (not on Windows when the process is ended from outside, which gives it no chance to).
 - **Count the work, not the clock.** A test that something is quick holds it to the work it did, counted (layers
   measured, cells looked at, a refusal made before anything was built, told by its message), not to a time: a time
   budget, or a ratio of two times, fails on a busy runner or under coverage for no fault of the change (issue #453:
