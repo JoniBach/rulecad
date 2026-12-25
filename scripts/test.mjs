@@ -124,6 +124,7 @@ export const MINUTES = {
   'packages/cad/test/showcase-cached.test.mjs': 0.5, // (an estimate, new with issue #520: one check of a solid part)
   'test/docs-site.test.mjs': 0.5, // (an estimate, new with issue #432: builds the docs site, 21 s on a laptop)
   'packages/cad/test/set-printer-text.test.mjs': 0.4,
+  'packages/cad/test/plates-names.test.mjs': 0.4, // (an estimate, new with issue #868: 25 s here, beside other work)
   'packages/cad/test/fasten-gaps.test.mjs': 0.4,
   'packages/cad/test/design-writes.test.mjs': 0.4,
   'packages/cad/test/workspace-links.test.mjs': 0.4,

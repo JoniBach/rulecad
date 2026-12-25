@@ -15,6 +15,7 @@ import { fittingBuilt, plasticOf, companions } from './fittings.mjs';
 import { framesContext, beamBuilt, laidSpec } from './beams.mjs';
 import { checkDesign, writeDesign, removeDesign } from './own-files.mjs';
 import { openFails } from './check.mjs';
+import { newNameClash } from './name-clash.mjs';
 
 const n3 = (x) => +x.toFixed(3);
 
@@ -245,6 +246,10 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     byFilament.get(key).push(p);
   }
   const goingNames = had.filter((e) => !kept.has(e.name)).map((e) => e.name);
+  // A name an object of the project has is never a plate's: cad reads a name as an assembly first, so the plate would
+  // hide the object, and every command given the name refuses it (name.clash). The next free number is taken, and a
+  // plate being packed again under such a name is written under a free one (issue #868)
+  const objectHas = (name) => !!newNameClash(s.project, name, 'assembly');
   for (const [key, list] of byFilament) {
     const [material, filament] = [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)],
       beds = pack(list, { bed, gap });
@@ -252,7 +257,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     const next = () => {
       const reuse = goingNames.find((n) => {
         const e = had.find((x) => x.name === n);
-        return e?.a.packed.filament === filament && (e.a.packed.material ?? own) === material;
+        return e?.a.packed.filament === filament && (e.a.packed.material ?? own) === material && !objectHas(n);
       });
       if (reuse) {
         goingNames.splice(goingNames.indexOf(reuse), 1);
@@ -260,7 +265,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
       }
       let name;
       do name = nameOf(s, filament, ++k, material, own);
-      while (kept.has(name) || plates.some((x) => x.name === name));
+      while (kept.has(name) || plates.some((x) => x.name === name) || objectHas(name));
       return name;
     };
     for (const b of beds) {

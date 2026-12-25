@@ -751,7 +751,8 @@ part; previews and the model page draw supports faint, so what they hold up show
 out. `--part cap` works on one part; `cad preview --explode` moves the parts apart.
 
 - `"filament": "legend"`: the part prints in another filament, from `project.json`'s `filaments` (`{ "base": { "slot":
-1 }, "legend": { "slot": 2 } }`, AMS slots). A keycap's inlaid legend is the piece cut from the cap's top, so the two
+1 }, "legend": { "slot": 2 } }`, AMS slots, each a whole number from 1 to 16: `cad set` refuses any other, and `cad
+check` fails a file that holds one). A keycap's inlaid legend is the piece cut from the cap's top, so the two
   fill each other exactly.
 - `"display": false`: fine detail the on-screen copy leaves out (or `"mirror": false`). `"optional": true`: main() may
   leave the part out (a blank key).
