@@ -14,7 +14,18 @@
 // what it is given are in checks.mjs, which imports nothing, so planetary.mjs and worm.mjs make the same ones.
 import jscad from '@jscad/modeling';
 import { torqueNmm, saysTorque } from './torque.mjs';
-import { isNum, shown, size, whole, between, common as checkCommon, fmt, involute as inv } from './checks.mjs';
+import {
+  isNum,
+  shown,
+  size,
+  whole,
+  between,
+  common as checkCommon,
+  fmt,
+  involute as inv,
+  TOLERANCE,
+  toleranceOf,
+} from './checks.mjs';
 
 const { extrudeFromSlices, slice } = jscad.extrusions;
 const { mat4 } = jscad.maths;
@@ -298,23 +309,7 @@ export function rackModel(p) {
 // size: 7,196 polygons for a 20-tooth spur of module 1, and slicing, fit, booleans and the build cache paid for them.)
 // An outline in 2D (spurProfile and the others) keeps FINE's unless given a tolerance: contact() measures backlash on
 // it to a hundredth of a millimetre, toothStress() grids it, and the diagrams draw it, all finer than a print needs.
-const TOLERANCE = 0.01;
 const FINE = { root: 3, fillet: 6, flank: 14, round: 4, tip: 3 };
-// The tolerance a gear's parameters ask for: mm, from 0.001 (finer than any printer) to 0.1 (coarser shows on the
-// teeth); or, given none, the default (a solid's) or null (FINE's counts: an outline's). Checked here, not with the
-// shared parameters: planetary() takes a `tolerance` of its own, a ratio's.
-function toleranceOf(what, p, otherwise = TOLERANCE) {
-  if (p?.tolerance == null) return otherwise;
-  return between(
-    what,
-    'tolerance',
-    p.tolerance,
-    0.001,
-    0.1,
-    ' mm (how far the drawn teeth may stray from their true curves)',
-  );
-}
-
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 // The nearest point of the flank to c: a scan, then a golden-section search round the best
 function nearest(flank, q0, q1, c) {
@@ -529,6 +524,9 @@ function loop({ teeth: z, thickness: s, r, rb, ra, rf, fillet, round, grow = 0, 
   return { points: out, counts: h.counts, fillet: h.fillet, round: h.round };
 }
 
+// A ring's rim, as few points as keep its straight edges within tol of the circle, a multiple of four so that its width
+// across x and across y is the rim's own; 96 for an outline drawn finely
+const rimPoints = (d, tol) => (tol == null ? 96 : 4 * Math.ceil(Math.PI / Math.acos(1 - tol / (d / 2)) / 4));
 const circle = (d, n, grow = 0) =>
   Array.from({ length: n }, (_, i) => [
     (d / 2 + grow) * Math.cos((TAU * i) / n),
@@ -618,10 +616,11 @@ function internalOutline(p, grow, tol, counts = null) {
   // the ring's tooth 0 on +x: the spaces' loop has a space on +x, so turn it half a pitch
   const c = Math.cos(Math.PI / g.teeth),
     s = Math.sin(Math.PI / g.teeth),
-    turned = l.points.map(([x, y]) => [x * c - y * s, x * s + y * c]);
+    turned = l.points.map(([x, y]) => [x * c - y * s, x * s + y * c]),
+    rim = counts?.rim ?? rimPoints(g.rim, tol);
   return {
-    loops: [circle(g.rim, 96, grow), reversed(turned)],
-    counts: l.counts,
+    loops: [circle(g.rim, rim, grow), reversed(turned)],
+    counts: { ...l.counts, rim },
     fillet: l.round,
     round: l.fillet,
     model: g,
@@ -689,8 +688,9 @@ function rackOutline(p, grow, tol, counts = null) {
 // A solid from loops at heights: each slice is the loops at a height, grown (a chamfer: drawn smaller there) and turned
 // (a helix), all with the same points, so the walls join point to point. Caps are triangulated with their holes.
 // A twist is cut into slices few enough that each turns its outermost point no more than tol off the true helix
-// between them (the straight edge from slice to slice cuts the corner by r (1 − cos ½θ)).
-function loft(profile, width, { chamfer, twist, slide, scale, tol = TOLERANCE }) {
+// between them (the straight edge from slice to slice cuts the corner by r (1 − cos ½θ)). A slide (a helical rack's)
+// is straight, and needs none.
+function loft(profile, width, { chamfer, twist, slide, apex = false, scale, tol = TOLERANCE }) {
   const [bottom, top] = Array.isArray(chamfer) ? chamfer : [chamfer, 0];
   if (bottom + top >= width)
     throw new Error(`the chamfers (${bottom} and ${top} mm) are as tall as the gear (${width} mm)`);
@@ -703,11 +703,9 @@ function loft(profile, width, { chamfer, twist, slide, scale, tol = TOLERANCE })
       n = 2 * Math.ceil(turns / step / 2); // even, so a slice falls at a herringbone's apex
     for (let i = 1; i < n; i++) zs.push((width * i) / n);
   }
-  if (slide) {
-    const n = Math.ceil(width / 0.5);
-    for (let i = 1; i < n; i++) zs.push((width * i) / n);
-    zs.push(width / 2);
-  }
+  // a slide is straight up the width, so the walls lie on it from one end to the other: only a herringbone's apex, where
+  // it turns back, needs a slice of its own
+  if (apex) zs.push(width / 2);
   if (scale) for (let i = 1; i < 8; i++) zs.push((width * i) / 8); // (straight lines toward the apex: a few slices keep the caps' triangles sound)
   const heights = [...new Set(zs.map((z) => +z.toFixed(9)))].sort((x, y) => x - y);
   const slices = heights.map((z) => {
@@ -788,6 +786,7 @@ export function rack(p) {
   const k = g.helix ? (g.hand === 'left' ? -1 : 1) * Math.tan(g.helix * DEG) : 0;
   return loft((grow) => rackOutline(p, grow, toleranceOf('rack', p), counts).loops, width, {
     chamfer,
+    apex: k !== 0 && g.herringbone,
     ...(k ? { slide: g.herringbone ? (z) => k * Math.min(z, width - z) : (z) => k * z } : {}),
   });
 }

@@ -31,6 +31,21 @@ export function atLeast0(what, k, v) {
   return v;
 }
 
+/** How far a solid's flat faces may stray from the true curves unless its `tolerance` says otherwise, mm. */
+export const TOLERANCE = 0.01;
+/**
+ * The tolerance a gear's parameters ask for: mm, from 0.001 (finer than any printer) to 0.1 (coarser shows on the
+ * teeth); or, given none, the default (a solid's) or null (an outline's, drawn finely). Checked here, not with the
+ * shared parameters (common): planetary() takes a `tolerance` of its own, a ratio's.
+ * @param {string} what @param {{ tolerance?: number } | null | undefined} p @param {number | null} [otherwise]
+ * @returns {number | null}
+ */
+export function toleranceOf(what, p, otherwise = TOLERANCE) {
+  if (p?.tolerance == null) return otherwise;
+  const says = ' mm (how far the drawn teeth may stray from their true curves)';
+  return between(what, 'tolerance', p.tolerance, 0.001, 0.1, says);
+}
+
 /** A number as a message shows it: to d decimals, with no zeros after. @param {number} x @param {number} [d] */
 export const fmt = (x, d = 2) => String(+x.toFixed(d));
 /** The involute function, tan a - a. @param {number} a radians @returns {number} */

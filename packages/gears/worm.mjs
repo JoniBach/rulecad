@@ -4,10 +4,10 @@
 // under the friction angle it locks: the wheel can't turn the worm.
 import jscad from '@jscad/modeling';
 import { rackProfile, helical, gearModel, DEFAULTS } from './core.mjs';
-import { isNum, shown, size, between, common } from './checks.mjs';
+import { isNum, shown, size, between, common, toleranceOf } from './checks.mjs';
 
-const { extrudeFromSlices, slice } = jscad.extrusions;
-const { mat4 } = jscad.maths;
+const { slice } = jscad.extrusions;
+const { geom3, poly3 } = jscad.geometries;
 const DEG = Math.PI / 180;
 const fmt = (x, d = 3) => String(+x.toFixed(d));
 // The friction between printed PLA flanks when none is given: an estimate, so a lock that rests on it is one to test
@@ -164,7 +164,8 @@ export function wormModel(p) {
  * 'printed' (the default) the flank of the thread that faces down is laid back to the overhang (45°), and the flank
  * that faces up drives: turn a right-hand worm clockwise, seen from its top end, a left-hand one anticlockwise, and the
  * wheel pushes the worm back toward the end that was on the bed (printable() says so, as gear.pose).
- * @param {{ module: number, starts?: number, diameter?: number, length: number, bore?: number, pressureAngle?: number, backlash?: number, hand?: 'right' | 'left', flanks?: 'printed' | 'standard', overhang?: number }} p
+ * @param {{ module: number, starts?: number, diameter?: number, length: number, bore?: number, pressureAngle?: number, backlash?: number, hand?: 'right' | 'left', flanks?: 'printed' | 'standard', overhang?: number, tolerance?: number }} p
+ *   tolerance: how far the drawn faces may stray from the true thread, mm (0.001 to 0.1, default 0.01)
  */
 export function worm(p) {
   // the length checked here first, so a worm with none is refused as worm's (wormModel takes one, or none)
@@ -173,39 +174,106 @@ export function worm(p) {
     bore = p.bore == null || p.bore === 0 ? 0 : size('worm', 'bore', p.bore),
     m = w.module,
     r = w.pitch / 2;
-  // the thread's axial section: the basic rack's tooth, its pitch line on the pitch radius (heights above it outward)
-  const { heightAt } = threadSection(m, w.starts, w.pressureAngle, w.backlash, w.flanks === 'printed', w.overhang);
-  // the section across the axis at z = 0: a point at angle θ is on the thread's axial section at u = −lead θ / 2π
-  const sense = w.hand === 'left' ? -1 : 1,
-    n = 90 * w.starts;
-  const section = Array.from({ length: n }, (_, i) => {
-    const t = (2 * Math.PI * i) / n,
-      rho = r + heightAt((-sense * w.lead * t) / (2 * Math.PI));
-    return [rho * Math.cos(t), rho * Math.sin(t)];
-  });
-  const hole = bore
-    ? Array.from({ length: 48 }, (_, i) => {
-        const t = (-2 * Math.PI * i) / 48;
-        return [(bore / 2) * Math.cos(t), (bore / 2) * Math.sin(t)];
-      })
-    : null;
   if (bore && !(bore < w.root - 2 * m))
     throw new Error(`worm: a bore of ${bore} mm leaves under a module of wall under the threads`);
-  // up the axis the section turns: a turn for each lead, the thread's own helix
-  const steps = Math.max(2, Math.ceil((length / w.lead) * 72)),
-    slices = [];
-  for (let k = 0; k <= steps; k++) {
-    const z = (length * k) / steps,
-      a = (sense * 2 * Math.PI * z) / w.lead,
-      c = Math.cos(a),
-      s = Math.sin(a),
-      at = ([x, y]) => [x * c - y * s, x * s + y * c];
-    const sides = [section, ...(hole ? [hole] : [])].flatMap((pts) =>
-      pts.map((q, i) => [at(q), at(pts[(i + 1) % pts.length])]),
-    );
-    slices.push(slice.transform(mat4.fromTranslation(mat4.create(), [0, 0, z]), slice.fromSides(sides)));
+  // the thread's axial section: the basic rack's tooth, its pitch line on the pitch radius (heights above it outward)
+  const tol = toleranceOf('worm', p),
+    { heightAt, crest } = threadSection(m, w.starts, w.pressureAngle, w.backlash, w.flanks === 'printed', w.overhang);
+  // the section across the axis at z = 0: the radius at angle θ is the thread's axial section's at u = −lead θ / 2π
+  const sense = w.hand === 'left' ? -1 : 1,
+    turn = 2 * Math.PI,
+    radius = (t) => r + heightAt((-sense * w.lead * t) / turn);
+  // up the axis the section turns: a turn for each lead, the thread's own helix, in steps few enough that the crest's
+  // straight edges from one to the next stay within half of tol of it
+  const steps = Math.max(2, Math.ceil(((length / w.lead) * turn) / (2 * Math.acos(1 - tol / 2 / (r + crest))))),
+    step = (turn * length) / steps / w.lead;
+  // one start's share of the section, from the middle of a space, and the same for each start round
+  const share = turn / w.starts,
+    angles = fewest(radius, share, 0.9 * tol, step);
+  const section = Array.from({ length: w.starts }, (_, k) => angles.map((t) => [radius(t), t + k * share])).flat();
+  const hole = Array.from({ length: bore ? 48 : 0 }, (_, i) => {
+    const t = (turn * i) / 48;
+    return [(bore / 2) * Math.cos(t), (bore / 2) * Math.sin(t)];
+  });
+  const turned = (k) =>
+    section.map(([rho, t]) => {
+      const a = t + sense * step * k;
+      return [rho * Math.cos(a), rho * Math.sin(a), (length * k) / steps];
+    });
+  return standing(
+    Array.from({ length: steps + 1 }, (_, k) => turned(k)),
+    hole,
+    length,
+    sense,
+  );
+}
+
+// The angles, from 0 and short of share, at which few points draw the thread within tol: from each, the furthest that
+// keeps so, tried at every place of a fine reading. A face strays from the thread three ways, and the three are
+// held together to tol: the radius it draws, straight between its points, against the thread's own there; how deep an
+// edge cuts under its arc, which goes by how far round it runs, the further of a point's turn and a step's; and, on a
+// flank, how far round its middle lies from halfway, toward the end further out, times the flank's slope there. (What the three leave out is
+// smaller again: the caller keeps a tenth of the tolerance back for it)
+function fewest(radius, share, tol, step) {
+  const n = SAMPLES,
+    fine = Array.from({ length: n + 1 }, (_, i) => radius((share * i) / n));
+  const within = (i, j) => {
+    const span = (share * (j - i)) / n,
+      round = Math.max(span, step),
+      cut = Math.max(fine[i], fine[j]) * (1 - Math.cos(round / 2)),
+      lies = ((round / span) * (fine[j] - fine[i]) ** 2) / (4 * Math.min(fine[i], fine[j]));
+    for (let k = i; k <= j; k++) {
+      const drawn = fine[i] + ((fine[j] - fine[i]) * (k - i)) / (j - i);
+      if (cut + lies + Math.abs(fine[k] - drawn) > tol) return false;
+    }
+    return true;
+  };
+  const out = [];
+  for (let i = 0, j; i < n; i = j) {
+    out.push((share * i) / n);
+    for (j = i + 1; j < n && within(i, j + 1);) j++;
   }
-  return extrudeFromSlices({ numberOfSlices: slices.length, repair: false, callback: (t, i) => slices[i] }, slices[0]);
+  return out;
+}
+
+// The worm's solid: its section turned up the axis, a loop of points at each step of the height, and its bore straight
+// through (no loop for none). Each four-cornered face of the thread is cut across its short way: no edge then turns
+// further round the crest than a point's turn or a step's. Cut the long way, an edge would span the two at once, and cut
+// four times as deep
+function standing(levels, hole, length, sense) {
+  const faces = [];
+  for (let k = 1; k < levels.length; k++) {
+    const [lo, hi] = [levels[k - 1], levels[k]];
+    lo.forEach((a, i) => {
+      const j = (i + 1) % lo.length,
+        [b, c, d] = [lo[j], hi[j], hi[i]];
+      faces.push(
+        ...(sense > 0
+          ? [
+              [a, b, d],
+              [b, c, d],
+            ]
+          : [
+              [a, b, c],
+              [a, c, d],
+            ]),
+      );
+    });
+  }
+  const up = (z) => hole.map(([x, y]) => [x, y, z]);
+  hole.forEach((_, i) => {
+    const j = (i + 1) % hole.length;
+    faces.push([up(0)[j], up(0)[i], up(length)[i], up(length)[j]]);
+  });
+  const cap = (z, loop) => {
+    const sides = [loop, up(z).reverse()].flatMap((pts) => pts.map((q, i) => [q, pts[(i + 1) % pts.length]]));
+    return slice.toPolygons(slice.create(sides));
+  };
+  return geom3.create([
+    ...faces.map((f) => poly3.create(f)),
+    ...cap(length, levels.at(-1)),
+    ...cap(0, levels[0]).map((f) => poly3.invert(f)),
+  ]);
 }
 
 // The wheel's parameters, as an object, before anything reads them

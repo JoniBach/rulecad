@@ -96,12 +96,15 @@ function splitLayout(p, what) {
     );
   return { W, mod, w, depth, pre, mb, spec, g, al, r, rb, ra, rf, z, grow, rs };
 }
+// How far the solid's flat faces may stray from the true teeth, mm: what a gear of @rulecad/gears is drawn to
+const TOLERANCE = 0.01;
 // The drawn outline: the involute grown by `grow`, and a slit down each tooth's middle from past the tip to rs,
-// round-ended
-function splitFlat(k) {
+// round-ended. tolerance: how far its straight edges may stray from the true teeth, mm; none for the fine outline a
+// member's width is read off
+function splitFlat(k, tolerance) {
   // the teeth grown by the preload; the bore as drawn at grow 0 (spurProfile's grow is print compensation, so it would
   // shrink the bore by as much, and the shaft must still fit)
-  const prof = spurProfile(k.spec, k.grow),
+  const prof = spurProfile({ ...k.spec, tolerance }, k.grow),
     outline = polygon({ points: prof.loops[0] });
   const holes = spurProfile(k.spec, 0)
     .loops.slice(1)
@@ -130,7 +133,7 @@ function splitFlat(k) {
  */
 export function splitToothGear(p) {
   const k = splitLayout(p, 'splitToothGear');
-  return extrudeLinear({ height: k.W }, splitFlat(k).outline);
+  return extrudeLinear({ height: k.W }, splitFlat(k, TOLERANCE).outline);
 }
 
 // A member's width (along the pitch circle's tangent) at radius ρ, read off the drawn outline: from the tooth's slit
