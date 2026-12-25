@@ -62,13 +62,26 @@ test("a helical rack has a slice only where its teeth turn, and every one of its
 function wormMiss(p, truth) {
   const w = wormModel(p),
     sense = p.hand === 'left' ? -1 : 1;
+  // (the section's edges filed by degree round the axis, so a point is measured against those by it, not all of them:
+  // leaving the others out can only make the miss come out larger, and the test takes a second rather than a minute)
+  const SECTORS = 360,
+    sector = ([x, y]) => Math.floor(((Math.atan2(y, x) + TAU) / TAU) * SECTORS) % SECTORS,
+    by = Array.from({ length: SECTORS }, () => []);
+  truth.forEach((a, i) => {
+    const b = truth[(i + 1) % truth.length],
+      from = sector(a),
+      wide = (((sector(b) - from + SECTORS + SECTORS / 2) % SECTORS) - SECTORS / 2) | 0;
+    for (let k = -1; k <= Math.abs(wide) + 1; k++)
+      by[(from + Math.sign(wide || 1) * k + SECTORS) % SECTORS].push([a, b]);
+  });
+  const miss = (q) => Math.min(...by[sector(q)].map((edge) => toLine(q, edge, false)));
   let worst = 0;
   for (const face of polys(worm(p))) {
     if (level(face)) continue;
     for (const [x, y, z] of over(face)) {
       const a = (-sense * TAU * z) / w.lead,
         q = [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
-      worst = Math.max(worst, toLine(q, truth, true));
+      worst = Math.max(worst, miss(q));
     }
   }
   return worst;
@@ -104,6 +117,40 @@ test("a worm's faces stay within the tolerance of the basic rack's thread, betwe
       tol = p.tolerance ?? 0.01;
     assert.ok(worst <= tol, `${JSON.stringify(p)}: the thread strays ${worst.toFixed(4)} mm`);
     assert.ok(worst > tol / 3, `${JSON.stringify(p)}: drawn far finer than asked, ${worst.toFixed(4)} mm`);
+  }
+});
+
+test('a big worm, and one asked for finely, keep to the tolerance at the corners and roots of the thread too', () => {
+  // (the section was read at 360 places a pitch off a rack of a fixed count of points, whatever the size and the
+  // tolerance: 0.021 mm out at module 5, 0.044 mm at module 10, and 0.004 mm at module 1 when asked for 0.001)
+  const FINE = 50; // the true rack: drawn fifty times over to 0.002 mm, and brought back to size
+  for (const p of [
+    { module: 5, length: 8 },
+    { module: 10, length: 15 },
+    { module: 5, starts: 3, length: 8, hand: 'left', tolerance: 0.002 },
+    { module: 1, length: 1, tolerance: 0.001 },
+  ]) {
+    const w = wormModel({ ...p, flanks: 'standard' }),
+      pitch = Math.PI * p.module,
+      sense = p.hand === 'left' ? -1 : 1,
+      tol = p.tolerance ?? 0.01,
+      rackAt = rackProfile({ module: p.module * FINE, teeth: 4, backlash: w.backlash * FINE, tolerance: 0.002 })
+        .loops[0].slice(2)
+        .map(([x, y]) => [x / FINE, y / FINE])
+        .filter(([x]) => x >= pitch - 1e-9 && x <= 2 * pitch + 1e-9);
+    const bed = polys(worm({ ...p, flanks: 'standard' }))
+      .filter((f) => !level(f))
+      .flatMap((f) => f.vertices)
+      .filter((v) => Math.abs(v[2]) < 1e-9)
+      .map(([x, y]) => [x, y])
+      .sort((a, b) => Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]));
+    let worst = 0;
+    for (const [x, y] of rackAt) {
+      const t = (-sense * TAU * (x - pitch)) / w.lead,
+        r = w.pitch / 2 + y;
+      worst = Math.max(worst, toLine([r * Math.cos(t), r * Math.sin(t)], bed, true));
+    }
+    assert.ok(worst <= tol, `${JSON.stringify(p)}: the thread strays ${worst.toFixed(4)} mm`);
   }
 });
 

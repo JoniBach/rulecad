@@ -19,14 +19,29 @@ const FRICTION = 0.25;
 // rises outward at the limit at most. That only takes material away, so the thread stays inside the basic rack's
 // tooth and cannot run into its wheel's; the crest comes lower, and the flank facing up, the one that drives, keeps
 // the rack's pressure angle from the root to that crest.
-const SAMPLES = 360;
-function threadSection(m, starts, pressureAngle, backlash, laid, limit) {
+// tol: for the solid, how far its faces may stray, mm. The section is then read every quarter of it along the axis (a
+// corner between two readings is cut by a quarter of that at most), off a rack within a twentieth of it of its own
+// curves (drawn twenty times over, to tol, and brought back to size), so a big worm, or a fine tolerance, is read
+// more closely than it is drawn. With none (the model's figures), 360 readings a pitch
+const SAMPLES = 360,
+  FINER = 20;
+function threadSection(m, starts, pressureAngle, backlash, laid, limit, tol = null) {
   const p0 = Math.PI * m,
-    [loop] = rackProfile({ module: m, teeth: Math.max(2, starts * 2), pressureAngle, backlash, height: m }).loops;
+    by = tol === null ? 1 : FINER,
+    n = tol === null ? SAMPLES : Math.max(SAMPLES, Math.ceil((4 * p0) / tol)),
+    [loop] = rackProfile({
+      module: m * by,
+      teeth: Math.max(2, starts * 2),
+      pressureAngle,
+      backlash: backlash * by,
+      height: m * by,
+      ...(tol === null ? {} : { tolerance: tol }),
+    }).loops;
   const top = loop
     .slice(2)
     .reverse()
-    .filter(([x]) => x >= p0 && x <= 2 * p0); // one pitch of the top outline, along x
+    .map(([x, y]) => [x / by, y / by])
+    .filter(([x]) => x >= p0 - 1e-9 && x <= 2 * p0 + 1e-9); // one pitch of the top outline, along x
   const rackAt = (x) => {
     for (let i = 1; i < top.length; i++)
       if (top[i][0] >= x) {
@@ -35,14 +50,14 @@ function threadSection(m, starts, pressureAngle, backlash, laid, limit) {
       }
     return top.at(-1)[1];
   };
-  const du = p0 / SAMPLES,
-    h = Array.from({ length: SAMPLES }, (_, i) => rackAt(p0 + i * du));
+  const du = p0 / n,
+    h = Array.from({ length: n }, (_, i) => rackAt(p0 + i * du));
   if (laid) {
     // two passes round the pitch, so the first samples are held to the end of the last flank as well
     const rise = Math.tan(limit * DEG) * du;
     let below = h[0];
-    for (let k = 1; k < 2 * SAMPLES; k++) {
-      const i = k % SAMPLES;
+    for (let k = 1; k < 2 * n; k++) {
+      const i = k % n;
       below = h[i] = Math.min(h[i], below + rise);
     }
   }
@@ -50,21 +65,21 @@ function threadSection(m, starts, pressureAngle, backlash, laid, limit) {
   // and the steepest of them
   let lean = 0;
   const rising = [];
-  for (let i = 0; i < SAMPLES; i++) {
+  for (let i = 0; i < n; i++) {
     const a = h[i],
-      b = h[(i + 1) % SAMPLES];
+      b = h[(i + 1) % n];
     if (!(b > a)) continue;
     const deg = Math.atan2(b - a, du) / DEG;
     lean = Math.max(lean, deg);
     rising.push([deg, a, b]);
   }
   const heightAt = (u) => {
-    const x = ((((u % p0) + p0) % p0) / p0) * SAMPLES,
-      i = Math.floor(x) % SAMPLES,
+    const x = ((((u % p0) + p0) % p0) / p0) * n,
+      i = Math.floor(x) % n,
       f = x - Math.floor(x);
-    return h[i] + (h[(i + 1) % SAMPLES] - h[i]) * f;
+    return h[i] + (h[(i + 1) % n] - h[i]) * f;
   };
-  return { heightAt, crest: Math.max(...h), lean, rising };
+  return { n, heightAt, crest: h.reduce((a, b) => Math.max(a, b)), lean, rising };
 }
 
 /**
@@ -178,7 +193,8 @@ export function worm(p) {
     throw new Error(`worm: a bore of ${bore} mm leaves under a module of wall under the threads`);
   // the thread's axial section: the basic rack's tooth, its pitch line on the pitch radius (heights above it outward)
   const tol = toleranceOf('worm', p),
-    { heightAt, crest } = threadSection(m, w.starts, w.pressureAngle, w.backlash, w.flanks === 'printed', w.overhang);
+    laid = w.flanks === 'printed',
+    { n, heightAt, crest } = threadSection(m, w.starts, w.pressureAngle, w.backlash, laid, w.overhang, tol);
   // the section across the axis at z = 0: the radius at angle θ is the thread's axial section's at u = −lead θ / 2π
   const sense = w.hand === 'left' ? -1 : 1,
     turn = 2 * Math.PI,
@@ -189,7 +205,7 @@ export function worm(p) {
     step = (turn * length) / steps / w.lead;
   // one start's share of the section, from the middle of a space, and the same for each start round
   const share = turn / w.starts,
-    angles = fewest(radius, share, 0.9 * tol, step);
+    angles = fewest(radius, share, n, 0.9 * tol, step);
   const section = Array.from({ length: w.starts }, (_, k) => angles.map((t) => [radius(t), t + k * share])).flat();
   const hole = Array.from({ length: bore ? 48 : 0 }, (_, i) => {
     const t = (turn * i) / 48;
@@ -209,14 +225,13 @@ export function worm(p) {
 }
 
 // The angles, from 0 and short of share, at which few points draw the thread within tol: from each, the furthest that
-// keeps so, tried at every place of a fine reading. A face strays from the thread three ways, and the three are
-// held together to tol: the radius it draws, straight between its points, against the thread's own there; how deep an
-// edge cuts under its arc, which goes by how far round it runs, the further of a point's turn and a step's; and, on a
-// flank, how far round its middle lies from halfway, toward the end further out, times the flank's slope there. (What the three leave out is
-// smaller again: the caller keeps a tenth of the tolerance back for it)
-function fewest(radius, share, tol, step) {
-  const n = SAMPLES,
-    fine = Array.from({ length: n + 1 }, (_, i) => radius((share * i) / n));
+// keeps so, tried at every place of a fine reading (n of them). A face strays from the thread three ways, and the three
+// are held together to tol: the radius it draws, straight between its points, against the thread's own there; how deep
+// an edge cuts under its arc, which goes by how far round it runs, the further of a point's turn and a step's; and, on
+// a flank, how far round its middle lies from halfway, toward the end further out, times the flank's slope there. (What
+// the three leave out, and the reading's own error, are smaller again: the caller keeps a tenth of the tolerance back)
+function fewest(radius, share, n, tol, step) {
+  const fine = Array.from({ length: n + 1 }, (_, i) => radius((share * i) / n));
   const within = (i, j) => {
     const span = (share * (j - i)) / n,
       round = Math.max(span, step),

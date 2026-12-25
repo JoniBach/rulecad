@@ -88,8 +88,8 @@ export default [
   },
   {
     // @rulecad/fixings, and fea's two largest modules, keep every line within the formatter's 120 columns (comments,
-    // texts and patterns too, which the formatter leaves as they are): a long finding is written in pieces joined by +. A test's title stays on one
-    // line, as the formatter would otherwise move the whole test in.
+    // texts and patterns too, which the formatter leaves as they are): a long finding is written in pieces joined by +.
+    // A test's title stays on one line, as the formatter would otherwise move the whole test in.
     files: ['packages/fixings/**/*.mjs', 'packages/fea/fea.mjs', 'packages/fea/layout.mjs'],
     rules: { 'max-len': ['error', { code: 120, ignorePattern: '^\\s*(test|describe|it)\\(' }] },
   },

@@ -16,8 +16,8 @@ bump: minor
 ### Fixed
 
 - A worm's thread keeps within 0.01 mm of the true one. It had 90 points a start and 72 slices a turn whatever its size,
-  and strayed 0.027 mm at module 1 on the rack's own flanks. A 20 mm worm of module 1 with a bore goes from 126,960
-  polygons to 55,128, and builds in a fraction of the time (#881).
+  and strayed 0.027 mm at module 1 on the rack's own flanks, and more on a bigger one. A 20 mm worm of module 1 with a bore goes from 126,960
+  polygons to 52,284, and builds in a fraction of the time (#881).
 - The rim of a ring gear keeps within the tolerance of its circle. It had 96 points whatever its size, so on a ring of
   100 teeth of module 2 its flats lay 0.06 mm inside the circle, and on a small ring it had more than it needed (#881).
 
