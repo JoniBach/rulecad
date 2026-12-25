@@ -243,7 +243,8 @@ function faceOf(what, p, face) {
  * between the bearings (ROD_DEFAULTS.web); the height clears the carriage, the nut's flange, the screw's bearing in a
  * holder, the coupler and the motor's body over the face. Refused by name: a set of the wrong part, a spacing or height
  * that leaves no room. Every set is read from given.sets (then given.load) before the kit's; own names those taken so. @param {string | object} profile
- * @param {{ face?: string, rod?: string, bearing?: string, spacing?: number, height?: number, screw?: string, nut?: string, support?: string | null, coupler?: string, motor?: string, given?: object }} [o]
+ * @param {{ face?: string, rod?: string, bearing?: string, spacing?: number, height?: number, screw?: string, nut?: string, support?: string | null, coupler?: string, motor?: string, printer?: object, given?: object }} [o]
+ *   printer: taken so a part's options can be passed on whole, and not read: the layout is the bought parts' sizes
  * @returns {object} the layout
  */
 export function rodsLayout(profile, o = {}) {

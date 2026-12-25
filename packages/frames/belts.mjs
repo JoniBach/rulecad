@@ -496,8 +496,9 @@ function channelOf(what, c, pr, fit, belt) {
  * the belt's teeth face so they mesh, its floor rounded. Each end meshes over half the channel less the gap between
  * them: at least BELT_DEFAULTS.mesh teeth, and as many as its teeth take the end's pull with twice the margin in shear.
  * It prints as it sits, on its base.
- * @param {{ belt?: string, carriageHoles: number[][], thread: string, width: number, length: number, rise: number, tension?: number, printer?: object, material?: string | object }} o
- *   carriageHoles, thread: the carriage's tapped holes (x along, y across from its middle) and their thread; width, length: the
+ * @param {{ belt?: string, carriageHoles: number[][], carriageDepth?: number, thread: string, width: number, length: number, rise: number, tension?: number, printer?: object, material?: string | object }} o
+ *   carriageHoles, thread: the carriage's tapped holes (x along, y across from its middle) and their thread;
+ *   carriageDepth: how deep those holes are tapped, mm, so no screw is chosen longer than its hole; width, length: the
  *   carriage's; rise: the belt's middle over the carriage's top
  * @returns {FrameModel} its model, with anchors b1, b2 (the screws) and belt (the channel's middle at the belt's height)
  */

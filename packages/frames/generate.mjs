@@ -283,7 +283,7 @@ function generate(kind, o, less) {
   if (o.shelves != null && kind !== 'shelf')
     refuse('frames.input', `${w} has no shelves: give them on a shelf`, { field: 'input' });
   const shelves = kind === 'shelf' ? (o.shelves ?? 1) : 0;
-  if (!Number.isInteger(shelves) || shelves < 0 || shelves > 20)
+  if (kind === 'shelf' && (!Number.isInteger(shelves) || shelves < 1 || shelves > 20))
     refuse(
       'frames.input',
       `${w}: shelves is a whole number of rings between the bottom and the top, 1 to 20 (got ${shown(o.shelves)})`,

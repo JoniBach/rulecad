@@ -627,8 +627,9 @@ function wheelKitMass(w, rt) {
 }
 
 /**
- * A wheel plate's solid: fitted (its frame the carriage's) or upside down to print. Its fixed wheels' screws go through
- * plain holes; each eccentric's rim turns in a pocket from the underside, its screw through a hole wide enough for the
+ * A wheel plate's solid: upside down to print, on the bed (the default, as every printed part's solid comes), or fitted
+ * (pose: 'fit', its frame the carriage's, the wheels' gap off the face). Its fixed wheels' screws go through plain
+ * holes; each eccentric's rim turns in a pocket from the underside, its screw through a hole wide enough for the
  * screw's circle as it turns. @param {object} m wheelsModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {Solid}
  */
 export function wheelPlate(m, o = {}) {
@@ -660,7 +661,7 @@ export function wheelPlate(m, o = {}) {
     ];
   });
   const g = translate([0, 0, m.gap], subtract(body, ...cuts));
-  return Object.assign(o.pose === 'print' ? mirrorZ(translate([0, 0, -m.gap - t], g)) : g, { model: m });
+  return Object.assign(o.pose === 'fit' ? g : mirrorZ(translate([0, 0, -m.gap - t], g)), { model: m });
 }
 
 /**

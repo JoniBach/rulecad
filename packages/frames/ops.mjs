@@ -55,19 +55,19 @@ export const OPS = Object.freeze({
   access: {
     what: 'a hole across the beam, in line with a slot, for a key',
     at: 'face',
-    keys: ['thread', 'head', 'diameter', 'depth', 'through'],
+    keys: ['thread', 'head', 'diameter', 'depth', 'through', 'cross'],
     work: holeOp,
   },
   drill: {
     what: 'a hole through one wall or right through, plain or tapped',
     at: 'face',
-    keys: ['thread', 'kind', 'diameter', 'depth', 'through'],
+    keys: ['thread', 'kind', 'diameter', 'depth', 'through', 'cross'],
     work: holeOp,
   },
   counterbore: {
     what: "a seat for a head in a face, with the screw's hole through the wall",
     at: 'face',
-    keys: ['thread', 'head', 'diameter', 'depth'],
+    keys: ['thread', 'head', 'diameter', 'depth', 'cross'],
     work: holeOp,
   },
   pocket: {
@@ -389,6 +389,7 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
   // each hole, pocket and notch against the ends as they are cut (a mitre's slant included), and against each other
   for (const [i, op, shape] of cuts) nearEnd(b, op, i, findings, shape, endPlanes(b, mitres));
   crossings(b, cuts, findings);
+  meetings(b, cuts, loops, findings);
   holesInTaps(b, out, findings);
   return { ops: out, findings };
 }
@@ -626,6 +627,12 @@ function holeAsked(o, ow, H) {
     });
   if (thread == null && o.diameter == null)
     refuse('frames.input', `${ow}: give a thread (M5) or a diameter in mm`, { field: 'input' });
+  if (o.cross != null && typeof o.cross !== 'boolean')
+    refuse(
+      'frames.input',
+      `${ow}: cross is true where the hole is meant to cross one drilled from another face, which says so too (got ${shown(o.cross)})`,
+      { field: 'cross', got: o.cross },
+    );
   if (!H.seated && !['wall', 'beam'].includes(through))
     refuse(
       'frames.input',
@@ -690,6 +697,7 @@ function holeOp(o, op, c) {
     diameter: r3(diameter),
     depth: r3(depth),
     through: H.seated ? 'wall' : through,
+    ...(o.cross ? { cross: true } : {}),
     ...(seat ? { seat } : {}),
     ...(key ? { key } : {}),
     ...(rest ? { rule: rest } : {}),
@@ -999,6 +1007,148 @@ function crossings(b, cuts, findings) {
         code: 'beam.op',
         text: `${b.name}: the ${y.op.op} at ${y.op.at} (${y.name}) runs into the ${x.op.op} at ${x.op.at} (${x.name}): their edges cross, so neither comes out as drawn. Move one clear of the other, or make them one cut`,
         values: { a: y.op.distance, b: x.op.distance },
+        refs: { op: y.i, at: y.op.at, with: x.i },
+      });
+    }
+}
+
+// ---- holes from two faces that meet inside the beam ----
+const MEET = 1e-3; // (mm: holes that share less than this are not said to meet, as a depth is kept to a thousandth)
+const dot2 = (a, q) => a[0] * q[0] + a[1] * q[1];
+const off2 = (a, q) => [q[0] - a[0], q[1] - a[1]];
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+// A hole as its cylinders, each down its face's normal from the face: where it starts in the section (at), the way it
+// goes in (dir), its place along the beam (z), its radius and its depth. A counterbore is two, its seat and its hole.
+function cylindersOf(b, op, shape) {
+  const pl = b.places.find((q) => q.name === op.place);
+  return shape.round.map(([r, depth]) => ({
+    at: pl.at,
+    dir: [-pl.normal[0], -pl.normal[1]],
+    z: op.distance,
+    r,
+    depth,
+  }));
+}
+// The places along the beam a pair is looked at: both ends and the middle of the stretch they share, where each hole is
+// widest in it, and steps between. What they share is as wide as both holes are at one place along the beam: each
+// hole's own widest, taken at two places, would make a corner that neither reaches.
+const STEPS = 32;
+function placesAlong(z0, z1, ...widest) {
+  const steps = Array.from({ length: STEPS + 1 }, (_, k) => z0 + ((z1 - z0) * k) / STEPS);
+  return [...steps, ...widest.map((z) => clamp(z, z0, z1))];
+}
+// Half a hole's width across its line, z along the beam
+const halfAt = (h, z) => Math.sqrt(Math.max(0, h.r ** 2 - (z - h.z) ** 2));
+// Two holes from faces square to each other (the top and the front): where they share space, or null. Along x's axis, y
+// is a slab as wide as its chord at each height, and x is one along y's: they meet where each axis passes within the
+// other's depth (or within its radius of its end) and the two are nearer along the beam than their chords there reach.
+function meetSquare(x, y) {
+  const uy = dot2(off2(x.at, y.at), x.dir), // (where y's axis is along x's)
+    vx = dot2(off2(y.at, x.at), y.dir); // (and x's along y's)
+  const gu = Math.max(0, -uy, uy - x.depth),
+    gv = Math.max(0, -vx, vx - y.depth);
+  if (gu >= y.r || gv >= x.r) return null;
+  const hy = Math.sqrt(y.r ** 2 - gu ** 2),
+    hx = Math.sqrt(x.r ** 2 - gv ** 2);
+  const move = hx + hy - Math.abs(x.z - y.z);
+  if (move < MEET) return null;
+  // along the beam, the stretch both reach
+  const z0 = Math.max(x.z - hx, y.z - hy),
+    z1 = Math.min(x.z + hx, y.z + hy);
+  return {
+    boxes: placesAlong(z0, z1, x.z, y.z).map((z) => {
+      const wy = halfAt(y, z),
+        wx = halfAt(x, z);
+      return {
+        at: x.at,
+        e1: x.dir,
+        e2: y.dir,
+        u: [Math.max(0, uy - wy), Math.min(x.depth, uy + wy)],
+        v: [Math.max(-vx, -wx), Math.min(y.depth - vx, wx)],
+      };
+    }),
+    z: (z0 + z1) / 2,
+    move,
+  };
+}
+// Two holes from opposite faces (the top and the bottom), on lines side by side: they meet where their depths overlap
+// and their edges cross, as two on one face do. One wholly inside the other (a seat from below round a hole from
+// above) crosses no edge and passes.
+function meetInLine(x, y) {
+  const side = [x.dir[1], -x.dir[0]],
+    c = dot2(off2(x.at, y.at), side),
+    far = dot2(off2(x.at, y.at), x.dir); // (y's face, along x's axis)
+  const u = [Math.max(0, far - y.depth), Math.min(x.depth, far)],
+    apart = Math.hypot(c, y.z - x.z);
+  if (u[1] - u[0] < MEET || apart > x.r + y.r - MEET || apart < Math.abs(x.r - y.r) + MEET) return null;
+  const z0 = Math.max(x.z - x.r, y.z - y.r),
+    z1 = Math.min(x.z + x.r, y.z + y.r);
+  return {
+    boxes: placesAlong(z0, z1, x.z, y.z).map((z) => {
+      const wx = halfAt(x, z),
+        wy = halfAt(y, z);
+      return { at: x.at, e1: x.dir, e2: side, u, v: [Math.max(-wx, c - wy), Math.min(wx, c + wy)] };
+    }),
+    z: (z0 + z1) / 2,
+    move: Math.sqrt((x.r + y.r) ** 2 - c ** 2) - Math.abs(y.z - x.z),
+  };
+}
+// Whether a line from a to q passes through a box, given by its two corners
+function throughBox(a, q, lo, hi) {
+  let t0 = 0,
+    t1 = 1;
+  for (const k of [0, 1]) {
+    const d = q[k] - a[k];
+    if (Math.abs(d) < 1e-12) {
+      if (a[k] <= lo[k] || a[k] >= hi[k]) return false;
+      continue;
+    }
+    const ta = (lo[k] - a[k]) / d,
+      tb = (hi[k] - a[k]) / d;
+    t0 = Math.max(t0, Math.min(ta, tb));
+    t1 = Math.min(t1, Math.max(ta, tb));
+  }
+  return t1 - t0 > 1e-9;
+}
+// Whether the section has metal in a box of it (from at, u along e1 and v along e2): two holes that share space only
+// in a tube's hollow, or inside a bore, cut nothing between them. An edge of the outline through the box has metal on
+// one side of it; with none, the box is all metal or all air, and its middle says which.
+function metalIn(loops, { at, e1, e2, u, v }) {
+  const lo = [u[0] + MEET, v[0] + MEET],
+    hi = [u[1] - MEET, v[1] - MEET];
+  if (lo[0] >= hi[0] || lo[1] >= hi[1]) return false;
+  const inBox = (q) => [dot2(off2(at, q), e1), dot2(off2(at, q), e2)];
+  for (const loop of loops)
+    for (let k = 0; k < loop.length; k++)
+      if (throughBox(inBox(loop[k]), inBox(loop[(k + 1) % loop.length]), lo, hi)) return true;
+  const mu = (u[0] + u[1]) / 2,
+    mv = (v[0] + v[1]) / 2,
+    mid = [at[0] + mu * e1[0] + mv * e2[0], at[1] + mu * e1[1] + mv * e2[1]];
+  return spans(loops, mid, e1).some(([t0, t1]) => t0 < 0 && t1 > 0);
+}
+// Holes drilled from two faces that meet inside the beam: one down from the top and one in from the front at the same
+// place along it, or one from the top beside one from the bottom. crossings() compares what is on one face, by its edge
+// on that face; this compares the holes themselves, as cylinders, each to its own depth, and fails a pair that shares
+// space where the section has metal: what is left between them is a thin or broken wall, and neither comes out as
+// drawn. A pair that both say cross: true is meant to (two blind joins' key holes at one height on an upright).
+function meetings(b, cuts, loops, findings) {
+  const holes = cuts
+    .filter(([, , shape]) => shape.round)
+    .map(([i, op, shape]) => ({ i, op, parts: cylindersOf(b, op, shape) }));
+  const said = (h) =>
+    `${h.op.op} at ${h.op.at} (Ø${mm(h.op.seat?.diameter ?? h.op.diameter)} mm${h.op.seat ? ' seat' : ''})`;
+  for (const [k, y] of holes.entries())
+    for (const x of holes.slice(0, k)) {
+      if (x.op.face === y.op.face || (x.op.cross && y.op.cross)) continue;
+      const met = x.parts
+        .flatMap((p) => y.parts.map((q) => (Math.abs(dot2(p.dir, q.dir)) < 1e-9 ? meetSquare(p, q) : meetInLine(p, q))))
+        .find((m) => m && m.boxes.some((box) => metalIn(loops, box)));
+      if (!met) continue;
+      findings.push({
+        level: 'fail',
+        code: 'beam.op',
+        text: `${b.name}: the ${said(y)} meets the ${said(x)} inside the beam, ${mm(met.z)} mm from end a: holes from two faces that run into each other leave a thin or broken wall between them, and neither comes out as drawn. Move one ${mm(met.move)} mm or more along the beam, or stop one short of the other; if they are meant to cross, give both cross: true`,
+        values: { a: y.op.distance, b: x.op.distance, at: r3(met.z), move: r3(met.move) },
         refs: { op: y.i, at: y.op.at, with: x.i },
       });
     }
