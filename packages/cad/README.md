@@ -154,7 +154,8 @@ npx cad check bathroom/soap-tray --json          # findings as data: each with a
 `set` and `add` (`fit`, `joint`, `item`, `loop`, `pose`) refuse an edit that leaves the file broken: its JSON, its
 schema, or variables that no longer resolve.
 
-Options go before or after the names; a misspelt command or option is
+Options go before or after the names, and an option's value follows it or is joined to it by an `=` (`--bump minor`,
+`--bump=minor`); a misspelt command or option is
 refused by name, and so is an option the command does not take (`cad status home --torque 5`): `cad help` lists the
 commands, and `cad help <command>` (or `cad <command> --help`) one command's forms and every option it takes; `--json`
 gives the answer as data on every command that answers with data, and is refused on the few that answer only in words
@@ -539,7 +540,9 @@ another site unseen.
   win over everything; checks, exports and links use the real values.
 - `variants`: named sets of inputs, `{ "legend-f": { "profile": "oem", "row": "R3", "legend": "F" } }`, built as
   `keyboard/keycap:legend-f` by any command and in assemblies (`"object": "keycap:legend-f"`). Versions are the design
-  over time; variants are alternatives side by side. Adding one is minor; changing or removing one is major.
+  over time; variants are alternatives side by side. Adding one is minor; changing or removing one is major. A
+  variant's name goes into the names of the files cad writes, so one with a slash, a backslash or two dots together
+  is refused.
 - `v.shapes`: helpers every design gets: `text({ text, height, stroke })` (JSCAD's single-line font, one scale for all
   text so punctuation stays small, each straight stroke thickened to whole print lines, dots drawn round, and ↑ ↓ ← →
   as arrows), `anchor(face, size, at)` (where something goes on a face, by anchor), and `cut(a, b)` (a subtract that
@@ -749,7 +752,7 @@ part; previews and the model page draw supports faint, so what they hold up show
 out. `--part cap` works on one part; `cad preview --explode` moves the parts apart.
 
 - `"filament": "legend"`: the part prints in another filament, from `project.json`'s `filaments` (`{ "base": { "slot":
-1 }, "legend": { "slot": 2 } }`, AMS slots). A keycap's inlaid legend is the piece cut from the cap's top, so the two
+1 }, "legend": { "slot": 2 } }`, AMS slots 1 to 16). A keycap's inlaid legend is the piece cut from the cap's top, so the two
   fill each other exactly.
 - `"display": false`: fine detail the on-screen copy leaves out (or `"mirror": false`). `"optional": true`: main() may
   leave the part out (a blank key).

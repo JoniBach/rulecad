@@ -77,13 +77,20 @@ export function locate(ref, { workspace: w } = {}) {
   return withWorkspace(w, () => locateHere(ref));
 }
 function locateHere(ref) {
-  const [plain, variant] = String(ref).split(':');
-  ref = plain;
+  // (a Windows path opens with its drive, C:\work\...: that colon is the path's own, and only one after it names a
+  // variant. The path was read as a design "C" before)
+  const [, drive, rest] = /^([a-z]:(?=[\\/]))?([^]*)$/i.exec(String(ref)),
+    [plain, variant] = rest.split(':');
+  ref = `${drive ?? ''}${plain}`;
   let base = ref.replace(/\.(js|json)$/, '');
-  if (!base.includes(path.sep) || !host.exists(`${base}.json`)) {
-    const [project, name] = ref.split('/');
-    if (!project || !name) throw new Error(`name a design as <project>/<object>, e.g. keyboard/keycap (got "${ref}")`);
+  // (a path is written with / on Windows too)
+  if (!(base.includes(path.sep) || base.includes('/')) || !host.exists(`${base}.json`)) {
+    const [project, name, more] = ref.split('/'),
+      twoParts = () => new Error(`name a design as <project>/<object>, e.g. keyboard/keycap (got "${ref}")`);
+    if (!project || !name) throw twoParts();
     base = path.join(paths.project(project), 'objects', plainName(name, 'object name'));
+    // (a third part, home/a/b, is refused too: it was dropped without a word, and home/a read in its place)
+    if (more !== undefined) throw twoParts();
   }
   return designAt(base, variant);
 }
@@ -91,6 +98,12 @@ function locateHere(ref) {
 // projects/<name>/, deeper in a project, at the top of the workspace or in another workspace is refused, issue #792.
 // A design in its place is then known by its name, so every later step reads one path for it.)
 const designAt = (base, variant) => {
+  // (a variant's name goes into the names of the files cad writes, exports/<project>/<object>@<version>-<variant>.3mf:
+  // one that could name another folder is refused before anything is built or written)
+  if (variant && (/[\\/]/.test(variant) || variant.includes('..')))
+    throw new Error(
+      `the variant name "${variant}" holds a slash, a backslash or two dots together, which a variant's name may not: it goes into the names of the files cad writes. Rename the variant in the object's "variants", as legend-f`,
+    );
   if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`)) {
     // (a design in the same folder a letter or two from the name asked for: the name mistyped, issue #526)
     const there = host.list(path.dirname(base)),

@@ -68,6 +68,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `edit.refs` | pass | The names in the entries changed are all in the assembly. | Nothing to do. |
 | `edit.renumber` | refused | The edit would renumber entries that have no id of their own, which others name by number. | Give those entries ids first. |
 | `edit.rule` | refused | The edit would leave a rule set that its check fails, so nothing was changed. | Read the reason in the message, and give the rule what it needs. |
+| `edit.twice` | refused | The key an edit would change is written more than once in its object in the file. Only the last is read, so an edit could change one that is not. | Remove all but one of them from the file by hand, then make the edit again. |
 | `edit.unread` | refused, info | A name is not a rule this check can read, or the frame was not expanded here. | Name a rule of the set; run cad check on the assembly to expand its frame. |
 | `edit.value` | refused | A value starts like JSON and is not. | Write it as JSON (in single quotes in the shell), or as plain text. |
 | `edit.what` | refused | cad add was asked to add something it does not add. | Add one of the kinds the message lists. |
@@ -169,7 +170,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `optimise.memory` | refused | An optimisation would hold more memory than building a design may use, so it was not run during the build. Or CAD_OPTIMISE_MEMORY is not a number of megabytes. | Run it on its own first with cad optimise <project>/<object>: builds and checks then read the result it keeps. Or set CAD_OPTIMISE_MEMORY to a number of megabytes, 16 or more. |
 | `option.not-taken` | refused | An option was given that this command does not take. | Run cad help <command> for the options it takes. |
 | `option.unknown` | refused | There is no option by that name. | Run cad help <command> for the list (the message offers the nearest). |
-| `option.value` | refused | An option needs a value after it. | Give the value after the option. |
+| `option.value` | refused | An option needs a value after it, was given one it cannot take (--depth abc), or takes none and was given one (--json=yes). | Give the value after the option, or joined to it by an = (--bump minor, --bump=minor); the message says what it takes. |
 | `outline.schema` | fail | A profile's outline file does not match its schema. | Correct the outline at the place the finding names. |
 | `output.link` | refused | cad would write or remove through a link, so it did not. | Keep the folder a plain folder of the workspace's own. |
 | `overlap` | pass, warn, fail | Items of an assembly that overlap where nothing says they meet, in a pose. | Move the items apart, or say how they meet (a fit or a join). |

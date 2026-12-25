@@ -284,6 +284,12 @@ export const codes = {
     meaning: 'The edit would leave a rule set that its check fails, so nothing was changed.',
     fix: 'Read the reason in the message, and give the rule what it needs.',
   },
+  'edit.twice': {
+    levels: ['refused'],
+    meaning:
+      'The key an edit would change is written more than once in its object in the file. Only the last is read, so an edit could change one that is not.',
+    fix: 'Remove all but one of them from the file by hand, then make the edit again.',
+  },
   'edit.unread': {
     levels: ['refused', 'info'],
     meaning: 'A name is not a rule this check can read, or the frame was not expanded here.',
@@ -793,8 +799,9 @@ export const codes = {
   },
   'option.value': {
     levels: ['refused'],
-    meaning: 'An option needs a value after it.',
-    fix: 'Give the value after the option.',
+    meaning:
+      'An option needs a value after it, was given one it cannot take (--depth abc), or takes none and was given one (--json=yes).',
+    fix: 'Give the value after the option, or joined to it by an = (--bump minor, --bump=minor); the message says what it takes.',
   },
   'outline.schema': {
     levels: ['fail'],

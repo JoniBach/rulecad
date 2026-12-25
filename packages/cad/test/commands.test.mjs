@@ -146,7 +146,10 @@ test('the command line as before: options before or after the words, -m, and opt
   p = parse(['new', 'frame/box', '--assembly', 'title=Box']);
   assert.equal(p.o.assembly, true);
   assert.deepEqual(p.pos, ['new', 'frame/box', 'title=Box']);
-  assert.equal(parse(['new', '--assembly', 'frame/box']).o.assembly, 'frame/box');
+  // (nor is a name with a / in it its value: that is what the command is about, issue #541)
+  p = parse(['new', '--assembly', 'frame/box']);
+  assert.equal(p.o.assembly, true);
+  assert.deepEqual(p.pos, ['new', 'frame/box']);
   assert.equal(parse(['check', 'a/b', '--sweep', '--json']).o.sweep, true);
   assert.equal(parse(['check', 'a/b', '--sweep', 'hinge']).o.sweep, 'hinge');
   p = parse(['add', 'fasten', 'a/b', '--nut', '--washer', '--screw', 'M3 cap']);

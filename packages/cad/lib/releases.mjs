@@ -272,7 +272,7 @@ async function releaseProject(project, o, steps) {
     pj = projectFile(project);
   const p = readJson(pj),
     manifest = {};
-  for (const name of p.objects) {
+  for (const name of p.objects ?? []) {
     const d = locateIn(project, name, `projects/${project}/project.json, its "objects"`),
       s = await since(d);
     if (!s.last) throw new Error(`${name} has no release yet: cad release ${project}/${name} -m "…"`);
@@ -346,7 +346,7 @@ async function releaseProject(project, o, steps) {
 async function releaseAll(project, o, steps) {
   const pj = readJson(projectFile(project));
   const changed = [];
-  for (const n of pj.objects) {
+  for (const n of pj.objects ?? []) {
     const d = locateIn(project, n, `projects/${project}/project.json, its "objects"`);
     if ((await since(d)).kind) changed.push(d);
   }
