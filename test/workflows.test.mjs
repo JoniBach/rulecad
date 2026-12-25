@@ -271,6 +271,7 @@ test("the parts hold every test file once, the slowest spread apart, and the slo
       'packages/cad/test/bench-leg-crawl.test.mjs',
       'packages/cad/test/bench-leg-quadruped.test.mjs',
       'packages/cad/test/coupons.test.mjs',
+      'packages/cad/test/docs-guides.test.mjs',
       'packages/cad/test/examples.test.mjs',
       'packages/cad/test/shipped-results.test.mjs',
       'packages/cad/test/sourced-figures.test.mjs',
