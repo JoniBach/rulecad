@@ -236,6 +236,7 @@ export const UNITS = [
   'mm/s',
   '°',
   '°C',
+  'degC',
   'deg',
   'degree',
   'degrees',

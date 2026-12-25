@@ -20,7 +20,7 @@ const MEANING = {
   community: 'A widely used figure from a shop, a wiki or a forum: likely right, never checked by the kit.',
   default:
     'A setting that works, such as a slicer’s: `cad measured <project>/<assembly> --table` lists those a design assumes.',
-  derived: 'Read off someone else’s model: check it against the real thing.',
+  derived: 'Worked out from other figures, or read off someone else’s model: check it against the real thing.',
   estimate: 'A reasoned guess nobody has published: `cad check` names each one a design rests on, to measure.',
 };
 
