@@ -1617,9 +1617,26 @@ function wormDrive(j, lead, spec, teeth, common, joints, items, num) {
   };
 }
 
-// Gears that mesh: "mesh": { "with": <the driving joint>, "module", "teeth": [its, this one's], "shift"?, "ring"? } on
-// a revolute (a gear, or a ring with "ring": true) or a prismatic (a rack). It becomes a follow: the ratio from the
-// teeth, and the offset that puts a tooth in a gap, read from where the two gears are with their joints at 0. Each
+// A mesh's own tip heights: "addendum": [the driver's, this one's], in modules, as gearModel takes them (issue #591:
+// mesh.tipClearance advises shorter tips for a shifted pair). null where none is given, so each gear keeps the usual
+// one; what range a gear takes is @rulecad/gears' to say. Worms and bevels are drawn with tips of their own.
+function addendaOf(spec, kind, what, num) {
+  if (spec.addendum == null) return [null, null];
+  if (kind === 'worm' || kind === 'bevel')
+    throw new Error(
+      `${what}: addendum is for spur gears, a ring and its pinion, or a rack: leave it out of a ${kind}'s`,
+    );
+  const addendum = [].concat(spec.addendum).map(num);
+  if (addendum.length !== 2)
+    throw new Error(
+      `${what}: addendum is [the driver's, this one's], in modules (got ${JSON.stringify(spec.addendum)})`,
+    );
+  return addendum;
+}
+
+// Gears that mesh: "mesh": { "with": <the driving joint>, "module", "teeth": [its, this one's], "shift"?, "addendum"?,
+// "ring"? } on a revolute (a gear, or a ring with "ring": true) or a prismatic (a rack). It becomes a follow: the ratio
+// from the teeth, and the offset that puts a tooth in a gap, read from where the two gears are with their joints at 0. Each
 // gear is drawn as @rulecad/gears draws it (its axis up its own z, its first tooth on +x; a rack along its x, teeth up
 // +y, its first space at x = 0), and its joint turns it about its own axis. The centre distance is checked here, the
 // rest of the meshing by --sweep. Each spur, internal and rack mesh also keeps its gears' items and tip circles (a rack's
@@ -1686,6 +1703,7 @@ function gearMeshes(joints, items, num) {
       ...(spec.pressureAngle != null ? { pressureAngle: num(spec.pressureAngle) } : {}),
       ...(spec.backlash != null ? { backlash: num(spec.backlash) } : {}),
     };
+    const addendum = addendaOf(spec, kind, what, num);
     if (kind === 'worm') {
       out.push(wormDrive(j, lead, spec, teeth, common, joints, items, num));
       continue;
@@ -1694,13 +1712,14 @@ function gearMeshes(joints, items, num) {
       out.push(bevelDrive(j, lead, spec, teeth, common, joints, items));
       continue;
     }
+    // each gear as its model and the measured check take it
+    const tips = addendum.map((x) => (x == null ? {} : { addendum: x })),
+      driver = { ...common, teeth: teeth[0], shift: shift[0], ...tips[0] },
+      driven = { ...common, teeth: teeth[1], ...(kind === 'rack' ? {} : { shift: shift[1] ?? 0 }), ...tips[1] };
     let A, B;
     try {
-      A = gearModel({ ...common, teeth: teeth[0], shift: shift[0] });
-      B =
-        kind === 'rack'
-          ? rackModel({ ...common, teeth: teeth[1] })
-          : (kind === 'internal' ? internalModel : gearModel)({ ...common, teeth: teeth[1], shift: shift[1] ?? 0 });
+      A = gearModel(driver);
+      B = (kind === 'rack' ? rackModel : kind === 'internal' ? internalModel : gearModel)(driven);
     } catch (e) {
       throw new Error(`${what}: ${e.message}`);
     }
@@ -1747,14 +1766,7 @@ function gearMeshes(joints, items, num) {
         g1 = angleIn(along(X1, Zr), U, Zr);
       j.follow = [lead.id, sTravel * s1 * k, sTravel * (k * g1 + rackPhase(A, at))];
       const m = meshOf(A, B, { centre: height });
-      result.findings = [
-        ...m.findings,
-        ...measured(
-          { ...common, teeth: teeth[0], shift: shift[0] },
-          { ...common, teeth: teeth[1], kind: 'rack' },
-          height,
-        ).findings,
-      ];
+      result.findings = [...m.findings, ...measured(driver, { ...driven, kind: 'rack' }, height).findings];
       result.between = [O1, [R0[0] + at * U[0], R0[1] + at * U[1], R0[2] + at * U[2]]];
       result.text = m.text;
       result.faces = {
@@ -1780,13 +1792,7 @@ function gearMeshes(joints, items, num) {
         beta = angleIn(d, X1, Z1),
         g2 = angleIn(along(X2, Z1), X1, Z1);
       const m = meshOf(A, B, { centre: norm(d) });
-      m.findings.push(
-        ...measured(
-          { ...common, teeth: teeth[0], shift: shift[0] },
-          { ...common, teeth: teeth[1], shift: shift[1] ?? 0, kind },
-          norm(d),
-        ).findings,
-      );
+      m.findings.push(...measured(driver, { ...driven, kind }, norm(d)).findings);
       // b's angle in the driver's frame is ratio × a's + phase; its joint measures about its own z (the other way when flipped)
       j.follow = [lead.id, s * m.ratio, s * (phase(A, B, beta) - g2)];
       result.findings = m.findings;

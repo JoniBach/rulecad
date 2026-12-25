@@ -129,6 +129,7 @@ export const MINUTES = {
   'packages/cad/test/links.test.mjs': 0.4,
   'packages/fea/test.mjs': 0.4,
   'packages/cad/test/castor-feet.test.mjs': 0.4,
+  'packages/cad/test/gear-mesh-addendum.test.mjs': 0.3, // (an estimate, new with issue #591: 16 s on a laptop)
   'packages/cad/test/feet-frame-reaction.test.mjs': 0.4,
   'packages/cad/test/join-drop.test.mjs': 0.4,
   'packages/cad/test/gear-mesh-plane.test.mjs': 0.4,

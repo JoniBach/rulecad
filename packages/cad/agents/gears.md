@@ -31,7 +31,8 @@ EXAMPLES chapter 8 drives a rack from a pinion, and EXAMPLES chapter 9 winds a s
   the phase that puts a tooth in a gap, and whether the axes are where the gears need them (`mesh.centre`), measuring
   each mesh from the teeth as drawn. Axes closer than the gears need eat their backlash (0.15 mm unless given) and
   past it jam the teeth; too far apart, they knock, and under a contact ratio of 1 the drive jumps
-  (`mesh.contact`). `mesh.tipClearance` says the `addendum` that gives shifted tips their room back; `mesh.face`
+  (`mesh.contact`). `mesh.tipClearance` says the `addendum` that gives shifted tips their room back: draw each gear
+  with its figure and give the mesh the pair (`"addendum": ["pinion.addendum", "wheel.addendum"]`); `mesh.face`
   says how much of two faces overlap along their axes: move one along its axis, never the teeth.
 - Fix a mesh finding by moving the axis or changing the teeth or shift by their rules, never by widening the
   backlash to pass. Report the ratio, the contact ratio and the centre distance with their numbers.

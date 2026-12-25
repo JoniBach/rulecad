@@ -219,6 +219,7 @@
             "module": { "$ref": "#/$defs/expr" },
             "teeth": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/expr" } },
             "shift": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/expr" } },
+            "addendum": { "type": "array", "minItems": 2, "maxItems": 2, "description": "How far each gear's teeth stand out past its pitch circle, in modules, the driver's first (1 where left out): the shorter tips mesh.tipClearance advises for a shifted pair. Draw each gear with the same addendum. Not for a worm or a bevel", "items": { "$ref": "#/$defs/expr" } },
             "pressureAngle": { "$ref": "#/$defs/expr" },
             "backlash": { "$ref": "#/$defs/expr" },
             "ring": { "type": "boolean" },
