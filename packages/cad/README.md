@@ -496,7 +496,9 @@ another site unseen.
   `<namespace>.<rule>`; the object's own variables are bare names. Parsed, never evaluated as code.
 - **The printer:** `"uses": ["printer"]` reads the rule set of the printer the project prints on (`project.json`'s
   `printer`, else `cad.config.json`'s) as `printer.<rule>` (`printer.line`, and `v.printer` in code), so one design
-  prints on any printer. A design that names a printer's own set (`"uses": ["x1c"]`, `x1c.line`) reads that one, as it
+  prints on any printer. `cad why`, `cad rules` and the model page's rules sheet show which printer that was
+  (`printer.line (x1c)`; `printer: "x1c"` with `--json`), and `cad measured --table` lists the rule by the printer's own
+  set (`x1c.line`). A design that names a printer's own set (`"uses": ["x1c"]`, `x1c.line`) reads that one, as it
   always has.
 
   The kit has `x1c` (Bambu Lab X1C), `p1s` (Bambu Lab P1S), `mk4` (Original Prusa MK4) and `ender3-v3` (Creality

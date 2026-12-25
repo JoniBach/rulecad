@@ -982,6 +982,7 @@ async function designCommand({ cmd, pos, ref }) {
               expr: e.expr || null,
               rule: e.rule || null,
               ...(e.source ? { source: e.source, kind: e.kind || null } : {}),
+              ...(e.printer ? { printer: e.printer } : {}), // (the printer that printer.<rule> stands for)
               read: read.has(e.name),
             })),
           },
@@ -995,10 +996,14 @@ async function designCommand({ cmd, pos, ref }) {
       left = b.entries.length - shown.length;
     for (const e of shown)
       console.log(
-        `${e.name.padEnd(18)} ${`${fmt(e.value)} ${e.unit || ''}`.padEnd(14)} ${e.expr ? `= ${e.expr}  ` : ''}${e.rule || ''}${e.source ? `  [${e.kind ? `${e.kind}: ` : ''}${e.source}]` : ''}${e.set ? '  (set)' : ''}`,
+        `${shownName(e).padEnd(18)} ${`${fmt(e.value)} ${e.unit || ''}`.padEnd(14)} ${e.expr ? `= ${e.expr}  ` : ''}${e.rule || ''}${e.source ? `  [${e.kind ? `${e.kind}: ` : ''}${e.source}]` : ''}${e.set ? '  (set)' : ''}`,
       );
     if (left) {
-      const from = [...new Set(b.entries.filter((e) => !read.has(e.name)).map((e) => e.name.split('.')[0]))];
+      const from = [
+        ...new Set(
+          b.entries.filter((e) => !read.has(e.name)).map((e) => shownName({ ...e, name: e.name.split('.')[0] })),
+        ),
+      ];
       const named = from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from.at(-1)}` : from[0];
       console.log(
         `(${left} more rule${left === 1 ? '' : 's'} of ${named} that ${d.name} doesn't read: npx cad rules ${ref} --all lists every one. The checks read some of them, such as the printer's bed)`,
@@ -1515,6 +1520,9 @@ async function removeOrMove(cmd, ref, what) {
   );
 }
 
+// A name as cad why and cad rules show it: printer.<rule> with the printer it stands for, "printer.line (x1c)"
+const shownName = (e) => (e.printer ? `${e.name} (${e.printer})` : e.name);
+
 // cad why <project>/<object>.<name>: the value, and what it reads, down to the rules (estimates marked)
 async function explainValue(ref) {
   const m = /^([^/]+\/[^.]+)\.(.+)$/.exec(ref || '');
@@ -1528,7 +1536,7 @@ async function explainValue(ref) {
     const about = n.kind ? `  [${n.kind === 'estimate' ? 'ESTIMATE' : n.kind}${n.source ? `: ${n.source}` : ''}]` : '';
     const where = n.via ? `  (${n.object})` : '';
     console.log(
-      `${pad}${n.name} = ${fmt(n.value)}${n.unit ? ` ${n.unit}` : ''}${n.expr ? `  = ${n.expr}` : ''}${where}${n.seen ? '  (above)' : ''}${about}`,
+      `${pad}${shownName(n)} = ${fmt(n.value)}${n.unit ? ` ${n.unit}` : ''}${n.expr ? `  = ${n.expr}` : ''}${where}${n.seen ? '  (above)' : ''}${about}`,
     );
     if (!n.seen && n.rule && !pad) console.log(`  ${n.rule}`);
     if (n.problem) {

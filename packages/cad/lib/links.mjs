@@ -94,7 +94,8 @@ export async function linkTo(model, { target = 'address', shortenable = true } =
   return `${viewPage()}#m=${token}`;
 }
 
-// The rules sheet: each object's variables, then the rules they use (once each)
+// The rules sheet: each object's variables, then the rules they use (once each), printer.<rule> under the printer it
+// stands for, "printer (x1c)"
 export function sheet(objects, { noRules = false } = {}) {
   if (noRules) return {};
   const rows = [],
@@ -115,7 +116,7 @@ export function sheet(objects, { noRules = false } = {}) {
       const [set, name] = e.name.split('.');
       rows.push(
         trim([
-          set,
+          e.printer ? `${set} (${e.printer})` : set,
           name,
           fmt(e.value),
           e.unit || '',
