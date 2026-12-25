@@ -199,9 +199,17 @@ test('a quick job gives a first verdict, and one check stands for every part', (
   const q = block(jobs, 'quick', 2);
   assert.ok(q, 'test.yml has a quick job');
   assert.match(q, /run:\s*npm test -- --quick/);
+  // Twenty minutes, not ten: on 2026-12-25 the 35 quick jobs that passed took 6 to 10 minutes, and three more were
+  // stopped at ten, each after its tests had all passed. No more than twenty, so that a hung test still costs little,
+  // and no less than fifteen, so that a slow runner does not stop a run that is passing. (With no limit of its own a
+  // job has GitHub's, six hours.)
+  const quickLimit = Number(q.match(/^ {4}timeout-minutes:\s*(\d+)/m)?.[1]);
+  const quickHas = Number.isNaN(quickLimit)
+    ? 'it has no timeout-minutes of its own, which leaves it six hours'
+    : `its timeout-minutes is ${quickLimit}`;
   assert.ok(
-    Number(q.match(/^ {4}timeout-minutes:\s*(\d+)/m)?.[1]) <= 10,
-    'the quick job is held to ten minutes, about twice its time: its files are those under 18 seconds',
+    quickLimit >= 15 && quickLimit <= 20,
+    `the quick job is held to between 15 and 20 minutes, about twice its time on a slow runner, and ${quickHas}: its files are those under 18 seconds`,
   );
   const all = block(jobs, 'tests', 2);
   assert.ok(all, 'test.yml has a tests job that stands for them all');
