@@ -1,0 +1,8 @@
+{
+  "check": "pcb",
+  "about": "a slotted via 0.1 mm wide, in a rectangular pad inside its chip's centre pad, is under the fab's smallest via hole",
+  "code": "pcb.via.size",
+  "level": "fail",
+  "text": "1 vias under JLCPCB's 0.15 mm hole",
+  "must_not": [{ "code": "pcb.ring", "level": "pass", "text": "1 vias (rings" }]
+}

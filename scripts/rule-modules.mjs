@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 /** The rules package's folder. */
 export const RULES = fileURLToPath(new URL('../packages/rules/', import.meta.url));
@@ -77,7 +78,7 @@ export function outOfStep(dir = RULES) {
   return out;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (startedDirectly(import.meta.url)) {
   const check = process.argv.includes('--check'),
     wrong = outOfStep();
   for (const w of wrong) {

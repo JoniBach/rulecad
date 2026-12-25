@@ -23,7 +23,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { strict as assert } from 'node:assert';
 import { execFile } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FENCE = /^ *```(js|javascript|mjs)\s*$/;
@@ -188,7 +189,7 @@ export function readmeTests(test, readme, { timeout, slowTimeout = 30 * 60_000, 
 }
 
 // from the command line: each block's verdict
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (startedDirectly(import.meta.url)) {
   let failed = 0;
   for (const readme of process.argv.slice(2)) {
     for (const b of readmeBlocks(fs.readFileSync(readme, 'utf8'))) {

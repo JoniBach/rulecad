@@ -131,6 +131,7 @@
       "diameter": { "$ref": "#/$defs/expr", "description": "mm, in place of a thread's figure" },
       "depth": { "$ref": "#/$defs/expr", "description": "mm from the face or the end" },
       "through": { "enum": ["wall", "beam"], "description": "A drilled hole through one wall (the default) or right through the beam" },
+      "cross": { "type": "boolean", "description": "true on an access, drill or counterbore hole that is meant to cross one drilled from another face, which says so too: the two are not failed for meeting inside the beam" },
       "angle": { "$ref": "#/$defs/expr", "description": "A mitre's angle from square, degrees" },
       "about": { "enum": ["top", "bottom", "front", "back"], "description": "The face a mitre's angle is seen on" },
       "long": { "enum": ["top", "bottom", "front", "back"], "description": "The side a mitred beam's length is measured on" },

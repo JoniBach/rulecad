@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { startedDirectly } from './started.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // The data (rules: JSON files only), the site (viewer) and the workspace maker (create-rulecad, a command) have no
@@ -203,7 +204,7 @@ export function reference(dir) {
   return { name: JSON.parse(fs.readFileSync(path.join(folder, 'package.json'), 'utf8')).name, entries };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (startedDirectly(import.meta.url)) {
   const dirs = process.argv.slice(2);
   console.log(JSON.stringify((dirs.length ? dirs : referencePackages()).map(reference), null, 2));
 }

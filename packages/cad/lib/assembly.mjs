@@ -26,7 +26,8 @@ import { env } from './env.mjs';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import crypto from '#crypto';
 import path from '#path';
-import { evaluate, loadRuleSet } from './rules.mjs';
+import { loadRuleSet } from './rules.mjs';
+import { evaluateNamed } from './expressions.mjs';
 import { estimatesFinding } from './estimates.mjs';
 import { wsRoot, workspace, withWorkspace, paths, printerOf, ruleSetOf } from './workspace.mjs';
 import { plainName, isPlainName } from './names.mjs';
@@ -271,6 +272,10 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
   // Rule values may still be expressions (rules referring to rules): resolved on demand.
   const seen = new Set(),
     ids = [];
+  // What a name in an expression may start with: a rule set, an item, built already or not yet, or a repeated one's copy
+  const names = () => [
+    ...new Set([...Object.keys(values), ...(a.items || []).map((it) => it?.id).filter((id) => typeof id === 'string')]),
+  ];
   const lookup = (n) => {
     const path = n.split('.');
     if ((a.uses || []).includes(path[0])) seen.add(n);
@@ -281,14 +286,14 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
     let v = values;
     for (const k of path) v = v?.[k];
     if (typeof v === 'string')
-      v = evaluate(v, (k) => lookup(k.includes('.') ? k : `${path.slice(0, -1).join('.')}.${k}`));
+      v = evaluateNamed(v, (k) => lookup(k.includes('.') ? k : `${path.slice(0, -1).join('.')}.${k}`), names());
     if (typeof v !== 'number') throw new Error(`"${n}" isn't a number`);
     return v;
   };
   // An expression's value; where it fails, the field it was read from (at) is named, or else the expression itself
   const num = (x, at) => {
     try {
-      return evaluate(x, lookup);
+      return evaluateNamed(x, lookup, typeof x === 'string' ? names() : []);
     } catch (e) {
       e.message = at ? `${at}: ${e.message}` : /^is not/.test(e.message) ? `"${x}" ${e.message}` : e.message;
       throw e;
@@ -366,13 +371,14 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
           )
         ).values;
       }
-      return evaluate(x, (n) => {
+      const ownFirst = (n) => {
         if (n.startsWith(`${it.id}.`)) {
           const v = own[n.slice(it.id.length + 1)];
           if (typeof v === 'number') return v;
         }
         return lookup(n);
-      });
+      };
+      return evaluateNamed(x, ownFirst, names());
     };
     const posed = {};
     for (const [k, x] of Object.entries(ownSets[it.id] || {})) posed[k] = await ownValue(x);
@@ -818,13 +824,15 @@ function motionOf(a, placed, num, ref, file) {
     if (!index.has(n)) throw new Error(`${what}: no item "${n}" (items: ${[...index.keys()].join(', ')})`);
     return index.get(n);
   };
-  const evalIn = (values, label) => (x) =>
-    evaluate(x, (n) => {
+  const evalIn = (values, label) => {
+    const lookup = (n) => {
       let v = values;
       for (const k of n.split('.')) v = v?.[k];
       if (typeof v !== 'number') throw new Error(`${label}: "${n}" isn't one of its numbers`);
       return v;
-    });
+    };
+    return (x) => evaluateNamed(x, lookup, Object.keys(values));
+  };
   const frameOf = (spec, ev) => {
     const at = (spec.at || [0, 0, 0]).map(ev);
     if (spec.rotate) {

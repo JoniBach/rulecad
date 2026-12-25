@@ -72,7 +72,8 @@ An item can be a beam, a length of an aluminium extrusion, a tube or a bar from 
 
   Numbers may be expressions. Each is cut into the beam's solid (a mitre into its envelope too), and `cad check`
   reports its findings as `beam.op` (a hole into a slot's lips or across a tapped thread, a tap deeper than the bore,
-  a hole too near an end) and thread engagement in the alloy. What each takes is in the `@rulecad/frames` README
+  a hole too near an end, two holes from different faces that meet inside the beam) and thread engagement in the
+  alloy. Two holes that are meant to cross each say `"cross": true`. What each takes is in the `@rulecad/frames` README
   ("Operations").
 - `cad add beam <project>/<assembly> --id x1 --profile 2020-misumi-hfs5 --from 0,0,0 --to 300,0,0 [--roll 90]` adds one.
 

@@ -373,10 +373,25 @@ export const DEFAULTS = {
 // ---------- small things every module here uses ----------
 // (r3, mm, isNum, shown, near and finding are shared with frames and motors: util.mjs)
 export { r3, mm, isNum, shown, near, finding };
-export function positive(what, k, v) {
-  if (!(isNum(v) && v > 0))
-    refuse('fixings.input', `${what}: ${k} is a number above 0, in mm (got ${shown(v)})`, { field: k, got: v });
-  return v;
+// A key that says its own unit, last thing in its brackets: 'load (in N)', 'torque (the tightening torque, in N·mm)',
+// 'hole (its diameter, in mm)'. (Not 'depth (thread engaged in the nut)', which names none and is said in mm.)
+const SAYS_UNIT = /\bin (?:mm|N|N·mm|N·m|MPa)\)$/;
+/**
+ * A figure held to a number above 0: refused by name, with its unit, where it is not one. A key that says its own unit
+ * ('load (in N)', 'torque (the tightening torque, in N·mm)') is said as it is; any other is said in `unit`, so a force
+ * or a torque is never said to be in mm.
+ * @param {string} what the function asking, for its refusal
+ * @param {string} k the figure's name, as the refusal says it and as its field
+ * @param {unknown} v the value given
+ * @param {string} [unit] the unit of a key that does not say its own (default mm, as every length is)
+ * @returns {number} v, where it is a number above 0
+ */
+export function positive(what, k, v, unit = 'mm') {
+  if (!(isNum(v) && v > 0)) {
+    const inUnit = SAYS_UNIT.test(k) ? '' : `, in ${unit}`;
+    refuse('fixings.input', `${what}: ${k} is a number above 0${inUnit} (got ${shown(v)})`, { field: k, got: v });
+  }
+  return /** @type {number} */ (v);
 }
 /**
  * The one of `list` a mistyped word is one or two letters from (one, for a word of four letters or fewer, which two
@@ -409,8 +424,9 @@ export const rest = (name, f) => ({
   kind: f.kind,
   source: f.source,
 });
-const article = (s) => (/^(M|8-)/.test(s) ? 'an' : 'a');
-/** "an M3", "a 1/4-20 UNC", "a PT K30". */
+// (said aloud: an em-three, an eight, an eleven, an eighteen; a ten, a quarter, a tee-arr)
+const article = (s) => (/^(M|8|11(?!\d)|18(?!\d)|[aeiou])/.test(s) ? 'an' : 'a');
+/** "an M3", "an insert", "an 8-32 UNC", "a 1/4-20 UNC", "a PT K30", "a Tr8x2". */
 export const a = (thread) => `${article(thread)} ${thread}`;
 
 // ---------- the name grammar ----------
@@ -453,6 +469,9 @@ const NUT_WORDS = { hex: 'hex', square: 'square', lock: 'lock', nyloc: 'lock' };
 const NOISE = ['screw', 'bolt', 'head', 'plain', 'heat-set'];
 const ITEMS = ['nut', 'washer', 'insert'];
 const squash = (s) => String(s).toLowerCase().replace(/[\s#]/g, '');
+// A metric size is read as a number, so 'M3.0' is M3 and 'M2.50' is M2.5: the zeros after its point say nothing
+const plainSize = (s) =>
+  s.replace(/^(m\d+(?:\.\d*?[1-9])?)\.?0+(?!\d)/i, (all, size) => (all.includes('.') ? size : all));
 const inches = (text) => {
   const [whole, frac] = /\//.test(text)
       ? /\s/.test(text.trim())
@@ -482,7 +501,7 @@ export function parseName(name) {
   const s = name.trim();
   let t, thread, form;
   if ((t = /^m\s*(\d+(?:\.\d+)?)/i.exec(s))) {
-    thread = `M${t[1]}`;
+    thread = plainSize(`M${t[1]}`);
     form = 'metric';
   } else if ((t = /^(?:pt\s*)?k\s*(\d+)/i.exec(s))) {
     thread = `K${t[1]}`;
@@ -555,10 +574,10 @@ export function parseName(name) {
 }
 
 // ---------- rule sets by thread ----------
-// The keys a thread is found by: as written, and an inch thread without its series, a plastic screw without its maker's
-// PT
+// The keys a thread is found by: as written (a metric size as a number, as a name's is), and an inch thread without its
+// series, a plastic screw without its maker's PT
 const keysOf = (text) => {
-  const k = squash(text);
+  const k = plainSize(squash(text));
   return [...new Set([k, k.replace(/un[cf]$/, ''), k.replace(/^pt/, '')])];
 };
 // (the kit's: each key to its set's name, read from the index, so its set need not be loaded to be found)
@@ -1016,10 +1035,24 @@ const BASICS = [
   'print_gap',
 ];
 /**
+ * The most a printer's figure may plausibly be. A figure past its line is still used as it was given, and what is drawn
+ * from it warns (printer.figure): that far out it is likelier a slip, a decimal point or another unit, than a printer.
+ * @type {Record<string, { most: number, unit: string, why: string }>}
+ */
+export const PLAUSIBLE = {
+  hole_comp: {
+    most: 1,
+    unit: 'mm',
+    why: "a printed hole comes out a tenth or two of a millimetre small (the X1C's hole_comp is 0.1 mm)",
+  },
+};
+/**
  * @typedef {{ name: string, figure: (k: string) => (Figure & { name: string, borrowed?: boolean }) | null,
- * n: (k: string) => number, cite: (k: string) => string, rest: (k: string) => object }} Printer
+ * n: (k: string) => number, cite: (k: string) => string, rest: (k: string) => object,
+ * odd: (k: string) => import('./finding-type.mjs').Finding[] }} Printer
  *   figure: a rule of the printer's own (never borrowed); n: a basic clearance as a number, the printer's own or, where
- *   it has none, the X1C's; cite: the name that number is cited by
+ *   it has none, the X1C's; cite: the name that number is cited by; odd: a warning where that number is past what a
+ *   printer plausibly has (PLAUSIBLE), in a list to add to a model's findings, empty where it is not
  */
 /**
  * The printer's rules as fixings reads them. Handed nothing, the kit's X1C. Handed a rule set ({ name, rules }), its
@@ -1070,10 +1103,26 @@ export function printerOf(what, p) {
       );
     return f.value;
   };
+  const odd = (k) => {
+    const line = PLAUSIBLE[k],
+      f = basic(k);
+    if (!line || !f || !isNum(f.value) || f.value <= line.most) return [];
+    return [
+      finding(
+        'warn',
+        `${f.name} is ${mm(f.value)} ${line.unit}, more than a printer plausibly has: ${line.why}, and over ` +
+          `${mm(line.most)} ${line.unit} is likelier a slip of the decimal point or a figure in another unit. It is ` +
+          `used as given: check it`,
+        'printer.figure',
+        { values: { value: f.value, most: line.most }, refs: { rule: f.name } },
+      ),
+    ];
+  };
   return {
     name,
     figure,
     n,
+    odd,
     cite: (k) => basic(k)?.name ?? `${name}${sep}${k}`,
     rest: (k) => {
       const f = basic(k);

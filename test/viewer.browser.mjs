@@ -229,6 +229,13 @@ test('drop an STL: drawn, checked, linked', { skip: !CHROME && 'no Chrome', time
     );
     await new Promise((r) => setTimeout(r, 500));
     await shot('viewer-slice.png');
+    // How coarse a large model's link is, said under its downloads, and nothing said for a small one (#547)
+    assert.equal(await run(`document.getElementById('grid-note').textContent`), '', 'a small model has no note');
+    const far = tri(translate([600, 0, 5], cuboid({ size: [4, 4, 10] })));
+    const wide = await encode({ title: 'wide', ...fromTriangles([...post, ...far]) });
+    await run(`location.hash = '#m=${wide}'; location.reload(); true`).catch(() => {});
+    assert.ok(await until(`document.getElementById('title')?.textContent === 'wide'`), 'the wide link opens');
+    assert.match(await run(`document.getElementById('grid-note').innerText`), /grid of 0\.1 mm/);
     // A slab one layer over a block, a breakaway support: the gap slices to an empty layer, and the slab is on the
     // block all the same, as the print check has it (#407)
     const pad = tri(translate([0, 0, 5], cuboid({ size: [20, 20, 10] }))),

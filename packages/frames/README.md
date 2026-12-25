@@ -307,7 +307,8 @@ with no outline is refused by name, and a check says where an outline's envelope
 
 ### What a check finds
 
-`profileFindings(model)` returns findings in rulecad's one shape, `{ level, code, text, rule, at, values }`:
+`profileFindings(model)` returns findings in rulecad's one shape, `{ level, code, text, rule, at, values }`. The level is
+`pass`, `info` (a note, neither a pass nor a fault), `warn` or `fail`, here and in every check of this package:
 
 | Code | Level | When |
 |---|---|---|
@@ -438,9 +439,9 @@ sheet's number; `drillGuideModel` and `tapGuideModel` take the index into `b.ops
 | `cut` | A square cut to length. Each end with no cut or mitre of its own gets one (`implied: true`) | `a`, `b` | |
 | `mitre` | An end cut at an angle from square, seen on a named face | `a`, `b` | `angle` (above 0, under 90), `about` (the face), `long` (the side the length is on) |
 | `tap` | A thread cut in an end bore. `ends: 'tapped'` is the same | `a`, `b`, `a.1` | `thread` (default the profile's `bore_thread`), `depth` |
-| `access` | A hole across the beam, in line with a slot, through its floor, for a key | a face | `thread` (sizes it for that screw's key) and `head` (the head the key turns: `cap`, the default, `button`, `countersunk` or `set`), or `diameter`; `depth`, `through` (`wall`, the default, or `beam`: every wall on its line, to the slot on the far side) |
-| `drill` | A hole through one wall or right through, plain or tapped | a face | `thread` and `kind` (clearance, close, loose, tap) or `diameter`; `through` (`wall`, the default, or `beam`); `depth` |
-| `counterbore` | A seat for a head in a face, with the screw's hole through the wall | a face | `thread`, `head`, `diameter`, `depth` |
+| `access` | A hole across the beam, in line with a slot, through its floor, for a key | a face | `thread` (sizes it for that screw's key) and `head` (the head the key turns: `cap`, the default, `button`, `countersunk` or `set`), or `diameter`; `depth`, `through` (`wall`, the default, or `beam`: every wall on its line, to the slot on the far side); `cross` (`true` where it is meant to cross a hole drilled from another face, which says so too) |
+| `drill` | A hole through one wall or right through, plain or tapped | a face | `thread` and `kind` (clearance, close, loose, tap) or `diameter`; `through` (`wall`, the default, or `beam`); `depth`; `cross` (as `access`) |
+| `counterbore` | A seat for a head in a face, with the screw's hole through the wall | a face | `thread`, `head`, `diameter`, `depth`, `cross` (as `access`) |
 | `pocket` | A milled pocket | a face | `size` (`[along, across]`) or `outline` (points about the address), `radius`, `depth` |
 | `notch` | Part of a slot's lips cut away, to load a nut mid-span | a face with a slot | `length` |
 | `deburr` | Named so the sheet asks for it | `a`, `b` | |
@@ -481,7 +482,15 @@ meet; a hole that crosses a tapped thread; a hole whose edge leaves less than ha
 - two holes or pockets on one face that overlap, neither wholly inside the other: holes that overlap, a hole across a
   pocket's edge, two pockets that run into each other (side by side on one line too). A hole wholly inside a pocket
   (through its floor), or a smaller hole wholly inside a larger one (a step), passes. A counterbore is drawn by its
-  seat; notches are not compared.
+  seat; notches are not compared;
+- two holes drilled from different faces that meet inside the beam: one down from the top and one in from the front at
+  the same distance, or one from the top beside one from the bottom. Each is taken as the cylinder it cuts, to its own
+  depth (a counterbore as its seat and its hole), and the finding names both holes, where along the beam they meet and
+  how far to move one. Holes that share space only where the section has no metal (in a tube's hollow, inside an end
+  bore) cut nothing between them and pass, as does a hole from one face wholly inside a wider one from the face
+  opposite (a seat from below round a hole from above). Two holes that are meant to cross each say `cross: true`, and
+  pass: a blind join's key hole says it, as two of them cross in an upright where a beam across and a beam along
+  meet it at one height. One that says it and one that does not still fail.
 
 Each names the operation by its place in the list and its address (`refs: { op, at }`, and `with` for the other of
 two that cross). Thread engagement is `@rulecad/fixings`' `engagement` in the beam's
@@ -767,7 +776,7 @@ const post = beamModel('2020-misumi-hfs5', { length: 200 }), rail = beamModel('2
 const j = joinModel('blind', { beam: post, end: 'a' }, { beam: rail, address: 'back@120' })
 
 j.a.ops      // [{ op: 'tap', at: 'a.1', thread: 'M5', depth: 18.5 }]: the post's end bore tapped M5
-j.b.ops      // [{ op: 'access', at: 'front.1@120', thread: 'M5', head: 'button', through: 'beam' }]: a hole for the button head's 3 mm key, across the rail
+j.b.ops      // [{ op: 'access', at: 'front.1@120', thread: 'M5', head: 'button', through: 'beam', cross: true }]: a hole for the button head's 3 mm key, across the rail
 j.screws     // [{ screw: 'M5 button', thread: 'M5', head: 'button', bore: 'a.1' }]
 j.stiffness  // { bending: 1500000, twist: 300000, end: { rx: 300000, ry: 1500000, rz: 1500000 }, kind: 'estimate', … }
 
@@ -776,8 +785,10 @@ beamModel(rail.profile, { length: 300, ops: j.b.ops })   // the rail with its ac
 
 In a blind join the screw goes into the tapped end of a, its button head slides into the slot of b, and a hex key
 reaches the head through the access hole drilled across b from the opposite face, in line with the screw. The access
-hole goes through every wall on its line (`through: 'beam'`) and stops at the slot the head sits in. An end-tap join
-drills a clearance hole right across b instead, and the screw's cap head sits on the far face.
+hole goes through every wall on its line (`through: 'beam'`) and stops at the slot the head sits in. It says
+`cross: true`: nothing stays in a key's hole, so it may cross another blind join's (see [Operations](#operations)).
+An end-tap join drills a clearance hole right across b instead, and the screw's cap head sits on the far face; its
+hole holds the screw, and fails where it meets another.
 
 | Kind | What it is | `b` | What this release derives |
 |---|---|---|---|
@@ -994,6 +1005,11 @@ The printed parts that hold it are drawn from the profile's, the thread's and th
 | `slotCoverModel(profile, { length })` | A flange on the face, a stem in the opening, a barb under each lip leaning 45° | Flange down |
 | `gasketStripModel({ gap, length })` | A hollow triangle of two-line walls leaning 30°, as high as a door's standoff and its squeeze, in PETG | On its base |
 
+A gasket strip's `fitting.margin` is its plastic's strain limit over its walls' strain at the squeeze. Under 1 the
+walls are strained past the limit and it fails, as every printed part does, saying how many times over: a strip for
+a 2 mm gap is strained 7.6% against PETG's 1.9%, 4 times over. From 1 to the 2 asked it warns; a 7 mm gap or more
+passes.
+
 A door is a panel that stands off the faces on printed hinges:
 
 | Part | What it is | Prints |
@@ -1176,6 +1192,8 @@ sliderModel('2020-misumi-hfs5', { mode: 'in', material: 'petg' })   // a block u
 A carriage's frame: x along the beam, y across, z out of the face the plate lies over (0 on it), its origin on the
 face's middle line at the middle of the plate. A wheel's: z along its axle toward the plate, x toward the face it runs
 on. `wheelPlate(m, { pose })` and `vWheel(m, { eccentric, collide })` draw them; `slider(m, { pose, tongues })` the slider.
+The plate and the slider come as they print, on the bed, as every printed part's solid does; `pose: 'fit'` gives
+each in its carriage's frame (the plate `gap` off the face).
 
 ## Guides: rods, a lead screw and an endstop
 
@@ -1267,7 +1285,7 @@ const L = beltLayout('2020-misumi-hfs5', { beam: 400, rail: { from: 30, length: 
   carriage: { top: c.height, width: c.width, length: c.lengthMax, clearance: c.clearance, holes: c.holes, thread: c.thread, depth: c.depth, rest: lane.rest, travel: lane.travel } })
 L.height, L.mmPerTurn                 // the belt 19.4 mm over the face; 40 mm of travel a turn
 L.length, L.cut, L.buy                // a 810.3 mm path; cut 808 mm (404 teeth); buy 1000 mm
-L.plate.grams, L.clamp.grams, L.block.grams   // 17.4, 4.4 and 18.6 g of PLA
+L.plate.grams, L.clamp.grams, L.block.grams   // 17.1, 4.5 and 18.3 g of PLA
 beltRub(L).rubs                       // [] : the runs clear the beam, the rail, the carriage and the clamp
 ```
 
@@ -1600,7 +1618,7 @@ m.ends[0];  // { id: 'foot-z1', at: 'z1.a', fitting: 'levelling-foot', role: 'fo
 | `portal(o)` | Two legs and a beam across their tops, standing in the x-z plane. It lies in one plane, so it stands only with its feet held down (bolted to a bench or a wall); cad refuses a generated portal until `frame.supports` says so | `[width, height]` |
 | `table(o)` | Four legs and a ring at the top; the height is the clear height under the ring | `[width, depth, height]` |
 | `gantry(o)` | A box without its top beams across, and a beam `g` lying across the two top side beams, riding along y (`moving`: its track, direction and travel) | `[width, depth, height]` |
-| `shelf(o)` | A box with `shelves` rings between (default 1), spacing its height into equal clear bays | `[width, depth, height]` |
+| `shelf(o)` | A box with `shelves` rings between (1 to 20, default 1), spacing its height into equal clear bays | `[width, depth, height]` |
 
 `frameModel(kind, o)` is any of them by name. The options: `inside` or `outside` (one of them), `profile` (square:
 2020, 3030, 4040), `join` (a kind, or `{ kind, fitting, screw, nut, estimate }`), `feet` (`foot`, `levelling`, `stacking`,
@@ -1701,7 +1719,8 @@ whose thread is no wider than the end bore it is cut in (M8 in MISUMI's 10.5 mm 
 blind join's head that does not go into the slot's cavity or under its lips (Bosch's 2020: an M6 button head 3.3 mm
 high under 3 mm lips), a printed fitting or braces on a slot the kit has no nut for that goes
 in through its opening (item's 3030), feet on a box, shelf or gantry with cube corners (no upright end reaches the
-floor), braces with cube corners, braces on a bracket join that is not printed, and a side with no bay.
+floor), braces with cube corners, braces on a bracket join that is not printed, a side with no bay, and a shelf with
+fewer than 1 or more than 20 `shelves`.
 
 Each refusal names what is left: the screws from M3 to M12 that would fit (as `join.screw`), and the other joins the
 generator takes for that profile, each one that checks clean: a screw or an end-tap join is named only where its

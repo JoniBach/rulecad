@@ -208,11 +208,14 @@ export function checkMaterial(mat) {
       field: 'material.E',
       got: mat?.E,
     });
-  if (!(typeof mat.nu === 'number' && Number.isFinite(mat.nu)))
-    refuse('topopt.material', `material: nu, the Poisson's ratio, is a number such as 0.35 (got ${got(mat.nu)})`, {
-      field: 'material.nu',
-      got: mat.nu,
-    });
+  // (at 0.5 and above, or -1 and below, a solid's stiffness cannot be worked out: 0.5 is a material that cannot change
+  // volume at all)
+  if (!(typeof mat.nu === 'number' && mat.nu > -1 && mat.nu < 0.5))
+    refuse(
+      'topopt.material',
+      `the material needs a Poisson's ratio nu between -1 and 0.5 (got ${got(mat.nu)}): about 0.35 for printed plastics`,
+      { field: 'material.nu', got: mat.nu },
+    );
 }
 
 // The load cases' weights: each a case's name, 0 or more, and at least one above 0 (a case weighted 0 is only solved

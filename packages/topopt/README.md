@@ -42,7 +42,7 @@ Every length is in mm, every force in N. A problem is in 2D when its space is (a
 | `supports` | Regions held still: each holds the nodes in it, in the directions `fix` names (`'x'`, `'y'`, `'xy'`, `'xyz'`): `fix: 'y'` is a roller, free to slide along x | `fix`: every direction |
 | `loads` | Regions pushed: each `force` (N) is shared by the nodes in it, in its load `case` | `case`: `'load'` |
 | `cases` | Each load case's weight, `{ down: 1, side: 0.5 }`; a case weighted 0 is solved only at the end, for its figures | 1 each |
-| `material` | `{ E, nu }` in MPa, a rule set's `{ modulus, poisson }`, or the rule set itself | needed |
+| `material` | `{ E, nu }`: E in MPa, nu between -1 and 0.5; a rule set's `{ modulus, poisson }`, or the rule set itself | needed |
 | `thickness` | A 2D part's thickness | needed in 2D |
 | `cell` | The grid's cell size | needed |
 | `volume` | The share of the space to fill, 0 to 1 (keep regions count towards it) | needed, or `stress` |

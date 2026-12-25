@@ -35,6 +35,12 @@ full, and a test holds every published value to these.
   a part came out a different size, did not fit, or failed where the checks passed it. It asks for the design, the
   printer, the plastic, and what you measured against what the design says.
 
+Each form puts a label on its reports: `bug` for these two, `rules` for "Correct a rule". When a form names a label
+the repository does not have, GitHub leaves it off without a word and the report arrives unlabelled. So the labels the
+forms use are kept in one list, `.github/labels.yml`: a new label goes on the list and in the repository together (on
+GitHub: Issues, Labels, New label), and `test/community-labels.test.mjs` fails on a form that names a label the list
+lacks.
+
 ## Code
 
 ```sh
@@ -88,15 +94,19 @@ in the repository is what runs.
 - Then the lint: `npm run lint` (ESLint, rules in `eslint.config.mjs`), which CI's quick job runs after the format
   check. It reads the same files, and fails on a name declared and never used, an empty block (an empty `catch` hides a
   failure: say in a comment inside it why there is nothing to do), an object with the same key twice, a name that hides
-  one from an outer scope, and a function over complexity 30 (more than 30 paths through it: split it into named
-  functions). In `packages/cad/lib`, a function named as one of cad's shared helpers (`mm`, `mm2`, `top`, `isNamed`
-  and the vector sums, written once in `lib/helpers.mjs`) fails too: import it from there. Faults that were there
-  before the lint came in are listed per file and rule in `eslint-suppressions.json`, so only new code is held to the
-  rules (it lists only shadowed names and complexity: there
-  are no old unused names, empty blocks or repeated keys left, and none may be listed). Never add to that list by
-  hand; when you fix one of its faults the lint says so, and `npm run lint -- --prune-suppressions` takes it off. The
-  one exception: when you move or rename a listed file, rename its entry in the list to match, as its old faults are
-  not new. In `@rulecad/fixings` no line may run past 120 columns, comments and texts included: write a long finding
+  one from an outer scope, a name used that nothing defines (an import removed or never written), and a function over
+  complexity 30 (more than 30 paths through it: split it into named functions). The names Node or a browser gives
+  without an import (`process`, `document`) are listed in `eslint.config.mjs`, only those the code uses: one list for
+  the pages and workers a browser runs (the docs site's, the viewer's, the packages' Web Worker entries) and one for
+  everything else, which Node runs. A new one is added there with the code that first needs it. In `packages/cad/lib`,
+  a function named as one of cad's shared helpers (`mm`, `mm2`, `top`, `isNamed` and the vector sums, written once in
+  `lib/helpers.mjs`) fails too: import it from there. Faults that were there before the lint came in are listed per
+  file and rule in `eslint-suppressions.json`, so only new code is held to the rules (it lists only shadowed names and
+  complexity: there are no old unused names, empty blocks or repeated keys left, and none may be listed, nor may an
+  undefined name). Never add to that list by hand; when you fix one of its faults the lint says so, and
+  `npm run lint -- --prune-suppressions` takes it off. The one exception: when you move or rename a listed file,
+  rename its entry in the list to match, as its old faults are not new. In `@rulecad/fixings` no line may run past 120
+  columns, comments and texts included: write a long finding
   in pieces joined by `+` (a test's title may run on, as the formatter keeps it on its line).
 - A small package is one `.mjs` file, or a few, each documented at the top and with JSDoc on what it exports (types
   are made from that: `npm run types` fails on a module whose declarations wouldn't be published). After making
@@ -165,11 +175,17 @@ in the repository is what runs.
 - Every package, and the root, states one lowest Node in its `engines`: `>=22.13`, which CI tests exactly (Node
   22.13.0) beside the newest 24. Below 22.13 the sandbox that `cad` runs designs in cannot start, so no `cad` command
   works there: `cad` says so in one line and stops (`packages/cad/lib/node-version.mjs` reads the floor from cad's
-  `engines`). `@rulecad/pcb` states `>=24`, because two libraries it draws with, `circuit-to-svg` and
-  `jscad-electronics`, state Node 24. `test/engines.test.mjs` holds every package to that, and fails when anything a
+  `engines`). `@rulecad/pcb` states `>=24`, because a library it draws with, `circuit-to-svg`, states Node 24
+  (`test/pcb-leftovers.test.mjs` fails once it no longer does: name what else needs it, or lower pcb's floor).
+  `test/engines.test.mjs` holds every package to that, and fails when anything a
   package installs (its dependency closure in `package-lock.json`) needs a newer Node than the package states: raise
   the floor everywhere, or list the package there as an exception with its reason, and say the new number in the
   READMEs.
+- A script in `scripts/` that is both run as a command and loaded by tests asks `startedDirectly(import.meta.url)`,
+  from `scripts/started.mjs`, before it does its work, and never compares `process.argv[1]` with its own path itself.
+  Started through a linked folder (macOS's `/tmp` is one) the two paths differ as written, and a script that compared
+  them ended at once, reporting success having done nothing (issue #877); the helper follows both to the file they
+  name. `test/scripts-started.test.mjs` fails on a script that reads the path itself.
 - Plain words in messages and docs: say what happened and what to do, for people who aren't programmers too.
 - Designs are code: rulecad never runs code from a link, a rule file or a layout, and nothing may change that.
 - **Code written from someone else's.** Write from papers, standards and datasheets, not from someone else's code.
@@ -178,9 +194,10 @@ in the repository is what runs.
   file, the original, its copyright and its licence text) and list that file in the package's `files`. Say so at the
   place in the code too, in words such as "ported from". `test/notices.test.mjs` fails on any source that mentions a
   port, or a translation, with no such entry, and on any package installed with cad or pcb whose licence is not one
-  of the usual permissive ones (MIT, ISC, BSD, Apache-2.0, CC0, 0BSD, MPL-2.0) until it is named there with the reason
-  it is accepted. Never commit a copy of code whose authors reserve its rights, even as a test aid: keep it outside the
-  repository and say in the test where its numbers came from.
+  of the usual permissive ones (MIT, ISC, BSD, Apache-2.0, CC0, 0BSD, MPL-2.0) until it is named, with the reason
+  it is accepted, in `test/licence-exceptions.mjs` (take its entry out again when the package is no longer installed:
+  `test/pcb-leftovers.test.mjs` fails on one left behind). Never commit a copy of code whose authors reserve its
+  rights, even as a test aid: keep it outside the repository and say in the test where its numbers came from.
 
 ### Pull requests
 
@@ -265,7 +282,10 @@ in the repository is what runs.
   long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick one. Every run
   lists, in its summary on GitHub (each job's "The slower test files"), the minutes each file of 0.3 minutes or more
   took beside its time in the table. When the quick job warns that a quick file has grown slow, add that file to the
-  table with its time; when one part runs much longer than the others, refresh the table from three recent runs on
+  table with its time. Any run warns of a file that took more than twice its time in the table (three times on Windows,
+  which is slower at starting processes). One slow runner can do that, so act when run after run says it: find what
+  made the file slow, or give it its new time.
+  When one part runs much longer than the others, refresh the table from three recent runs on
   `main` (the Linux, Node 24 parts: the median of the three for each file) and say in the comment above it which runs
   they were. A file's tests run one after another, and node --test starts a part's files in the order of their names, so
   a part takes at least as long as its slowest file, and longer when that file's name comes late: keep a slow command's
@@ -282,13 +302,16 @@ in the repository is what runs.
   limit, with every process it started, and the run fails, naming the file in the log and in the job's summary (issue
   #798: a file that hung held its part until CI cancelled the job, 50 minutes in, and the log never said which).
   A file's limit is five times its minutes in `MINUTES`, ten minutes at least, and 160 minutes in the nightly run of
-  the slowest tests; a file stopped while it waited on a process it had started says which command and from which line
+  the slowest tests (twice the slowest time seen on macOS, whose runners differ the most: read the times above
+  `SLOW_LIMIT` in the script before you lower a limit); a file stopped while it waited on a process it had started says which command and from which line
   of the test. On a slower machine, or to follow a file in a debugger, give one limit for every file instead:
   `npm test -- --file-minutes 30` (or `RULECAD_TEST_FILE_MINUTES=30`; 0 for none). Within a file, every process a
   cad test starts through `packages/cad/test/helpers.mjs` (`runCad`, the `cad()` of `workspace()`, and `runNode` for
   a script run with node) is stopped past eight minutes unless the test gives its own `timeout`, and the test then
   fails with the step and everything the process printed (`RULECAD_TEST_PROCESS_MINUTES` changes it; 150 minutes in
   the nightly run). A test that starts a process another way gives it a `timeout` and `killSignal: 'SIGKILL'`.
+  Stop a run with Ctrl+C, or end the script's process, and it ends the tests it started and removes its temporary
+  folders before it stops (not on Windows when the process is ended from outside, which gives it no chance to).
 - **Count the work, not the clock.** A test that something is quick holds it to the work it did, counted (layers
   measured, cells looked at, a refusal made before anything was built, told by its message), not to a time: a time
   budget, or a ratio of two times, fails on a busy runner or under coverage for no fault of the change (issue #453:
@@ -425,7 +448,10 @@ order (`.github/workflows/publish.yml`):
    was set by an earlier commit: when it is still not on npm, it goes out from this commit only if the package's files
    are the same as at the commit that set it; otherwise it is left out, and the publish job fails once it has
    published the rest (below). A run never publishes a version below the one npm gives as latest, so a late run of an
-   older release can't set npm back.
+   older release can't set npm back. Each question the plan asks npm is given 60 seconds (`RULECAD_NPM_SECONDS`
+   changes it): when npm does not answer, the plan stops and names the package it asked about, and nothing is
+   published, rather than the job waiting until GitHub cancels it with no word on why. Run it again when npm answers.
+   The releases job below asks npm the same way, and stops the same way, naming the package.
 3. **Publishing.** Only then does the publish job run, in the GitHub environment `npm-publish`. It is the only job
    that can publish to npm; it installs with `npm ci --ignore-scripts` (no dependency's install script runs there) and
    runs no tests, since they have passed already. Each version goes out with provenance. It fails, after publishing

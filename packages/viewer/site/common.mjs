@@ -28,3 +28,13 @@ export function saveBlob(bytes, type, name) {
 export const toView =
   (mid) =>
   ([x, y, z]) => [x - mid.x, z - mid.y, -y - mid.z];
+/**
+ * What to say beside the downloads of how finely the link holds its corners: they sit on a grid (the link's q, about a
+ * five-thousandth of the whole model's size), so a small part of a big assembly is coarser in the assembly's link than
+ * in its own. Said only for a grid over 0.01 mm, which a print can show; '' otherwise.
+ * @param {number} q the grid, in mm @returns {string}
+ */
+export const gridNote = (q) =>
+  q > 0.01
+    ? `Corners here are rounded to a grid of ${q} mm (up to ${q / 2} mm off), because the whole model is large. A small part is finer from a link of its own.`
+    : '';
