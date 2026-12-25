@@ -29,6 +29,7 @@ of the objects `box` and `lid`; its README says more). `check` builds the soap t
 copied the x1c rule set into rules/x1c.json: yours to keep and edit
 Soap tray 0.1.0
   ✓ files match their schemas
+  · 4 of 10 variables are bare numbers, not worked out from a rule set or another variable: a figure two designs share belongs in a rule set (rules/<set>.json), with its kind and source
   ✓ every measurement is a variable
   ✓ 110 × 75 × 12 mm, fits the bed
   ✓ 6955.8 mm² flat on the bed
@@ -40,8 +41,12 @@ Soap tray 0.1.0
   ✓ no islands in 60 layers of 0.2 mm
   ✓ closed solid
   orientation: Flat side down on the bed. Walls are straight up, so it prints without supports.
-  11 pass
+  11 pass, 1 note
 ```
+
+The line that starts with `·` is a note: something to know, not a fault. This one counts the sizes typed in as plain
+numbers, here 4 of the tray's 10 variables, and every design's check has one like it. There is nothing to do about it
+yet: a size that only one design uses is fine as a number. Section 2 shows where the others come from.
 
 The last line is the tally: how many checks passed, and how many notes, warnings and failures there were where there
 are any. A long check (an assembly's) says its warnings and failures again just above it, and `--fails` prints only

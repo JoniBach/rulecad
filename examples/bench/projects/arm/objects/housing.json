@@ -22,7 +22,7 @@
     "post_r": {"value": "gearbox.post_r", "unit": "mm", "rule": "Three posts outside the output ring", "interface": true},
     "post": {"value": "gearbox.post_d", "unit": "mm", "rule": "Each post's diameter"},
     "post_high": {"value": "gearbox.bridge_low - plate", "unit": "mm", "rule": "From the plate to under the bridge", "interface": true},
-    "pilot_depth": {"value": "gearbox.post_pilot", "unit": "mm", "rule": "Each post's pilot, deep enough for the bridge's screw"},
+    "pilot_depth": {"value": "gearbox.post_pilot_depth", "unit": "mm", "rule": "Each post's pilot, deep enough for the bridge's screw"},
     "column_r": {"value": "gearbox.column_r", "unit": "mm", "rule": "Over what it is screwed down to: the arm's base's columns, the leg's carriage or the quadruped's side plate", "interface": true},
     "lobe": {"value": "gearbox.lobe", "unit": "mm", "rule": "The plate reaches out over each column"},
     "sink": {"value": "x1c.layer", "unit": "mm", "rule": "Each foot's screw head sits a layer under the plate's face"},

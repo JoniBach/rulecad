@@ -24,7 +24,7 @@
     "ring_rim": {"value": 62, "unit": "mm", "rule": "The outside of the fixed ring: round its 54 teeth, three lines and more of wall", "kind": "default", "source": "EXAMPLES chapter 11's gearbox", "checked": "2026-12-25"},
     "post_r": {"value": 37, "unit": "mm", "rule": "The three posts' circle, radius: outside the output ring", "kind": "default", "source": "EXAMPLES chapter 12", "checked": "2026-12-25"},
     "post_d": {"value": 7, "unit": "mm", "rule": "Each post's diameter", "kind": "default", "source": "EXAMPLES chapter 12", "checked": "2026-12-25"},
-    "post_pilot": {"value": 8, "unit": "mm", "rule": "Each post's pilot, deep enough for the screw of what it carries (the bridge or a clip)", "kind": "default", "source": "EXAMPLES chapter 12", "checked": "2026-12-25"},
+    "post_pilot_depth": {"value": 8, "unit": "mm", "rule": "Each post's pilot, deep enough for the screw of what it carries (the bridge or a clip)", "kind": "default", "source": "EXAMPLES chapter 12", "checked": "2026-12-25"},
     "post_a1": {"value": 30, "unit": "°", "rule": "The first post, round from the front", "kind": "default", "source": "EXAMPLES chapter 12", "checked": "2026-12-25"},
     "post_a2": {"value": "post_a1 + 120", "unit": "°", "rule": "The second post, a third of a turn on", "kind": "derived", "source": "Three posts, evenly spaced", "checked": "2026-12-25"},
     "post_a3": {"value": "post_a2 + 120", "unit": "°", "rule": "The third post, a third of a turn on", "kind": "derived", "source": "Three posts, evenly spaced", "checked": "2026-12-25"},
