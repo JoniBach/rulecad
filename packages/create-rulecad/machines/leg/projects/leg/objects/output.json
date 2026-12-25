@@ -15,13 +15,13 @@
     "top": {"value": "gearbox.flange", "unit": "mm", "rule": "The flange, printed on the bed", "interface": true},
     "width": {"value": "gearbox.gear", "unit": "mm", "rule": "The output ring's face"},
     "rim": {"value": 66, "unit": "mm", "rule": "Round the 57-tooth ring"},
-    "module": {"value": 1, "unit": "mm", "rule": "The gears'"},
+    "module": {"value": "gearbox.module", "unit": "mm", "rule": "The gears'"},
     "teeth": {"value": 57, "rule": "The output ring"},
     "middle": {"value": 15, "unit": "mm", "rule": "A hole in the middle for the motor's shaft to come up in"},
-    "bolt": {"value": 20, "unit": "mm", "rule": "Radius of the bolt circle", "interface": true},
-    "segments": {"value": 24, "rule": "Small holes"},
-    "ring_segments": {"value": 96, "rule": "Smooth to the eye and to the gear"},
-    "quarter": {"value": 1.57079633, "rule": "The bolts, a quarter turn apart, in radians", "interface": true},
-    "bolts": {"value": 4, "rule": "Four", "interface": true}
+    "bolt": {"value": "gearbox.bolt_r", "unit": "mm", "rule": "Radius of the bolt circle", "interface": true},
+    "segments": {"value": "gearbox.round_small", "rule": "Small holes"},
+    "ring_segments": {"value": "gearbox.round_ring", "rule": "Smooth to the eye and to the gear"},
+    "quarter": {"value": "gearbox.quarter", "rule": "The bolts, a quarter turn apart, in radians", "interface": true},
+    "bolts": {"value": "gearbox.bolts", "rule": "Four", "interface": true}
   }
 }

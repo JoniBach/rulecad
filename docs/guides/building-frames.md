@@ -204,11 +204,11 @@ Then check it:
 npx cad check frame/box
 ```
 
-It took 15 seconds, and fails one check, `frame.tip`: pushed along y at the top with 20 N (a hand steadying it), the
-box tips forward over its front feet, z1.a and z2.a, lifting the back ones. Its 5 kg sits on x3, right above those
-feet, so only the beams' own 2.2 kg holds the box down, and about 8 N at the top tips it. A foot stands on the floor,
-and the floor never holds it down, so `cad check` takes moments about the feet's edges rather than trusting a solve
-that would. There are two ways to put it right:
+It takes a quarter to half a minute, depending on the machine, and fails one check, `frame.tip`: pushed along y at the
+top with 20 N (a hand steadying it), the box tips forward over its front feet, z1.a and z2.a, lifting the back ones. Its
+5 kg sits on x3, right above those feet, so only the beams' own 2.2 kg holds the box down, and about 8 N at the top tips
+it. A foot stands on the floor, and the floor never holds it down, so `cad check` takes moments about the feet's edges
+rather than trusting a solve that would. There are two ways to put it right:
 
 - Carry the load over the middle: half of it on the back beam too (`npx cad set frame/box loads.0.mass=2.5`, then
   `npx cad add load frame/box --mass 2.5 --at x4.top@50%`). That is what `npm create rulecad -- --machine frame` does.
@@ -260,8 +260,9 @@ npx cad set frame/box frame.join.kind=bracket frame.join.fitting=printed frame.f
 ```
 
 (`"join": "blind"` stands for `{ "kind": "blind" }`, so it becomes `{ "kind": "bracket", "fitting": "printed" }`.) It
-checks, but warns that it racks 3.407 mm under a 20 N push at the top, against 0.95 mm, and works out what would cure
-it. The cheapest is one diagonal brace, which brings it to 0.825 mm.
+checks, but warns that it racks 3.263 mm under a 20 N push at the top, against 0.95 mm, and works out what each cure
+would do, as a stiffness: one diagonal brace makes it 25 N/mm, four times what it is. The cheapest that brings it
+under the limit is gussets at the corners of one bay, which bring it to 0.925 mm.
 
 ## 6. What the checks say
 
@@ -308,7 +309,8 @@ beams along x are the nearest their limit, at a margin of 17.8 times: the 0.047 
 `npx cad frame frame/box --size --write` writes the profiles it chose into the assembly, and where nothing changes, as
 here, says so and writes nothing, so the box stays a generated one. Before it writes, it checks the design it would
 write as `cad check` does, and writes nothing that would fail: it names the checks instead, so fix what they say or
-take the profile that breaks them out of the list. A printed foot written in takes its new profile's screw and tapped
+take the profile that breaks them out of the list. The sags and margins `--size` prints are those of the frame as it
+would be written, so they are the ones `cad check` gives afterwards. A printed foot written in takes its new profile's screw and tapped
 end (a 1515's M3, a 2020's M5).
 
 ## 7. Nuts, and parts on a beam
@@ -398,7 +400,9 @@ mark's sheet. It refuses a design whose check fails.
   diagonals to accept all rest on them, and say so.
 - A spec sheet's section figures are taken as printed; the outline the kit draws is from the interface dimensions, so
   a section with webs or hollows the sheet does not dimension comes out different (a warning past 5%), and the checks
-  use the sheet's figures. Only a measured outline (`cad measure`) is the true shape.
+  use the sheet's figures. Each beam's own line reads the other way round: it gives the beam's mass from the drawn
+  section (201.28 g for an upright of the box, from its 182.49 mm²) and the sheet's beside it (204.25 g), while the
+  frame is solved with the sheet's (2.017 kg of beams). Only a measured outline (`cad measure`) is the true shape.
 - The kit arranges a generated frame's corners for `blind`, `end-tap`, `bracket`, `gusset`, `hidden`, `anchor` and
   `cube` joins, and builds them with a screw it draws (blind, end-tap) or with a fitting given (a printed bracket or
   gusset, a bought one by its set); a cube's node, or a bracket, gusset, hidden or anchor join with no fitting, is

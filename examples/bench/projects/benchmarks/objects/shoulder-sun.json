@@ -4,7 +4,8 @@
   "title": "Shoulder sun",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "The sun on the motor's shaft, with a hub up through both stages.",
@@ -24,26 +25,26 @@
   },
   "variables": {
     "gap": {
-      "value": 0.3,
+      "value": "benchmarks.gear_gap",
       "unit": "mm",
       "rule": "Clear of the base"
     },
     "module": {
-      "value": 1,
+      "value": "benchmarks.module",
       "unit": "mm",
       "rule": "The gears'"
     },
     "teeth": {
-      "value": 18,
+      "value": "benchmarks.sun_teeth",
       "rule": "As the planets' first step"
     },
     "width": {
-      "value": 8,
+      "value": "benchmarks.gear",
       "unit": "mm",
       "rule": "The first stage"
     },
     "hub": {
-      "value": 12,
+      "value": "benchmarks.sun_hub",
       "unit": "mm",
       "rule": "Inside the planets' second step"
     },
@@ -67,7 +68,7 @@
       }
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

@@ -4,7 +4,8 @@
   "title": "Shoulder output ring",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "The output ring on a plain round flange, printed flange down and fitted upside down. Four pilot holes take the arm.",
@@ -46,7 +47,7 @@
       "rule": "The flange, on the bed"
     },
     "width": {
-      "value": 8,
+      "value": "benchmarks.gear",
       "unit": "mm",
       "rule": "The ring's face"
     },
@@ -56,30 +57,30 @@
       "rule": "Round the 57-tooth ring"
     },
     "module": {
-      "value": 1,
+      "value": "benchmarks.module",
       "unit": "mm",
       "rule": "The gears'"
     },
     "teeth": {
-      "value": 57,
+      "value": "benchmarks.out_teeth",
       "rule": "The output ring"
     },
     "bolt": {
-      "value": 20,
+      "value": "benchmarks.bolt_r",
       "unit": "mm",
       "rule": "Radius of the arm's bolt circle"
     },
     "bolts": {
-      "value": 4,
+      "value": "benchmarks.bolts",
       "rule": "Four bolts"
     },
     "half_turn": {
-      "value": 180,
+      "value": "benchmarks.half_turn",
       "unit": "deg",
       "rule": "Degrees to radians"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

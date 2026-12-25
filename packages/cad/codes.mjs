@@ -284,6 +284,12 @@ export const codes = {
     meaning: 'The edit would leave a rule set that its check fails, so nothing was changed.',
     fix: 'Read the reason in the message, and give the rule what it needs.',
   },
+  'edit.twice': {
+    levels: ['refused'],
+    meaning:
+      'The key an edit would change, or an object it is in, is written more than once in the file. Only the last is read, so an edit could change one that is not.',
+    fix: 'Remove all but one of them from the file by hand, then make the edit again.',
+  },
   'edit.unread': {
     levels: ['refused', 'info'],
     meaning: 'A name is not a rule this check can read, or the frame was not expanded here.',
@@ -793,8 +799,9 @@ export const codes = {
   },
   'option.value': {
     levels: ['refused'],
-    meaning: 'An option needs a value after it.',
-    fix: 'Give the value after the option.',
+    meaning:
+      'An option needs a value after it, was given one it cannot take (--depth abc), or takes none and was given one (--json=yes).',
+    fix: 'Give the value after the option, or joined to it by an = (--bump minor, --bump=minor); the message says what it takes.',
   },
   'outline.schema': {
     levels: ['fail'],
@@ -860,6 +867,18 @@ export const codes = {
     levels: ['pass'],
     meaning: 'An object marked as a reference is not printed, so it gets no print checks.',
     fix: 'Nothing to do.',
+  },
+  'program.limit': {
+    levels: ['refused'],
+    meaning:
+      'CAD_PROGRAM_SECONDS, the longest a program cad starts (git, gh) may run, is not a number of seconds, 0 or more.',
+    fix: 'Set it to a number of seconds (0 for no limit), or take it out of the environment for the usual limits.',
+  },
+  'program.stalled': {
+    levels: ['refused'],
+    meaning:
+      'A program cad started (git, or gh for a short link) had not finished within its time limit, so cad stopped it. The message names the program and what cad was doing.',
+    fix: 'Put right what held it up (a slow or broken network, a password or sign-in it was waiting for), then run the command again. CAD_PROGRAM_SECONDS, in seconds, gives the programs longer (0 for no limit).',
   },
   'project.exists': {
     levels: ['pass', 'refused'],
@@ -1061,6 +1080,11 @@ export const codes = {
     levels: ['refused'],
     meaning: 'There is no variable by that name.',
     fix: 'Use one of the variables the message lists, or add it with --new, a unit and a rule.',
+  },
+  'vars.literal': {
+    levels: ['info'],
+    meaning: "How many of the design's variables are bare numbers, out of all of them.",
+    fix: 'Nothing to do for a figure this design alone uses; put one that two designs share in a rule set, with its kind and source, and read it from there.',
   },
   'versions.link': {
     levels: ['refused'],

@@ -339,6 +339,28 @@ folder of PATH inside the workspace (npm puts the workspace's `node_modules/.bin
 not a full path, such as `.`. On Windows only a `.com` or `.exe` is taken. If one is not found, cad says which, and
 that it should be installed or its folder added to PATH.
 
+None of them is waited for without end:
+
+- git reading a workspace is given a minute;
+- what waits on a server or on you is given five: `git push`, `gh` making a Gist, and a release's commit and tag, whose
+  hooks and signing run as by hand;
+- Node checking a design's file for the line of a syntax error is given ten seconds, and the error is said without its
+  line where that runs out;
+- the file browser of `--open` alone has no limit: on a computer with no desktop it is the slicer itself, open until
+  you close it.
+
+A program that has not finished by then is stopped, and cad says in one sentence which
+program it was and what cad was doing (`program.stalled`): most often git or gh is held up by a slow or broken network,
+or waits for a password it has no way to ask for.
+
+To give them longer, set `CAD_PROGRAM_SECONDS` to a number of seconds,
+the limit for every program (`0` for no limit: a very slow network, a pre-commit hook that runs for minutes).
+
+git is started with `GIT_TERMINAL_PROMPT=0`, so one with no saved sign-in for a server fails at once and says so,
+rather than waiting at a prompt for a name and password that nobody sees when a program runs cad. So `cad release
+--push` needs a sign-in git can use without asking (a credential helper, an SSH key in an agent); to have git ask at
+the terminal as before, set `GIT_TERMINAL_PROMPT=1` yourself, which cad leaves as you set it.
+
 A workspace that comes with its `.git` folder (in an archive, or copied) brings git's settings and hooks with it, and
 those can name programs for git to run. The git commands cad runs to read a workspace (its releases, what has changed
 since) run none of them: each is started with git's file system monitor off, its hooks looked for where there are

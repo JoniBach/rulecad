@@ -4,7 +4,8 @@
   "title": "Motor stand",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "A plate and a foot: clamp the foot to a table edge and the motor bolts to the back of the plate, its shaft sticking out over the edge. The dial, the mesh rig and the shoulder bolt to the front, on the same four holes. Prints on its front face, as a plain rectangle.",
@@ -56,12 +57,12 @@
       "rule": "As wide"
     },
     "plate": {
-      "value": 5,
+      "value": "x1c.layer * 25",
       "unit": "mm",
       "rule": "Twenty-five layers: stiff under the motor, and its screws reach the motor's thread through it (motor.mount checks both)"
     },
     "corner": {
-      "value": 3,
+      "value": "benchmarks.corner",
       "unit": "mm",
       "rule": "Corners rounded so they stay down"
     },
@@ -86,7 +87,7 @@
       "rule": "Each gusset"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

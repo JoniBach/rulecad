@@ -129,9 +129,9 @@ test('frame sizing: a box drawn in 3030 and written in 2020 takes the 2020 feet 
 test('frame sizing: a write whose design would fail cad check is refused, naming the checks, and nothing is written', () => {
   const { cad, done, read, file } = frames();
   try {
-    // A post and an arm drawn in item's 3030, each its own group. Sized, the post goes down to MISUMI's 2020; the arm,
-    // still item's 3030, holds it with an M6 button screw whose head, 3.3 mm high, does not fit under the 2020's lips
-    // (2.95 mm of room at its full width): cad check fails fasten.seat, so the write is refused
+    // A post and an arm drawn in item's 3030, one group, sized to a sag of 50 mm at the arm's tip, a limit of the
+    // sizing's own. MISUMI's 2020 meets that, but cad check holds the tip to frame.limit, 3 mm: it fails
+    // frame.deflection, so the write is refused
     fs.mkdirSync(path.dirname(file('arm')), { recursive: true });
     fs.writeFileSync(
       file('arm'),
@@ -143,16 +143,24 @@ test('frame sizing: a write whose design would fail cad check is refused, naming
           { id: 'y1', beam: { profile: '3030-item-6' }, from: [0, 15, 385], to: [0, 315, 385] },
         ],
         joins: [{ kind: 'blind', a: 'y1.a', b: 'z1.top@385' }],
-        loads: [{ mass: 0.5, at: 'y1.b' }],
-        frame: { supports: { 'z1.a': 'fixed' }, size: { profiles: ['2020-misumi-hfs5', '3030-item-6'] } },
+        loads: [{ mass: 2, at: 'y1.b' }],
+        frame: {
+          supports: { 'z1.a': 'fixed' },
+          limit: 3,
+          size: {
+            profiles: ['2020-misumi-hfs5', '3030-item-6'],
+            groups: { all: ['z1', 'y1'] },
+            limits: { deflection: 50 },
+          },
+        },
       }),
     );
     assert.deepEqual(fails(cad.findings('check', 'frame/arm', '--json')), [], 'as drawn, it passes');
     const before = read('arm');
     for (const more of [[], ['--dry-run']]) {
-      const out = cad.refused('fasten.seat', 'frame', 'frame/arm', '--size', '--write', ...more);
-      assert.match(out, /cad check would fail 1 check \(fasten\.seat\), so nothing is written/);
-      assert.match(out, /does not fit under the lips of z1's slot/);
+      const out = cad.refused('frame.deflection', 'frame', 'frame/arm', '--size', '--write', ...more);
+      assert.match(out, /cad check would fail \d checks? \(frame\.deflection[^)]*\), so nothing is written/);
+      assert.match(out, /y1 at y1\.b sags [\d.]+ mm/);
     }
     assert.equal(read('arm'), before);
   } finally {

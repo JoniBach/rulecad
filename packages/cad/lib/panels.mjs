@@ -26,7 +26,7 @@ import { referenceBuilt } from './bought.mjs';
 import { THROUGH } from './slotnuts.mjs';
 import { ops as booleans } from '@rulecad/shapes';
 import { madeName } from './made-names.mjs';
-import { mm2 as mm, dot, sub, add, cross, unit } from './helpers.mjs';
+import { mm2 as mm, dot, sub, add, cross, unit, passOn, reason } from './helpers.mjs';
 
 /**
  * The names a panel's build gives the items and joints it makes: each an ending after the panel item's id
@@ -237,7 +237,7 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
       try {
         own = clipWith(e, P.nut);
       } catch (x) {
-        throw new Error(`${what}: ${String(x.message).replace(/^\w+: /, '')}`);
+        passOn(x, `${what}: ${reason(x)}`);
       }
       if (P.nut) return own;
       for (const thread of [own.thread, null])
@@ -253,7 +253,7 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
     try {
       panelModel(sheet, T, { size: [1, 1], corner: 0 });
     } catch (x) {
-      throw new Error(`${what}: ${String(x.message).replace(/^panelModel: /, '')}`);
+      passOn(x, `${what}: ${reason(x, 'panelModel')}`);
     }
     if (door) {
       const H = edges.find((e) => e.id === door.hinge);
@@ -265,7 +265,7 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
           ...(door.load != null ? { load: door.load } : {}),
         });
       } catch (x) {
-        throw new Error(`${what}: ${String(x.message).replace(/^\w+: /, '')}`);
+        passOn(x, `${what}: ${reason(x)}`);
       }
       const probe = latchModel(H.profile, { sheet: T, standoff: hm.standoff, given: given(H), material }),
         clip = clipFor(H);

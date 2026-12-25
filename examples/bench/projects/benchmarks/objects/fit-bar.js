@@ -2,7 +2,7 @@
 // solid rectangle and no hole carries the first layer's squash. Row 1 plain holes, row 2 D-bores for a 5 mm shaft,
 // row 3 M3 pilots, each labelled with its drawn diameter.
 import jscad from '@jscad/modeling'
-const { cuboid, cylinder, roundedRectangle } = jscad.primitives
+const { cylinder, roundedRectangle } = jscad.primitives
 const { extrudeLinear } = jscad.extrusions
 const { translate, rotateX, center } = jscad.transforms
 

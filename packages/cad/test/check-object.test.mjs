@@ -108,7 +108,16 @@ test("checkObject gives the template box's findings as cad check --json gave the
     const { findings, ...about } = before;
     const now = slashes(checkInLibrary(ws, 'home/box'));
     assert.deepEqual(now.about, about);
-    assert.deepEqual(now.findings, findings);
+    // (the one finding added since: how many of its variables are bare numbers, issue #544)
+    const isShare = (f) => f.code === 'vars.literal';
+    assert.deepEqual(
+      now.findings.filter(isShare).map((f) => [f.level, f.values]),
+      [['info', { literal: 2, total: 6 }]],
+    );
+    assert.deepEqual(
+      now.findings.filter((f) => !isShare(f)),
+      findings,
+    );
   } finally {
     done();
   }

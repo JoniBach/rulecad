@@ -469,21 +469,22 @@ result.mechanism;  // { travel (mm, the output along its direction), input (mm, 
                    //   firstTravel (mm, how far the first step moved the output, either way), barelyMoves (true or false) }
 ```
 
-**Time and memory.** 40 × 20 cells: about 230 steps, 4 seconds, 70 MB (measured on a laptop, in Node).
+**Time and memory.** 40 × 20 cells: about 200 steps, 4 seconds, 70 MB (measured on a laptop, in Node).
 
 That one is the force inverter, the classic test: a block pushed at its left edge whose right edge moves the other
 way. The springs matter: the output's stands for what the mechanism works against, the input's for what pushes it;
 softer springs give more travel and a smaller advantage. The travel's gradient (an adjoint solve with the output's
 direction as the load) agrees with finite differences.
 
-**Check that it moves.** Where a mechanism's run ends is sensitive: a change of a millionth in the volume asked for,
-or another machine, can turn a layout that moves its output nearly 2 mm into one that barely moves. A layout that does
-not move keeps any stress limit, so it can look like a good result. The run starts from an even block, whose output
+**Check that it moves.** Where a mechanism's run ends is sensitive to what you ask for: under a stress limit, or
+without `robust`, a small change in the volume can turn a layout that moves its output well into one that hardly moves
+([The same run on every machine](#the-same-run-on-every-machine)). A layout that does not move keeps any stress limit,
+so it can look like a good result. The run starts from an even block, whose output
 moves a little the way it is pushed; if the output of the design as made travels less than that first step's
 (`firstTravel`), the wrong way or hardly at all, `result.mechanism.barelyMoves` is true and `result.warnings` says
 so. Run it again with the volume a hair either side (0.3001 or 0.2999 in place of 0.3), or a looser limit. A working
-inverter's output moves 8 to 40 times as far as the first step's; the PLA inverter below, held still under a strain
-limit, moved a sixth as far.
+inverter's output moves 7 to 34 times as far as the first step's; the PLA inverter below, optimised under a strain
+limit, once ended moving a sixth as far.
 
 Left to itself, mechanism synthesis makes point hinges: a joint one cell wide and half empty is the most compliant
 there is, and no printer makes it. So a mechanism is optimised robustly (Wang, Lazarov and Sigmund 2011): its travel
@@ -494,7 +495,7 @@ stiffness (which goes as the width cubed), so `result.mechanism` reports what th
 less than the run's progress figures suggested. `result.mechanism.copies` gives the eroded and dilated copies' travels.
 
 The eroded copy alone leaves the dilated one free to stiffen: made a little thick, the hinges of the PLA inverter
-below fill in and its output moves 0.013 mm against 0.35 mm as made. With `robust: true` the worst of the three copies
+below fill in and its output moves 0.014 mm against 1.54 mm as made. With `robust: true` the worst of the three copies
 is optimised, by the bound formulation (Bendsøe, Olhoff and Taylor 1983, as Wang, Lazarov and Sigmund 2011 use it):
 one more variable z is minimised under each copy's minus travel over the first step's, z for each, so whichever
 copy moves least is the one improved. Two more things come with it, as in da Silva, Beck and Sigmund (2019): the filter
@@ -503,17 +504,82 @@ edge survives erosion and the copies cheat there; and so the cells at the suppor
 
 | PLA inverter, 1 mm cells, 10 N | Travel as made | Made thin | Made thick | Space used |
 |---|---|---|---|---|
-| Eroded copy (default) | 0.35 mm | 16.5 mm | 0.013 mm | 29.8% |
-| Worst of three (`robust`) | 2.56 mm | 1.50 mm | 1.50 mm | 23.3% |
+| Eroded copy (default) | 1.54 mm | 16.5 mm | 0.014 mm | 29.8% |
+| Worst of three (`robust`) | 1.74 mm | 1.74 mm | 1.74 mm | 27.9% |
 
-The worst copy moves about 115 times as far. (Made a little thin, the default layout's hinges all but part, so it
-moves far and weakly. These layouts are sensitive to where the run goes: a volume of 0.300001 or 0.29999 in place
-of 0.3 moves the default layout's output 0.70 or 0.12 mm, so read these as one run's figures. Before its travel was
-divided by the first step's, the same layout moved 1.87 mm.) The robust layout leaves its volume unused (more material would not move the
-worst copy further). On these cells, with a 1.5 mm filter, it keeps two joints where cells meet only at a corner, in all
-three copies: a hinge a node wide. A wider filter is the cure in principle; at 2.5 mm on 1 mm cells the inverter moved
-0.02 mm, so on cells this coarse the robust inverter is a layout to read, not a part to print: its members are one
-and two cells wide, and the smoothed outline (`outlines`) loses them, drawing it in pieces.
+The worst copy moves about 120 times as far. (Made a little thin, the default layout's hinges all but part, so it
+moves far and weakly.) The robust layout leaves some of its volume unused (more material would not move the worst copy
+further). On these cells, with a 1.5 mm filter, it still has joints where cells meet only at a corner: a hinge a node
+wide. A wider filter is the cure in principle; at 2.5 mm on 1 mm cells the inverter's worst copy moved 0.02 mm, so on
+cells this coarse the robust inverter is a layout to read, not a part to print: some of its members are one and two
+cells wide, and the smoothed outline (`outlines`) loses them, drawing it in pieces.
+
+### The same run on every machine
+
+A run is thousands of sums, and the last digits of a sum differ a little from one kind of computer to another. A
+mechanism has many layouts that move its output nearly as well, so that hair's difference could lead the run to
+another one, as a volume of 0.300001 in place of 0.3 did. Two things were changed for it, and they settle what a
+`robust` run improves, the copy that moves least, though not every figure of a mechanism.
+
+**A mechanism takes steps half as long as the other layouts'**: a step changes a cell's density by 0.1 at most, not
+0.2, and the design counts as still at a change of 0.005, not 0.01. (`optimise(spec, { move, tol })` sets them
+yourself.) The inverters above, at three volumes a hair apart, with each setting tried (the output's travel as made
+in mm, on Linux; for the `robust` run its copy that moves least too, where it was measured):
+
+| Longest step, still at | PLA inverter at 0.29999, 0.3, 0.300001 | The same, `robust` | Its copy that moves least | Force inverter (E 1) |
+|---|---|---|---|---|
+| 0.2, 0.01 (before) | 0.12, 0.35, 0.70 | 2.54, 2.53, 4.84 | 1.44, 1.49, 1.72 | 1.53, 1.58, 1.55 |
+| 0.1, 0.01 | 1.40, 1.05, 1.28 | 3.06, 3.06, 3.07 | 1.78, 1.78, 1.78 | 1.55, 1.58, 1.58 |
+| **0.1, 0.005 (now)** | **1.61, 1.54, 1.63** | **1.73, 1.74, 1.74** | **1.70, 1.74, 1.74** | **1.49, 1.60, 1.56** |
+| 0.05, 0.0025 | 1.93, 1.23, 1.46 | 1.79, 1.78, 1.77 | 1.30, 1.28, 1.28 | 1.65, 1.66, 1.67 |
+| 0.2, 0.01, the penalty raised in stages (1, 2, 3) | 2.04, 0.11, 4.37 | 4.32, 4.99, 4.94 | not recorded | 0, 0, 0 |
+| 0.2, 0.01, the edges sharpened in stages half as big | 0.15, 0.34, 0.19 | 2.63, 2.17, 2.72 | not recorded | 1.54, 1.55, 1.56 |
+
+(The trials were run before the rule below changed. With it, the second and fourth rows' `robust` runs give the same
+figures as shown; the last two rows' cannot be run again, as `optimise` has no such settings.)
+
+**A `robust` run ends only once its figure has held.** When the edges are last sharpened, the travel of the copy made
+thin falls to nothing, then climbs back over some 50 steps, in fits and starts. The run is done when the travel of the
+copy that moves least has stopped improving: within 0.1% over 10 steps. It used to compare only the first of those
+steps with the last, so a step that happened to match the one 10 before it ended the run part way up the climb. On
+Linux a volume of 0.300011 stopped the inverter above so, its figure 0.85% apart over those steps and its thin copy at
+1.57 mm; on Windows, with its equations solved by multigrid, it ended with its thin copy at 1.55 mm, where the other
+runs there gave 1.73 to 1.75 mm. Now the figure must hold within 0.1% at every one of the 10 steps, and the Linux run
+ends at 1.75 mm. The other kinds of run still compare the first step with the last, as they always have.
+
+That takes more steps: 238 to 298 at the 121 volumes below, where it took 226 to 290, and at 73 of them the old run
+had ended with its figure still changing (by up to 3.2% over those 10 steps). Every run here was given `steps: 400`.
+The default for a flat part is 300, which the longest of them only just fits, so give a robust mechanism 400; a run
+whose steps ran out says so (`converged` false), and may have stopped part way up the same climb.
+
+**With `robust: true` the copy that moves least holds.** That copy is what the run improves, and what a maker can
+count on: `Math.min(travel, copies.eroded, copies.dilated)` of `result.mechanism`. On Linux, at each of the 121
+volumes from 0.29994 to 0.30006 a millionth apart, it moved 1.64 to 1.75 mm, and 1.68 to 1.75 mm at all but one of
+them (1.57 to 1.75 mm before the rule changed). With the equations solved two other ways, whose last digits differ as
+another machine's do (`method: 'mg'` at 0.29999, 0.3 and 0.300001, and `'cg'` at the last two; at 0.29999 `'cg'` gives
+up on a step, as it did before), it moved 1.73 to 1.78 mm. topopt's tests hold it within a tenth, from run to run and of
+1.74 mm, at five runs on each kind of machine they run on, and print what each gave: 1.70 to 1.75 mm on Linux (Node 22
+and 24) and 1.72 to 1.75 mm on Windows. It has not been measured on macOS. A tenth is not far off: the least and the
+most of all the Linux runs above, 1.64 and 1.78 mm, are 8.9% apart.
+
+**Its travel as made holds less well.** As made the output moves at least as far as that copy, and most often the
+same: 1.69 to 1.76 mm at 114 of the 121 volumes. At the other 7 (0.300003 is the nearest to 0.3) it moved 2.68 to
+3.05 mm, and 3.07 mm by `'cg'` at 0.300001: another layout, whose thin and thick copies move as far as the others' do
+while its copy as made moves nearly twice as far. A robust run improves only the copy that moves least, so nothing in
+it chooses between the two layouts, and a hair's difference still does. No setting has been tried against this, so
+plan on the copy that moves least, and read `travel` as what this one run gave.
+
+**Without `robust` the travel as made does not hold, and no setting tried makes it.** The three volumes in the table
+agree at the kept setting, but 0.300002 moved the output 1.02 mm, 0.300005 1.80 mm, and `method: 'cg'` at 0.3 0.94 mm.
+The reason is what that run improves: only the copy made a little thin, which moved 16.1 to 16.5 mm in every one of
+them. Many layouts serve that copy equally well and move differently as made, so the travel as made rests on where the
+run happens to stop: kept going to 800 steps, it fell to 0.14 mm while the thin copy still moved 16.5 mm. Shorter steps
+do narrow it (0.94 to 1.80 mm, where it was 0.12 to 0.70 mm), and the tests hold the thin copy's travel within a tenth
+and the travel as made to at least 0.8 mm.
+
+A bigger change in the volume can lead further away. Without `robust`, a volume of 0.301 or 0.3001 moved the output
+1.72 or 1.53 mm, but 0.2999 moved it 0.87 mm and 0.299, 0.40 mm. With `robust` the same four volumes gave 1.74 to
+2.53 mm as made, and no copy moved less than 1.48 mm. So use `robust` for a mechanism you mean to make.
 
 ### A mechanism's strength
 
@@ -534,13 +600,14 @@ const result = optimise(discretise({ ...inverter, material: { E: 2680, nu: 0.36 
 result.stress; // { peak, limit, strain, strainLimit, force, travel }
 ```
 
-**Time and memory.** The inverter above with its strength checked: about 230 steps, 8 seconds, 75 MB.
+**Time and memory.** The inverter above with its strength checked: about 220 steps, 8 seconds, 75 MB.
 
 `peak` is the largest von Mises stress in the design as made (cells at least half solid) under the input force;
 `force` is the input force that takes the peak to the limit, and `travel` how far the output moves then. The part is
 linear, so both are the input force and the output's travel times limit over peak. For the PLA inverter above (40 by
-20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), the peak is 5.0 MPa and the output moves 0.35 mm,
-so at 0.3% (8.04 MPa) it may be pushed with 10 × 8.04 / 5.0 = 16 N, its output then 0.56 mm along.
+20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), the peak is 17.9 MPa and the output moves 1.54 mm,
+so at 0.3% (8.04 MPa) it may be pushed with only 10 × 8.04 / 17.9 = 4.5 N, its output then 0.69 mm along. (These are one
+run's figures: without `robust`, a hair's difference in the volume or the sums peaked it at 11 to 30 MPa.)
 
 Without `robust`, the limit checks the layout and does not shape it. With `robust: true` the mechanism is optimised
 under it, as in da Silva, Beck and Sigmund (2019): every cell's limit on each of the three copies, kept by the
@@ -552,27 +619,29 @@ solid carry huge stresses, held the output still: the travel went to 0 at every 
 
 | PLA inverter, 10 N, limit 0.15% (4.02 MPa) | Peak as made | Made thin | Made thick | Travel as made | Worst copy |
 |---|---|---|---|---|---|
-| Checked only (default) | 5.00 MPa | | | 0.35 mm | 0.013 mm |
-| Optimised under it (`robust`) | 0.28 MPa | 0.003 MPa | 1.26 MPa | 0.008 mm | 0.008 mm |
+| Checked only (default) | 17.9 MPa | | | 1.54 mm | 0.014 mm |
+| Optimised under it (`robust`) | 1.30 MPa | 0.09 MPa | 4.78 MPa | 0.071 mm | 0.067 mm |
 
-**Experimental: the figures above are one machine's.** A mechanism optimised under a limit is sensitive to the
-floating point of the machine it runs on. The same problem in CI ended within 2% of the limit with the worst copy
-moving 0.55 mm and in more than one piece (macOS), 5.7% over (Linux), and within 2% (Windows). It cuts the
-checked-only layout's peak, but check the result as drawn (`cad check` finds loose pieces) before
-printing it, and read its peak in `result.stress`. Making it hold the same on every machine is left. Since the method
-of moving asymptotes was rewritten (0.4.0), the run in the table ends well under the limit but hardly moving; with a
-volume of 0.300001 or 0.29999 in place of 0.3 its output moves 0.77 or 0.56 mm, and the code before the rewrite did
-the same (0.66 mm at 0.300001): the result is that sensitive to where the run goes, so try a volume a hair either side
-when one barely moves. A run that ends like the one in the table now says so (`barelyMoves`, and a warning), and
-topopt's own test that this inverter still moves is kept as a known failure (marked to do) until it holds on every
-machine.
+**Experimental: the figures above are one machine's.** A mechanism optimised under a limit is still sensitive to a
+hair's difference, in the volume or in the sums of the machine it runs on: shorter steps settle a mechanism without a
+limit (above), not this one. The run in the table ends well under the limit but moves little, and its 400 steps ran
+out with its travel still changing (a tenth over the last 10); with a volume of 0.300001 or 0.29999 in place of 0.3 its
+output moves 0.55 or 0.12 mm (0.57 and 0.93 mm with the longer steps).
+More steps do not settle it: given 1,200 it ran them all, the travel of its copy that moves least never within 1.4%
+over 10 steps (0.1% would end the run), and `converged` was false as it is at 400. Before, it ended at step 369 and
+said it had settled, on a step that happened to match the one 10 before it.
+It cuts the checked-only layout's peak, but check the result as drawn (`cad check` finds loose pieces) before printing
+it, read its peak in `result.stress` and its travel in `result.mechanism`, and try a volume a hair either side when it
+hardly moves. Making it hold the same on every machine is left: topopt's own test that this inverter still moves is kept
+as a known failure (marked to do) until it does.
 
-Before the rewrite, on one machine, the design as made kept to the limit (4.03 MPa) and still moved its output 1.9 mm. Made a little thick, its peak was 66% over:
-the dilated copy's limits are in the problem but did not hold by the time it settled (its stopping test is the travel,
-not the limit). So read `result.stress.copies` before trusting a thick print, and keep the input force under the
-`force` reported. Earlier tries, without the three copies: the augmented Lagrangian added to the eroded copy's travel
-(the travel went to 0), and the stresses' p-norm (p = 8) as a second limit after de Leon, Alexandersen, Fonseca and
-Sigmund (2015), with Le et al.'s (2010) correction (the final peaks missed the limit by up to 80%).
+Before the method of moving asymptotes was rewritten (0.4.0), on one machine, the design as made kept to the limit (4.03
+MPa) and still moved its output 1.9 mm. Made a little thick, its peak was 66% over: the dilated copy's limits are in the
+problem but did not hold by the time it settled (its stopping test is the travel, not the limit). So read
+`result.stress.copies` before trusting a thick print, and keep the input force under the `force` reported. Earlier
+tries, without the three copies: the augmented Lagrangian added to the eroded copy's travel (the travel went to 0), and
+the stresses' p-norm (p = 8) as a second limit after de Leon, Alexandersen, Fonseca and Sigmund (2015), with Le et al.'s
+(2010) correction (the final peaks missed the limit by up to 80%).
 
 ## Checked against the published code
 

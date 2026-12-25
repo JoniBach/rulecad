@@ -262,21 +262,39 @@ export function unlistedError(dir) {
 // as any other's. Before, such a path was taken for one outside the workspace and read without a look, so a link in
 // rules/ to a file of yours elsewhere was read through it (issue #500). Found by the disc itself: the first folder on
 // the path that is the workspace's folder (the same device and file number), never by comparing names.
-function ownSpelling(abs, roots) {
+// The numbers are read in full (bigint): Windows numbers a file with 64 bits, more than a plain number holds, so two
+// folders whose numbers differ only in their last digits read as one number, and a folder elsewhere was taken for the
+// workspace's. `sure`: for a caller that lets a file in on the match (designProject), the folder must also be the
+// workspace's by the full name the system itself gives it (realpathSync.native: every link followed, a short name
+// written out), since a disc may number two folders alike (a copy of a whole disc keeps its numbers, and a network
+// share may number none of its files apart). The callers that only look harder at a match (ownFile, noLinksOut) go by
+// the numbers alone: for them a folder wrongly taken for the workspace's is a file looked at that need not have been.
+function ownSpelling(abs, roots, { sure = false } = {}) {
   for (const r of roots) if (within(r, abs)) return abs;
+  const numbers = (f) => fs.statSync(f, { bigint: true });
   let x;
   try {
-    x = fs.statSync(roots[0]);
+    x = numbers(roots[0]);
   } catch {
     return abs; // (no workspace folder there: nothing of it to name)
   }
   if (!x.ino) return abs; // (a disc that numbers no files, as some give 0 for each: one number would match every folder)
+  const fullName = (f) => {
+    try {
+      return fs.realpathSync.native(f);
+    } catch {
+      return null; // (a disc that can't say: not known to be the same folder)
+    }
+  };
   const disc = path.parse(abs).root, // (/, or C:\ on Windows: never C: alone, which is a folder of its own there)
     parts = abs.slice(disc.length).split(path.sep).filter(Boolean);
   for (let i = 0; i <= parts.length; i++) {
     try {
-      const y = fs.statSync(path.join(disc, ...parts.slice(0, i)));
-      if (y.ino === x.ino && y.dev === x.dev) return path.join(roots[0], ...parts.slice(i));
+      const at = path.join(disc, ...parts.slice(0, i)),
+        y = numbers(at);
+      if (y.ino !== x.ino || y.dev !== x.dev) continue;
+      if (sure && (fullName(at) === null || fullName(at) !== fullName(roots[0]))) continue; // (alike by number only)
+      return path.join(roots[0], ...parts.slice(i));
     } catch {
       return abs; // (a folder on the way not there: nor is anything below it)
     }
@@ -483,12 +501,19 @@ export function designProject(file, options) {
       // (not on the disk, as in a workspace held in memory: read as it is named)
     }
   }
-  if (place) return place;
+  // (or with the workspace's folder spelt another way, found by the disc itself: Windows has a short name for a folder,
+  // C:\Users\RUNNER~1 for C:\Users\runneradmin, which realpathSync leaves as it was typed, so the workspace reached by
+  // one name and the design named by the other were two places, and the design was refused as outside the workspace. Only
+  // the workspace's folder is spelt anew, so a link below it is still the sandbox's. `sure`: a design is let in on this
+  // match, so the folder must be the workspace's by its full name too, not by its numbers alone)
   const root = wsRoot(),
-    inside = within(root, at) || within(wsReal(), at),
+    own = writesInMemory() ? at : ownSpelling(at, [root, wsReal()], { sure: true });
+  if (!place && own !== at) place = designPlace(own, isProjects);
+  if (place) return place;
+  const inside = within(root, own) || within(wsReal(), own),
     shown = inside
       ? path
-          .relative(within(root, at) ? root : wsReal(), at)
+          .relative(within(root, own) ? root : wsReal(), own)
           .split(path.sep)
           .join('/')
       : at;
@@ -497,7 +522,7 @@ export function designProject(file, options) {
     inside
       ? `${shown} is not in a project's objects folder, so the design isn't run: a design file belongs in its project's objects folder, as projects/<project>/objects/<name>.js with its .json beside it, and reads only the files of that project. Move the two files into the objects folder of a project in the workspace's projects folder, and name the design as <project>/<name>`
       : `${shown} is outside this workspace, so the design isn't run: a design file belongs in its project's objects folder in this workspace, as projects/<project>/objects/<name>.js with its .json beside it, and reads only the files of that project. Run cad in that design's own workspace, or copy the design into a project of this one`,
-    { file: at },
+    { file: own },
   );
 }
 

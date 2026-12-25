@@ -24,6 +24,22 @@
     "fore_mid": {"value": "fore_low + arm_mid", "unit": "mm", "rule": "The holder's bolts, level with the middle of the forearm", "kind": "default", "source": "The stack", "checked": "2026-11-09"},
     "arm_mid": {"value": 4, "unit": "mm", "rule": "Half the forearm's 8 mm thickness", "kind": "default", "source": "The stack", "checked": "2026-11-09"},
     "switch_pitch": {"value": 9.5, "unit": "mm", "rule": "Between the endstop's two mounting screws", "kind": "estimate", "source": "endstop-10t85 in @rulecad/rules (its mount_hole_spacing, an estimate there too), kept here so the base and the upper arm read one figure: measure your switch and set it here", "checked": "2026-12-20"},
-    "press": {"value": 1, "unit": "mm", "rule": "How far below the paper the pen tip sits at rest, so the leaf spring presses it down", "kind": "default", "source": "Sets the pen force through the guide's stiffness", "checked": "2026-11-09"}
+    "press": {"value": 1, "unit": "mm", "rule": "How far below the paper the pen tip sits at rest, so the leaf spring presses it down", "kind": "default", "source": "Sets the pen force through the guide's stiffness", "checked": "2026-11-09"},
+    "yoke": {"value": 16, "unit": "mm", "rule": "The forearm's yoke: how thick what it holds is (the pen holder, the grippers, the Z axis)", "kind": "default", "source": "EXAMPLES.md chapter 12", "checked": "2026-12-25"},
+    "yoke_x": {"value": 8, "unit": "mm", "rule": "Half the block held in the yoke, along the arm", "kind": "default", "source": "EXAMPLES.md chapter 12", "checked": "2026-12-25"},
+    "yoke_y": {"value": 9, "unit": "mm", "rule": "Half the block held in the yoke, across the arm", "kind": "default", "source": "EXAMPLES.md chapter 13", "checked": "2026-12-25"},
+    "yoke_bolt": {"value": 4, "unit": "mm", "rule": "Half the spacing of the yoke's two screws", "kind": "default", "source": "EXAMPLES.md chapter 12", "checked": "2026-12-25"},
+    "pen_x": {"value": 54, "unit": "mm", "rule": "From the yoke's screws to the pen", "kind": "default", "source": "EXAMPLES.md chapter 12", "checked": "2026-12-25"},
+    "home_r": {"value": 50, "unit": "mm", "rule": "The shoulder's home switch and the flag that meets it, from the shoulder's axis: outside the housing's posts", "kind": "default", "source": "EXAMPLES.md chapter 12", "checked": "2026-12-25"},
+    "flag": {"value": 4, "unit": "mm", "rule": "How thick a home switch's flag is", "kind": "default", "source": "EXAMPLES.md chapter 12", "checked": "2026-12-25"},
+    "switch_post_w": {"value": 14, "unit": "mm", "rule": "A switch post's width, for the switch's two screws", "kind": "default", "source": "EXAMPLES.md chapter 12", "checked": "2026-12-25"},
+    "switch_post_d": {"value": 12, "unit": "mm", "rule": "A switch post's depth", "kind": "default", "source": "EXAMPLES.md chapter 12", "checked": "2026-12-25"},
+    "switch_half": {"value": 3, "unit": "mm", "rule": "Half a switch's thickness: it lies on its post", "kind": "default", "source": "EXAMPLES.md chapter 12", "checked": "2026-12-25"},
+    "band_hole": {"value": 4, "unit": "mm", "rule": "A hole for a rubber band, or a cable tie to hook one on", "kind": "default", "source": "EXAMPLES.md chapter 12", "checked": "2026-12-25"},
+    "horn_t": {"value": 2, "unit": "mm", "rule": "How thick the servo's horn is drawn", "kind": "default", "source": "EXAMPLES.md chapter 13", "checked": "2026-12-25"},
+    "servo_pilot": {"value": 8, "unit": "mm", "rule": "How deep each of the gripper's servo screws goes into its post", "kind": "default", "source": "EXAMPLES.md chapter 13", "checked": "2026-12-25"},
+    "rod_gap": {"value": 20, "unit": "mm", "rule": "The Z axis's rods, each from the screw: wide enough to clear the nut's flange and take the load's tipping", "kind": "default", "source": "EXAMPLES.md chapter 13", "checked": "2026-12-25"},
+    "degree": {"value": 0.017453293, "rule": "Radians in a degree", "kind": "derived", "source": "π / 180", "checked": "2026-12-25"},
+    "round": {"value": 48, "rule": "Segments in a round", "kind": "default", "source": "EXAMPLES.md chapter 13", "checked": "2026-12-25"}
   }
 }

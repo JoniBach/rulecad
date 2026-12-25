@@ -4,7 +4,8 @@
   "title": "SG90 arm",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "A 60 mm arm that screws to a servo horn, with holes at known radii.",
@@ -29,17 +30,17 @@
       "rule": "From the output"
     },
     "bar": {
-      "value": 12,
+      "value": "benchmarks.lever_bar",
       "unit": "mm",
       "rule": "Width"
     },
     "thick": {
-      "value": 4,
+      "value": "x1c.layer * 20",
       "unit": "mm",
       "rule": "Twenty layers"
     },
     "corner": {
-      "value": 5,
+      "value": "benchmarks.lever_end",
       "unit": "mm",
       "rule": "Rounded ends"
     },
@@ -64,7 +65,7 @@
       "rule": "How far out"
     },
     "hole": {
-      "value": 3,
+      "value": "benchmarks.string",
       "unit": "mm",
       "rule": "For a string"
     },
@@ -84,7 +85,7 @@
       "rule": "A hole"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

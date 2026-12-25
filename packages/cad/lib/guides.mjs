@@ -42,7 +42,7 @@ import { massesCounted } from './carried.mjs';
 import { MOTOR_CHECK } from './motors.mjs';
 import { fittingModel } from './fittings.mjs';
 import { madeName } from './made-names.mjs';
-import { mm2 as mm } from './helpers.mjs';
+import { mm2 as mm, passOn, reason } from './helpers.mjs';
 
 const KEYS = {
   rail: ['id', 'kind', 'rail', 'carriage', 'on', 'from', 'length', 'carriages', 'nut', 'note'],
@@ -91,11 +91,21 @@ const { cylinder, cuboid, polygon } = jscad.primitives,
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
 const r3 = (x) => +x.toFixed(3),
   n3 = (x, d = 2) => String(Number(Number(x).toFixed(d)));
-const strip = (e) =>
-  String(e?.message ?? e).replace(
-    /^(railModel|guideFit|railTerms|railJigModel|wheelsModel|sliderModel|rodsLayout|beltLayout|beltPlateModel|beltClampModel|beltIdlerModel): /,
-    '',
-  );
+// The functions whose names lead the refusals said here again under the guide's own
+const GUIDE_MODELS = [
+  'railModel',
+  'guideFit',
+  'railTerms',
+  'railJigModel',
+  'wheelsModel',
+  'sliderModel',
+  'rodsLayout',
+  'beltLayout',
+  'beltPlateModel',
+  'beltClampModel',
+  'beltIdlerModel',
+];
+const strip = (e) => reason(e, ...GUIDE_MODELS);
 const G = 9.80665;
 
 /**
@@ -348,9 +358,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
         given: gv,
       });
     } catch (e) {
-      throw new Error(
-        `${sg && /screw|nut|support|coupler|motor/.test(String(e.message)) ? sc.what : what}: ${strip(e)}`,
-      );
+      passOn(e, `${sg && /screw|nut|support|coupler|motor/.test(String(e.message)) ? sc.what : what}: ${strip(e)}`);
     }
     if (!(from >= 0 && from + length <= B.length + 1e-9))
       throw new Error(
@@ -789,7 +797,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
         given,
       });
     } catch (e) {
-      throw new Error(`${what}: ${strip(e)}`);
+      passOn(e, `${what}: ${strip(e)}`);
     }
     if (!(from >= 0 && from + length <= B.length + 1e-9))
       throw new Error(
@@ -922,7 +930,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
     try {
       record.jig = railJigModel(B.profile, { rail: m.set, face, given: givenFor(context, B.profile.name) });
     } catch (e) {
-      record.jig = { error: String(e.message).replace(/^railJigModel: /, '') };
+      record.jig = { error: reason(e, 'railJigModel') };
     }
     guides.push(record);
   });
@@ -1003,7 +1011,7 @@ export function expandGuides(a, num, context = framesContext(), material = 'pla'
         given: givenFor(context, B.profile.name),
       });
     } catch (e) {
-      throw new Error(`${what}: ${strip(e)}`);
+      passOn(e, `${what}: ${strip(e)}`);
     }
     const own = (x) => {
       if (ids.has(x)) throw new Error(`${what}: ${x} is an item already: give the guide another id`);

@@ -4,7 +4,8 @@
   "title": "Shoulder clip",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "A flat tab screwed to a post, its nose over the output ring's flange. Print three.",
@@ -44,7 +45,7 @@
       "rule": "As wide as the post and a little"
     },
     "thick": {
-      "value": 3,
+      "value": "x1c.layer * 15",
       "unit": "mm",
       "rule": "Fifteen layers"
     },
@@ -54,7 +55,7 @@
       "rule": "Corners rounded"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

@@ -15,7 +15,9 @@
 // that list by hand.
 //
 // The files linted are the ones the formatter lays out (.mjs and .js under packages, test, scripts and docs), less
-// what .prettierignore leaves out: the designs copied into workspaces, the examples and made files.
+// what .prettierignore leaves out: the designs copied into workspaces and made files. The examples (examples/) are
+// read too, though the formatter leaves them in the designs' own style: for an unused name and an empty block only
+// (issue #658). Makers copy the examples, and a name worked out and never used there may be a step that was lost.
 import { readFileSync } from 'node:fs';
 
 /**
@@ -73,6 +75,11 @@ const UNCODED_THROWS = [
   { selector: `ThrowStatement > NewExpression${UNCODED}`, message: uncoded },
   { selector: `ThrowStatement > CallExpression${UNCODED}`, message: uncoded },
 ];
+
+// The examples' designs and scripts, and what cad makes in an example's workspace when it is run there (each
+// workspace's .gitignore leaves the same folders out; .cache is in .prettierignore already)
+export const EXAMPLES = ['examples/**/*.mjs', 'examples/**/*.js'];
+const EXAMPLES_MADE = ['examples/**/.preview/**', 'examples/**/exports/**', 'examples/**/.versions/**'];
 
 // The names code may use without defining them, beyond the language's own (Map, Promise, globalThis: ESLint knows
 // those from ecmaVersion). They are written out here, only the ones the code uses, rather than taken whole from a
@@ -149,9 +156,22 @@ export const BROWSER_FILES = [
 ];
 
 export default [
-  { ignores: prettierIgnores() },
+  { ignores: [...prettierIgnores().filter((line) => line !== '**/examples/**'), ...EXAMPLES_MADE] },
+  {
+    // The examples keep the designs' own style, and their code is part of each example's build key, so they are held
+    // to the two rules whose fault is a mistake rather than a matter of style: a name declared and never used, and an
+    // empty block. Nothing here lays them out, and the other rules (a shadowed name, complexity) are not asked of them.
+    files: EXAMPLES,
+    languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
+    rules: {
+      'no-unused-vars': ['error', { ignoreRestSiblings: true }],
+      'no-empty': 'error',
+    },
+  },
   {
     files: ['**/*.mjs', '**/*.js'],
+    ignores: EXAMPLES,
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     rules: {

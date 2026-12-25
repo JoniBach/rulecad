@@ -16,6 +16,7 @@ import { beamSystem, equilibrium } from './beams.mjs';
 import { size, n2, rad, torqueNmm } from './pivots.mjs';
 import { materialOf, printerOf, strainVerdict, said } from './core.mjs';
 import { refuse } from '@rulecad/fea';
+import { reason } from './reason.mjs';
 
 const { polygon, circle, rectangle } = jscad.primitives;
 const { hull } = jscad.hulls;
@@ -59,7 +60,7 @@ function splitLayout(p, what) {
   try {
     g = gearModel(spec);
   } catch (e) {
-    const words = String(e.message).replace(/^gearModel: /, '');
+    const words = reason(e, 'gearModel');
     // (@rulecad/gears gives no code or field of its own yet: the field is the first word of its message, which names it)
     refuse(e.code ?? 'gear.input', `${what}: ${words}`, {
       field: e.field ?? words.match(/^[A-Za-z]+/)?.[0] ?? 'gear',

@@ -14,7 +14,7 @@ import { beamOf, beamPlace, framesContext } from './beams.mjs';
 import { joinFitting, fittedStiffness } from './fittings.mjs';
 import { entryName } from './origin.mjs';
 import { joinDropOf } from './framecheck.mjs';
-import { mm2 as mm, dot, sub, cross } from './helpers.mjs';
+import { mm2 as mm, dot, sub, cross, passOn, reason } from './helpers.mjs';
 
 const KEYS = ['kind', 'a', 'b', 'fitting', 'screw', 'brace', 'load', 'nut', 'face', 'shape', 'note'];
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
@@ -130,7 +130,7 @@ export function expandJoins(a, num, context = framesContext(), material = 'pla')
         },
       );
     } catch (e) {
-      throw new Error(`${what}: ${String(e.message).replace(/^(joinModel|beamAnchor): /, '')}`);
+      passOn(e, `${what}: ${reason(e, 'joinModel', 'beamAnchor')}`);
     }
     for (const [side, ops] of [
       ['a', m.a.ops],

@@ -4,7 +4,8 @@
   "title": "Mesh rig: wheel",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "The 42-tooth wheel, flat on the bed; its lever screws to the bed face, which goes outermost.",
@@ -46,35 +47,35 @@
   },
   "variables": {
     "module": {
-      "value": 1,
+      "value": "benchmarks.module",
       "unit": "mm",
       "rule": "The shoulder's"
     },
     "teeth": {
-      "value": 42,
+      "value": "benchmarks.rig_wheel",
       "rule": "Three times the pinion"
     },
     "backlash": {
-      "value": 0.2,
+      "value": "benchmarks.rig_backlash",
       "unit": "mm",
-      "rule": "Change to the card's winner",
+      "rule": "The card's winner: set it in rules/benchmarks.json",
       "tweak": {
         "min": 0,
         "max": 0.5
       }
     },
     "width": {
-      "value": 6,
+      "value": "benchmarks.rig_gear",
       "unit": "mm",
       "rule": "The gear"
     },
     "bore": {
-      "value": 5.4,
+      "value": "benchmarks.rig_bore",
       "unit": "mm",
-      "rule": "On a 5 mm printed pin: change to the fit bar's winner"
+      "rule": "On a 5 mm printed pin: the fit bar's winner, set in rules/benchmarks.json"
     },
     "gap": {
-      "value": 0.4,
+      "value": "benchmarks.rig_gap",
       "unit": "mm",
       "rule": "Clear of the plate"
     },
@@ -89,7 +90,7 @@
       "rule": "Into the 6 mm gear"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

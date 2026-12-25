@@ -18,7 +18,7 @@ import {
   trust,
   RULE_DIRS,
 } from './workspace.mjs';
-import { plainName } from './names.mjs';
+import { plainName, isPlainName, variantName } from './names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
 import { target, hasTarget } from './targets.mjs';
 import { locate, locateIn, build, pick, readObject, printer, pcbEngine } from './design.mjs';
@@ -117,16 +117,20 @@ function stlNotes(parts) {
 
 // --open: the 3MF in Bambu Studio (macOS), else whatever opens .3mf files (each found on PATH, never in the workspace:
 // lib/programs.mjs). Where it can't be opened (no Bambu Studio, no program for .3mf files), a plain refusal that says
-// the file is written all the same, and where, never the program's own words alone (issue #526)
+// the file is written all the same, and where, never the program's own words alone (issue #526). The opener alone
+// has no time limit (timeout 0; lib/programs.mjs gives every other program one): on a computer with no desktop to
+// hand the file to, xdg-open runs the slicer itself and ends when the person closes it, and stopping it there would
+// close the slicer they are looking at
 const openInSlicer = (f) => {
+  const options = /** @type {const} */ ({ stdio: 'pipe', timeout: 0 });
   try {
     if (process.platform === 'darwin')
-      runProgram('open', ['-a', 'Bambu Studio', f], { stdio: 'pipe' }, 'open, which opens the file in Bambu Studio,');
+      runProgram('open', ['-a', 'Bambu Studio', f], options, 'open, which opens the file in Bambu Studio,');
     else
       runProgram(
         process.platform === 'win32' ? 'explorer' : 'xdg-open',
         [f],
-        { stdio: 'pipe' },
+        options,
         process.platform === 'win32'
           ? "explorer, Windows' file browser,"
           : 'xdg-open, which opens a file in its program,',
@@ -725,11 +729,35 @@ async function main() {
     ref = pos[words];
   if (pos.length - words < (row.min ?? 0))
     throw new CadError('command.usage', `usage: cad ${row.name} ${row.usage}`.trimEnd());
+  refuseThirdPart(row, pos);
   // A name that is both an assembly and an object of its project is refused by both files, whatever the command: either
   // would be read in place of the other (issue #428)
   const clash = row.clash && ref !== undefined ? nameClash(ref) : null;
   if (clash) throw clash;
   return RUN[row.name]({ cmd: row.name, o, pos, ref });
+}
+
+// A design is named <project>/<name>, two parts: of a name with a third (cad new home/a/b) the rest was dropped without
+// a word, and the command went on with home/a. It is refused by name here, for every command that takes a design's
+// name. A path to a design's own file (projects/home/objects/a.json, or with no .json, and for cad why with the
+// variable after it: projects/home/objects/a.width) and a problem's (cad preview home/problems/arm) have more parts,
+// and are read as they were; and a name whose first two parts are not plain names (../p/block) is left to the refusal
+// of those
+function refuseThirdPart(row, pos) {
+  const named = pos[row.name === 'add' ? 2 : row.name.split(' ').length];
+  if (!(row.clash || row.name === 'new') || typeof named !== 'string' || named.includes('=')) return;
+  const plain = named.split(/[:@]/)[0],
+    [project, name, ...more] = plain.split('/');
+  if (!more.length || !isPlainName(project) || !isPlainName(name.split('.')[0])) return;
+  const stem = plain.replace(/\.[^/]*$/, ''), // (without what follows the file's name: .json, .width)
+    file =
+      /\.(js|json)$/i.test(plain) || path.isAbsolute(plain) || [plain, stem].some((f) => fs.existsSync(`${f}.json`)),
+    problem = row.name === 'preview' && /^(?:projects\/)?[^/]+\/problems\/[^/]+$/.test(plain);
+  if (file || problem) return;
+  throw new CadError(
+    'command.usage',
+    `"${named}" has too many parts: a design is named <project>/<name>, with one / (as ${project}/${name}). A path to a design's own file is taken too, as projects/<project>/objects/<name>.json`,
+  );
 }
 
 // What runs each command of the table (lib/commands.mjs), by its row's name: each is given the command's name, its
@@ -1317,6 +1345,13 @@ async function editAssembly(what, ref) {
         `give the pose's name once: --name open or id=open (got ${[typeof opt('name') === 'string' ? `--name ${opt('name')}` : null, ...ids].filter(Boolean).join(' and ')})`,
       );
     const poseName = typeof opt('name') === 'string' ? opt('name') : ids.length ? ids[0].slice('id='.length) : '';
+    // (a joint with no value, or a value with no joint, is refused by name: "j9" alone ended in an error of Node's)
+    const odd = pairs.find((p) => !/^[^=]+=./.test(p));
+    if (odd)
+      throw new CadError(
+        'command.usage',
+        `cad add pose: "${odd}" isn't joint=value. Give each joint the pose moves with its value, as hinge=90 (usage: cad add pose <project>/<assembly> --name open hinge=90 [joint=value …])`,
+      );
     if (!poseName || !pairs.length)
       throw new Error(
         'usage: cad add pose <project>/<assembly> --name open hinge=90 [joint=value …] (or id=open for --name)',
@@ -1541,6 +1576,19 @@ async function removeOrMove(cmd, ref, what) {
   );
 }
 
+// --depth N: how many levels of what a value reads cad why explains; 0 is the value alone, and with no --depth it is
+// why()'s own. Anything but a whole number, 0 or more, is refused: 0 and a word both printed the whole tree before
+function depthAsked() {
+  const d = opt('depth');
+  if (d === undefined) return undefined;
+  if (!/^\d+$/.test(String(d)))
+    throw new CadError(
+      'option.value',
+      `--depth takes a whole number of levels, 0 (the value alone) or more (got "${d}")`,
+    );
+  return Number(d);
+}
+
 // A name as cad why and cad rules show it: printer.<rule> with the printer it stands for, "printer.line (x1c)"
 const shownName = (e) => (e.printer ? `${e.name} (${e.printer})` : e.name);
 
@@ -1551,7 +1599,7 @@ async function explainValue(ref) {
     throw new Error(
       'usage: cad why <project>/<object>.<variable> (or .<set>.<rule>), e.g. cad why keyboard/case.depth',
     );
-  const tree = await why(m[1], m[2], { depth: Number(opt('depth')) || 12 });
+  const tree = await why(m[1], m[2], { depth: depthAsked() });
   if (opt('json')) return console.log(JSON.stringify(tree, null, 2));
   const line = (n, pad) => {
     const about = n.kind ? `  [${n.kind === 'estimate' ? 'ESTIMATE' : n.kind}${n.source ? `: ${n.source}` : ''}]` : '';
@@ -2028,7 +2076,8 @@ async function compareVariants(d, a, b) {
   if (!a || !b) throw new Error('usage: cad compare <project>/<object> <variant or version> <variant or version>');
   const set = sets(),
     setTag = suffix(set); // (in the file's name, as a check's or a preview's)
-  const one = async (x) => build(/^\d+\.\d+\.\d+$/.test(x) ? materialise(d, x) : { ...d, variant: x }, set);
+  const one = async (x) =>
+    build(/^\d+\.\d+\.\d+$/.test(x) ? materialise(d, x) : { ...d, variant: variantName(x) }, set);
   const [A, B] = [await one(a), await one(b)];
   const { bounds } = await import('@rulecad/printcheck');
   const gap = (bounds(A.triangles).size[0] + bounds(B.triangles).size[0]) / 4,
@@ -2169,14 +2218,19 @@ async function gaitPlot(m, s, ref) {
 
 // What a command that takes an assembly (cad kit, plates, order, list, beams, frame, machine, plot) says of a name that
 // is none: that it is an object, where it is one, named in any way a design is (its variant, its release or its file's
-// path with it; before issue #542 they said there was nothing of that name), else that there is nothing of that name
+// path with it; before issue #542 they said there was nothing of that name), else that there is nothing of that name.
+// The object is looked for as it is named and then without its variant: a variant whose name a design may not be built
+// under (home/box:../up, lib/names.mjs variantName) still names an object, and none of these commands builds it
 function needsAssembly(what, ref) {
   if (isAssembly(ref)) return;
+  const named = String(ref).split('@')[0];
   let object = null;
-  try {
-    object = locate(String(ref).split('@')[0]);
-  } catch {
-    // (no object either)
+  for (const name of new Set([named, named.replace(/:[^:]*$/, '')])) {
+    try {
+      object ??= locate(name);
+    } catch {
+      // (no object by that name)
+    }
   }
   throw new Error(
     object
@@ -2383,12 +2437,11 @@ async function kitCommand(ref) {
     );
 }
 
-// cad frame --size --write: the design it would write, built and checked as cad check checks it; refused, naming the
-// failing checks (each code and how many, the first three in full), where any check would fail
-async function refuseFailing(ref, next) {
-  const n = await buildAssembly(ref, [], {}, { assembly: next }),
-    failing = assemblyFindings(n, { raw: next }).filter((x) => x.level === 'fail');
-  if (!failing.length) return;
+// cad frame --size: the design it would write (next, built as n), checked as cad check checks it: null where every check
+// passes, else what fails, in words (said: how many checks, by code; first: the first three in full)
+function failingAsWritten(next, n) {
+  const failing = assemblyFindings(n, { raw: next }).filter((x) => x.level === 'fail');
+  if (!failing.length) return null;
   const count = new Map();
   for (const x of failing) count.set(x.code ?? 'check', (count.get(x.code ?? 'check') ?? 0) + 1);
   const codes = [...count].map(([c, k]) => (k > 1 ? `${c} x${k}` : c)).join(', '),
@@ -2396,9 +2449,106 @@ async function refuseFailing(ref, next) {
       .slice(0, 3)
       .map((x) => x.text)
       .join('; ');
-  throw new Error(
-    `${ref}: with the sized profiles written in, cad check would fail ${failing.length} check${failing.length > 1 ? 's' : ''} (${codes}), so nothing is written. The first: ${first}. Fix what they name in the design, or leave the profile that breaks them out of frame.size.profiles, then size again`,
-  );
+  return { said: `cad check would fail ${failing.length} check${failing.length > 1 ? 's' : ''} (${codes})`, first };
+}
+
+// cad frame --size: the lightest profiles, with the figures of the frame as it would be written; --write writes them in
+async function sizeCommand(ref, file, raw, expandFrame) {
+  const { frameSizing, sizingChanges, writtenSizing, writeSizing, sizeOption } = await import('./framesize.mjs'),
+    { placeItems, jointValues } = await import('@rulecad/model-link'),
+    { mul } = await import('@rulecad/model-link/matrix');
+  const helpers = { placeItems, jointValues, mul },
+    s = await buildAssembly(ref),
+    tried = frameSizing(s, helpers, sizeOption(s) ?? undefined);
+  if (!tried)
+    throw new Error(`${ref} has no frame to size: its beams need joins between them, or "frame": { "supports" }`);
+  const write = !!opt('write');
+  if (write && !tried.ok)
+    throw new Error(
+      `${ref}: no profile in the list meets every limit, so nothing is written (cad frame ${ref} --size says how near it comes)`,
+    );
+  const changes = tried.ok && sizingChanges(tried),
+    next = () => writeSizing(raw, raw.frame?.kind != null ? expandFrame(raw, s.num).a : raw, tried);
+  if (!write) {
+    const { r, unwritten } = changes ? await sizedAsWritten(ref, tried, next, helpers) : { r: tried, unwritten: null };
+    return saySizing(ref, r, {
+      more: unwritten ? { unwritten } : {},
+      note: `(${sizingNote(ref, r, changes, unwritten)})`,
+    });
+  }
+  // the profiles drawn are already the ones chosen: nothing to write, and a generated frame stays generated
+  if (!changes)
+    return saySizing(ref, tried, {
+      more: { file: rel(file), written: false, unchanged: true },
+      note: `nothing written: every beam already has the profile chosen for it, so ${rel(file)} stays as it is`,
+    });
+  const a = next(),
+    built = await buildAssembly(ref, [], {}, { assembly: a });
+  const failing = failingAsWritten(a, built);
+  if (failing)
+    throw new Error(
+      `${ref}: with the sized profiles written in, ${failing.said}, so nothing is written. The first: ${failing.first}. Fix what they name in the design, or leave the profile that breaks them out of frame.size.profiles, then size again`,
+    );
+  const r = writtenSizing(tried, built, helpers);
+  if (!r.asWritten.ok) {
+    const w = r.asWritten.worst;
+    throw new Error(
+      `${ref}: as written, the frame breaks its ${w.limit} limit at ${w.where} ${+w.ratio.toFixed(3)} times over (its beams move and change length with the profiles they meet), so nothing is written. Leave the profile that breaks it out of frame.size.profiles, then size again`,
+    );
+  }
+  if (opt('dry-run'))
+    // the sizing and the checks above, nothing written
+    return saySizing(ref, r, {
+      more: { file: rel(file), written: false, dryRun: true },
+      note: `dry run, nothing written: would write ${rel(file)}, which cad check passes`,
+    });
+  writeDesign(file, `${JSON.stringify(a, null, 2)}\n`); // (whole, never through a link: own-files.mjs)
+  return saySizing(ref, r, {
+    more: { file: path.relative(wsRoot(), file) },
+    note: `wrote ${path.relative(wsRoot(), file)}: ${r.rows.reduce((t, x) => t + x.beams.length, 0)} beams given their profiles${raw.frame?.kind != null ? ' (the generated frame written out expanded, as --expand does, as a generator takes one profile)' : ''}; their lines are kept (a deeper beam that would stand past the end of the one it meets moves along it), so check the joins and ends of any beam that changed size`,
+  });
+}
+
+// cad frame --size without --write, where a beam would change: the sizing with the figures of the frame as written (those
+// tried, where the profiles cannot be written in), and why --write would write nothing, null where it would write
+async function sizedAsWritten(ref, tried, next, helpers) {
+  const { writtenSizing } = await import('./framesize.mjs');
+  let a, built;
+  try {
+    a = next();
+    built = await buildAssembly(ref, [], {}, { assembly: a });
+  } catch (e) {
+    // (a fault in the code is thrown on, not said as a design that cannot be written)
+    if (e instanceof TypeError || e instanceof ReferenceError) throw e;
+    return { r: tried, unwritten: `the profiles cannot be written in: ${e.message}` };
+  }
+  const r = writtenSizing(tried, built, helpers),
+    failing = failingAsWritten(a, built);
+  if (failing) return { r, unwritten: `with these profiles written in, ${failing.said}` };
+  return { r, unwritten: r.asWritten.ok ? null : 'as written, the frame breaks a limit it met as tried' };
+}
+
+// what cad frame --size ends with: how to write the profiles in, only where that changes something, else why not
+function sizingNote(ref, r, changes, unwritten) {
+  if (!r.ok) return 'nothing to write in: no profile in the list meets every limit';
+  if (!changes) return 'nothing to write in: every beam already has the profile chosen for it';
+  if (!r.asWritten) return `these figures are of the frame as drawn, as ${unwritten}`;
+  if (unwritten)
+    return `--write would write nothing: ${unwritten}. Leave the profile that breaks it out of frame.size.profiles, or fix the design`;
+  return `cad frame ${ref} --size --write writes these profiles into the assembly`;
+}
+
+// a sizing said: its data with --json (more added), else its table and a note under it
+async function saySizing(ref, r, { more = {}, note }) {
+  const { sizingText } = await import('./framesize.mjs');
+  if (opt('json')) {
+    const { ok, total, drawn, tried, search, rows: groups, limits, sags, turnedDown, unchecked, asWritten } = r,
+      said = { ok, total, drawn, tried, search, groups, limits, sags, turnedDown, unchecked };
+    return console.log(
+      JSON.stringify({ assembly: ref, ...said, ...(asWritten ? { asWritten } : {}), ...more }, null, 2),
+    );
+  }
+  console.log(`${opt('write') ? '' : `${ref}: `}${sizingText(r).join('\n')}\n${note}`);
 }
 
 // cad frame: a generated frame as it expands, and --expand writes the expansion into the assembly, to edit by hand
@@ -2407,61 +2557,7 @@ async function frameCommand(ref) {
   const { expandFrame, frameText } = await import('./framegen.mjs');
   const file = assemblyPath(ref),
     raw = readJson(file);
-  if (opt('size')) {
-    const { frameSizing, sizingText, writeSizing, sizeOption } = await import('./framesize.mjs'),
-      { placeItems, jointValues } = await import('@rulecad/model-link'),
-      { mul } = await import('@rulecad/model-link/matrix');
-    const s = await buildAssembly(ref),
-      r = frameSizing(s, { placeItems, jointValues, mul }, sizeOption(s) ?? undefined);
-    if (!r)
-      throw new Error(`${ref} has no frame to size: its beams need joins between them, or "frame": { "supports" }`);
-    const rows = r.rows,
-      out = {
-        assembly: ref,
-        ok: r.ok,
-        total: r.total,
-        drawn: r.drawn,
-        tried: r.tried,
-        search: r.search,
-        groups: rows,
-        limits: r.limits,
-        unchecked: r.unchecked,
-      };
-    if (opt('write')) {
-      if (!r.ok)
-        throw new Error(
-          `${ref}: no profile in the list meets every limit, so nothing is written (cad frame ${ref} --size says how near it comes)`,
-        );
-      // the profiles drawn are already the ones chosen: nothing to write, and a generated frame stays generated
-      if (rows.every((x) => !x.roll && x.drawn.length === 1 && x.drawn[0] === x.profile.replace(/^profile-/, ''))) {
-        if (opt('json'))
-          return console.log(JSON.stringify({ ...out, file: rel(file), written: false, unchanged: true }, null, 2));
-        console.log(sizingText(r).join('\n'));
-        return console.log(
-          `nothing written: every beam already has the profile chosen for it, so ${rel(file)} stays as it is`,
-        );
-      }
-      const next = writeSizing(raw, raw.frame?.kind != null ? expandFrame(raw, s.num).a : raw, r);
-      await refuseFailing(ref, next);
-      if (opt('dry-run')) {
-        // the sizing and the checks above, nothing written
-        if (opt('json'))
-          return console.log(JSON.stringify({ ...out, file: rel(file), written: false, dryRun: true }, null, 2));
-        console.log(sizingText(r).join('\n'));
-        return console.log(`dry run, nothing written: would write ${rel(file)}, which cad check passes`);
-      }
-      writeDesign(file, `${JSON.stringify(next, null, 2)}\n`); // (whole, never through a link: own-files.mjs)
-      if (opt('json')) return console.log(JSON.stringify({ ...out, file: path.relative(wsRoot(), file) }, null, 2));
-      console.log(sizingText(r).join('\n'));
-      return console.log(
-        `wrote ${path.relative(wsRoot(), file)}: ${rows.reduce((t, x) => t + x.beams.length, 0)} beams given their profiles${raw.frame?.kind != null ? ' (the generated frame written out expanded, as --expand does, as a generator takes one profile)' : ''}; their lines are kept (a deeper beam that would stand past the end of the one it meets moves along it), so check the joins and ends of any beam that changed size`,
-      );
-    }
-    if (opt('json')) return console.log(JSON.stringify(out, null, 2));
-    return console.log(
-      `${ref}: ${sizingText(r).join('\n')}\n(cad frame ${ref} --size --write writes these profiles into the assembly)`,
-    );
-  }
+  if (opt('size')) return sizeCommand(ref, file, raw, expandFrame);
   if (raw.frame?.kind == null)
     throw new Error(
       `${ref} asks for no generated frame: give it "frame": { "kind": "box", "inside": [300, 300, 350], "profile": "2020-misumi-hfs5", "join": "blind" }`,
@@ -2819,6 +2915,17 @@ function printed(d) {
     return printData({ subject: `${d.project}/${d.name}`, kind: 'object', file: rel(printsFile(d)), entry });
   console.log(`logged in ${path.relative(wsRoot(), printsFile(d))}: ${d.name}@${version} ${result}`);
 }
+
+// A reader that leaves before cad has printed everything (cad status home | head -2, a pager closed part way) closes
+// the pipe cad prints to. That is no fault of the command: it is passed over, as Node passes it over for what
+// console.log prints, where anything written to stdout directly (the diff of cad measured --export) ended in a stack
+// trace. The command goes on to its end without printing, so one that writes files is never stopped half way. Any
+// other failure to print (a full disk under a file the output goes to) is said in one line, and the command fails
+process.stdout.on('error', (e) => {
+  if (e?.code === 'EPIPE') return;
+  console.error(`cad could not print its answer: ${e?.message ?? e}`);
+  process.exitCode = 1;
+});
 
 // How long a command that failed waits for work still in hand to finish before it lets it go, in milliseconds
 const LET_GO = 5000;

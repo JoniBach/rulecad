@@ -9,6 +9,8 @@ import { fromParts, fromShapes, encode } from '@rulecad/model-link';
 import { fmt, peekRuleSet } from './rules.mjs';
 import { paths, config, DEFAULT_VIEW, printerOf, workspace } from './workspace.mjs';
 import { readJson } from './host.mjs';
+import { schema, validate } from './schema.mjs';
+import { CadError } from './errors.mjs';
 import { pcbEngine, locate, build } from './design.mjs';
 import { since } from './status.mjs';
 import { setSuffix } from './check.mjs';
@@ -20,8 +22,27 @@ import { taskData, stepsData, buildData, ledgerRows } from './buildpage.mjs';
 import { beamSheet } from '@rulecad/frames';
 import { cutListOf } from './beams.mjs';
 
-/** The project's filaments: { base: { slot: 1, … }, legend: { slot: 2, … } } in project.json. @param {string} project */
-export const filaments = (project) => readJson(path.join(paths.project(project), 'project.json')).filaments || {};
+/**
+ * The project's filaments: { base: { slot: 1, … }, legend: { slot: 2, … } } in project.json. A slot its schema does
+ * not take (0, 17, 1.5) is refused by the filament's name, before a link or a print file is made with it: a 0 was
+ * passed over as no slot, and any other stopped the command with words that did not say where it was written.
+ * @param {string} project
+ */
+export function filaments(project) {
+  const file = path.join(paths.project(project), 'project.json'),
+    fil = readJson(file).filaments || {},
+    slot = schema('project').properties.filaments.additionalProperties.properties.slot;
+  for (const [name, f] of Object.entries(fil)) {
+    const wrong = f?.slot == null ? [] : validate(f.slot, slot);
+    if (wrong.length)
+      throw new CadError(
+        'schema',
+        `projects/${project}/project.json: filaments.${name}.slot is ${JSON.stringify(f.slot)}, and an AMS slot is a whole number from ${slot.minimum} to ${slot.maximum}: change it with cad set ${project} filaments.${name}.slot=${slot.minimum}`,
+        { file, path: `filaments.${name}.slot` },
+      );
+  }
+  return fil;
+}
 /**
  * The material a print file names (written into the 3MF for the slicer): the object's own ("material": "PETG"), else
  * the project's (project.json's "material"), else none.
