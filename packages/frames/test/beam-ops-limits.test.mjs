@@ -158,7 +158,8 @@ test('holes and pockets whose edges cross each other fail', () => {
     ).length,
     1,
   );
-  // a hole in a pocket's floor, holes side by side and holes on other faces are not crossing
+  // a hole in a pocket's floor, holes side by side and a hole on another face further along are not crossing (holes
+  // from two faces at one place are compared inside the beam: holes-meet.test.mjs, issue #588)
   assert.deepEqual(
     fails(
       beam([
@@ -173,7 +174,7 @@ test('holes and pockets whose edges cross each other fail', () => {
       beam([
         { op: 'drill', at: 'top@150', diameter: 5 },
         { op: 'drill', at: 'top@156', diameter: 5 },
-        { op: 'drill', at: 'front@150', diameter: 5 },
+        { op: 'drill', at: 'front@170', diameter: 5 },
       ]),
     ),
     [],

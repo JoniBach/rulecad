@@ -38,6 +38,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -98,6 +99,7 @@ export const MINUTES = {
   'packages/cad/test/shipped-results.test.mjs': 0.7,
   'packages/cad/test/start.test.mjs': 0.7,
   'packages/cad/test/cache-trust.test.mjs': 0.6,
+  'packages/cad/test/command-inputs.test.mjs': 0.6, // (an estimate, new with issue #542: 40 s here, beside other work)
   'packages/cad/test/fasten-thread-match.test.mjs': 0.6,
   'packages/cad/test/sandbox-imports.test.mjs': 0.6,
   'packages/cad/test/assembly.test.mjs': 0.5,
@@ -124,6 +126,7 @@ export const MINUTES = {
   'packages/cad/test/join-drop.test.mjs': 0.4,
   'packages/cad/test/machine-accel.test.mjs': 0.4,
   'packages/cad/test/own-part-guide.test.mjs': 0.4,
+  'packages/cad/test/plates-names.test.mjs': 0.4, // (an estimate, new with issue #868: 25 s here, beside other work)
   'packages/cad/test/rules-draft-printer.test.mjs': 0.4,
   'packages/cad/test/sandbox-linked-design.test.mjs': 0.4,
   'packages/cad/test/sandbox-reply.test.mjs': 0.4,
@@ -506,7 +509,7 @@ export function options(argv, env = process.env) {
   return o;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (startedDirectly(import.meta.url)) {
   let o;
   try {
     o = options(process.argv.slice(2));

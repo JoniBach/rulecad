@@ -19,8 +19,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
  */
 const FLOOR = '22.13.0';
 /**
- * Packages allowed a higher floor, and why. pcb draws with circuit-to-svg and builds 3D boards with jscad-electronics,
- * and both state Node 24 only.
+ * Packages allowed a higher floor, and why. pcb draws with circuit-to-svg, which states Node 24 only
+ * (test/pcb-leftovers.test.mjs fails once it no longer does, so the reason cannot outlive its cause).
  */
 const EXCEPTIONS = { '@rulecad/pcb': '24.0.0' };
 

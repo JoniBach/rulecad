@@ -1,0 +1,8 @@
+{
+  "check": "gasket-strip",
+  "about": "a strip for an 8 mm gap is tall enough that the same squeeze strains its walls 0.7%, 2.71 times under the limit",
+  "finding": "frames-motion-8",
+  "code": "fitting.margin",
+  "level": "pass",
+  "must_not": ["fitting.margin"]
+}

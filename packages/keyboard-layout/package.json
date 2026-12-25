@@ -11,6 +11,7 @@
     "keyboard-layout.mjs",
     "keyboard-layout.d.mts",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "license": "MIT",

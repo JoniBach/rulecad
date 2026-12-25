@@ -10,7 +10,7 @@
 // It prints nothing but warnings and errors, on stderr, so that `npm pack --json` prints JSON alone.
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 /** The packages that ship a worker entry, by folder name. */
 export const WORKER_PACKAGES = ['fea', 'fit', 'printcheck', 'topopt'];
@@ -43,14 +43,7 @@ export async function bundleWorker(dir, { out = path.join(dir, 'dist', 'worker.m
   return out;
 }
 
-const started = (() => {
-  try {
-    return !!process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href;
-  } catch {
-    return false;
-  }
-})();
-if (started) {
+if (startedDirectly(import.meta.url)) {
   const named = process.argv.slice(2);
   const dirs = named.length ? named.map((d) => path.resolve(d)) : [process.cwd()];
   for (const dir of dirs) await bundleWorker(dir);

@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const README = path.join(ROOT, 'README.md');
@@ -145,7 +146,7 @@ export function withTable(text) {
   return `${t.slice(0, a + START.length)}\n${written()}\n${t.slice(b)}`;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
+if (startedDirectly(import.meta.url)) {
   const text = fs.readFileSync(README, 'utf8');
   if (process.argv.includes('--check')) {
     const same = tableIn(text) === written();
