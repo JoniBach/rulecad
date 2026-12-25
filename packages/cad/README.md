@@ -1128,10 +1128,11 @@ jams, that its catches hold, and that every flexure has a hard stop before its s
 `cad animate <project>/<object>` writes the sequence, start to finish, as an animated SVG in .preview/: the frame
 drawn once, the moving bodies in blue and the flexures in orange, drawn bent, holding a moment at each state. Under
 it, each driven step's force against its travel, with a marker that follows the frames; a mechanism that fires adds
-the shot in slow motion. The printer's `print_gap` is the gap the checks hold it to. A mechanism's build works out
-every state and can take minutes: `--progress` says what it is doing, on stderr. Where the mechanism fails any of its
-own checks, `cad animate` says each failure before the files it wrote and exits 1; the sequence is still drawn, as it
-shows what the mechanism does.
+the shot in slow motion. The printer's `print_gap` is the gap the checks hold it to.
+
+A mechanism's build works out every state and can take minutes: `--progress` says what it is doing, on stderr. Where
+the mechanism fails any of its own checks, `cad animate` says each failure before the files it wrote and exits 1; the
+sequence is still drawn, as it shows what the mechanism does.
 
 ## Parts printed in place
 
