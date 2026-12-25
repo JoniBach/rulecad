@@ -40,7 +40,7 @@ function formLabels(text) {
   }
   const below = [];
   for (const line of lines.slice(at + 1)) {
-    const item = /^\s+-\s+(.*)$/.exec(line);
+    const item = /^\s*-\s+(.*)$/.exec(line);
     if (item) below.push(plain(item[1]));
     else if (line.trim() && !line.trim().startsWith('#')) break;
   }
@@ -79,6 +79,8 @@ test("a form's labels are read in each way GitHub takes them", () => {
     'bug',
     'needs sorting',
   ]);
+  // a list may start at the margin, as YAML allows
+  assert.deepEqual(formLabels('labels:\n- bug\n- rules\nbody:\n- type: input\n'), ['bug', 'rules']);
   assert.deepEqual(formLabels('name: A\nbody:\n  - type: input\n    attributes:\n      label: Which\n'), []);
 });
 
