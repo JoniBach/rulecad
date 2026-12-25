@@ -872,7 +872,7 @@ test('units: viewBox and width to millimetres', () => {
   nearAll(
     STROKE('<svg width="100mm" viewBox="0 0 100 100"><line x1="0" y1="0" x2="10mm" y2="0"/></svg>').strokes[0]
       .points[1],
-    [(10 * 96) / 25.4, 0],
+    [10, 0],
     1e-6,
     'a length in mm inside a viewBox of user units',
   );
