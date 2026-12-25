@@ -2,7 +2,8 @@
 // the geometry its numbers come from: the pitch circles rolling on each other at the pitch point, the base circles the
 // flanks unwind from, the line of action tangent to both, and the stretch of it where the teeth touch (the path of
 // contact, whose length over the base pitch is the contact ratio).
-import { gearModel, spurProfile, mesh, phase, rackPhase } from './core.mjs';
+import { gearModel, spurProfile, phase, rackPhase } from './core.mjs';
+import { mesh } from './mesh.mjs';
 import { gearKind } from './kinds.mjs';
 
 const DEG = Math.PI / 180;

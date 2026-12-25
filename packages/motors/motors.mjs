@@ -144,6 +144,81 @@ export const motors = () => [...MOTORS];
  *   anchors: Record<string, { origin: number[], axis: number[] }> }} Motor
  */
 
+// ---- motorModel's stages: the set, its figures as changed, then what is drawn from them ----
+
+// The nearest of some names to one written: its distance (near) and the name, or undefined where there are none
+const nearest = (k, names) => names.map((a) => [near(k, a), a]).sort((a, b) => a[0] - b[0])[0];
+const didYouMean = (guess, name) => (guess && guess[0] <= 3 ? ` (did you mean ${name}?)` : '');
+
+// The rule set a motor is made from, and the variant of it a maker's part number names: from the catalogue by name, or
+// a set handed in
+function setAndVariant(what, which) {
+  let set = which,
+    variant = null;
+  if (typeof which === 'string') {
+    const k = key(which),
+      name = ALIASES[k];
+    if (!name) {
+      const guess = nearest(k, Object.keys(ALIASES));
+      throw new Error(
+        `${what}: no motor "${which}"${didYouMean(guess, ALIASES[guess?.[1]])}. There are: ${motors().join(', ')}. ` +
+          'For another motor, hand in a rule set of your own in the same names',
+      );
+    }
+    set = catalogue.SETS[name]; // (refused with rules.not-loaded until it is loaded: await motors.load([name]))
+    variant = Object.entries(set.variants || {}).find(([v]) => key(v) === k)?.[1] ?? null;
+  }
+  if (!set || typeof set !== 'object' || !set.rules)
+    throw new Error(`${what}: give a motor's name (${motors().join(', ')}) or a rule set, not ${shown(which)}`);
+  return { set, variant };
+}
+
+// A set's figures, with its variant's in their place and then the ones changed, each held to what its rule is
+function figuresOf(what, set, variant, change) {
+  const figures = Object.fromEntries(Object.entries(set.rules).map(([n, r]) => [n, { ...r }]));
+  for (const [n, value] of Object.entries(variant?.values ?? {}))
+    figures[n] = { ...figures[n], value, kind: variant.kind, source: variant.source };
+  for (const [n, c] of Object.entries(change)) {
+    if (!figures[n]) {
+      const guess = nearest(n, Object.keys(figures));
+      throw new Error(`${what}: ${set.name} has no figure "${n}"${didYouMean(guess, guess?.[1])}`);
+    }
+    figures[n] =
+      typeof c === 'object' && c
+        ? { ...figures[n], ...c }
+        : { ...figures[n], value: c, kind: 'given', source: 'given to motorModel' };
+    if (figures[n].value == null) throw new Error(`${what}: ${n} needs a value (got ${shown(c)})`);
+    figureFits(`${what}: ${set.name}`, n, figures[n]);
+  }
+  return figures;
+}
+
+// A gear motor with another gearbox: torque goes up with the ratio and speed down, unless you've given them too
+function otherGearbox(figures, set, change) {
+  if (change.ratio == null || !set.rules.ratio || !set.rules.stall_torque) return;
+  const k = figures.ratio.value / set.rules.ratio.value,
+    source = `scaled from its ${set.rules.ratio.value}:1 gearbox`;
+  const derive = (n, as) => {
+    if (change[n] == null) figures[n] = { ...figures[n], value: as(figures[n].value), kind: 'derived', source };
+  };
+  derive('stall_torque', (torque) => torque * k);
+  derive('no_load_speed', (speed) => speed / k);
+}
+
+// The mounting holes' places about the body's centre: four at the corners of a square, or a pair across it
+const mountHoles = (pattern, [cx, cy], spacing) =>
+  pattern === 'square'
+    ? [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ].map(([a, b]) => [cx + (a * spacing) / 2, cy + (b * spacing) / 2])
+    : [
+        [cx - spacing / 2, cy],
+        [cx + spacing / 2, cy],
+      ];
+
 /**
  * A motor by name, from its rule set, or from a rule set of your own (for a motor not in the catalogue).
  * @param {string | { name?: string, rules: object }} which 'nema17', '28BYJ-48', a maker's part number listed as a
@@ -156,63 +231,9 @@ export const motors = () => [...MOTORS];
  */
 export function motorModel(which, change = {}) {
   const what = 'motorModel';
-  let set = which,
-    variant = null;
-  if (typeof which === 'string') {
-    const k = key(which),
-      name = ALIASES[k];
-    if (!name) {
-      const guess = Object.keys(ALIASES)
-        .map((a) => [near(k, a), ALIASES[a]])
-        .sort((a, b) => a[0] - b[0])[0];
-      throw new Error(
-        `${what}: no motor "${which}"${guess && guess[0] <= 3 ? ` (did you mean ${guess[1]}?)` : ''}. There are: ${motors().join(', ')}. For another motor, hand in a rule set of your own in the same names`,
-      );
-    }
-    set = catalogue.SETS[name]; // (refused with rules.not-loaded until it is loaded: await motors.load([name]))
-    variant = Object.entries(set.variants || {}).find(([v]) => key(v) === k)?.[1] ?? null;
-  }
-  if (!set || typeof set !== 'object' || !set.rules)
-    throw new Error(`${what}: give a motor's name (${motors().join(', ')}) or a rule set, not ${shown(which)}`);
-  const figures = Object.fromEntries(Object.entries(set.rules).map(([n, r]) => [n, { ...r }]));
-  if (variant)
-    for (const [n, value] of Object.entries(variant.values))
-      figures[n] = { ...figures[n], value, kind: variant.kind, source: variant.source };
-  for (const [n, c] of Object.entries(change)) {
-    if (!figures[n]) {
-      const guess = Object.keys(figures)
-        .map((a) => [near(n, a), a])
-        .sort((a, b) => a[0] - b[0])[0];
-      throw new Error(
-        `${what}: ${set.name} has no figure "${n}"${guess[0] <= 3 ? ` (did you mean ${guess[1]}?)` : ''}`,
-      );
-    }
-    figures[n] =
-      typeof c === 'object' && c
-        ? { ...figures[n], ...c }
-        : { ...figures[n], value: c, kind: 'given', source: 'given to motorModel' };
-    if (figures[n].value == null) throw new Error(`${what}: ${n} needs a value (got ${shown(c)})`);
-    figureFits(`${what}: ${set.name}`, n, figures[n]);
-  }
-  // A gear motor with another gearbox: torque goes up with the ratio and speed down, unless you've given them too
-  if (change.ratio != null && set.rules.ratio && set.rules.stall_torque) {
-    const k = figures.ratio.value / set.rules.ratio.value,
-      from = `scaled from its ${set.rules.ratio.value}:1 gearbox`;
-    if (change.stall_torque == null)
-      figures.stall_torque = {
-        ...figures.stall_torque,
-        value: figures.stall_torque.value * k,
-        kind: 'derived',
-        source: from,
-      };
-    if (change.no_load_speed == null)
-      figures.no_load_speed = {
-        ...figures.no_load_speed,
-        value: figures.no_load_speed.value / k,
-        kind: 'derived',
-        source: from,
-      };
-  }
+  const { set, variant } = setAndVariant(what, which),
+    figures = figuresOf(what, set, variant, change);
+  otherGearbox(figures, set, change);
   const v = (n, fallback) => figures[n]?.value ?? fallback;
   const type = v('type');
   if (!MOTOR_TYPES.includes(type)) throw new Error(`${what}: ${set.name}: type is ${typesSaid} (got ${shown(type)})`);
@@ -234,18 +255,7 @@ export function motorModel(which, change = {}) {
     base = top ? top + bossHeight : 0,
     spacing = v('mount_hole_spacing', 0),
     pattern = v('mount_pattern');
-  const holes =
-    pattern === 'square'
-      ? [
-          [-1, -1],
-          [1, -1],
-          [1, 1],
-          [-1, 1],
-        ].map(([a, b]) => [centre[0] + (a * spacing) / 2, centre[1] + (b * spacing) / 2])
-      : [
-          [centre[0] - spacing / 2, centre[1]],
-          [centre[0] + spacing / 2, centre[1]],
-        ];
+  const holes = mountHoles(pattern, centre, spacing);
   const shaftLength = v('shaft_length'),
     tip = base + shaftLength,
     shaftFlats = v('shaft_flats', 0);
@@ -623,6 +633,62 @@ function engagementSays(e, { thread, d, sunk }) {
     : `${said} ${into}, at least the ${least} mm engagement.steel gives any metal`;
 }
 
+// ---- mountModel's stages: what is cut, how it prints, then the screws against the plate and the motor ----
+
+// What the plate has cut in it for the motor (mm, not rounded): the boss's pocket and its depth, the shaft's hole, the
+// screws' holes (a servo's are pilots, under its tabs' own) and, where the heads are sunk, their seats' width
+function cutSizes(m, pr, clear, seat) {
+  const { mount: h, boss, shaft } = m;
+  return {
+    pocket: boss.diameter ? boss.diameter + 2 * pr.fit + pr.holeComp : 0,
+    pocketDepth: boss.height ? boss.height + 2 * pr.layer : 0,
+    shaftHole: shaft.diameter + 2 * pr.fit + pr.holeComp + 0.4,
+    holeD: m.type === 'servo' ? h.diameter - 0.4 + pr.holeComp : clear.diameter,
+    head: seat ? seat.diameter : null,
+  };
+}
+
+// Printed motor face down, the boss's pocket opens onto the bed: its roof is a 45° cone in to the shaft hole, or
+// out of the far face where the plate is thinner than that, never a flat ring with nothing under it. A plate no
+// thicker than the pocket is deep has no roof to cone: the pocket is a hole right through it (mount.plate fails)
+function roofOf({ pocket, pocketDepth, shaftHole }, plate, pose, side) {
+  if (!pocket || !pocketDepth || pose !== 'motor' || side !== 1 || !(plate > pocketDepth + 1e-9)) return null;
+  return {
+    rise: r3(Math.min((pocket - shaftHole) / 2, plate - pocketDepth)),
+    top: r3(Math.max(shaftHole, pocket - 2 * (plate - pocketDepth))),
+    through: (pocket - shaftHole) / 2 > plate - pocketDepth + 1e-9,
+  };
+}
+
+// A screw's length: through the plate, into the thread, its head sunk or not; or the one asked for
+function lengthOf(fx, h, { plate, under, thickest }) {
+  if (fx.length != null) return fx.length;
+  return h.thread
+    ? Math.floor(under + Math.min(thickest, 2.5 * fx.major))
+    : Math.ceil(plate + (h.earThickness || h.tabThickness) + 2);
+}
+
+// The screw's thread in the motor's: what passes the plate, up to the depth the motor is tapped (mount.engagement).
+// Gives the thread engaged, mm, or null where the motor's holes are not tapped for a screw from this side
+function engagedIn(f, m, fx, { under, thickest, screwLength, sunk }) {
+  if (m.mount.side !== 1 || !m.mount.thread || !(thickest > 0)) return null;
+  const e = engagementSums(m, fx, { under, thickest, screwLength, count: m.mount.holes.length });
+  // the verdict: a screw that does not reach the thread, or engages less than one diameter, fails
+  const level = !e.reaches || e.engaged < e.least - 1e-9 ? 'fail' : 'pass';
+  f(level, engagementSays(e, { thread: fx.thread, d: fx.major, sunk }), 'mount.engagement', {
+    values: {
+      engaged: e.engaged,
+      depth: thickest,
+      least: e.least,
+      length: screwLength,
+      under: +under.toFixed(3),
+      count: e.count,
+    },
+    refs: { screw: e.name, rule: e.depthRule, least: 'engagement.steel', kind: LEAST.kind },
+  });
+  return e.engaged;
+}
+
 /**
  * What a part needs to hold a motor, as numbers: the pocket, the holes, the screws. mount() cuts it. The screws are
  * @rulecad/fixings' models, their holes and seats its clearance hole and counterbore. Where the motor's holes are
@@ -653,7 +719,7 @@ export function mountModel(m, p) {
   const plate = positive(what, 'plate', p.plate),
     pose = p.pose ?? 'motor',
     pr = printerOf(p.printer),
-    { mount: h, boss, shaft } = m,
+    { mount: h } = m,
     out = [],
     f = (level, text, code, extra = {}) => out.push({ level, text, code, ...extra });
   const fx = screwOf(what, m, p.screw),
@@ -670,27 +736,14 @@ export function mountModel(m, p) {
     headHeight: fx.head.height,
     model: fx,
   };
-  const pocket = boss.diameter ? boss.diameter + 2 * pr.fit + pr.holeComp : 0,
-    pocketDepth = boss.height ? boss.height + 2 * pr.layer : 0;
-  const shaftHole = shaft.diameter + 2 * pr.fit + pr.holeComp + 0.4;
-  const holeD = m.type === 'servo' ? h.diameter - 0.4 + pr.holeComp : clear.diameter;
-  const head = seat ? seat.diameter : null;
+  const cuts = cutSizes(m, pr, clear, seat),
+    { pocket, pocketDepth } = cuts;
   if (!['motor', 'outside'].includes(pose))
     throw new Error(
       `${what}: pose is the face the part prints on: 'motor' (the face the motor bolts to, on the bed) or 'outside' ` +
         `(the face the screw heads are on) (got ${shown(p.pose)})`,
     );
-  // Printed motor face down, the boss's pocket opens onto the bed: its roof is a 45° cone in to the shaft hole, or
-  // out of the far face where the plate is thinner than that, never a flat ring with nothing under it. A plate no
-  // thicker than the pocket is deep has no roof to cone: the pocket is a hole right through it (mount.plate fails)
-  const roof =
-    pocket && pocketDepth && pose === 'motor' && h.side === 1 && plate > pocketDepth + 1e-9
-      ? {
-          rise: r3(Math.min((pocket - shaftHole) / 2, plate - pocketDepth)),
-          top: r3(Math.max(shaftHole, pocket - 2 * (plate - pocketDepth))),
-          through: (pocket - shaftHole) / 2 > plate - pocketDepth + 1e-9,
-        }
-      : null;
+  const roof = roofOf(cuts, plate, pose, h.side);
   // Printed outer face down, a counterbore goes up from the bed and ends in a 45° cone (fixings' counterbore into
   // +z): the head's height and the cone together are how deep it goes into the plate
   const cone =
@@ -705,39 +758,17 @@ export function mountModel(m, p) {
     seat: cone ? { head: screw.headHeight, cone: r3(cone), deep: r3(screw.headHeight + cone) } : null,
   });
   if (pocketDepth >= plate && m.mount.side === 1) f('fail', pocketSays(plate, pocketDepth), 'mount.plate');
-  const thickest = h.thread ? h.depth : 0;
-  // a screw's length: through the plate, into the thread, its head sunk or not; or the one asked for
-  const under = plate - (p.counterbore ? screw.headHeight : 0);
-  const screwLength =
-    fx.length ??
-    (h.thread
-      ? Math.floor(under + Math.min(thickest, 2.5 * d))
-      : Math.ceil(plate + (h.earThickness || h.tabThickness) + 2));
+  const sunk = !!p.counterbore,
+    thickest = h.thread ? h.depth : 0,
+    under = plate - (sunk ? screw.headHeight : 0),
+    screwLength = lengthOf(fx, h, { plate, under, thickest });
   // the screw's reach past the plate against the motor's thread, and the plate against one and a half diameters
   // (the verdicts: a screw longer than both bottoms out, a thinner plate lets the head pull through; each warns)
   const bottoms = m.mount.side === 1 && h.thread && under + thickest < screwLength,
     thinnest = 1.5 * d;
   if (bottoms) f('warn', bottomsSays(thread, screwLength, thickest), 'mount.screw');
   if (plate < thinnest) f('warn', thinPlateSays(plate, thread, thinnest), 'mount.plate');
-  // the screw's thread in the motor's: what passes the plate, up to the depth the motor is tapped
-  let engaged = null;
-  if (m.mount.side === 1 && h.thread && thickest > 0) {
-    const e = engagementSums(m, fx, { under, thickest, screwLength, count: h.holes.length });
-    engaged = e.engaged;
-    // the verdict: a screw that does not reach the thread, or engages less than one diameter, fails
-    const level = !e.reaches || e.engaged < e.least - 1e-9 ? 'fail' : 'pass';
-    f(level, engagementSays(e, { thread, d, sunk: !!p.counterbore }), 'mount.engagement', {
-      values: {
-        engaged,
-        depth: thickest,
-        least: e.least,
-        length: screwLength,
-        under: +under.toFixed(3),
-        count: e.count,
-      },
-      refs: { screw: e.name, rule: e.depthRule, least: 'engagement.steel', kind: LEAST.kind },
-    });
-  }
+  const engaged = engagedIn(f, m, fx, { under, thickest, screwLength, sunk });
   return {
     plate,
     side: h.side,
@@ -745,11 +776,11 @@ export function mountModel(m, p) {
     pocket: r3(pocket),
     roof,
     pocketDepth: r3(pocketDepth),
-    shaftHole: r3(shaftHole),
-    holes: h.holes.map((at) => ({ at, diameter: r3(holeD) })),
+    shaftHole: r3(cuts.shaftHole),
+    holes: h.holes.map((at) => ({ at, diameter: r3(cuts.holeD) })),
     screw,
     screwLength,
-    head,
+    head: cuts.head,
     recess: p.recess ?? 0,
     engaged,
     printer: pr,

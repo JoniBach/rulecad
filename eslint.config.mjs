@@ -40,23 +40,29 @@ export function prettierIgnores(text = readFileSync(new URL('./.prettierignore',
 // name given a function, with one of their names
 const ANYWHERE = '/^(mm|mm2|isNamed|top|dot)$/',
   TOP_LEVEL = '/^(sub|add|scale|cross|unit|norm)$/',
-  FN = "[init.type=/^(ArrowFunctionExpression|FunctionExpression)$/]",
+  FN = '[init.type=/^(ArrowFunctionExpression|FunctionExpression)$/]',
   copy = (name) => `cad's lib takes ${name} from lib/helpers.mjs: import it from there rather than writing a copy`;
 const SHARED_HELPERS = [
   { selector: `FunctionDeclaration[id.name=${ANYWHERE}]`, message: copy('it') },
   { selector: `VariableDeclarator[id.name=${ANYWHERE}]${FN}`, message: copy('it') },
   { selector: `Program > FunctionDeclaration[id.name=${TOP_LEVEL}]`, message: copy('the vector sums') },
-  { selector: `Program > VariableDeclaration > VariableDeclarator[id.name=${TOP_LEVEL}]${FN}`, message: copy('the vector sums') },
+  {
+    selector: `Program > VariableDeclaration > VariableDeclarator[id.name=${TOP_LEVEL}]${FN}`,
+    message: copy('the vector sums'),
+  },
   {
     selector: `Program > ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=${TOP_LEVEL}]${FN}`,
     message: copy('the vector sums'),
   },
-  { selector: `Program > ExportNamedDeclaration > FunctionDeclaration[id.name=${TOP_LEVEL}]`, message: copy('the vector sums') },
+  {
+    selector: `Program > ExportNamedDeclaration > FunctionDeclaration[id.name=${TOP_LEVEL}]`,
+    message: copy('the vector sums'),
+  },
 ];
 
 // A refusal thrown as a plain Error, with no code for a program to read: `throw new Error(..)`, `throw Error(..)`, and
 // the same of TypeError and RangeError
-const UNCODED = "[callee.name=/^(Error|TypeError|RangeError)$/]",
+const UNCODED = '[callee.name=/^(Error|TypeError|RangeError)$/]',
   uncoded =
     "throw through refuse(code, text, { field, got }) from '@rulecad/fea', so the refusal carries a code, the field " +
     'at fault and what it got, not a plain Error';
@@ -81,10 +87,10 @@ export default [
     },
   },
   {
-    // @rulecad/fixings keeps every line within the formatter's 120 columns (comments, texts and patterns too, which
-    // the formatter leaves as they are): a long finding is written in pieces joined by +. A test's title stays on one
+    // @rulecad/fixings, and fea's two largest modules, keep every line within the formatter's 120 columns (comments,
+    // texts and patterns too, which the formatter leaves as they are): a long finding is written in pieces joined by +. A test's title stays on one
     // line, as the formatter would otherwise move the whole test in.
-    files: ['packages/fixings/**/*.mjs'],
+    files: ['packages/fixings/**/*.mjs', 'packages/fea/fea.mjs', 'packages/fea/layout.mjs'],
     rules: { 'max-len': ['error', { code: 120, ignorePattern: '^\\s*(test|describe|it)\\(' }] },
   },
   {

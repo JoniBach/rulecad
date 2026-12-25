@@ -18,7 +18,14 @@
  * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
  * @typedef {import('./finding-type.mjs').Level} Level
  */
+/**
+ * How two gears mesh, as mesh() gives it: the centre distance, the ratio, the contact ratio, the play and the findings.
+ * @typedef {import('./mesh.mjs').MeshResult} MeshResult
+ */
 export * from './core.mjs';
+// How two gears mesh, and how one prints
+export { mesh, bevelMesh } from './mesh.mjs';
+export { printable } from './printing.mjs';
 // Planetary gearboxes, plain and compound
 export {
   planetary,

@@ -166,6 +166,241 @@ function commonest(root) {
   };
 }
 
+// ---------- a board, a stage at a time (fromKicadPcb calls these in order) ----------
+
+const num = Number;
+const onEdge = (l) => kidOf(l, 'layer')?.[1] === 'Edge.Cuts';
+
+// The straight pieces ({ a, b }) an arc from a to b through m is drawn as, a sixteenth of a half turn each at most
+function arcPieces(a, m, b) {
+  const ax = b.x - a.x,
+    ay = b.y - a.y,
+    bx = m.x - a.x,
+    by = m.y - a.y,
+    d = 2 * (ax * by - ay * bx); // the circle through a, m, b
+  const cx = a.x + (by * (ax * ax + ay * ay) - ay * (bx * bx + by * by)) / d,
+    cy = a.y + (ax * (bx * bx + by * by) - bx * (ax * ax + ay * ay)) / d;
+  const r = Math.hypot(a.x - cx, a.y - cy),
+    at = (p) => Math.atan2(p.y - cy, p.x - cx),
+    t0 = at(a);
+  const past = (p) => (((at(p) - t0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI),
+    t1 = past(b),
+    sweep = past(m) < t1 ? t1 : t1 - 2 * Math.PI,
+    n = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 16)));
+  const pieces = [];
+  let prev = a;
+  for (let i = 1; i <= n; i++) {
+    const t = t0 + (sweep * i) / n,
+      q = i === n ? b : { x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) };
+    pieces.push({ a: prev, b: q });
+    prev = q;
+  }
+  return pieces;
+}
+
+// A line or an arc on Edge.Cuts, as straight pieces in the board's frame (place takes its own points there); any other
+// is none of the outline
+function edgePieces(l, place) {
+  if (!onEdge(l)) return [];
+  const pt = (k) => {
+    const p = kidOf(l, k);
+    return p && place(num(p[1]), num(p[2]));
+  };
+  const a = pt('start'),
+    b = pt('end'),
+    m = pt('mid');
+  if (!a || !b) return [];
+  return m ? arcPieces(a, m, b) : [{ a, b }];
+}
+
+// The board's own drawing on Edge.Cuts (its lines and arcs, then its rectangles), as straight pieces
+function boardEdges(root) {
+  const lines = root.filter((g) => Array.isArray(g) && ['gr_line', 'gr_arc'].includes(g[0]));
+  const rects = kidsOf(root, 'gr_rect').filter(onEdge);
+  return [
+    ...lines.flatMap((g) => edgePieces(g, (x, y) => ({ x, y }))),
+    ...rects.flatMap((g) => {
+      const s = kidOf(g, 'start'),
+        e = kidOf(g, 'end'),
+        [x0, y0, x1, y1] = [s[1], s[2], e[1], e[2]].map(num);
+      return [
+        { a: { x: x0, y: y0 }, b: { x: x1, y: y0 } },
+        { a: { x: x1, y: y0 }, b: { x: x1, y: y1 } },
+        { a: { x: x1, y: y1 }, b: { x: x0, y: y1 } },
+        { a: { x: x0, y: y1 }, b: { x: x0, y: y0 } },
+      ];
+    }),
+  ];
+}
+
+// Where a footprint stands: its place, its turn (deg), the side it is on, and place(), its own points in the board's
+// frame. KiCad's frame: y down, angles counter-clockwise on screen
+function standOf(f) {
+  const at = kidOf(f, 'at'),
+    x = num(at[1]),
+    y = num(at[2]),
+    deg = num(at[3] || 0),
+    t = (deg * Math.PI) / 180,
+    c = Math.cos(t),
+    s = Math.sin(t);
+  return {
+    x,
+    y,
+    deg,
+    bottom: kidOf(f, 'layer')?.[1] === 'B.Cu',
+    place: (px, py) => ({ x: x + px * c + py * s, y: y - px * s + py * c }),
+  };
+}
+
+// A pad's hole, put on the pad: its size, a slot's two sizes, and where it is when it is off the copper's centre
+function drillPad(pad, drill, turn, bottom) {
+  const d = drill.slice(1),
+    oval = d[0] === 'oval',
+    ds = d.filter((x) => !Array.isArray(x) && x !== 'oval').map(num),
+    off = kidOf(drill, 'offset');
+  pad.hole = Math.min(...ds);
+  if (oval && ds.length > 1 && ds[0] !== ds[1]) pad.hole_size = [ds[0], ds[1]];
+  if (off && (num(off[1]) || num(off[2]))) {
+    // KiCad drills at the pad's position and moves its copper by the offset (turned with the pad)
+    const t = (turn * Math.PI) / 180,
+      ox = num(off[1]),
+      oy = -num(off[2]); // y up
+    const o = [(ox * Math.cos(t) - oy * Math.sin(t)) * (bottom ? -1 : 1), ox * Math.sin(t) + oy * Math.cos(t)];
+    pad.x = r4(pad.x + o[0]);
+    pad.y = r4(pad.y + o[1]);
+    pad.hole_offset = [r4(-o[0]), r4(-o[1])]; // the copper's centre, and the hole from it
+  }
+}
+
+// A pad with a net to join, in its part's frame, y up, seen from the side the part is on: (x, -y) on top; a part on the
+// back is stored mirrored by KiCad, and turned the other way, so (-x, -y) with the turn negated (see partOf's rotation)
+function padOf(p, { deg, bottom }) {
+  const [, name, kind, shape] = p,
+    at = kidOf(p, 'at'),
+    sz = kidOf(p, 'size'),
+    drill = kidOf(p, 'drill'),
+    px = num(at[1]),
+    turn = num(at[3] || 0) - deg;
+  const pad = {
+    pin: name,
+    x: r4(bottom ? -px : px),
+    y: r4(-num(at[2])),
+    w: num(sz[1]),
+    h: num(sz[2]),
+    angle: turnOf(turn * (bottom ? -1 : 1)),
+    smd: kind === 'smd',
+    shape,
+    net: kidOf(p, 'net')?.[2] || null,
+  };
+  const ratio = kidOf(p, 'roundrect_rratio'); // rounded corners, as a share of the shorter side
+  if (shape === 'roundrect' && ratio) pad.corner = r4(num(ratio[1]) * Math.min(pad.w, pad.h));
+  // an oval: round ends, a rectangle's corners rounded all the way
+  if (shape === 'oval' && pad.w !== pad.h) pad.corner = r4(Math.min(pad.w, pad.h) / 2);
+  if (drill) drillPad(pad, drill, turn, bottom);
+  if (kidsOf(p, 'property').some((x) => x[1] === 'pad_prop_castellated')) pad.castellated = true;
+  return pad;
+}
+
+// A footprint's unplated hole (a socket's locating peg), in its frame, and at: where it is on the board
+function pegOf(p, { bottom, place }) {
+  const at = kidOf(p, 'at'),
+    x = num(at[1]),
+    y = num(at[2]);
+  return { x: r4(bottom ? -x : x), y: r4(-y), d: num(kidOf(p, 'drill')[1]), at: place(x, y) };
+}
+
+// A footprint's 3D model, as KiCad finds it: { model }, or nothing where it has none
+function modelOf(f) {
+  const m = kidOf(f, 'model');
+  if (!m) return {};
+  const xyz = (k) => {
+    const v = kidOf(kidOf(m, k) || [], 'xyz');
+    return v ? v.slice(1).map(Number) : null;
+  };
+  return {
+    model: {
+      path: m[1],
+      offset: xyz('offset') || [0, 0, 0],
+      scale: xyz('scale') || [1, 1, 1],
+      rotate: xyz('rotate') || [0, 0, 0],
+    },
+  };
+}
+
+// A footprint read: its lines on Edge.Cuts (edges), and its part with its pads or, where it has none that join
+// anything (a mounting hole, a logo), no part, only the board's holes it makes
+function footprintOf(f) {
+  const stand = standOf(f),
+    edges = [...kidsOf(f, 'fp_line'), ...kidsOf(f, 'fp_arc')].flatMap((l) => edgePieces(l, stand.place));
+  const unplated = (p) => p[2] === 'np_thru_hole',
+    all = kidsOf(f, 'pad'),
+    own = all.filter(unplated).map((p) => pegOf(p, stand)),
+    // (unnamed pads are mechanical: no net)
+    pads = all.filter((p) => !unplated(p) && p[1]).map((p) => padOf(p, stand));
+  if (!pads.length) return { edges, part: null, holes: own.map((h) => ({ ...h.at, d: h.d })) };
+  const props = Object.fromEntries(kidsOf(f, 'property').map((p) => [String(p[1]).trim(), p[2]])),
+    attr = kidOf(f, 'attr') || []; // parts the source keeps off its BOM and placement files (edge pads, test points)
+  const part = {
+    ref: props.Reference ?? kidsOf(f, 'fp_text').find((x) => x[1] === 'reference')?.[2],
+    footprint: f[1],
+    value: props.Value,
+    mpn: props.MPN ?? props['Manufacturer Part Number'],
+    lcsc: props.LCSC,
+    x: stand.x,
+    y: stand.y,
+    rotation: turnOf(stand.bottom ? -stand.deg : stand.deg),
+    layer: stand.bottom ? 'bottom' : 'top',
+    pads,
+    ...modelOf(f),
+    ...(attr.includes('exclude_from_bom') ? { bom: false } : {}),
+    ...(attr.includes('exclude_from_pos_files') ? { place: false } : {}),
+    ...(own.length ? { holes: own.map(({ at, ...h }) => h) } : {}),
+  };
+  return { edges, part, holes: [] };
+}
+
+// The board's outline from the pieces on Edge.Cuts: its size, to() (a point taken into the circuit's frame: centred, y
+// up), and the closed loops, the biggest outside (counter-clockwise), the rest cut-outs; with an open edge there is no
+// outline, only the bounds
+function outlineOf(pieces) {
+  const all = pieces.flatMap((p) => [p.a, p.b]);
+  if (!all.length) throw new Error('no board outline: nothing is drawn on Edge.Cuts');
+  const xs = all.map((p) => p.x),
+    ys = all.map((p) => p.y),
+    cx = (Math.min(...xs) + Math.max(...xs)) / 2,
+    cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const to = (p) => ({ x: r4(p.x - cx), y: r4(cy - p.y) });
+  const [outline = null, ...cutouts] = (loops(pieces) ?? [])
+    .map((l) => l.map(to))
+    .map((l) => (area(l) < 0 ? l.reverse() : l))
+    .sort((a, b) => area(b) - area(a));
+  const width = r4(Math.max(...xs) - Math.min(...xs)),
+    height = r4(Math.max(...ys) - Math.min(...ys));
+  return { to, width, height, outline, cutouts };
+}
+
+// The nets that join two pads or more: { name: ['U1.3', 'C4.1'] }
+function netsOf(parts) {
+  const nets = {};
+  for (const p of parts) for (const q of p.pads) if (q.net) (nets[q.net] ||= new Set()).add(`${p.ref}.${q.pin}`);
+  return Object.fromEntries(
+    Object.entries(nets)
+      .filter(([, s]) => s.size > 1)
+      .map(([k, s]) => [k, [...s]]),
+  );
+}
+
+// The nets the source fills in zones, and the layers it fills them on: { GND: ['In1.Cu', 'B.Cu'] }
+function planesOf(root) {
+  const planes = {};
+  for (const z of kidsOf(root, 'zone')) {
+    const net = kidOf(z, 'net_name')?.[1],
+      on = [...(kidOf(z, 'layers')?.slice(1) || []), ...(kidOf(z, 'layer') ? [kidOf(z, 'layer')[1]] : [])];
+    if (net) planes[net] = [...new Set([...(planes[net] || []), ...on])];
+  }
+  return planes;
+}
+
 /**
  * A KiCad board (.kicad_pcb text, KiCad 6 or later) as a circuit, in mm, y up, centred on the outline's bounds:
  * { layers, width, height, outline, parts, nets, planes, holes, source }. Each part keeps its place on the source
@@ -187,211 +422,27 @@ export function fromKicadPcb(text) {
     throw new Error(
       'no footprints in this board: KiCad 6 or later is needed (older files call them "module": open and save it in KiCad 6+)',
     );
-  const layers = kidOf(root, 'layers')
+  const copper = kidOf(root, 'layers')
     .slice(1)
     .filter((l) => l[2] === 'signal')
     .map((l) => l[1]);
-  const num = Number,
-    pieces = [],
-    holes = [],
-    raw = [];
-  const edge = (l, place) => {
-    // a line or an arc on Edge.Cuts, as straight pieces in the board's frame
-    if (kidOf(l, 'layer')?.[1] !== 'Edge.Cuts') return;
-    const pt = (k) => {
-      const p = kidOf(l, k);
-      return p && place(num(p[1]), num(p[2]));
-    };
-    const a = pt('start'),
-      b = pt('end'),
-      m = pt('mid');
-    if (!a || !b) return;
-    if (!m) return pieces.push({ a, b });
-    const ax = b.x - a.x,
-      ay = b.y - a.y,
-      bx = m.x - a.x,
-      by = m.y - a.y,
-      d = 2 * (ax * by - ay * bx); // the circle through a, m, b
-    const cx = a.x + (by * (ax * ax + ay * ay) - ay * (bx * bx + by * by)) / d,
-      cy = a.y + (ax * (bx * bx + by * by) - bx * (ax * ax + ay * ay)) / d;
-    const r = Math.hypot(a.x - cx, a.y - cy),
-      at = (p) => Math.atan2(p.y - cy, p.x - cx),
-      t0 = at(a);
-    let t1 = at(b),
-      tm = at(m);
-    const norm = (t) => (((t - t0) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    t1 = norm(t1);
-    tm = norm(tm);
-    const sweep = tm < t1 ? t1 : t1 - 2 * Math.PI,
-      n = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 16)));
-    let prev = a;
-    for (let i = 1; i <= n; i++) {
-      const t = t0 + (sweep * i) / n,
-        q = i === n ? b : { x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) };
-      pieces.push({ a: prev, b: q });
-      prev = q;
-    }
-  };
-  for (const g of root) if (Array.isArray(g) && ['gr_line', 'gr_arc'].includes(g[0])) edge(g, (x, y) => ({ x, y }));
-  for (const g of kidsOf(root, 'gr_rect'))
-    if (kidOf(g, 'layer')?.[1] === 'Edge.Cuts') {
-      const s = kidOf(g, 'start'),
-        e = kidOf(g, 'end'),
-        [x0, y0, x1, y1] = [s[1], s[2], e[1], e[2]].map(num);
-      pieces.push(
-        { a: { x: x0, y: y0 }, b: { x: x1, y: y0 } },
-        { a: { x: x1, y: y0 }, b: { x: x1, y: y1 } },
-        { a: { x: x1, y: y1 }, b: { x: x0, y: y1 } },
-        { a: { x: x0, y: y1 }, b: { x: x0, y: y0 } },
-      );
-    }
-  for (const f of kidsOf(root, 'footprint')) {
-    const at = kidOf(f, 'at'),
-      fx = num(at[1]),
-      fy = num(at[2]),
-      deg = num(at[3] || 0),
-      t = (deg * Math.PI) / 180,
-      c = Math.cos(t),
-      s = Math.sin(t);
-    const bottom = kidOf(f, 'layer')?.[1] === 'B.Cu';
-    const place = (x, y) => ({ x: fx + x * c + y * s, y: fy - x * s + y * c }); // KiCad's frame: y down, angles counter-clockwise on screen
-    for (const l of [...kidsOf(f, 'fp_line'), ...kidsOf(f, 'fp_arc')]) edge(l, place);
-    const props = Object.fromEntries(kidsOf(f, 'property').map((p) => [String(p[1]).trim(), p[2]]));
-    const ref = props.Reference ?? kidsOf(f, 'fp_text').find((x) => x[1] === 'reference')?.[2];
-    const pads = [],
-      own = []; // own: the part's unplated holes (a socket's locating pegs), in its frame
-    for (const p of kidsOf(f, 'pad')) {
-      const [, name, kind, shape] = p,
-        pa = kidOf(p, 'at'),
-        sz = kidOf(p, 'size'),
-        drill = kidOf(p, 'drill');
-      if (kind === 'np_thru_hole') {
-        own.push({
-          x: r4(bottom ? -num(pa[1]) : num(pa[1])),
-          y: r4(-num(pa[2])),
-          d: num(drill[1]),
-          at: place(num(pa[1]), num(pa[2])),
-        });
-        continue;
-      }
-      if (!name) continue; // unnamed pads are mechanical: no net
-      // A pad's place in the part's frame, y up, seen from the side the part is on: (x, -y) on top; a part on the back
-      // is stored mirrored by KiCad, and turned the other way, so (-x, -y) with the turn negated (see rotation below)
-      const px = num(pa[1]),
-        py = num(pa[2]),
-        angle = turnOf((num(pa[3] || 0) - deg) * (bottom ? -1 : 1));
-      const pad = {
-        pin: name,
-        x: r4(bottom ? -px : px),
-        y: r4(-py),
-        w: num(sz[1]),
-        h: num(sz[2]),
-        angle,
-        smd: kind === 'smd',
-        shape,
-        net: kidOf(p, 'net')?.[2] || null,
-      };
-      const ratio = kidOf(p, 'roundrect_rratio'); // rounded corners, as a share of the shorter side
-      if (shape === 'roundrect' && ratio) pad.corner = r4(num(ratio[1]) * Math.min(pad.w, pad.h));
-      if (shape === 'oval' && pad.w !== pad.h) pad.corner = r4(Math.min(pad.w, pad.h) / 2); // an oval: round ends, a rectangle's corners rounded all the way
-      if (drill) {
-        const d = drill.slice(1),
-          oval = d[0] === 'oval',
-          ds = d.filter((x) => !Array.isArray(x) && x !== 'oval').map(num),
-          off = kidOf(drill, 'offset');
-        pad.hole = Math.min(...ds);
-        if (oval && ds.length > 1 && ds[0] !== ds[1]) pad.hole_size = [ds[0], ds[1]];
-        if (off && (num(off[1]) || num(off[2]))) {
-          // KiCad drills at the pad's position and moves its copper by the offset (turned with the pad)
-          const t = ((num(pa[3] || 0) - deg) * Math.PI) / 180,
-            ox = num(off[1]),
-            oy = -num(off[2]); // y up
-          const o = [(ox * Math.cos(t) - oy * Math.sin(t)) * (bottom ? -1 : 1), ox * Math.sin(t) + oy * Math.cos(t)];
-          pad.x = r4(pad.x + o[0]);
-          pad.y = r4(pad.y + o[1]);
-          pad.hole_offset = [r4(-o[0]), r4(-o[1])]; // the copper's centre, and the hole from it
-        }
-      }
-      if (p.some((x) => Array.isArray(x) && x[0] === 'property' && x[1] === 'pad_prop_castellated'))
-        pad.castellated = true;
-      pads.push(pad);
-    }
-    if (!pads.length) {
-      holes.push(...own.map((h) => ({ ...h.at, d: h.d })));
-      continue;
-    } // a mounting hole (a board's), a logo: nothing to connect
-    const attr = kidOf(f, 'attr') || []; // parts the source keeps off its BOM and placement files (edge pads, test points)
-    const m3 = kidOf(f, 'model'),
-      xyz = (k) => {
-        const v = kidOf(kidOf(m3, k) || [], 'xyz');
-        return v ? v.slice(1).map(Number) : null;
-      };
-    const model = m3 && {
-      path: m3[1],
-      offset: xyz('offset') || [0, 0, 0],
-      scale: xyz('scale') || [1, 1, 1],
-      rotate: xyz('rotate') || [0, 0, 0],
-    }; // its 3D model, as KiCad finds it
-    raw.push({
-      ref,
-      footprint: f[1],
-      value: props.Value,
-      mpn: props.MPN ?? props['Manufacturer Part Number'],
-      lcsc: props.LCSC,
-      x: fx,
-      y: fy,
-      rotation: turnOf(bottom ? -deg : deg),
-      layer: bottom ? 'bottom' : 'top',
-      pads,
-      ...(model ? { model } : {}),
-      ...(attr.includes('exclude_from_bom') ? { bom: false } : {}),
-      ...(attr.includes('exclude_from_pos_files') ? { place: false } : {}),
-      ...(own.length ? { holes: own.map(({ at, ...h }) => h) } : {}),
-    });
-  }
-  // The outline: the loops on Edge.Cuts, the biggest outside (counter-clockwise, y up); without one closed loop, its bounds
-  const found = loops(pieces);
-  const all = pieces.flatMap((p) => [p.a, p.b]);
-  if (!all.length) throw new Error('no board outline: nothing is drawn on Edge.Cuts');
-  const xs = all.map((p) => p.x),
-    ys = all.map((p) => p.y),
-    cx = (Math.min(...xs) + Math.max(...xs)) / 2,
-    cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-  const to = (p) => ({ x: r4(p.x - cx), y: r4(cy - p.y) }); // into the circuit's frame: centred, y up
-  let outline = null,
-    cutouts = [];
-  if (found) {
-    const shapes = found
-      .map((l) => l.map(to))
-      .map((l) => (area(l) < 0 ? l.reverse() : l))
-      .sort((a, b) => area(b) - area(a));
-    [outline, ...cutouts] = shapes;
-  }
-  const parts = raw.map((p) => ({ ...p, ...to(p) }));
-  const nets = {};
-  for (const p of parts) for (const q of p.pads) if (q.net) (nets[q.net] ||= new Set()).add(`${p.ref}.${q.pin}`);
-  const planes = {};
-  for (const z of kidsOf(root, 'zone')) {
-    const net = kidOf(z, 'net_name')?.[1],
-      on = [...(kidOf(z, 'layers')?.slice(1) || []), ...(kidOf(z, 'layer') ? [kidOf(z, 'layer')[1]] : [])];
-    if (net) planes[net] = [...new Set([...(planes[net] || []), ...on])];
-  }
+  const footprints = kidsOf(root, 'footprint').map(footprintOf),
+    edges = [...boardEdges(root), ...footprints.flatMap((f) => f.edges)],
+    { to, width, height, outline, cutouts } = outlineOf(edges);
+  const parts = footprints.flatMap((f) => (f.part ? [{ ...f.part, ...to(f.part) }] : [])),
+    holes = footprints.flatMap((f) => f.holes.map((h) => ({ ...to(h), d: h.d })));
   return {
-    layers: layers.length,
-    copper: layers,
-    width: r4(Math.max(...xs) - Math.min(...xs)),
-    height: r4(Math.max(...ys) - Math.min(...ys)),
+    layers: copper.length,
+    copper,
+    width,
+    height,
     thickness: num(kidOf(kidOf(root, 'general') || [], 'thickness')?.[1]) || null,
     outline,
     cutouts,
     parts,
-    nets: Object.fromEntries(
-      Object.entries(nets)
-        .filter(([, s]) => s.size > 1)
-        .map(([k, s]) => [k, [...s]]),
-    ),
-    planes,
-    holes: holes.map((h) => ({ ...to(h), d: h.d })),
+    nets: netsOf(parts),
+    planes: planesOf(root),
+    holes,
     routing: sourceCopper(root, to),
     source: {
       generator: kidOf(root, 'generator')?.[1],

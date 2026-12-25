@@ -1,6 +1,7 @@
 // Refusing what isn't a gear: the checks every part of the package makes on what it is given, each naming the
-// parameter, what it should be and what came. Not part of the package's public face (gears.mjs doesn't export it):
-// core.mjs, planetary.mjs and worm.mjs share it, so a worm's pressure angle is refused as a gear's is.
+// parameter, what it should be and what came; and the two small sums the modules share (fmt, involute). Not part of the
+// package's public face (gears.mjs doesn't export it): core.mjs, planetary.mjs and worm.mjs share it, so a worm's
+// pressure angle is refused as a gear's is.
 
 /** @param {unknown} x */
 export const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -29,6 +30,11 @@ export function atLeast0(what, k, v) {
   if (!(isNum(v) && v >= 0)) throw new Error(`${what}: ${k} is 0 or more (got ${shown(v)})`);
   return v;
 }
+
+/** A number as a message shows it: to d decimals, with no zeros after. @param {number} x @param {number} [d] */
+export const fmt = (x, d = 2) => String(+x.toFixed(d));
+/** The involute function, tan a - a. @param {number} a radians @returns {number} */
+export const involute = (a) => Math.tan(a) - a;
 
 /**
  * The parameters every gear shares, checked and with their defaults (DEFAULTS, from core.mjs, passed in so this file
