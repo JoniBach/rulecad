@@ -483,12 +483,18 @@ export function designProject(file, options) {
       // (not on the disk, as in a workspace held in memory: read as it is named)
     }
   }
-  if (place) return place;
+  // (or with the workspace's folder spelt another way, found by the disc itself: Windows has a short name for a folder,
+  // C:\Users\RUNNER~1 for C:\Users\runneradmin, which realpathSync leaves as it was typed, so the workspace reached by
+  // one name and the design named by the other were two places, and the design was refused as outside the workspace. Only
+  // the workspace's folder is spelt anew, so a link below it is still the sandbox's)
   const root = wsRoot(),
-    inside = within(root, at) || within(wsReal(), at),
+    own = writesInMemory() ? at : ownSpelling(at, [root, wsReal()]);
+  if (!place && own !== at) place = designPlace(own, isProjects);
+  if (place) return place;
+  const inside = within(root, own) || within(wsReal(), own),
     shown = inside
       ? path
-          .relative(within(root, at) ? root : wsReal(), at)
+          .relative(within(root, own) ? root : wsReal(), own)
           .split(path.sep)
           .join('/')
       : at;
@@ -497,7 +503,7 @@ export function designProject(file, options) {
     inside
       ? `${shown} is not in a project's objects folder, so the design isn't run: a design file belongs in its project's objects folder, as projects/<project>/objects/<name>.js with its .json beside it, and reads only the files of that project. Move the two files into the objects folder of a project in the workspace's projects folder, and name the design as <project>/<name>`
       : `${shown} is outside this workspace, so the design isn't run: a design file belongs in its project's objects folder in this workspace, as projects/<project>/objects/<name>.js with its .json beside it, and reads only the files of that project. Run cad in that design's own workspace, or copy the design into a project of this one`,
-    { file: at },
+    { file: own },
   );
 }
 

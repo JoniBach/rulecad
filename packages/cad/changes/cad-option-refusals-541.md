@@ -31,6 +31,10 @@ bump: minor
   key's value is its own name. Before, that key was lost too, or the file was left broken.
 - On Windows a design can be named by its file's full path (`C:\work\projects\home\objects\box.json`), and a path may
   be written with `/`. The drive's colon was read as the start of a variant's name.
+- A design named by its file's full path is found when that path spells the workspace's folder another way than the
+  command was given it, as with a short name on Windows (`C:\Users\RUNNER~1` for `C:\Users\runneradmin`). It was
+  refused as outside the workspace. A design file out of its place is now also said by its place in the workspace,
+  however the folder was spelt.
 - `cad add pose` with a joint that has no value (`cad add pose bench/rig --name open j9`) says which word is not
   `joint=value`. It ended in an error of Node's.
 - `cad release <project>` reads a `project.json` with no `"objects"` list as a project with no objects. It ended in
