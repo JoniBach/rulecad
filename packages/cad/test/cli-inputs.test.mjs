@@ -198,6 +198,9 @@ test("a variant's name that could name another folder is refused before a file i
       ['wide', 'deep/er'],
     ])
       cad.refused('holds a slash, a backslash or two dots together', 'compare', 'home/box', ...pair);
+    // (a command that takes an assembly builds no variant: of an object named with such a one it says that it is an
+    // object, as of any other, not that there is nothing of that name)
+    for (const command of ['kit', 'plates', 'list']) cad.refused('home/box is an object', command, 'home/box:deep/er');
     assert.ok(!fs.existsSync(path.join(ws, 'exports')), 'nothing is written');
     assert.ok(!fs.existsSync(path.join(ws, '.preview')), 'no picture either');
     assert.equal(width(cad, 'home/box:wide'), 30, 'a plain name is a variant as before');

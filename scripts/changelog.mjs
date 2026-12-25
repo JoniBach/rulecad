@@ -12,6 +12,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { groupEntries } from './release.mjs';
+import { startedDirectly } from './started.mjs';
 
 // the line a fold writes under a section's heading
 const NOTE = /^.+? (?:was|were) never published to npm: .*$/m;
@@ -131,7 +132,7 @@ export function newest(text) {
   return sections(text)[0] ?? null;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (startedDirectly(import.meta.url)) {
   const args = process.argv.slice(2);
   if (!args.includes('--fold') || args.some((a) => !['--fold', '--dry-run'].includes(a))) {
     console.error('usage: node scripts/changelog.mjs --fold [--dry-run]');

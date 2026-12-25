@@ -26,7 +26,7 @@ function copyKit(repo) {
     .split('\n')
     .filter((f) => f && !/\/test\/|^packages\/create-rulecad\/machines\/|^packages\/viewer\//.test(f))
     .filter((f) => fs.existsSync(path.join(ROOT, f)));
-  for (const f of [...files, 'scripts/dimension-diff.mjs']) {
+  for (const f of [...files, 'scripts/dimension-diff.mjs', 'scripts/started.mjs']) {
     fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
     fs.copyFileSync(path.join(ROOT, f), path.join(repo, f));
   }

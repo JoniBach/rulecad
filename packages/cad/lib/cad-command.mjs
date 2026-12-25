@@ -81,7 +81,7 @@ import {
   TOO_LONG,
   linkTarget as libLinkTarget,
 } from './links.mjs';
-import { status, diff, projects } from './status.mjs';
+import { status, diff, projects, projectFile } from './status.mjs';
 import { release, history } from './releases.mjs';
 import { endSandbox } from './sandbox.mjs';
 
@@ -859,15 +859,21 @@ function importKle({ o, pos, ref }) {
     throw new Error(
       'usage: cad import-kle <layout.json> <project>/<name> (the JSON download, or a file with its Raw data)',
     );
+  // (a project that is not there is refused, naming those there are: before issue #542 the layout was written into a
+  // folder with no project.json, which no other command reads)
+  projectFile(project);
   const { layout, notes } = fromKLE(fs.readFileSync(ref, 'utf8'));
+  const keys = layout.rows.flat().filter((k) => !k.gap).length;
+  if (!keys)
+    throw new Error(
+      `${ref} has no keys in it, so there is no layout to import: a layout is a list of rows, each a list of keys, as [["Esc","Q"],["Tab","A"]]`,
+    );
   const to = path.join(paths.project(project), 'layouts', `${name}.json`);
   checkDesign(to); // (never through a link, a dangling one included: own-files.mjs)
   if (fs.existsSync(to) && !o.force)
     throw new Error(`${path.relative(wsRoot(), to)} already exists (--force to replace it)`);
   writeDesign(to, `${JSON.stringify({ title: layout.title || name, ...layout }, null, 1)}\n`);
-  console.log(
-    `made ${path.relative(wsRoot(), to)}: ${layout.rows.length} rows, ${layout.rows.flat().filter((k) => !k.gap).length} keys`,
-  );
+  console.log(`made ${path.relative(wsRoot(), to)}: ${layout.rows.length} rows, ${keys} keys`);
   for (const n of notes) console.log(`  note: ${n}`);
 }
 
@@ -955,7 +961,9 @@ async function designCommand({ cmd, pos, ref }) {
       return;
     }
   }
-  if (cmd === 'check') showProgress({ stage: 'step', text: `building ${d.name}` });
+  if (cmd === 'match') matchTol(); // (a --tol that is no distance is refused before anything is built)
+  // (cad animate too, with --progress: a mechanism's build works out every state, which can take minutes, issue #542)
+  if (cmd === 'check' || cmd === 'animate') showProgress({ stage: 'step', text: `building ${d.name}` });
   const b = opt('part') ? pick(await build(d, set), { part: opt('part') }) : await build(d, set);
   if (cmd === 'check')
     showProgress({ stage: 'step', text: `checking ${d.name}: how it prints, its fixings and analyses` });
@@ -969,7 +977,7 @@ async function designCommand({ cmd, pos, ref }) {
     const file = pos[2];
     if (!file || file.startsWith('--'))
       throw new Error(`usage: cad match ${ref} <model.stl|model.3mf> [--tol 0.2] [--place "rz90 t1,2,3"]`);
-    const tol = opt('tol') ? Number(opt('tol')) : (printer(b, d).fit ?? 0.2);
+    const tol = matchTol() ?? printer(b, d).fit ?? 0.2;
     const r = await match(b, d, file, {
       place: opt('place'),
       tol,
@@ -1057,6 +1065,18 @@ async function designCommand({ cmd, pos, ref }) {
       throw new Error(
         `${d.project}/${d.name} isn't a lamina mechanism: cad animate plays the sequence of one made with flexures.lamina()`,
       );
+    // The mechanism's own checks that fail are said before the files, which stay the last lines, and the command ends
+    // with exit 1: the sequence is still drawn, as it shows what the mechanism does (before issue #542 a mechanism
+    // that failed its checks was animated without a word of them)
+    const failed = (b.mechanism.findings || []).filter((x) => x.level === 'fail');
+    if (failed.length) {
+      const count = failed.length === 1 ? 'one of its own checks fails' : `${failed.length} of its own checks fail`;
+      endProgress();
+      console.log(`${ref}: ${count} (cad check ${ref} says them all); its sequence is drawn as it is`);
+      for (const x of failed) console.log(`  ✗ ${x.text}`);
+      process.exitCode = 1;
+    }
+    showProgress({ stage: 'step', text: `drawing ${d.name}'s sequence` });
     const out = paths.preview(d.project, `${d.name}${tag}-sequence.svg`);
     writeOutput(
       out,
@@ -1071,6 +1091,7 @@ async function designCommand({ cmd, pos, ref }) {
       html = paths.preview(d.project, `${d.name}${tag}-player.html`);
     writeOutput(json, JSON.stringify(data));
     writeOutput(html, playerHtml(data));
+    endProgress();
     console.log(out);
     console.log(json);
     return console.log(html);
@@ -2040,11 +2061,15 @@ function variants(d) {
     );
 }
 
-// Two variants or releases side by side in one preview, the second to the right of the first
+// Two variants or releases side by side in one preview, the second to the right of the first. --set builds both sides
+// at the values given, and the picture's name and title say so: before issue #542 the picture kept the name of the
+// two as they are filed, and replaced it
 async function compareVariants(d, a, b) {
   if (!a || !b) throw new Error('usage: cad compare <project>/<object> <variant or version> <variant or version>');
+  const set = sets(),
+    setTag = suffix(set); // (in the file's name, as a check's or a preview's)
   const one = async (x) =>
-    build(/^\d+\.\d+\.\d+$/.test(x) ? materialise(d, x) : { ...d, variant: variantName(x) }, sets());
+    build(/^\d+\.\d+\.\d+$/.test(x) ? materialise(d, x) : { ...d, variant: variantName(x) }, set);
   const [A, B] = [await one(a), await one(b)];
   const { bounds } = await import('@rulecad/printcheck');
   const gap = (bounds(A.triangles).size[0] + bounds(B.triangles).size[0]) / 4,
@@ -2054,15 +2079,22 @@ async function compareVariants(d, a, b) {
     ...A.parts.map((p) => ({ ...p, item: a, label: `${a}: ${p.label}` })),
     ...B.parts.map((p) => moved({ ...p, item: b, label: `${b}: ${p.label}` })),
   ];
-  const out = paths.preview(d.project, `${d.name}-${a}-vs-${b}.png`);
+  const out = paths.preview(d.project, `${d.name}-${a}-vs-${b}${setTag}.png`);
   await preview(parts, {
-    title: `${A.object.title || d.name}: ${a} and ${b}`,
-    meta: `${a} on the left, ${b} on the right`,
+    title: `${A.object.title || d.name}: ${a} and ${b}${setTag ? ` (${setTag.slice(1)})` : ''}`,
+    meta: `${a} on the left, ${b} on the right${setTag ? `, both built with ${setTag.slice(1)}` : ''}`,
     out,
     explode: false,
   });
   if (opt('json'))
-    return printData({ subject: `${d.project}/${d.name}`, kind: 'object', left: a, right: b, files: [rel(out)] });
+    return printData({
+      subject: `${d.project}/${d.name}`,
+      kind: 'object',
+      left: a,
+      right: b,
+      ...(setTag ? { set } : {}),
+      files: [rel(out)],
+    });
   console.log(out);
 }
 
@@ -2091,8 +2123,7 @@ function printStatus(st) {
 }
 
 async function machineCommand(what, ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly(what, ref);
   const m = await import('./machine.mjs'),
     s = await buildAssembly(ref);
   if (what === 'machine') {
@@ -2177,9 +2208,31 @@ async function gaitPlot(m, s, ref) {
   process.exitCode = r.ok ? 0 : 1;
 }
 
+// What a command that takes an assembly (cad kit, plates, order, list, beams, frame, machine, plot) says of a name that
+// is none: that it is an object, where it is one, named in any way a design is (its variant, its release or its file's
+// path with it; before issue #542 they said there was nothing of that name), else that there is nothing of that name.
+// The object is looked for as it is named and then without its variant: a variant whose name a design may not be built
+// under (home/box:../up, lib/names.mjs variantName) still names an object, and none of these commands builds it
+function needsAssembly(what, ref) {
+  if (isAssembly(ref)) return;
+  const named = String(ref).split('@')[0];
+  let object = null;
+  for (const name of new Set([named, named.replace(/:[^:]*$/, '')])) {
+    try {
+      object ??= locate(name);
+    } catch {
+      // (no object by that name)
+    }
+  }
+  throw new Error(
+    object
+      ? `cad ${what} works on an assembly (<project>/<assembly>), and ${object.project}/${object.name} is an object: name the assembly it is built into (cad new ${object.project}/<name> --assembly starts one)`
+      : `cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`,
+  );
+}
+
 async function platesCommand(what, ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly(what, ref);
   const s = await buildAssembly(ref);
   if (what === 'order') {
     const { orderOf, orderText, stepPictures } = await import('./order.mjs'),
@@ -2298,6 +2351,18 @@ async function platesCommand(what, ref) {
   process.exitCode = fails ? 1 : 0;
 }
 
+// cad match --tol <mm>: how far the model may stand off the design, a distance above 0; undefined when not given (the
+// printer's fit is used). Before issue #542 `--tol abc` was read as "not a number", which no distance is within, so a
+// perfect match failed
+function matchTol() {
+  const v = opt('tol');
+  if (v == null) return undefined;
+  const n = Number(v);
+  if (String(v).trim() === '' || !Number.isFinite(n) || !(n > 0))
+    throw new Error(`--tol takes a distance in mm, above 0, as --tol 0.2 (got "${v}")`);
+  return n;
+}
+
 // cad check --sweep --steps <n>: how many steps each joint is swept in, a whole number 1 or more (24 when not given)
 function sweepSteps() {
   const v = opt('steps');
@@ -2312,8 +2377,7 @@ function sweepSteps() {
 
 // cad kit: the folder to build an assembly from, without the model (lib/kit.mjs)
 async function kitCommand(ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad kit works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly('kit', ref);
   // (laying out its plates reads the printer's rule set: a fresh workspace gets its own copy in rules/, as cad plates
   // gives it, and the kit says which it copied)
   const rulesDir = path.join(wsRoot(), 'rules'),
@@ -2385,8 +2449,7 @@ async function refuseFailing(ref, next) {
 
 // cad frame: a generated frame as it expands, and --expand writes the expansion into the assembly, to edit by hand
 async function frameCommand(ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad frame works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly('frame', ref);
   const { expandFrame, frameText } = await import('./framegen.mjs');
   const file = assemblyPath(ref),
     raw = readJson(file);
@@ -2480,8 +2543,7 @@ async function frameCommand(ref) {
 }
 
 async function listCommand(what, ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly(what, ref);
   const s = await buildAssembly(ref, [], assemblyOverrides(ref, sets())); // (--set item.variable=value, as cad check)
   if (what === 'list') {
     const { shoppingList, listText } = await import('./list.mjs'),

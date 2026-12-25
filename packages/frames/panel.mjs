@@ -301,6 +301,9 @@ export function weigh(m, solid, density) {
 }
 /** @internal The closing findings, shared with the door's and the ends' parts. */
 export { closing as closingFindings };
+// A margin in words, the right way round: a part at 0.25 of its limit's margin is "4 times over" the limit, not "0.25
+// times under" it. over is what it carries over the limit (its stress over its strength, its strain over its limit).
+const timesSaid = (margin, over) => (margin < 1 ? `${mm(over)} times over` : `${mm(margin)} times under`);
 /**
  * @internal A part's fitting.margin: its strength over its stress at its load, against the margin asked.
  * @param {{ margin: number, material: string, load: { force: number }, stress: number }} m @param {number} S the plastic's strength, MPa @param {string} marginText what the load does @returns {Finding}
@@ -309,7 +312,7 @@ export function marginFinding(m, S, marginText) {
   const ok = m.margin >= want() - 1e-9;
   return finding(
     ok ? 'pass' : 'fail',
-    `${marginText}, ${mm(m.margin)} times under ${m.material.toUpperCase()}'s ${S} MPa (${ok ? `within the ${want()}× asked` : `short of the ${want()}× asked`}): by beam formulas, an estimate`,
+    `${marginText}, ${timesSaid(m.margin, m.stress / S)} ${m.material.toUpperCase()}'s ${S} MPa (${ok ? `within the ${want()}× asked` : `short of the ${want()}× asked`}): by beam formulas, an estimate`,
     'fitting.margin',
     { values: { load: m.load.force, stress: m.stress, strength: S, margin: m.margin } },
   );
@@ -1078,7 +1081,9 @@ export function gasketStripModel(o = {}) {
     ],
   };
   weigh(m, gasketStrip(m), k.density);
-  const ok = margin >= want() - 1e-9;
+  // strained past its plastic's limit it fails, as every printed part does; within it but short of the margin asked,
+  // it warns: a strip that springs back a little less still seals
+  const level = margin < 1 ? 'fail' : margin >= want() - 1e-9 ? 'pass' : 'warn';
   m.findings.push(
     finding(
       'info',
@@ -1089,8 +1094,8 @@ export function gasketStripModel(o = {}) {
   );
   m.findings.push(
     finding(
-      ok ? 'pass' : 'warn',
-      `pressed ${mm(sq)} mm, its walls bend to a strain of ${mm(strain * 100)}%, ${mm(margin)} times under ${m.material.toUpperCase()}'s ${mm(limit * 100)}% (its strength over its modulus): by beam formulas, an estimate${m.material === 'pla' ? '. PLA creeps held bent: PETG keeps its spring' : ''}`,
+      level,
+      `pressed ${mm(sq)} mm, its walls bend to a strain of ${mm(strain * 100)}%, ${timesSaid(margin, strain / limit)} ${m.material.toUpperCase()}'s ${mm(limit * 100)}% (its strength over its modulus): by beam formulas, an estimate${level === 'fail' ? ". Press it less (squeeze), or give a wider gap: a taller strip's walls bend less" : ''}${m.material === 'pla' ? '. PLA creeps held bent: PETG keeps its spring' : ''}`,
       'fitting.margin',
       { values: { strain, limit, margin } },
     ),

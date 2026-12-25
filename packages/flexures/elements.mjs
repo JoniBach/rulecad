@@ -12,7 +12,16 @@
 // Drawn flat like every flexure here: the plan in x and y, the print from z = 0 up to the width. Units: mm, N, MPa.
 import jscad from '@jscad/modeling';
 import { union, subtract } from './booleans.mjs';
-import { beamProfile, printable, need, materialOf, strainVerdict, said } from './core.mjs';
+import {
+  beamProfile,
+  printable,
+  need,
+  materialOf,
+  strainVerdict,
+  said,
+  FRICTION_MOST,
+  frictionWarning,
+} from './core.mjs';
 import { beamSystem, equilibrium } from './beams.mjs';
 import { beamOutline, spansOf } from './bistables.mjs';
 import { size, n2, rad, cornerRound, torqueNmm } from './pivots.mjs';
@@ -401,8 +410,6 @@ export function forceGaugeModel(p, m, o = {}) {
  *   arms); bore: the hub's hole (default 5); wall: the ring beyond its notches (default 4); lug: an arm's root, along
  *   the arc (default 3); gap: the least air (default 0.3)
  */
-// The most friction printed plastic shows on itself (0.2 to 0.6): a slip clutch given more warns
-const FRICTION_MOST = 0.6;
 function clutchLayout(p, what) {
   if (!p || typeof p !== 'object')
     refuse('flexure.input', `${what}: give the clutch's parameters (radius, thickness, width, depth)`, {
@@ -657,12 +664,9 @@ export function slipClutchModel(p, m, o = {}) {
   // printed plastic on itself slides at 0.2 to 0.6: past that the slip torques are worked out at a friction a print
   // seldom has, so they read high
   if (mu > FRICTION_MOST)
-    f(
-      'warn',
-      `friction μ ${mu} is past the ${FRICTION_MOST} printed plastic reaches on itself (0.2 to 0.6): the slip torques are worked out at it, so they may read high. Measure it on the print, or give ${FRICTION_MOST} at most`,
-      'clutch.friction',
-      { values: { friction: mu, most: FRICTION_MOST } },
-    );
+    f('warn', frictionWarning(mu, 'the slip torques are worked out at it, so they may read high'), 'clutch.friction', {
+      values: { friction: mu, most: FRICTION_MOST },
+    });
   // An arm in the solver: its arc from the root (fixed) to the tip, turned so the tip is at the top (radial is y), the
   // tip a body pushed in along -y by the depth, free to slide along the arc and to turn
   const phi = k.sweep * rad,

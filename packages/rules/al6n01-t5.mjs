@@ -14,6 +14,7 @@ export default {
     },
     "poisson": {
       "value": 0.33,
+      "unit": "",
       "rule": "Poisson's ratio: MISUMI gives none. Hydro's sheets for the nearest EN alloys (6005A, 6063) come to 0.33 to 0.35 from their two moduli; the kit's 6061 figure is used",
       "kind": "estimate",
       "source": "al6061 rule set (ASM, Aluminum 6061-T6); not from a sheet for A6N01",

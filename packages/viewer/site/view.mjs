@@ -32,13 +32,14 @@ function saveFab(f) {
 }
 
 // The file is made in a worker (make-file.mjs): mending a large model's parts takes seconds, and on the page's own
-// thread the page froze and 'Making STL…' never showed
+// thread the page froze and 'Making STL…' never showed. A failure carries size: true where the worker says it is one
+// of size (more things than one bed takes, or more than the browser could hold)
 const makeFile = (model, kind, keep) =>
   new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./make-file.mjs', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
       worker.terminate();
-      if (data.error) reject(new Error(data.error));
+      if (data.error) reject(Object.assign(new Error(data.error), { size: !!data.size }));
       else resolve(data.bytes);
     };
     worker.onerror = (e) => {
@@ -57,7 +58,10 @@ async function download(model, kind, pick = {}) {
   try {
     bytes = await makeFile(model, kind, pick.keep);
   } catch (e) {
-    return status(`No ${kind.toUpperCase()}: ${e.message}. Tick fewer parts in the parts panel`);
+    // (fewer parts cure only a failure of size; any other, a worker that did not start among them, is said as it is:
+    // until issue #870 every failure ended "Tick fewer parts", whatever its cause)
+    const fewer = e.size ? ' Tick fewer parts in the parts panel' : '';
+    return status(`No ${kind.toUpperCase()}: ${e.message}.${fewer}`);
   }
   const name = filename(model, kind, pick.name);
   saveBlob(bytes, kind === '3mf' ? 'model/3mf' : 'model/stl', name);
@@ -309,4 +313,7 @@ async function examples(nav) {
 const page = document.body.cloneNode(true); // the page as it loads, to restore after the drop screen
 
 window.addEventListener('hashchange', () => location.reload());
-main();
+// The page says when it has finished starting (data-ready on its root element): main() has run to its end and the
+// frame after it, the model's first, has been drawn. Until then boot.js puts any error the script reports on the
+// status line, whatever is drawn by then; after it, a fault is said by the part of the page it happens in.
+main().then(() => requestAnimationFrame(() => document.documentElement.setAttribute('data-ready', '')));

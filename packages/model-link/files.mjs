@@ -8,21 +8,26 @@ import { bambu3mf } from './bambu3mf.mjs';
  */
 
 // ---------- files ----------
+// A print file's extension at the end of a model's source: a model made from a file (an STL dropped on the model page)
+// keeps the file's name as its source
+const PRINT_FILE = /\.(stl|3mf)$/i;
 /**
  * A file name for a model: its source or title, with what was picked if not everything, and the extension
- * (cap@0.6.0.stl, staggered-cap-2-4.3mf).
+ * (cap@0.6.0.stl, staggered-cap-2-4.3mf). A source that is itself a print file's name gives its extension up for the
+ * one asked for: mid.stl is saved as mid.stl, or as mid.3mf, never as mid.stl.stl.
+ * @param {{ src?: string, title?: string, set?: string }} m the model (its source, title and rule set are read)
+ * @param {string} ext the extension, without its dot: stl or 3mf
+ * @param {string} [picked] what was picked, if not everything
+ * @returns {string} the file's name
  */
-export const filename = (m, ext, picked = '') =>
-  `${[
-    String(m.src || m.title || 'model')
-      .split('/')
-      .pop(),
-    m.set && m.set.replace(/,/g, '-'),
-    picked,
-  ]
-    .filter(Boolean)
-    .join('-')
-    .replace(/[^\w@.=-]+/g, '-')}.${ext}`;
+export const filename = (m, ext, picked = '') => {
+  const last = String(m.src || m.title || 'model')
+    .split('/')
+    .pop();
+  const name = last.replace(PRINT_FILE, '') || 'model';
+  const said = [name, m.set && m.set.replace(/,/g, '-'), picked].filter(Boolean).join('-');
+  return `${said.replace(/[^\w@.=-]+/g, '-')}.${ext}`;
+};
 
 /**
  * A fab zip's name as JLCPCB's upload takes it: letters, digits, _ and - before .zip, and none of the words it

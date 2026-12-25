@@ -100,7 +100,7 @@
     },
     "overhang": {
       "value": 45,
-      "unit": "\u00b0",
+      "unit": "deg",
       "rule": "Steepest overhang from vertical that prints without supports",
       "kind": "community",
       "source": "Common FDM practice",

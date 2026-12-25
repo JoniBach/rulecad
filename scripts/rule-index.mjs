@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const RULES = path.join(ROOT, 'packages', 'rules');
@@ -222,7 +223,7 @@ export function outOfStep() {
   ].filter((x) => !fs.existsSync(x.file) || fs.readFileSync(x.file, 'utf8').replace(/\r\n/g, '\n') !== x.text);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (startedDirectly(import.meta.url)) {
   const check = process.argv.includes('--check'),
     wrong = outOfStep();
   for (const w of wrong) {

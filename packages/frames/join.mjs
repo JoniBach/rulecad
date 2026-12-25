@@ -782,6 +782,9 @@ export function joinModel(kind, a, b, o = {}) {
     );
   const there = `${far.name}@${address.split('@')[1].trim()}`;
   out.b.across = { place: far.name, slot: far.slot };
+  // (a blind join's hole is for a key, and nothing stays in it: two of them at one height on an upright, one from a
+  // beam across and one from a beam along, cross inside it and are meant to, so each says cross. An end-tap join's
+  // hole holds its screw, and two of those that met would fail: the generators set them a width apart)
   out.b.ops.push(
     kind === 'blind'
       ? {
@@ -790,6 +793,7 @@ export function joinModel(kind, a, b, o = {}) {
           thread,
           ...(['cap', 'button', 'countersunk'].includes(head) ? { head } : {}),
           through: 'beam',
+          cross: true,
         }
       : { op: 'drill', at: there, thread, kind: 'clearance', through: 'beam' },
   );

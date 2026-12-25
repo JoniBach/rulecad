@@ -7,8 +7,8 @@
 //   node scripts/import-map.mjs [--base <url>]   prints the published map (base: https://cdn.jsdelivr.net/npm/)
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { ROOT, NODE_ONLY, smallPackages, entries, packageJson } from '../test/browser-promise.mjs';
+import { startedDirectly } from './started.mjs';
 
 /** Where jsDelivr serves npm's packages, file by file, as they were published. */
 export const JSDELIVR = 'https://cdn.jsdelivr.net/npm/';
@@ -55,7 +55,7 @@ export function publishedImportMap(base = JSDELIVR) {
   });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (startedDirectly(import.meta.url)) {
   const i = process.argv.indexOf('--base');
   process.stdout.write(`${JSON.stringify(publishedImportMap(i > 0 ? process.argv[i + 1] : JSDELIVR), null, 2)}\n`);
 }

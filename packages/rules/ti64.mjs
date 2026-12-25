@@ -14,6 +14,7 @@ export default {
     },
     "poisson": {
       "value": 0.342,
+      "unit": "",
       "rule": "Poisson's ratio",
       "kind": "spec",
       "source": "ASM Aerospace Specification Metals, Titanium Ti-6Al-4V (Grade 5), Annealed, material data sheet, https://asm.matweb.com/search/specificmaterial.asp?bassnum=mtp641",

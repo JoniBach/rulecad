@@ -36,6 +36,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -100,6 +101,7 @@ export const MINUTES = {
   'packages/cad/test/holds.test.mjs': 0.7,
   'packages/cad/test/start.test.mjs': 0.7,
   'packages/cad/test/release-faults.test.mjs': 0.7,
+  'packages/cad/test/command-inputs.test.mjs': 0.6, // (an estimate, new with issue #542: 40 s here, beside other work)
   'packages/gears/test.mjs': 0.6,
   'packages/fixings/test.mjs': 0.6,
   'packages/cad/test/jig-defects.test.mjs': 0.6,
@@ -124,6 +126,7 @@ export const MINUTES = {
   'test/docs-site.test.mjs': 0.5, // (an estimate, new with issue #432: builds the docs site, 21 s on a laptop)
   'packages/cad/test/design-place-spellings.test.mjs': 0.5, // (an estimate, new with issue #541: about 30 s on a laptop)
   'packages/cad/test/set-printer-text.test.mjs': 0.4,
+  'packages/cad/test/plates-names.test.mjs': 0.4, // (an estimate, new with issue #868: 25 s here, beside other work)
   'packages/cad/test/fasten-gaps.test.mjs': 0.4,
   'packages/cad/test/design-writes.test.mjs': 0.4,
   'packages/cad/test/workspace-links.test.mjs': 0.4,
@@ -477,7 +480,7 @@ export function options(argv, env = process.env) {
   return o;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (startedDirectly(import.meta.url)) {
   let o;
   try {
     o = options(process.argv.slice(2));
