@@ -101,7 +101,8 @@ What it checks:
   each side, and that is judged as a ledge or a bridge like any other underside, wherever on the underside it lies (a
   gap between two supports as much as a rim round one). The breakaway tick gives the area covered; supports that lie
   over each other (two solids not joined into one) hold their footprint once. A rim left bare all round that is
-  nowhere half a print line from the support is not spoken of. The bridge is the widest circle that
+  nowhere half a print line from the support is not spoken of. A support drawn in the same mesh is not joined to what
+  it holds, and is not called a loose piece for that (**One piece**, below). The bridge is the widest circle that
   fits in the underside, measured to the edges held up by material below. An underside held by nothing starts in
   mid-air. One held on one side only (its supports all within a half turn of it, and a little), further out than a
   print line, is a **ledge**: nothing bridges it, each line is laid past the last in the air, and it droops (slant its
@@ -110,7 +111,8 @@ What it checks:
   round it hangs out from the held edge, so it reaches the ring's width. An underside that is a bridge taken whole,
   its hole filled in (a nut slot's roof with the screw's hole up through it: lines run wall to wall past the hole), is
   still a bridge, as wide as it is; so is a counterbore whose seat is no wider than `bridge`. A seat roofed over by a
-  layer printed across it (drilled out afterwards) is a bridge as wide as the seat. What lies within a breakaway gap or two layers of the bed, or of a
+  layer printed across it (drilled out afterwards) is a bridge as wide as the seat. A gap in the underside narrower
+  than a print line (`line`) is a crack the slicer closes over, not a hole. What lies within a breakaway gap or two layers of the bed, or of a
   surface below it, rests on it. Undersides within a layer of each other are one height; what starts in mid-air
   and what hangs as a ledge is said once per height, with how many and the worst, and where.
   Each underside is taken on its own (the faces at a height joined where they touch), and an edge is held wherever
@@ -146,7 +148,9 @@ What it checks:
   near it, so a mesh with many holes or T-junctions (as booleans leave on a large part) is checked in about a second
   for 40,000 triangles, not minutes.
 - **One piece**: a loose piece would print as a stray bit or fall over. A cavity inside a part (its surface faces in)
-  isn't a piece.
+  isn't a piece. Nor is a breakaway support: a piece whose highest face is a flat top that the check above counts as
+  holding up another piece of the part. The tick says how many there are, so read that number: a stray bit drawn one
+  `support_gap` over the part's highest face looks just the same, and the part under it is counted as its support.
 - **Nothing starting in mid-air**: the lowest point of a tip hanging down (an icicle), with nothing below it to print
   on. Its faces point down, and for a millimetre above it the surface stays narrow. The face-by-face overhang check
   misses a tip like this, because each of its faces may slope at 45° or less. A shallow dip in a smoothed underside

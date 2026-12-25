@@ -1181,7 +1181,7 @@ what to do. The bed is the workspace's printer's (`printer.bed`, from its rule s
 - **`print.off-bed`** (fail): The lowest point of the part is not at z = 0, so it does not sit on the bed. Move the part down (or up) so its lowest point is at z = 0: a design is built the way it prints.
 - **`print.overhang`** (pass, info, warn): Sloped faces that lean out past the printer's overhang angle (printer.overhang). Where the part is sliced too, this is a note and the layers decide. Make the slope steeper than the overhang angle, add supports, or print the part another way up.
 - **`print.overhang.sliced`** (pass, warn): Sliced, the layers that lie out past what the layer below holds at the overhang angle and a line. Make the slope steeper, add supports, or print the part another way up.
-- **`print.pieces`** (pass, warn): How many separate pieces the model is: pieces loose from the main one print as loose parts. Join the loose pieces to the part if they should be one, or print them as parts of their own.
+- **`print.pieces`** (pass, warn): How many separate pieces the model is, its breakaway supports left out: pieces loose from the main one print as loose parts. Join the loose pieces to the part if they should be one, or print them as parts of their own.
 - **`print.unsliced`** (info): The model was not sliced ({ slice: false }), so the layer checks (islands, the first layer, the overhang as sliced) were left out. Leave slice on, with the printer's layer height (printer.layer), to have the layers checked.
 - **`poses`** (pass): The poses checked. Nothing to do.
 <!-- /codes -->
