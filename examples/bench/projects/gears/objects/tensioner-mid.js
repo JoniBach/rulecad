@@ -2,7 +2,6 @@
 // down through the gap onto the gear (a herringbone starts with no twist, so plain spur teeth meet it), so nothing
 // overhangs as it prints.
 import jscad from '@jscad/modeling'
-const { cylinder } = jscad.primitives
 const { translate } = jscad.transforms
 
 export function main (v) {

@@ -88,7 +88,10 @@ in the repository is what runs.
   check. It reads the same files, and fails on a name declared and never used, an empty block (an empty `catch` hides a
   failure: say in a comment inside it why there is nothing to do), an object with the same key twice, a name that hides
   one from an outer scope, and a function over complexity 30 (more than 30 paths through it: split it into named
-  functions). In `packages/cad/lib`, a function named as one of cad's shared helpers (`mm`, `mm2`, `top`, `isNamed`
+  functions). The examples (`examples/`), which the formatter leaves in the designs' own style, are linted for two of
+  these only, a name never used and an empty block: makers copy them, and a figure worked out and never used there
+  may be a step that was lost, so remove the name or put the step back (`test/lint-examples.test.mjs`). In
+  `packages/cad/lib`, a function named as one of cad's shared helpers (`mm`, `mm2`, `top`, `isNamed`
   and the vector sums, written once in `lib/helpers.mjs`) fails too: import it from there. Faults that were there
   before the lint came in are listed per file and rule in `eslint-suppressions.json`, so only new code is held to the
   rules (it lists only shadowed names and complexity: there

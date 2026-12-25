@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Checks the code against the lint rules in eslint.config.mjs (`npm run lint`; CI runs it after the format check). It
 // lints the files the formatter lays out, and holds only new code to the rules: what broke them before they came in
-// is listed in eslint-suppressions.json. Anything on the line goes to ESLint: `npm run lint -- --prune-suppressions`
+// is listed in eslint-suppressions.json. It reads the examples too (examples/), which the formatter leaves alone, for
+// an unused name and an empty block only. Anything on the line goes to ESLint: `npm run lint -- --prune-suppressions`
 // takes fixed faults off that list.
 //   node scripts/lint.mjs
 import { spawnSync } from 'node:child_process';
@@ -12,8 +13,11 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const eslint = path.join(path.dirname(createRequire(import.meta.url).resolve('eslint/package.json')), 'bin/eslint.js');
 
-/** The folders linted: the ones `npm run format` lays out. */
+/** The folders linted for every rule: the ones `npm run format` lays out. */
 export const FOLDERS = ['packages', 'test', 'scripts', 'docs'];
+
+/** The folders linted for an unused name and an empty block only, and not laid out: the example designs. */
+export const EXAMPLE_FOLDERS = ['examples'];
 
 /**
  * What to do when the lint fails, in plain words, for the end of its output.
@@ -39,7 +43,7 @@ export function hint(output) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const run = spawnSync(process.execPath, [eslint, ...FOLDERS, ...process.argv.slice(2)], {
+  const run = spawnSync(process.execPath, [eslint, ...FOLDERS, ...EXAMPLE_FOLDERS, ...process.argv.slice(2)], {
     cwd: root,
     encoding: 'utf8',
     stdio: ['inherit', 'pipe', 'pipe'],
