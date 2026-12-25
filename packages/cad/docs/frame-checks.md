@@ -100,8 +100,10 @@ racking, tipping, vibration.
 
   A sag is given in mm to three places, or to three figures under 0.1 mm (0.00123 mm, 0.000352 mm). Where a beam of
   the frame is drawn printed, each sag is given after creep too: the frame solved again with the joins' springs, each
-  printed beam bending as if at half its modulus (`PRINTED_DEFAULTS.creep_modulus`, an estimate), under every case but
-  a motor stalled against its stop.
+  printed beam bending as if at half its modulus (`PRINTED_DEFAULTS.creep_modulus`, an estimate), under the loads that
+  last: the weights, and a load `"loads"` says on a joint (which gives no time, so it is taken to be held). A belt's
+  push or a motor's reaction while it accelerates, and a motor stalled against its stop, last a moment and creep
+  nothing, so they are left out, and the finding says so (`frame.solve` marks them `brief` in `refs.onJoints`).
 
   The worse of the two is held to the limit, and the finding says so, 'after creep (estimate)' (`values.creep`,
   `refs.creep`). A printed 2020 cantilever 150 mm long with 4 kg at its middle sags 0.273 mm at first, within its
@@ -202,8 +204,8 @@ racking, tipping, vibration.
      in the case that squeezes it most), with twice the margin, or within 2% of the frame as drawn where that already
      buckles under twice its load;
   4. its stress against the creep limit;
-  5. every sag again with the beam's modulus at half (`PRINTED_DEFAULTS.creep_modulus`, an estimate): its sag as it
-     creeps;
+  5. every sag again with the beam's modulus at half (`PRINTED_DEFAULTS.creep_modulus`, an estimate), under the
+     loads that last (no belt's or motor's brief push): its sag as it creeps;
   6. and where the task's moves shake the frame, its lowest mode at twice their rate.
 
   Euler's load for the beam alone, with both ends pinned, is given in words only: a post fixed at its foot and free at
