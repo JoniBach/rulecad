@@ -13,7 +13,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { markdown, inline, contents, slugger, notADrawing } from './md.mjs';
+import { firstLines, markdown, inline, contents, slugger, notADrawing } from './md.mjs';
 import { smallPackages, NODE_ONLY } from '../test/browser-promise.mjs';
 import { importMap as importMapOf, publishedImportMap } from '../scripts/import-map.mjs';
 import { shippedModules } from '../scripts/shipped.mjs';
@@ -182,7 +182,7 @@ try {
       maxBuffer: 1 << 26,
     }).trim();
   made.cad.check = cad('check', 'home/soap-tray');
-  made.cad.rules = cad('rules', 'home/soap-tray').split('\n').slice(0, 24).join('\n');
+  made.cad.rules = firstLines(cad('rules', 'home/soap-tray'), 24);
   // a design's long link, as its #m= fragment alone: it opens on the model page wherever that is served
   const fragment = (target) => {
     const view = cad('link', target, '--long')
@@ -328,7 +328,7 @@ const demo = {
       : '<p class="muted">The boards are drawn when the site is built.</p>',
   cad: () =>
     made.cad.check
-      ? `<p class="muted">A project made with create-rulecad, checked with the published packages as this site was built:</p><pre class="out">$ npx cad check home/soap-tray\n${esc(made.cad.check)}</pre><div class="demo"><div class="figure" style="background:#000;padding:0"><img src="soap-tray.png" alt="The soap tray: front, side, top, bottom and three-quarter views, as cad preview draws them"></div><div><pre class="out nowrap">$ npx cad rules home/soap-tray\n${esc(made.cad.rules)}\n…</pre>${made.cad.link ? `<p><a class="button" href="${esc(made.cad.link)}">Turn it round in the model page</a></p>` : ''}</div></div>`
+      ? `<p class="muted">A project made with create-rulecad, checked with the published packages as this site was built:</p><pre class="out">$ npx cad check home/soap-tray\n${esc(made.cad.check)}</pre><div class="demo"><div class="figure" style="background:#000;padding:0"><img src="soap-tray.png" alt="The soap tray: front, side, top, bottom and three-quarter views, as cad preview draws them"></div><div><pre class="out nowrap">$ npx cad rules home/soap-tray\n${esc(made.cad.rules)}</pre>${made.cad.link ? `<p><a class="button" href="${esc(made.cad.link)}">Turn it round in the model page</a></p>` : ''}</div></div>`
       : '',
   'create-rulecad': () =>
     made.cad.tree
