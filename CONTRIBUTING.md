@@ -294,6 +294,8 @@ in the repository is what runs.
   table with its time. Any run warns of a file that took more than twice its time in the table (three times on Windows,
   which is slower at starting processes). One slow runner can do that, so act when run after run says it: find what
   made the file slow, or give it its new time.
+  The quick job's verdict took six to ten minutes by 25 December 2026, with about 450 quick files, and the job is
+  stopped at twenty, about twice its time on a slow runner (`timeout-minutes` in `.github/workflows/test.yml`).
   When one part runs much longer than the others, refresh the table from three recent runs on
   `main` (the Linux, Node 24 parts: the median of the three for each file) and say in the comment above it which runs
   they were. A file's tests run one after another, and node --test starts a part's files in the order of their names, so

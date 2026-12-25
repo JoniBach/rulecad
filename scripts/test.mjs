@@ -154,8 +154,8 @@ export const MINUTES = {
   'packages/cad/test/sandbox-prototype-reads.test.mjs': 0.3,
   'packages/flexures/test/lamina-frame-shot.test.mjs': 0.3,
   // These took less than 0.3 minutes in those runs (docs-site builds the site as it loads, which a sum of its tests'
-  // times leaves out). They are kept out of the quick job, which had come near its ten minutes on slow runners
-  // (2026-12-23), and count here for the least a file in the table may.
+  // times leaves out). They are kept out of the quick job, which had come near its limit, then ten minutes, on slow
+  // runners (2026-12-23), and count here for the least a file in the table may.
   'packages/cad/test/blind-join-key.test.mjs': 0.3,
   'packages/cad/test/castor-feet.test.mjs': 0.3,
   'packages/cad/test/edit-defects.test.mjs': 0.3,
