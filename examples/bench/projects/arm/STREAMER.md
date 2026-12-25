@@ -18,9 +18,9 @@ The machine description says which board a machine has: `cad machine` reads it f
 board's axes.
 
 **Status.** The sketch is compiled for the Uno and for the Mega, and run on a simulated Uno and a simulated Mega, on
-every push to the kit (the `firmware` job of its tests). The simulation homes the arm and streams the worked arm's
-step file, the stand's gait and the quadruped's trot through it. Moving real hardware is your test: each machine's
-measured milestone.
+every pull request and every push to main (the `firmware` job of the kit's tests). The simulation homes the arm and
+streams the worked arm's step file, the stand's gait and the quadruped's trot through it. Moving real hardware is your
+test: each machine's measured milestone.
 
 ## What you need
 
