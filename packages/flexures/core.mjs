@@ -117,6 +117,17 @@ export const FRICTION_MOST = 0.6;
 export function frictionWarning(mu, worked) {
   return `friction μ ${mu} is past the ${FRICTION_MOST} printed plastic reaches on itself (0.2 to 0.6): ${worked}. Measure it on the print, or give ${FRICTION_MOST} at most`;
 }
+// The friction a snap hook or a ratchet is given: 0.3 where none is, and refused by name where it is not a number of 0
+// or more, as NaN is not past FRICTION_MOST either, and would give forces of NaN without a word
+function frictionOf(what, m) {
+  const mu = m.friction ?? 0.3;
+  if (!(typeof mu === 'number' && Number.isFinite(mu) && mu >= 0))
+    refuse('flexure.material', `${what}: friction is μ, a number of 0 or more (got ${said(mu)})`, {
+      field: 'material.friction',
+      got: mu,
+    });
+  return mu;
+}
 // That warning as a model's findings: one finding past FRICTION_MOST, none at or under it
 const frictionFindings = (mu, worked) =>
   mu > FRICTION_MOST
@@ -1096,12 +1107,13 @@ export function letJointModel(p, mat) {
  * sits a little beside the slider's line (the model's offset, r2 sin rest), so the leaf is straight at rest and the
  * crank already turned by the rest angle.
  * @param {{ leaf: number, thickness: number, width: number, crank?: number, rest?: number, pin?: number, boss?: number, slider?: number }} p
- *   leaf: its length (l); crank: pivot to pivot (default l / 2); rest: the crank's angle at rest, degrees (default 5);
+ *   leaf: its length (l); crank: pivot to pivot (default l / 2, at most l); rest: the crank's angle at rest, degrees (default 5);
  *   pin: the pin's diameter (default 1.75, filament); boss: a boss's radius (default 3); slider: the block's length
  *   along x (default 2 × thickness, at least 3)
  */
 export function constantForce(p) {
   need('constantForce', p, ['leaf', 'thickness', 'width']);
+  crankOf('constantForce', p); // (not drawn here, but the crank this coupler is to be pinned to)
   const { leaf: l, thickness: t, width, pin = 1.75, boss = 3, slider } = p;
   const s = slider ?? Math.max(3, 2 * t),
     hole = cylinder({ radius: pin / 2 + 0.1, height: width + 2, center: [l, 0, width / 2], segments: 32 });
@@ -1854,7 +1866,9 @@ export function snapHook(p) {
  *   0.6 printed plastic reaches on itself, as the forces are worked out at it; empty otherwise
  */
 export function snapHookModel(p, mat) {
-  const { E, friction: mu = 0.3 } = need('snapHookModel', p, mat, ['length', 'thickness', 'width', 'undercut']);
+  const given = need('snapHookModel', p, mat, ['length', 'thickness', 'width', 'undercut']),
+    { E } = given,
+    mu = frictionOf('snapHookModel', given);
   const { length: L, thickness: t, width: w, undercut: y, lead = 30, back = 90 } = p;
   const m = leafModel({ length: L, thickness: t, width: w }, { E }),
     P = m.stiffness * y;
@@ -1919,7 +1933,9 @@ export function ratchetPawl(p) {
  *   itself, as the click is worked out at it; empty otherwise
  */
 export function ratchetModel(wheel, pawl, mat) {
-  const { E, friction: mu = 0.3 } = need('ratchetModel', wheel, mat, ['teeth', 'radius', 'height']);
+  const given = need('ratchetModel', wheel, mat, ['teeth', 'radius', 'height']),
+    { E } = given,
+    mu = frictionOf('ratchetModel', given);
   need('ratchetModel: the pawl', pawl, ['length', 'thickness', 'width']);
   const { teeth: n, radius: R, height: ht } = wheel;
   const m = leafModel(pawl, { E }),
