@@ -38,6 +38,9 @@ A model page you can host anywhere, as plain static files: no server code, no bu
   link's 400,000 triangles or 200,000 corners, the page makes no link and says so, and the model can still be viewed,
   checked and downloaded. A short link (`cad link --short`, `#s=<id>`) keeps the model in a GitHub Gist, so its length
   doesn't matter: it holds up to 400,000 triangles.
+- **How fine a download is:** a link holds a model's corners on one grid, about a five-thousandth of the whole model's
+  size. When that grid is coarser than 0.01 mm (a model 500 mm across or more), the page says how coarse under the
+  download buttons: a small part of a big frame is finer from a link of its own.
 - **Downloads are made beside the page:** an STL or 3MF is made in a worker, as the slicing is, so on a large model
   the page says "Making STL…" and goes on turning and answering until the file is saved.
 - **Nothing is uploaded.** The model lives in the link's `#fragment`, which browsers never send to the web host, so a

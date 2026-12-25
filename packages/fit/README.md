@@ -38,7 +38,8 @@ faces: `closest` is 0 for them, and `closestAt` says `overlap: true` and where (
 into each other when an edge of one passes through a face of the other, a corner of one is inside the other, or a
 point just inside a face of one is inside the other: the last finds solids that share face planes, such as two boxes
 half into each other on one plane, or a part placed twice. Touching faces are not an overlap, and neither is a corner
-lying on the other's surface (a lid exactly the size of its cavity, a pin resting on a floor). How much they overlap
+lying on the other's surface (a lid exactly the size of its cavity, a pin resting on a floor). A mesh with no faces is
+refused (code `fit.input`), not taken as far away. How much they overlap
 needs a CAD kernel's booleans, so that stays out of this package; with JSCAD it's `measureVolume(intersect(a, b))`.
 
 The package's types (`fit.d.mts`) name all of this for TypeScript and for an editor's hints:

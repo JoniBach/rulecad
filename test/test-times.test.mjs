@@ -1,6 +1,7 @@
 // How scripts/test.mjs keeps the quick job quick: the files that take 18 seconds or more are in its table of times
 // (MINUTES) and run only in the parts; each run measures every file's time (scripts/test-times.mjs), warns on the quick
-// job of a quick file grown past half a minute, and lists the slower files' times in its summary. And --slow finds every
+// job of a quick file grown past half a minute, and in any run of a file that took far longer than its time in the
+// table, and lists the slower files' times in its summary. And --slow finds every
 // file with a test marked SLOW, whatever its name is written as.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -88,6 +89,28 @@ test('a run warns of a quick file grown past half a minute, on the quick job onl
     '| c.test.mjs | 0.4 | none: counted as quick |',
   ]);
   assert.deepEqual(timesReport({ 'd.test.mjs': 3 }, { quick: true }, minutes), { warnings: [], summary: '' });
+});
+
+test('any run warns of a file in the table that took more than twice its time there, three times on Windows', () => {
+  const minutes = { 'grown.test.mjs': 6.3, 'steady.test.mjs': 2 };
+  // (sandbox-stages-forged was listed at 6.3 minutes while it took 16, and no run said so: issue #814)
+  const seconds = { 'grown.test.mjs': 16 * 60, 'steady.test.mjs': 3.9 * 60, 'unlisted.test.mjs': 45 };
+  for (const o of [{}, { quick: false }, { platform: 'linux' }, { platform: 'darwin' }]) {
+    const { warnings } = timesReport(seconds, { platform: 'linux', ...o }, minutes);
+    assert.equal(warnings.length, 1, warnings.join('\n'));
+    assert.match(
+      warnings[0],
+      /^grown\.test\.mjs took 16\.0 minutes, more than twice the 6\.3 it has in MINUTES in scripts\/test\.mjs/,
+    );
+  }
+  const windows = { platform: 'win32' };
+  assert.deepEqual(timesReport(seconds, windows, minutes).warnings, [], '2.5 times is what Windows may take');
+  assert.match(
+    timesReport({ 'grown.test.mjs': 19 * 60 }, windows, minutes).warnings.join('\n'),
+    /^grown\.test\.mjs took 19\.0 minutes, more than 3 times the 6\.3/,
+  );
+  // the nightly run of the slowest tests runs tests that a file's minutes leave out
+  assert.deepEqual(timesReport(seconds, { slow: true, platform: 'linux' }, minutes).warnings, []);
 });
 
 test("the times reporter sums each file's top-level tests", () => {

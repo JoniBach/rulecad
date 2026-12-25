@@ -985,8 +985,8 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
 - `physics: false` turns it off.
 
 The slow stages are kept between builds when a store is given, `laminaCache({ get, put, salt })` (cad gives one,
-in the workspace's `.cache/stages/`): the physics (about 18 of the in-line launcher's 23 minutes, cold, most of it
-the contacts in the shot), a flooded frame's probe
+in the workspace's `.cache/stages/`): the physics (over a third of the in-line launcher's cold build, most of it
+the shot), a flooded frame's probe
 (the mechanism solved once more without the frame, for the room it needs), the kinematics (the sequence walked,
 each state, the latches, the strain and stops) and the frame's finite elements. Each is keyed by what it is made
 from (the mechanism in the plane: parts, joints, states, sequence, holds, material, height, the checks' settings;
