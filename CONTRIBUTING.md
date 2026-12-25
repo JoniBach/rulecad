@@ -278,8 +278,8 @@ in the repository is what runs.
   and a code there that a test comes to expect at fail or warn is taken off it (`--prune`).
 - **How CI runs the tests.** Each platform's test files are shared out over three jobs that run side by side
   (`npm test -- --shard 2/3` runs the second part on your machine), and a quick job runs the files that take under 18
-  seconds (`npm test -- --quick`) for a first verdict in a few minutes. `scripts/test.mjs` shares the files out by how
-  long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick one. Every run
+  seconds (`npm test -- --quick`) for a first verdict in under ten minutes. `scripts/test.mjs` shares the files out by
+  how long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick one. Every run
   lists, in its summary on GitHub (each job's "The slower test files"), the minutes each file of 0.3 minutes or more
   took beside its time in the table. When the quick job warns that a quick file has grown slow, add that file to the
   table with its time. Any run warns of a file that took more than twice its time in the table (three times on Windows,
