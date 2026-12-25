@@ -13,6 +13,7 @@
 import jscad from '@jscad/modeling';
 import { material as asMaterial, refuse, said } from '@rulecad/fea';
 import { solve as solveDense } from '@rulecad/fea/geom';
+import { reason } from './reason.mjs';
 import { union, subtract } from './booleans.mjs';
 
 const { cuboid, cylinder } = jscad.primitives;
@@ -176,7 +177,7 @@ export function materialOf(what, m, { optional = false, code = 'flexure.material
   try {
     m = asMaterial(m);
   } catch (e) {
-    no(String(e.message).replace(/^material: /, ''), `material.${e.field ?? 'E'}`, e.got);
+    no(reason(e, 'material'), `material.${e.field ?? 'E'}`, e.got);
   }
   const { E, strainLimit: lim } = m;
   if (!(modulus === false && E === undefined) && !(typeof E === 'number' && E > 0))

@@ -209,7 +209,11 @@ in the repository is what runs.
   first what the rest will do.
 - Each one is based on `main` and goes into `main`, never into another pull request's branch: when that branch merges
   first, a pull request aimed at it never reaches `main`.
-- It merges only when the `tests` check has passed (below, "Protecting `main`").
+- It merges only when the `tests` check has passed on top of the current `main` (below, "Protecting `main`"). Two pull
+  requests that each pass alone can break `main` together, as #601 and #604 did. So when `main` has moved since the
+  check ran, bring the branch up to date (the "Update branch" button, or `git fetch origin && git merge origin/main`
+  and a push), let the check run again, then merge. Each merge costs the next pull request one more run: bring up to
+  date the one that merges next, not every open one.
 
 ### Tests
 
@@ -276,8 +280,9 @@ in the repository is what runs.
   gives only as a note or a pass (`mesh.ratio`, `poses`) has no fault to build: those are the `notes` in
   `test/check-codes.json`. A new one goes there only with a test that holds it at pass or info (the guard checks),
   and a code there that a test comes to expect at fail or warn is taken off it (`--prune`).
-- **How CI runs the tests.** Each platform's test files are shared out over three jobs that run side by side
-  (`npm test -- --shard 2/3` runs the second part on your machine), and a quick job runs the files that take under 18
+- **How CI runs the tests.** The test files are shared out over three jobs that run side by side
+  (`npm test -- --shard 2/3` runs the second part on your machine): on Linux, on both Nodes, for every pull request and
+  every push to `main`, and on macOS and Windows for a push to `main`. A quick job runs the files that take under 18
   seconds (`npm test -- --quick`) for a first verdict in a few minutes. `scripts/test.mjs` shares the files out by how
   long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick one. Every run
   lists, in its summary on GitHub (each job's "The slower test files"), the minutes each file of 0.3 minutes or more
@@ -291,13 +296,23 @@ in the repository is what runs.
   a part takes at least as long as its slowest file, and longer when that file's name comes late: keep a slow command's
   tests apart from its quick ones, in a file of their own, and split a file that takes more than about ten minutes on CI
   into files of their own that share their fixture through a helper module (as
-  `packages/flexures/test/lamina-catapult-fixture.mjs` does). The three macOS parts are a job of their own that starts
+  `packages/flexures/test/lamina-catapult-fixture.mjs` does). The macOS tests are a job of their own that starts
   once the quick job has passed (GitHub has few macOS runners, and a pull request that fails the quick job need not hold
-  three). When GitHub has no macOS runner for a part, it cancels the part after about 25 minutes in the queue; the
+  one). When GitHub has no macOS runner for a part, it cancels the part after about 25 minutes in the queue; the
   `tests` check then passes if everything else passed, and says "macOS did not run: GitHub had no runner" in its log and
   in the run's summary (`scripts/ci-verdict.mjs` reads the run's jobs to tell such a part from one that ran and failed,
   which still fails the check). Rerun the cancelled parts (`gh run rerun <run id> --failed`) when your change could
   behave differently on macOS; the nightly slow tests are the backstop.
+- **macOS and Windows on a pull request.** A pull request runs only the quick files there, in one job each: GitHub runs
+  20 of this account's jobs at once, five of them on macOS, and with several pull requests open the full spread kept
+  every one waiting. What is lost: a fault that shows only on macOS or Windows, in a file of the table (`MINUTES`), is
+  found by `main`'s run after the merge, not before it. Publishing waits for that run to pass, so such a fault never
+  reaches npm, but it is the next thing to put right. When your change could behave differently there (how a process is
+  started, a path, a file's line ends) and a slower test covers it, or it mends such a fault, label the pull request
+  `every platform` and push again: the run then tests every file on both, as `main`'s does. A quick file can take
+  longer on these machines: only the Linux quick job warns of one grown slow, and a file slow only on them stays out of
+  the table, or it would no longer run there on a pull request. (The other warning, of a file that took more than
+  twice its time in the table, is given there too: it names only files the table already holds.)
 - **Time limits on test files and the processes they start.** `scripts/test.mjs` stops a test file that runs past its
   limit, with every process it started, and the run fails, naming the file in the log and in the job's summary (issue
   #798: a file that hung held its part until CI cancelled the job, 50 minutes in, and the log never said which).
@@ -530,10 +545,13 @@ publish a new package by hand. When npm cannot be reached it fails saying so, ha
 
 **Protecting `main`.** A ruleset in the repository's settings (Settings, Rules, Rulesets) lets a pull request merge
 only when the `tests` check has passed: a job of `test.yml` that passes only when the quick job and every part of the
-tests on every platform (Linux on Node 22.13.0 and 24, macOS, Windows) passed, or a macOS part found no runner and
-the check says so (above), so the ruleset names one check, whatever the parts are called. A failed or cancelled `tests`
-check blocks the merge. Where the ruleset isn't set up yet, keep to the same rule by hand: never merge with a `tests`
-check that failed or was cancelled.
+tests that ran on each platform (Linux on Node 22.13.0 and 24, macOS, Windows) passed, or a macOS part found no runner
+and the check says so (above), so the ruleset names one check, whatever the parts are called. A failed or cancelled
+`tests` check blocks the merge. The same rule has a box, "Require branches to be up to date before merging": ticked, it
+blocks a pull request whose check ran before `main` last moved. (GitHub's merge queue, which would bring each one up to
+date by itself, is offered only to repositories an organization owns, and this one is a person's.) Where the ruleset
+isn't set up yet, keep to the same rules by hand: never merge with a `tests` check that failed or was cancelled, or
+that ran on an older `main`.
 
 ## Security problems
 

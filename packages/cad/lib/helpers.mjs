@@ -7,7 +7,23 @@
 // @rulecad/motors use (fixings' util.mjs). Each file keeps the places its messages always had; a file whose messages
 // say two imports mm2 as its mm. Both take one argument only, so lengths.map(mm) reads every length: map hands a
 // second argument, the index, which a places argument would take for the decimals.
-export { mm, mm2, fixed } from '@rulecad/fixings/internal';
+import { passOn as passOnCoded } from '@rulecad/fixings/internal';
+
+export { mm, mm2, fixed, reason } from '@rulecad/fixings/internal';
+
+/**
+ * Refuses again, under cad's own words, what a function cad called refused (issue #482): @rulecad/fixings' and
+ * @rulecad/frames' refusals carry a code, the field refused and the value got, and the new error keeps them, so a
+ * program reading cad's answer (--json) sees `frames.name` rather than `cad.refused`. An error with no code (an
+ * expression cad could not read, say) is refused in the same words with none. The words without the refusing
+ * function's name are `reason(e, 'beamModel')`.
+ * @param {unknown} e the error caught @param {string} text the new words
+ * @returns {never}
+ */
+export function passOn(e, text) {
+  if (typeof (/** @type {any} */ (e)?.code) === 'string') passOnCoded(e, text);
+  throw new Error(text, { cause: e });
+}
 
 /**
  * Whether a placed part answers to a name: its own name, its item's, its leaf's, or a name under it ("arm" names

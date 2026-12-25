@@ -13,7 +13,7 @@ import { fittingModel } from './fittings.mjs';
 import { boughtSets } from './bought.mjs';
 import { madeName } from './made-names.mjs';
 import { WIRE_NAMES, wireId } from './wires.mjs';
-import { mm2 as mm } from './helpers.mjs';
+import { mm2 as mm, passOn, reason } from './helpers.mjs';
 
 /**
  * The name a mounted board's or supply's build gives its printed mount: an ending after the item's id
@@ -118,7 +118,7 @@ export function expandServices(a, num, context = framesContext(), material = 'pl
     try {
       onBeam = beamAnchor(B, rest);
     } catch (e) {
-      throw new Error(`${what}: on: ${onItem(e, bid)}`);
+      passOn(e, `${what}: on: ${onItem(e, bid)}`);
     }
     const q = slotPlace(what, bid, B, face),
       mid = free(madeName(it.id, MOUNT_NAMES.items.mount));
@@ -226,7 +226,7 @@ export function expandServices(a, num, context = framesContext(), material = 'pl
       try {
         clips = runClips(Math.abs(to - from), v.pitch != null ? { pitch: num(v.pitch) } : {});
       } catch (e) {
-        throw new Error(`${what}: ${String(e.message).replace(/^runClips: /, '')}`);
+        passOn(e, `${what}: ${reason(e, 'runClips')}`);
       }
       const sgn = to >= from ? 1 : -1,
         cable = v.cable != null ? num(v.cable) : SERVICE_DEFAULTS.cable.value,

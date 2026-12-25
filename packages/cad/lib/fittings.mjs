@@ -20,7 +20,7 @@ import { ops as booleans } from '@rulecad/shapes';
 import jscad from '@jscad/modeling';
 import { entryName } from './origin.mjs';
 import { madeName } from './made-names.mjs';
-import { mm2 as mm, dot, sub, cross } from './helpers.mjs';
+import { mm2 as mm, dot, sub, cross, passOn, reason } from './helpers.mjs';
 
 /**
  * The name a printed levelling foot's pad gets beside its body: an ending after the foot item's id
@@ -106,7 +106,7 @@ const IN_SLOT = ['panel-edge', 'slot-cover', 'nut-carrier'];
 /** The kinds of fitting an item may name. */
 export const FITTING_KINDS = ['bracket', 'gusset', 'splice', ...Object.keys(MORE)];
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
-const strip = (e) => String(e?.message ?? e).replace(/^(bracketModel|plateModel|bracket|plate): /, '');
+const strip = (e) => reason(e, 'bracketModel', 'plateModel', 'bracket', 'plate');
 
 // The code of @rulecad/fea that frames' fittings are worked out with, as frames finds it, without comments or blank
 // lines: frames keys its results by its own code and fea's exported functions (fittingCode), which it can read in a
@@ -285,7 +285,7 @@ export function fittingModel(spec, context, material = 'pla', what = 'fitting') 
       ...(spec.count != null ? { count: spec.count } : {}),
     });
   } catch (e) {
-    throw new Error(`${what}: ${strip(e)}`);
+    passOn(e, `${what}: ${strip(e)}`);
   }
 }
 
@@ -338,7 +338,7 @@ function moreModel(spec, context, material, what) {
       };
     return m;
   } catch (e) {
-    throw new Error(`${what}: ${String(e?.message ?? e).replace(/^\w+: /, '')}`);
+    passOn(e, `${what}: ${reason(e)}`);
   }
 }
 

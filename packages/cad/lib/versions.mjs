@@ -13,13 +13,47 @@ import { host, readJson, readOwnText, writesInMemory, resolveFrom } from './host
 import { plainName, isPlainName, isWorkspacePath } from './names.mjs';
 import { readLayout, hasLayout } from './layout.mjs';
 import { newer } from '@rulecad/versions';
-import { runProgram } from './programs.mjs';
+import { runProgram, programLimit, stalledAgain } from './programs.mjs';
+import { env as ENV } from './env.mjs';
 import { notOwn, writeOwnFile, removeOwnFolder } from './cache-file.mjs';
 
 // git, found by cad itself on PATH and never in the workspace (programs.mjs), run in the workspace
 const GIT = 'git, which keeps releases,';
-const runGit = (args) =>
-  runProgram('git', args, { cwd: wsRoot(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }, GIT).trimEnd();
+// What cad is doing when it runs a git command, by the command, for the sentence it says when git stalls (issue #812)
+const DOING = {
+  config: "listing git's settings for this workspace",
+  'for-each-ref': "reading the workspace's releases",
+  status: 'asking git what has changed in the workspace',
+  add: "staging the release's files",
+  commit: 'committing the release',
+  tag: "reading or writing a release's tag",
+  push: 'pushing the release to origin',
+  show: 'reading a file as a release has it',
+  'ls-tree': "listing a release's files",
+};
+const doing = (sub) => `${DOING[sub] ?? 'working on the releases'} (git ${sub})`;
+// The git commands that wait on a server (push), or run the repository's own hooks and signing as by hand (commit,
+// tag), where a person may be typing a passphrase: these get the longer of the time limits (programs.mjs)
+const WAITS = ['push', 'commit', 'tag'];
+// What every git command cad starts is run with: the workspace as its folder, nothing on its input, a time limit, and
+// GIT_TERMINAL_PROMPT=0 (unless the environment sets it), so that git with no credential for a server fails at once
+// and says so, rather than waiting at a prompt on the terminal for a name and password, which nobody sees where cad
+// is run by a program
+const gitOptions = (kind = 'local') => ({
+  cwd: wsRoot(),
+  stdio: /** @type {['ignore', 'pipe', 'pipe']} */ (['ignore', 'pipe', 'pipe']),
+  env: { ...ENV, GIT_TERMINAL_PROMPT: ENV.GIT_TERMINAL_PROMPT ?? '0' },
+  timeout: programLimit(kind),
+});
+// (sub: the git command among args, add or push, which a read's closing options come before)
+const runGit = (args, sub, byHand = false) =>
+  runProgram(
+    'git',
+    args,
+    { ...gitOptions(byHand && WAITS.includes(sub) ? 'network' : 'local'), encoding: 'utf8' },
+    GIT,
+    doing(sub),
+  ).trimEnd();
 
 // git's own settings can name programs for it to run, and a workspace that comes with its .git folder (an archive, a
 // copy) brings its .git/config and .git/hooks with it. Of the commands cad runs to read a workspace's releases and
@@ -58,14 +92,12 @@ function closed() {
     list = runProgram(
       'git',
       ['--no-pager', 'config', '--list', '-z'],
-      {
-        cwd: wsRoot(),
-        stdio: ['ignore', 'pipe', 'pipe'],
-        maxBuffer: 64 * 1024 * 1024,
-      },
+      { ...gitOptions(), maxBuffer: 64 * 1024 * 1024 },
       GIT,
+      doing('config'),
     );
   } catch (e) {
+    stalledAgain(e); // (git stalled: said in plain words)
     if (e.code === 'ENOENT') throw e; // (git missing: said in plain words)
     // (settings git can't read, or too many to read: git is not run on them, as cad could not tell what they start)
     throw new Error(
@@ -88,12 +120,12 @@ function closed() {
 }
 
 /** A git command, run in the workspace with every program git's settings name closed (above). */
-export const git = (...args) => runGit([...closed(), ...args]);
+export const git = (...args) => runGit([...closed(), ...args], args[0]);
 /**
  * A git command run as it would be by hand, the repository's hooks and settings in force: only for what a release
  * commits, tags and pushes (docs/running-designs.md, "Programs cad starts"), where the user's own hooks and signing are wanted.
  */
-export const gitAsByHand = (...args) => runGit(args);
+export const gitAsByHand = (...args) => runGit(args, args[0], true);
 
 // ---------- semver: @rulecad/versions ----------
 export { parse, bump, newer, bigger, compare } from '@rulecad/versions';
@@ -192,7 +224,8 @@ function recorded(tag) {
   let text;
   try {
     text = git('tag', '-l', '--format=%(contents)', tag);
-  } catch {
+  } catch (e) {
+    stalledAgain(e);
     return null;
   }
   const line = text.split('\n').findLast((l) => l.startsWith(READS)); // (the tool's line comes after the message)
@@ -251,7 +284,8 @@ function treeOf(tag, base) {
     let text;
     try {
       text = show(f);
-    } catch {
+    } catch (e) {
+      stalledAgain(e);
       return false;
     }
     writeOwnFile(to, text, linkRefused);
@@ -280,7 +314,8 @@ function objectFrom(t, project, name, where) {
   let object;
   try {
     object = JSON.parse(t.show(json));
-  } catch {
+  } catch (e) {
+    stalledAgain(e);
     throw new Error(`${where} has no ${project}/${name} that can be read (${json})`);
   }
   t.put(json);
@@ -299,8 +334,8 @@ function rulesFrom(tag, t) {
   try {
     // (--full-tree: below the repository's root, ls-tree would list only what is under the same folder of the tree)
     names = git('ls-tree', '-r', '--name-only', '--full-tree', `${tag}:./rules`).split('\n');
-  } catch {
-    // (no rules/ in the release)
+  } catch (e) {
+    stalledAgain(e); // (any other failure: no rules/ in the release)
   }
   for (const n of names) if (/^(outlines\/)?[^/]+\.json$/.test(n)) t.put(`rules/${n}`);
 }
@@ -314,7 +349,8 @@ export function materialise(d, version) {
   try {
     if (!keepsGit()) throw new Error('no git here'); // (a workspace on another host has no releases: keepsGit)
     id = git('rev-parse', '--verify', `refs/tags/${tag}`);
-  } catch {
+  } catch (e) {
+    stalledAgain(e);
     throw new Error(
       `no release ${tag} (releases: ${
         tags(d.project, d.name)
@@ -491,7 +527,8 @@ function taggedEngine(tag) {
   if (m) return m[1];
   try {
     return engineHash(git('show', `${tag}:./lib/pcb.mjs`));
-  } catch {
+  } catch (e) {
+    stalledAgain(e);
     return '';
   } // (the engine once lived in the workspace)
 }
