@@ -89,7 +89,7 @@ export function netTraces(board, port, joined = new Map()) {
 // ---- the schematic: each part at the place the board gives it, wires between neighbours, labels to the chip ----
 export function schematic(out, add, placed, board, port, netOf = new Map()) {
   const sch = new Map(),
-    named = new Set(); // the pins that carry their net's name already
+    named = new Set(); // the drawn pins that carry their net's name already (one for all of a pin's pads)
   // Parts with no place of their own on the schematic (a clone's: their board places would pile them up) go in rows,
   // biggest first, with room between for the net labels on their pins. A part has a place only when its sch gives
   // both x and y as numbers: mx(), pico(), hybridSwitch() and do35() hand on an empty sch ({}) when given none, and
@@ -160,7 +160,7 @@ export function schematic(out, add, placed, board, port, netOf = new Map()) {
         // laid out here: each pin labelled with its net, in place of wires across the sheet
         const net = at && [sp.name, ...(sp.port_hints || [])].map((k) => netOf.get(`${part.name}.${k}`)).find(Boolean);
         if (net) {
-          named.add(sp.source_port_id);
+          named.add(sp2);
           add('schematic_net_label', {
             text: net.replace(/^\//, ''),
             anchor_position: center,
@@ -209,14 +209,13 @@ export function schematic(out, add, placed, board, port, netOf = new Map()) {
   }
   // A wire between two parts' pins (L-shaped), or for a connection to the chip, a label at each end naming the pin
   // (only a chip laid out here has its nets' names on its pins: a switch or a diode laid out here has a symbol, and
-  // keeps its wires and labels as one placed by its board does)
-  const labelled = new Set(placed.filter((p) => p.at && p.part.ftype === 'simple_chip').map((p) => p.part.name));
+  // keeps its wires and labels as one placed by its board does; so does a chip's pin joined by a drawn track of no net)
   for (const t of board.traces) {
-    if (labelled.has(t.from[0]) && labelled.has(t.to[0])) continue; // their pins carry their nets' names already
     const a = port(...t.from),
       b = port(...t.to),
       pa = sch.get(a.source.source_port_id),
       pb = sch.get(b.source.source_port_id);
+    if (named.has(pa) && named.has(pb)) continue; // both carry their net's name already
     const chip = [a, b].find((q) => placed.find((p) => p.sourcePorts.includes(q.source)).part.ftype === 'simple_chip');
     if (chip || t.net) {
       // a net's ends are labelled with the net's name
@@ -225,9 +224,9 @@ export function schematic(out, add, placed, board, port, netOf = new Map()) {
         [pa, a],
         [pb, b],
       ]) {
-        if (named.has(sp.source.source_port_id)) continue;
+        if (named.has(q)) continue;
         add('schematic_net_label', {
-          text: t.net ?? chip.source.name,
+          text: t.net?.replace(/^\//, '') ?? chip.source.name, // (as on a chip laid out here)
           anchor_position: q.center,
           center: q.center,
           anchor_side: q.side_of_component === 'left' ? 'right' : q.side_of_component === 'right' ? 'left' : 'top',

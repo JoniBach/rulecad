@@ -74,3 +74,36 @@ test('a part given a place keeps it, and one whose sch only names pins is placed
   finiteEverywhere(json);
   assert.deepEqual(symbolOf(json, 'S1').center, { x: 3, y: -2 });
 });
+
+// A chip with a surface pad for pin 1, and a surface pad and a thermal via for pin 9
+const chip = (name, x) => ({
+  name,
+  ftype: 'simple_chip',
+  x,
+  y: 0,
+  layer: 'top',
+  courtyard: null,
+  pads: [
+    { pin: 'pin1', smd: true, hint: '1', x: -4, y: 0, w: 1, h: 1 },
+    { pin: 'pin9', smd: true, hint: '9', x: 0, y: 0, w: 3, h: 3 },
+    { pin: 'pin9', x: 0, y: 0, hole: 0.3, outer: 0.6 },
+  ],
+});
+const labelsOf = (json) => json.filter((e) => e.type === 'schematic_net_label').map((e) => e.text);
+
+test("a net's name is on a chip's pin once when the pin has several pads, and reads the same at both ends", async () => {
+  // (KiCad names a net on its sheet with a / before it: a chip placed here leaves that off, so the switch does too)
+  const parts = [chip('U1', 0), mx('S1', 20, 0, set('mx'))];
+  const json = await render(board(parts, { autoroute: true, nets: { '/COL0': ['U1.pin9', 'S1.pin1'] } }));
+  assert.deepEqual(labelsOf(json), ['COL0', 'COL0'], 'once at each end');
+});
+
+test('two chips placed automatically and joined by a drawn track of no net still show that they are joined', async () => {
+  const path = [
+    { x: -4, y: 0 },
+    { x: 16, y: 0 },
+  ];
+  const traces = [{ from: ['U1', 'pin1'], to: ['U2', 'pin1'], width: 0.3, path, layer: 'bottom' }];
+  const json = await render(board([chip('U1', 0), chip('U2', 20)], { traces }));
+  assert.equal(labelsOf(json).length, 2, 'a label at each end, as for chips given a place');
+});
