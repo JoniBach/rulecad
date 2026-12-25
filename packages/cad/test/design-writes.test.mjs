@@ -125,8 +125,8 @@ test('cad import-kle: a layout is never written through a link, not even with --
   const s = setUp();
   try {
     fs.writeFileSync(s.at('kle.json'), JSON.stringify([['Esc', 'F1']]));
-    // the project's layouts/ a link to a folder outside
-    fs.mkdirSync(s.at('projects', 'kb'), { recursive: true });
+    // the project's layouts/ a link to a folder outside (the project itself there: one that is not is refused first)
+    write(s.ws, 'projects/kb/project.json', { name: 'kb', objects: [] });
     folderLink(s.out(), s.at('projects', 'kb', 'layouts'));
     s.cad.refused(refusal('projects/kb/layouts'), 'import-kle', 'kle.json', 'kb/main');
     assert.deepEqual(s.outside(), {}, 'nothing written outside the workspace');
