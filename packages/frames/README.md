@@ -307,7 +307,8 @@ with no outline is refused by name, and a check says where an outline's envelope
 
 ### What a check finds
 
-`profileFindings(model)` returns findings in rulecad's one shape, `{ level, code, text, rule, at, values }`:
+`profileFindings(model)` returns findings in rulecad's one shape, `{ level, code, text, rule, at, values }`. The level is
+`pass`, `info` (a note, neither a pass nor a fault), `warn` or `fail`, here and in every check of this package:
 
 | Code | Level | When |
 |---|---|---|
@@ -1004,6 +1005,11 @@ The printed parts that hold it are drawn from the profile's, the thread's and th
 | `slotCoverModel(profile, { length })` | A flange on the face, a stem in the opening, a barb under each lip leaning 45° | Flange down |
 | `gasketStripModel({ gap, length })` | A hollow triangle of two-line walls leaning 30°, as high as a door's standoff and its squeeze, in PETG | On its base |
 
+A gasket strip's `fitting.margin` is its plastic's strain limit over its walls' strain at the squeeze. Under 1 the
+walls are strained past the limit and it fails, as every printed part does, saying how many times over: a strip for
+a 2 mm gap is strained 7.6% against PETG's 1.9%, 4 times over. From 1 to the 2 asked it warns; a 7 mm gap or more
+passes.
+
 A door is a panel that stands off the faces on printed hinges:
 
 | Part | What it is | Prints |
@@ -1186,6 +1192,8 @@ sliderModel('2020-misumi-hfs5', { mode: 'in', material: 'petg' })   // a block u
 A carriage's frame: x along the beam, y across, z out of the face the plate lies over (0 on it), its origin on the
 face's middle line at the middle of the plate. A wheel's: z along its axle toward the plate, x toward the face it runs
 on. `wheelPlate(m, { pose })` and `vWheel(m, { eccentric, collide })` draw them; `slider(m, { pose, tongues })` the slider.
+The plate and the slider come as they print, on the bed, as every printed part's solid does; `pose: 'fit'` gives
+each in its carriage's frame (the plate `gap` off the face).
 
 ## Guides: rods, a lead screw and an endstop
 
@@ -1277,7 +1285,7 @@ const L = beltLayout('2020-misumi-hfs5', { beam: 400, rail: { from: 30, length: 
   carriage: { top: c.height, width: c.width, length: c.lengthMax, clearance: c.clearance, holes: c.holes, thread: c.thread, depth: c.depth, rest: lane.rest, travel: lane.travel } })
 L.height, L.mmPerTurn                 // the belt 19.4 mm over the face; 40 mm of travel a turn
 L.length, L.cut, L.buy                // a 810.3 mm path; cut 808 mm (404 teeth); buy 1000 mm
-L.plate.grams, L.clamp.grams, L.block.grams   // 17.4, 4.4 and 18.6 g of PLA
+L.plate.grams, L.clamp.grams, L.block.grams   // 17.1, 4.5 and 18.3 g of PLA
 beltRub(L).rubs                       // [] : the runs clear the beam, the rail, the carriage and the clamp
 ```
 
@@ -1610,7 +1618,7 @@ m.ends[0];  // { id: 'foot-z1', at: 'z1.a', fitting: 'levelling-foot', role: 'fo
 | `portal(o)` | Two legs and a beam across their tops, standing in the x-z plane. It lies in one plane, so it stands only with its feet held down (bolted to a bench or a wall); cad refuses a generated portal until `frame.supports` says so | `[width, height]` |
 | `table(o)` | Four legs and a ring at the top; the height is the clear height under the ring | `[width, depth, height]` |
 | `gantry(o)` | A box without its top beams across, and a beam `g` lying across the two top side beams, riding along y (`moving`: its track, direction and travel) | `[width, depth, height]` |
-| `shelf(o)` | A box with `shelves` rings between (default 1), spacing its height into equal clear bays | `[width, depth, height]` |
+| `shelf(o)` | A box with `shelves` rings between (1 to 20, default 1), spacing its height into equal clear bays | `[width, depth, height]` |
 
 `frameModel(kind, o)` is any of them by name. The options: `inside` or `outside` (one of them), `profile` (square:
 2020, 3030, 4040), `join` (a kind, or `{ kind, fitting, screw, nut, estimate }`), `feet` (`foot`, `levelling`, `stacking`,
@@ -1710,7 +1718,8 @@ whose thread is no wider than the end bore it is cut in (M8 in MISUMI's 10.5 mm 
 blind join's head that does not go into the slot's cavity or under its lips (Bosch's 2020: an M6 button head 3.3 mm
 high under 3 mm lips), a printed fitting or braces on a slot the kit has no nut for that goes
 in through its opening (item's 3030), feet on a box, shelf or gantry with cube corners (no upright end reaches the
-floor), braces with cube corners, braces on a bracket join that is not printed, and a side with no bay.
+floor), braces with cube corners, braces on a bracket join that is not printed, a side with no bay, and a shelf with
+fewer than 1 or more than 20 `shelves`.
 
 Each refusal names what is left: the screws from M3 to M12 that would fit (as `join.screw`), and the other joins the
 generator takes for that profile, each one that checks clean: a screw or an end-tap join is named only where its
