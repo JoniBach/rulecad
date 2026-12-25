@@ -56,7 +56,7 @@ test('a generated box on castor plates for a 100 x 40 mm M6 castor builds and ch
     const list = cad('list', 'frame/cart');
     assert.match(
       list,
-      /16 × {2}M6x25 cap .*foot-z1 \(the castor's bolts, through the plate and the castor's top plate\)/,
+      /16 × {2}M6x25 cap .*foot-z1-castor bolted to foot-z1/, // (each castor's fasten, #648: castor-bolts.test.mjs)
     );
     assert.match(list, /16 × {2}M6 hex nut /);
     assert.match(list, /16 × {2}M6 washer /);

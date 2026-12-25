@@ -189,10 +189,15 @@ export function shoppingList(s) {
   }
   // what a printed fitting takes besides its screws: a hinge's pin and its nut, a catch's magnet and strike (lib/fittings.mjs)
   // (a nut carrier's nuts that a fasten placed in it are listed with that fasten, not again)
+  // (and a castor plate's bolts, with their nuts and washers, that a fasten puts at its c1 .. c4)
+  const screwedAt = new Set((s.a.fasten || []).flatMap((x) => x.at ?? [])),
+    boltsAt = (o) => ['c1', 'c2', 'c3', 'c4'].filter((c) => screwedAt.has(`${o.id}.${c}`)).length;
   const placedIn = (o, h) =>
     o.fitting.fitting === 'nut-carrier'
       ? s.parts.filter((p) => p.hardware?.kind === h.kind && p.hardware.thread === h.thread && p.moves === o.id).length
-      : 0;
+      : o.fitting.fitting === 'castor-plate'
+        ? boltsAt(o)
+        : 0;
   for (const o of s.objects)
     if (o.fitting?.hardware && !o.unplaced)
       for (const h of o.fitting.hardware) {

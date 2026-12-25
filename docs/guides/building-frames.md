@@ -195,7 +195,7 @@ of its 10 mm range (5 mm more or less either way), and its 24 mm pad stands 2 mm
 cap adds its 2 mm plate on top. So the frame needs a space 344 x 344 x 452.1 mm. To fit a space you have, ask for it
 by its outside: `--outside 340,340,408.5` makes a frame whose feet and caps fit in 340 x 340 x 408.5 mm, its beams
 336 x 336 x 364.9 mm round an inside of 296 x 296 x 306.4 mm. A frame on castors is asked for by its inside: the
-castor is bought, not drawn, so its height is not known to the kit. `--expand` writes the beams and joins into
+castor is bought, and only its top plate is drawn, so its height is not known to the kit. `--expand` writes the beams and joins into
 the assembly, to change from there with `cad set`, `cad move`, `cad add` and `cad remove`.
 
 Then check it:
