@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import jscad from '@jscad/modeling';
 import { checkJoint, setScrewRefusals, stageSay } from '../check.mjs';
 import { load as loadFixings } from '@rulecad/fixings';
+import { reason } from '@rulecad/fixings/internal';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFixings();
 
@@ -99,4 +100,12 @@ test('a joint with any key given wrongly is refused with a listed code, or check
       }
   assert.ok(refusals > 40, `the wrong inputs are refused (${refusals})`);
   assert.deepEqual(uncoded, []);
+});
+
+test('reason takes off a name that has a colon of its own, whole or not at all (a join noted "corner: left")', () => {
+  const e = new Error('corner: left: the wall is too thin: 1 mm');
+  assert.equal(reason(e, 'corner: left', 'joinStiffness'), 'the wall is too thin: 1 mm');
+  assert.equal(reason(e, 'left', 'joinStiffness'), e.message);
+  assert.equal(reason(e), 'left: the wall is too thin: 1 mm', 'with no name given, one word');
+  assert.equal(reason(new Error('corner'), 'corner'), 'corner');
 });
