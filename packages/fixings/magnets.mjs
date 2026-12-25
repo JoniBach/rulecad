@@ -431,6 +431,7 @@ export function magnetSeatModel(p, o = {}) {
     c = pr.n(k),
     clearance = r3(fit === 'press' ? -c : c);
   rests.push(pr.rest('hole_comp'), pr.rest(k));
+  out.push(...pr.odd('hole_comp'));
   const disc = m.shape === 'disc',
     nominal = disc ? [m.diameter] : [m.length, m.width],
     drawn = nominal.map((x) => r3(x + comp + clearance)),

@@ -501,7 +501,7 @@ export function threadModel(spec, o = {}) {
   if (length < 2 * run + P - 1e-9)
     refuse(
       'fixings.fit',
-      `${what}: a ${b.said} thread ${mm(length)} mm long is shorter than its two lead-ins and one pitch (` +
+      `${what}: ${a(b.said)} thread ${mm(length)} mm long is shorter than its two lead-ins and one pitch (` +
         `${mm(r3(2 * run + P))} mm): make it longer, or give a smaller { leadIn }`,
       { field: 'input' },
     );
@@ -580,6 +580,8 @@ export function threadModel(spec, o = {}) {
         values: { clearance },
       }),
     );
+  // (read by every thread, a screw's too: its printed mate is drawn with it, and it sets the least overlap)
+  out.push(...pr.odd('hole_comp'));
   const overhang = { standard: 90 - b.alpha, drawn: r3(90 - beta), limit };
   if (axis !== 'z')
     out.push(
@@ -994,7 +996,9 @@ function cutter(t, o) {
 // ---------- a threaded hole ----------
 /**
  * A threaded hole, as numbers in a hole's shape: hole(m, { kind: 'thread' }) is this. The thread is modelled, so a
- * printed part takes a screw with no tap, no insert and no nut.
+ * printed part takes a screw with no tap, no insert and no nut. Its mate is a printed screw unless told (mate:
+ * 'printed', threadModel's default), so the hole takes half the printer's thread_gap; for a bought screw give mate:
+ * 'bought', and it takes the whole of it. The hole's finding (hole.drawn) says which it was drawn for.
  * @param {string} what @param {Fixing} fx @param {object} o hole's options, and a thread's (mate, gap, flanks, hand,
  * starts, segments, display, flat)
  * @param {{ into: string, axis: 'x' | 'y' | 'z', across: boolean }} dir
@@ -1063,13 +1067,20 @@ export function threadedHoleModel(what, fx, o, dir) {
         { values: { depth, need } },
       ),
     );
+  // Which screw the hole is drawn for, said every time: the mate decides how much of the gap the hole takes, and a
+  // hole left at the default is drawn for a printed screw, half the gap tighter than one for a bought screw
+  const mateSays =
+    t.mate === 'bought'
+      ? "It is drawn for a bought screw (mate: 'bought'), so the hole takes the whole gap"
+      : `It is drawn for a printed screw${o.mate == null ? ', the default' : " (mate: 'printed')"}, which takes the ` +
+        "other half of the gap: for a bought screw give mate: 'bought', and the hole takes the whole of it";
   out.push(
     finding(
       'info',
       `${a(fx.thread)} threaded hole drawn ${mm(t.drawn.major)} mm over its roots: it rests on ` +
         `${cite(fx, 'major_diameter')} (${mm(fx.major)} mm), the ${t.mate === 'bought' ? 'whole' : 'half'} of ` +
         `${t.rests.find((r) => /thread_gap$/.test(r.name))?.name ?? 'the gap given'} each side and ` +
-        `${pr.cite('hole_comp')} ${mm(t.comp)} mm across`,
+        `${pr.cite('hole_comp')} ${mm(t.comp)} mm across. ${mateSays}`,
       'hole.drawn',
       {
         values: { diameter: t.drawn.major, nominal: fx.major, comp: t.comp },
@@ -1078,6 +1089,7 @@ export function threadedHoleModel(what, fx, o, dir) {
           set: fx.set,
           rule: cite(fx, 'major_diameter'),
           kind: fx.figures.major_diameter.kind,
+          mate: t.mate,
         },
       },
     ),
