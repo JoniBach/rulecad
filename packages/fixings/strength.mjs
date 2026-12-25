@@ -799,9 +799,30 @@ function endOf(what, fx, into, o) {
   };
 }
 
+// A length written in the screw's name ('M3x20 cap'), judged against the joint as each sold length is. The screw
+// lengthFor gives back is the shortest sold that fits, so a name that asks another length is told so, in a finding
+function namedLength(l, pick, need, says) {
+  const same = Math.abs(l.length - pick.length) < 1e-3,
+    fits = l.fits === 'fits';
+  const text = fits
+    ? same
+      ? `${l.name}, the length named, is the shortest sold that fits`
+      : `${l.name}, the length named, fits too: it engages ${mm(l.engaged)} mm where ${mm(need)} mm is asked. ` +
+        `${pick.name} is the shortest sold that fits, and is the one given here`
+    : `the length named does not fit: ${l.fits === 'short' ? says.short(l) : says.long(l)}. ${pick.name} is the ` +
+      `sold length that fits`;
+  return finding(fits ? 'pass' : 'warn', text, 'lengthFor.named', {
+    values: { length: l.length, engaged: l.engaged, need, chosen: pick.length },
+    refs: { screw: l.name, fits: l.fits, chosen: pick.name },
+  });
+}
+
 /**
  * The sold length of screw that passes through a stack of parts and engages enough at the far end, without bottoming
- * out or standing proud: the shortest that does. Refused by name where no sold length fits, with the nearest.
+ * out or standing proud: the shortest that does. Refused by name where no sold length fits, with the nearest. A screw
+ * named with a length ('M3x20 cap') has that length judged too, in a finding (lengthFor.named: it fits, or is short or
+ * long, a warning), and the screw given back is still the shortest sold that fits. Into a nut the thread asked is the
+ * nut's height and no more, so the shortest screw may end flush with the nut's far face.
  * @param {number | number[]} stack the thicknesses the screw passes through under its head, in order, in mm (a
  * countersunk
  *   screw's length includes its head, so its stack does too)
@@ -943,6 +964,11 @@ export function lengthFor(stack, m, o = {}) {
       },
     ),
   ];
+  if (fx.item === 'screw' && isNum(fx.length)) {
+    const L = fx.length,
+      named = { length: L, name: name(L), engaged: r3(Math.max(L - grip, 0)), fits: verdict(L) };
+    out.push(namedLength(named, pick, end.need, { short, long }));
+  }
   if (above)
     out.push(
       finding('info', long(above), 'lengthFor.longer', {

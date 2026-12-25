@@ -37,7 +37,9 @@ export const codes = {
   },
   'captiveNut.pause': {
     levels: ['info'],
-    meaning: 'Where to pause the print to drop the nut into its closed pocket: the height and the layer.',
+    meaning:
+      'Where to pause the print to drop the nut into its closed pocket: the height, a whole number of layers, and ' +
+      'the layer that ends there.',
     fix: 'Set a pause in the slicer at that layer.',
   },
   'captiveNut.printable': {
@@ -267,6 +269,13 @@ export const codes = {
     meaning: 'The next length up, and why it does not fit.',
     fix: 'Nothing to do: a choice to read.',
   },
+  'lengthFor.named': {
+    levels: ['pass', 'warn'],
+    meaning:
+      "A length written in the screw's name ('M3x20 cap'), judged against the joint: it fits, or it is too short " +
+      'or too long. The screw given back is the shortest sold that fits, which may be another.',
+    fix: 'Use the sold length the finding names, or change the stack or the far end so the length named fits.',
+  },
   'lengthFor.shorter': {
     levels: ['info'],
     meaning: 'The next length down, and why it does not fit.',
@@ -397,6 +406,13 @@ export const codes = {
     levels: ['pass', 'warn', 'fail'],
     meaning: "A screw's preload against its proof load.",
     fix: 'Tighten to less, or use a stronger class of screw.',
+  },
+  'printer.figure': {
+    levels: ['warn'],
+    meaning:
+      "A figure of the printer's is past what a printer plausibly has (a hole_comp over 1 mm): likelier a slip of " +
+      'the decimal point or a figure in another unit. It is used as it was given.',
+    fix: "Check the figure in the printer's rule set, or the values handed in, and give it in the unit its rule names.",
   },
   'screwLoad.margin': {
     levels: ['pass', 'warn', 'fail'],

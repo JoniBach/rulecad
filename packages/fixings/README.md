@@ -232,7 +232,8 @@ word    = "cap" | "button" | "countersunk" | "hex" | "set" | "pan"      a screw'
 A screw with a length and no head form is a socket cap screw (`M3x12`), or a pan head on a screw for plastic. Case
 and spaces are free, and a few everyday words are read as well: `socket`, `csk`, `flat`, `grub`, `nyloc`, and
 `screw`, `bolt`, `head`, `plain` and `heat-set`, which add nothing. Each name has one spelling, in `model.name`: `m3 x 12` comes back as
-`M3x12 cap` and `1/4-20x1/2` as `1/4-20 UNC x 1/2 cap`.
+`M3x12 cap` and `1/4-20x1/2` as `1/4-20 UNC x 1/2 cap`. A metric size is read as a number, so `M3.0x12` is `M3x12 cap`
+too.
 
 The threads there are rule sets for (`threads()` lists them): M1.6, M2, M2.5, M3, M4, M5, M6, M8, M10 and M12;
 4-40, 6-32, 8-32, 10-24, 10-32 UNF, 1/4-20, 5/16-18 and 3/8-16; and the PT screws for plastic K22, K25, K30, K35,
@@ -326,7 +327,9 @@ borrowed for another.
 
 **The printer** is the kit's X1C unless you pass one: its rule set (`{ name, rules }`, so each figure keeps its kind
 and source), or its values as a design reads them (`v.x1c`, plain numbers, marked `given`). A basic clearance the
-printer lacks is the X1C's, and a finding says so.
+printer lacks is the X1C's, and a finding says so. A `hole_comp` over 1 mm is used as it was given, but every hole,
+seat, pocket and thread drawn from it carries a `printer.figure` warning: that far out it is likelier a slip of the
+decimal point, or a figure in another unit, than a printer.
 
 **Which way it goes.** As the features of `@rulecad/shapes`, a hole starts at a point on a face (`at`) and goes into
 the part along `into`: `-z` down from a top face (the default), `+z` up from the bed, or `+x`, `-x`, `+y`, `-y`
@@ -401,7 +404,9 @@ Each has a twin with `Model` on its name (`counterboreModel`) that gives the num
   the floor is flat and the roof is not, so bring the screw in through the floor. Dropped in from the top of a screw
   lying down (`axis: 'x'`, `into: '-z'`), the slot is open above and ends in the nut's own outline.
 - **A nut put in mid-print.** `captiveNutModel` reports `pause`, the height where the pocket's walls end, and `layer`,
-  the last layer laid before it. Pause there, drop the nut in, and the next layers close a 45° roof over it.
+  the last layer laid before it. Pause there, drop the nut in, and the next layers close a 45° roof over it. A
+  printer pauses between two layers, so `pause` is always a whole number of layers above the bed: where the floor you
+  give (`at`) is not on a layer, the walls are drawn up to the next one, a little higher, and the finding says so.
 - **Insert boss.** `insertBoss` returns `{ boss, hole, model }`: add the boss, then subtract the hole. It is refused
   where the wall you give is thinner than the insert's rule allows, or the part is shorter than the insert.
 
@@ -510,7 +515,10 @@ place, for a viewer or a link, and `fixingsFor({ display: 'plain' })` makes that
 `screw` and `nut` are light solids unless you pass `display: 'thread'`.
 
 **In a part and on hardware.** `hole(m, { kind: 'thread', depth })` cuts a threaded hole: down from a face, up from
-the bed (it ends in a 45° point), through, or on its side with `flat: true`. `screw(m, { display: 'thread' })` is the
+the bed (it ends in a 45° point), through, or on its side with `flat: true`. Unless told, the hole is drawn for a
+printed screw (`mate: 'printed'`, the default), so it takes half the printer's `thread_gap`. For a bought screw pass
+`mate: 'bought'`: the hole then takes the whole gap, 0.1 mm more on the radius on the X1C. The hole's `hole.drawn`
+finding says which screw it was drawn for. `screw(m, { display: 'thread' })` is the
 whole screw as one closed solid, to print standing on its head, and `nut(m, { display: 'thread' })` the nut, to print
 as it stands.
 
@@ -586,6 +594,12 @@ washer and `sunk` for a counterbore's depth. `into` says what it ends in:
 | `'nut'`, `{ kind: 'nut', nut: 'lock', room }` | The nut's whole height | `room` where the nut sits in a pocket, else no limit |
 
 Where no sold length fits it is refused by name, with the nearest length and by how much it misses.
+
+A screw named with a length (`lengthFor(3, 'M3x20 cap', { into: 'insert' })`) has that length judged too. The
+`lengthFor.named` finding says whether it fits, is too short or is too long (a warning), and names the sold length that
+fits; the screw given back is still the shortest sold that fits, here M3x6. Into a nut the thread asked is the nut's
+height and no more, so the shortest screw may end flush with the nut's far face: pick the next length up where the
+screw's chamfered tip should stand clear of the nut.
 
 ```js
 import { engagement, stripping, preload, torqueFor, seating, lengthFor, load } from '@rulecad/fixings';
@@ -1150,7 +1164,8 @@ Bad input is refused by name before any geometry is made, with what would be acc
 | A head or a nut that size is not made with (`'M2.5x6 button'`) | The forms it comes in |
 | A length that is not sold (`'M3x14 cap'`) | The nearest sold lengths, and `anyLength` |
 | A seat, a pocket or a blind hole deeper than the part (`thickness`) | How deep it goes and how thick the part is |
-| A depth, a length or a thickness of nothing or less | The name of the option and what it must be |
+| A depth, a length or a thickness of nothing or less | The name of the option and what it must be, in mm |
+| A load, a pull or a torque of nothing or less | The name of the option and its own unit (N, N·mm, MPa), never mm |
 | A material with no rule set (`'nylon'`) | The materials there are |
 | A printed thread too fine for the printer, or on its side with no flat | The smallest thread that would print; the flat |
 | A stack no sold screw fits | The nearest length and by how much it misses |
