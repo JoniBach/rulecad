@@ -491,9 +491,27 @@ function carrierOf(s, x) {
   return [...new Set(s.parts.filter((p) => p.item === b && !p.hardware).map((p) => p.leaf))];
 }
 
+// The castor plate whose castor a relation bolts on, by its object's id, or null: the plate is one of the parts joined, and
+// its castor another, wherever the screws are said to be (the plate's anchors, the castor's, or "holes"); or the screws
+// are at the plate's own c1 .. c4, their far part a castor the person has drawn. cad list then counts the bolts, nuts and
+// washers the relation places, and not again as the plate's own hardware (lib/list.mjs)
+function castorPlateOf(s, x) {
+  const drawn = s.objects.filter((o) => o.fitting?.fitting === 'castor-plate'),
+    onIt = (n, o) => n === o.id || n.startsWith(`${o.id}.`),
+    at = (x.at ?? []).filter((q) => typeof q === 'string'),
+    names = [...(x.through ?? []), x.into, ...at];
+  const joined = drawn.filter((o) => names.some((n) => onIt(n, o))),
+    plate = joined.find((o) => o.role !== 'reference');
+  if (!plate) return null;
+  const toCastor = joined.some((o) => o.role === 'reference'),
+    atPlate = at.some((q) => onIt(q, plate) && /^c[1-4]$/.test(q.slice(plate.id.length + 1)));
+  return toCastor || atPlate ? plate.id : null;
+}
+
 // The hardware of one relation, each piece named and placed in the item it moves with; counted by kind in J.count
-function relationHardware({ ids, worlds }, J) {
+function relationHardware({ s, ids, worlds }, J) {
   const { F, fx, k, material, rel, label } = J,
+    castorPlate = castorPlateOf(s, J.x),
     count = { screw: 0, nut: 0, washer: 0, insert: 0 },
     out = [];
   for (const sc of rel.screws)
@@ -518,6 +536,7 @@ function relationHardware({ ids, worlds }, J) {
         grams: bolt ? bolt.grams : hm.mass,
         label,
         ...(bolt ? { printed: true } : {}),
+        ...(castorPlate ? { castorPlate } : {}),
         length: hm.length ?? null,
         head: h.kind === 'screw' ? hm.head : h.kind === 'nut' ? hm.kind : null,
         shape: h.shape,
@@ -879,6 +898,7 @@ export function hardwarePart(h, hostWorld) {
       length: h.length,
       head: h.head,
       ...(h.printed ? { printed: true } : {}),
+      ...(h.castorPlate ? { castorPlate: h.castorPlate } : {}),
     },
     moves: h.hostItem,
     with: h.with,

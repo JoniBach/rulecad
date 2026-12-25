@@ -102,3 +102,52 @@ test('a castor bolt too short for its nut fails, one long enough passes, and the
     done();
   }
 });
+
+test("a castor's bolts are listed once wherever their fasten puts them, in a component too, and a washer it leaves out stays", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    write(ws, 'projects/frame/project.json', { name: 'frame', material: 'PLA', objects: [] });
+    const file = 'projects/frame/assemblies/one.json',
+      length = castorPlateModel(PROFILE, CASTOR).screws.find((q) => q.into === 'castor').length,
+      // how many of a fastener the list says, over all its lines
+      counted = (ref, name) =>
+        cad('list', ref)
+          .split('\n')
+          .filter((l) => l.includes(`×  ${name}`))
+          .reduce((t, l) => t + Number.parseInt(l, 10), 0),
+      all = (ref) => [`M6x${length} cap`, 'M6 hex nut', 'M6 washer'].map((name) => counted(ref, name)),
+      withFasten = (more) => {
+        const a = upright('M6 cap'),
+          { at, ...rest } = a.fasten[0];
+        return { ...a, fasten: [{ ...rest, ...(more.holes ? {} : { at }), ...more }] };
+      };
+    // at the castor's own anchors, from either side, and in the holes found in its top plate
+    for (const more of [
+      { at: BOLTS.map((c) => `castor.${c}`) },
+      { at: BOLTS.map((c) => `castor.${c}`), through: ['castor'], into: 'foot' },
+      { holes: 'castor.body' },
+    ]) {
+      write(ws, file, withFasten(more));
+      assert.deepEqual(all('frame/one'), [4, 4, 4], JSON.stringify(more));
+    }
+    // two of the four placed: the other two are still to buy
+    write(ws, file, withFasten({ at: ['foot.c1', 'foot.c2'] }));
+    assert.deepEqual(all('frame/one'), [4, 4, 4], 'two placed, two of the plate');
+    // the washers its seat on the plastic needs are not lost from the list by a fasten that does not say them
+    write(ws, file, withFasten({ washer: false }));
+    assert.deepEqual(all('frame/one'), [4, 4, 4], 'no washer in the fasten');
+    // the upright used twice, as a component
+    write(ws, file, withFasten({}));
+    write(ws, 'projects/frame/assemblies/two.json', {
+      title: 'Two uprights',
+      kind: 'fit',
+      items: [
+        { id: 'left', assembly: 'one' },
+        { id: 'right', assembly: 'one', at: [300, 0, 0] },
+      ],
+    });
+    assert.deepEqual(all('frame/two'), [8, 8, 8], 'in a component');
+  } finally {
+    done();
+  }
+});

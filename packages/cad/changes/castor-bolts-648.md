@@ -14,7 +14,7 @@ bump: minor
 ### Changed
 
 - `cad list` counts a castor's bolts, nuts and washers under the fasten that places them, not again as the plate's
-  hardware. The counts are the same. `cad order` has a step for each castor.
+  hardware, wherever the fasten says they are and in a component too. The counts are the same. `cad order` has a step for each castor.
 
 Upgrading: a frame written out earlier with `cad frame --expand` keeps its castor plates as they were, their bolts listed
 and not checked; add the castor and its fasten (docs/frames.md) to have them checked. An assembly on a generated castor

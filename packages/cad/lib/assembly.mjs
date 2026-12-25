@@ -629,6 +629,9 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
             ...(p.hardware
               ? {
                   moves: id,
+                  ...(p.hardware.castorPlate
+                    ? { hardware: { ...p.hardware, castorPlate: `${id}.${p.hardware.castorPlate}` } }
+                    : {}),
                   allow: p.allow.map((l) => `${id}.${l}`),
                   lift: jscad.maths.vec3.transform([0, 0, 0], p.lift, [...m.slice(0, 12), 0, 0, 0, 1]),
                 }
