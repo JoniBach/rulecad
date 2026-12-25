@@ -65,7 +65,7 @@ Two formats are versioned on their own, and their READMEs already say how; they 
 | `@rulecad/flexures` | main entry; `./bistables`, `./pivots`, `./lattices`, `./inputs`, `./codes` | experimental |
 | `@rulecad/frames` | main entry; `./check`, `./guides`, `./panels`, `./joints`, `./codes` | experimental |
 | `@rulecad/gears` | main entry; `./diagram`, `./codes` | experimental |
-| `@rulecad/keyboard-layout` | main entry | experimental |
+| `@rulecad/keyboard-layout` | main entry; `./codes` | experimental |
 | `@rulecad/model-link` | main entry; `./matrix`, `./codes` (the link format: as above) | experimental |
 | `@rulecad/motors` | main entry; `./diagram`, `./codes` | experimental |
 | `@rulecad/pcb` | main entry; `./codes` | experimental |
@@ -76,7 +76,7 @@ Two formats are versioned on their own, and their READMEs already say how; they 
 | `@rulecad/smooth` | main entry | experimental |
 | `@rulecad/topopt` | main entry; `./codes`, `./worker` | experimental |
 | `@rulecad/variables` | main entry; `./codes` | experimental |
-| `@rulecad/versions` | main entry | experimental |
+| `@rulecad/versions` | main entry; `./codes` | experimental |
 | `@rulecad/viewer` | the model page and its files | experimental |
 
 A test, `test/stability.test.mjs`, fails when a package or a subpath is missing from this table, or a package's README

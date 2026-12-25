@@ -1,0 +1,7 @@
+{
+  "check": "beam-ops",
+  "about": "the same two holes 20 mm apart along the beam leave metal between them",
+  "code": "beam.ops.clean",
+  "level": "pass",
+  "must_not": ["beam.op"]
+}

@@ -175,8 +175,9 @@ in the repository is what runs.
 - Every package, and the root, states one lowest Node in its `engines`: `>=22.13`, which CI tests exactly (Node
   22.13.0) beside the newest 24. Below 22.13 the sandbox that `cad` runs designs in cannot start, so no `cad` command
   works there: `cad` says so in one line and stops (`packages/cad/lib/node-version.mjs` reads the floor from cad's
-  `engines`). `@rulecad/pcb` states `>=24`, because two libraries it draws with, `circuit-to-svg` and
-  `jscad-electronics`, state Node 24. `test/engines.test.mjs` holds every package to that, and fails when anything a
+  `engines`). `@rulecad/pcb` states `>=24`, because a library it draws with, `circuit-to-svg`, states Node 24
+  (`test/pcb-leftovers.test.mjs` fails once it no longer does: name what else needs it, or lower pcb's floor).
+  `test/engines.test.mjs` holds every package to that, and fails when anything a
   package installs (its dependency closure in `package-lock.json`) needs a newer Node than the package states: raise
   the floor everywhere, or list the package there as an exception with its reason, and say the new number in the
   READMEs.
@@ -193,9 +194,10 @@ in the repository is what runs.
   file, the original, its copyright and its licence text) and list that file in the package's `files`. Say so at the
   place in the code too, in words such as "ported from". `test/notices.test.mjs` fails on any source that mentions a
   port, or a translation, with no such entry, and on any package installed with cad or pcb whose licence is not one
-  of the usual permissive ones (MIT, ISC, BSD, Apache-2.0, CC0, 0BSD, MPL-2.0) until it is named there with the reason
-  it is accepted. Never commit a copy of code whose authors reserve its rights, even as a test aid: keep it outside the
-  repository and say in the test where its numbers came from.
+  of the usual permissive ones (MIT, ISC, BSD, Apache-2.0, CC0, 0BSD, MPL-2.0) until it is named, with the reason
+  it is accepted, in `test/licence-exceptions.mjs` (take its entry out again when the package is no longer installed:
+  `test/pcb-leftovers.test.mjs` fails on one left behind). Never commit a copy of code whose authors reserve its
+  rights, even as a test aid: keep it outside the repository and say in the test where its numbers came from.
 
 ### Pull requests
 
@@ -285,7 +287,10 @@ in the repository is what runs.
   long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick one. Every run
   lists, in its summary on GitHub (each job's "The slower test files"), the minutes each file of 0.3 minutes or more
   took beside its time in the table. When the quick job warns that a quick file has grown slow, add that file to the
-  table with its time; when one part runs much longer than the others, refresh the table from three recent runs on
+  table with its time. Any run warns of a file that took more than twice its time in the table (three times on Windows,
+  which is slower at starting processes). One slow runner can do that, so act when run after run says it: find what
+  made the file slow, or give it its new time.
+  When one part runs much longer than the others, refresh the table from three recent runs on
   `main` (the Linux, Node 24 parts: the median of the three for each file) and say in the comment above it which runs
   they were. A file's tests run one after another, and node --test starts a part's files in the order of their names, so
   a part takes at least as long as its slowest file, and longer when that file's name comes late: keep a slow command's
@@ -306,18 +311,22 @@ in the repository is what runs.
   started, a path, a file's line ends) and a slower test covers it, or it mends such a fault, label the pull request
   `every platform` and push again: the run then tests every file on both, as `main`'s does. A quick file can take
   longer on these machines: only the Linux quick job warns of one grown slow, and a file slow only on them stays out of
-  the table, or it would no longer run there on a pull request.
+  the table, or it would no longer run there on a pull request. (The other warning, of a file that took more than
+  twice its time in the table, is given there too: it names only files the table already holds.)
 - **Time limits on test files and the processes they start.** `scripts/test.mjs` stops a test file that runs past its
   limit, with every process it started, and the run fails, naming the file in the log and in the job's summary (issue
   #798: a file that hung held its part until CI cancelled the job, 50 minutes in, and the log never said which).
   A file's limit is five times its minutes in `MINUTES`, ten minutes at least, and 160 minutes in the nightly run of
-  the slowest tests; a file stopped while it waited on a process it had started says which command and from which line
+  the slowest tests (twice the slowest time seen on macOS, whose runners differ the most: read the times above
+  `SLOW_LIMIT` in the script before you lower a limit); a file stopped while it waited on a process it had started says which command and from which line
   of the test. On a slower machine, or to follow a file in a debugger, give one limit for every file instead:
   `npm test -- --file-minutes 30` (or `RULECAD_TEST_FILE_MINUTES=30`; 0 for none). Within a file, every process a
   cad test starts through `packages/cad/test/helpers.mjs` (`runCad`, the `cad()` of `workspace()`, and `runNode` for
   a script run with node) is stopped past eight minutes unless the test gives its own `timeout`, and the test then
   fails with the step and everything the process printed (`RULECAD_TEST_PROCESS_MINUTES` changes it; 150 minutes in
   the nightly run). A test that starts a process another way gives it a `timeout` and `killSignal: 'SIGKILL'`.
+  Stop a run with Ctrl+C, or end the script's process, and it ends the tests it started and removes its temporary
+  folders before it stops (not on Windows when the process is ended from outside, which gives it no chance to).
 - **Count the work, not the clock.** A test that something is quick holds it to the work it did, counted (layers
   measured, cells looked at, a refusal made before anything was built, told by its message), not to a time: a time
   budget, or a ratio of two times, fails on a busy runner or under coverage for no fault of the change (issue #453:

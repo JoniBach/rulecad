@@ -1,8 +1,8 @@
-// The finite-element (FE) solver's own warning, said as a finding (issue #518). @rulecad/fea pads a grid with an odd
-// side so that multigrid stays quick, but a grid whose sides halve only once or twice (50 cells halves to 25, which
-// can't be halved) still ends in a large grid solved directly, which can take seconds to minutes. fea says so in its
-// result's `warning`; a check that runs FE on a part (a printed clip, a link, a motor's mount) hands it on here, as a
-// note, so a slow check has a reason beside it.
+// The finite-element (FE) solver's own warning, said as a finding (issue #518). @rulecad/fea keeps a grid of any
+// size quick where it can, but a part so long and thin that solving it directly is its quickest way still takes seconds
+// or more when it has very many cells (a strip 1 × 15 × 1,900 cells). fea says so in its result's `warning`; a check
+// that runs FE on a part (a printed clip, a link, a motor's mount) hands it on here, as a note, so a slow check has a
+// reason beside it.
 
 /**
  * Says the FE solver's warning as an info finding, code fea.slow; nothing where there is none.

@@ -285,15 +285,21 @@ test("the parts hold every test file once, the slowest spread apart, and the slo
     3,
     `${top.join(', ')} in three parts`,
   );
-  // The catapult's tests, about 20 minutes run one after another in one file, are in two files and two parts
+  // The catapult's tests, about 20 minutes run one after another in one file, are in two files, which went to two parts
+  // while they took that long (9 and 10.8 minutes, 2026-12-06). They take under ten minutes together since (5.5 and
+  // 4.1, 2026-12-24), so one part may hold both, side by side; grown slow again, they part
   const catapult = ['lamina-catapult.test.mjs', 'lamina-catapult-broken.test.mjs'].map(
     (n) => `packages/flexures/test/${n}`,
   );
+  const partsOf = (minutes) =>
+    new Set(catapult.map((f) => [1, 2, 3].find((i) => shard(files, i, 3, minutes).includes(f)))).size;
   assert.equal(
-    new Set(catapult.map((f) => [1, 2, 3].find((i) => shard(files, i, 3).includes(f)))).size,
+    partsOf({ ...MINUTES, [catapult[0]]: 9, [catapult[1]]: 10.8 }),
     2,
-    `${catapult.join(' and ')} in two parts`,
+    `${catapult.join(' and ')} in two parts when they take 20 minutes`,
   );
+  if (MINUTES[catapult[0]] + MINUTES[catapult[1]] > 10)
+    assert.equal(partsOf(MINUTES), 2, `${catapult.join(' and ')} in two parts, as they take over ten minutes`);
   for (const f of catapult) assert.ok(MINUTES[f] > 1, `${f} needs its time in MINUTES, or the quick job runs it`);
   // A file the table doesn't name still runs somewhere
   assert.deepEqual([1, 2].flatMap((i) => shard(['b.test.mjs', 'a.test.mjs', 'c.test.mjs'], i, 2, {})).sort(), [

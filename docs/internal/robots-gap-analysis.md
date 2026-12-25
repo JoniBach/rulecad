@@ -33,7 +33,9 @@ the gearbox, `cad measured` to write the results back, and the ledger of predict
 
 - Printing the arm and the leg, and measuring them: play, repeatability, the stand's torque against the scale. Without that, the error budget and the
   stance torque are targets, not predictions.
-- A step file for a gait, for the streamer grown to more axes, and the streamer itself grown past three (#199's last box): the leg steps in the model page, not yet on a bench.
+- The leg on a bench: it steps in the model page, and nobody has yet run it on motors. (When this was written, a gait also had no step
+  file and the streamer stopped at three axes. Both exist since cad 0.7.92 and robots 0.1.4 (#199): `cad plot` on an assembly
+  with a gait writes one, and the streamer built for an Arduino Mega 2560 steps up to eight axes. Updated 2026-12-25.)
 - Anything beyond statics: dynamics, balance control, closed-loop feedback from encoders or IMUs. The kit has a `gait` for slow, quasi-static walking and no
   controller; a machine that walks fast or falls over and gets up is out of scope and stays so.
 - The XY plotter and the 3D printer set aside as detours in the decision below, should someone want them.
