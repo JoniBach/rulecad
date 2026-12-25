@@ -27,8 +27,9 @@ test('the functions cut into stages are not on the list of old faults', () => {
 test('fea.mjs and layout.mjs have no line over 120 columns, and the lint fails one', async () => {
   const eslint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) });
   for (const file of ['packages/fea/fea.mjs', 'packages/fea/layout.mjs']) {
+    // A checkout on Windows may end its lines with a carriage return too, which is not a column
     const long = read(file)
-      .split('\n')
+      .split(/\r?\n/)
       .flatMap((line, i) => (line.length > 120 ? [i + 1] : []));
     assert.deepEqual(long, [], `${file}: these lines are over 120 columns`);
     const [{ messages }] = await eslint.lintText(`// ${'x'.repeat(118)}\n`, { filePath: file });
