@@ -122,6 +122,7 @@ export const MINUTES = {
   'packages/cad/test/measured.test.mjs': 0.5,
   'packages/cad/test/showcase-cached.test.mjs': 0.5, // (an estimate, new with issue #520: one check of a solid part)
   'test/docs-site.test.mjs': 0.5, // (an estimate, new with issue #432: builds the docs site, 21 s on a laptop)
+  'packages/cad/test/design-place-spellings.test.mjs': 0.5, // (an estimate, new with issue #541: about 30 s on a laptop)
   'packages/cad/test/set-printer-text.test.mjs': 0.4,
   'packages/cad/test/fasten-gaps.test.mjs': 0.4,
   'packages/cad/test/design-writes.test.mjs': 0.4,
@@ -159,7 +160,6 @@ export const MINUTES = {
   'test/defects.test.mjs': 0.3,
   'packages/cad/test/names.test.mjs': 0.3,
   'packages/cad/test/cli-inputs.test.mjs': 0.4, // (an estimate, new with issue #541: 26 s on a laptop)
-  'packages/cad/test/design-place-spellings.test.mjs': 0.3, // (an estimate, new with issue #541: 15 s on a laptop)
   'packages/cad/test/program-limits.test.mjs': 0.3, // (an estimate, new with issue #812: 20 s on a laptop)
   'packages/cad/test/sandbox-imports.test.mjs': 0.3,
   'packages/topopt/test/readme.test.mjs': 0.9, // (estimates, new with issue #431: the README blocks run on a laptop,
