@@ -99,10 +99,9 @@ export function refuse(code, text, { field, got, ...more }) {
  */
 export function reason(e, ...names) {
   const text = String(/** @type {any} */ (e)?.message ?? e),
-    at = text.indexOf(': '),
-    head = at > 0 ? text.slice(0, at) : '';
-  const named = names.length ? names.includes(head) : head !== '' && /^\w+$/.test(head);
-  return named ? text.slice(at + 2) : text;
+    // (a name given may have a colon of its own: a join's note, "corner: left")
+    head = names.length ? names.find((n) => text.startsWith(`${n}: `)) : text.match(/^\w+(?=: )/)?.[0];
+  return head === undefined ? text : text.slice(head.length + 2);
 }
 /**
  * Refuses again, under a caller's own words, what a function it called refused: the code, the field and the value got

@@ -16,7 +16,8 @@ import { writeCacheFile, readCacheJson, notOwn } from './cache-file.mjs';
 import { wsRoot, paths, printerOf, noLinksOut } from './workspace.mjs';
 import { refuseMalformed } from './schema.mjs';
 import { plainName } from './names.mjs';
-import { resolve, evaluate, fmt } from './rules.mjs';
+import { resolve, fmt } from './rules.mjs';
+import { evaluateNamed } from './expressions.mjs';
 import { located } from './errors.mjs';
 import { positive } from './ranges.mjs';
 import {
@@ -153,7 +154,7 @@ async function readOne(project, ref, link) {
       );
     return v;
   };
-  const ev = (x) => evaluate(x, lookup),
+  const ev = (x) => evaluateNamed(x, lookup, Object.keys(values)),
     pt = (a) => a.map(ev),
     flat = p.thickness != null;
   // Another design in the project, built once with its defaults, for its parts and anchors. One whose default is built
@@ -209,15 +210,15 @@ async function readOne(project, ref, link) {
         throw new Error(
           `${path.basename(file)}: ${object} has no anchor "${a}" (anchors: ${Object.keys(b.object.anchors || {}).join(', ') || 'none'})`,
         );
-      const num = (x) =>
-        evaluate(x, (n) => {
+      const its = (n) => {
           const v = n.split('.').reduce((o, k) => (o == null ? o : o[k]), b.values);
           if (typeof v !== 'number')
             throw new Error(
               `${path.basename(file)}: the anchor "${ref}" reads "${n}", which isn't one of ${object}'s numbers`,
             );
           return v;
-        });
+        },
+        num = (x) => evaluateNamed(x, its, Object.keys(b.values));
       // Its axis is its z, as an assembly reads it: turned by its rotate (degrees about x, then y, then z) where it has one
       const m = spec.rotate && turn(spec.rotate.map(num)),
         axis = m ? [m[2], m[6], m[10]].map((c) => (Math.abs(c) < 1e-12 ? 0 : c)) : (spec.axis || [0, 0, 1]).map(num);

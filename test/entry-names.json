@@ -1151,6 +1151,9 @@
     "project",
     "width"
   ],
+  "@rulecad/keyboard-layout/codes": [
+    "codes"
+  ],
   "@rulecad/model-link": [
     "DOFS",
     "FIELDS",
@@ -1474,5 +1477,8 @@
     "newer",
     "parse",
     "satisfies"
+  ],
+  "@rulecad/versions/codes": [
+    "codes"
   ]
 }

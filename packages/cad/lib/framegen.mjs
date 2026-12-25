@@ -9,7 +9,7 @@ import { frameModel, FRAME_KINDS } from '@rulecad/frames';
 import { beamPlace, framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { ORIGIN } from './origin.mjs';
-import { dot } from './helpers.mjs';
+import { dot, passOn, reason } from './helpers.mjs';
 
 /** The keys of "frame" that ask for a generated frame; the rest (supports, limit, rack ..) say how it is solved. */
 export const FRAME_GEN_KEYS = [
@@ -56,7 +56,7 @@ export function frameOf(a, num, context = framesContext()) {
   try {
     m = frameModel(f.kind, { ...o, given: givenFor(context, f.profile) });
   } catch (e) {
-    throw new Error(`frame: ${String(e.message).replace(/^frameModel: /, '')}`);
+    passOn(e, `frame: ${reason(e, 'frameModel')}`);
   }
   // a portal lies in one plane: standing on its two feet, a foot holds an upright's end from moving and not from turning,
   // so nothing holds it out of that plane and it tips over sideways under any load. It checks clean once its feet are

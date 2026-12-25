@@ -278,6 +278,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 
 | Code | Levels | What it means | What to do |
 |---|---|---|---|
+| `fit.input` | refused | What was given cannot be measured: a mesh that is not a list of faces or has none, a face that is not three or more [x, y, z] corners of numbers, a reach that is not above 0 mm, or a point that is not [x, y, z]. | Give each mesh as a solid's faces ([[x, y, z], …] each) and the reach in mm; the error's field says which was refused. |
 | `worker.call` | refused | The worker was asked for a call it does not have: the page's worker.mjs and the worker's module, dist/worker.mjs, are from different versions of the package. | Serve dist/worker.mjs from the same version of the package as worker.mjs, or ask only for the calls the message lists. |
 | `worker.cancelled` | refused | The call was still waiting when cancel() or close() stopped the worker, so it has no answer. | Nothing to do when the page stopped it on purpose. Ask again and a new worker is started. |
 | `worker.failed` | refused | The worker stopped, or its module did not load, so no call waiting on it will be answered. | Check that dist/worker.mjs is served at the address the message gives (give { url } if it is somewhere else) and look in the browser's console for the error in it; then ask again. |
@@ -700,7 +701,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `frame.square` | info | How square a frame's bays can be built: the cut tolerances and the joins' play across each bay's diagonals. | Nothing to do: measure the diagonals as you build. |
 | `frame.stress` | pass, info, warn, fail | The stress in each beam under the loads, against its strength and the margin asked. | A deeper profile or a shorter span. |
 | `frame.tip` | pass, info, fail | Whether the frame tips over under its loads, on its feet or held down. | Set the feet wider, lower what it carries, or fix it down. |
-| `frames.fault` | refused | The frame generator made a fault of its own: not a fault in the request. | Report it, with the request. |
+| `frames.fault` | refused | The frame generator, or the frame check, made a fault of its own: not a fault in the request. | Report it, with the request. |
 | `frames.fit` | refused | Parts given together do not fit each other: a place past a beam's end, a pulley for another belt, and the like. | Give parts made for each other, as the message says. |
 | `frames.grid` | refused | A fitting's finite-element grid found nothing held or nothing loaded: the fitting is too small for it. | Give a finer grid, or check the fitting's sizes. |
 | `frames.input` | refused | An input is not in the shape the function takes. | Give what the message asks. |
@@ -787,11 +788,21 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `worm.locks` | pass, info | Whether the wheel can turn the worm back: it locks while the lead angle is under the friction angle. | For a drive that must hold its load, a smaller lead angle; for one that must run back, a larger. |
 | `worm.ratio` | info | The worm's turns for one turn of the wheel, and its lead angle. | Nothing to do: a figure to read. |
 
+## @rulecad/keyboard-layout
+
+| Code | Levels | What it means | What to do |
+|---|---|---|---|
+| `layout.input` | refused | A layout that cannot be read: no list of rows, a row or a key of the wrong kind, a key's width that is not a number above 0, or a gap that is not a number. | Put right what the message names: widths and gaps are numbers in key units (1.5, not "1.5"). |
+| `layout.kle` | refused | What fromKLE was given is not a layout from keyboard-layout-editor.com. | Paste the whole of the site's Raw data, or give its JSON download. |
+
 ## @rulecad/model-link
 
 | Code | Levels | What it means | What to do |
 |---|---|---|---|
 | `link.data` | warn, fail | A model link's data, read field by field: a field the page does not know is left out with a warning (the link may come from a newer cad); a field of the wrong kind fails, naming its path. | Make the link again with cad link from the design; for a warning, update the viewer to the version that made the link. |
+| `link.input` | refused | A function that makes or writes a model was not given one: fromParts without its parts or their triangles, or stl or threemf without a model. | Give fromParts [{ name, triangles }, …], and stl and threemf what fromTriangles, fromParts or decode gives; for triangles as they are, use stlFile([triangles]). |
+| `link.limit` | refused | GitHub refused to send a short link's data: it answers a limited number of requests an hour from one internet connection. | Wait as long as the message says (the error's minutes, null where GitHub gave no time), then open the link again. |
+| `link.stl` | refused | The bytes given to fromSTL are not an STL file: not text that reads as one, and not of the size a binary one's count of triangles gives (extra: how many bytes too many). | Save the model as an STL again and check that the file copied whole; a 3MF, STEP or OBJ file has to be exported as STL first. |
 
 ## @rulecad/motors
 
@@ -869,7 +880,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `print.off-bed` | fail | The lowest point of the part is not at z = 0, so it does not sit on the bed. | Move the part down (or up) so its lowest point is at z = 0: a design is built the way it prints. |
 | `print.overhang` | pass, info, warn | Sloped faces that lean out past the printer's overhang angle (printer.overhang). Where the part is sliced too, this is a note and the layers decide. | Make the slope steeper than the overhang angle, add supports, or print the part another way up. |
 | `print.overhang.sliced` | pass, warn | Sliced, the layers that lie out past what the layer below holds at the overhang angle and a line. | Make the slope steeper, add supports, or print the part another way up. |
-| `print.pieces` | pass, warn | How many separate pieces the model is: pieces loose from the main one print as loose parts. | Join the loose pieces to the part if they should be one, or print them as parts of their own. |
+| `print.pieces` | pass, warn | How many separate pieces the model is, its breakaway supports left out: pieces loose from the main one print as loose parts. | Join the loose pieces to the part if they should be one, or print them as parts of their own. |
 | `print.unsliced` | info | The model was not sliced ({ slice: false }), so the layer checks (islands, the first layer, the overhang as sliced) were left out. | Leave slice on, with the printer's layer height (printer.layer), to have the layers checked. |
 | `worker.call` | refused | The worker was asked for a call it does not have: the page's worker.mjs and the worker's module, dist/worker.mjs, are from different versions of the package. | Serve dist/worker.mjs from the same version of the package as worker.mjs, or ask only for the calls the message lists. |
 | `worker.cancelled` | refused | The call was still waiting when cancel() or close() stopped the worker, so it has no answer. | Nothing to do when the page stopped it on purpose. Ask again and a new worker is started. |
@@ -965,12 +976,12 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `strokes.input` | refused | The strokes are not a list of { points: [[x, y], ...] }. | Give strokes as a list of { points }. |
 | `strokes.points` | refused | A stroke has fewer than two points, or a point that is not [x, y] or [x, y, z]. | Give each stroke two points or more, each [x, y] or [x, y, z]. |
 | `svg.input` | refused | The SVG is refused: something in it is never closed, or it nests deeper than a drawing needs. | Save the drawing again from a drawing program, as plain SVG. |
-| `svg.length` | warn | A length in the SVG was not understood. | Give lengths in mm, px or plain numbers. |
+| `svg.length` | warn | A length in the SVG was not understood, or is a percentage of a page whose size the drawing does not give. | Give lengths in mm, px or plain numbers, and the drawing a viewBox or a width and height. |
 | `svg.path` | warn | A path's data is broken part way; it is drawn up to there. | Save the drawing again from a drawing program. |
 | `svg.points` | warn | A shape has an odd number of coordinates; the last is ignored. | Check the shape the finding names. |
 | `svg.skipped` | warn | Elements that are not paths or shapes (such as text) were not drawn. | Convert text to paths first. |
 | `svg.tolerance` | refused | svgToStrokes: tolerance is not a distance in mm above 0. | Give tolerance in mm, above 0. |
-| `svg.transform` | warn | A transform in the SVG was not understood and is ignored. | Flatten the transforms in a drawing program, or check the shape it moves. |
+| `svg.transform` | warn | A transform in the SVG was not understood, or is in a style attribute, and is ignored. | Flatten the transforms in a drawing program, or check the shape it moves. |
 | `svg.unit` | refused | svgToStrokes: unit is not 'mm', 'px' or the mm in one user unit. | Give unit 'mm', 'px' or a number. |
 | `svg.units` | info | The drawing gives no physical size, so one user unit is taken as a millimetre. | Give unit to change it. |
 | `svg.viewBox` | warn | The viewBox was not understood and is ignored. | Give the viewBox as four numbers. |
@@ -999,7 +1010,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `topopt.grid` | refused | The grid does not suit what was asked: a solid (3D) result from a flat grid or the other way round, or a grid's size that is not a whole number of cells. | Use outlines for a flat result and surface for a solid one; give each side of the grid a whole number of cells, 1 or more. |
 | `topopt.input` | refused | The input is not what the function takes: densities of the wrong count or not numbers, or a value of the wrong kind. | Give what the message asks: one density from 0 to 1 a cell, and each value as the README says. |
 | `topopt.load` | refused | A load case or its weight is wrong: a case name that no load has, a weight below 0, or every case weighted 0. | Name the load cases the loads give (default "load"), and weight at least one above 0. |
-| `topopt.material` | refused | The material's figures are missing or wrong: E, the Young's modulus in MPa above 0, and nu, the Poisson's ratio. | Give the material's E in MPa and its nu (such as 0.35), as a rule set holds them. |
+| `topopt.material` | refused | The material's figures are missing or wrong: E, the Young's modulus in MPa above 0, and nu, the Poisson's ratio, between -1 and 0.5. | Give the material's E in MPa and its nu (such as 0.35), as a rule set holds them. |
 | `topopt.mma` | refused | The optimiser (MMA) was given figures that are not numbers, or lists of the wrong length: a fault in what called it. | Give one value a variable, each a number; check the objective and the constraints for NaN. |
 | `topopt.option` | refused | Options that do not go together: a volume and a stress limit both, voids prevented for a mechanism, or bridge without overhang. | Give the options the message names together, and leave out the one it says to. |
 | `topopt.process` | refused | A making process is set wrong: the build direction, the side a tool comes from, or the parting plane. | Give a direction such as +z (+x, -x, +y, -y, +z or -z) and a parting plane inside the grid. |
@@ -1053,4 +1064,10 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `var.unknown-rule` | refused | An expression names a rule that its set does not have, or a rule name that is not <set>.<rule>. | Correct the name (the message offers the nearest). |
 | `var.unknown-set` | refused | An expression names a rule set that is not in uses. | Add the set to uses, or correct the name (the message offers the nearest). |
 | `var.value` | refused | A variable has no value. | Give it a value: a number, an expression or a rule. |
+
+## @rulecad/versions
+
+| Code | Levels | What it means | What to do |
+|---|---|---|---|
+| `versions.input` | refused | A snapshot given to compare lacks its object, entries or js, or a version, a range or a kind of release is not written as one. | Give each snapshot as { object, entries, js }, a version as 1.2.0 and a range as ^1.2.0, ~1.2.0 or 1.2.0; the error's field says which was refused. |
 

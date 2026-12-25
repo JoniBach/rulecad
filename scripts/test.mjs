@@ -18,8 +18,8 @@
 // (MINUTES below): the slowest first, each to the part with the least so far. A file not in the table counts as
 // quick. The table only steers how the files are shared out and which are quick: a time that has gone stale makes the
 // parts less even or the quick job longer, never leaves a file out. Refresh it from the times each run lists in its
-// summary (scripts/test-times.mjs measures them) when one part runs much longer than the others, or when the quick job
-// warns of a quick file grown slow.
+// summary (scripts/test-times.mjs measures them) when one part runs much longer than the others, when the quick job
+// warns of a quick file grown slow, or when any run warns of a file that took far longer than its time in the table.
 // The slowest tests themselves are marked in their files with an option named SLOW, which skips them unless
 // RULECAD_SLOW_TESTS is set (packages/cad/test/helpers.mjs); --slow finds the files that use it.
 //
@@ -31,6 +31,8 @@
 //   node scripts/test.mjs --file-minutes 20     one limit for every file, in minutes (0: none), in place of the
 //                                               table's; RULECAD_TEST_FILE_MINUTES says the same
 //   node scripts/test.mjs --root <folder>       the test files of another folder (this script's own tests)
+// A run stopped from outside (Ctrl+C, a closed terminal, a time limit's SIGTERM) ends its tests the same way, and takes
+// its temporary folders away (issue #815).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -42,145 +44,168 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
  * Minutes each slower file took on a Linux runner, with the other files of its part beside it: the sum of its tests'
- * times, the median of three runs (ubuntu, Node 24, the parts of runs 47682138464, 47686139189 and 47694050643 on
- * main, 2026-12-06; the tests marked SLOW left out). The catapult's two files are the times of their tests when they
- * were one file, and cad's *-defects files, new in the last of those runs, take their other two times from the pull
- * request runs 47684397841 and 47695327032. Every file of 0.3 minutes (18 seconds) or more is here: the rest count
- * as quick, and the quick job runs only those, so that it gives its verdict in a few minutes. A quick file that grows
- * past half a minute is named in a warning on the quick job, and every run's summary lists the slower files' times:
+ * times, the median of three runs that passed (ubuntu, Node 24, the parts of runs 51534054668, 51578361327 and
+ * 51641544612 on main, 2026-12-24; the tests marked SLOW left out). Every file of 0.3 minutes (18 seconds) or more is
+ * here: the rest count as quick, and the quick job runs only those, so that it gives its verdict in a few minutes. A
+ * quick file that grows past half a minute is named in a warning on the quick job, a file here that takes far longer
+ * than its time is named in a warning on any run (GROWN), and every run's summary lists the slower files' times:
  * CONTRIBUTING.md says how to refresh this table from them.
  */
 export const MINUTES = {
-  'packages/cad/test/frame-sizing.test.mjs': 11,
-  'packages/flexures/test/lamina-catapult-broken.test.mjs': 10.8,
-  'packages/flexures/test/lamina-catapult.test.mjs': 9,
-  'packages/cad/test/sandbox-stages-forged.test.mjs': 6.3,
-  'packages/cad/test/machine.test.mjs': 5,
-  'packages/cad/test/build.test.mjs': 4,
-  'packages/cad/test/frame.test.mjs': 3.8,
-  'packages/cad/test/fasten.test.mjs': 3.3,
-  'packages/cad/test/guides.test.mjs': 2.9,
-  'packages/flexures/test.mjs': 2.9,
-  'packages/cad/test/optimise.test.mjs': 2.7,
-  'packages/cad/test/frame-checks.test.mjs': 2.6,
-  'test/defects-slow.test.mjs': 2.6,
-  'packages/create-rulecad/test/sizes-stand.test.mjs': 2.4,
-  'packages/cad/test/fittings.test.mjs': 2.4,
-  'packages/create-rulecad/test/stranger.test.mjs': 2.4, // (an estimate, new with issue #430: 2.9 min on a laptop, 18 part checks)
-  'packages/flexures/test/lamina-frame-sag.test.mjs': 2.4, // (new with issue #859: 2.5 min on a laptop, not yet timed on CI)
-  'packages/flexures/test/lamina-body-stress.test.mjs': 2.3,
-  'packages/topopt/test.mjs': 2.2,
-  'packages/cad/test/output-writes-kit.test.mjs': 2,
-  'packages/cad/test/gears.test.mjs': 2,
+  'packages/cad/test/sandbox-stages-forged.test.mjs': 10.5,
+  'packages/cad/test/frame-sizing.test.mjs': 7.8,
+  'packages/flexures/test/lamina-catapult.test.mjs': 5.5,
+  'packages/flexures/test/lamina-catapult-broken.test.mjs': 4.1,
+  'packages/cad/test/build.test.mjs': 3.7,
+  'packages/cad/test/machine.test.mjs': 3.7,
+  'packages/cad/test/frame.test.mjs': 3.6,
+  'packages/cad/test/fasten.test.mjs': 2.8,
+  'packages/flexures/test.mjs': 2.7,
+  'packages/cad/test/optimise.test.mjs': 2.4,
+  'packages/cad/test/guides.test.mjs': 2.3,
+  'packages/cad/test/frame-checks.test.mjs': 2.2,
+  'test/defects-slow.test.mjs': 2.1,
   'packages/cad/test/edit.test.mjs': 2,
-  'packages/frames/test.mjs': 2,
-  'packages/cad/test/frame-size-write.test.mjs': 1.7,
-  'packages/cad/test/printed-beams.test.mjs': 1.6,
-  'packages/cad/test/shipped-results.test.mjs': 1.5, // (an estimate, new with issue #520: 45 s of the processor's time on a laptop)
-  'packages/cad/test/machine-defects.test.mjs': 1.3,
-  'packages/cad/test/frame-bays.test.mjs': 1.2,
-  'packages/cad/test/guide-own-sets.test.mjs': 1.2, // (an estimate, new with issue #753: two half-minute checks)
-  'packages/cad/test/measure.test.mjs': 1.2,
-  'packages/cad/test/rules.test.mjs': 1.2,
-  'packages/create-rulecad/test/arm-sizes.test.mjs': 1.2, // (an estimate, new with issue #429: 66 s here, nine part checks)
-  'packages/cad/test/board-sandbox.test.mjs': 1.1,
-  'packages/cad/test/feet-sideways.test.mjs': 1,
-  'packages/cad/test/release-reads.test.mjs': 1,
-  'packages/cad/test/frame-generator-limits.test.mjs': 1,
-  'packages/cad/test/sandbox-assemblies.test.mjs': 0.9,
-  'packages/cad/test/frame-size-joins.test.mjs': 0.8,
+  'packages/cad/test/fittings.test.mjs': 2,
+  'packages/create-rulecad/test/sizes-stand.test.mjs': 2,
+  'packages/create-rulecad/test/stranger.test.mjs': 1.8,
+  'packages/flexures/test/lamina-frame-sag.test.mjs': 1.8,
+  'packages/flexures/test/lamina-body-stress.test.mjs': 1.7,
+  'packages/cad/test/frame-size-write.test.mjs': 1.6,
+  'packages/cad/test/output-writes-kit.test.mjs': 1.6,
+  'packages/frames/test.mjs': 1.5,
+  'packages/topopt/test.mjs': 1.4,
+  'test/defects.test.mjs': 1.4,
+  'packages/cad/test/gears.test.mjs': 1.3,
+  'packages/cad/test/feet-sideways.test.mjs': 1.2,
+  'packages/cad/test/edit-agrees-with-check.test.mjs': 1.1,
+  'packages/cad/test/figure-ranges.test.mjs': 1.1,
+  'packages/cad/test/frame-bays.test.mjs': 1.1,
+  'packages/cad/test/measure.test.mjs': 1.1,
+  'packages/cad/test/release-reads.test.mjs': 1.1,
+  'packages/cad/test/json-everywhere.test.mjs': 1,
+  'packages/cad/test/motors.test.mjs': 1,
+  'packages/cad/test/sandbox-assemblies.test.mjs': 1,
+  'packages/cad/test/frame-generator-limits.test.mjs': 0.9,
+  'packages/cad/test/printed-beams.test.mjs': 0.9,
+  'packages/cad/test/rules.test.mjs': 0.9,
+  'packages/cad/test/board-sandbox.test.mjs': 0.8,
   'packages/cad/test/braces-rack.test.mjs': 0.8,
-  'packages/cad/test/mechanisms.test.mjs': 0.8,
+  'packages/cad/test/machine-defects.test.mjs': 0.8,
   'packages/cad/test/sandbox-limits.test.mjs': 0.8,
-  'packages/flexures/test/lamina-stages.test.mjs': 0.8, // (new with issue #485: 46 s on a laptop, not yet timed on CI)
-  'packages/flexures/test/lamina-body-shot.test.mjs': 0.7,
-  'packages/pcb/test.mjs': 0.7,
-  'packages/cad/test/motors.test.mjs': 0.7,
-  'packages/cad/test/frame-sag.test.mjs': 0.7,
-  'packages/fixings/test/print-up-from-bed.test.mjs': 0.7,
+  'packages/pcb/test.mjs': 0.8,
   'packages/cad/test/holds.test.mjs': 0.7,
+  'packages/cad/test/mechanisms.test.mjs': 0.7,
+  'packages/cad/test/shipped-results.test.mjs': 0.7,
   'packages/cad/test/start.test.mjs': 0.7,
-  'packages/cad/test/release-faults.test.mjs': 0.7,
+  'packages/cad/test/cache-trust.test.mjs': 0.6,
   'packages/cad/test/command-inputs.test.mjs': 0.6, // (an estimate, new with issue #542: 40 s here, beside other work)
-  'packages/gears/test.mjs': 0.6,
-  'packages/fixings/test.mjs': 0.6,
-  'packages/cad/test/jig-defects.test.mjs': 0.6,
-  'packages/cad/test/sandbox-linked-design.test.mjs': 0.6,
-  'packages/cad/test/frame-defects.test.mjs': 0.5,
-  'packages/create-rulecad/test/gearbox-shared.test.mjs': 0.5, // (an estimate, new with issue #476: 19 s here, eight parts exported)
-  'packages/cad/test/cache-trust.test.mjs': 0.5,
-  'packages/cad/test/belt-tension-spans.test.mjs': 0.5,
-  'packages/cad/test/release-cases.test.mjs': 0.5,
-  'packages/flexures/test/lamina-frame-contact.test.mjs': 0.5,
-  'packages/cad/test/json-everywhere.test.mjs': 1.5,
-  'packages/cad/test/edit-agrees-with-check.test.mjs': 1.2, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
-  'packages/cad/test/figure-ranges.test.mjs': 1.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
-  'packages/cad/test/sourced-figures.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
-  'packages/cad/test/fit-ranges.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
-  'packages/cad/test/commands-lib.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
-  'packages/cad/test/check-output.test.mjs': 0.6, // (an estimate, new with issue #526: about 25 s on a laptop)
-  'test/dimension-diff-cli.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
-  'packages/cad/test/frame-model.test.mjs': 0.5, // (an estimate, 2026-12-23: the quick job was near its ten minutes on slow runners)
+  'packages/cad/test/fasten-thread-match.test.mjs': 0.6,
+  'packages/cad/test/sandbox-imports.test.mjs': 0.6,
+  'packages/cad/test/assembly.test.mjs': 0.5,
+  'packages/cad/test/design-place.test.mjs': 0.5,
+  'packages/cad/test/design-writes.test.mjs': 0.5,
+  'packages/cad/test/frame-sag.test.mjs': 0.5,
+  'packages/cad/test/frame-size-joins.test.mjs': 0.5,
   'packages/cad/test/measured.test.mjs': 0.5,
-  'packages/cad/test/showcase-cached.test.mjs': 0.5, // (an estimate, new with issue #520: one check of a solid part)
-  'test/docs-site.test.mjs': 0.5, // (an estimate, new with issue #432: builds the docs site, 21 s on a laptop)
-  'packages/cad/test/set-printer-text.test.mjs': 0.4,
-  'packages/cad/test/plates-names.test.mjs': 0.4, // (an estimate, new with issue #868: 25 s here, beside other work)
-  'packages/cad/test/fasten-gaps.test.mjs': 0.4,
-  'packages/cad/test/design-writes.test.mjs': 0.4,
-  'packages/cad/test/workspace-links.test.mjs': 0.4,
-  'packages/cad/test/links.test.mjs': 0.4,
-  'packages/fea/test.mjs': 0.4,
-  'packages/cad/test/castor-feet.test.mjs': 0.4,
-  'packages/cad/test/feet-frame-reaction.test.mjs': 0.4,
-  'packages/cad/test/join-drop.test.mjs': 0.4,
-  'packages/cad/test/gear-mesh-plane.test.mjs': 0.4,
-  'packages/cad/test/assembly.test.mjs': 0.4,
-  'packages/cad/test/print-pose-findings.test.mjs': 0.4,
-  'packages/cad/test/rod-sag-screw-buckling.test.mjs': 0.4,
-  'packages/flexures/test/lamina-thin-and-unsettled.test.mjs': 0.4,
-  'packages/flexures/test/material-and-margin.test.mjs': 0.4,
+  'packages/cad/test/release-cases.test.mjs': 0.5,
+  'packages/cad/test/release-faults.test.mjs': 0.5,
+  'packages/create-rulecad/test/arm-sizes.test.mjs': 0.5,
+  'packages/fixings/test/print-up-from-bed.test.mjs': 0.5,
+  'packages/flexures/test/lamina-body-shot.test.mjs': 0.5,
+  'packages/topopt/test/readme.test.mjs': 0.5,
+  'test/dimension-diff-cli.test.mjs': 0.45, // (0.3 on Linux, up to 1.2 on Windows, where starting git and node takes longer)
   'packages/cad/test/assembly-fits-defects.test.mjs': 0.4,
-  'packages/cad/test/overlap-seams.test.mjs': 0.4,
-  'packages/cad/test/exit-hang.test.mjs': 0.4, // (an estimate, new with issue #798: 23 s on a laptop)
-  'test/codes.test.mjs': 0.4, // (an estimate, new with issue #503: 20 s on a laptop, a scan of every package's source)
-  'test/exports-documented.test.mjs': 0.5, // (an estimate, new with issue #433: 27 s on a laptop, every package's
-  //                                          entries imported and read by the TypeScript compiler)
-  'packages/cad/test/sandbox-reply.test.mjs': 0.3,
-  'packages/cad/test/sandbox.test.mjs': 0.3,
-  'packages/cad/test/blind-join-key.test.mjs': 0.3,
-  'packages/cad/test/examples.test.mjs': 0.3,
-  'packages/cad/test/workspace-defects.test.mjs': 0.3,
-  'packages/cad/test/fasten-pilot-size.test.mjs': 0.3,
-  'packages/cad/test/edit-defects.test.mjs': 0.3,
-  'packages/cad/test/frame-tip.test.mjs': 0.3,
-  'packages/flexures/test/printer-and-pinned-sums.test.mjs': 0.3,
-  'packages/flexures/test/lamina-frame-shot.test.mjs': 0.3,
-  'packages/flexures/test/closed.test.mjs': 0.3,
-  'packages/cad/test/workspace-programs.test.mjs': 0.3,
-  'packages/cad/test/print-cache.test.mjs': 0.3,
-  'test/defects.test.mjs': 0.3,
+  'packages/cad/test/belt-tension-spans.test.mjs': 0.4,
+  'packages/cad/test/examples.test.mjs': 0.4,
+  'packages/cad/test/exit-hang.test.mjs': 0.4,
+  'packages/cad/test/fasten-pilot-size.test.mjs': 0.4,
+  'packages/cad/test/frame-defects.test.mjs': 0.4,
+  'packages/cad/test/gear-mesh-plane.test.mjs': 0.4,
+  'packages/cad/test/jig-defects.test.mjs': 0.4,
+  'packages/cad/test/join-drop.test.mjs': 0.4,
+  'packages/cad/test/machine-accel.test.mjs': 0.4,
+  'packages/cad/test/own-part-guide.test.mjs': 0.4,
+  'packages/cad/test/plates-names.test.mjs': 0.4, // (an estimate, new with issue #868: 25 s here, beside other work)
+  'packages/cad/test/rules-draft-printer.test.mjs': 0.4,
+  'packages/cad/test/sandbox-linked-design.test.mjs': 0.4,
+  'packages/cad/test/sandbox-reply.test.mjs': 0.4,
+  'packages/cad/test/sandbox.test.mjs': 0.4,
+  'packages/cad/test/set-printer-text.test.mjs': 0.4,
+  'packages/fixings/test.mjs': 0.4,
+  'packages/flexures/test/lamina-frame-push-loads.test.mjs': 0.4,
+  'packages/flexures/test/lamina-stages.test.mjs': 0.4,
+  'packages/gears/test.mjs': 0.4,
+  'packages/cad/test/check-output.test.mjs': 0.3,
+  'packages/cad/test/commands-lib.test.mjs': 0.3,
+  'packages/cad/test/fasten-gaps.test.mjs': 0.3,
+  'packages/cad/test/feet-frame-reaction.test.mjs': 0.3,
+  'packages/cad/test/links.test.mjs': 0.3,
   'packages/cad/test/names.test.mjs': 0.3,
-  'packages/cad/test/sandbox-imports.test.mjs': 0.3,
-  'packages/topopt/test/readme.test.mjs': 0.9, // (estimates, new with issue #431: the README blocks run on a laptop,
-  'packages/frames/test/readme.test.mjs': 0.5, //  their slow blocks left out; not yet timed on CI)
-  'packages/flexures/test/readme.test.mjs': 0.4,
+  'packages/cad/test/overlap-seams.test.mjs': 0.3,
+  'packages/cad/test/panel-clip-nut.test.mjs': 0.3,
+  'packages/cad/test/rod-sag-screw-buckling.test.mjs': 0.3,
+  'packages/cad/test/sandbox-prototype-reads.test.mjs': 0.3,
+  'packages/flexures/test/lamina-frame-shot.test.mjs': 0.3,
+  // These took less than 0.3 minutes in those runs (docs-site builds the site as it loads, which a sum of its tests'
+  // times leaves out). They are kept out of the quick job, which had come near its ten minutes on slow runners
+  // (2026-12-23), and count here for the least a file in the table may.
+  'packages/cad/test/blind-join-key.test.mjs': 0.3,
+  'packages/cad/test/castor-feet.test.mjs': 0.3,
+  'packages/cad/test/edit-defects.test.mjs': 0.3,
+  'packages/cad/test/fit-ranges.test.mjs': 0.3,
+  'packages/cad/test/frame-model.test.mjs': 0.3,
+  'packages/cad/test/frame-tip.test.mjs': 0.3,
+  'packages/cad/test/guide-own-sets.test.mjs': 0.3,
+  'packages/cad/test/print-cache.test.mjs': 0.3,
+  'packages/cad/test/print-pose-findings.test.mjs': 0.3,
+  'packages/cad/test/showcase-cached.test.mjs': 0.3,
+  'packages/cad/test/sourced-figures.test.mjs': 0.3,
+  'packages/cad/test/workspace-defects.test.mjs': 0.3,
+  'packages/cad/test/workspace-links.test.mjs': 0.3,
+  'packages/cad/test/workspace-programs.test.mjs': 0.3,
+  'packages/create-rulecad/test/gearbox-shared.test.mjs': 0.3,
+  'packages/fea/test.mjs': 0.3,
+  'packages/flexures/test/closed.test.mjs': 0.3,
+  'packages/flexures/test/lamina-frame-contact.test.mjs': 0.3,
+  'packages/flexures/test/lamina-thin-and-unsettled.test.mjs': 0.3,
+  'packages/flexures/test/material-and-margin.test.mjs': 0.3,
+  'packages/flexures/test/printer-and-pinned-sums.test.mjs': 0.3,
+  'packages/flexures/test/readme.test.mjs': 0.3,
+  'packages/frames/test/readme.test.mjs': 0.3,
+  'test/codes.test.mjs': 0.3,
+  'test/docs-site.test.mjs': 0.3,
+  'test/exports-documented.test.mjs': 0.3,
 };
 const QUICK = 0.2; // the minutes a file not in the table counts for
 const WARN = 0.5; // the minutes past which a quick file is named in a warning: add it to the table
+// A file in the table is named in a warning, in any run, when it took more than this many times its minutes there. The
+// table is Linux's times, and Windows, where starting a process takes longer, took half as long again in the three runs
+// the table is from, and up to 2.9 times as long: so three times there, or over a dozen files that had not grown would
+// be named in every run.
+const GROWN = 2,
+  GROWN_WINDOWS = 3;
 
 /**
- * The time limit of a test file, in minutes: LIMIT_TIMES its minutes in MINUTES, and never under LEAST. Chosen from
- * the parts of three runs on main that passed (49054488046, 49069395496 and 49117753210, 2026-12-13, every platform):
- * the slowest file took 16 minutes (sandbox-stages-forged.test.mjs, on Linux, 6.3 in the table), the most any file in
- * the table took was 2.5 times its time there (the same file), and the slowest file not in the table took 1.6
- * minutes. So a file in the table may take twice the most seen before it is stopped, and a quick one six times. A file
- * that hangs early in its part (packages/cad/test/board-sandbox.test.mjs, 1.1 in the table, hung 75 to 95 seconds into
- * its part five times in December 2026) is stopped ten minutes in, where the job's own limit stopped it at 50.
- * (Its cause, found with the limits' help: on Node 24 a process that ends by process.exit can wait for ever on V8's
- * helper threads, nodejs/node#64274; cad and its sandbox no longer end that way, packages/cad/test/exit-hang.test.mjs.)
- * The nightly run of the slowest tests (--slow) gives every file SLOW_LIMIT: its slowest files took 79 minutes each
- * on macOS (run 49130806610, the bench quadruped's two), and that job's own limit is 180.
+ * The time limit of a test file, in minutes: LIMIT_TIMES its minutes in MINUTES, and never under LEAST. In the three
+ * runs the table is from, on every platform, no file took more than 2.9 times its minutes there but one of 0.45
+ * minutes, and none came to more than 0.4 of its limit: the slowest was sandbox-stages-forged.test.mjs, 16.6 minutes
+ * on Windows, 10.5 in the table, stopped at 52. The slowest file not in the table took half a minute. A file that hangs
+ * early in its part (packages/cad/test/board-sandbox.test.mjs hung 75 to 95 seconds into its part five times in
+ * December 2026) is stopped ten minutes in, where the job's own limit stopped it at 50. (Its cause, found with the
+ * limits' help: on Node 24 a process that ends by process.exit can wait for ever on V8's helper threads,
+ * nodejs/node#64274; cad and its sandbox no longer end that way, packages/cad/test/exit-hang.test.mjs.)
+ *
+ * The nightly run of the slowest tests (--slow) gives every file SLOW_LIMIT. Three limits hold there, one inside the
+ * other: 150 minutes for one process a test starts (PROCESS_LIMIT, packages/cad/test/helpers.mjs), 160 for a file (here)
+ * and 180 for the job (.github/workflows/slow-tests.yml). They are set by macOS, whose times spread the most: from 6 to
+ * 18 December 2026 the slowest test, the bench quadruped's (bench-leg-crawl and bench-leg-quadruped, a file each), took
+ * 13.8 to 80.7 minutes there, 13.8 and 78.8 on one commit (runs 49117759281 and 49130806610), and the whole job 39 to
+ * 144. So 160 leaves twice the slowest time seen (79 minutes of room), 150 leaves 69, and the job's 180 leaves 36 past
+ * the longest job. From 19 to 25 December the quadruped's took 4.8 to 7.6 minutes on macOS, the slowest file (the
+ * examples sweep) 28 to 32 and the job 43 to 53. Don't lower a limit on a few quick nights: a slow macOS runner took
+ * nearly six times as long as a quick one. And the macOS job runs every night, not only on some: it is the backstop
+ * for the parts of a pull request that found no macOS runner, and at under an hour it has room to.
  */
 const LIMIT_TIMES = 5,
   LEAST = 10,
@@ -362,24 +387,31 @@ export const slow = (files, root = ROOT) =>
 
 /**
  * What a run's times say, from the seconds each file's tests took (scripts/test-times.mjs): `warnings`, one for each
- * quick file (not in MINUTES) that took more than half a minute, when the run was the quick one; and `summary`, a
- * table of every file that took 0.3 minutes or more, beside its time in MINUTES, slowest first, for refreshing it.
+ * quick file (not in MINUTES) that took more than half a minute, when the run was the quick one, and one for each file
+ * in MINUTES that took more than GROWN times its minutes there (GROWN_WINDOWS on Windows), in any run but one of the
+ * slowest tests (`slow`), which run beside a file's others and are not in its minutes; and `summary`, a table of every
+ * file that took 0.3 minutes or more, beside its time in MINUTES, slowest first, for refreshing it.
  * @param {Record<string, number>} seconds file (from the repository's root, forward slashes) to seconds
- * @param {{ quick?: boolean }} [o] @param {Record<string, number>} [minutes]
+ * @param {{ quick?: boolean, slow?: boolean, platform?: string }} [o] @param {Record<string, number>} [minutes]
  * @returns {{ warnings: string[], summary: string }}
  */
 export function timesReport(seconds, o = {}, minutes = MINUTES) {
   const rows = Object.entries(seconds)
     .map(([f, s]) => /** @type {[string, number]} */ ([f, s / 60]))
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-  const warnings = o.quick
-    ? rows
-        .filter(([f, m]) => !(f in minutes) && m > WARN)
-        .map(
-          ([f, m]) =>
-            `${f} took ${m.toFixed(1)} minutes, and the quick job runs only files that take under 0.3: add it to MINUTES in scripts/test.mjs, so that it runs in the parts alone`,
-        )
-    : [];
+  const most = (o.platform ?? process.platform) === 'win32' ? GROWN_WINDOWS : GROWN;
+  const warnings = [];
+  for (const [f, m] of rows) {
+    if (!(f in minutes)) {
+      if (o.quick && m > WARN)
+        warnings.push(
+          `${f} took ${m.toFixed(1)} minutes, and the quick job runs only files that take under 0.3: add it to MINUTES in scripts/test.mjs, so that it runs in the parts alone`,
+        );
+    } else if (!o.slow && m > most * minutes[f])
+      warnings.push(
+        `${f} took ${m.toFixed(1)} minutes, more than ${most === 2 ? 'twice' : `${most} times`} the ${minutes[f]} it has in MINUTES in scripts/test.mjs: when run after run says so, find what made it slow, or give it its new time there, so that the parts stay even and its time limit fits`,
+      );
+  }
   const slower = rows.filter(([, m]) => m >= 0.3);
   const summary = slower.length
     ? [
@@ -507,8 +539,34 @@ if (startedDirectly(import.meta.url)) {
     console.log('no test files in this part');
     process.exit(0);
   }
+  // The run's temporary folders, removed when it ends, however it does. (Tried again for a moment: a process just
+  // ended may have been writing in one.)
+  const folders = /** @type {string[]} */ ([]);
+  const folder = (name) => {
+    folders.push(fs.mkdtempSync(path.join(os.tmpdir(), name)));
+    return folders[folders.length - 1];
+  };
+  const tidy = () => {
+    for (const d of folders) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  };
+  // Stopped from outside: node --test, every test file's process and every process under them are ended, or they would
+  // go on with nothing watching their time limits, and the folders are removed. Listened for before the first folder is
+  // made; the runner is set by the time a signal can be answered. The exit is a stopped command's, 128 and the signal's
+  // number. On Windows only Ctrl+C (SIGINT) and a closed console window (SIGHUP) reach a process: it has no SIGTERM,
+  // and a kill from another process there ends this one outright, so nothing can be tidied then.
+  let runner = /** @type {import('node:child_process').ChildProcess | null} */ (null);
+  for (const signal of /** @type {NodeJS.Signals[]} */ (['SIGTERM', 'SIGINT', 'SIGHUP']))
+    process.on(signal, () => {
+      if (runner?.pid) killTree(runner.pid);
+      try {
+        tidy();
+      } finally {
+        console.error(`\nStopped from outside (${signal}): the tests that were running were ended, so this run fails.`);
+        process.exit(128 + os.constants.signals[signal]);
+      }
+    });
   // Where each file's process notes itself as running (scripts/test-running.mjs), for the time limit
-  const running = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-test-running-'));
+  const running = folder('rulecad-test-running-');
   // (cad's cache key, packages/cad/lib/cache-file.mjs: the tests' own, in the system's temporary folder, never the
   // user's in ~/.config/rulecad)
   const env = {
@@ -523,7 +581,7 @@ if (startedDirectly(import.meta.url)) {
   // (beside the usual report, scripts/test-times.mjs writes each file's time to a file of its own, unless the line
   // names a reporter itself)
   const timed = !o.rest.some((a) => a.startsWith('--test-reporter'));
-  const timesFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-test-times-')), 'times.json');
+  const timesFile = path.join(folder('rulecad-test-times-'), 'times.json');
   const reporters = timed
     ? [
         '--test-reporter=spec',
@@ -563,7 +621,7 @@ if (startedDirectly(import.meta.url)) {
         Math.max(100, Math.min(5000, (least * 60_000) / 4)),
       )
     : () => {};
-  const runner = spawn(
+  runner = spawn(
     process.execPath,
     [
       '--import',
@@ -575,29 +633,29 @@ if (startedDirectly(import.meta.url)) {
     ],
     { cwd: root, stdio: 'inherit', env },
   );
+  const started = runner;
   const status = await new Promise((resolve) => {
-    runner.on('error', (e) => {
+    started.on('error', (e) => {
       console.error(`node --test could not start: ${e.message}`);
       resolve(1);
     });
-    runner.on('exit', (code) => resolve(code ?? 1));
+    started.on('exit', (code) => resolve(code ?? 1));
   });
   unwatch();
-  fs.rmSync(running, { recursive: true, force: true });
   if (timed && fs.existsSync(timesFile)) {
     const seconds = Object.fromEntries(
       Object.entries(JSON.parse(fs.readFileSync(timesFile, 'utf8') || '{}')).map(([f, s]) => [named(f), s]),
     );
-    const { warnings, summary } = timesReport(seconds, o);
+    const { warnings, summary } = timesReport(seconds, { ...o, slow: o.slow || !!process.env.RULECAD_SLOW_TESTS });
     for (const w of warnings)
-      console.log(process.env.GITHUB_ACTIONS ? `::warning title=A quick test file has grown slow::${w}` : w);
+      console.log(process.env.GITHUB_ACTIONS ? `::warning title=A test file has grown slow::${w}` : w);
     if (summary && process.env.GITHUB_STEP_SUMMARY)
       fs.appendFileSync(
         process.env.GITHUB_STEP_SUMMARY,
         `### The slower test files\n\nEach file's tests' minutes in this run, beside the table in scripts/test.mjs that shares the files out.\n\n${summary}\n\n`,
       );
   }
-  fs.rmSync(path.dirname(timesFile), { recursive: true, force: true });
+  tidy();
   // (said again at the end, where it is read first: the run's own report may have buried it)
   if (stopped.length) {
     const line = `Stopped at the time limit for one test file, so this run fails: ${stopped.join(', ')}. See issue #798 and "How CI runs the tests" in CONTRIBUTING.md.`;

@@ -40,7 +40,7 @@ import { nutFor, slotNut, beamAnchor, NUT_KINDS } from '@rulecad/frames';
 import { framesContext, onItem } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { entryName } from './origin.mjs';
-import { mm, dot, sub, add, scale, cross, unit, top, isNamed } from './helpers.mjs';
+import { mm, dot, sub, add, scale, cross, unit, top, isNamed, passOn, reason } from './helpers.mjs';
 
 // The screw check's working figures, its stages and its mesh reading are @rulecad/fixings/check's: given on from here
 // for cad's own modules (pins, magnets) and tests
@@ -164,7 +164,7 @@ function slotInto(s, n, what) {
     try {
       distance = beamAnchor(b, `${open[0].name}@${m[3]}`).distance;
     } catch (e) {
-      throw new Error(`${what}: ${onItem(e, id)}`);
+      passOn(e, `${what}: ${onItem(e, id)}`);
     }
   }
   return {
@@ -384,7 +384,7 @@ function slotNutAt(x, what, fx, form, slotAt) {
       given: givenFor(framesContext(), slotAt.beam.profile.name),
     });
   } catch (e) {
-    throw new Error(`${what}: ${String(e.message).replace(/^nutFor: /, '')}`);
+    passOn(e, `${what}: ${reason(e, 'nutFor')}`);
   }
 }
 // A motor item ends the screws in its own tapped mounting holes, which its light solid does not draw; so does a bought

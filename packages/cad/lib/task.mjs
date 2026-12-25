@@ -4,6 +4,7 @@
 //   "task": { "tool": "pen.tip", "sheet": { "size": "a5", "at": [60, -74, 0] }, "speed": 50, "accuracy": 0.3 }
 import { chainFromMotion, reach, sheetFrame, sheetPoint, jacobian, fk } from '@rulecad/robots';
 import { peekRuleSet } from './rules.mjs';
+import { namesIn } from './expressions.mjs';
 import { paths, ruleSetOf } from './workspace.mjs';
 import { trainFrom, workingSpeed } from './motors.mjs';
 import { placeItems } from '@rulecad/model-link';
@@ -69,6 +70,7 @@ export function taskOf(a, motion, num) {
     );
   if (t.region) out.region = ranges(t.region);
   if (t.volume) out.volume = ranges(t.volume);
+  if (t.pen) out.pen = ranges(t.pen);
   try {
     if (out.sheet) sheetFrame(out.sheet);
   } catch (e) {
@@ -309,7 +311,7 @@ export function terms(s, c, stretch = null, guideSag = null) {
         note: `${belt.load} N over ${belt.length} mm`,
       });
     for (const [term, expr] of Object.entries(spec?.errors ?? {}))
-      out.push({ term, value: s.num(expr), kind: kindOf(expr, s.project), expr });
+      out.push({ term, value: s.num(expr), kind: kindOf(expr, s), expr });
     for (const x of spec?._guide?.terms ?? []) out.push({ term: x.term, value: x.value, kind: x.kind, note: x.note }); // (a guide's rail: mm along its travel, from its rule sets and the beam's)
     if (spec?._guide?.id) {
       const fr = frameTerms(s, spec._guide, guideSag);
@@ -394,10 +396,11 @@ function worldOf(s, id) {
   }
 }
 // (printer.<rule>: the project's printer's, as the build read it)
-function kindOf(expr, project) {
-  const kinds = [...String(expr).matchAll(/([a-z][\w-]*)\.([a-z_]\w*)/gi)].map(([, set, rule]) => {
+function kindOf(expr, s) {
+  const kinds = namesIn(expr, s.a.uses || []).map((n) => {
+    const [set, rule] = n.split('.');
     try {
-      return peekRuleSet(ruleSetOf(set, project)).rules[rule]?.kind ?? 'estimate';
+      return peekRuleSet(ruleSetOf(set, s.project)).rules[rule]?.kind ?? 'estimate';
     } catch {
       return 'estimate';
     }

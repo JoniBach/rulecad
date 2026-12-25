@@ -1110,7 +1110,11 @@ function nodeLoadsOf(fr) {
     const put = (b, z, C, kg) => {
       const n = nodeAt(b, z);
       if (!n)
-        throw new Error(`frame: no node on ${b.id} at ${n3(z)} mm for a load (a pose this check did not foresee)`);
+        refuse(
+          'frames.fault',
+          `frame: no node on ${b.id} at ${n3(z)} mm for a load (a pose this check did not foresee)`,
+          { field: 'mount' },
+        );
       const F = scale(fr.down, kg * G);
       out.push({ node: n, force: F, moment: cross(sub(C, nodes[n]), F) });
     };
@@ -1145,8 +1149,10 @@ function jointPushes(fr, at, values, push, out) {
   for (const x of fr.onJoints.filter(fr.keep)) {
     const n = nodeAt(x.mount.beam, mountStation(x.mount, values));
     if (!n)
-      throw new Error(
+      refuse(
+        'frames.fault',
         `frame: no node on ${x.mount.beam.id} for the load on ${x.joint.id} (a pose this check did not foresee)`,
+        { field: 'mount' },
       );
     const { O, Z } = axisAt(at, x.joint.id),
       F = x.unit === 'N' ? scale(Z, push * x.value) : [0, 0, 0];
@@ -1168,7 +1174,11 @@ function stallPushes(fr, at, values, stall, out) {
   ]) {
     const n = nodeAt(mt.beam, mountStation(mt, values));
     if (!n)
-      throw new Error(`frame: no node on ${mt.beam.id} for ${stall.motor}'s stall (a pose this check did not foresee)`);
+      refuse(
+        'frames.fault',
+        `frame: no node on ${mt.beam.id} for ${stall.motor}'s stall (a pose this check did not foresee)`,
+        { field: 'mount' },
+      );
     const F = stall.unit === 'N' ? scale(Z, k * stall.sign * stall.value) : [0, 0, 0];
     out.push({
       node: n,

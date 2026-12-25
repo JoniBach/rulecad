@@ -2,7 +2,7 @@
 // headers and connectors, and any standard footprint (part).
 import { createRequire } from 'node:module';
 import { fixingModel } from '@rulecad/fixings';
-import { adoptRuleSets, fixingsRuleSets } from '@rulecad/fixings/internal';
+import { adoptRuleSets, fixingsRuleSets, passOn, reason } from '@rulecad/fixings/internal';
 // The published rule sets a footprint's pins come from (a Pico's GPIO, a XIAO's labels): read from @rulecad/rules as
 // published, not through @rulecad/cad, which pcb would then depend on (and cad names pcb: a loop), and which copies a
 // set into the current folder when it reads one
@@ -80,7 +80,7 @@ export function mountHole(thread, x, y, o = {}) {
   try {
     m = fixingModel(thread, {}, { sets: o.sets });
   } catch (e) {
-    throw new Error(`${what}: ${String(e.message).replace(/^fixingModel: /, '')}`);
+    passOn(e, `${what}: ${reason(e, 'fixingModel')}`);
   } // (a name that is no thread, a thread with no rule set)
   if (m.item !== 'thread')
     throw new Error(
