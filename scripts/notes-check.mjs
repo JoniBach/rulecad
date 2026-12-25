@@ -21,6 +21,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { shippedMatcher } from './shipped.mjs';
+import { startedDirectly } from './started.mjs';
 
 /** The label that lets a pull request through without a note. */
 export const OPT_OUT = 'no change note';
@@ -123,7 +124,7 @@ export function parseArgs(args) {
   return o;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (startedDirectly(import.meta.url)) {
   let o;
   try {
     o = parseArgs(process.argv.slice(2));

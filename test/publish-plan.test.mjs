@@ -276,7 +276,7 @@ test('first-publish.sh refuses a dirty tree, a commit not on origin/main or fail
     git('init', '-q', '-b', 'main');
     git('config', 'user.email', 'test@example.com');
     git('config', 'user.name', 'test');
-    for (const f of ['first-publish.sh', 'publish-plan.mjs'])
+    for (const f of ['first-publish.sh', 'publish-plan.mjs', 'started.mjs'])
       write(`scripts/${f}`, fs.readFileSync(new URL(`../scripts/${f}`, import.meta.url), 'utf8'));
     for (const p of [pkg('topopt', '0.1.0', { '@rulecad/fea': '^0.1.0' }), pkg('fea', '0.1.0'), pkg('fit', '0.2.1')])
       write(`packages/${p.dir}/package.json`, JSON.stringify(p, null, 2));

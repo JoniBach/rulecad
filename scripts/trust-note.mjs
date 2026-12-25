@@ -7,6 +7,7 @@
 //   node scripts/trust-note.mjs --check   says whether both are as the files give them (exit 1 if not)
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -304,7 +305,7 @@ export function printedTableFaults(text, c, root = ROOT) {
   return out;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
+if (startedDirectly(import.meta.url)) {
   if (process.argv.includes('--check')) {
     const faults = stale();
     console.log(faults.length ? faults.join('\n') : 'the trust notes are as the rule sets and the ledgers give them');
