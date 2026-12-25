@@ -822,9 +822,11 @@ export const PRINT_CHECKS = Object.freeze([
 // the part, one support gap over it, as the breakaway finding counted it (undersides.resting). The same report must not
 // tell a designer to put a pad there and then call the pad a stray bit (#587). Only a piece's highest face counts: a
 // part with a stray bit over some lower ledge of it is no support. So a support is always lower than what it holds, and
-// the piece at the top of every such pile is left, however small it is beside its support.
+// the piece at the top of every such pile is left, however small it is beside its support. A piece nearer than half a
+// support gap is none either: that is a joint drawn a hair short, which nothing would snip off (nearBed lets a pad
+// stand half a gap too low; this lets it stand half a gap too high). Nor is one that only grazes the underside.
 // (faces are matched by their corners, not as objects: parts given on their own may be copies of the model's faces)
-function supportPieces({ eps, undersides: { resting } }, { pieces, facesIn }) {
+function supportPieces({ eps, gap, undersides: { resting } }, { pieces, facesIn }) {
   const supports = new Set();
   if (pieces.length < 2 || !resting.length) return supports;
   const key = (p) => p.map((v) => v.map((c) => Math.round(c / eps)).join(',')).join('|'),
@@ -833,11 +835,16 @@ function supportPieces({ eps, undersides: { resting } }, { pieces, facesIn }) {
   for (const d of resting) {
     const above = pieceOf.get(key(d.p));
     if (!above) continue; // (another part's underside)
+    const under = new Map(); // how much of this underside each piece holds, mm²
     for (const top of d.tops) {
       const below = pieceOf.get(key(top));
       if (!below || below === above || top.some((v) => v[2] < below.box.hi[2] - eps)) continue;
-      holds.set(below, (holds.get(below) ?? 0) + overlap(d.p, top));
-      if (d.whole) supports.add(below);
+      if (d.z - Math.max(...top.map((v) => v[2])) < gap / 2 - eps) continue;
+      under.set(below, (under.get(below) ?? 0) + overlap(d.p, top));
+    }
+    for (const [below, area] of under) {
+      holds.set(below, (holds.get(below) ?? 0) + area);
+      if (d.whole && area > hairOf(d.area)) supports.add(below);
     }
   }
   for (const [piece, area] of holds) if (area > RESTS) supports.add(piece);

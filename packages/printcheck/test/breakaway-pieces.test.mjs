@@ -47,6 +47,31 @@ test('a pad too far below to be a support is a loose piece', () => {
   assert.equal(firstByCode(found, 'print.pieces').level, 'warn', said(found));
 });
 
+// two solids meant to be one, left a hair apart: nothing would snip off there, and the loose piece is the only clue
+test('a cap drawn a hair above its post is loose, not a part on a support', () => {
+  const post = box([0, 0, 0], [10, 10, 10]);
+  for (const gap of [0.01, 0.05, 0.09]) {
+    const found = look([...post, ...box([0, 0, 10 + gap], [10, 10, 14])]);
+    assert.equal(firstByCode(found, 'print.pieces').level, 'warn', `${gap} mm apart\n${said(found)}`);
+  }
+  for (const gap of [0.1, 0.2, 0.3]) {
+    const found = look([...post, ...box([0, 0, 10 + gap], [10, 10, 14])]);
+    assert.equal(firstByCode(found, 'print.pieces').level, 'pass', `${gap} mm apart\n${said(found)}`);
+  }
+});
+
+test('a post beside the pad that only grazes the slab is loose, not a second support', () => {
+  const found = look([...slab, ...pad, ...box([19.9999, 0, 0], [24, 2, 9.8])]);
+  const pieces = firstByCode(found, 'print.pieces');
+  assert.equal(pieces.level, 'warn', said(found));
+  assert.equal(pieces.values.supports, 1);
+});
+
+test('a small foot on a small pad is held, though it is under half a square millimetre', () => {
+  const part = [...box([0, 0, 0], [0.6, 0.6, 4.8]), ...box([0, 0, 5], [0.6, 0.6, 8])];
+  assert.deepEqual(firstByCode(look(part), 'print.pieces').values, { pieces: 1, supports: 1 });
+});
+
 // a base with a tower on it, and a bit hovering one gap over the base: the base's highest face is the tower's top, so
 // the part is no support, and the bit is loose
 test('a bit hovering over a lower ledge of the part is loose, and the part is not taken for its support', () => {

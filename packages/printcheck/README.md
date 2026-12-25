@@ -149,7 +149,8 @@ What it checks:
   for 40,000 triangles, not minutes.
 - **One piece**: a loose piece would print as a stray bit or fall over. A cavity inside a part (its surface faces in)
   isn't a piece. Nor is a breakaway support: a piece whose highest face is a flat top that the check above counts as
-  holding up another piece of the part. The tick says how many there are, so read that number: a stray bit drawn one
+  holding up another piece of the part. One nearer than half a `support_gap` to what is over it is still called loose:
+  that is a joint drawn a hair short, not a support to snip off. The tick says how many there are, so read that number: a stray bit drawn one
   `support_gap` over the part's highest face looks just the same, and the part under it is counted as its support.
 - **Nothing starting in mid-air**: the lowest point of a tip hanging down (an icicle), with nothing below it to print
   on. Its faces point down, and for a millimetre above it the surface stays narrow. The face-by-face overhang check
