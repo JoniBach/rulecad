@@ -21,8 +21,9 @@ import {
 import { RULE_DIRS } from './workspace.mjs';
 import { readJson } from './host.mjs';
 import { schema, validate } from './schema.mjs';
-import { distance, near } from './errors.mjs';
+import { near } from './errors.mjs';
 import { reason } from './helpers.mjs';
+import { closeNames } from './close-names.mjs';
 
 const vocabularyFile = fileURLToPath(import.meta.resolve('@rulecad/rules/vocabulary.json'));
 const readSet = (f) => readJson(f); // (a set linked in from outside the workspace is refused: host.mjs)
@@ -47,32 +48,6 @@ function fileOf(name) {
   return file;
 }
 
-/**
- * The names most like one that is no set's, at most `most`, the likeliest first: those that hold it ("2020-misumi-hfs5"
- * is in "profile-2020-misumi-hfs5") or that it holds, then those a few letters from it, then those that share at least
- * half of its parts between hyphens (profile-2040-misumi-hfs5 shares misumi and hfs5).
- * @param {string} word @param {string[]} names @param {number} [most] @returns {string[]}
- */
-export function closeNames(word, names, most = 10) {
-  const w = String(word).toLowerCase(),
-    far = Math.max(2, Math.floor(w.length / 3)),
-    parts = w.split(/[-_\s]+/).filter(Boolean);
-  const score = (n) => {
-    const l = n.toLowerCase();
-    if (l.includes(w) || (w.includes(l) && l.length > 2)) return 0;
-    const d = distance(w, l);
-    if (d <= far) return 1 + d / 100;
-    const own = new Set(l.split(/[-_]+/)),
-      shared = parts.filter((p) => own.has(p)).length / parts.length;
-    return parts.length > 1 && shared >= 0.5 ? 3 - shared : Infinity;
-  };
-  return names
-    .map((n) => [n, score(n)])
-    .filter(([, d]) => d < Infinity)
-    .sort((a, b) => a[1] - b[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]))
-    .slice(0, most)
-    .map(([n]) => n);
-}
 // What a name that is no set's is told: the one it most likely meant and a few others close to it, never the whole
 // kit (over 300 names, issue #528); cad rules list finds the rest
 function unknownSet(name, names) {

@@ -46,6 +46,7 @@ export default {
     },
     "poisson": {
       "value": 0.38,
+      "unit": "",
       "rule": "Poisson's ratio (Polymaker publish none): taken as the kit's petg, an estimate",
       "kind": "estimate",
       "source": "Typical for PETG, as the kit's petg",
@@ -69,7 +70,7 @@ export default {
     },
     "softening": {
       "value": 78,
-      "unit": "°C",
+      "unit": "degC",
       "rule": "Heat deflection temperature, ISO 75 at 0.45 MPa: where a part under a little load starts to creep",
       "kind": "spec",
       "source": "Polymaker PolyLite PETG technical data sheet V5.4 (ISO 75)",

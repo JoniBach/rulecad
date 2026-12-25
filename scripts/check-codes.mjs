@@ -42,7 +42,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** The list of codes that had no test when the guard came in, which may only shrink. */
@@ -307,7 +308,7 @@ function listAt(ref) {
   return { codes: readAllowed(text), notes: readNotes(text) };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (startedDirectly(import.meta.url)) {
   const args = process.argv.slice(2),
     flag = (f) => args.includes(f),
     baseRef = args.includes('--base') ? args[args.indexOf('--base') + 1] : null;

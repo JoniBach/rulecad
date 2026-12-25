@@ -258,6 +258,12 @@ export const codes = {
     meaning: "A count is out of range, such as a spiral's turns under 1.25.",
     fix: 'Give the count the message asks.',
   },
+  'flexure.friction': {
+    levels: ['warn'],
+    meaning:
+      'The friction given to a snap hook or a ratchet is past what printed plastic reaches on itself, so the forces worked out at it may read high.',
+    fix: 'Give a friction from 0.2 to 0.6, or measure it on the print.',
+  },
   'flexure.geometry': {
     levels: ['refused'],
     meaning: "A flexure's shape does not go together, such as a knuckle under half its bar.",

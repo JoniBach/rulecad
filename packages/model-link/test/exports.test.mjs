@@ -19,6 +19,7 @@ const NAMES = [
   'encode',
   'expand',
   'fabName',
+  'fastenerText',
   'filename',
   'frame',
   'frameMatrix',

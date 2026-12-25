@@ -1121,10 +1121,16 @@ export function bend(shape, lines) {
 // however long it lasts; a slide is cut each time it has gone SPAN from where it began, so that its push is loaded
 // where it bears then, not at the middle of the whole slide (a disc running 20 mm down a barrel's wall), and a push
 // that turns as it goes (round a curve) isn't netted into a smaller one between the two ends
-const CLUSTER = 1, // mm
-  FOLLOW = 2, // mm
-  SPAN = 3, // mm
-  TURN = Math.PI / 4;
+const FOLLOW = 2, // mm
+  SPAN = 3; // mm
+// How one face of the frame is told from another, where a part bears on more than one: the points of one face lie
+// within CLUSTER of each other and push the same way, within TURN. The frame check's finding tells the faces it names
+// apart by the same two figures (checks.mjs, sharesOf), so they are exported: for the lamina's own stages, not part
+// of the package's public names.
+/** How near each other the points of one face lie, mm. @internal */
+export const CLUSTER = 1;
+/** How near the same way the points of one face push, radians: an eighth of a turn. @internal */
+export const TURN = Math.PI / 4;
 // One step's contact points put together where they lie within CLUSTER of each other and push the same way, by what is
 // struck and what strikes it: each group's push on the fixed body (N), and its centre weighted by the push. `fixed`
 // says which bodies are fixed; a point between two that both move, or both don't, is in no group. (Shared by the blows

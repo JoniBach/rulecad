@@ -122,9 +122,14 @@ function bedPlaces(objects, { bed, centre, gap }) {
     bed,
     gap,
   );
+  // (marked tooMany, for a program that offers a remedy of its own: the model page says to tick fewer parts for this
+  // refusal, and for no other failure to make a file)
   if (!at)
-    throw new Error(
-      `these ${real.length} objects don't fit side by side on one ${mm1(bed[0])} × ${mm1(bed[1])} mm bed, ${mm1(gap)} mm apart: export fewer at once, or put them on plates (cad plates)`,
+    throw Object.assign(
+      new Error(
+        `these ${real.length} objects don't fit side by side on one ${mm1(bed[0])} × ${mm1(bed[1])} mm bed, ${mm1(gap)} mm apart: export fewer at once, or put them on plates (cad plates)`,
+      ),
+      { tooMany: true },
     );
   return centred(real, (b, i) => at[real.findIndex(([, j]) => j === i)]);
 }

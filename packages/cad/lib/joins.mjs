@@ -40,7 +40,7 @@ export const JOIN_CHECK = {
   },
   square: {
     value: 0.5,
-    unit: '°',
+    unit: 'deg',
     rule: "An end meets a face square when its axis is within this of the face's normal: a beam cut square to ±0.5 mm across 20 mm is about 1.4° out, so this holds the drawing, not the saw",
     kind: 'default',
     source: 'A working figure of @rulecad/cad',

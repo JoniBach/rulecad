@@ -121,7 +121,7 @@ export const JIG_DEFAULTS = {
   ),
   square: rule(
     0.5,
-    '°',
+    'deg',
     "How near square a squaring corner holds two beams: the play of its tongues in both slots. The same figure cad's join.geometry holds a join to (JOIN_CHECK.square)",
     'default',
     'A working figure of @rulecad/cad, mirrored here',

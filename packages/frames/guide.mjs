@@ -33,7 +33,11 @@ const rule = ruleAt(CHECKED);
 const box = (lo, hi) => cuboid({ size: hi.map((h, k) => h - lo[k]), center: hi.map((h, k) => (h + lo[k]) / 2) });
 const prism = (loop, h) => extrudeLinear({ height: h }, polygon({ points: ccw(loop) }));
 
-/** The kinds of guide, each with what it is. Only rails are built yet; wheels, rods, sliders, screws and belts follow. */
+/**
+ * The kinds of guide this module makes, each with what it is: a rail. The other guides have models of their own:
+ * V-wheels and a printed slider (wheelsModel, sliderModel), rods, a lead screw and an endstop (rodsLayout) and a belt
+ * drive (beltLayout).
+ */
 export const GUIDE_KINDS = {
   rail: {
     what: 'a miniature linear rail screwed down on a slotted face, its carriages riding on it',

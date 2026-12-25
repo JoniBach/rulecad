@@ -10,6 +10,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { register } from 'node:module';
 
+// Node has no `document`: the one read below is this file's stand-in, set on globalThis before the parts list is
+// built. The lint (no-undef) is told so here, as test files are given Node's names, not a browser's.
+/* global document -- this file's stand-in for the browser's, set on globalThis below */
+
 const SITE = new URL('../site/', import.meta.url);
 
 // ---------- colours ----------

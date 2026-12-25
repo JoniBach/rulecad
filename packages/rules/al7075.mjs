@@ -14,6 +14,7 @@ export default {
     },
     "poisson": {
       "value": 0.33,
+      "unit": "",
       "rule": "Poisson's ratio",
       "kind": "spec",
       "source": "ASM Aerospace Specification Metals, Aluminum 7075-T6, material data sheet, https://asm.matweb.com/search/specificmaterial.asp?bassnum=ma7075t6",
