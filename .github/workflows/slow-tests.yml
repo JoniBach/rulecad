@@ -53,7 +53,7 @@ jobs:
     runs-on: ${{ matrix.platform.os }}
     # (the walk-through and the two leg checks beside each other, and the examples sweep beside them: under an hour on
     # most nights, longer when the kit's code changed what an optimisation works out. The limit is set by macOS, whose
-    # runners differ the most: from 29 November to 25 December 2026 its job took 15 to 144 minutes, 39 and 133 on one
+    # runners differ the most: from 29 November to 25 December 2026 its job took 14 to 144 minutes, 39 and 133 on one
     # commit, so 180 leaves 36 minutes past the longest. scripts/test.mjs says the same of one file's limit, SLOW_LIMIT,
     # and why macOS runs every night rather than on some.)
     timeout-minutes: 180

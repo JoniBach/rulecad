@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+// (a limit on a wait: its timer doesn't keep this file's process going for the rest of a minute once its tests are done)
+const atMost = (ms) => new Promise((done) => setTimeout(done, ms).unref());
 
 const alive = (pid) => {
   try {
@@ -66,7 +68,7 @@ test('a long one', () => {
         const mine = () => fs.readdirSync(tmp).filter((n) => n.startsWith('rulecad-test-'));
         assert.equal(mine().length, 2, 'the run has its two temporary folders');
         run.kill(signal);
-        const end = await Promise.race([ended, pause(60_000)]);
+        const end = await Promise.race([ended, atMost(60_000)]);
         assert.ok(end, `the script ends when it is stopped:\n${out}`);
         for (let i = 0; i < 100 && pids().some(alive); i++) await pause(100);
         assert.deepEqual(pids().filter(alive), [], 'no process of the tests is left running');
