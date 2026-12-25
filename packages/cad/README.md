@@ -215,10 +215,11 @@ finding `schemas/finding.schema.json`):
   codes](../../docs/guides/finding-codes.md) says what each means and what to do.
 - A refusal's `code` is one of the same list's refusals (`design.missing`, `set.range`, `command.usage`, ...), or
   `cad.refused` for one with no code of its own yet: read its `message`. A value outside its variable's range is
-  `set.range` whether `cad set` or `cad check --set` met it. What `@rulecad/fixings` or `@rulecad/frames` refused (a
-  screw or a profile there is none of, a frame too small for its beams) keeps that package's code (`fixings.name`,
-  `frames.fit`), under cad's words for the item, the join or the guide it was in. An edit refused because the assembly
-  would no longer build is `edit.build` (`frame.refused` for a generated frame), whichever package found it.
+  `set.range` whether `cad set` or `cad check --set` met it.
+- What `@rulecad/fixings` or `@rulecad/frames` refused (a screw or a profile there is none of, a frame too small for
+  its beams) keeps that package's code (`fixings.name`, `frames.fit`), under cad's words for the item, the join or the
+  guide it was in. An edit refused because the assembly would no longer build is `edit.build` (`frame.refused` for a
+  generated frame), whichever package found it.
 
 Other commands' `--json` (`cad values`, `cad rules list`, `cad list`, ...) give their own data, said with each.
 
