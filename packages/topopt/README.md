@@ -547,13 +547,20 @@ Linux a volume of 0.300011 stopped the inverter above so, its figure 0.85% apart
 runs there gave 1.73 to 1.75 mm. Now the figure must hold within 0.1% at every one of the 10 steps, and the Linux run
 ends at 1.75 mm. The other kinds of run still compare the first step with the last, as they always have.
 
+That takes more steps: 238 to 298 at the 121 volumes below, where it took 226 to 290, and at 73 of them the old run
+had ended with its figure still changing (by up to 3.2% over those 10 steps). Every run here was given `steps: 400`.
+The default for a flat part is 300, which the longest of them only just fits, so give a robust mechanism 400; a run
+whose steps ran out says so (`converged` false), and may have stopped part way up the same climb.
+
 **With `robust: true` the copy that moves least holds.** That copy is what the run improves, and what a maker can
 count on: `Math.min(travel, copies.eroded, copies.dilated)` of `result.mechanism`. On Linux, at each of the 121
 volumes from 0.29994 to 0.30006 a millionth apart, it moved 1.64 to 1.75 mm, and 1.68 to 1.75 mm at all but one of
 them (1.57 to 1.75 mm before the rule changed). With the equations solved two other ways, whose last digits differ as
 another machine's do (`method: 'mg'` at 0.29999, 0.3 and 0.300001, and `'cg'` at the last two; at 0.29999 `'cg'` gives
 up on a step, as it did before), it moved 1.73 to 1.78 mm. topopt's tests hold it within a tenth, from run to run and of
-1.74 mm, on each kind of machine they run on (Linux, macOS and Windows), and print what each gave.
+1.74 mm, at five runs on each kind of machine they run on, and print what each gave: 1.70 to 1.75 mm on Linux (Node 22
+and 24) and 1.72 to 1.75 mm on Windows. It has not been measured on macOS. A tenth is not far off: the least and the
+most of all the Linux runs above, 1.64 and 1.78 mm, are 8.9% apart.
 
 **Its travel as made holds less well.** As made the output moves at least as far as that copy, and most often the
 same: 1.69 to 1.76 mm at 114 of the 121 volumes. At the other 7 (0.300003 is the nearest to 0.3) it moved 2.68 to
@@ -620,6 +627,9 @@ hair's difference, in the volume or in the sums of the machine it runs on: short
 limit (above), not this one. The run in the table ends well under the limit but moves little, and its 400 steps ran
 out with its travel still changing (a tenth over the last 10); with a volume of 0.300001 or 0.29999 in place of 0.3 its
 output moves 0.55 or 0.12 mm (0.57 and 0.93 mm with the longer steps).
+More steps do not settle it: given 1,200 it ran them all, the travel of its copy that moves least never within 1.4%
+over 10 steps (0.1% would end the run), and `converged` was false as it is at 400. Before, it ended at step 369 and
+said it had settled, on a step that happened to match the one 10 before it.
 It cuts the checked-only layout's peak, but check the result as drawn (`cad check` finds loose pieces) before printing
 it, read its peak in `result.stress` and its travel in `result.mechanism`, and try a volume a hair either side when it
 hardly moves. Making it hold the same on every machine is left: topopt's own test that this inverter still moves is kept
