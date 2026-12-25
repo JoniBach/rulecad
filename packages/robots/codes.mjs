@@ -436,8 +436,9 @@ export const codes = {
   },
   'svg.length': {
     levels: ['warn'],
-    meaning: 'A length in the SVG was not understood.',
-    fix: 'Give lengths in mm, px or plain numbers.',
+    meaning:
+      'A length in the SVG was not understood, or is a percentage of a page whose size the drawing does not give.',
+    fix: 'Give lengths in mm, px or plain numbers, and the drawing a viewBox or a width and height.',
   },
   'svg.path': {
     levels: ['warn'],
@@ -461,7 +462,7 @@ export const codes = {
   },
   'svg.transform': {
     levels: ['warn'],
-    meaning: 'A transform in the SVG was not understood and is ignored.',
+    meaning: 'A transform in the SVG was not understood, or is in a style attribute, and is ignored.',
     fix: 'Flatten the transforms in a drawing program, or check the shape it moves.',
   },
   'svg.unit': {

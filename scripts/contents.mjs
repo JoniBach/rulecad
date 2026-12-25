@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { markdown } from '../docs/md.mjs';
+import { startedDirectly } from './started.mjs';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -71,7 +72,7 @@ export function withContents(src) {
   return [...lines.slice(0, at), '', block, ...lines.slice(at)].join('\n');
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (startedDirectly(import.meta.url)) {
   const check = process.argv.includes('--check');
   let stale = 0;
   for (const rel of READMES) {

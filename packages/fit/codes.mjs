@@ -9,6 +9,12 @@
  * @type {Record<string, { levels: string[], meaning: string, fix: string, anchor?: string }>}
  */
 export const codes = {
+  'fit.input': {
+    levels: ['refused'],
+    meaning:
+      'What was given cannot be measured: a mesh that is not a list of faces or has none, a face that is not three or more [x, y, z] corners of numbers, a reach that is not above 0 mm, or a point that is not [x, y, z].',
+    fix: "Give each mesh as a solid's faces ([[x, y, z], …] each) and the reach in mm; the error's field says which was refused.",
+  },
   'worker.call': {
     levels: ['refused'],
     meaning:

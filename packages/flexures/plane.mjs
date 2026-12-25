@@ -61,6 +61,33 @@ function manifoldOptions() {
   };
   return o;
 }
+// manifold-3d hands its WASM the loops it is given, and gives back the loops it makes, through lists of points in the
+// WASM's own memory, and its JavaScript never frees some of them (version 3.5.4: each loop's list as a CrossSection is
+// made and as toPolygons reads it, and the whole list extrude makes). Nothing else can: they are not freed with the
+// object, nor when JavaScript drops them, and WASM memory never shrinks, so a long mechanism's thousands of booleans
+// held over a gigabyte (issue #809). So this module's own copy of manifold notes each such list as it is made (LISTS),
+// and they are freed once the operation is over (freeLists)
+const LISTS = [];
+function noteLists(w) {
+  const note = (x) => (LISTS.push(x), x),
+    Points = w.Vector_vec2,
+    noted = (made, name) => {
+      const real = made?.[name];
+      if (typeof real !== 'function') return; // (a version that has no such list: nothing to free)
+      made[name] = function (...a) {
+        return note(real.apply(this, a));
+      };
+    };
+  if (typeof Points === 'function')
+    w.Vector_vec2 = function () {
+      return note(new Points());
+    };
+  noted(w.Vector2_vec2?.prototype, 'get');
+  noted(w.CrossSection?.prototype, '_ToPolygons');
+}
+const freeLists = () => {
+  for (const x of LISTS.splice(0)) if (!x.isDeleted()) x.delete();
+};
 let W = null,
   loading = null;
 /** manifold-3d, loaded the first time it is asked for and kept: what the plane's geometry is made with. */
@@ -78,6 +105,7 @@ export async function ready() {
     )
     .then((w) => {
       w.setup();
+      noteLists(w);
       return (W = w);
     });
   return loading;
@@ -91,6 +119,7 @@ export function run(fn) {
     return fn(cs, keep);
   } finally {
     for (const c of made) c.delete();
+    freeLists();
   }
 }
 export const loopsOf = (c) => c.toPolygons().map((l) => l.map((p) => [p[0], p[1]]));
@@ -212,6 +241,7 @@ export function solidWith(a, height, cuts, adds, arches = [], layers = [], pins 
     tmp = (x) => (scratch.push(x), x),
     flush = () => {
       for (const x of scratch.splice(0)) x.delete();
+      freeLists();
     };
   const next = (x) => {
     if (m) m.delete();

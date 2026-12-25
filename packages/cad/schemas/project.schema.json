@@ -26,7 +26,7 @@
       "additionalProperties": {
         "type": "object",
         "properties": {
-          "slot": { "type": "integer", "description": "The AMS slot it loads from, 1 to 16" },
+          "slot": { "type": "integer", "minimum": 1, "maximum": 16, "description": "The AMS slot it loads from, 1 to 16" },
           "material": { "type": "string", "description": "Its plastic, where it differs from the project's" },
           "colour": { "type": "string" },
           "note": { "type": "string" }

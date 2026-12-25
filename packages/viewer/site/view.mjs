@@ -17,7 +17,7 @@ import {
   LIMITS,
   fabName,
 } from './model-link/model-link.mjs';
-import { $, status, saveBlob } from './common.mjs';
+import { $, status, saveBlob, gridNote } from './common.mjs';
 import { show } from './project.mjs';
 import { split } from './split.mjs';
 import { flatViews } from './flat-views.mjs';
@@ -140,6 +140,7 @@ function open(model, hash, findings) {
     b.addEventListener('click', () => saveFab(f));
     actions.insertBefore(b, actions.firstChild);
   });
+  $('grid-note').textContent = gridNote(model.q); // (under the downloads: how finely the link holds its corners)
   $('copy').addEventListener('click', async () => {
     const link = `${location.origin}${location.pathname}${hash}`;
     await navigator.clipboard.writeText(link);

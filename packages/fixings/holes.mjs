@@ -133,7 +133,9 @@ export const said = (into) => HOW[into];
  *   normal hole a screw passes through, the default), close, loose, pilot (the screw forms its own thread in the
  *   plastic), tap (the tap drill), insert (a heat-set insert; a pilot and an insert read the printer's measured
  *   pilot_<set> or insert_<set>, as x1c.pilot_m3, before the thread's starting figure), or thread (a thread modelled to
- *   print, which also takes threadModel's mate, gap, flanks, hand, starts, pitch, segments, display and flat); depth:
+ *   print, which also takes threadModel's mate, gap, flanks, hand, starts, pitch, segments, display and flat); mate:
+ *   what a threaded hole's screw is, printed (the default: the hole takes half the printer's thread_gap, the screw
+ *   the other half) or bought (the hole takes all of it: say so for a bought screw); depth:
  *   how deep, or the thickness passed through; through: out of the far face (the default for the clearances);
  *   thickness: the part's, along the hole: a hole through it is that deep, and a blind one deeper than it is refused;
  *   printer: the printer's rule set, or its values (default the kit's X1C); material: the plastic, for a pilot ('PLA',
@@ -242,6 +244,7 @@ export function holeModel(m, o = {}) {
         values: { comp },
       }),
     );
+  if (comp) out.push(...pr.odd('hole_comp'));
   // a figure that names one plastic, asked for another
   if (
     kind === 'pilot' &&

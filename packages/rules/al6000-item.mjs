@@ -14,6 +14,7 @@ export default {
     },
     "poisson": {
       "value": 0.33,
+      "unit": "",
       "rule": "Poisson's ratio: item gives none, and its two rounded moduli (ca. 70,000 and ca. 25,000) come to 0.4, which no aluminium has. Hydro's sheets for 6060 and 6063 come to 0.33; that is used",
       "kind": "estimate",
       "source": "al6063-t5 rule set (Hydro, Alloy EN AW-6063, Rev.4 03/2023); not from item",

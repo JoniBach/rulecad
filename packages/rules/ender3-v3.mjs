@@ -102,7 +102,7 @@ export default {
     },
     "overhang": {
       "value": 45,
-      "unit": "°",
+      "unit": "deg",
       "rule": "Steepest overhang from vertical that prints without supports",
       "kind": "estimate",
       "source": "A reasoned guess: the kit's X1C figure (x1c.json, community), for the same 0.4 mm nozzle. Not measured on this printer: measure it with the coupons (docs/guides/your-printer.md)",

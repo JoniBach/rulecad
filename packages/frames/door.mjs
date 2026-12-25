@@ -138,7 +138,7 @@ export const DOOR_DEFAULTS = {
   ),
   open: rule(
     120,
-    '°',
+    'deg',
     'How far a door opens where nothing else is said',
     'default',
     'A working figure of @rulecad/frames: past square, short of laying it back on the frame',
@@ -154,7 +154,7 @@ export const DOOR_DEFAULTS = {
  * the clearance from the axis. Sized from a named load across the pin by beam formulas to about twice the margin. The
  * frame's leaf prints as it lies, the door's leaf face down; the pin's hole lies as a teardrop.
  * @param {string | object} profile the hinge beam's @param {{ sheet: number, face?: string, thread?: string, nut?: string, pin?: string, screw?: string, load?: number, printer?: object, material?: string | object, given?: object }} o
- *   sheet: the door's thickness; pin: the pin's thread (default M3); screw: the thread through the door (default M3)
+ *   sheet: the door's thickness; pin: the pin's thread (default M4, DOOR_DEFAULTS.pin); screw: the thread through the door (default M3, DOOR_DEFAULTS.door)
  * @returns {FrameModel} its model: standoff (the door's inner face over the beam's), axis [y, z], edge (the door's hinge-side edge, y), screws, hardware, grams, margin
  */
 export function hingeModel(profile, o = {}) {

@@ -14,6 +14,7 @@ export default {
     },
     "poisson": {
       "value": 0.33,
+      "unit": "",
       "rule": "Poisson's ratio, worked out from the sheet's modulus of elasticity (69 GPa) and of rigidity (26 GPa): E / 2G - 1",
       "kind": "derived",
       "source": "Hydro, Technical datasheet, Extruded products, Alloy EN AW-6060, Rev.4 03/2023, https://hydro.com/globalassets/08-about-hydro/hydro-worldwide/austria/nenzing/alloy-data-sheets/hydro-en-aw-6060.pdf",

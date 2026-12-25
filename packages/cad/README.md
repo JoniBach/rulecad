@@ -99,7 +99,7 @@ npx cad check bathroom/soap-tray --set width=60   # change variables that have a
 npx cad check bathroom/tray-on-shelf --set tray.width=60   # in an assembly: <item>.<variable>
 npx cad variants keyboard/keycap                 # named sets of inputs: keyboard/keycap:legend-f
 npx cad compare keyboard/keycap dsa legend-f     # two variants (or releases) side by side
-npx cad import-kle layout.json keyboard/mine     # a layout from keyboard-layout-editor.com, into layouts/
+npx cad import-kle layout.json keyboard/mine     # a layout from keyboard-layout-editor.com, into an existing project's layouts/
 npx cad clone <github link to a .kicad_pcb> sea_picro   # a published board's circuit, into rules/, to redraw by rules
 npx cad measure cover.3mf --rules cover --source "https://…"   # a model from elsewhere, measured into draft rules
 npx cad measure beam.stl --profile profile-2020-mine   # a beam's profile from its maker's model or a DXF of its section
@@ -233,7 +233,7 @@ Which commands take `--json`, and what each gives (`cad help <command>` says the
 | `preview`                                                                                                                                                                 | `files`: the pictures it drew (a problem's preview gives what `cad optimise --json` gives)                                                                                                                                                                                                      |
 | `measure`                                                                                                                                                                 | the model's `size`, `min`, `max`, `volume`, its `stretches` and `sections` along the axis, the `lines` asked for, and the `drawing` and draft `rules` it wrote; with `--profile`, the `features` and slot `groups` found and the `files` written                                                |
 | `match`                                                                                                                                                                   | `ok`, the `design`'s and the `reference`'s surface (`p95`, `max`, `mean`, `signed`, `level`), the `worst` places, the worst in each eighth `along` the longest axis, and the `pictures`                                                                                                         |
-| `compare`                                                                                                                                                                 | the `files` of the picture                                                                                                                                                                                                                                                                      |
+| `compare`                                                                                                                                                                 | the `files` of the picture, and `set` where `--set` was given                                                                                                                                                                                                                                   |
 | `measured`                                                                                                                                                                | what moved (`entries`, `moved`); `--table`: the `rows` still unmeasured and the `printer`'s rule set by its own name (`x1c`), in the answer's shape; `--export`, `--strike`: their data                                                                                                         |
 | `trust`                                                                                                                                                                   | what the workspace `asks` for, and whether it is `trusted` now                                                                                                                                                                                                                                  |
 | `agents`                                                                                                                                                                  | the files `written`                                                                                                                                                                                                                                                                             |
@@ -273,7 +273,7 @@ npx cad remove bench/rig x1 --with-refs                                      # a
 | `cad set <project>/<assembly> <address>=<value> …`                                                                                                         | A field. An address is an entry's id and a field (`x1.at`, `hinge.max`), an entry by its place (`joins.3.kind`, `fits.0.min`), or a field of the assembly's own (`title`, `frame.join`, `task.speed`); a key with a dot in it goes in brackets and quotes (`frame.supports["z1.a"]`)                                                                                                                    |
 | `cad move <project>/<assembly> <id> --at x,y,z \| --to <address> [--rotate x,y,z]`                                                                         | An item to a point or an address (a beam placed by its ends moves both ends, as one), or a guide to another face (`--to x4.top`) or along its own (`--at 40`)                                                                                                                                                                                                                                           |
 | `cad remove <project>/<assembly> <id \| list.n \| id.field> [--with-refs]`                                                                                 | An entry or a field; refused while other entries name it, listing them, unless `--with-refs` removes them too                                                                                                                                                                                                                                                                                           |
-| `cad remove <project>/<object> <variable>`                                                                                                                 | A variable of an object; refused while anything reads it (another variable, a variant, the shape's `v.<name>`, an item of the project's assemblies that sets it), listing each                                                                                                                                                                                                                          |
+| `cad remove <project>/<object> <variable>`                                                                                                                 | A variable of an object; refused while anything reads it (another variable, a variant, an anchor, its analysis, the shape's `v.<name>`, an assembly's item, expression or pose, another object that uses this one), listing each                                                                                                                                                                        |
 
 A value is JSON where it is JSON (`8`, `true`, `[300, 300, 400]`, `{"kind": "bracket"}`), a list in brackets
 without quotes (`[1515-openbeam, 2020-misumi-hfs5]`), and otherwise text; quote one with brackets or spaces for the
@@ -496,7 +496,9 @@ another site unseen.
   `<namespace>.<rule>`; the object's own variables are bare names. Parsed, never evaluated as code.
 - **The printer:** `"uses": ["printer"]` reads the rule set of the printer the project prints on (`project.json`'s
   `printer`, else `cad.config.json`'s) as `printer.<rule>` (`printer.line`, and `v.printer` in code), so one design
-  prints on any printer. A design that names a printer's own set (`"uses": ["x1c"]`, `x1c.line`) reads that one, as it
+  prints on any printer. `cad why`, `cad rules` and the model page's rules sheet show which printer that was
+  (`printer.line (x1c)`; `printer: "x1c"` with `--json`), and `cad measured --table` lists the rule by the printer's own
+  set (`x1c.line`). A design that names a printer's own set (`"uses": ["x1c"]`, `x1c.line`) reads that one, as it
   always has.
 
   The kit has `x1c` (Bambu Lab X1C), `p1s` (Bambu Lab P1S), `mk4` (Original Prusa MK4) and `ender3-v3` (Creality
@@ -540,6 +542,8 @@ another site unseen.
 - `variants`: named sets of inputs, `{ "legend-f": { "profile": "oem", "row": "R3", "legend": "F" } }`, built as
   `keyboard/keycap:legend-f` by any command and in assemblies (`"object": "keycap:legend-f"`). Versions are the design
   over time; variants are alternatives side by side. Adding one is minor; changing or removing one is major.
+  `cad compare <project>/<object> <a> <b>` draws two of them, or two releases, in one picture; with `--set` both are
+  built at the values given, and the picture's name says so (`keycap-dsa-vs-legend-f-legend=F.png`).
 - `v.shapes`: helpers every design gets: `text({ text, height, stroke })` (JSCAD's single-line font, one scale for all
   text so punctuation stays small, each straight stroke thickened to whole print lines, dots drawn round, and ↑ ↓ ← →
   as arrows), `anchor(face, size, at)` (where something goes on a face, by anchor), and `cut(a, b)` (a subtract that
@@ -598,8 +602,10 @@ another site unseen.
   device or a pipe is refused, and a model that is one is left out with a note. A character in a model's name that
   doesn't print (a bell, an escape code) is written in its note as its code, `\u{7}`.
 
-- An object or rule set named with a hyphen (`mx-switch`) is read with an underscore in expressions
-  (`mx_switch.housing_top`), since a hyphen there is a minus.
+- A rule set, an object or an assembly's item named with a hyphen (`mx-switch`, `far-post`), or a rule set that starts
+  with a digit (`28byj48`), is read in an expression as it is written (`mx-switch.housing_top`, `far-post.h`,
+  `28byj48.shaft_diameter`), so put spaces round a minus that comes before such a name. An object's own variables also
+  take an underscore for the hyphen (`mx_switch.housing_top`).
 - Rule-set, project, object, layout, problem and assembly names are plain: letters, digits, `-` and `_`, starting with
   a letter or digit (`x1c`, `m1_6`, `profile-2020-bosch`). Each becomes part of a file's name (`rules/x1c.json`,
   `projects/keyboard/`), so a name with a space, a dot, a slash or a backslash is refused, with the file and field it
@@ -749,7 +755,8 @@ part; previews and the model page draw supports faint, so what they hold up show
 out. `--part cap` works on one part; `cad preview --explode` moves the parts apart.
 
 - `"filament": "legend"`: the part prints in another filament, from `project.json`'s `filaments` (`{ "base": { "slot":
-1 }, "legend": { "slot": 2 } }`, AMS slots). A keycap's inlaid legend is the piece cut from the cap's top, so the two
+1 }, "legend": { "slot": 2 } }`, AMS slots, each a whole number from 1 to 16: `cad set` refuses any other, and `cad
+check` fails a file that holds one). A keycap's inlaid legend is the piece cut from the cap's top, so the two
   fill each other exactly.
 - `"display": false`: fine detail the on-screen copy leaves out (or `"mirror": false`). `"optional": true`: main() may
   leave the part out (a blank key).
@@ -807,7 +814,8 @@ clearance you meant).
 It passes when everything is within `--tol` (the printer's sliding fit by default), warns when only the worst 5% is
 past it, and fails otherwise, listing the worst places. The pictures show the model over the design, and sections
 through the worst places with the model dashed. Deliberate differences (a clearance on sliding faces) show up as an
-even offset: set `--tol` above them.
+even offset: set `--tol` above them. `--tol` is a distance in mm above 0: anything else is refused, naming what was
+given.
 
 A model's licence limits what you make from it, not what you learn: measurements are facts, but a non-commercial or
 share-alike model's shape shouldn't be copied into a design under another licence. `measure` warns about those.
@@ -1126,6 +1134,10 @@ drawn once, the moving bodies in blue and the flexures in orange, drawn bent, ho
 it, each driven step's force against its travel, with a marker that follows the frames; a mechanism that fires adds
 the shot in slow motion. The printer's `print_gap` is the gap the checks hold it to.
 
+A mechanism's build works out every state and can take minutes: `--progress` says what it is doing, on stderr. Where
+the mechanism fails any of its own checks, `cad animate` says each failure before the files it wrote and exits 1; the
+sequence is still drawn, as it shows what the mechanism does.
+
 ## Parts printed in place
 
 An object with `"printInPlace": true` is printed as one, its parts in the pose they're drawn in, and they move apart
@@ -1181,7 +1193,7 @@ what to do. The bed is the workspace's printer's (`printer.bed`, from its rule s
 - **`print.off-bed`** (fail): The lowest point of the part is not at z = 0, so it does not sit on the bed. Move the part down (or up) so its lowest point is at z = 0: a design is built the way it prints.
 - **`print.overhang`** (pass, info, warn): Sloped faces that lean out past the printer's overhang angle (printer.overhang). Where the part is sliced too, this is a note and the layers decide. Make the slope steeper than the overhang angle, add supports, or print the part another way up.
 - **`print.overhang.sliced`** (pass, warn): Sliced, the layers that lie out past what the layer below holds at the overhang angle and a line. Make the slope steeper, add supports, or print the part another way up.
-- **`print.pieces`** (pass, warn): How many separate pieces the model is: pieces loose from the main one print as loose parts. Join the loose pieces to the part if they should be one, or print them as parts of their own.
+- **`print.pieces`** (pass, warn): How many separate pieces the model is, its breakaway supports left out: pieces loose from the main one print as loose parts. Join the loose pieces to the part if they should be one, or print them as parts of their own.
 - **`print.unsliced`** (info): The model was not sliced ({ slice: false }), so the layer checks (islands, the first layer, the overhang as sliced) were left out. Leave slice on, with the printer's layer height (printer.layer), to have the layers checked.
 - **`poses`** (pass): The poses checked. Nothing to do.
 <!-- /codes -->

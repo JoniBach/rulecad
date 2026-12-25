@@ -17,7 +17,7 @@ import { isPlainName } from './names.mjs';
 import { printer, boardChecks } from './design.mjs';
 import { printFindings } from './print-cache.mjs';
 import { estimatesFinding } from './estimates.mjs';
-import { schemaFindings, ruleSetSchemaFindings } from './schema.mjs';
+import { schema, validate, schemaFindings, ruleSetSchemaFindings } from './schema.mjs';
 import { rawNumbers, rawFindings } from './raw-numbers.mjs';
 import { problemFile } from './optimise.mjs';
 import { checkAssembly as assemblyChecks, sweep } from './assembly.mjs';
@@ -69,10 +69,37 @@ export function unruled(object, file) {
 }
 
 /**
- * The files a check of an object reads against their schemas: the object's JSON, the workspace's own rule sets it uses
- * (for "printer", the project's printer's) and the problems it reads. `rules: false` leaves the rule sets out, for the
- * check made before the build.
- * @param {{ project: string, json: string }} d the object, as lib/design.mjs locate gives it
+ * A project's filaments read against their part of the project's schema: each AMS slot a whole number from 1 to 16,
+ * the slots a 3MF can name (cad export refuses any other, so a check that passed slot 99 passed a part that could
+ * not be exported: issue #868). Nothing where the project has no file that can be read, or no filaments; the rest of
+ * the file is held to its schema as it is edited (cad set <project>).
+ * @param {string} dir the project's folder
+ * @returns {Finding[]}
+ */
+function filamentFindings(dir) {
+  const file = path.join(dir, 'project.json');
+  let filaments;
+  try {
+    filaments = host.exists(file) ? readJson(file)?.filaments : undefined;
+  } catch {
+    return []; // (a project.json that can't be read is named by what reads its printer and material)
+  }
+  if (filaments === undefined) return [];
+  const whole = schema('project');
+  return validate(filaments, whole.properties.filaments, whole, 'filaments').map((x) => ({
+    level: 'fail',
+    text: `${own(file)}: ${x.path}: ${x.message}`,
+    code: 'schema',
+    refs: { file: own(file), path: x.path },
+  }));
+}
+
+/**
+ * The files a check of an object reads against their schemas: the object's JSON, its project's filaments, the
+ * workspace's own rule sets it uses (for "printer", the project's printer's) and the problems it reads. `rules: false`
+ * leaves the rule sets out, for the check made before the build.
+ * @param {{ project: string, json: string, dir?: string, tree?: string }} d the object, as lib/design.mjs locate
+ *   gives it (`dir`: its project's folder; `tree`: for a release, the folder its files were read out into)
  * @param {any} object its JSON, as written
  * @param {{ rules?: boolean }} [options]
  * @returns {Finding[]}
@@ -108,6 +135,8 @@ export function fileFindings(d, object, { rules = true } = {}) {
   ].filter((f) => host.exists(f));
   return [
     ...schemaFindings(object, 'object', own(d.json)),
+    // (a release's project as it was, as the build reads it: lib/design.mjs)
+    ...filamentFindings(d.tree ? path.join(d.tree, 'projects', d.project) : (d.dir ?? paths.project(d.project))),
     ...ruleFiles.flatMap((f) => ruleSetSchemaFindings(readJson(f), own(f))),
     ...problemFiles.flatMap((f) => schemaFindings(readJson(f), 'problem', own(f))),
   ];
@@ -249,6 +278,7 @@ export function assemblyFindings(s, { pose, raw, progress } = {}) {
     layouts = new Set((a.items || []).map((i) => i.repeat?.layout).filter((l) => isPlainName(l))); // (object/name is a layout kept in an object; a name that is not plain is refused where the layout is read)
   const schemaProblems = [
     ...(raw || host.exists(file) ? schemaFindings(raw ?? readJson(file), 'assembly', own(file)) : []),
+    ...filamentFindings(paths.project(s.project)),
     ...[...layouts]
       .map((l) => path.join(paths.project(s.project), 'layouts', `${l}.json`))
       .filter((f) => host.exists(f))

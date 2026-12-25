@@ -36,7 +36,7 @@ export const codes = {
   'topopt.material': {
     levels: ['refused'],
     meaning:
-      "The material's figures are missing or wrong: E, the Young's modulus in MPa above 0, and nu, the Poisson's ratio.",
+      "The material's figures are missing or wrong: E, the Young's modulus in MPa above 0, and nu, the Poisson's ratio, between -1 and 0.5.",
     fix: "Give the material's E in MPa and its nu (such as 0.35), as a rule set holds them.",
   },
   'topopt.mma': {

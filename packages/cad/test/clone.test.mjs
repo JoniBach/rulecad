@@ -15,6 +15,9 @@ test('import-kle: a keyboard-layout-editor.com layout into the project, with not
         [{ w: 1.5 }, 'Tab', { r: 10 }, 'Q'],
       ]),
     );
+    // (into a project that is there: one that is not is refused, command-inputs.test.mjs)
+    fs.mkdirSync(path.join(ws, 'projects/keys'), { recursive: true });
+    fs.writeFileSync(path.join(ws, 'projects/keys/project.json'), JSON.stringify({ name: 'keys', objects: [] }));
     const out = cad('import-kle', 'kle.json', 'keys/mine');
     assert.match(out, /made projects[\\/]keys[\\/]layouts[\\/]mine\.json: 2 rows, 4 keys/); // \ on Windows
     assert.match(out, /note: rotated keys/);

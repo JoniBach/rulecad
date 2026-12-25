@@ -14,6 +14,7 @@ export default {
     },
     "poisson": {
       "value": 0.33,
+      "unit": "",
       "rule": "Poisson's ratio: 80/20 gives none. Hydro's sheet for 6005A comes to about this from its two moduli; the kit's figure for 6000 series alloys is used",
       "kind": "estimate",
       "source": "al6005a-t6 rule set (Hydro, Alloy EN AW-6005A); not from 80/20",
