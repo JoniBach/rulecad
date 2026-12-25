@@ -1,14 +1,15 @@
-# Every pull request and every push to main: the tests on Linux, macOS and Windows, on the oldest and newest Node
-# rulecad supports, each platform's in three parts side by side, and the quick files alone for a first verdict. GitHub
-# is sometimes short of macOS runners: a macOS part that finds none in about 25 minutes is cancelled by GitHub, and the
-# `tests` check then passes if everything else did, saying in its log and the run's summary that macOS did not run (a
-# macOS part that ran and failed still fails it). The nightly slow tests run on macOS too, as the backstop. GitHub
-# does not count a run with cancelled parts as passed, so publish.yml, which follows only a run that passed as a whole,
-# waits until the macOS parts of a release's run are rerun (gh run rerun <id> --failed) and pass. A
-# branch is tested through its pull request, so each commit runs once (a push to a branch with no pull request is not
-# tested). A newer push to a pull request cancels the run it replaces, which then shows as
-# cancelled. On main each commit has a group of its own, so its run is neither cancelled nor queued behind the last
-# merge's (a shared group would hold one run waiting and drop any older one still waiting).
+# Every pull request and every push to main: the tests on Linux, on the oldest and newest Node rulecad supports, in
+# three parts side by side, and the quick files alone for a first verdict. On macOS and Windows a push to main runs
+# every file, in the same three parts; a pull request runs the quick files alone, in one job each (test-windows below
+# says why, what that loses, and the label that runs them all). GitHub is sometimes short of macOS runners: a macOS part
+# that finds none in about 25 minutes is cancelled by GitHub, and the `tests` check then passes if everything else did,
+# saying in its log and the run's summary that macOS did not run (a macOS part that ran and failed still fails it). The
+# nightly slow tests run on macOS too, as the backstop. GitHub does not count a run with cancelled parts as passed, so
+# publish.yml, which follows only a run that passed as a whole, waits until the macOS parts of a release's run are rerun
+# (gh run rerun <id> --failed) and pass. A branch is tested through its pull request, so each commit runs once (a push
+# to a branch with no pull request is not tested). A newer push to a pull request cancels the run it replaces, which
+# then shows as cancelled. On main each commit has a group of its own, so its run is neither cancelled nor queued behind
+# the last merge's (a shared group would hold one run waiting and drop any older one still waiting).
 name: test
 on:
   push:
@@ -54,15 +55,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/stray-files.mjs
   test:
-    # Every test file, in three parts run side by side on each platform (scripts/test.mjs shares the files out by how long
-    # each took, so the parts take about as long as each other): one job that ran the whole suite took 50 to 85 minutes.
-    # The slowest end-to-end tests (the EXAMPLES.md walk-through, the fresh --machine workspaces) are skipped here: they
-    # run nightly and on release pull requests (slow-tests.yml). The limit is about twice the slowest part's time: the
-    # parts took 13 to 31 minutes on main in December 2026 before the catapult's tests were split in two (one file of
-    # 20 minutes held part 1 up), about 17 to 27 after. A file's tests run one after another, so no part is shorter
-    # than its slowest file: CONTRIBUTING.md says to split one that takes more than about ten minutes.
-    # A file that hangs is not left to this limit: scripts/test.mjs stops any one file past its own (five times its time
-    # in the table, ten minutes at least), with every process it started, and the part fails naming it (issue #798).
+    # Every test file on Linux, in three parts run side by side on each Node (scripts/test.mjs shares the files out by
+    # how long each took, so the parts take about as long as each other): one job that ran the whole suite took 50 to 85
+    # minutes. The slowest end-to-end tests (the EXAMPLES.md walk-through, the fresh --machine workspaces) are skipped
+    # here: they run nightly and on release pull requests (slow-tests.yml). The limit is about twice the slowest part's
+    # time: the parts took 13 to 31 minutes on main in December 2026 before the catapult's tests were split in two (one
+    # file of 20 minutes held part 1 up), about 17 to 27 after. A file's tests run one after another, so no part is
+    # shorter than its slowest file: CONTRIBUTING.md says to split one that takes more than about ten minutes. A file
+    # that hangs is not left to this limit: scripts/test.mjs stops any one file past its own (five times its time in the
+    # table, ten minutes at least), with every process it started, and the part fails naming it (issue #798).
     name: test (${{ matrix.platform.os }}, ${{ matrix.platform.node }}, part ${{ matrix.shard }} of 3)
     strategy:
       fail-fast: false
@@ -70,7 +71,6 @@ jobs:
         platform:
           - { os: ubuntu-latest, node: 22.13.0 }
           - { os: ubuntu-latest, node: 24 }
-          - { os: windows-latest, node: 24 }
         shard: [1, 2, 3]
     runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 50
@@ -86,17 +86,57 @@ jobs:
         run: node scripts/stray-files.mjs
       - if: matrix.shard == 1
         run: npm run types # the JSDoc must make valid declarations (once a platform: it doesn't depend on the part)
+  test-windows:
+    # Windows. On a pull request, the quick files only (npm test -- --quick: about four files in five), in one job; on
+    # main all of them, in the same three parts as Linux. The reason is the queue: GitHub runs 20 of this account's jobs
+    # at once, five of them on macOS, and in the week to 25 December 2026 three parts each on Windows and macOS were
+    # nearly half of all the time pull requests took on runners, and in half the runs some job waited about 15 minutes
+    # or more for one. What is lost: a fault that shows only on Windows or macOS, in a file that is not quick, is found
+    # by main's run after the merge (publishing waits for that run) and not on the pull request. In that week 15 pull
+    # request runs failed on Windows or macOS alone, and at least 13 of them would have failed in the quick files as
+    # well. A pull request labelled "every platform" runs every file on both, as main does: for a change to how
+    # processes, paths or files are handled that a slower test covers, or one that mends such a fault. The labels are
+    # read when the run starts, and adding one starts no run: add it, then push again.
+    name: test (windows-latest, 24, ${{ matrix.part.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # A pull request: the quick files alone, unless it is labelled "every platform". Main: every file, in three parts.
+        part: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && !contains(github.event.pull_request.labels.*.name, 'every platform')
+          && '[{"name":"the quick files","files":"--quick","types":true}]'
+          || '[{"name":"part 1 of 3","files":"--shard 1/3","types":true},{"name":"part 2 of 3","files":"--shard 2/3"},{"name":"part 3 of 3","files":"--shard 3/3"}]') }}
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test -- ${{ matrix.part.files }}
+      - name: no test left a file in examples/ or packages/ (scripts/stray-files.mjs)
+        if: ${{ !cancelled() }}
+        run: node scripts/stray-files.mjs
+      - if: matrix.part.types
+        run: npm run types
   test-macos:
-    # The same three parts on macOS, in a job of their own so that the tests check can tell a part GitHub found no
-    # runner for from one that failed. They wait for the quick job, so a pull request that fails it (a formatting
-    # slip, a quick test) does not hold three of GitHub's scarce macOS runners; every test still runs on macOS. Its
-    # limit is the other parts' (macOS's parts are the slowest, about 27 minutes).
-    name: test (macos-latest, 24, part ${{ matrix.shard }} of 3)
+    # The same on macOS, in a job of its own so that the tests check can tell a part GitHub found no runner for from one
+    # that failed. It waits for the quick job, so a pull request that fails it (a formatting slip, a quick test) does
+    # not hold one of GitHub's scarce macOS runners. Its limit is the other parts' (macOS's parts are the slowest,
+    # about 27 minutes).
+    name: test (macos-latest, 24, ${{ matrix.part.name }})
     needs: quick
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # A pull request: the quick files alone, unless it is labelled "every platform". Main: every file, in three parts.
+        part: >-
+          ${{ fromJSON(github.event_name == 'pull_request'
+          && !contains(github.event.pull_request.labels.*.name, 'every platform')
+          && '[{"name":"the quick files","files":"--quick","types":true}]'
+          || '[{"name":"part 1 of 3","files":"--shard 1/3","types":true},{"name":"part 2 of 3","files":"--shard 2/3"},{"name":"part 3 of 3","files":"--shard 3/3"}]') }}
     runs-on: macos-latest
     timeout-minutes: 50
     steps:
@@ -105,11 +145,11 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npm test -- --shard ${{ matrix.shard }}/3
+      - run: npm test -- ${{ matrix.part.files }}
       - name: no test left a file in examples/ or packages/ (scripts/stray-files.mjs)
         if: ${{ !cancelled() }}
         run: node scripts/stray-files.mjs
-      - if: matrix.shard == 1
+      - if: matrix.part.types
         run: npm run types
   change-notes:
     # A pull request that changes what a package ships (any file npm packs into it) adds a change note to that
@@ -137,13 +177,13 @@ jobs:
           node scripts/notes-check.mjs --base HEAD^1 --labels "$labels"
   tests:
     # One check that stands for all the tests, for a ruleset to require, so the names of the parts can change without
-    # the ruleset changing. It passes when the quick job, the change-notes job and every part on Linux and Windows
-    # passed, and every macOS part passed or was cancelled by GitHub before any runner took it (no runner, no step:
-    # GitHub's API shows which, and scripts/ci-verdict.mjs reads it). Then it says "macOS did not run: GitHub had no runner; Linux and Windows
-    # passed" in its log and the run's summary, so nobody reads it as a pass on macOS. A part that ran and failed, or
-    # was stopped after it started, fails it on any platform. Rerun the cancelled parts (gh run rerun <id> --failed)
-    # when macOS matters to the change.
-    needs: [quick, test, test-macos, change-notes]
+    # the ruleset changing (CONTRIBUTING.md, "Protecting main"). It passes when the quick job, the change-notes job and
+    # every part on Linux and Windows passed, and every macOS part passed or was cancelled by GitHub before any runner
+    # took it (no runner, no step: GitHub's API shows which, and scripts/ci-verdict.mjs reads it). Then it says "macOS
+    # did not run: GitHub had no runner; Linux and Windows passed" in its log and the run's summary, so nobody reads it
+    # as a pass on macOS. A part that ran and failed, or was stopped after it started, fails it on any platform. Rerun
+    # the cancelled parts (gh run rerun <id> --failed) when macOS matters to the change.
+    needs: [quick, test, test-windows, test-macos, change-notes]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -157,12 +197,13 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           QUICK: ${{ needs.quick.result }}
-          PARTS: ${{ needs.test.result }}
+          LINUX: ${{ needs.test.result }}
+          WINDOWS: ${{ needs.test-windows.result }}
           MACOS: ${{ needs.test-macos.result }}
           NOTES: ${{ needs.change-notes.result }}
         run: |
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[]' > jobs.jsonl
-          node scripts/ci-verdict.mjs --prefix 'test (' --need "quick=$QUICK" --need "the Linux and Windows parts=$PARTS" --need "change notes=$NOTES" --macos "$MACOS" < jobs.jsonl
+          node scripts/ci-verdict.mjs --prefix 'test (' --need "quick=$QUICK" --need "the Linux parts=$LINUX" --need "the Windows parts=$WINDOWS" --need "change notes=$NOTES" --macos "$MACOS" < jobs.jsonl
   dimension-guards:
     # The fixings migration's guards: screw sizes typed by hand held to the recorded count (and each way of typing one
     # seeded, to be counted), and the dimension table's own tests (what it measures, what it reports as moved, the order and summary of a run that stops part-way, what it
