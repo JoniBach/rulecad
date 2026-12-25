@@ -517,7 +517,7 @@ cells wide, and the smoothed outline (`outlines`) loses them, drawing it in piec
 ### The same run on every machine
 
 A run is thousands of sums, and the last digits of a sum differ a little from one kind of computer to another. A
-mechanism has many layouts that move its output nearly as well, so that hair's difference used to lead the run to
+mechanism has many layouts that move its output nearly as well, so that hair's difference could lead the run to
 another one, as a volume of 0.300001 in place of 0.3 did. A mechanism now takes steps half as long as the other
 layouts': a step changes a cell's density by 0.1 at most, not 0.2, and the design counts as still at a change of 0.005,
 not 0.01. (`optimise(spec, { move, tol })` sets them yourself.) The inverters above, at three volumes a hair apart, with
@@ -532,13 +532,21 @@ each setting tried (the output's travel as made in mm, on Linux):
 | 0.2, 0.01, the penalty raised in stages (1, 2, 3) | 2.04, 0.11, 4.37 | 4.32, 4.99, 4.94 | 0, 0, 0 |
 | 0.2, 0.01, the edges sharpened in stages half as big | 0.15, 0.34, 0.19 | 2.63, 2.17, 2.72 | 1.54, 1.55, 1.56 |
 
-Only the kept setting holds all three within a tenth. The tests hold both PLA inverters to that on Linux, macOS and
-Windows.
+**With `robust: true` the run holds.** At nine volumes from 0.29999 to 0.30002, and with the equations solved two other
+ways (`method: 'cg'` and `'mg'`, whose last digits differ as another machine's do), the output moved 1.73 to 1.75 mm, and
+the copy that moves least 1.70 to 1.74 mm. The tests hold it within a tenth on Linux, macOS and Windows.
 
-A bigger change in the volume can still lead elsewhere. Without `robust`, a volume of 0.301 or 0.3001 moved the PLA
-inverter's output 1.72 or 1.53 mm, but 0.2999 moved it 0.87 mm and 0.299, 0.40 mm: that run improves only the copy made a
-little thin, which moved 14.8 to 16.5 mm in all of them. With `robust` the same four volumes gave 1.74 to 2.53 mm, and no
-copy moved less than 1.48 mm. So use `robust` for a mechanism you mean to make.
+**Without `robust` it does not, and no setting tried makes it.** The three volumes in the table agree at the kept
+setting, but 0.300002 moved the output 1.02 mm, 0.300005 1.80 mm, and `method: 'cg'` at 0.3 0.94 mm. The reason is what
+that run improves: only the copy made a little thin, which moved 16.1 to 16.5 mm in every one of them. Many layouts
+serve that copy equally well and move differently as made, so the travel as made rests on where the run happens to stop:
+kept going to 800 steps, it fell to 0.14 mm while the thin copy still moved 16.5 mm. Shorter steps do narrow it (0.94 to
+1.80 mm, where it was 0.12 to 0.70 mm), and the tests hold the thin copy's travel within a tenth and the travel as made
+to at least 0.8 mm.
+
+A bigger change in the volume can lead further away. Without `robust`, a volume of 0.301 or 0.3001 moved the output
+1.72 or 1.53 mm, but 0.2999 moved it 0.87 mm and 0.299, 0.40 mm. With `robust` the same four volumes gave 1.74 to
+2.53 mm, and no copy moved less than 1.48 mm. So use `robust` for a mechanism you mean to make.
 
 ### A mechanism's strength
 
@@ -565,7 +573,8 @@ result.stress; // { peak, limit, strain, strainLimit, force, travel }
 `force` is the input force that takes the peak to the limit, and `travel` how far the output moves then. The part is
 linear, so both are the input force and the output's travel times limit over peak. For the PLA inverter above (40 by
 20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), the peak is 17.9 MPa and the output moves 1.54 mm,
-so at 0.3% (8.04 MPa) it may be pushed with only 10 × 8.04 / 17.9 = 4.5 N, its output then 0.69 mm along.
+so at 0.3% (8.04 MPa) it may be pushed with only 10 × 8.04 / 17.9 = 4.5 N, its output then 0.69 mm along. (These are one
+run's figures: without `robust`, a hair's difference in the volume or the sums peaked it at 11 to 30 MPa.)
 
 Without `robust`, the limit checks the layout and does not shape it. With `robust: true` the mechanism is optimised
 under it, as in da Silva, Beck and Sigmund (2019): every cell's limit on each of the three copies, kept by the

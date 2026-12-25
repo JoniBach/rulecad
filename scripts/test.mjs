@@ -159,7 +159,7 @@ export const MINUTES = {
   'test/defects.test.mjs': 0.3,
   'packages/cad/test/names.test.mjs': 0.3,
   'packages/cad/test/sandbox-imports.test.mjs': 0.3,
-  'packages/topopt/test/mechanism-same.test.mjs': 1, // (an estimate, new with issue #651: six whole mechanism runs)
+  'packages/topopt/test/mechanism-same.test.mjs': 2, // (an estimate, new with issue #651: eight whole mechanism runs)
   'packages/topopt/test/readme.test.mjs': 0.9, // (estimates, new with issue #431: the README blocks run on a laptop,
   'packages/frames/test/readme.test.mjs': 0.5, //  their slow blocks left out; not yet timed on CI)
   'packages/flexures/test/readme.test.mjs': 0.4,

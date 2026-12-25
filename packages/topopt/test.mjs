@@ -1080,9 +1080,10 @@ test('a mechanism under a strain limit: optimised as without it, then checked at
     r = optimise(plaInverter({ strain: 0.003 })),
     limit = 0.003 * 2680; // 8.04 MPa
   assert.equal(plain.stress, undefined, 'no limit, no stress check');
-  // A mechanism: its output moves against the push, at least 1.4 mm at 10 N (1.54 here), in one piece corner to corner
+  // A mechanism: its output moves against the push, at least 0.8 mm at 10 N (1.54 here, and 0.94 to
+  // 1.80 for a hair's difference in the volume or the sums: the README says why), in one piece corner to corner
   // (the limit is only checked, so nothing says it keeps to it)
-  works(plain, plaInverter(), { least: 1.4, corners: true });
+  works(plain, plaInverter(), { least: 0.8, corners: true });
   assert.deepEqual(Array.from(r.density), Array.from(plain.density), 'the limit does not change the layout');
   assert.equal(r.mechanism.travel, plain.mechanism.travel);
   const { peak, strain, strainLimit, force, travel } = r.stress;

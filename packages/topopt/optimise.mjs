@@ -31,9 +31,9 @@ const INNER = 5; // the stress limits' multipliers are raised every INNER steps
 // (STILL, a twentieth of it), where optimise's options give neither. A mechanism takes steps half as long. At 0.2 the
 // tests' PLA inverter ended somewhere else for a millionth more volume: its output, as made, moved 0.12, 0.35 and
 // 0.70 mm at volumes of 0.29999, 0.3 and 0.300001, and optimised for the worst of its three copies 2.54, 2.53 and
-// 4.84 mm. At 0.1, 1.61, 1.54 and 1.63 mm, and for the worst of three 1.73, 1.74 and 1.74 mm (issue #651; the
-// README's "The same run on every machine" has every trial). The two go together: at 0.1 with 0.01 kept, the first of
-// them ended at 1.40, 1.05 and 1.28 mm
+// 4.84 mm. At 0.1 the worst of three gives 1.73 to 1.75 mm at every volume a hair from 0.3 tried. The plain one still
+// varies (0.94 to 1.80 mm): it improves its eroded copy alone, which moves the same each time, and nothing in it holds
+// the design as made (issue #651; the README's "The same run on every machine" has every trial)
 const MOVE = { mechanism: 0.1, other: 0.2 },
   STILL = { mechanism: 0.005, other: 0.01 };
 
@@ -42,8 +42,8 @@ const MOVE = { mechanism: 0.1, other: 0.2 },
  * with projection at full sharpness, or steps run out.
  * @param {import('./regions.mjs').Spec} spec
  * @param {{ onStep?: (s: { step: number, steps: number, compliance: number, change: number, beta: number, density: Float64Array }) => void, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend, tol?: number, move?: number }} [options]
- *   move: how far one step may change a cell's density (0.2; 0.1 for a mechanism, whose runs otherwise end somewhere
- *   else for a millionth more volume); tol: the change in a step under which the design counts as still (0.01; 0.005
+ *   move: how far one step may change a cell's density (0.2; 0.1 for a mechanism, so that a robust one ends in the
+ *   same place for a millionth more volume); tol: the change in a step under which the design counts as still (0.01; 0.005
  *   for a mechanism)
  * @returns {{ density: Float64Array, compliance: number, cases: { name: string, compliance: number, deflection: number, stiffness: number }[], volume: number, grey: number, warnings?: string[], steps: number, converged: boolean, history: number[], seconds: number }}
  *   grey: the share of the design cells neither empty nor solid (see grey); under a stress limit, stress also has drawn:
