@@ -205,7 +205,8 @@ const GROWN = 2,
  * the longest job. From 19 to 25 December the quadruped's took 4.8 to 7.6 minutes on macOS, the slowest file (the
  * examples sweep) 28 to 32 and the job 43 to 53. Don't lower a limit on a few quick nights: a slow macOS runner took
  * nearly six times as long as a quick one. And the macOS job runs every night, not only on some: it is the backstop
- * for the parts of a pull request that found no macOS runner, and at under an hour it has room to.
+ * for the macOS jobs of the test workflow that found no runner (a pull request's quick files, the three parts on main),
+ * and at under an hour it has room to.
  */
 const LIMIT_TIMES = 5,
   LEAST = 10,
@@ -387,23 +388,29 @@ export const slow = (files, root = ROOT) =>
 
 /**
  * What a run's times say, from the seconds each file's tests took (scripts/test-times.mjs): `warnings`, one for each
- * quick file (not in MINUTES) that took more than half a minute, when the run was the quick one, and one for each file
- * in MINUTES that took more than GROWN times its minutes there (GROWN_WINDOWS on Windows), in any run but one of the
- * slowest tests (`slow`), which run beside a file's others and are not in its minutes; and `summary`, a table of every
- * file that took 0.3 minutes or more, beside its time in MINUTES, slowest first, for refreshing it.
+ * quick file (not in MINUTES) that took more than half a minute, when the run was the quick one, on Linux (the table's
+ * minutes are Linux's: a file put in it for being slow on macOS or Windows alone would no longer run there on a pull
+ * request, issue #655), and one for each file in MINUTES that took more than GROWN times its minutes there
+ * (GROWN_WINDOWS on Windows), on every platform, in any run but one of the slowest tests (`slow`), which run beside a
+ * file's others and are not in its minutes (this one names only files the table already holds, so it moves none out
+ * of the quick files); and `summary`, a table of every file that took 0.3 minutes or more, beside its time in MINUTES,
+ * slowest first, for refreshing it.
  * @param {Record<string, number>} seconds file (from the repository's root, forward slashes) to seconds
- * @param {{ quick?: boolean, slow?: boolean, platform?: string }} [o] @param {Record<string, number>} [minutes]
+ * @param {{ quick?: boolean, slow?: boolean, platform?: string }} [o] platform: process.platform's name for where it
+ *   ran (Linux when not given)
+ * @param {Record<string, number>} [minutes]
  * @returns {{ warnings: string[], summary: string }}
  */
 export function timesReport(seconds, o = {}, minutes = MINUTES) {
   const rows = Object.entries(seconds)
     .map(([f, s]) => /** @type {[string, number]} */ ([f, s / 60]))
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
-  const most = (o.platform ?? process.platform) === 'win32' ? GROWN_WINDOWS : GROWN;
+  const platform = o.platform ?? 'linux';
+  const most = platform === 'win32' ? GROWN_WINDOWS : GROWN;
   const warnings = [];
   for (const [f, m] of rows) {
     if (!(f in minutes)) {
-      if (o.quick && m > WARN)
+      if (o.quick && platform === 'linux' && m > WARN)
         warnings.push(
           `${f} took ${m.toFixed(1)} minutes, and the quick job runs only files that take under 0.3: add it to MINUTES in scripts/test.mjs, so that it runs in the parts alone`,
         );
@@ -646,7 +653,11 @@ if (startedDirectly(import.meta.url)) {
     const seconds = Object.fromEntries(
       Object.entries(JSON.parse(fs.readFileSync(timesFile, 'utf8') || '{}')).map(([f, s]) => [named(f), s]),
     );
-    const { warnings, summary } = timesReport(seconds, { ...o, slow: o.slow || !!process.env.RULECAD_SLOW_TESTS });
+    const { warnings, summary } = timesReport(seconds, {
+      quick: o.quick,
+      slow: o.slow || !!process.env.RULECAD_SLOW_TESTS,
+      platform: process.platform,
+    });
     for (const w of warnings)
       console.log(process.env.GITHUB_ACTIONS ? `::warning title=A test file has grown slow::${w}` : w);
     if (summary && process.env.GITHUB_STEP_SUMMARY)
