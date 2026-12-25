@@ -8,7 +8,7 @@ variable says which rule it comes from. `npx cad help <command>` gives each comm
    `reference` objects. Build the assembly before trusting a part's own checks: a part with fixings is not checked
    until it is fastened to something. Leave bought parts faint: no `"show": "built"` to fill out a picture.
 2. **Rules first.** Research the facts the part depends on (standards, the thing it fits, the printer), don't guess;
-   shared ones go in `rules/<set>.json` with `kind`, `source` and `checked` (`npx cad rules find <word>` finds a set).
+   shared ones, and any figure two designs share, go in `rules/<set>.json` with `kind`, `source` and `checked` (`npx cad rules find <word>` finds a set), and each design reads them as `<set>.<rule>`: `vars.literal` counts the bare numbers left.
    What can't be looked up, the person measures (`"kind": "measured"`); what nobody publishes is `"kind": "estimate"`.
    On `rules.changed` or `rules.new` from `npx cad rules check`: `npx cad rules update <set>`, say what moved, recheck.
 3. `npx cad new <project>/<object>`, then the variables in the .json and the shape in the .js. No numbers in the .js

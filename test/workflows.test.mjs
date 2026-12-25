@@ -91,7 +91,7 @@ test('Pages is built in one job and deployed in another that needs it, and the d
 // ---------- the test job in parts, and the slow tests nightly ----------
 import { testFiles, shard, quick, slow, options, MINUTES } from '../scripts/test.mjs';
 
-test('the test job runs in parts side by side on each platform, each part a share of the files, within a limit', () => {
+test('the test job runs in parts side by side on each Node, each part a share of the files, within a limit', () => {
   const job = block(block(read('test.yml'), 'jobs'), 'test', 2);
   assert.ok(job, 'test.yml has a test job');
   const shards = job.match(/^ {8}shard:\s*\[([^\]]*)\]/m);
@@ -113,21 +113,14 @@ test('the test job runs in parts side by side on each platform, each part a shar
     parts.length,
     'the n in --shard i/n is the number of parts in the matrix, or some files would run in no part',
   );
-  assert.match(job, /platform:[\s\S]*ubuntu-latest[\s\S]*windows-latest/, 'Linux and Windows run every part');
-  // macOS runs the same parts in a job of its own, so that the tests check can tell a part GitHub had no runner for
-  // from one that failed (scripts/ci-verdict.mjs)
+  assert.doesNotMatch(job, /github\.event/, 'Linux runs every part on a pull request too');
+  assert.equal((job.match(/os: ubuntu-latest/g) || []).length, 2, 'on the oldest and the newest Node');
+  // macOS runs in a job of its own, so that the tests check can tell a part GitHub had no runner for from one that
+  // failed (scripts/ci-verdict.mjs)
   const mac = block(block(read('test.yml'), 'jobs'), 'test-macos', 2);
   assert.ok(mac, 'test.yml has a test-macos job');
-  assert.doesNotMatch(job, /macos/, 'macOS is not in the Linux and Windows matrix as well');
+  assert.doesNotMatch(job, /macos|windows/, 'macOS and Windows are not in the Linux matrix as well');
   assert.match(mac, /runs-on:\s*macos-latest/);
-  assert.match(
-    mac,
-    /name:\s*test \(macos-latest, 24, part \$\{\{\s*matrix\.shard\s*\}\} of 3\)/,
-    'its parts are named as the others are, so the tests check finds them',
-  );
-  assert.equal(mac.match(/^ {8}shard:\s*\[([^\]]*)\]/m)?.[1], shards[1], 'macOS runs the same parts');
-  assert.match(mac, /run:\s*npm test -- --shard \$\{\{\s*matrix\.shard\s*\}\}\/(\d+)/);
-  assert.equal(Number(mac.match(/--shard \$\{\{\s*matrix\.shard\s*\}\}\/(\d+)/)[1]), parts.length);
   assert.match(
     mac,
     /needs:\s*quick/,
@@ -150,6 +143,57 @@ test('the test job runs in parts side by side on each platform, each part a shar
   );
 });
 
+test('macOS and Windows run the quick files on a pull request, and every file on main or with the label', () => {
+  const jobs = block(read('test.yml'), 'jobs');
+  const linux = Number(block(jobs, 'test', 2).match(/--shard \$\{\{ matrix\.shard \}\}\/(\d+)/)[1]);
+  for (const os of ['windows', 'macos']) {
+    const job = block(jobs, `test-${os}`, 2);
+    assert.ok(job, `test.yml has a test-${os} job`);
+    assert.match(job, new RegExp(`runs-on:\\s*${os}-latest`));
+    assert.ok(
+      job.includes(`name: test (${os}-latest, 24, \${{ matrix.part.name }})`),
+      'named as the Linux parts are, so the tests check finds them',
+    );
+    assert.match(job, /run: npm test -- \$\{\{ matrix\.part\.files \}\}/);
+    // The matrix is one expression over several lines, which YAML joins with spaces: when, what then, what otherwise
+    const part = block(job, 'part', 8).replace(/\s*\n\s*/g, ' ');
+    const m = part.match(/\$\{\{ fromJSON\((.+?) && '(\[[^']*\])' \|\| '(\[[^']*\])'\) \}\}$/);
+    assert.ok(m, `${os}: the matrix is chosen between two lists of parts: ${part}`);
+    assert.equal(
+      m[1],
+      "github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'every platform')",
+      `${os}: the short list is for a pull request without the label`,
+    );
+    const short = JSON.parse(m[2]),
+      full = JSON.parse(m[3]);
+    assert.deepEqual(
+      short.map((p) => p.files),
+      ['--quick'],
+      `${os}: one job on a pull request`,
+    );
+    assert.deepEqual(
+      full.map((p) => p.files),
+      Array.from({ length: linux }, (_, i) => `--shard ${i + 1}/${linux}`),
+      `${os}: the same parts as Linux on main, or some files would never run there`,
+    );
+    for (const list of [short, full]) {
+      assert.equal(new Set(list.map((p) => p.name)).size, list.length, 'each part has a name of its own');
+      for (const p of list) options(p.files.split(' ')); // (throws on what the test script does not take)
+      assert.equal(list.filter((p) => p.types).length, 1, `${os}: the types are checked once`);
+    }
+    assert.match(job, /- if: matrix\.part\.types\n\s+run: npm run types/);
+  }
+  // The quick files are most of them, so a pull request still meets most of what differs there
+  const files = testFiles();
+  assert.ok(quick(files).length > files.length / 2, `${quick(files).length} of ${files.length} files are quick`);
+  // CONTRIBUTING.md says what that loses, the label, and that a merge needs a pass on the current main
+  const page = fs.readFileSync(path.join(DIR, '..', '..', 'CONTRIBUTING.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(page, /macOS and Windows on a pull request\.\*\* A pull request runs only the quick files there/);
+  assert.match(page, /label the pull request `every platform`/);
+  assert.match(page, /`tests` check has passed on top of the current `main`/);
+  assert.match(page, /Require branches to be up to date before merging/);
+});
+
 test('a quick job gives a first verdict, and one check stands for every part', () => {
   const jobs = block(read('test.yml'), 'jobs');
   const q = block(jobs, 'quick', 2);
@@ -161,7 +205,7 @@ test('a quick job gives a first verdict, and one check stands for every part', (
   );
   const all = block(jobs, 'tests', 2);
   assert.ok(all, 'test.yml has a tests job that stands for them all');
-  assert.match(all, /needs:\s*\[\s*quick,\s*test,\s*test-macos,\s*change-notes\s*\]/);
+  assert.match(all, /needs:\s*\[\s*quick,\s*test,\s*test-windows,\s*test-macos,\s*change-notes\s*\]/);
   assert.match(
     all,
     /if:\s*\$\{\{\s*!cancelled\(\)\s*\}\}/,
@@ -178,8 +222,10 @@ test('a quick job gives a first verdict, and one check stands for every part', (
   assert.match(all, /node scripts\/ci-verdict\.mjs --prefix 'test \(' /);
   assert.match(all, /--need "quick=\$QUICK"/);
   assert.match(all, /QUICK:\s*\$\{\{\s*needs\.quick\.result\s*\}\}/);
-  assert.match(all, /--need "[^"=]*=\$PARTS"/);
-  assert.match(all, /PARTS:\s*\$\{\{\s*needs\.test\.result\s*\}\}/);
+  assert.match(all, /--need "[^"=]*=\$LINUX"/);
+  assert.match(all, /LINUX:\s*\$\{\{\s*needs\.test\.result\s*\}\}/);
+  assert.match(all, /--need "[^"=]*=\$WINDOWS"/);
+  assert.match(all, /WINDOWS:\s*\$\{\{\s*needs\.test-windows\.result\s*\}\}/);
   assert.match(all, /--macos "\$MACOS"/);
   assert.match(all, /MACOS:\s*\$\{\{\s*needs\.test-macos\.result\s*\}\}/);
   // the change-note check (scripts/notes-check.mjs) fails the one check too

@@ -12,7 +12,7 @@ import path from '#path';
 import { check as printCheck } from '@rulecad/printcheck';
 import { host, readJson } from './host.mjs';
 import { wsRoot, withWorkspace, paths, ruleSetOf, printerOf } from './workspace.mjs';
-import { loadRuleSet, fmt } from './rules.mjs';
+import { loadRuleSet, fmt, evaluate, isName } from './rules.mjs';
 import { isPlainName } from './names.mjs';
 import { printer, boardChecks } from './design.mjs';
 import { printFindings } from './print-cache.mjs';
@@ -66,6 +66,48 @@ export function unruled(object, file) {
       refs: { file },
     });
   return out;
+}
+
+// Whether a variable's value is a number typed in: written as one (5), or as a sum of numbers alone ("1 / 3",
+// "max(3, 4)"), which names no rule and no other variable, so writing a number as a sum does not hide it
+function typedNumber(v) {
+  if (typeof v?.value === 'number') return true;
+  if (typeof v?.value !== 'string' || isName(v)) return false; // (a choice, text or a layout: not a number at all)
+  try {
+    evaluate(v.value, (name) => {
+      throw new Error(`reads ${name}`);
+    });
+    return true;
+  } catch {
+    return false; // (it reads a name, or is no sum at all, which the build refuses in its own words)
+  }
+}
+
+/**
+ * How many of an object's variables are bare numbers: a number typed into the design (a sum of numbers alone too), with
+ * a sentence beside it at most, rather than an expression on a rule set or on other variables. A number with a source
+ * of its own is not bare.
+ * It is a note (info), never a fault: some figures are one design's own. It says how much of a design is worked out
+ * from figures that say where they come from (issue #544).
+ * @param {{ variables?: Record<string, any> }} object the object's JSON, as written
+ * @returns {Finding[]} one finding, `vars.literal`, its values { literal, total }; none for an object with no variables
+ */
+export function literalShare(object) {
+  const variables = object?.variables && typeof object.variables === 'object' ? Object.values(object.variables) : [],
+    total = variables.length,
+    literal = variables.filter((v) => typedNumber(v) && !v.source).length;
+  if (!total) return [];
+  const count = `${literal} of ${total} variable${total === 1 ? '' : 's'} ${literal === 1 || total === 1 ? 'is a bare number' : 'are bare numbers'}`;
+  return [
+    {
+      level: 'info',
+      text: literal
+        ? `${count}, not worked out from a rule set or another variable: a figure two designs share belongs in a rule set (rules/<set>.json), with its kind and source`
+        : count,
+      code: 'vars.literal',
+      values: { literal, total },
+    },
+  ];
 }
 
 /**
@@ -206,7 +248,7 @@ async function madeFindings(d, b, tag, how) {
 
 /**
  * An object's findings, as `cad check <project>/<object>` gives them, a circuit board's included: its files against
- * their schemas, the units, variables with no rule, raw numbers in its code, then a printed object's print checks,
+ * their schemas, the units, variables with no rule, the share that are bare numbers, raw numbers in its code, then a printed object's print checks,
  * mechanism, fixings, seats, pins, analyses and estimates, or a board's own checks (design rules, the fab's limits,
  * the matrix). `about` is what the findings are about: the object, its title and version, and for a printed object
  * the values set, its orientation, its parts and whether its print checks were kept from an earlier check.
@@ -227,7 +269,8 @@ async function checkObjectHere(d, b, { set = {}, tag, raw } = {}) {
     title = `${b.object.title || b.object.name}${d.variant ? ` (${d.variant})` : ''}`,
     version = b.object.version || '0.0.0';
   // The files first: the object's JSON, the workspace's own rule sets it uses and its problems, against their schemas
-  const schemaProblems = fileFindings(d, readJson(d.json)); // (the file as written: the build adds to the object it reads)
+  const written = readJson(d.json), // (the file as written: the build adds to the object it reads)
+    schemaProblems = fileFindings(d, written);
   const common = [
     ...(schemaProblems.some((x) => x.code === 'schema')
       ? schemaProblems
@@ -239,6 +282,7 @@ async function checkObjectHere(d, b, { set = {}, tag, raw } = {}) {
       refs: { file: own(d.json), path: u.path, variable: u.name },
     })),
     ...unruled(b.object, own(d.json)),
+    ...literalShare(written),
     ...rawFindings(raw ?? rawNumbers(d, b)),
   ];
   if (b.circuit) return { about: { object, title, version }, findings: [...common, ...(await boardChecks(b, d))] };

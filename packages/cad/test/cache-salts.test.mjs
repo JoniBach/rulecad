@@ -391,6 +391,7 @@ const LEFT_OUT = {
   'design-reads.mjs':
     'which files a design read, and their digest: the key and a kept build hold those files by their text',
   'names.mjs': 'which names are allowed',
+  'programs.mjs': "how long node may take to find a syntax error's line (issue #812): such a design makes no build",
   'board-work.mjs': "runs the board engine's solids and checks in a thread: the engine is in a board's key (engineId)",
   'kit-sets.mjs':
     "loads every rule set frames, fixings and motors can load, before a design runs (issue #509): those sets are in the key by their text (kitFigures reads each package's rule-index.mjs), so whether one was loaded changes no build",

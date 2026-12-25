@@ -15,7 +15,7 @@ import { host, readJson, kitFile } from './host.mjs';
 import { writeCacheFile, readCacheJson, notOwn } from './cache-file.mjs';
 import { wsRoot, paths, printerOf, noLinksOut } from './workspace.mjs';
 import { refuseMalformed } from './schema.mjs';
-import { plainName } from './names.mjs';
+import { plainName, variantName } from './names.mjs';
 import { resolve, fmt } from './rules.mjs';
 import { evaluateNamed } from './expressions.mjs';
 import { located } from './errors.mjs';
@@ -129,6 +129,7 @@ const reading = new AsyncLocalStorage();
 async function readOne(project, ref, link) {
   const [name, variant] = String(ref).split(':'),
     file = problemFile(project, name);
+  variantName(variant); // (it goes into the names of the pictures and reports cad writes of the problem)
   if (!host.exists(file)) throw new Error(`no problem "${name}" (projects/${project}/problems/${name}.json)`);
   // (read against its schema first: a mistake is named by its field, not met as a JavaScript error: issue #523)
   const p = refuseMalformed(readJson(file), 'problem', path.relative(wsRoot(), file));

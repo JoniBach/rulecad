@@ -34,6 +34,7 @@
     "rules.same",
     "seat.drawn",
     "service.mount",
-    "task.time"
+    "task.time",
+    "vars.literal"
   ]
 }

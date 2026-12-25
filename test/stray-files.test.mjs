@@ -128,7 +128,7 @@ test('a file changed or deleted by a test is listed too, each file by itself, in
 test('the guard runs after every part of the tests in CI, the slow and browser tests included, when the tests failed too', () => {
   // Each job that runs the tests: the step that runs them, then the guard, which runs unless the run was cancelled
   const jobs = {
-    'test.yml': ['--quick', '--shard ${{ matrix.shard }}/3', '--shard ${{ matrix.shard }}/3'],
+    'test.yml': ['--quick', '--shard ${{ matrix.shard }}/3', '${{ matrix.part.files }}', '${{ matrix.part.files }}'],
     'slow-tests.yml': ['--slow'],
   };
   for (const [name, parts] of Object.entries(jobs)) {

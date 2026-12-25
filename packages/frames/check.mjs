@@ -587,17 +587,34 @@ function posesOf(list) {
   return poses;
 }
 
-// the load cases: each pose, twice where joints carry loads (one way, then the other), and each motor's stall
+// each pose, twice where joints carry loads (one way, then the other), each marked held or brief as said
+const pushedBothWays = (poses, onJoints, what, marked) =>
+  onJoints.length
+    ? poses.flatMap((c) => [
+        { ...c, label: `${c.label}, ${what} +`, push: 1, ...marked },
+        { ...c, label: `${c.label}, ${what} -`, push: -1, ...marked },
+      ])
+    : poses.map((c) => ({ ...c, ...marked }));
+
+// the load cases: each pose with the joints' loads, and each motor's stall. A case is held where every load in it may
+// last (weights, a load said on a joint), or brief where one lasts a moment: a joint's load marked brief (a belt's push
+// or a motor's reaction while it accelerates), or a stall
 function frameCases(poses, onJoints, stalls) {
+  const held = !onJoints.some((x) => x.brief);
   return [
-    ...(onJoints.length
-      ? poses.flatMap((c) => [
-          { ...c, label: `${c.label}, joint loads +`, push: 1 },
-          { ...c, label: `${c.label}, joint loads -`, push: -1 },
-        ])
-      : poses),
-    ...stalls.map((x) => ({ label: x.label, values: x.values, stall: x })),
+    ...pushedBothWays(poses, onJoints, 'joint loads', { held }),
+    ...stalls.map((x) => ({ label: x.label, values: x.values, stall: x, held: false })),
   ];
+}
+
+// the cases of the loads that last, for what takes months (creep): the held cases, and in place of each brief one its
+// pose with the brief loads left out (`lasting`, as nodeLoads takes it)
+function lastingCases(poses, onJoints) {
+  const last = onJoints.filter((x) => !x.brief);
+  return pushedBothWays(poses, last, last.length < onJoints.length ? 'lasting joint loads' : 'joint loads', {
+    held: true,
+    lasting: true,
+  });
 }
 
 // The loads step's pieces: the masses said (loads), each on a beam at its place along it (a station) or at a mount;
@@ -675,8 +692,9 @@ function guideTravelsOf(list, beams) {
 /**
  * The loads step: what weighs on the frame and pushes on it, each at a station on a beam. The masses said (loads), the
  * items carried (items), loads on joints and motors' stalls (onJoints, stalls), the load cases they make of the poses,
- * and the named points and guides' travels, which are stations too. A mount moved by a joint takes a station in every
- * pose, and a stall at its stop and its motor's mount.
+ * the same with only the loads that last (lasting: what creep is solved in), and the named points and guides' travels,
+ * which are stations too. A mount moved by a joint takes a station in every pose, and a stall at its stop and its
+ * motor's mount.
  * @param {object} input structuralModel's input @param {Map<string, object>} beams frameBeams' @param {object[]} poses
  */
 export function frameLoads(input, beams, poses) {
@@ -684,6 +702,7 @@ export function frameLoads(input, beams, poses) {
   massLoadsOf(input.loads, beams, out);
   carriedOf(input, beams, out);
   out.cases = frameCases(poses, out.onJoints, out.stalls);
+  out.lasting = lastingCases(poses, out.onJoints);
   // each mount's station in every pose, and a stall's at its stop and its motor's mount
   for (const c of [...out.carried, ...out.loads.filter((l) => l.mount), ...out.onJoints])
     for (const cs of poses) snapStation(c.mount.beam, mountStation(c.mount, cs.values));
@@ -1100,17 +1119,22 @@ export function guessSupports({ supports, keep, mesh, supportMap, down }) {
 }
 
 // The loads at a pose: every carried item's and load's weight as a force and a moment at its node, each panel's at
-// its bay's corners or along its beams, each joint's load one way (push 1) or the other (-1), and a motor's stall
+// its bay's corners or along its beams, each joint's load one way (push 1) or the other (-1; with lasting, only those
+// not brief), and a motor's stall
 function nodeLoadsOf(fr) {
   const { mesh, keep } = fr,
     { nodes, nodeAt, elements } = mesh;
-  return (values, only, push, stall) => {
+  return (values, only, push, stall, lasting = false) => {
     const at = fr.placed(values),
       out = [];
     const put = (b, z, C, kg) => {
       const n = nodeAt(b, z);
       if (!n)
-        throw new Error(`frame: no node on ${b.id} at ${n3(z)} mm for a load (a pose this check did not foresee)`);
+        refuse(
+          'frames.fault',
+          `frame: no node on ${b.id} at ${n3(z)} mm for a load (a pose this check did not foresee)`,
+          { field: 'mount' },
+        );
       const F = scale(fr.down, kg * G);
       out.push({ node: n, force: F, moment: cross(sub(C, nodes[n]), F) });
     };
@@ -1133,20 +1157,23 @@ function nodeLoadsOf(fr) {
           w = scale(fr.down, ((p.kg / p.beams.length) * G) / b.L);
         for (const q of elements) if (q.of === id) out.push({ element: q.id, spread: w });
       }
-    if (!only && push) jointPushes(fr, at, values, push, out);
+    if (!only && push) jointPushes(fr, at, values, push, lasting, out);
     if (stall && !only && keep(stall) && keep({ mount: stall.motorMount })) stallPushes(fr, at, values, stall, out);
     return out;
   };
 }
 // a joint's load, one way (push 1) or the other (-1): a slide's force along its axis through the joint's place, a
 // hinge's torque about its axis, each at the node where its chain meets the beam
-function jointPushes(fr, at, values, push, out) {
+function jointPushes(fr, at, values, push, lasting, out) {
   const { nodes, nodeAt } = fr.mesh;
   for (const x of fr.onJoints.filter(fr.keep)) {
+    if (lasting && x.brief) continue;
     const n = nodeAt(x.mount.beam, mountStation(x.mount, values));
     if (!n)
-      throw new Error(
+      refuse(
+        'frames.fault',
         `frame: no node on ${x.mount.beam.id} for the load on ${x.joint.id} (a pose this check did not foresee)`,
+        { field: 'mount' },
       );
     const { O, Z } = axisAt(at, x.joint.id),
       F = x.unit === 'N' ? scale(Z, push * x.value) : [0, 0, 0];
@@ -1168,7 +1195,11 @@ function stallPushes(fr, at, values, stall, out) {
   ]) {
     const n = nodeAt(mt.beam, mountStation(mt, values));
     if (!n)
-      throw new Error(`frame: no node on ${mt.beam.id} for ${stall.motor}'s stall (a pose this check did not foresee)`);
+      refuse(
+        'frames.fault',
+        `frame: no node on ${mt.beam.id} for ${stall.motor}'s stall (a pose this check did not foresee)`,
+        { field: 'mount' },
+      );
     const F = stall.unit === 'N' ? scale(Z, k * stall.sign * stall.value) : [0, 0, 0];
     out.push({
       node: n,
@@ -1267,7 +1298,8 @@ const centreAt = (x, local, at, b, z) =>
  * What moves (the cad command's input): poses ({ label, values, places, axes }), a mount moved by a joint ({ beam,
  * joint, sign?, shift? }, joint as @rulecad/model-link gives it), an item placed by `item` and `centre` (or a load by
  * `item` and `point`) in each pose's places, onJoints and stalls (a joint's load and a motor stalled at a stop, each
- * at its mount), and together, rides, loose, unknown and missing, said as given.
+ * at its mount; a joint's load that lasts a moment says brief: true, and creep is not solved under it), and together,
+ * rides, loose, unknown and missing, said as given.
  * @param {object} input
  * @returns {object} the model; { beams, left, missing, empty: true } where no beam is left to solve
  */
@@ -1293,7 +1325,9 @@ export function structuralModel(input) {
     supportMap = supportsMap(supports, keep, mesh.nodeAt),
     guess = guessSupports({ supports, keep, mesh, supportMap, down });
   const fr = { ...fl, down, beams, mesh, keep, placed: placesBy(poses, fl.stalls) };
-  const kept = new Set(fl.carried.filter(keep).map((c) => c.id));
+  const kept = new Set(fl.carried.filter(keep).map((c) => c.id)),
+    onJoints = fl.onJoints.filter(keep),
+    stalls = fl.stalls.filter((x) => keep(x) && keep({ mount: x.motorMount }));
   // what is mounted only on beams left out (not held by a support through joins): not weighed, and named
   const off = [
     ...new Map(
@@ -1318,9 +1352,15 @@ export function structuralModel(input) {
     feet, // (each foot's id and the place it stands under: { where, beam, z, by, distance? }, or { miss })
     joins: joins.filter((x) => beams.has(x.A.id)),
     cases: fl.cases,
+    lasting: fl.lasting,
     poses,
-    onJoints: fl.onJoints.filter(keep),
-    stalls: fl.stalls.filter((x) => keep(x) && keep({ mount: x.motorMount })),
+    onJoints,
+    stalls,
+    // (what a sag after creep leaves out, in words: the pushes that last a moment, where there are any)
+    briefLeftOut:
+      stalls.length || onJoints.some((x) => x.brief)
+        ? ' (a brief push, of a belt or a motor while it accelerates or stalls, is left out)'
+        : '',
     together: input.together ?? { joints: [], how: null },
     down,
     nodes: mesh.nodes,
@@ -1609,6 +1649,7 @@ export function frameChecks(fm, f, options = {}) {
           unit: x.unit,
           beam: x.mount.beam.id,
           note: x.note,
+          ...(x.brief ? { brief: true } : {}),
         })),
         stalls: fm.stalls.map((x) => ({
           joint: x.joint.id,
@@ -1633,9 +1674,9 @@ export function frameChecks(fm, f, options = {}) {
 
   // ---- frame.deflection: each load's point, each named point, every guide ----
   // A beam drawn printed creeps under a load it holds for months: the frame solved again, with the joins' springs, its
-  // printed beams bending as if at their creep share of their modulus (PRINTED_DEFAULTS.creep_modulus, an estimate), in
-  // every case but a motor stalled against its stop (a moment, not a load held)
-  const crept = creptOf(fm, results);
+  // printed beams bending as if at their creep share of their modulus (PRINTED_DEFAULTS.creep_modulus, an estimate),
+  // under the loads that last: a push of a moment (a belt's or a motor's while it accelerates, a stall) creeps nothing
+  const crept = creptOf(fm);
   const worst = (fn) => {
     let w = null,
       long = null;
@@ -1643,11 +1684,10 @@ export function frameChecks(fm, f, options = {}) {
       const v = fn(r.spring, r),
         v0 = fn(r.rigid, r);
       if (!w || v.sag > w.sag) w = { ...v, rigid: v0.sag, case: { ...r.case, alone: r.alone } };
-      const c = crept?.results.get(r);
-      if (c) {
-        const vc = fn(c, r);
-        if (!long || vc.sag > long.sag) long = { sag: vc.sag, z: vc.z, case: r.case };
-      }
+    }
+    for (const r of crept?.results ?? []) {
+      const v = fn(r.spring, r);
+      if (!long || v.sag > long.sag) long = { sag: v.sag, z: v.z, case: r.case };
     }
     if (w && long) w.creep = long;
     return w;
@@ -2596,9 +2636,9 @@ export function frameModeSvg(md, o = {}) {
 }
 
 // The frame after creep, where any beam is drawn printed: each printed beam's modulus at its creep share
-// (PRINTED_DEFAULTS.creep_modulus, the share beamCreep takes), the joins' springs as they are, solved in each case
-// but a motor's stall (a moment, not a load held for months). Null where no beam is printed or the solve fails.
-function creptOf(fm, results) {
+// (PRINTED_DEFAULTS.creep_modulus, the share beamCreep takes), the joins' springs as they are, solved under the loads
+// that last alone (fm.lasting). Null where no beam is printed or the solve fails.
+function creptOf(fm) {
   const printed = [...fm.beams.values()].filter((b) => b.creep > 0);
   if (!printed.length) return null;
   const share = (b) => b.creep,
@@ -2623,23 +2663,24 @@ function creptOf(fm, results) {
     if (e instanceof TypeError || e instanceof ReferenceError) throw e;
     return null;
   }
-  const out = new Map();
-  for (const r of results) {
-    if (r.case.stall) continue;
-    const res = solver.statics({ loads: r.loads });
+  const out = [];
+  for (const c of fm.lasting) {
+    const res = solver.statics({ loads: fm.nodeLoads(c.values, null, c.push, null, true) });
     for (const e of res.elements)
       if (e.of != null) {
         const b = fm.beams.get(e.of),
           el = model.elements.find((q) => q.id === e.id);
         e._from = dot(sub(fm.nodes[el.a], b.A), b.u);
       }
-    out.set(r, res);
+    out.push({ case: c, values: c.values, spring: res });
   }
   const shares = [...new Set(printed.map(share))],
     ids = printed.map((b) => b.id);
   return {
     results: out,
-    said: `${ids.join(', ')} printed bending as if at ${shares.join(' or ')} of ${ids.length > 1 ? 'their' : 'its'} modulus`,
+    said:
+      `${ids.join(', ')} printed bending as if at ${shares.join(' or ')} of ${ids.length > 1 ? 'their' : 'its'} modulus` +
+      fm.briefLeftOut,
     refs: {
       beams: ids,
       share: shares.length === 1 ? shares[0] : shares,

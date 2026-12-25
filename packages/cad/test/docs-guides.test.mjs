@@ -116,7 +116,11 @@ const FRAMES = [
         /! racked along x: 20 N .* sways it 3\.263 mm.*against 0\.95 mm/,
       ],
       [
-        'The cheapest is gussets at the corners of one bay, which bring it to 0.925 mm',
+        'one diagonal brace makes it 25 N/mm, four times what it is',
+        /one diagonal brace in \S+ makes it 25 N\/mm \(4\.1 times\)/,
+      ],
+      [
+        'The cheapest that brings it under the limit is gussets at the corners of one bay, which bring it to 0.925 mm',
         /The cheapest that brings it under the limit: gussets at the corners of \S+, 0\.925 mm/,
       ],
     ],

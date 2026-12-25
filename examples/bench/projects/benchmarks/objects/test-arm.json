@@ -4,7 +4,8 @@
   "title": "Test arm",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "A 100 mm arm for the motor's shaft: holes at known radii to hang a weight from, a nub to press on a kitchen scale, and a pointer that reads against the dial. Numbers 7 to 9 and 17 on the sheet.",
@@ -70,22 +71,22 @@
       "rule": "To the pointer"
     },
     "beyond": {
-      "value": 10,
+      "value": "benchmarks.nub_at",
       "unit": "mm",
       "rule": "Past it, for the nub"
     },
     "bar": {
-      "value": 12,
+      "value": "benchmarks.lever_bar",
       "unit": "mm",
       "rule": "The arm's width"
     },
     "thick": {
-      "value": 5,
+      "value": "x1c.layer * 25",
       "unit": "mm",
       "rule": "Twenty-five layers"
     },
     "corner": {
-      "value": 5,
+      "value": "benchmarks.lever_end",
       "unit": "mm",
       "rule": "Rounded ends"
     },
@@ -119,7 +120,7 @@
       }
     },
     "hole": {
-      "value": 3,
+      "value": "benchmarks.string",
       "unit": "mm",
       "rule": "For a string or an S-hook"
     },
@@ -149,7 +150,7 @@
       "rule": "The pointer's foot"
     },
     "point": {
-      "value": 0.8,
+      "value": "benchmarks.pointer_tip",
       "unit": "mm",
       "rule": "Its tip"
     },
@@ -159,7 +160,7 @@
       "rule": "To just over the dial's ticks"
     },
     "pointer_r": {
-      "value": 106,
+      "value": "benchmarks.pointer_r",
       "unit": "mm",
       "rule": "The tip over the dial's ticks"
     },
@@ -169,7 +170,7 @@
       "rule": "A rounded end to press on a scale"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

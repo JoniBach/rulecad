@@ -62,7 +62,8 @@ import { resolve as resolveWith } from '@rulecad/variables';
 import { engineId, packageVersion, materialise, files as filesOf, inRelease } from './versions.mjs';
 import { importsIn, projectDigest, designCode } from './design-reads.mjs';
 import { satisfies } from '@rulecad/versions';
-import { plainName, isObjectRefName, isWorkspacePath } from './names.mjs';
+import { plainName, variantName, isObjectRefName, isWorkspacePath } from './names.mjs';
+import { programLimit } from './programs.mjs';
 
 // A kept build's key takes what cad writes in a project itself (the assembly and plate files directly in its
 // assemblies/ folder), which the sandbox never lets a design import, by name alone: so a plate packed again or an
@@ -77,13 +78,20 @@ export function locate(ref, { workspace: w } = {}) {
   return withWorkspace(w, () => locateHere(ref));
 }
 function locateHere(ref) {
-  const [plain, variant] = String(ref).split(':');
-  ref = plain;
+  // (a Windows path opens with its drive, C:\work\...: that colon is the path's own, and only one after it names a
+  // variant. The path was read as a design "C" before)
+  const [, drive, rest] = /^([a-z]:(?=[\\/]))?([^]*)$/i.exec(String(ref)),
+    [plain, variant] = rest.split(':');
+  ref = `${drive ?? ''}${plain}`;
   let base = ref.replace(/\.(js|json)$/, '');
-  if (!base.includes(path.sep) || !host.exists(`${base}.json`)) {
-    const [project, name] = ref.split('/');
-    if (!project || !name) throw new Error(`name a design as <project>/<object>, e.g. keyboard/keycap (got "${ref}")`);
+  // (a path is written with / on Windows too)
+  if (!(base.includes(path.sep) || base.includes('/')) || !host.exists(`${base}.json`)) {
+    const [project, name, more] = ref.split('/'),
+      twoParts = () => new Error(`name a design as <project>/<object>, e.g. keyboard/keycap (got "${ref}")`);
+    if (!project || !name) throw twoParts();
     base = path.join(paths.project(project), 'objects', plainName(name, 'object name'));
+    // (a third part, home/a/b, is refused too: it was dropped without a word, and home/a read in its place)
+    if (more !== undefined) throw twoParts();
   }
   return designAt(base, variant);
 }
@@ -91,6 +99,7 @@ function locateHere(ref) {
 // projects/<name>/, deeper in a project, at the top of the workspace or in another workspace is refused, issue #792.
 // A design in its place is then known by its name, so every later step reads one path for it.)
 const designAt = (base, variant) => {
+  variantName(variant); // (refused where it could name another folder, before anything is built or written)
   if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`)) {
     // (a design in the same folder a letter or two from the name asked for: the name mistyped, issue #526)
     const there = host.list(path.dirname(base)),
@@ -980,10 +989,15 @@ export const readObject = (d) => {
 };
 
 // A design that doesn't parse: JavaScript's own error says what it met but not where, so ask Node to check the file
-// and add the line it stopped at
+// and add the line it stopped at. Node only reads the one file, so it is given a few seconds (programLimit): where it
+// has not answered by then it is stopped, and the error is said as it is, without its line
 function syntaxAt(e, d) {
   if (e?.name !== 'SyntaxError' || e.line || host.name !== 'node') return e;
-  const r = spawnSync(process.execPath, ['--check', d.js], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['--check', d.js], {
+    encoding: 'utf8',
+    timeout: programLimit('parse'),
+    killSignal: 'SIGKILL',
+  });
   const m = r.status ? String(r.stderr).match(/^(?:file:\/\/)?.*?:(\d+)\r?\n(.*)\r?\n/) : null;
   if (m) {
     e.line = Number(m[1]);

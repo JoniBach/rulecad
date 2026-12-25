@@ -4,7 +4,10 @@
   "title": "Gripper jaws: the flexures generator on the arm",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "gearbox",
+    "arm",
+    "sg90"
   ],
   "engine": "manifold",
   "material": "PETG",
@@ -136,7 +139,7 @@
       }
     },
     "width": {
-      "value": 16,
+      "value": "arm.yoke",
       "unit": "mm",
       "rule": "The print's thickness, and the width of the leaves: the yoke's slot, as the hand-built gripper's",
       "interface": true
@@ -147,17 +150,17 @@
       "rule": "Half of it"
     },
     "block_x": {
-      "value": 8,
+      "value": "arm.yoke_x",
       "unit": "mm",
       "rule": "Half the block in the yoke, along the arm: the hand-built gripper's"
     },
     "block_y": {
-      "value": 9,
+      "value": "arm.yoke_y",
       "unit": "mm",
       "rule": "Half the block across it"
     },
     "bolt_x": {
-      "value": 4,
+      "value": "arm.yoke_bolt",
       "unit": "mm",
       "rule": "Half the spacing of the yoke's two screws, as the pen holder's"
     },
@@ -277,7 +280,7 @@
       "rule": "The horn's plane: as high as puts the servo's case (4.3 mm above the plane) a print gap clear of the print's top"
     },
     "horn_t": {
-      "value": 2,
+      "value": "arm.horn_t",
       "unit": "mm",
       "rule": "The horn's thickness"
     },
@@ -307,17 +310,17 @@
       "rule": "Each post along the arm: past its screw by 4 mm"
     },
     "pad_front": {
-      "value": 8.4,
+      "value": "sg90.mount_hole_spacing / 2 - sg90.boss_offset",
       "unit": "mm",
       "rule": "The servo's front screw, from the shaft"
     },
     "pad_back": {
-      "value": 19.1,
+      "value": "sg90.mount_hole_spacing / 2 + sg90.boss_offset",
       "unit": "mm",
       "rule": "The servo's rear screw, from the shaft"
     },
     "pilot_d": {
-      "value": 8,
+      "value": "arm.servo_pilot",
       "unit": "mm",
       "rule": "How deep each of the servo's screws goes into its post"
     },
@@ -332,7 +335,7 @@
       "rule": "Every inside corner the palm adds: block to plate, and spine to plate and posts, in plan and in elevation"
     },
     "segments": {
-      "value": 48,
+      "value": "arm.round",
       "rule": "Round enough"
     },
     "arc": {
@@ -345,7 +348,7 @@
       "rule": "How near the root blocks must start to the yoke block"
     },
     "deg": {
-      "value": 0.017453293,
+      "value": "arm.degree",
       "rule": "Radians in a degree"
     }
   }

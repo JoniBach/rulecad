@@ -31,12 +31,12 @@ import { threemf } from './threemf.mjs';
 import { cutListOf } from './beams.mjs';
 import { plasticOf } from './fittings.mjs';
 import { writeOutput, removeOutputsNamed } from './own-files.mjs';
-import { mm2 as mm, dot } from './helpers.mjs';
+import { mm2 as mm, dot, reason } from './helpers.mjs';
 
 const { measureBoundingBox } = jscad.measurements,
   { geom3 } = jscad.geometries;
 const r3 = (x) => +x.toFixed(3);
-const strip = (e) => String(e?.message ?? e).replace(/^\w+Model: /, '');
+const strip = (e) => reason(e, 'drillGuideModel', 'tapGuideModel');
 const HOLES = JIG_KINDS['drill-guide'].ops;
 const SQUARE_JOINS = Object.keys(JOINS).filter((k) => ['blind', 'end-tap'].includes(k));
 

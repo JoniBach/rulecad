@@ -4,7 +4,8 @@
   "title": "Shoulder arm",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "A 150 mm arm for the output: holes at known radii, a pointer that reads against the dial, and a boss that clears the clips. First layer: one plain bar.",
@@ -58,7 +59,7 @@
       "rule": "To the far hole"
     },
     "beyond": {
-      "value": 10,
+      "value": "benchmarks.nub_at",
       "unit": "mm",
       "rule": "Past it, for the nub"
     },
@@ -68,7 +69,7 @@
       "rule": "Width"
     },
     "thick": {
-      "value": 5,
+      "value": "x1c.layer * 25",
       "unit": "mm",
       "rule": "Twenty-five layers"
     },
@@ -88,16 +89,16 @@
       "rule": "Lifts the arm clear of the clips"
     },
     "bolt": {
-      "value": 20,
+      "value": "benchmarks.bolt_r",
       "unit": "mm",
       "rule": "Radius of the bolt circle"
     },
     "bolts": {
-      "value": 4,
+      "value": "benchmarks.bolts",
       "rule": "Four bolts"
     },
     "hang": {
-      "value": 3,
+      "value": "benchmarks.string",
       "unit": "mm",
       "rule": "For a string"
     },
@@ -117,7 +118,7 @@
       "rule": "A hole"
     },
     "pointer_r": {
-      "value": 106,
+      "value": "benchmarks.pointer_r",
       "unit": "mm",
       "rule": "Over the dial's ticks"
     },
@@ -127,7 +128,7 @@
       "rule": "Its foot"
     },
     "point": {
-      "value": 0.8,
+      "value": "benchmarks.pointer_tip",
       "unit": "mm",
       "rule": "Its tip"
     },
@@ -137,7 +138,7 @@
       "rule": "Reaches back to just over the dial"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

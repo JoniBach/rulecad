@@ -4,7 +4,8 @@
   "title": "Shoulder printed in place: its numbers, and the carrier (not printed)",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "Nothing to print: the numbers the print-in-place shoulder's parts are drawn from (shoulder-pip and the assembly's shoulder-pip-* objects read them), and a speck that carries the planets' joints in the assembly, where they ride on the sun and the two rings.",
@@ -61,7 +62,7 @@
   },
   "variables": {
     "module": {
-      "value": 1,
+      "value": "benchmarks.module",
       "unit": "mm",
       "rule": "The gears': the assembled shoulder's"
     },
@@ -70,7 +71,7 @@
       "rule": "Turns of the sun for one of the output: the nearest compoundPlanetary finds with the bigger planet step on the sun and the held ring, so the planets and the sun print on what is below them"
     },
     "planets": {
-      "value": 3,
+      "value": "benchmarks.planets",
       "rule": "Three, as the assembled shoulder"
     },
     "step": {
@@ -78,15 +79,15 @@
       "rule": "The output ring's teeth fewer than the held ring's, by the planets: the planets' lower step smaller, on the output ring"
     },
     "sun": {
-      "value": 18,
+      "value": "benchmarks.sun_teeth",
       "rule": "Teeth on the sun, as compoundPlanetary finds them"
     },
     "planet": {
-      "value": 21,
+      "value": "benchmarks.planet_high",
       "rule": "Teeth on the planets' upper step, on the sun and the held ring"
     },
     "planet2": {
-      "value": 18,
+      "value": "benchmarks.planet_low",
       "rule": "Teeth on the planets' lower step, on the output ring"
     },
     "ring": {
@@ -94,7 +95,7 @@
       "rule": "Teeth on the held ring, in the housing"
     },
     "ring2": {
-      "value": 57,
+      "value": "benchmarks.out_teeth",
       "rule": "Teeth on the output ring"
     },
     "helix": {
@@ -142,12 +143,12 @@
       "rule": "How much a printed hole shrinks, for the sun's bore"
     },
     "low": {
-      "value": 8,
+      "value": "benchmarks.gear",
       "unit": "mm",
       "rule": "The output stage's face: the assembled shoulder's"
     },
     "high": {
-      "value": 8,
+      "value": "benchmarks.gear",
       "unit": "mm",
       "rule": "The held stage's face, as the assembled shoulder's"
     },
@@ -162,7 +163,7 @@
       "rule": "Radius of the arm's pilots, between the output ring's root and its rim"
     },
     "bolts": {
-      "value": 4,
+      "value": "benchmarks.bolts",
       "rule": "The arm's screws"
     },
     "pilot_depth": {
@@ -191,7 +192,7 @@
       "rule": "Each post's top over its window, under the motor: one and a half of its screws' diameters, the least v.motors' mountModel takes before a head pulls through. pipScrews (shoulder-pip-parts.js) names the screw through v.fixings, the motor's own thread at the longest length sold that stays in its tapped holes, and fails the build if mountModel finds the screw short or the plate thin"
     },
     "hub": {
-      "value": 12,
+      "value": "benchmarks.sun_hub",
       "unit": "mm",
       "rule": "The sun's hub up to the motor, round the 5 mm shaft"
     },
@@ -206,7 +207,7 @@
       "rule": "The motor's face, on its posts: the roof's cone rising at 45° from a gap over the planets' upper step, its lip, then the posts' windows and tops"
     },
     "half_turn": {
-      "value": 180,
+      "value": "benchmarks.half_turn",
       "unit": "deg",
       "rule": "Degrees to radians"
     },
@@ -215,7 +216,7 @@
       "rule": "Facets round the solids"
     },
     "r": {
-      "value": 0.2,
+      "value": "benchmarks.speck",
       "unit": "mm",
       "rule": "A speck"
     },
@@ -225,7 +226,7 @@
       "rule": "Under the bed, clear of every part and the motor"
     },
     "sixty": {
-      "value": 60,
+      "value": "benchmarks.planet_turn",
       "unit": "deg",
       "rule": "Each planet from the x axis"
     },

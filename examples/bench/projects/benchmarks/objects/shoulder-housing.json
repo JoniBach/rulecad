@@ -4,7 +4,9 @@
   "title": "Shoulder housing and fixed ring",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks",
+    "nema17"
   ],
   "engine": "manifold",
   "description": "The fixed ring on a plain round base, with three posts for the clips. It bolts through the stand to the motor on the same four screws. First layer: one disc and five small holes.",
@@ -61,7 +63,7 @@
       "rule": "The thick part, to the ring's outside"
     },
     "width": {
-      "value": 8,
+      "value": "benchmarks.gear",
       "unit": "mm",
       "rule": "The ring's face"
     },
@@ -71,7 +73,7 @@
       "rule": "Round the 54-tooth ring"
     },
     "module": {
-      "value": 1,
+      "value": "benchmarks.module",
       "unit": "mm",
       "rule": "The gears'"
     },
@@ -80,7 +82,7 @@
       "rule": "The held ring"
     },
     "spacing": {
-      "value": 31,
+      "value": "nema17.mount_hole_spacing",
       "unit": "mm",
       "rule": "The NEMA 17's hole square"
     },
@@ -90,7 +92,7 @@
       "rule": "Screw heads sunk below the planets"
     },
     "shaft": {
-      "value": 8,
+      "value": "benchmarks.shaft_clear",
       "unit": "mm",
       "rule": "Clear of the shaft"
     },
@@ -115,7 +117,7 @@
       "rule": "For an M3 × 10"
     },
     "third": {
-      "value": 3,
+      "value": "benchmarks.planets",
       "rule": "Three posts"
     },
     "start": {
@@ -124,12 +126,12 @@
       "rule": "The first post's angle, away from the motor's screws"
     },
     "half_turn": {
-      "value": 180,
+      "value": "benchmarks.half_turn",
       "unit": "deg",
       "rule": "Degrees to radians"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

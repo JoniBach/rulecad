@@ -265,7 +265,7 @@ export const codes = {
   },
   'frames.fault': {
     levels: ['refused'],
-    meaning: 'The frame generator made a fault of its own: not a fault in the request.',
+    meaning: 'The frame generator, or the frame check, made a fault of its own: not a fault in the request.',
     fix: 'Report it, with the request.',
   },
   'frames.fit': {

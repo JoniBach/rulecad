@@ -22,7 +22,8 @@ itself, so a print should not break them at once, but they have less margin than
 Shaped again on 19 December 2026, with the kit as it is now, neither found a shape within 1.00% in its room (the
 hinge 1.13% again, the slide's spring 1.12% after 21 minutes and 19998 tries), so the shapes shipped are left as
 they were: the hinge must also hold the spring's 40 N pull with less than 0.1 mm of give, and the slide's spring must
-travel 19.5 mm in a room 62 by 28 mm. A bigger room for each is the next version's work. `cad check launcher/inline`
+travel 19.5 mm in a room 62 by 28 mm. Shaping is too slow to run in a build, so both shapes are kept as source files
+(limit 2 in [LIMITS.md](../../../LIMITS.md)). A bigger room for each is the next version's work. `cad check launcher/inline`
 also fails the newer lamina checks (the in-line section says which), and `examples/expected-findings.json` lists what
 it gives.
 

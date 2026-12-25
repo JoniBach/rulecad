@@ -15,7 +15,9 @@
 // that list by hand.
 //
 // The files linted are the ones the formatter lays out (.mjs and .js under packages, test, scripts and docs), less
-// what .prettierignore leaves out: the designs copied into workspaces, the examples and made files.
+// what .prettierignore leaves out: the designs copied into workspaces and made files. The examples (examples/) are
+// read too, though the formatter leaves them in the designs' own style: for an unused name and an empty block only
+// (issue #658). Makers copy the examples, and a name worked out and never used there may be a step that was lost.
 import { readFileSync } from 'node:fs';
 
 /**
@@ -43,23 +45,29 @@ export function prettierIgnores(text = readFileSync(new URL('./.prettierignore',
 // name given a function, with one of their names
 const ANYWHERE = '/^(mm|mm2|isNamed|top|dot)$/',
   TOP_LEVEL = '/^(sub|add|scale|cross|unit|norm)$/',
-  FN = "[init.type=/^(ArrowFunctionExpression|FunctionExpression)$/]",
+  FN = '[init.type=/^(ArrowFunctionExpression|FunctionExpression)$/]',
   copy = (name) => `cad's lib takes ${name} from lib/helpers.mjs: import it from there rather than writing a copy`;
 const SHARED_HELPERS = [
   { selector: `FunctionDeclaration[id.name=${ANYWHERE}]`, message: copy('it') },
   { selector: `VariableDeclarator[id.name=${ANYWHERE}]${FN}`, message: copy('it') },
   { selector: `Program > FunctionDeclaration[id.name=${TOP_LEVEL}]`, message: copy('the vector sums') },
-  { selector: `Program > VariableDeclaration > VariableDeclarator[id.name=${TOP_LEVEL}]${FN}`, message: copy('the vector sums') },
+  {
+    selector: `Program > VariableDeclaration > VariableDeclarator[id.name=${TOP_LEVEL}]${FN}`,
+    message: copy('the vector sums'),
+  },
   {
     selector: `Program > ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=${TOP_LEVEL}]${FN}`,
     message: copy('the vector sums'),
   },
-  { selector: `Program > ExportNamedDeclaration > FunctionDeclaration[id.name=${TOP_LEVEL}]`, message: copy('the vector sums') },
+  {
+    selector: `Program > ExportNamedDeclaration > FunctionDeclaration[id.name=${TOP_LEVEL}]`,
+    message: copy('the vector sums'),
+  },
 ];
 
 // A refusal thrown as a plain Error, with no code for a program to read: `throw new Error(..)`, `throw Error(..)`, and
 // the same of TypeError and RangeError
-const UNCODED = "[callee.name=/^(Error|TypeError|RangeError)$/]",
+const UNCODED = '[callee.name=/^(Error|TypeError|RangeError)$/]',
   uncoded =
     "throw through refuse(code, text, { field, got }) from '@rulecad/fea', so the refusal carries a code, the field " +
     'at fault and what it got, not a plain Error';
@@ -67,6 +75,11 @@ const UNCODED_THROWS = [
   { selector: `ThrowStatement > NewExpression${UNCODED}`, message: uncoded },
   { selector: `ThrowStatement > CallExpression${UNCODED}`, message: uncoded },
 ];
+
+// The examples' designs and scripts, and what cad makes in an example's workspace when it is run there (each
+// workspace's .gitignore leaves the same folders out; .cache is in .prettierignore already)
+export const EXAMPLES = ['examples/**/*.mjs', 'examples/**/*.js'];
+const EXAMPLES_MADE = ['examples/**/.preview/**', 'examples/**/exports/**', 'examples/**/.versions/**'];
 
 // The names code may use without defining them, beyond the language's own (Map, Promise, globalThis: ESLint knows
 // those from ecmaVersion). They are written out here, only the ones the code uses, rather than taken whole from a
@@ -143,9 +156,22 @@ export const BROWSER_FILES = [
 ];
 
 export default [
-  { ignores: prettierIgnores() },
+  { ignores: [...prettierIgnores().filter((line) => line !== '**/examples/**'), ...EXAMPLES_MADE] },
+  {
+    // The examples keep the designs' own style, and their code is part of each example's build key, so they are held
+    // to the two rules whose fault is a mistake rather than a matter of style: a name declared and never used, and an
+    // empty block. Nothing here lays them out, and the other rules (a shadowed name, complexity) are not asked of them.
+    files: EXAMPLES,
+    languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
+    linterOptions: { reportUnusedDisableDirectives: 'error' },
+    rules: {
+      'no-unused-vars': ['error', { ignoreRestSiblings: true }],
+      'no-empty': 'error',
+    },
+  },
   {
     files: ['**/*.mjs', '**/*.js'],
+    ignores: EXAMPLES,
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     rules: {

@@ -68,6 +68,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `edit.refs` | pass | The names in the entries changed are all in the assembly. | Nothing to do. |
 | `edit.renumber` | refused | The edit would renumber entries that have no id of their own, which others name by number. | Give those entries ids first. |
 | `edit.rule` | refused | The edit would leave a rule set that its check fails, so nothing was changed. | Read the reason in the message, and give the rule what it needs. |
+| `edit.twice` | refused | The key an edit would change, or an object it is in, is written more than once in the file. Only the last is read, so an edit could change one that is not. | Remove all but one of them from the file by hand, then make the edit again. |
 | `edit.unread` | refused, info | A name is not a rule this check can read, or the frame was not expanded here. | Name a rule of the set; run cad check on the assembly to expand its frame. |
 | `edit.value` | refused | A value starts like JSON and is not. | Write it as JSON (in single quotes in the shell), or as plain text. |
 | `edit.what` | refused | cad add was asked to add something it does not add. | Add one of the kinds the message lists. |
@@ -169,7 +170,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `optimise.memory` | refused | An optimisation would hold more memory than building a design may use, so it was not run during the build. Or CAD_OPTIMISE_MEMORY is not a number of megabytes. | Run it on its own first with cad optimise <project>/<object>: builds and checks then read the result it keeps. Or set CAD_OPTIMISE_MEMORY to a number of megabytes, 16 or more. |
 | `option.not-taken` | refused | An option was given that this command does not take. | Run cad help <command> for the options it takes. |
 | `option.unknown` | refused | There is no option by that name. | Run cad help <command> for the list (the message offers the nearest). |
-| `option.value` | refused | An option needs a value after it. | Give the value after the option. |
+| `option.value` | refused | An option needs a value after it, was given one it cannot take (--depth abc), or takes none and was given one (--json=yes). | Give the value after the option, or joined to it by an = (--bump minor, --bump=minor); the message says what it takes. |
 | `outline.schema` | fail | A profile's outline file does not match its schema. | Correct the outline at the place the finding names. |
 | `output.link` | refused | cad would write or remove through a link, so it did not. | Keep the folder a plain folder of the workspace's own. |
 | `overlap` | pass, warn, fail | Items of an assembly that overlap where nothing says they meet, in a pose. | Move the items apart, or say how they meet (a fit or a join). |
@@ -183,6 +184,8 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `poses` | pass | The poses checked. | Nothing to do. |
 | `power.supply` | warn | There is no supply among the bought items, so nothing checks the power. | Add a supply as a bought item. |
 | `print.reference` | pass | An object marked as a reference is not printed, so it gets no print checks. | Nothing to do. |
+| `program.limit` | refused | CAD_PROGRAM_SECONDS, the longest a program cad starts (git, gh) may run, is not a number of seconds, 0 or more. | Set it to a number of seconds (0 for no limit), or take it out of the environment for the usual limits. |
+| `program.stalled` | refused | A program cad started (git, or gh for a short link) had not finished within its time limit, so cad stopped it. The message names the program and what cad was doing. | Put right what held it up (a slow or broken network, a password or sign-in it was waiting for), then run the command again. CAD_PROGRAM_SECONDS, in seconds, gives the programs longer (0 for no limit). |
 | `project.exists` | pass, refused | cad new was asked for a project that is there already: nothing to change, or it would change fields. | Change its fields with cad set <project> field=value. |
 | `project.material` | pass, refused | The project's material, from which printed fittings are sized, or that it is not a material the kit knows. | Name a material rule set (pla, petg, ...). |
 | `project.missing` | refused | There is no such project. | Make it with cad new <project>. |
@@ -223,6 +226,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `var.no-rule` | warn | Variables have no rule saying why they are what they are. | Give each a "rule": why the value is what it is. |
 | `var.referenced` | refused | A variable to remove is read by others. | Change them first, then remove it. |
 | `var.unknown` | refused | There is no variable by that name. | Use one of the variables the message lists, or add it with --new, a unit and a rule. |
+| `vars.literal` | info | How many of the design's variables are bare numbers, out of all of them. | Nothing to do for a figure this design alone uses; put one that two designs share in a rule set, with its kind and source, and read it from there. |
 | `versions.link` | refused | cad would unpack or read a released version through a link, so it did not. | Keep the versions folder a plain folder of the workspace's own. |
 | `wire.gauge` | pass, warn, fail | A wire's gauge against the current it carries; nothing is checked where no gauge is given. | Give the wire a gauge that carries the current. |
 | `wire.length` | info | A wire's length with its loop, and how it changes as the joints move. | Nothing to do: cut it to the length given. |
@@ -700,7 +704,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `frame.square` | info | How square a frame's bays can be built: the cut tolerances and the joins' play across each bay's diagonals. | Nothing to do: measure the diagonals as you build. |
 | `frame.stress` | pass, info, warn, fail | The stress in each beam under the loads, against its strength and the margin asked. | A deeper profile or a shorter span. |
 | `frame.tip` | pass, info, fail | Whether the frame tips over under its loads, on its feet or held down. | Set the feet wider, lower what it carries, or fix it down. |
-| `frames.fault` | refused | The frame generator made a fault of its own: not a fault in the request. | Report it, with the request. |
+| `frames.fault` | refused | The frame generator, or the frame check, made a fault of its own: not a fault in the request. | Report it, with the request. |
 | `frames.fit` | refused | Parts given together do not fit each other: a place past a beam's end, a pulley for another belt, and the like. | Give parts made for each other, as the message says. |
 | `frames.grid` | refused | A fitting's finite-element grid found nothing held or nothing loaded: the fitting is too small for it. | Give a finer grid, or check the fitting's sizes. |
 | `frames.input` | refused | An input is not in the shape the function takes. | Give what the message asks. |

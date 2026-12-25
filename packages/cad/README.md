@@ -154,9 +154,9 @@ npx cad check bathroom/soap-tray --json          # findings as data: each with a
 `set` and `add` (`fit`, `joint`, `item`, `loop`, `pose`) refuse an edit that leaves the file broken: its JSON, its
 schema, or variables that no longer resolve.
 
-Options go before or after the names; a misspelt command or option is
-refused by name, and so is an option the command does not take (`cad status home --torque 5`): `cad help` lists the
-commands, and `cad help <command>` (or `cad <command> --help`) one command's forms and every option it takes; `--json`
+Options go before or after the names, and an option's value follows it or is joined to it by an `=` (`--bump minor`,
+`--bump=minor`); a misspelt command or option is refused by name, and so is an option the command does not take
+(`cad status home --torque 5`): `cad help` lists the commands, and `cad help <command>` (or `cad <command> --help`) one command's forms and every option it takes; `--json`
 gives the answer as data on every command that answers with data, and is refused on the few that answer only in words
 (What `--json` answers, below).
 
@@ -216,6 +216,10 @@ finding `schemas/finding.schema.json`):
 - A refusal's `code` is one of the same list's refusals (`design.missing`, `set.range`, `command.usage`, ...), or
   `cad.refused` for one with no code of its own yet: read its `message`. A value outside its variable's range is
   `set.range` whether `cad set` or `cad check --set` met it.
+- What `@rulecad/fixings` or `@rulecad/frames` refused (a screw or a profile there is none of, a frame too small for
+  its beams) keeps that package's code (`fixings.name`, `frames.fit`), under cad's words for the item, the join or the
+  guide it was in. An edit refused because the assembly would no longer build is `edit.build` (`frame.refused` for a
+  generated frame), whichever package found it.
 
 Other commands' `--json` (`cad values`, `cad rules list`, `cad list`, ...) give their own data, said with each.
 
@@ -541,9 +545,11 @@ another site unseen.
   win over everything; checks, exports and links use the real values.
 - `variants`: named sets of inputs, `{ "legend-f": { "profile": "oem", "row": "R3", "legend": "F" } }`, built as
   `keyboard/keycap:legend-f` by any command and in assemblies (`"object": "keycap:legend-f"`). Versions are the design
-  over time; variants are alternatives side by side. Adding one is minor; changing or removing one is major.
-  `cad compare <project>/<object> <a> <b>` draws two of them, or two releases, in one picture; with `--set` both are
-  built at the values given, and the picture's name says so (`keycap-dsa-vs-legend-f-legend=F.png`).
+  over time; variants are alternatives side by side. Adding one is minor; changing or removing one is major. A
+  variant's name (a problem's too) goes into the names of the files cad writes, so one with a slash, a backslash or two dots together
+  is refused.
+  - `cad compare <project>/<object> <a> <b>` draws two of them, or two releases, in one picture; with `--set` both are
+    built at the values given, and the picture's name says so (`keycap-dsa-vs-legend-f-legend=F.png`).
 - `v.shapes`: helpers every design gets: `text({ text, height, stroke })` (JSCAD's single-line font, one scale for all
   text so punctuation stays small, each straight stroke thickened to whole print lines, dots drawn round, and ↑ ↓ ← →
   as arrows), `anchor(face, size, at)` (where something goes on a face, by anchor), and `cut(a, b)` (a subtract that
@@ -665,6 +671,10 @@ A release is a git commit and tag, so the workspace must be in a git repository 
 with a name and email address set (`git config user.name`, `git config user.email`); `cad release` says what to run if
 either is missing. If git refuses the commit or the tag (a hook that fails), the version and changelog are put back as
 they were, and the release can simply be run again.
+
+git is given a time limit and is told not to ask for a password at the terminal, so a `--push` that cannot sign in or is held
+up by the network ends with the release made and a line saying it was not pushed, rather than waiting
+([Programs cad starts](docs/running-designs.md#programs-cad-starts)).
 
 `cad printed` logs what you printed and how it came out in `prints.jsonl`; `cad history` shows releases and prints
 together.
@@ -1173,6 +1183,7 @@ what to do. The bed is the workspace's printer's (`printer.bed`, from its rule s
 - **`schema`** (pass, warn, fail, refused): The workspace's files against their schemas. Correct the field at the place the finding names.
 - **`units`** (warn, fail, refused): A unit in a file is not one rulecad draws in, or reads differently: every length is in millimetres. Give the figure in mm, or the unit the message names.
 - **`var.no-rule`** (warn): Variables have no rule saying why they are what they are. Give each a "rule": why the value is what it is.
+- **`vars.literal`** (info): How many of the design's variables are bare numbers, out of all of them. Nothing to do for a figure this design alone uses; put one that two designs share in a rule set, with its kind and source, and read it from there.
 - **`lint.numbers`** (pass, fail): Every measurement is a variable: numbers other than 0, 1 and 2 in a design, or in the files of the workspace it imports, fail, as does a sum made of them alone. A file a script of the workspace wrote, that says so on its first line, is let through. Put each number in the design's variables, with its rule, or in a rule set.
 - **`object.no-name`** (warn): The object has no "name". Give it the file's name, so links and releases say what it is.
 - **`print.reference`** (pass): An object marked as a reference is not printed, so it gets no print checks. Nothing to do.

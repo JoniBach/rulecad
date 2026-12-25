@@ -117,7 +117,8 @@ of 0.7.2.
 The autorouter is sensitive here: a shift of a tenth of a millimetre can take a layout from passing to dozens of
 clearance errors. This one was found by trying small moves of the core and the mounting holes in turn (the first hole
 at `hole_a_x` 8.4 mm, the core at `core_y` 0.15 mm); if you change the layout, expect to try a few nearby values.
-Anything new the router has to fit changes the whole route: that's why the VBUS bridge is laid after routing.
+Anything new the router has to fit changes the whole route: that's why the VBUS bridge is laid after routing. (Limit 3
+in the examples' [LIMITS.md](../LIMITS.md) says what would make this unnecessary.)
 
 `cad export` makes the files JLCPCB needs, and KiCad's own (`module@0.7.3.kicad_pcb` with its project and rules). It
 needs KiCad installed: KiCad plots the Gerbers and drill files from the board its design-rule check has just passed,

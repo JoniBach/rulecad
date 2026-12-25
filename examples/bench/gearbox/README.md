@@ -7,7 +7,8 @@ joint's output ring on its posts. EXAMPLES chapters 11, 12 and 14 explain it par
 
 This folder is the one copy of its parts. `objects/` holds them (`housing`, `sun`, `planet`, `speck` (the carrier,
 not printed), `output`, `spindle`, `bridge` and `clip`), and `../rules/gearbox.json` holds what they share: the motor,
-the plate, the gear faces, the gaps, the flange, the bridge and the stack's heights, each from the motor's mounting face.
+the plate, the gear faces, the gaps, the flange, the bridge and the stack's heights, each from the motor's mounting face,
+and the teeth, the module, the posts, the columns and the bolt circle that more than one of the parts is drawn from.
 The parts read nothing of the arm's or the leg's own rule sets, so one file serves both; the 6800's figures come from
 the kit's `bearing-6800` rule set, through the bridge's and the spindle's `uses`.
 

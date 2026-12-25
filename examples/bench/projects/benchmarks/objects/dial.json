@@ -4,7 +4,9 @@
   "title": "Reading dial",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks",
+    "nema17"
   ],
   "engine": "manifold",
   "description": "A flat dial with a tick every degree at 104 mm, bolted on the stand's four holes, for reading play, twist and repeatability off an arm's pointer.",
@@ -51,7 +53,7 @@
       "rule": "Square, over the four M3 holes"
     },
     "thick": {
-      "value": 1.6,
+      "value": "x1c.layer * 8",
       "unit": "mm",
       "rule": "Eight layers"
     },
@@ -76,22 +78,22 @@
       "rule": "A long tick this often, a figure twice as far apart"
     },
     "half_turn": {
-      "value": 180,
+      "value": "benchmarks.half_turn",
       "unit": "deg",
       "rule": "Degrees to radians"
     },
     "corner": {
-      "value": 3,
+      "value": "benchmarks.corner",
       "unit": "mm",
       "rule": "Corners rounded"
     },
     "spacing": {
-      "value": 31,
+      "value": "nema17.mount_hole_spacing",
       "unit": "mm",
       "rule": "The NEMA 17's hole square"
     },
     "shaft": {
-      "value": 8,
+      "value": "benchmarks.shaft_clear",
       "unit": "mm",
       "rule": "Clear of the shaft"
     },
@@ -116,7 +118,7 @@
       "rule": "Every five degrees"
     },
     "tick_height": {
-      "value": 0.4,
+      "value": "x1c.layer * 2",
       "unit": "mm",
       "rule": "Two layers proud"
     },
@@ -126,12 +128,12 @@
       "rule": "Figure height"
     },
     "stroke": {
-      "value": 0.5,
+      "value": "benchmarks.stroke",
       "unit": "mm",
       "rule": "Stroke"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }
