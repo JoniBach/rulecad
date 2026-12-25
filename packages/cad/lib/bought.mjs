@@ -10,7 +10,6 @@ import { RULE_DIRS } from './workspace.mjs';
 import { framesContext } from './frames-context.mjs';
 import { readJson } from './host.mjs';
 import { named } from './parts.mjs';
-import { near } from './errors.mjs';
 import { closeNames } from './close-names.mjs';
 import { boughtFittingModel, boughtFitting } from '@rulecad/frames';
 
@@ -249,9 +248,9 @@ const FEW = 5;
 // What a name that is no bought part's is told: the one it most likely meant and a few others close to it, never every
 // bought part of the kit (over 250 names, issue #884); cad rules find finds the rest
 function unknownBought(name, names) {
-  const close = closeNames(name, names, FEW),
-    guess = near(String(name), names) ?? close[0],
-    others = close.filter((n) => n !== guess).slice(0, FEW - 1);
+  // (the likeliest is the first, so a name that holds what was typed, bearing-608 for 608, comes before a short one a
+  // letter or two away, m8)
+  const [guess, ...others] = closeNames(name, names, FEW);
   return (
     `no bought part "${name}"${guess ? ` (did you mean "${guess}"?)` : ''}` +
     (others.length ? `; others close to it: ${others.join(', ')}` : '') +

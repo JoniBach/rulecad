@@ -95,9 +95,23 @@ test('cad kit, plates and order: given an object, each says it is an object and 
       const out = cad.refused('home/box is an object', command, 'home/box');
       assert.ok(out.includes(`cad ${command} works on an assembly`), out);
       assert.doesNotMatch(out, /there is no/);
+      // so is one named with its variant, or by the path of its file
+      for (const ref of ['home/box:wide', path.join('projects', 'home', 'objects', 'box.json')])
+        cad.refused('home/box is an object', command, ref);
       // a name that is nothing is still said to be nothing
       cad.refused('there is no "home/lid"', command, 'home/lid');
     }
+  } finally {
+    done();
+  }
+});
+
+test('the other commands that take an assembly say the same of an object: list, beams, frame, machine and plot', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    box(ws);
+    for (const command of ['list', 'beams', 'frame', 'machine', 'plot'])
+      cad.refused('home/box is an object', command, 'home/box');
   } finally {
     done();
   }

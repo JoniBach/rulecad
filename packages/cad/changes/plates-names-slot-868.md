@@ -15,8 +15,10 @@ bump: minor
 
 - `cad plates` (and `cad kit`, which lays out the plates) never names a plate as an object of the project is named.
   A plate is `<assembly>-<filament>-<n>`: where an object has that name, the next free number is taken, and a plate
-  written before the object took its name is packed again under a free name, its old file removed. Before, the plate
-  was written beside the object, and every command given the name then refused it (`name.clash`).
+  written before the object took its name is packed again under a free name, its old file removed, whether or not a
+  part on it changed. Before, the plate was written beside the object, and every command given the name then refused
+  it (`name.clash`).
 
-Upgrading: a project whose `project.json` gives a filament a slot below 1 or above 16 now fails `cad check`. Set the slot to the AMS slot the filament is in (`cad set <project>
-filaments.<name>.slot=2`). No other design's check changes, and no printed size moves.
+Upgrading: a project whose `project.json` gives a filament a slot that is not a whole number from 1 to 16 now fails
+`cad check`. Set the slot to the AMS slot the filament is in (`cad set <project> filaments.<name>.slot=2`; where
+several are wrong, set them all in one command). No other design's check changes, and no printed size moves.

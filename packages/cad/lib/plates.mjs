@@ -217,10 +217,15 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     had = existing(s, { write }),
     kept = new Set(),
     used = new Set();
-  // A plate stands if everything on it is still there and unchanged
+  // A name an object of the project has is never a plate's: cad reads a name as an assembly first, so the plate would
+  // hide the object, and every command given the name refuses it (name.clash). The next free number is taken, and a
+  // plate already written under such a name is packed again under a free one, whether or not a part on it changed
+  // (issue #868)
+  const objectHas = (name) => !!newNameClash(s.project, name, 'assembly');
+  // A plate stands if everything on it is still there and unchanged, and no object has taken its name
   for (const e of had) {
     const on = Object.entries(e.a.packed.parts || {}),
-      ok = on.length && on.every(([id, h]) => by.get(id)?.hash === h) && e.a.packed.gap === gap;
+      ok = on.length && on.every(([id, h]) => by.get(id)?.hash === h) && e.a.packed.gap === gap && !objectHas(e.name);
     if (!ok) continue;
     kept.add(e.name);
     on.forEach(([id]) => used.add(id));
@@ -246,10 +251,6 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     byFilament.get(key).push(p);
   }
   const goingNames = had.filter((e) => !kept.has(e.name)).map((e) => e.name);
-  // A name an object of the project has is never a plate's: cad reads a name as an assembly first, so the plate would
-  // hide the object, and every command given the name refuses it (name.clash). The next free number is taken, and a
-  // plate being packed again under such a name is written under a free one (issue #868)
-  const objectHas = (name) => !!newNameClash(s.project, name, 'assembly');
   for (const [key, list] of byFilament) {
     const [material, filament] = [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)],
       beds = pack(list, { bed, gap });

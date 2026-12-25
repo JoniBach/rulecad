@@ -87,6 +87,35 @@ test('cad plates: a plate written before an object took its name is packed again
   }
 });
 
+test('cad plates: a plate nothing on which has changed is written under a free name too, once an object has its name', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    home(ws);
+    // (a printed clip on a rail: unlike an object's, its build does not change when the project gets another object)
+    write(ws, 'projects/home/assemblies/box.json', {
+      title: 'Box',
+      kind: 'fit',
+      items: [
+        { id: 'rail', beam: { profile: '2020-misumi-hfs5', length: 200 } },
+        { id: 'c', fitting: { kind: 'cable-clip', profile: '2020-misumi-hfs5' }, at: 'rail.top@100' },
+      ],
+    });
+    const names = () => cad.json('plates', 'home/box', '--json').plates.map((p) => p.name);
+    assert.deepEqual(names(), ['box-base-1']);
+    const file = path.join(ws, 'projects/home/assemblies/box-base-1.json');
+    names(); // (the first run copies the printer's rule set in, so the plate is packed again once more)
+    const was = fs.statSync(file).mtimeMs;
+    names();
+    assert.equal(fs.statSync(file).mtimeMs, was, 'the plate stands: nothing on it has changed');
+    write(ws, 'projects/home/objects/box-base-1.json', { name: 'box-base-1', version: '0.1.0', ...block });
+    write(ws, 'projects/home/objects/box-base-1.js', BOX);
+    assert.deepEqual(names(), ['box-base-2'], 'the plate does not stand under the name of the object');
+    assert.deepEqual(assemblies(ws), ['box-base-2.json', 'box.json']);
+  } finally {
+    done();
+  }
+});
+
 test("a filament's AMS slot is a whole number from 1 to 16: cad set refuses 99 and 0, and cad check fails a file that holds one", () => {
   const { ws, cad, done } = workspace();
   try {

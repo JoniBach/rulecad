@@ -48,6 +48,8 @@ test('the refusal offers five names at most, each a bought part, and none where 
   };
   // two letters swapped: the one meant is the guess
   assert.equal(offered(refusal('nema71'))[0], 'nema17');
+  // part of a name: the one that holds it is the guess, not a short name that is only as few letters (608 was m8)
+  assert.equal(offered(refusal('608'))[0], 'bearing-608');
   // a name many are close to (every bearing shares its first word): five at most, where there are more
   const bearings = kit.filter((n) => n.startsWith('bearing-'));
   assert.ok(bearings.length > 5, `more than five bearings in the kit (${bearings.length})`);

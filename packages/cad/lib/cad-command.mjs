@@ -18,7 +18,7 @@ import {
   trust,
   RULE_DIRS,
 } from './workspace.mjs';
-import { plainName, isPlainName } from './names.mjs';
+import { plainName } from './names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
 import { target, hasTarget } from './targets.mjs';
 import { locate, locateIn, build, pick, readObject, printer, pcbEngine } from './design.mjs';
@@ -2074,8 +2074,7 @@ function printStatus(st) {
 }
 
 async function machineCommand(what, ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly(what, ref);
   const m = await import('./machine.mjs'),
     s = await buildAssembly(ref);
   if (what === 'machine') {
@@ -2160,19 +2159,20 @@ async function gaitPlot(m, s, ref) {
   process.exitCode = r.ok ? 0 : 1;
 }
 
-// What cad kit, plates and order say of a name that is no assembly: that it is an object, where it is one (before issue
-// #542 they said there was nothing of that name), else that there is nothing of that name
+// What a command that takes an assembly (cad kit, plates, order, list, beams, frame, machine, plot) says of a name that
+// is none: that it is an object, where it is one, named in any way a design is (its variant, its release or its file's
+// path with it; before issue #542 they said there was nothing of that name), else that there is nothing of that name
 function needsAssembly(what, ref) {
   if (isAssembly(ref)) return;
-  const [project, rest] = String(ref).split('/'),
-    name = String(rest ?? '').split(/[:@]/)[0];
-  const object =
-    isPlainName(project) &&
-    isPlainName(name) &&
-    fs.existsSync(path.join(paths.project(project), 'objects', `${name}.json`));
+  let object = null;
+  try {
+    object = locate(String(ref).split('@')[0]);
+  } catch {
+    // (no object either)
+  }
   throw new Error(
     object
-      ? `cad ${what} works on an assembly (<project>/<assembly>), and ${project}/${name} is an object: name the assembly it is built into (cad new ${project}/<name> --assembly starts one)`
+      ? `cad ${what} works on an assembly (<project>/<assembly>), and ${object.project}/${object.name} is an object: name the assembly it is built into (cad new ${object.project}/<name> --assembly starts one)`
       : `cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`,
   );
 }
@@ -2395,8 +2395,7 @@ async function refuseFailing(ref, next) {
 
 // cad frame: a generated frame as it expands, and --expand writes the expansion into the assembly, to edit by hand
 async function frameCommand(ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad frame works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly('frame', ref);
   const { expandFrame, frameText } = await import('./framegen.mjs');
   const file = assemblyPath(ref),
     raw = readJson(file);
@@ -2490,8 +2489,7 @@ async function frameCommand(ref) {
 }
 
 async function listCommand(what, ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly(what, ref);
   const s = await buildAssembly(ref, [], assemblyOverrides(ref, sets())); // (--set item.variable=value, as cad check)
   if (what === 'list') {
     const { shoppingList, listText } = await import('./list.mjs'),

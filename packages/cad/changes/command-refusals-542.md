@@ -21,8 +21,8 @@ bump: minor
 - `cad compare --set` names its picture for the setting (`box-wide-vs-deep-h=30.png`), says it in the picture's title,
   and gives it as `set` in the `--json` answer. Both sides are built with the setting, as before. Before, the picture
   took the name of the comparison without the setting and replaced it.
-- `cad kit`, `cad plates` and `cad order` given an object say that it is an object and that they take an assembly.
-  Before, they said there was nothing of that name.
+- `cad kit`, `cad plates`, `cad order`, `cad list`, `cad beams`, `cad frame`, `cad machine` and `cad plot` given an
+  object say that it is an object and that they take an assembly. Before, they said there was nothing of that name.
 - `cad animate <project>/<object> --progress` says what it is doing on stderr while the mechanism is built, which can
   take minutes. Before, `--progress` was taken and nothing was shown.
 
