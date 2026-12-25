@@ -294,7 +294,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `bolt.nut` | info | In a standard thread (a steel nut, an insert or a tapped hole) a printed bolt's teeth shear first. | Nothing to do: size the bolt from its own thread. |
 | `bolt.strength` | info | What a printed bolt carries: its thread's shear and its shank, in its plastic. | Nothing to do: a figure to read. |
 | `captiveNut.drawn` | info | How a closed pocket for a captive nut is drawn: across flats and high, from the nut's figures and slack. | Nothing to do: the sizes to check on a test print. |
-| `captiveNut.pause` | info | Where to pause the print to drop the nut into its closed pocket: the height and the layer. | Set a pause in the slicer at that layer. |
+| `captiveNut.pause` | info | Where to pause the print to drop the nut into its closed pocket: the height, a whole number of layers, and the layer that ends there. | Set a pause in the slicer at that layer. |
 | `captiveNut.printable` | pass | A closed nut pocket prints: a flat floor and a 45° roof, nothing spans. | Nothing to do. |
 | `captiveNut.side` | info | Which side to bring the screw in from, so it pulls the nut on to the pocket's flat floor. | Bring the screw in from below, through the floor. |
 | `counterbore.diameter` | fail | A counterbore's diameter is smaller than the head once printed. | Make the seat at least the diameter the finding names. |
@@ -339,6 +339,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `lengthFor.chosen` | pass | The screw length chosen for the job: what it engages, and the room left before it bottoms out. | Nothing to do. |
 | `lengthFor.depth` | info | How deep to draw the blind hole for the length chosen. | Draw the hole that deep or deeper. |
 | `lengthFor.longer` | info | The next length up, and why it does not fit. | Nothing to do: a choice to read. |
+| `lengthFor.named` | pass, warn | A length written in the screw's name ('M3x20 cap'), judged against the joint: it fits, or it is too short, too long or not a length sold. The screw given back is the shortest sold that fits, which may be another. | Use the sold length the finding names, or change the stack or the far end so the length named fits. |
 | `lengthFor.shorter` | info | The next length down, and why it does not fit. | Nothing to do: a choice to read. |
 | `magnet.hold` | pass, warn, fail | Magnets' pull against the load they must hold, with the margin asked. | More or larger magnets, a smaller gap, or less load. |
 | `magnet.mass` | info | A magnet's mass. | Nothing to do: a figure to read. |
@@ -365,6 +366,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `pin.tolerance` | info | Filament is sold within a tolerance coarser than the fit asked. | Measure the reel the pin is cut from. |
 | `preload.force` | info | The clamp force a torque gives a screw, by its nut factor K. | Nothing to do: a figure to read. |
 | `preload.proof` | pass, warn, fail | A screw's preload against its proof load. | Tighten to less, or use a stronger class of screw. |
+| `printer.figure` | warn | A figure of the printer's is past what a printer plausibly has (a hole_comp over 1 mm): likelier a slip of the decimal point or a figure in another unit. It is used as it was given. | Check the figure in the printer's rule set, or the values handed in, and give it in the unit its rule names. |
 | `rules.not-loaded` | refused | A call reads a rule set that is not loaded yet. fixings, frames and motors load their rule sets when asked, so a page fetches only those it uses; the message names the set and the load to make. | Run the load the message gives first (await fixings.load(["m4"]), or load() for every set), then the call. |
 | `rules.unknown` | refused | load was given a name that is no set of the package's index (a path, an address, a set the package does not read, or a mistyped name): nothing is fetched. | Name the set as ruleSets() lists it, or the part it is of (thread, slot_nut). |
 | `screwLoad.margin` | pass, warn, fail | A screw's load against what it carries, with the margin asked. | A larger thread, more screws, or less load. |

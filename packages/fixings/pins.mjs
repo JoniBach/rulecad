@@ -541,6 +541,7 @@ export function pinModel(p, o = {}) {
       c = pr.n(k),
       clearance = fit === 'press' ? -c : c;
     rests.push(pr.rest('hole_comp'), pr.rest(k));
+    out.push(...pr.odd('hole_comp'));
     hole = {
       diameter: r3(d + comp + clearance),
       nominal: d,
