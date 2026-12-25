@@ -34,6 +34,8 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   (`material({ modulus: 2680, poisson: 0.36 })` is `{ modulus: 2680, poisson: 0.36, E: 2680, nu: 0.36 }`), and refuses
   a material that gives the modulus both ways, differently. `analyse`, `frame` and `layoutFrame` read their material
   through it, as do `@rulecad/topopt`, `@rulecad/gears`' `toothStress` and `@rulecad/flexures`' models.
+- **Sizes left out:** a grid with no `h` has cells of 1 mm, and a flat part analysed with no `thickness` is 1 mm thick.
+  Give both for a real part: at half the thickness it bends twice as far.
 - **3D:** give the grid `nz` too (`grid({ nx, ny, nz, h })`) and every node has x, y and z.
 - **Cells:** 4-node squares (bilinear, integrated at 2 × 2 Gauss points) or 8-node cubes (trilinear, 2 × 2 × 2). Each cell's density, 0 to 1, scales its
   stiffness (by `density ** penal`), so the same code analyses a part, a part filling only some of its thickness, and

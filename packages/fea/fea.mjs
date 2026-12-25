@@ -58,8 +58,8 @@ const listOf = (what, field, v, n, per, named = field) => {
   return v;
 };
 
-/** @typedef {{ nx: number, ny: number, nz?: number, h: number }} GridSize cells along x, y (and z for 3D), and their side in mm */
-/** @typedef {GridSize & { dim: 2 | 3, cells: number, nodes: number, dofs: number, cellDofs: number, edof: Int32Array, node: (i: number, j: number, k?: number) => number }} Grid */
+/** @typedef {{ nx: number, ny: number, nz?: number, h?: number }} GridSize cells along x, y (and z for 3D), and their side in mm (h: 1 mm unless given) */
+/** @typedef {GridSize & { h: number, dim: 2 | 3, cells: number, nodes: number, dofs: number, cellDofs: number, edof: Int32Array, node: (i: number, j: number, k?: number) => number }} Grid */
 /** @typedef {{ E: number, nu: number }} Material Young's modulus (MPa) and Poisson's ratio (or a rule set's { modulus, poisson }, as material() takes it) */
 
 // A cell's corners, in order: counter-clockwise from the lowest (then the same again a layer up, in 3D)
@@ -84,6 +84,7 @@ const CORNERS = {
 
 /**
  * A grid of square (2D) or cube (3D) cells, with each cell's unknowns: its corners in order, x, y (and z) for each.
+ * The cells' side h is 1 mm unless you give it.
  * @param {GridSize} size
  * @returns {Grid}
  */
@@ -1650,7 +1651,7 @@ function checkAnalysis(g, material, thickness, density, penal) {
 /**
  * Analyse a part: each cell's density (0 empty to 1 solid; Young's modulus scales with density^penal, never below
  * E × 1e-9 so empty cells don't leave the matrix singular), supports and loads. In 2D the part is a plate of the given
- * thickness; in 3D thickness is not used.
+ * thickness, 1 mm unless you give it; in 3D thickness is not used.
  * @param {{ grid: Grid, density: Float64Array, material: Material, thickness?: number, fixed: Uint8Array, loads: Float64Array[], penal?: number, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} o
  * @returns {{ u: Float64Array[], thin: { share: number, cells: number }, adrift: number[], compliance: number[], stress: Float64Array[], surface: Float64Array[], findings: import('./finding-type.mjs').Finding[], deflection: { most: number, at: number[] }[], warning?: string }}
  *   warning: the solver's (solve()), handed on: multigrid on a grid it couldn't halve far, so slow. compliance: f · u per load (N·mm): the work the load does; lower is stiffer. stress: each cell's von Mises stress
