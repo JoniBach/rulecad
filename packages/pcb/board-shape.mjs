@@ -189,8 +189,13 @@ export function leastCopper(e) {
   if (e.shape === 'hole_with_polygon_pad') return leastAcross(e.pad_outline);
   return Math.min(e.rect_pad_width, e.rect_pad_height);
 }
-// Is the outline convex (it turns one way at every corner)? An L, or a pad with a notch, is not
-function convex(points) {
+// Is the outline convex (it turns one way at every corner)? An L, or a pad with a notch, is not. (A point given twice
+// running, as where an outline ends on the point it began at, is one corner: taken as two, neither would show the turn)
+function convex(outline) {
+  const points = outline.filter((q, i) => {
+    const next = outline[(i + 1) % outline.length];
+    return Math.hypot(next.x - q.x, next.y - q.y) > 1e-9;
+  });
   let turn = 0;
   for (let i = 0; i < points.length; i++) {
     const a = points[i],

@@ -131,6 +131,42 @@ test("a slot's ring in an L-shaped pad is measured where the pad's inner corner 
   absClose(ringOf(slotIn(SQUARE)), 0.35, 1e-9, 'in the whole square: the ring at its ends, as before');
 });
 
+test('an outline that gives a point twice, or ends on the point it began at, is measured the same', () => {
+  // (the inner corner given twice; and the outline begun and ended at it)
+  for (const [what, outline] of [
+    ['the inner corner twice', [...L.slice(0, 4), L[3], ...L.slice(4)]],
+    ['begun and ended at the inner corner', [...L.slice(3), ...L.slice(0, 4)]],
+  ])
+    absClose(ringOf(slotIn(outline)), 0.15 * Math.SQRT2 - 0.1, 1e-9, what);
+});
+
+test("a via in a turned outline drawn to the fab's smallest via pad is not failed by a rounding", async () => {
+  const bare = await render({ center: { x: 0, y: 0 }, width: 20, height: 20, thickness: 1.6, track: 0.25, nets: {} });
+  const w = jlcpcb.via_pad / 2;
+  const at = (deg) => {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    return [
+      [-1, -w],
+      [1, -w],
+      [1, w],
+      [-1, w],
+    ].map(([x, y]) => ({ x: x * c - y * s, y: x * s + y * c }));
+  };
+  const pads = Array.from({ length: 90 }, (_, deg) => slotIn(at(deg)));
+  const under = pads.find((e) => leastCopper(e) < jlcpcb.via_pad);
+  assert.ok(under, 'some turn comes out a rounding under the figure');
+  const via = { ...under, hole_shape: 'circle', hole_diameter: jlcpcb.via_hole, hole_offset_x: 0, hole_offset_y: 0 };
+  delete via.hole_width;
+  delete via.hole_height;
+  // (a surface pad of the same pin round it, so the hole is a via in a pad)
+  const pad = { type: 'pcb_smtpad', shape: 'rect', x: -2, y: -2, width: 4, height: 4, layer: 'top', port_hints: ['1'] };
+  const found = await checks([...bare, { ...pad, pcb_smtpad_id: 'around' }, via], { jlcpcb });
+  assert.equal(viaSize(found), undefined, `no via size failure (the check said: ${said(found)})`);
+  const small = { ...via, hole_diameter: jlcpcb.via_hole - 0.01 };
+  const bad = await checks([...bare, { ...pad, pcb_smtpad_id: 'around' }, small], { jlcpcb });
+  assert.equal(viaSize(bad)?.level, 'fail', `a hole 0.01 mm under still fails (the check said: ${said(bad)})`);
+});
+
 test("the board check fails that thin ring, and passes the same slot in the pad's whole square", async () => {
   const bare = await render({ center: { x: 0, y: 0 }, width: 20, height: 20, thickness: 1.6, track: 0.25, nets: {} });
   const ringFinding = (f) => f.find((x) => x.code === 'pcb.ring');

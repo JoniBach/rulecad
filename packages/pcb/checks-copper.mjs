@@ -364,8 +364,10 @@ export function ringsAndVias({ json, jlcpcb: jlc, asSourceVia }) {
     wantOf = (h) => (h.via ? (jlc.via_annular ?? jlc.annular) : jlc.annular);
   // (a via's hole by its narrowest drill and its pad by its smallest copper width, whatever their shapes: a slotted
   // via, or one in a rectangular or oval pad, has no hole_diameter or outer_diameter to read, and used to pass)
+  // (1e-9: a width measured across a turned outline can come out a rounding under the figure it was drawn to)
   const badVias = rings.filter(
-      (h) => h.via && !asSourceVia(h.e) && (leastDrill(h.e) < jlc.via_hole || leastCopper(h.e) < jlc.via_pad),
+      (h) =>
+        h.via && !asSourceVia(h.e) && (leastDrill(h.e) < jlc.via_hole - 1e-9 || leastCopper(h.e) < jlc.via_pad - 1e-9),
     ),
     thinRings = rings.filter((h) => !asSourceVia(h.e) && h.ring < leastOf(h) - 1e-9),
     smallRings = rings.filter((h) => !asSourceVia(h.e) && h.ring >= leastOf(h) - 1e-9 && h.ring < wantOf(h) - 1e-9);
