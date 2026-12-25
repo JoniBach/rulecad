@@ -203,8 +203,15 @@ the insert is drawn squeezed in its column while `magazine` itself is printed op
 - The bead at the leaf's tip: a leaning leaf would otherwise touch a vertical tab below its tip.
 - The sear's tooth stands past the tray's edge, so its underside there is cut at 45° to print.
 - Pins go through walls, not floors: a tray's floor faces outward, so a pin through it would point into air.
-- `strain_limit` is 2%, the working guess until the flexure bench's plates are measured. Don't leave the launcher
-  cocked: PLA creeps.
+- The strain limit goes with the plastic. The in-line action prints in PETG, whose limit is 1.25% (`petg.strength` over
+  `petg.modulus`, 34 / 1810 = 1.88%, over the design's `safety` of 1.5), and its springs are shaped to keep under 80% of
+  that, 1.00%. The project's plastic, in `project.json`, is PETG for it.
+- The pinned-cartridge pistol was sized for PLA, and its objects still name PLA: its `strain_limit` in
+  `rules/launcher.json` is 2%, the working guess until the flexure bench's plates are measured. The in-line action does
+  not read it. The pistol's snap pins are the exception to their own objects' plastic: a check judges a printed fixing
+  in the project's plastic, so `cad check launcher/pin` gives PETG's allowance (4.13%), where PLA's is 3.2% and the
+  pins bend 3.1% at most.
+- Don't leave the pistol cocked: PLA creeps.
 
 ## Still to do
 
