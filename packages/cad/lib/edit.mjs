@@ -14,7 +14,8 @@ import { paths, printerOf, ruleSetOf, RULE_DIRS } from './workspace.mjs';
 import { host, readOwnText, kitFile } from './host.mjs';
 import { plainName, isPlainName } from './names.mjs';
 import { locate, readObject, objectSets } from './design.mjs';
-import { resolve, evaluate, peekRuleSet, isName, fmt, noRuleSet } from './rules.mjs';
+import { resolve, peekRuleSet, isName, fmt, noRuleSet } from './rules.mjs';
+import { evaluateNamed } from './expressions.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
 import { framesContext } from './beams.mjs';
 import { plasticNamed, plasticOf, FOOT_NAMES, JOIN_NAMES } from './fittings.mjs';
@@ -395,16 +396,18 @@ function numFor(a, project) {
       // (a rule set that can't be read gives no values here: cad check names it)
     }
   }
+  const names = Object.keys(values);
   const lookup = (n) => {
     const p = n.split('.');
     let v = values;
     for (const k of p) v = v?.[k];
-    if (typeof v === 'string') v = evaluate(v, (k) => lookup(k.includes('.') ? k : `${p.slice(0, -1).join('.')}.${k}`));
+    if (typeof v === 'string')
+      v = evaluateNamed(v, (k) => lookup(k.includes('.') ? k : `${p.slice(0, -1).join('.')}.${k}`), names);
     if (typeof v !== 'number')
       throw Object.assign(new Error(`"${n}" is not a rule this check can read`), { code: 'edit.unread' });
     return v;
   };
-  return (x) => evaluate(x, lookup);
+  return (x) => evaluateNamed(x, lookup, names);
 }
 
 /**
@@ -807,6 +810,10 @@ function exprsIn(root, node, v, at, out = new Map()) {
     for (const [k, x] of Object.entries(v)) if (n.properties[k]) exprsIn(root, n.properties[k], x, `${at}.${k}`, out);
   return out;
 }
+// The items an expression names, hyphens and all (key-0-1.lift): each run of letters, digits, _ and - before a dot that
+// is an item's id, and in one like 2-lid.lift the lid after the minus
+const itemsNamed = (x, isItem) =>
+  [...String(x).matchAll(/(?<![\w.])(?=([a-z][\w-]*)\.[a-z_])/gi)].map((m) => m[1]).filter((n) => isItem(n));
 // What is wrong with one expression, as the build would say it, or null
 function exprProblem({ x, node }, { uses, isItem, sets, project }) {
   let fromItem = false;
@@ -840,13 +847,13 @@ function exprProblem({ x, node }, { uses, isItem, sets, project }) {
     }
     let v = rules[p[1]]?.value;
     for (const k of p.slice(2)) v = v?.[k];
-    if (typeof v === 'string') v = evaluate(v, (k) => lookup(k.includes('.') ? k : `${p[0]}.${k}`));
+    if (typeof v === 'string') v = evaluateNamed(v, (k) => lookup(k.includes('.') ? k : `${p[0]}.${k}`), uses);
     if (typeof v !== 'number') throw new Error(`"${n}" isn't a number`);
     return v;
   };
   let v;
   try {
-    v = evaluate(x, lookup);
+    v = evaluateNamed(x, lookup, [...uses, ...itemsNamed(x, isItem)]);
   } catch (e) {
     return e.message;
   }

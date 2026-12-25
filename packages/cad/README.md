@@ -598,8 +598,10 @@ another site unseen.
   device or a pipe is refused, and a model that is one is left out with a note. A character in a model's name that
   doesn't print (a bell, an escape code) is written in its note as its code, `\u{7}`.
 
-- An object or rule set named with a hyphen (`mx-switch`) is read with an underscore in expressions
-  (`mx_switch.housing_top`), since a hyphen there is a minus.
+- A rule set, an object or an assembly's item named with a hyphen (`mx-switch`, `far-post`), or a rule set that starts
+  with a digit (`28byj48`), is read in an expression as it is written (`mx-switch.housing_top`, `far-post.h`,
+  `28byj48.shaft_diameter`), so put spaces round a minus that comes before such a name. An object's own variables also
+  take an underscore for the hyphen (`mx_switch.housing_top`).
 - Rule-set, project, object, layout, problem and assembly names are plain: letters, digits, `-` and `_`, starting with
   a letter or digit (`x1c`, `m1_6`, `profile-2020-bosch`). Each becomes part of a file's name (`rules/x1c.json`,
   `projects/keyboard/`), so a name with a space, a dot, a slash or a backslash is refused, with the file and field it
