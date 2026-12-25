@@ -63,6 +63,7 @@ import { engineId, packageVersion, materialise, files as filesOf, inRelease } fr
 import { importsIn, projectDigest, designCode } from './design-reads.mjs';
 import { satisfies } from '@rulecad/versions';
 import { plainName, isObjectRefName, isWorkspacePath } from './names.mjs';
+import { programLimit } from './programs.mjs';
 
 // A kept build's key takes what cad writes in a project itself (the assembly and plate files directly in its
 // assemblies/ folder), which the sandbox never lets a design import, by name alone: so a plate packed again or an
@@ -993,10 +994,15 @@ export const readObject = (d) => {
 };
 
 // A design that doesn't parse: JavaScript's own error says what it met but not where, so ask Node to check the file
-// and add the line it stopped at
+// and add the line it stopped at. Node only reads the one file, so it is given a few seconds (programLimit): where it
+// has not answered by then it is stopped, and the error is said as it is, without its line
 function syntaxAt(e, d) {
   if (e?.name !== 'SyntaxError' || e.line || host.name !== 'node') return e;
-  const r = spawnSync(process.execPath, ['--check', d.js], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['--check', d.js], {
+    encoding: 'utf8',
+    timeout: programLimit('parse'),
+    killSignal: 'SIGKILL',
+  });
   const m = r.status ? String(r.stderr).match(/^(?:file:\/\/)?.*?:(\d+)\r?\n(.*)\r?\n/) : null;
   if (m) {
     e.line = Number(m[1]);

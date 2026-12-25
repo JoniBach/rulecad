@@ -117,16 +117,20 @@ function stlNotes(parts) {
 
 // --open: the 3MF in Bambu Studio (macOS), else whatever opens .3mf files (each found on PATH, never in the workspace:
 // lib/programs.mjs). Where it can't be opened (no Bambu Studio, no program for .3mf files), a plain refusal that says
-// the file is written all the same, and where, never the program's own words alone (issue #526)
+// the file is written all the same, and where, never the program's own words alone (issue #526). The opener alone
+// has no time limit (timeout 0; lib/programs.mjs gives every other program one): on a computer with no desktop to
+// hand the file to, xdg-open runs the slicer itself and ends when the person closes it, and stopping it there would
+// close the slicer they are looking at
 const openInSlicer = (f) => {
+  const options = /** @type {const} */ ({ stdio: 'pipe', timeout: 0 });
   try {
     if (process.platform === 'darwin')
-      runProgram('open', ['-a', 'Bambu Studio', f], { stdio: 'pipe' }, 'open, which opens the file in Bambu Studio,');
+      runProgram('open', ['-a', 'Bambu Studio', f], options, 'open, which opens the file in Bambu Studio,');
     else
       runProgram(
         process.platform === 'win32' ? 'explorer' : 'xdg-open',
         [f],
-        { stdio: 'pipe' },
+        options,
         process.platform === 'win32'
           ? "explorer, Windows' file browser,"
           : 'xdg-open, which opens a file in its program,',

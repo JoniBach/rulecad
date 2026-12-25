@@ -184,6 +184,8 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `poses` | pass | The poses checked. | Nothing to do. |
 | `power.supply` | warn | There is no supply among the bought items, so nothing checks the power. | Add a supply as a bought item. |
 | `print.reference` | pass | An object marked as a reference is not printed, so it gets no print checks. | Nothing to do. |
+| `program.limit` | refused | CAD_PROGRAM_SECONDS, the longest a program cad starts (git, gh) may run, is not a number of seconds, 0 or more. | Set it to a number of seconds (0 for no limit), or take it out of the environment for the usual limits. |
+| `program.stalled` | refused | A program cad started (git, or gh for a short link) had not finished within its time limit, so cad stopped it. The message names the program and what cad was doing. | Put right what held it up (a slow or broken network, a password or sign-in it was waiting for), then run the command again. CAD_PROGRAM_SECONDS, in seconds, gives the programs longer (0 for no limit). |
 | `project.exists` | pass, refused | cad new was asked for a project that is there already: nothing to change, or it would change fields. | Change its fields with cad set <project> field=value. |
 | `project.material` | pass, refused | The project's material, from which printed fittings are sized, or that it is not a material the kit knows. | Name a material rule set (pla, petg, ...). |
 | `project.missing` | refused | There is no such project. | Make it with cad new <project>. |

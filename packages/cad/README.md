@@ -155,9 +155,8 @@ npx cad check bathroom/soap-tray --json          # findings as data: each with a
 schema, or variables that no longer resolve.
 
 Options go before or after the names, and an option's value follows it or is joined to it by an `=` (`--bump minor`,
-`--bump=minor`); a misspelt command or option is
-refused by name, and so is an option the command does not take (`cad status home --torque 5`): `cad help` lists the
-commands, and `cad help <command>` (or `cad <command> --help`) one command's forms and every option it takes; `--json`
+`--bump=minor`); a misspelt command or option is refused by name, and so is an option the command does not take
+(`cad status home --torque 5`): `cad help` lists the commands, and `cad help <command>` (or `cad <command> --help`) one command's forms and every option it takes; `--json`
 gives the answer as data on every command that answers with data, and is refused on the few that answer only in words
 (What `--json` answers, below).
 
@@ -662,6 +661,10 @@ A release is a git commit and tag, so the workspace must be in a git repository 
 with a name and email address set (`git config user.name`, `git config user.email`); `cad release` says what to run if
 either is missing. If git refuses the commit or the tag (a hook that fails), the version and changelog are put back as
 they were, and the release can simply be run again.
+
+git is given a time limit and is told not to ask for a password at the terminal, so a `--push` that cannot sign in or is held
+up by the network ends with the release made and a line saying it was not pushed, rather than waiting
+([Programs cad starts](docs/running-designs.md#programs-cad-starts)).
 
 `cad printed` logs what you printed and how it came out in `prints.jsonl`; `cad history` shows releases and prints
 together.

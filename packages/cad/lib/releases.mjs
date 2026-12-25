@@ -28,6 +28,7 @@ import { rawNumbers, rawTexts } from './raw-numbers.mjs';
 import { checkDesign, writeDesign, removeDesign } from './own-files.mjs';
 import { setAt } from './jsonedit.mjs';
 import { since, projectFile, KINDS } from './status.mjs';
+import { stalledAgain } from './programs.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -72,6 +73,7 @@ function releasable() {
   try {
     git('rev-parse', '--is-inside-work-tree');
   } catch (e) {
+    stalledAgain(e); // (git stopped at its time limit is said as that, not as a folder that is no repository)
     if (e.code === 'ENOENT')
       throw new Error(
         'not released: a release is kept in git (a commit and a tag), and git is not installed on this computer. Install it (https://git-scm.com), then release again',
@@ -83,7 +85,8 @@ function releasable() {
   try {
     git('var', 'GIT_AUTHOR_IDENT');
     git('var', 'GIT_COMMITTER_IDENT');
-  } catch {
+  } catch (e) {
+    stalledAgain(e);
     throw new Error(
       'not released: git has no name and email address to put on the release. Run git config user.name "Your Name" and git config user.email "you@example.com" (add --global to use them in every repository), then release again',
     );
@@ -110,15 +113,16 @@ function commitAndTag(list, subject, tag, message, kept, { push = false, trailer
   const head = (() => {
     try {
       return git('rev-parse', '--verify', '-q', 'HEAD');
-    } catch {
+    } catch (e) {
+      stalledAgain(e);
       return null; // (a repository with no commit yet)
     }
   })();
   let index = null;
   try {
     index = git('write-tree'); // what is staged now, to stage again
-  } catch {
-    // (an index git can't write as a tree: the release's files are unstaged instead)
+  } catch (e) {
+    stalledAgain(e); // (any other failure: an index git can't write as a tree; the release's files are unstaged instead)
   }
   let step = 'commit';
   try {
@@ -168,8 +172,8 @@ function changelog(dir, heading, message, reasons) {
   try {
     for (const e of entries(git('show', `HEAD:./${logFile}`)))
       if (e.startsWith(same)) committed.set(e.split('\n')[0], (committed.get(e.split('\n')[0]) || 0) + 1);
-  } catch {
-    // (no commit yet, or the changelog was never committed: every entry for this release is a leftover)
+  } catch (e) {
+    stalledAgain(e); // (else no commit yet, or the changelog was never committed: every entry here is a leftover)
   }
   const old = fs.existsSync(insideWorkspace(f))
     ? entries(readOwnText(f))

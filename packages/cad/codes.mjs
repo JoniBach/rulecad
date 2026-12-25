@@ -868,6 +868,18 @@ export const codes = {
     meaning: 'An object marked as a reference is not printed, so it gets no print checks.',
     fix: 'Nothing to do.',
   },
+  'program.limit': {
+    levels: ['refused'],
+    meaning:
+      'CAD_PROGRAM_SECONDS, the longest a program cad starts (git, gh) may run, is not a number of seconds, 0 or more.',
+    fix: 'Set it to a number of seconds (0 for no limit), or take it out of the environment for the usual limits.',
+  },
+  'program.stalled': {
+    levels: ['refused'],
+    meaning:
+      'A program cad started (git, or gh for a short link) had not finished within its time limit, so cad stopped it. The message names the program and what cad was doing.',
+    fix: 'Put right what held it up (a slow or broken network, a password or sign-in it was waiting for), then run the command again. CAD_PROGRAM_SECONDS, in seconds, gives the programs longer (0 for no limit).',
+  },
   'project.exists': {
     levels: ['pass', 'refused'],
     meaning: 'cad new was asked for a project that is there already: nothing to change, or it would change fields.',

@@ -159,6 +159,7 @@ export const MINUTES = {
   'test/defects.test.mjs': 0.3,
   'packages/cad/test/names.test.mjs': 0.3,
   'packages/cad/test/cli-inputs.test.mjs': 0.4, // (an estimate, new with issue #541: 26 s on a laptop)
+  'packages/cad/test/program-limits.test.mjs': 0.3, // (an estimate, new with issue #812: 20 s on a laptop)
   'packages/cad/test/sandbox-imports.test.mjs': 0.3,
   'packages/topopt/test/readme.test.mjs': 0.9, // (estimates, new with issue #431: the README blocks run on a laptop,
   'packages/frames/test/readme.test.mjs': 0.5, //  their slow blocks left out; not yet timed on CI)
