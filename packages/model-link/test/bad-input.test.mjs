@@ -2,7 +2,19 @@
 // wrote it is read (issue #547; the review's findings viewer-links-14 and viewer-links-15, journey-libraries-10).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromGist, fromParts, fromSTL, fromTriangles, partsOf, stl, threemf, triangles } from '@rulecad/model-link';
+import {
+  check,
+  decode,
+  encode,
+  fromGist,
+  fromParts,
+  fromSTL,
+  fromTriangles,
+  partsOf,
+  stl,
+  threemf,
+  triangles,
+} from '@rulecad/model-link';
 import { codes } from '@rulecad/model-link/codes';
 
 const corner = [
@@ -61,6 +73,12 @@ test('fromParts, stl and threemf name what they were not given', async () => {
   assert.throws(() => stl(raw), refused('link.input', 'm', /^stl: give a model.*got a list.*stlFile/));
   assert.throws(() => /** @type {any} */ (stl)(), refused('link.input', 'm', /got nothing/));
   await assert.rejects(threemf(raw), refused('link.input', 'm', /^threemf: give a model/));
+});
+
+test('a link that places no shapes is still a sound link, of no parts', async () => {
+  const empty = /** @type {any} */ ({ title: 'nothing yet', shapes: [], place: [] });
+  assert.deepEqual(check(empty), []);
+  assert.deepEqual((await decode(await encode(empty))).parts, []);
 });
 
 test("a short link past GitHub's hourly limit says when to try again", async (t) => {

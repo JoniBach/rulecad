@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keys, width, depth, fromKLE } from '@rulecad/keyboard-layout';
+import { codes } from '@rulecad/keyboard-layout/codes';
 
 const any = (x) => /** @type {any} */ (x);
 
@@ -49,4 +50,20 @@ test('fromKLE reads raw data whose legends look like its settings, and refuses a
     ['Q'],
   ]);
   assert.throws(() => fromKLE('[{w:"1.5"},"Tab"],["Q"]'), /width of key "Tab"/);
+});
+
+test('each refusal carries a code the package lists, the field refused and what it got', () => {
+  const refused = (code, field, got) => (e) => {
+    assert.ok(codes[code], `${code} is listed`);
+    assert.deepEqual([e.code, e.field, e.got], [code, field, got]);
+    return true;
+  };
+  const of = (k) => () => keys(any({ rows: [[k]] }));
+  assert.throws(of(['Tab', '1.5']), refused('layout.input', 'u', '1.5'));
+  assert.throws(of({ gap: '1' }), refused('layout.input', 'gap', '1'));
+  assert.throws(of(3), refused('layout.input', 'key', 3));
+  assert.throws(() => keys(any({ rows: [3] })), refused('layout.input', 'row', 3));
+  assert.throws(() => keys(any({})), refused('layout.input', 'rows', undefined));
+  assert.throws(() => fromKLE(any({})), refused('layout.kle', 'kle', any({})));
+  assert.throws(() => fromKLE('hello'), refused('layout.kle', 'kle', 'hello'));
 });

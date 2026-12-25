@@ -2,6 +2,11 @@
 title: widths that are not numbers refused, decals left out
 bump: minor
 ---
+### Added
+
+- Refusals carry a code for programs (`layout.input`, `layout.kle`), with the field refused and what it got; the codes
+  are listed in `@rulecad/keyboard-layout/codes`.
+
 ### Changed
 
 - A key width that is not a number above 0 is refused, naming the key (#547). A width written as text (`["Tab", "1.5"]`)

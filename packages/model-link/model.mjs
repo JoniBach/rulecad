@@ -85,6 +85,11 @@ export function fromParts(list) {
         { field: `list[${i}].triangles`, got: x?.triangles },
       );
   });
+  return joined(list);
+}
+// fromParts() once its list is known to be sound; spread() comes here itself, as a link may place no shapes at all (an
+// assembly of nothing yet), which is a model of no parts and not a mistake
+function joined(list) {
   const m = fromTriangles(list.flatMap((x) => x.triangles)),
     parts = [];
   // fromTriangles drops triangles that snapping collapses, so count each part's survivors in order
@@ -151,7 +156,7 @@ export function spread(m) {
       triangles: triangles(sh).map((tri) => tri.map(at)),
     };
   });
-  return { ...meta, ...fromParts(list) };
+  return { ...meta, ...joined(list) };
 }
 
 // fromShapes(parts) for tools: [{ shape, role, label, triangles (local), matrix: 12 numbers, name }] -> { shapes, place }

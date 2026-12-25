@@ -12,20 +12,32 @@
 /** @typedef {{ rows: (KeySpec[] | { keys: KeySpec[], [property: string]: any })[], defaults?: object, title?: string }} Layout */
 /** @typedef {{ label: string, u: number, units: number, row: string | number, index: number, col: number, x: number, y: number, [property: string]: any }} Key */
 
+// Refuses input as every library of the kit does (packages/fea/refuse.mjs): an Error with the words as its message
+// and, for programs, its code (codes.mjs), the field refused and the value it got
+/** @param {string} code @param {string} text @param {{ field: string, got?: unknown }} refused @returns {never} */
+function refuse(code, text, { field, got }) {
+  throw Object.assign(new Error(text), { code, field, got });
+}
+
 // A value as a message shows it: "1.5" in quotes when it is text, NaN as NaN, "nothing" where it is left out
 const shown = (v) => (v === undefined ? 'nothing' : typeof v === 'number' ? String(v) : JSON.stringify(v));
 // A key's width, refused unless it is a number above 0: text would join onto the positions ("1.5" after -0.75 is
 // "-0.751.5"), and a width of 0 or less would put keys on top of each other
 const checkWidth = (label, u) => {
   if (typeof u !== 'number' || !Number.isFinite(u) || u <= 0)
-    throw new Error(
+    refuse(
+      'layout.input',
       `the width of key ${shown(label)} is a number above 0, in key units, such as 1.5 (got ${shown(u)})`,
+      { field: 'u', got: u },
     );
 };
 // A key as { label, u, …properties }
 const key = (k) => {
   if (typeof k !== 'string' && (!k || typeof k !== 'object'))
-    throw new Error(`a key is a label ("Q"), [label, units] or an object with a label (got ${shown(k)})`);
+    refuse('layout.input', `a key is a label ("Q"), [label, units] or an object with a label (got ${shown(k)})`, {
+      field: 'key',
+      got: k,
+    });
   const made =
     typeof k === 'string' ? { label: k, u: 1 } : Array.isArray(k) ? { label: k[0], u: k[1] ?? 1 } : { u: 1, ...k };
   checkWidth(made.label, made.u);
@@ -34,19 +46,29 @@ const key = (k) => {
 const rowOf = (r) => {
   const row = Array.isArray(r) ? { keys: r } : r;
   if (!row || typeof row !== 'object' || (row.keys !== undefined && !Array.isArray(row.keys)))
-    throw new Error(`a row is a list of keys, or an object with its keys as a list (got ${shown(r)})`);
+    refuse('layout.input', `a row is a list of keys, or an object with its keys as a list (got ${shown(r)})`, {
+      field: 'row',
+      got: r,
+    });
   return row;
 };
 // A layout's rows, refused by name where it has none to read (a layout of no rows, { rows: [] }, is a layout)
 const rowsOf = (layout) => {
-  if (!Array.isArray(layout?.rows)) throw new Error('a layout is { rows: [ … ] }: a list of rows, each a list of keys');
+  if (!Array.isArray(layout?.rows))
+    refuse('layout.input', 'a layout is { rows: [ … ] }: a list of rows, each a list of keys', {
+      field: 'rows',
+      got: layout?.rows,
+    });
   return layout.rows.map(rowOf);
 };
 // A gap between keys: { "gap": 0.5 } in a row, in key units (no key there, but the keys after it move along)
 const isGap = (k) => k && typeof k === 'object' && !Array.isArray(k) && k.gap != null && k.label == null;
 const gapOf = (k) => {
   if (typeof k.gap !== 'number' || !Number.isFinite(k.gap))
-    throw new Error(`a gap is a number, in key units, such as 0.5 (got ${shown(k.gap)})`);
+    refuse('layout.input', `a gap is a number, in key units, such as 0.5 (got ${shown(k.gap)})`, {
+      field: 'gap',
+      got: k.gap,
+    });
   return k.gap;
 };
 
@@ -117,7 +139,8 @@ export const project = (layout, fields = []) =>
  */
 export function fromKLE(kle) {
   const data = typeof kle === 'string' ? parseRaw(kle) : kle;
-  if (!Array.isArray(data)) throw new Error("this isn't a keyboard-layout-editor layout (a list of rows)");
+  if (!Array.isArray(data))
+    refuse('layout.kle', "this isn't a keyboard-layout-editor layout (a list of rows)", { field: 'kle', got: kle });
   // (ghost: KLE's g holds for every key after it, in later rows too, until it is set again; its d is for one key)
   const seen = { notes: new Set(), ghost: false, decals: 0, ghosts: 0 },
     settings = data.filter((row) => row && typeof row === 'object' && !Array.isArray(row)), // the layout's own
@@ -183,7 +206,10 @@ function parseRaw(text) {
   try {
     return rows(JSON.parse(quoted));
   } catch {
-    throw new Error("this isn't keyboard-layout-editor data: paste its Raw data, or use its JSON download");
+    refuse('layout.kle', "this isn't keyboard-layout-editor data: paste its Raw data, or use its JSON download", {
+      field: 'kle',
+      got: text,
+    });
   }
 }
 

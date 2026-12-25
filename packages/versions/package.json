@@ -4,12 +4,20 @@
   "description": "Semver for physical parts: a change to what other parts fit against is major, so you know when an old print stops fitting.",
   "type": "module",
   "exports": {
-    "types": "./versions.d.mts",
-    "default": "./versions.mjs"
+    ".": {
+      "types": "./versions.d.mts",
+      "default": "./versions.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    }
   },
   "files": [
     "versions.mjs",
     "versions.d.mts",
+    "codes.mjs",
+    "codes.d.mts",
     "README.md",
     "LICENSE"
   ],

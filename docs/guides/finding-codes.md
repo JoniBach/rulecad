@@ -784,6 +784,13 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `worm.locks` | pass, info | Whether the wheel can turn the worm back: it locks while the lead angle is under the friction angle. | For a drive that must hold its load, a smaller lead angle; for one that must run back, a larger. |
 | `worm.ratio` | info | The worm's turns for one turn of the wheel, and its lead angle. | Nothing to do: a figure to read. |
 
+## @rulecad/keyboard-layout
+
+| Code | Levels | What it means | What to do |
+|---|---|---|---|
+| `layout.input` | refused | A layout that cannot be read: no list of rows, a row or a key of the wrong kind, a key's width that is not a number above 0, or a gap that is not a number. | Put right what the message names: widths and gaps are numbers in key units (1.5, not "1.5"). |
+| `layout.kle` | refused | What fromKLE was given is not a layout from keyboard-layout-editor.com. | Paste the whole of the site's Raw data, or give its JSON download. |
+
 ## @rulecad/model-link
 
 | Code | Levels | What it means | What to do |
@@ -1053,4 +1060,10 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `var.unknown-rule` | refused | An expression names a rule that its set does not have, or a rule name that is not <set>.<rule>. | Correct the name (the message offers the nearest). |
 | `var.unknown-set` | refused | An expression names a rule set that is not in uses. | Add the set to uses, or correct the name (the message offers the nearest). |
 | `var.value` | refused | A variable has no value. | Give it a value: a number, an expression or a rule. |
+
+## @rulecad/versions
+
+| Code | Levels | What it means | What to do |
+|---|---|---|---|
+| `versions.input` | refused | A snapshot given to compare lacks its object, entries or js, or a version, a range or a kind of release is not written as one. | Give each snapshot as { object, entries, js }, a version as 1.2.0 and a range as ^1.2.0, ~1.2.0 or 1.2.0; the error's field says which was refused. |
 
