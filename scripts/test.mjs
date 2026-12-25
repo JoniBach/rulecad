@@ -100,6 +100,7 @@ export const MINUTES = {
   'packages/cad/test/holds.test.mjs': 0.7,
   'packages/cad/test/start.test.mjs': 0.7,
   'packages/cad/test/release-faults.test.mjs': 0.7,
+  'packages/cad/test/command-inputs.test.mjs': 0.6, // (an estimate, new with issue #542: 40 s here, beside other work)
   'packages/gears/test.mjs': 0.6,
   'packages/fixings/test.mjs': 0.6,
   'packages/cad/test/jig-defects.test.mjs': 0.6,
