@@ -41,8 +41,8 @@ const THREADS_FROM = { 3: 8_000, 2: 50_000 };
 
 // ctl, shared with every worker: [0] the job's generation, [1] the operator id, [2] workers done, [3] registrations
 // acknowledged, [4] held by the worker taking V8's gc (one at a time), [5] the job (0 a product, 1 + c a smoothing
-// sweep of colour c), [6] the first worker to stop (its index + 1), marked only once its reason is written, [8 + w]
-// worker w's signs of life
+// sweep of colour c), [6] the first worker to stop (its index + 1), marked only once its reason is written (or could
+// not be), [8 + w] worker w's signs of life
 const GEN = 0,
   OP = 1,
   DONE = 2,
@@ -445,17 +445,22 @@ if (!isMainThread && workerData?.ctl) {
   // Stopping, for whatever reason it can still say: said first, whole, in this worker's own part of the shared text
   // (so two that stop at once never write the same bytes), and only then is the worker marked stopped and the main
   // thread woken to read it. Before, the mark came first, and a main thread that looked between the two read no
-  // reason: "worker thread 1 of 3 stopped", its exit code lost.
+  // reason: "worker thread 1 of 3 stopped", its exit code lost. The mark itself never waits on the reason: a worker
+  // that cannot write one (no memory left for it, say) is still marked, and reported at once with no reason, as it was
+  // when the mark came first.
   let why = '';
   const stopped = (said) => {
-    const text = new Uint8Array(CAUSE_BYTES);
-    new TextEncoder().encodeInto(said, text); // (whole characters only: a reason too long is never cut inside one)
-    cause.set(text, index * CAUSE_BYTES);
-    // (exit-slowly, the fault for a test: a pause between the two, six of the main thread's looks long)
-    if (fault === 'exit-slowly') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
-    Atomics.compareExchange(ctl, DEAD, 0, index + 1);
-    Atomics.notify(ctl, DONE);
-    Atomics.notify(ctl, ACK);
+    try {
+      const text = new Uint8Array(CAUSE_BYTES);
+      new TextEncoder().encodeInto(said, text); // (whole characters only: a reason too long is never cut inside one)
+      cause.set(text, index * CAUSE_BYTES);
+      // (exit-slowly, the fault for a test: a pause between the two, six of the main thread's looks long)
+      if (fault === 'exit-slowly') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+    } finally {
+      Atomics.compareExchange(ctl, DEAD, 0, index + 1);
+      Atomics.notify(ctl, DONE);
+      Atomics.notify(ctl, ACK);
+    }
   };
   process.on('exit', (code) => stopped(why || `stopped (exit code ${code})`));
   // A worker hardly makes garbage, so it hardly ever collects it, and the shared memory of the operators it let go of
