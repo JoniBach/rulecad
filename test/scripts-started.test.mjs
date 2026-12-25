@@ -23,10 +23,10 @@ const SCRIPTS = path.join(ROOT, 'scripts');
  * @param {(at: { link: string, real: string }) => void} fn
  */
 function linked(target, fn) {
-  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-started-'));
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-started-')),
+    link = path.join(top, 'link');
   try {
-    const real = target ?? path.join(top, 'real'),
-      link = path.join(top, 'link');
+    const real = target ?? path.join(top, 'real');
     if (!target) fs.mkdirSync(real);
     fs.symlinkSync(real, link, 'junction');
     fn({ link, real });
