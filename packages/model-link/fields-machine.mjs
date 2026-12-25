@@ -202,8 +202,17 @@ export const wiresNode = S.list(
 // cell shows (text, a number, true or false, or nothing). Only what the page takes apart is held here: the rest is
 // written as text, so it is data (no unknown fields inside a section). A section may instead be { error } (what cad
 // couldn't make), or null.
+// Kept in step with the page by a test (issue #657): packages/viewer/test/build-sections.test.mjs makes the viewer's
+// build page (site/build-page.mjs) from a full build and fails on a list, an object or a number the page takes apart
+// that is not held here, and on one held here that the page never reads. Change the two together.
 const cells = ['cell'];
-const BUILD_SECTIONS = {
+/**
+ * The build page's sections, each by the shape the model page reads it in: what decode() and encode() hold a link's
+ * `build` to. A list is `[item]`, an object `{ field }` (a field ending in `?` may be missing or null), and `'obj'`,
+ * `'num'`, `'text'` and `'cell'` are any object, a number, text and what a table cell shows.
+ * @type {Record<string, any>}
+ */
+export const BUILD_SECTIONS = {
   list: {
     'bought?': [{ items: cells }],
     'fasteners?': [{ from: cells }],
@@ -213,7 +222,7 @@ const BUILD_SECTIONS = {
     'cut?': {
       marks: [{ ops: cells, items: cells }],
       stock: [{ buy: ['obj'], bars: [{ cuts: ['obj'] }] }],
-      rules: 'obj',
+      rules: { kerf: 'obj', trim: 'obj' },
     },
   },
   beams: { 'sheets?': [{ items: cells }] },
