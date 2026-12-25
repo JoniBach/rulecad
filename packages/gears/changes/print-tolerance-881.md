@@ -25,5 +25,10 @@ bump: minor
 
 - A worm's thread, by up to 0.03 mm at module 1 and in proportion on a bigger one, toward its true shape: its pitch,
   lead and root are as they were. Finer than a print shows.
-- A ring gear's rim, outward to its true circle between the old corners: 0.02 mm on a rim of 68.5 mm, 0.06 mm on one of
-  217 mm. Its width across is as it was, and so are its teeth. Racks do not move.
+- A ring gear's rim: its flats lie within 0.01 mm of its circle at any size, and nowhere more than 0.01 mm inside where
+  they were. A rim over about 37 mm has more points than its old 96 and fills out between the old corners: by 0.02 mm
+  on a rim of 68.5 mm, 0.06 mm on one of 217 mm. A ring of 60 teeth, module 1, 8 mm wide (that 68.5 mm rim) gains
+  9.9 mm³, 0.15% of it. A rim under about 34 mm has fewer points, and its flats lie further in: by 0.004 mm on a rim of
+  22 mm, which loses 1.3 mm³ at 8 mm wide. Between the two it keeps its 96 and does not move. (A helical ring's rim is
+  drawn to half the tolerance, as its teeth are: half those sizes.) Its width across is as it was, and so are its
+  teeth. Racks do not move.
