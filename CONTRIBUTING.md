@@ -278,13 +278,15 @@ in the repository is what runs.
   and a code there that a test comes to expect at fail or warn is taken off it (`--prune`).
 - **How CI runs the tests.** Each platform's test files are shared out over three jobs that run side by side
   (`npm test -- --shard 2/3` runs the second part on your machine), and a quick job runs the files that take under 18
-  seconds (`npm test -- --quick`) for a first verdict in under ten minutes. `scripts/test.mjs` shares the files out by
-  how long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick one. Every run
+  seconds (`npm test -- --quick`) for a first verdict in a few minutes. `scripts/test.mjs` shares the files out by how
+  long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick one. Every run
   lists, in its summary on GitHub (each job's "The slower test files"), the minutes each file of 0.3 minutes or more
   took beside its time in the table. When the quick job warns that a quick file has grown slow, add that file to the
   table with its time. Any run warns of a file that took more than twice its time in the table (three times on Windows,
   which is slower at starting processes). One slow runner can do that, so act when run after run says it: find what
   made the file slow, or give it its new time.
+  The quick job's verdict took six to ten minutes by 25 December 2026, with about 450 quick files, and the job is
+  stopped at twenty, about twice its time on a slow runner (`timeout-minutes` in `.github/workflows/test.yml`).
   When one part runs much longer than the others, refresh the table from three recent runs on
   `main` (the Linux, Node 24 parts: the median of the three for each file) and say in the comment above it which runs
   they were. A file's tests run one after another, and node --test starts a part's files in the order of their names, so

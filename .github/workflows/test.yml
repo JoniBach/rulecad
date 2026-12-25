@@ -22,12 +22,15 @@ permissions:
 jobs:
   quick:
     # The test files that take under 18 seconds (node scripts/test.mjs --quick: every file not in its table of slower
-    # ones), on Linux: a first verdict in under ten minutes. The job took about four, the tests three of them, at the
-    # start of December 2026; on 25 December, with 407 to 448 quick files, seven runs took 6 to 9 minutes (361 to 538
-    # seconds) and three more were stopped at a limit of 10 minutes, one of them after its tests had all passed (in 559
-    # seconds). The same files run again in the parts below, on every platform. A quick file that has grown past half a
-    # minute is named in a warning on the run: add it to the table. The limit is about twice the job's time on a slow
-    # runner, so a hung test costs little and a slow runner does not stop a run that is passing.
+    # ones), on Linux: a first verdict, in six to ten minutes. The job took 3 to 6 (201 to 373 seconds over fourteen
+    # runs, half of them under 272) on 6 December 2026, the day its limit was set to 10. On 25 December, as main went
+    # from 398 quick files to 448, the 35 quick jobs that passed took 6 to 10 minutes (354 to 595 seconds, half of them
+    # 444 or less: those that started before 19:00 UTC), and three more were stopped at the limit, each after its
+    # tests had all passed (in 556, 559 and 570 seconds). The same files run again in the parts below, on every
+    # platform. A quick file that has grown past half a minute is named in a warning on the run: add it to the table.
+    # The limit is about twice the job's time on a slow runner, so a slow runner does not stop a run that is passing,
+    # and a hung test still costs little: scripts/test.mjs stops a quick file ten minutes after it starts, and the run
+    # fails naming it, which a job stopped at ten minutes never got to.
     # First, every .mjs and .js under packages, test, scripts and docs must be as the formatter writes it (Prettier,
     # .prettierrc.json): a line left unformatted fails here, and `npm run format` puts it right. Then the lint
     # (eslint.config.mjs): an unused name, an empty block, a key given twice, a shadowed name or a function over
