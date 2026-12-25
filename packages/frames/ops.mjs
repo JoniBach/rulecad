@@ -956,6 +956,16 @@ function cylindersOf(b, op, shape) {
     depth,
   }));
 }
+// The places along the beam a pair is looked at: both ends and the middle of the stretch they share, where each hole is
+// widest in it, and steps between. What they share is as wide as both holes are at one place along the beam: each
+// hole's own widest, taken at two places, would make a corner that neither reaches.
+const STEPS = 32;
+function placesAlong(z0, z1, ...widest) {
+  const steps = Array.from({ length: STEPS + 1 }, (_, k) => z0 + ((z1 - z0) * k) / STEPS);
+  return [...steps, ...widest.map((z) => clamp(z, z0, z1))];
+}
+// Half a hole's width across its line, z along the beam
+const halfAt = (h, z) => Math.sqrt(Math.max(0, h.r ** 2 - (z - h.z) ** 2));
 // Two holes from faces square to each other (the top and the front): where they share space, or null. Along x's axis, y
 // is a slab as wide as its chord at each height, and x is one along y's: they meet where each axis passes within the
 // other's depth (or within its radius of its end) and the two are nearer along the beam than their chords there reach.
@@ -969,19 +979,21 @@ function meetSquare(x, y) {
     hx = Math.sqrt(x.r ** 2 - gv ** 2);
   const move = hx + hy - Math.abs(x.z - y.z);
   if (move < MEET) return null;
-  // along the beam, the stretch both reach; and each hole's widest chord within it
+  // along the beam, the stretch both reach
   const z0 = Math.max(x.z - hx, y.z - hy),
     z1 = Math.min(x.z + hx, y.z + hy);
-  const wy = Math.sqrt(y.r ** 2 - (clamp(y.z, z0, z1) - y.z) ** 2),
-    wx = Math.sqrt(x.r ** 2 - (clamp(x.z, z0, z1) - x.z) ** 2);
   return {
-    box: {
-      at: x.at,
-      e1: x.dir,
-      e2: y.dir,
-      u: [Math.max(0, uy - wy), Math.min(x.depth, uy + wy)],
-      v: [Math.max(-vx, -wx), Math.min(y.depth - vx, wx)],
-    },
+    boxes: placesAlong(z0, z1, x.z, y.z).map((z) => {
+      const wy = halfAt(y, z),
+        wx = halfAt(x, z);
+      return {
+        at: x.at,
+        e1: x.dir,
+        e2: y.dir,
+        u: [Math.max(0, uy - wy), Math.min(x.depth, uy + wy)],
+        v: [Math.max(-vx, -wx), Math.min(y.depth - vx, wx)],
+      };
+    }),
     z: (z0 + z1) / 2,
     move,
   };
@@ -999,7 +1011,11 @@ function meetInLine(x, y) {
   const z0 = Math.max(x.z - x.r, y.z - y.r),
     z1 = Math.min(x.z + x.r, y.z + y.r);
   return {
-    box: { at: x.at, e1: x.dir, e2: side, u, v: [Math.max(-x.r, c - y.r), Math.min(x.r, c + y.r)] },
+    boxes: placesAlong(z0, z1, x.z, y.z).map((z) => {
+      const wx = halfAt(x, z),
+        wy = halfAt(y, z);
+      return { at: x.at, e1: x.dir, e2: side, u, v: [Math.max(-wx, c - wy), Math.min(wx, c + wy)] };
+    }),
     z: (z0 + z1) / 2,
     move: Math.sqrt((x.r + y.r) ** 2 - c ** 2) - Math.abs(y.z - x.z),
   };
@@ -1053,7 +1069,7 @@ function meetings(b, cuts, loops, findings) {
       if (x.op.face === y.op.face || (x.op.cross && y.op.cross)) continue;
       const met = x.parts
         .flatMap((p) => y.parts.map((q) => (Math.abs(dot2(p.dir, q.dir)) < 1e-9 ? meetSquare(p, q) : meetInLine(p, q))))
-        .find((m) => m && metalIn(loops, m.box));
+        .find((m) => m && m.boxes.some((box) => metalIn(loops, box)));
       if (!met) continue;
       findings.push({
         level: 'fail',

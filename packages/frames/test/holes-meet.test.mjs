@@ -58,6 +58,17 @@ test('holes that share space only where the section has no metal pass', () => {
   assert.deepEqual(fails([through('top@100', { diameter: 2.5 }), through('front@100', { diameter: 2.5 })]), []);
 });
 
+test('holes a little apart along the beam are as wide as they both are at one place along it', () => {
+  // Ø3.2 holes through the 2020, 1.6 mm apart: what they share is widest half way between, 1.6 mm less 0.8 mm along it,
+  // √(1.6² - 0.8²) = 1.386 mm off each middle line, so its corner is 1.96 mm out, inside the bore's 2.1 mm
+  const pair = (z) => [through('top@100', { diameter: 3.2 }), through(`front@${z}`, { diameter: 3.2 })];
+  assert.deepEqual(fails(pair(101.6)), []);
+  // at one place the corner is 1.6 × √2 = 2.26 mm out, in the metal round the bore
+  assert.equal(fails(pair(100)).length, 1);
+  // and so it is 0.8 mm apart: √(1.6² - 0.4²) × √2 = 2.19 mm
+  assert.equal(fails(pair(100.8)).length, 1);
+});
+
 test('holes from opposite faces are compared by their depths and their edges', () => {
   // side by side, 3 mm apart, each right through: their edges cross in both walls
   const met = fails([through('top@100'), through('bottom@103')], TUBE);
