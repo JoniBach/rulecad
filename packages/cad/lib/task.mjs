@@ -69,6 +69,7 @@ export function taskOf(a, motion, num) {
     );
   if (t.region) out.region = ranges(t.region);
   if (t.volume) out.volume = ranges(t.volume);
+  if (t.pen) out.pen = ranges(t.pen);
   try {
     if (out.sheet) sheetFrame(out.sheet);
   } catch (e) {

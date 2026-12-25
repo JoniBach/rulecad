@@ -964,12 +964,12 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `strokes.input` | refused | The strokes are not a list of { points: [[x, y], ...] }. | Give strokes as a list of { points }. |
 | `strokes.points` | refused | A stroke has fewer than two points, or a point that is not [x, y] or [x, y, z]. | Give each stroke two points or more, each [x, y] or [x, y, z]. |
 | `svg.input` | refused | The SVG is refused: something in it is never closed, or it nests deeper than a drawing needs. | Save the drawing again from a drawing program, as plain SVG. |
-| `svg.length` | warn | A length in the SVG was not understood. | Give lengths in mm, px or plain numbers. |
+| `svg.length` | warn | A length in the SVG was not understood, or is a percentage of a page whose size the drawing does not give. | Give lengths in mm, px or plain numbers, and the drawing a viewBox or a width and height. |
 | `svg.path` | warn | A path's data is broken part way; it is drawn up to there. | Save the drawing again from a drawing program. |
 | `svg.points` | warn | A shape has an odd number of coordinates; the last is ignored. | Check the shape the finding names. |
 | `svg.skipped` | warn | Elements that are not paths or shapes (such as text) were not drawn. | Convert text to paths first. |
 | `svg.tolerance` | refused | svgToStrokes: tolerance is not a distance in mm above 0. | Give tolerance in mm, above 0. |
-| `svg.transform` | warn | A transform in the SVG was not understood and is ignored. | Flatten the transforms in a drawing program, or check the shape it moves. |
+| `svg.transform` | warn | A transform in the SVG was not understood, or is in a style attribute, and is ignored. | Flatten the transforms in a drawing program, or check the shape it moves. |
 | `svg.unit` | refused | svgToStrokes: unit is not 'mm', 'px' or the mm in one user unit. | Give unit 'mm', 'px' or a number. |
 | `svg.units` | info | The drawing gives no physical size, so one user unit is taken as a millimetre. | Give unit to change it. |
 | `svg.viewBox` | warn | The viewBox was not understood and is ignored. | Give the viewBox as four numbers. |
