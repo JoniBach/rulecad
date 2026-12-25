@@ -18,7 +18,7 @@ import {
   trust,
   RULE_DIRS,
 } from './workspace.mjs';
-import { plainName } from './names.mjs';
+import { plainName, isPlainName, variantName } from './names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
 import { target, hasTarget } from './targets.mjs';
 import { locate, locateIn, build, pick, readObject, printer, pcbEngine } from './design.mjs';
@@ -117,16 +117,20 @@ function stlNotes(parts) {
 
 // --open: the 3MF in Bambu Studio (macOS), else whatever opens .3mf files (each found on PATH, never in the workspace:
 // lib/programs.mjs). Where it can't be opened (no Bambu Studio, no program for .3mf files), a plain refusal that says
-// the file is written all the same, and where, never the program's own words alone (issue #526)
+// the file is written all the same, and where, never the program's own words alone (issue #526). The opener alone
+// has no time limit (timeout 0; lib/programs.mjs gives every other program one): on a computer with no desktop to
+// hand the file to, xdg-open runs the slicer itself and ends when the person closes it, and stopping it there would
+// close the slicer they are looking at
 const openInSlicer = (f) => {
+  const options = /** @type {const} */ ({ stdio: 'pipe', timeout: 0 });
   try {
     if (process.platform === 'darwin')
-      runProgram('open', ['-a', 'Bambu Studio', f], { stdio: 'pipe' }, 'open, which opens the file in Bambu Studio,');
+      runProgram('open', ['-a', 'Bambu Studio', f], options, 'open, which opens the file in Bambu Studio,');
     else
       runProgram(
         process.platform === 'win32' ? 'explorer' : 'xdg-open',
         [f],
-        { stdio: 'pipe' },
+        options,
         process.platform === 'win32'
           ? "explorer, Windows' file browser,"
           : 'xdg-open, which opens a file in its program,',
@@ -725,11 +729,35 @@ async function main() {
     ref = pos[words];
   if (pos.length - words < (row.min ?? 0))
     throw new CadError('command.usage', `usage: cad ${row.name} ${row.usage}`.trimEnd());
+  refuseThirdPart(row, pos);
   // A name that is both an assembly and an object of its project is refused by both files, whatever the command: either
   // would be read in place of the other (issue #428)
   const clash = row.clash && ref !== undefined ? nameClash(ref) : null;
   if (clash) throw clash;
   return RUN[row.name]({ cmd: row.name, o, pos, ref });
+}
+
+// A design is named <project>/<name>, two parts: of a name with a third (cad new home/a/b) the rest was dropped without
+// a word, and the command went on with home/a. It is refused by name here, for every command that takes a design's
+// name. A path to a design's own file (projects/home/objects/a.json, or with no .json, and for cad why with the
+// variable after it: projects/home/objects/a.width) and a problem's (cad preview home/problems/arm) have more parts,
+// and are read as they were; and a name whose first two parts are not plain names (../p/block) is left to the refusal
+// of those
+function refuseThirdPart(row, pos) {
+  const named = pos[row.name === 'add' ? 2 : row.name.split(' ').length];
+  if (!(row.clash || row.name === 'new') || typeof named !== 'string' || named.includes('=')) return;
+  const plain = named.split(/[:@]/)[0],
+    [project, name, ...more] = plain.split('/');
+  if (!more.length || !isPlainName(project) || !isPlainName(name.split('.')[0])) return;
+  const stem = plain.replace(/\.[^/]*$/, ''), // (without what follows the file's name: .json, .width)
+    file =
+      /\.(js|json)$/i.test(plain) || path.isAbsolute(plain) || [plain, stem].some((f) => fs.existsSync(`${f}.json`)),
+    problem = row.name === 'preview' && /^(?:projects\/)?[^/]+\/problems\/[^/]+$/.test(plain);
+  if (file || problem) return;
+  throw new CadError(
+    'command.usage',
+    `"${named}" has too many parts: a design is named <project>/<name>, with one / (as ${project}/${name}). A path to a design's own file is taken too, as projects/<project>/objects/<name>.json`,
+  );
 }
 
 // What runs each command of the table (lib/commands.mjs), by its row's name: each is given the command's name, its
@@ -1317,6 +1345,13 @@ async function editAssembly(what, ref) {
         `give the pose's name once: --name open or id=open (got ${[typeof opt('name') === 'string' ? `--name ${opt('name')}` : null, ...ids].filter(Boolean).join(' and ')})`,
       );
     const poseName = typeof opt('name') === 'string' ? opt('name') : ids.length ? ids[0].slice('id='.length) : '';
+    // (a joint with no value, or a value with no joint, is refused by name: "j9" alone ended in an error of Node's)
+    const odd = pairs.find((p) => !/^[^=]+=./.test(p));
+    if (odd)
+      throw new CadError(
+        'command.usage',
+        `cad add pose: "${odd}" isn't joint=value. Give each joint the pose moves with its value, as hinge=90 (usage: cad add pose <project>/<assembly> --name open hinge=90 [joint=value …])`,
+      );
     if (!poseName || !pairs.length)
       throw new Error(
         'usage: cad add pose <project>/<assembly> --name open hinge=90 [joint=value …] (or id=open for --name)',
@@ -1541,6 +1576,19 @@ async function removeOrMove(cmd, ref, what) {
   );
 }
 
+// --depth N: how many levels of what a value reads cad why explains; 0 is the value alone, and with no --depth it is
+// why()'s own. Anything but a whole number, 0 or more, is refused: 0 and a word both printed the whole tree before
+function depthAsked() {
+  const d = opt('depth');
+  if (d === undefined) return undefined;
+  if (!/^\d+$/.test(String(d)))
+    throw new CadError(
+      'option.value',
+      `--depth takes a whole number of levels, 0 (the value alone) or more (got "${d}")`,
+    );
+  return Number(d);
+}
+
 // A name as cad why and cad rules show it: printer.<rule> with the printer it stands for, "printer.line (x1c)"
 const shownName = (e) => (e.printer ? `${e.name} (${e.printer})` : e.name);
 
@@ -1551,7 +1599,7 @@ async function explainValue(ref) {
     throw new Error(
       'usage: cad why <project>/<object>.<variable> (or .<set>.<rule>), e.g. cad why keyboard/case.depth',
     );
-  const tree = await why(m[1], m[2], { depth: Number(opt('depth')) || 12 });
+  const tree = await why(m[1], m[2], { depth: depthAsked() });
   if (opt('json')) return console.log(JSON.stringify(tree, null, 2));
   const line = (n, pad) => {
     const about = n.kind ? `  [${n.kind === 'estimate' ? 'ESTIMATE' : n.kind}${n.source ? `: ${n.source}` : ''}]` : '';
@@ -2028,7 +2076,8 @@ async function compareVariants(d, a, b) {
   if (!a || !b) throw new Error('usage: cad compare <project>/<object> <variant or version> <variant or version>');
   const set = sets(),
     setTag = suffix(set); // (in the file's name, as a check's or a preview's)
-  const one = async (x) => build(/^\d+\.\d+\.\d+$/.test(x) ? materialise(d, x) : { ...d, variant: x }, set);
+  const one = async (x) =>
+    build(/^\d+\.\d+\.\d+$/.test(x) ? materialise(d, x) : { ...d, variant: variantName(x) }, set);
   const [A, B] = [await one(a), await one(b)];
   const { bounds } = await import('@rulecad/printcheck');
   const gap = (bounds(A.triangles).size[0] + bounds(B.triangles).size[0]) / 4,
@@ -2169,14 +2218,19 @@ async function gaitPlot(m, s, ref) {
 
 // What a command that takes an assembly (cad kit, plates, order, list, beams, frame, machine, plot) says of a name that
 // is none: that it is an object, where it is one, named in any way a design is (its variant, its release or its file's
-// path with it; before issue #542 they said there was nothing of that name), else that there is nothing of that name
+// path with it; before issue #542 they said there was nothing of that name), else that there is nothing of that name.
+// The object is looked for as it is named and then without its variant: a variant whose name a design may not be built
+// under (home/box:../up, lib/names.mjs variantName) still names an object, and none of these commands builds it
 function needsAssembly(what, ref) {
   if (isAssembly(ref)) return;
+  const named = String(ref).split('@')[0];
   let object = null;
-  try {
-    object = locate(String(ref).split('@')[0]);
-  } catch {
-    // (no object either)
+  for (const name of new Set([named, named.replace(/:[^:]*$/, '')])) {
+    try {
+      object ??= locate(name);
+    } catch {
+      // (no object by that name)
+    }
   }
   throw new Error(
     object
@@ -2819,6 +2873,17 @@ function printed(d) {
     return printData({ subject: `${d.project}/${d.name}`, kind: 'object', file: rel(printsFile(d)), entry });
   console.log(`logged in ${path.relative(wsRoot(), printsFile(d))}: ${d.name}@${version} ${result}`);
 }
+
+// A reader that leaves before cad has printed everything (cad status home | head -2, a pager closed part way) closes
+// the pipe cad prints to. That is no fault of the command: it is passed over, as Node passes it over for what
+// console.log prints, where anything written to stdout directly (the diff of cad measured --export) ended in a stack
+// trace. The command goes on to its end without printing, so one that writes files is never stopped half way. Any
+// other failure to print (a full disk under a file the output goes to) is said in one line, and the command fails
+process.stdout.on('error', (e) => {
+  if (e?.code === 'EPIPE') return;
+  console.error(`cad could not print its answer: ${e?.message ?? e}`);
+  process.exitCode = 1;
+});
 
 // How long a command that failed waits for work still in hand to finish before it lets it go, in milliseconds
 const LET_GO = 5000;

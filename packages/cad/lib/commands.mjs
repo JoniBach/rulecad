@@ -14,8 +14,10 @@ import { CadError, near } from './errors.mjs';
 
 /**
  * Every option there is, and its kind: a flag stands alone; a value takes the word after it (--name value, or -m for
- * the one-letter -m); an optional value may be left out, and a field=value after it is a field to set, not its value
- * (cad new frame/box --assembly title=Box). `many`: given as often as wanted, each value kept (--allow-host).
+ * the one-letter -m), or is joined to it by an = (--name=value); an optional value may be left out, and after it a
+ * field=value is a field to set (cad new frame/box --assembly title=Box) and a name with a / in it is what the command
+ * is about (cad check --sweep home/lidded-box), not its value. `many`: given as often as wanted, each value kept
+ * (--allow-host).
  * `about`: what `cad help <command>` says of it, where the command's own help does not.
  * @type {Record<string, { kind: 'flag' | 'value' | 'optional', many?: boolean, about?: string }>}
  */
@@ -422,7 +424,8 @@ export const COMMANDS = [
     min: 1,
     clash: true,
     options: ['json', 'depth'],
-    help: `  cad why <project>/<object>.<name>  what a value reads, down to the rules and their sources [--json] [--depth N]`,
+    help: `  cad why <project>/<object>.<name>  what a value reads, down to the rules and their sources [--json] [--depth N:
+                                    how many levels down, 0 for the value alone]`,
   },
   {
     name: 'check',
@@ -853,15 +856,15 @@ function notTaken(row, k, o, pos) {
 /**
  * A command line read against the table: its row, its words (the command's first) and its options, each read once by
  * its kind. A word that is no command, an option no command takes (or one written with one dash, -x: only -m is), one
- * this command does not take, an option with no value where it needs one, and --dry-run where the command would pass
- * it over are each refused by name, with a code
+ * this command does not take, an option with no value where it needs one (or a flag given one: --json=yes), and
+ * --dry-run where the command would pass it over are each refused by name, with a code
  * (command.unknown, option.unknown, option.not-taken, option.value). Words and options may come in any order: cad
- * check --json keyboard/case.
+ * check --json keyboard/case. An option's value follows it, or is joined to it by an =: --bump minor, --bump=minor.
  * @param {string[]} args the command line after `cad`
  * @returns {{ row: Row, cmd: string, pos: string[], o: Record<string, any> }}
  */
 export function parse(args) {
-  const { pos, o, given } = read(args),
+  const { pos, o, given, valued } = read(args),
     word = pos[0],
     row = word === undefined ? undefined : rowOf(pos);
   if (!row) {
@@ -884,6 +887,8 @@ export function parse(args) {
       );
     }
     if (!takes(row, k)) throw new CadError('option.not-taken', notTaken(row, k, o, pos));
+    if (valued.has(k))
+      throw new CadError('option.value', `${name} takes no value: give it alone (got ${valued.get(k)})`);
     if (OPTIONS[k].kind === 'value' && !OPTIONS[k].many && o[k] === undefined)
       throw new CadError('option.value', `${name} needs a value after it`);
   }
@@ -893,11 +898,14 @@ export function parse(args) {
 }
 
 // The words and options of a command line, each option read by its kind (the first of one given twice; each of one
-// taken many times), and every option's name as given, known or not, to be checked once the command is known
+// taken many times), and every option's name as given, known or not, to be checked once the command is known. An
+// option's value may be joined to it by an = (--bump=minor is --bump minor), for every option that takes one; a flag
+// given one that way is noted in `valued`, to be refused by name
 function read(args) {
   const pos = [],
     o = {},
-    given = [];
+    given = [],
+    valued = new Map();
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     // one dash and a letter, as -x or -json: no option but -m is written so (refused once the command is known)
@@ -909,18 +917,28 @@ function read(args) {
       pos.push(a);
       continue;
     }
-    const k = a === '-m' ? 'm' : a.slice(2),
+    const eq = a === '-m' ? -1 : a.indexOf('='),
+      k = a === '-m' ? 'm' : a.slice(2, eq < 0 ? undefined : eq),
+      joined = eq < 0 ? undefined : a.slice(eq + 1), // (the value written onto the option: --bump=minor)
       d = OPTIONS[k],
       next = args[i + 1];
     given.push(k);
     if (!d) continue; // (refused once the command is known: its own options are the ones to guess from)
-    // a value is the word after it, unless that is an option, or a field=value after an optional value
+    if (d.kind === 'flag' && joined !== undefined) valued.set(k, a);
+    // a value is the word after it, unless that is an option; after an optional value, a field=value is a field to
+    // set and a name with a / in it (or a \, a path on Windows) is what the command is about (cad check --sweep
+    // home/lidded-box), not its value
     const takesNext =
-      d.kind !== 'flag' && !!next && !next.startsWith('--') && !(d.kind === 'optional' && next.includes('='));
-    const v = takesNext ? next : d.kind === 'value' ? undefined : true; // (no value where one is needed: refused)
+      joined === undefined &&
+      d.kind !== 'flag' &&
+      !!next &&
+      !next.startsWith('--') &&
+      !(d.kind === 'optional' && /[=/\\]/.test(next));
+    const none = d.kind === 'value' ? undefined : true; // (no value where one is needed: refused)
+    const v = takesNext ? next : d.kind !== 'flag' && joined ? joined : none;
     if (takesNext) i++;
     if (d.many) (o[k] ??= []).push(v);
     else if (!Object.hasOwn(o, k)) o[k] = v;
   }
-  return { pos, o, given };
+  return { pos, o, given, valued };
 }

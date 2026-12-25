@@ -8,11 +8,17 @@
 // paths, none inside the workspace (npm puts the workspace's node_modules/.bin on PATH, and a stranger's package can put
 // a "git" there), and on Windows only the kinds of file Windows starts without a shell (.com and .exe; a .bat or .cmd
 // needs one, and cad never starts a program through a shell). The program is then started by the full path found.
+//
+// And none is waited for without end (issue #812): git or gh held up by a slow or broken network, or waiting for a
+// password it has no way to ask for, left the command waiting for ever without a word. Each program is given a time
+// limit (programLimit), and one that runs past it is stopped, with one plain sentence that names it and what cad was
+// doing.
 import fs from '#fs';
 import { env as ENV } from './env.mjs';
 import path from '#path';
 import { execFileSync } from '#child-process';
 import { wsRoot } from './workspace.mjs';
+import { CadError } from './errors.mjs';
 
 // The real path of a folder or file (every link followed), or the path as it is where it is not there
 const real = (p) => {
@@ -108,9 +114,73 @@ export function program(name, what = name) {
 }
 
 /**
- * Run a program cad starts (program()) by its full path, never through a shell: execFileSync's own options.
- * @param {string} name @param {string[]} args @param {import('node:child_process').ExecFileSyncOptions} [options]
- * @param {string} [what] what the program is for, said when it is missing
+ * How long a program cad starts may run before cad stops it, in seconds, by the kind of work it does: `local`, work
+ * on this computer alone (git reading a workspace's releases and changes); `network`, work that waits on a server or
+ * on a person (git push, gh making a Gist, and a release's commit and tag, whose hooks and signing run as by hand);
+ * `parse`, node reading one file for a syntax error. About a minute, a few minutes and a few seconds, as issue #812
+ * set them: many times what each takes when nothing is wrong.
+ * @type {{ local: number, network: number, parse: number }}
  */
-export const runProgram = (name, args, options = {}, what = name) =>
-  execFileSync(program(name, what), args, { ...options, shell: false });
+export const PROGRAM_SECONDS = { local: 60, network: 300, parse: 10 };
+
+/**
+ * The time limit of a program cad starts, in milliseconds (0: none): PROGRAM_SECONDS' for its kind of work, or, where
+ * CAD_PROGRAM_SECONDS is set, that many seconds for every program (0 for no limit: a slow network, a long hook).
+ * Anything but a number, 0 or more, there is refused by name.
+ * @param {'local' | 'network' | 'parse'} [kind]
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {number}
+ */
+export function programLimit(kind = 'local', env = ENV) {
+  const asked = env.CAD_PROGRAM_SECONDS;
+  if (!asked?.trim()) return PROGRAM_SECONDS[kind] * 1000;
+  const seconds = Number(asked);
+  if (!(seconds >= 0) || seconds === Infinity)
+    throw new CadError(
+      'program.limit',
+      `CAD_PROGRAM_SECONDS is the longest a program cad starts (git, gh) may run, in seconds, or 0 for no limit (got "${asked}")`,
+    );
+  return Math.ceil(seconds * 1000);
+}
+
+/**
+ * Throws `e` again where it is a program stopped at its time limit, or a time limit that could not be read
+ * (program.stalled, program.limit): for a `catch` that reads any other failure of the program as an answer (no such
+ * tag, not a repository), so that a stall is never taken for one.
+ * @param {unknown} e what was caught
+ * @returns {void}
+ */
+export function stalledAgain(e) {
+  const code = /** @type {{ code?: unknown } | null | undefined} */ (e)?.code;
+  if (code === 'program.stalled' || code === 'program.limit') throw e;
+}
+
+// A time in words: 300 s is "5 minutes", 60 s "1 minute", anything else its seconds
+const span = (ms) => {
+  const s = ms / 1000,
+    n = s >= 60 && s % 60 === 0 ? s / 60 : s;
+  return `${n} ${n === s ? 'second' : 'minute'}${n === 1 ? '' : 's'}`;
+};
+
+/**
+ * Run a program cad starts (program()) by its full path, never through a shell: execFileSync's own options. It is
+ * stopped once it has run past its time limit, `options.timeout` in milliseconds (programLimit() where none is given;
+ * 0 for no limit), and the Error then says so in one plain sentence (code program.stalled) that names the program and
+ * `doing`.
+ * @param {string} name @param {string[]} args @param {import('node:child_process').ExecFileSyncOptions} [options]
+ * @param {string} [what] what the program is for, said when it is missing or stalls ("git, which keeps releases,")
+ * @param {string} [doing] what cad was doing with it, said when it stalls ("pushing the release (git push)")
+ */
+export function runProgram(name, args, options = {}, what = name, doing = `running ${name}`) {
+  const file = program(name, what),
+    timeout = options.timeout ?? programLimit();
+  try {
+    return execFileSync(file, args, { ...options, timeout, shell: false });
+  } catch (e) {
+    if (/** @type {any} */ (e)?.code !== 'ETIMEDOUT') throw e;
+    throw new CadError(
+      'program.stalled',
+      `${what} had not finished after ${span(timeout)}, so cad stopped it. cad was ${doing}. It may be waiting on a slow or broken network, or for a password it has no way to ask for here. Run the command again when that is put right; to give the programs cad starts longer, set CAD_PROGRAM_SECONDS to a number of seconds (0 for no limit)`,
+    );
+  }
+}

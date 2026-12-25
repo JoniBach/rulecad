@@ -2,7 +2,9 @@
 // stays a ×). A small scanner finds where each value is in the text; an edit replaces that span, or adds a key to an
 // object (or an entry to an array) in the indentation already there. Used by cad set and cad add.
 
-// Where every value is: [{ path: ['variables', 'w', 'value'], start, end }], in the order they appear
+// Where every value is: [{ path: ['variables', 'w', 'value'], start, end, key? }], in the order they appear; key is
+// where an object's member starts, at its key as the file writes it (which may spell it with an escape, "b\u0041" for
+// "bA": the text of a key is not always what JSON.stringify would write for it)
 function spans(text) {
   // (the scanner below takes the text to be JSON: one that isn't would send it past the end, so that's settled first)
   try {
@@ -21,7 +23,7 @@ function spans(text) {
     i++;
     return JSON.parse(text.slice(s, i));
   };
-  const value = (path) => {
+  const value = (path, key) => {
     ws();
     const start = i,
       c = text[i];
@@ -32,10 +34,11 @@ function spans(text) {
       else
         for (;;) {
           ws();
-          const k = str();
+          const at = i,
+            k = str();
           ws();
           i++;
-          value([...path, k]);
+          value([...path, k], at);
           ws();
           if (text[i++] === '}') break;
         }
@@ -53,13 +56,32 @@ function spans(text) {
     else {
       while (i < text.length && /[^\s,\]}]/.test(text[i])) i++;
     }
-    out.push({ path, start, end: i });
+    out.push({ path, start, end: i, ...(key === undefined ? {} : { key }) });
   };
   value([]);
   return out;
 }
 const same = (a, b) => a.length === b.length && a.every((x, k) => x === b[k]);
-const find = (text, path) => spans(text).find((s) => same(s.path, path));
+// The one value at a path, or undefined. A key written twice in one object is refused by name: JSON.parse reads the
+// last of them and an edit here would change the first, so the file would read as before, or lose the wrong one. So is
+// a key written once inside an object that is itself written twice: it may be in the one that is not read
+const find = (text, path) => {
+  const all = spans(text);
+  let found = [];
+  for (let n = 0; n <= path.length; n++) {
+    const to = path.slice(0, n);
+    found = all.filter((s) => same(s.path, to));
+    if (found.length > 1) throw writtenTwice(to, found.length);
+  }
+  return found[0];
+};
+const writtenTwice = (path, times) =>
+  Object.assign(
+    new Error(
+      `${path.join('.')} is written ${times === 2 ? 'twice' : `${times} times`} in the file, so an edit could change the wrong one: remove all but one of them by hand, then make the change again`,
+    ),
+    { code: 'edit.twice' },
+  );
 // The indentation of the line a position is on
 const indentAt = (text, at) => {
   const line = text.lastIndexOf('\n', at - 1) + 1;
@@ -160,9 +182,8 @@ export function removeAt(text, path) {
   const members = all
     .filter((x) => x.path.length === path.length && same(x.path.slice(0, -1), parent.path))
     .sort((a, b) => a.start - b.start);
-  const keyed = text[parent.start] === '{';
-  // where a member starts: at its key in an object (the last "key" before its value), else at its value
-  const startOf = (m) => (keyed ? text.lastIndexOf(JSON.stringify(m.path.at(-1)), m.start) : m.start);
+  // where a member starts: at its key in an object (as the scanner found it), else at its value
+  const startOf = (m) => m.key ?? m.start;
   const k = members.findIndex((m) => same(m.path, path));
   if (members.length === 1) return `${text.slice(0, parent.start + 1)}${text.slice(parent.end - 1)}`; // the only one: {} or []
   // not the first: from the end of the one before (its comma, the line break) to this one's end; the first: to the next one's start

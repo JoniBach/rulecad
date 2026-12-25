@@ -103,6 +103,7 @@ export const MINUTES = {
   'packages/cad/test/fasten-thread-match.test.mjs': 0.6,
   'packages/cad/test/sandbox-imports.test.mjs': 0.6,
   'packages/cad/test/assembly.test.mjs': 0.5,
+  'packages/cad/test/design-place-spellings.test.mjs': 0.5, // (an estimate, new with issue #541: about 30 s on a laptop)
   'packages/cad/test/design-place.test.mjs': 0.5,
   'packages/cad/test/design-writes.test.mjs': 0.5,
   'packages/cad/test/frame-sag.test.mjs': 0.5,
@@ -117,6 +118,7 @@ export const MINUTES = {
   'test/dimension-diff-cli.test.mjs': 0.45, // (0.3 on Linux, up to 1.2 on Windows, where starting git and node takes longer)
   'packages/cad/test/assembly-fits-defects.test.mjs': 0.4,
   'packages/cad/test/belt-tension-spans.test.mjs': 0.4,
+  'packages/cad/test/cli-inputs.test.mjs': 0.4, // (an estimate, new with issue #541: 26 s on a laptop)
   'packages/cad/test/examples.test.mjs': 0.4,
   'packages/cad/test/exit-hang.test.mjs': 0.4,
   'packages/cad/test/fasten-pilot-size.test.mjs': 0.4,
@@ -144,6 +146,7 @@ export const MINUTES = {
   'packages/cad/test/names.test.mjs': 0.3,
   'packages/cad/test/overlap-seams.test.mjs': 0.3,
   'packages/cad/test/panel-clip-nut.test.mjs': 0.3,
+  'packages/cad/test/program-limits.test.mjs': 0.3, // (an estimate, new with issue #812: 20 s on a laptop)
   'packages/cad/test/rod-sag-screw-buckling.test.mjs': 0.3,
   'packages/cad/test/sandbox-prototype-reads.test.mjs': 0.3,
   'packages/flexures/test/lamina-frame-shot.test.mjs': 0.3,
