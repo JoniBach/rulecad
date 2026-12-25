@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { workspace, object, write, testDesign } from './helpers.mjs';
 import { buildAssembly } from '../lib/assembly.mjs';
 import { evaluateNamed } from '../lib/expressions.mjs';
-import { openWorkspace } from '../lib/workspace.mjs';
+import { terms } from '../lib/task.mjs';
+import { openWorkspace, withWorkspace } from '../lib/workspace.mjs';
 import { absClose, firstByCode } from '../../../test/assert.mjs';
 
 const SHAFT = 5, // 28byj48.shaft_diameter, mm (packages/rules/28byj48.json)
@@ -118,4 +119,22 @@ test('evaluateNamed reads the longest name that fits, and only names it is given
   assert.equal(evaluateNamed('pla-cf-hf.e - pla-cf.e', look, ['pla-cf', 'pla-cf-hf']), 2);
   assert.equal(evaluateNamed('pla.e-cf.e', look, ['pla', 'cf']), 3);
   assert.equal(evaluateNamed(4, look, []), 4);
+});
+
+test("a joint's error that reads 28byj48.<rule> is of that rule's kind, from its specification, not an estimate", () => {
+  const { ws, done } = workspace();
+  try {
+    const kind = (play) => {
+      const joints = [{ id: 'hinge', errors: { play } }],
+        a = { uses: ['28byj48', 'pla-prusament'], joints },
+        s = { project: 'home', a, motion: { joints: [{ id: 'hinge', type: 'revolute' }], drives: [] }, num: () => 1 };
+      return withWorkspace(openWorkspace(ws), () => terms(s, { names: ['hinge'] }))[0].terms[0].kind;
+    };
+    assert.equal(kind('28byj48.shaft_diameter / 10'), 'spec');
+    assert.equal(kind('1-28byj48.shaft_diameter'), 'spec');
+    assert.equal(kind('28byj48.shaft_diameter * 28byj48.mount_ear_thickness'), 'estimate');
+    assert.equal(kind('0.1'), 'estimate');
+  } finally {
+    done();
+  }
 });
