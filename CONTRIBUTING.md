@@ -265,7 +265,10 @@ in the repository is what runs.
   long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick one. Every run
   lists, in its summary on GitHub (each job's "The slower test files"), the minutes each file of 0.3 minutes or more
   took beside its time in the table. When the quick job warns that a quick file has grown slow, add that file to the
-  table with its time; when one part runs much longer than the others, refresh the table from three recent runs on
+  table with its time. Any run warns of a file that took more than twice its time in the table (three times on Windows,
+  which is slower at starting processes). One slow runner can do that, so act when run after run says it: find what
+  made the file slow, or give it its new time.
+  When one part runs much longer than the others, refresh the table from three recent runs on
   `main` (the Linux, Node 24 parts: the median of the three for each file) and say in the comment above it which runs
   they were. A file's tests run one after another, and node --test starts a part's files in the order of their names, so
   a part takes at least as long as its slowest file, and longer when that file's name comes late: keep a slow command's
@@ -282,7 +285,8 @@ in the repository is what runs.
   limit, with every process it started, and the run fails, naming the file in the log and in the job's summary (issue
   #798: a file that hung held its part until CI cancelled the job, 50 minutes in, and the log never said which).
   A file's limit is five times its minutes in `MINUTES`, ten minutes at least, and 160 minutes in the nightly run of
-  the slowest tests; a file stopped while it waited on a process it had started says which command and from which line
+  the slowest tests (twice the slowest time seen on macOS, whose runners differ the most: read the times above
+  `SLOW_LIMIT` in the script before you lower a limit); a file stopped while it waited on a process it had started says which command and from which line
   of the test. On a slower machine, or to follow a file in a debugger, give one limit for every file instead:
   `npm test -- --file-minutes 30` (or `RULECAD_TEST_FILE_MINUTES=30`; 0 for none). Within a file, every process a
   cad test starts through `packages/cad/test/helpers.mjs` (`runCad`, the `cad()` of `workspace()`, and `runNode` for
