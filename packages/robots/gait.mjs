@@ -2,7 +2,7 @@
 // in swing (the foot lifted and carried forward). A gait is the legs' timing, as a duty factor and a phase each; through
 // its cycle, the support polygon against the centre of mass, the load each stance foot takes, the torques that follow.
 // Statics only: a quasi-static gait, where the body moves slowly enough that its own acceleration doesn't count.
-import { chain, fk, ik, jacobian, refusal } from './kinematics.mjs';
+import { chain, fk, ik, jacobian, refusal, shown } from './kinematics.mjs';
 
 const num = Number.isFinite,
   G = 9.80665;
@@ -29,15 +29,14 @@ export const PATTERNS = {
  *   at: the hip in the body's frame, mm; hip and knee: limits, degrees
  */
 export function leg(name, { at, upper, lower, hip = [0, 180], knee = [-150, 0] } = {}) {
-  if (typeof name !== 'string' || !name) throw refusal('leg.name', `leg: give it a name (got ${JSON.stringify(name)})`);
+  if (typeof name !== 'string' || !name) throw refusal('leg.name', `leg: give it a name (got ${shown(name)})`);
   if (!Array.isArray(at) || at.length !== 3 || !at.every(num))
-    throw refusal('leg.at', `leg ${name}: at is the hip in the body's frame, [x, y, z] (got ${JSON.stringify(at)})`);
+    throw refusal('leg.at', `leg ${name}: at is the hip in the body's frame, [x, y, z] (got ${shown(at)})`);
   for (const [k, v] of [
     ['upper', upper],
     ['lower', lower],
   ])
-    if (!num(v) || !(v > 0))
-      throw refusal('leg.size', `leg ${name}: ${k} is a length above 0 mm (got ${JSON.stringify(v)})`);
+    if (!num(v) || !(v > 0)) throw refusal('leg.size', `leg ${name}: ${k} is a length above 0 mm (got ${shown(v)})`);
   const c = chain({
     joints: [
       { name: `${name}.hip`, type: 'revolute', origin: at, axis: [0, 1, 0], limits: hip },
@@ -204,7 +203,7 @@ function solve3(A, b) {
  */
 export function legTorques(c, q, force) {
   if (!Array.isArray(force) || force.length !== 3 || !force.every(num))
-    throw refusal('leg.force', `legTorques: the force is three numbers, [x, y, z] in N (got ${JSON.stringify(force)})`);
+    throw refusal('leg.force', `legTorques: the force is three numbers, [x, y, z] in N (got ${shown(force)})`);
   const J = jacobian(c, q);
   return J[0].map((_, i) => ((J[0][i] * force[0] + J[1][i] * force[1] + J[2][i] * force[2]) * (180 / Math.PI)) / 1000);
 }
@@ -233,7 +232,7 @@ function gaitOptions(o) {
   if (off >= 0)
     throw refusal(
       'gait.phase',
-      `gait: leg ${legs[off].name ?? off + 1}'s phase is a share of the cycle, from 0 up to but not including 1 (got ${JSON.stringify(p.phase[off])})`,
+      `gait: leg ${legs[off].name ?? off + 1}'s phase is a share of the cycle, from 0 up to but not including 1 (got ${shown(p.phase[off])})`,
     );
   if (!(p.duty > 0 && p.duty <= 1)) throw refusal('gait.duty', `gait: duty is above 0 and at most 1 (got ${p.duty})`);
   for (const [k, v] of [
@@ -243,9 +242,9 @@ function gaitOptions(o) {
     ['period', period],
     ['mass', mass],
   ])
-    if (!num(v) || !(v > 0)) throw refusal(`gait.${k}`, `gait: ${k} is above 0 (got ${JSON.stringify(v)})`);
+    if (!num(v) || !(v > 0)) throw refusal(`gait.${k}`, `gait: ${k} is above 0 (got ${shown(v)})`);
   if (!Number.isInteger(steps) || steps < 1)
-    throw refusal('gait.steps', `gait: steps is a whole number of frames, 1 or more (got ${JSON.stringify(steps)})`);
+    throw refusal('gait.steps', `gait: steps is a whole number of frames, 1 or more (got ${shown(steps)})`);
   // Friction was taken and never used: no check reads it, so it is refused rather than seeming to guard against a slip
   if ('friction' in o)
     throw refusal(

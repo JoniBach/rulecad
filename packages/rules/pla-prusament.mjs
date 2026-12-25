@@ -46,6 +46,7 @@ export default {
     },
     "poisson": {
       "value": 0.36,
+      "unit": "",
       "rule": "Poisson's ratio (Prusa publish none): taken as the kit's pla, an estimate",
       "kind": "estimate",
       "source": "Typical for PLA, as the kit's pla: Farah, Anderson, Langer (2016), Physical and mechanical properties of PLA",
@@ -69,7 +70,7 @@ export default {
     },
     "softening": {
       "value": 55,
-      "unit": "°C",
+      "unit": "degC",
       "rule": "Heat deflection temperature, ISO 75 at 0.45 MPa: where a part under a little load starts to creep",
       "kind": "spec",
       "source": "Prusament PLA technical data sheet version 1.0 (ISO 75)",

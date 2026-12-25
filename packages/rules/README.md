@@ -343,8 +343,10 @@ beside them, and `npx cad rules find <word>` searches it (`cad rules find nema -
   layout convention, someone's notes. A maker's figure passed on by a third party is community unless the maker's own
   document is cited.
 - **default**: a setting that works, such as a slicer's.
-- **derived**: read off someone else's model with `cad measure`: check it against the real thing, and see its
-  `licence`.
+- **derived**: worked out from other figures, or read off someone else's model, and its rule or source says which.
+  One worked out (a Poisson's ratio from a sheet's two moduli, a printed slot from the nuts it takes and the printer's
+  rules) is as good as the figures it comes from. One read off a model with `cad measure` wants checking against the
+  real thing: see its `licence`.
 - **estimate**: nobody has published it: measure it and correct it.
 
 `test/kinds.test.mjs` holds every spec rule to this: its source must name a document, and a listing, a convention, or
@@ -394,6 +396,14 @@ its datasheet by eye:
 ![The NEMA 17 rule set as a drawing](drawings/nema17.svg)
 
 Bearings, linear bearings, nuts, couplers, pulleys and idlers draw as an end view and a section (bore, outer diameter, width or length, any flange and hole circle), a lead screw from the side with pitch against lead, a belt as a short length with its pitch, and driver modules as the board with its two header rows at their spacing, so a bought part can be held against its datasheet the same way.
+
+**Units.** The kit's sets write each unit one way, as `vocabulary.json` lists it under `units`: `deg` for an angle,
+`degC` for a temperature, `MPa` for a stress. A Poisson's ratio, which is a plain number, keeps the key and leaves it
+empty in every set: `"unit": ""`. So code that compares units as text has one spelling to look for. A data sheet's own
+`°` and `°C` are in the list as well, since `cad rules draft` writes a figure as its sheet spells it and a set of your
+own may keep that, and so are `%`, `mm/s` and `kJ/m²`, which a plastic's sheet gives; the vocabulary's `spellings` says
+which unit each of the two stands for (`"°C": "degC"`). `test/units.test.mjs` fails on a kit set that writes one of
+them, on a unit the list lacks, and on a Poisson's ratio without its empty unit.
 
 **Threads.** Each thread size is one set with `"part": "thread"`, holding everything that hangs off that thread under
 the same names whatever the size, so `m3.clearance`, `m8.clearance` and `unc_1_4_20.clearance` mean the same thing.

@@ -70,6 +70,7 @@ export default {
     },
     "poisson": {
       "value": 0.48,
+      "unit": "",
       "rule": "Poisson's ratio (Bambu publish none): an estimate for a rubber, which keeps its volume as it stretches (0.5 would be exactly so)",
       "kind": "estimate",
       "source": "Not on either data sheet; a rubber's is near 0.5",

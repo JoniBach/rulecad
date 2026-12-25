@@ -15,20 +15,13 @@
 // running it again after a stopped run makes only what is missing.
 //   RELEASE_SHA=<commit> RELEASES='<name>@<version> ...' node scripts/publish.mjs --releases-only
 import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { behindNote, caughtUpNote, earlierNote, planAt, readPackages, registry } from './publish-plan.mjs';
 import { sectionFor } from './changelog.mjs';
+import { startedDirectly } from './started.mjs';
 
-// Run as a script, not when a test imports releases(). Node gives this module's address with links followed, so the
-// path it was started by is followed too: started through a linked folder, it must still publish, not quietly do nothing
-const started = (() => {
-  try {
-    return !!process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href;
-  } catch {
-    return false; // argv[1] is not a file (node -e, a REPL): imported, not started
-  }
-})();
+// Run as a script, not when a test imports releases(): started through a linked folder, it must still publish, not
+// quietly do nothing (scripts/started.mjs)
+const started = startedDirectly(import.meta.url);
 
 function publishAll(dry) {
   execFileSync(process.execPath, ['scripts/types.mjs'], { stdio: 'inherit' }); // declarations for editors, from the JSDoc

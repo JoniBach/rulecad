@@ -9,7 +9,7 @@
 // Each runs three times and its quickest time is the one judged. The budgets are those the tests used to hold, a few
 // times what each takes on a laptop of 2026, so a time near one is worth a look even when it passes.
 import { performance } from 'node:perf_hooks';
-import { pathToFileURL, fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +18,7 @@ import { check, islands, seams } from '@rulecad/printcheck';
 import { block } from '../test/block.mjs';
 import { deflateRawSync } from 'node:zlib';
 import { fromSTL, fromTriangles, mesh, decode } from '@rulecad/model-link';
+import { startedDirectly } from './started.mjs';
 
 // A cube as six squares, side s mm, on the bed
 const cube = (s) => {
@@ -249,7 +250,7 @@ async function main(argv) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+if (startedDirectly(import.meta.url))
   main(process.argv.slice(2)).catch((e) => {
     console.error(e.message);
     process.exitCode = 2;

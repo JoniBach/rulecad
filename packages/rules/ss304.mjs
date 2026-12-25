@@ -14,6 +14,7 @@ export default {
     },
     "poisson": {
       "value": 0.29,
+      "unit": "",
       "rule": "Poisson's ratio",
       "kind": "spec",
       "source": "ASM Aerospace Specification Metals, AISI Type 304 Stainless Steel, material data sheet, https://asm.matweb.com/search/specificmaterial.asp?bassnum=mq304a",

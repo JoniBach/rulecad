@@ -14,6 +14,7 @@ export default {
     },
     "poisson": {
       "value": 0.33,
+      "unit": "",
       "rule": "Poisson's ratio",
       "kind": "spec",
       "source": "ASM Aerospace Specification Metals, Aluminum 6061-T6, material data sheet, https://asm.matweb.com/search/specificmaterial.asp?bassnum=ma6061t6",

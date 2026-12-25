@@ -7,6 +7,7 @@
 //   node scripts/trust-note.mjs --check   says whether both are as the files give them (exit 1 if not)
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -20,7 +21,7 @@ const MEANING = {
   community: 'A widely used figure from a shop, a wiki or a forum: likely right, never checked by the kit.',
   default:
     'A setting that works, such as a slicer’s: `cad measured <project>/<assembly> --table` lists those a design assumes.',
-  derived: 'Read off someone else’s model: check it against the real thing.',
+  derived: 'Worked out from other figures, or read off someone else’s model: check it against the real thing.',
   estimate: 'A reasoned guess nobody has published: `cad check` names each one a design rests on, to measure.',
 };
 
@@ -304,7 +305,7 @@ export function printedTableFaults(text, c, root = ROOT) {
   return out;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
+if (startedDirectly(import.meta.url)) {
   if (process.argv.includes('--check')) {
     const faults = stale();
     console.log(faults.length ? faults.join('\n') : 'the trust notes are as the rule sets and the ledgers give them');

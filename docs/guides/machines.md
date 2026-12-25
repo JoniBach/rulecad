@@ -101,27 +101,27 @@ says by how much.
 
 The check says what voltage to set each driver's trimmer to for the current in the assembly. Read the sense resistors on your own
 driver boards first: clones differ, and the voltage follows from them. Power the arm only with the shield's jumpers and the firmware
-in place, and flash the streamer before connecting the motors.
-
-Flash `projects/arm/firmware/arm/arm.ino` to the Uno with the Arduino IDE or arduino-cli. `projects/arm/STREAMER.md`
-writes up the protocol and the streamer's timing.
+in place, and flash the streamer (`projects/arm/firmware/arm/arm.ino`, to the Uno, with the Arduino IDE or
+arduino-cli) before connecting the motors.
 
 ## 5. Plan the drawing, then watch it first
 
 ```sh
-npx cad plot arm/arm projects/arm/drawings/test.svg
+npx cad plot arm/arm projects/arm/drawings/test.svg   # exports/arm/arm-test.steps.json: the step file
 ```
 
 `cad plot` turns the drawing into joint moves and a step file, refusing a stroke that leaves the sheet. The preview in `.preview/arm/`
 animates the arm drawing it: watch it before moving anything real. `npx cad plot arm/arm --calibrate` writes the calibration drawing.
-Then try the step file without the arm:
+
+Then dry-run the step file, with no board:
 
 ```sh
 node projects/arm/send.mjs exports/arm/arm-test.steps.json --machine exports/arm/arm.machine.json --dry-run
 ```
 
 The dry run prints each line it would send with the answer the streamer would give, without a port, and refuses a block
-faster than the streamer takes (8000 steps/s) or than the machine description gives an axis.
+faster than the streamer takes (8000 steps/s) or than the machine description gives an axis. `projects/arm/STREAMER.md`
+writes up the protocol and the streamer's timing.
 
 ## 6. Draw, and measure
 

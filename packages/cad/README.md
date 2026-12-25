@@ -99,7 +99,7 @@ npx cad check bathroom/soap-tray --set width=60   # change variables that have a
 npx cad check bathroom/tray-on-shelf --set tray.width=60   # in an assembly: <item>.<variable>
 npx cad variants keyboard/keycap                 # named sets of inputs: keyboard/keycap:legend-f
 npx cad compare keyboard/keycap dsa legend-f     # two variants (or releases) side by side
-npx cad import-kle layout.json keyboard/mine     # a layout from keyboard-layout-editor.com, into layouts/
+npx cad import-kle layout.json keyboard/mine     # a layout from keyboard-layout-editor.com, into an existing project's layouts/
 npx cad clone <github link to a .kicad_pcb> sea_picro   # a published board's circuit, into rules/, to redraw by rules
 npx cad measure cover.3mf --rules cover --source "https://…"   # a model from elsewhere, measured into draft rules
 npx cad measure beam.stl --profile profile-2020-mine   # a beam's profile from its maker's model or a DXF of its section
@@ -233,7 +233,7 @@ Which commands take `--json`, and what each gives (`cad help <command>` says the
 | `preview`                                                                                                                                                                 | `files`: the pictures it drew (a problem's preview gives what `cad optimise --json` gives)                                                                                                                                                                                                      |
 | `measure`                                                                                                                                                                 | the model's `size`, `min`, `max`, `volume`, its `stretches` and `sections` along the axis, the `lines` asked for, and the `drawing` and draft `rules` it wrote; with `--profile`, the `features` and slot `groups` found and the `files` written                                                |
 | `match`                                                                                                                                                                   | `ok`, the `design`'s and the `reference`'s surface (`p95`, `max`, `mean`, `signed`, `level`), the `worst` places, the worst in each eighth `along` the longest axis, and the `pictures`                                                                                                         |
-| `compare`                                                                                                                                                                 | the `files` of the picture                                                                                                                                                                                                                                                                      |
+| `compare`                                                                                                                                                                 | the `files` of the picture, and `set` where `--set` was given                                                                                                                                                                                                                                   |
 | `measured`                                                                                                                                                                | what moved (`entries`, `moved`); `--table`: the `rows` still unmeasured and the `printer`'s rule set by its own name (`x1c`), in the answer's shape; `--export`, `--strike`: their data                                                                                                         |
 | `trust`                                                                                                                                                                   | what the workspace `asks` for, and whether it is `trusted` now                                                                                                                                                                                                                                  |
 | `agents`                                                                                                                                                                  | the files `written`                                                                                                                                                                                                                                                                             |
@@ -540,6 +540,8 @@ another site unseen.
 - `variants`: named sets of inputs, `{ "legend-f": { "profile": "oem", "row": "R3", "legend": "F" } }`, built as
   `keyboard/keycap:legend-f` by any command and in assemblies (`"object": "keycap:legend-f"`). Versions are the design
   over time; variants are alternatives side by side. Adding one is minor; changing or removing one is major.
+  `cad compare <project>/<object> <a> <b>` draws two of them, or two releases, in one picture; with `--set` both are
+  built at the values given, and the picture's name says so (`keycap-dsa-vs-legend-f-legend=F.png`).
 - `v.shapes`: helpers every design gets: `text({ text, height, stroke })` (JSCAD's single-line font, one scale for all
   text so punctuation stays small, each straight stroke thickened to whole print lines, dots drawn round, and ↑ ↓ ← →
   as arrows), `anchor(face, size, at)` (where something goes on a face, by anchor), and `cut(a, b)` (a subtract that
@@ -749,7 +751,8 @@ part; previews and the model page draw supports faint, so what they hold up show
 out. `--part cap` works on one part; `cad preview --explode` moves the parts apart.
 
 - `"filament": "legend"`: the part prints in another filament, from `project.json`'s `filaments` (`{ "base": { "slot":
-1 }, "legend": { "slot": 2 } }`, AMS slots). A keycap's inlaid legend is the piece cut from the cap's top, so the two
+1 }, "legend": { "slot": 2 } }`, AMS slots, each a whole number from 1 to 16: `cad set` refuses any other, and `cad
+check` fails a file that holds one). A keycap's inlaid legend is the piece cut from the cap's top, so the two
   fill each other exactly.
 - `"display": false`: fine detail the on-screen copy leaves out (or `"mirror": false`). `"optional": true`: main() may
   leave the part out (a blank key).
@@ -807,7 +810,8 @@ clearance you meant).
 It passes when everything is within `--tol` (the printer's sliding fit by default), warns when only the worst 5% is
 past it, and fails otherwise, listing the worst places. The pictures show the model over the design, and sections
 through the worst places with the model dashed. Deliberate differences (a clearance on sliding faces) show up as an
-even offset: set `--tol` above them.
+even offset: set `--tol` above them. `--tol` is a distance in mm above 0: anything else is refused, naming what was
+given.
 
 A model's licence limits what you make from it, not what you learn: measurements are facts, but a non-commercial or
 share-alike model's shape shouldn't be copied into a design under another licence. `measure` warns about those.
@@ -1125,6 +1129,10 @@ jams, that its catches hold, and that every flexure has a hard stop before its s
 drawn once, the moving bodies in blue and the flexures in orange, drawn bent, holding a moment at each state. Under
 it, each driven step's force against its travel, with a marker that follows the frames; a mechanism that fires adds
 the shot in slow motion. The printer's `print_gap` is the gap the checks hold it to.
+
+A mechanism's build works out every state and can take minutes: `--progress` says what it is doing, on stderr. Where
+the mechanism fails any of its own checks, `cad animate` says each failure before the files it wrote and exits 1; the
+sequence is still drawn, as it shows what the mechanism does.
 
 ## Parts printed in place
 
