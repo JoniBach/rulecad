@@ -273,7 +273,7 @@ npx cad remove bench/rig x1 --with-refs                                      # a
 | `cad set <project>/<assembly> <address>=<value> …`                                                                                                         | A field. An address is an entry's id and a field (`x1.at`, `hinge.max`), an entry by its place (`joins.3.kind`, `fits.0.min`), or a field of the assembly's own (`title`, `frame.join`, `task.speed`); a key with a dot in it goes in brackets and quotes (`frame.supports["z1.a"]`)                                                                                                                    |
 | `cad move <project>/<assembly> <id> --at x,y,z \| --to <address> [--rotate x,y,z]`                                                                         | An item to a point or an address (a beam placed by its ends moves both ends, as one), or a guide to another face (`--to x4.top`) or along its own (`--at 40`)                                                                                                                                                                                                                                           |
 | `cad remove <project>/<assembly> <id \| list.n \| id.field> [--with-refs]`                                                                                 | An entry or a field; refused while other entries name it, listing them, unless `--with-refs` removes them too                                                                                                                                                                                                                                                                                           |
-| `cad remove <project>/<object> <variable>`                                                                                                                 | A variable of an object; refused while anything reads it (another variable, a variant, the shape's `v.<name>`, an item of the project's assemblies that sets it), listing each                                                                                                                                                                                                                          |
+| `cad remove <project>/<object> <variable>`                                                                                                                 | A variable of an object; refused while anything reads it (another variable, a variant, an anchor, its analysis, the shape's `v.<name>`, an assembly's item, expression or pose, another object that uses this one), listing each                                                                                                                                                                        |
 
 A value is JSON where it is JSON (`8`, `true`, `[300, 300, 400]`, `{"kind": "bracket"}`), a list in brackets
 without quotes (`[1515-openbeam, 2020-misumi-hfs5]`), and otherwise text; quote one with brackets or spaces for the
@@ -496,7 +496,9 @@ another site unseen.
   `<namespace>.<rule>`; the object's own variables are bare names. Parsed, never evaluated as code.
 - **The printer:** `"uses": ["printer"]` reads the rule set of the printer the project prints on (`project.json`'s
   `printer`, else `cad.config.json`'s) as `printer.<rule>` (`printer.line`, and `v.printer` in code), so one design
-  prints on any printer. A design that names a printer's own set (`"uses": ["x1c"]`, `x1c.line`) reads that one, as it
+  prints on any printer. `cad why`, `cad rules` and the model page's rules sheet show which printer that was
+  (`printer.line (x1c)`; `printer: "x1c"` with `--json`), and `cad measured --table` lists the rule by the printer's own
+  set (`x1c.line`). A design that names a printer's own set (`"uses": ["x1c"]`, `x1c.line`) reads that one, as it
   always has.
 
   The kit has `x1c` (Bambu Lab X1C), `p1s` (Bambu Lab P1S), `mk4` (Original Prusa MK4) and `ender3-v3` (Creality
@@ -602,8 +604,10 @@ another site unseen.
   device or a pipe is refused, and a model that is one is left out with a note. A character in a model's name that
   doesn't print (a bell, an escape code) is written in its note as its code, `\u{7}`.
 
-- An object or rule set named with a hyphen (`mx-switch`) is read with an underscore in expressions
-  (`mx_switch.housing_top`), since a hyphen there is a minus.
+- A rule set, an object or an assembly's item named with a hyphen (`mx-switch`, `far-post`), or a rule set that starts
+  with a digit (`28byj48`), is read in an expression as it is written (`mx-switch.housing_top`, `far-post.h`,
+  `28byj48.shaft_diameter`), so put spaces round a minus that comes before such a name. An object's own variables also
+  take an underscore for the hyphen (`mx_switch.housing_top`).
 - Rule-set, project, object, layout, problem and assembly names are plain: letters, digits, `-` and `_`, starting with
   a letter or digit (`x1c`, `m1_6`, `profile-2020-bosch`). Each becomes part of a file's name (`rules/x1c.json`,
   `projects/keyboard/`), so a name with a space, a dot, a slash or a backslash is refused, with the file and field it
@@ -1195,7 +1199,7 @@ what to do. The bed is the workspace's printer's (`printer.bed`, from its rule s
 - **`print.off-bed`** (fail): The lowest point of the part is not at z = 0, so it does not sit on the bed. Move the part down (or up) so its lowest point is at z = 0: a design is built the way it prints.
 - **`print.overhang`** (pass, info, warn): Sloped faces that lean out past the printer's overhang angle (printer.overhang). Where the part is sliced too, this is a note and the layers decide. Make the slope steeper than the overhang angle, add supports, or print the part another way up.
 - **`print.overhang.sliced`** (pass, warn): Sliced, the layers that lie out past what the layer below holds at the overhang angle and a line. Make the slope steeper, add supports, or print the part another way up.
-- **`print.pieces`** (pass, warn): How many separate pieces the model is: pieces loose from the main one print as loose parts. Join the loose pieces to the part if they should be one, or print them as parts of their own.
+- **`print.pieces`** (pass, warn): How many separate pieces the model is, its breakaway supports left out: pieces loose from the main one print as loose parts. Join the loose pieces to the part if they should be one, or print them as parts of their own.
 - **`print.unsliced`** (info): The model was not sliced ({ slice: false }), so the layer checks (islands, the first layer, the overhang as sliced) were left out. Leave slice on, with the printer's layer height (printer.layer), to have the layers checked.
 - **`poses`** (pass): The poses checked. Nothing to do.
 <!-- /codes -->

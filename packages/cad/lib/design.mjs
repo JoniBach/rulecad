@@ -1280,6 +1280,9 @@ async function buildHere(d, set = {}, { mirror = false, trusted = false } = {}) 
     throw located(e, d.json, 'var');
   } // mirror: lighter for the display
   const { values, entries, deps, units } = resolved;
+  // (each printer.<rule> says which printer it stands for, for cad why, cad rules and the rules sheet to show; a
+  // workspace's own rules/printer.json stands for itself)
+  if (printer && printer !== 'printer') for (const e of entries) if (e.name.startsWith('printer.')) e.printer = printer;
   for (const [n, x] of Object.entries(refs.extra)) Object.assign(values[n], x);
   const files = layoutsOf(d, object);
   if (object.layouts) values.layouts = object.layouts; // older designs kept layouts in their .json

@@ -58,8 +58,8 @@ const listOf = (what, field, v, n, per, named = field) => {
   return v;
 };
 
-/** @typedef {{ nx: number, ny: number, nz?: number, h: number }} GridSize cells along x, y (and z for 3D), and their side in mm */
-/** @typedef {GridSize & { dim: 2 | 3, cells: number, nodes: number, dofs: number, cellDofs: number, edof: Int32Array, node: (i: number, j: number, k?: number) => number }} Grid */
+/** @typedef {{ nx: number, ny: number, nz?: number, h?: number }} GridSize cells along x, y (and z for 3D), and their side in mm (h: 1 mm unless given) */
+/** @typedef {GridSize & { h: number, dim: 2 | 3, cells: number, nodes: number, dofs: number, cellDofs: number, edof: Int32Array, node: (i: number, j: number, k?: number) => number }} Grid */
 /** @typedef {{ E: number, nu: number }} Material Young's modulus (MPa) and Poisson's ratio (or a rule set's { modulus, poisson }, as material() takes it) */
 
 // A cell's corners, in order: counter-clockwise from the lowest (then the same again a layer up, in 3D)
@@ -84,6 +84,7 @@ const CORNERS = {
 
 /**
  * A grid of square (2D) or cube (3D) cells, with each cell's unknowns: its corners in order, x, y (and z) for each.
+ * The cells' side h is 1 mm unless you give it.
  * @param {GridSize} size
  * @returns {Grid}
  */
@@ -606,7 +607,7 @@ export function assemble(g, pat, cellMatrices, ke, scale, into) {
  * @param {{ scale: Float64Array, ke: Float64Array, fixed: Uint8Array, loads: Float64Array[], springs?: Float64Array, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend, tol?: number, maxIter?: number, start?: Float64Array[] }} o
  *   springs: a stiffness added on each dof (N/mm), as a mechanism's input and output springs
  *   start: a first guess for the iterative solvers (the last solution, when solving again after a small change)
- * @returns {{ u: Float64Array[], iterations: number, again: (loads: Float64Array[]) => Float64Array[], levels?: number, warning?: string }} warning: multigrid on a grid it couldn't halve far (slow); again: more
+ * @returns {{ u: Float64Array[], iterations: number, again: (loads: Float64Array[]) => Float64Array[], levels?: number, warning?: string }} warning: a long, thin grid with so many cells that even its quickest solve is slow; again: more
  *   loads on the same matrix (an adjoint), reusing its factor or preconditioner; levels: multigrid's grids, the given
  *   one first. With "mg", a grid with an odd side is padded on its far sides with empty cells to one that halves, unless
  *   it is thin enough to solve directly as quickly (see padFor); the answer is for the grid given, the padding dropped.
@@ -718,14 +719,14 @@ function iterate(g, { scale, ke, fixed, loads, springs, method, backend, tol, ma
     : cells;
   const precondition =
     method === 'mg' ? multigrid(g, { scale, ke, fixed, backend, op }) : jacobi(g, { scale, fixed, op });
-  // Multigrid halves each side while it can: a grid with an odd side stops early, and its coarsest grid, solved
-  // directly, can be most of the work (33 × 17 × 17 cells took 80 times 32 × 16 × 16). Said, with the sides to give,
-  // where that direct solve is costly (a thin grid's is cheap however many unknowns it has: its band is narrow)
+  // Multigrid's coarsest grid is solved directly, and hierarchy() goes on halving while that is quicker. What is left
+  // to solve slowly is a grid thin enough that a direct solve is its quickest way, and so long that it still takes
+  // seconds. Said, with what to change
   const coarse = method === 'mg' ? hierarchy(g).grids.at(-1) : null,
     slow =
       coarse && directWork(coarse.dim === 3 ? [coarse.nx, coarse.ny, coarse.nz] : [coarse.nx, coarse.ny]) > SLOW_WORK;
   const warning = slow
-    ? `multigrid stopped at ${[coarse.nx, coarse.ny, coarse.nz].filter(Boolean).join(' × ')} cells (${coarse.dofs} unknowns, solved directly): a side that can't be halved again; give each side a multiple of 8 cells for a fast solve`
+    ? `multigrid stopped at ${[coarse.nx, coarse.ny, coarse.nz].filter(Boolean).join(' × ')} cells (${coarse.dofs} unknowns, solved directly): the quickest way for a part this long and thin, but slow at this many cells; larger cells are quicker`
     : null;
   const again = (ls) =>
     conjugateGradients(g, { scale, fixed, loads: held(ls), backend, tol, maxIter, precondition, op }).u;
@@ -744,8 +745,9 @@ function iterate(g, { scale, ke, fixed, loads, springs, method, backend, tol, ma
 // on, less leaves a larger coarsest grid to solve directly. A thin grid (a bar or plate a few cells through) has a
 // narrow band, so its direct solve is cheap, and padding it, three cells through to eight, would only slow it: it is
 // left as it is. The cells of the grid given are the same cells, so the answer is the same to the solver's tolerance;
-// it is handed back on the grid given. A grid whose sides are all even is left as it is, so its answers don't move at
-// all. The padded grid, and where each node lands on it, are kept for the grid.
+// it is handed back on the grid given. A grid whose sides are all even is left as it is; where
+// a coarser grid under it has an odd side, hierarchy() halves that. The padded grid, and where each node lands on it,
+// are kept for the grid.
 //
 // The estimates are in units of about one multiply-add (some 8e8 a second here): the banded direct solve of a grid
 // costs its unknowns × its band², and a multigrid solve about MG_WORK a fine unknown (calibrated on cantilevers).
@@ -762,7 +764,8 @@ function directWork(sides) {
   return unknowns * band * band;
 }
 
-// The sides of the coarsest grid multigrid's hierarchy reaches from these (as hierarchy() halves them)
+// The sides of the coarsest grid that halving even sides alone reaches from these: what padFor weighs its choices by.
+// (hierarchy() goes on past an odd side where that is quicker, so a choice's real coarsest grid is this one or smaller)
 function coarsestSides(sides) {
   for (let s = sides; ; s = s.map((x) => x / 2))
     if (sides.length * s.reduce((t, x) => t * (x + 1), 1) <= COARSEST || s.some((x) => x % 2)) return s;
@@ -987,7 +990,8 @@ function conjugateGradients(g, { scale, fixed, loads, backend, tol, maxIter, sta
 }
 
 // ---------- multigrid ----------
-// Coarser grids halve each side while every side is even and the grid has more than about 3,000 unknowns. A coarse
+// Coarser grids halve each side while the grid has more than COARSEST unknowns. An odd side is halved rounding up, the
+// last coarse cell then half empty, where that is quicker than solving the odd grid directly (halvesOn). A coarse
 // cell's matrix is its 2^d children's, carried up by the trilinear (bilinear) interpolation from its corners to theirs
 // (Pᵀ K P), with fixed dofs left out, so the coarse problem is the fine one seen at half the resolution. The cycle is a
 // V: two damped Jacobi sweeps down, the coarsest grid solved exactly (banded Cholesky), two sweeps on the way up.
@@ -999,14 +1003,23 @@ const SWEEPS = 2,
 // The coarser grids under a grid, and the maps between each pair, worked out once per grid (they don't change as the
 // cells' stiffnesses do)
 const hierarchies = new WeakMap();
+// Whether a grid with an odd side is halved again: where another grid's work, and the direct solve of the one below, is
+// estimated under the direct solve of this one. Before, the coarser grids ended at the first odd side, so 50 × 26 × 26
+// cells ended at 25 × 13 × 13, whose direct solve was nearly all of its 9 s
+const halved = (sides) => sides.map((s) => Math.ceil(s / 2));
+function halvesOn(sides) {
+  const unknowns = sides.length * sides.reduce((t, s) => t * (s + 1), 1);
+  return MG_WORK * unknowns + directWork(halved(sides)) < directWork(sides);
+}
 function hierarchy(g) {
   if (hierarchies.has(g)) return hierarchies.get(g);
   const grids = [g];
   for (;;) {
     const fg = grids.at(-1),
       sides = fg.dim === 3 ? [fg.nx, fg.ny, fg.nz] : [fg.nx, fg.ny];
-    if (fg.dofs <= COARSEST || sides.some((s) => s % 2)) break;
-    grids.push(grid({ nx: fg.nx / 2, ny: fg.ny / 2, ...(fg.dim === 3 ? { nz: fg.nz / 2 } : {}), h: fg.h * 2 }));
+    if (fg.dofs <= COARSEST || (sides.some((s) => s % 2) && !halvesOn(sides))) break;
+    const [nx, ny, nz] = halved(sides);
+    grids.push(grid({ nx, ny, ...(fg.dim === 3 ? { nz } : {}), h: fg.h * 2 }));
   }
   const maps = grids.slice(1).map((cg, l) => transfer(grids[l], cg));
   const out = { grids, maps };
@@ -1164,6 +1177,9 @@ function coarsen(fg, cg, K, scale, fixed) {
     const first = (2 * Kz * fg.ny + 2 * J) * fg.nx + 2 * I,
       o0 = E * mm;
     for (let oi = 0; oi < corners.length; oi++) {
+      // (past an odd side's end there is no child: that half of the coarse cell is empty)
+      const [a0, b0, c0 = 0] = corners[oi];
+      if (2 * I + a0 >= fg.nx || 2 * J + b0 >= fg.ny || (dim === 3 && 2 * Kz + c0 >= fg.nz)) continue;
       const e = first + offset[oi],
         s = scale ? scale[e] : 1,
         base = shared ? 0 : e * mm,
@@ -1650,10 +1666,10 @@ function checkAnalysis(g, material, thickness, density, penal) {
 /**
  * Analyse a part: each cell's density (0 empty to 1 solid; Young's modulus scales with density^penal, never below
  * E × 1e-9 so empty cells don't leave the matrix singular), supports and loads. In 2D the part is a plate of the given
- * thickness; in 3D thickness is not used.
+ * thickness, 1 mm unless you give it; in 3D thickness is not used.
  * @param {{ grid: Grid, density: Float64Array, material: Material, thickness?: number, fixed: Uint8Array, loads: Float64Array[], penal?: number, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} o
  * @returns {{ u: Float64Array[], thin: { share: number, cells: number }, adrift: number[], compliance: number[], stress: Float64Array[], surface: Float64Array[], findings: import('./finding-type.mjs').Finding[], deflection: { most: number, at: number[] }[], warning?: string }}
- *   warning: the solver's (solve()), handed on: multigrid on a grid it couldn't halve far, so slow. compliance: f · u per load (N·mm): the work the load does; lower is stiffer. stress: each cell's von Mises stress
+ *   warning: the solver's (solve()), handed on: a long, thin grid with so many cells that its solve is slow. compliance: f · u per load (N·mm): the work the load does; lower is stiffer. stress: each cell's von Mises stress
  *   (MPa) at its centre, which reads bending stress low by about one cell's share of the member's depth (27% at 4
  *   cells through, 10% at 10). surface: each solid cell's von Mises stress at its surface, the largest of its corners'
  *   (surfaceStress): within 2% of beam theory at 4 cells through; use it for strength. findings: a warning
