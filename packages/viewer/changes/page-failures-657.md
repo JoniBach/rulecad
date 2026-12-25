@@ -1,6 +1,6 @@
 ---
 title: a page whose script fails partway says so
-bump: patch
+bump: minor
 ---
 
 ### Fixed
@@ -18,6 +18,9 @@ bump: patch
 - The build page (`site/build-page.mjs`) and the table `@rulecad/model-link` checks a link's build page against are
   now held together by a test, so the page cannot come to take apart something a link is not checked for. The page
   shows the same as before.
+- A link whose cut list lacks the saw's kerf or the trim is now refused as it is opened, with a message naming the
+  part of the build page at fault. Before, the page opened and said in place of the cut list that it could not be made.
+  Every link `cad` makes carries both, so this bears only on a link written by another program or edited by hand.
 
-Upgrading: a page hosted from this package needs nothing new (copy `boot.js` and `view.mjs` together, as always). No
-printed size moves.
+Upgrading: a page hosted from this package needs nothing new (copy `boot.js` and `view.mjs` together, as always), and
+links made by `cad` open as before. No printed size moves.
