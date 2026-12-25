@@ -6,7 +6,7 @@
 // the shopping list (lib/list.mjs, bought) and the build step (lib/order.mjs) by their names.
 import { jscad } from './design.mjs';
 import { profile, holesIn, fixingsOf } from './fasten.mjs';
-import { mm, unit, top } from './helpers.mjs';
+import { mm, unit, top, passOn, reason } from './helpers.mjs';
 
 const { vec3 } = jscad.maths;
 
@@ -44,7 +44,7 @@ export function magnetOfFit(x, F) {
   try {
     name = F.magnetModel(p.magnet.trim()).name;
   } catch (e) {
-    throw new Error(`fit ${label}: ${e.message.replace(/^magnetModel: /, '')}`);
+    passOn(e, `fit ${label}: ${reason(e, 'magnetModel')}`);
   }
   return {
     fastens: true,
@@ -78,7 +78,7 @@ export function magnetFit(x, s, f) {
       F.magnetSeatModel(p.magnet, { fit, material, gap, count, ...(load != null ? { load } : {}) }),
     );
   } catch (e) {
-    return fail(e.message.replace(/^magnet\w*: /, ''));
+    return fail(reason(e, 'magnetSeatModel', 'magnetSeat', 'magnetModel'));
   }
   const m = seats[0].magnet;
   if (m.shape !== 'disc')
@@ -174,7 +174,7 @@ export function magnetFit(x, s, f) {
       } catch (e) {
         bad++;
         fail(
-          `${k.part}'s pocket at ${k.at.map(mm).join(', ')}: ${e.message.replace(/^magnetSeatModel: /, '')}`,
+          `${k.part}'s pocket at ${k.at.map(mm).join(', ')}: ${reason(e, 'magnetSeatModel')}`,
           `${label}: floor thin in ${k.part}`,
           { at: k.at, values: { floor: k.floor } },
         );

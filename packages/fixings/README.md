@@ -1177,7 +1177,8 @@ have.
 | `rules.unknown` | `load` was given a name the package reads no rule set by: a set of another package, a path, an address, or no name at all. Nothing is fetched | `load(['../m3'])` |
 
 A refusal one function passes on from another (a material read for a seat, say) keeps the first refusal's code, field
-and value: only its words are the caller's.
+and value: only its words are the caller's. The screwed-joint check (`checkJoint`, on `@rulecad/fixings/check`) refuses
+a joint with the same codes, its `field` the joint's key (`through`, `axes`, `torque`).
 
 ```js
 import { holeModel, fixingModel, nutPocketModel, load } from '@rulecad/fixings';

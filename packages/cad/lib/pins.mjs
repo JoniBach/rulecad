@@ -8,7 +8,7 @@
 import { jscad } from './design.mjs';
 import { profile, holesIn, fixingsOf, FASTEN } from './fasten.mjs';
 import { magnetOfFit } from './magnets.mjs';
-import { mm, unit, top } from './helpers.mjs';
+import { mm, unit, top, reason } from './helpers.mjs';
 
 export { magnetFit } from './magnets.mjs';
 
@@ -80,7 +80,7 @@ export function pinFit(x, s, f) {
   try {
     m0 = F.pinModel(x.fastener, { material, ...(p.fit ? { fit: p.fit } : {}) });
   } catch (e) {
-    return fail(e.message.replace(/^pinModel: /, ''));
+    return fail(reason(e, 'pinModel'));
   }
   const named = (q, n) => q.name === n || q.leaf === n || q.item === n || q.name.startsWith(`${n}.`);
   const A = s.parts.filter((q) => !q.hardware && named(q, top(x.a))),
@@ -193,7 +193,7 @@ export function pinFit(x, s, f) {
     } catch (e) {
       bad++;
       fail(
-        `${where} in ${x.a} and ${x.b}: ${e.message.replace(/^pinModel: /, '')}`,
+        `${where} in ${x.a} and ${x.b}: ${reason(e, 'pinModel')}`,
         `${label}: ${/too long/.test(e.message) ? 'pin too long' : /too short/.test(e.message) ? 'pin too short' : 'pin'}`,
         { at, values: { length: m0.length, room } },
       );

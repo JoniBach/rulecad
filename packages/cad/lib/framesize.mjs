@@ -42,7 +42,7 @@ import { framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { fittingModel, fittedStiffness, plasticOf } from './fittings.mjs';
 import { peekRuleSet } from './rules.mjs';
-import { dot } from './helpers.mjs';
+import { dot, passOn, reason } from './helpers.mjs';
 
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
 const n3 = (x, d = 3) => String(+Number(x).toFixed(d)),
@@ -168,7 +168,7 @@ export function joinFit(x, pa, pb, given, beamOf = beamAt) {
     try {
       fm = boughtFittingModel(x.j.fitting, { given, profile: Bm, other: A, join: kind });
     } catch (e) {
-      return String(e.message).replace(/^\w+: /, '');
+      return reason(e);
     }
     const bad = fm.findings.find((f) => f.code === 'fitting.fit' && f.level === 'fail');
     return bad ? `${x.j.fitting} does not fit ${name(A)} to ${name(Bm)}: ${bad.text}` : null;
@@ -347,12 +347,12 @@ export function frameSizing(s, helpers, given) {
     try {
       m = profileModel(name, {}, givenFor(context, name));
     } catch (e) {
-      throw new Error(`frame.size.profiles: ${String(e.message).replace(/^profileModel: /, '')}`);
+      passOn(e, `frame.size.profiles: ${reason(e, 'profileModel')}`);
     }
     try {
       choices.push(...profileChoices(m));
     } catch (e) {
-      throw new Error(`frame.size.profiles: ${String(e.message).replace(/^profileChoices: /, '')}`);
+      passOn(e, `frame.size.profiles: ${reason(e, 'profileChoices')}`);
     }
   }
   // the limits: the frame checks' own, or the assembly's in their place
@@ -570,7 +570,7 @@ export function frameSizing(s, helpers, given) {
       } catch (e) {
         // (a fault in the code, not a fitting that cannot be drawn, is never said as a join that does not go together)
         if (x.j.fitting !== 'printed' || e instanceof TypeError || e instanceof ReferenceError) throw e;
-        r = { why: String(e.message).replace(/^[^:]*: /, '') };
+        r = { why: reason(e, x.j.label, 'joinStiffness') };
       }
       springMemo.set(key, r);
     }
@@ -963,10 +963,11 @@ export function writeSizing(raw, expanded, r) {
     try {
       m = model(modelOf(x.profile), { end });
     } catch (e) {
-      throw new Error(
+      passOn(
+        e,
         `the sized profiles do not fit as drawn, so nothing is written: ${it.id}, a ` +
           `${it.fitting.kind} on ${beamId}'s end ${end}, cannot be drawn for ${x.profile} (` +
-          `${String(e.message).replace(/^\w+: /, '')}); leave ${x.profile} out of ` +
+          `${reason(e)}); leave ${x.profile} out of ` +
           `frame.size.profiles, or change the foot`,
       );
     }

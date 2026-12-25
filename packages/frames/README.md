@@ -1838,7 +1838,7 @@ Branch on `code` and `field`, never on the words, which may change between relea
 | `frames.rule` | A rule set without the figure the sums need, or with one it does not know | `profileModel('2020-misumi-hfs5', { nonsense_figure: 3 })` |
 | `frames.fit` | Each input is sound, but what they make does not fit, hold or print: a frame too small for its beams, a wall too thin to print, no sold screw that reaches | `frameModel('box', { outside: [30, 30, 30], profile: '2020-misumi-hfs5' })` |
 | `frames.grid` | A printed fitting's finite-element grid finds nothing held or nothing loaded: the fitting is too small for the grid (`fittingFE`; the fittings that size themselves by it try a thicker one) | `fittingFE` on a 1 mm box |
-| `frames.fault` | A fault in the kit itself, not in what was asked for (a generated frame whose beam meets no upright): report it | none to give |
+| `frames.fault` | A fault in the kit itself, not in what was asked for (a generated frame whose beam meets no upright, a load the frame check finds no point of the frame for): report it | none to give |
 
 Two more come from the load step ([Loading the rule sets](#loading-the-rule-sets)), the same in `@rulecad/fixings` and
 `@rulecad/motors`: `rules.not-loaded`, a call that reads a rule set not loaded yet (run the load its message names

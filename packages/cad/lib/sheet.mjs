@@ -22,6 +22,7 @@ import { RULE_DIRS } from './workspace.mjs';
 import { readJson } from './host.mjs';
 import { schema, validate } from './schema.mjs';
 import { distance, near } from './errors.mjs';
+import { reason } from './helpers.mjs';
 
 const vocabularyFile = fileURLToPath(import.meta.resolve('@rulecad/rules/vocabulary.json'));
 const readSet = (f) => readJson(f); // (a set linked in from outside the workspace is refused: host.mjs)
@@ -327,7 +328,6 @@ function given(name, file, all = allSets()) {
   }
   return { load, ...(measured ? { outline: measured } : {}), problems };
 }
-const own = (e) => e.message.replace(/^\w+: /, ''); // a refusal without the function's name: the set's name follows
 
 // A profile, a slot or a slot nut held to sense as well as to the vocabulary: what @rulecad/frames finds in its model
 function partFindings(set, name, file, all) {
@@ -363,7 +363,7 @@ function partFindings(set, name, file, all) {
         );
     }
   } catch (e) {
-    say('fail', `${set.part}.model`, own(e));
+    say('fail', `${set.part}.model`, reason(e)); // (without the function's name: the set's name follows)
   }
   return out;
 }
