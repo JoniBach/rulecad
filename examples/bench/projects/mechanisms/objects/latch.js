@@ -32,11 +32,11 @@ function track (v, f, drift) {
     [[0, 0 - v.roof], [s, 0 - v.roof - v.drop]], // the roof sends it right
     [[s, 0 - v.roof - v.drop], [s, 0 - d + v.drop]], // down the right side
     [[s, 0 - d + v.drop], [l, 0 - d]], // along the floor to under the cleft
-    [[l, 0 - d], [l * v.one_third, 0 - c]], // up into the cleft
-    [[0 - l * v.one_third, 0 - c], [0 - s, 0 - d]], // pressed again: out of the cleft, down to the left
+    [[l, 0 - d], [v.cleft_half, 0 - c]], // up into the cleft
+    [[0 - v.cleft_half, 0 - c], [0 - s, 0 - d]], // pressed again: out of the cleft, down to the left
     [[0 - s, 0 - d], [0 - s, 0 - v.roof - v.drop]], // up the left side
     [[0 - s, 0 - v.roof - v.drop], [0 - l, 0 - w]], // home
-    [[l * v.one_third, 0 - c], [0 - l * v.one_third, 0 - c]], // the cleft itself
+    [[v.cleft_half, 0 - c], [0 - v.cleft_half, 0 - c]], // the cleft itself
   ]
   const paths = raw.map((seg) => seg.map(([x, y]) => [x - drift(0 - y), y]))
   const band = (a, b) => jscad.hulls.hull(circle({ center: a, radius: w, segments: v.smooth }), circle({ center: b, radius: w, segments: v.smooth }))
