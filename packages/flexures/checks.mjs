@@ -16,6 +16,7 @@ import {
 } from './plane.mjs';
 import { split, coverage } from './bent.mjs';
 import { fixedLoads } from './beams.mjs';
+import { CLUSTER, TURN } from './physics.mjs';
 import { outOfPlane } from './outofplane.mjs';
 import { stage } from './cache.mjs';
 import { grid as feaGrid, solve as feaSolve, cellStiffness } from '@rulecad/fea';
@@ -195,23 +196,54 @@ export function blowBent([, blowF], [steadyU, blowU], energy) {
   return { u, kept: s < 1 ? { energy: +energy.toFixed(3), work: +work.toFixed(3) } : null };
 }
 
-// What bears on the frame, by what bears and how hard (N), for the finding: each spring's pull and each contact's push
-// added up, the hardest first; in the shot, each blow on its own (a disc squeezed between two walls is two blows, which
-// added together would all but cancel), with its impulse (N ms), how long it lasted (ms) and its peak (N)
-function sharesOf(loads) {
-  const by = new Map();
+// Whether a push is on the face the pushes put together in `s` are on: the same part's, pushing the same way (within
+// TURN of their push so far) and bearing in line with them across that way (within CLUSTER of the line through their
+// middle, square to their push). The physics hands over a part's push on each face it bears on, by the same two
+// figures, but a face on which both sides' corners bear comes twice, once from each side: those two are one face's.
+function onFace(s, L) {
+  if (s.blow || !s.face || s.kind !== L.kind || s.by !== L.by) return false;
+  const m = Math.hypot(...L.force),
+    sm = Math.hypot(...s.force);
+  if (!(m > 0 && sm > 0 && s.w > 0)) return false;
+  if (L.force[0] * s.force[0] + L.force[1] * s.force[1] < Math.cos(TURN) * m * sm) return false;
+  const across = ((L.at[0] - s.at[0] / s.w) * s.force[0] + (L.at[1] - s.at[1] / s.w) * s.force[1]) / sm;
+  return Math.abs(across) <= CLUSTER;
+}
+
+/**
+ * What bears on the frame, by what bears and how hard (N), for the finding: each spring's pull and each contact's push
+ * added up, the hardest first; in the shot, each blow on its own (a disc squeezed between two walls is two blows, which
+ * added together would all but cancel), with its impulse (N ms), how long it lasted (ms) and its peak (N).
+ *
+ * A part's push on each face of the frame it bears on is its own (`face`): summed, a part wedged between two faces
+ * would show as pushing next to nothing. A face is told by itself, where it is and which way it is pushed (onFace
+ * above), not by the way it is pushed alone. Told by that way to a quarter turn, as it was, the two faces of a
+ * V-notch under 90° apart were named as one push, their sum (#865), while the frame was loaded on each.
+ * @internal: a part of lamina()'s frame check, not part of the package's public names.
+ * @param {{ kind: string, by: string, at: number[], force: number[], face?: boolean, blow?: { impulse: number[], duration: number, peak: number } }[]} loads
+ *   the frame's loads at one moment: what bears (a `spring` or a `contact`, by its name), where (mm) and how hard (N)
+ * @returns {{ kind: string, by: string, force: number, face?: true, blow?: { impulse: number, duration: number, peak: number } }[]}
+ */
+export function sharesOf(loads) {
+  const shares = [],
+    keyed = new Map();
   for (const L of loads) {
-    // (a part's push on each face of the frame it bears on is its own, told apart by the way it pushes, to a quarter
-    // turn: summed, a part wedged between two faces would show as pushing next to nothing)
-    const k =
-        L.blow ??
-        `${L.kind}|${L.by}${L.face ? `|${Math.round(Math.atan2(L.force[1], L.force[0]) / (Math.PI / 2)) & 3}` : ''}`,
-      s = by.get(k) ?? { kind: L.kind, by: L.by, force: [0, 0], blow: L.blow, face: L.face };
-    by.set(k, s);
+    // a blow is its own; a push on a face goes with the others on that face; the rest add up by what bears
+    const key = L.blow ?? (L.face ? null : `${L.kind}|${L.by}`),
+      m = Math.hypot(...L.force);
+    let s = key === null ? shares.find((x) => onFace(x, L)) : keyed.get(key);
+    if (!s) {
+      s = { kind: L.kind, by: L.by, force: [0, 0], at: [0, 0], w: 0, blow: L.blow, face: L.face };
+      shares.push(s);
+      if (key !== null) keyed.set(key, s);
+    }
     s.force[0] += L.force[0];
     s.force[1] += L.force[1];
+    s.at[0] += L.at[0] * m;
+    s.at[1] += L.at[1] * m;
+    s.w += m;
   }
-  return [...by.values()]
+  return shares
     .map((s) => ({
       kind: s.kind,
       by: s.by,

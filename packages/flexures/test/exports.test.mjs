@@ -173,8 +173,18 @@ const PUBLIC = [
   'youngBistableModel',
 ];
 
-// core.mjs's helpers the flexures are built from, which the entry keeps to itself
-const INTERNAL = ['STRAIN_CAP', 'beamProfile', 'materialOf', 'spiralPath', 'strainVerdict', 'waveSpringPath'];
+// core.mjs's helpers the flexures are built from, which the entry keeps to itself (FRICTION_MOST and frictionWarning:
+// the most friction a print has and the warning past it, shared with the slip clutch in elements.mjs, #808)
+const INTERNAL = [
+  'FRICTION_MOST',
+  'STRAIN_CAP',
+  'beamProfile',
+  'frictionWarning',
+  'materialOf',
+  'spiralPath',
+  'strainVerdict',
+  'waveSpringPath',
+];
 
 // core.mjs's names given by a subpath and not by the entry: need, the input check for a model of your own, is on
 // @rulecad/flexures/inputs (#491), as a helper rather than a flexure
