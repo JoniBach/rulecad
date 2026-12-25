@@ -41,7 +41,8 @@ const THREADS_FROM = { 3: 8_000, 2: 50_000 };
 
 // ctl, shared with every worker: [0] the job's generation, [1] the operator id, [2] workers done, [3] registrations
 // acknowledged, [4] held by the worker taking V8's gc (one at a time), [5] the job (0 a product, 1 + c a smoothing
-// sweep of colour c), [6] a worker that has stopped (its index + 1), [8 + w] worker w's signs of life
+// sweep of colour c), [6] the first worker to stop (its index + 1), marked only once its reason is written, [8 + w]
+// worker w's signs of life
 const GEN = 0,
   OP = 1,
   DONE = 2,
@@ -50,7 +51,7 @@ const GEN = 0,
   JOB = 5,
   DEAD = 6,
   BEAT = 8;
-const CAUSE_BYTES = 512; // what the stopped worker said, as text
+const CAUSE_BYTES = 512; // what a stopped worker said, as text: each worker has this much of `cause` to itself
 
 // A thread failing, by name: what happened and what to do
 function threadError(w, cause) {
@@ -63,7 +64,7 @@ function threadError(w, cause) {
 }
 
 // A fault made on purpose, for the package's own tests (FEA_THREADS_FAULT): the first pool's first worker exits, throws
-// or goes silent at its first job, so the pool after it is sound
+// or goes silent at its first job, so the pool after it is sound (exit-slowly: it exits, and takes its time over it)
 let faultAsked = process.env.FEA_THREADS_FAULT;
 // Operator ids, never reused (a new pool after a failure must not take an old operator's id for another's)
 let nextId = 1;
@@ -75,7 +76,7 @@ function workers() {
   if (pool && !pool.broken) return pool;
   if (pool) pool.end();
   const ctl = new Int32Array(new SharedArrayBuffer(4 * (BEAT + THREADS))),
-    cause = new Uint8Array(new SharedArrayBuffer(CAUSE_BYTES)),
+    cause = new Uint8Array(new SharedArrayBuffer(CAUSE_BYTES * THREADS)),
     list = [];
   const self = {
     broken: false,
@@ -120,7 +121,9 @@ function workers() {
     for (;;) {
       const dead = Atomics.load(ctl, DEAD);
       if (dead) {
-        const said = new TextDecoder().decode(cause.slice()).replace(/\0+$/, '');
+        // (its own part of the text, which it wrote before it marked itself stopped)
+        const own = cause.slice((dead - 1) * CAUSE_BYTES, dead * CAUSE_BYTES),
+          said = new TextDecoder().decode(own).replace(/\0+$/, '');
         self.end();
         throw threadError(dead - 1, said || 'stopped');
       }
@@ -439,13 +442,18 @@ if (!isMainThread && workerData?.ctl) {
   const { ctl, cause, index, count, fault } = workerData,
     ops = new Map();
   const beat = () => Atomics.add(ctl, BEAT + index, 1);
-  // Stopping, for whatever reason it can still say: said in the shared text, and the main thread woken to read it
+  // Stopping, for whatever reason it can still say: said first, whole, in this worker's own part of the shared text
+  // (so two that stop at once never write the same bytes), and only then is the worker marked stopped and the main
+  // thread woken to read it. Before, the mark came first, and a main thread that looked between the two read no
+  // reason: "worker thread 1 of 3 stopped", its exit code lost.
   let why = '';
   const stopped = (said) => {
-    if (Atomics.compareExchange(ctl, DEAD, 0, index + 1) === 0) {
-      const bytes = new TextEncoder().encode(said).slice(0, CAUSE_BYTES);
-      cause.set(bytes);
-    }
+    const text = new Uint8Array(CAUSE_BYTES);
+    new TextEncoder().encodeInto(said, text); // (whole characters only: a reason too long is never cut inside one)
+    cause.set(text, index * CAUSE_BYTES);
+    // (exit-slowly, the fault for a test: a pause between the two, six of the main thread's looks long)
+    if (fault === 'exit-slowly') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+    Atomics.compareExchange(ctl, DEAD, 0, index + 1);
     Atomics.notify(ctl, DONE);
     Atomics.notify(ctl, ACK);
   };
@@ -496,7 +504,7 @@ if (!isMainThread && workerData?.ctl) {
       if (!id)
         take(); // woken to take a message
       else {
-        if (fault === 'exit') process.exit(3);
+        if (fault === 'exit' || fault === 'exit-slowly') process.exit(3);
         // eslint-disable-next-line no-restricted-syntax -- a worker's own fault, made for a test: no input is refused
         if (fault === 'throw') throw new Error('a fault made for a test');
         if (fault === 'silent') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); // (for ever)
