@@ -61,6 +61,7 @@ export const MINUTES = {
   'packages/cad/test/frame.test.mjs': 3.6,
   'packages/cad/test/fasten.test.mjs': 2.8,
   'packages/flexures/test.mjs': 2.7,
+  'packages/topopt/test/mechanism-same.test.mjs': 2.5, // (an estimate, new with issue #651: nine whole mechanism runs)
   'packages/cad/test/optimise.test.mjs': 2.4,
   'packages/cad/test/guides.test.mjs': 2.3,
   'packages/cad/test/frame-checks.test.mjs': 2.2,
