@@ -46,6 +46,7 @@ export default {
     },
     "poisson": {
       "value": 0.36,
+      "unit": "",
       "rule": "Poisson's ratio (Bambu publish none)",
       "kind": "estimate",
       "source": "Typical for PLA; Farah, Anderson, Langer (2016), Physical and mechanical properties of PLA, Advanced Drug Delivery Reviews 107",
@@ -69,7 +70,7 @@ export default {
     },
     "softening": {
       "value": 57,
-      "unit": "°C",
+      "unit": "degC",
       "rule": "Heat deflection temperature, ISO 75 at 0.45 MPa: where a part under a little load starts to creep",
       "kind": "spec",
       "source": "Bambu PLA Basic Technical Data Sheet, ISO 75 at 0.45 MPa, https://cdn.shopify.com/s/files/1/0380/5149/files/Bambu_PLA_Basic_Technical_Data_Sheet.pdf",

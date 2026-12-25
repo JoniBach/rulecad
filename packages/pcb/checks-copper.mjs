@@ -3,7 +3,8 @@
 // vias. The rest are in checks-make.mjs.
 import { finding, measured, mm } from './board-finding.mjs';
 import { r4, segmentsGap, traceNets } from './geometry.mjs';
-import { inside, ringOf } from './board-shape.mjs';
+import { leastDrill } from './board-basics.mjs';
+import { inside, leastCopper, ringOf } from './board-shape.mjs';
 import { viaHoleGaps } from './repair.mjs';
 
 // tscircuit's own design checks: every error on the board or found by them, once each (but those judged in their
@@ -361,8 +362,12 @@ export function ringsAndVias({ json, jlcpcb: jlc, asSourceVia }) {
   if (!rings.length) return [];
   const leastOf = (h) => (h.via ? (jlc.via_annular_min ?? jlc.annular_min ?? 0.18) : (jlc.annular_min ?? 0.18)),
     wantOf = (h) => (h.via ? (jlc.via_annular ?? jlc.annular) : jlc.annular);
+  // (a via's hole by its narrowest drill and its pad by its smallest copper width, whatever their shapes: a slotted
+  // via, or one in a rectangular or oval pad, has no hole_diameter or outer_diameter to read, and used to pass)
+  // (1e-9: a width measured across a turned outline can come out a rounding under the figure it was drawn to)
   const badVias = rings.filter(
-      (h) => h.via && !asSourceVia(h.e) && (h.e.hole_diameter < jlc.via_hole || h.e.outer_diameter < jlc.via_pad),
+      (h) =>
+        h.via && !asSourceVia(h.e) && (leastDrill(h.e) < jlc.via_hole - 1e-9 || leastCopper(h.e) < jlc.via_pad - 1e-9),
     ),
     thinRings = rings.filter((h) => !asSourceVia(h.e) && h.ring < leastOf(h) - 1e-9),
     smallRings = rings.filter((h) => !asSourceVia(h.e) && h.ring >= leastOf(h) - 1e-9 && h.ring < wantOf(h) - 1e-9);
@@ -371,11 +376,11 @@ export function ringsAndVias({ json, jlcpcb: jlc, asSourceVia }) {
       finding(
         'fail',
         'pcb.via.size',
-        `${badVias.length} vias under JLCPCB's ${jlc.via_hole} mm hole in a ${jlc.via_pad} mm pad (${mm(badVias[0].e.hole_diameter)} in ${mm(badVias[0].e.outer_diameter)})`,
+        `${badVias.length} vias under JLCPCB's ${jlc.via_hole} mm hole in a ${jlc.via_pad} mm pad (${mm(leastDrill(badVias[0].e))} in ${mm(leastCopper(badVias[0].e))})`,
         {
           vias: badVias.length,
-          hole: badVias[0].e.hole_diameter,
-          pad: badVias[0].e.outer_diameter,
+          hole: leastDrill(badVias[0].e),
+          pad: leastCopper(badVias[0].e),
           via_hole: jlc.via_hole,
           via_pad: jlc.via_pad,
         },

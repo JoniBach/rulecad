@@ -407,12 +407,21 @@ export function tiltedBistableModel(p, m, o = {}) {
  *   pad's length along x (default 4, the least: the knob's 2 mm stem stands on it on 45° shoulders); tab: each end tab [along x, across y] (default [5, 6]); knob: the stem from the
  *   pad up out of the frame, its length past the frame's top to the knob's middle (default 1.25 rises, the knob's 2.5 mm radius and 1), with a round end to push and pull; fit: the
  *   tab in its pocket, per side (default 0.05, a press fit: an estimate); wall: the frame round the pockets (default
- *   4); base: the frame's bar under the strip (default 10, stiff enough that the strip's push opens it little); gap:
- *   the least air (default 0.3)
+ *   4); base: the frame's bar under the strip (default 12, deep enough that the README's strip, 50 long squeezed 0.4,
+ *   opens the frame by about a fifth of its squeeze: under the quarter past which `switch.frame` warns); gap: the
+ *   least air (default 0.3)
  */
 // The rise a squeezed uniform clamped strip bows to (first buckled mode, w = h/2 (1 - cos 2πx/L)): the squeeze is
 // the arc's extra length π²h²/4L and the strip's own shortening at the buckling load, π²t²/3L
 const riseOf = (L, t, s) => (2 / Math.PI) * Math.sqrt(Math.max(0, L * s - (Math.PI * t) ** 2 / 3));
+
+// The frame's bar under the strip, mm, unless a base is given. It was 10, and the switch the README shows (a strip
+// 50 by 0.84 by 6, squeezed 0.4) warned of its own frame: the bar gave 0.120 mm, over the quarter of the squeeze that
+// `switch.frame` allows (#863). In whole millimetres 11 is the least that passes, by a hair (0.098 of the 0.100
+// allowed), and 12 gives 0.082 mm, a fifth of the squeeze. The frame's give is the strip's push times the frame's
+// softness, and both go as the modulus, so it is the same in any material; a longer or thicker strip pushes harder
+// and can still want a deeper bar, which the finding says. The balanced strip cell is drawn on this frame too.
+const BASE = 12;
 
 function switchLayout(p, what) {
   if (!p || typeof p !== 'object')
@@ -429,7 +438,7 @@ function switchLayout(p, what) {
   const tab = p.tab ?? [5, 6],
     fit = p.fit ?? 0.05,
     wall = size(what, p, 'wall', 'wall', 4),
-    hb = size(what, p, 'base', 'base', 10),
+    hb = size(what, p, 'base', 'base', BASE),
     gap = size(what, p, 'gap', 'gap', 0.3);
   if (!(Array.isArray(tab) && tab.length === 2 && tab.every((x) => typeof x === 'number' && x > 0)))
     refuse('flexure.size', `${what}: tab is [along x, across y] in mm, both above 0 (got ${said(p.tab)})`, {

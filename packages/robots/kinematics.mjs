@@ -25,6 +25,16 @@ export function refusal(code, text) {
   return Object.assign(new Error(text), { code });
 }
 
+/**
+ * What a refusal says it got: the value as JSON, but with NaN and Infinity by name, which JSON writes as null. The
+ * package's own helper, not exported by robots.mjs.
+ * @param {unknown} x @returns {string | undefined}
+ */
+export function shown(x) {
+  const named = (_, v) => (typeof v === 'number' && !num(v) ? `\u0001${v}\u0001` : v);
+  return JSON.stringify(x, named)?.replace(/"\\u0001(NaN|-?Infinity)\\u0001"/g, '$1');
+}
+
 /** @typedef {[number, number, number]} Vec3 */
 /** @typedef {number[]} Rigid a rigid transform: 12 numbers, three rows of four */
 /**
@@ -106,7 +116,7 @@ function fromLinks(links) {
     if (!num(s.length) || s.length < 0)
       throw refusal(
         'chain.link',
-        `chain: link ${i + 1} needs a length in mm of 0 or more (got ${JSON.stringify(s.length ?? l)})`,
+        `chain: link ${i + 1} needs a length in mm of 0 or more (got ${shown(s.length ?? l)})`,
       );
     const j = {
       name: s.name ?? `joint${i + 1}`,
@@ -154,10 +164,7 @@ function resolveFollows(joints) {
 export function chain(spec) {
   if (spec && typeof spec === 'object' && validated.has(spec)) return /** @type {Chain} */ (spec);
   if (!spec || typeof spec !== 'object')
-    throw refusal(
-      'chain.input',
-      `chain: give { joints: [...], tool } or { links: [...] } (got ${JSON.stringify(spec)})`,
-    );
+    throw refusal('chain.input', `chain: give { joints: [...], tool } or { links: [...] } (got ${shown(spec)})`);
   if (spec.links && spec.joints) throw refusal('chain.input', 'chain: give links or joints, not both');
   const made = spec.links ? fromLinks(spec.links) : { joints: spec.joints, tool: undefined };
   const list = made.joints;
@@ -168,10 +175,7 @@ export function chain(spec) {
     );
   const tool = spec.tool ?? made.tool ?? [0, 0, 0];
   if (!vec3(tool))
-    throw refusal(
-      'chain.tool',
-      `chain: tool is a point [x, y, z] in the last link's frame (got ${JSON.stringify(tool)})`,
-    );
+    throw refusal('chain.tool', `chain: tool is a point [x, y, z] in the last link's frame (got ${shown(tool)})`);
   let base = I3;
   if (spec.base != null) {
     if (vec3(spec.base)) base = [1, 0, 0, spec.base[0], 0, 1, 0, spec.base[1], 0, 0, 1, spec.base[2]];
@@ -179,40 +183,40 @@ export function chain(spec) {
     else
       throw refusal(
         'chain.base',
-        `chain: base is a point [x, y, z] or a rigid transform of 12 numbers (got ${JSON.stringify(spec.base)})`,
+        `chain: base is a point [x, y, z] or a rigid transform of 12 numbers (got ${shown(spec.base)})`,
       );
   }
   const seen = new Set();
   const joints = list.map((j, i) => {
     if (!j || typeof j !== 'object')
-      throw refusal('chain.joint', `chain: joint ${i + 1} is not an object (got ${JSON.stringify(j)})`);
+      throw refusal('chain.joint', `chain: joint ${i + 1} is not an object (got ${shown(j)})`);
     const who = `joint ${i + 1}${j.name ? ` "${j.name}"` : ''}`;
     if (typeof j.name !== 'string' || !j.name) throw refusal('chain.name', `chain: ${who} needs a name`);
     if (seen.has(j.name)) throw refusal('chain.name', `chain: two joints are named "${j.name}"`);
     seen.add(j.name);
     if (j.type !== 'revolute' && j.type !== 'prismatic')
-      throw refusal('chain.type', `chain: ${who}: type is revolute or prismatic (got ${JSON.stringify(j.type)})`);
+      throw refusal('chain.type', `chain: ${who}: type is revolute or prismatic (got ${shown(j.type)})`);
     let a = j.a,
       b = j.b;
     if (a != null || b != null) {
       if (!rigid(a))
         throw refusal(
           'chain.anchor',
-          `chain: ${who}: a is a rigid transform of 12 numbers, three rows of four (got ${JSON.stringify(a)})`,
+          `chain: ${who}: a is a rigid transform of 12 numbers, three rows of four (got ${shown(a)})`,
         );
       if (!rigid(b))
         throw refusal(
           'chain.anchor',
-          `chain: ${who}: b is a rigid transform of 12 numbers, three rows of four (got ${JSON.stringify(b)})`,
+          `chain: ${who}: b is a rigid transform of 12 numbers, three rows of four (got ${shown(b)})`,
         );
     } else {
       if (!vec3(j.origin))
         throw refusal(
           'chain.origin',
-          `chain: ${who}: origin is a point [x, y, z] in the parent link's frame (got ${JSON.stringify(j.origin)})`,
+          `chain: ${who}: origin is a point [x, y, z] in the parent link's frame (got ${shown(j.origin)})`,
         );
       if (!vec3(j.axis))
-        throw refusal('chain.axis', `chain: ${who}: axis is a direction [x, y, z] (got ${JSON.stringify(j.axis)})`);
+        throw refusal('chain.axis', `chain: ${who}: axis is a direction [x, y, z] (got ${shown(j.axis)})`);
       if (!(norm(j.axis) > 1e-12)) throw refusal('chain.axis', `chain: ${who}: axis has no length`);
       for (const [n, v] of [
         ['ref', j.ref],
@@ -220,8 +224,7 @@ export function chain(spec) {
         ['child.axis', j.child?.axis],
         ['child.ref', j.child?.ref],
       ])
-        if (v != null && !vec3(v))
-          throw refusal('chain.anchor', `chain: ${who}: ${n} is [x, y, z] (got ${JSON.stringify(v)})`);
+        if (v != null && !vec3(v)) throw refusal('chain.anchor', `chain: ${who}: ${n} is [x, y, z] (got ${shown(v)})`);
       if (j.child?.axis && !(norm(j.child.axis) > 1e-12))
         throw refusal('chain.axis', `chain: ${who}: child.axis has no length`);
       a = frame(j.origin, j.axis, j.ref);
@@ -235,23 +238,20 @@ export function chain(spec) {
     }
     if (limits) {
       if (!Array.isArray(limits) || limits.length !== 2 || !limits.every(num))
-        throw refusal('chain.limits', `chain: ${who}: limits are [lo, hi] (got ${JSON.stringify(limits)})`);
+        throw refusal('chain.limits', `chain: ${who}: limits are [lo, hi] (got ${shown(limits)})`);
       if (limits[0] > limits[1])
         throw refusal('chain.limits', `chain: ${who}: limits [${limits}] are the wrong way round (lo is above hi)`);
     }
     if (j.ratio != null && (!num(j.ratio) || j.ratio === 0))
       throw refusal(
         'chain.ratio',
-        `chain: ${who}: ratio is the drive's motor turns per joint turn, not zero (got ${JSON.stringify(j.ratio)})`,
+        `chain: ${who}: ratio is the drive's motor turns per joint turn, not zero (got ${shown(j.ratio)})`,
       );
     let follow;
     if (j.follow != null) {
       const f = typeof j.follow === 'string' ? { joint: j.follow } : j.follow;
       if (typeof f.joint !== 'string' || !(f.ratio == null || num(f.ratio)) || !(f.offset == null || num(f.offset)))
-        throw refusal(
-          'chain.follow',
-          `chain: ${who}: follow is { joint, ratio?, offset? } (got ${JSON.stringify(j.follow)})`,
-        );
+        throw refusal('chain.follow', `chain: ${who}: follow is { joint, ratio?, offset? } (got ${shown(j.follow)})`);
       follow = { joint: f.joint, ratio: f.ratio ?? 1, offset: f.offset ?? 0 };
     }
     const axis = j.axis && !(j.a != null) ? unit(j.axis) : /** @type {Vec3} */ ([a[2], a[6], a[10]]);
@@ -298,7 +298,7 @@ export function planar2R(l1, l2, opts = {}) {
     ['l2', l2],
   ])
     if (!num(v) || !(v > 0))
-      throw refusal('chain.link', `planar2R: ${n} is a link length in mm, above 0 (got ${JSON.stringify(v)})`);
+      throw refusal('chain.link', `planar2R: ${n} is a link length in mm, above 0 (got ${shown(v)})`);
   const names = opts.names ?? ['shoulder', 'elbow'],
     lim = opts.limits ?? [
       [-180, 180],
@@ -306,7 +306,7 @@ export function planar2R(l1, l2, opts = {}) {
     ],
     z = opts.z ?? 0;
   if (!Array.isArray(lim) || lim.length !== 2)
-    throw refusal('chain.limits', `planar2R: limits is [[lo, hi], [lo, hi]] (got ${JSON.stringify(lim)})`);
+    throw refusal('chain.limits', `planar2R: limits is [[lo, hi], [lo, hi]] (got ${shown(lim)})`);
   return chain({
     joints: [
       {
@@ -397,10 +397,7 @@ export function chainFromMotion(motion, opts) {
     );
   const t = opts.tool ?? [0, 0, 0];
   if (!vec3(t))
-    throw refusal(
-      'chain.tool',
-      `chainFromMotion: tool is a point [x, y, z] in the tip's frame (got ${JSON.stringify(t)})`,
-    );
+    throw refusal('chain.tool', `chainFromMotion: tool is a point [x, y, z] in the tip's frame (got ${shown(t)})`);
   return chain({ joints, tool: apply(carried, t), base });
 }
 
@@ -456,17 +453,10 @@ function values(c, q, who) {
       if (q[n] === undefined) throw refusal(`${who}.q`, `${who}: q has no value for joint "${n}"`);
       return Array.isArray(q[n]) ? q[n][0] : q[n];
     });
-  } else
-    throw refusal(
-      `${who}.q`,
-      `${who}: q is a list of ${c.dof} joint values or { name: value } (got ${JSON.stringify(q)})`,
-    );
+  } else throw refusal(`${who}.q`, `${who}: q is a list of ${c.dof} joint values or { name: value } (got ${shown(q)})`);
   v.forEach((x, i) => {
     if (!num(x))
-      throw refusal(
-        `${who}.q`,
-        `${who}: the value for joint "${c.names[i]}" is not a number (got ${JSON.stringify(x)})`,
-      );
+      throw refusal(`${who}.q`, `${who}: the value for joint "${c.names[i]}" is not a number (got ${shown(x)})`);
   });
   return v;
 }
@@ -683,7 +673,7 @@ function limitBreach(c, q) {
 
 function targetOf(c, target) {
   if (!Array.isArray(target) || (target.length !== 2 && target.length !== 3) || !target.every(num))
-    throw refusal('ik.target', `ik: target is [x, y] or [x, y, z] in mm (got ${JSON.stringify(target)})`);
+    throw refusal('ik.target', `ik: target is [x, y] or [x, y, z] in mm (got ${shown(target)})`);
   if (target.length === 3) return target;
   const n = planeOf(c);
   if (!n || Math.abs(Math.abs(n[2]) - 1) > 1e-9)
@@ -912,6 +902,28 @@ const nudged = (c, q, step = 3) => {
   );
 };
 
+// Four ways to bend an arm: the share of its limits each joint stands at, the odd ones and the even ones
+const BENDS = [
+  [0.25, 0.25],
+  [0.75, 0.75],
+  [0.25, 0.75],
+  [0.75, 0.25],
+];
+
+// Starts across from a pose that stalled: its first joint turned half round, and where it stopped, each with the joints
+// after it bent four ways, a quarter in from one end of their limits or the other, and as they were. A stall is mostly
+// an arm against a joint's stop that has to turn its back on the target, or bend the other way, to reach it.
+function mirrored(c, q) {
+  const joints = META.get(c).free.map((i) => c.joints[i]);
+  const partWay = (j, share) => (j.limits ? j.limits[0] + share * (j.limits[1] - j.limits[0]) : 0);
+  const bent = BENDS.map((shares) => joints.map((j, k) => partWay(j, shares[k % 2])));
+  const from = (first) => [...bent, q].map((rest) => [first, ...rest.slice(1)]);
+  if (joints[0].type !== 'revolute') return from(q[0]);
+  const turned = [q[0] + 180, q[0] - 180],
+    within = turned.find((x) => inLimit(joints[0], x));
+  return [...(within === undefined ? turned : [within]), q[0]].flatMap(from);
+}
+
 function solveNumeric(c, T, opts) {
   const { tolerance: tol, maxIterations: max, start } = opts;
   const attempt = (q0) => {
@@ -925,12 +937,16 @@ function solveNumeric(c, T, opts) {
   };
   let best,
     used = 0;
-  for (const q0 of start ? [start] : [clampQ(c, zeros(c)), ...seeds(c, 8)]) {
-    const r = attempt(q0);
-    used += r.iterations;
-    if (!best || r.error < best.error) best = r;
-    if (best.error <= tol) break;
-  }
+  const tryFrom = (starts) => {
+    for (const q0 of starts) {
+      const r = attempt(q0);
+      used += r.iterations;
+      if (!best || r.error < best.error) best = r;
+      if (best.error <= tol) break;
+    }
+  };
+  tryFrom(start ? [start] : [clampQ(c, zeros(c)), ...seeds(c, 8)]);
+  if (!start && best.error > tol) tryFrom(mirrored(c, best.q));
   const { q, error } = best;
   if (error <= tol) {
     const breach = limitBreach(c, q);
@@ -994,13 +1010,13 @@ export function ik(c, target, opts = {}) {
   const T = targetOf(c, target),
     { elbow, start, tolerance = 1e-6, maxIterations = 200, method = 'auto' } = opts;
   if (elbow !== undefined && elbow !== 'left' && elbow !== 'right')
-    throw refusal('ik.elbow', `ik: elbow is 'left' or 'right' (got ${JSON.stringify(elbow)})`);
+    throw refusal('ik.elbow', `ik: elbow is 'left' or 'right' (got ${shown(elbow)})`);
   if (!(tolerance > 0))
-    throw refusal('ik.tolerance', `ik: tolerance is a distance in mm, above 0 (got ${JSON.stringify(tolerance)})`);
+    throw refusal('ik.tolerance', `ik: tolerance is a distance in mm, above 0 (got ${shown(tolerance)})`);
   if (!(maxIterations >= 1))
-    throw refusal('ik.iterations', `ik: maxIterations is 1 or more (got ${JSON.stringify(maxIterations)})`);
+    throw refusal('ik.iterations', `ik: maxIterations is 1 or more (got ${shown(maxIterations)})`);
   if (method !== 'auto' && method !== 'numeric')
-    throw refusal('ik.method', `ik: method is 'auto' or 'numeric' (got ${JSON.stringify(method)})`);
+    throw refusal('ik.method', `ik: method is 'auto' or 'numeric' (got ${shown(method)})`);
   const q0 = start == null ? undefined : values(c, start, 'ik');
   const two = twoLink(c);
   if (elbow && !two)

@@ -75,7 +75,7 @@ export const PANEL_CHECK = {
   },
   latch_probe: {
     value: 0.5,
-    unit: '°',
+    unit: 'deg',
     rule: "A door with its latch shut is also swept this far off shut, finer than the sweep's steps: the latch's tab stands just over the door's edge, so the door hits it within its first degree and a coarse step would jump past it",
     kind: 'default',
     source: 'A working figure of @rulecad/cad: the panels test sees the hit from 0.5° on a 400 x 300 mm door',

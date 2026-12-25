@@ -46,6 +46,7 @@ export default {
     },
     "poisson": {
       "value": 0.35,
+      "unit": "",
       "rule": "Poisson's ratio (Bambu publish none): an estimate for a printed amorphous plastic, as the kit takes PLA's (0.36) and PETG's (0.38)",
       "kind": "estimate",
       "source": "An estimate of @rulecad/rules: no maker's data sheet gives one",
@@ -69,7 +70,7 @@ export default {
     },
     "softening": {
       "value": 100,
-      "unit": "°C",
+      "unit": "degC",
       "rule": "Heat deflection temperature, ISO 75 at 0.45 MPa: where a part under a little load starts to creep",
       "kind": "spec",
       "source": "Bambu Lab ASA technical data sheet V2.0 (ISO 75)",

@@ -26,7 +26,7 @@ r.findings;        // [{ level, text, code, values, at, box }]: a warning where 
 r.deflection[0];   // { most, at }: the largest movement of solid material, and where
 r.thin;            // { share, cells }: how much of the part is in members under 4 cells thick (thinShare), where a cell's stiffness is rough
 r.adrift[0];       // the share of the part on pieces not joined to anything held, or moved without limit: 0 when it is all one
-r.warning;         // only where multigrid stopped early on a grid it couldn't halve (slow): which grid, and what to give
+r.warning;         // only where a long, thin part has so many cells that even its quickest solve is slow: which grid, and what to do
 ```
 
 - **Material:** `{ E, nu }` in MPa, or a material from `@rulecad/rules` as it is: its values' `{ modulus, poisson }`,
@@ -34,6 +34,8 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   (`material({ modulus: 2680, poisson: 0.36 })` is `{ modulus: 2680, poisson: 0.36, E: 2680, nu: 0.36 }`), and refuses
   a material that gives the modulus both ways, differently. `analyse`, `frame` and `layoutFrame` read their material
   through it, as do `@rulecad/topopt`, `@rulecad/gears`' `toothStress` and `@rulecad/flexures`' models.
+- **Sizes left out:** a grid with no `h` has cells of 1 mm, and a flat part analysed with no `thickness` is 1 mm thick.
+  Give both for a real part: at half the thickness it bends twice as far.
 - **3D:** give the grid `nz` too (`grid({ nx, ny, nz, h })`) and every node has x, y and z.
 - **Cells:** 4-node squares (bilinear, integrated at 2 × 2 Gauss points) or 8-node cubes (trilinear, 2 × 2 × 2). Each cell's density, 0 to 1, scales its
   stiffness (by `density ** penal`), so the same code analyses a part, a part filling only some of its thickness, and
@@ -44,17 +46,19 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   - `mg`: conjugate gradients with a multigrid preconditioner, the default in 3D. Coarser grids halve each side. Each
     coarse cell's matrix is built from its children's exactly (Galerkin), so it stays accurate when cells'
     stiffnesses differ a millionfold, as they do in topology optimisation. A cantilever of 16,000 cubes takes 9
-    iterations, where plain `cg` takes 371. A side that can't be halved ends the coarser grids there, and a coarsest
-    grid that is still large, solved directly, is nearly all the work: a 41 × 21 × 21 cantilever took 164 s and
-    850 MB, against one second at 40 × 20 × 20. So a grid with an odd side is padded on its far sides with empty cells
+    iterations, where plain `cg` takes 371. The coarsest grid is solved directly, which is nearly all the work where
+    that grid is still large: ended at its first odd side, a 41 × 21 × 21 cantilever took 164 s and 850 MB, against one
+    second at 40 × 20 × 20. So a grid with an odd side is padded on its far sides with empty cells
     (no stiffness, no loads, every node only they touch held) to sides of a multiple of 2, 4 or 8, whichever is
     estimated quickest; the answer, and everything `analyse` reads from it, is handed back on the grid given, the same
     to the solver's tolerance. That 41 × 21 × 21 cantilever now takes under two seconds. A thin grid (a bar or plate a
     few cells through) is quick to solve directly however long it is, so it is not padded; nor is a grid whose sides
-    are all even, so its answers don't move. Where the coarser grids still stop early at a grid that is costly to
-    solve directly (an even side that halves only once: 26 × 26 × 26 stops at 13 × 13 × 13), `solve` and `analyse`
-    give a `warning` naming the grid it stopped at; a multiple of 8 cells a side keeps every grid quick. `solve` also
-    gives `levels`, the number of grids.
+    are all even. A coarser grid that comes to an odd side (25 × 13 × 13, under 50 × 26 × 26) is halved rounding up, its
+    last cells half empty, where that is estimated quicker than solving it directly: that cantilever took about 9 s
+    ended there, and takes about 2 s halved on, its answer the same to the solver's tolerance. What is left is a part so
+    long and thin that solving it directly is its quickest way, yet with so many cells that it takes seconds
+    (1,900 × 15 × 1): there `solve` and `analyse` give a `warning` naming the grid. Larger cells are quicker. `solve`
+    also gives `levels`, the number of grids.
 - **Solving again:** `solve(...)` returns `again(loads)`, which solves more right-hand sides on the same matrix,
   reusing its factorisation or preconditioner: an adjoint, for a gradient.
 - **What is refused:** each input that is wrong is said by name before anything is solved: a cell side `h` that is
@@ -102,7 +106,8 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   row), worked out once a grid, and `assemble(g, pattern(g), cellMatrices, ke, scale, into)` fills in its values,
   from each cell's own matrix or from one cell matrix times each cell's scale. The threads backend is built on both.
 - **Threads:** `import { threadsBackend, backendFor } from '@rulecad/fea/threads'` (Node only) shares each product,
-  and multigrid's sweep, over the machine's cores (`FEA_THREADS` to say how many), the rest as `jsBackend`. Its sweep
+  and multigrid's sweep, over the machine's cores: over worker threads, one fewer than the machine's cores and at most 8 (`FEA_THREADS` to say
+  how many, 1 to 8), and the calling thread, which takes a share as large as theirs. The rest is as `jsBackend`. Its sweep
   is the same symmetric Gauss-Seidel in colours: the nodes in 8 sets by whether each coordinate is odd or even (4 in
   2D), no two of a set sharing a cell, each set shared over the threads, from the all-odd set down and back. It takes
   no more than one multigrid iteration over `jsBackend`'s. A grid under 4,096 nodes is worked on the calling thread
@@ -111,7 +116,7 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   `jsBackend` below, by size alone (the two smooth in different orders, so their answers differ in the last digits:
   by size, a grid gets the same answer on every machine). cad uses it. Measured on an 8-core laptop at a load of 2 to
   3 (other work running), a cantilever held at one end solved with `mg`, seven threads; first solve (starting the
-  threads) and the best of three after:
+  threads) and the best of three after (measured before the calling thread took a share of its own):
 
   | grid | cells | `jsBackend` | threads, first | threads, after | most memory, js against threads |
   |---|---|---|---|---|---|
@@ -128,8 +133,8 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   with nothing else running.
 - **A worker that stops:** a worker thread that fails, exits, or stops answering for 10 seconds (the system stopping
   it, out of memory say, leaves no word) stops the solve with an `Error` with code `fea.thread`, naming the worker and
-  what happened; the next solve starts new workers. The workers keep the arrays of the last four grids they were
-  handed (three past a sixteenth of the machine's memory) and let the rest go. On Node 20, below the kit's floor, a
+  what happened; the next solve starts new workers. The workers keep the arrays of the four grids used
+  last (three past a sixteenth of the machine's memory) and let the rest go. On Node 20, below the kit's floor, a
   product now and then came out wrong when the workers let go of an old operator's shared memory (a few solves in
   sixty, more with more threads, none on Node 22 or 24), so there it is plain JavaScript under another name (its
   `name` says so).

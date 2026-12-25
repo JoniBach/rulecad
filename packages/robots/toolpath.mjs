@@ -1,6 +1,6 @@
 // From strokes to joint moves to step blocks: order the drawing, interpolate each stroke in joint space until the tool
 // stays on the line, then turn that into synchronised steps a firmware can run.
-import { chain, ik, internal, jacobian, refusal } from './kinematics.mjs';
+import { chain, ik, internal, jacobian, refusal, shown } from './kinematics.mjs';
 import { sheetFrame, sheetPoint } from './reach.mjs';
 
 const num = Number.isFinite;
@@ -8,13 +8,15 @@ const { planeOf, twoLink, tip } = internal;
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], (a[2] ?? 0) - (b[2] ?? 0));
 const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 const round3 = (x) => Math.round(x * 1000) / 1000;
+// A tolerance as it is said: three figures, so that 0.3 / 3 reads 0.1 and a fine one does not read 0
+const tolText = (x) => String(Number(x.toPrecision(3)));
 
 function normalise(input, who) {
   const list = Array.isArray(input) ? input : input && Array.isArray(input.strokes) ? input.strokes : null;
   if (!list)
     throw refusal(
       'strokes.input',
-      `${who}: give strokes, a list of { points: [[x, y], ...] } (got ${JSON.stringify(input)?.slice(0, 80)})`,
+      `${who}: give strokes, a list of { points: [[x, y], ...] } (got ${shown(input)?.slice(0, 80)})`,
     );
   if (!list.length) throw refusal('strokes.empty', `${who}: there are no strokes to draw`);
   return list.map((s, i) => {
@@ -26,7 +28,7 @@ function normalise(input, who) {
       if (!Array.isArray(p) || (p.length !== 2 && p.length !== 3) || !p.every(num))
         throw refusal(
           'strokes.points',
-          `${who}: stroke ${i + 1} ("${raw.name ?? ''}"), point ${k + 1} is not [x, y] or [x, y, z] (got ${JSON.stringify(p)})`,
+          `${who}: stroke ${i + 1} ("${raw.name ?? ''}"), point ${k + 1} is not [x, y] or [x, y, z] (got ${shown(p)})`,
         );
     });
     return { name: raw.name ?? `stroke${i + 1}`, points: raw.points, closed: !!raw.closed };
@@ -53,7 +55,7 @@ export function orderStrokes(strokes, opts = {}) {
   const list = normalise(strokes, 'orderStrokes'),
     start = opts.start ?? [0, 0];
   if (!Array.isArray(start) || start.length < 2 || !start.every(num))
-    throw refusal('order.start', `orderStrokes: start is [x, y] (got ${JSON.stringify(start)})`);
+    throw refusal('order.start', `orderStrokes: start is [x, y] (got ${shown(start)})`);
   const before = travelOf(list, start),
     left = list.map((s, i) => i),
     out = [];
@@ -165,7 +167,13 @@ function attempt(c, strokes, opts, elbow) {
   let last = home ? { q: home, p: tip(c, home) } : null;
   strokes.forEach((s, i) => {
     const pts = s.points.map(world);
-    let start = solve(pts[0], last?.q);
+    let start = solve(pts[0], last?.q),
+      from = last?.q;
+    if (!start.ok && last && start.method === 'numeric') {
+      // the last stroke's end is one start of many: the pen is up, so the arm may turn round to reach this one
+      start = solve(pts[0]);
+      from = undefined;
+    }
     if (!start.ok) {
       report(i, s, 0, pts[0], start);
       return;
@@ -183,9 +191,10 @@ function attempt(c, strokes, opts, elbow) {
         if (!lift) return;
         if (lift.q.length > 1) moves.push(lift);
         last = { q: ru.q, p: up };
+        if (from) from = ru.q;
       }
       const above = liftOf(pts[0]),
-        ra = solve(above, last?.q ?? start.q);
+        ra = solve(above, from ?? start.q);
       if (!ra.ok) {
         report(i, s, 0, above, ra);
         return;
@@ -275,20 +284,20 @@ export function planToolpath(c, strokes, opts = {}) {
   if (!num(tolerance) || !(tolerance > 0))
     throw refusal(
       'toolpath.tolerance',
-      `planToolpath: tolerance is a distance in mm, above 0 (got ${JSON.stringify(tolerance)})`,
+      `planToolpath: tolerance is a distance in mm, above 0 (got ${shown(tolerance)})`,
     );
   if (elbow !== undefined && elbow !== 'left' && elbow !== 'right')
-    throw refusal('ik.elbow', `planToolpath: elbow is 'left' or 'right' (got ${JSON.stringify(elbow)})`);
+    throw refusal('ik.elbow', `planToolpath: elbow is 'left' or 'right' (got ${shown(elbow)})`);
   if (sheet && transform) throw refusal('toolpath.input', 'planToolpath: give sheet or transform, not both');
   if (transform && (!Array.isArray(transform) || transform.length !== 12 || !transform.every(num)))
     throw refusal(
       'toolpath.transform',
-      `planToolpath: transform is 12 numbers, three rows of four (got ${JSON.stringify(transform)})`,
+      `planToolpath: transform is 12 numbers, three rows of four (got ${shown(transform)})`,
     );
   if (zUp != null && (!num(zUp) || !(zUp > 0)))
-    throw refusal('toolpath.zUp', `planToolpath: zUp is a height in mm, above 0 (got ${JSON.stringify(zUp)})`);
+    throw refusal('toolpath.zUp', `planToolpath: zUp is a height in mm, above 0 (got ${shown(zUp)})`);
   if (home != null && (!Array.isArray(home) || home.length !== c.dof || !home.every(num)))
-    throw refusal('toolpath.home', `planToolpath: home is ${c.dof} joint values (got ${JSON.stringify(home)})`);
+    throw refusal('toolpath.home', `planToolpath: home is ${c.dof} joint values (got ${shown(home)})`);
   const frame = sheet ? sheetFrame(sheet) : null;
   const world = frame
     ? (p) => sheetPoint(frame, p[0] - frame.width / 2, frame.height / 2 - p[1], p[2] ?? 0)
@@ -334,7 +343,7 @@ export function planToolpath(c, strokes, opts = {}) {
   if (!run.findings.length)
     out.push({
       level: 'pass',
-      text: `${list.length} stroke${list.length === 1 ? '' : 's'} reached and within ${tolerance} mm of straight`,
+      text: `${list.length} stroke${list.length === 1 ? '' : 's'} reached and within ${tolText(tolerance)} mm of straight`,
       code: 'toolpath.ok',
       values: { draw, travel },
     });
@@ -381,13 +390,13 @@ function resolveAxes(c, axes) {
     if (!num(spu) || !(spu > 0))
       throw refusal(
         'steps.axes',
-        `stepBlocks: axis "${name}" stepsPerUnit is steps per ${j.type === 'revolute' ? 'degree' : 'mm'}, above 0 (got ${JSON.stringify(spu)})`,
+        `stepBlocks: axis "${name}" stepsPerUnit is steps per ${j.type === 'revolute' ? 'degree' : 'mm'}, above 0 (got ${shown(spu)})`,
       );
     // as gaitBlocks: a rate that is not a number above 0 would remove the cap (0, a string) or slow every move (a negative)
     if (a.maxRate != null && (!num(a.maxRate) || !(a.maxRate > 0)))
       throw refusal(
         'steps.axes',
-        `stepBlocks: axis "${name}" maxRate is above 0 (got ${JSON.stringify(a.maxRate)}): the fastest it steps, steps/s`,
+        `stepBlocks: axis "${name}" maxRate is above 0 (got ${shown(a.maxRate)}): the fastest it steps, steps/s`,
       );
     return {
       name,
@@ -449,14 +458,14 @@ export function stepBlocks(plan, opts) {
     ['accel', accel],
     ['travelSpeed', travelSpeed],
   ])
-    if (!num(v) || !(v > 0)) throw refusal(`steps.${n}`, `stepBlocks: ${n} is above 0 (got ${JSON.stringify(v)})`);
+    if (!num(v) || !(v > 0)) throw refusal(`steps.${n}`, `stepBlocks: ${n} is above 0 (got ${shown(v)})`);
   for (const [n, v] of [
     ['penUp', penUp],
     ['penDown', penDown],
     ['corner', corner],
     ['minBlockTime', minBlockTime],
   ])
-    if (!num(v) || v < 0) throw refusal(`steps.${n}`, `stepBlocks: ${n} is 0 or more (got ${JSON.stringify(v)})`);
+    if (!num(v) || v < 0) throw refusal(`steps.${n}`, `stepBlocks: ${n} is 0 or more (got ${shown(v)})`);
   const axes = resolveAxes(c, opts.axes),
     N = axes.length;
   if (!plan.moves.length) throw refusal('steps.plan', 'stepBlocks: the plan has no moves');
@@ -603,7 +612,7 @@ export function stepBlocks(plan, opts) {
       shares = coarse.by.map((x) => `${x.axis} ${round3(x.error)} mm`).join(', ');
     findings.push({
       level: 'warn',
-      text: `whole steps can put the tool up to ${round3(coarse.error)} mm off the line (${shares}), more than half the plan's ${coarse.tol} mm tolerance: the drawing will be coarser than planned. ${w.axis} moves ${step} a step; give it more steps per ${w.unit === 'deg' ? 'degree' : 'mm'} (microsteps or gearing)`,
+      text: `whole steps can put the tool up to ${round3(coarse.error)} mm off the line (${shares}), more than half the plan's ${tolText(coarse.tol)} mm tolerance: the drawing will be coarser than planned. ${w.axis} moves ${step} a step; give it more steps per ${w.unit === 'deg' ? 'degree' : 'mm'} (microsteps or gearing)`,
       code: 'steps.resolution',
       at: coarse.at,
       values: {
@@ -738,20 +747,17 @@ export function gaitBlocks(sequence, opts) {
   if (!sq || typeof sq !== 'object' || !Array.isArray(sq.names) || !Array.isArray(sq.q))
     throw refusal(
       'gaitBlocks.sequence',
-      `gaitBlocks: give a sequence { period, names, q } (got ${JSON.stringify(sq)?.slice(0, 80)})`,
+      `gaitBlocks: give a sequence { period, names, q } (got ${shown(sq)?.slice(0, 80)})`,
     );
   if (!sq.names.length || !sq.names.every((n) => typeof n === 'string' && n))
-    throw refusal(
-      'gaitBlocks.sequence',
-      `gaitBlocks: names is a list of the joints' names (got ${JSON.stringify(sq.names)})`,
-    );
+    throw refusal('gaitBlocks.sequence', `gaitBlocks: names is a list of the joints' names (got ${shown(sq.names)})`);
   if (sq.q.length < 2)
     throw refusal('gaitBlocks.sequence', `gaitBlocks: a cycle is two frames or more (got ${sq.q.length})`);
   sq.q.forEach((r, i) => {
     if (!Array.isArray(r) || r.length !== sq.names.length || !r.every(num))
       throw refusal(
         'gaitBlocks.sequence',
-        `gaitBlocks: frame ${i + 1} is ${sq.names.length} numbers, one for each of ${sq.names.join(', ')} (got ${JSON.stringify(r)})`,
+        `gaitBlocks: frame ${i + 1} is ${sq.names.length} numbers, one for each of ${sq.names.join(', ')} (got ${shown(r)})`,
       );
   });
   if (!opts || typeof opts !== 'object' || !Array.isArray(opts.axes))
@@ -762,19 +768,16 @@ export function gaitBlocks(sequence, opts) {
   const { cycles = 1, approach = 0.5 } = opts,
     period = opts.period ?? sq.period;
   if (!Number.isInteger(cycles) || cycles < 1)
-    throw refusal(
-      'gaitBlocks.cycles',
-      `gaitBlocks: cycles is a whole number, 1 or more (got ${JSON.stringify(cycles)})`,
-    );
+    throw refusal('gaitBlocks.cycles', `gaitBlocks: cycles is a whole number, 1 or more (got ${shown(cycles)})`);
   if (!num(period) || !(period > 0))
     throw refusal(
       'gaitBlocks.period',
-      `gaitBlocks: period is the seconds of one cycle, above 0 (got ${JSON.stringify(period)})`,
+      `gaitBlocks: period is the seconds of one cycle, above 0 (got ${shown(period)})`,
     );
   if (!num(approach) || !(approach > 0 && approach <= 1))
     throw refusal(
       'gaitBlocks.approach',
-      `gaitBlocks: approach is a share of the axes' fastest, above 0 and at most 1 (got ${JSON.stringify(approach)})`,
+      `gaitBlocks: approach is a share of the axes' fastest, above 0 and at most 1 (got ${shown(approach)})`,
     );
   const axes = sq.names.map((name) => {
     const a = opts.axes.find((x) => x?.name === name);
@@ -791,14 +794,14 @@ export function gaitBlocks(sequence, opts) {
       ['accel', accel],
     ])
       if (!num(v) || !(v > 0))
-        throw refusal('gaitBlocks.axes', `gaitBlocks: axis "${name}" ${k} is above 0 (got ${JSON.stringify(v)})`);
+        throw refusal('gaitBlocks.axes', `gaitBlocks: axis "${name}" ${k} is above 0 (got ${shown(v)})`);
     return { name, stepsPerUnit: spu, maxRate, jump, accel, unit: a.unit ?? 'deg' };
   });
   const N = axes.length;
   if (opts.from != null && (!Array.isArray(opts.from) || opts.from.length !== N || !opts.from.every(num)))
     throw refusal(
       'gaitBlocks.from',
-      `gaitBlocks: from is a pose, ${N} values for ${sq.names.join(', ')} (got ${JSON.stringify(opts.from)})`,
+      `gaitBlocks: from is a pose, ${N} values for ${sq.names.join(', ')} (got ${shown(opts.from)})`,
     );
   const toSteps = (row) => row.map((v, k) => Math.round(v * axes[k].stepsPerUnit)),
     frames = sq.q.map(toSteps),

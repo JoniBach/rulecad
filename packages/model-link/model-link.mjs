@@ -33,7 +33,8 @@
 // The package's modules, each a part of the format or of what is made from it: model.mjs (a model's own data),
 // codec.mjs (a link and back), nodes.mjs, fields.mjs and fields-machine.mjs (the field table), read.mjs (a link read
 // against it), fab-zip.mjs (a board's fab zip), motion.mjs (joints), files.mjs (names, STL and 3MF), mesh.mjs (a part
-// mended), bambu3mf.mjs (Bambu Studio's 3MF) and zip.mjs. This file gathers what they give.
+// mended), bambu3mf.mjs (Bambu Studio's 3MF), zip.mjs and build-text.mjs (a build's sentences, as cad and the model
+// page both write them). This file gathers what they give.
 
 /**
  * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
@@ -64,6 +65,7 @@ export { filename, fabName, fromSTL, stl, stlFile, thingOf, threemf } from './fi
 export { mendMesh, mesh } from './mesh.mjs';
 export { bambu3mf } from './bambu3mf.mjs';
 export { zip } from './zip.mjs';
+export { fastenerText } from './build-text.mjs';
 
 // The transform sums are on their own subpath, @rulecad/model-link/matrix (#491). The main entry passes them on for
 // one more release, the same functions, so a design that imports them from here keeps building.

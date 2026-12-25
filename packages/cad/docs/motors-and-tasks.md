@@ -112,9 +112,9 @@ into a nonsense finding.
   Cells this coarse read a plate 10 to 20% stiff, and the stress is read at the plate's surface (`@rulecad/fea`'s
   surface stress), about 5% low on two cells across; it's an estimate, said as one. Kept in `.cache/mount`.
 - `fea.slow` (a note, at info): the FE of a motor's mount, a joint's printed clips (`joint.moment`) or a link
-  (`link.deflection`) took the slow way. `@rulecad/fea` pads a grid with an odd count of cells along a side so that it
-  solves in seconds, but a grid whose sides halve only once or twice (50 cells halves to 25) still ends in a large
-  grid solved directly.
+  (`link.deflection`) took the slow way. `@rulecad/fea` keeps most parts quick whatever their count of cells,
+  but one so long and thin that solving it directly is its quickest way still takes seconds or more when it has very
+  many cells (a strip 1 × 15 × 1,900 cells).
 
   The note names the part, the grid the solver stopped at, and what sets the cells: the joint support's `"cell"` for
   clips, `"linkCell"` for a link.

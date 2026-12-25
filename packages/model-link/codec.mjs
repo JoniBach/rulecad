@@ -4,6 +4,7 @@
 import { LIMITS, SPREAD } from './model.mjs';
 import { pipe } from './zip.mjs';
 import { inspect } from './read.mjs';
+import { refuse } from './refuse.mjs';
 /**
  * @typedef {import('./model-link.mjs').Triangle} Triangle
  * @typedef {import('./model-link.mjs').Model} Model
@@ -62,12 +63,32 @@ export function parseHash(hash) {
   return { token: params.get('m'), gist: params.get('s'), get: params.get('get') };
 }
 
+// Minutes until GitHub answers again, from the headers of an answer it refused: retry-after in seconds, or, once the
+// hour's requests are used up, x-ratelimit-reset, a time in seconds since 1970. Null where it gives neither.
+function minutesToWait(headers) {
+  const number = (name) => (headers.get(name) ? Number(headers.get(name)) : NaN),
+    after = number('retry-after'),
+    reset = number('x-ratelimit-reset'),
+    usedUp = !(number('x-ratelimit-remaining') > 0);
+  const seconds = Number.isFinite(after) ? after : usedUp ? reset - Date.now() / 1000 : NaN;
+  return Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds / 60)) : null;
+}
+
 // The token from a short link's Gist (GitHub's API allows this without signing in, about 60 times an hour).
 /** A short link's token, from its GitHub Gist. @param {string} id @returns {Promise<string>} */
 export async function fromGist(id) {
   if (!/^[0-9a-f]{20,40}$/i.test(String(id))) throw new Error("this short link's ID isn't a Gist ID");
   const r = await fetch(`https://api.github.com/gists/${id}`);
   if (r.status === 404) throw new Error('This short link points to a Gist that no longer exists.');
+  if (r.status === 403 || r.status === 429) {
+    const minutes = minutesToWait(r.headers),
+      when = minutes === null ? 'later' : `in ${minutes === 1 ? 'a minute' : `${minutes} minutes`}`;
+    refuse(
+      'link.limit',
+      `GitHub didn't send the model (${r.status}): it limits how many short links can be opened from one internet connection in an hour. Try again ${when}.`,
+      { field: 'id', got: id, status: r.status, minutes },
+    );
+  }
   if (!r.ok) throw new Error(`GitHub didn't send the model (${r.status}). Try again in a minute.`);
   const f = (await r.json()).files?.['model.txt'];
   if (!f) throw new Error('This Gist holds no model.');

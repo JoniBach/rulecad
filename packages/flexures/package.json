@@ -33,6 +33,7 @@
     "*.mjs",
     "*.d.mts",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE",
     "!test.mjs"
   ],

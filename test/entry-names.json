@@ -1150,6 +1150,9 @@
     "project",
     "width"
   ],
+  "@rulecad/keyboard-layout/codes": [
+    "codes"
+  ],
   "@rulecad/model-link": [
     "DOFS",
     "FIELDS",
@@ -1163,6 +1166,7 @@
     "encode",
     "expand",
     "fabName",
+    "fastenerText",
     "filename",
     "frame",
     "frameMatrix",
@@ -1472,5 +1476,8 @@
     "newer",
     "parse",
     "satisfies"
+  ],
+  "@rulecad/versions/codes": [
+    "codes"
   ]
 }

@@ -7,7 +7,7 @@
 // Works on the assembly's top-level items; a component (an assembly used as an item) is one step.
 import crypto from '#crypto';
 import { env } from './env.mjs';
-import { placeItems, jointValues } from '@rulecad/model-link';
+import { placeItems, jointValues, fastenerText } from '@rulecad/model-link';
 import { mul } from '@rulecad/model-link/matrix';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { paths } from './workspace.mjs';
@@ -578,9 +578,9 @@ export function assemblyOrder(s) {
   return { steps: merged, stuck: null, covers };
 }
 
-/** One fastening of a step as the order and the build page say it: the fit, its screws by count and name, the key and how tight. */
-export const fastenerText = (f) =>
-  `${f.fit}${f.fastener ? ` (${f.count != null ? `${f.count} × ` : ''}${f.fastener})` : ''}${f.key ? ` with ${/^[aeiou8]/i.test(f.key) ? 'an' : 'a'} ${f.key}` : ''}${f.tighten ? `, ${f.tighten.hand ? `to ${f.tighten.torque} N m and no further (a printed bolt, turned by hand, not tightened)` : f.tighten.given ? `to ${f.tighten.torque} N m` : f.tighten.load ? `to ${f.tighten.torque} N m (what the joint's load leaves the thread)` : f.tighten.thread ? `to ${f.tighten.torque} N m at most (half what the thread strips at)` : `to ${f.tighten.torque} N m at most (half what the seat takes)`}` : ''}`;
+// One fastening of a step as the order and the build page say it (the fit, its screws by count and name, the key and
+// how tight): @rulecad/model-link's fastenerText, the one the model page writes with too, passed on (issue #589)
+export { fastenerText };
 
 // Cached by what the parts are and where they are, with everything else that changes the answer (a motor's screw
 // names the tool its step gives)

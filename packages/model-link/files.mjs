@@ -2,27 +2,33 @@
 import { LIMITS, triangles, partsOf } from './model.mjs';
 import { mendMesh } from './mesh.mjs';
 import { bambu3mf } from './bambu3mf.mjs';
+import { refuse, kindOf } from './refuse.mjs';
 /**
  * @typedef {import('./model-link.mjs').Triangle} Triangle
  * @typedef {import('./model-link.mjs').Model} Model
  */
 
 // ---------- files ----------
+// A print file's extension at the end of a model's source: a model made from a file (an STL dropped on the model page)
+// keeps the file's name as its source
+const PRINT_FILE = /\.(stl|3mf)$/i;
 /**
  * A file name for a model: its source or title, with what was picked if not everything, and the extension
- * (cap@0.6.0.stl, staggered-cap-2-4.3mf).
+ * (cap@0.6.0.stl, staggered-cap-2-4.3mf). A source that is itself a print file's name gives its extension up for the
+ * one asked for: mid.stl is saved as mid.stl, or as mid.3mf, never as mid.stl.stl.
+ * @param {{ src?: string, title?: string, set?: string }} m the model (its source, title and rule set are read)
+ * @param {string} ext the extension, without its dot: stl or 3mf
+ * @param {string} [picked] what was picked, if not everything
+ * @returns {string} the file's name
  */
-export const filename = (m, ext, picked = '') =>
-  `${[
-    String(m.src || m.title || 'model')
-      .split('/')
-      .pop(),
-    m.set && m.set.replace(/,/g, '-'),
-    picked,
-  ]
-    .filter(Boolean)
-    .join('-')
-    .replace(/[^\w@.=-]+/g, '-')}.${ext}`;
+export const filename = (m, ext, picked = '') => {
+  const last = String(m.src || m.title || 'model')
+    .split('/')
+    .pop();
+  const name = last.replace(PRINT_FILE, '') || 'model';
+  const said = [name, m.set && m.set.replace(/,/g, '-'), picked].filter(Boolean).join('-');
+  return `${said.replace(/[^\w@.=-]+/g, '-')}.${ext}`;
+};
 
 /**
  * A fab zip's name as JLCPCB's upload takes it: letters, digits, _ and - before .zip, and none of the words it
@@ -40,15 +46,25 @@ export const fabName = (name) =>
 
 // Which parts a file holds: all the printed ones (references are only there to check a fit), or the indices picked
 // keep: which parts, as a Set of their places in partsOf(m), or a function of each part and its place
-const chosen = (m, keep) =>
-  partsOf(m).filter((x, i) => (keep ? (typeof keep === 'function' ? keep(x, i) : keep.has(i)) : x[1] !== 'reference'));
+const chosen = (what, m, keep) => {
+  if (!m?.p || !m.t)
+    refuse(
+      'link.input',
+      `${what}: give a model, { q, p, t }, as fromTriangles(), fromParts() or decode() makes one (got ${kindOf(m)}); for triangles as they are, use stlFile([triangles])`,
+      { field: 'm', got: m },
+    );
+  return partsOf(m).filter((x, i) =>
+    keep ? (typeof keep === 'function' ? keep(x, i) : keep.has(i)) : x[1] !== 'reference',
+  );
+};
 
 // Binary STL (mm): the parts picked, as one mesh, each part mended (mesh) as for 3MF.
 // fromSTL(bytes) -> triangles [[[x, y, z] ×3], …] from an STL file, binary or text (ASCII). Units are as the file has
 // them (millimetres, by convention). Throws on anything that isn't an STL. A file of more triangles than a link can hold
 // (LIMITS.triangles) is refused, unless options.limit says how many to take: a page that only shows and checks a model
 // (the viewer's drop screen) reads a larger one, and refuses only to make a link of it. limit: Infinity takes any.
-/** @param {ArrayBuffer | Uint8Array} bytes binary or text STL @param {{ limit?: number }} [options] limit: the most triangles to read (a link's, LIMITS.triangles, unless given) @returns {Triangle[]} */
+// Some programs pad a binary file: fewer bytes over than one more triangle would take are left unread.
+/** An STL file's triangles, binary or text. @param {ArrayBuffer | Uint8Array} bytes binary or text STL @param {{ limit?: number }} [options] limit: the most triangles to read (a link's, LIMITS.triangles, unless given) @returns {Triangle[]} */
 export function fromSTL(bytes, { limit = LIMITS.triangles } = {}) {
   // (a limit that is not a count, NaN above all, would let every file through)
   if (typeof limit !== 'number' || !(limit >= 0))
@@ -61,9 +77,13 @@ export function fromSTL(bytes, { limit = LIMITS.triangles } = {}) {
     );
   const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  const count = u8.byteLength >= 84 ? view.getUint32(80, true) : -1;
-  if (count >= 0 && 84 + count * 50 === u8.byteLength) {
-    // binary: a header, a count, then 50 bytes a triangle
+  // binary: a header, a count, then 50 bytes a triangle. extra: the bytes over that size
+  const count = u8.byteLength >= 84 ? view.getUint32(80, true) : -1,
+    extra = u8.byteLength - (84 + count * 50);
+  const text = count >= 0 && extra === 0 ? '' : new TextDecoder().decode(u8),
+    isText = /^\s*solid\b/i.test(text) && /\bvertex\b/i.test(text); // (keywords in any case: some exporters write SOLID, VERTEX)
+  const padded = count > 0 && extra > 0 && extra < 50 && !isText;
+  if ((count >= 0 && extra === 0) || padded) {
     if (count > limit) throw over(count);
     const tris = [];
     for (let i = 0, o = 84; i < count; i++, o += 50)
@@ -72,8 +92,14 @@ export function fromSTL(bytes, { limit = LIMITS.triangles } = {}) {
       throw new Error('this STL file is damaged: some of its corners are not numbers');
     return tris;
   }
-  const text = new TextDecoder().decode(u8);
-  if (!/^\s*solid\b/i.test(text) || !/\bvertex\b/i.test(text)) throw new Error("this isn't an STL file"); // (keywords in any case: some exporters write SOLID, VERTEX)
+  if (!isText)
+    refuse(
+      'link.stl',
+      count > 0 && extra > 0
+        ? `this isn't an STL file: as a binary STL it would hold ${count} triangles in ${84 + count * 50} bytes, and it has ${extra} bytes extra`
+        : "this isn't an STL file",
+      { field: 'bytes', got: bytes, ...(count > 0 && extra > 0 ? { extra } : {}) },
+    );
   // The corners' numbers read one match at a time and kept in one flat list, and the triangles made only once the file
   // is known to be within the limit: a list of every match, with a corner for each, took 2.4 GB and 7 s to turn away a
   // 99 MB text STL of short lines (2.5 million triangles), enough to stop a browser tab
@@ -91,7 +117,7 @@ export function fromSTL(bytes, { limit = LIMITS.triangles } = {}) {
 /** A binary STL of the printed parts (or those kept). @param {Model} m @param {Set<number> | ((part: any[], index: number) => boolean)} [keep] the parts to write: their places in partsOf(m), or a test of each @param {{ generator?: string }} [options] @returns {Uint8Array} */
 export function stl(m, keep, { generator = 'rulecad' } = {}) {
   return stlFile(
-    chosen(m, keep).map((x) => triangles(m, x)),
+    chosen('stl', m, keep).map((x) => triangles(m, x)),
     { generator, name: m.src || m.title || '' },
   );
 }
@@ -136,7 +162,7 @@ export const thingOf = (name) => {
 /** A 3MF in Bambu Studio's layout, each part on its filament slot. @param {Model} m @param {Set<number> | ((part: any[], index: number) => boolean)} [keep] the parts to write: their places in partsOf(m), or a test of each @param {{ generator?: string }} [options] @returns {Promise<Uint8Array>} */
 export async function threemf(m, keep, { generator = 'rulecad' } = {}) {
   const things = new Map();
-  for (const x of chosen(m, keep)) {
+  for (const x of chosen('threemf', m, keep)) {
     const id = thingOf(x[0]);
     if (!things.has(id)) things.set(id, []);
     things

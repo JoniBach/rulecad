@@ -1,7 +1,7 @@
 // Made from vocabulary.json by scripts/rule-modules.mjs in the rulecad repository: the same figures, as a module that loads
 // everywhere a page or a CDN can load one. Change vocabulary.json, not this file, and run the script again.
 export default {
-  "_doc": "The names rule sets share for what a part mounts by and what it does, so one piece of code can read any of them: a motor, a bearing, a driver, a screw. A set with \"part\" uses these names directly. An older set keeps its own names and says which is which in \"interface\". \"checks\" says what must hold between a part's figures (a head wider than its clearance hole). A check with \"when\" holds only where the set's rules have those values (a square pattern of holes sits inside the motor's face; a servo's pair of holes is out in its tabs). \"ranges\" holds a figure of any set, part or not, that has a rule by that name, to its unit and to what such a figure can be: a density in g/cm³ (a figure in kg/m³ is a thousand times out), a Poisson ratio from 0 to 0.5, a printer's layer under a millimetre. Every set's units are among \"units\". A field marked \"list\" holds a list, in ascending order; one marked \"points\" holds points of that many numbers each, one after another, in the order they are. A thread's older names are its vocabulary: clearance is the normal clearance hole, head and head_height the socket cap head, nut_flats and nut_height the hexagon nut. A profile (a beam's section), a slot family, a slot nut and a bought fitting for a frame are parts too: a profile names its slot family on each face, the thread its bores tap to and its material by their rule sets, and \"drafts\" holds every field of those parts with a starting value, in the order cad rules draft writes them. A rail is a miniature linear guide: its rail, its standard carriage in the set's rules and its long carriage as a variant, with the carriage's load and moment ratings. A workspace's joins set (part joins) holds how stiff each kind of join between beams is, written by cad measured from the joint rig; it has no file in the kit, which starts from @rulecad/frames' estimates. Read by cad rules check and cad rules draw.",
+  "_doc": "The names rule sets share for what a part mounts by and what it does, so one piece of code can read any of them: a motor, a bearing, a driver, a screw. A set with \"part\" uses these names directly. An older set keeps its own names and says which is which in \"interface\". \"checks\" says what must hold between a part's figures (a head wider than its clearance hole). A check with \"when\" holds only where the set's rules have those values (a square pattern of holes sits inside the motor's face; a servo's pair of holes is out in its tabs). \"ranges\" holds a figure of any set, part or not, that has a rule by that name, to its unit and to what such a figure can be: a density in g/cm³ (a figure in kg/m³ is a thousand times out), a Poisson ratio from 0 to 0.5, a printer's layer under a millimetre. Every set's units are among \"units\". A unit in \"spellings\" is a data sheet's way of writing another of them (°C for degC, ° for deg): a set of your own may keep it, as cad rules draft reads it off a sheet, and the kit's own sets write the other, so that code comparing units reads one spelling. A field marked \"list\" holds a list, in ascending order; one marked \"points\" holds points of that many numbers each, one after another, in the order they are. A thread's older names are its vocabulary: clearance is the normal clearance hole, head and head_height the socket cap head, nut_flats and nut_height the hexagon nut. A profile (a beam's section), a slot family, a slot nut and a bought fitting for a frame are parts too: a profile names its slot family on each face, the thread its bores tap to and its material by their rule sets, and \"drafts\" holds every field of those parts with a starting value, in the order cad rules draft writes them. A rail is a miniature linear guide: its rail, its standard carriage in the set's rules and its long carriage as a variant, with the carriage's load and moment ratings. A workspace's joins set (part joins) holds how stiff each kind of join between beams is, written by cad measured from the joint rig; it has no file in the kit, which starts from @rulecad/frames' estimates. Read by cad rules check and cad rules draw.",
   "units": [
     "mm",
     "deg",
@@ -49,8 +49,15 @@ export default {
     "A/mm²",
     "mm³/s",
     "J",
+    "%",
+    "mm/s",
+    "kJ/m²",
     ""
   ],
+  "spellings": {
+    "°C": "degC",
+    "°": "deg"
+  },
   "prefixes": [
     "body_",
     "boss_",

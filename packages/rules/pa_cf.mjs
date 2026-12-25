@@ -46,6 +46,7 @@ export default {
     },
     "poisson": {
       "value": 0.35,
+      "unit": "",
       "rule": "Poisson's ratio (Bambu publish none): an estimate; a fibre-filled print differs along and across its fibres",
       "kind": "estimate",
       "source": "An estimate of @rulecad/rules: no maker's data sheet gives one",
@@ -69,7 +70,7 @@ export default {
     },
     "softening": {
       "value": 194,
-      "unit": "°C",
+      "unit": "degC",
       "rule": "Heat deflection temperature, ISO 75 at 0.45 MPa, annealed",
       "kind": "spec",
       "source": "Bambu Lab PAHT-CF technical data sheet V2.0 (ISO 75)",

@@ -46,6 +46,7 @@ export default {
     },
     "poisson": {
       "value": 0.38,
+      "unit": "",
       "rule": "Poisson's ratio (Bambu publish none)",
       "kind": "estimate",
       "source": "Typical for PETG; printed parts vary",
@@ -69,7 +70,7 @@ export default {
     },
     "softening": {
       "value": 69,
-      "unit": "°C",
+      "unit": "degC",
       "rule": "Heat deflection temperature, ISO 75 at 0.45 MPa: where a part under a little load starts to creep",
       "kind": "spec",
       "source": "Bambu PETG HF technical data, ISO 75 at 0.45 MPa, https://bambulab.com/hu/filament/guide",

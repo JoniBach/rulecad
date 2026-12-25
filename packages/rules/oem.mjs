@@ -14,7 +14,7 @@ export default {
     },
     "r1_tilt": {
       "value": 1,
-      "unit": "°",
+      "unit": "deg",
       "rule": "Row 1 top tilt",
       "kind": "community",
       "source": "KeyV2 oem.scad",
@@ -30,7 +30,7 @@ export default {
     },
     "r2_tilt": {
       "value": 6,
-      "unit": "°",
+      "unit": "deg",
       "rule": "Row 2 top tilt",
       "kind": "community",
       "source": "KeyV2 oem.scad",
@@ -46,7 +46,7 @@ export default {
     },
     "r3_tilt": {
       "value": 9,
-      "unit": "°",
+      "unit": "deg",
       "rule": "Row 3 top tilt",
       "kind": "community",
       "source": "KeyV2 oem.scad",
@@ -62,7 +62,7 @@ export default {
     },
     "r4_tilt": {
       "value": 10,
-      "unit": "°",
+      "unit": "deg",
       "rule": "Row 4 top tilt",
       "kind": "community",
       "source": "KeyV2 oem.scad",

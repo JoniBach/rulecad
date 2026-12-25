@@ -347,9 +347,10 @@ jobs:
   fresh-install:
     # The packages as a stranger installs them: packed, no lockfile, every dependency resolved afresh; and
     # create-rulecad as a stranger runs it, through npm, its machines' workspaces installed from their own package.json.
-    # On the oldest Node the packages say they run on (their engines, 22.13) as well as on 24. pcb states Node 24 (two
-    # libraries it draws with ask for it), but its boards build on 22 as before: the board paths run on both, so that
-    # a change that stops them on 22 shows here first (test/watch-loads.mjs watches them on 22.13 too).
+    # On the oldest Node the packages say they run on (their engines, 22.13) as well as on 24. pcb states Node 24 (a
+    # library it draws with, circuit-to-svg, asks for it), but its boards build on 22 as before: the board paths run
+    # on both, so that a change that stops them on 22 shows here first (test/watch-loads.mjs watches them on 22.13
+    # too).
     name: fresh-install (node ${{ matrix.node }})
     strategy:
       fail-fast: false

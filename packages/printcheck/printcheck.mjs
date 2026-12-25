@@ -194,7 +194,7 @@ function refuseUnreadable(printer) {
  *   each height's undersides measured: its bridges, what starts in mid-air, its ledges
  * @property {Face[]} judged the flat undersides a finding judges: the sliced overhang leaves the layer over each alone
  * @property {{ tris: Face[], shape: object, sliced: object }[]} prints the parts printed (the model whole when it is
- *   one), each with its pieces and tips (shape) and its layers (sliced)
+ *   one), each with its pieces, their faces and its tips (shape) and its layers (sliced)
  */
 
 /**
@@ -431,7 +431,7 @@ function levelsOf(ctx) {
       const held = (a, b) => walls.some(([c, d]) => alongEdge(a, b, c, d, eps));
       const under = flatUp.filter((u) => z - u.z > eps && z - u.z <= nearBed + eps).map((u) => u.p); // breakaway supports' tops, and what a part printed in place rests on
       const bare = group.flatMap((p) => restOf.get(p) || []);
-      const measured = spans(group, held, under, bridgeMax, bare, line),
+      const measured = spans(group, held, under, bridgeMax, bare, line, null, line),
         span = measured?.span ?? null,
         groupArea = group.reduce((s, p) => s + Math.hypot(...areaNormal(p)) / 2, 0);
       if (span == null) found.midAir.push({ at, area: groupArea });
@@ -462,7 +462,7 @@ function printsOf(ctx) {
     lazily(
       { tris },
       {
-        shape: () => meshPieces(tris, eps, layer / 4),
+        shape: () => piecesAndTips(tris, eps, layer / 4),
         sliced: () =>
           islands(tris, {
             layer,
@@ -660,9 +660,11 @@ function slopedOverhang({ printer, faces: { support, zs, overBox } }) {
   ];
 }
 
+const RESTS = 0.5; // mm²: how much of an underside has to lie over a support for it to count, unless all of it does
+
 // Flat undersides on a breakaway support (one support gap above its top), whole or in part
 function onBreakaway({ gap, undersides: { held, heldArea } }) {
-  if (!(heldArea > 0.5 || held.length)) return [];
+  if (!(heldArea > RESTS || held.length)) return [];
   return [
     finding(
       'pass',
@@ -816,20 +818,59 @@ export const PRINT_CHECKS = Object.freeze([
 
 // ---------- part by part ----------
 
-// One piece: an assembly's parts are apart on purpose, so each part is held to it on its own
-function onePiece(ctx, { shape: { pieces } }) {
-  const loose = pieces.slice(1);
+// The pieces of a part that are built-in breakaway supports: a piece whose very top is flat and holds up another piece of
+// the part, one support gap over it, as the breakaway finding counted it (undersides.resting). The same report must not
+// tell a designer to put a pad there and then call the pad a stray bit (#587). Only a piece's highest face counts: a
+// part with a stray bit over some lower ledge of it is no support. So a support is always lower than what it holds, and
+// the piece at the top of every such pile is left, however small it is beside its support. A piece nearer than half a
+// support gap is none either: that is a joint drawn a hair short, which nothing would snip off (nearBed lets a pad
+// stand half a gap too low; this lets it stand half a gap too high). Nor is one that only grazes the underside.
+// (faces are matched by their corners, not as objects: parts given on their own may be copies of the model's faces)
+function supportPieces({ eps, gap, undersides: { resting } }, { pieces, facesIn }) {
+  const supports = new Set();
+  if (pieces.length < 2 || !resting.length) return supports;
+  const key = (p) => p.map((v) => v.map((c) => Math.round(c / eps)).join(',')).join('|'),
+    pieceOf = new Map(pieces.flatMap((piece) => facesIn.get(piece).map((p) => [key(p), piece])));
+  const holds = new Map(); // how much each piece's top holds up, mm²
+  for (const d of resting) {
+    const above = pieceOf.get(key(d.p));
+    if (!above) continue; // (another part's underside)
+    const under = new Map(); // how much of this underside each piece holds, mm²
+    for (const top of d.tops) {
+      const below = pieceOf.get(key(top));
+      if (!below || below === above || top.some((v) => v[2] < below.box.hi[2] - eps)) continue;
+      if (d.z - Math.max(...top.map((v) => v[2])) < gap / 2 - eps) continue;
+      under.set(below, (under.get(below) ?? 0) + overlap(d.p, top));
+    }
+    for (const [below, area] of under) {
+      holds.set(below, (holds.get(below) ?? 0) + area);
+      if (d.whole && area > hairOf(d.area)) supports.add(below);
+    }
+  }
+  for (const [piece, area] of holds) if (area > RESTS) supports.add(piece);
+  return supports;
+}
+
+// One piece: an assembly's parts are apart on purpose, so each part is held to it on its own. Its breakaway supports are
+// apart on purpose too: they are left out, and counted
+function onePiece(ctx, { shape }) {
+  const supports = supportPieces(ctx, shape),
+    pieces = shape.pieces.filter((p) => !supports.has(p)),
+    loose = pieces.slice(1),
+    counted = supports.size ? { supports: supports.size } : {},
+    besides = `${supports.size} breakaway support${supports.size === 1 ? '' : 's'}`;
   if (loose.length)
     return [
       finding(
         'warn',
-        `${pieces.length} pieces: ${loose.length} loose from the main one (${loose.length === 1 ? mm(loose[0].volume) : `${mm(Math.min(...loose.map((l) => l.volume)))} to ${mm(Math.max(...loose.map((l) => l.volume)))}`} mm³), which would print as stray bits or fall over`,
+        `${pieces.length} pieces${supports.size ? `, besides ${besides}` : ''}: ${loose.length} loose from the main one (${loose.length === 1 ? mm(loose[0].volume) : `${mm(Math.min(...loose.map((l) => l.volume)))} to ${mm(Math.max(...loose.map((l) => l.volume)))}`} mm³), which would print as stray bits or fall over`,
         'print.pieces',
-        { pieces: pieces.length, loose: loose.map((l) => l.volume) },
+        { pieces: pieces.length, loose: loose.map((l) => l.volume), ...counted },
         loose.reduce((b, l) => grow(grow(b, [l.box.lo]), [l.box.hi]), emptyBox()),
       ),
     ];
-  return pieces.length ? [finding('pass', 'one piece', 'print.pieces', { pieces: 1 })] : [];
+  const text = supports.size ? `one piece, besides ${besides} to snip off after printing` : 'one piece';
+  return pieces.length ? [finding('pass', text, 'print.pieces', { pieces: 1, ...counted })] : [];
 }
 
 // Tips hanging down whose lowest point has nothing below to print on (but the bed, or another part printed with it)
@@ -1253,7 +1294,8 @@ export function ledges(polys, held = () => true, under = [], bridge = 5) {
 // than this is of no interest to the caller (check() reports one past a print line), so it is not looked for.
 // fit ({ enough }, optional): the widest circle read to within WIDEST_TOLERANCE of the truth (finer, above), or until
 // it is found to be at least `enough` mm across; without it, the points spread over the faces are all it is read at.
-function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null) {
+// line: the print line's width, which tells a hole in the underside from a crack (freeHoles).
+function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null, line = LINE) {
   const key = (v) => `${v[0].toFixed(3)},${v[1].toFixed(3)}`,
     count = new Map(),
     edges = [];
@@ -1357,7 +1399,7 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null)
   // either a bridge (a nut slot's roof with the screw's hole up through it: lines run wall to wall across it, past the
   // hole), measured by its own width, or it is not, and then the line round the hole hangs out from the nearest
   // support: a ledge reaching as far (as wide as the ring, round a counterbore).
-  const holes = freeHoles(polys, edges, count, held);
+  const holes = freeHoles(polys, edges, count, held, line);
   if (holes.length) {
     const reachOf = (pt) => (onTop(pt) ? 0 : Math.min(...supports.map((s) => nearest(pt, s).d)));
     // The widest circle in the seat with its holes filled in: measured at the middle of the hole straight across from
@@ -1387,8 +1429,8 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null)
 // of the hole straight across from it. An edge with the underside on one side of it only is on the outline (one with it
 // on both is a T-junction inside it, which booleans leave); the other side is in a hole when every way out from there
 // runs into the underside again (eight ways, an eighth of a turn apart), and outside it when one gets away. A gap
-// narrower than a print line across is one the slicer closes over (a crack), not a hole.
-function freeHoles(polys, edges, count, held) {
+// narrower than a print line (line, mm) across is one the slicer closes over (a crack), not a hole.
+function freeHoles(polys, edges, count, held, line) {
   const candidates = edges.filter(([k]) => count.get(k) === 1).map(([, a, b]) => [a, b]);
   if (candidates.length < 3 || candidates.every(([a, b]) => held(a, b))) return [];
   const inFace = (pt) =>
@@ -1440,7 +1482,7 @@ function freeHoles(polys, edges, count, held) {
     const o = e.out,
       q = [e.m[0] + o[0] * d, e.m[1] + o[1] * d],
       across = hit(q, o);
-    if (across < LINE) continue; // a crack, not a hole
+    if (across < line) continue; // a crack, not a hole
     let enclosed = across < Infinity;
     for (let k = 1; k < 8 && enclosed; k++) {
       const t = (k * Math.PI) / 4,
@@ -2143,6 +2185,12 @@ export function islands(
  * @returns {{ pieces: any[], tips: number[][] }}
  */
 export function meshPieces(polys, eps = 1e-3, drop = 0.05, hang = 1) {
+  const { pieces, tips } = piecesAndTips(polys, eps, drop, hang);
+  return { pieces, tips };
+}
+
+// What meshPieces gives, and facesIn beside it: each piece's faces, a Map (check() asks which piece a support's top is of)
+function piecesAndTips(polys, eps, drop, hang = 1) {
   const ids = new Map(),
     at = [],
     key = (v) => v.map((c) => Math.round(c / eps)).join(',');
@@ -2184,8 +2232,9 @@ export function meshPieces(polys, eps = 1e-3, drop = 0.05, hang = 1) {
       near[b].add(a);
     }
   });
-  const by = new Map();
-  for (const f of faces) {
+  const by = new Map(),
+    facesIn = new Map();
+  for (const [n, f] of faces.entries()) {
     const r = find(f[0]),
       piece = by.get(r) ?? {
         volume: 0,
@@ -2201,6 +2250,8 @@ export function meshPieces(polys, eps = 1e-3, drop = 0.05, hang = 1) {
         piece.box.hi[k] = Math.max(piece.box.hi[k], at[v][k]);
       }
     by.set(r, piece);
+    if (!facesIn.has(piece)) facesIn.set(piece, []);
+    facesIn.get(piece).push(polys[n]);
   }
   const pieces = [...by.values()].filter((p) => p.volume > eps).sort((a, b) => b.volume - a.volume);
   const tips = [];
@@ -2224,7 +2275,7 @@ export function meshPieces(polys, eps = 1e-3, drop = 0.05, hang = 1) {
     if (!near[i].size || facing[i] >= 0 || [...near[i]].some((j) => at[j][2] - v[2] <= drop) || !narrow(i)) return;
     if (!tips.some((t) => Math.hypot(t[0] - v[0], t[1] - v[1], t[2] - v[2]) < 1)) tips.push(v);
   });
-  return { pieces, tips };
+  return { pieces, tips, facesIn };
 }
 /**
  * The old name of meshPieces, kept for one release (#490): @rulecad/pcb's shape is its board outlines, and means

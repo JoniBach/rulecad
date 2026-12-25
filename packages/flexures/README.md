@@ -115,8 +115,8 @@ Every refusal in the package is thrown by `@rulecad/fea`'s one helper, `refuse`,
 | `butterflyPivot` | Four blade pairs in series, all turning about one axis, the drift of each pair running against the next's (Henein et al. 2003): a pivot that keeps its axis | `butterflyPivotModel`: a pair 8EI/L × (1 + 3a/L + 3a²/L²), a the blades' inner ends from the axis; the pivot a quarter of that; `drift` from the beam solver | t/L × (2 + 3a/L) at a quarter of the turn |
 | `rollingJoint` | Two rollers held by crossed bands, one each way: they roll on each other with no friction or play (a CORE). Four parts: two rollers standing, two bands flat | `rollingJointModel`: none of its own; it turns twice as far as the contact moves, until a roller meets a lug | t / 2ρ at every angle, ρ = R + t/2 (Halverson et al. 2007) |
 | `xyThetaStage` | The XY stage with a cartwheel on its stage: x, y and a turn about z | `xyThetaStageModel`: the guides' 2 E w t³ / L³ (a little less at the hub, as the guides turn); about z the cartwheel in series with the stage turning, 2 E A c² / L + 2 E I / L a guide | the guides' 3tδ / L² or the spokes', the worse |
-| `snapHook` | A cantilever with a hook: pushed in it deflects and springs back behind the catch | the leaf's; `force` at the undercut, `insertion` and `removal` with friction μ (BASF, Bayer) | 3ty / 2L² at the undercut y |
-| `ratchetWheel`, `ratchetPawl` | Saw teeth on a pin and a leaf pawl: a one-way click | `ratchetModel`: the pawl's `lift` a tooth high and the `click` along the rim | the pawl's, at the tooth height |
+| `snapHook` | A cantilever with a hook: pushed in it deflects and springs back behind the catch | the leaf's; `force` at the undercut, `insertion` and `removal` with friction μ (BASF, Bayer); a μ past 0.6 warns (`flexure.friction`) | 3ty / 2L² at the undercut y |
+| `ratchetWheel`, `ratchetPawl` | Saw teeth on a pin and a leaf pawl: a one-way click | `ratchetModel`: the pawl's `lift` a tooth high and the `click` along the rim, with friction μ; a μ past 0.6 warns (`flexure.friction`) | the pawl's, at the tooth height |
 | `foldedGuide` | A shuttle on two folds, each a beam out to a floating truss and back to an anchor: a compound guide in a shorter box | E w t³ / L³ | 3t(δ/2) / L²; no drift |
 | `pinJoint` | A pin, a ring with an arm and a cap, printed in place a support gap apart: the joint to compare the flexures against | not compliant: `pinJointCheck` reads the printer's fit and support gap, and gives the ring's play | — |
 | `snapPin`, `snapSocket` | A barbed, slotted peg that clicks into a hole, printed standing. These live in `@rulecad/fixings` now and are passed on here unchanged | `snapPinModel`: two snap hooks' worth of `force`, `insertion` and `removal` | 3ty / 2L² in each half |
@@ -125,7 +125,7 @@ Every refusal in the package is thrown by `@rulecad/fea`'s one helper, `refuse`,
 | `parallelogram` | A four-bar with a notch hinge at each corner: the coupler moves sideways and stays parallel, rising a little | 4K / L² at the coupler | the hinges' at θ = asin(δ / L) |
 | `tweezers` | Two arms on a fixed-guided spring: squeeze to close the jaws; the simplest compliant gripper | E w t³ / L³ at the fingers | 3tδ / L² at a squeeze δ |
 | `gripperJaws` | Two jaws, each on a parallel guide with a stop both ways, resting closed and opened by a servo's double horn: the springs grip, so it holds with the power off | `gripperJawsModel`: the guide's 2 E w t³ / L³ in series with the bar's 3 E I / l³, the grip k (w - g) / 2 on an object w across | the guide's 3tδ / L² at the horn's stroke |
-| `curvedLeaf` | A leaf drawn as an arc, so its rest is the middle of its working range: a spring that works from a loaded rest | E w t³ / 4L³ | 3tδ / 2L² from the curved rest, either way; `preset` t / 2ρ already in the curve |
+| `curvedLeaf` | A leaf drawn as an arc, so its rest is the middle of its working range: a spring that works from a loaded rest. `length` is the chord, root to tip, and `rise` the arc's bow off it, at most half the length (a half circle): more is refused | E w t³ / 4L³ | 3tδ / 2L² from the curved rest, either way; `preset` t / 2ρ already in the curve |
 | `angleStop` | Posts at a pivot's arm end where its strain limit says the turn must end, less a margin | — | `angle`: factor × angle(strainLimit) |
 | `fourBar` | A four-bar on four short flexures: a crank-rocker turns a small swing into another; crank = rocker and coupler = ground make a parallelogram | `fourBarModel`: K = 1 / ∫ dx / EI at each joint, the crank's torque dU/dθ from the joints' ½ K ψ² | t ψ / 2l at the most turned joint (ψ its turn) |
 | `sliderCrank` | A crank, a coupler and a slider on a parallel guide, every joint a flexure: a press near the toggle, a pump's stroke | `sliderCrankModel`: the joints' and the guide's energy; the push (T - dU/dθ) / \|dx/dθ\| | the joints' and the guide's 3tδ / L² |
@@ -343,7 +343,9 @@ the slider's line (the model's `offset`), so the leaf prints straight and the cr
 flexure, so it is pinned: `constantForce` draws the coupler (a slider block, the leaf, a boss at its tip) and
 `constantForceCrank` the crank with a boss at each end, for pins of filament. `constantForceModel` gives
 `force(stroke)`, the `flat` stretch, the leaf's `strain(stroke)` and the stroke a strain allows. The force scales
-with the leaf's thickness cubed: 1.7 N at three lines (1.26 mm) on a 40 mm leaf 8 mm wide in PLA, 13 N at six.
+with the leaf's thickness cubed: 1.7 N at three lines (1.26 mm) on a 40 mm leaf 8 mm wide in PLA, 13 N at six. The
+`crank` is half the leaf's length unless given, and never longer than the leaf: a leaf shorter than its crank stands on
+end before the stroke is over and the slider jams, so that is refused by name (`flexure.geometry`, field `crank`).
 
 ## Gripper jaws: a servo opens, springs grip
 
@@ -447,7 +449,7 @@ const m = fourBarModel({ ground: 40, crank: 15, coupler: 40, rocker: 30, angle: 
 m.kind;          // 'crank-rocker'
 m.swing;         // [5.5, 5.7] degrees down and up before a joint reaches PLA's 0.97%
 m.torque(10);    // 75.6 N·mm at the crank, 10° on (the beam solver: 75.5)
-const s = buckledSwitchModel({ length: 50, thickness: 0.84, width: 6, squeeze: 0.4 }, pla); // the frame's default base, 10 mm
+const s = buckledSwitchModel({ length: 50, thickness: 0.84, width: 6, squeeze: 0.4 }, pla); // the frame's default base, 12 mm
 ```
 
 The figures for that four-bar, and for one of each of the others, all in PLA, 6 mm wide, joints 6 mm by 0.84 mm, each
@@ -458,14 +460,15 @@ part at its defaults (the switch as called above):
 | `fourBar`, links 15, 40, 30 on 40 | each joint 159.9 N·mm a radian; swung ±2.8° (to half the limit) the rocker turns 1.0° | 5.2 |
 | `bridgeAmplifier`, links 20 at 10° | cot 10° = 5.67; over 0.1 mm the rigid links give 5.93 and the drawn flexures 5.76; the strain limit stops the input at 0.536 mm (the links would lie flat at 0.608) | 5.7 |
 | `tiltedBistable`, leaves 30 at 8° | rises 4.18 mm; 7.39 N switches it, 1.00 mm in; it rests again 5.95 mm down, and 1.21 N brings it back (1.82 N on a rigid frame); 1.65% on the way | 13.7 |
-| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.120 mm; the strip pushes its pockets with 15.8 N and bows 2.03 mm; 5.70 N switches it either way; 1.4% | 9.6 (strip and frame) |
+| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.082 mm; the strip pushes its pockets with 15.8 N and bows 2.19 mm; 7.00 N switches it either way; 1.6% | 10.6 (strip and frame) |
 
 In the kit's PLA, whose limit is 0.97%, the four-bar and the bridge pass, and the two bistables fail `flexure.strain`:
-they snap through at 1.6% and 1.4%, past what PLA keeps. They show how each part works; to print one that lasts, give
-it thinner or longer leaves, or a tougher material, and check it again. The switch also warns `switch.frame`: its
-frame's default 10 mm bar gives 0.120 mm, over a quarter of the 0.4 mm squeeze, so the frame's stiffness counts as
-much as the strip's. A deeper bar holds it harder: with `base: 12` the frame gives 0.082 mm, the strip bows 2.19 mm
-and 7.00 N switches it, at 1.62% and 10.6 g.
+they snap through at 1.65% and 1.62%, past what PLA keeps. They show how each part works; to print one that lasts, give
+it thinner or longer leaves, or a tougher material, and check it again. The switch's frame counts too: the strip's
+push opens it, and what it gives comes off the squeeze. The frame's default 12 mm bar gives 0.082 mm, about a fifth of
+the 0.4 mm squeeze. A shallower bar gives more, and past a quarter of the squeeze the switch warns `switch.frame`, as
+the frame's stiffness then counts as much as the strip's: with `base: 10` the frame gives 0.120 mm, the strip bows
+2.03 mm and 5.70 N switches it, at 1.39% and 9.6 g.
 
 - **The slider-crank** pushes its slider with (T - dU/dθ) / |dx/dθ| for a torque T at the crank (virtual work, T in
   N·mm). The push grows as the crank and coupler come into line, the press's toggle. The slider rides a parallel
@@ -890,7 +893,10 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   (nearer a fixture's outline than the printed frame's), however near the frame it is, and the finding names what
   pushes there (`fixtures`). A part that touches the frame in more than one place, or pushes on it more than one way
   (a wedge pressed between two faces), in a step as in the shot, pushes on each face where it bears there, not with the
-  sum of them, which all but cancels, at their middle, which can fall between the faces. A spring rooted, or a push
+  sum of them, which all but cancels, at their middle, which can fall between the faces. The finding names each face's
+  push on its own ("on one face of the frame"): two pushes are one face's when they push the same way, within an
+  eighth of a turn, and bear in line across that way, within 1 mm. So the two faces of a V-notch, pushed more than an
+  eighth of a turn apart, are two pushes. A spring rooted, or a push
   landing, where there is no frame is put on the nearest frame: the finding names each with how far it was moved
   (`moved`), and one moved further than two of the plate's cells warns, as how the frame bends there is a guess (root
   the flexure in the frame; draw the frame out to where the push bears, or give the part it bears on as a fixture). A
@@ -979,8 +985,8 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
 - `physics: false` turns it off.
 
 The slow stages are kept between builds when a store is given, `laminaCache({ get, put, salt })` (cad gives one,
-in the workspace's `.cache/stages/`): the physics (about 18 of the in-line launcher's 23 minutes, cold, most of it
-the contacts in the shot), a flooded frame's probe
+in the workspace's `.cache/stages/`): the physics (over a third of the in-line launcher's cold build, most of it
+the shot), a flooded frame's probe
 (the mechanism solved once more without the frame, for the room it needs), the kinematics (the sequence walked,
 each state, the latches, the strain and stops) and the frame's finite elements. Each is keyed by what it is made
 from (the mechanism in the plane: parts, joints, states, sequence, holds, material, height, the checks' settings;

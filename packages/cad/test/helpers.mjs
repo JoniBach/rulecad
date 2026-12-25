@@ -13,6 +13,12 @@ import { validate, schema } from '../lib/schema.mjs';
 // modules: the tests' own, in the system's temporary folder, never the user's in ~/.config/rulecad
 process.env.CAD_CACHE_KEY ||= path.join(os.tmpdir(), 'rulecad-test-key', 'cache-key');
 
+// How long Chrome may take over one picture in cad's tests, in seconds (lib/preview.mjs): four minutes, where a user's
+// is given one. CI's Windows runners are slow at times, and a cad optimise test failed there once for Chrome taking more
+// than the minute, with nothing wrong (issue #878). Under PROCESS_LIMIT below, so a Chrome that hangs is still told of as
+// that, by cad itself.
+process.env.RULECAD_TEST_CHROME_SECONDS ||= '240';
+
 /** The URL of packages/cad/, the folder test.mjs stood in: `new URL('./lib/x.mjs', CAD)`, `new URL('../rules/m3.json', CAD)`. */
 export const CAD = new URL('../', import.meta.url).href;
 /** The path of the cad command, bin/cad.mjs. */
@@ -38,8 +44,9 @@ export const SLOW = {
  * runNode). Before, a process that never ended held its test file until CI cancelled the whole job (issue #798). The
  * slowest tests run ten or more commands in five to nine minutes on CI (December 2026), so eight minutes is several
  * times the longest one command takes; scripts/test.mjs stops a whole file at ten minutes or more. In the nightly run
- * of the slowest tests (RULECAD_SLOW_TESTS) one command checks the bench quadruped whole, 79 minutes on macOS, so
- * there it is 150. RULECAD_TEST_PROCESS_MINUTES sets it.
+ * of the slowest tests (RULECAD_SLOW_TESTS) one command checks the bench quadruped whole, which took 4.8 to 80.7
+ * minutes on macOS in December 2026 (13.8 and 78.8 on one commit), so there it is 150, which leaves 69 minutes past the
+ * slowest seen (scripts/test.mjs, SLOW_LIMIT, says more). RULECAD_TEST_PROCESS_MINUTES sets it.
  */
 export const PROCESS_LIMIT =
   (Number(process.env.RULECAD_TEST_PROCESS_MINUTES) || (process.env.RULECAD_SLOW_TESTS ? 150 : 8)) * 60_000;
