@@ -534,7 +534,8 @@ each setting tried (the output's travel as made in mm, on Linux):
 
 **With `robust: true` the run holds.** At nine volumes from 0.29999 to 0.30002, and with the equations solved two other
 ways (`method: 'cg'` and `'mg'`, whose last digits differ as another machine's do), the output moved 1.73 to 1.75 mm, and
-the copy that moves least 1.70 to 1.74 mm. The tests hold it within a tenth on Linux, macOS and Windows.
+the copy that moves least 1.70 to 1.74 mm (on Linux; on Windows the table's three volumes gave 1.74 to 1.82 mm). The
+tests hold it within a tenth on Linux, macOS and Windows.
 
 **Without `robust` it does not, and no setting tried makes it.** The three volumes in the table agree at the kept
 setting, but 0.300002 moved the output 1.02 mm, 0.300005 1.80 mm, and `method: 'cg'` at 0.3 0.94 mm. The reason is what
