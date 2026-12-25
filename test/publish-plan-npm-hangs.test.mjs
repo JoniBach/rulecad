@@ -124,6 +124,21 @@ test('a hung npm stops the plan at its limit, naming the package it asked about,
   }
 });
 
+test('a limit that is no whole number of milliseconds, or a huge one, still asks npm', (t) => {
+  if (process.platform === 'win32') return t.skip('npm is stood in for by a shell script: run on Linux and macOS');
+  const w = workspace();
+  try {
+    // node refuses such a limit before it starts npm; read as npm saying no, every package would look new to npm
+    for (const seconds of ['20.0005', '1e306']) {
+      const r = w.run({ RULECAD_NPM_SECONDS: seconds });
+      assert.equal(r.calls.length, 3, `${seconds} s: npm is asked\n${r.out}`);
+      assert.match(r.out, /\+ @rulecad\/gears@0\.3\.5 is due/, `${seconds} s`);
+    }
+  } finally {
+    w.done();
+  }
+});
+
 test('an npm that answers is planned from as before, under the usual limit', (t) => {
   if (process.platform === 'win32') return t.skip('npm is stood in for by a shell script: run on Linux and macOS');
   const w = workspace();

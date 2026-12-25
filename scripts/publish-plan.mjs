@@ -51,11 +51,14 @@ export function npmSeconds(env = process.env) {
  * @returns {string | null}
  */
 function npmView(what, field, seconds) {
+  // Whole milliseconds, 24 days at most: node refuses any other limit before it starts npm, which would read below as
+  // npm saying no
+  const limit = Math.min(Math.ceil(seconds * 1000), 2 ** 31 - 1);
   try {
     return execFileSync('npm', ['view', what, field], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: seconds * 1000,
+      timeout: limit,
       killSignal: 'SIGKILL',
     });
   } catch (e) {
