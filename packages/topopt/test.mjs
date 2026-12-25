@@ -816,7 +816,7 @@ function onePiece(r, { nx, ny }, corners = false) {
 // What a mechanism must do on any machine, however its run went: its output, as made, moves the right way (along the
 // output's direction), at least the stated amount (mm), and further than the first step moved it (else the result
 // says it barely moves); it is one piece; and under a stress or strain it was optimised to keep, within 10% of it.
-// Where a mechanism run ends is sensitive to the machine's floating point, so these are checked, not its figures
+// (how close a mechanism's figures are from one machine to another is held by test/mechanism-same.test.mjs)
 function works(r, s, { least, corners = false, limit = null }) {
   const m = r.mechanism,
     said = JSON.stringify({ ...m, peak: r.stress?.peak });
@@ -857,10 +857,10 @@ test('the force inverter: from a block that moves with the push, the optimiser m
   const even = Float64Array.from(s.passive, (p) => (p ? (p === 1 ? 1 : 0) : 0.3));
   assert.ok(m.evaluate(even, 1).mechanism.travel < 0, 'an even block moves its right edge the way it is pushed');
   const r = optimise(s);
-  // The output moves against the push, at least 0.5 mm (1.6 here), further than the even block's first step moved
+  // The output moves against the push, at least 1.3 mm (1.6 here), further than the even block's first step moved
   // it, and the design is one piece, cell to cell (no point hinges joined only at corners or by half-empty
   // cells: it is optimised robustly)
-  works(r, s, { least: 0.5 });
+  works(r, s, { least: 1.3 });
   // (the optimiser maximises the output's travel, not the ratio; with soft springs either side it comes out about a tenth)
   assert.ok(r.mechanism.advantage > 0.08, `the output travels a share of the input's: ${r.mechanism.advantage}`);
   assert.ok(r.converged && r.steps < 400, `settles: ${r.steps} steps`);
@@ -1080,9 +1080,9 @@ test('a mechanism under a strain limit: optimised as without it, then checked at
     r = optimise(plaInverter({ strain: 0.003 })),
     limit = 0.003 * 2680; // 8.04 MPa
   assert.equal(plain.stress, undefined, 'no limit, no stress check');
-  // A mechanism: its output moves against the push, at least 0.1 mm at 10 N (0.35 here), in one piece corner to corner
+  // A mechanism: its output moves against the push, at least 1.4 mm at 10 N (1.54 here), in one piece corner to corner
   // (the limit is only checked, so nothing says it keeps to it)
-  works(plain, plaInverter(), { least: 0.1, corners: true });
+  works(plain, plaInverter(), { least: 1.4, corners: true });
   assert.deepEqual(Array.from(r.density), Array.from(plain.density), 'the limit does not change the layout');
   assert.equal(r.mechanism.travel, plain.mechanism.travel);
   const { peak, strain, strainLimit, force, travel } = r.stress;
@@ -1090,9 +1090,8 @@ test('a mechanism under a strain limit: optimised as without it, then checked at
   assert.equal(r.stress.limit, limit);
   assert.ok(Math.abs(strain - peak / 2680) < 1e-12 && strainLimit === 0.003);
   // The part is linear, so the force that takes the peak to the limit is 10 N times limit over peak, and the output's
-  // travel scales with it: at 10 N the peak is about 5.0 MPa and the output travels about 0.35 mm, so 10 × 8.04 / 5.0 =
-  // about 16 N and 0.35 × 8.04 / 5.0 = about 0.56 mm. (Where this layout ends is sensitive: a volume of 0.300001 in
-  // place of 0.3 peaks anywhere from 4.7 to 15 MPa, so the relation is checked, not the figures)
+  // travel scales with it: at 10 N the peak is about 17.9 MPa and the output travels about 1.54 mm, so 10 × 8.04 / 17.9 =
+  // about 4.5 N and 1.54 × 8.04 / 17.9 = about 0.69 mm (the relation is checked, not the figures)
   assert.ok(
     Math.abs(force - (10 * limit) / peak) < 1e-9 && Math.abs(travel - (r.mechanism.travel * limit) / peak) < 1e-9,
     JSON.stringify(r.stress),
@@ -1504,30 +1503,31 @@ test('a robust stress limit: the lightest layout keeps it made a little thin and
 });
 
 test('a robust mechanism: the worst of its three copies is made to move (the bound formulation), in one piece', () => {
-  // Eroded copy only (the default): made a little thick, the hinges fill and the output hardly moves (0.013 mm against
-  // 0.35 as made). Worst of three: each copy moves its output 1.5 mm or more
+  // Eroded copy only (the default): made a little thick, the hinges fill and the output hardly moves (0.014 mm against
+  // 1.54 as made). Worst of three: each copy moves its output 1.5 mm or more (1.74 here)
   const plain = optimise(plaInverter()),
     worst = optimise(plaInverter({ robust: true }));
   assert.ok(plain.mechanism.copies.dilated < 0.1, `plain, made thick: ${plain.mechanism.copies.dilated} mm`);
   const least = (r) => Math.min(r.mechanism.travel, r.mechanism.copies.eroded, r.mechanism.copies.dilated);
   assert.ok(
-    least(worst) > 0.5 && least(worst) > 10 * least(plain),
+    least(worst) > 1.5 && least(worst) > 10 * least(plain),
     `worst copy ${least(worst)} mm against ${least(plain)}`,
   );
-  // As made, it moves at least 0.5 mm (2.6 here), the right way, with no loose pieces. (Joined corner to corner counts:
-  // on cells of 1 mm with a 1.5 mm filter the worst-of-three layout keeps two joints where cells meet only at a corner,
-  // a hinge a node wide in all three copies; the README says so, and a wider filter is the cure it names)
-  works(worst, plaInverter(), { least: 0.5, corners: true });
+  // As made, it moves at least 1.5 mm (1.74 here), the right way, with no loose pieces. (Joined corner to corner counts:
+  // on cells of 1 mm with a 1.5 mm filter the worst-of-three layout keeps joints where cells meet only at a corner, a
+  // hinge a node wide; the README says so, and a wider filter is the cure it names)
+  works(worst, plaInverter(), { least: 1.5, corners: true });
 });
 
-// A robust mechanism under a strain limit of 0.15% (4.02 MPa). Checked only, the plain layout peaks at 5.0 MPa, over it
-// (7.7 before its objective was scaled, 12.1 before the method of moving asymptotes was rewritten, #348: where it ends
-// is that sensitive); the robust one is optimised under it. What every machine gives: the plain layout over the limit,
+// A robust mechanism under a strain limit of 0.15% (4.02 MPa). Checked only, the plain layout peaks at 17.9 MPa, over
+// it; the robust one is optimised under it. What every machine gives: the plain layout over the limit,
 // and the robust one's peak as made within 10% of the limit or under it, and under the plain layout's. Whether it
 // still moves rests on the machine's floating point (experimental, the README says so). Before the rewrite: within 2%
 // of the limit with the worst copy 1.28 mm in one piece (macOS here), within 2% but 0.55 mm and in more than one piece
 // (macOS in CI), 5.7% over (Linux in CI), within 2% (Windows in CI). Since: well under the limit but hardly moving
-// (0.0085 mm as made, macOS here, 2026-12-06), and 3.76 MPa with the worst copy 0.98 mm (Windows in CI)
+// (0.0085 mm as made, macOS here, 2026-12-06), and 3.76 MPa with the worst copy 0.98 mm (Windows in CI). With a
+// mechanism's shorter steps (#651): 1.32 MPa and 0.073 mm as made (Linux), and at volumes of 0.29999 and 0.300001
+// 4.19 MPa and 0.12 mm, 4.09 MPa and 0.56 mm, so this one is still that sensitive
 // (run once, for the two tests that read it)
 let heldRun = null;
 const heldInverter = () =>
@@ -1551,7 +1551,7 @@ test("a robust mechanism under a strain limit: its peak is cut to near the limit
 test(
   'a robust mechanism under a strain limit still moves: at least 0.2 mm, the right way, in one piece, within the limit',
   {
-    todo: 'fails on some machines: on macOS here (2026-12-06) it ends 0.0085 mm, barely moving; see the note above',
+    todo: 'fails on some machines: on Linux here (2026-12-25) it moves 0.073 mm; see the note above',
   },
   () => {
     const { limit, held } = heldInverter();

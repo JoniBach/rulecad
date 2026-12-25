@@ -19,20 +19,32 @@ const ERODE = 0.7,
 const VENT = 10; // voids prevented: the virtual temperature's cap, in the even spread's
 // A mechanism that barely moves: its output, as made, travels less than this share of the first step's travel (either
 // way; the even block it starts from moves its output the way it is pushed). A choice: on the tests' inverters the
-// first step moves 0.05 to 0.2 mm, a working layout 8 to 40 times as far, and the robust PLA inverter that held still
-// under a strain limit 0.17 times as far
+// first step moves 0.05 to 0.2 mm, a working layout 7 to 34 times as far, and a robust PLA inverter that held still
+// under a strain limit (before a mechanism's steps were halved, below) 0.17 times as far
 const MOVES = 1;
 // How many more runs a stress-limited optimisation may take, its cells' centres held to a lower limit each time, while
 // its part as drawn reads over the limit at its surface (the tests' cantilever at 30 MPa on 2 mm cells: 3.9% over
 // after one more run, within after two)
 const CORRECT = 2;
 const INNER = 5; // the stress limits' multipliers are raised every INNER steps
+// How far a step may move a cell's density (MOVE), and the change in a step under which the design counts as still
+// (STILL, a twentieth of it), where optimise's options give neither. A mechanism takes steps half as long. At 0.2 the
+// tests' PLA inverter ended somewhere else for a millionth more volume: its output, as made, moved 0.12, 0.35 and
+// 0.70 mm at volumes of 0.29999, 0.3 and 0.300001, and optimised for the worst of its three copies 2.54, 2.53 and
+// 4.84 mm. At 0.1, 1.61, 1.54 and 1.63 mm, and for the worst of three 1.73, 1.74 and 1.74 mm (issue #651; the
+// README's "The same run on every machine" has every trial). The two go together: at 0.1 with 0.01 kept, the first of
+// them ended at 1.40, 1.05 and 1.28 mm
+const MOVE = { mechanism: 0.1, other: 0.2 },
+  STILL = { mechanism: 0.005, other: 0.01 };
 
 /**
  * The optimisation: from an even spread, step by step, until the densities stop changing (less than tol per step)
  * with projection at full sharpness, or steps run out.
  * @param {import('./regions.mjs').Spec} spec
  * @param {{ onStep?: (s: { step: number, steps: number, compliance: number, change: number, beta: number, density: Float64Array }) => void, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend, tol?: number, move?: number }} [options]
+ *   move: how far one step may change a cell's density (0.2; 0.1 for a mechanism, whose runs otherwise end somewhere
+ *   else for a millionth more volume); tol: the change in a step under which the design counts as still (0.01; 0.005
+ *   for a mechanism)
  * @returns {{ density: Float64Array, compliance: number, cases: { name: string, compliance: number, deflection: number, stiffness: number }[], volume: number, grey: number, warnings?: string[], steps: number, converged: boolean, history: number[], seconds: number }}
  *   grey: the share of the design cells neither empty nor solid (see grey); under a stress limit, stress also has drawn:
  *   { peak, surface, at, beside?, away?, judged }, the peak of the part as drawn (each cell solid at half density or
@@ -119,12 +131,15 @@ export function optimise(spec, options = {}) {
 // One run of the optimisation (optimise, above, may run a stress-limited one up to three times); asked, the limit the
 // result is reported against, where the run holds a lower one. The run is one loop over a strategy's steps (STRATEGIES,
 // below): the strategy analyses the design and moves it, and the loop keeps count, tells onStep and stops
-function optimiseOnce(spec, { onStep, method, backend = jsBackend, tol = 0.01, move = 0.2 } = {}, asked = spec.stress) {
+function optimiseOnce(spec, { onStep, method, backend = jsBackend, tol, move } = {}, asked = spec.stress) {
   spec = { ...spec, material: asMaterial(spec.material) }; // (as model() reads it)
   const started = Date.now(),
     m = model(spec, { method, backend }),
     { cells, passive } = m,
-    ctx = { ...problemOf(spec, passive), spec, m, cells, passive, move, tol },
+    problem = problemOf(spec, passive),
+    // (a mechanism's steps are half as long, and it counts as still at half the change: MOVE, above)
+    stride = spec.output ? 'mechanism' : 'other',
+    ctx = { ...problem, spec, m, cells, passive, move: move ?? MOVE[stride], tol: tol ?? STILL[stride] },
     strategy = STRATEGIES[ctx.kind](ctx);
   const x = new Float64Array(cells);
   for (let e = 0; e < cells; e++) x[e] = passive[e] ? fixedValue(passive[e]) : strategy.initial;
