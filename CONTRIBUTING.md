@@ -175,8 +175,9 @@ in the repository is what runs.
 - Every package, and the root, states one lowest Node in its `engines`: `>=22.13`, which CI tests exactly (Node
   22.13.0) beside the newest 24. Below 22.13 the sandbox that `cad` runs designs in cannot start, so no `cad` command
   works there: `cad` says so in one line and stops (`packages/cad/lib/node-version.mjs` reads the floor from cad's
-  `engines`). `@rulecad/pcb` states `>=24`, because two libraries it draws with, `circuit-to-svg` and
-  `jscad-electronics`, state Node 24. `test/engines.test.mjs` holds every package to that, and fails when anything a
+  `engines`). `@rulecad/pcb` states `>=24`, because a library it draws with, `circuit-to-svg`, states Node 24
+  (`test/pcb-leftovers.test.mjs` fails once it no longer does: name what else needs it, or lower pcb's floor).
+  `test/engines.test.mjs` holds every package to that, and fails when anything a
   package installs (its dependency closure in `package-lock.json`) needs a newer Node than the package states: raise
   the floor everywhere, or list the package there as an exception with its reason, and say the new number in the
   READMEs.
@@ -193,9 +194,10 @@ in the repository is what runs.
   file, the original, its copyright and its licence text) and list that file in the package's `files`. Say so at the
   place in the code too, in words such as "ported from". `test/notices.test.mjs` fails on any source that mentions a
   port, or a translation, with no such entry, and on any package installed with cad or pcb whose licence is not one
-  of the usual permissive ones (MIT, ISC, BSD, Apache-2.0, CC0, 0BSD, MPL-2.0) until it is named there with the reason
-  it is accepted. Never commit a copy of code whose authors reserve its rights, even as a test aid: keep it outside the
-  repository and say in the test where its numbers came from.
+  of the usual permissive ones (MIT, ISC, BSD, Apache-2.0, CC0, 0BSD, MPL-2.0) until it is named, with the reason
+  it is accepted, in `test/licence-exceptions.mjs` (take its entry out again when the package is no longer installed:
+  `test/pcb-leftovers.test.mjs` fails on one left behind). Never commit a copy of code whose authors reserve its
+  rights, even as a test aid: keep it outside the repository and say in the test where its numbers came from.
 
 ### Pull requests
 
