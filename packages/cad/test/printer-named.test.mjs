@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { decode } from '@rulecad/model-link';
+import { sheet } from '../lib/links.mjs';
 import { workspace, object, write, testDesign, CAD } from './helpers.mjs';
 
 const mm = (value, rule) => ({ value, unit: 'mm', rule }),
@@ -50,10 +51,10 @@ test("the model page's rules sheet and cad measured --table name the printer", a
   const { ws, cad, done } = post();
   try {
     const url = /https?:\S+#m=(\S+)/.exec(cad('link', 'home/post', '--long')),
-      { sheet } = await decode(url[1]);
+      { sheet: rows } = await decode(url[1]);
     assert.ok(
-      sheet.some(([set, name]) => set === 'printer (x1c)' && name === 'line'),
-      JSON.stringify(sheet),
+      rows.some(([set, name]) => set === 'printer (x1c)' && name === 'line'),
+      JSON.stringify(rows),
     );
     // (the gap that prints apart is an estimate of the X1C's: listed by the printer's own set, never as printer)
     write(ws, 'projects/home/assemblies/pair.json', {
@@ -109,4 +110,20 @@ test('a release of a design that uses printer is rebuilt for the printer its pro
   } finally {
     done();
   }
+});
+
+test('a rules sheet of designs made for two printers lists the rule once for each', () => {
+  const line = (printer, value) => ({ name: 'printer.line', used: true, value, printer }),
+    { sheet: rows } = sheet([
+      ['new', [line('x1c', LINE)]],
+      ['old', [line('wide', LINE * 1.5)]],
+      ['other', [line('x1c', LINE)]],
+    ]);
+  assert.deepEqual(
+    rows.map(([set, name]) => [set, name]),
+    [
+      ['printer (x1c)', 'line'],
+      ['printer (wide)', 'line'],
+    ],
+  );
 });

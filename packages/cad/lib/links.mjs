@@ -111,8 +111,9 @@ export function sheet(objects, { noRules = false } = {}) {
     }
   for (const [, entries] of objects)
     for (const e of entries) {
-      if (!e.name.includes('.') || !e.used || e.private || seen.has(e.name)) continue;
-      seen.add(e.name);
+      const key = `${e.name} ${e.printer || ''}`; // (a release may have been made for another printer: both are listed)
+      if (!e.name.includes('.') || !e.used || e.private || seen.has(key)) continue;
+      seen.add(key);
       const [set, name] = e.name.split('.');
       rows.push(
         trim([
