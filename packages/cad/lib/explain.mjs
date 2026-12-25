@@ -55,7 +55,8 @@ export function valuesOf(b, names = []) {
 }
 
 /**
- * Why a value is what it is: { name, value, unit, expr?, rule?, kind?, source?, object, reads: [...] }, each name its
+ * Why a value is what it is: { name, value, unit, expr?, rule?, kind?, source?, printer?, object, reads: [...] }
+ * (printer: for printer.<rule>, the rule set of the printer it stands for, as x1c), each name its
  * expression reads explained the same way, to `depth` levels. A name met twice is explained once (later: { …, seen: true }).
  * @param {string} ref project/object @param {string} name a variable, or a rule (x1c.line) @param {{ depth?: number }} [options]
  */
@@ -93,6 +94,7 @@ export async function why(ref, name, { depth = 12 } = {}) {
       ...(e.rule ? { rule: e.rule } : {}),
       ...(e.kind ? { kind: e.kind } : {}),
       ...(e.source ? { source: e.source } : {}),
+      ...(e.printer ? { printer: e.printer } : {}),
     };
     const key = `${r}:${n}`;
     if (seen.has(key)) return { ...out, seen: true };

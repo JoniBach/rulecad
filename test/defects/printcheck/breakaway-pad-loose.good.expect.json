@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "a cube beside the slab and its pad is joined to nothing, and is still called loose (the pad is not)",
+  "code": "print.pieces",
+  "level": "warn",
+  "text": "1 loose from the main one"
+}

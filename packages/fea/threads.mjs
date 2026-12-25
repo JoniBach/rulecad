@@ -1,11 +1,13 @@
 // The threads backend: the stiffness product and multigrid's smoothing sweep (what the iterative solvers spend their
-// time on) shared out over worker threads, each taking a range of the nodes. Node only (worker_threads and shared
-// memory); dot products and the rest are the plain JavaScript backend's. Each handoff to the workers and back costs
-// tens of microseconds, so it pays only on big grids: backendFor(grid) picks this backend or the plain one by size.
+// time on) shared out over worker threads and the calling thread, each taking a range of the nodes. Node only
+// (worker_threads and shared memory); dot products and the rest are the plain JavaScript backend's. Each handoff to
+// the workers and back costs tens of microseconds, so it pays only on big grids: backendFor(grid) picks this backend
+// or the plain one by size.
 //   import { backendFor } from '@rulecad/fea/threads';
 //   solve(g, { ..., method: 'mg', backend: backendFor(g) });
 import os from 'node:os';
 import v8 from 'node:v8';
+import vm from 'node:vm';
 import { Worker, isMainThread, parentPort, receiveMessageOnPort, workerData } from 'node:worker_threads';
 import { jsBackend, pattern, assemble, blockInverses, refuse, said as shown } from './fea.mjs';
 
@@ -17,9 +19,11 @@ if (asked != null && asked !== '' && !/^[1-8]$/.test(asked.trim()))
     got: asked,
   });
 const THREADS = asked ? Number(asked) : Math.max(1, Math.min(8, os.cpus().length - 1));
+// The shares a job is split into: one a worker, and one for the calling thread, which works instead of only waiting
+const SHARES = THREADS + 1;
 // What the workers keep: each operator they are handed (an optimisation step's: one or two, its grid and the coarser
 // grids of multigrid with over LOCAL nodes) has large arrays (the bin's: 160 MB), so the workers let go of all but the
-// newest four, and past a sixteenth of the machine's memory all but the newest three (as many as one solve hands
+// four used last, and past a sixteenth of the machine's memory all but the three used last (as many as one solve hands
 // them, so a solve never makes them let go of its own). Before the count, a run kept every step's and swapped itself to
 // a crawl.
 const KEPT = 4,
@@ -36,13 +40,13 @@ const STALL_MS = 10_000,
 const THREADS_FROM = { 3: 8_000, 2: 50_000 };
 
 // ctl, shared with every worker: [0] the job's generation, [1] the operator id, [2] workers done, [3] registrations
-// acknowledged, [4] a job asked of an operator a worker no longer holds, [5] the job (0 a product, 1 + c a smoothing
+// acknowledged, [4] held by the worker taking V8's gc (one at a time), [5] the job (0 a product, 1 + c a smoothing
 // sweep of colour c), [6] a worker that has stopped (its index + 1), [8 + w] worker w's signs of life
 const GEN = 0,
   OP = 1,
   DONE = 2,
   ACK = 3,
-  MISSING = 4,
+  GC_LOCK = 4,
   JOB = 5,
   DEAD = 6,
   BEAT = 8;
@@ -78,18 +82,12 @@ function workers() {
     end() {
       self.broken = true;
       if (pool === self) pool = null;
-      if (!started) v8.setFlagsFromString('--no-expose-gc');
-      started = true;
       for (const w of list) w.terminate().catch(() => {});
     },
+    holds: (id) => held.has(id),
     register,
     run,
   };
-  // V8's gc, for the workers to collect what they let go of (below): exposed to the contexts made while they start,
-  // and put back once every one has started (unless the process was given it)
-  const exposed = typeof globalThis.gc === 'function';
-  if (!exposed) v8.setFlagsFromString('--expose-gc');
-  let started = exposed;
   for (let w = 0; w < THREADS; w++) {
     // (execArgv: none of the process's own, which in a script given with -e include the script, which the worker then
     // ran in place of this module and never answered)
@@ -99,10 +97,7 @@ function workers() {
         ctl,
         cause,
         index: w,
-        count: THREADS,
-        kept: KEPT,
-        keptSolve: KEPT_SOLVE,
-        keptBytes: KEPT_BYTES,
+        count: SHARES,
         fault: w === 0 ? faultAsked : undefined,
       },
     });
@@ -152,30 +147,50 @@ function workers() {
       }
     }
   }
-  // An operator's arrays handed to every worker under a new id (in place of an old one, which they drop)
-  function register(arrays, drop) {
-    const id = nextId++;
+  // What the workers hold: each operator's id, its arrays' bytes and the arrays, the one used longest ago first. Kept
+  // here, so this thread knows before a job whether they hold its operator, and says what to let go of
+  const held = new Map();
+  let bytes = 0;
+  function letGo(id) {
+    bytes -= held.get(id).bytes;
+    held.delete(id);
+  }
+  // An operator's arrays handed to every worker under a new id (in place of an old one, which they drop), and those
+  // used longest ago let go of
+  function register(op, old) {
+    const id = nextId++,
+      size = Object.values(op).reduce((t, a) => t + (a?.buffer ? a.byteLength : 0), 0),
+      drop = [];
+    held.set(id, { op, bytes: size });
+    bytes += size;
+    if (held.has(old)) drop.push(old);
+    drop.forEach(letGo);
+    while (held.size > KEPT || (held.size > KEPT_SOLVE && bytes > KEPT_BYTES)) {
+      const [oldest] = held.keys();
+      drop.push(oldest);
+      letGo(oldest);
+    }
     Atomics.store(ctl, ACK, 0);
-    for (const w of list) w.postMessage({ id, drop, ...arrays });
+    for (const w of list) w.postMessage({ id, drop, ...op });
     // Wake the workers to take the message (a job with no operator), until every one holds the arrays
     while (Atomics.load(ctl, ACK) < THREADS) run(0, 0);
-    if (!started) v8.setFlagsFromString('--no-expose-gc');
-    started = true;
     return id;
   }
-  // A job on an operator; false when a worker no longer held it (the caller registers it again)
+  // A job on an operator the workers hold (0: none, only a message to take). This thread does the last share itself:
+  // waiting, it left one of the machine's processors idle
   function run(id, job) {
+    const mine = held.get(id);
+    if (mine) {
+      held.delete(id); // (put back last: the one used most lately)
+      held.set(id, mine);
+    }
     Atomics.store(ctl, DONE, 0);
     Atomics.store(ctl, OP, id);
     Atomics.store(ctl, JOB, job);
     Atomics.add(ctl, GEN, 1);
     Atomics.notify(ctl, GEN);
+    if (mine) share(mine.op, job, SHARES - 1, SHARES);
     await_(DONE, THREADS);
-    if (Atomics.load(ctl, MISSING)) {
-      Atomics.store(ctl, MISSING, 0);
-      return false;
-    }
-    return true;
   }
   faultAsked = undefined;
   pool = self;
@@ -356,9 +371,10 @@ export const threadsBackend = !SHARED_OK
         const job = (j) => {
           if (local) return share(op(), j, 0, 1);
           const p = workers();
-          if (id !== null && !stale && p.run(id, j)) return;
-          id = p.register(op(), id);
-          stale = false;
+          if (stale || !p.holds(id)) {
+            id = p.register(op(), id);
+            stale = false;
+          }
           p.run(id, j);
         };
         return {
@@ -420,7 +436,7 @@ export function backendFor(size) {
 }
 
 if (!isMainThread && workerData?.ctl) {
-  const { ctl, cause, index, count, kept, keptSolve, keptBytes, fault } = workerData,
+  const { ctl, cause, index, count, fault } = workerData,
     ops = new Map();
   const beat = () => Atomics.add(ctl, BEAT + index, 1);
   // Stopping, for whatever reason it can still say: said in the shared text, and the main thread woken to read it
@@ -434,35 +450,39 @@ if (!isMainThread && workerData?.ctl) {
     Atomics.notify(ctl, ACK);
   };
   process.on('exit', (code) => stopped(why || `stopped (exit code ${code})`));
-  const bytesOf = (m) => Object.values(m).reduce((s, a) => s + (a?.buffer ? a.byteLength : 0), 0);
-  let held = 0,
-    collect = false;
   // A worker hardly makes garbage, so it hardly ever collects it, and the shared memory of the operators it let go of
-  // stayed taken (370 MB of a topology optimisation's 600): it collects when it lets one go, with V8's gc (exposed to
-  // the workers as they start: workers())
-  const gc = typeof globalThis.gc === 'function' ? globalThis.gc : () => {};
+  // stayed taken (370 MB of a topology optimisation's 600): it collects when it lets one go, with V8's gc. The flag
+  // that gives it is the whole process's (a worker can't be started with it), so it is on only while a worker makes the
+  // one context it takes gc from: the first time it lets an operator go, a few milliseconds, one worker at a time. (On
+  // while the pool started, as it was, any other thread that started meanwhile had gc too)
+  const takeGc = () => {
+    if (typeof globalThis.gc === 'function') return globalThis.gc; // (the process was given it)
+    while (Atomics.compareExchange(ctl, GC_LOCK, 0, 1) !== 0) Atomics.wait(ctl, GC_LOCK, 1);
+    try {
+      v8.setFlagsFromString('--expose-gc');
+      return vm.runInNewContext('gc');
+    } finally {
+      v8.setFlagsFromString('--no-expose-gc');
+      Atomics.store(ctl, GC_LOCK, 0);
+      Atomics.notify(ctl, GC_LOCK);
+    }
+  };
+  let gc = null;
   // The operators' arrays come as messages, taken here (synchronously: the worker never returns to its event loop,
   // which before took up to a second to get round to them)
   const take = () => {
+    let collect = false;
     for (let m; (m = receiveMessageOnPort(parentPort));) {
       const o = m.message;
       ops.set(o.id, o);
-      held += bytesOf(o);
-      if (o.drop && ops.has(o.drop)) {
-        held -= bytesOf(ops.get(o.drop));
-        ops.delete(o.drop);
-        collect = true;
-      }
-      while (ops.size > kept || (ops.size > keptSolve && held > keptBytes)) {
-        const [oldest, old] = ops.entries().next().value;
-        ops.delete(oldest);
-        held -= bytesOf(old);
-        collect = true;
-      }
+      for (const id of o.drop) ops.delete(id);
+      if (o.drop.length) collect = true;
       Atomics.add(ctl, ACK, 1);
     }
-    if (collect) gc();
-    collect = false;
+    if (collect) {
+      gc ??= takeGc();
+      gc();
+    }
   };
   // Jobs: wait for the generation to change, do this worker's share, say so
   let seen = 0;
@@ -472,17 +492,15 @@ if (!isMainThread && workerData?.ctl) {
       beat();
       if (r === 'timed-out') continue;
       seen = Atomics.load(ctl, GEN);
-      const id = Atomics.load(ctl, OP),
-        op = ops.get(id);
+      const id = Atomics.load(ctl, OP);
       if (!id)
         take(); // woken to take a message
-      else if (!op) Atomics.store(ctl, MISSING, 1);
       else {
         if (fault === 'exit') process.exit(3);
         // eslint-disable-next-line no-restricted-syntax -- a worker's own fault, made for a test: no input is refused
         if (fault === 'throw') throw new Error('a fault made for a test');
         if (fault === 'silent') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); // (for ever)
-        share(op, Atomics.load(ctl, JOB), index, count, beat);
+        share(ops.get(id), Atomics.load(ctl, JOB), index, count, beat);
       }
       Atomics.add(ctl, DONE, 1);
       Atomics.notify(ctl, DONE);
