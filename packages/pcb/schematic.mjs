@@ -86,15 +86,13 @@ export function netTraces(board, port, joined = new Map()) {
   });
 }
 
-// ---- the schematic: each part at the place the board gives it, wires between neighbours, labels to the chip ----
-export function schematic(out, add, placed, board, port, netOf = new Map()) {
-  const sch = new Map(),
-    named = new Set(); // the drawn pins that carry their net's name already (one for all of a pin's pads)
-  // Parts with no place of their own on the schematic (a clone's: their board places would pile them up) go in rows,
-  // biggest first, with room between for the net labels on their pins. A part has a place only when its sch gives
-  // both x and y as numbers: mx(), pico(), hybridSwitch() and do35() hand on an empty sch ({}) when given none, and
-  // a sch that only names pins has no place either (issue #590: such a part was drawn at no position at all)
-  const hasPlace = (part) => Number.isFinite(part.sch?.x) && Number.isFinite(part.sch?.y);
+// Has the part a place of its own on the schematic? Only when its sch gives both x and y as numbers: mx(), pico(),
+// hybridSwitch() and do35() hand on an empty sch ({}) when given none, and a sch that only names pins has no place
+// either (issue #590: such a part was drawn at no position at all)
+const hasPlace = (part) => Number.isFinite(part.sch?.x) && Number.isFinite(part.sch?.y);
+// Parts with no place of their own on the schematic (a clone's: their board places would pile them up) go in rows,
+// biggest first, with room between for the net labels on their pins: each is given its place, at
+function placeInRows(placed) {
   const auto = placed.filter((p) => !hasPlace(p.part)),
     row = { x: 0, y: 0, h: 0 },
     width = Math.max(12, Math.sqrt(auto.length) * 3.5);
@@ -111,6 +109,13 @@ export function schematic(out, add, placed, board, port, netOf = new Map()) {
     row.x += w;
     row.h = Math.max(row.h, h);
   }
+}
+
+// ---- the schematic: each part at the place the board gives it, wires between neighbours, labels to the chip ----
+export function schematic(out, add, placed, board, port, netOf = new Map()) {
+  const sch = new Map(),
+    named = new Set(); // the drawn pins that carry their net's name already (one for all of a pin's pads)
+  placeInRows(placed);
   for (const { part, comp, sourcePorts, at } of placed) {
     const s = hasPlace(part) ? part.sch : at;
     if (part.ftype === 'simple_chip') {
