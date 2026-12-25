@@ -133,7 +133,7 @@ export const PROGRAM_SECONDS = { local: 60, network: 300, parse: 10 };
  */
 export function programLimit(kind = 'local', env = ENV) {
   const asked = env.CAD_PROGRAM_SECONDS;
-  if (asked === undefined || asked === '') return PROGRAM_SECONDS[kind] * 1000;
+  if (!asked?.trim()) return PROGRAM_SECONDS[kind] * 1000;
   const seconds = Number(asked);
   if (!(seconds >= 0) || seconds === Infinity)
     throw new CadError(

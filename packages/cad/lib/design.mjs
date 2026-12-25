@@ -62,7 +62,7 @@ import { resolve as resolveWith } from '@rulecad/variables';
 import { engineId, packageVersion, materialise, files as filesOf, inRelease } from './versions.mjs';
 import { importsIn, projectDigest, designCode } from './design-reads.mjs';
 import { satisfies } from '@rulecad/versions';
-import { plainName, isObjectRefName, isWorkspacePath } from './names.mjs';
+import { plainName, variantName, isObjectRefName, isWorkspacePath } from './names.mjs';
 import { programLimit } from './programs.mjs';
 
 // A kept build's key takes what cad writes in a project itself (the assembly and plate files directly in its
@@ -99,12 +99,7 @@ function locateHere(ref) {
 // projects/<name>/, deeper in a project, at the top of the workspace or in another workspace is refused, issue #792.
 // A design in its place is then known by its name, so every later step reads one path for it.)
 const designAt = (base, variant) => {
-  // (a variant's name goes into the names of the files cad writes, exports/<project>/<object>@<version>-<variant>.3mf:
-  // one that could name another folder is refused before anything is built or written)
-  if (variant && (/[\\/]/.test(variant) || variant.includes('..')))
-    throw new Error(
-      `the variant name "${variant}" holds a slash, a backslash or two dots together, which a variant's name may not: it goes into the names of the files cad writes. Rename the variant in the object's "variants", as legend-f`,
-    );
+  variantName(variant); // (refused where it could name another folder, before anything is built or written)
   if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`)) {
     // (a design in the same folder a letter or two from the name asked for: the name mistyped, issue #526)
     const there = host.list(path.dirname(base)),

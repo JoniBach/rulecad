@@ -540,7 +540,7 @@ another site unseen.
 - `variants`: named sets of inputs, `{ "legend-f": { "profile": "oem", "row": "R3", "legend": "F" } }`, built as
   `keyboard/keycap:legend-f` by any command and in assemblies (`"object": "keycap:legend-f"`). Versions are the design
   over time; variants are alternatives side by side. Adding one is minor; changing or removing one is major. A
-  variant's name goes into the names of the files cad writes, so one with a slash, a backslash or two dots together
+  variant's name (a problem's too) goes into the names of the files cad writes, so one with a slash, a backslash or two dots together
   is refused.
 - `v.shapes`: helpers every design gets: `text({ text, height, stroke })` (JSCAD's single-line font, one scale for all
   text so punctuation stays small, each straight stroke thickened to whole print lines, dots drawn round, and ↑ ↓ ← →

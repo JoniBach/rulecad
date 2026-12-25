@@ -314,7 +314,8 @@ function objectFrom(t, project, name, where) {
   let object;
   try {
     object = JSON.parse(t.show(json));
-  } catch {
+  } catch (e) {
+    stalledAgain(e);
     throw new Error(`${where} has no ${project}/${name} that can be read (${json})`);
   }
   t.put(json);

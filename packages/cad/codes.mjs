@@ -287,7 +287,7 @@ export const codes = {
   'edit.twice': {
     levels: ['refused'],
     meaning:
-      'The key an edit would change is written more than once in its object in the file. Only the last is read, so an edit could change one that is not.',
+      'The key an edit would change, or an object it is in, is written more than once in the file. Only the last is read, so an edit could change one that is not.',
     fix: 'Remove all but one of them from the file by hand, then make the edit again.',
   },
   'edit.unread': {

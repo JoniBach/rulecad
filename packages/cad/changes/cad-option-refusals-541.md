@@ -10,9 +10,10 @@ bump: minor
   (`projects/home/objects/box.json`) is read as before.
 - A variant whose name holds a slash, a backslash or two dots together is refused. Its name goes into the names of the
   files cad writes, so `cad export "home/tag:../../../up"` wrote `exports/up.3mf`. Rename such a variant in the
-  object's `"variants"`.
+  object's `"variants"`. The same holds for a problem's variant, and for the variants `cad compare` is given, which
+  could write a picture outside `.preview/`.
 - `cad set`, `cad add` and `cad remove` refuse to change a key that its file writes twice in one object
-  (`edit.twice`). Only the last of them is read, and the edit changed the first, so the file read as before. Remove
+  (`edit.twice`), or a key inside an object that is itself written twice. Only the last of them is read, and the edit changed the first, so the file read as before. Remove
   all but one by hand, then make the edit again.
 - `cad why --depth 0` gives the value alone, and a depth that is no whole number (`--depth abc`) is refused. Both
   printed the whole tree before.

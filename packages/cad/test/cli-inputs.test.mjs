@@ -12,6 +12,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { workspace, object, write, BOX, CAD } from './helpers.mjs';
 import { parse } from '../lib/commands.mjs';
+import { openWorkspace, withWorkspace } from '../lib/workspace.mjs';
+import { readProblem } from '../lib/optimise.mjs';
 
 // A box whose height is read from its width, so that cad why has a level to go down
 const box = {
@@ -41,6 +43,9 @@ test('an option whose value may be left out does not take the name after it as i
   assert.deepEqual([nut.o.nut, nut.pos], [true, ['add', 'fasten', 'home/lid']]);
   const made = parse(['new', '--assembly', 'frame/box']);
   assert.deepEqual([made.o.assembly, made.pos], [true, ['new', 'frame/box']]);
+  // (a path as Windows writes it is what the command is about too)
+  const windows = parse(['check', '--sweep', 'projects\\home\\objects\\lid.json']);
+  assert.deepEqual([windows.o.sweep, windows.pos], [true, ['check', 'projects\\home\\objects\\lid.json']]);
   // a value that is no name is still its value
   assert.equal(parse(['check', '--sweep', 'hinge', 'home/lid']).o.sweep, 'hinge');
   assert.equal(parse(['optimise', 'home/arm', '--watch', '8091']).o.watch, '8091');
@@ -187,8 +192,39 @@ test("a variant's name that could name another folder is refused before a file i
       const out = cad.refused('holds a slash, a backslash or two dots together', 'export', `home/box:${variant}`);
       assert.ok(out.includes(`the variant name "${variant}"`), out);
     }
+    // (cad compare is given its variants alone, after the design, and wrote its picture where they led)
+    for (const pair of [
+      ['../../../up', 'wide'],
+      ['wide', 'deep/er'],
+    ])
+      cad.refused('holds a slash, a backslash or two dots together', 'compare', 'home/box', ...pair);
     assert.ok(!fs.existsSync(path.join(ws, 'exports')), 'nothing is written');
+    assert.ok(!fs.existsSync(path.join(ws, '.preview')), 'no picture either');
     assert.equal(width(cad, 'home/box:wide'), 30, 'a plain name is a variant as before');
+  } finally {
+    done();
+  }
+});
+
+test("a problem's variant that could name another folder is refused when the problem is read", async () => {
+  const { ws, done } = workspace();
+  try {
+    // (a part's analysis names a problem with its variant, and its picture's name is made from both)
+    write(ws, 'projects/home/project.json', { name: 'home', material: 'PLA', objects: [] });
+    write(ws, 'projects/home/problems/arm.json', {
+      title: 'Arm',
+      material: 'pla',
+      cell: 1,
+      volume: 0.5,
+      thickness: 4,
+      space: { at: [12, 0], size: [30, 12] },
+      supports: [{ at: [0, 0], r: 1.6 }],
+      loads: [{ at: [24, 0], r: 1.2, force: [0, -10] }],
+      variants: { '../../../up': {}, wide: {} },
+    });
+    const read = (ref) => withWorkspace(openWorkspace(ws), () => readProblem('home', ref));
+    await assert.rejects(read('arm:../../../up'), /the variant name "\.\.\/\.\.\/\.\.\/up" holds a slash/);
+    assert.ok((await read('arm:wide')).problem, 'a plain name is a variant as before');
   } finally {
     done();
   }

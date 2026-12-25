@@ -70,6 +70,7 @@ test('the time limits: about a minute for work on this computer, a few minutes f
     assert.equal(programLimit(kind, { CAD_PROGRAM_SECONDS: '0.5' }), 500);
     assert.equal(programLimit(kind, { CAD_PROGRAM_SECONDS: '0' }), 0, 'no limit');
     assert.equal(programLimit(kind, { CAD_PROGRAM_SECONDS: '' }), PROGRAM_SECONDS[kind] * 1000, 'as if not set');
+    assert.equal(programLimit(kind, { CAD_PROGRAM_SECONDS: ' ' }), PROGRAM_SECONDS[kind] * 1000, 'nor is a space 0');
   }
   for (const bad of ['abc', '-1', 'Infinity', '5 minutes'])
     assert.throws(
@@ -158,6 +159,29 @@ test(
     }
   },
 );
+
+test('a git that stalls reading a release is said as that, not as a release with no such design', { skip }, () => {
+  const { ws, cad, done } = workspace(),
+    // a git that reads one file of the release, then stalls on the next (the design's own, read again as an object's)
+    git = standIn('git', (dir) => [
+      `for a in "$@"; do if [ "$a" = show ]; then`,
+      `  if [ -f '${dir}/shown' ]; then exec sleep ${STALL}; fi`,
+      `  touch '${dir}/shown'`,
+      'fi; done',
+      `exec '${realGit()}' "$@"`,
+    ]);
+  try {
+    inGit(ws)('tag', '-a', 'home/box@0.1.0', '-m', 'First');
+    const r = cad
+      .with({ env: { ...git.env, CAD_PROGRAM_SECONDS: '5' }, timeout: 120_000 })
+      .run('values', 'home/box@0.1.0', '--json');
+    assert.equal(r.json?.error?.code, 'program.stalled', r.out); // (it said the release "has no home/box that can be read")
+    assert.match(r.json.error.message, /reading a file as a release has it \(git show\)/);
+  } finally {
+    done();
+    remove(git.dir);
+  }
+});
 
 test('a gh that stalls while it makes a short link is stopped, and the refusal names gh and the step', { skip }, () => {
   const { ws, done } = workspace({ targets: { shorten: 'gist' } }),

@@ -68,7 +68,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `edit.refs` | pass | The names in the entries changed are all in the assembly. | Nothing to do. |
 | `edit.renumber` | refused | The edit would renumber entries that have no id of their own, which others name by number. | Give those entries ids first. |
 | `edit.rule` | refused | The edit would leave a rule set that its check fails, so nothing was changed. | Read the reason in the message, and give the rule what it needs. |
-| `edit.twice` | refused | The key an edit would change is written more than once in its object in the file. Only the last is read, so an edit could change one that is not. | Remove all but one of them from the file by hand, then make the edit again. |
+| `edit.twice` | refused | The key an edit would change, or an object it is in, is written more than once in the file. Only the last is read, so an edit could change one that is not. | Remove all but one of them from the file by hand, then make the edit again. |
 | `edit.unread` | refused, info | A name is not a rule this check can read, or the frame was not expanded here. | Name a rule of the set; run cad check on the assembly to expand its frame. |
 | `edit.value` | refused | A value starts like JSON and is not. | Write it as JSON (in single quotes in the shell), or as plain text. |
 | `edit.what` | refused | cad add was asked to add something it does not add. | Add one of the kinds the message lists. |

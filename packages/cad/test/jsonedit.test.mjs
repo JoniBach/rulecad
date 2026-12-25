@@ -32,6 +32,15 @@ test('an edit of a key the file writes twice is refused by name, and an edit of 
     () => setAt(twice, ['b', 'y'], 3), // (a key added to an object written twice)
   ])
     assert.throws(edit, (e) => e.code === 'edit.twice' && /is written twice in the file/.test(e.message));
+  // a key written once, inside an object written twice: it may be in the one that is not read (setting b.x left the
+  // file reading as before, { b: { y: 2 } })
+  const inside = '{ "b": { "x": 1, "z": 1 }, "b": { "y": 2 } }';
+  for (const edit of [
+    () => setAt(inside, ['b', 'x'], 3),
+    () => getAt(inside, ['b', 'x']),
+    () => removeAt(inside, ['b', 'x']),
+  ])
+    assert.throws(edit, (e) => e.code === 'edit.twice' && /^b is written twice in the file/.test(e.message));
   assert.throws(() => setAt('{ "a": 1, "a": 2, "a": 3 }', ['a'], 4), /a is written 3 times in the file/);
   assert.equal(appendAt(twice, ['list'], 2), twice.replace('[1]', '[1, 2]'));
   assert.equal(setAt('{ "a": 1, "a": 2, "c": 3 }', ['c'], 4), '{ "a": 1, "a": 2, "c": 4 }');

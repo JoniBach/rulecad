@@ -18,7 +18,7 @@ import {
   trust,
   RULE_DIRS,
 } from './workspace.mjs';
-import { plainName, isPlainName } from './names.mjs';
+import { plainName, isPlainName, variantName } from './names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
 import { target, hasTarget } from './targets.mjs';
 import { locate, locateIn, build, pick, readObject, printer, pcbEngine } from './design.mjs';
@@ -2043,7 +2043,8 @@ function variants(d) {
 // Two variants or releases side by side in one preview, the second to the right of the first
 async function compareVariants(d, a, b) {
   if (!a || !b) throw new Error('usage: cad compare <project>/<object> <variant or version> <variant or version>');
-  const one = async (x) => build(/^\d+\.\d+\.\d+$/.test(x) ? materialise(d, x) : { ...d, variant: x }, sets());
+  const one = async (x) =>
+    build(/^\d+\.\d+\.\d+$/.test(x) ? materialise(d, x) : { ...d, variant: variantName(x) }, sets());
   const [A, B] = [await one(a), await one(b)];
   const { bounds } = await import('@rulecad/printcheck');
   const gap = (bounds(A.triangles).size[0] + bounds(B.triangles).size[0]) / 4,

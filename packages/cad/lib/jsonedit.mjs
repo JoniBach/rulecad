@@ -63,18 +63,25 @@ function spans(text) {
 }
 const same = (a, b) => a.length === b.length && a.every((x, k) => x === b[k]);
 // The one value at a path, or undefined. A key written twice in one object is refused by name: JSON.parse reads the
-// last of them and an edit here would change the first, so the file would read as before, or lose the wrong one
+// last of them and an edit here would change the first, so the file would read as before, or lose the wrong one. So is
+// a key written once inside an object that is itself written twice: it may be in the one that is not read
 const find = (text, path) => {
-  const found = spans(text).filter((s) => same(s.path, path));
-  if (found.length > 1)
-    throw Object.assign(
-      new Error(
-        `${path.join('.')} is written ${found.length === 2 ? 'twice' : `${found.length} times`} in the file, so an edit could change the wrong one: remove all but one of them by hand, then make the change again`,
-      ),
-      { code: 'edit.twice' },
-    );
+  const all = spans(text);
+  let found = [];
+  for (let n = 0; n <= path.length; n++) {
+    const to = path.slice(0, n);
+    found = all.filter((s) => same(s.path, to));
+    if (found.length > 1) throw writtenTwice(to, found.length);
+  }
   return found[0];
 };
+const writtenTwice = (path, times) =>
+  Object.assign(
+    new Error(
+      `${path.join('.')} is written ${times === 2 ? 'twice' : `${times} times`} in the file, so an edit could change the wrong one: remove all but one of them by hand, then make the change again`,
+    ),
+    { code: 'edit.twice' },
+  );
 // The indentation of the line a position is on
 const indentAt = (text, at) => {
   const line = text.lastIndexOf('\n', at - 1) + 1;

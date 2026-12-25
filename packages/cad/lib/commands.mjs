@@ -926,13 +926,14 @@ function read(args) {
     if (!d) continue; // (refused once the command is known: its own options are the ones to guess from)
     if (d.kind === 'flag' && joined !== undefined) valued.set(k, a);
     // a value is the word after it, unless that is an option; after an optional value, a field=value is a field to
-    // set and a name with a / in it is what the command is about (cad check --sweep home/lidded-box), not its value
+    // set and a name with a / in it (or a \, a path on Windows) is what the command is about (cad check --sweep
+    // home/lidded-box), not its value
     const takesNext =
       joined === undefined &&
       d.kind !== 'flag' &&
       !!next &&
       !next.startsWith('--') &&
-      !(d.kind === 'optional' && /[=/]/.test(next));
+      !(d.kind === 'optional' && /[=/\\]/.test(next));
     const none = d.kind === 'value' ? undefined : true; // (no value where one is needed: refused)
     const v = takesNext ? next : d.kind !== 'flag' && joined ? joined : none;
     if (takesNext) i++;
