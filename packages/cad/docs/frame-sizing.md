@@ -147,12 +147,15 @@ joins' springs, the loads and mounted items):
 - Joins that fit: a design is only solved where every join of a grouped beam still goes together with the profiles
   chosen.
 
-  A blind join needs a bore in a's end and a slot in b's face whose opening passes the bore's screw and holds its
-  button head under the lips, the head no wider than the slot is under them and no taller than the room there (as
-  `fasten.seat` holds it once written), and a straight hex key that reaches the
-  head through the access hole across b (OpenBeam's slot floor, slanting down to a narrow groove, stops a 2 mm key
-  short of an M3 head in its own slot); an end-tap join a bore in a's end, and a cap head wider than the opening of a
-  slot on b's far face; a bought fitting must fit both profiles (its set's `fitting.fit`).
+  A blind join needs a bore in a's end and a slot in b's face whose opening passes the bore's screw and holds its button
+  head under the lips, the head no wider than the slot is under them and no taller than the room there (as `fasten.seat`
+  holds it once written).
+
+  It also needs a straight hex key that reaches the head through the access hole across b (OpenBeam's slot floor,
+  slanting down to a narrow groove, stops a 2 mm key short of an M3 head in its own slot).
+
+  An end-tap join needs a bore in a's end, and a cap head wider than the opening of a slot on b's far face; a bought
+  fitting must fit both profiles (its set's `fitting.fit`).
 
   A printed fitting is drawn for the profiles it joins; a pair of profiles it cannot be drawn for is a join that does
   not go together. A group whose next lighter profile breaks a join says so as what set it ("set by a join": with
@@ -210,9 +213,11 @@ the masses, margins and sags are of the frame as written, whose beams move and c
 The figures are those `cad check` gives once the profiles are written in. The profiles are tried on the lines as drawn,
 but written in, a beam between posts of another size is longer or shorter and a ring may move, so the frame is solved
 once more as it would be written; the last line gives the margins it was tried at, where one differs by over 1%. What a
-lighter profile breaks ("1.96 times over") stays as it was tried. Then come the profiles turned down for a join, the
-limits, and how to write the profiles in, where that would change a beam and `cad check` would pass it; where
-`--write` would write nothing, why. `--json` gives the same (`sags`, `turnedDown`, `asWritten`, `unwritten`). `frame.size` in `cad check` gives the figures as tried, and says so.
+lighter profile breaks ("1.96 times over") stays as it was tried.
+
+Then come the profiles turned down for a join, the limits, and how to write the profiles in, where that would change a
+beam and `cad check` would pass it; where `--write` would write nothing, why. `--json` gives the same (`sags`,
+`turnedDown`, `asWritten`, `unwritten`). `frame.size` in `cad check` gives the figures as tried, and says so.
 
 "Set by" is the limit the group's next lighter profile breaks, the other groups as chosen: what stops it being any
 lighter, or the join it would not make. A group already at the lightest in the list says so. With `"limits": {

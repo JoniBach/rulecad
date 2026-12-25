@@ -98,12 +98,15 @@ racking, tipping, vibration.
   rail of MISUMI 2020 held at its ends sags about 9.96 mm on its own weight (Roark, table 8.1: 5 w L⁴ / 384 E I),
   against 8.33 mm, and fails.
 
-  A sag is given in mm to three places, or to three figures under 0.1 mm (0.00123 mm, 0.000352 mm). Where a beam of
-  the frame is drawn printed, each sag is given after creep too: the frame solved again with the joins' springs, each
-  printed beam bending as if at half its modulus (`PRINTED_DEFAULTS.creep_modulus`, an estimate), under the loads that
-  last: the weights, and a load `"loads"` says on a joint (which gives no time, so it is taken to be held). A belt's
-  push or a motor's reaction while it accelerates, and a motor stalled against its stop, last a moment and creep
-  nothing, so they are left out, and the finding says so (`frame.solve` marks them `brief` in `refs.onJoints`).
+  A sag is given in mm to three places, or to three figures under 0.1 mm (0.00123 mm, 0.000352 mm).
+
+  Where a beam of the frame is drawn printed, each sag is given after creep too: the frame solved again with the joins'
+  springs, each printed beam bending as if at half its modulus (`PRINTED_DEFAULTS.creep_modulus`, an estimate), under
+  the loads that last: the weights, and a load `"loads"` says on a joint (which gives no time, so it is taken to be
+  held).
+
+  A belt's push or a motor's reaction while it accelerates, and a motor stalled against its stop, last a moment and
+  creep nothing, so they are left out, and the finding says so (`frame.solve` marks them `brief` in `refs.onJoints`).
 
   The worse of the two is held to the limit, and the finding says so, 'after creep (estimate)' (`values.creep`,
   `refs.creep`). A printed 2020 cantilever 150 mm long with 4 kg at its middle sags 0.273 mm at first, within its
