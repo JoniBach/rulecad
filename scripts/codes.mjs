@@ -43,6 +43,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { shippedMatcher } from './shipped.mjs';
+import { startedDirectly } from './started.mjs';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
@@ -651,7 +652,7 @@ export function documents(packages, root = ROOT) {
   return out;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (startedDirectly(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.includes('--list')) {
     const want = args[args.indexOf('--list') + 1],

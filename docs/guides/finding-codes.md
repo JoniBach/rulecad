@@ -446,6 +446,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `developable.wall` | refused | The wall is thicker than the radius. | Give a thinner wall. |
 | `developable.web` | pass, warn, fail | The webs' thickness against the printer's lines: too thin to print, or not a whole number of lines. | Make the webs a whole number of lines, two or more. |
 | `flexure.count` | refused | A count is out of range, such as a spiral's turns under 1.25. | Give the count the message asks. |
+| `flexure.friction` | warn | The friction given to a snap hook or a ratchet is past what printed plastic reaches on itself, so the forces worked out at it may read high. | Give a friction from 0.2 to 0.6, or measure it on the print. |
 | `flexure.geometry` | refused | A flexure's shape does not go together, such as a knuckle under half its bar. | Change the sizes as the message says. |
 | `flexure.input` | refused | A flexure's parameters are missing or not in the shape the function takes. | Give the parameters the message names. |
 | `flexure.kind` | refused, fail | A flexure kind that is not one the kit has (kinds.mjs), or has no model for what was asked. | Name one of the kinds the message lists. |

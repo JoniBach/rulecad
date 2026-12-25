@@ -51,6 +51,10 @@ const link = `https://your-viewer.example/#m=${await encode({ title: 'Tray', ...
   `import { mul, inv, turn } from '@rulecad/model-link/matrix'`. The main entry still gives them for one release, the
   same functions, marked deprecated.
 - **A machine's link:** a model can carry `task` (the tool's anchor and the plane it moves on, with what the margins read), `steps` (a step file cut down by `compactSteps(file)`, small enough for a link), `wires` (routes drawn faint, never parts) and `build` (the build page's text and numbers). All of it is checked as data when a link is decoded, and a page never runs any of it. The formats are in the comment at the top of the "a machine's link" section in `fields-machine.mjs`.
+- **A build's words:** `fastenerText(f)` says one fastening of a build step in words: the fit, its screws by count and
+  name, the key that turns them and how tight (`lid to box (2 × M3 cap 12) with a 2.5 mm hex key, to 0.6 N m`). A
+  printed bolt is said as one: `to 0.2 N m and no further (a printed bolt, turned by hand, not tightened)`. `cad order`
+  and the model page's build page both write with it, so a shared link says what cad says.
 - **Safety:** links are data, never code. `decode()` checks the format and sizes (`LIMITS`), refuses damaged links,
   and refuses links from a newer format version. A part's filament slot must be a whole number from 1 to 16, and a
   board's fab file must be a zip holding only a board's files (Gerbers, drill files, parts list, placement and notes,
@@ -86,8 +90,9 @@ const link = `https://your-viewer.example/#m=${await encode({ title: 'Tray', ...
 - **On the bed:** each object of a 3MF stands on the bed (its lowest point at z = 0) with its middle at the bed's
   centre, wherever it was drawn. Several keep their places, the group centred, when none overlaps another seen from
   above and they fit the bed; otherwise they go side by side in rows, and a set that can't fit one bed is refused with
-  a message saying so. `bambu3mf(objects, { bed: [250, 210], gap: 5 })` sets the bed (256 mm by default) and the gap
-  between objects laid side by side.
+  a message saying so (the error is marked `tooMany: true`, so a program can tell it from any other failure and offer
+  fewer parts, as the model page does). `bambu3mf(objects, { bed: [250, 210], gap: 5 })` sets the bed (256 mm by
+  default) and the gap between objects laid side by side.
 - **The material:** `bambu3mf(objects, { material: 'PETG' })`, and `threemf(m)` for a link with a `material`, name it
   in the model's metadata (`rulecad:material`) and as each filament slot's type (`filament_type` in
   `Metadata/project_settings.config`), so a slicer can show it. Without a material the file has neither.

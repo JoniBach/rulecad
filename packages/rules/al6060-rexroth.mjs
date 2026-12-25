@@ -14,6 +14,7 @@ export default {
     },
     "poisson": {
       "value": 0.34,
+      "unit": "",
       "rule": "Poisson's ratio, µ = 0.34",
       "kind": "spec",
       "source": "Bosch Rexroth, Basic Mechanic Elements MGE 14.0 (3 842 540 392, 2019-07), page 18-13, as republished by RS Components (document A700000009494056)",

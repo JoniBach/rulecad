@@ -103,6 +103,44 @@ export function need(what, p, m, required = []) {
   return sizesOnly ? undefined : materialOf(what, m, { optional: true });
 }
 
+// The most friction printed plastic shows on itself (0.2 to 0.6). A model that works a force out from a friction
+// (the snap hook's push in and pull out, the ratchet's click, the slip clutch's torques) warns when it is given more
+export const FRICTION_MOST = 0.6;
+/**
+ * The words of that warning, the same in every model that gives it: the friction given, the most a print has, and
+ * what to do. @internal: shared by this module's models and the slip clutch's (elements.mjs).
+ * @param {number} mu the friction given
+ * @param {string} worked what was worked out at it, as a clause ('the slip torques are worked out at it, so they may
+ *   read high')
+ * @returns {string}
+ */
+export function frictionWarning(mu, worked) {
+  return `friction μ ${mu} is past the ${FRICTION_MOST} printed plastic reaches on itself (0.2 to 0.6): ${worked}. Measure it on the print, or give ${FRICTION_MOST} at most`;
+}
+// The friction a snap hook or a ratchet is given: 0.3 where none is, and refused by name where it is not a number of 0
+// or more, as NaN is not past FRICTION_MOST either, and would give forces of NaN without a word
+function frictionOf(what, m) {
+  const mu = m.friction ?? 0.3;
+  if (!(typeof mu === 'number' && Number.isFinite(mu) && mu >= 0))
+    refuse('flexure.material', `${what}: friction is μ, a number of 0 or more (got ${said(mu)})`, {
+      field: 'material.friction',
+      got: mu,
+    });
+  return mu;
+}
+// That warning as a model's findings: one finding past FRICTION_MOST, none at or under it
+const frictionFindings = (mu, worked) =>
+  mu > FRICTION_MOST
+    ? [
+        {
+          level: 'warn',
+          code: 'flexure.friction',
+          text: frictionWarning(mu, worked),
+          values: { friction: mu, most: FRICTION_MOST },
+        },
+      ]
+    : [];
+
 // The most a strain limit may be, as a fraction. flexureMaterial holds a rule set's flex_strain to the same, so a rule
 // set it takes is never refused here
 export const STRAIN_CAP = 0.5;
@@ -1069,12 +1107,13 @@ export function letJointModel(p, mat) {
  * sits a little beside the slider's line (the model's offset, r2 sin rest), so the leaf is straight at rest and the
  * crank already turned by the rest angle.
  * @param {{ leaf: number, thickness: number, width: number, crank?: number, rest?: number, pin?: number, boss?: number, slider?: number }} p
- *   leaf: its length (l); crank: pivot to pivot (default l / 2); rest: the crank's angle at rest, degrees (default 5);
+ *   leaf: its length (l); crank: pivot to pivot (default l / 2, at most l); rest: the crank's angle at rest, degrees (default 5);
  *   pin: the pin's diameter (default 1.75, filament); boss: a boss's radius (default 3); slider: the block's length
  *   along x (default 2 × thickness, at least 3)
  */
 export function constantForce(p) {
   need('constantForce', p, ['leaf', 'thickness', 'width']);
+  crankOf('constantForce', p); // (not drawn here, but the crank this coupler is to be pinned to)
   const { leaf: l, thickness: t, width, pin = 1.75, boss = 3, slider } = p;
   const s = slider ?? Math.max(3, 2 * t),
     hole = cylinder({ radius: pin / 2 + 0.1, height: width + 2, center: [l, 0, width / 2], segments: 32 });
@@ -1087,11 +1126,31 @@ export function constantForce(p) {
     hole,
   );
 }
-/** The crank for constantForce: a bar with a boss and a pin hole at each end. @param {{ leaf: number, thickness: number, width: number, crank?: number, pin?: number, boss?: number }} p */
+// The crank's length, pivot to pivot: half the leaf's unless given, and never more than the leaf's. The slider's stroke
+// ends where the crank stands square to the slider's line, its pin then the crank's length off that line (less the
+// offset the ground pin sits beside it, crank × sin rest: small at the few degrees of rest the mechanism is drawn
+// with), and the leaf, fixed to the slider on the line, is all there is to reach it with. A leaf shorter than its
+// crank stands on end before the crank is square, and the slider jams there: the sums would still give a stroke, a
+// force and a flat stretch, for a pose the parts cannot take. (As long as the leaf is the most any crank may be, not
+// a length to choose: the force stays level with a crank of about half the leaf, the default.)
+function crankOf(what, p) {
+  const { leaf: l, crank } = p;
+  if (crank != null && !(crank <= l))
+    refuse(
+      'flexure.geometry',
+      `${what}: crank (${crank} mm) is the crank's length, pivot to pivot, at most the leaf's (${l} mm): a leaf shorter than its crank stands on end before the crank is square to the slider's line, and the slider jams. Half the leaf, the default, keeps the force level`,
+      { field: 'crank', got: crank },
+    );
+  return crank ?? l / 2;
+}
+/**
+ * The crank for constantForce: a bar with a boss and a pin hole at each end. A crank longer than the leaf is refused.
+ * @param {{ leaf: number, thickness: number, width: number, crank?: number, pin?: number, boss?: number }} p
+ */
 export function constantForceCrank(p) {
   need('constantForceCrank', p, ['leaf', 'thickness', 'width']);
-  const { leaf: l, thickness: t, width, crank, pin = 1.75, boss = 3 } = p;
-  const r = crank ?? l / 2,
+  const { thickness: t, width, pin = 1.75, boss = 3 } = p;
+  const r = crankOf('constantForceCrank', p),
     at = (x, radius) =>
       cylinder({
         radius,
@@ -1106,6 +1165,8 @@ export function constantForceCrank(p) {
   );
 }
 /**
+ * The sums for constantForce(), by the pseudo-rigid-body model above. A crank longer than the leaf is refused
+ * (`flexure.geometry`, field `crank`): the leaf could not follow it to the end of the stroke.
  * @param {{ leaf: number, thickness: number, width: number, crank?: number, rest?: number }} p @param {Material} m
  * @returns {{ force: (stroke: number) => number, strain: (stroke: number) => number, travel: (strain: number) => number, stroke: number, flat: { from: number, to: number, force: number }, stiffness: number, offset: number, reach: number }}
  *   force: on the slider at a stroke (mm in from rest); strain: in the leaf, at its root; travel: the stroke a strain
@@ -1116,10 +1177,10 @@ export function constantForceCrank(p) {
  */
 export function constantForceModel(p, mat) {
   const { E } = need('constantForceModel', p, mat, ['leaf', 'thickness', 'width']);
-  const { leaf: l, thickness: t, width: w, crank, rest = 5 } = p;
+  const { leaf: l, thickness: t, width: w, rest = 5 } = p;
   const g = 0.85,
     Kt = 2.65,
-    r2 = crank ?? l / 2,
+    r2 = crankOf('constantForceModel', p),
     I = (w * t ** 3) / 12,
     K = (g * Kt * E * I) / l,
     rest0 = (rest * Math.PI) / 180;
@@ -1798,12 +1859,16 @@ export function snapHook(p) {
  * and to pull it out, and whether it holds.
  * @param {{ length: number, thickness: number, width: number, undercut: number, lead?: number, back?: number }} p
  * @param {Material & { friction?: number }} m friction: μ between hook and catch (default 0.3; printed plastics 0.2 to 0.6)
- * @returns {Model & { force: number, insertion: number, removal: number, holds: boolean, undercut: (strain: number) => number }}
+ * @returns {Model & { force: number, insertion: number, removal: number, holds: boolean, undercut: (strain: number) => number, findings: import('./finding-type.mjs').Finding[] }}
  *   force: to deflect the hook its undercut; insertion and removal: along the push, N (removal Infinity when the back
- *   face is square); undercut: the most the hook may be deflected at a strain
+ *   face is square, or steep enough to lock at the friction given: μ tan(back) of 1 or more); undercut: the most the
+ *   hook may be deflected at a strain; findings: a warning (`flexure.friction`) when the friction given is past the
+ *   0.6 printed plastic reaches on itself, as the forces are worked out at it; empty otherwise
  */
 export function snapHookModel(p, mat) {
-  const { E, friction: mu = 0.3 } = need('snapHookModel', p, mat, ['length', 'thickness', 'width', 'undercut']);
+  const given = need('snapHookModel', p, mat, ['length', 'thickness', 'width', 'undercut']),
+    { E } = given,
+    mu = frictionOf('snapHookModel', given);
   const { length: L, thickness: t, width: w, undercut: y, lead = 30, back = 90 } = p;
   const m = leafModel({ length: L, thickness: t, width: w }, { E }),
     P = m.stiffness * y;
@@ -1818,6 +1883,10 @@ export function snapHookModel(p, mat) {
     removal: along(back),
     holds: !Number.isFinite(along(back)),
     undercut: (e) => m.travel(e),
+    findings: frictionFindings(
+      mu,
+      'the push to snap it in and the pull to take it out are worked out at it, so they may read high',
+    ),
   };
 }
 
@@ -1856,13 +1925,17 @@ export function ratchetPawl(p) {
 }
 /**
  * @param {{ teeth: number, radius: number, height: number }} wheel @param {{ length: number, thickness: number, width: number }} pawl
- * @param {Material & { friction?: number }} m
- * @returns {Model & { ramp: number, pitch: number, lift: number, click: number, holds: true }} ramp: the teeth's
- *   angle, radians; pitch: tooth to tooth at the rim, mm; lift: the force to lift the pawl a tooth; click: the force
- *   along the rim to turn the wheel past a tooth; the pawl's strain is at the tooth height
+ * @param {Material & { friction?: number }} m friction: μ between pawl and tooth (default 0.3; printed plastics 0.2 to 0.6)
+ * @returns {Model & { ramp: number, pitch: number, lift: number, click: number, holds: true, findings: import('./finding-type.mjs').Finding[] }}
+ *   ramp: the teeth's angle, radians; pitch: tooth to tooth at the rim, mm; lift: the force to lift the pawl a tooth;
+ *   click: the force along the rim to turn the wheel past a tooth; the pawl's strain is at the tooth height;
+ *   findings: a warning (`flexure.friction`) when the friction given is past the 0.6 printed plastic reaches on
+ *   itself, as the click is worked out at it; empty otherwise
  */
 export function ratchetModel(wheel, pawl, mat) {
-  const { E, friction: mu = 0.3 } = need('ratchetModel', wheel, mat, ['teeth', 'radius', 'height']);
+  const given = need('ratchetModel', wheel, mat, ['teeth', 'radius', 'height']),
+    { E } = given,
+    mu = frictionOf('ratchetModel', given);
   need('ratchetModel: the pawl', pawl, ['length', 'thickness', 'width']);
   const { teeth: n, radius: R, height: ht } = wheel;
   const m = leafModel(pawl, { E }),
@@ -1877,6 +1950,7 @@ export function ratchetModel(wheel, pawl, mat) {
     lift,
     click: mu * tan < 1 ? (lift * (mu + tan)) / (1 - mu * tan) : Infinity,
     holds: true,
+    findings: frictionFindings(mu, 'the force to click it past a tooth is worked out at it, so it may read high'),
   };
 }
 
@@ -2086,16 +2160,35 @@ export function angleStop(p, m, o) {
   };
 }
 
+// The most a curved leaf's arc can bow off its chord. `length` is the chord, L (root to tip in a straight line, as
+// leafModel takes it, not the arc's own length), and `rise` the arc's sagitta, s, so the arc's radius is
+// ρ = (L² + 4s²) / 8s and it sweeps 2 asin(L / 2ρ). At s = L / 2 that is ρ = L / 2 and a half circle, leaving its
+// root square to the chord. Past it an arc through both ends would have to be more than a half circle: it would leave
+// its root heading away from its tip and come back round, which is no cantilever, and the shape (which sweeps a half
+// circle at most) would end short of the chord. So a rise over half the length is refused.
+function arcRise(what, p) {
+  const { length: L, rise: s } = p;
+  if (!(s <= L / 2))
+    refuse(
+      'flexure.geometry',
+      `${what}: rise (${s} mm) is how far the arc bows off its chord, at most half the length (${L / 2} mm for a length of ${L} mm, the chord from root to tip): at half it is a half circle, and an arc that bowed further would leave its root heading away from its tip`,
+      { field: 'rise', got: s },
+    );
+}
+
 /**
  * A pre-curved leaf: a cantilever drawn as an arc, so its rest is in the middle of its working range. Pushed one way it
  * straightens, the other it curls further; either way the strain is counted from the curved rest, so the range to a
  * strain limit is twice a straight leaf's, centred where it sits. A magazine spring or a return spring that must
  * work from a loaded rest. Modelled as the straight leaf (stiffness E w t³ / 4L³ along the chord's normal), with the
  * curvature's own strain t / 2ρ noted: the material already sees it as printed, since the leaf is drawn bent.
- * @param {Leaf & { rise: number }} p rise: how far the tip sits off the chord at rest (the arc's sagitta)
+ * @param {Leaf & { rise: number }} p length: the chord, root to tip in a straight line (the length leafModel takes:
+ *   the arc itself is longer); rise: how far the arc bows off the chord at its middle, at rest (its sagitta), at most
+ *   half the length
  */
 export function curvedLeaf(p) {
   need('curvedLeaf', p, ['length', 'thickness', 'width', 'rise']);
+  arcRise('curvedLeaf', p);
   const { length: L, thickness: t, width, rise: s } = p;
   const rho = (L * L + 4 * s * s) / (8 * s),
     half = Math.asin(Math.min(1, L / (2 * rho))),
@@ -2128,13 +2221,16 @@ export function curvedLeaf(p) {
 /**
  * The sums for curvedLeaf(), a leaf printed curved: its stiffness (N/mm), how far it may bend each way, and the
  * strain its curve puts in as printed.
- * @param {Leaf & { rise: number }} p @param {Material} m
+ * @param {Leaf & { rise: number }} p length: the chord, root to tip; rise: the arc's bow off it, at most half the
+ *   length (a half circle): more is refused (`flexure.geometry`, field `rise`)
+ * @param {Material} m
  * @returns {Model & { range: (strain: number) => [number, number], preset: number }} travel and strain from the curved
  *   rest, either way; range(strain): how far it may go each way, [toward straight, further curled]; preset: the strain
  *   the curvature already puts in as printed (t / 2ρ), to add to the bending strain when the limit is tight
  */
 export function curvedLeafModel(p, m) {
   m = need('curvedLeafModel', p, m, ['length', 'thickness', 'width', 'rise']);
+  arcRise('curvedLeafModel', p);
   const { length: L, thickness: t, width: w, rise: s } = p;
   const straight = leafModel({ length: L, thickness: t, width: w }, m),
     rho = (L * L + 4 * s * s) / (8 * s);

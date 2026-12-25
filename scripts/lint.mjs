@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const eslint = path.join(path.dirname(createRequire(import.meta.url).resolve('eslint/package.json')), 'bin/eslint.js');
@@ -32,6 +33,8 @@ export function hint(output) {
       'The lint found something to put right (above: each file, line and rule).',
       'Run `npm run format` first, as it puts right the layout, then `npm run lint` again.',
       'Unused names: remove them. An empty block: say in a comment inside it why there is nothing to do.',
+      'A name that is not defined: import it, or put right its spelling. If it is one that Node or the browser gives',
+      '(as `process` or `document` are), add it to the list of those in eslint.config.mjs, where that code runs.',
       'A function over complexity 30: split it into smaller functions, each with a name that says what it does.',
     );
   if (unpruned)
@@ -42,7 +45,7 @@ export function hint(output) {
   return lines.join('\n');
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (startedDirectly(import.meta.url)) {
   const run = spawnSync(process.execPath, [eslint, ...FOLDERS, ...EXAMPLE_FOLDERS, ...process.argv.slice(2)], {
     cwd: root,
     encoding: 'utf8',

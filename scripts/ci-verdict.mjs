@@ -17,8 +17,7 @@
 //                       46467731298); anything else fails the check. Each part's own record then decides.
 // It prints its reasons, adds the macOS line to $GITHUB_STEP_SUMMARY when there is one, and exits 1 on a fail.
 import fs from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 /**
  * @typedef {{ name: string, conclusion: string | null, labels?: string[], runner_id?: number | null,
@@ -135,7 +134,7 @@ function options(argv) {
   return o;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (startedDirectly(import.meta.url)) {
   const o = options(process.argv.slice(2));
   const v = verdict(readJobs(fs.readFileSync(0, 'utf8')), o);
   for (const l of v.lines) console.log(l);

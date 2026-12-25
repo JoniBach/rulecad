@@ -15,7 +15,8 @@
 //            x, y: where tracks join it),
 //            holes: [{ x, y, d }], courtyard: { w, h } | null,
 //            footprint: 'sod123' | 'jst4_sh' | 'pinrow4' ... (a footprinter string, SMD or through-hole, instead of pads),
-//            sch: { x, y, symbol?, pinLabels? } }
+//            sch: { x, y, symbol?, pinLabels? } (its place on the schematic; without an x and a y it is placed
+//            there automatically, in rows) }
 //          a diode's two ports are its 'cathode' (pin 1, also 'K') and 'anode' (pin 2, also 'A'): a pad whose pin is
 //          'cathode' or 'anode' is that end, else pad 1 is the cathode, as KiCad and assemblers number a diode's pads
 //   trace  { from: [part, port], to: [part, port], width, path: [{ x, y }] (absolute, between the two ports), layer }; a trace
