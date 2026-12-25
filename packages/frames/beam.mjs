@@ -486,7 +486,7 @@ export function beamAnchor(b, address) {
     refuse(
       'frames.fit',
       `${what}: "${address}" is past the end of ${b.name}: it is ${mm(L)} mm long, so a distance is from 0 to ${mm(L)} mm, -${mm(L)} to -0 from end b, or 0% to 100%`,
-      { field: 'sizes' },
+      { field: 'sizes', past: { address, beam: b.name, length: L } },
     );
   return { name, origin: [a.origin[0], a.origin[1], z], axis: [...a.axis], ref: [...a.ref], distance: z };
 }

@@ -30,6 +30,7 @@ import { fixingsContext } from './design.mjs';
 import { fixingsFor, threads } from '@rulecad/fixings';
 import { couponFigure } from './frameprint.mjs';
 import { springFor } from './joins.mjs';
+import { reason } from './helpers.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10),
   n = (x) => String(Number(Number(x).toFixed(4)));
@@ -704,7 +705,7 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
     try {
       slotModel(data, change);
     } catch (e) {
-      throw new CadError('measured.value', `${set}: ${e.message.replace(/^slotModel: /, '')}`);
+      throw new CadError('measured.value', `${set}: ${reason(e, 'slotModel')}`);
     }
   }
   if (slips.length) throw new CadError('measured.value', slips.join('\n'));

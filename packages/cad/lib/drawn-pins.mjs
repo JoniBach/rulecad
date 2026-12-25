@@ -1,7 +1,7 @@
 // The snap pins a design drew itself (v.flexures.snapPin, v.fixings.snapPin), as lib/fixings.mjs records them with
 // its build, checked as cad check checks them. A module of its own, read by cad check alone: what it says is not what a
 // build makes, so it is not in a build's key (design.mjs BUILD_MODULES), and changing its wording makes nothing again.
-import { mm } from './helpers.mjs';
+import { mm, reason } from './helpers.mjs';
 
 /**
  * pin.strain for each snap pin a design drew itself (v.flexures.snapPin, v.fixings.snapPin: build's pins, recorded by
@@ -52,7 +52,7 @@ export function drawnPins(pins, { F, material }) {
         text = s.text.replace(/\('snap pin [^']*? barb ([\d.]+)'/, '(lip: $1');
       return { ...s, text: `${said}: ${text}`, values: { ...s.values, count }, refs: { ...s.refs, drawn: 'snapPin' } };
     } catch (e) {
-      return { level: 'fail', code, text: `${said}: ${e.message.replace(/^pinModel: /, '')}`, values: { count } };
+      return { level: 'fail', code, text: `${said}: ${reason(e, 'pinModel')}`, values: { count } };
     }
   });
 }

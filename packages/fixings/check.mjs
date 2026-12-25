@@ -16,7 +16,7 @@
 // imports no Node built-in, so it runs in a browser.
 import jscad from '@jscad/modeling';
 import { fixingsFor, DEFAULTS, threads, MATERIALS, MATERIAL_CLASSES } from './fixings.mjs';
-import { classOfStock, mm, mm2, shown, rethrowUnloaded } from './util.mjs';
+import { classOfStock, mm, mm2, shown, rethrowUnloaded, refuse, reason, passOn } from './util.mjs';
 import hexkeySet from '@rulecad/rules/hexkey.mjs';
 
 const { mat4, vec3 } = jscad.maths;
@@ -1365,12 +1365,14 @@ export function screwNamed({ F, material }, x, what) {
     fx = F.fixingModel(String(x.screw), {}, { anyLength: true });
   } catch (e) {
     rethrowUnloaded(e);
-    throw new Error(`${what}: ${e.message}`);
+    passOn(e, `${what}: ${e.message}`);
   }
   if (!['screw', 'thread'].includes(fx.item))
-    throw new Error(
+    refuse(
+      'fixings.kind',
       `${what}: "screw" names a screw by its thread and head ("M3 cap", "M4x12 ` +
         `button"): ${x.screw} is ${/^[aeiou]/.test(fx.item) ? 'an' : 'a'} ${fx.item}`,
+      { field: 'screw', got: x.screw },
     );
   // a printed bolt ("M8x20 hex printed"): refused by name where its thread is finer than the printer prints
   if (fx.printed) {
@@ -1378,7 +1380,7 @@ export function screwNamed({ F, material }, x, what) {
       F.printedBoltModel(fx, { length: fx.length ?? 20, material });
     } catch (e) {
       rethrowUnloaded(e);
-      throw new Error(`${what}: ${e.message.replace(/^printedBoltModel: /, '')}`);
+      passOn(e, `${what}: ${reason(e, 'printedBoltModel')}`);
     }
   }
   return { fx, form: fx.head?.form ?? (fx.made.heads.includes('cap') ? 'cap' : fx.made.heads[0]) };
@@ -1392,10 +1394,16 @@ export function screwNamed({ F, material }, x, what) {
  */
 export function setScrewRefusals(x, what, { form, through, wantNut }) {
   if (form === 'set' && (through.length || wantNut || x.washer))
-    throw new Error(`${what}: a set screw goes into one part whole: give it "into" alone (no through, nut or washer)`);
+    refuse(
+      'fixings.input',
+      `${what}: a set screw goes into one part whole: give it "into" alone (no through, nut or washer)`,
+      { field: 'into', got: x.into },
+    );
   if (form !== 'set' && !through.length)
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: "through" names what the screw holds down, the part under its head: only a set screw has none`,
+      { field: 'through', got: through },
     );
 }
 /**
@@ -1410,12 +1418,21 @@ export function setScrewRefusals(x, what, { form, through, wantNut }) {
 export function figuresGiven({ F, num = Number }, x, what, fx) {
   const given = fx.length ?? (x.length != null ? num(x.length) : null);
   if (fx.length != null && x.length != null && Math.abs(num(x.length) - fx.length) > 1e-9)
-    throw new Error(`${what}: ${x.screw} gives the length, and "length" says ${num(x.length)}: give it once`);
+    refuse('fixings.input', `${what}: ${x.screw} gives the length, and "length" says ${num(x.length)}: give it once`, {
+      field: 'length',
+      got: x.length,
+    });
   if (given != null && !(given > 0))
-    throw new Error(`${what}: "length" is the screw's length, above 0 mm (got ${given})`);
+    refuse('fixings.input', `${what}: "length" is the screw's length, above 0 mm (got ${given})`, {
+      field: 'length',
+      got: given,
+    });
   const torque = x.torque != null ? num(x.torque) : null;
   if (torque != null && !(torque > 0))
-    throw new Error(`${what}: "torque" is the tightening torque, above 0 N m (got ${torque})`);
+    refuse('fixings.input', `${what}: "torque" is the tightening torque, above 0 N m (got ${torque})`, {
+      field: 'torque',
+      got: torque,
+    });
   // @rulecad/fixings refuses a tightening under a hundredth of a full one (under 0.0005 N m where the screw has no
   // proof load) as a figure in the wrong unit (issue #493): held to it here, in N m, so the design is told in its own
   // unit, not left with its seat unchecked or a load check stopped by fixings' sentence in N·mm
@@ -1423,13 +1440,15 @@ export function figuresGiven({ F, num = Number }, x, what, fx) {
     const full = fx.printed || fx.form === 'plastic' ? null : fullOf(F, fx).torque,
       least = Math.max(0.0005, full == null ? 0 : full / 100);
     if (torque < least)
-      throw new Error(
+      refuse(
+        'fixings.input',
         `${what}: "torque" is the tightening torque in N m, and ${torque} N m is under ` +
           (full == null
             ? 'half a thousandth of one (0.0005 N m), too little to tighten anything'
             : `a hundredth of the ${mm(full)} N m that tightens the ${fx.thread} screw fully: ` +
               `even finger tight is more`) +
           `. Give it in N m (a figure in N·mm is a thousand times the N m)`,
+        { field: 'torque', got: torque },
       );
   }
   return { given, torque };
@@ -1459,7 +1478,7 @@ export function hardwareGiven({ F }, x, what, { fx, form, wantNut }) {
       washer = F.washerModel(fx.thread);
     } catch (e) {
       rethrowUnloaded(e);
-      throw new Error(`${what}: ${e.message}`);
+      passOn(e, `${what}: ${e.message}`);
     }
   }
   const nutModel = (kind) => F.nutModel(fx.thread, { kind });
@@ -1468,7 +1487,7 @@ export function hardwareGiven({ F }, x, what, { fx, form, wantNut }) {
       nutModel(wantNut);
     } catch (e) {
       rethrowUnloaded(e);
-      throw new Error(`${what}: ${e.message}`);
+      passOn(e, `${what}: ${e.message}`);
     }
   }
   return { head, washer, nutModel };
@@ -1564,7 +1583,11 @@ export function screwOf(J, ax, i) {
 export function stageSay(sc, stage) {
   return (code, level, text, values) => {
     if (!stage.codes.includes(code))
-      throw new Error(`fasten: the ${stage.name} stage says ${code}, which is not among its codes (SCREW_STAGES)`);
+      refuse(
+        'fixings.input',
+        `fasten: the ${stage.name} stage says ${code}, which is not among its codes (SCREW_STAGES)`,
+        { field: 'code', got: code },
+      );
     (sc.found[code] ||= []).push({ level, text, ...(values ? { values } : {}) });
   };
 }
@@ -2469,7 +2492,7 @@ function soldLength({ F, fx, form, washer }, { end }, stack, intoMat) {
     return { pick, none: null, need: pick.need };
   } catch (e) {
     rethrowUnloaded(e);
-    return { pick: null, none: e.message.replace(/^lengthFor: /, ''), need: null };
+    return { pick: null, none: reason(e, 'lengthFor'), need: null };
   }
 }
 // how much thread the far end offers
@@ -2518,7 +2541,7 @@ function lengthDrawn({ F, fx, form, given }, { end }, say, { grip, pick, need })
     rethrowUnloaded(e);
     sold = false;
     model = F.screwModel(fx, { length: L, head: form, anyLength: true });
-    if (given != null) say('fasten.length', 'fail', e.message.replace(/^screw: /, ''));
+    if (given != null) say('fasten.length', 'fail', reason(e, 'screw'));
   }
   return { L, sold, model };
 }
@@ -3495,7 +3518,11 @@ function aroundOf(input) {
 // The nut a joint asks for in words (true: a hexagon nut), refused where it is none
 function nutAsked(x, what) {
   if (x.nut != null && x.nut !== false && x.nut !== true && !NUTS.includes(x.nut))
-    throw new Error(`${what}: "nut" is true (a hexagon nut) or ${NUTS.join(', ')} (got ${JSON.stringify(x.nut)})`);
+    refuse(
+      'fixings.name',
+      `${what}: "nut" is true (a hexagon nut) or ${NUTS.join(', ')} (got ${JSON.stringify(x.nut)})`,
+      { field: 'nut', got: x.nut },
+    );
   return x.nut === true ? 'hex' : x.nut || null;
 }
 
@@ -3567,9 +3594,11 @@ function partFrom(what, name, given, i) {
   const faces =
     given?.triangles ?? (given?.polygons ? jscad.geometries.geom3.toPolygons(given).map((p) => p.vertices) : null);
   if (!Array.isArray(faces))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `${what}: the part "${name}" is given as ${shown(given)}, which is neither a JSCAD solid nor { ` +
         `triangles } (its faces, each a list of points in mm)`,
+      { field: 'parts', got: given },
     );
   return { name: `${name}.${i + 1}`, item: name, leaf: name, role: given.role, triangles: faces };
 }
@@ -3578,15 +3607,24 @@ const isPoint = (v) => Array.isArray(v) && v.length === 3 && v.every((c) => type
 // Each screw's axis as checkJoint takes it, refused by name where it is not a point and a way
 function axesFrom(what, axes) {
   if (!Array.isArray(axes))
-    throw new Error(`${what}: "axes" lists each screw's axis, { O: [x, y, z], D: [x, y, z] } (got ${shown(axes)})`);
+    refuse(
+      'fixings.input',
+      `${what}: "axes" lists each screw's axis, { O: [x, y, z], D: [x, y, z] } (got ${shown(axes)})`,
+      { field: 'axes', got: axes },
+    );
   return axes.map((ax, i) => {
     const name = ax?.name ?? `screw ${i + 1}`;
     if (!isPoint(ax?.O))
-      throw new Error(`${what}: ${name}'s "O" is a point on its axis, [x, y, z] in mm (got ${shown(ax?.O)})`);
+      refuse('fixings.input', `${what}: ${name}'s "O" is a point on its axis, [x, y, z] in mm (got ${shown(ax?.O)})`, {
+        field: 'axes',
+        got: ax?.O,
+      });
     if (!isPoint(ax.D) || Math.hypot(...ax.D) < 1e-9)
-      throw new Error(
+      refuse(
+        'fixings.input',
         `${what}: ${name}'s "D" is its way from the head into the parts, [x, y, z] and not [0, 0, 0] ` +
           `(got ${shown(ax.D)})`,
+        { field: 'axes', got: ax.D },
       );
     return { name, O: ax.O, D: unit(ax.D) };
   });
@@ -3620,21 +3658,31 @@ function axesFrom(what, axes) {
  */
 export function checkJoint(input) {
   if (input == null || typeof input !== 'object' || Array.isArray(input))
-    throw new Error(
+    refuse(
+      'fixings.input',
       `fasten: checkJoint takes the joint as { screw, through, into, parts, axes } (got ${shown(input)})`,
+      { field: 'input', got: input },
     );
   const what = input.note ? `fasten "${input.note}"` : 'fasten',
     through = input.through ?? [];
   if (!Array.isArray(through))
-    throw new Error(`${what}: "through" lists the parts the screw passes, in order from under its head (["bracket"])`);
+    refuse(
+      'fixings.input',
+      `${what}: "through" lists the parts the screw passes, in order from under its head (["bracket"])`,
+      { field: 'through', got: through },
+    );
   if (typeof input.into !== 'string' || !input.into)
-    throw new Error(`${what}: "into" names the part the screw ends in`);
+    refuse('fixings.input', `${what}: "into" names the part the screw ends in`, { field: 'into', got: input.into });
   const given = input.parts ?? {},
     list = (n) => [given[n]].flat(),
     parts = Object.keys(given).flatMap((n) => list(n).map((p, i) => partFrom(what, n, p, i))),
     members = [...through, input.into].map((n) => {
       const ps = parts.filter((p) => p.item === n);
-      if (!ps.length) throw new Error(`${what}: no part "${n}" (parts: ${Object.keys(given).join(', ')})`);
+      if (!ps.length)
+        refuse('fixings.name', `${what}: no part "${n}" (parts: ${Object.keys(given).join(', ')})`, {
+          field: 'parts',
+          got: n,
+        });
       return { name: n, parts: ps, ...(input.materials?.[n] ? { material: input.materials[n] } : {}) };
     });
   const J = jointOf({
@@ -3649,9 +3697,11 @@ export function checkJoint(input) {
   // (the plastic printed parts are made of is the thread's and the seat's strength: one nobody knows is refused, not
   // judged as some other plastic without a word)
   if (!materialRead(J.F, J.fx, String(J.material).trim().toLowerCase()))
-    throw new Error(
+    refuse(
+      'fixings.name',
       `${what}: "material" is the plastic printed parts are made of: a material the kit has ` +
         `(${MATERIALS.join(', ')}) or its class (${MATERIAL_CLASSES.join(', ')}) (got ${shown(input.material)})`,
+      { field: 'material', got: input.material },
     );
   J.axes.forEach((ax, i) => screwOf(J, ax, i));
   return { findings: jointFindings(J.rel), relation: J.rel };
