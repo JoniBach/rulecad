@@ -105,7 +105,8 @@ export const codes = {
   },
   'print.pieces': {
     levels: ['pass', 'warn'],
-    meaning: 'How many separate pieces the model is: pieces loose from the main one print as loose parts.',
+    meaning:
+      'How many separate pieces the model is, its breakaway supports left out: pieces loose from the main one print as loose parts.',
     fix: 'Join the loose pieces to the part if they should be one, or print them as parts of their own.',
   },
   'print.unsliced': {
