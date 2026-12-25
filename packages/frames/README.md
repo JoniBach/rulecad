@@ -1805,8 +1805,10 @@ What it takes (`structuralModel` reads it; mm, kg, N and MPa):
 
 What moves comes from the `cad` command, which places each item in every pose itself: `poses` (`{ label, values,
 places, axes }`), a mount a joint moves (`{ beam, joint, sign?, shift? }`), an item placed by `item` in each pose's
-`places`, and `onJoints` and `stalls` (a joint's load, and a motor stalled at a stop). A program of its own can leave
-them out: the frame is then solved as drawn.
+`places`, and `onJoints` and `stalls` (a joint's load, and a motor stalled at a stop). A joint's load that lasts a
+moment, as a belt's push while its carriage speeds up, says `brief: true`: a printed beam's sag after creep is solved
+without it, and without a stall, as creep takes months. A program of its own can leave them out: the frame is then
+solved as drawn.
 
 The options: `limit` (the sag allowed at every load, point and beam, mm, in place of a beam's span over `frame.sag`),
 `accuracy` (the sag and sway allowed where no limit is given, as a task's accuracy), `rack: { load, limit }` (the side

@@ -384,6 +384,7 @@ function jointLoads(set, beams, onJoints, loose) {
       unit: jointDrive(j).effortUnit,
       note: l.note ?? null,
       belt: l.belt ?? null,
+      brief: l.belt != null, // (a belt's push lasts while its carriage accelerates; a load said on a joint may be held)
       mount: mt,
     });
   }
@@ -443,6 +444,7 @@ function motorOnJoint(set, { d, j, t, mt, mm, hold }, onJoints, stalls) {
         unit,
         note: `${d.id}'s reaction, the most torque it turns ${j.id} with`,
         belt: null,
+        brief: true,
         mount: mm,
         motor: d.id,
       });

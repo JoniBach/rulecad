@@ -12,8 +12,8 @@
 // buckles at a quarter of Euler's load with both ends pinned, which is given only as words) with twice the margin, or
 // with the frame as drawn where that already buckles sooner, within DRAWN_SLACK of it; its sustained stress against
 // the creep limit (beam.creep); its sag as it creeps (the frame solved again with the beam's modulus at
-// PRINTED_DEFAULTS.creep_modulus of it) against the same limits; and where the task's moves excite the frame, its
-// lowest mode at twice their rate. A sag the frame as drawn already misses
+// PRINTED_DEFAULTS.creep_modulus of it, under the loads that last: no belt's or motor's brief push) against the same
+// limits; and where the task's moves excite the frame, its lowest mode at twice their rate. A sag the frame as drawn already misses
 // (frame.deflection fails there in the beams' own material) is no fault of printing: there the printed beam is held to
 // the drawn frame's own sag, within DRAWN_SLACK of it (the kit's choice), so it fails only where printing it makes that
 // sag worse, and the findings name each such point. Each is a margin, 1 where it just
@@ -162,24 +162,27 @@ const alongOf = (b, ctx) => ({
   limit: ctx.limitFor(b, null),
 });
 
-// The frame as drawn (no beam printed): its sag at every target, and each beam along its length, in every case, keyed
-// "what|case". Where one is past its limit the frame already misses it, printed or not.
+const loadsIn = (fm, cs) => fm.nodeLoads(cs.values, null, cs.push, cs.stall, cs.lasting);
+const sagKey = (t, cs) => `${t.what}|${cs.label}${cs.lasting ? '|lasting' : ''}`;
+
+// The frame as drawn (no beam printed): its sag at every target, and each beam along its length, in every case and
+// under the loads that last, keyed by sagKey. Where one is past its limit the frame already misses it, printed or not.
 function drawnSags(fm, ctx, targets) {
   const solver = solveFrame(fm.model),
     out = new Map(),
     all = [...targets, ...[...fm.beams.values()].map((b) => alongOf(b, ctx))];
-  for (const cs of fm.cases) {
-    const res = stamp(fm, fm.model, solver.statics({ loads: fm.nodeLoads(cs.values, null, cs.push, cs.stall) }));
+  for (const cs of [...fm.cases, ...fm.lasting]) {
+    const res = stamp(fm, fm.model, solver.statics({ loads: loadsIn(fm, cs) }));
     for (const t of all)
       out.set(
-        `${t.what}|${cs.label}`,
+        sagKey(t, cs),
         t.node ? ctx.sagAt(res, t.node(cs.values), fm.down) : ctx.sagAlong(res, t.beam, t.from, t.to, fm.down).sag,
       );
   }
   const missed = [];
   for (const t of all) {
     let worst = 0;
-    for (const cs of fm.cases) worst = Math.max(worst, out.get(`${t.what}|${cs.label}`));
+    for (const cs of fm.cases) worst = Math.max(worst, out.get(sagKey(t, cs)));
     if (worst > t.limit.value + 1e-12) missed.push({ what: t.what, sag: worst, limit: t.limit, along: !!t.along });
   }
   return { sags: out, missed };
@@ -206,8 +209,9 @@ function frameBuckling(model, loads) {
 
 /**
  * Every margin of a frame with these beams printed, each 1 where it just holds: the sags against their limits (and
- * each printed beam along its length), as it creeps too; per printed beam its stress, the whole frame's buckling factor
- * in the case that squeezes it most, and its sustained stress; and the lowest mode against the task's moves.
+ * each printed beam along its length), as it creeps too (under the loads that last); per printed beam its stress, the
+ * whole frame's buckling factor in the case that squeezes it most, and its sustained stress; and the lowest mode
+ * against the task's moves.
  */
 function evaluate(s, fm, ctx, cands, targets, drawn, bk) {
   const down = fm.down,
@@ -222,24 +226,35 @@ function evaluate(s, fm, ctx, cands, targets, drawn, bk) {
     t.node ? ctx.sagAt(res, t.node(values), down) : ctx.sagAlong(res, t.beam, t.from, t.to, down).sag;
   let def = null,
     creepSag = null;
+  // a sag against its limit; where the frame as drawn already misses it, against the drawn frame's own figure
+  const sagAgainst = (t, res, cs) => {
+    const base = drawn.get(sagKey(t, cs)) ?? 0,
+      missed = base > t.limit.value + 1e-12,
+      lim = missed ? base * (1 + DRAWN_SLACK) : t.limit.value,
+      sag = sagOf(t, res, cs.values);
+    return {
+      margin: sag > 1e-12 ? lim / sag : Infinity,
+      sag,
+      limit: t.limit,
+      what: t.what,
+      case: cs.label,
+      drawn: missed ? base : null,
+    };
+  };
+  // its sag after creep, under the loads that last alone: a push of a moment is no part of months
+  for (const cs of fm.lasting) {
+    const cr = stamp(fm, creep, creeper.statics({ loads: loadsIn(fm, cs) }));
+    for (const t of all) {
+      const x = sagAgainst(t, cr, cs);
+      if (!creepSag || x.margin < creepSag.margin) creepSag = x;
+    }
+  }
   const per = new Map(cands.map((c) => [c.b.id, { stress: 0, compression: 0, case: null, squeezed: null }]));
   for (const cs of fm.cases) {
-    const loads = fm.nodeLoads(cs.values, null, cs.push, cs.stall),
-      res = stamp(fm, model, solver.statics({ loads })),
-      cr = stamp(fm, creep, creeper.statics({ loads }));
+    const res = stamp(fm, model, solver.statics({ loads: loadsIn(fm, cs) }));
     for (const t of all) {
-      // where the frame as drawn already misses this sag, the printed beam is held to the drawn frame's own figure
-      const base = drawn.get(`${t.what}|${cs.label}`) ?? 0,
-        missed = base > t.limit.value + 1e-12,
-        lim = missed ? base * (1 + DRAWN_SLACK) : t.limit.value;
-      const sag = sagOf(t, res, cs.values),
-        long = sagOf(t, cr, cs.values),
-        m = sag > 1e-12 ? lim / sag : Infinity,
-        ml = long > 1e-12 ? lim / long : Infinity;
-      if (!def || m < def.margin)
-        def = { margin: m, sag, limit: t.limit, what: t.what, case: cs.label, drawn: missed ? base : null };
-      if (!creepSag || ml < creepSag.margin)
-        creepSag = { margin: ml, sag: long, limit: t.limit, what: t.what, case: cs.label, drawn: missed ? base : null };
+      const x = sagAgainst(t, res, cs);
+      if (!def || x.margin < def.margin) def = x;
     }
     for (const e of res.elements) {
       const p = per.get(e.of);
@@ -259,7 +274,7 @@ function evaluate(s, fm, ctx, cands, targets, drawn, bk) {
   const buckled = new Map();
   const bucklingIn = (cs) => {
     if (!buckled.has(cs.label)) {
-      const loads = fm.nodeLoads(cs.values, null, cs.push, cs.stall);
+      const loads = loadsIn(fm, cs);
       buckled.set(cs.label, { printed: frameBuckling(model, loads), drawn: bk.drawn(cs, loads) });
     }
     return buckled.get(cs.label);
@@ -323,6 +338,7 @@ function evaluate(s, fm, ctx, cands, targets, drawn, bk) {
       buckle,
       def,
       creepSag,
+      leftOut: fm.briefLeftOut,
       freq,
     });
   }
@@ -364,7 +380,7 @@ function sayMargin(r, k) {
   if (k === 'deflection')
     return `${x(m)} on sag (${sagSaid(r.def)} mm at ${r.def.what} against ${r.def.drawn != null ? held(r.def) : `${n3(r.def.limit.value)} mm, ${r.def.limit.from}`})`;
   if (k === 'creepSag')
-    return `${x(m)} on sag as it creeps (${sagSaid(r.creepSag)} mm at ${r.creepSag.what}${r.creepSag.drawn != null ? ` against ${held(r.creepSag)}` : ''})`;
+    return `${x(m)} on sag as it creeps (${sagSaid(r.creepSag)} mm at ${r.creepSag.what}${r.creepSag.drawn != null ? ` against ${held(r.creepSag)}` : ''})${r.leftOut}`;
   if (k === 'stress')
     return `${x(m)} on stress (${n3(r.stress, 2)} MPa against ${n3(r.c.strength, 1)} MPa${r.c.spliced ? ' as spliced' : ''}, twice the margin wanted)`;
   if (k === 'buckling') {
