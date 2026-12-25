@@ -1,6 +1,6 @@
 // An SVG drawing as strokes in millimetres: paths, lines, shapes; transforms and nested groups; curves flattened to a
 // tolerance. Plain string parsing, so it runs anywhere with no DOM.
-import { refusal } from './kinematics.mjs';
+import { refusal, shown } from './kinematics.mjs';
 
 const DEG = Math.PI / 180;
 const mm = 25.4;
@@ -428,11 +428,30 @@ const ellipseSubs = (cx, cy, rx, ry) => [
   },
 ];
 
+// What a length in a shape is measured against, by SVG 1.1 section 7.10: a percentage of the width for an x, of the
+// height for a y, and of the diagonal over the square root of 2 for a radius (r) that belongs to neither.
+/** @typedef {{ width: number, height: number, perMm: { x: number, y: number } }} Viewport in user units */
+/** @param {Viewport} port @param {'x' | 'y' | 'r'} axis */
+function measureOf(port, axis) {
+  if (axis === 'x') return { whole: port.width, perMm: port.perMm.x };
+  if (axis === 'y') return { whole: port.height, perMm: port.perMm.y };
+  const mean = (a, b) => Math.hypot(a, b) / Math.SQRT2;
+  const known = port.width > 0 && port.height > 0;
+  return { whole: known ? mean(port.width, port.height) : 0, perMm: mean(port.perMm.x, port.perMm.y) };
+}
+
+// The viewport an <svg> opens (inner, from viewportMatrix) inside its parent's; a nested one that gives no size fills it
+const viewportOf = (inner, parent) => ({
+  width: inner.user[0] || parent.width,
+  height: inner.user[1] || parent.height,
+  perMm: { x: parent.perMm.x / inner.M[0], y: parent.perMm.y / inner.M[3] },
+});
+
 // Shapes as subpaths, in user space
-function shapeSubs(el, ctx, findings, where) {
+function shapeSubs(el, port, findings, where) {
   const name = local(el.name),
     a = el.attrs;
-  const len = (v, dflt = 0) => {
+  const len = (v, axis, dflt = 0) => {
     if (v == null) return dflt;
     const l = parseLength(v);
     if (!l) {
@@ -440,15 +459,24 @@ function shapeSubs(el, ctx, findings, where) {
       return dflt;
     }
     if (l.unit === '' || l.unit === 'px') return l.value;
-    if (l.unit === '%') return (l.value / 100) * Math.max(ctx.vw, ctx.vh);
-    return UNIT_MM[l.unit] != null ? l.value * UNIT_MM[l.unit] * ctx.userPerMm : dflt;
+    const { whole, perMm } = measureOf(port, axis);
+    if (l.unit === '%') {
+      if (whole > 0) return (l.value / 100) * whole;
+      findings.push({
+        level: 'warn',
+        text: `${where}: "${v}" is a share of a page whose size the drawing does not give, so it is ignored`,
+        code: 'svg.length',
+      });
+      return dflt;
+    }
+    return UNIT_MM[l.unit] != null ? l.value * UNIT_MM[l.unit] * perMm : dflt;
   };
   switch (name) {
     case 'path':
       return a.d ? parsePath(a.d, findings, where) : [];
     case 'line': {
-      const p = [len(a.x1), len(a.y1)],
-        q = [len(a.x2), len(a.y2)];
+      const p = [len(a.x1, 'x'), len(a.y1, 'y')],
+        q = [len(a.x2, 'x'), len(a.y2, 'y')];
       return [{ start: p, segs: [{ line: q }] }];
     }
     case 'polyline':
@@ -473,13 +501,13 @@ function shapeSubs(el, ctx, findings, where) {
           ];
     }
     case 'rect': {
-      const x = len(a.x),
-        y = len(a.y),
-        w = len(a.width),
-        h = len(a.height);
+      const x = len(a.x, 'x'),
+        y = len(a.y, 'y'),
+        w = len(a.width, 'x'),
+        h = len(a.height, 'y');
       if (!(w > 0) || !(h > 0)) return [];
-      let rx = a.rx != null ? len(a.rx) : null,
-        ry = a.ry != null ? len(a.ry) : null;
+      let rx = a.rx != null ? len(a.rx, 'x') : null,
+        ry = a.ry != null ? len(a.ry, 'y') : null;
       if (rx == null) rx = ry ?? 0;
       if (ry == null) ry = rx;
       rx = Math.min(rx, w / 2);
@@ -512,21 +540,22 @@ function shapeSubs(el, ctx, findings, where) {
       return [{ start: [x + rx, y], closed: true, segs }];
     }
     case 'circle': {
-      const r = len(a.r);
-      return r > 0 ? ellipseSubs(len(a.cx), len(a.cy), r, r) : [];
+      const r = len(a.r, 'r');
+      return r > 0 ? ellipseSubs(len(a.cx, 'x'), len(a.cy, 'y'), r, r) : [];
     }
     case 'ellipse': {
-      const rx = len(a.rx),
-        ry = len(a.ry);
-      return rx > 0 && ry > 0 ? ellipseSubs(len(a.cx), len(a.cy), rx, ry) : [];
+      const rx = len(a.rx, 'x'),
+        ry = len(a.ry, 'y');
+      return rx > 0 && ry > 0 ? ellipseSubs(len(a.cx, 'x'), len(a.cy, 'y'), rx, ry) : [];
     }
     default:
       return [];
   }
 }
 
-// The transform from an <svg> element's user space to mm (at the top level) or to its parent's user space
-function viewportMatrix(el, opts, findings, top, ctx) {
+// The transform from an <svg> element's user space to mm (at the top level) or to its parent's user space, with its
+// size there (width, height) and in its own units (user; 0 where the file does not say)
+function viewportMatrix(el, opts, findings, top) {
   const a = el.attrs,
     vb = (a.viewBox || '')
       .trim()
@@ -549,18 +578,14 @@ function viewportMatrix(el, opts, findings, top, ctx) {
     if (!Number.isFinite(u) || !(u > 0))
       throw refusal(
         'svg.unit',
-        `svgToStrokes: unit is 'mm', 'px' or the mm in one user unit (got ${JSON.stringify(opts.unit)})`,
+        `svgToStrokes: unit is 'mm', 'px' or the mm in one user unit (got ${shown(opts.unit)})`,
       );
     const offset = hasVB ? [1, 0, 0, 1, -vb[0], -vb[1]] : [1, 0, 0, 1, 0, 0];
-    if (top) {
-      ctx.userPerMm = 1 / u;
-      ctx.vw = hasVB ? vb[2] : w != null ? w / u : 0;
-      ctx.vh = hasVB ? vb[3] : h != null ? h / u : 0;
-    }
     return {
       M: multiply([u, 0, 0, u, 0, 0], offset),
       width: hasVB ? vb[2] * u : (w ?? 0),
       height: hasVB ? vb[3] * u : (h ?? 0),
+      user: hasVB ? [vb[2], vb[3]] : [(w ?? 0) / u, (h ?? 0) / u],
     };
   }
   if (hasVB) {
@@ -585,23 +610,15 @@ function viewportMatrix(el, opts, findings, top, ctx) {
         tx = /xMid/.test(align) ? free[0] / 2 : /xMax/.test(align) ? free[0] : 0;
         ty = /YMid/.test(align) ? free[1] / 2 : /YMax/.test(align) ? free[1] : 0;
       }
-      if (top) {
-        ctx.vw = vb[2];
-        ctx.vh = vb[3];
-      }
-      return { M: [sx, 0, 0, sy, tx - vb[0] * sx, ty - vb[1] * sy], width: w, height: h };
+      return { M: [sx, 0, 0, sy, tx - vb[0] * sx, ty - vb[1] * sy], width: w, height: h, user: [vb[2], vb[3]] };
     }
-    if (top) {
+    if (top)
       findings.push({
         level: 'info',
         text: 'the drawing has a viewBox but no physical size: taken as one user unit to the millimetre (give unit to change it)',
         code: 'svg.units',
       });
-      ctx.userPerMm = 1;
-      ctx.vw = vb[2];
-      ctx.vh = vb[3];
-    }
-    return { M: [1, 0, 0, 1, -vb[0], -vb[1]], width: vb[2], height: vb[3] };
+    return { M: [1, 0, 0, 1, -vb[0], -vb[1]], width: vb[2], height: vb[3], user: [vb[2], vb[3]] };
   }
   if (top) {
     if (w == null && h == null) {
@@ -610,15 +627,17 @@ function viewportMatrix(el, opts, findings, top, ctx) {
         text: 'the drawing gives no size or viewBox: taken as one user unit to the millimetre (give unit to change it)',
         code: 'svg.units',
       });
-      ctx.userPerMm = 1;
-      return { M: [1, 0, 0, 1, 0, 0], width: 0, height: 0 };
+      return { M: [1, 0, 0, 1, 0, 0], width: 0, height: 0, user: [0, 0] };
     }
-    ctx.userPerMm = 96 / mm;
-    ctx.vw = (w ?? 0) / UNIT_MM.px;
-    ctx.vh = (h ?? 0) / UNIT_MM.px;
-    return { M: [UNIT_MM.px, 0, 0, UNIT_MM.px, 0, 0], width: w ?? 0, height: h ?? 0 };
+    const px = UNIT_MM.px;
+    return {
+      M: [px, 0, 0, px, 0, 0],
+      width: w ?? 0,
+      height: h ?? 0,
+      user: [(w ?? 0) / px, (h ?? 0) / px],
+    };
   }
-  return { M: [1, 0, 0, 1, 0, 0], width: 0, height: 0 };
+  return { M: [1, 0, 0, 1, 0, 0], width: 0, height: 0, user: [w ?? 0, h ?? 0] };
 }
 
 const SKIP = new Set([
@@ -638,6 +657,31 @@ const SKIP = new Set([
   'filter',
 ]);
 const NOTE = new Set(['text', 'image', 'use', 'foreignObject']);
+const HOLDS = new Set(['g', 'a', 'switch', 'svg']);
+const SHAPES = new Set(['path', 'line', 'polyline', 'polygon', 'rect', 'circle', 'ellipse']);
+
+// A property from an element's style attribute, or null
+const styled = (el, name) => {
+  const said = (el.attrs.style || '').split(';').find((s) => s.slice(0, s.indexOf(':')).trim() === name);
+  return said ? said.slice(said.indexOf(':') + 1).trim() : null;
+};
+// Whether an element is hidden by visibility, which the elements inside it take from it unless they say otherwise
+const hiddenBy = (el, inherited) => {
+  const own = styled(el, 'visibility') ?? el.attrs.visibility;
+  if (/^\s*visible\b/.test(own ?? '')) return false;
+  return /^\s*(hidden|collapse)\b/.test(own ?? '') || inherited;
+};
+// The transform attribute, with a warning where the style attribute has one too: that one is not read
+function placedBy(el, findings, where) {
+  const inStyle = styled(el, 'transform');
+  if (inStyle && !/^none\b/.test(inStyle))
+    findings.push({
+      level: 'warn',
+      text: `${where}: the transform "${inStyle}" is in a style attribute, which is not read, so it is ignored`,
+      code: 'svg.transform',
+    });
+  return parseTransform(el.attrs.transform, findings, where);
+}
 
 /**
  * An SVG drawing as strokes in millimetres, on the page: x to the right, y down, from the top left, as the file has
@@ -655,55 +699,50 @@ export function svgToStrokes(svgText, opts = {}) {
     );
   const { tolerance = 0.1 } = opts;
   if (!Number.isFinite(tolerance) || !(tolerance > 0))
-    throw refusal(
-      'svg.tolerance',
-      `svgToStrokes: tolerance is a distance in mm, above 0 (got ${JSON.stringify(tolerance)})`,
-    );
+    throw refusal('svg.tolerance', `svgToStrokes: tolerance is a distance in mm, above 0 (got ${shown(tolerance)})`);
   const root = parseXML(svgText),
     rootEl = root.children.find((e) => local(e.name) === 'svg');
   if (!rootEl) throw refusal('svg.input', 'svgToStrokes: no <svg> element in this text');
   const findings = [],
-    ctx = { userPerMm: 96 / mm, vw: 0, vh: 0 },
     strokes = [],
     tol = tolerance / 2,
     counts = {},
     skipped = {},
     room = { left: MAX_POINTS };
-  const vp = viewportMatrix(rootEl, opts, findings, true, ctx);
-  const emit = (el, M) => {
+  const vp = viewportMatrix(rootEl, opts, findings, true);
+  const emit = (el, M, port) => {
     const tag = local(el.name);
     counts[tag] = (counts[tag] || 0) + 1;
     const base = el.attrs.id || `${tag}${counts[tag]}`;
-    shapeSubs(el, ctx, findings, base).forEach((sub, i, all) => {
+    shapeSubs(el, port, findings, base).forEach((sub, i, all) => {
       const s = strokeOf(sub, M, tol, room);
       if (s.points.length >= 2)
         strokes.push({ name: all.length > 1 ? `${base}#${i + 1}` : base, points: s.points, closed: s.closed });
     });
   };
-  const walk = (el, M) => {
+  const walk = (el, M, port, inherited) => {
     const tag = local(el.name);
     if (SKIP.has(tag) || el.attrs.display === 'none' || /(^|;)\s*display\s*:\s*none/.test(el.attrs.style || '')) return;
+    const hidden = hiddenBy(el, inherited);
+    if (hidden && !HOLDS.has(tag)) return; // (a shape inside a hidden group may still say it is visible)
     if (NOTE.has(tag)) {
       skipped[tag] = (skipped[tag] || 0) + 1;
       return;
     }
-    const here = multiply(M, parseTransform(el.attrs.transform, findings, el.attrs.id || tag));
-    if (tag === 'g' || tag === 'a' || tag === 'switch') {
-      for (const c of el.children) walk(c, here);
-      return;
-    }
+    const here = multiply(M, placedBy(el, findings, el.attrs.id || tag));
     if (tag === 'svg') {
       const x = parseFloat(el.attrs.x) || 0,
         y = parseFloat(el.attrs.y) || 0;
-      const inner = viewportMatrix(el, opts, findings, false, ctx);
+      const inner = viewportMatrix(el, opts, findings, false);
       const N = multiply(multiply(here, [1, 0, 0, 1, x, y]), inner.M);
-      for (const c of el.children) walk(c, N);
-      return;
-    }
-    if (['path', 'line', 'polyline', 'polygon', 'rect', 'circle', 'ellipse'].includes(tag)) emit(el, here);
+      for (const c of el.children) walk(c, N, viewportOf(inner, port), hidden);
+    } else if (HOLDS.has(tag)) {
+      for (const c of el.children) walk(c, here, port, hidden);
+    } else if (SHAPES.has(tag)) emit(el, here, port);
   };
-  const top = parseTransform(rootEl.attrs.transform, findings, 'svg');
-  for (const c of rootEl.children) walk(c, multiply(vp.M, top));
+  const top = placedBy(rootEl, findings, 'svg'),
+    page = viewportOf(vp, { width: 0, height: 0, perMm: { x: 1, y: 1 } });
+  for (const c of rootEl.children) walk(c, multiply(vp.M, top), page, hiddenBy(rootEl, false));
   for (const [tag, n] of Object.entries(skipped))
     findings.push({
       level: 'warn',

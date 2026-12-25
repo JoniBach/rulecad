@@ -101,8 +101,16 @@ right-handed. `fk` returns each link's `matrix` in the same 12 numbers.
 
 **Inverse kinematics.** A planar two-link arm (two parallel revolute axes, whatever the offsets, in any plane) and XY or
 XYZ axes (two or three mutually square prismatics) solve in closed form; `method` says which was used. Anything else is
-solved by damped least squares from `start`, or from a spread of starts when none is named. `method: 'numeric'` forces
-the numeric solver, for a chain the closed form would also take.
+solved by damped least squares from `start`, or from a spread of starts when none is named. When none of those gets
+there, it starts again from the pose it stopped nearest at, with the first joint turned half round and the others bent
+each way, before it says a target cannot be reached. `method: 'numeric'` forces the numeric solver, for
+a chain the closed form would also take.
+
+The numeric solver can still, rarely, call a reachable target unreachable. Measured with no `start` on targets made by
+`fk` from random poses inside the limits: on six arms of three and four joints it missed 2 of 360,000 (688 without
+the starts from the other side), and on 100 three-joint arms with sizes and limits drawn at random, 12 of 50,000 (623
+without). The closed form for two links missed none of 3,000. A target the numeric solver calls unreachable that you know is not: name a `start` near the pose
+you expect.
 
 `elbow` names a branch of a two-link arm: `'right'` puts the elbow to the right of the line from shoulder to target,
 seen from the axis's tip, so looking down on an arm whose axes point up. With none named the branch is the one inside
@@ -122,7 +130,12 @@ room times lever for the limits of other chains, and negative by the miss outsid
 `rx`, `ry`), circles and ellipses, through matrix, translate, scale, rotate, skewX and skewY transforms and nested
 groups. Text, images and `use` are not drawn, and a finding says so. Lengths follow the SVG rules: a `viewBox` with a
 `width` in mm scales to it; without a viewBox a user unit is a CSS pixel; with no size at all a user unit is taken as a
-millimetre, and a finding says so (`unit` overrides all of this). Strokes keep the page's coordinates, x right and y
+millimetre, and a finding says so (`unit` overrides all of this). A length in a shape given in mm, cm or in is that size
+on paper, whatever the viewBox's scale (before any `transform`): a circle with `r="5mm"` is drawn 5 mm in radius. A browser instead
+counts such a length as CSS pixels and scales it with the viewBox, so it can show that shape at another size. A
+percentage is of the viewport's width for an x, of its height for a y, and of its diagonal over √2 for a circle's
+radius. Shapes hidden by `display: none` or `visibility: hidden` are not drawn. A `transform` in a `style` attribute is
+not read, and a finding says so (`svg.transform`). Strokes keep the page's coordinates, x right and y
 down, from the top left. A file whose elements nest more than 256 deep is refused (`svg.input`): no drawing needs that,
 and one made that way to hurt would otherwise run the reader out of stack. So is a file that flattens to more than
 2,000,000 points, or has a comment, CDATA section or `<!DOCTYPE` that is never closed.
