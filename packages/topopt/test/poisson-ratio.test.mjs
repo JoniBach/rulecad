@@ -1,6 +1,7 @@
-// topopt took any number as a material's Poisson's ratio. A solid's stiffness divides by 1 - 2 nu, so at 0.5 the run
-// failed deep inside the solver, and above it gave nonsense, where fea refuses the same input in a plain sentence
-// (issue #864, Hardening 10.101). It is now refused by name, before any maths, in fea's words.
+// discretise took any number as a material's Poisson's ratio. Most outside -1 to 0.5 then stopped inside the solver, with
+// a message naming one of its functions, and a flat design at exactly 0.5 was solved, where fea's analyse refuses the
+// same input in a plain sentence (issue #864, Hardening 10.101). It is now refused by name, before any maths, in
+// analyse's words.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { discretise } from '@rulecad/topopt';
