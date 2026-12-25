@@ -13,6 +13,12 @@ import { validate, schema } from '../lib/schema.mjs';
 // modules: the tests' own, in the system's temporary folder, never the user's in ~/.config/rulecad
 process.env.CAD_CACHE_KEY ||= path.join(os.tmpdir(), 'rulecad-test-key', 'cache-key');
 
+// How long Chrome may take over one picture in cad's tests, in seconds (lib/preview.mjs): four minutes, where a user's
+// is given one. CI's Windows runners are slow at times, and a cad optimise test failed there once for Chrome taking more
+// than the minute, with nothing wrong (issue #878). Under PROCESS_LIMIT below, so a Chrome that hangs is still told of as
+// that, by cad itself.
+process.env.RULECAD_TEST_CHROME_SECONDS ||= '240';
+
 /** The URL of packages/cad/, the folder test.mjs stood in: `new URL('./lib/x.mjs', CAD)`, `new URL('../rules/m3.json', CAD)`. */
 export const CAD = new URL('../', import.meta.url).href;
 /** The path of the cad command, bin/cad.mjs. */
