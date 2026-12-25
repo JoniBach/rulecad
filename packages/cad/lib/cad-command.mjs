@@ -2316,11 +2316,11 @@ async function kitCommand(ref) {
     );
 }
 
-// cad frame --size --write: the design it would write (next, built as n), checked as cad check checks it; refused, naming the
-// failing checks (each code and how many, the first three in full), where any check would fail
-function refuseFailing(ref, next, n) {
+// cad frame --size: the design it would write (next, built as n), checked as cad check checks it: null where every check
+// passes, else what fails, in words (said: how many checks, by code; first: the first three in full)
+function failingAsWritten(next, n) {
   const failing = assemblyFindings(n, { raw: next }).filter((x) => x.level === 'fail');
-  if (!failing.length) return;
+  if (!failing.length) return null;
   const count = new Map();
   for (const x of failing) count.set(x.code ?? 'check', (count.get(x.code ?? 'check') ?? 0) + 1);
   const codes = [...count].map(([c, k]) => (k > 1 ? `${c} x${k}` : c)).join(', '),
@@ -2328,9 +2328,7 @@ function refuseFailing(ref, next, n) {
       .slice(0, 3)
       .map((x) => x.text)
       .join('; ');
-  throw new Error(
-    `${ref}: with the sized profiles written in, cad check would fail ${failing.length} check${failing.length > 1 ? 's' : ''} (${codes}), so nothing is written. The first: ${first}. Fix what they name in the design, or leave the profile that breaks them out of frame.size.profiles, then size again`,
-  );
+  return { said: `cad check would fail ${failing.length} check${failing.length > 1 ? 's' : ''} (${codes})`, first };
 }
 
 // cad frame --size: the lightest profiles, with the figures of the frame as it would be written; --write writes them in
@@ -2351,18 +2349,11 @@ async function sizeCommand(ref, file, raw, expandFrame) {
   const changes = tried.ok && sizingChanges(tried),
     next = () => writeSizing(raw, raw.frame?.kind != null ? expandFrame(raw, s.num).a : raw, tried);
   if (!write) {
-    // the figures as written; where the profiles cannot be written in, those tried, saying why
-    let r = tried,
-      unwritten = null;
-    if (changes)
-      try {
-        r = writtenSizing(tried, await buildAssembly(ref, [], {}, { assembly: next() }), helpers);
-      } catch (e) {
-        // (a fault in the code is thrown on, not said as a design that cannot be written)
-        if (e instanceof TypeError || e instanceof ReferenceError) throw e;
-        unwritten = e.message;
-      }
-    return saySizing(ref, r, { note: `(${sizingNote(ref, r, changes, unwritten)})` });
+    const { r, unwritten } = changes ? await sizedAsWritten(ref, tried, next, helpers) : { r: tried, unwritten: null };
+    return saySizing(ref, r, {
+      more: unwritten ? { unwritten } : {},
+      note: `(${sizingNote(ref, r, changes, unwritten)})`,
+    });
   }
   // the profiles drawn are already the ones chosen: nothing to write, and a generated frame stays generated
   if (!changes)
@@ -2372,7 +2363,11 @@ async function sizeCommand(ref, file, raw, expandFrame) {
     });
   const a = next(),
     built = await buildAssembly(ref, [], {}, { assembly: a });
-  refuseFailing(ref, a, built);
+  const failing = failingAsWritten(a, built);
+  if (failing)
+    throw new Error(
+      `${ref}: with the sized profiles written in, ${failing.said}, so nothing is written. The first: ${failing.first}. Fix what they name in the design, or leave the profile that breaks them out of frame.size.profiles, then size again`,
+    );
   const r = writtenSizing(tried, built, helpers);
   if (!r.asWritten.ok) {
     const w = r.asWritten.worst;
@@ -2393,13 +2388,32 @@ async function sizeCommand(ref, file, raw, expandFrame) {
   });
 }
 
+// cad frame --size without --write, where a beam would change: the sizing with the figures of the frame as written (those
+// tried, where the profiles cannot be written in), and why --write would write nothing, null where it would write
+async function sizedAsWritten(ref, tried, next, helpers) {
+  const { writtenSizing } = await import('./framesize.mjs');
+  let a, built;
+  try {
+    a = next();
+    built = await buildAssembly(ref, [], {}, { assembly: a });
+  } catch (e) {
+    // (a fault in the code is thrown on, not said as a design that cannot be written)
+    if (e instanceof TypeError || e instanceof ReferenceError) throw e;
+    return { r: tried, unwritten: `the profiles cannot be written in: ${e.message}` };
+  }
+  const r = writtenSizing(tried, built, helpers),
+    failing = failingAsWritten(a, built);
+  if (failing) return { r, unwritten: `with these profiles written in, ${failing.said}` };
+  return { r, unwritten: r.asWritten.ok ? null : 'as written, the frame breaks a limit it met as tried' };
+}
+
 // what cad frame --size ends with: how to write the profiles in, only where that changes something, else why not
 function sizingNote(ref, r, changes, unwritten) {
   if (!r.ok) return 'nothing to write in: no profile in the list meets every limit';
   if (!changes) return 'nothing to write in: every beam already has the profile chosen for it';
-  if (unwritten) return `these figures are of the frame as drawn, as the profiles cannot be written in: ${unwritten}`;
-  if (!r.asWritten.ok)
-    return '--write would write nothing: leave the profile that breaks the limit as written out of frame.size.profiles';
+  if (!r.asWritten) return `these figures are of the frame as drawn, as ${unwritten}`;
+  if (unwritten)
+    return `--write would write nothing: ${unwritten}. Leave the profile that breaks it out of frame.size.profiles, or fix the design`;
   return `cad frame ${ref} --size --write writes these profiles into the assembly`;
 }
 

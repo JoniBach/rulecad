@@ -211,8 +211,8 @@ The figures are those `cad check` gives once the profiles are written in. The pr
 but written in, a beam between posts of another size is longer or shorter and a ring may move, so the frame is solved
 once more as it would be written; the last line gives the margins it was tried at, where one differs by over 1%. What a
 lighter profile breaks ("1.96 times over") stays as it was tried. Then come the profiles turned down for a join, the
-limits, and how to write the profiles in, where that would change a beam. `--json` gives the same (`sags`,
-`turnedDown`, `asWritten`). `frame.size` in `cad check` gives the figures as tried, and says so.
+limits, and how to write the profiles in, where that would change a beam and `cad check` would pass it; where
+`--write` would write nothing, why. `--json` gives the same (`sags`, `turnedDown`, `asWritten`, `unwritten`). `frame.size` in `cad check` gives the figures as tried, and says so.
 
 "Set by" is the limit the group's next lighter profile breaks, the other groups as chosen: what stops it being any
 lighter, or the join it would not make. A group already at the lightest in the list says so. With `"limits": {

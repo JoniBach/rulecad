@@ -717,13 +717,16 @@ export function frameSizing(s, helpers, given) {
 
 // the sag at each named point and each load that stays still, from the sizing's checks (its worst case), nearest its
 // limit first. A guide or a load that moves is held along its beam, where the beam's own sag is held too and the check
-// gives the worse of them, so neither has a figure of its own here
+// gives the worse of them, so neither has a figure of its own here. Two loads at one place (or a load and a point) sag
+// alike and are said once; where the sway of a racked frame's top is the worse check at that node, the sizing keeps no
+// figure of the sag there, so none is given
 function sagsOf(checks, places, nodes) {
   const out = [];
   for (const [key, at] of places) {
     const where = nodes[at] ? /^(?:load \d+|point) (.*)$/.exec(key)?.[1] : null,
       c = where != null ? checks.find((x) => x.limit === 'deflection' && x.where === String(at)) : null;
-    if (c) out.push({ where, sag: +c.value.toPrecision(4), limit: r3(c.allowed), case: c.case ?? null });
+    if (!c || /^racked /.test(c.case ?? '') || out.some((x) => x.where === where)) continue;
+    out.push({ where, sag: +c.value.toPrecision(4), limit: +c.allowed.toPrecision(4), case: c.case ?? null });
   }
   return out.sort((p, q) => q.sag / q.limit - p.sag / p.limit);
 }
@@ -952,7 +955,7 @@ export function sizeChecks(s, f, helpers) {
     r.ok ? 'info' : 'warn',
     `${r.ok ? 'sized' : `no profile in the list meets every limit: the nearest breaks ${brokenSaid(r.worst)}`}` +
       `: ${text}. ${n3(r.total, 3)} kg of grouped beams against ${n3(r.drawn, 3)} kg drawn` +
-      `${changes ? ' (solved on the lines as drawn: cad frame --size gives the figures as written, and --size --write writes the profiles in)' : ''}` +
+      `${changes ? ' (solved on the lines as drawn: cad frame --size gives the figures as written, and says whether --write would write the profiles in)' : ''}` +
       `${down ? `. ${down.replace(/^t/, 'T')}` : ''}` +
       `${r.feet?.length ? `. ${feetText(r.feet).replace(/^t/, 'T')}` : ''}`,
     r.ok ? null : 'frame.size: not met',
@@ -972,6 +975,9 @@ export function sizeChecks(s, f, helpers) {
       refs: { unchecked: r.unchecked },
     });
 }
+
+// the bores of a profile's end a screw goes into: those with a thread (all of them where none names one)
+const tapped = (p) => (p.bores.some((b) => b.thread != null) ? p.bores.filter((b) => b.thread != null) : p.bores);
 
 /**
  * The assembly with the sizing's profiles written in: each grouped beam's profile (and a quarter roll where it was
@@ -1140,19 +1146,23 @@ export function writeSizing(raw, expanded, r) {
           fa.note = `${it.id} screwed into ${beamId}'s end ${tap.at}`; // (the generator's own note, naming the bore)
       }
   }
-  // a blind or end-tap join at an end that now has several bores: one join a bore, each where its bore meets the face
+  // a blind or end-tap join at an end that now has several bores to tap: one join a bore, each where its bore meets the
+  // face. A bore with no thread is not tapped (MISUMI's 3030 has one in each corner), so it takes no join, but it counts
+  // in the bores' names, as the generator names them (x1.a.1)
   if (out.joins)
     out.joins = out.joins.flatMap((j) => {
-      const ma = /^([\w-]+)\.([ab])$/.exec(String(j.a ?? '')),
+      const ma = /^([\w-]+)\.([ab])(?:\.\d+)?$/.exec(String(j.a ?? '')),
         mb = /^([\w-]+)\.([a-z]+(?:\.\d+)?)@(-?[\d.]+)$/.exec(String(j.b ?? ''));
       if (!ma || !mb || !['blind', 'end-tap'].includes(j.kind) || !by.has(ma[1]) || !r.fm.beams.has(mb[1])) return [j];
+      if (tapped(was(ma[1]).profile).length > 1) return [j]; // (drawn with a join a bore already)
       const q = now(ma[1]),
         bores = q.profile.bores;
-      if (bores.length < 2) return [j];
+      if (bores.length < 2) return [{ ...j, a: `${ma[1]}.${ma[2]}` }];
       const post = r.fm.beams.get(mb[1]);
-      return bores.map((bo, k) => {
-        const o = q.ax.X.map((v, c) => v * bo.at[0] + q.ax.Y[c] * bo.at[1]);
-        return { ...j, a: `${ma[1]}.${ma[2]}.${k + 1}`, b: `${mb[1]}.${mb[2]}@${r3(Number(mb[3]) + dot(o, post.u))}` };
+      return tapped(q.profile).map((bo) => {
+        const o = q.ax.X.map((v, c) => v * bo.at[0] + q.ax.Y[c] * bo.at[1]),
+          k = bores.indexOf(bo) + 1;
+        return { ...j, a: `${ma[1]}.${ma[2]}.${k}`, b: `${mb[1]}.${mb[2]}@${r3(Number(mb[3]) + dot(o, post.u))}` };
       });
     });
   // nothing is written that would not build: every join's place on the beam it meets lies on that beam
