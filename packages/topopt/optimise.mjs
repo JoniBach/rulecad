@@ -31,9 +31,12 @@ const INNER = 5; // the stress limits' multipliers are raised every INNER steps
 // (STILL, a twentieth of it), where optimise's options give neither. A mechanism takes steps half as long. At 0.2 the
 // tests' PLA inverter ended somewhere else for a millionth more volume: its output, as made, moved 0.12, 0.35 and
 // 0.70 mm at volumes of 0.29999, 0.3 and 0.300001, and optimised for the worst of its three copies 2.54, 2.53 and
-// 4.84 mm. At 0.1 the worst of three gives 1.73 to 1.75 mm at every volume a hair from 0.3 tried. The plain one still
-// varies (0.94 to 1.80 mm): it improves its eroded copy alone, which moves the same each time, and nothing in it holds
-// the design as made (issue #651; the README's "The same run on every machine" has every trial)
+// 4.84 mm, the copy that moved least 1.44, 1.49 and 1.72 mm. At 0.1, and with a robust run's end put right (settles,
+// below), that copy moves 1.64 to 1.75 mm at every volume a hair from 0.3 tried on Linux. Its travel as made is most
+// often the same, but one run in seventeen ends in a layout whose copy as made moves 2.7 to 3.1 mm: the run improves
+// only the copy that moves least. The plain one still varies (0.94 to 1.80 mm as made): it improves its eroded copy
+// alone, which moves the same each time, and nothing in it holds the design as made (issue #651; the README's "The
+// same run on every machine" has every trial)
 const MOVE = { mechanism: 0.1, other: 0.2 },
   STILL = { mechanism: 0.005, other: 0.01 };
 
@@ -42,9 +45,9 @@ const MOVE = { mechanism: 0.1, other: 0.2 },
  * with projection at full sharpness, or steps run out.
  * @param {import('./regions.mjs').Spec} spec
  * @param {{ onStep?: (s: { step: number, steps: number, compliance: number, change: number, beta: number, density: Float64Array }) => void, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend, tol?: number, move?: number }} [options]
- *   move: how far one step may change a cell's density (0.2; 0.1 for a mechanism, so that a robust one ends in the
- *   same place for a millionth more volume); tol: the change in a step under which the design counts as still (0.01; 0.005
- *   for a mechanism)
+ *   move: how far one step may change a cell's density (0.2; 0.1 for a mechanism, so that a robust one's worst copy
+ *   moves the same for a millionth more volume); tol: the change in a step under which the design counts as still
+ *   (0.01; 0.005 for a mechanism)
  * @returns {{ density: Float64Array, compliance: number, cases: { name: string, compliance: number, deflection: number, stiffness: number }[], volume: number, grey: number, warnings?: string[], steps: number, converged: boolean, history: number[], seconds: number }}
  *   grey: the share of the design cells neither empty nor solid (see grey); under a stress limit, stress also has drawn:
  *   { peak, surface, at, beside?, away?, judged }, the peak of the part as drawn (each cell solid at half density or
@@ -354,18 +357,26 @@ const counted = (spec) => ({ running: (s) => s.step < spec.steps, steps: () => s
 
 // After a step, for every strategy but the lightest layout: sharpen (double the projection's steepness) when the design
 // settles or every 50 steps, until it's at its sharpest; then done when nothing moves, or at full sharpness the figure
-// has stopped improving (within 0.1% over 10 steps)
-function settles({ spec, tol }) {
+// has stopped improving (within 0.1% over 10 steps).
+// For a robust mechanism that is every one of the 10 steps: its figure, the travel of the copy that moves least, falls
+// to nothing at the last sharpening and climbs back in fits and starts, and a step that only happened to match the one
+// 10 before it ended the run part way up. On Linux the tests' robust PLA inverter at a volume of 0.300011 stopped so,
+// its figure 0.85% apart over those steps and its thin copy at 1.57 mm, where its other runs brought it to 1.64 to
+// 1.75 mm; on Windows, solved by multigrid, it ended with its thin copy at 1.55 mm (issue #651). The other strategies
+// still compare the first of the 10 with the last, as they always have: the same fault, left for an issue of its own,
+// as putting it right moves where their runs stop and so the parts drawn from them
+function settles({ spec, tol, kind }) {
   const betaMax = spec.projection ? 16 : 1;
   return (s, change, r) => {
     if (s.beta < betaMax && (change < tol || s.sinceBeta >= 50)) return { beta: s.beta * 2 };
-    const latest = s.history.at(-1);
+    const latest = s.history.at(-1),
+      last = kind === 'worst' ? s.history.slice(-11) : [s.history.at(-11), latest];
     const settled =
       spec.projection &&
       s.history.length > 10 &&
       s.beta >= betaMax &&
       s.sinceBeta > 10 &&
-      Math.abs(s.history.at(-11) - latest) <= 1e-3 * Math.abs(latest);
+      Math.max(...last) - Math.min(...last) <= 1e-3 * Math.abs(latest);
     // (a mechanism under a limit stops only once the design as made keeps to it: its travel can settle first, and where
     // it stops then rests on the floating point of the machine it runs on, 9% over on one, within the limit on another)
     if (s.beta >= betaMax && (change < tol || settled) && (r.madePeak == null || r.madePeak <= spec.stress * 1.02))

@@ -1527,8 +1527,9 @@ test('a robust mechanism: the worst of its three copies is made to move (the bou
 // of the limit with the worst copy 1.28 mm in one piece (macOS here), within 2% but 0.55 mm and in more than one piece
 // (macOS in CI), 5.7% over (Linux in CI), within 2% (Windows in CI). Since: well under the limit but hardly moving
 // (0.0085 mm as made, macOS here, 2026-12-06), and 3.76 MPa with the worst copy 0.98 mm (Windows in CI). With a
-// mechanism's shorter steps (#651): 1.32 MPa and 0.073 mm as made (Linux), and at volumes of 0.29999 and 0.300001
-// 4.19 MPa and 0.12 mm, 4.09 MPa and 0.56 mm, so this one is still that sensitive
+// mechanism's shorter steps, and a robust run's end put right (#651): 1.30 MPa and 0.071 mm as made (Linux), and at
+// volumes of 0.29999 and 0.300001 3.80 MPa and 0.12 mm, 3.95 MPa and 0.55 mm, so this one is still that sensitive
+// (each ran its 400 steps without settling)
 // (run once, for the two tests that read it)
 let heldRun = null;
 const heldInverter = () =>
@@ -1552,7 +1553,7 @@ test("a robust mechanism under a strain limit: its peak is cut to near the limit
 test(
   'a robust mechanism under a strain limit still moves: at least 0.2 mm, the right way, in one piece, within the limit',
   {
-    todo: 'fails on some machines: on Linux here (2026-12-25) it moves 0.073 mm; see the note above',
+    todo: 'fails on some machines: on Linux here (2026-12-25) it moves 0.071 mm; see the note above',
   },
   () => {
     const { limit, held } = heldInverter();
