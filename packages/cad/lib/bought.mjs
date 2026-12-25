@@ -10,6 +10,8 @@ import { RULE_DIRS } from './workspace.mjs';
 import { framesContext } from './frames-context.mjs';
 import { readJson } from './host.mjs';
 import { named } from './parts.mjs';
+import { near } from './errors.mjs';
+import { closeNames } from './close-names.mjs';
 import { boughtFittingModel, boughtFitting } from '@rulecad/frames';
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
@@ -242,9 +244,24 @@ const SHAPES = {
   },
 };
 
+// How many names the refusal of an unknown bought part offers at most, its guess among them
+const FEW = 5;
+// What a name that is no bought part's is told: the one it most likely meant and a few others close to it, never every
+// bought part of the kit (over 250 names, issue #884); cad rules find finds the rest
+function unknownBought(name, names) {
+  const close = closeNames(name, names, FEW),
+    guess = near(String(name), names) ?? close[0],
+    others = close.filter((n) => n !== guess).slice(0, FEW - 1);
+  return (
+    `no bought part "${name}"${guess ? ` (did you mean "${guess}"?)` : ''}` +
+    (others.length ? `; others close to it: ${others.join(', ')}` : '') +
+    `. cad rules find <word> finds a rule set by a word in its name, its part or what it is`
+  );
+}
+
 export function boughtModel(name, variant) {
   const sets = boughtSets();
-  if (!sets.has(name)) throw new Error(`no bought part "${name}" (${[...sets.keys()].sort().join(', ')})`);
+  if (!sets.has(name)) throw new Error(unknownBought(name, [...sets.keys()]));
   const set = loadRuleSet(name);
   let rules = set.rules;
   if (variant != null) {
