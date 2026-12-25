@@ -159,6 +159,14 @@ export async function setVariables(ref, changes, { create = false, dryRun = fals
 const escaped = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const readsName = (x, name) => typeof x === 'string' && new RegExp(`(^|[^\\w.$])${escaped(name)}(?![\\w$])`).test(x);
 
+// The lines of a design's .js that read v.<a>.<b>, or v['<a>']['<b>'], as words ("line 4", "lines 4, 9"); null: none
+function linesReading(js, names) {
+  const step = (n) => `\\s*(?:(?:\\?\\.|\\.)\\s*${escaped(n)}\\b|(?:\\?\\.)?\\[\\s*['"\`]${escaped(n)}['"\`]\\s*\\])`,
+    read = new RegExp(`\\bv${names.map(step).join('')}`),
+    lines = js.split('\n').flatMap((l, i) => (read.test(l) ? [i + 1] : []));
+  return lines.length ? `line${lines.length > 1 ? 's' : ''} ${lines.slice(0, 5).join(', ')}` : null;
+}
+
 // What in an object reads one of its variables: another variable's value, a variant, the shape's v.<name> in the .js
 function readersInObject(d, object, name) {
   const readers = [],
@@ -173,45 +181,146 @@ function readersInObject(d, object, name) {
       (Object.hasOwn(set, name) || Object.values(set).some((x) => readsName(x, name)))
     )
       readers.push(`its variant ${k} ${Object.hasOwn(set, name) ? 'sets' : 'reads'} ${name}`);
-  // the shape: v.<name> or v['<name>'] on a line of the .js
-  const shape = readOwnText(d.js).split('\n'),
-    inShape = new RegExp(
-      `\\bv\\s*(?:\\?\\.|\\.)\\s*${escaped(name)}\\b|\\bv\\s*\\[\\s*['"\`]${escaped(name)}['"\`]\\s*\\]`,
-    );
-  const lines = shape.flatMap((l, i) => (inShape.test(l) ? [i + 1] : []));
-  if (lines.length)
-    readers.push(
-      `${path.basename(d.js)} reads v.${name} on line${lines.length > 1 ? 's' : ''} ${lines.slice(0, 5).join(', ')}`,
-    );
+  const lines = linesReading(readOwnText(d.js), [name]);
+  if (lines) readers.push(`${path.basename(d.js)} reads v.${name} on ${lines}`);
   return readers;
 }
 
-// The items of a project's assemblies that set one of an object's variables
-function readersInAssemblies(d, name) {
-  const readers = [];
-  for (const asm of ownNames(d.project, 'assemblies')) {
-    let a;
+// The assemblies of a project as read, by name; one that doesn't read is left out (cad check names it)
+function assembliesOf(project) {
+  const all = new Map();
+  for (const name of ownNames(project, 'assemblies'))
     try {
-      a = JSON.parse(readOwnText(path.join(paths.project(d.project), 'assemblies', `${asm}.json`)));
+      all.set(name, JSON.parse(readOwnText(path.join(paths.project(project), 'assemblies', `${name}.json`))));
     } catch {
-      continue; // (an assembly that doesn't read: cad check names it)
+      continue;
     }
-    for (const it of Array.isArray(a.items) ? a.items : [])
+  return all;
+}
+
+// Every text under a value that may be an expression, but for the fields named in `not`: [{ at, x }]
+function textsIn(v, at, not = []) {
+  if (typeof v === 'string') return [{ at, x: v }];
+  if (!v || typeof v !== 'object') return [];
+  return Object.entries(v).flatMap(([k, x]) => (not.includes(k) ? [] : textsIn(x, `${at}.${k}`)));
+}
+// Every expression an assembly's file holds: [{ at, x }]. The schema says which fields are expressions; the few it
+// leaves open (an item's from, a pose's values, a joint's errors, a task's region, volume and grip) are taken by name
+function assemblyExprs(a) {
+  const root = schema('assembly'),
+    list = (x) => (Array.isArray(x) ? x : []);
+  return [
+    ...[...exprsIn(root, root, a, '').values()].map(({ at, x }) => ({ at: at.slice(1), x })),
+    ...list(a.items).flatMap((it, i) => textsIn(it?.from, `items.${i}.from`)),
+    ...list(a.joints).flatMap((j, i) => textsIn(j?.errors, `joints.${i}.errors`)),
+    ...['region', 'volume', 'grip'].flatMap((k) => textsIn(a.task?.[k], `task.${k}`, ['servo', 'material'])),
+    ...textsIn(a.poses, 'poses'),
+  ];
+}
+
+// The names with a dot an expression reads, an item's or a rule set's with hyphens whole (isItem says which are items,
+// sets names the rule sets in use). One that can't be read names nothing here: cad check says what is wrong with it
+function namesRead(x, isItem, sets) {
+  const read = new Set(),
+    noted = (n) => {
+      read.add(n);
+      return 1; // (only what it names is wanted, not what it comes to)
+    };
+  try {
+    evaluateNamed(x, noted, [...sets, ...itemsNamed(x, isItem)]);
+  } catch {
+    // (every name was still noted where only the sum fails, a 1 / (a - b))
+  }
+  return [...read].filter((n) => n.includes('.'));
+}
+
+// What in a project's assemblies reads one of an object's variables: an item that sets it, an expression that reads
+// it as <item>.<variable> (through an item that is itself an assembly too, <item>.<item>.<variable>), and a pose that
+// sets it. An item that pins a release (tray@0.1.0) reads that release's variables, so its expressions are let be
+function readersInAssemblies(d, name) {
+  const readers = [],
+    all = assembliesOf(d.project),
+    itemsOf = (a) => (Array.isArray(a.items) ? a.items.filter((it) => it?.id != null) : []),
+    isCalled = (it, n) => it.id === n || (it.repeat != null && MADE.repeat(n, it.id));
+  // whether a name, its parts apart, leads to the variable from an assembly's items
+  const leads = (a, parts, depth = 0) => {
+    if (parts.length < 2 || depth > 20) return false; // (assemblies that hold each other: cad check refuses them)
+    return itemsOf(a).some((it) => {
+      if (!isCalled(it, parts[0])) return false;
+      if (it.assembly) return all.has(it.assembly) && leads(all.get(it.assembly), parts.slice(1), depth + 1);
+      return (
+        typeof it.object === 'string' &&
+        !it.object.includes('@') &&
+        it.object.split(':')[0] === d.name &&
+        parts[1] === name
+      );
+    });
+  };
+  for (const [asm, a] of all) {
+    const where = `${d.project}/${asm}`,
+      uses = Array.isArray(a.uses) ? a.uses.map(String) : [];
+    for (const it of itemsOf(a))
       if (
-        it &&
         typeof it.object === 'string' &&
         it.object.split(/[:@]/)[0] === d.name &&
         it.set &&
         Object.hasOwn(it.set, name)
       )
-        readers.push(`item ${it.id} of ${d.project}/${asm} sets ${name}`);
+        readers.push(`item ${it.id} of ${where} sets ${name}`);
+    // (a pose names the variable it sets, as a joint is named: "action.travel": 25)
+    for (const [pose, values] of Object.entries(a.poses || {}))
+      for (const k of Object.keys(values || {}))
+        if (leads(a, k.split('.'))) readers.push(`pose ${pose} of ${where} sets ${k}`);
+    const isItem = (n) => itemsOf(a).some((it) => isCalled(it, n));
+    for (const { at, x } of assemblyExprs(a))
+      for (const n of namesRead(x, isItem, uses))
+        if (leads(a, n.split('.'))) readers.push(`${at} of ${where} reads ${n}`);
   }
+  return readers;
+}
+
+// The other objects, of any project, that read one of an object's variables: each names it in its uses
+// ("home/tray"), and reads <object>.<variable> in a variable, a variant, an anchor or its analysis, or
+// v.<object>.<variable> in its .js. One that names a release (home/tray@0.1.0) reads that release, so it is let be
+function readersInObjects(d, name) {
+  const readers = [],
+    ref = `${d.project}/${d.name}`,
+    names = [d.name, d.name.replace(/-/g, '_')], // (far_post.h reads the set named far-post)
+    isIt = (n) => names.some((own) => n === `${own}.${name}`);
+  for (const project of host.list(paths.projects).filter(isPlainName).sort())
+    for (const other of ownNames(project, 'objects')) {
+      const file = path.join(paths.project(project), 'objects', other);
+      let o, js;
+      try {
+        o = JSON.parse(readOwnText(`${file}.json`));
+        js = readOwnText(`${file}.js`);
+      } catch {
+        continue; // (an object that doesn't read: cad check names it)
+      }
+      const uses = Array.isArray(o?.uses) ? o.uses.map(String) : [];
+      if (!uses.some((u) => u.split(/[:@]/)[0] === ref && !/@\d+\.\d+\.\d+$/.test(u))) continue;
+      const exprs = [
+        ...Object.entries(o.variables || {})
+          .filter(([, v]) => v && typeof v === 'object' && !isName(v))
+          .map(([k, v]) => ({ at: `variables.${k}`, x: v.value })),
+        ...Object.entries(o.variants || {}).flatMap(([k, set]) => textsIn(set, `variants.${k}`)),
+        ...exprsIn(schema('object'), schema('object').properties.analysis, o.analysis, 'analysis').values(),
+        ...textsIn(o.anchors, 'anchors'),
+      ];
+      const sets = [d.name, ...uses.filter((u) => !u.includes('/'))];
+      for (const { at, x } of exprs)
+        if (typeof x === 'string' && namesRead(x, () => false, sets).some(isIt))
+          readers.push(`${at} of ${project}/${other} reads ${d.name}.${name}`);
+      const lines = linesReading(js, [d.name, name]);
+      if (lines) readers.push(`${project}/${other}.js reads v.${d.name}.${name} on ${lines}`);
+    }
   return readers;
 }
 
 /**
  * Take a variable out of an object: refused by name while anything reads it (another variable's value, a variant, the
- * shape's v.<name> in the .js, an item of one of the project's assemblies that sets it), listing each, and where the
+ * shape's v.<name> in the .js, an item, an expression or a pose of one of the project's assemblies, or an object of any
+ * project that uses this one), listing each, and where the
  * variables left no longer resolve. dryRun checks it all and writes nothing.
  * @param {string} ref project/object @param {string} name @param {{ dryRun?: boolean }} [options]
  * @returns {Promise<{ file: string, written: boolean, dryRun?: true, changes: object[], findings: object[] }>}
@@ -229,7 +338,7 @@ export async function removeVariable(ref, name, { dryRun = false } = {}) {
       { file: d.json, path: `variables.${name}` },
     );
   }
-  const readers = [...readersInObject(d, object, name), ...readersInAssemblies(d, name)];
+  const readers = [...readersInObject(d, object, name), ...readersInAssemblies(d, name), ...readersInObjects(d, name)];
   if (readers.length)
     throw Object.assign(
       new CadError(
