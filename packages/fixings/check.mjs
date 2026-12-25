@@ -90,7 +90,7 @@ export const FASTEN = {
   },
   square: {
     value: 0.5,
-    unit: '°',
+    unit: 'deg',
     rule:
       "A screw into a slot is square to the beam's face when its axis is within this " +
       "of the face's normal, as a join's end is (JOIN_CHECK.square)",
@@ -121,7 +121,7 @@ export const FASTEN = {
   },
   countersink: {
     value: 2,
-    unit: '°',
+    unit: 'deg',
     rule: "A countersink drawn in flat faces is taken for the head's angle when it is within this of it",
     kind: 'default',
     source: 'A working figure of @rulecad/fixings',
@@ -704,7 +704,7 @@ export function holesIn(p) {
 // axis; reach: how far over the head that room is needed (a key's long arm, put in along the axis). set: the hexkey
 // rule set's rules, or null where there is none (no tool is named then). A hex key of a size the set does not list (a
 // small key, an inch one) has no figures of its own there: its room is worked from its flats and its reach is the
-// long arm of the next listed size up (the largest, past the list's end), and `nearest` names that size, so that the
+// long arm of the next listed size up (the largest, past the list's end), and `reachKey` names that size, so that the
 // finding can say the key's figures are near and not its own (issue #550)
 function toolFor(model, form, fx, set) {
   if (!set) return null;
@@ -734,7 +734,7 @@ function toolFor(model, form, fx, set) {
     size: s,
     radius: (exact ? set.corners.value[i] : s / Math.cos(Math.PI / 6)) / 2,
     reach: set.long_arm.value[i],
-    ...(exact ? {} : { nearest: sizes[i] }),
+    ...(exact ? {} : { reachKey: sizes[i] }),
     tilt: set.ball_end_tilt?.value ?? 0,
     rests: ['hexkey.corners', 'hexkey.long_arm', 'hexkey.ball_end_tilt'],
   };
@@ -781,7 +781,7 @@ function accessOf(parts, tool, P, U) {
       radius: r3(tool.radius),
       reach: tool.reach,
       rests: tool.rests,
-      ...(tool.nearest == null ? {} : { nearest: tool.nearest }),
+      ...(tool.reachKey == null ? {} : { reachKey: tool.reachKey }),
     },
     top: P.map(r3),
     axis: U.map(r3),

@@ -62,7 +62,7 @@ export const MOTOR_CHECK = {
   },
   screw_flank: {
     value: 15,
-    unit: '°',
+    unit: 'deg',
     rule: "A lead screw's flank angle, half its thread's included angle, where its drive gives none: a trapezoidal thread's 30° thread has 15° flanks. Friction on a flank pushes harder than on a square thread, by one over the cosine of this angle",
     kind: 'standard',
     source:

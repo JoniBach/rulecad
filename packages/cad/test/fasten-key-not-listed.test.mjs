@@ -30,7 +30,7 @@ test('fasten.access says when the hexkey set lists no key of the size, and whose
     access = firstByCode(check().findings, 'fasten.access');
     assert.equal(access.level, 'pass', 'a near key is said, not failed');
     assert.equal(access.values.key, 2.5);
-    assert.equal(access.values.nearest_key, 3);
+    assert.equal(access.values.reach_key, 3);
     assert.equal(access.values.reach, 66);
     // its width worked from its flats: 2.5 / cos 30° across the corners, half of that round the axis
     absClose(access.values.radius, 2.5 / Math.cos(Math.PI / 6) / 2, 0.001, 'the room round the axis');

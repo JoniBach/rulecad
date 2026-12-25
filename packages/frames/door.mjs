@@ -138,7 +138,7 @@ export const DOOR_DEFAULTS = {
   ),
   open: rule(
     120,
-    '°',
+    'deg',
     'How far a door opens where nothing else is said',
     'default',
     'A working figure of @rulecad/frames: past square, short of laying it back on the frame',

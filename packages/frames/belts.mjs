@@ -81,7 +81,7 @@ export const BELT_DEFAULTS = {
   ),
   line: rule(
     0.25,
-    '°',
+    'deg',
     "The most the belt's working run may lie off square to the pulley and idler, along the travel",
     'estimate',
     `${KIT}: belt makers ask for pulleys aligned within a fraction of a degree, or the belt walks onto a flange and wears`,

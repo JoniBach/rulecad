@@ -41,7 +41,7 @@ test('CONTRIBUTING.md and the trust note say the same of derived', () => {
   assert.match(row, BOTH);
 });
 
-test('the sets use derived both ways, so both are worth saying', () => {
+test('the sets do use derived for a figure worked out from others', () => {
   const dir = root + 'packages/rules/';
   const derived = fs
     .readdirSync(dir)

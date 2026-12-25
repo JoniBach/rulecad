@@ -888,16 +888,16 @@ export function hardwarePart(h, hostWorld) {
 }
 
 // fasten.access for one screw: its verdict (accessVerdict), and, where the hexkey rule set lists no key of the screw's
-// size (a small key, an inch one), words saying that the key's reach and width are a near key's and not its own, with
-// that key in the values (issue #550: the check ran on such a key without a word)
+// size (a small key, an inch one), words saying that its reach is a larger key's and its width worked out, with that key
+// in the values (issue #550: the check ran on such a key without a word)
 function accessSays(sc, rel, order, numbered = null) {
   const said = accessVerdict(sc, rel, order, numbered),
     t = sc.access.tool;
-  if (t.nearest == null) return said;
+  if (t.reachKey == null) return said;
   return {
     ...said,
-    text: `${said.text}. The hexkey rule set lists no ${mm(t.size)} mm key, so its reach is taken as the ${mm(t.nearest)} mm key's long arm and its width is worked out from its flats: near figures, not that key's own`,
-    values: { ...said.values, nearest_key: t.nearest },
+    text: `${said.text}. The hexkey rule set lists no ${mm(t.size)} mm key, so its reach is taken as the ${mm(t.reachKey)} mm key's long arm and its width is worked out from its flats: near figures, not that key's own`,
+    values: { ...said.values, reach_key: t.reachKey },
   };
 }
 // The verdict, with the order of assembly: a part over the head that goes on later is no trouble
