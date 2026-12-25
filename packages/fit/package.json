@@ -28,6 +28,7 @@
     "worker-protocol.d.mts",
     "dist",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "license": "MIT",

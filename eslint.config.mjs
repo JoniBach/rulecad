@@ -3,7 +3,10 @@
 // with the same key twice (the first value is silently lost), a name that hides one from an outer scope, and a cap on
 // how many paths a function can take (complexity 30), so new functions stay small enough to read and test. In cad's
 // lib, a copy of one of its shared helpers (lib/helpers.mjs: mm, top, isNamed, the vector sums) fails too. In fea,
-// flexures and topopt, a refusal thrown as a plain Error, without refuse's code, fails.
+// flexures and topopt, a refusal thrown as a plain Error, without refuse's code, fails. And a name used that nothing
+// defines fails (no-undef, issue #875): a removed import left seven names undefined in one module, and only the tests
+// caught it, so code no test reaches would have shipped broken. The names a program is given without defining them
+// are listed below, for the pages and workers a browser runs and for everything else, which Node runs.
 //
 // Code that broke these rules before they came in is listed, per file and rule, in eslint-suppressions.json, so only
 // new code is held to them. The list holds only shadowed names and complexity: the unused names, empty blocks and
@@ -65,6 +68,80 @@ const UNCODED_THROWS = [
   { selector: `ThrowStatement > CallExpression${UNCODED}`, message: uncoded },
 ];
 
+// The names code may use without defining them, beyond the language's own (Map, Promise, globalThis: ESLint knows
+// those from ecmaVersion). They are written out here, only the ones the code uses, rather than taken whole from a
+// package: a browser gives every page many more, everyday words among them (name, event, status, length, top), and
+// allowing them all would pass the very slip this rule is for. A new one is added here, with the code that first
+// needs it, in the list for where that code runs.
+/** In Node (22.13 and later, the lowest the kit runs on) and in browsers alike. */
+const SHARED_GLOBALS = [
+  'AbortController',
+  'Blob',
+  'CompressionStream',
+  'DecompressionStream',
+  'MessageChannel',
+  'ReadableStream',
+  'Response',
+  'TextDecoder',
+  'TextEncoder',
+  'URL',
+  'URLSearchParams',
+  'WebAssembly',
+  'WebSocket',
+  'atob',
+  'btoa',
+  'clearInterval',
+  'clearTimeout',
+  'console',
+  'fetch',
+  'performance',
+  'setInterval',
+  'setTimeout',
+  'structuredClone',
+];
+/** In Node only. */
+const NODE_GLOBALS = ['Buffer', 'process', 'setImmediate'];
+/** In a browser only: a page's, and a Web Worker's (onmessage, postMessage). */
+const BROWSER_GLOBALS = [
+  'CustomEvent',
+  'DOMPoint',
+  'ImageData',
+  'ResizeObserver',
+  'Worker',
+  'addEventListener',
+  'devicePixelRatio',
+  'dispatchEvent',
+  'document',
+  'history',
+  'innerHeight',
+  'innerWidth',
+  'localStorage',
+  'location',
+  'matchMedia',
+  'navigator',
+  'postMessage',
+  'removeEventListener',
+  'requestAnimationFrame',
+  'window',
+];
+/** A worker sets this one: `onmessage = (e) => { .. }`. */
+const BROWSER_SET = ['onmessage'];
+const readonly = (names) => Object.fromEntries(names.map((name) => [name, 'readonly']));
+
+/**
+ * The code a browser runs, not Node: the docs site's pages and demos, the viewer's page and its workers, and the Web
+ * Worker entries of printcheck, fit, fea and topopt (with the module they are all made from). It gets the browser's
+ * names and not Node's; every other file gets Node's and not the browser's.
+ */
+export const BROWSER_FILES = [
+  'docs/src/**',
+  'packages/viewer/site/**',
+  'packages/*/worker.mjs',
+  'packages/*/worker-body.mjs',
+  'packages/*/worker-protocol.mjs',
+  'scripts/worker-protocol.mjs',
+];
+
 export default [
   { ignores: prettierIgnores() },
   {
@@ -78,6 +155,22 @@ export default [
       'no-dupe-keys': 'error',
       'no-shadow': 'error',
       complexity: ['error', 30],
+      // a name used that nothing defines: an import removed or never written (`typeof x` may still ask after one)
+      'no-undef': 'error',
+    },
+  },
+  {
+    files: ['**/*.mjs', '**/*.js'],
+    ignores: BROWSER_FILES,
+    languageOptions: { globals: readonly([...SHARED_GLOBALS, ...NODE_GLOBALS]) },
+  },
+  {
+    files: BROWSER_FILES,
+    languageOptions: {
+      globals: {
+        ...readonly([...SHARED_GLOBALS, ...BROWSER_GLOBALS]),
+        ...Object.fromEntries(BROWSER_SET.map((name) => [name, 'writable'])),
+      },
     },
   },
   {

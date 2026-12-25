@@ -35,6 +35,12 @@ full, and a test holds every published value to these.
   a part came out a different size, did not fit, or failed where the checks passed it. It asks for the design, the
   printer, the plastic, and what you measured against what the design says.
 
+Each form puts a label on its reports: `bug` for these two, `rules` for "Correct a rule". When a form names a label
+the repository does not have, GitHub leaves it off without a word and the report arrives unlabelled. So the labels the
+forms use are kept in one list, `.github/labels.yml`: a new label goes on the list and in the repository together (on
+GitHub: Issues, Labels, New label), and `test/community-labels.test.mjs` fails on a form that names a label the list
+lacks.
+
 ## Code
 
 ```sh
@@ -88,15 +94,19 @@ in the repository is what runs.
 - Then the lint: `npm run lint` (ESLint, rules in `eslint.config.mjs`), which CI's quick job runs after the format
   check. It reads the same files, and fails on a name declared and never used, an empty block (an empty `catch` hides a
   failure: say in a comment inside it why there is nothing to do), an object with the same key twice, a name that hides
-  one from an outer scope, and a function over complexity 30 (more than 30 paths through it: split it into named
-  functions). In `packages/cad/lib`, a function named as one of cad's shared helpers (`mm`, `mm2`, `top`, `isNamed`
-  and the vector sums, written once in `lib/helpers.mjs`) fails too: import it from there. Faults that were there
-  before the lint came in are listed per file and rule in `eslint-suppressions.json`, so only new code is held to the
-  rules (it lists only shadowed names and complexity: there
-  are no old unused names, empty blocks or repeated keys left, and none may be listed). Never add to that list by
-  hand; when you fix one of its faults the lint says so, and `npm run lint -- --prune-suppressions` takes it off. The
-  one exception: when you move or rename a listed file, rename its entry in the list to match, as its old faults are
-  not new. In `@rulecad/fixings` no line may run past 120 columns, comments and texts included: write a long finding
+  one from an outer scope, a name used that nothing defines (an import removed or never written), and a function over
+  complexity 30 (more than 30 paths through it: split it into named functions). The names Node or a browser gives
+  without an import (`process`, `document`) are listed in `eslint.config.mjs`, only those the code uses: one list for
+  the pages and workers a browser runs (the docs site's, the viewer's, the packages' Web Worker entries) and one for
+  everything else, which Node runs. A new one is added there with the code that first needs it. In `packages/cad/lib`,
+  a function named as one of cad's shared helpers (`mm`, `mm2`, `top`, `isNamed` and the vector sums, written once in
+  `lib/helpers.mjs`) fails too: import it from there. Faults that were there before the lint came in are listed per
+  file and rule in `eslint-suppressions.json`, so only new code is held to the rules (it lists only shadowed names and
+  complexity: there are no old unused names, empty blocks or repeated keys left, and none may be listed, nor may an
+  undefined name). Never add to that list by hand; when you fix one of its faults the lint says so, and
+  `npm run lint -- --prune-suppressions` takes it off. The one exception: when you move or rename a listed file,
+  rename its entry in the list to match, as its old faults are not new. In `@rulecad/fixings` no line may run past 120
+  columns, comments and texts included: write a long finding
   in pieces joined by `+` (a test's title may run on, as the formatter keeps it on its line).
 - A small package is one `.mjs` file, or a few, each documented at the top and with JSDoc on what it exports (types
   are made from that: `npm run types` fails on a module whose declarations wouldn't be published). After making
@@ -170,6 +180,11 @@ in the repository is what runs.
   package installs (its dependency closure in `package-lock.json`) needs a newer Node than the package states: raise
   the floor everywhere, or list the package there as an exception with its reason, and say the new number in the
   READMEs.
+- A script in `scripts/` that is both run as a command and loaded by tests asks `startedDirectly(import.meta.url)`,
+  from `scripts/started.mjs`, before it does its work, and never compares `process.argv[1]` with its own path itself.
+  Started through a linked folder (macOS's `/tmp` is one) the two paths differ as written, and a script that compared
+  them ended at once, reporting success having done nothing (issue #877); the helper follows both to the file they
+  name. `test/scripts-started.test.mjs` fails on a script that reads the path itself.
 - Plain words in messages and docs: say what happened and what to do, for people who aren't programmers too.
 - Designs are code: rulecad never runs code from a link, a rule file or a layout, and nothing may change that.
 - **Code written from someone else's.** Write from papers, standards and datasheets, not from someone else's code.
@@ -425,7 +440,10 @@ order (`.github/workflows/publish.yml`):
    was set by an earlier commit: when it is still not on npm, it goes out from this commit only if the package's files
    are the same as at the commit that set it; otherwise it is left out, and the publish job fails once it has
    published the rest (below). A run never publishes a version below the one npm gives as latest, so a late run of an
-   older release can't set npm back.
+   older release can't set npm back. Each question the plan asks npm is given 60 seconds (`RULECAD_NPM_SECONDS`
+   changes it): when npm does not answer, the plan stops and names the package it asked about, and nothing is
+   published, rather than the job waiting until GitHub cancels it with no word on why. Run it again when npm answers.
+   The releases job below asks npm the same way, and stops the same way, naming the package.
 3. **Publishing.** Only then does the publish job run, in the GitHub environment `npm-publish`. It is the only job
    that can publish to npm; it installs with `npm ci --ignore-scripts` (no dependency's install script runs there) and
    runs no tests, since they have passed already. Each version goes out with provenance. It fails, after publishing

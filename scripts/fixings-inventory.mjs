@@ -32,7 +32,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const RECORD = path.join(ROOT, 'test', 'fixings-inventory.json');
@@ -886,7 +887,7 @@ function table(r) {
   return lines.join('\n');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (startedDirectly(import.meta.url)) {
   const r = inventory(),
     flag = (f) => process.argv.includes(f);
   if (flag('--json')) console.log(JSON.stringify({ places: r.places, objects: r.objects, total: r.total }, null, 2));
