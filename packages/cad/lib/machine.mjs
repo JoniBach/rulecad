@@ -187,8 +187,7 @@ export function machineOf(s) {
       : motion.joints.filter((j) => c.names.includes(j.id)).every(jointSlides)
         ? 'cartesian'
         : 'serial';
-  const pen = s.a.task.pen ?? null;
-  const { sheet, region, volume } = s.task;
+  const { sheet, region, volume, pen } = s.task;
   return {
     format: 'rulecad.machine/1',
     name: `${s.project}/${s.name}`,
@@ -207,7 +206,7 @@ export function machineOf(s) {
       ...(s.task.blockTime ? { blockTime: s.task.blockTime } : {}),
       _why: { accel: accelWhy(plan) },
     },
-    ...(pen ? { pen } : {}),
+    ...(pen ? { pen: figures(pen) } : {}),
   };
 }
 

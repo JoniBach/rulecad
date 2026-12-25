@@ -60,10 +60,13 @@ test("the machine description holds the task's figures as numbers", () => {
     };
     arm(ws, 'sheet', {
       sheet: { size: [60, 60], at: ['desk.near + desk.deep / 2', 0, 80], normal: [0, 1, 0] },
+      pen: { up: 'desk.deep * 2', down: 0 },
     });
     const drawn = described('sheet');
     // 170.1 + 30.2 / 2
     assert.deepEqual(drawn.task.sheet, { size: [60, 60], at: [185.2, 0, 80], normal: [0, 1, 0] });
+    // the pen servo's angles, which send.mjs puts in the lines it sends
+    assert.deepEqual(drawn.pen, { up: 60.4, down: 0 });
 
     arm(ws, 'volume', { volume: { x: ['desk.near', 'desk.near + desk.deep'], y: [0, 0], z: [60, 100] } });
     // 170.1 + 30.2, which comes to 200.29999999999998 as a computer adds it

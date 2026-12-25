@@ -87,3 +87,39 @@ test('a transform in a style attribute is warned of, as it is not read', () => {
   assert.equal(warned('stroke:black; transform:none').length, 0);
   assert.equal(warned('transform-origin: 5px 5px').length, 0);
 });
+
+test("a nested <svg>'s own place and size are read by the same rules, in its parent's units", () => {
+  const fine = 'width="100mm" height="100mm" viewBox="0 0 1000 1000"';
+  const inside = (attrs, opts, page = fine) =>
+    boxOf(read(page, `<svg viewBox="0 0 10 10" ${attrs}><rect width="10" height="10"/></svg>`, opts));
+  const is = (got, cx, rx, what) => {
+    absClose(got.cx, cx, 1e-6, `${what}: centre`);
+    absClose(got.rx, rx, 1e-6, `${what}: half width`);
+  };
+  is(inside('x="10mm" width="50mm" height="50mm"'), 35, 25, 'mm');
+  is(inside('x="100" width="500" height="500"'), 35, 25, 'plain numbers, ten to the mm');
+  is(inside('x="10%" width="50%" height="50%"'), 35, 25, 'percentages');
+  is(inside('width="50" height="50"', { unit: 2 }, 'viewBox="0 0 100 100"'), 50, 50, 'unit given, once and not twice');
+});
+
+test('a percentage of a page sized in plain numbers is of that many units when unit is given', () => {
+  const drawn = read('width="100" height="50"', '<line x1="0" y1="0" x2="100%" y2="100%"/>', { unit: 2 });
+  boxIs(drawn, { cx: 100, cy: 50, rx: 100, ry: 50 }, 'whole page');
+  assert.deepEqual([drawn.width, drawn.height], [200, 100]);
+});
+
+test('a page of no size draws nothing, and is not refused for a length in mm in it', () => {
+  for (const width of ['0mm', '-5mm']) {
+    const drawn = read(`width="${width}" height="10mm" viewBox="0 0 9 9"`, '<circle cx="1" cy="1" r="5mm"/>');
+    assert.equal(drawn.strokes.length, 0, width);
+  }
+});
+
+test('display and visibility are read as a browser reads them: the style wins, the last one said, in any case', () => {
+  const names = (body, page = PAGE) => read(page, body).strokes.map((s) => s.name);
+  const line = (id, more) => `<line id="${id}" x2="10" y2="10" ${more}/>`;
+  assert.deepEqual(names(line('a', 'display="none" style="display:inline"')), ['a']);
+  assert.deepEqual(names(line('a', 'style="visibility:hidden; visibility:visible"')), ['a']);
+  assert.deepEqual(names(line('a', 'style="Display:NONE"') + line('b', 'style="VISIBILITY: Hidden !important"')), []);
+  assert.deepEqual(names(line('a', ''), `${PAGE} display="none"`), [], 'the whole drawing');
+});

@@ -7,6 +7,8 @@ bump: patch
 - `cad machine` writes the task's `sheet`, `region` and `volume` as numbers. Before, a figure the
   assembly gives as an expression was copied as written: the drawing arm's sheet stood at
   `["arm.near + arm.sheet_h / 2", 0, 0]`, and is now at `[144, 0, 0]`.
+- `cad machine` writes the pen servo's angles (`pen`) as numbers too: an expression there reached the lines that `send.mjs`
+  sends to the board.
 - `cad plot` draws a shape's length in mm, cm or in at that size, takes a percentage of the right side of the page, leaves
   out shapes hidden by `visibility`, and says its tolerance to three figures (from @rulecad/robots).
 

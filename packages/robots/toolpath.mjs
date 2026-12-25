@@ -167,7 +167,13 @@ function attempt(c, strokes, opts, elbow) {
   let last = home ? { q: home, p: tip(c, home) } : null;
   strokes.forEach((s, i) => {
     const pts = s.points.map(world);
-    let start = solve(pts[0], last?.q);
+    let start = solve(pts[0], last?.q),
+      from = last?.q;
+    if (!start.ok && last && start.method === 'numeric') {
+      // the last stroke's end is one start of many: the pen is up, so the arm may turn round to reach this one
+      start = solve(pts[0]);
+      from = undefined;
+    }
     if (!start.ok) {
       report(i, s, 0, pts[0], start);
       return;
@@ -185,9 +191,10 @@ function attempt(c, strokes, opts, elbow) {
         if (!lift) return;
         if (lift.q.length > 1) moves.push(lift);
         last = { q: ru.q, p: up };
+        if (from) from = ru.q;
       }
       const above = liftOf(pts[0]),
-        ra = solve(above, last?.q ?? start.q);
+        ra = solve(above, from ?? start.q);
       if (!ra.ok) {
         report(i, s, 0, above, ra);
         return;
