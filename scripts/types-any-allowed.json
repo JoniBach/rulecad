@@ -34,8 +34,6 @@
   "packages/model-link/model.d.mts: spread() returns",
   "packages/model-link/model.d.mts: fromShapes(list)",
   "packages/model-link/model.d.mts: slotOk(s)",
-  "packages/model-link/model.d.mts: partsOf(m)",
-  "packages/model-link/model.d.mts: partsOf() returns",
   "packages/model-link/nodes.d.mts: numbers(n)",
   "packages/model-link/nodes.d.mts: opt(node)",
   "packages/model-link/nodes.d.mts: opt() returns",

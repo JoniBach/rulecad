@@ -50,14 +50,31 @@ export function satisfies(version, range) {
 }
 
 // ---------- what changed ----------
+// A snapshot is refused by name where compare() could not read it: which of the two, and what it lacks
+function checkSnapshot(which, s) {
+  const lacks =
+    !s || typeof s !== 'object'
+      ? 'a snapshot'
+      : !s.object || typeof s.object !== 'object'
+        ? "object, the design's .json"
+        : !Array.isArray(s.entries)
+          ? 'entries, the list resolve() gives'
+          : typeof s.js !== 'string'
+            ? "js, the design's code as text"
+            : null;
+  if (lacks) throw new Error(`compare: ${which} is a snapshot of a design, { object, entries, js }: it needs ${lacks}`);
+}
 // compare(before, after) -> { kind: 'major'|'minor'|'patch'|null, reasons }
 // before/after: { object, entries, js } (entries from resolve(), js the design's source).
 /**
- * What changed between two snapshots of a design, and the bump that needs.
+ * What changed between two snapshots of a design, and the bump that needs. A snapshot without its object, entries or js
+ * is refused, by name.
  * @param {Snapshot} before @param {Snapshot} after
  * @returns {{ kind: 'major' | 'minor' | 'patch' | null, reasons: { kind: 'major' | 'minor' | 'patch', text: string }[] }}
  */
 export function compare(before, after) {
+  checkSnapshot('before', before);
+  checkSnapshot('after', after);
   const reasons = [],
     add = (kind, text) => reasons.push({ kind, text });
   const val = (r, name) => r.entries.find((e) => e.name === name);

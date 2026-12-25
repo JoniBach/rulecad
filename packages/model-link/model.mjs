@@ -1,5 +1,6 @@
 // A model's own data (@rulecad/model-link): its corners on a grid and its triangles, its parts, and the placed-shapes
 // form spread out into one model. Data only. Runs in browsers and Node.
+import { refuse, kindOf } from './refuse.mjs';
 /**
  * @typedef {import('./model-link.mjs').Triangle} Triangle
  * @typedef {import('./model-link.mjs').Model} Model
@@ -31,7 +32,7 @@ export const SLOT_PROBLEM = `a part's filament slot must be a whole number from 
 
 /**
  * A model ({ q, p, t }) from triangles, three corners [x, y, z] each, shared corners merged on a grid about a
- * five-thousandth of the model's size.
+ * five-thousandth of the model's size (q, in mm: a corner moves by up to half of it along each axis).
  * @param {Triangle[]} tris @returns {{ q: number, p: number[], t: number[] }}
  */
 export function fromTriangles(tris) {
@@ -69,8 +70,21 @@ export function fromTriangles(tris) {
 }
 
 // fromParts([{ name, role, label, triangles }]) -> { q, p, t, parts }: shared corners merged across parts.
-/** @param {{ name: string, role?: 'part' | 'support' | 'reference', label?: string, slot?: number, triangles: Triangle[] }[]} list @returns {{ q: number, p: number[], t: number[], parts: any[] }} */
+/** A model from its parts, one or more, all on one grid. @param {{ name: string, role?: 'part' | 'support' | 'reference', label?: string, slot?: number, triangles: Triangle[] }[]} list @returns {{ q: number, p: number[], t: number[], parts: any[] }} */
 export function fromParts(list) {
+  if (!Array.isArray(list) || !list.length)
+    refuse('link.input', `fromParts: give the model's parts, [{ name, triangles }, …] (got ${kindOf(list)})`, {
+      field: 'list',
+      got: list,
+    });
+  list.forEach((x, i) => {
+    if (!Array.isArray(x?.triangles))
+      refuse(
+        'link.input',
+        `fromParts: part ${i + 1} needs its triangles, a list of three [x, y, z] corners each (got ${kindOf(x?.triangles)})`,
+        { field: `list[${i}].triangles`, got: x?.triangles },
+      );
+  });
   const m = fromTriangles(list.flatMap((x) => x.triangles)),
     parts = [];
   // fromTriangles drops triangles that snapping collapses, so count each part's survivors in order
@@ -95,7 +109,7 @@ export function fromParts(list) {
 }
 
 // Triangles in mm: [[[x,y,z] ×3], …], all of them or one part's ([name, role, label, first, count]).
-/** The model's triangles, or one part's. @param {Model} m @param {any[]} [part] @returns {Triangle[]} */
+/** The model's triangles in mm, or one part's. @param {Model} m @param {any[]} [part] one of partsOf(m) @returns {Triangle[]} */
 export function triangles(m, part) {
   const v = (i) => [m.p[3 * i] * m.q, m.p[3 * i + 1] * m.q, m.p[3 * i + 2] * m.q],
     out = [];
@@ -105,7 +119,9 @@ export function triangles(m, part) {
 }
 
 /**
- * The model's parts, always at least one: [[name, role, label, first, count]]
+ * The model's parts, always at least one: [[name, role, label, first, count, slot?]] (first and count: its run of
+ * triangles). Give one to triangles(m, part) for its triangles.
+ * @param {Model} m @returns {any[][]}
  */
 export const partsOf = (m) =>
   m.parts?.length ? m.parts.filter((x) => x[1] !== 'pose') : [['body', 'part', m.title || 'model', 0, m.t.length / 3]];

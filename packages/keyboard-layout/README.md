@@ -28,7 +28,8 @@ width(layout)  // 4: the widest row, in key units
 depth(layout)  // 2 rows
 ```
 
-- A key is a label (`"Q"`, 1u wide), `[label, units]`, or an object with `label`, `u` and any other properties.
+- A key is a label (`"Q"`, 1u wide), `[label, units]`, or an object with `label`, `u` and any other properties. A width
+  is a number above 0: text (`["Tab", "1.5"]`), 0 or less is refused, naming the key.
 - A row is a list of keys, or an object whose other properties apply to every key in it. `defaults` apply to every
   key, and a key's own properties win. `"@label"` means the key's own label.
 - Rows run back to front and start at the same left edge. `x` and `y` are each key's centre in key units, with the
@@ -53,7 +54,8 @@ console.log(JSON.stringify(layout.rows), notes.length);
 
 Rows, widths, gaps and legends come across, and a shifted legend ("!" over "1") becomes `legend2`. What this format
 has no place for (rotated keys, rows nudged up or down, tall or stepped keys such as ISO Enter) is listed in `notes`,
-and those keys keep their place in the row. With the `cad` command: `npx cad import-kle layout.json keyboard/mine`.
+and those keys keep their place in the row. Decals (text or pictures on the case) and ghosted keys are left out, their
+space kept, and `notes` says how many. With the `cad` command: `npx cad import-kle layout.json keyboard/mine`.
 
 ## Stability
 

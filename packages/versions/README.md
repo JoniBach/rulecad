@@ -23,6 +23,7 @@ compare(before, after)   // { kind: 'major', reasons: [{ kind: 'major', text: 'i
 bump('1.4.2', 'major')   // '2.0.0'
 ```
 
+A snapshot needs all three of `object`, `entries` and `js`: `compare` refuses one without, saying which it lacks.
 Every reason is a short line you can put straight into a changelog. Where releases are kept is up to you (git tags,
 files, a database): this package only reads and compares.
 

@@ -277,6 +277,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 
 | Code | Levels | What it means | What to do |
 |---|---|---|---|
+| `fit.input` | refused | What was given cannot be measured: a mesh that is not a list of faces or has none, a face that is not three or more [x, y, z] corners of numbers, a reach that is not above 0 mm, or a point that is not [x, y, z]. | Give each mesh as a solid's faces ([[x, y, z], …] each) and the reach in mm; the error's field says which was refused. |
 | `worker.call` | refused | The worker was asked for a call it does not have: the page's worker.mjs and the worker's module, dist/worker.mjs, are from different versions of the package. | Serve dist/worker.mjs from the same version of the package as worker.mjs, or ask only for the calls the message lists. |
 | `worker.cancelled` | refused | The call was still waiting when cancel() or close() stopped the worker, so it has no answer. | Nothing to do when the page stopped it on purpose. Ask again and a new worker is started. |
 | `worker.failed` | refused | The worker stopped, or its module did not load, so no call waiting on it will be answered. | Check that dist/worker.mjs is served at the address the message gives (give { url } if it is somewhere else) and look in the browser's console for the error in it; then ask again. |
@@ -788,6 +789,9 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | Code | Levels | What it means | What to do |
 |---|---|---|---|
 | `link.data` | warn, fail | A model link's data, read field by field: a field the page does not know is left out with a warning (the link may come from a newer cad); a field of the wrong kind fails, naming its path. | Make the link again with cad link from the design; for a warning, update the viewer to the version that made the link. |
+| `link.input` | refused | A function that makes or writes a model was not given one: fromParts without its parts or their triangles, or stl or threemf without a model. | Give fromParts [{ name, triangles }, …], and stl and threemf what fromTriangles, fromParts or decode gives; for triangles as they are, use stlFile([triangles]). |
+| `link.limit` | refused | GitHub refused to send a short link's data: it answers a limited number of requests an hour from one internet connection. | Wait as long as the message says (the error's minutes, null where GitHub gave no time), then open the link again. |
+| `link.stl` | refused | The bytes given to fromSTL are not an STL file: not text that reads as one, and not of the size a binary one's count of triangles gives (extra: how many bytes too many). | Save the model as an STL again and check that the file copied whole; a 3MF, STEP or OBJ file has to be exported as STL first. |
 
 ## @rulecad/motors
 
