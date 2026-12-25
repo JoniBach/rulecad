@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "uses": [
     "x1c",
-    "petg"
+    "petg",
+    "mechanisms"
   ],
   "material": "PETG",
   "engine": "manifold",
@@ -16,7 +17,7 @@
   },
   "variables": {
     "height": {
-      "value": 6,
+      "value": "mechanisms.height",
       "unit": "mm",
       "rule": "How tall it prints: the flexures' width"
     },
@@ -26,7 +27,7 @@
       "rule": "The least gap that prints apart"
     },
     "round": {
-      "value": 1,
+      "value": "mechanisms.round",
       "unit": "mm",
       "rule": "Rounds where flexures meet blocks, and on every inside corner"
     },
@@ -46,26 +47,26 @@
       "rule": "The guide leaves' thickness at their ends"
     },
     "guide_gap": {
-      "value": 6,
+      "value": "mechanisms.guide_gap",
       "unit": "mm",
       "rule": "Between the guide's leaves"
     },
     "taper": {
-      "value": 0.6,
+      "value": "mechanisms.taper",
       "rule": "How far the guide leaves taper towards their middles"
     },
     "block": {
-      "value": 3,
+      "value": "mechanisms.block",
       "unit": "mm",
       "rule": "The guide's blocks"
     },
     "wall": {
-      "value": 3,
+      "value": "mechanisms.wall",
       "unit": "mm",
       "rule": "The frame's walls"
     },
     "plunger_w": {
-      "value": 6,
+      "value": "mechanisms.mover",
       "unit": "mm",
       "rule": "The plunger's width"
     },
@@ -134,12 +135,12 @@
       "rule": "Segments round a circle"
     },
     "up": {
-      "value": 90,
-      "unit": "degrees",
+      "value": "mechanisms.upright",
+      "unit": "deg",
       "rule": "The leaf hangs straight down from the plunger"
     },
     "one_third": {
-      "value": 0.3333333333,
+      "value": "1 / 3",
       "rule": "A third"
     }
   }

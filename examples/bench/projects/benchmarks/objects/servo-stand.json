@@ -4,7 +4,9 @@
   "title": "SG90 stand",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "sg90",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "A solid block with a pocket from the top for an SG90: the first layer is one plain rectangle. Lie it on its side and clamp the flange to read stall torque off a scale.",
@@ -20,12 +22,12 @@
       "rule": "Round its 12.2 mm case"
     },
     "body": {
-      "value": 22.7,
+      "value": "sg90.body_width",
       "unit": "mm",
       "rule": "The case, length"
     },
     "across": {
-      "value": 12.2,
+      "value": "sg90.body_depth",
       "unit": "mm",
       "rule": "The case, width"
     },
@@ -55,12 +57,12 @@
       "rule": "The first layer, long enough for a G-clamp each side"
     },
     "flange_t": {
-      "value": 2.4,
+      "value": "x1c.layer * 12",
       "unit": "mm",
       "rule": "Twelve layers"
     },
     "spacing": {
-      "value": 27.5,
+      "value": "sg90.mount_hole_spacing",
       "unit": "mm",
       "rule": "Between the tabs' holes"
     },
@@ -80,7 +82,7 @@
       "rule": "Its height"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

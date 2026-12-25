@@ -69,6 +69,32 @@ export function unruled(object, file) {
 }
 
 /**
+ * How many of an object's variables are bare numbers: a number typed into the design, with a sentence beside it at
+ * most, rather than an expression on a rule set or on other variables. A number with a source of its own is not bare.
+ * It is a note (info), never a fault: some figures are one design's own. It says how much of a design is worked out
+ * from figures that say where they come from (issue #544).
+ * @param {{ variables?: Record<string, any> }} object the object's JSON, as written
+ * @returns {Finding[]} one finding, `vars.literal`, its values { literal, total }; none for an object with no variables
+ */
+export function literalShare(object) {
+  const variables = object?.variables && typeof object.variables === 'object' ? Object.values(object.variables) : [],
+    total = variables.length,
+    literal = variables.filter((v) => typeof v?.value === 'number' && !v.source).length;
+  if (!total) return [];
+  const count = `${literal} of ${total} variable${total === 1 ? '' : 's'} ${literal === 1 ? 'is a bare number' : 'are bare numbers'}`;
+  return [
+    {
+      level: 'info',
+      text: literal
+        ? `${count}, not worked out from a rule set or another variable: a figure two designs share belongs in a rule set (rules/<set>.json), with its kind and source`
+        : count,
+      code: 'vars.literal',
+      values: { literal, total },
+    },
+  ];
+}
+
+/**
  * The files a check of an object reads against their schemas: the object's JSON, the workspace's own rule sets it uses
  * (for "printer", the project's printer's) and the problems it reads. `rules: false` leaves the rule sets out, for the
  * check made before the build.
@@ -177,7 +203,7 @@ async function madeFindings(d, b, tag, how) {
 
 /**
  * An object's findings, as `cad check <project>/<object>` gives them, a circuit board's included: its files against
- * their schemas, the units, variables with no rule, raw numbers in its code, then a printed object's print checks,
+ * their schemas, the units, variables with no rule, the share that are bare numbers, raw numbers in its code, then a printed object's print checks,
  * mechanism, fixings, seats, pins, analyses and estimates, or a board's own checks (design rules, the fab's limits,
  * the matrix). `about` is what the findings are about: the object, its title and version, and for a printed object
  * the values set, its orientation, its parts and whether its print checks were kept from an earlier check.
@@ -198,7 +224,8 @@ async function checkObjectHere(d, b, { set = {}, tag, raw } = {}) {
     title = `${b.object.title || b.object.name}${d.variant ? ` (${d.variant})` : ''}`,
     version = b.object.version || '0.0.0';
   // The files first: the object's JSON, the workspace's own rule sets it uses and its problems, against their schemas
-  const schemaProblems = fileFindings(d, readJson(d.json)); // (the file as written: the build adds to the object it reads)
+  const written = readJson(d.json), // (the file as written: the build adds to the object it reads)
+    schemaProblems = fileFindings(d, written);
   const common = [
     ...(schemaProblems.some((x) => x.code === 'schema')
       ? schemaProblems
@@ -210,6 +237,7 @@ async function checkObjectHere(d, b, { set = {}, tag, raw } = {}) {
       refs: { file: own(d.json), path: u.path, variable: u.name },
     })),
     ...unruled(b.object, own(d.json)),
+    ...literalShare(written),
     ...rawFindings(raw ?? rawNumbers(d, b)),
   ];
   if (b.circuit) return { about: { object, title, version }, findings: [...common, ...(await boardChecks(b, d))] };

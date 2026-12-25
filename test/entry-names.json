@@ -284,6 +284,7 @@
     "checkAssembly",
     "checkObject",
     "fileFindings",
+    "literalShare",
     "openFails",
     "printChecks",
     "setSuffix",

@@ -1062,6 +1062,11 @@ export const codes = {
     meaning: 'There is no variable by that name.',
     fix: 'Use one of the variables the message lists, or add it with --new, a unit and a rule.',
   },
+  'vars.literal': {
+    levels: ['info'],
+    meaning: "How many of the design's variables are bare numbers, out of all of them.",
+    fix: 'Nothing to do for a figure this design alone uses; put one that two designs share in a rule set, with its kind and source, and read it from there.',
+  },
   'versions.link': {
     levels: ['refused'],
     meaning: 'cad would unpack or read a released version through a link, so it did not.',

@@ -4,14 +4,15 @@
   "title": "Seats coupon",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "bearing-608"
   ],
   "engine": "manifold",
   "description": "A 608 bearing's pocket at three printed clearances, from a press to a slip: print once per filament, press a bearing into each, and write the one that holds without cracking into the printer's rules (press and slip).",
   "variables": {
-    "bore": { "value": 8, "unit": "mm", "rule": "A 608's bore (bearing-608)" },
-    "outer": { "value": 22, "unit": "mm", "rule": "A 608's outside diameter (bearing-608)" },
-    "bearing_width": { "value": 7, "unit": "mm", "rule": "A 608's width (bearing-608)" },
+    "bore": { "value": "bearing_608.bore", "unit": "mm", "rule": "A 608's bore (bearing-608)" },
+    "outer": { "value": "bearing_608.outer_diameter", "unit": "mm", "rule": "A 608's outside diameter (bearing-608)" },
+    "bearing_width": { "value": "bearing_608.width", "unit": "mm", "rule": "A 608's width (bearing-608)" },
     "press_tight": { "value": -0.1, "unit": "mm", "rule": "Row one: a tight press, printed clearance across" },
     "press_mid": { "value": -0.05, "unit": "mm", "rule": "Row two: the press the printer's rules start from" },
     "slip": { "value": 0.1, "unit": "mm", "rule": "Row three: a slip by hand" },

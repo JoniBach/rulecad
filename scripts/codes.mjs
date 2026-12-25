@@ -587,6 +587,7 @@ export const CAD_CHECKS = [
   ['cad', 'schema'],
   ['cad', 'units'],
   ['cad', 'var.no-rule'],
+  ['cad', 'vars.literal'],
   ['cad', 'lint.numbers'],
   ['cad', 'object.no-name'],
   ['cad', 'print.reference'],

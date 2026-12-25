@@ -4,7 +4,9 @@
   "title": "Fit bar",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks",
+    "nema17"
   ],
   "engine": "manifold",
   "description": "Stepped holes, D-bores and M3 pilots in one solid block, all blind from the top so the first layer is a plain rectangle. Numbers 3, 4 and 5 on the measuring sheet.",
@@ -53,7 +55,7 @@
       "rule": "Deep enough to gauge with a drill shank or calipers"
     },
     "bore_from": {
-      "value": 5,
+      "value": "nema17.shaft_diameter",
       "unit": "mm",
       "rule": "Row 2, D-bores for the 5 mm NEMA shaft: drawn diameter"
     },
@@ -78,17 +80,17 @@
       "rule": "An M3 × 10 and more"
     },
     "label": {
-      "value": 3.2,
+      "value": "benchmarks.figure",
       "unit": "mm",
       "rule": "Figure height: about eight lines"
     },
     "stroke": {
-      "value": 0.5,
+      "value": "benchmarks.stroke",
       "unit": "mm",
       "rule": "Stroke, over a line wide"
     },
     "emboss": {
-      "value": 0.4,
+      "value": "x1c.layer * 2",
       "unit": "mm",
       "rule": "Two layers proud"
     },
@@ -98,7 +100,7 @@
       "rule": "What bore() draws for the press fit before compensation, 5 - 2 × 0.02"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

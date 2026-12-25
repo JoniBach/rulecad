@@ -4,7 +4,9 @@
   "title": "Mesh rig",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks",
+    "nema17"
   ],
   "engine": "manifold",
   "description": "A plate with two pins, bolted to the stand's front on its four holes: one spur pair, each with a lever, to find what a printed mesh passes on. Number 12 on the sheet.",
@@ -73,41 +75,41 @@
       "rule": "Over the four holes"
     },
     "plate": {
-      "value": 4,
+      "value": "x1c.layer * 20",
       "unit": "mm",
       "rule": "Twenty layers"
     },
     "corner": {
-      "value": 3,
+      "value": "benchmarks.corner",
       "unit": "mm",
       "rule": "Corners rounded"
     },
     "spacing": {
-      "value": 31,
+      "value": "nema17.mount_hole_spacing",
       "unit": "mm",
       "rule": "The stand's hole square"
     },
     "teeth_a": {
-      "value": 14,
+      "value": "benchmarks.rig_pinion",
       "rule": "The pinion"
     },
     "teeth_b": {
-      "value": 42,
+      "value": "benchmarks.rig_wheel",
       "rule": "The wheel, three times as many"
     },
     "module": {
-      "value": 1,
+      "value": "benchmarks.module",
       "unit": "mm",
       "rule": "The shoulder's"
     },
     "shift": {
-      "value": 0.2,
+      "value": "benchmarks.rig_shift",
       "rule": "14 teeth need at least 0.19"
     },
     "backlash": {
-      "value": 0.2,
+      "value": "benchmarks.rig_backlash",
       "unit": "mm",
-      "rule": "Change this to the card's winner",
+      "rule": "The card's winner: set it in rules/benchmarks.json",
       "tweak": {
         "min": 0,
         "max": 0.5
@@ -139,7 +141,7 @@
       "rule": "Pinion to wheel, as mesh() gives it for 14 teeth shifted 0.2 on 42: the assembly's check holds it to that"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

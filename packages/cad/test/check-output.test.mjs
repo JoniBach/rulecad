@@ -97,7 +97,8 @@ test('a short check ends with its tally, which names only the levels it has, and
     const out = cad('check', 'home/block');
     const lines = out.trimEnd().split('\n');
     // (a level with none is left out: nothing failing, no "fail")
-    assert.match(lines.at(-1), /^ {2}\d+ pass$/, out);
+    // (its one note: how many of its variables are bare numbers, issue #544)
+    assert.match(lines.at(-1), /^ {2}\d+ pass, 1 note$/, out);
     assert.doesNotMatch(out, /fail/i, out);
     const all = marked(out);
     assert.equal(new Set(all).size, all.length, out);
