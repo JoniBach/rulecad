@@ -109,12 +109,14 @@ test('docs relative links: the root README and every document under docs/ link o
 
 test('docs relative links: a path to a document written in the kit (docs/....md) names a file that is there', () => {
   // as in "the specification is `docs/fixings-and-frames.md`": a moved document leaves these behind. The records of
-  // what was (the working papers in docs/internal, CHANGELOGs and change notes) name files as they were then.
+  // what was (the working papers in docs/internal, CHANGELOGs and change notes) name files as they were then. So do
+  // the wiki's pages (wiki/), which are dated reviews and reports, published as they were written.
   const files = walk(
     '',
     (p) =>
       /\.(md|mjs|js|json)$/.test(p) &&
       !p.startsWith('docs/internal/') &&
+      !p.startsWith('wiki/') &&
       !p.startsWith('test/') &&
       !/(^|\/)(CHANGELOG\.md|changes\/)/.test(p) &&
       p !== 'package-lock.json',
