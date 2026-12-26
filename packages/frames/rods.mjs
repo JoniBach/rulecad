@@ -14,7 +14,8 @@
 // in. A carriage's frame: x along the beam about its middle, y and z as a holder's. Units: mm, N, N m, kg, grams.
 import jscad from '@jscad/modeling';
 import { hole, holeModel, fixingModel, engagement, counterbore, DEFAULTS as FIX } from '@rulecad/fixings';
-import { SETS, setNames, needThreads } from './catalogue.mjs';
+import { SETS, needThreads } from './catalogue.mjs';
+import { known, ownSet, setOf } from './part-set.mjs';
 import {
   FITTING_DEFAULTS,
   options,
@@ -136,27 +137,6 @@ export const ROD_DEFAULTS = {
 // ---------- the sets ----------
 // each rod layout's and rod carriage's bearing set, so that rodMargin reads the set the model was made from
 const BEARING_SETS = new WeakMap();
-// (the kit's sets of a part, by its index: loaded or not)
-const known = (part) => setNames(part).sort();
-// the sets read from given (given.sets, else given.load) rather than the kit's: a layout says which, so that a finding
-// can say whose figure it took (a workspace's own copy, measured, or the kit's)
-const OWN_SETS = new WeakSet();
-// a set by name for a guide or a drive: given.sets first, then given.load, then the kit's; refused by name where it is
-// not a set of the part asked for. Every set a rod guide, its drive and its endstop read comes through here with given.
-const setOf = (what, key, part, name, given) => {
-  const mine = given?.sets?.[name] ?? given?.load?.(name),
-    s = mine ?? SETS[String(name ?? '').toLowerCase()];
-  if (!s || s.part !== part)
-    refuse(
-      'frames.input',
-      `${what}: ${key} is a ${part.replace('_', ' ')}'s rule set, one of ${known(part).join(', ') || 'none'}, or a rule set of your own whose part is ${part} (got ${shown(name)})`,
-      { field: key, got: name },
-    );
-  if (mine && typeof mine === 'object') OWN_SETS.add(mine);
-  return s;
-};
-/** @returns {boolean} whether a set was read from given (a workspace's own copy) rather than the kit @param {object} s */
-const ownSet = (s) => OWN_SETS.has(s);
 // a set's name as a finding says it: marked where the figure is the user's own set's, not the kit's
 const whose = (name, own) => (own?.includes(name) ? `${name} (your own set)` : name);
 // a motor's mounting figures from its set: the holes in its own frame (x across, y along its body's offset, z along the
@@ -283,10 +263,11 @@ export function rodsLayout(profile, o = {}) {
     'printer',
     'given',
   ]);
-  const p = profileOf(what, profile, o.given ?? {}),
+  const given = o.given ?? {},
+    p = profileOf(what, profile, given),
     F = faceOf(what, p, o.face);
-  const rod = setOf(what, 'rod', 'rod', o.rod ?? 'rod-8', o.given),
-    bearing = setOf(what, 'bearing', 'linear_bearing', o.bearing ?? 'lm8uu', o.given);
+  const rod = setOf(what, 'rod', o.rod ?? 'rod-8', { given }),
+    bearing = setOf(what, 'linear_bearing', o.bearing ?? 'lm8uu', { key: 'bearing', given });
   const d = fig(rod, 'diameter'),
     D = fig(bearing, 'outer_diameter'),
     Lb = fig(bearing, 'length');
@@ -296,8 +277,8 @@ export function rodsLayout(profile, o = {}) {
       `${what}: ${bearing.name}'s ${mm(fig(bearing, 'bore'))} mm bore does not run on ${rod.name}'s ${mm(d)} mm rod`,
       { field: 'sizes' },
     );
-  const screw = o.screw != null ? setOf(what, 'screw', 'leadscrew', o.screw, o.given) : null,
-    nut = screw ? setOf(what, 'nut', 'nut', o.nut ?? 't8-nut', o.given) : null;
+  const screw = o.screw != null ? setOf(what, 'leadscrew', o.screw, { key: 'screw', given }) : null,
+    nut = screw ? setOf(what, 'nut', o.nut ?? 't8-nut', { given }) : null;
   if (screw && Math.abs(fig(nut, 'diameter') - fig(screw, 'diameter')) > 1e-6)
     refuse(
       'frames.fit',
@@ -305,15 +286,15 @@ export function rodsLayout(profile, o = {}) {
       { field: 'sizes' },
     );
   const support =
-    screw && o.support !== null ? setOf(what, 'support', 'bearing', o.support ?? 'bearing-608', o.given) : null;
+    screw && o.support !== null ? setOf(what, 'bearing', o.support ?? 'bearing-608', { key: 'support', given }) : null;
   if (support && fig(support, 'bore') < fig(screw, 'diameter') - 1e-6)
     refuse(
       'frames.fit',
       `${what}: ${support.name}'s ${mm(fig(support, 'bore'))} mm bore is smaller than ${screw.name}`,
       { field: 'sizes' },
     );
-  const coupler = o.motor != null ? setOf(what, 'coupler', 'coupler', o.coupler ?? 'coupler-5-8', o.given) : null,
-    motorSet = o.motor != null ? setOf(what, 'motor', 'motor', o.motor, o.given) : null,
+  const coupler = o.motor != null ? setOf(what, 'coupler', o.coupler ?? 'coupler-5-8', { given }) : null,
+    motorSet = o.motor != null ? setOf(what, 'motor', o.motor, { given }) : null,
     motor = motorSet ? motorFigures(what, motorSet) : null;
   if (motor && !screw)
     refuse('frames.input', `${what}: a motor drives the carriage through a screw: give screw (t8-screw)`, {
@@ -820,10 +801,11 @@ export function motorPlateModel(profile, o = {}) {
     refuse('frames.input', `${what}: motor is the motor's rule set, one of ${known('motor').join(', ')}`, {
       field: 'motor',
     });
-  const p = profileOf(what, profile, o.given ?? {}),
+  const given = o.given ?? {},
+    p = profileOf(what, profile, given),
     F = faceOf(what, p, o.face),
     k = partSetup(what, o),
-    moSet = setOf(what, 'motor', 'motor', o.motor, o.given),
+    moSet = setOf(what, 'motor', o.motor, { given }),
     mo = motorFigures(what, moSet),
     gap = ROD_DEFAULTS.gap.value,
     wall = ROD_DEFAULTS.wall.value;
@@ -836,7 +818,7 @@ export function motorPlateModel(profile, o = {}) {
       { field: 'height', got: o.height },
     );
   // (the default coupler read as any other set: given's copy of coupler-5-8 before the kit's)
-  const c58 = o.coupler == null ? setOf(what, 'coupler', 'coupler', 'coupler-5-8', o.given) : null,
+  const c58 = o.coupler == null ? setOf(what, 'coupler', 'coupler-5-8', { given }) : null,
     cs =
       o.coupler ??
       (Math.abs(fig(c58, 'bore_a') - mo.shaft.d) < 1e-6
@@ -1393,8 +1375,9 @@ export function rodCarriage(m, o = {}) {
 export function endstopMountModel(profile, o = {}) {
   const what = 'endstopMountModel';
   options(what, o, ['switch', 'face', 'toward', 'load', 'thread', 'nut', 'printer', 'material', 'given']);
-  const p = profileOf(what, profile, o.given ?? {}),
-    sw = setOf(what, 'switch', 'switch', o.switch ?? 'endstop-10t85', o.given),
+  const given = o.given ?? {},
+    p = profileOf(what, profile, given),
+    sw = setOf(what, 'switch', o.switch ?? 'endstop-10t85', { given }),
     k = partSetup(what, o),
     toward = o.toward ?? 1;
   if (![1, -1].includes(toward))

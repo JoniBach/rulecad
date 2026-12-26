@@ -11,7 +11,8 @@
 // clamp's the carriage's top, the idler block's its own end toward a. Units: mm, N, kg, grams.
 import jscad from '@jscad/modeling';
 import { hole, holeModel, fixingModel, counterbore, washerModel, engagement } from '@rulecad/fixings';
-import { SETS, peek, setNames } from './catalogue.mjs';
+import { peek } from './catalogue.mjs';
+import { known, setOf } from './part-set.mjs';
 import { FITTING_DEFAULTS, options, profileOf, printerOf, ccw, combine, screwOf, sold, slotSide } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, bendMargin } from './panel.mjs';
 import { isNum, shown, mm2 as mm, r3, up, finding, fig, keep, ruleAt } from '@rulecad/fixings/internal';
@@ -111,23 +112,11 @@ export const BELT_DEFAULTS = {
 };
 
 // ---------- the sets ----------
-// (the kit's sets of a part, by its index: loaded or not)
-const known = (part) => setNames(part).sort();
-const setOf = (what, key, part, name) => {
-  const s = SETS[String(name ?? '').toLowerCase()];
-  if (!s || s.part !== part)
-    refuse(
-      'frames.input',
-      `${what}: ${key} is a ${part}'s rule set, one of ${known(part).join(', ') || 'none'} (got ${shown(name)})`,
-      { field: key, got: name },
-    );
-  return s;
-};
 /** A belt's, a pulley's and an idler's figures from their sets, checked against each other. @internal */
 function setsOf(what, o) {
-  const belt = setOf(what, 'belt', 'belt', o.belt ?? 'gt2-belt-6'),
-    pulley = setOf(what, 'pulley', 'pulley', o.pulley ?? 'pulley-gt2-20'),
-    idler = setOf(what, 'idler', 'idler', o.idler ?? 'idler-gt2-toothed-20');
+  const belt = setOf(what, 'belt', o.belt ?? 'gt2-belt-6'),
+    pulley = setOf(what, 'pulley', o.pulley ?? 'pulley-gt2-20'),
+    idler = setOf(what, 'idler', o.idler ?? 'idler-gt2-toothed-20');
   const p = fig(belt, 'pitch'),
     w = fig(belt, 'width');
   if (Math.abs(fig(pulley, 'pitch') - p) > 1e-9 || Math.abs(fig(pulley, 'belt_width') - w) > 1e-9)
@@ -196,7 +185,7 @@ function setsOf(what, o) {
 }
 // a motor's figures a plate takes: its square of mounting holes, their thread, its boss, its shaft, its body
 function motorOf(what, name) {
-  const s = setOf(what, 'motor', 'motor', name),
+  const s = setOf(what, 'motor', name),
     pattern = fig(s, 'mount_pattern'),
     sp = fig(s, 'mount_hole_spacing'),
     thread = fig(s, 'mount_hole_thread');

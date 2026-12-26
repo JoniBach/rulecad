@@ -7,19 +7,30 @@
 // Every gear is drawn flat: its axis along z, its first tooth on +x, its face on the bed at z = 0. A spur gear printed
 // this way has its teeth in the layers, where the filament is strongest, and needs no supports. Units: mm, degrees.
 //
-// This is the package's core: the code planetary.mjs, contact.mjs, tooth.mjs, worm.mjs and diagram.mjs build on. They
+// This is the package's core: the code kinds.mjs, mesh.mjs, printing.mjs, planetary.mjs, contact.mjs, tooth.mjs,
+// worm.mjs and diagram.mjs build on (what a kind of gear is, how two mesh and how one prints are the first three). They
 // import it, and gears.mjs gathers them all, so no module imports one that imports it back (a loop that a loader
 // without cycle support, such as the JSCAD web app's, goes round until the stack runs out: issue #278). The checks on
 // what it is given are in checks.mjs, which imports nothing, so planetary.mjs and worm.mjs make the same ones.
 import jscad from '@jscad/modeling';
 import { torqueNmm, saysTorque } from './torque.mjs';
-import { isNum, shown, size, whole, between, common as checkCommon } from './checks.mjs';
+import {
+  isNum,
+  shown,
+  size,
+  whole,
+  between,
+  common as checkCommon,
+  fmt,
+  involute as inv,
+  TOLERANCE,
+  toleranceOf,
+} from './checks.mjs';
 
 const { extrudeFromSlices, slice } = jscad.extrusions;
 const { mat4 } = jscad.maths;
 
 const DEG = Math.PI / 180;
-const inv = (a) => Math.tan(a) - a; // the involute function
 const TAU = 2 * Math.PI;
 
 /**
@@ -298,23 +309,7 @@ export function rackModel(p) {
 // size: 7,196 polygons for a 20-tooth spur of module 1, and slicing, fit, booleans and the build cache paid for them.)
 // An outline in 2D (spurProfile and the others) keeps FINE's unless given a tolerance: contact() measures backlash on
 // it to a hundredth of a millimetre, toothStress() grids it, and the diagrams draw it, all finer than a print needs.
-const TOLERANCE = 0.01;
 const FINE = { root: 3, fillet: 6, flank: 14, round: 4, tip: 3 };
-// The tolerance a gear's parameters ask for: mm, from 0.001 (finer than any printer) to 0.1 (coarser shows on the
-// teeth); or, given none, the default (a solid's) or null (FINE's counts: an outline's). Checked here, not with the
-// shared parameters: planetary() takes a `tolerance` of its own, a ratio's.
-function toleranceOf(what, p, otherwise = TOLERANCE) {
-  if (p?.tolerance == null) return otherwise;
-  return between(
-    what,
-    'tolerance',
-    p.tolerance,
-    0.001,
-    0.1,
-    ' mm (how far the drawn teeth may stray from their true curves)',
-  );
-}
-
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 // The nearest point of the flank to c: a scan, then a golden-section search round the best
 function nearest(flank, q0, q1, c) {
@@ -529,6 +524,9 @@ function loop({ teeth: z, thickness: s, r, rb, ra, rf, fillet, round, grow = 0, 
   return { points: out, counts: h.counts, fillet: h.fillet, round: h.round };
 }
 
+// A ring's rim, as few points as keep its straight edges within tol of the circle, a multiple of four so that its width
+// across x and across y is the rim's own; 96 for an outline drawn finely
+const rimPoints = (d, tol) => (tol == null ? 96 : 4 * Math.ceil(Math.PI / Math.acos(1 - tol / (d / 2)) / 4));
 const circle = (d, n, grow = 0) =>
   Array.from({ length: n }, (_, i) => [
     (d / 2 + grow) * Math.cos((TAU * i) / n),
@@ -618,10 +616,11 @@ function internalOutline(p, grow, tol, counts = null) {
   // the ring's tooth 0 on +x: the spaces' loop has a space on +x, so turn it half a pitch
   const c = Math.cos(Math.PI / g.teeth),
     s = Math.sin(Math.PI / g.teeth),
-    turned = l.points.map(([x, y]) => [x * c - y * s, x * s + y * c]);
+    turned = l.points.map(([x, y]) => [x * c - y * s, x * s + y * c]),
+    rim = counts?.rim ?? rimPoints(g.rim, tol);
   return {
-    loops: [circle(g.rim, 96, grow), reversed(turned)],
-    counts: l.counts,
+    loops: [circle(g.rim, rim, grow), reversed(turned)],
+    counts: { ...l.counts, rim },
     fillet: l.round,
     round: l.fillet,
     model: g,
@@ -689,8 +688,9 @@ function rackOutline(p, grow, tol, counts = null) {
 // A solid from loops at heights: each slice is the loops at a height, grown (a chamfer: drawn smaller there) and turned
 // (a helix), all with the same points, so the walls join point to point. Caps are triangulated with their holes.
 // A twist is cut into slices few enough that each turns its outermost point no more than tol off the true helix
-// between them (the straight edge from slice to slice cuts the corner by r (1 − cos ½θ)).
-function loft(profile, width, { chamfer, twist, slide, scale, tol = TOLERANCE }) {
+// between them (the straight edge from slice to slice cuts the corner by r (1 − cos ½θ)). A slide (a helical rack's)
+// is straight, and needs none.
+function loft(profile, width, { chamfer, twist, slide, apex = false, scale, tol = TOLERANCE }) {
   const [bottom, top] = Array.isArray(chamfer) ? chamfer : [chamfer, 0];
   if (bottom + top >= width)
     throw new Error(`the chamfers (${bottom} and ${top} mm) are as tall as the gear (${width} mm)`);
@@ -703,11 +703,9 @@ function loft(profile, width, { chamfer, twist, slide, scale, tol = TOLERANCE })
       n = 2 * Math.ceil(turns / step / 2); // even, so a slice falls at a herringbone's apex
     for (let i = 1; i < n; i++) zs.push((width * i) / n);
   }
-  if (slide) {
-    const n = Math.ceil(width / 0.5);
-    for (let i = 1; i < n; i++) zs.push((width * i) / n);
-    zs.push(width / 2);
-  }
+  // a slide is straight up the width, so the walls lie on it from one end to the other: only a herringbone's apex, where
+  // it turns back, needs a slice of its own
+  if (apex) zs.push(width / 2);
   if (scale) for (let i = 1; i < 8; i++) zs.push((width * i) / 8); // (straight lines toward the apex: a few slices keep the caps' triangles sound)
   const heights = [...new Set(zs.map((z) => +z.toFixed(9)))].sort((x, y) => x - y);
   const slices = heights.map((z) => {
@@ -788,6 +786,7 @@ export function rack(p) {
   const k = g.helix ? (g.hand === 'left' ? -1 : 1) * Math.tan(g.helix * DEG) : 0;
   return loft((grow) => rackOutline(p, grow, toleranceOf('rack', p), counts).loops, width, {
     chamfer,
+    apex: k !== 0 && g.herringbone,
     ...(k ? { slide: g.herringbone ? (z) => k * Math.min(z, width - z) : (z) => k * z } : {}),
   });
 }
@@ -806,331 +805,6 @@ function chamfers(what, p, width) {
 }
 
 // ---------- meshing ----------
-
-// The working pressure angle of shifted gears: inv αw = inv α + 2 tan α (x1 ± x2) / (z1 ± z2), solved by Newton
-function working(a, sum, zs) {
-  const want = inv(a) + (2 * Math.tan(a) * sum) / zs;
-  let w = a;
-  for (let i = 0; i < 30; i++) w -= (inv(w) - want) / Math.tan(w) ** 2;
-  return w;
-}
-
-/**
- * @typedef {object} MeshResult
- * @property {'external' | 'internal' | 'rack'} kind the second gear's kind
- * @property {number} centre the centre distance they need, mm (for a rack, the pinion's centre above its pitch line)
- * @property {number} ratio turns of the second for one of the first, negative when they turn opposite ways (for a
- *   rack, mm of rack for one turn of the pinion)
- * @property {number} contact the contact ratio, with the overlap ratio added for helical teeth given a width
- * @property {number} overlap the overlap ratio (0 for spur teeth, or with no width)
- * @property {number} thrust the axial push for each newton round the pitch circle (tan of the helix; 0 for a herringbone)
- * @property {number} pressureAngle the working pressure angle where they mesh, degrees
- * @property {number} clearance the least gap under a tip, mm
- * @property {number} backlash mm at the pitch circle
- * @property {string} text the ratio in words
- * @property {import('./finding-type.mjs').Finding[]} findings
- */
-/**
- * How two gears mesh: the centre distance they need (with their profile shifts), the ratio (turns of b for one of a,
- * negative when they turn opposite ways; for a rack, mm for one turn of the pinion), the contact ratio (how many teeth
- * share the load on average: under 1 the drive jumps, under 1.2 it is rough), and findings. Give `centre` (mm) to have
- * a centre distance checked: closer than needed jams the teeth, further adds backlash.
- * Give `width` (mm, the face width) for a helical pair's overlap ratio, added to the contact ratio.
- * @param {GearModel} a @param {GearModel} b @param {{ centre?: number, width?: number }} [o]
- * @returns {MeshResult}
- */
-export function mesh(a, b, { centre, width } = {}) {
-  const out = [],
-    f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
-  for (const [k, g] of [
-    ['a', a],
-    ['b', b],
-  ])
-    if (!g || !['external', 'internal', 'rack'].includes(g.kind))
-      throw new Error(`mesh: ${k} is a gear's model (gearModel, internalModel or rackModel), not ${shown(g)}`);
-  if (a.kind !== 'external' && b.kind !== 'external')
-    throw new Error(`mesh: a ${a.kind} and a ${b.kind} don't mesh: one of them is an outer gear`);
-  if (b.kind === 'external' && a.kind !== 'external') return flip(mesh(b, a, { centre, width }));
-  if (Math.abs(a.module - b.module) > 1e-9)
-    f('fail', `modules differ (${a.module} and ${b.module} mm): teeth of different sizes don't mesh`, 'mesh.module');
-  if (Math.abs(a.pressureAngle - b.pressureAngle) > 1e-9)
-    f(
-      'fail',
-      `pressure angles differ (${a.pressureAngle}° and ${b.pressureAngle}°): the flanks don't roll on each other`,
-      'mesh.pressure',
-    );
-  const m = a.module,
-    al = a.pressureAngle * DEG,
-    pb = Math.PI * m * Math.cos(al);
-  // Helical teeth: the same angle, opposite hands outside each other, the same hand on a ring or a rack
-  const ha = a.helix ?? 0,
-    hb = b.helix ?? 0;
-  if (Math.abs(ha - hb) > 1e-9)
-    f('fail', `helix angles differ (${ha}° and ${hb}°): the teeth cross each other`, 'mesh.helix');
-  else if (ha > 0) {
-    const same = b.kind !== 'external';
-    if ((a.hand === b.hand) !== same)
-      f(
-        'fail',
-        `both are ${a.hand}-handed: ${same ? `a pinion and its ${b.kind === 'rack' ? 'rack' : 'ring'} are of the same hand` : 'outer gears that mesh are of opposite hands'}`,
-        'mesh.helix',
-      );
-    if (!!a.herringbone !== !!b.herringbone) f('fail', 'a herringbone meshes only with a herringbone', 'mesh.helix');
-  }
-  if (centre !== undefined && !isNum(centre))
-    throw new Error(`mesh: centre is a distance in mm (got ${shown(centre)})`);
-  const ra1 = a.tip / 2,
-    rb1 = a.base / 2,
-    r1 = a.pitch / 2,
-    rf1 = a.root / 2;
-  let need,
-    ratio,
-    aw = al;
-  if (b.kind === 'external') {
-    aw = working(al, a.shift + b.shift, a.teeth + b.teeth);
-    need = ((a.teeth + b.teeth) * m * Math.cos(al)) / (2 * Math.cos(aw));
-    ratio = -a.teeth / b.teeth;
-  } else if (b.kind === 'internal') {
-    if (b.teeth <= a.teeth) throw new Error(`mesh: a ring of ${b.teeth} teeth can't hold a pinion of ${a.teeth}`);
-    aw = working(al, b.shift - a.shift, b.teeth - a.teeth);
-    need = ((b.teeth - a.teeth) * m * Math.cos(al)) / (2 * Math.cos(aw));
-    ratio = a.teeth / b.teeth;
-  } else {
-    // a rack
-    need = r1 + a.shift * m; // the pinion's centre above the rack's pitch line
-    ratio = Math.PI * a.pitch; // mm a turn
-  }
-  // Everything from here is judged where the axes are: at the centre given, or else at the one they need. Apart from
-  // their nominal place the gears roll on new pitch circles at a new working pressure angle, cos αw = (rb1 ± rb2) / a
-  // (the line of action stays tangent to both base circles), and the path of contact, cut by the two tip circles,
-  // shortens: a 20 and 40 tooth pair at module 1 has a contact ratio of 1.63 at its 30 mm and 0.74 at 31 mm. (A rack's
-  // flanks keep their slope: moving the pinion off it shortens the rack's share of the path instead.)
-  const at = centre ?? need,
-    given = centre !== undefined && Math.abs(centre - need) > 0.005;
-  let awAt = al,
-    path;
-  // (two outer gears closer than their base circles' radii together, or axes at or past each other, can't roll at all)
-  const crowded = !(at > 0) || (b.kind === 'external' && at < rb1 + b.base / 2);
-  if (b.kind === 'external') {
-    awAt = Math.acos(Math.min(1, (rb1 + b.base / 2) / at));
-    path = Math.sqrt(ra1 ** 2 - rb1 ** 2) + Math.sqrt((b.tip / 2) ** 2 - (b.base / 2) ** 2) - at * Math.sin(awAt);
-  } else if (b.kind === 'internal') {
-    const rb2 = b.base / 2,
-      ra2 = Math.max(b.tip / 2, rb2); // (a ring's tip under its base circle doesn't roll)
-    awAt = Math.acos(Math.min(1, (rb2 - rb1) / at));
-    path = Math.sqrt(ra1 ** 2 - rb1 ** 2) - Math.sqrt(ra2 ** 2 - rb2 ** 2) + at * Math.sin(awAt);
-  } else {
-    path = Math.sqrt(ra1 ** 2 - rb1 ** 2) - r1 * Math.sin(al) + (m * b.rack.addendum - (at - r1)) / Math.sin(al);
-  }
-  let contact = path / pb;
-  // the overlap ratio: how far a tooth's own twist carries the contact on across the width (εβ = b tan β / π m, each
-  // half of a herringbone on its own)
-  const overlap =
-    ha > 0 && width !== undefined ? ((a.herringbone ? width / 2 : width) * Math.tan(ha * DEG)) / (Math.PI * m) : 0;
-  if (overlap) contact += overlap;
-  const sense =
-    b.kind === 'rack'
-      ? `${fmt(ratio)} mm of rack a turn (${fmt(ratio / 360, 4)} mm a degree)`
-      : `${fmt(Math.abs(ratio), 4)} turns of the second for each turn of the first (${a.teeth}:${b.teeth}), ${ratio < 0 ? 'turning opposite ways' : 'the same way'}`;
-  const where = given ? ` at the ${fmt(at, 3)} mm centre given (${fmt(need, 3)} mm is where they mesh as drawn)` : '';
-  // (judged on the path across the teeth: a helical's twist carries on a contact that is there, it makes none)
-  if (crowded)
-    f(
-      'fail',
-      `the axes are too close${where || ` at ${fmt(at, 3)} mm`}: ${at > 0 ? "the gears' base circles overlap, so the teeth can't roll on each other" : 'the distance between them has to be above 0'}, and they jam: bring the axes to ${fmt(need, 3)} mm`,
-      'mesh.contact',
-      { contact, centre: at },
-    );
-  else if (!(path > 0))
-    f(
-      'fail',
-      `the teeth don't reach each other${where || ` at ${fmt(at, 3)} mm`}: no pair ever takes up the drive, and the gears slip round: bring the axes to ${fmt(need, 3)} mm`,
-      'mesh.contact',
-      { contact, centre: at },
-    );
-  else if (contact < 1)
-    f(
-      'fail',
-      `contact ratio ${fmt(contact)}${where}: under 1, a pair of teeth lets go before the next takes up, and the drive jumps: ${given && centre > need ? `bring the axes closer, to ${fmt(need, 3)} mm, or ` : ''}more teeth, or a longer addendum`,
-      'mesh.contact',
-      { contact, centre: at },
-    );
-  else if (contact < 1.2)
-    f(
-      'warn',
-      `contact ratio ${fmt(contact)}${where}: under 1.2 the drive is rough, and a printed tooth's errors can make it jump`,
-      'mesh.contact',
-      { contact, centre: at },
-    );
-  else
-    f(
-      'pass',
-      `contact ratio ${fmt(contact)}${overlap ? ` (${fmt(contact - overlap)} across the teeth and ${fmt(overlap)} along their twist)` : ''}${where}: ${fmt(contact)} pairs of teeth share the load on average`,
-      'mesh.contact',
-      { contact, centre: at },
-    );
-  // The room under each tip, where the axes are: the centre distance less one gear's tip and the other's root (for a
-  // ring, its root less the pinion's far tip, and its own tips outside the pinion's roots). Profile shift pushes the
-  // tips out and the gears apart by less than it pushes the tips, so a shifted pair loses the 0.25 module it was drawn
-  // with: ISO 21771 and KHK shorten each tip by (x1 + x2 − y) modules, y being how far the shift moved the centre.
-  // The tips are drawn full, as each gear is drawn without its mate, so this says how much to take off.
-  const clear =
-    b.kind === 'external'
-      ? [at - ra1 - b.root / 2, at - b.tip / 2 - rf1]
-      : b.kind === 'internal'
-        ? [b.root / 2 - at - ra1, b.tip / 2 - at - rf1]
-        : [at - ra1 - b.rootLine, at - rf1 - b.tipLine];
-  const least = Math.min(...clear),
-    drawn = m * (a.rack.dedendum - a.rack.addendum),
-    names = [
-      "the first gear's tips",
-      `the ${b.kind === 'internal' ? 'ring' : b.kind === 'rack' ? 'rack' : 'second gear'}'s tips`,
-    ];
-  // The shortening is reckoned where the gears belong: axes set tighter than that (outer gears or a rack closer, a
-  // pinion further out in its ring) want moving back, not shorter tips; at a looser centre, the room there
-  const tighter = (b.kind === 'internal' ? at - need : need - at) > 0.005,
-    room = tighter ? clear.map((x) => x + Math.abs(need - at)) : clear;
-  const addenda = [a.rack.addendum, b.rack.addendum],
-    short = room.map((x) => Math.max(0, drawn - x) / m),
-    cut = short.map((k, i) => +(addenda[i] - k).toFixed(3));
-  const shorten = short.some((k) => k > 1e-3)
-    ? `shorten ${short.every((k) => k > 1e-3) ? "both gears' tips" : names[short[0] > 1e-3 ? 0 : 1]} to give back the ${fmt(drawn, 3)} mm of room they were drawn with (${short
-        .map((k, i) => (k > 1e-3 ? `addendum: ${cut[i]} on ${i ? 'the second' : 'the first'}` : ''))
-        .filter(Boolean)
-        .join(', ')}), or less profile shift`
-    : '';
-  const advice = tighter
-    ? `${b.kind === 'internal' ? `bring the pinion's axis to ${fmt(need, 3)} mm from the ring's` : b.kind === 'rack' ? `lift the pinion's axis to ${fmt(need, 3)} mm from the rack's pitch line` : `move the axes apart, to ${fmt(need, 3)} mm`}${shorten ? `, and ${shorten}` : ''}`
-    : shorten || 'less profile shift';
-  const worst = names[clear[0] <= clear[1] ? 0 : 1];
-  if (least < 0)
-    f(
-      'fail',
-      `${worst} reach ${fmt(-least, 3)} mm into the mate's roots${where || ` at ${fmt(at, 3)} mm`}: the teeth jam: ${advice}`,
-      'mesh.tipClearance',
-      { clearance: least, centre: at, addendum: cut },
-    );
-  else if (least < 0.1 * m)
-    f(
-      'warn',
-      `${fmt(least, 3)} mm of room under ${worst}${where} (drawn with ${fmt(drawn, 3)}): a print that comes out a little fat rubs there: ${advice}`,
-      'mesh.tipClearance',
-      { clearance: least, centre: at, addendum: cut },
-    );
-  else
-    f('pass', `${fmt(least, 3)} mm of room under the tips${where}`, 'mesh.tipClearance', {
-      clearance: least,
-      centre: at,
-      addendum: cut,
-    });
-  if (b.kind === 'internal') {
-    // A pinion in a ring: as a pinion tooth leaves the ring's space its tip swings out past the ring tooth's corner
-    // (trochoid interference). KHK's condition (Gear Technical Reference, internal gears), which honours shift and the
-    // centre: θ1 z1/z2 + inv αw − inv αa2 ≥ θ2, with θ1 = acos((ra2² − ra1² − a²) / 2a ra1) + inv αa1 − inv αw and
-    // θ2 = acos((a² + ra2² − ra1²) / 2a ra2), in radians of the ring's turn. It replaces the rule of thumb that a ring
-    // needs 10 teeth more than its pinion, which failed rings that clear (20 in 28) and passed shifted ones that don't.
-    // KHK's other condition, involute interference, assumes a cutter's root under the pinion's base circle; the kit's
-    // flanks run straight in there, and contact() tests the outlines as drawn.
-    const ra2 = b.tip / 2,
-      rb2 = b.base / 2,
-      z = a.teeth / b.teeth;
-    const k1 = (ra2 ** 2 - ra1 ** 2 - at ** 2) / (2 * at * ra1),
-      k2 = (at ** 2 + ra2 ** 2 - ra1 ** 2) / (2 * at * ra2);
-    if (Math.abs(k1) <= 1 && Math.abs(k2) <= 1) {
-      const aa1 = Math.acos(rb1 / ra1),
-        aa2 = Math.acos(rb2 / Math.max(ra2, rb2));
-      const t1 = Math.acos(k1) + inv(aa1) - inv(awAt),
-        t2 = Math.acos(k2);
-      const margin = t1 * z + inv(awAt) - inv(aa2) - t2;
-      // each tooth's share of the backlash on one flank (a quarter of each gear's), as the same angle of the ring
-      const play = (a.backlash / 4 / r1) * z + b.backlash / 4 / (b.pitch / 2),
-        mm = (x) => fmt(x * (b.pitch / 2), 3);
-      const gap = b.teeth - a.teeth,
-        values = { gap, margin: margin * (b.pitch / 2), play: play * (b.pitch / 2) };
-      if (margin + play < 0)
-        f(
-          'fail',
-          `the pinion's tips foul the ring's as they leave (${mm(-(margin + play))} mm of overlap at the ring's pitch circle, with the backlash${where}): a ring of ${gap} teeth more than its pinion is too close for these teeth: more teeth on the ring, fewer on the pinion, or shift the ring out (a positive shift)`,
-          'mesh.interference',
-          values,
-        );
-      else if (margin < 0)
-        f(
-          'warn',
-          `the pinion's tips clear the ring's as they leave by the backlash alone (${mm(margin + play)} mm at the ring's pitch circle${where}): teeth that print a little fat foul; check the pair with contact()`,
-          'mesh.interference',
-          values,
-        );
-      else
-        f(
-          'pass',
-          `the pinion's tips clear the ring's as they leave, by ${mm(margin)} mm at the ring's pitch circle with no backlash`,
-          'mesh.interference',
-          values,
-        );
-    }
-  }
-  let backlash = a.backlash / 2 + b.backlash / 2;
-  if (centre !== undefined) {
-    // how much looser than they need: further apart for outer gears and a rack; for a pinion in a ring, nearer the
-    // ring's centre, as moving it out pushes its teeth into the ring's
-    const ring = b.kind === 'internal',
-      off = (ring ? -1 : 1) * (centre - need),
-      by = fmt(Math.abs(centre - need), 3);
-    const tight = ring
-      ? `the pinion's axis is ${by} mm further from the ring's than these gears need (${fmt(need, 3)} mm)`
-      : `the axes are ${by} mm closer than these gears need (${fmt(need, 3)} mm${b.kind === 'rack' ? ", centre to the rack's pitch line" : ''})`;
-    const loose = ring
-      ? `the pinion's axis is ${by} mm nearer the ring's than these gears need (${fmt(need, 3)} mm)`
-      : `the axes are ${by} mm further apart than these gears need (${fmt(need, 3)} mm)`;
-    // looser opens a gap along the line of action of 2 Δa sin αw, which is 2 Δa tan αw round the pitch circle
-    const added = 2 * off * Math.tan(aw);
-    backlash += added;
-    // tighter eats the backlash (2 Δa tan αw of it) and the clearance under the tips (0.25 m); past either, the teeth jam
-    const tipRoom =
-      m *
-        (Math.min(a.rack.dedendum, b.rack?.dedendum ?? a.rack.dedendum) -
-          Math.max(a.rack.addendum, b.rack?.addendum ?? a.rack.addendum)) +
-      off;
-    if (backlash < 0 || tipRoom < 0)
-      f(
-        'fail',
-        `${tight}: ${backlash < 0 ? `more than their ${fmt(a.backlash / 2 + b.backlash / 2, 2)} mm of backlash allows` : 'the tips reach the roots'}, and the teeth jam`,
-        'mesh.centre',
-        { centre, need },
-      );
-    else if (off < -0.005 && backlash < 0.05)
-      f('warn', `${tight}: ${fmt(backlash, 3)} mm of play left, tight enough to bind as printed`, 'mesh.centre', {
-        centre,
-        need,
-      });
-    else if (backlash > 0.4)
-      f('warn', `${loose}: ${fmt(backlash, 2)} mm of backlash, loose enough to knock`, 'mesh.centre', { centre, need });
-    else
-      f(
-        'pass',
-        `centre distance ${fmt(centre, 3)} mm, ${Math.abs(centre - need) > 0.005 ? `${by} mm ${centre > need ? 'further apart' : 'closer'} than the ${fmt(need, 3)} they need` : 'as they need'}: ${fmt(backlash, 2)} mm of backlash`,
-        'mesh.centre',
-        { centre, need },
-      );
-  }
-  const thrust = a.herringbone || !ha ? 0 : Math.tan(ha * DEG);
-  return {
-    kind: b.kind,
-    centre: need,
-    ratio,
-    contact,
-    overlap,
-    thrust,
-    pressureAngle: awAt / DEG,
-    clearance: least,
-    backlash,
-    text: sense,
-    findings: out,
-  };
-}
-const flip = (r) => ({ ...r, ratio: r.kind === 'rack' ? r.ratio : 1 / r.ratio });
-const fmt = (x, d = 2) => String(+x.toFixed(d));
 
 /**
  * The phase that puts a tooth in a gap: b's angle is ratio × a's angle + phase. Both gears have their first tooth at
@@ -1169,196 +843,6 @@ export function rackPhase(pinion, at = 0) {
   // tooth out for an odd number of teeth, and right for an even one, where the error is whole pitches.)
   const s = at + r * (Math.PI / 2);
   return ((s % p) + p) % p;
-}
-
-// ---------- printing ----------
-
-// The width a gear's model carries (gearModel({ ..., width })), a worm's its length: what printable counts in layers
-const carriedWidth = (g) => (g?.kind === 'worm' ? g.length : g?.width);
-
-/**
- * How a gear prints on a printer ({ line, layer, nozzle?, wall_min?, overhang? }): the module against the nozzle,
- * lines across a tooth at its root and its tip, the width in layers, and for helical teeth how far they lean
- * (gear.helix). Given a worm's model (wormModel), the pose it prints in and whether its thread needs supports
- * there (gear.pose). overhang: the steepest lean from upright the printer lays with no support (default 45°).
- * Findings in the kit's shape, each placed on the first tooth. Called as every package's printable is,
- * printable(model, printer): the width is the model's own (gearModel({ ..., width })), a worm's its length
- * (wormModel({ ..., length })).
- * @param {GearModel | ReturnType<typeof import('./worm.mjs').wormModel>} g
- * @param {{ line: number, layer: number, nozzle?: number, wall_min?: number, overhang?: number }} printer
- * @param {number} [width] the old form, kept for one release: the gear's width (a worm's length), when the model
- *   carries none. Give the width to the model instead.
- * @returns {import('./finding-type.mjs').Finding[]}
- */
-export function printable(g, printer, width = carriedWidth(g)) {
-  if (!g || !['external', 'internal', 'rack', 'worm'].includes(g.kind))
-    throw new Error(
-      `printable: give a gear's model (gearModel, internalModel, rackModel or wormModel), not ${shown(g)}`,
-    );
-  if (!printer || !(printer.line > 0) || !(printer.layer > 0))
-    throw new Error(`printable: the printer needs a line and a layer above 0 mm (got ${shown(printer)})`);
-  const limit = printer.overhang ?? 45;
-  if (!(isNum(limit) && limit > 0 && limit < 90))
-    throw new Error(
-      `printable: the printer's overhang is degrees from upright, between 0 and 90 (got ${shown(limit)})`,
-    );
-  if (g.kind === 'worm') return wormPrintable(g, printer, width, limit);
-  const out = [],
-    f = (level, text, code, at) => out.push({ level, text, code, ...(at ? { at } : {}) });
-  const { line, layer } = printer,
-    nozzle = printer.nozzle ?? line / 1.05,
-    least = printer.wall_min ?? 2 * line;
-  const tipAt = g.kind === 'rack' ? [0.5 * g.circularPitch, g.tipLine, 0] : [g.tip / 2, 0, 0];
-  const rootAt =
-    g.kind === 'rack'
-      ? [0.5 * g.circularPitch, g.rootLine, 0]
-      : [(g.kind === 'internal' ? g.root : Math.max(g.root, g.base)) / 2, 0, 0];
-  const floor = 2 * nozzle;
-  if (g.module < floor - 1e-9)
-    f(
-      'fail',
-      `module ${g.module} on a ${fmt(nozzle)} mm nozzle: under ${fmt(floor)} (twice the nozzle) a tooth is under three lines at its pitch circle and prints as a blob; module ${fmt(floor)} or more`,
-      'gear.module',
-      tipAt,
-    );
-  else
-    f(
-      'pass',
-      `module ${g.module}: ${fmt(g.thickness / line, 1)} lines across a tooth at its pitch circle`,
-      'gear.module',
-    );
-  const rootLines = g.rootThickness / line;
-  if (g.rootThickness < least - 1e-9)
-    f(
-      'fail',
-      `a tooth is ${fmt(g.rootThickness)} mm across at its root, under the thinnest wall (${fmt(least)} mm): a larger module`,
-      'gear.root',
-      rootAt,
-    );
-  else
-    f(
-      'pass',
-      `a tooth is ${fmt(g.rootThickness)} mm across at its root, ${fmt(rootLines, 1)} lines`,
-      'gear.root',
-      rootAt,
-    );
-  if (g.topLand < line)
-    f(
-      'warn',
-      `the tips are ${fmt(g.topLand)} mm across, under a line (${line} mm): they print as one bead, rounded off; fine for meshing, but don't count on the tip`,
-      'gear.tip',
-      tipAt,
-    );
-  if (g.helix > 0) {
-    // the flank leans most at the tip: tan β_a = tan β × r_a / r
-    // The bed chamfer is drawn untwisted (loft), so it leans 45° on every flank, as a spur gear's does: both must be
-    // within the printer's overhang for the teeth to print with no supports
-    const ra = g.kind === 'rack' ? 1 : g.tip / (g.kind === 'internal' ? g.root : g.pitch),
-      lean = Math.atan(Math.tan(g.helix * DEG) * Math.max(1, ra)) / DEG,
-      chamfer = 45;
-    if (lean > limit)
-      f(
-        'warn',
-        `the teeth lean ${fmt(lean, 1)}° from upright at their tips: past ${fmt(limit, 1)}° the flanks sag as they print; a smaller helix angle`,
-        'gear.helix',
-        tipAt,
-      );
-    else if (chamfer > limit + 1e-9)
-      f(
-        'warn',
-        `the teeth lean ${fmt(lean, 1)}° from upright at their tips, but the bed chamfer leans ${chamfer}°, past the printer's ${fmt(limit, 1)}°: it sags, unless the gear is drawn with chamfer: 0`,
-        'gear.helix',
-        tipAt,
-      );
-    else
-      f(
-        'pass',
-        `the teeth lean ${fmt(lean, 1)}° from upright at their tips, and the bed chamfer ${chamfer}°, untwisted: prints with no supports`,
-        'gear.helix',
-      );
-    if (!g.herringbone)
-      f(
-        'info',
-        `a helix of ${g.helix}° pushes ${fmt(Math.tan(g.helix * DEG), 2)} N along the axis for each newton it drives: hold the gear on its shaft, or make it a herringbone`,
-        'gear.thrust',
-      );
-  }
-  if (width !== undefined) {
-    const layers = width / layer;
-    if (Math.abs(layers - Math.round(layers)) > 0.05)
-      f(
-        'warn',
-        `${width} mm wide is ${fmt(layers)} layers of ${layer} mm: a whole number prints as drawn`,
-        'gear.layers',
-      );
-  }
-  return out;
-}
-
-// A worm prints standing on its end, its axis up, as worm() draws it: the thread's flank that faces down is what may
-// need supports. wormModel works out how far it leans as drawn (laid back to its overhang, or the rack's own flank)
-function wormPrintable(w, printer, length, limit) {
-  const out = [],
-    f = (level, text, code, values, at) =>
-      out.push({ level, text, code, ...(values ? { values } : {}), ...(at ? { at } : {}) });
-  const nozzle = printer.nozzle ?? printer.line / 1.05,
-    floor = 2 * nozzle,
-    tipAt = [w.pitch / 2 + w.print.crest, 0, 0];
-  if (w.module < floor - 1e-9)
-    f(
-      'fail',
-      `module ${w.module} on a ${fmt(nozzle)} mm nozzle: under ${fmt(floor)} (twice the nozzle) the thread is under three lines across and prints as a blob; module ${fmt(floor)} or more`,
-      'gear.module',
-    );
-  else
-    f(
-      'pass',
-      `module ${w.module}: ${fmt(w.axialPitch / 2 / printer.line, 1)} lines across the thread at its pitch line`,
-      'gear.module',
-    );
-  // the flank facing down that leans past this printer's limit, seen from below, for each mm of length: the worm may
-  // have been laid back for a printer that lays more
-  const { lean, crest } = w.print,
-    sag = w.print.flank.reduce((s, [deg, area]) => (deg > limit + 0.5 ? s + area : s), 0),
-    turn = w.hand === 'left' ? 'anticlockwise' : 'clockwise',
-    values = { pose: 'standing', flanks: w.flanks, lean: +lean.toFixed(2), crest: +crest.toFixed(3), limit };
-  if (lean <= limit + 0.5) {
-    const laid =
-      w.flanks === 'printed'
-        ? `, laid back from the rack's ${fmt(90 - w.pressureAngle, 1)}° (its crest ${fmt(crest)} mm over the pitch line rather than ${fmt(w.module)})`
-        : '';
-    f(
-      'pass',
-      `prints standing on its end, its axis up: the flank of the thread that faces down leans ${fmt(lean, 1)}° from upright${laid}, so it needs no supports. ` +
-        `The flank that faces up drives: turn the worm ${turn}, seen from its top end, and the wheel pushes it back toward the end that was on the bed; ` +
-        (w.flanks === 'printed'
-          ? 'turned the other way it drives on the laid-back flank, for light loads only'
-          : 'either way drives on a full flank'),
-      'gear.pose',
-      values,
-    );
-  } else {
-    const area = length > 0 ? sag * length : null;
-    f(
-      'warn',
-      `printed standing on its end, the flank of the thread that faces down leans ${fmt(lean, 1)}° from upright, past the ${fmt(limit, 1)}° the printer lays with no support: ` +
-        `${area === null ? `about ${fmt(sag, 1)} mm² of it for each mm of length` : `about ${fmt(area, 0)} mm² of it`}, seen from below, needs supports. ` +
-        `Draw it with flanks: 'printed' (and overhang: ${fmt(limit, 1)}) to lay that flank back`,
-      'gear.pose',
-      { ...values, area: area === null ? null : +area.toFixed(1), perMm: +sag.toFixed(2) },
-      tipAt,
-    );
-  }
-  if (length !== undefined) {
-    const layers = length / printer.layer;
-    if (Math.abs(layers - Math.round(layers)) > 0.05)
-      f(
-        'warn',
-        `${length} mm long is ${fmt(layers)} layers of ${printer.layer} mm: a whole number prints as drawn`,
-        'gear.layers',
-      );
-  }
-  return out;
 }
 
 // Planetary gearboxes: the teeth for a ratio, laid out in phase
@@ -1605,33 +1089,4 @@ function bevelSection(g, grow = 0, tol = null, counts = null) {
     for (const [x, y] of mapped) out.push([x * c - y * s, x * s + y * c]);
   }
   return { points: out, counts: l.counts };
-}
-
-/**
- * How two bevel gears mesh: turns of b for one of a, the cone angles (they add to the shaft angle), and the contact
- * ratio of their back cones' equivalent spur gears (Tredgold). @param {object} a @param {object} b the gears' parameters
- */
-export function bevelMesh(a, b) {
-  const ga = bevelModel({ ...a, mate: b.teeth }),
-    gb = bevelModel({ ...b, mate: a.teeth });
-  const out = [],
-    f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
-  if (Math.abs(ga.shaftAngle - gb.shaftAngle) > 1e-9)
-    f('fail', `shaft angles differ (${ga.shaftAngle}° and ${gb.shaftAngle}°)`, 'mesh.bevel');
-  const virtual = (g) =>
-    gearModel({
-      module: g.module,
-      teeth: Math.max(6, Math.round(g.virtualTeeth)),
-      shift: Math.max(g.shift, 0),
-      pressureAngle: g.pressureAngle,
-    });
-  const back = mesh(virtual(ga), virtual(gb));
-  for (const x of back.findings) out.push({ ...x, text: `on the back cones: ${x.text}` });
-  return {
-    ratio: ga.teeth / gb.teeth,
-    pitchAngles: [ga.pitchAngle, gb.pitchAngle],
-    coneDistance: ga.coneDistance,
-    contact: back.contact,
-    findings: out,
-  };
 }

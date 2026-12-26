@@ -163,6 +163,180 @@ function spans(loops, p, d) {
   return out;
 }
 
+// ---- opsOf's stages: each op read, then what the ops do to each other ----
+
+// An op read from the list: its entry in OPS and its name for messages, refused where it is no op or takes no such key
+function specOf(w, o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o))
+    refuse('frames.input', `${w} is an operation, { op, at } (got ${shown(o)})`, { field: 'options', got: o });
+  const spec = typeof o.op === 'string' && Object.hasOwn(OPS, o.op) ? OPS[o.op] : null;
+  if (!spec)
+    refuse('frames.name', `${w}: no operation ${shown(o.op)}: there are ${Object.keys(OPS).join(', ')}`, {
+      field: 'name',
+    });
+  const ow = `${w} (${o.op})`;
+  for (const k of Object.keys(o))
+    if (!['op', 'at', ...spec.keys].includes(k))
+      refuse(
+        'frames.input',
+        `${ow}: no "${k}": ${o.op} takes at${spec.keys.length ? `, ${spec.keys.join(', ')}` : ''}`,
+        {
+          field: k,
+        },
+      );
+  return { spec, ow };
+}
+
+// What an op's address may be, by where it works (OPS' at)
+const ADDRESSES = {
+  face: 'a face with a distance, top@120, top@-20 or top@50%',
+  bore: 'an end (a, b) or one of its bores (a.1)',
+  end: 'an end, a or b',
+};
+// An op's address: at, and the end it is on (null on a face), refused where the op does not work there
+function addressOf(ow, spec, o) {
+  if (typeof o.at !== 'string')
+    refuse('frames.input', `${ow}: at is an address on the beam: ${ADDRESSES[spec.at]} (got ${shown(o.at)})`, {
+      field: 'at',
+      got: o.at,
+    });
+  const at = o.at.trim(),
+    end = /^[ab](\.|$)/.test(at) ? at[0] : null;
+  if (spec.at === 'face' && end)
+    refuse(
+      'frames.input',
+      `${ow}: ${o.op} is on a face, not an end: at is a face's place with a distance (top@120), and ${at} is an end`,
+      { field: 'sizes' },
+    );
+  if (spec.at === 'end' && !/^[ab]$/.test(at))
+    refuse('frames.input', `${ow}: ${o.op} is at an end: at is a or b (got ${shown(o.at)})`, {
+      field: 'at',
+      got: o.at,
+    });
+  if (spec.at === 'bore' && !end)
+    refuse('frames.input', `${ow}: a tap is in an end bore: at is an end (a, b) or a bore (a.1) (got ${shown(o.at)})`, {
+      field: 'at',
+      got: o.at,
+    });
+  return { at, end };
+}
+
+// A reader of an op's numbers by key: null where one is left out, refused where it is needed or out of range
+const numbersOf =
+  (ow, o) =>
+  (k, { min = 0, open = true, need = false } = {}) => {
+    const v = o[k];
+    if (v == null) {
+      if (need) refuse('frames.input', `${ow}: give ${k}`, { field: 'input' });
+      return null;
+    }
+    if (!isNum(v) || (open ? v <= min : v < min))
+      refuse('frames.input', `${ow}: ${k} is a number ${open ? 'above' : 'of at least'} ${min} (got ${shown(v)})`, {
+        field: k,
+        got: v,
+      });
+    return v;
+  };
+
+// Two ops on one end that cannot both be: a mitre with a square cut, two mitres; a tap at each end that meet
+function endClashes(b, out, what, findings) {
+  const L = b.length;
+  for (const e of ['a', 'b']) {
+    const at = out.filter((x) => x.end === e),
+      mitres = at.filter((x) => x.op === 'mitre');
+    if (mitres.length > 1 || (mitres.length && at.some((x) => x.op === 'cut')))
+      refuse('frames.input', `${what}: end ${e} is cut once: one mitre or one square cut`, { field: 'sizes' });
+    if (mitres.length && at.some((x) => x.op === 'tap'))
+      findings.push({
+        level: 'warn',
+        code: 'beam.op',
+        text:
+          `${b.name}: end ${e} is mitred and tapped: a screw in a mitred end bears on a slanted face, so its head or ` +
+          'its mate sits on one edge',
+        refs: { end: e },
+      });
+  }
+  const deepest = (e) => Math.max(0, ...out.filter((x) => x.op === 'tap' && x.end === e).map((x) => x.depth)),
+    taps = { a: deepest('a'), b: deepest('b') };
+  if (taps.a && taps.b && taps.a + taps.b > L + 1e-9)
+    findings.push({
+      level: 'fail',
+      code: 'beam.op',
+      text:
+        `${b.name}: the taps at end a (${mm(taps.a)} mm) and end b (${mm(taps.b)} mm) run into each other in a ` +
+        `${mm(L)} mm beam`,
+      values: { a: taps.a, b: taps.b, length: L },
+    });
+}
+
+// The length on each side once ends are mitred: the beam's length is its long side's. Puts each mitre's two lengths
+// and its line on the sheet on it
+function mitredLengths(b, mitres, what, findings) {
+  if (!mitres.length) return;
+  const L = b.length,
+    [first, second] = mitres,
+    short = L - mitres.reduce((s, m) => s + m.cut, 0);
+  if (second && first.axis === second.axis && first.long !== second.long)
+    refuse(
+      'frames.fit',
+      `${what}: the mitres at a and b are measured on different sides (${first.long}, ${second.long}): the length is ` +
+        'on one side, the long one, so give both the same long',
+      { field: 'sizes' },
+    );
+  if (short <= 1e-9)
+    refuse(
+      'frames.fit',
+      `${what}: mitred so, the short side would be ${mm(short)} mm long: the beam is ${mm(L)} mm on its long side, ` +
+        `and the mitres take ${mitres.map((m) => mm(m.cut)).join(' and ')} mm off the other`,
+      { field: 'sizes' },
+    );
+  for (const m of mitres) {
+    m.length = L;
+    m.shortLength = r3(second && first.axis !== second.axis ? L - m.cut : short);
+    m.line =
+      `mitre end ${m.end} ${mm(m.angle)}° about ${m.about}: the ${m.long} is the long side, ${mm(L)} mm (the ` +
+      `length); the ${m.short} is ${mm(m.shortLength)} mm`;
+  }
+  findings.push({
+    level: 'info',
+    code: 'beam.op',
+    text:
+      `${b.name}: its ${mm(L)} mm is measured on the long side, ${first.long}; mitred, the ${first.short} is ` +
+      `${mm(first.shortLength)} mm`,
+    values: { long: L, short: first.shortLength },
+  });
+}
+
+// What a hole near an end tap does to the thread, once both are known: one that crosses it fails
+function holesInTaps(b, out, findings) {
+  const taps = out.filter((x) => x.op === 'tap');
+  for (const [i, x] of out.entries())
+    if (x.diameter != null && x.face) for (const t of taps) holeInTap(b, i, x, t, findings);
+}
+function holeInTap(b, i, x, t, findings) {
+  const L = b.length,
+    zs = t.end === 'a' ? [0, t.depth] : [L - t.depth, L],
+    R = (x.seat?.diameter ?? x.diameter) / 2;
+  if (x.distance + R <= zs[0] + 1e-9 || x.distance - R >= zs[1] - 1e-9) return;
+  const pl = b.places.find((q) => q.name === x.place);
+  for (const bn of t.bores) {
+    const bo = b.bores.find((q) => q.name === bn),
+      off = Math.abs(pl.normal[0] * (bo.at[1] - pl.at[1]) - pl.normal[1] * (bo.at[0] - pl.at[0]));
+    const reach = (bo.at[0] - pl.at[0]) * -pl.normal[0] + (bo.at[1] - pl.at[1]) * -pl.normal[1];
+    if (off < R + t.major / 2 && reach - t.major / 2 < x.depth)
+      findings.push({
+        level: 'fail',
+        code: 'beam.op',
+        text:
+          `${b.name}: the ${x.op} at ${x.at} (Ø${mm(2 * R)} mm, ${mm(x.distance)} mm from end a) crosses the ` +
+          `${t.thread} thread tapped ${mm(t.depth)} mm into ${bn}: move it past ` +
+          `${mm(t.end === 'a' ? t.depth + R : L - t.depth - R)} mm, or tap shallower`,
+        values: { distance: x.distance, depth: t.depth },
+        refs: { op: i, at: x.at, tap: t.at },
+      });
+  }
+}
+
 /**
  * A beam's operations, each checked and worked out: where it is (its distance from end a, its frame), its sizes (from
  * @rulecad/fixings where a thread names it), its line on the sheet, and what to know about it. Bad input is refused
@@ -178,7 +352,8 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
     findings = [],
     p = b.profile,
     L = b.length,
-    MADE = printed ? undefined : MACHINED; // (printed: the printer's holes, @rulecad/fixings' X1C, compensated as a printed hole comes out small)
+    // (printed: the printer's holes, @rulecad/fixings' X1C, compensated as a printed hole comes out small)
+    MADE = printed ? undefined : MACHINED;
   if (!Array.isArray(list))
     refuse('frames.input', `${what} is a list of operations, [{ op: 'tap', at: 'a' }] (got ${shown(list)})`, {
       field: 'ops',
@@ -187,67 +362,19 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
   if (list.length && p.family === 'printed' && !printed)
     refuse(
       'frames.kind',
-      `${what}: ${p.name} is a printed profile: a beam of it is printed ({ printed: true }), and its operations are features of the print`,
+      `${what}: ${p.name} is a printed profile: a beam of it is printed ({ printed: true }), and its operations are ` +
+        'features of the print',
       { field: 'sizes' },
     );
   const loops = outline(p).loops,
     cls = classOfStock(b.material);
-  const cuts = []; // what each hole, pocket and notch takes out, in its face's frame, for the checks once every op is known: [index, op, shape]
+  // what each hole, pocket and notch takes out, in its face's frame, for the checks once every op is known:
+  // [index, op, shape]
+  const cuts = [];
   list.forEach((o, i) => {
-    const w = `${what}[${i}]`;
-    if (!o || typeof o !== 'object' || Array.isArray(o))
-      refuse('frames.input', `${w} is an operation, { op, at } (got ${shown(o)})`, { field: 'options', got: o });
-    const spec = typeof o.op === 'string' && Object.hasOwn(OPS, o.op) ? OPS[o.op] : null;
-    if (!spec)
-      refuse('frames.name', `${w}: no operation ${shown(o.op)}: there are ${Object.keys(OPS).join(', ')}`, {
-        field: 'name',
-      });
-    const ow = `${w} (${o.op})`;
-    for (const k of Object.keys(o))
-      if (!['op', 'at', ...spec.keys].includes(k))
-        refuse(
-          'frames.input',
-          `${ow}: no "${k}": ${o.op} takes at${spec.keys.length ? `, ${spec.keys.join(', ')}` : ''}`,
-          { field: k },
-        );
-    if (typeof o.at !== 'string')
-      refuse(
-        'frames.input',
-        `${ow}: at is an address on the beam: ${spec.at === 'face' ? 'a face with a distance, top@120, top@-20 or top@50%' : spec.at === 'bore' ? 'an end (a, b) or one of its bores (a.1)' : 'an end, a or b'} (got ${shown(o.at)})`,
-        { field: 'at', got: o.at },
-      );
-    const at = o.at.trim(),
-      end = /^[ab](\.|$)/.test(at) ? at[0] : null;
-    if (spec.at === 'face' && end)
-      refuse(
-        'frames.input',
-        `${ow}: ${o.op} is on a face, not an end: at is a face's place with a distance (top@120), and ${at} is an end`,
-        { field: 'sizes' },
-      );
-    if (spec.at === 'end' && !/^[ab]$/.test(at))
-      refuse('frames.input', `${ow}: ${o.op} is at an end: at is a or b (got ${shown(o.at)})`, {
-        field: 'at',
-        got: o.at,
-      });
-    if (spec.at === 'bore' && !end)
-      refuse(
-        'frames.input',
-        `${ow}: a tap is in an end bore: at is an end (a, b) or a bore (a.1) (got ${shown(o.at)})`,
-        { field: 'at', got: o.at },
-      );
-    const num = (k, { min = 0, open = true, need = false } = {}) => {
-      const v = o[k];
-      if (v == null) {
-        if (need) refuse('frames.input', `${ow}: give ${k}`, { field: 'input' });
-        return null;
-      }
-      if (!isNum(v) || (open ? v <= min : v < min))
-        refuse('frames.input', `${ow}: ${k} is a number ${open ? 'above' : 'of at least'} ${min} (got ${shown(v)})`, {
-          field: k,
-          got: v,
-        });
-      return v;
-    };
+    const { spec, ow } = specOf(`${what}[${i}]`, o),
+      { at, end } = addressOf(ow, spec, o),
+      num = numbersOf(ow, o);
     const op = { op: o.op, at, end, face: null, place: null, distance: end === 'a' ? 0 : end === 'b' ? L : null };
     if (end) op.anchor = anchorOf(b, end);
     // what the op's work reads: the beam, the op's place in the list and its name for messages, and what it adds to
@@ -256,85 +383,14 @@ export function opsOf(b, list, anchorOf, { printed = false } = {}) {
     spec.work(o, op, c);
     out.push(op);
   });
-  // two ops on one end that cannot both be: a mitre with a square cut, two mitres; a tap at each end that meet
-  for (const e of ['a', 'b']) {
-    const at = out.filter((x) => x.end === e),
-      mitres = at.filter((x) => x.op === 'mitre');
-    if (mitres.length > 1 || (mitres.length && at.some((x) => x.op === 'cut')))
-      refuse('frames.input', `${what}: end ${e} is cut once: one mitre or one square cut`, { field: 'sizes' });
-    if (mitres.length && at.some((x) => x.op === 'tap'))
-      findings.push({
-        level: 'warn',
-        code: 'beam.op',
-        text: `${b.name}: end ${e} is mitred and tapped: a screw in a mitred end bears on a slanted face, so its head or its mate sits on one edge`,
-        refs: { end: e },
-      });
-  }
-  const taps = {
-    a: Math.max(0, ...out.filter((x) => x.op === 'tap' && x.end === 'a').map((x) => x.depth)),
-    b: Math.max(0, ...out.filter((x) => x.op === 'tap' && x.end === 'b').map((x) => x.depth)),
-  };
-  if (taps.a && taps.b && taps.a + taps.b > L + 1e-9)
-    findings.push({
-      level: 'fail',
-      code: 'beam.op',
-      text: `${b.name}: the taps at end a (${mm(taps.a)} mm) and end b (${mm(taps.b)} mm) run into each other in a ${mm(L)} mm beam`,
-      values: { a: taps.a, b: taps.b, length: L },
-    });
-  // the length on each side once ends are mitred: the beam's length is its long side's
   const mitres = out.filter((x) => x.op === 'mitre');
-  if (mitres.length) {
-    const short = L - mitres.reduce((s, m) => s + m.cut, 0);
-    if (mitres.length === 2 && mitres[0].axis === mitres[1].axis && mitres[0].long !== mitres[1].long)
-      refuse(
-        'frames.fit',
-        `${what}: the mitres at a and b are measured on different sides (${mitres[0].long}, ${mitres[1].long}): the length is on one side, the long one, so give both the same long`,
-        { field: 'sizes' },
-      );
-    if (short <= 1e-9)
-      refuse(
-        'frames.fit',
-        `${what}: mitred so, the short side would be ${mm(short)} mm long: the beam is ${mm(L)} mm on its long side, and the mitres take ${mitres.map((m) => mm(m.cut)).join(' and ')} mm off the other`,
-        { field: 'sizes' },
-      );
-    for (const m of mitres) {
-      m.length = L;
-      m.shortLength = r3(mitres.length === 2 && mitres[0].axis !== mitres[1].axis ? L - m.cut : short);
-      m.line = `mitre end ${m.end} ${mm(m.angle)}° about ${m.about}: the ${m.long} is the long side, ${mm(L)} mm (the length); the ${m.short} is ${mm(m.shortLength)} mm`;
-    }
-    findings.push({
-      level: 'info',
-      code: 'beam.op',
-      text: `${b.name}: its ${mm(L)} mm is measured on the long side, ${mitres[0].long}; mitred, the ${mitres[0].short} is ${mm(mitres[0].shortLength)} mm`,
-      values: { long: L, short: mitres[0].shortLength },
-    });
-  }
+  endClashes(b, out, what, findings);
+  mitredLengths(b, mitres, what, findings);
   // each hole, pocket and notch against the ends as they are cut (a mitre's slant included), and against each other
   for (const [i, op, shape] of cuts) nearEnd(b, op, i, findings, shape, endPlanes(b, mitres));
   crossings(b, cuts, findings);
   meetings(b, cuts, loops, findings);
-  // what a hole near an end tap does to the thread, once both are known
-  for (const [i, x] of out.entries())
-    if (x.diameter != null && x.face)
-      for (const t of out.filter((y) => y.op === 'tap')) {
-        const zs = t.end === 'a' ? [0, t.depth] : [L - t.depth, L],
-          R = (x.seat?.diameter ?? x.diameter) / 2;
-        if (x.distance + R <= zs[0] + 1e-9 || x.distance - R >= zs[1] - 1e-9) continue;
-        const pl = b.places.find((q) => q.name === x.place);
-        for (const bn of t.bores) {
-          const bo = b.bores.find((q) => q.name === bn),
-            off = Math.abs(pl.normal[0] * (bo.at[1] - pl.at[1]) - pl.normal[1] * (bo.at[0] - pl.at[0]));
-          const reach = (bo.at[0] - pl.at[0]) * -pl.normal[0] + (bo.at[1] - pl.at[1]) * -pl.normal[1];
-          if (off < R + t.major / 2 && reach - t.major / 2 < x.depth)
-            findings.push({
-              level: 'fail',
-              code: 'beam.op',
-              text: `${b.name}: the ${x.op} at ${x.at} (Ø${mm(2 * R)} mm, ${mm(x.distance)} mm from end a) crosses the ${t.thread} thread tapped ${mm(t.depth)} mm into ${bn}: move it past ${mm(t.end === 'a' ? t.depth + R : L - t.depth - R)} mm, or tap shallower`,
-              values: { distance: x.distance, depth: t.depth },
-              refs: { op: i, at: x.at, tap: t.at },
-            });
-        }
-      }
+  holesInTaps(b, out, findings);
   return { ops: out, findings };
 }
 
@@ -559,11 +615,11 @@ export const HOLE_OPS = Object.freeze({
   },
 });
 
-// A hole across the beam (access, drill, counterbore: HOLE_OPS), sized and checked
-function holeOp(o, op, c) {
-  const { b, p, L, i, at, ow, num, MADE, cls, findings, cuts, place, z, runs, wall, sideOf, thru } = c,
-    H = HOLE_OPS[o.op];
-  const thread = o.thread ?? null;
+// What a hole is asked to be: its thread (or null) and what it goes through, refused where neither its thread nor its
+// diameter is given
+function holeAsked(o, ow, H) {
+  const thread = o.thread ?? null,
+    through = o.through ?? 'wall';
   if (thread != null && typeof thread !== 'string')
     refuse('frames.input', `${ow}: thread is a thread's name, such as M5 (got ${shown(thread)})`, {
       field: 'thread',
@@ -577,13 +633,52 @@ function holeOp(o, op, c) {
       `${ow}: cross is true where the hole is meant to cross one drilled from another face, which says so too (got ${shown(o.cross)})`,
       { field: 'cross', got: o.cross },
     );
-  const through = o.through ?? 'wall';
   if (!H.seated && !['wall', 'beam'].includes(through))
     refuse(
       'frames.input',
       `${ow}: through is wall (through one wall, the default) or beam (${H.beam}) (got ${shown(o.through)})`,
       { field: 'through', got: o.through },
     );
+  return { thread, through };
+}
+
+// A tapped hole's thread against the metal it crosses, to its depth: put on the op as engagement, with its findings
+function tapEngagement(op, thread, depth, { b, i, at, cls, findings, runs }) {
+  const metal = runs
+    .filter(([t0]) => t0 < depth + 1e-9)
+    .reduce((s, [t0, t1]) => s + Math.max(0, Math.min(t1, depth) - Math.max(t0, 0)), 0);
+  const e = engagement(thread, { depth: Math.max(metal, 1e-3), material: cls });
+  op.engagement = { depth: r3(metal), need: e.need, enough: e.enough, class: e.class };
+  for (const f of e.findings)
+    if (f.level !== 'pass')
+      findings.push({
+        ...f,
+        text: `${b.name}: the tapped hole at ${at}: ${f.text}`,
+        refs: { ...f.refs, op: i, at },
+      });
+}
+
+// No hole deeper than the metal it is drilled in (a counterbore's seat included)
+function holeTooDeep(op, H, { b, i, at, findings, thru }) {
+  const reach = Math.max(op.depth, op.seat ? op.seat.depth : 0);
+  if (reach <= thru + 1e-6) return;
+  findings.push({
+    level: 'fail',
+    code: 'beam.op',
+    text:
+      `${b.name}: the ${op.op} at ${at} is ${mm(reach)} mm deep, and the beam is ${mm(thru)} mm through on its line: ` +
+      `a hole cannot go deeper than the metal it is drilled in. Make it ${mm(thru)} mm deep or less` +
+      (H.seated ? '' : ", or give through: 'beam' for a hole right through"),
+    values: { depth: r3(reach), through: r3(thru) },
+    refs: { op: i, at },
+  });
+}
+
+// A hole across the beam (access, drill, counterbore: HOLE_OPS), sized and checked
+function holeOp(o, op, c) {
+  const { b, p, L, i, ow, num, MADE, findings, cuts, place, z, wall, sideOf } = c,
+    H = HOLE_OPS[o.op],
+    { thread, through } = holeAsked(o, ow, H);
   const deep = num('depth') ?? sideOf(H.seated ? 'wall' : through),
     given = num('diameter');
   let sized;
@@ -609,31 +704,9 @@ function holeOp(o, op, c) {
   });
   const from = `${mm(z)} mm from end a${z > L / 2 ? ` (${mm(L - z)} from end b)` : ''}`;
   op.line = H.line({ diameter, depth, through, key, kind, thread, seat, place, from });
-  if (kind === 'tap') {
-    const metal = runs
-      .filter(([t0]) => t0 < depth + 1e-9)
-      .reduce((s, [t0, t1]) => s + Math.max(0, Math.min(t1, depth) - Math.max(t0, 0)), 0);
-    const e = engagement(thread, { depth: Math.max(metal, 1e-3), material: cls });
-    op.engagement = { depth: r3(metal), need: e.need, enough: e.enough, class: e.class };
-    for (const f of e.findings)
-      if (f.level !== 'pass')
-        findings.push({
-          ...f,
-          text: `${b.name}: the tapped hole at ${at}: ${f.text}`,
-          refs: { ...f.refs, op: i, at },
-        });
-  }
+  if (kind === 'tap') tapEngagement(op, thread, depth, c);
   holeChecks(b, op, i, findings, seat ? seat.diameter : diameter, place);
-  // no hole deeper than the metal it is drilled in (a counterbore's seat included)
-  const reach = Math.max(op.depth, seat ? seat.depth : 0);
-  if (reach > thru + 1e-6)
-    findings.push({
-      level: 'fail',
-      code: 'beam.op',
-      text: `${b.name}: the ${o.op} at ${at} is ${mm(reach)} mm deep, and the beam is ${mm(thru)} mm through on its line: a hole cannot go deeper than the metal it is drilled in. Make it ${mm(thru)} mm deep or less${H.seated ? '' : ", or give through: 'beam' for a hole right through"}`,
-      values: { depth: r3(reach), through: r3(thru) },
-      refs: { op: i, at },
-    });
+  holeTooDeep(op, H, c);
   cuts.push([i, op, { round: [...(seat ? [[seat.diameter / 2, seat.depth]] : []), [diameter / 2, op.depth]] }]);
 }
 

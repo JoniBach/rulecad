@@ -492,11 +492,6 @@
       "count": 1
     }
   },
-  "packages/frames/ops.mjs": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "packages/frames/printed.mjs": {
     "complexity": {
       "count": 1
@@ -553,11 +548,6 @@
       "count": 1
     }
   },
-  "packages/gears/core.mjs": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "packages/gears/planetary.mjs": {
     "complexity": {
       "count": 1
@@ -593,11 +583,6 @@
       "count": 5
     }
   },
-  "packages/motors/motors.mjs": {
-    "complexity": {
-      "count": 2
-    }
-  },
   "packages/pcb/circuit.mjs": {
     "complexity": {
       "count": 1
@@ -622,14 +607,6 @@
     },
     "no-shadow": {
       "count": 1
-    }
-  },
-  "packages/pcb/kicad-board.mjs": {
-    "complexity": {
-      "count": 1
-    },
-    "no-shadow": {
-      "count": 2
     }
   },
   "packages/pcb/kicad.mjs": {
@@ -684,11 +661,8 @@
     }
   },
   "packages/printcheck/printcheck.mjs": {
-    "complexity": {
-      "count": 1
-    },
     "no-shadow": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/printcheck/test.mjs": {

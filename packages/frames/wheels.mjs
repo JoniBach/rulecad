@@ -11,7 +11,8 @@
 // across toward the beam's face it runs on, its origin on the axle at the wheel's middle plane. A slider's frame is a
 // mount's: x along the beam, y across, z out of the face (0 on it). Units: mm, N, N m, MPa, kg, grams.
 import jscad from '@jscad/modeling';
-import { SETS, setNames } from './catalogue.mjs';
+import { SETS } from './catalogue.mjs';
+import { known, setOf } from './part-set.mjs';
 import { profileOf, options, roundConcave, ccw } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
 import { guideLoad, finiteRatios } from './guide-loads.mjs';
@@ -162,20 +163,10 @@ export const WHEEL_DEFAULTS = {
   ),
 };
 
-// (by the catalogue's index: loaded or not)
-const WHEELS = () => setNames('wheel').sort();
 /** The V-wheel sets frames knows, by name. @returns {string[]} */
-export const wheels = () => WHEELS();
-const setOf = (what, part, set, given = {}, list) => {
-  const s = typeof set === 'string' ? (given.sets?.[set] ?? SETS[set]) : set;
-  if (!s?.rules || s.part !== part)
-    refuse(
-      'frames.input',
-      `${what}: ${part} is a ${part}'s rule set or its name: ${list().join(', ')} (got ${shown(set)})`,
-      { field: 'set', got: set },
-    );
-  return s;
-};
+export const wheels = () => known('wheel');
+// a set by its name, one of given.sets or the kit's, or the set itself
+const setFor = (what, part, set, given) => setOf(what, part, set, { given: { sets: given.sets }, objects: true });
 const threadRules = (t) => SETS[String(t).toLowerCase().replace('.', '_')]?.rules;
 
 // a beam face by name, and the two faces either side of it whose slots wheels run in: of each, the slot nearest the face
@@ -213,7 +204,7 @@ export function trackFit(profile, face, wheel, o = {}) {
   const what = 'trackFit',
     given = o.given ?? {},
     p = profileOf(what, profile, given),
-    w = setOf(what, 'wheel', wheel, given, WHEELS);
+    w = setFor(what, 'wheel', wheel, given);
   const [fname, idx] = String(face).split('.'),
     q = p.faces[fname]?.[(idx ? +idx : 1) - 1];
   if (!q)
@@ -323,7 +314,7 @@ function wheelRatings(w, seat, given) {
     Es = E / (1 - nu * nu),
     half = (fig(w, 'wheel_angle') / 2) * RAD;
   const N = (Math.PI * seat.radius * seat.slant * p * p) / Es,
-    b = setOf('wheel', 'bearing', fig(w, 'wheel_bearing'), given, () => []),
+    b = setFor('wheel', 'bearing', fig(w, 'wheel_bearing'), given),
     C0 = (b.rules.static_rating?.value ?? Infinity) * (fig(w, 'wheel_bearings') ?? 2);
   return {
     flank: r3(N),
@@ -354,7 +345,7 @@ export function wheelsModel(profile, o = {}) {
   options(what, o, ['wheel', 'face', 'wheels', 'pitch', 'load', 'printer', 'material', 'given']);
   const given = o.given ?? {},
     p = profileOf(what, profile, given),
-    w = setOf(what, 'wheel', o.wheel ?? 'v-wheel-solid', given, WHEELS),
+    w = setFor(what, 'wheel', o.wheel ?? 'v-wheel-solid', given),
     k = partSetup(what, o);
   const n = o.wheels ?? 4,
     face = o.face ?? 'top';
@@ -395,7 +386,7 @@ export function wheelsModel(profile, o = {}) {
       `${what}: ${p.name}'s tracks either side of its ${face} face are at different depths (${fits.map((x) => mm(x.sd.below)).join(' and ')} mm): a flat plate's wheels run in tracks at one depth`,
       { field: 'sizes' },
     );
-  const ecc = setOf(what, 'eccentric', fig(w, 'wheel_eccentric'), given, () => []),
+  const ecc = setFor(what, 'eccentric', fig(w, 'wheel_eccentric'), given),
     He = fig(ecc, 'eccentric_height'),
     e = fig(ecc, 'eccentric_offset');
   const R = fig(w, 'wheel_diameter') / 2,
@@ -629,7 +620,7 @@ export function wheelsModel(profile, o = {}) {
 function wheelKitMass(w, rt) {
   const R = fig(w, 'wheel_diameter') / 2,
     W = fig(w, 'wheel_width'),
-    seatR = setOf('wheel', 'bearing', rt.bearing, {}, () => []).rules.outer_diameter.value / 2;
+    seatR = setFor('wheel', 'bearing', rt.bearing, {}).rules.outer_diameter.value / 2;
   const plastic = (Math.PI * (R * R - seatR * seatR) * W * 0.9 * WHEEL_DEFAULTS.density.value) / 1000,
     bearings = (rt.bearingMass ?? 0) * 1000 * (fig(w, 'wheel_bearings') ?? 2);
   return r3((plastic + bearings) / 1000); // (the wheel's rim less its chamfers taken as 0.9 of a plain ring)

@@ -1,6 +1,7 @@
 // Refusing what isn't a gear: the checks every part of the package makes on what it is given, each naming the
-// parameter, what it should be and what came. Not part of the package's public face (gears.mjs doesn't export it):
-// core.mjs, planetary.mjs and worm.mjs share it, so a worm's pressure angle is refused as a gear's is.
+// parameter, what it should be and what came; and the two small sums the modules share (fmt, involute). Not part of the
+// package's public face (gears.mjs doesn't export it): core.mjs, planetary.mjs and worm.mjs share it, so a worm's
+// pressure angle is refused as a gear's is.
 
 /** @param {unknown} x */
 export const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -29,6 +30,26 @@ export function atLeast0(what, k, v) {
   if (!(isNum(v) && v >= 0)) throw new Error(`${what}: ${k} is 0 or more (got ${shown(v)})`);
   return v;
 }
+
+/** How far a solid's flat faces may stray from the true curves unless its `tolerance` says otherwise, mm. */
+export const TOLERANCE = 0.01;
+/**
+ * The tolerance a gear's parameters ask for: mm, from 0.001 (finer than any printer) to 0.1 (coarser shows on the
+ * teeth); or, given none, the default (a solid's) or null (an outline's, drawn finely). Checked here, not with the
+ * shared parameters (common): planetary() takes a `tolerance` of its own, a ratio's.
+ * @param {string} what @param {{ tolerance?: number } | null | undefined} p @param {number | null} [otherwise]
+ * @returns {number | null}
+ */
+export function toleranceOf(what, p, otherwise = TOLERANCE) {
+  if (p?.tolerance == null) return otherwise;
+  const says = ' mm (how far the drawn teeth may stray from their true curves)';
+  return between(what, 'tolerance', p.tolerance, 0.001, 0.1, says);
+}
+
+/** A number as a message shows it: to d decimals, with no zeros after. @param {number} x @param {number} [d] */
+export const fmt = (x, d = 2) => String(+x.toFixed(d));
+/** The involute function, tan a - a. @param {number} a radians @returns {number} */
+export const involute = (a) => Math.tan(a) - a;
 
 /**
  * The parameters every gear shares, checked and with their defaults (DEFAULTS, from core.mjs, passed in so this file

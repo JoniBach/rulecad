@@ -67,7 +67,7 @@ What every gear takes:
 | `chamfer` | 0.3 mm, at most a quarter module | Round the bed face, so the first layer's squish doesn't widen the teeth there. `[bed, top]` for both faces. On helical teeth the bed chamfer is drawn untwisted, so it leans 45°, as on a spur gear. |
 | `bore`, `flat` | none | A hole for a shaft, and the depth of a flat across it (a D shaft). |
 | `helix`, `hand`, `herringbone` | 0°, right, no | Helical teeth: the angle (up to 45°), which way they turn (`"right"` turns anticlockwise up z), and whether they turn back at the middle. Racks and rings take them too. `module` and `pressureAngle` stay the transverse ones, so the centre distance is a spur gear's. |
-| `tolerance` | 0.01 mm | How far a solid's flat faces may stray from the true teeth (0.001 to 0.1 mm). Each part of a tooth gets as few points as keep within it, so a big gear is no heavier than it needs to be; a helical gear shares it between its outline and its twist. Finer than a printer holds, so the printed teeth are the same. The 2D outlines are drawn finer still unless given one. |
+| `tolerance` | 0.01 mm | How far a solid's flat faces may stray from the true teeth (0.001 to 0.1 mm). Each part of a tooth gets as few points as keep within it, so a big gear is no heavier than it needs to be; a helical gear shares it between its outline and its twist. Racks, a ring's rim and a worm's thread keep to it too (`worm()` takes a `tolerance` as well). Finer than a printer holds, so the printed teeth are the same. The 2D outlines are drawn finer still unless given one. |
 
 ## How a pair meshes
 
