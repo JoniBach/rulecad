@@ -55,6 +55,12 @@ then y, then z, as `rotate` does.
   `"ring": true` makes it a ring gear round its pinion. `shift` ([the driver's, this one's]), `pressureAngle` and
   `backlash` are as `@rulecad/gears` takes them.
 
+  `addendum` ([the driver's, this one's], in modules; 1 where left out) is how far each gear's teeth stand out past its
+  pitch circle. A shifted pair can lose the room under its tips, and `mesh.tipClearance` then advises the addendum that
+  gives it back: draw each gear with its figure (`addendum` in what the object gives `v.gears.spur`) and give the mesh
+  the same pair, best from the parts' own variables (`"addendum": ["pinion.addendum", "wheel.addendum"]`). A rack takes
+  one too; a worm or a bevel does not.
+
   Each gear is drawn as `v.gears` draws it (axis up its z, first tooth on +x; a rack along its x, teeth up +y) and its
   joint is anchored at its centre, along its axis.
 

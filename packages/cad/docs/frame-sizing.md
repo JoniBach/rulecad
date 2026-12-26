@@ -37,7 +37,7 @@ screws, the cut list, the frame checks, the build page) sees a hand-drawn frame.
   origin.
 - `"inside"` is the clear volume it encloses, `[width, depth, height]` in mm; `"outside"` is the volume the whole
   frame must fit in, its feet and end caps with it, so its beams come out smaller by what those add (refused on castor
-  plates, whose castor is not drawn).
+  plates, as only the castor's top plate is drawn).
 
   Give one, as numbers. A portal takes `[width, height]`. `cad frame` says the whole frame's size, its feet and caps
   fitted, beside the beams'. A table's height is the clear height under its ring, a gantry's under its side beams.
@@ -74,11 +74,17 @@ screws, the cut list, the frame checks, the build page) sees a hand-drawn frame.
   maker's drawing, and `"top"`, its top plate's thickness, 3 mm where left out, an estimate), under the upright beams'
   lower ends; `"castor"` alone is refused, naming holes and thread.
 
-  A castor plate's four bolts, with their nuts and the washers their seat on the plastic needs, go on `cad list`, and
-  its `fitting.seat` finding gives the torque to tighten them to. A printed foot, levelling foot, castor plate or
-  stacking foot is screwed into its upright's end: the end is tapped as the foot's model says (an M5 tap 18.5 mm deep
-  in 2020) and a `fasten` holds it (an M5x16 cap screw), so the tap is on the sheet, the screw on the list and its
-  step in the build.
+  Each castor's top plate is an item under its castor plate (`foot-z1-castor`), as thick as `"top"` and drilled at
+  `"holes"`; the wheel under it is not drawn. A `fasten` bolts it to the plate with four bolts, their nuts and the
+  washers their seat on the plastic needs, so `cad check` holds those bolts to their length (`fasten.length`), the parts
+  they pass (`fasten.stack`) and the key's way to their heads (`fasten.access`) as any other screw, and `cad list`
+  counts them.
+
+  The castor plate's `fitting.seat` finding gives the torque to tighten them to.
+
+  A printed foot, levelling foot, castor plate or stacking foot is screwed into its upright's end: the end is tapped as
+  the foot's model says (an M5 tap 18.5 mm deep in 2020) and a `fasten` holds it (an M5x16 cap screw), so the tap is on
+  the sheet, the screw on the list and its step in the build.
 
   Where the join drills the uprights (`blind`, `end-tap`, `hidden`, `anchor`: an access or clearance hole at the
   bottom ring's centre line), the bottom ring rises up the uprights by the tap's depth, so those holes stand clear of

@@ -205,7 +205,7 @@ export function frameHeatChecks(s, f) {
   const rows = [];
   for (const o of s.objects) {
     const beam = o.beam?.printed && !o.unplaced;
-    if (!beam && (!o.fitting || o.unplaced || o.fitting.bought)) continue;
+    if (!beam && (!o.fitting || o.unplaced || o.fitting.bought || o.role === 'reference')) continue;
     const m = beam ? materialOf(o) : null,
       mat = beam ? m.name : (o.fitting.material ?? 'pla');
     let soft = m?.figures?.softening ?? null;

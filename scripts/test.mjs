@@ -105,6 +105,7 @@ export const MINUTES = {
   'packages/cad/test/fasten-thread-match.test.mjs': 0.6,
   'packages/cad/test/sandbox-imports.test.mjs': 0.6,
   'packages/cad/test/assembly.test.mjs': 0.5,
+  'packages/cad/test/castor-bolts.test.mjs': 0.5, // (an estimate, new with issue #648: 36 s on a laptop)
   'packages/cad/test/design-place-spellings.test.mjs': 0.5, // (an estimate, new with issue #541: about 30 s on a laptop)
   'packages/cad/test/design-place.test.mjs': 0.5,
   'packages/cad/test/design-writes.test.mjs': 0.5,
@@ -144,6 +145,7 @@ export const MINUTES = {
   'packages/cad/test/commands-lib.test.mjs': 0.3,
   'packages/cad/test/fasten-gaps.test.mjs': 0.3,
   'packages/cad/test/feet-frame-reaction.test.mjs': 0.3,
+  'packages/cad/test/gear-mesh-addendum.test.mjs': 0.3, // (an estimate, new with issue #591: 16 s on a laptop)
   'packages/cad/test/links.test.mjs': 0.3,
   'packages/cad/test/names.test.mjs': 0.3,
   'packages/cad/test/overlap-seams.test.mjs': 0.3,

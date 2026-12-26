@@ -12,7 +12,7 @@ const { bracketModel, bracket, plateModel, plate } = frames;
 import { host, readJson, kitFile, resolveFrom } from './host.mjs';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { paths, RULE_DIRS } from './workspace.mjs';
-import { named } from './parts.mjs';
+import { named, faces as facesOf } from './parts.mjs';
 import { codeOnly } from './code-text.mjs';
 import { givenFor } from './frames.mjs';
 import { peekRuleSet } from './rules.mjs';
@@ -52,7 +52,8 @@ const KEYS = [
   'nut',
 ];
 // The printed fittings for panels, doors and beams' ends: each kind's model and solid in @rulecad/frames, whether it
-// is drawn for a profile, and the parts it has (a hinge's two leaves, a levelling foot's body and pad: an item each)
+// is drawn for a profile, and the parts it has (a hinge's two leaves, a levelling foot's body and pad, a castor plate and
+// its castor's top plate: an item each), with the one of them that is bought, not printed
 const MORE = {
   'panel-clip': ['panelClipModel', 'panelClip'],
   'panel-corner': ['panelCornerModel', 'panelCorner'],
@@ -66,7 +67,7 @@ const MORE = {
   'end-cap': ['endCapModel', 'endCap'],
   foot: ['footModel', 'foot'],
   'levelling-foot': ['levellingFootModel', 'levellingFoot', { parts: ['body', 'pad'] }],
-  'castor-plate': ['castorPlateModel', 'castorPlate'],
+  'castor-plate': ['castorPlateModel', 'castorPlate', { parts: ['plate', 'castor'], bought: 'castor' }],
   'stacking-foot': ['stackingFootModel', 'stackingFoot'],
   'device-mount': ['deviceMountModel', 'deviceMount'],
   'fan-mount': ['fanMountModel', 'fanMount'],
@@ -428,9 +429,40 @@ export async function fittingBuilt(it, id, context, material = 'pla') {
   return { key: `fitting:${id}:${hash}`, objName: `fitting:${m.name}`, b, version: '0.0.0', role: 'part', fitting: m };
 }
 
+// A bought part's faces as they are drawn: named's snap them to JSCAD's grid, a few ten-thousandths of a millimetre off
+// the solid the overlap check reads, and a nut placed on a face so read would stand that far into the metal
+function asDrawn(p) {
+  p.polygons = facesOf(p.geometry);
+  p.triangles = p.polygons.flatMap((q) => q.slice(2).map((v, k) => [q[0], q[k + 1], v]));
+}
+
+// The anchors on a fitting's screws' axes, each at its head: b1, b2 .. into a slot or a bore, d1, d2 .. a hinge's door
+// leaf's, c1 .. c4 a castor's bolts. A castor (bought) has its bolts' alone, where each comes out of its top plate
+function screwAnchors(m, kind, part, bought) {
+  const screws = m.screws ?? [],
+    numbered = (letter, list) => list.map((q, k) => [`${letter}${k + 1}`, q]),
+    own =
+      kind === 'hinge' && part === 'door'
+        ? numbered('d', m.door)
+        : numbered(
+            'b',
+            screws.filter((q) => !bought && q.into !== 'castor' && q.into !== 'pilot'),
+          ),
+    castor = numbered(
+      'c',
+      screws
+        .filter((q) => q.into === 'castor')
+        .map((q) => (bought ? { ...q, at: [q.at[0], q.at[1], m.thickness + m.top] } : q)),
+    );
+  return Object.fromEntries(
+    [...own, ...castor].map(([n, q]) => [n, { at: q.at, axis: q.axis.map((c) => (c ? -c : 0)) }]),
+  );
+}
+
 // A panel's, a door's or an end's fitting built: fitted, its tongue (where it has one) left out of the overlap check;
 // an anchor on each screw's axis at its head (b1, b2 .. for screws into a slot or a bore; d1, d2 .. for a hinge's
-// door leaf's, through the door); a hinge's door leaf and a levelling foot's pad carry no findings or hardware of their own
+// door leaf's, through the door; c1 .. c4 for a castor's bolts); a hinge's door leaf, a levelling foot's pad and a
+// castor carry no findings or hardware of their own, and a castor is bought: a reference, weighed by nobody
 function moreBuilt(it, id, m, ops, pose = 'fit') {
   const [, solid, o = {}] = MORE[it.fitting.kind],
     part = it.fitting.part ?? o.parts?.[0],
@@ -444,7 +476,15 @@ function moreBuilt(it, id, m, ops, pose = 'fit') {
         return f({});
       }
     };
-  const parts = named({ body: draw({}) }, { body: { label: `${m.title}${part ? `, ${part}` : ''}` } });
+  const bought = part != null && part === o.bought,
+    ending = part && !(o.bought && !second) ? `-${part}` : '', // (a castor plate keeps its name: its castor's gets the ending)
+    role = bought ? 'reference' : 'part',
+    title = bought ? `the ${part}'s top plate, bolted to a ${m.title}` : m.title;
+  const parts = named(
+    { body: draw({}) },
+    { body: { label: bought ? title : `${m.title}${ending ? `, ${part}` : ''}` } },
+  );
+  if (bought) asDrawn(parts[0]);
   if (TONGUED.includes(m.fitting) && pose === 'fit')
     parts[0].collide = named({ body: draw({ tongues: false }) }, {})[0].geometry;
   if (IN_SLOT.includes(m.fitting) && pose === 'fit') {
@@ -453,26 +493,21 @@ function moreBuilt(it, id, m, ops, pose = 'fit') {
       above = intersect(parts[0].geometry, cuboid({ size: [1e4, 1e4, 1e3], center: [0, 0, 500] }));
     parts[0].collide = above;
   }
-  const list =
-    it.fitting.kind === 'hinge' && part === 'door'
-      ? m.door.map((q, k) => [`d${k + 1}`, q])
-      : (m.screws ?? []).filter((q) => q.into !== 'castor' && q.into !== 'pilot').map((q, k) => [`b${k + 1}`, q]);
-  const anchors = {
-    ...Object.fromEntries(list.map(([n, q]) => [n, { at: q.at, axis: q.axis.map((c) => (c ? -c : 0)) }])),
-    ...(m.anchors ?? {}),
-  }; // (and its own: a mount's device and screws, a clip's cable)
-  const values = {
-    grams: m.grams,
-    ...(m.margin != null && Number.isFinite(m.margin) ? { margin: m.margin } : {}),
-    ...(m.load?.force ? { load: m.load.force } : {}),
-  };
+  const anchors = { ...screwAnchors(m, it.fitting.kind, part, bought), ...(m.anchors ?? {}) }; // (and its own: a mount's device and screws, a clip's cable)
+  const values = bought
+    ? { top: m.top }
+    : {
+        grams: m.grams,
+        ...(m.margin != null && Number.isFinite(m.margin) ? { margin: m.margin } : {}),
+        ...(m.load?.force ? { load: m.load.force } : {}),
+      };
   const hash = crypto
     .createHash('sha256')
     .update(JSON.stringify([it.fitting, m.name, m.grams, part]))
     .digest('hex')
     .slice(0, 16);
   const b = {
-    object: { name: `${m.name}${part ? `-${part}` : ''}`, title: m.title, role: 'part', version: '0.0.0', anchors },
+    object: { name: `${m.name}${ending}`, title, role, version: '0.0.0', anchors },
     values,
     entries: [],
     deps: [],
@@ -485,10 +520,10 @@ function moreBuilt(it, id, m, ops, pose = 'fit') {
   const model = second ? { ...m, findings: [], hardware: [] } : m;
   return {
     key: `fitting:${id}:${hash}`,
-    objName: `fitting:${m.name}${part ? `-${part}` : ''}`,
+    objName: `fitting:${m.name}${ending}`,
     b,
     version: '0.0.0',
-    role: 'part',
+    role,
     fitting: model,
   };
 }
@@ -893,6 +928,13 @@ const said = (f, o, x, refs = {}) =>
 
 // The parts a frame stands on, and their findings that hang on the load they carry: said by footFindings once the
 // frame is solved, at the load the frame puts on each (#378), its side push included (#641)
+/**
+ * Whether an item is a castor (a castor-plate fitting's "part": "castor"): it hangs under its plate, and the plate is
+ * the foot the frame stands on.
+ * @param {{ fitting?: { kind?: string, part?: string } } | null | undefined} it an assembly's item
+ * @returns {boolean}
+ */
+export const isCastor = (it) => it?.fitting?.kind === 'castor-plate' && it.fitting.part === 'castor';
 const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'],
   AT_LOAD = ['fitting.margin', 'fitting.seat'];
 const isFoot = (o) => FEET.includes(o.fitting?.fitting);

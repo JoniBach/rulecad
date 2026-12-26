@@ -15,6 +15,7 @@ import {
   nutPocket,
   thread as printedThread,
   fixingModel,
+  holeModel,
   engagement,
   DEFAULTS as FIX,
   nutModel,
@@ -45,9 +46,9 @@ import { refuse } from '@rulecad/fea';
  * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
  */
 
-const { polygon, cylinder } = jscad.primitives,
+const { polygon, cylinder, circle } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
-  { union } = jscad.booleans,
+  { union, subtract } = jscad.booleans,
   { hull } = jscad.hulls;
 const { translate, transform } = jscad.transforms,
   { offset } = jscad.expansions;
@@ -1058,16 +1059,44 @@ export function castorPlateModel(profile, o = {}) {
   });
   return m;
 }
-/** A castor plate's solid: beam side down to print; fitted, on the end with its castor side out. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object }} [o] @returns {Solid} */
+/**
+ * A castor plate's solid (part 'plate', default): beam side down to print; fitted, on the end with its castor side out.
+ * Or the top plate of the castor it carries (part 'castor'), bought and never printed, as a stand-in for its bolts to
+ * be followed through: as thick as the model's top and against the plate, its four holes the bolts' clearance holes, as
+ * wide as the printed plate since its own outline is not known, with no wheel under it.
+ * @param {object} m @param {{ part?: 'plate' | 'castor', pose?: 'print' | 'fit', printer?: object }} [o] @returns {Solid}
+ */
 export function castorPlate(m, o = {}) {
   if (m?.fitting !== 'castor-plate')
     refuse('frames.kind', `castorPlate: give a castor plate's model (castorPlateModel), not ${shown(m)}`, {
       field: 'model',
       got: m,
     });
+  const part = o.part ?? 'plate';
+  if (!['plate', 'castor'].includes(part))
+    refuse('frames.input', `castorPlate: part is plate or castor (got ${shown(o.part)})`, {
+      field: 'part',
+      got: o.part,
+    });
   const pr = o.printer ? { printer: o.printer } : {},
     t = m.thickness,
-    [hx, hy] = m.holes.map((x) => x / 2);
+    [hx, hy] = m.holes.map((x) => x / 2),
+    corners = [
+      [hx, hy],
+      [-hx, hy],
+      [-hx, -hy],
+      [hx, -hy],
+    ];
+  if (part === 'castor') {
+    // (drilled by its maker, not printed: each hole at the thread's clearance figure as it stands, its flats on that
+    // circle. Drawn flat and raised, so its two faces lie exactly where the plate and the nuts meet them: a solid cut by
+    // JSCAD's booleans has them a ten-thousandth of a millimetre off)
+    const n = 48,
+      radius = holeModel(m.bolt, { kind: 'clearance', printed: false }).diameter / 2 / Math.cos(Math.PI / n),
+      drilled = corners.map((center) => circle({ radius, center, segments: n })),
+      flat = subtract(polygon({ points: ccw(m.outline) }), ...drilled);
+    return Object.assign(translate([0, 0, t], extrudeLinear({ height: m.top }, flat)), { model: m });
+  }
   const cuts = [
     counterbore(m.thread, {
       head: 'cap',
@@ -1077,12 +1106,7 @@ export function castorPlate(m, o = {}) {
       at: [m.bore[0], m.bore[1], t],
       ...pr,
     }),
-    ...[
-      [hx, hy],
-      [-hx, hy],
-      [-hx, -hy],
-      [hx, -hy],
-    ].map(([x, y]) => hole(m.bolt, { kind: 'clearance', into: '-z', depth: t + 2, at: [x, y, t + 1], ...pr })),
+    ...corners.map(([x, y]) => hole(m.bolt, { kind: 'clearance', into: '-z', depth: t + 2, at: [x, y, t + 1], ...pr })),
   ];
   return Object.assign(combine([prism(m.outline, t)], cuts, o.ops), { model: m });
 }

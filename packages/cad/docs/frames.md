@@ -151,9 +151,16 @@ address stands for the faces near it, as `item@anchor` does (`"within"`, 10 mm b
   A `nut-carrier` is a printed block that slides in a slot holding a hex nut or a heat-set insert (`"face"`,
   `"thread"`, `"holds"`, `"load"`); the nut it holds goes on the list.
 
-  A hinge is two items, `"part": "frame"` and `"part": "door"`, and a levelling foot's pad is `"part": "pad"`. An end
-  part goes at the end's address (`"at": "x1.a"`); its anchor `b1` is its screw's, and its `ops` say the tap the end
-  needs. In a mechanism, hold it as anything else is held: a foot by a `fasten` of its screw into the beam
+  A hinge is two items, `"part": "frame"` and `"part": "door"`, and a levelling foot's pad is `"part": "pad"`.
+
+  A castor plate's castor is an item too: the same fitting at the same address with `"part": "castor"`, the castor's top
+  plate, a bought part, never printed. The plate's anchors `c1` to `c4` are its bolts', for a fasten that checks and counts them
+  (`{ "screw": "M6 cap", "through": ["foot1"], "into": "castor1", "at": ["foot1.c1", "foot1.c2", "foot1.c3",
+  "foot1.c4"], "nut": true, "washer": true }`; `washer` where `fitting.seat` asks for one). With no such fasten the bolts
+  are only listed, as the plate's own hardware.
+
+  An end part goes at the end's address (`"at": "x1.a"`); its anchor `b1` is its screw's, and its `ops` say the tap the
+  end needs. In a mechanism, hold it as anything else is held: a foot by a `fasten` of its screw into the beam
   (`{ "screw": "M5 cap", "through": ["foot1"], "into": "p1", "at": ["foot1.b1"] }`, the beam's end tapped as its `ops`
   say), and an end cap by a fit that fastens, its pegs standing in the beam (`"overlap": "allowed"`).
 

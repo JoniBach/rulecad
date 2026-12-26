@@ -122,10 +122,15 @@ function footFix(kind, profile, given, more = {}) {
   if (!feetFix.has(key)) {
     const m = FOOT_MODELS[kind](profile, { end: 'a', ...more, ...(given ? { given } : {}) }),
       t = m.ops.find((x) => x.op === 'tap'),
-      sc = m.screws.find((x) => x.into === 'bore');
+      sc = m.screws.find((x) => x.into === 'bore'),
+      bolts = m.screws.filter((x) => x.into === 'castor');
     feetFix.set(key, {
       fix: t && sc ? { thread: t.thread, depth: t.depth, head: sc.head, bore: t.at.slice(1) } : null,
       reach: footReach(m),
+      // (a castor plate's bolts through its castor's top plate, as its model draws them: #648)
+      bolts: bolts.length
+        ? { screw: `${bolts[0].thread} ${bolts[0].head}`, count: bolts.length, washer: !!bolts[0].washer }
+        : null,
     });
   }
   return feetFix.get(key);
@@ -184,7 +189,7 @@ function feetOf(w, f) {
  * A frame from a size: its beams (each { id, role, length, from, to }, placed by its ends, a its from), its joins
  * ({ kind, a, b } and the fitting or screw the join was given), the fittings at the ends no join covers ({ id, at,
  * fitting, with } for a printed one by kind, with its own options where it takes them: a castor plate's holes, thread
- * and top; or { id, at, bought } for a set), its panels ({ id, sheet, thickness, bay, out }),
+ * and top, and bolts, { screw, count, washer }: those that hold its castor; or { id, at, bought } for a set), its panels ({ id, sheet, thickness, bay, out }),
  * a gantry's moving beam (moving: { id, length, from, to, track, along, travel }), and its sizes: inside and outside
  * [x, y, z] (a portal's y is the profile's width; outside is the beams'), the envelope round the beams with their feet
  * and end caps fitted ({ size, from }, from its lowest corner; null on castors, whose castor is not drawn) and the cut
@@ -414,10 +419,11 @@ function generate(kind, o, less) {
   // the uprights (an access or clearance hole across, at the bottom ring's centre line), the bottom ring rises up the
   // uprights by the tap's depth, so those holes, within half a width of its centre line, stand clear of the tapped end
   let fix = null,
-    reach = null;
+    reach = null,
+    bolts = null;
   if (FOOT_MODELS[FRAME_FEET[feet]]) {
     try {
-      ({ fix, reach } = footFix(FRAME_FEET[feet], o.profile, o.given, footWith));
+      ({ fix, reach, bolts } = footFix(FRAME_FEET[feet], o.profile, o.given, footWith));
     } catch (e) {
       rethrowUnloaded(e);
       passOn(e, `${w}: feet: ${reason(e)}`);
@@ -684,6 +690,7 @@ function generate(kind, o, less) {
                 screw: `${fix.thread} ${fix.head}`,
               }
             : {}),
+          ...(bolts ? { bolts: { ...bolts } } : {}),
         });
       else if (caps)
         ends.push({

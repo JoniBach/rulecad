@@ -11,7 +11,7 @@ import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before
 import { JOINS, JOIN_SCALE, joinModel } from '@rulecad/frames';
 import { placeItems } from '@rulecad/model-link';
 import { beamOf, beamPlace, framesContext } from './beams.mjs';
-import { joinFitting, fittedStiffness } from './fittings.mjs';
+import { joinFitting, fittedStiffness, isCastor } from './fittings.mjs';
 import { entryName } from './origin.mjs';
 import { joinDropOf } from './framecheck.mjs';
 import { mm2 as mm, dot, sub, cross, passOn, reason } from './helpers.mjs';
@@ -591,7 +591,7 @@ function supportsOn(a, id, mine) {
   for (const it of a.items || []) {
     const kind = it.fitting?.kind ?? (it.bought && /foot|castor/i.test(it.bought) ? 'foot' : null),
       m = typeof it.at === 'string' ? /^([\w-]+)\.([ab])(\.\d+)?$/.exec(it.at.trim()) : null;
-    if (m && m[1] === id && /foot|castor/.test(kind ?? '')) out.push(`${it.id}, a ${kind}`);
+    if (m && m[1] === id && /foot|castor/.test(kind ?? '') && !isCastor(it)) out.push(`${it.id}, a ${kind}`);
   }
   return out;
 }

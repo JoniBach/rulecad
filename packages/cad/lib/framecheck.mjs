@@ -36,6 +36,7 @@ import { axisOf, workingSpeed, trainFrom, atCurrent, mountTorque } from './motor
 import { printableCheck, couponChecks, printedOption } from './frameprint.mjs';
 import { writeOutput, removeOutput } from './own-files.mjs';
 import { positive } from './ranges.mjs';
+import { isCastor } from './fittings.mjs';
 import { dot, sub, add, scale } from './helpers.mjs';
 
 // (what other parts of cad, and its tests, read of the frame check through this file)
@@ -619,7 +620,7 @@ function footItemsOf(set, beams) {
     boughtSets = new Map(s.objects.filter((o) => o.bought).map((o) => [o.id, o.bought.fitting?.fitting]));
   for (const it of s.a.items || []) {
     const { set: fitting, kind } = footKind(it, boughtSets);
-    if (!FEET.includes(kind)) continue;
+    if (!FEET.includes(kind) || isCastor(it)) continue; // (a castor hangs under its plate, which is the foot)
     const m = typeof it.at === 'string' ? /^([\w-]+)\.([ab])(\.\d+)?$/.exec(it.at.trim()) : null;
     if (m) {
       if (beams.has(m[1])) out.push({ id: it.id, kind, end: `${m[1]}.${m[2]}` });
