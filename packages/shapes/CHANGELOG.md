@@ -4,6 +4,34 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.10.1: every export described; homepage on the docs site; the README example loads its screw set; a written stability policy
+
+### Fixed
+
+- `scale` (JSCAD's, passed on) and `codes` say what they are in their JSDoc. Every export now has a sentence of its
+  own on the package's new reference page on the docs site (jonibach.github.io/rulecad/docs/reference/), read from its
+  JSDoc, and in an editor's hover (#433).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/shapes/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README's nut-trap example now loads the M3 rule set (`await load(['m3'])`) before it draws, because
+  `@rulecad/fixings` reads its rule sets when asked (#509).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
 ## 0.10.0: Solids and outlines typed by name; Finding codes listed with their meaning and fix; The names other libraries use for another thing are renamed; README examples run as written; shaftBore() and plainBearing() are typed with their what option
 
 ### Fixed

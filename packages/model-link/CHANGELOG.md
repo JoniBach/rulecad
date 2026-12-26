@@ -9,6 +9,93 @@ around it are experimental, as every rulecad package is for now
 ([STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md)): a patch only fixes faults, and a minor may
 change what it offers.
 
+## 0.8.0: a cut list in a link must give its kerf and trim; every export described; homepage on the docs site; a model made from mid.stl is saved as mid.stl; one sentence for a fastening, shared by cad and the model page; bad input named, readers documented; the package ships its CHANGELOG.md; a written stability policy; transform sums on /matrix
+
+### Changed
+
+- A link's build page is now refused, when the link is made (`encode`) and when it is read (`decode`), if its cut list
+  lacks the saw's `kerf` or the `trim` under `list.cut.rules`. The model page reads both to write the cut list, and a
+  link without them passed the check and then failed on the page ("Couldn't make this part of the page"). Every link
+  `cad` makes carries both, so none of those is affected; a link written by another program must give
+  `rules: { kerf: { value }, trim: { value } }` with its cut list.
+- The table a build page is checked against, `BUILD_SECTIONS` in `fields-machine.mjs`, is exported from that module,
+  and a test in `@rulecad/viewer` now holds it to what the page's build page takes apart, both ways: nothing the page
+  takes apart goes unchecked, and nothing the page has stopped reading stays required (issue #657). That test found
+  the kerf and the trim.
+
+Upgrading: nothing to change for links made by `cad`. No printed size moves.
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/model-link/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The refusal of a 3MF whose objects cannot fit one bed (`bambu3mf`, and `threemf` through it) is marked
+  `tooMany: true` on the error, so a program can tell it from any other failure and offer fewer parts. Its words are
+  unchanged (issue #870).
+
+Upgrading: nothing to change. No printed size moves.
+
+- `fromParts([])` is refused; it gave a model of nothing, which made an empty link.
+
+Upgrading: nothing to change unless you made models of no parts. No link, file or printed size moves.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+- The CHANGELOG opens with where the package stands.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+- `mul`, `inv` and `turn` from `@rulecad/model-link` itself are marked deprecated: the main entry still gives them for
+  one release, the same functions, and then no longer will.
+
+Upgrading: import `mul`, `inv` and `turn` from `@rulecad/model-link/matrix`. Nothing else changes; no link, file or
+printed size moves.
+
+### Fixed
+
+- `VERSION`, `filename`, `fabName`, `thingOf`, `mendMesh`, `fromTriangles`, `partsOf`, `posesOf`, `frameMatrix`,
+  `pathLength`, `jointMatrix`, `expand` and `codes` say what they are in their JSDoc (most had it as a plain comment,
+  which an editor does not show). Every export now has a sentence of its own on the package's new reference page on
+  the docs site (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and in an editor's hover (#433).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- `filename(m, ext)` gave `mid.stl.stl` for a model whose source is a print file's name (`src: 'mid.stl'`, as a model
+  dropped onto the model page has): the source kept its extension and the name added another. A source ending `.stl`
+  or `.3mf`, in any case, now gives that up for the extension asked for: `mid.stl`, or `mid.3mf`. A source from `cad`
+  is named as before (`cap@0.6.0.stl`: a version's dots are not an extension).
+
+- `fromSTL` reads a binary STL with a few bytes of padding after its last triangle (under 50); it said "this isn't an
+  STL file". A file that is larger than its count of triangles gives is refused with how many bytes are extra.
+- `fromGist`, turned away by GitHub's hourly limit, says in how many minutes to try again; it always said a minute.
+- `fromParts()` without its parts or a part's triangles, and `stl` or `threemf` given something that is not a model
+  (a plain list of triangles, say), are refused with what to give, not with a TypeError.
+
+- The package now ships its `CHANGELOG.md`. Its `"files"` list left the file out, so the package on npm came without
+  it, and someone who installed it could not read what changed between versions. Each release still wrote to it, so
+  the whole record is there from this version on.
+
+Upgrading: nothing to change. No code changes, no check passes or fails differently, and no printed size moves.
+
+### Added
+
+- `fastenerText(f)`: one fastening of a build step in words, the fit, its screws by count and name, the key that turns
+  them and how tight (`lid to box (2 × M3 cap 12) with a 2.5 mm hex key, to 0.6 N m`). It is the sentence `cad order`
+  has always printed, moved here (a new module, `build-text.mjs`) so that cad and the model page's build page write
+  with the same function: the page kept a copy of its own, which had fallen behind for a printed bolt (issue #589).
+
+Upgrading: nothing to change. No link reads differently, and no printed size moves.
+
+- The README shows how to read a model back: `partsOf`, `triangles` and `fromSTL`, and what the file writers add to a
+  mesh as they mend it (#547).
+- Three refusals carry a code for programs, listed in `@rulecad/model-link/codes`: `link.input`, `link.limit` and
+  `link.stl`.
+
+- `@rulecad/model-link/matrix` gives the sums on 3 × 4 transforms that place an assembly's items: `mul`, `inv` and
+  `turn` (#491). `@rulecad/cad` and the model page import them from there.
+
 ## 0.7.0: One table of joint types, JOINTS, and jointType to look a type up safely; Finding codes listed with their meaning and fix; mesh is mendMesh and frame is frameMatrix; README examples run as written
 
 ### Added

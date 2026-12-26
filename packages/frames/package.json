@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/frames",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Structures from beams: profiles of any maker (extrusion, tube, angle, bar or a printed beam) as rule sets beside the maker's figures; beams cut, drilled and tapped by checked operations; joins, slot nuts, printed fittings, panels and feet; rail guides; jigs, the cut list and a sheet per beam.",
   "type": "module",
   "exports": {
@@ -68,8 +68,8 @@
     "@jscad/modeling": "^2.12.0"
   },
   "dependencies": {
-    "@rulecad/fea": "^0.9.0",
-    "@rulecad/fixings": "^0.8.0",
-    "@rulecad/rules": "^0.8.1"
+    "@rulecad/fea": "^0.10.0",
+    "@rulecad/fixings": "^0.9.0",
+    "@rulecad/rules": "^0.9.0"
   }
 }

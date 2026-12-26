@@ -3,6 +3,56 @@
 What changed in each release, for someone upgrading a workspace. A rule set's **values** are the figures designs
 read (`m3.clearance`, `x1c.hole_comp`). Each release says whether any value changed, and why.
 
+## 0.9.0: loads from CDNs; the README lists the profiles there are; homepage on the docs site; a written stability policy; one spelling for each unit, and derived said in full
+
+### Added
+
+- Every rule set (and the vocabulary and the outlines) also comes as a `.mjs` module beside its `.json`, with the
+  same figures as its default export: `import m3 from '@rulecad/rules/m3.mjs'`. A module loads from esm.sh and
+  jsDelivr, which cannot hand on a `.json` file imported as JSON. The modules are made from the `.json` files, and a
+  test fails when one is out of step.
+
+Upgrading: nothing to change; the `.json` files and their paths are as they were, and no printed size moves.
+
+- `vocabulary.json` has `spellings`, the data sheet's ways of writing two of its units (`"°C": "degC"`, `"°": "deg"`).
+  Both stay in `units`, so a set of your own that keeps a sheet's `°C` or `°` passes `cad rules check` as before.
+- `%`, `mm/s` and `kJ/m²` are in the vocabulary's `units`. A plastic's data sheet gives them and
+  `cad rules draft --from` reads them, but `cad rules check` failed a draft that kept one (`rules.unit`).
+
+### Fixed
+
+- The README no longer says that item's profiles, the 5 mm slot, V-slot, the small 10 and 15 mm beams, inch series and
+  plain sections are not yet here: all of them are. It lists what there is, and `npx cad rules list --part profile` to
+  see them (#433).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/rules/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+- The kit's sets write each unit one way. The softening point of eight plastics (`abs`, `asa`, `asa-polylite`,
+  `pa_cf`, `petg`, `petg-polylite`, `pla`, `pla-prusament`) is in `degC`, where it was in `°C`; the overhang of the
+  four printers (`x1c`, `p1s`, `mk4`, `ender3-v3`) and the four row tilts of `oem` are in `deg`, where they were in
+  `°`, as the motors, drivers and threads already wrote them. Every Poisson's ratio has `"unit": ""`: 23 material sets
+  gave it no unit key, and the two wheels an empty one. No figure changes.
+- The README's "How far to trust a value" says both things `derived` is used for: a figure worked out from other
+  figures (a Poisson's ratio from a sheet's two moduli, a printed slot from its nuts and the printer's rules), or one
+  read off someone else's model. It said only the second. The README has a paragraph on units.
+
+Upgrading: a program that compares a rule's unit as text sees `degC` and `deg` where it saw `°C` and `°`, and `""`
+where a Poisson's ratio had none. Expressions and designs read the sets as before: `°` and `deg` are one unit to the
+unit check, and a copy of a set in your workspace's `rules/` is read as it is. No printed size moves.
+
 ## 0.8.1: README examples run as written
 
 ### Fixed

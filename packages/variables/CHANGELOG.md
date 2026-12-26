@@ -2,6 +2,29 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.9.1: every export described; homepage on the docs site; a written stability policy
+
+### Fixed
+
+- `ANCHORS`, `isName`, `options`, `checkName`, `checkRuleSet`, `fmt` and `codes` say what they are in their JSDoc.
+  Every export now has a sentence of its own on the package's new reference page on the docs site
+  (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and in an editor's hover (#433).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/variables/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
 ## 0.9.0: resolve declares its units; Finding codes listed with their meaning and fix; README examples run as written
 
 ### Fixed

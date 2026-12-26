@@ -2,6 +2,147 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.10.0: the angles among the working figures are in deg; a castor's top plate, and its bolts said by the generator; loads from CDNs; a printed beam's sag after creep is worked out under the loads that last; pointers to cad's frames page; every export described; homepage on the docs site; holes from two faces are checked where they meet; one way to find a part's rule set; rule sets load on demand; strained gaskets fail, and a wheel plate comes as it prints; An address past a beam's end is refused with its figures; a written stability policy; imports by topic, /guides, /panels and /joints
+
+### Changed
+
+- Three working figures, `BELT_DEFAULTS.line`, `DOOR_DEFAULTS.open` and `JIG_DEFAULTS.square`, give their unit as `deg`,
+  as the rule sets write an angle; they gave `°`. The figures are the same.
+
+Upgrading: nothing to change, unless a program of yours compares these units as text. No printed size moves.
+
+- `checkFrame` and `frameChecks` solve a printed beam's sag after creep under the loads that last alone (issue #646). A
+  joint's load can now say `brief: true` (a belt's push or a motor's reaction while it accelerates): it stays in every
+  other check, and is left out of the sag after creep, as a motor's stall already was. The finding says so. A load that
+  says nothing is taken to last, as before.
+- Each load case of `structuralModel` says whether it is `held`, and `lasting` lists the cases creep is solved in.
+
+Upgrading: nothing to change. Without `brief`, every figure is as before. No printed size moves.
+
+- Two places in the README that sent you to the cad README for joins and for where a beam's addresses are taken now
+  name the cad reference's frames page, where that text moved (#439).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/frames/) instead of its folder on GitHub (#441).
+- The package's description, which npm shows, is shortened from 1,724 characters to under 300 and now names the
+  joins, fittings and guides the package has had for some time.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- Two holes drilled into a beam from different faces that run into each other inside it now fail as `beam.op`: one
+  down from the top and one in from the front at the same distance, or one from the top beside one from the bottom.
+  Only holes on one face were compared before, so such a pair passed and the cut sheet went out with a thin or broken
+  wall between them. Each hole is taken as the cylinder it cuts, to its own depth; the finding names both holes,
+  where along the beam they meet and how far to move one. Holes that share space only where the section has no metal
+  (in a tube's hollow, inside an end bore) pass, as does a hole wholly inside a wider one from the opposite face.
+
+Upgrading: a beam whose own `ops` drill two faces at one place may now fail where it passed. Move one hole along the
+beam by what the finding says, or give both `cross: true` if they are meant to meet. A hole of your own written at a
+blind join's place (in place of the join's) needs `cross: true` where it crosses another join's. This is a minor, not
+a patch, because it can newly fail a design. No printed size moves: nothing printed is drawn differently.
+
+- The guides and drives (belts, rods and wheels) find a part's rule set through one function rather than three
+  near-copies (#886). A V-wheel's name may now be written in any case, as a rod's or a belt's could, and a wheel set
+  that names a bearing or an eccentric spacer the kit does not have is refused with the names it does have.
+- The code that works out a beam's operations is cut into named steps, with the same answers.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- frames loads its rule sets when asked, not all as it starts. It imported all 243 of them (every profile, slot, slot
+  nut, fitting, rail, wheel, thread and material), so a page that drew one slot nut fetched about 300 files, or a
+  1.4 MB bundle. Now `await load(['slot-nut-6-misumi-m5-slide-in'])` loads that set and every set it names (its slot,
+  its thread, here and in @rulecad/fixings), and the calls read it from then on as they always have, not async. A
+  bundle of `{ slotNut }` is about 120 KB up front, each set a file of its own fetched when it is loaded.
+- A call that reads a set not loaded yet is refused with the new code `rules.not-loaded`, naming the set and the load
+  to make; a call that looks through every set of a part (`nutFor`, the generator's fittings) names the part
+  (`load(['slot_nut'])`). Only the vocabulary, PLA and PETG and the one outline the kit draws itself load up front.
+- Listing the sets (`profiles()`, `slotNuts()`, `ruleSets()`) reads the package's index and needs nothing loaded.
+
+Upgrading: add `await load([...])` (or `await load()` once, where start-up time does not matter) before the calls, or
+use @rulecad/cad, which loads every set before a design runs. The figures are the same, so no printed size moves.
+
+- A printed gasket strip strained past its plastic's limit now fails `fitting.margin`, as every other printed part
+  does. It only warned: a strip for a 2 mm gap, strained 7.6% against PETG's 1.9%, came back as a warning. A strip
+  within the limit but short of the margin asked (from 1 to 2) still warns.
+- A failing margin says it the right way round. A printed part past its strength read "0.27 times under PLA's 39
+  MPa"; it now reads "3.78 times over" it (its stress over the strength). A margin of 1 or more still reads "times
+  under". The figures in `values` are as they were.
+- `wheelPlate(m)` gives the plate as it prints, upside down on the bed, as every other printed part's solid comes. It
+  gave the plate fitted, 1.5 mm off the bed, so a print check of what it returned failed `print.off-bed`. Ask for
+  the fitted plate by name: `wheelPlate(m, { pose: 'fit' })`. `@rulecad/cad` names the pose in every call, so an
+  assembly's carriage and its plate on `cad plates` are as they were.
+- `shelf({ shelves: 0 })` is refused, as the message always said (1 to 20). It was taken, and gave a box.
+
+Upgrading: a gasket strip that warned may now fail (give a wider gap, or a smaller squeeze); code that drew
+`wheelPlate(m)` in place adds `{ pose: 'fit' }`; a shelf asked for with `shelves: 0` is a `box`. This is a minor, not
+a patch, because each of the three can fail or refuse what passed. No printed size moves: every part is drawn to the
+same sizes, and the wheel plate's print pose is the one `pose: 'print'` already gave.
+
+- `beamAnchor`'s refusal of an address past the beam's end carries `past: { address, beam, length }` beside its code
+  (`frames.fit`), so a caller can say it its own way without taking the words apart.
+- Three faults the frame check stops on (a load it finds no point of the frame for) carry the code `frames.fault`.
+
+Upgrading: nothing to do. The words are as they were. No printed size moves.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+### Added
+
+- `castorPlate(m, { part: 'castor' })` draws the top plate of the castor a castor plate carries, against the plate, as
+  thick as the model's `top` and drilled for its four bolts: a stand-in for the bought part, for a check to follow the
+  bolts through. `part: 'plate'`, the default, is the printed plate as before.
+- A generated frame's `ends` on castors have `bolts`, `{ screw, count, washer }`: the bolts that hold each castor.
+
+Upgrading: nothing to change. No printed size moves.
+
+- `cross: true` on an `access`, `drill` or `counterbore` operation says the hole is meant to cross one from another
+  face. Two holes that both say it pass; one that says it and one that does not still fail. A blind join's key hole
+  says it, so two blind joins at one height on an upright (a beam across and a beam along, as in every generated box)
+  pass as before.
+
+- `load(names)`, `isLoaded(name)` and `ruleSets(part)`. `load()` with nothing loads every set; a part's name
+  (`'profile'`, `'slot_nut'`) loads every set of that part. A name frames reads no set by (a path, an address,
+  `'__proto__'`, a set of @rulecad/rules frames does not read) is refused with `rules.unknown`, and nothing is fetched:
+  a set is found only as a key of the package's generated index (`rule-index.mjs`), never by a path made from a name.
+
+- Three subpaths give frames' functions by topic, for a shorter list to find a part in (#491):
+  `@rulecad/frames/guides` (rails, V-wheels and sliders, rods and their parts, a rod's sag and a screw's buckling and
+  whip, a belt drive), `@rulecad/frames/panels` (panels, the parts that hold them, a door's parts) and
+  `@rulecad/frames/joints` (joins and their stiffness, printed and bought fittings, slot nuts and carriers). Each gives
+  the very functions `@rulecad/frames` gives.
+
+Upgrading: nothing to change. `@rulecad/frames` still gives every name it gave; no printed size moves and no finding
+changes.
+
+### Fixed
+
+- The package loads in a browser from esm.sh and jsDelivr. It read its figures from @rulecad/rules as JSON modules
+  (`import … with { type: 'json' }`), which those CDNs cannot hand on, so the import failed ("Failed to fetch
+  dynamically imported module"); it now imports the same sets as the modules @rulecad/rules publishes beside them
+  (`m3.mjs`). A new guide, "Use it in a browser", gives the CDN addresses, the kit's import map and how to serve your
+  own copy.
+
+Upgrading: needs the @rulecad/rules release that has the modules (installed with it); nothing else to change. The
+figures are the same, so no printed size moves.
+
+- `codes`, the finding codes in `@rulecad/frames/codes`, says what it holds in its JSDoc. Every export now has a
+  sentence of its own on the package's new reference page on the docs site
+  (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and in an editor's hover (#433).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- Documents that disagreed with the code: a hinge's pin is M4 by default (its JSDoc said M3); the note on
+  `GUIDE_KINDS` no longer says wheels, rods and belts are still to come; the belt drive example's masses are the
+  ones the code gives (17.1, 4.5 and 18.3 g); `beltClampModel`'s types name `carriageDepth` and `rodsLayout`'s name
+  `printer`, both of which the functions always took; and the README names the four levels a
+  finding can have, `info` (a note) among them.
+
 ## 0.9.0: A mount's joint says whether it slides; Models and solids typed by name; Finding codes listed with their meaning and fix; The README opens on a contents list; A frame's structural check from plain data, with no `cad` command; printable(model, printer), as every library's; README examples run as written; The working-figure tables have plain types for TypeScript
 
 ### Changed

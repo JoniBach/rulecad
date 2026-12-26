@@ -5,6 +5,496 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.21.0: an unknown bought part is told the few nearest names; cad's core loads in a browser, reading its files through the host, and Node's host is a module of its own; cad check ends with a tally, says its failures again at the end, takes --fails, and says where each overlap is; --json answers with data on every command that has data, and is refused on the rest; small slips at the command line end in the right result or one plain line; cad stops with a plain message when git, gh or a syntax check it starts does not finish; The workspace is an object a program opens, so one process can hold two, and the library prints nothing; the machine description holds numbers, and drawings with mm lengths plot at their size; a castor's bolts are checked as every other screw is; builds keyed by the rule sets as modules; compare, match, import-kle, kit and animate refuse a slip on the command line, or say what they did; a printed beam is not failed after creep on a push that lasts a moment; the reference split into topic pages; pictures in the README, tutorial and worked examples; every export described; homepage on the docs site; cad order's fastening sentence is shared with the model page; fewer slow finite-element checks, and fewer notes that say so; frame sizing's figures are those of the frame as written; a beam's holes can say they are meant to cross; kit rule sets loaded before a design runs; a gear mesh takes the addendum its tip check advises; a padded STL is read; assembly expressions read names with hyphens; cad plates never takes an object's name for a plate, and a filament's AMS slot is held to 1 to 16; cad's own tests give Chrome longer to make a preview; what print.pieces means, now that breakaway supports are left out of it; printer.<rule> is shown with the printer's name; A refusal from the kit's hardware packages keeps its code; cad remove sees every reader of a variable; a written stability policy; model-link's transform sums from their subpath; fasten.access says when a key's reach is a near key's, and cad's own figures are in degC and deg; cad check says how many of a design's variables are bare numbers
+
+### Fixed
+
+- An assembly item whose `"bought"` names no bought part is refused with the name it most likely meant and at most
+  four others close to it (`no bought part "bering-608" (did you mean "bearing-608"?); others close to it:
+  bearing-625, bearing-6800`), and with where to look for the rest (`cad rules find <word>`). Before, the refusal
+  listed every bought part of the kit, over 250 names in one line. The same names are refused as before: only the
+  words change. No printed size moves.
+
+- An option whose value may be left out (`--sweep`, `--watch`, `--nut`, `--assembly`) no longer takes the design's
+  name as its value: `cad check --sweep home/lidded-box` runs the check, where it printed a usage line.
+- An option's value may be joined to it by an `=`, for every option that takes one: `--bump=minor` is `--bump minor`.
+  It was refused as an unknown option. A flag given a value that way (`--json=yes`) is refused by name.
+- `cad remove` keeps the key after the one it takes out when the file spells that key with an escape, or when the
+  key's value is its own name. Before, that key was lost too, or the file was left broken.
+- On Windows a design can be named by its file's full path (`C:\work\projects\home\objects\box.json`), and a path may
+  be written with `/`. The drive's colon was read as the start of a variant's name.
+- A design named by its file's full path is found when that path spells the workspace's folder another way than the
+  command was given it, as with a short name on Windows (`C:\Users\RUNNER~1` for `C:\Users\runneradmin`). It was
+  refused as outside the workspace. A design file out of its place is now also said by its place in the workspace,
+  however the folder was spelt. The folder is known by the number the disc gives it, read in full, and by the full
+  name the system gives it, both: a design in a folder elsewhere that the disc numbers like the workspace's is still
+  refused as outside the workspace.
+- `cad add pose` with a joint that has no value (`cad add pose bench/rig --name open j9`) says which word is not
+  `joint=value`. It ended in an error of Node's.
+- `cad release <project>` reads a `project.json` with no `"objects"` list as a project with no objects. It ended in
+  "objects is not iterable".
+- A reader that leaves before cad has printed its answer (`cad measured --export | head -2`) no longer ends the
+  command in a stack trace: it goes on to its end without printing.
+
+- A command no longer waits for ever, saying nothing, when git or `gh` is held up by a slow or broken network or waits
+  for a password. Past its time limit the program is stopped and cad says which program it was and what cad was
+  doing, in one sentence (`program.stalled`). A release whose push stalls stays made and tagged, and says it was not
+  pushed.
+- A design's syntax error is still reported, without its line, when the check that finds the line does not finish.
+
+- A workspace in memory (`useHost(memoryHost(files))`) is now the workspace without `CAD_WORKSPACE` naming its root:
+  before, cad found its workspace once, from the current folder, as it was first loaded, and the memory host's own
+  `cad.config.json` and files were ignored.
+- A memory host's test of what lies inside it compares whole folder names: one at `/rulecad-memory` read and wrote the
+  files of `/rulecad-memory2` as its own. A root given with a trailing slash is the same folder, and on macOS and
+  Windows a path that differs from it only in its capitals is looked up in memory, never read from the disc.
+- A board built in one workspace while another open in the same process built one too could read and write its
+  routes in the other's `.cache/routes`: the board engine keeps one route store for the process, and it was the
+  folder of whichever workspace loaded the engine last. The store now reads the workspace each lookup runs in.
+- A path into the workspace spelt another way was taken for a file outside it and read without looking at its links,
+  so a link in `rules/` to a file elsewhere was read through it: in other capitals on macOS and Windows
+  (`Designs/rules/x.json` for `designs/rules/x.json`), with an accented letter written as a letter and a mark on macOS
+  (as a path copied from the Finder often is), or through a link elsewhere to the workspace's folder. Each is now
+  looked at as the workspace's own, found by the folder on the disc rather than by its name, and the link refused. A
+  memory host takes its root with its accents spelt otherwise for its own as well.
+- Two workspaces open in one process at the same folder (two in memory are both at `/rulecad-memory` unless given
+  another) could stop each other's builds: a design that reads another's numbers was refused as a loop when the other
+  workspace was building that design at the time.
+- The note that Node below 25 keeps designs off the network by rulecad alone was given to the first workspace of a
+  process only; each workspace that runs a design in the sandbox is now told.
+- The library no longer prints: the notes it printed on stderr (the rule set copied, an optimisation begun, Manifold
+  not installed, a cache key or size it could not use, a network warning, a board's fab zip left out of a link) are
+  notes, which the `cad` command prints as before.
+
+- `cad machine` writes the task's `sheet`, `region` and `volume` as numbers. Before, a figure the
+  assembly gives as an expression was copied as written: the drawing arm's sheet stood at
+  `["arm.near + arm.sheet_h / 2", 0, 0]`, and is now at `[144, 0, 0]`.
+- `cad machine` writes the pen servo's angles (`pen`) as numbers too: an expression there reached the lines that `send.mjs`
+  sends to the board.
+- `cad plot` draws a shape's length in mm, cm or in at that size, takes a percentage of the right side of the page, leaves
+  out shapes hidden by `visibility`, and says its tolerance to three figures (from @rulecad/robots).
+
+Upgrading: a program that worked out the expressions in `<name>.machine.json` itself now finds numbers. A drawing with
+units or percentages inside its shapes plots at a different size. No printed size moves.
+
+- `cad compare --set` names its picture for the setting (`box-wide-vs-deep-h=30.png`), says it in the picture's title,
+  and gives it as `set` in the `--json` answer. Both sides are built with the setting, as before. Before, the picture
+  took the name of the comparison without the setting and replaced it.
+- `cad kit`, `cad plates`, `cad order`, `cad list`, `cad beams`, `cad frame`, `cad machine` and `cad plot` given an
+  object say that it is an object and that they take an assembly. Before, they said there was nothing of that name.
+- `cad animate <project>/<object> --progress` says what it is doing on stderr while the mechanism is built, which can
+  take minutes. Before, `--progress` was taken and nothing was shown.
+
+- The sag after creep of a printed beam (`frame.deflection`), and of a beam tried printed (`beam.printable`), is worked
+  out under the loads that last: the weights, and a load `"loads"` says on a joint. A belt's push or a motor's reaction
+  while it accelerates, and in `beam.printable` a motor stalled against its stop, last a moment, yet were taken as held
+  for months, so a beam could fail on them (issue #646). They still count in the sag at once, the stress and the
+  buckling. The findings say what is left out.
+
+Upgrading: a printed beam a belt or motor pushes may pass where it failed, or give a smaller `values.creep` or
+`values.creepSag`; no design newly fails. No figure of the examples moves, and no printed size does.
+
+- The modules cad offers under its own paths (`@rulecad/cad/workspace`, `/rules`, `/design`, `/layout`, `/assembly`,
+  `/versions`, `/links`, `/edit`, `/optimise`, `/threemf` and the rest) give each of their exports a first sentence
+  that says what it is: 47 had none. Every export now has a sentence of its own on the package's new reference page on
+  the docs site (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and in an editor's hover (#433).
+- `codes`, its finding codes, says what it holds in its JSDoc.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The finite-element checks of a printed clip, a link and a motor's mount are quick on a part whose count of cells
+  halves only once or twice, such as 50 × 26 × 26 (`@rulecad/fea`), so the note `fea.slow` is no longer given for it. A
+  part so long and thin, with so many cells, that it is still slow keeps the note, which now says that larger cells are
+  quicker.
+
+Upgrading: nothing to change. No check passes or fails differently, and no printed size moves.
+
+- The masses, margins and sags `cad frame --size` prints are those `cad check` gives once the profiles are written in
+  (issue #647). It tried profiles on the lines as drawn and printed those figures, a few per cent out where a beam
+  between thinner or deeper posts is written longer or shorter: a box drawn in 3030 and sized to 2020 sagged 0.0517 mm
+  as written, where its sizing came to 0.0484 mm. Where a margin differs from the one tried by over 1 %, it says both.
+- Sizing no longer chooses a blind join whose button head is too tall for the room under the slot's lips, which
+  `--write` then refused.
+- The hint to use `--write` appears only where it would change a beam and the design written would pass `cad check`;
+  where it would not, `--size` says why.
+- `--write` can write MISUMI's 3030 into a frame drawn in another profile: it made a join of each of the four corner
+  holes in the 3030's end, which take no screw, and refused the design.
+
+Upgrading: sizing passes over some profiles it chose before (an M6 button head, 3.3 mm high, does not fit MISUMI's 2020
+slot), so where a list holds nothing else that fits, `frame.size` now fails, naming the join. `--write` writes nothing
+where the frame as written breaks a limit of `frame.size` that it met as tried. No design changes until you write one,
+and no printed size moves.
+
+- `cad measure` reads a binary STL with a few bytes of padding after its last triangle (under 50), as the model page
+  does (#547); it said "not an STL: no triangles found".
+
+Upgrading: nothing to change. Files read before are read the same, and no printed size moves.
+
+- An assembly's expressions (positions, joints, fits, loads, poses, a task and a gait) read a rule set whose name has a
+  hyphen or starts with a digit (`pla-prusament.density`, `28byj48.shaft_diameter`), and an item whose id has a hyphen
+  (`far-post.h`, a repeat's `key-0-1.lift`), as a design's own variables read such a rule set. Before, the hyphen was
+  read as a minus, and the check stopped with a message that did not say why. An object's anchors and analysis, an
+  optimisation problem's figures and the edits (`cad set`, `cad add`) read them the same way (issue #867).
+- A joint's error (`errors`) that reads `28byj48.<rule>` is of that rule's kind in the task's error report, rather than
+  always an estimate.
+
+Upgrading: nothing to change. An expression that worked before gives the same figure, and no printed size moves.
+
+- `cad plates` (and `cad kit`, which lays out the plates) never names a plate as an object of the project is named.
+  A plate is `<assembly>-<filament>-<n>`: where an object has that name, the next free number is taken, and a plate
+  written before the object took its name is packed again under a free name, its old file removed, whether or not a
+  part on it changed. Before, the plate was written beside the object, and every command given the name then refused
+  it (`name.clash`).
+
+- `cad remove <project>/<object> <variable>` is refused, naming each place, while an assembly's expression reads the
+  variable (`<item>.<variable>` in a position, a fit, a load, an item's `from`, a task or a gait), a pose reads or sets
+  it, or another object that has this one in its `uses` reads it, in its variables, variants, anchors or analysis or in
+  its `.js` (issue #866). The object's own anchors and analysis, and an item that gives each copy of a repeat the
+  variable (`repeat.each`, `per`, `rows`, `width`), hold it too. Before, only the object's variables, variants and shape
+  and the items whose `set` names the variable were looked at: the edit went through and the next `cad check` failed.
+  An item or a `uses` that names a release (`tray@0.1.0`) has that release's variables, so it holds nothing back, nor
+  does its `set`, which did before.
+
+Upgrading: nothing to change. A removal that is now refused is one that would have broken the design it names. No
+printed size moves.
+
+- `fasten.access` says when the `hexkey` rule set lists no key of a screw's size. The check takes a key's width and
+  long arm from that set, which holds 1.5 to 12 mm: for a 1.3 mm key (an M2 countersunk screw's) or any inch key it
+  used the long arm of the next size up and a width worked out from the key's flats, and the finding read as if those
+  were the key's own. The finding now ends "The hexkey rule set lists no 1.3 mm key, so its reach is taken as the
+  1.5 mm key's long arm and its width is worked out from its flats: near figures, not that key's own", and its
+  `values` have `reach_key`, that size. The verdict and the figures are as before: where the room over a head is
+  tight, measure the key.
+- `cad check` knows `degC`, the rule sets' spelling of a temperature: a variable of a design in it was warned of ("not a
+  unit cad knows (did you mean "deg"?)").
+
+### Added
+
+- cad's core (`host`, `workspace`, `design`, `schema`, `edit`, `explain` and `links`) loads in a browser: a bundler
+  that builds for the browser (esbuild's `platform: 'browser'`, Vite, webpack) takes the stand-ins in `lib/web/` for
+  Node's own modules through the package's `"imports"`, so nothing of Node's is pulled in. A page opens a workspace in
+  memory (`openWorkspace(root, memoryHost(files))`), checks it, edits it, builds a design it trusts
+  (`{ trusted: true }`) and says why a value is what it is. What needs Node (the sandbox, the board engine, the FE
+  solver's threads, zip files) says so with the code `browser.needs-node` rather than running. How: "cad's core in a
+  browser" in docs/running-designs.md.
+- `@rulecad/cad/host-node` exports `nodeHost`, the host that reads the disc and runs designs in the sandbox. A host
+  now says where the kit's files are (`kitFile`), and where a package is installed (`resolveFrom`, `lookupPaths`):
+  cad's own schemas, templates, rule sets and sources are read through it, not straight from the disc.
+- The published package carries `build-digest.json`, the fingerprint of the kit's sources that a build's cache key is
+  made from, worked out when the package is packed: an installed cad reads it rather than every source of the kit at
+  its first build, and a browser, which has no sources to read, uses it the same way. It is used only where it names
+  the versions of the kit installed alongside; anywhere else (a checkout, a kit upgraded one package at a time) the
+  fingerprint is worked out from the sources as before.
+
+- `cad check` ends with a tally of its findings, such as `178 pass, 98 notes, 1 warning, 3 fail`; a level with none
+  is left out, so a check with nothing failing has no "fail" in it (`11 pass`). A check longer than
+  twenty lines (an assembly's often runs to hundreds) says its warnings and failures again, together, just before the
+  tally, so none is lost among the passes. Every command that prints a check's findings ends with the tally.
+- `cad check --fails` prints only the warnings, the failures and the tally. With `--json` it gives only those
+  findings.
+- A `--json` answer whose findings are a check's has `tally`, `{ pass, info, warn, fail }`, which counts every
+  finding, also with `--fails` (`schemas/check-output.schema.json`).
+- An overlap says where it is: `a.body and b.body overlap by 400 mm³, centred at [7.5, 6, 5] in a space 5 × 8 × 10 mm`.
+  Each pair in the finding's `refs.overlaps` has its `box` (`{ lo, hi }`, mm) and `centre`, and the finding's `at` and
+  `box` are those of the largest overlap. The box is taken from the solid the two share (Manifold's, or JSCAD's where
+  Manifold can't read a part).
+- Did-you-mean for a rule set (`no rule set "headphone" (rules/headphone.json): did you mean "headphones"?`, in a
+  design's `uses` and in an assembly's expressions) and for a design (`no design at projects/home/objects/blok.{js,json}:
+  did you mean "block"?`).
+- Where the raw numbers in a design's code list a polyhedron's faces, the finding says so, and says to keep the faces in
+  a `.json` file the design imports (`refs.faces`: those lines).
+
+- `--json` on `cad status`, `cad release` (and `--dry-run`), `cad diff`, `cad link`, `cad show`, `cad printed`,
+  `cad trust`, `cad agents`, `cad measure` (and `--profile`), `cad match`, `cad compare`, `cad coupons`,
+  `cad rules draft` and `cad preview` (of an object, an assembly or a board) answers with data: the same
+  `{ "format", "command", "subject", "kind", ... }` as the other answers, with what each command found or wrote
+  beside it (`projects`, `releases`, the links, the files). The README's "What `--json` answers" lists every command
+  and what it gives, and `schemas/check-output.schema.json` takes an answer with data and no findings.
+- `cad measured <project>/<assembly> --table --json` answers in the same shape, and names the printer's rule set by its
+  own name (`"printer": "x1c"`) beside its rows.
+- `cad help` says which commands take `--json`, and `cad help <command>` says when one answers only in words.
+
+- `openWorkspace(root, host)` (`@rulecad/cad/workspace`) opens a workspace: `{ root, host, config, configError,
+  ruleDirs, paths, printerOf, notes }`. `locate`, `build`, `resolve`, `checkObject`, `checkAssembly` and
+  `buildAssembly` take `{ workspace }`, and `withWorkspace(w, fn)` runs any other call in one. Two workspaces open in
+  one process each read their own `cad.config.json`, rule sets and files through their own host, and keep their
+  builds in their own `.cache/` (the README's "A workspace in a program").
+- A build's result carries `notes` where it had anything to say (a kit's rule set copied into `rules/`, an
+  optimisation begun), and the workspace keeps them all in `notes`.
+
+- A generated frame on castors has each castor's top plate as an item under its castor plate (`foot-z1-castor`) and a
+  `fasten` of its four bolts, so `cad check` gives `fasten.length`, `fasten.stack`, `fasten.access` and the rest for each
+  castor bolt, and one too short for its nut fails. Before, nothing checked them: they were only listed.
+- A `castor-plate` fitting takes `"part": "castor"`, the bought castor's top plate (from the `holes`, `thread` and `top`
+  the plate is given), and its anchors `c1` to `c4` are its bolts', to write the same fasten by hand. The castor is a
+  stand-in as wide as the printed plate, with no wheel; it is never printed.
+
+- `cad frame --size` prints the sags nearest their limits, and names each profile of the list it turned down for its
+  joins, with why, whether or not a design meets every limit; so does the `frame.size` finding. With `--json`: `sags`,
+  `turnedDown`, `asWritten` where a beam would change, and `unwritten`, why `--write` would write nothing then.
+
+- An `access`, `drill` or `counterbore` operation on a beam takes `"cross": true` in an assembly file: the hole is meant
+  to cross one drilled from another face, which says so too.
+
+- A joint's `"mesh"` takes `"addendum"`, one figure for each gear in modules ([the driver's, this one's], 1 where left
+  out): how far its teeth stand out past the pitch circle. `mesh.tipClearance` tells a profile-shifted pair short of room
+  under its tips to be drawn with a smaller addendum, and until now the assembly had nowhere to say it had been, so the
+  finding stayed. Draw each gear with the figure advised (`addendum` in `v.gears.spur`) and give the mesh the pair. It is
+  for spur gears, a ring and its pinion, and a rack; a figure a gear does not take (outside 0.5 to 1.5) is refused,
+  naming the joint, and so is an addendum on a worm or a bevel.
+
+Upgrading: nothing to change. A mesh without `"addendum"` is checked as before, and no printed size moves.
+
+- `cad check` of a design prints one more note: how many of its variables are bare numbers, typed into the design, out
+  of all of them, such as `26 of 37 variables are bare numbers`. A sum of numbers alone (`1 / 3`) is counted too. A
+  variable worked out from a rule set or from other variables is not, nor is a number that gives its own `source`. The
+  finding is `vars.literal`, always a note (`info`), never a warning or a failure, with `values: { literal, total }`.
+  A figure two designs share belongs in a rule set, with its kind and source; the notes for AI agents (`AGENTS.md`)
+  now say so.
+
+Upgrading: a program that counts a check's notes sees one more for each design with variables. No printed size moves.
+
+### Changed
+
+- `nodeHost` is no longer exported by `@rulecad/cad/host`: import it from `@rulecad/cad/host-node`. In Node,
+  `defaultHost` (exported by `@rulecad/cad/host`) is the same host.
+- A host given in part to `useHost` or `openWorkspace`, or as a memory host's `outside`, still takes what it leaves out
+  from Node's host, but no longer Node's ways to run, load or hash a design from the disc (`runDesign`,
+  `runMemoryDesign`, `loadModule`, `importsOf`, `hashFile`) or Node's name, unless it reads files as Node's host does.
+  Before, a host that held its own files (an editor's) ran designs through Node's sandbox, which read the design's file
+  on the disc, not the text the host held; it now runs a design only when the caller trusts it
+  (`{ trusted: true }`), as a workspace in memory does, and is refused (`workspace.untrusted`) otherwise.
+- Every host but a workspace in memory (`memoryHost`'s own) is held to the guard against links out of the workspace,
+  whatever it is named: a file of the workspace that is a link to a file elsewhere is refused (`workspace.outside`),
+  not read. Before, only a host named `node` was, so a host given in part that read the disc through a function of its
+  own read such a link as the workspace's own.
+- A file a build hashes that is past the size it may be is refused by its size before it is read, on any host that
+  can say a file's size: a host given in part, which hashes with Node's `readBytes`, took the whole file into memory
+  first.
+- `memoryHost(files, { root, outside, modules })` takes the host its reads outside the workspace go to (`outside`,
+  Node's unless given) and where a design's `@jscad/modeling` and `@rulecad/shapes` imports lead (`modules`). It runs
+  designs in the sandbox only where that host can.
+
+Upgrading: code that imported `nodeHost` from `@rulecad/cad/host` imports it from `@rulecad/cad/host-node`. The `cad`
+command says and does what it did. No check passes or fails differently, and no printed size moves.
+
+- **A surface with holes in it now fails `cad check`** (`print.closed`, fail: edges with nothing on their other side).
+  It was a warning: a slicer may patch the holes, but it guesses at the shape to do so. `cad release` is refused on it
+  in the same way, and `cad plates` (and `cad kit`) fail it in each bed's check. `@rulecad/printcheck` on its own still warns of it, as does the viewer.
+- The overlaps kept in `.cache/overlaps.json` are kept with their box, under new keys: the first assembly check after
+  the update measures each pair that touches again (minutes, for a machine), and later checks read them as before.
+- `cad export --open`, where the 3MF can't be opened (no Bambu Studio on a Mac, nothing for .3mf files elsewhere), says
+  in plain words that the file is written, where, and to open it in the slicer you use, beside what the system said.
+  Before, it gave the system's message alone.
+- `cad optimise --watch`: once the run is over and the live view is showing its end, the page's button reads "Close the
+  view", and it (or a POST to /stop) ends the view, and the command, at once. Before, the view went on for its ten
+  minutes whatever was asked.
+
+Upgrading: no design of the kit's own fails that passed before (the templates, the coupons and the examples, whose
+nightly list, `examples/expected-findings.json`, holds no surface with holes); a design of yours with an open surface
+now fails its check: close the surface (a polyhedron needs every face listed; solids that only touch need to overlap a
+little before a union). A program that read the text of `cad check` line by line sees the tally at the end and, after
+a long check, its warnings and failures twice. No printed size moves.
+
+- `cad import-kle`, `cad clone`, `cad rules draw`, `cad animate` and `cad help` refuse `--json`
+  (`option.not-taken`, the refusal itself as data): they answer only in words (what they wrote, a drawing, a page to
+  play, the help text). Before, each took `--json` and printed words with exit 0.
+- `cad set <project>/<object> --json` answers as every other edit does: `file` is the object's path in the workspace
+  (`projects/home/objects/box.json`, not the whole path on the computer), and `changes` (`[{ "op", "path", "before",
+  "after" }]`) and `findings` are given; `changed`, the names it set, stays beside them for this release. In words, it
+  now says the check it was held to (`✓ matches the object schema`) after its line, as the other edits do.
+- `cad diff --json` gives the release the changes need as `bump`, since `kind` is what sort of thing the subject is.
+- A refusal of an option the command does not take names the command (`"command": "animate"`), where it gave null.
+
+Upgrading: a script that passed `--json` to `cad import-kle`, `cad clone`, `cad rules draw`, `cad animate` or
+`cad help` leaves it out (they now exit 1 with it); one that read words from the commands above with `--json` reads
+JSON; one that read `file` from an object's `cad set --json` reads a path from the workspace's folder. No check passes
+or fails differently, and no printed size moves.
+
+- A design's name with a third part is refused (`cad new home/a/b`, `cad check home/box/extra`). Before, the last
+  part was dropped without a word and the command went on with `home/a`. A path to a design's own file
+  (`projects/home/objects/box.json`) is read as before.
+- A variant whose name holds a slash, a backslash or two dots together is refused. Its name goes into the names of the
+  files cad writes, so `cad export "home/tag:../../../up"` wrote `exports/up.3mf`. Rename such a variant in the
+  object's `"variants"`. The same holds for a problem's variant, and for the variants `cad compare` is given, which
+  could write a picture outside `.preview/`.
+- `cad set`, `cad add` and `cad remove` refuse to change a key that its file writes twice in one object
+  (`edit.twice`), or a key inside an object that is itself written twice. Only the last of them is read, and the edit changed the first, so the file read as before. Remove
+  all but one by hand, then make the edit again.
+- `cad why --depth 0` gives the value alone, and a depth that is no whole number (`--depth abc`) is refused. Both
+  printed the whole tree before.
+- A project's `filaments.<name>.slot` must be a whole number from 1 to 16, as an AMS slot is. `cad set` refuses any
+  other, and `cad export` and `cad link` refuse one written by hand, saying where it is. Before, a 0 was passed over
+  and the rest were refused only on export, without a word of where they were written.
+
+Upgrading: rename a variant whose name holds a slash, a backslash or `..`, give a design's name as two parts, and
+keep a filament's slot between 1 and 16.
+Nothing else needs changing. No printed size moves.
+
+- Every git command cad starts is run with `GIT_TERMINAL_PROMPT=0`, so git with no saved sign-in for a server fails at
+  once and says so. Before, `cad release --push` could wait at a prompt for a name and password, which nobody sees
+  when a program runs cad. A `--push` that cannot sign in now ends with the release made and tagged, and a line saying
+  it was not pushed. To have git ask at the terminal as before, set `GIT_TERMINAL_PROMPT=1` yourself: cad keeps your
+  setting.
+- The programs cad starts have a time limit: one minute for git reading a workspace, five minutes for `git push`, for
+  `gh` making a short link's Gist and for a release's commit and tag (their hooks and signing), ten seconds for Node
+  finding the line of a design's syntax error. `CAD_PROGRAM_SECONDS` sets one limit for all of them, in seconds
+  (`0` for no limit: a very slow network, a pre-commit hook that runs for minutes). The file browser of `--open` has
+  no limit.
+
+Upgrading: nothing to change unless a release of yours relies on git asking for a password at the terminal, or on a
+hook that runs for more than five minutes (see above for both). No printed size moves.
+
+- `configError` is no longer exported by `@rulecad/cad/workspace`: read `workspace().configError` (or an opened
+  workspace's). `VIEW` is no longer exported by `@rulecad/cad/links`: call `viewPage()`, which reads the workspace a
+  call works in. `paths`, `config` and `RULE_DIRS` read whichever workspace a call runs in, the command's unless told
+  otherwise, so code that imports them works as before; `WS` is still the command's workspace.
+
+Upgrading: code that imported `configError` or `VIEW` reads `workspace().configError` or calls `viewPage()`. The `cad`
+command says and does what it did. No check passes or fails differently, and no printed size moves.
+
+- `cad list` counts a castor's bolts, nuts and washers under the fasten that places them, not again as the plate's
+  hardware, wherever the fasten says they are and in a component too. The counts are the same. `cad order` has a step for each castor.
+
+Upgrading: a frame written out earlier with `cad frame --expand` keeps its castor plates as they were, their bolts listed
+and not checked; add the castor and its fasten (docs/frames.md) to have them checked. An assembly on a generated castor
+frame that has an item of its own named `foot-z1-castor`, or the like, has to rename it. No printed size moves.
+
+- fixings, frames and motors now import their rule sets as the modules @rulecad/rules publishes beside the `.json`
+  files (`m3.mjs`), so that they load from CDNs. A kept build's key reads the figures of a set imported either way, so
+  a corrected set in a new @rulecad/rules release still builds every design that uses it again.
+
+Upgrading: nothing to change. Every design builds once more after the upgrade, as after any change to the helper
+packages; no printed size moves.
+
+- `cad match` refuses a `--tol` that is not a distance in mm above 0, naming what was given
+  (`--tol takes a distance in mm, above 0, as --tol 0.2 (got "abc")`). Before, `--tol abc` and `--tol -1` ran, and
+  failed a model that matched exactly ("tolerance NaN mm").
+- `cad import-kle` refuses a project that is not there, naming the projects there are, and a layout with no keys in
+  it. Before, `cad import-kle kle.json nope/tiny` wrote `projects/nope/layouts/tiny.json` into a folder with no
+  `project.json`, which no other command reads, and an empty layout was imported as "0 rows, 0 keys". Make the project
+  first (`cad new <project>` or `cad new <project>/<object>`).
+- `cad animate` of a lamina mechanism that fails any of its own checks says each failure, before the files it wrote,
+  and exits 1. Before, it exited 0 whatever the mechanism's checks found. The sequence is still drawn, as it shows
+  what the mechanism does.
+
+Upgrading: a script that runs `cad animate` on a mechanism whose checks fail now gets exit 1, with the failures on
+stdout above the three files; a script that imports a keyboard layout into a project it has not made must make the
+project first. No design's checks change, and no printed size moves.
+
+- The README is now the command reference: a table of every command, what it is for and where to read more, then a
+  short section on each part of a design. What an assembly can hold has topic pages of their own in `docs/`, shipped
+  with the package: fits and placing, screws, pins and magnets, joints and poses, motors, gaits and drives, frames
+  (beams and joins, the frame solved, a frame from a size, building it, guides), how designs run (the library, the
+  engines, the sandbox, trust) and optimised parts. Each is linked from the README and built into a page of the docs
+  site, under the cad page (#439).
+- Links into the README's old long sections (`#screwed-joints-fasten`, `#beams`, `#sandbox`, `#optimised-parts` and
+  the rest) still land on a section of that name, now a short one that points on to its page.
+- Paragraphs over about 600 characters are broken into paragraphs or lists of one idea each.
+- The tutorial ends on a new guide, "Your own part" (on the docs site, and `docs/guides/your-own-part.md` in the
+  repository): shapes, a screw's hole from `v.fixings`, rounds, chamfers and a fit to another part, each step a file
+  and a command, replayed by the tests as written.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README opens on a picture of the spool winder from the worked examples, the tutorial on the hook it ends with, and
+  each chapter of the worked examples (EXAMPLES.md) on its design, each as `cad preview` draws it. The pictures are
+  linked by their address on GitHub, so npm's page shows them and the package itself carries none: its size is as it
+  was. The repository's new gallery page (docs/guides/gallery.md) has a picture of each of the kit's own designs (#437).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/cad/) instead of its folder on GitHub (#441).
+- The README's note on display targets no longer speaks of a smart mirror: a target is a second display, a slicer or
+  anything of yours. The `mirror` name for `display` keeps working.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The sentence `cad order` and a frame's build steps print for a fastening (its fit, screws, key and how tight) now
+  comes from `@rulecad/model-link`'s `fastenerText`, the function the model page's build page writes with too, so a
+  shared link says of a printed bolt what cad says (issue #589). cad's words are unchanged, and `lib/order.mjs` still
+  gives `fastenerText`, the same function.
+
+Upgrading: nothing to change. No check passes or fails differently, and no printed size moves.
+
+- `cad check` fails a beam (`beam.op`) whose holes from two different faces meet inside it, as `@rulecad/frames` now
+  does. A blind join's key hole says it may cross, so a generated frame's joins pass as before (#588).
+
+Upgrading: where a beam's own `ops` drill two faces at one place, move one hole along the beam by what the finding
+says, or give both `"cross": true`. No printed size moves.
+
+- @rulecad/frames, @rulecad/fixings and @rulecad/motors now load their rule sets when asked. cad imports every set
+  they read and hands it to them before any of its code or a design calls them (`lib/kit-sets.mjs`, made by
+  `scripts/rule-index.mjs`), so designs and commands work as they did and need no load step. A design may call
+  `v.frames.load` or `v.fixings.load`; a name the package's index does not hold is refused (`rules.unknown`).
+- A kept build's key still holds the text of every kit rule set a helper package can load: it reads each package's
+  index (`rule-index.mjs`) as well as its static imports, so a corrected set builds again whether or not a design
+  loaded it.
+
+Upgrading: nothing to change. No printed size moves.
+
+- A filament's AMS slot (`filaments.<name>.slot` in `project.json`) is a whole number from 1 to 16, the slots a 3MF
+  can name. `cad set <project> filaments.legend.slot=99` is refused (`should be at most 16 (got 99)`), and `cad check`
+  of an object or an assembly fails, with code `schema`, in a project whose file holds a slot outside that range.
+  Before, the schema said "1 to 16" in words only: `cad set` wrote slot 99 or 0 and `cad check` passed. `cad export` then
+  refused a part in slot 99, and put one in slot 0 in the base filament's slot without a word.
+
+Upgrading: a project whose `project.json` gives a filament a slot that is not a whole number from 1 to 16 now fails
+`cad check`. Set the slot to the AMS slot the filament is in (`cad set <project> filaments.<name>.slot=2`; where
+several are wrong, set them all in one command). No other design's check changes, and no printed size moves.
+
+- How long cad waits for Chrome to make a preview, a minute, can be lengthened by cad's own tests
+  (`RULECAD_TEST_CHROME_SECONDS`), which run on slow machines at times (#878). For everyone else the wait is as it was.
+
+Upgrading: nothing to change. No finding, figure or printed size moves.
+
+- The README's list of finding codes says that `print.pieces` leaves a part's built-in breakaway supports out of the
+  pieces it counts, as `@rulecad/printcheck` now does: `cad check` no longer calls such a support a loose piece.
+
+Upgrading: nothing to change. No printed size moves.
+
+- `cad why`, `cad rules` and the model page's rules sheet show which printer a design's `printer.<rule>` stands for,
+  `printer.line (x1c)`, and with `--json` each such rule says `printer: "x1c"` beside its name, which stays as the
+  design writes it (issue #869). Before, they said only `printer`, so nothing told a maker which printer's figure was
+  used. `cad measured --table` already lists such a rule by the printer's own set (`x1c.line`), and a test now holds it.
+- The rules sheet of an assembly whose designs were made for different printers (one of them an earlier release) lists
+  the rule once for each printer, where before it showed the first one's figure alone.
+
+Upgrading: a script that reads the printed words of `cad why` or `cad rules` meets the printer's name in brackets after
+`printer.<rule>`; the `--json` names are unchanged. No printed size moves.
+
+- `cad check --json` and the other `--json` answers give what `@rulecad/fixings` or `@rulecad/frames` refused in an
+  assembly (a screw, a profile, a join, a fitting, a panel, a guide, a magnet, a generated frame) under that package's
+  code, such as `fixings.name` or `frames.fit`, where they gave `cad.refused`. The page of finding codes says what each
+  means. The words are as they were. An edit refused because the assembly would no longer build is still `edit.build` or
+  `frame.refused`.
+
+Upgrading: a program that took `cad.refused` for one of these reads the new code instead. No printed size moves.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+- The CHANGELOG's sections for 0.7.79, 0.7.91, 0.7.93 and 0.7.95, versions never published to npm, are folded
+  into the next version that was, with a line saying so.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+- cad imports `mul`, `inv` and `turn` from `@rulecad/model-link/matrix`, their new place, rather than from model-link's
+  main entry, which gives them for one more release only (#491).
+
+Upgrading: nothing to change. No finding, figure or printed size moves.
+
+- The working figures cad keeps for a warm frame (`FRAME_HEAT.built`, the air a frame is built in, and
+  `FRAME_HEAT.margin`, how far under a plastic's softening point a printed part must stay) and for a motor's room
+  (`MOTOR_CHECK.room`) give their unit as `degC`, as the rule sets write a temperature; they gave `°C`. Only the unit
+  each figure carries is respelled: the figures are the same, and the words of a finding still say °C.
+- Three working angles (`JOIN_CHECK.square`, `MOTOR_CHECK.screw_flank` and `PANEL_CHECK.latch_probe`) give their unit as
+  `deg` in the same way; they gave `°`.
+
+Upgrading: nothing to change, unless a program of yours compares these figures' units as text, or reads the whole
+text of a `fasten.access` finding for a small or an inch key. No printed size moves.
+
 ## 0.20.0: AGENTS.md is a short core, with topic notes from cad agents <topic>; Status, releases and links are library calls, and the edits run on a workspace in memory; Joint types and item kinds each come from one table; --json answers have published schemas, a format version and one finding shape; Type declarations for every library subpath; Progress on long checks, lower memory on assemblies; Shipped showcase results and time estimates; The frame's structural check runs in @rulecad/frames; optimise.memory is listed among cad's finding codes; Finding codes listed with their meaning and fix; The README opens on a contents list; v.pcb.mountHole is bound as v.pcb.mount was; the libraries' new names; README examples are run by a test; cad status names the designs a project's project.json does not list
 
 ### Added
