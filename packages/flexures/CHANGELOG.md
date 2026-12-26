@@ -70,10 +70,6 @@ Upgrading: a design that asked for either shape now stops with a message naming 
 length or less, or a crank no longer than the leaf (half the leaf, the default, is what keeps the force level). A
 design within those limits is untouched: no printed size moves and no other finding changes.
 
-- `splitToothGear` draws its teeth to 0.01 mm of the true ones, as the gears of `@rulecad/gears` are, where it took the
-  fine outline its stiffness is read off. One of 24 teeth, module 2, goes from 8,252 polygons to 6,332 and builds in
-  about half the time. `splitToothGearModel` still reads the fine outline, so its figures are the same (#881).
-
 - `materialOf` and the split-tooth gears take the refusing function's name off the front of its words with a small
   helper, no longer a regular expression. Their refusals are the same, words and codes.
 
@@ -99,6 +95,10 @@ Upgrading: nothing to change; the code is as it was, and no printed size moves.
 Upgrading: a design that imports `need` from `@rulecad/flexures` stops with "does not provide an export named need";
 import it from `@rulecad/flexures/inputs` instead. It is the same function. No printed size moves and no finding
 changes.
+
+- `splitToothGear` draws its teeth to 0.01 mm of the true ones, as the gears of `@rulecad/gears` are, where it took the
+  fine outline its stiffness is read off. One of 24 teeth, module 2, goes from 8,252 polygons to 6,332 and builds in
+  about half the time. `splitToothGearModel` still reads the fine outline, so its figures are the same (#881).
 
 ### Added
 

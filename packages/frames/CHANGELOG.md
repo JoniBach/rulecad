@@ -38,6 +38,11 @@ Upgrading: nothing to change; no printed size moves and no finding changes.
   where along the beam they meet and how far to move one. Holes that share space only where the section has no metal
   (in a tube's hollow, inside an end bore) pass, as does a hole wholly inside a wider one from the opposite face.
 
+Upgrading: a beam whose own `ops` drill two faces at one place may now fail where it passed. Move one hole along the
+beam by what the finding says, or give both `cross: true` if they are meant to meet. A hole of your own written at a
+blind join's place (in place of the join's) needs `cross: true` where it crosses another join's. This is a minor, not
+a patch, because it can newly fail a design. No printed size moves: nothing printed is drawn differently.
+
 - The guides and drives (belts, rods and wheels) find a part's rule set through one function rather than three
   near-copies (#886). A V-wheel's name may now be written in any case, as a rod's or a belt's could, and a wheel set
   that names a bearing or an eccentric spacer the kit does not have is refused with the names it does have.
@@ -55,6 +60,9 @@ Upgrading: nothing to change; no printed size moves and no finding changes.
   (`load(['slot_nut'])`). Only the vocabulary, PLA and PETG and the one outline the kit draws itself load up front.
 - Listing the sets (`profiles()`, `slotNuts()`, `ruleSets()`) reads the package's index and needs nothing loaded.
 
+Upgrading: add `await load([...])` (or `await load()` once, where start-up time does not matter) before the calls, or
+use @rulecad/cad, which loads every set before a design runs. The figures are the same, so no printed size moves.
+
 - A printed gasket strip strained past its plastic's limit now fails `fitting.margin`, as every other printed part
   does. It only warned: a strip for a 2 mm gap, strained 7.6% against PETG's 1.9%, came back as a warning. A strip
   within the limit but short of the margin asked (from 1 to 2) still warns.
@@ -66,6 +74,11 @@ Upgrading: nothing to change; no printed size moves and no finding changes.
   the fitted plate by name: `wheelPlate(m, { pose: 'fit' })`. `@rulecad/cad` names the pose in every call, so an
   assembly's carriage and its plate on `cad plates` are as they were.
 - `shelf({ shelves: 0 })` is refused, as the message always said (1 to 20). It was taken, and gave a box.
+
+Upgrading: a gasket strip that warned may now fail (give a wider gap, or a smaller squeeze); code that drew
+`wheelPlate(m)` in place adds `{ pose: 'fit' }`; a shelf asked for with `shelves: 0` is a `box`. This is a minor, not
+a patch, because each of the three can fail or refuse what passed. No printed size moves: every part is drawn to the
+same sizes, and the wheel plate's print pose is the one `pose: 'print'` already gave.
 
 - `beamAnchor`'s refusal of an address past the beam's end carries `past: { address, beam, length }` beside its code
   (`frames.fit`), so a caller can say it its own way without taking the words apart.
@@ -93,18 +106,10 @@ Upgrading: nothing to change. No printed size moves.
   says it, so two blind joins at one height on an upright (a beam across and a beam along, as in every generated box)
   pass as before.
 
-Upgrading: a beam whose own `ops` drill two faces at one place may now fail where it passed. Move one hole along the
-beam by what the finding says, or give both `cross: true` if they are meant to meet. A hole of your own written at a
-blind join's place (in place of the join's) needs `cross: true` where it crosses another join's. This is a minor, not
-a patch, because it can newly fail a design. No printed size moves: nothing printed is drawn differently.
-
 - `load(names)`, `isLoaded(name)` and `ruleSets(part)`. `load()` with nothing loads every set; a part's name
   (`'profile'`, `'slot_nut'`) loads every set of that part. A name frames reads no set by (a path, an address,
   `'__proto__'`, a set of @rulecad/rules frames does not read) is refused with `rules.unknown`, and nothing is fetched:
   a set is found only as a key of the package's generated index (`rule-index.mjs`), never by a path made from a name.
-
-Upgrading: add `await load([...])` (or `await load()` once, where start-up time does not matter) before the calls, or
-use @rulecad/cad, which loads every set before a design runs. The figures are the same, so no printed size moves.
 
 - Three subpaths give frames' functions by topic, for a shorter list to find a part in (#491):
   `@rulecad/frames/guides` (rails, V-wheels and sliders, rods and their parts, a rod's sag and a screw's buckling and
@@ -137,11 +142,6 @@ Upgrading: nothing to change; no printed size moves and no finding changes.
   ones the code gives (17.1, 4.5 and 18.3 g); `beltClampModel`'s types name `carriageDepth` and `rodsLayout`'s name
   `printer`, both of which the functions always took; and the README names the four levels a
   finding can have, `info` (a note) among them.
-
-Upgrading: a gasket strip that warned may now fail (give a wider gap, or a smaller squeeze); code that drew
-`wheelPlate(m)` in place adds `{ pose: 'fit' }`; a shelf asked for with `shelves: 0` is a `box`. This is a minor, not
-a patch, because each of the three can fail or refuse what passed. No printed size moves: every part is drawn to the
-same sizes, and the wheel plate's print pose is the one `pose: 'print'` already gave.
 
 ## 0.9.0: A mount's joint says whether it slides; Models and solids typed by name; Finding codes listed with their meaning and fix; The README opens on a contents list; A frame's structural check from plain data, with no `cad` command; printable(model, printer), as every library's; README examples run as written; The working-figure tables have plain types for TypeScript
 

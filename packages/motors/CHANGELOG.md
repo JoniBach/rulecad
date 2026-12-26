@@ -43,6 +43,9 @@ Upgrading: nothing to change; no printed size moves and no finding changes.
   `rules.not-loaded`, naming the load to make. `motors()` and the variant names a motor is found by read the
   package's index and need nothing loaded.
 
+Upgrading: add `await load([...])` (or `await load()` once) before the calls, or use @rulecad/cad, which loads every
+set before a design runs. The figures are the same, so no printed size moves.
+
 - The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
   owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
   that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
@@ -53,9 +56,6 @@ Upgrading: nothing to change; the code is as it was, and no printed size moves.
 
 - `load(names)`, `isLoaded(name)` and `ruleSets(part)`. `load()` loads every set, `load(['motor'])` every motor. A name
   motors reads no set by is refused with `rules.unknown`, and nothing is fetched.
-
-Upgrading: add `await load([...])` (or `await load()` once) before the calls, or use @rulecad/cad, which loads every
-set before a design runs. The figures are the same, so no printed size moves.
 
 ## 0.6.0: Finding codes listed with their meaning and fix; A motor by its catalogue name everywhere; printable(model, printer); torqueCurve; README examples run as written
 

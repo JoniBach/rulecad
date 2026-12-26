@@ -55,10 +55,6 @@ Upgrading: nothing to change; no printed size moves and no finding changes.
 
 Upgrading: nothing to change; no printed size moves and no finding changes.
 
-- A captive nut's pause is always a whole number of layers above the bed, since a printer pauses between two layers.
-  `captiveNutModel('M3', { at: [0, 0, 3.1] })` said "pause at z = 5.7 mm, once layer 29 is down", and layer 29 ends at
-  5.8 mm: it now says 5.8 mm and layer 29, and `pause` is 5.8.
-
 - Two working figures of the joint check, `FASTEN.square` and `FASTEN.countersink`, give their unit as `deg`, as the
   rule sets write an angle; they gave `°`. The figures are the same.
 
@@ -73,6 +69,9 @@ Upgrading: nothing to change, unless a program of yours compares these two units
   there: its figures fill in what yours leaves out.
 - The hint that names the smallest thread that would print says the pitch instead when the threads are not all loaded.
 
+Upgrading: add `await load([...])` before calls on threads other than M3 (or `await load()` once), or use
+@rulecad/cad, which loads every set before a design runs. The figures are the same, so no printed size moves.
+
 - `checkJoint` and the other functions of `@rulecad/fixings/check` refuse a joint with a `code` (`fixings.input`,
   `fixings.name`, `fixings.kind` or `fixings.fit`), the `field` refused and the value it `got`, as the rest of the
   package has since 0.7.0. The words are as they were.
@@ -84,6 +83,10 @@ Upgrading: nothing to do. No printed size moves.
   that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
 
 Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+- A captive nut's pause is always a whole number of layers above the bed, since a printer pauses between two layers.
+  `captiveNutModel('M3', { at: [0, 0, 3.1] })` said "pause at z = 5.7 mm, once layer 29 is down", and layer 29 ends at
+  5.8 mm: it now says 5.8 mm and layer 29, and `pause` is 5.8.
 
 ### Added
 
@@ -103,9 +106,6 @@ Upgrading: nothing to change; the code is as it was, and no printed size moves.
   reads no set by is refused with `rules.unknown`, and nothing is fetched. For @rulecad/frames and @rulecad/motors, on
   `@rulecad/fixings/internal`: `ruleCatalogue`, the loader all three use, `adoptRuleSets`, which hands their catalogues
   sets imported already (cad and pcb use it), and `rethrowUnloaded`.
-
-Upgrading: add `await load([...])` before calls on threads other than M3 (or `await load()` once), or use
-@rulecad/cad, which loads every set before a design runs. The figures are the same, so no printed size moves.
 
 ### Printed sizes that moved
 

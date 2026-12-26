@@ -19,10 +19,6 @@ Upgrading: nothing to change; the `.json` files and their paths are as they were
 - `%`, `mm/s` and `kJ/m²` are in the vocabulary's `units`. A plastic's data sheet gives them and
   `cad rules draft --from` reads them, but `cad rules check` failed a draft that kept one (`rules.unit`).
 
-Upgrading: a program that compares a rule's unit as text sees `degC` and `deg` where it saw `°C` and `°`, and `""`
-where a Poisson's ratio had none. Expressions and designs read the sets as before: `°` and `deg` are one unit to the
-unit check, and a copy of a set in your workspace's `rules/` is read as it is. No printed size moves.
-
 ### Fixed
 
 - The README no longer says that item's profiles, the 5 mm slot, V-slot, the small 10 and 15 mm beams, inch series and
@@ -52,6 +48,10 @@ Upgrading: nothing to change; the code is as it was, and no printed size moves.
 - The README's "How far to trust a value" says both things `derived` is used for: a figure worked out from other
   figures (a Poisson's ratio from a sheet's two moduli, a printed slot from its nuts and the printer's rules), or one
   read off someone else's model. It said only the second. The README has a paragraph on units.
+
+Upgrading: a program that compares a rule's unit as text sees `degC` and `deg` where it saw `°C` and `°`, and `""`
+where a Poisson's ratio had none. Expressions and designs read the sets as before: `°` and `deg` are one unit to the
+unit check, and a copy of a set in your workspace's `rules/` is read as it is. No printed size moves.
 
 ## 0.8.1: README examples run as written
 

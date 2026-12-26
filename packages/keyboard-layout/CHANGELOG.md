@@ -22,6 +22,9 @@ Upgrading: nothing to change; no printed size moves and no finding changes.
   key or row of the wrong kind, and a layout with no `rows` list are refused too.
 - `width({ rows: [] })` is 0; it was minus infinity.
 
+Upgrading: write widths in a hand-written layout as numbers (`1.5`, not `"1.5"`). A layout whose widths were numbers
+gives the same positions, so no printed size moves.
+
 - The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
   owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
   that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
@@ -40,9 +43,6 @@ Upgrading: nothing to change; the code is as it was, and no printed size moves.
   many in `notes`; they came across as keys.
 - `fromKLE` reads raw data whose legends hold a comma, a word and a colon (`"x, y: z"`); it said the text was not
   keyboard-layout-editor data.
-
-Upgrading: write widths in a hand-written layout as numbers (`1.5`, not `"1.5"`). A layout whose widths were numbers
-gives the same positions, so no printed size moves.
 
 - The package now ships its `CHANGELOG.md`. Its `"files"` list left the file out, so the package on npm came without
   it, and someone who installed it could not read what changed between versions. Each release still wrote to it, so

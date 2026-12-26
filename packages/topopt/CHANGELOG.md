@@ -42,6 +42,14 @@ printed plastics. Every other design gives the same answer, and no printed size 
 
 Upgrading: nothing to change; no printed size moves and no finding changes.
 
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+- The CHANGELOG's sections for 0.3.5 and 0.3.7, versions never published to npm, are folded into the next
+  version that was, with a line saying so.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
 - A mechanism takes steps half as long as before: `optimise`'s `move` is 0.1 for a mechanism and its `tol` 0.005, where
   neither is given (0.2 and 0.01 for every other problem, as before). `optimise(spec, { move: 0.2, tol: 0.01 })` gives
   the steps as they were: without `robust` the run is then as it was before, and with `robust` it still ends by the
@@ -64,14 +72,6 @@ Upgrading: nothing to change; no printed size moves and no finding changes.
 - A flat (2D) design whose material's Poisson's ratio `nu` (a rule set's `poisson`) is exactly 0.5, a rubber's, is
   refused, as `@rulecad/fea`'s `analyse` refuses it. It was taken before, and solved. Give a figure just under, such as
   0.499: the answer is all but the same.
-
-- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
-  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
-  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
-- The CHANGELOG's sections for 0.3.5 and 0.3.7, versions never published to npm, are folded into the next
-  version that was, with a line saying so.
-
-Upgrading: nothing to change; the code is as it was, and no printed size moves.
 
 ### Printed sizes that moved
 

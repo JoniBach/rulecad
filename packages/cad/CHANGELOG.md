@@ -36,18 +36,11 @@ and head, the parts it passes through and the part it ends in.
 - A reader that leaves before cad has printed its answer (`cad measured --export | head -2`) no longer ends the
   command in a stack trace: it goes on to its end without printing.
 
-Upgrading: rename a variant whose name holds a slash, a backslash or `..`, give a design's name as two parts, and
-keep a filament's slot between 1 and 16.
-Nothing else needs changing. No printed size moves.
-
 - A command no longer waits for ever, saying nothing, when git or `gh` is held up by a slow or broken network or waits
   for a password. Past its time limit the program is stopped and cad says which program it was and what cad was
   doing, in one sentence (`program.stalled`). A release whose push stalls stays made and tagged, and says it was not
   pushed.
 - A design's syntax error is still reported, without its line, when the check that finds the line does not finish.
-
-Upgrading: nothing to change unless a release of yours relies on git asking for a password at the terminal, or on a
-hook that runs for more than five minutes (see above for both). No printed size moves.
 
 - A workspace in memory (`useHost(memoryHost(files))`) is now the workspace without `CAD_WORKSPACE` naming its root:
   before, cad found its workspace once, from the current folder, as it was first loaded, and the memory host's own
@@ -91,10 +84,6 @@ units or percentages inside its shapes plots at a different size. No printed siz
   object say that it is an object and that they take an assembly. Before, they said there was nothing of that name.
 - `cad animate <project>/<object> --progress` says what it is doing on stderr while the mechanism is built, which can
   take minutes. Before, `--progress` was taken and nothing was shown.
-
-Upgrading: a script that runs `cad animate` on a mechanism whose checks fail now gets exit 1, with the failures on
-stdout above the three files; a script that imports a keyboard layout into a project it has not made must make the
-project first. No design's checks change, and no printed size moves.
 
 - The sag after creep of a printed beam (`frame.deflection`), and of a beam tried printed (`beam.printable`), is worked
   out under the loads that last: the weights, and a load `"loads"` says on a joint. A belt's push or a motor's reaction
@@ -156,10 +145,6 @@ Upgrading: nothing to change. An expression that worked before gives the same fi
   written before the object took its name is packed again under a free name, its old file removed, whether or not a
   part on it changed. Before, the plate was written beside the object, and every command given the name then refused
   it (`name.clash`).
-
-Upgrading: a project whose `project.json` gives a filament a slot that is not a whole number from 1 to 16 now fails
-`cad check`. Set the slot to the AMS slot the filament is in (`cad set <project> filaments.<name>.slot=2`; where
-several are wrong, set them all in one command). No other design's check changes, and no printed size moves.
 
 - `cad remove <project>/<object> <variable>` is refused, naming each place, while an assembly's expression reads the
   variable (`<item>.<variable>` in a position, a fit, a load, an item's `from`, a task or a gait), a pose reads or sets
@@ -342,6 +327,10 @@ or fails differently, and no printed size moves.
   other, and `cad export` and `cad link` refuse one written by hand, saying where it is. Before, a 0 was passed over
   and the rest were refused only on export, without a word of where they were written.
 
+Upgrading: rename a variant whose name holds a slash, a backslash or `..`, give a design's name as two parts, and
+keep a filament's slot between 1 and 16.
+Nothing else needs changing. No printed size moves.
+
 - Every git command cad starts is run with `GIT_TERMINAL_PROMPT=0`, so git with no saved sign-in for a server fails at
   once and says so. Before, `cad release --push` could wait at a prompt for a name and password, which nobody sees
   when a program runs cad. A `--push` that cannot sign in now ends with the release made and tagged, and a line saying
@@ -352,6 +341,9 @@ or fails differently, and no printed size moves.
   finding the line of a design's syntax error. `CAD_PROGRAM_SECONDS` sets one limit for all of them, in seconds
   (`0` for no limit: a very slow network, a pre-commit hook that runs for minutes). The file browser of `--open` has
   no limit.
+
+Upgrading: nothing to change unless a release of yours relies on git asking for a password at the terminal, or on a
+hook that runs for more than five minutes (see above for both). No printed size moves.
 
 - `configError` is no longer exported by `@rulecad/cad/workspace`: read `workspace().configError` (or an opened
   workspace's). `VIEW` is no longer exported by `@rulecad/cad/links`: call `viewPage()`, which reads the workspace a
@@ -385,6 +377,10 @@ packages; no printed size moves.
 - `cad animate` of a lamina mechanism that fails any of its own checks says each failure, before the files it wrote,
   and exits 1. Before, it exited 0 whatever the mechanism's checks found. The sequence is still drawn, as it shows
   what the mechanism does.
+
+Upgrading: a script that runs `cad animate` on a mechanism whose checks fail now gets exit 1, with the failures on
+stdout above the three files; a script that imports a keyboard layout into a project it has not made must make the
+project first. No design's checks change, and no printed size moves.
 
 - The README is now the command reference: a table of every command, what it is for and where to read more, then a
   short section on each part of a design. What an assembly can hold has topic pages of their own in `docs/`, shipped
@@ -443,6 +439,10 @@ Upgrading: nothing to change. No printed size moves.
   of an object or an assembly fails, with code `schema`, in a project whose file holds a slot outside that range.
   Before, the schema said "1 to 16" in words only: `cad set` wrote slot 99 or 0 and `cad check` passed. `cad export` then
   refused a part in slot 99, and put one in slot 0 in the base filament's slot without a word.
+
+Upgrading: a project whose `project.json` gives a filament a slot that is not a whole number from 1 to 16 now fails
+`cad check`. Set the slot to the AMS slot the filament is in (`cad set <project> filaments.<name>.slot=2`; where
+several are wrong, set them all in one command). No other design's check changes, and no printed size moves.
 
 - How long cad waits for Chrome to make a preview, a minute, can be lengthened by cad's own tests
   (`RULECAD_TEST_CHROME_SECONDS`), which run on slow machines at times (#878). For everyone else the wait is as it was.

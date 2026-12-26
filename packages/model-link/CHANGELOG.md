@@ -38,6 +38,8 @@ Upgrading: nothing to change. No printed size moves.
 
 - `fromParts([])` is refused; it gave a model of nothing, which made an empty link.
 
+Upgrading: nothing to change unless you made models of no parts. No link, file or printed size moves.
+
 - The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
   owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
   that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
@@ -70,8 +72,6 @@ Upgrading: nothing to change; no printed size moves and no finding changes.
 - `fromGist`, turned away by GitHub's hourly limit, says in how many minutes to try again; it always said a minute.
 - `fromParts()` without its parts or a part's triangles, and `stl` or `threemf` given something that is not a model
   (a plain list of triangles, say), are refused with what to give, not with a TypeError.
-
-Upgrading: nothing to change unless you made models of no parts. No link, file or printed size moves.
 
 - The package now ships its `CHANGELOG.md`. Its `"files"` list left the file out, so the package on npm came without
   it, and someone who installed it could not read what changed between versions. Each release still wrote to it, so
