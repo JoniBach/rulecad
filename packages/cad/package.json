@@ -212,7 +212,7 @@
     "@rulecad/shapes": "^0.10.1",
     "@rulecad/rules": "^0.9.0",
     "@jscad/modeling": "^2.12.0",
-    "three": "^0.187.0",
+    "three": "^0.188.0",
     "@rulecad/fea": "^0.10.0",
     "@rulecad/topopt": "^0.10.0",
     "@rulecad/flexures": "^0.16.0",
