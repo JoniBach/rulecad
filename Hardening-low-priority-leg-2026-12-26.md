@@ -295,6 +295,11 @@ force-push (PR #990), not none. The run record lists #651 as done; it is open.
 
 ## Waiting for release 15
 
+**Added after the counts:** release 15 went out later the same day. [PR #992](https://github.com/JoniBach/rulecad/pull/992)
+merged at 04:00 UTC on 26 December with every check green, main's run on it passed on every platform, and all 21
+packages were on npm by 04:52 UTC, each with its GitHub Release. A new workspace made from npm checked clean. The rest
+of this section is as it stood at 03:05 UTC.
+
 npm holds release 14, with cad at 0.20.0. Nothing of this leg is published.
 
 - **170 change notes wait:** 47 minor and 123 patch. 73 are this leg's; 97 are the medium leg's.
