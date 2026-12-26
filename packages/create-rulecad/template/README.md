@@ -9,7 +9,7 @@ npx cad check home/soap-tray --set length=140   # try another size (each tweakab
 npx cad preview home/soap-tray                  # six views, in .preview/
 npx cad export home/soap-tray                   # a 3MF for your slicer, in exports/
 npx cad link home/soap-tray --md                # a link that opens the model in a browser: nothing is uploaded
-npx cad new home/hook                           # your own design
+npx cad new home/my-part                        # your own design
 ```
 
 New to rulecad? [The tutorial](https://github.com/JoniBach/rulecad/blob/main/packages/cad/TUTORIAL.md) starts in this

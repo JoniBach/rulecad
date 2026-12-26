@@ -227,7 +227,9 @@ in the repository is what runs.
   start, `cad new`, the command line), `commands` (the table of commands in `lib/commands.mjs`: help, and the
   options each command takes), `check`, `edit` (`cad set`, `add`, `move`, `remove`), `links`, `clone`, `fasten`,
   `measure`, `sandbox`, `assembly`, `mechanisms`, `holds`, `optimise`, `motors`, `gears`, `machine`, `build` (`cad
-  order`, `plates`, `kit`), `examples` (TUTORIAL.md and EXAMPLES.md replayed), `versions`, `frame`, `fittings`,
+  order`, `plates`, `kit`), `examples` (TUTORIAL.md and EXAMPLES.md replayed), `docs-guides` (the
+  guides on frames, machines and pilots in `docs/guides` replayed through `guide-replay.mjs`: a guide's command or figure
+  that changes changes there too), `versions`, `frame`, `fittings`,
   `guides`, `frame-checks`, `frame-sizing` and `printed-beams`, each `<name>.test.mjs`. Add a test to the file of its
   command, or start a new file for a new one. A new command is a row in the table of commands
   (`packages/cad/lib/commands.mjs`: its usage, its help, the options it takes) and its run function in `RUN` in
@@ -346,9 +348,10 @@ in the repository is what runs.
 - **Tests that run nightly.** The slowest end-to-end tests are skipped on pull requests: the EXAMPLES.md walk-through
   (`packages/cad/test/examples.test.mjs`, about half an hour alone), the bench's quadruped checked whole as
   `leg/crawl` and `leg/quadruped` (`packages/cad/test/bench-leg-crawl.test.mjs` and `bench-leg-quadruped.test.mjs`,
-  about half an hour each) and the fresh `--machine arm`, `leg` and `frame` workspaces checked from end to end
+  about half an hour each), the frames and machines guides replayed (`packages/cad/test/docs-guides.test.mjs`, a few
+  minutes each) and the fresh `--machine arm`, `leg` and `frame` workspaces checked from end to end
   (`packages/create-rulecad/test.mjs`, three to five minutes each). They run every night on `main` on every platform,
-  and on any pull request that changes a CHANGELOG (a release pull request), EXAMPLES.md, those test files or the
+  and on any pull request that changes a CHANGELOG (a release pull request), EXAMPLES.md, those guides, those test files or the
   bench's leg project (`.github/workflows/slow-tests.yml`). To run them on your machine, set `RULECAD_SLOW_TESTS=1`
   (`RULECAD_SLOW_TESTS=1 node --test packages/cad/test/examples.test.mjs`), or run `npm test -- --slow`, which runs the
   files that hold them, with it set. A test that takes several minutes and checks the same as quicker ones can be marked

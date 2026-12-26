@@ -30,6 +30,17 @@ const NOT_DRAWING = [
 ];
 
 /**
+ * The first lines of a command's output, as a page shows it: a last line of "…" only where lines were left out.
+ * @param {string} text what the command printed
+ * @param {number} most the most lines of it to show
+ * @returns {string}
+ */
+export function firstLines(text, most) {
+  const lines = text.split('\n');
+  return lines.length > most ? [...lines.slice(0, most), '…'].join('\n') : text;
+}
+
+/**
  * Whether an SVG is a drawing and nothing more: what it holds that a drawing on the site may not, in words, or null.
  * @param {string} svg the file's text
  * @returns {string | null}

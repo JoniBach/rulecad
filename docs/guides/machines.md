@@ -83,7 +83,7 @@ screw through the parts as drawn and chooses the shortest sold length that reach
 | 2 | M3x30 cap | The pen holder in the forearm's yoke |
 | 2 | M3 hex nut | The ends of the two yoke screws |
 
-That is 35 screws and 2 nuts, 30.4 g of fixings, bought in packs of 10 (one pack of each size covers it). The servo's own
+That is 33 screws and 2 nuts, 30.4 g of fixings, bought in packs of 10 (one pack of each size covers it). The servo's own
 screws come in its bag and are not listed. Every line in the list says which joint it is for, so a length you do not have
 in the drawer can be checked against the joint before you substitute one: give that joint's `fasten` entry a `"length"` and run
 `npx cad check arm/arm` again, and the check says whether that screw still reaches, still engages and stops short of the
@@ -139,7 +139,12 @@ examples: use what your bench says, not these.
 ## A leg on the same streamer
 
 The streamer knows only axes and steps, so the leg's stand (EXAMPLES chapter 14) runs on it too, its hip's motor on the
-shield's X slot and its knee's on Y:
+shield's X slot and its knee's on Y. It comes in a workspace of its own:
+
+```sh
+npm create rulecad my-leg -- --machine leg
+cd my-leg
+```
 
 ```sh
 npx cad machine leg/stand              # exports/leg/stand.machine.json: an axis for each motor's shaft, in the shield's slot order
@@ -159,8 +164,10 @@ The quadruped's eight motors are more than the shield's three slots. Its assembl
 `arduino-mega-2560` rule set) and a DRV8825 for each motor on a driver breakout (`driver-breakout`), each breakout's
 signal wire on one of the Mega's slots `S0` to `S7`. `cad machine` reads the board and writes it as the machine's
 `controller`; the same streamer, compiled for `arduino:avr:mega`, steps all eight axes in each block, and the sender
-writes eight numbers a block for it:
+writes eight numbers a block for it. The quadruped is in the kit's bench, not in a workspace made for a leg, so run
+these in `examples/bench` of a copy of [the repository](https://github.com/JoniBach/rulecad):
 
+<!-- no-run: the quadruped is in the kit's bench, not in a workspace made here; the firmware job of the kit's tests makes its files there and streams them -->
 ```sh
 npx cad machine leg/quadruped          # controller: the Mega; fl_hd on S0, fl_kd on S1, ... br_kd on S7
 npx cad plot leg/quadruped             # exports/leg/quadruped-gait.steps.json: three cycles of the trot
@@ -177,7 +184,8 @@ The arm stands on its own base. A machine with axes along beams (a slider, a plo
 instead, and the frame is part of its error budget: the beam the axis runs on sags, is never quite straight, and
 twists. Build the frame first, from [the frames guide](../building-frames/), then put the axis and the task on it in
 the same assembly. Here, the box from that guide with a rail along its top front beam, a tool's mass on its
-carriage and the task, each written by a command that checks it first:
+carriage and the task, each written by a command that checks it first (the first makes the `frame` project too, where the
+workspace has none):
 
 ```sh
 npx cad new frame/slide --assembly --title "Box frame with an axis" --frame box --inside 300,300,350 --profile 2020-misumi-hfs5 --join blind --feet levelling
@@ -192,6 +200,7 @@ The assembly they write, laid out shorter here:
 {
   "title": "Box frame with an axis",
   "kind": "fit",
+  "uses": ["printer"],
   "frame": { "kind": "box", "inside": [300, 300, 350], "profile": "2020-misumi-hfs5", "join": "blind", "feet": "levelling" },
   "guides": [{ "kind": "rail", "rail": "rail-mgn12", "carriage": "MGN12H", "on": "x3.top", "from": 25, "length": 250, "nut": "drop-in" }],
   "loads": [{ "mass": 1, "at": "g1-carriage-1.top", "note": "A 1 kg tool on the carriage" }],
