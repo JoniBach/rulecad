@@ -578,8 +578,8 @@ in a commit that names `main`'s commit. To start it by hand: `gh workflow run wi
   writes anything, and `test/wiki-publish.test.mjs` fails on the pull request that adds one.
 - The publish never runs for a pull request, and only on `main` of this repository.
 - The pages are dated reviews and reports, kept as they were written. So the tests that hold the other documents to
-  today's file names and Node versions leave `wiki/` out (`test/docs-relative-links.test.mjs`,
-  `test/engines.test.mjs`).
+  today's file names, Node versions and commands leave `wiki/` out (`test/docs-relative-links.test.mjs`,
+  `test/engines.test.mjs`, `test/create-commands.test.mjs`).
 
 ## Security problems
 
