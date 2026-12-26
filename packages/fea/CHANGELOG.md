@@ -2,6 +2,77 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.10.0: multigrid stays quick on grids that halve only once or twice; every export described; homepage on the docs site; long lines wrapped; the 1 mm defaults are written down; a written stability policy; a stopped worker thread's reason is never lost; a Web Worker entry
+
+### Fixed
+
+- `solve` and `analyse` with `mg` are quick on a grid whose sides halve only once or twice. The coarser grids ended at
+  the first odd side, and solving that grid directly was nearly all the work: a cantilever of 50 × 26 × 26 cells took
+  about 9 s and takes about 2, 26 × 26 × 26 about 5 s and now 1. A coarser grid with an odd side is now halved rounding
+  up, where that is estimated quicker than solving it directly. `levels` is larger for such a grid.
+- The `warning` that a solve is slow is now given only for a part so long and thin that a direct solve is its quickest
+  way, and with so many cells that it takes seconds (1,900 × 15 × 1). It says that larger cells are quicker, and no
+  longer asks for sides of a multiple of 8 cells.
+- `@rulecad/fea/threads`: the calling thread takes a share of each job, where it only waited. The workers let go of the
+  grid used longest ago, not of the one that came first. V8's `gc` no longer reaches other threads that start while
+  the workers do: the process's flag is on only for the few milliseconds in which a worker first takes it.
+
+Upgrading: nothing to change. The answers are the same to the solver's tolerance (those of the grids above moved by
+under one part in ten thousand million), so no check passes or fails differently, and no printed size moves.
+
+- `codes`, the finding codes in `@rulecad/fea/codes`, says what it holds in its JSDoc. Every export now has a sentence
+  of its own on the package's new reference page on the docs site (jonibach.github.io/rulecad/docs/reference/), read
+  from its JSDoc, and in an editor's hover (#433).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README and the types say that `grid` takes a cell side `h` of 1 mm, and `analyse` a thickness of 1 mm, where you
+  give none (#547); the types asked for `h` though it could be left out.
+
+Upgrading: nothing to change. No answer changes, and no printed size moves.
+
+- `@rulecad/fea/threads`: when a worker thread stops, the `fea.thread` refusal always says why: "worker thread 1 of 3
+  stopped (exit code 3), so the solve stopped". Now and then, on a busy machine, it said only "worker thread 1 of 3
+  stopped": the worker marked itself stopped before it had written its reason, and the calling thread could read
+  between the two. Each worker now writes its reason first, in memory of its own.
+
+Upgrading: nothing to change. The refusal's code and words are the same, no answer changes and no printed size moves.
+(`@rulecad/cad` keeps an optimisation's densities and a motor mount's check by the code that made them, this module's
+too, so each kept one is worked out again once, to the same result.)
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/fea/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- No line of `fea.mjs` and `layout.mjs` runs past 120 columns, so their notes read in an editor without scrolling
+  (#886). Nothing they do changed.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+### Added
+
+- `@rulecad/fea/worker` runs the heavy solves in a Web Worker, so a page stays responsive while they work:
+  `feaWorker()` gives `analyse`, and `statics`, `buckling`, `modes`, `sizing` and `layout` from `./frame` and
+  `./layout`, each as a promise of what the package's own function gives, and `cancel()` and `close()` to stop the
+  worker.
+  The worker's module, `dist/worker.mjs`, is the package and all it imports in one file, made when the package is
+  packed, so it loads as published, with no import map (a worker cannot use the page's); from a CDN as well. A
+  refusal comes back as an error with its code. It needs Web Workers (a browser, Deno or Bun), not Node.
+- `@rulecad/fea/codes` lists the worker's codes (`worker.cancelled`, `worker.failed` and the rest) with the rest.
+- The package now ships that one built file, `dist/worker.mjs`, beside its sources.
+
+Upgrading: nothing to change; existing imports are as they were. No check passes or fails differently, and no printed
+size moves.
+
 ## 0.9.0: Finding codes listed with their meaning and fix; README examples run as written
 
 ### Added

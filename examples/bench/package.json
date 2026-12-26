@@ -5,10 +5,10 @@
   "description": "Test blocks for rulecad's topology optimisation, to be printed and load-tested: levers (2D) and brackets (3D).",
   "devDependencies": {
     "@jscad/modeling": "^2.12.0",
-    "@rulecad/cad": "^0.20.0",
-    "@rulecad/flexures": "^0.15.0",
-    "@rulecad/gears": "^0.8.0",
-    "@rulecad/variables": "^0.9.0",
+    "@rulecad/cad": "^0.21.0",
+    "@rulecad/flexures": "^0.16.0",
+    "@rulecad/gears": "^0.9.0",
+    "@rulecad/variables": "^0.9.1",
     "manifold-3d": "^3.5.4"
   }
 }

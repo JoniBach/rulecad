@@ -8,6 +8,48 @@ Where it stands: a small format (rows of keys, their widths and any properties o
 ([STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md)): a patch only fixes faults, and a minor may
 change what it offers.
 
+## 0.3.0: homepage on the docs site; widths that are not numbers refused, decals left out; the package ships its CHANGELOG.md; a written stability policy
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/keyboard-layout/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- A key width that is not a number above 0 is refused, naming the key (#547). A width written as text (`["Tab", "1.5"]`)
+  used to join onto the positions as text, and 0 or less put keys on top of each other. A gap that is not a number, a
+  key or row of the wrong kind, and a layout with no `rows` list are refused too.
+- `width({ rows: [] })` is 0; it was minus infinity.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+- The CHANGELOG opens with where the package stands.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+### Added
+
+- Refusals carry a code for programs (`layout.input`, `layout.kle`), with the field refused and what it got; the codes
+  are listed in `@rulecad/keyboard-layout/codes`.
+
+### Fixed
+
+- `fromKLE` leaves out decals (text or pictures on the case) and ghosted keys, keeps their space as a gap, and says how
+  many in `notes`; they came across as keys.
+- `fromKLE` reads raw data whose legends hold a comma, a word and a colon (`"x, y: z"`); it said the text was not
+  keyboard-layout-editor data.
+
+Upgrading: write widths in a hand-written layout as numbers (`1.5`, not `"1.5"`). A layout whose widths were numbers
+gives the same positions, so no printed size moves.
+
+- The package now ships its `CHANGELOG.md`. Its `"files"` list left the file out, so the package on npm came without
+  it, and someone who installed it could not read what changed between versions. Each release still wrote to it, so
+  the whole record is there from this version on.
+
+Upgrading: nothing to change. No code changes, no check passes or fails differently, and no printed size moves.
+
 ## 0.2.2: README examples run as written
 
 ### Fixed

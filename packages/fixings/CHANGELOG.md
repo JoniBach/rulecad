@@ -4,6 +4,115 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.9.0: a mistyped choice or depth gets a did-you-mean; loads from CDNs; every export described; homepage on the docs site; refusals name the right unit, and a named length, a pause and an odd printer figure are spoken of; a key the hexkey set does not list is named, and the check's angles are in deg; rule sets load on demand; The screwed-joint check refuses with a code; a written stability policy
+
+### Fixed
+
+- A choice one or two letters out of one there is (a hole's `kind: 'clearnce'`, a nut's kind, a head) is refused with
+  a did-you-mean: `kind is clearance, close, loose, tap, pilot, insert or thread (got "clearnce": did you mean
+  "clearance"?)`. A word of four letters or fewer is suggested only one letter out.
+- A clearance hole with no depth, given a key one or two letters from `depth` (`dpeth`), says so: `hole needs depth,
+  the thickness it passes through, in mm (it was given "dpeth": did you mean depth?)`.
+
+Upgrading: only the words of these refusals change; nothing that was drawn before is drawn differently, and no
+printed size moves.
+
+- The package loads in a browser from esm.sh and jsDelivr. It read its figures from @rulecad/rules as JSON modules
+  (`import … with { type: 'json' }`), which those CDNs cannot hand on, so the import failed ("Failed to fetch
+  dynamically imported module"); it now imports the same sets as the modules @rulecad/rules publishes beside them
+  (`m3.mjs`). A new guide, "Use it in a browser", gives the CDN addresses, the kit's import map and how to serve your
+  own copy.
+
+Upgrading: needs the @rulecad/rules release that has the modules (installed with it); nothing else to change. The
+figures are the same, so no printed size moves.
+
+- `n1`, `n2`, `r3` and `isNum` in `@rulecad/fixings/internal`, and `codes`, say what they are in their JSDoc. Every
+  export now has a sentence of its own on the package's new reference page on the docs site
+  (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and in an editor's hover (#433).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- A refusal of a force, a torque or a stress no longer says "in mm". `preload('M3', { torque: -1 })` said `torque (the
+  tightening torque, in N·mm) is a number above 0, in mm (got -1)`; it now ends `is a number above 0 (got -1)`, the
+  unit said once, in the option's own name. A length is still refused "in mm".
+  A program that reads a refusal's words should read its `code` and `field` instead, which are as they were.
+- A refusal of a thread too short for its lead-ins says "an M8 thread", not "a M8 thread"; a thread given as a
+  diameter and a pitch is "an 8 x 1.25 thread". A fixing handed in where another belongs is "an
+  insert, not a screw", not "a insert".
+- A metric size is read as a number, so `'M3.0x12'` is `M3x12 cap` where it was refused as no thread "M3.0".
+
+- The joint check (`@rulecad/fixings/check`) follows a hex key to a screw's head with the key's width and long arm
+  from the `hexkey` rule set. For a key of a size the set does not list (a 0.7, 0.9 or 1.3 mm key, or any inch key)
+  it took the long arm of the next listed size up and a width worked out from the key's flats, and gave no sign that
+  these were not the key's own figures. A screw's `access.tool` now has `reachKey`, the listed size whose long arm was
+  taken, where that is so; a key the set lists has none, and its figures are unchanged.
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/fixings/) instead of its folder on GitHub (#441).
+- The package's description, which npm shows, is shortened to under 300 characters.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- A captive nut's pause is always a whole number of layers above the bed, since a printer pauses between two layers.
+  `captiveNutModel('M3', { at: [0, 0, 3.1] })` said "pause at z = 5.7 mm, once layer 29 is down", and layer 29 ends at
+  5.8 mm: it now says 5.8 mm and layer 29, and `pause` is 5.8.
+
+- Two working figures of the joint check, `FASTEN.square` and `FASTEN.countersink`, give their unit as `deg`, as the
+  rule sets write an angle; they gave `°`. The figures are the same.
+
+Upgrading: nothing to change, unless a program of yours compares these two units as text. No figure, verdict or printed size moves.
+
+- fixings loads its thread sets when asked, not all 24 as it starts (about 20 KB each). `await load(['m4'])` before
+  `hole('M4', ...)`; the calls stay as they were, not async. M3, the kit's most common screw, still loads up front.
+  A call that reads a thread not loaded yet is refused with the new code `rules.not-loaded`, naming the load to make;
+  `threads()` and the names a fixing is written in read the package's index and need nothing loaded. A check that
+  catches a refusal and reports it as a finding throws this one on instead.
+- With a set of your own for a thread (`{ sets }`), the kit's set for it must be loaded too, as before it was always
+  there: its figures fill in what yours leaves out.
+- The hint that names the smallest thread that would print says the pitch instead when the threads are not all loaded.
+
+- `checkJoint` and the other functions of `@rulecad/fixings/check` refuse a joint with a `code` (`fixings.input`,
+  `fixings.name`, `fixings.kind` or `fixings.fit`), the `field` refused and the value it `got`, as the rest of the
+  package has since 0.7.0. The words are as they were.
+
+Upgrading: nothing to do. No printed size moves.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+### Added
+
+- `lengthFor` judges a length written in the screw's name. `lengthFor(3, 'M3x20 cap', { into: 'insert' })` used to
+  give back `M3x6 cap` without a word about the 20 mm asked for. It still gives back the shortest sold length that
+  fits, and a new finding, `lengthFor.named`, says whether the length named fits (a pass), or is too short, too
+  long or not a length sold (a warning), and names the sold length that fits.
+- A printer's `hole_comp` over 1 mm is still used as it was given, but every hole, seat, nut pocket, magnet pocket,
+  pin hole and printed thread drawn from it now carries a warning, `printer.figure`: that far out it is likelier a
+  slip of the decimal point, or a figure in another unit, than a printer. A `hole_comp` of 5 used to draw an 8.4 mm
+  M3 clearance hole in silence.
+- A threaded hole's `hole.drawn` finding says which screw it is drawn for, and carries it as `refs.mate`. Left at the
+  default it is drawn for a printed screw and takes half the printer's `thread_gap`; the finding now says to pass
+  `mate: 'bought'` for a bought screw, so the hole takes the whole gap. The default itself has not changed.
+
+- `load(names)`, `isLoaded(name)` and `ruleSets()`. `load()` or `load(['thread'])` loads every thread. A name fixings
+  reads no set by is refused with `rules.unknown`, and nothing is fetched. For @rulecad/frames and @rulecad/motors, on
+  `@rulecad/fixings/internal`: `ruleCatalogue`, the loader all three use, `adoptRuleSets`, which hands their catalogues
+  sets imported already (cad and pcb use it), and `rethrowUnloaded`.
+
+Upgrading: add `await load([...])` before calls on threads other than M3 (or `await load()` once), or use
+@rulecad/cad, which loads every set before a design runs. The figures are the same, so no printed size moves.
+
+### Printed sizes that moved
+
+- A captive nut's pocket whose floor (`at`) is not on a whole layer is drawn a little higher, by less than one layer,
+  so that its walls end where the print pauses: 2.7 mm where it was 2.6 mm for an M3 nut on a floor at z = 3.1 mm with
+  0.2 mm layers. A pocket whose floor is on a layer is as it was. No other printed size moves.
+
 ## 0.8.0: Solids typed with their models; Finding codes listed with their meaning and fix; The README opens on a contents list; printable(model, printer), as every library's
 
 ### Fixed

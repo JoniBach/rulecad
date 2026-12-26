@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/fit",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Do these parts fit? The closest gap between two meshes, fast enough for whole keyboards.",
   "type": "module",
   "exports": {
@@ -57,7 +57,7 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@rulecad/printcheck": "^0.9.0"
+    "@rulecad/printcheck": "^0.10.0"
   },
   "bundles": [
     "@rulecad/printcheck"

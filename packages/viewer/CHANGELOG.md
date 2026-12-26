@@ -2,6 +2,79 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.8.0: homepage on the docs site; a dropped file's download is named rightly, and a failed download says truly why; the build page says of a printed bolt what cad order says; the grid of a large model's downloads; a page whose script fails partway says so; a written stability policy; model-link's transform sums from their subpath; a dropped STL is checked through printcheck's own worker entry
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/viewer/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The build page (`site/build-page.mjs`) and the table `@rulecad/model-link` checks a link's build page against are
+  now held together by a test, so the page cannot come to take apart something a link is not checked for. The page
+  shows the same as before.
+- A link whose cut list lacks the saw's kerf or the trim is now refused as it is opened, with a message naming the
+  part of the build page at fault. Before, the page opened and said in place of the cut list that it could not be made.
+  Every link `cad` makes carries both, so this bears only on a link written by another program or edited by hand.
+
+Upgrading: a page hosted from this package needs nothing new (copy `boot.js` and `view.mjs` together, as always), and
+links made by `cad` open as before. No printed size moves.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+- The model page imports `mul` and `inv` from model-link's new `matrix` module rather than its main one (#491). The page
+  works as before.
+
+Upgrading: nothing to change.
+
+- A dropped STL's print check runs through `@rulecad/printcheck`'s own Web Worker entry (copied into
+  `site/printcheck/` by the build), in place of the page's own `site/check.mjs`, which is gone. The page shows the same
+  findings, the quick checks first, as before. A model dropped while another is still being checked now stops that
+  one's check, so its findings can no longer arrive over the new model's.
+
+Upgrading: a page hosted from this package needs nothing new. No check passes or fails differently, and no printed size
+moves.
+
+### Fixed
+
+- A model dropped onto the page as `mid.stl` was downloaded as `mid.stl.stl`. It is now saved as `mid.stl` (and its
+  3MF as `mid.3mf`).
+- Any download that failed told the maker to "Tick fewer parts in the parts panel", even when fewer parts could not
+  help, as when the download's worker did not start. The page now adds that only where the failure is one of size:
+  the things picked are more than one bed takes, or the file is more than the browser could hold. Any other failure
+  is said as it is, for example "No STL: the page couldn't make it (its worker failed to start)." (issue #870).
+
+Upgrading: a page hosted from this package needs nothing new. No printed size moves.
+
+- A link's build page said of a printed bolt only "to 0.2 N m", as of a steel screw done up with a key, where
+  `cad order` says "to 0.2 N m and no further (a printed bolt, turned by hand, not tightened)". The page kept its own
+  copy of cad's sentence and the copy had fallen behind. Both now write with one function, `fastenerText` in
+  `@rulecad/model-link` (copied into `site/model-link/` with the rest), so the two cannot differ again (issue #589).
+
+Upgrading: a page hosted from this package needs nothing new; links already shared show the fuller sentence when
+opened on the new page. No printed size moves.
+
+- A page whose script failed after it had set the model's title stayed half drawn, with no word of what went wrong:
+  the message for a script that fails ("The page didn't load (…). Reload the page; if it still fails, the link may be
+  damaged.") was shown only while the title was empty. It is now shown for any error the script reports until the page
+  says it has finished starting, whatever is drawn by then: `view.mjs` marks the page (`data-ready` on its root
+  element) once it has run to its end and drawn a frame, and `boot.js` reads that mark. A promise that fails with
+  nothing to take it counts as an error too. Once the page is up, a later fault is not reported as a failure to load,
+  and a drawing from a link that fails to show never is (issue #657).
+
+### Added
+
+- Under the download buttons, the page says how coarse a link's grid is when it is over 0.01 mm (a model 500 mm across
+  or more), and that a small part is finer from a link of its own (#547). A 20 mm bracket downloaded from a 600 mm
+  frame's link can be 0.05 mm off, which nothing said.
+
+Upgrading: nothing to change. The files downloaded are the same, so no printed size moves.
+
 ## 0.7.0: The page reads what a joint does from model-link's table of joint types; The page with no link says what rulecad is and offers models to open
 
 ### Changed

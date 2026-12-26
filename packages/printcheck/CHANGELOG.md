@@ -3,6 +3,70 @@
 What changed in each release, for someone upgrading a workspace. Releases before this file was started are described
 in their pull requests on GitHub.
 
+## 0.10.0: a breakaway support is not a loose piece, and holes are told from cracks by the printer's line; what it does not check, what its levels mean, and every export described; homepage on the docs site; the layer check in named steps; the package ships its CHANGELOG.md; a written stability policy; a Web Worker entry
+
+### Fixed
+
+- A built-in breakaway support (a pad one support gap under a flat underside) is no longer called a loose piece. The
+  same report used to pass the support and warn that a piece was 'loose from the main one', which nobody could clear.
+  The `print.pieces` pass now says how many such supports there are, in its words and as `supports` in its values. A
+  piece that is no support still warns, and so does one nearer than half a support gap to the part over it (a joint
+  drawn a hair short).
+- A gap in a flat underside is a hole, or a crack the slicer closes over, by the printer's own `line`; it was held
+  against 0.42 mm whatever the printer's line. A printer that gives no `line` is still taken to lay 0.42 mm.
+
+Upgrading: nothing to change. A part with a breakaway support in its mesh loses a `print.pieces` warning. On a printer
+whose line is not 0.42 mm, an underside with a gap in it nearly as narrow as a line may now read as a bridge where it
+read as a ledge, or the other way round. No printed size moves.
+
+- The README says what each level means and which to act on: `fail` (cannot print as it is: off the bed, too big,
+  inside out, empty), `warn` (needs supports or care) and `pass` and `info`; a program that stops a print should stop
+  on `warn` as well as `fail` (#433).
+- The README lists what printcheck does not check: walls thinner than a print line (a 0.3 mm wall passes), parts too
+  small to print (a 0.4 mm cube passes), strength, fit and the printer's limits beyond its rule set. It says that a
+  part off the bed fails (`print.off-bed`, with the gap in mm), which a new test holds.
+- `codes` says what it holds in its JSDoc. Every export now has a sentence of its own on the package's new reference
+  page on the docs site (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and in an editor's hover.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The package now ships its `CHANGELOG.md`. Its `"files"` list left the file out, so the package on npm came without
+  it, and someone who installed it could not read what changed between versions. Each release still wrote to it, so
+  the whole record is there from this version on.
+
+Upgrading: nothing to change. No code changes, no check passes or fails differently, and no printed size moves.
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/printcheck/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- `islands()`, which looks at a part layer by layer, is cut into named steps, with the same answers (#886).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+### Added
+
+- `@rulecad/printcheck/worker` runs the print check in a Web Worker, so a page stays responsive while it works:
+  `printcheckWorker()` gives `check(faces, printer, options)` as a promise of what `check` gives (the faces as a
+  list or as a typed array of triangles), and `cancel()` and `close()` to stop the worker.
+  The worker's module, `dist/worker.mjs`, is the package and all it imports in one file, made when the package is
+  packed, so it loads as published, with no import map (a worker cannot use the page's); from a CDN as well. A
+  refusal comes back as an error with its code. It needs Web Workers (a browser, Deno or Bun), not Node.
+- `@rulecad/printcheck/codes` lists the worker's codes (`worker.cancelled`, `worker.failed` and the rest) with the rest.
+- The package now ships that one built file, `dist/worker.mjs`, beside its sources.
+
+Upgrading: nothing to change; existing imports are as they were. No check passes or fails differently, and no printed
+size moves.
+
 ## 0.9.0: widest and ledges declare what they take and give; The islands finding says how many layers were cut and how many measured; Finding codes listed with their meaning and fix; shape is meshPieces; triangles(): a JSCAD solid as the triangles check() takes; The types of islands() and the print checks match what they do
 
 ### Added
