@@ -581,8 +581,10 @@ what it ends with rests on the step it stops at, and more steps need not make it
 moved 1.50 mm at 300 steps and at 700, but at a volume of 0.35 it moved 1.51 mm at 300 and 1.18 mm at 700, and with a
 3 mm filter 0.28 and 0.18 mm. When `converged` is false, try finer cells or another volume before giving it more steps.
 
-On other systems only the tests' five runs of the inverter have been counted, in CI (at 0.29999, 0.3, 0.300001, 0.3 by
-`mg` and 0.300011): 264 to 304 steps on macOS, 262 to 283 on Windows, and 246 to 295 on Linux.
+On other systems only the tests' runs of the inverter have been counted, in CI. Five (at 0.29999, 0.3, 0.300001, 0.3 by
+`mg` and 0.300011) took 264 to 304 steps on macOS, 262 to 283 on Windows, and 246 to 295 on Linux. At a volume of 0.2
+the count differs far more from one machine to another: 311 steps on macOS, 329 and 374 on Linux (Node 22 and 24) and
+500 on Windows. So a run that takes over about 440 steps on one machine may run out of 700 on another.
 
 A run stops when it settles, so the steps it is allowed cost it nothing: the inverter above takes its 246 steps, about 5
 seconds, and comes out the same to the last digit given 300, 700 or 2,000. A run that never settles uses every step, as

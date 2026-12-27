@@ -17,8 +17,10 @@ bump: minor
   others like them (other volumes, springs, filters, cells, block sizes and outputs, a solid slab) 19 took more than
   300, the slowest but one 520 and one 960. 700 is twice the 342 and a third above the 520; the same inverter's count
   varies by a quarter for a hair's difference in volume, so less room than that would not hold. The one run of 960 does
-  not fit: give such a run its own `steps`. On macOS and Windows only the tests' five runs have been counted, in CI: 264
-  to 304 steps and 262 to 283.
+  not fit: give such a run its own `steps`. On macOS and Windows only the tests' runs have been counted, in CI. Five
+  took 264 to 304 steps on macOS and 262 to 283 on Windows. A sixth, at a volume of 0.2, took 311 on macOS, 329 and 374
+  on Linux (Node 22 and 24), and 500 on Windows: a run that takes over about 440 steps on one machine may run out of 700
+  on another.
 - A wide filter on coarse cells can take more, or never settle. Of 56 more runs of the README's two inverters, with
   filters of 2 to 4 mm on 1 mm cells, 40 settled within 700 steps, 4 at 734 to 960, and 12 had not settled at 2,000.
 - What it costs. A run stops when it settles, so one that settles takes no longer: the README's robust inverter takes

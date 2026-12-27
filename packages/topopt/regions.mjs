@@ -162,7 +162,7 @@ const MOST_CELLS = 10e6;
 // the README's and the tests' inverters 246 to 295; the README's PLA inverter at 121 volumes a millionth apart 241 to
 // 303; reference/inverter.mjs's with robust added 342; and of 47 others like them (other volumes, springs, filters,
 // cells, sizes, outputs, a solid slab) 19 took more than 300, the slowest but one 520 (a 2.5 mm filter on 1 mm cells)
-// and one 960. In CI the tests' five runs took up to 304 on macOS and 283 on Windows. 700 is twice the 342 and a third
+// and one 960. In CI the tests' runs took up to 311 on macOS and 500 on Windows. 700 is twice the 342 and a third
 // above the 520: the same inverter's count varies by a quarter for a hair's difference in volume, so less room than
 // that above the slowest seen would not hold. A filter of two cells or more can take longer: of 56 runs of the two
 // inverters with filters of 2 to 4 mm on 1 mm cells, 40 settled within 700 steps, 4 at 734 to 960, and 12 had not at

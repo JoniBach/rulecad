@@ -238,8 +238,8 @@ test('a robust mechanism is given 700 steps where none are asked for; every othe
 });
 
 test('a robust mechanism that takes more than 300 steps to settle settles, with no steps asked for', (t) => {
-  // The robust inverter at a volume of 0.2: 374 steps on Linux with Node 24, 329 with Node 22. Given a flat part's 300
-  // its steps ran out, with `converged` false; given 700 it ends by its figure
+  // The robust inverter at a volume of 0.2: 374 steps on Linux with Node 24, 329 with Node 22, 311 on macOS and 500 on
+  // Windows (where its design stopped moving first). Given a flat part's 300 its steps ran out, with `converged` false
   const {
     runs: [r],
     said,
