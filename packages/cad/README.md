@@ -951,10 +951,11 @@ network. What it can do on each version of Node: [How designs run, Sandbox](docs
 It may import the files of its own project and these packages:
 <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`, `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`,
 `@rulecad/frames`, `@rulecad/fixings`, `@rulecad/fea`, `@rulecad/topopt`, `@rulecad/robots`, `@rulecad/printcheck`,
-`@rulecad/fit`, `@rulecad/variables`, `@rulecad/keyboard-layout`, `@rulecad/versions`<!-- /ALLOWED -->. That is JSCAD
-and the packages of the kit that use none of Node's modules, but for three left out for reasons of their own:
-`@rulecad/rules`, `@rulecad/smooth` and `@rulecad/model-link`. Any other package is refused, and no setting allows
-one: [which names, and why](docs/running-designs.md#sandbox).
+`@rulecad/fit`, `@rulecad/variables`, `@rulecad/keyboard-layout`, `@rulecad/versions`<!-- /ALLOWED -->.
+
+The list is JSCAD and the packages of the kit that use none of Node's modules, but for three left out for reasons of
+their own: `@rulecad/rules`, `@rulecad/smooth` and `@rulecad/model-link`. Any other package is refused, and no setting
+allows one: [which names, and why](docs/running-designs.md#sandbox).
 
 ## Optimised parts
 

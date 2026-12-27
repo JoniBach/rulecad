@@ -78,7 +78,7 @@ test("sandbox docs: a document that gives the rule behind the list names each pa
   });
   assert.deepEqual(clean.sort(), ['@rulecad/model-link', '@rulecad/rules', '@rulecad/smooth']);
   for (const [file, from] of [
-    ['packages/cad/README.md', '<!-- /ALLOWED -->'],
+    ['packages/cad/README.md', 'The list is JSCAD'],
     ['packages/cad/docs/running-designs.md', 'The rule behind the list'],
   ]) {
     const text = read(file),
