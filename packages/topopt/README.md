@@ -576,21 +576,21 @@ On other systems only the tests' five runs of the inverter have been counted, in
 
 A run stops when it settles, so the steps it is allowed cost it nothing: the inverter above takes its 246 steps, about
 5 seconds, and comes out the same to the last digit given 300, 700 or 2,000. A run that never settles uses every step,
-as a robust mechanism under a stress or strain limit most often does ([A mechanism's
-strength](#a-mechanisms-strength)): it now takes 700 steps where it took 300, 18 seconds where it took 7 for the
-inverter there. A solid that never settles takes 700 where it took 500, and solids are slow: the slab's 469 steps took
-an hour and a half, beside other work on four processors. A run whose steps ran out says so (`converged` false), and
-may have stopped part way up the same climb.
+as a robust mechanism under a stress or strain limit most often does
+([A mechanism's strength](#a-mechanisms-strength)): it now takes 700 steps where it took 300, 18 seconds where it took 7
+for the inverter there. A solid that never settles takes 700 where it took 500, and solids are slow: the slab's 469
+steps took an hour and a half, beside other work on four processors. A run whose steps ran out says so (`converged`
+false), and may have stopped part way up the same climb.
 
-**With `robust: true` the copy that moves least holds.** That copy is what the run improves, and what a maker can count
-on: `Math.min(travel, copies.eroded, copies.dilated)` of `result.mechanism`. On Linux, at each of the 121 volumes from
-0.29994 to 0.30006 a millionth apart, it moved 1.64 to 1.75 mm, and 1.68 to 1.75 mm at all but one of them (1.57 to
-1.75 mm before the rule changed). With the equations solved two other ways, whose last digits differ as another
-machine's do (`method: 'mg'` at 0.29999, 0.3 and 0.300001, and `'cg'` at the last two; at 0.29999 `'cg'` gives up on a
-step, as it did before), it moved 1.73 to 1.78 mm. topopt's tests hold it within a tenth, from run to run and of 1.74
-mm, at five runs on each kind of machine they run on, and print what each gave: 1.70 to 1.75 mm on Linux (Node 22 and
-24), 1.72 to 1.75 mm on Windows and 1.74 to 1.75 mm on macOS. A tenth is not far off: the least and the most of all the
-Linux runs above, 1.64 and 1.78 mm, are 8.9% apart.
+**With `robust: true` the copy that moves least holds.** That copy is what the run improves, and what a maker can
+count on: `Math.min(travel, copies.eroded, copies.dilated)` of `result.mechanism`. On Linux, at each of the 121
+volumes from 0.29994 to 0.30006 a millionth apart, it moved 1.64 to 1.75 mm, and 1.68 to 1.75 mm at all but one of
+them (1.57 to 1.75 mm before the rule changed). With the equations solved two other ways, whose last digits differ as
+another machine's do (`method: 'mg'` at 0.29999, 0.3 and 0.300001, and `'cg'` at the last two; at 0.29999 `'cg'` gives
+up on a step, as it did before), it moved 1.73 to 1.78 mm. topopt's tests hold it within a tenth, from run to run and of
+1.74 mm, at five runs on each kind of machine they run on, and print what each gave: 1.70 to 1.75 mm on Linux (Node 22
+and 24), 1.72 to 1.75 mm on Windows and 1.74 to 1.75 mm on macOS. A tenth is not far off: the least and the most of
+all the Linux runs above, 1.64 and 1.78 mm, are 8.9% apart.
 
 **Its travel as made holds less well.** As made the output moves at least as far as that copy, and most often the
 same: 1.69 to 1.76 mm at 114 of the 121 volumes. At the other 7 (0.300003 is the nearest to 0.3) it moved 2.68 to
