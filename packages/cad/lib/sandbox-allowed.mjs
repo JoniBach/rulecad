@@ -2,11 +2,12 @@
 // every other name, the sandbox may read these packages' folders (sandbox.mjs), a kept build is keyed by their code
 // (design.mjs), and the documents give the list as it is here (test/sandbox-docs.test.mjs holds them to it).
 //
-// The rule: a design may import JSCAD, and any module of the kit's own packages that loads with none of Node's own
-// modules anywhere in what it imports, itself or through another package. Such a module can make shapes and work sums
-// out, and nothing else: it hands a design no file, no program, no thread and no network. A package from outside the
-// kit is not allowed, and no setting allows one: a workspace that needs one turns the sandbox off for itself (cad
-// trust), which is the same decision said plainly.
+// The rule: a design may import JSCAD, and the modules of the kit's own packages that load with none of Node's own
+// modules anywhere in what they import, themselves or through another package, but for those left out below for a
+// reason of their own (LEFT_OUT: rules, smooth and model-link whole, and a few modules of cad and pcb). A module on the
+// list can make shapes and work sums out, and nothing else: it hands a design no file, no program, no thread and no
+// network. A package from outside the kit is not allowed, and no setting allows one: a workspace that needs one turns
+// the sandbox off for itself (cad trust), which is the same decision said plainly.
 //
 // The list is not kept by hand alone. test/sandbox-docs.test.mjs walks what each name below imports, and fails when
 // any of it reaches one of Node's own modules, an import made as it runs (import()), the network, or a package from

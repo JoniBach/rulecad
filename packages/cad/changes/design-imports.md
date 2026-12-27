@@ -4,14 +4,14 @@ bump: minor
 ---
 ### Added
 
-- A sandboxed design may import every package of the kit that uses none of Node's own modules. Beside JSCAD, shapes,
-  flexures, gears, motors, frames and fixings, that is now `@rulecad/fea`, `@rulecad/topopt`, `@rulecad/robots`,
-  `@rulecad/printcheck`, `@rulecad/fit`, `@rulecad/variables`, `@rulecad/keyboard-layout` and `@rulecad/versions`. A
-  design that imported one of these was refused with `designs can't import`, and the only way to use one was to turn
-  the sandbox off. The list is in one place, `lib/sandbox-allowed.mjs`, and a test walks everything each name on it
-  imports: it fails if any of it reaches one of Node's modules, the network, an import made as it runs or a
-  package from outside the kit, and if a module of the kit that passes is neither on the list nor left out with its
-  reason. No printed size moves.
+- A sandboxed design may import more of the kit: eight packages that use none of Node's own modules. Beside JSCAD,
+  shapes, flexures, gears, motors, frames and fixings, it may now import `@rulecad/fea`, `@rulecad/topopt`,
+  `@rulecad/robots`, `@rulecad/printcheck`, `@rulecad/fit`, `@rulecad/variables`, `@rulecad/keyboard-layout` and
+  `@rulecad/versions`. A design that imported one of these was refused with `designs can't import`, and the only way
+  to use one was to turn the sandbox off. The list is in one place, `lib/sandbox-allowed.mjs`, and a test walks
+  everything each name on it imports: it fails if any of it reaches one of Node's modules, the network, an import made
+  as it runs or a package from outside the kit, and if a module of the kit that passes is neither on the list nor left
+  out with its reason. No printed size moves.
 
 ### Changed
 

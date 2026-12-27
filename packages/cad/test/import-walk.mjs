@@ -9,11 +9,13 @@
 //   follows an import statement, but says which file has it: the caller lets it through by name, or not at all;
 // - imports a package from outside the kit (the caller says which of those a design may already import);
 // - reaches for Node or the network by a name every module has without an import: require, process, Buffer, fetch,
-//   WebSocket, EventSource, XMLHttpRequest, Worker, SharedWorker, importScripts, or import.meta's resolve, dirname and
-//   filename. The sandbox's runner takes these from a design before it runs, but a package the runner itself loads
-//   first could have kept one;
+//   WebSocket, EventSource, XMLHttpRequest, Worker, SharedWorker or importScripts. The sandbox's runner takes these
+//   from a design before it runs, but a package the runner itself loads first could have kept one;
+// - uses import.meta for anything but its url (resolve, dirname, filename), or takes it apart, keeps it or passes it on
+//   (const { resolve } = import.meta), where what is asked of it can't be read here;
 // - uses the global object itself any other way than by a name written out (const g = globalThis; globalThis[name]):
-//   what it takes from it then can't be read here;
+//   what it takes from it then can't be read here. Its other names, global, self and window, count as it does. A file
+//   may give self or window to something of its own (fea does), and there the name is that thing's;
 // - makes code from text as it runs (eval, Function): such code could import anything, and no walk can read it;
 // - is found through a package whose exports choose a file by who asks ("import", "require", "node", "browser"): the
 //   walk would then read one file and a design be handed another. The kit's packages name one file for each export
@@ -101,7 +103,49 @@ export const REACHES = Object.freeze([
   'Function',
 ]);
 const GLOBALS = ['globalThis', 'self', 'window', 'global'];
-const META = ['resolve', 'dirname', 'filename'];
+// (those of them a file may give to something of its own)
+const OWN = ['self', 'window'];
+
+// Where a file gives a name of OWN to something of its own: the name, with the piece of the source it stands for that
+// in. The nearest block, loop, function or catch round it is taken, and never more (a var reaches further than that:
+// a use out there is then taken for the global object, which refuses it rather than lets it by).
+function ownNames(tree) {
+  const own = [];
+  const scoped = (n) => {
+    while (!(
+      ts.isSourceFile(n) ||
+      ts.isBlock(n) ||
+      ts.isFunctionLike(n) ||
+      ts.isCatchClause(n) ||
+      ts.isCaseBlock(n) ||
+      ts.isForStatement(n) ||
+      ts.isForInStatement(n) ||
+      ts.isForOfStatement(n)
+    ))
+      n = n.parent;
+    return n;
+  };
+  const visit = (n) => {
+    const name = /** @type {any} */ (n).name;
+    if (
+      name &&
+      ts.isIdentifier(name) &&
+      OWN.includes(name.text) &&
+      (ts.isVariableDeclaration(n) ||
+        ts.isBindingElement(n) ||
+        ts.isParameter(n) ||
+        ts.isFunctionDeclaration(n) ||
+        ts.isClassDeclaration(n) ||
+        ts.isImportClause(n) ||
+        ts.isImportSpecifier(n) ||
+        ts.isNamespaceImport(n))
+    )
+      own.push({ name: name.text, within: scoped(n.parent) });
+    ts.forEachChild(n, visit);
+  };
+  visit(tree);
+  return own;
+}
 
 /**
  * What one module's source imports and reaches for.
@@ -110,7 +154,8 @@ const META = ['resolve', 'dirname', 'filename'];
  * @returns {{ imports: string[], later: string[], computed: string[], reaches: string[] }} imports: every name it
  *   imports, by a statement or by import() of a name written out; later: those among them it imports by import();
  *   computed: each import() of anything else, as written; reaches: the names of REACHES it uses, import.meta.resolve
- *   and the like, and 'globalThis' where it uses the global object other than by a name written out
+ *   and the like, 'import.meta' where it uses that other than by a name written out, and 'globalThis' where it uses
+ *   the global object so, by any of its names
  */
 export function scan(source, file = 'module.mjs') {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
@@ -144,6 +189,24 @@ export function scan(source, file = 'module.mjs') {
     if (ts.isPropertyAccessExpression(p) && p.expression === e) return false;
     return !(ts.isElementAccessExpression(p) && p.expression === e && ts.isStringLiteralLike(p.argumentExpression));
   };
+  // (what is asked of import.meta, by a name written out: null where it is used any other way)
+  const asked = (n) => {
+    let e = n;
+    while (ts.isParenthesizedExpression(e.parent)) e = e.parent;
+    const p = e.parent;
+    if (ts.isPropertyAccessExpression(p)) return p.name.text;
+    if (ts.isElementAccessExpression(p) && p.expression === e && ts.isStringLiteralLike(p.argumentExpression))
+      return p.argumentExpression.text;
+    return null;
+  };
+  // (self or window where the file has given the name to something of its own)
+  const own = ownNames(tree);
+  const itsOwn = (n) =>
+    own.some(({ name, within }) => {
+      if (name !== n.text) return false;
+      for (let at = n; at; at = at.parent) if (at === within) return true;
+      return false;
+    });
   const visit = (n) => {
     if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier)
       imports.push(/** @type {any} */ (n.moduleSpecifier).text);
@@ -154,7 +217,7 @@ export function scan(source, file = 'module.mjs') {
         later.push(name.text);
       } else computed.push(n.getText().replace(/\s+/g, ' ').slice(0, 80));
     } else if (ts.isIdentifier(n) && REACHES.includes(n.text) && used(n)) reaches.add(n.text);
-    else if (ts.isIdentifier(n) && ['globalThis', 'global'].includes(n.text) && used(n) && hides(n))
+    else if (ts.isIdentifier(n) && GLOBALS.includes(n.text) && used(n) && hides(n) && !itsOwn(n))
       reaches.add('globalThis');
     else if (
       ts.isElementAccessExpression(n) &&
@@ -164,8 +227,10 @@ export function scan(source, file = 'module.mjs') {
       REACHES.includes(n.argumentExpression.text)
     )
       reaches.add(n.argumentExpression.text);
-    else if (ts.isMetaProperty(n) && ts.isPropertyAccessExpression(n.parent) && META.includes(n.parent.name.text))
-      reaches.add(`import.meta.${n.parent.name.text}`);
+    else if (ts.isMetaProperty(n) && n.keywordToken === ts.SyntaxKind.ImportKeyword) {
+      const name = asked(n);
+      if (name !== 'url') reaches.add(name ? `import.meta.${name}` : 'import.meta');
+    }
     ts.forEachChild(n, visit);
   };
   visit(tree);

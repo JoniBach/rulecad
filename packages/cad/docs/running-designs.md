@@ -196,9 +196,10 @@ A design and its project's files are ES modules (`import` and `export`): a Commo
 before it runs, with `designs can't load …: it is a CommonJS file`, as one could reach Node's own modules past the
 hook.
 
-The rule behind the list: JSCAD, and every package of the kit that loads with none of Node's own modules anywhere in
-what it imports, itself or through another package of the kit. Such a package works sums out and makes shapes, and
-hands a design no file, no program, no thread and no network. One thing from outside the kit is as it was:
+The rule behind the list: JSCAD, and the packages of the kit that load with none of Node's own modules anywhere in
+what they import, themselves or through another package of the kit, but for three left out below for reasons of their
+own (`@rulecad/rules`, `@rulecad/smooth` and `@rulecad/model-link`). A package on the list works sums out and makes
+shapes, and hands a design no file, no program, no thread and no network. One thing from outside the kit is as it was:
 `@rulecad/shapes` and `@rulecad/flexures` load Manifold (`manifold-3d`), which reads its own WASM file once. The runner
 loads it before the design runs, it is never read again, and a design can't import it by name.
 

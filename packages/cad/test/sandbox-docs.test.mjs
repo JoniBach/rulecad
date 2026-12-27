@@ -56,6 +56,40 @@ test('sandbox docs: every document that lists what a design may import lists wha
 
 // ---- the list, held to the kit's code (issue #511) ----
 const KIT = kitPackages();
+
+test("sandbox docs: a document that gives the rule behind the list names each package left out though it uses none of Node's modules", () => {
+  // The rule alone ("the packages of the kit that use none of Node's modules") promises more than the list allows: a
+  // few packages use none and are left out for another reason, so whoever reads the rule is told which.
+  const clean = Object.keys(KIT).filter((name) => {
+    if (ALLOWED.includes(name)) return false;
+    const offered = exported(KIT[name]);
+    if (!offered) return false; // (a page and a command: nothing to import)
+    // (every module it publishes where a pattern gives them all: test.mjs is kept out of the package)
+    const files = offered.some((e) => e.pattern)
+      ? fs
+          .readdirSync(KIT[name].dir)
+          .filter((f) => f.endsWith('.mjs') && f !== 'test.mjs')
+          .map((f) => path.join(KIT[name].dir, f))
+      : offered.map((e) => e.file);
+    return files.every((f) => {
+      const w = walk(f, { kit: KIT });
+      return !w.node.length && !w.lost.length && !w.computed.length;
+    });
+  });
+  assert.deepEqual(clean.sort(), ['@rulecad/model-link', '@rulecad/rules', '@rulecad/smooth']);
+  for (const [file, from] of [
+    ['packages/cad/README.md', '<!-- /ALLOWED -->'],
+    ['packages/cad/docs/running-designs.md', 'The rule behind the list'],
+  ]) {
+    const text = read(file),
+      at = text.indexOf(from);
+    assert.ok(at >= 0, `${file} gives the rule after "${from}"`);
+    const paragraph = text.slice(at).split(/\r?\n\r?\n/)[0];
+    for (const name of clean)
+      assert.ok(paragraph.includes(`\`${name}\``), `${file}, where it gives the rule, names ${name} as left out`);
+  }
+});
+
 // What a walk found that a design may not be handed, as lines for a failure: nothing, for a module that passes.
 // `known` is what is already written down as let through (KNOWN below), by the file it is in.
 const faults = (w, known = { outside: {}, later: {}, reaches: {} }) => [
@@ -154,6 +188,38 @@ test('sandbox list: the walk reads each way a module imports or reaches for Node
   // the global object under another name, or asked by a name worked out as it runs, could be asked for anything
   for (const text of ['const g = globalThis; g.fetch(url)', 'globalThis[name]', '(globalThis)[name]', 'use(global)'])
     assert.deepEqual(scan(text).reaches, ['globalThis'], text);
+  // so it is by the names a worker and a page give it, unless the name is one the file has given to something of its
+  // own there (fea keeps the place of a node's own block in one called self)
+  for (const text of [
+    'const g = self; g.fetch(url)',
+    'const { fetch: f } = window; f(url)',
+    'self[name]',
+    'const f = (self) => self.x; use(self)',
+    'if (a) { const self = 1; } use(self)',
+  ])
+    assert.deepEqual(scan(text).reaches, ['globalThis'], text);
+  for (const text of [
+    'const { rows, self } = pat; use(rows, self[i], self)',
+    'const f = (self) => use(self)',
+    'function self() {} use(self)',
+    "import { x as self } from './x.mjs'; use(self)",
+    'try { go() } catch (self) { use(self) }',
+    'for (const self of all) use(self)',
+  ])
+    assert.deepEqual(scan(text).reaches, [], text);
+  // import.meta gives a module its own address (import.meta.url) and nothing else here: not taken apart, kept or
+  // passed on, where what is asked of it can't be read
+  for (const [text, reaches] of [
+    ['const { resolve } = import.meta;', ['import.meta']],
+    ['const m = import.meta; m.resolve(x)', ['import.meta']],
+    ['use(import.meta)', ['import.meta']],
+    ['import.meta[name]', ['import.meta']],
+    ["import.meta['resolve'](x)", ['import.meta.resolve']],
+    ['(import.meta).dirname', ['import.meta.dirname']],
+    ["new URL('./data.bin', import.meta.url); import.meta['url']", []],
+    ['function F() { use(new.target) }', []],
+  ])
+    assert.deepEqual(scan(text).reaches, reaches, text);
   assert.deepEqual(scan("globalThis.isNaN; globalThis['isNaN']; ({ global: 1 }).global").reaches, []);
   // an export that chooses its file by who asks has no one file to walk: only "types" and "default" name one
   const offered = exported({
