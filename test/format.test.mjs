@@ -27,10 +27,12 @@ test('the check covers the same files the formatting run writes, and nothing els
   );
 });
 
-test('CI runs the check, in the quick job', () => {
+test('CI runs the check, in the first of the two quick jobs', () => {
   const yml = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'test.yml'), 'utf8').replace(/\r\n/g, '\n');
   const quick = yml.slice(yml.indexOf('\n  quick:'), yml.indexOf('\n  test:'));
-  assert.match(quick, /^ {6}- run: npm run format:check$/m);
+  // (once for the run: the quick job is two, a half of the quick files each, and half 1 is one of them)
+  assert.match(quick, /^ {6}- if: matrix\.half == 1\n {8}run: npm run format:check$/m);
+  assert.match(quick, /^ {8}half: \[1, 2\]$/m);
 });
 
 test('a line the formatter would write differently fails the check', async () => {

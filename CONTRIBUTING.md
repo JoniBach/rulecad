@@ -85,13 +85,13 @@ in the repository is what runs.
 
 - The layout of the code is the formatter's: run `npm run format` before you commit (Prettier, 120 columns, single
   quotes, set in `.prettierrc.json`). It formats every `.mjs` and `.js` under `packages`, `test`, `scripts` and `docs`,
-  and CI's quick job fails on any line it would write differently (`npm run format:check`). `npm run format` runs the
-  formatter twice, as on a long chain of calls its first layout is not yet its last; if the check still names a file,
-  run it again. It leaves alone the designs copied into people's workspaces (`packages/create-rulecad/template`,
-  `packages/create-rulecad/machines`, `packages/cad/templates`) and the examples, which keep the designs' own style,
-  and made files (`.prettierignore`).
+  and the first of CI's two quick jobs fails on any line it would write differently (`npm run format:check`).
+  `npm run format` runs the formatter twice, as on a long chain of calls its first layout is not yet its last; if the
+  check still names a file, run it again. It leaves alone the designs copied into people's workspaces
+  (`packages/create-rulecad/template`, `packages/create-rulecad/machines`, `packages/cad/templates`) and the examples,
+  which keep the designs' own style, and made files (`.prettierignore`).
   To leave the formatting commit out of `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
-- Then the lint: `npm run lint` (ESLint, rules in `eslint.config.mjs`), which CI's quick job runs after the format
+- Then the lint: `npm run lint` (ESLint, rules in `eslint.config.mjs`), which the same job runs after the format
   check. It reads the same files, and fails on a name declared and never used, an empty block (an empty `catch` hides a
   failure: say in a comment inside it why there is nothing to do), an object with the same key twice, a name that hides
   one from an outer scope, a name used that nothing defines (an import removed or never written), and a function over
@@ -287,16 +287,20 @@ in the repository is what runs.
   and a code there that a test comes to expect at fail or warn is taken off it (`--prune`).
 - **How CI runs the tests.** The test files are shared out over three jobs that run side by side
   (`npm test -- --shard 2/3` runs the second part on your machine): on Linux, on both Nodes, for every pull request and
-  every push to `main`, and on macOS and Windows for a push to `main`. A quick job runs the files that take under 18
-  seconds (`npm test -- --quick`) for a first verdict in a few minutes. `scripts/test.mjs` shares the files out by how
-  long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick one. Every run
-  lists, in its summary on GitHub (each job's "The slower test files"), the minutes each file of 0.3 minutes or more
-  took beside its time in the table. When the quick job warns that a quick file has grown slow, add that file to the
-  table with its time. Any run warns of a file that took more than twice its time in the table (three times on Windows,
-  which is slower at starting processes). One slow runner can do that, so act when run after run says it: find what
-  made the file slow, or give it its new time.
-  The quick job's verdict took six to ten minutes by 25 December 2026, with about 450 quick files, and the job is
-  stopped at twenty, about twice its time on a slow runner (`timeout-minutes` in `.github/workflows/test.yml`).
+  every push to `main`, and on macOS and Windows for a push to `main`. Two quick jobs, side by side, run the files
+  that take under 18 seconds for a first verdict in a few minutes: half of them each
+  (`npm test -- --quick --shard 1/2` and `2/2`; `npm test -- --quick` runs them all on your machine). The first of the
+  two runs the format check, the lint and the guard on finding codes before its tests. `scripts/test.mjs` shares the
+  files out by how long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick
+  one. Every run lists, in its summary on GitHub (each job's "The slower test files"), the minutes each file of 0.3
+  minutes or more took beside its time in the table. When a quick job warns that a quick file has grown slow, add that
+  file to the table with its time. Any run warns of a file that took more than twice its time in the table (three
+  times on Windows, which is slower at starting processes). One slow runner can do that, so act when run after run says
+  it: find what made the file slow, or give it its new time.
+  As one job the quick files took five to ten minutes by 26 December 2026, with about 470 of them, which is why they
+  run in two: each half takes about three to five minutes and is stopped at twelve, about twice its time on a slow
+  runner (`timeout-minutes` in `.github/workflows/test.yml`). A quick file that hangs is stopped there by that limit,
+  which names no file; the Linux parts run it too, and name it.
   When one part runs much longer than the others, refresh the table from three recent runs on
   `main` (the Linux, Node 24 parts: the median of the three for each file) and say in the comment above it which runs
   they were. A file's tests run one after another, and node --test starts a part's files in the order of their names, so
@@ -304,8 +308,8 @@ in the repository is what runs.
   tests apart from its quick ones, in a file of their own, and split a file that takes more than about ten minutes on CI
   into files of their own that share their fixture through a helper module (as
   `packages/flexures/test/lamina-catapult-fixture.mjs` does). The macOS tests are a job of their own that starts
-  once the quick job has passed (GitHub has few macOS runners, and a pull request that fails the quick job need not hold
-  one). When GitHub has no macOS runner for a part, it cancels the part after about 25 minutes in the queue; the
+  once both quick jobs have passed (GitHub has few macOS runners, and a pull request that fails a quick job need not
+  hold one). When GitHub has no macOS runner for a part, it cancels the part after about 25 minutes in the queue; the
   `tests` check then passes if everything else passed, and says "macOS did not run: GitHub had no runner" in its log and
   in the run's summary (`scripts/ci-verdict.mjs` reads the run's jobs to tell such a part from one that ran and failed,
   which still fails the check). Rerun the cancelled parts (`gh run rerun <run id> --failed`) when your change could
@@ -317,7 +321,7 @@ in the repository is what runs.
   reaches npm, but it is the next thing to put right. When your change could behave differently there (how a process is
   started, a path, a file's line ends) and a slower test covers it, or it mends such a fault, label the pull request
   `every platform` and push again: the run then tests every file on both, as `main`'s does. A quick file can take
-  longer on these machines: only the Linux quick job warns of one grown slow, and a file slow only on them stays out of
+  longer on these machines: only the Linux quick jobs warn of one grown slow, and a file slow only on them stays out of
   the table, or it would no longer run there on a pull request. (The other warning, of a file that took more than
   twice its time in the table, is given there too: it names only files the table already holds.)
 - **Time limits on test files and the processes they start.** `scripts/test.mjs` stops a test file that runs past its
@@ -552,7 +556,7 @@ README on GitHub may describe functions the installed version lacks. Re-run that
 publish a new package by hand. When npm cannot be reached it fails saying so, having checked nothing: run it again later.
 
 **Protecting `main`.** A ruleset in the repository's settings (Settings, Rules, Rulesets) lets a pull request merge
-only when the `tests` check has passed: a job of `test.yml` that passes only when the quick job and every part of the
+only when the `tests` check has passed: a job of `test.yml` that passes only when both quick jobs and every part of the
 tests that ran on each platform (Linux on Node 22.13.0 and 24, macOS, Windows) passed, or a macOS part found no runner
 and the check says so (above), so the ruleset names one check, whatever the parts are called. A failed or cancelled
 `tests` check blocks the merge. The same rule has a box, "Require branches to be up to date before merging": ticked, it

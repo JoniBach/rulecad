@@ -1,8 +1,8 @@
 // How scripts/test.mjs keeps the quick job quick: the files that take 18 seconds or more are in its table of times
-// (MINUTES) and run only in the parts; each run measures every file's time (scripts/test-times.mjs), warns on the quick
-// job of a quick file grown past half a minute, and in any run of a file that took far longer than its time in the
-// table, and lists the slower files' times in its summary. And --slow finds every
-// file with a test marked SLOW, whatever its name is written as.
+// (MINUTES) and run only in the parts; the quick ones are shared into two halves for CI's two quick jobs; each run
+// measures every file's time (scripts/test-times.mjs), warns on the quick job of a quick file grown past half a minute,
+// and in any run of a file that took far longer than its time in the table, and lists the slower files' times in its
+// summary. And --slow finds every file with a test marked SLOW, whatever its name is written as.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -73,6 +73,53 @@ test('the quick files are those under 18 seconds: every file the table times is 
   assert.ok(q.includes('test/test-times.test.mjs'));
   // the parts still hold every file once
   assert.deepEqual([1, 2, 3].flatMap((i) => shard(files, i, 3)).sort(), files);
+});
+
+test('--quick --shard 1/2 and 2/2 run every quick file once between them, and none of the slower ones', () => {
+  // CI's two quick jobs (.github/workflows/test.yml). A file is slower when the table names its path, as it does the
+  // first of these; the other five are quick, and are shared out as --shard shares every file: 3 and 2.
+  const one = (name) => `import { test } from 'node:test';\ntest('the test in ${name}', () => {});\n`;
+  const quickOnes = ['a', 'b', 'c', 'd', 'e'];
+  const slower = 'packages/flexures/test.mjs';
+  assert.ok(slower in MINUTES);
+  scratch(
+    {
+      [slower]: one('slower'),
+      ...Object.fromEntries(quickOnes.map((n) => [`test/${n}.test.mjs`, one(n)])),
+    },
+    (dir) => {
+      const run = (...args) => {
+        const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts/test.mjs'), '--root', dir, ...args], {
+          cwd: dir,
+          encoding: 'utf8',
+          // (without the test runner's own context, which would send the results to this run instead)
+          env: { ...process.env, NODE_TEST_CONTEXT: undefined, RULECAD_TEST_FILE_MINUTES: undefined },
+          timeout: 120_000,
+          killSignal: 'SIGKILL',
+        });
+        return { status: r.status, out: `${r.stdout}\n${r.stderr}` };
+      };
+      const ran = (out) => [...out.matchAll(/the test in (\w+)/g)].map((m) => m[1]).sort();
+      const halves = [run('--quick', '--shard', '1/2'), run('--shard=2/2', '--quick')];
+      for (const h of halves) assert.equal(h.status, 0, h.out);
+      assert.match(halves[0].out, /^3 of 6 test files, the quick ones, part 1 of 2$/m);
+      assert.match(halves[1].out, /^2 of 6 test files, the quick ones, part 2 of 2$/m);
+      assert.deepEqual(ran(halves[0].out), ['a', 'c', 'e']);
+      assert.deepEqual(ran(halves[1].out), ['b', 'd']);
+      // (as before: all the quick files in one run, and a part of every file)
+      const whole = run('--quick');
+      assert.match(whole.out, /^5 of 6 test files, the quick ones$/m);
+      assert.deepEqual(ran(whole.out), quickOnes);
+      const part = run('--shard', '1/2');
+      assert.match(part.out, /^1 of 6 test files, part 1 of 2$/m);
+      assert.deepEqual(ran(part.out), ['slower']);
+      // the slowest tests are not shared out: refused, and nothing runs
+      const refused = run('--slow', '--shard', '1/2');
+      assert.equal(refused.status, 2, refused.out);
+      assert.match(refused.out, /--slow chooses the files, and so do --quick and --shard: give one of them/);
+      assert.deepEqual(ran(refused.out), []);
+    },
+  );
 });
 
 test('a run warns of a quick file grown past half a minute, on the quick job only, and lists the slower files', () => {
