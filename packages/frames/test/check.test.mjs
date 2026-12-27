@@ -240,6 +240,23 @@ test('frame.tip fails on a push that may last whatever brief push comes with it,
     absClose(x.values.beyond, 8 * UP - HOLD, 0.5, 'beyond its weight under the push that may last');
     assert.match(x.text, /joint loads [+-], its brief pushes left out\)/);
   }
+  // a brief 12 N across tips it over the other two edges (5880 against 22.75 x 200 = 4550 N·mm): each edge has the
+  // level its own loads give it, a fail over the two the 8 N tips it on and a warning over the two the 12 N does
+  const both = tipsOf(
+    [
+      { on: 'a', value: 8 },
+      { on: 'across', value: 12, brief: true },
+    ],
+    3,
+  ).tips;
+  assert.deepEqual(levels(both), ['fail', 'fail', 'warn', 'warn']);
+  for (const x of both.slice(2)) {
+    absClose(x.values.beyond, 12 * UP - WEIGHT * 200, 0.5, 'beyond its weight under the brief push across');
+    assert.deepEqual(
+      x.refs.brief.map((b) => b.joint),
+      ['across'],
+    );
+  }
 });
 
 test('frame.tip with a brief push added to one that may last: the brief one is warned of, the side push read without it', () => {

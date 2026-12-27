@@ -2143,8 +2143,9 @@ export function frameChecks(fm, f, options = {}) {
  * joins' springs and with them rigid. The reactions are linear in the push, so the push the other way gives the same
  * reactions with their signs turned, and a load case with the push gives the case's reactions plus these: footFindings
  * reads the feet's largest reaction over every case, unpushed and pushed each way. Where the push tips the frame over
- * (frame.tip fails it), the solve still holds the lifting feet down, so the figure on the feet that stay down is the
- * least they carry as it goes over. A way the frame is free to move (nothing holds it: frame.rack warns) is left out.
+ * (frame.tip fails it, or warns where it takes a brief push too), the solve still holds the lifting feet down, so the
+ * figure on the feet that stay down is the least they carry as it goes over. A way the frame is free to move (nothing
+ * holds it: frame.rack warns) is left out.
  * @param {object} fm structuralModel's model @param {ReturnType<typeof rackOf>} rk @param {object | null} tip tipOf's
  * @returns {{ name: string, F: number, loadFrom: string, tips: boolean, spring: object, rigid: object }[]}
  */
