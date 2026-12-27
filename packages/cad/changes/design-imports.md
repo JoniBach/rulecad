@@ -20,9 +20,16 @@ bump: minor
   the `/worker` subpath of fea, fit, printcheck and topopt. So does any other name inside one of these packages, which
   Node itself refused before with its own error (`ERR_PACKAGE_PATH_NOT_EXPORTED`) unless the project kept a copy of
   the package that offered it; the refusal is now cad's, `design.sandbox`, and names what the package may be imported
-  by. The file a name leads to is checked as well, so a design that changes what checks the name is still refused.
+  by.
 - A package from outside the kit is still refused, and no setting allows one. `@rulecad/cad`, `@rulecad/pcb`,
   `@rulecad/rules`, `@rulecad/model-link` and `@rulecad/smooth` are left out too, and the refusal says why for each.
 - A kept build is keyed by the code of every package of the kit a design may import, where it was keyed by seven of
   them. So every kept build is made again once after this upgrade, and again when one of those packages changes. No
   printed size moves.
+
+### Fixed
+
+- A sandboxed design that changed functions it shares with the check of its imports (such as `Array.prototype.find`)
+  could be handed `manifold-3d`, a package from outside the list that reads files. The sandbox now also checks the file
+  each import leads to, with nothing a design can change, so such a design is refused. This was so on Node 22.15 and
+  above, where the check runs in the design's own thread.

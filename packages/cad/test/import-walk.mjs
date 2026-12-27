@@ -184,6 +184,13 @@ const scanFile = (file) => {
   if (!scanned.has(file)) scanned.set(file, scan(fs.readFileSync(file, 'utf8'), file));
   return scanned.get(file);
 };
+// Where a name leads from a file, as Node finds it there (through the package's exports), found once
+const found = new Map();
+const leads = (file, spec) => {
+  const key = `${file}\0${spec}`;
+  if (!found.has(key)) found.set(key, fs.realpathSync(createRequire(file).resolve(spec)));
+  return found.get(key);
+};
 const rel = (file) => path.relative(REPO, file).split(path.sep).join('/');
 
 /**
@@ -216,11 +223,11 @@ export function walk(file, { kit = kitPackages() } = {}) {
       continue;
     }
     if (f.endsWith('.json')) continue; // (data, with no code to run)
-    const found = scanFile(f);
-    for (const text of found.computed) computed.push(`${rel(f)}: ${text}`);
-    if (found.later.length) later[rel(f)] = found.later;
-    if (found.reaches.length) reaches[rel(f)] = found.reaches;
-    for (const spec of found.imports) {
+    const has = scanFile(f);
+    for (const text of has.computed) computed.push(`${rel(f)}: ${text}`);
+    if (has.later.length) later[rel(f)] = has.later;
+    if (has.reaches.length) reaches[rel(f)] = has.reaches;
+    for (const spec of has.imports) {
       if (isNodes(spec)) node.push(`${rel(f)} imports ${spec}`);
       else if (spec.startsWith('./') || spec.startsWith('../')) todo.push(path.resolve(path.dirname(f), spec));
       else if (spec.startsWith('#') || spec.startsWith('/') || /^[a-z][a-z+.-]*:/i.test(spec))
@@ -231,8 +238,7 @@ export function walk(file, { kit = kitPackages() } = {}) {
         lost.push(`${rel(f)} imports ${spec}, which its package exports by who asks: the walk reads one file`);
       else {
         try {
-          // (as Node finds it from that file: through the package's exports)
-          todo.push(fs.realpathSync(createRequire(f).resolve(spec)));
+          todo.push(leads(f, spec));
         } catch (e) {
           lost.push(`${rel(f)} imports ${spec}: ${/** @type {Error} */ (e).message.split('\n')[0]}`);
         }
