@@ -164,10 +164,12 @@ racking, tipping, vibration.
   Where only a brief push tips it, `frame.tip` warns and does not fail. The warning names each brief push that turns
   it over those feet (`refs.brief`: the joint, the value, its unit and its note). With no push at the top, it says how
   much more the loads then turn it than its weight holds it (`values.beyond`) and what holds it down once the push is
-  over (`values.lastingHold`, in N·mm). Under `frame.rack`'s push, it gives the push that tips it while the brief push
-  acts (`values.tips`, and how many times `frame.rack`'s push that is) and the one that tips it under the loads that
-  last (`values.lastingTips`), and `frame.rack` says both beside its sway. A pass whose figures are read with a brief
-  push acting names it in `refs.brief` too.
+  over (`values.lastingHold`, in N·mm).
+
+  Under `frame.rack`'s push, the warning gives the push that tips it while the brief push acts (`values.tips`, and how
+  many times `frame.rack`'s push that is) and the one that tips it under the loads that last (`values.lastingTips`),
+  and `frame.rack` says both beside its sway. A pass whose figures are read with a brief push acting names it in
+  `refs.brief` too.
 
   A brief push that steadies the frame excuses nothing, as nothing says it acts when it is needed. Where the loads
   that last tip the frame once the push is over, it fails. Where one brief push tips it and another would steady it,
