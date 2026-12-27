@@ -227,10 +227,8 @@ test('frame.tip warns where a brief push tips the frame by itself, and fails whe
   const sways = way(rack, 'along y');
   assert.equal(sways.values.tips, 0);
   absClose(sways.values.lastingTips, HOLD / UP, 0.002, "frame.rack's, under the loads that last");
-  assert.match(
-    sways.text,
-    /it tips over while a brief push acts, with no push at the top; under the loads that last, 6\.96 N pushed this way there tips it over \(frame\.tip\)$/,
-  );
+  assert.match(sways.text, /it tips over while a brief push acts, with no push at the top; under the loads that last/);
+  assert.match(sways.text, /loads that last, 6\.96 N pushed this way there tips it over \(frame\.tip\)$/);
   // the same push taken to last fails, as it did, and no side push is read on a frame that has fallen
   const lasts = tipsOf([{ on: 'a', value: 10 }], 3).tips;
   assert.deepEqual(levels(lasts), ['fail', 'fail']);
