@@ -179,14 +179,21 @@ test('both test workflows run the exact floor and Node 24, and nothing older', (
 });
 
 test('the documents name the floor, not another number', () => {
-  // Every Markdown file of the repository but the records of what was (CHANGELOGs, change notes, docs/internal)
+  // Every Markdown file of the repository but the records of what was (CHANGELOGs, change notes, docs/internal, and
+  // the wiki's pages in wiki/: dated reports, which say what Node did at the time and are published as written)
   const docs = [];
   const walk = (dir) => {
     for (const d of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
       const p = dir ? `${dir}/${d.name}` : d.name;
       if (d.isDirectory()) {
         if (!/^(node_modules|\.git|\.cache|changes)$/.test(d.name)) walk(p);
-      } else if (d.name.endsWith('.md') && d.name !== 'CHANGELOG.md' && !p.startsWith('docs/internal/')) docs.push(p);
+      } else if (
+        d.name.endsWith('.md') &&
+        d.name !== 'CHANGELOG.md' &&
+        !p.startsWith('docs/internal/') &&
+        !p.startsWith('wiki/')
+      )
+        docs.push(p);
     }
   };
   walk('');

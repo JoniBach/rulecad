@@ -1,1 +1,3 @@
 packages/pcb/vendor/** -text
+# the wiki's pages are published byte for byte (scripts/wiki-publish.mjs): git changes no line end in them
+wiki/** -text
