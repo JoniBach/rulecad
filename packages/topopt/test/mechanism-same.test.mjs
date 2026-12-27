@@ -12,6 +12,8 @@
 // same, but about one run in seventeen ends in a layout whose copy as made moves 2.7 to 3.1 mm (the README's "The same
 // run on every machine"), so nothing more is held of it. The plain run improves its eroded copy alone, so that copy's
 // travel is what agrees; its travel as made still varies, from 0.94 to 1.80 mm, and is held to a floor
+// A robust run that ends by that rule takes more steps than it did, 241 to 303 over 121 volumes a hair apart, so a
+// robust mechanism is given 700 where none are asked for, in place of a flat part's 300: the last two tests here
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { discretise, optimise } from '@rulecad/topopt';
@@ -192,4 +194,56 @@ test('the plain PLA inverter, for a hair more or less volume: the copy it improv
     said,
   );
   for (const r of runs) assert.ok(r.mechanism.travel >= 0.8, `as made it moves less than 0.8 mm: ${said}`);
+});
+
+// The steps a problem is given where it asks for none
+const given = (problem) => discretise({ ...problem, steps: undefined }).steps;
+// The inverter as a slab three cells deep, for a solid's steps (never optimised here: the one run of it took 469 steps)
+const slab = {
+  space: { at: [20, 10, 3], size: [40, 20, 6] },
+  cell: 2,
+  volume: 0.3,
+  filter: 3,
+  material: { E: 2680, nu: 0.36 },
+  supports: [
+    { at: [1, 1, 3], size: [2, 2, 6] },
+    { at: [1, 19, 3], size: [2, 2, 6] },
+  ],
+  loads: [{ at: [1, 10, 3], size: [2, 4, 6], force: [10, 0, 0] }],
+  input_spring: 0.268,
+  output: { at: [39, 10, 3], size: [2, 4, 6], direction: [-1, 0, 0], spring: 0.268 },
+};
+
+test('a robust mechanism is given 700 steps where none are asked for; every other problem keeps what it had', () => {
+  const flat = (extra = {}) => plaInverter({ steps: undefined, ...extra }).steps,
+    stiffest = { output: undefined, input_spring: undefined };
+  // A robust mechanism: flat or solid, with a stress or strain limit or without (300, and 500 for the solid, before)
+  assert.equal(flat({ robust: true }), 700);
+  assert.equal(flat({ robust: true, strain: 0.0015 }), 700);
+  assert.equal(flat({ robust: true, stress: 4 }), 700);
+  assert.equal(given({ ...slab, robust: true }), 700);
+  // A mechanism that is not robust, checked against a limit or not, and the stiffest part: as before
+  assert.equal(flat(), 300);
+  assert.equal(flat({ strain: 0.003 }), 300);
+  assert.equal(given(slab), 500);
+  assert.equal(flat(stiffest), 300);
+  assert.equal(given({ ...slab, ...stiffest }), 500);
+  // The lightest layout under a stress limit, robust or not: as before
+  assert.equal(flat({ ...stiffest, volume: undefined, stress: 20 }), 1000);
+  assert.equal(flat({ ...stiffest, volume: undefined, stress: 20, robust: true }), 1000);
+  // Steps asked for are kept, fewer or more
+  assert.equal(plaInverter({ robust: true, steps: 250 }).steps, 250);
+  assert.equal(plaInverter({ robust: true, steps: 1200 }).steps, 1200);
+});
+
+test('a robust mechanism that takes more than 300 steps to settle settles, with no steps asked for', (t) => {
+  // The robust inverter at a volume of 0.30003: 303 steps on Linux with Node 24, the most of the 121 volumes from
+  // 0.29994 to 0.30006. Given a flat part's 300 its steps ran out three short, with `converged` false; given 700 it
+  // ends by its figure. (Another machine's sums may settle it sooner, as Node 22's do, in 298 steps: there this run
+  // settled before as well)
+  const {
+    runs: [r],
+    said,
+  } = optimised(t, { robust: true, steps: undefined }, [{ volume: 0.30003 }]);
+  assert.ok(r.converged, `its steps ran out: ${said}`);
 });

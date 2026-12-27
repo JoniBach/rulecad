@@ -46,7 +46,8 @@ import { anObject, down2, fmt, got } from './words.mjs';
  * @property {number} [input_spring] with output, a spring the input pushes against (N/mm)
  * @property {number} [bridge] with overhang, the widest gap the printer bridges (mm): material may also be held up by a run
  *   of solid cells along its own layer, half that long, ending on a held cell
- * @property {number} [steps] at most this many steps (default 300)
+ * @property {number} [steps] at most this many steps (default 300 for a flat part and 500 for a solid; 700 for a robust
+ *   mechanism, an output with robust, flat or solid; 1000 for the lightest layout under a stress limit)
  * @property {{ mirror?: string, turns?: 2 | 4, axis?: 'x' | 'y' | 'z' }} [symmetry] the same either side of the grid's
  *   middle planes across each axis in mirror ('x', 'xz', …), and the same each half or quarter turn about its middle
  *   (about axis in 3D, z by default); keep and avoid regions stay as given
@@ -154,6 +155,18 @@ function offGrid(r, dim) {
 // would take hours a step and more memory than most computers have. A slip in the cell size (1e-3 for 1) is caught
 // here by name, before the grid is made
 const MOST_CELLS = 10e6;
+
+// The most steps a robust mechanism takes where none are given, flat or solid, with a stress or strain limit or without
+// (issue #651). Its run ends only once the travel of its copy that moves least has held over 10 steps (optimise.mjs,
+// settles), and that takes more than a flat part's 300. Measured on Linux with Node 24, each run allowed 2,000 steps:
+// the README's and the tests' inverters 246 to 295; the README's PLA inverter at 121 volumes a millionth apart 241 to
+// 303; reference/inverter.mjs's with robust added 342; and of 47 others like them (other volumes, springs, filters,
+// cells, sizes, outputs, a solid slab) 19 took more than 300, the slowest but one 520 (a 2.5 mm filter on 1 mm cells)
+// and one 960. 700 is twice the 342 and a third above the 520: the same inverter's count varies by a quarter for a
+// hair's difference in volume, so less room than that above the slowest seen would not hold. A run stops when it
+// settles, so the figure costs a run that settles nothing. One that never settles (most often a robust mechanism under
+// a limit) uses every step: 700 where a flat one took 300 and a solid 500
+const ROBUST_STEPS = 700;
 
 // The numbers a problem gives, each checked by name before any maths: a slip in one (a filter of 0, a missing
 // thickness or E) would otherwise surface deep in the solver as a cell with no stiffness, naming none of them
@@ -495,7 +508,7 @@ export function discretise(p) {
       filter: p.filter ?? p.cell * 1.5,
       penal: p.penal ?? 3,
       projection: p.projection ?? true,
-      steps: p.steps ?? (stress && !p.output ? 1000 : dim === 3 ? 500 : 300),
+      steps: p.steps ?? (stress && !p.output ? 1000 : p.robust && p.output ? ROBUST_STEPS : dim === 3 ? 500 : 300),
       ...(p.overhang ? { overhang: p.overhang } : {}),
       ...(p.bridge ? { bridge: p.bridge } : {}),
       ...(stress ? { stress, ...(p.strain != null ? { strain: p.strain } : {}) } : {}),

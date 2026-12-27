@@ -88,7 +88,7 @@
     },
     "steps": {
       "type": "integer",
-      "description": "At most this many steps (default 300)"
+      "description": "At most this many steps (default 300 for a flat part, 500 for a solid, 700 for a mechanism with robust, 1000 for the lightest layout under a stress limit)"
     },
     "space": {
       "oneOf": [
