@@ -64,6 +64,7 @@ import { importsIn, projectDigest, designCode } from './design-reads.mjs';
 import { satisfies } from '@rulecad/versions';
 import { plainName, variantName, isObjectRefName, isWorkspacePath } from './names.mjs';
 import { programLimit } from './programs.mjs';
+import { KIT_ALLOWED } from './sandbox-allowed.mjs';
 
 // A kept build's key takes what cad writes in a project itself (the assembly and plate files directly in its
 // assemblies/ folder), which the sandbox never lets a design import, by name alone: so a plate packed again or an
@@ -325,6 +326,9 @@ const helperDirs = () => {
     framesDir: dirOf('@rulecad/frames'),
     fixingsDir: dirOf('@rulecad/fixings'),
     feaDir: path.dirname(resolveFrom('@rulecad/fea', path.join(flexuresDir, 'package.json'))), // (flexures' own, wherever npm put it)
+    // every package of the kit a sandboxed design may import by name (sandbox-allowed.mjs), each as cad itself finds
+    // it: the copy the sandbox's import hook hands a design (sandbox-hooks.mjs homesOf)
+    importedDirs: KIT_ALLOWED.map(dirOf),
   };
   return dirs;
 };
@@ -362,15 +366,20 @@ function kitFigures(dir) {
 /**
  * What every build is made with, besides its own design and rules: cad's code that runs it (this module and
  * BUILD_MODULES), the code of the helper packages a design calls (frames, shapes, flexures, gears, motors, fixings, and
- * fea under flexures), the kit's rule sets those packages import their figures from (@rulecad/rules), and JSCAD's
- * version.
+ * fea under flexures) and of every other package of the kit a design may import (KIT_ALLOWED in sandbox-allowed.mjs:
+ * topopt, robots, printcheck and the rest, so that an upgrade of one makes a build that imported it again), the kit's
+ * rule sets those packages import their figures from (@rulecad/rules), and JSCAD's version.
  * @param {(file: string) => string} [read] reads a module's text, given its path from this module or its file URL
  * (tests read an edited copy)
  * @returns {{ sources: string, figures: Record<string, string>, jscad: string }}
  */
 export function buildInputs(read = source) {
-  const { framesDir, shapesDir, flexuresDir, gearsDir, motorsDir, fixingsDir, feaDir } = helperDirs();
-  const helpers = [framesDir, shapesDir, flexuresDir, gearsDir, motorsDir, fixingsDir, feaDir];
+  const { framesDir, shapesDir, flexuresDir, gearsDir, motorsDir, fixingsDir, feaDir, importedDirs } = helperDirs();
+  // (each folder once: the six helpers and fea are among the packages a design may import, where cad and flexures
+  // find the same copy)
+  const helpers = [
+    ...new Set([framesDir, shapesDir, flexuresDir, gearsDir, motorsDir, fixingsDir, feaDir, ...importedDirs]),
+  ];
   // (each file once; where two packages find two copies that read differently, both)
   const figures = {};
   for (const [spec, text] of helpers.flatMap((dir) => Object.entries(kitFigures(dir))))
@@ -459,11 +468,9 @@ const stageSalt = () => (stageSaltKept ??= packageDigest()?.stage ?? stageSaltOf
 // version's files never change; else the salts are worked out from the sources. A page reads it through its host
 // (host.mjs kitFile), with nothing to work them out from.
 let digestKept;
-/**
- * The packages each salt is worked out from, by where design.mjs finds them: [name, the package whose folder it is
- * found from (null: cad's own)]. What cad's digest records the versions of (digestVersions), and holds to.
- */
-export const DIGEST_PACKAGES = Object.freeze([
+// (the packages the salts were worked out from before a design could import more of the kit, issue #511)
+/** @type {[string, string | null][]} */
+const DIGEST_FIRST = [
   ['@rulecad/cad', null],
   ['@rulecad/frames', null],
   ['@rulecad/shapes', null],
@@ -478,6 +485,18 @@ export const DIGEST_PACKAGES = Object.freeze([
   ['@rulecad/gears', '@rulecad/flexures'],
   ['manifold-3d', '@rulecad/flexures'],
   ['@jscad/modeling', '@rulecad/flexures'],
+];
+/**
+ * The packages each salt is worked out from, by where design.mjs finds them: [name, the package whose folder it is
+ * found from (null: cad's own)]. What cad's digest records the versions of (digestVersions), and holds to. Every
+ * package of the kit a design may import is among them, as cad finds it (KIT_ALLOWED: its code is in the build's salt).
+ * @type {readonly [string, string | null][]}
+ */
+export const DIGEST_PACKAGES = Object.freeze([
+  ...DIGEST_FIRST,
+  ...KIT_ALLOWED.filter((name) => !DIGEST_FIRST.some(([n, from]) => n === name && from === null)).map(
+    (name) => /** @type {[string, null]} */ ([name, null]),
+  ),
 ]);
 /**
  * The versions of DIGEST_PACKAGES as installed now: { 'name<from': version } ('none' where one is not installed).

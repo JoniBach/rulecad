@@ -948,6 +948,13 @@ in, what a workspace must be trusted for, and the programs cad starts: [How desi
 A design runs in a process of its own, kept to making shapes: it can't write files, start programs or reach the
 network. What it can do on each version of Node: [How designs run, Sandbox](docs/running-designs.md#sandbox).
 
+It may import the files of its own project and these packages:
+<!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`, `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`,
+`@rulecad/frames`, `@rulecad/fixings`, `@rulecad/fea`, `@rulecad/topopt`, `@rulecad/robots`, `@rulecad/printcheck`,
+`@rulecad/fit`, `@rulecad/variables`, `@rulecad/keyboard-layout`, `@rulecad/versions`<!-- /ALLOWED -->. That is JSCAD
+and every package of the kit whose code uses none of Node's modules. Any other package is refused, and no setting
+allows one: [which names, and why](docs/running-designs.md#sandbox).
+
 ## Optimised parts
 
 `cad optimise` finds the stiffest layout of a flat part: where to put a fixed amount of material so the part bends
