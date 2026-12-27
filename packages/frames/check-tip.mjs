@@ -180,7 +180,9 @@ export function tipOf(fm, results, rk, ways) {
     });
   // each way it is racked, both senses: the least push at the top that turns it over an edge, in any reading of any
   // case (`worst`), under the loads that last alone (`last`: the same where no brief push turns it), and in any reading
-  // that does not rock over its edge with no push at the top (`pushed`: a rock is warned of by itself)
+  // but those with a brief push over an edge that a brief push tips it over by itself, in any case (`pushed`: that edge
+  // is warned of by itself, with no push at the top)
+  const rocked = new Set(rocks.map((x) => x.edge));
   const pushes = [];
   if (rk)
     for (const { dir, name } of ways) {
@@ -198,7 +200,7 @@ export function tipOf(fm, results, rk, ways) {
               read = (x) => ({ ...x, tips: Math.max(0, x.hold) / arm, arm, case: c.label, edge: i, d }),
               lasting = read(o.last),
               full = o.with ? read(o.with) : lasting,
-              stands = o.rocks ? lasting : full;
+              stands = rocked.has(i) ? lasting : full;
             if (!worst || full.tips < worst.tips) worst = full;
             if (!pushed || stands.tips < pushed.tips) pushed = stands;
             if (!last || lasting.tips < last.tips) last = lasting;
@@ -285,7 +287,8 @@ export function tipCheck(tip, rk, f) {
 
 // frame.tip's warnings of a frame that tips with no push at the top only while a brief push acts: over an edge the
 // loads that last hold it down on (not one in `seen`, which they tip it over), once an edge, on the case that turns
-// it over the furthest, the brief pushes named
+// it over the furthest, the brief pushes named. Where the loads that last tip it over another edge, it does not say
+// the frame stands under them, only that they do not tip it over this one
 function rockFindings(tip, seen, f, edgeSaid, liftSaid) {
   const rocked = new Map();
   for (const x of tip.rocks ?? [])
@@ -293,7 +296,7 @@ function rockFindings(tip, seen, f, edgeSaid, liftSaid) {
   for (const x of rocked.values()) {
     f(
       'warn',
-      `while ${briefActs(x.brief)} (${caseSaid(x)}), the frame tips over ${edgeSaid(x.edge)}: its loads then turn it over them with ${fig(x.moment)} N·mm more than its weight holds it down with (${fig(x.W)} N in all), lifting ${liftSaid(x.edge)}. A push that brief may only rock it on its feet, so this is a warning: under the loads that last alone it stands, held down with ${fig(x.hold)} N·mm. ${BRIEF_FIX}`,
+      `while ${briefActs(x.brief)} (${caseSaid(x)}), the frame tips over ${edgeSaid(x.edge)}: its loads then turn it over them with ${fig(x.moment)} N·mm more than its weight holds it down with (${fig(x.W)} N in all), lifting ${liftSaid(x.edge)}. A push that brief may only rock it on its feet, so this is a warning: under the loads that last alone ${tip.falls.length ? 'it does not tip over them' : 'it stands'}, held down with ${fig(x.hold)} N·mm. ${BRIEF_FIX}`,
       `tips over ${edgeSaid(x.edge)} under a brief push`,
       {
         code: 'frame.tip',
@@ -308,8 +311,8 @@ function rockFindings(tip, seen, f, edgeSaid, liftSaid) {
 function pushFinding(tip, rk, p, f) {
   const last = p.last ?? p,
     q = p.pushed ?? p;
-  // under the loads that last the push tips it: a fail. Only with a brief push added: a warning (a brief push that
-  // tips it with no push at the top is warned of above, and left out here)
+  // under the loads that last the push tips it: a fail. Only with a brief push added: a warning (over an edge a brief
+  // push tips it over with no push at the top, that is warned of above, and the brief pushes are left out here)
   const level = last.tips < rk.F ? 'fail' : q.tips < rk.F ? 'warn' : 'pass',
     x = level === 'fail' ? last : q,
     over = level !== 'pass',
@@ -351,9 +354,10 @@ const BRIEF_FIX =
 
 /**
  * For frame.rack: the push that tips the frame over pushed this way, standing free, in any case (0 where its loads
- * alone tip it; null where it is held down or not found), and a sentence saying so, and whether only a brief push
- * brings it that low. @param {ReturnType<typeof tipOf>} tip
- * @param {string} name the way, as sideways names it @returns {{ tips: number | null, tipSaid: string }}
+ * alone tip it; null where it is held down or not found), where only a brief push brings it that low the push that
+ * tips it under the loads that last (`lastingTips`, else null), and a sentence saying so.
+ * @param {ReturnType<typeof tipOf>} tip @param {string} name the way, as sideways names it
+ * @returns {{ tips: number | null, lastingTips: number | null, tipSaid: string }}
  */
 export function tipsWay(tip, name) {
   const p = tip?.pushes?.find((x) => x.name === name),
@@ -362,13 +366,14 @@ export function tipsWay(tip, name) {
     lasting = !tip?.falls?.length && p?.briefly ? p.last.tips : null;
   return {
     tips,
+    lastingTips: lasting,
     tipSaid:
       tips == null
         ? ''
         : tips === 0
           ? lasting == null
             ? '. Standing free, it tips over under its own loads, with no push (frame.tip)'
-            : '. Standing free, it tips over while a brief push acts, with no push at the top (frame.tip)'
+            : `. Standing free, it tips over while a brief push acts, with no push at the top; under the loads that last, ${fig(lasting)} N pushed this way there tips it over (frame.tip)`
           : `. Standing free, ${fig(tips)} N pushed this way at the top tips it over${lasting == null ? '' : ` while a brief push acts, ${fig(lasting)} N under the loads that last`} (frame.tip)`,
   };
 }

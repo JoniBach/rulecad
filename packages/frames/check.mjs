@@ -2330,7 +2330,13 @@ function rackCheck(fm, f, { restsJoins, restsOn, tip, options: given }) {
     panel: `a ${RACK_PANEL.thickness} mm ${RACK_PANEL.sheet} panel on`,
   };
   for (const { dir, name } of sideways(down)) {
-    const { tips, tipSaid } = tipsWay(tip, name);
+    const { tips, lastingTips, tipSaid } = tipsWay(tip, name),
+      // (the push that tips it standing free and, where only a brief push brings it that low, the one that does under
+      // the loads that last: frame.tip)
+      tipping = {
+        tips: tips == null ? null : r3(tips),
+        ...(lastingTips == null ? {} : { lastingTips: r3(lastingTips) }),
+      };
     let sway, rigid;
     try {
       sway = swayOf(base, dir);
@@ -2351,7 +2357,7 @@ function rackCheck(fm, f, { restsJoins, restsOn, tip, options: given }) {
         {
           code: 'frame.rack',
           at: r4(fm.nodes[top[0]]),
-          values: { load: r3(F), limit: r3(lim.value), height: r3(H), tips: tips == null ? null : r3(tips) },
+          values: { load: r3(F), limit: r3(lim.value), height: r3(H), ...tipping },
           refs: {
             direction: name,
             dir: r4(dir),
@@ -2433,7 +2439,7 @@ function rackCheck(fm, f, { restsJoins, restsOn, tip, options: given }) {
         rigidStiffness: r3(k0),
         limit: r3(lim.value),
         height: r3(H),
-        tips: tips == null ? null : r3(tips),
+        ...tipping,
         options: options.map((o) => ({
           kind: o.kind,
           bays: o.bays.map((b) => b.name),

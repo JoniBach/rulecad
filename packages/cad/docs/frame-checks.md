@@ -143,14 +143,15 @@ racking, tipping, vibration.
   too), which is its weight and what it carries whatever the joins' springs, and takes moments about each edge of the
   outline round its feet seen from above, each foot at its beam end's axis (a pad standing wider only holds it more).
 
-  Under its weight alone, in any pose or case, a load that turns it over an edge fails, naming the feet it lifts and
-  how much more its loads turn it than its weight holds it, in N·mm (`values.beyond`).
+  Under its weight alone, in any pose or case, a load that lasts and turns it over an edge fails, naming the feet it
+  lifts and how much more its loads turn it than its weight holds it, in N·mm (`values.beyond`). A brief push warns
+  instead, as below.
 
   Then each way `frame.rack` pushes it, both senses, the least push at the top that tips it: under `frame.rack`'s push
-  (`"rack": { "load" }`, else `frame.push`, 20 N) it fails, naming the feet it tips over (`refs.on`), the feet that
-  lift (`refs.lifts`), the push's turn and the weight's hold in N·mm (`values.overturning`, `values.restoring`), the
-  push's height above the feet (`values.arm`) and the push that tips it (`values.tips`); else it passes with the same
-  figures.
+  (`"rack": { "load" }`, else `frame.push`, 20 N) it fails (or warns, where it takes a brief push too), naming the feet
+  it tips over (`refs.on`), the feet that lift (`refs.lifts`), the push's turn and the weight's hold in N·mm
+  (`values.overturning`, `values.restoring`), the push's height above the feet (`values.arm`) and the push that tips it
+  (`values.tips`); else it passes with the same figures.
 
   A push that lasts a moment may only rock a frame on its feet, so `frame.tip` tells it from the loads that last. The
   brief pushes are the ones `frame.solve` marks `brief` in `refs.onJoints`: a belt's push, and a motor's reaction,
@@ -167,15 +168,19 @@ racking, tipping, vibration.
   over (`values.lastingHold`, in N·mm).
 
   Under `frame.rack`'s push, the warning gives the push that tips it while the brief push acts (`values.tips`, and how
-  many times `frame.rack`'s push that is) and the one that tips it under the loads that last (`values.lastingTips`),
-  and `frame.rack` says both beside its sway. A pass whose figures are read with a brief push acting names it in
-  `refs.brief` too.
+  many times `frame.rack`'s push that is) and the one that tips it under the loads that last (`values.lastingTips`).
+  Over feet that a brief push tips it over with no push at the top, in any pose, that is the warning, and this push is
+  read without the brief pushes. A pass whose figures are read with a brief push acting names it in `refs.brief` too.
+
+  `frame.rack` gives both pushes beside its sway wherever a brief push brings the figure down: `values.tips` while it
+  acts (0 where it tips the frame by itself) and `values.lastingTips` under the loads that last. Where no brief push
+  does, it gives `values.tips` alone.
 
   A brief push that steadies the frame excuses nothing, as nothing says it acts when it is needed. Where the loads
   that last tip the frame once the push is over, it fails. Where one brief push tips it and another would steady it,
   it warns, on the first by itself, and names the case with "the brief pushes that steady it left out". The joints'
-  loads are still pushed all one way and then all the other, as the cases are solved: two brief pushes that tip the
-  frame only when they act in opposite senses are not found.
+  loads are still pushed all one way and then all the other, as the cases are solved: two joints' loads that tip the
+  frame only when they act in opposite senses are not found, whether both are brief, one is, or neither.
 
   A motor stalled against its stop pushes on the stop and back on its own mount, equal and opposite, and turns the
   frame over nothing, so its case is read on its weights. The check does not know how long a brief push lasts or how
