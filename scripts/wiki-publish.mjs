@@ -17,6 +17,8 @@
 //   - Two names that differ only in the case of their letters (Home.md, home.md) stop it too, whether both are in the
 //     folder or one is on the wiki. Windows and macOS keep one file for the two, Linux keeps two: the publish would
 //     do one thing on one machine and another on the next, so it does neither.
+//   - A page git would store with other bytes than the folder's stops it, with nothing committed. The wiki's own
+//     .gitattributes, or this machine's git settings, can have git change a file as it stores it (its line ends, say).
 //   - With --push it pushes the commit to the checkout's origin, on the branch the checkout is on. When the push is
 //     refused because the wiki changed in the meantime, it fetches, lays the pages on the wiki's new head and pushes
 //     once more. It never forces a push.
@@ -37,6 +39,24 @@ export class Refusal extends Error {}
  * @returns {string}
  */
 export const shown = (name) => (/^[A-Za-z0-9._-]+$/.test(name) ? name : JSON.stringify(name));
+
+/**
+ * A failure's text as GitHub's own line for a run's error (::error). GitHub reads such a line wherever one starts in
+ * the output, so the text's line breaks and percent signs are written the way GitHub asks for: it is one line in the
+ * output, and GitHub shows it whole, with the reason git gave.
+ * @param {string} text
+ * @returns {string}
+ */
+export const errorLine = (text) =>
+  `::error title=Wiki not published::${text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')}`;
+
+/**
+ * A failure's text for the log: every line after the first starts with "| ". Words from Node or git can hold a page's
+ * name as it is, and a name with a line break in it could otherwise start a line GitHub reads as an order (::error).
+ * @param {string} text
+ * @returns {string}
+ */
+export const quoted = (text) => text.replace(/\r\n|\r|\n/g, '\n| ');
 
 /**
  * What a name is to a file system that takes no notice of case (Windows, macOS): two names with the same answer are
@@ -152,6 +172,22 @@ function checkCheckout(to, names) {
 }
 
 /**
+ * The pages git holds, ready to commit, with other bytes than the files written: the wiki's .gitattributes or a
+ * setting of this machine's git had it change them on the way in. Asked of what git stored, not of its settings, so
+ * it does not matter which setting did it.
+ * @param {string} to the wiki's checkout, the pages written and added
+ * @param {string[]} names the pages
+ * @returns {string[]}
+ */
+function alteredByGit(to, names) {
+  return names.filter((name) => {
+    // (git's answer: "<mode> <hash of the bytes stored> <stage>", a tab, the name)
+    const stored = git(to, ['ls-files', '--stage', '-z', '--', name]).stdout.split(' ')[1];
+    return stored !== git(to, ['hash-object', '--no-filters', '--', name]).stdout.trim();
+  });
+}
+
+/**
  * Writes the pages into the checkout and commits when git sees a change.
  * @param {string} from the folder the pages are kept in
  * @param {string} to the wiki's checkout
@@ -162,6 +198,15 @@ function checkCheckout(to, names) {
 function lay(from, to, names, commit) {
   for (const name of names) fs.writeFileSync(path.join(to, name), fs.readFileSync(path.join(from, name)));
   git(to, ['add', '--', ...names]);
+  const altered = alteredByGit(to, names);
+  if (altered.length) {
+    git(to, ['reset', '--quiet', '--hard']); // (the checkout had no changes of its own: it is as it was again)
+    throw new Refusal(
+      `git would not store ${altered.map(shown).join(', ')} as written, so nothing is published. The wiki's own ` +
+        ".gitattributes, or this machine's git settings (core.autocrlf), has git change the file as it stores it: " +
+        'take that rule away.',
+    );
+  }
   // What git would commit, one status and one name each: A for a page new to the wiki, M for one changed
   const staged = listed(git(to, ['diff', '--cached', '--name-status', '--no-renames', '-z']).stdout);
   const added = [],
@@ -279,9 +324,8 @@ if (startedDirectly(import.meta.url)) {
     publish({ ...options(process.argv.slice(2)), say: (line) => console.log(line) });
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e);
-    // (on GitHub the first line also shows as the run's error; a refusal's names are quoted, so it is one line)
-    if (process.env.GITHUB_ACTIONS === 'true') console.log(`::error title=Wiki not published::${text.split('\n')[0]}`);
-    console.error(text);
+    if (process.env.GITHUB_ACTIONS === 'true') console.log(errorLine(text));
+    console.error(quoted(text));
     process.exit(1);
   }
 }

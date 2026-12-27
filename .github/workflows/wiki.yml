@@ -16,9 +16,10 @@
 # own git settings (GIT_CONFIG_NOSYSTEM, GIT_CONFIG_GLOBAL), as a helper set there that stores passwords would write
 # the token to disk. No shell line holds a value from the event (a branch's name, a commit's message).
 # Order. Runs wait for each other (concurrency: wiki), and each publishes main as it is when the run starts
-# (ref: main), so a run that starts late, or an old run started again, never puts older pages over newer ones. When
-# someone edits the wiki between the clone and the push, the push is refused: the script then fetches, lays the pages
-# on the wiki's new head and pushes once more. Nothing here forces a push.
+# (ref: main), so a run that starts late, or an old run started again, never puts older pages over newer ones. GitHub
+# keeps one run waiting and cancels it when another arrives: no page is lost, as the later run publishes main as it is
+# then. When someone edits the wiki between the clone and the push, the push is refused: the script then fetches, lays
+# the pages on the wiki's new head and pushes once more. Nothing here forces a push.
 # The wiki must have its first page already (it has): GitHub makes a wiki's repository only then.
 name: wiki
 on:

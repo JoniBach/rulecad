@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { options, pagesOf, shown } from '../scripts/wiki-publish.mjs';
+import { errorLine, options, pagesOf, quoted, shown } from '../scripts/wiki-publish.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'wiki-publish.mjs');
@@ -100,7 +100,8 @@ test('the workflow asks for contents: write and nothing else, in one job with a 
     limit > 0 && limit <= 15,
     `the job has a time limit of a few minutes (${limit}): without one it has six hours`,
   );
-  // Two publishes never run at once; one waiting is not cancelled by GitHub while it runs
+  // Two publishes never run at once, and one that has started is never stopped by a newer one. (GitHub cancels one
+  // that is still waiting when another arrives: the later run publishes main as it is then.)
   assert.match(yml, /^concurrency:\s*wiki$/m, 'runs share one queue');
   assert.doesNotMatch(acted, /cancel-in-progress:\s*true/, 'a publish is never stopped halfway by a newer one');
   assert.match(yml, /^#/, 'the file opens with a comment on what it does and why');
@@ -111,15 +112,21 @@ test('the actions are pinned to a commit, the checkout as every other workflow p
   assert.ok(uses.length >= 1, 'it checks the repository out');
   for (const line of uses)
     assert.match(line, /uses:\s*[\w.-]+\/[\w./-]+@[0-9a-f]{40}\s+#\s*v\d+\.\d+\.\d+\s*$/, line.trim());
-  const pin = (text) =>
-    new Set([...text.matchAll(/uses:\s*(actions\/checkout@[0-9a-f]{40}\s+#\s*v[\d.]+)/g)].map((m) => m[1]));
+  const pin = (text, action) =>
+    new Set(
+      [...text.matchAll(/uses:\s*(actions\/[\w-]+@[0-9a-f]{40}\s+#\s*v[\d.]+)/g)]
+        .map((m) => m[1])
+        .filter((p) => p.startsWith(`${action}@`)),
+    );
   const others = fs
     .readdirSync(DIR)
     .filter((f) => /\.ya?ml$/.test(f) && f !== 'wiki.yml')
     .map(read)
     .join('\n');
-  assert.equal(pin(yml).size, 1, 'wiki.yml checks the repository out once');
-  for (const p of pin(yml)) assert.ok(pin(others).has(p), `the other workflows pin the checkout so too: ${p}`);
+  for (const action of ['actions/checkout', 'actions/setup-node']) {
+    assert.equal(pin(yml, action).size, 1, `wiki.yml uses ${action} once`);
+    for (const p of pin(yml, action)) assert.ok(pin(others, action).has(p), `the other workflows pin it so too: ${p}`);
+  }
   const checkout = yml.slice(yml.indexOf('uses: actions/checkout@'), yml.indexOf('uses: actions/setup-node@'));
   assert.match(checkout, /^ {10}persist-credentials:\s*false$/m, 'the checkout leaves no token in its git settings');
   assert.match(
@@ -158,6 +165,60 @@ test('git gets the token through the environment alone, and no shell line holds 
     'the script copies wiki/ into the clone and pushes',
   );
   assert.match(run, /^\s*commit="\$\(git rev-parse HEAD\)"$/m, "the commit named is the checkout's own head");
+});
+
+test('the job does its three steps and nothing else, a failure is never hidden, and nothing traces what git sends', () => {
+  // Whole lists, not a search for known faults: a step, a setting or a shell line added here can read the token or
+  // turn a failed publish green, so it is added to this test too, where a reader sees it.
+  assert.deepEqual(keys(`\n${acted.trimEnd()}`, 0), ['name', 'on', 'permissions', 'concurrency', 'jobs']);
+  const job = block(block(yml, 'jobs'), 'publish', 2);
+  assert.deepEqual(
+    keys(job, 4),
+    ['name', 'if', 'runs-on', 'timeout-minutes', 'steps'],
+    'no other setting on the job (continue-on-error would hide a failed publish, env would give every step the token)',
+  );
+  const steps = job
+    .slice(job.indexOf('\n    steps:'))
+    .split(/\n {6}- /)
+    .slice(1);
+  assert.deepEqual(
+    steps.map((s) => s.split('\n')[0].replace(/@.*$/, '')),
+    ['uses: actions/checkout', 'uses: actions/setup-node', 'name: Copy wiki/ to the wiki'],
+    'three steps',
+  );
+  const copy = steps[2];
+  assert.deepEqual(keys(copy, 8), ['env', 'run'], 'the last step has its environment and its shell lines alone');
+  assert.deepEqual(
+    keys(copy, 10).filter((k) => /^[A-Z0-9_]+$/.test(k)),
+    [
+      'WIKI_TOKEN',
+      'GIT_TERMINAL_PROMPT',
+      'GIT_CONFIG_NOSYSTEM',
+      'GIT_CONFIG_GLOBAL',
+      'GIT_CONFIG_COUNT',
+      'GIT_CONFIG_KEY_0',
+      'GIT_CONFIG_VALUE_0',
+      'GIT_AUTHOR_NAME',
+      'GIT_AUTHOR_EMAIL',
+      'GIT_COMMITTER_NAME',
+      'GIT_COMMITTER_EMAIL',
+    ],
+    'its environment (GIT_TRACE_CURL and its like would write the token to the log)',
+  );
+  assert.deepEqual(
+    copy
+      .slice(copy.indexOf('\n        run: |'))
+      .split('\n')
+      .slice(2)
+      .map((l) => l.trim())
+      .filter(Boolean),
+    [
+      'commit="$(git rev-parse HEAD)"',
+      'git clone --quiet "https://github.com/$GITHUB_REPOSITORY.wiki.git" "$RUNNER_TEMP/wiki"',
+      'node scripts/wiki-publish.mjs --from wiki --to "$RUNNER_TEMP/wiki" --commit "$commit" --push',
+    ],
+    'its three shell lines',
+  );
 });
 
 test("the workflow's credential helper gives git the token from the environment, for github.com and nowhere else", () => {
@@ -629,6 +690,69 @@ test('git leaves the line ends of wiki/ alone on every machine, so a page is pub
     assert.deepEqual(answers.slice(i + 1, i + 3), ['text', 'unset'], `${answers[i]}: git changes nothing in it`);
 });
 
+test("a page git would store with other bytes, by the wiki's own .gitattributes, is refused and nothing is published", () => {
+  // Anyone who can write the wiki can add that file there, and this repository's .gitattributes does not reach the
+  // wiki. The three rules are apart: "-text" stops the first alone, so what git stored is compared, not its settings.
+  for (const [rule, page] of [
+    ['*.md text', 'one\r\ntwo\r\n'],
+    ['*.md ident', 'marked $Id: keep me$\n'],
+    ['*.md working-tree-encoding=UTF-16LE', Buffer.from('a page\n', 'utf16le')],
+  ]) {
+    const w = standIn(
+      { 'Home.md': 'Welcome.\n' },
+      { 'Home.md': 'Welcome, all!\n', 'Odd name.md': page, 'Plain.md': 'x\n' },
+    );
+    try {
+      // (added after the first page, by someone else, and brought into the checkout)
+      const theirs = w.clone('theirs');
+      w.put(theirs, { '.gitattributes': `${rule.replace('*.md', 'Odd*')}\n` });
+      w.git(theirs, 'add', '--all');
+      w.git(theirs, 'commit', '--quiet', '-m', 'a rule for git, on the wiki');
+      w.git(theirs, 'push', '--quiet', 'origin', 'master');
+      w.git(w.checkout, 'pull', '--quiet', '--ff-only');
+      const head = w.git(w.origin, 'rev-parse', 'master');
+      const r = w.publish('--push');
+      assert.equal(r.status, 1, `${rule}: ${r.stdout}`);
+      assert.match(r.stderr, /^git would not store "Odd name\.md" as written, so nothing is published\./, rule);
+      assert.equal(w.git(w.origin, 'rev-parse', 'master'), head, `${rule}: nothing pushed`);
+      assert.equal(w.git(w.checkout, 'rev-parse', 'HEAD'), head, `${rule}: no commit`);
+      assert.equal(w.git(w.checkout, 'status', '--porcelain'), '', `${rule}: the checkout is as it was`);
+      assert.deepEqual(fs.readdirSync(w.checkout).sort(), ['.git', '.gitattributes', 'Home.md'], rule);
+      // a rule that changes nothing in the pages stops nothing
+      fs.rmSync(path.join(w.folder, 'Odd name.md'));
+      const good = w.publish('--push');
+      assert.equal(good.status, 0, good.stderr);
+      assert.equal(String(w.page(w.origin, 'Home.md', 'master')), 'Welcome, all!\n');
+    } finally {
+      w.done();
+    }
+  }
+});
+
+test("a failure's words never start a line GitHub reads as an order, and the run's error gives the reason", (t) => {
+  assert.equal(quoted('one\ntwo\r\n::error::three\rfour'), 'one\n| two\n| ::error::three\n| four');
+  assert.equal(
+    errorLine('git push failed:\n50% done\r\n::error::no'),
+    '::error title=Wiki not published::git push failed:%0A50%25 done%0D%0A::error::no',
+  );
+  if (process.platform === 'win32')
+    return t.diagnostic("Windows takes no line break in a file's name, so the script was not run with one");
+  // git names the page as it is when the wiki has it ignore the file
+  const forged = 'a\n::error title=forged::by a file name.md';
+  const w = standIn({ 'Home.md': 'Welcome.\n', '.gitignore': 'a*\n' }, { 'Home.md': 'Welcome.\n', [forged]: 'x\n' });
+  try {
+    w.env.GITHUB_ACTIONS = 'true';
+    const r = w.publish('--push');
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /by a file name/, "git's words hold the name");
+    const orders = `${r.stdout}\n${r.stderr}`.split(/\r\n|\r|\n/).filter((l) => /^\s*::/.test(l));
+    assert.equal(orders.length, 1, `one line for GitHub, the script's own: ${orders.join(' / ')}`);
+    assert.match(orders[0], /^::error title=Wiki not published::git add failed in .*%0A.*ignored by one of your/);
+  } finally {
+    w.done();
+  }
+});
+
 test('a push refused because the wiki was edited in the meantime is tried once more on its new head, never forced', () => {
   const w = standIn({ 'Home.md': 'Welcome.\n' }, { 'Home.md': 'Welcome, all.\n', 'New.md': '# New\n' });
   try {
@@ -665,10 +789,12 @@ test('a push the wiki refuses for another reason fails the run, and the wiki is 
     fs.mkdirSync(path.dirname(hook), { recursive: true });
     fs.writeFileSync(hook, '#!/bin/sh\necho "no pushes today" >&2\nexit 1\n', { mode: 0o755 });
     const head = w.git(w.origin, 'rev-parse', 'master');
+    w.env.GITHUB_ACTIONS = 'true';
     const r = w.publish('--push');
     assert.equal(r.status, 1, r.stdout);
     assert.match(r.stderr, /git push failed/);
     assert.match(r.stderr, /no pushes today/, "git's own words are passed on");
+    assert.match(r.stdout, /^::error title=Wiki not published::git push failed.*no pushes today/m, 'in the error too');
     assert.doesNotMatch(
       r.stdout,
       /The wiki changed while this ran|Pushed to origin/,
