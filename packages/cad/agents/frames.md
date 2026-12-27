@@ -53,7 +53,9 @@ lead screws and belts on a frame are in the machines note (`npx cad agents machi
 - `frame.tip` fails a frame standing free on its feet that its load, or that push at its top, tips over: report the
   push that tips it (`values.tips`) and the feet it lifts (`refs.lifts`), then widen its base or carry the load nearer
   the middle or lower. Say it is bolted down with `"frame": { "supports" }` only where it really is; never lower the
-  push to make it pass.
+  push to make it pass. Where only a brief push tips it (a belt's push or a motor's reaction while it accelerates,
+  `refs.brief`), it warns: report the push and what holds the frame once it is over (`values.lastingHold`,
+  `values.lastingTips`), and say it may rock on its feet.
 - `frame.frequency` gives the lowest mode against what the machine excites: report it with its pose, and look at
   `<assembly>.frame-mode.svg` from `cad beams` to see what moves.
 - **Sizing.** To choose profiles, give `"frame": { "size": { "profiles": [...] } }` and read `frame.size` (or

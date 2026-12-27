@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { checkFrame, structuralModel, FRAME_CHECK } from '@rulecad/frames/check';
 import { joinStiffness } from '@rulecad/frames';
 import { load as loadFrames } from '@rulecad/frames';
-import { byCode } from '../../../test/assert.mjs';
+import { absClose, byCode } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFrames();
 
@@ -112,6 +112,317 @@ test('standing free on its lowest ends, a light frame tips over under the side p
   const tips = byCode(findings, 'frame.tip').filter((x) => x.level === 'fail');
   assert.ok(tips.length > 0);
   assert.ok(tips.every((x) => x.values.tips < x.values.load));
+});
+
+// frame.tip and pushes that last a moment (issue #646). The same box with nothing on it, standing free, and slides at
+// the height of its top rails (490 mm) that push on it along y, or one across. By hand: its 4640 mm of beam weigh
+// 2.32 kg, 22.75 N, over its middle, 150 mm from the two edges of its feet that run along x (z1.a to z2.a, and z3.a to
+// z4.a), so its weight holds it down over each with 22.75 x 150 = 3413 N·mm. A push of F along y, 490 mm up, turns it
+// over one of them with 490 F: 6.965 N tips it.
+const WEIGHT = 2.32 * 9.80665,
+  HOLD = WEIGHT * 150,
+  UP = 490;
+const alongY = { O: [0, 150, UP], Z: [0, 1, 0] };
+const pose = {
+  label: 'as drawn',
+  values: {},
+  axes: { a: alongY, b: alongY, back: { ...alongY, Z: [0, -1, 0] }, across: { O: [200, 0, UP], Z: [1, 0, 0] } },
+};
+// the box with a push on each joint named: { on, value, brief?, note? }
+const pushed = (onJoints, more = {}) => {
+  const { beams, joins } = box();
+  return {
+    beams,
+    joins,
+    poses: [pose],
+    onJoints: onJoints.map(({ on, ...x }) => ({
+      joint: { id: on, dofs: [[0, 10]] },
+      unit: 'N',
+      mount: on === 'across' ? { beam: 'x1', z: 190 } : { beam: 'y1', z: 140 },
+      ...x,
+    })),
+    ...more,
+  };
+};
+// frame.tip's findings under a side push of `load` N at the top, and the one for a way across
+const tipsOf = (onJoints, load, more) => {
+  const { findings } = checkFrame(pushed(onJoints, more), { rack: { load } });
+  return { tips: byCode(findings, 'frame.tip'), rack: byCode(findings, 'frame.rack') };
+};
+const way = (list, name) => list.find((x) => x.refs.direction === name);
+const levels = (list) => list.map((x) => x.level);
+
+test('frame.tip warns where the side push tips the frame only with a brief push added, and fails where it may last', () => {
+  // a brief 5 N along y leaves 3413 - 2450 = 963 N·mm of hold: 1.965 N at the top then tips it, under the 3 N it is
+  // pushed with, while the loads that last alone take 6.965 N
+  const note = 'a belt speeding its carriage up';
+  const brief = tipsOf([{ on: 'a', value: 5, brief: true, note }], 3),
+    y = way(brief.tips, 'along y');
+  assert.deepEqual(levels(brief.tips), ['pass', 'warn'], 'along x it stands, along y it is warned');
+  absClose(y.values.tips, (HOLD - 5 * UP) / UP, 0.002, 'the push that tips it while the brief push acts');
+  absClose(y.values.lastingTips, HOLD / UP, 0.002, 'the push that tips it under the loads that last');
+  assert.deepEqual(y.refs.brief, [{ joint: 'a', value: 5, unit: 'N', note }]);
+  assert.match(y.text, /tips only while the brief push on a \(5 N: a belt speeding its carriage up\) acts/);
+  assert.match(y.text, /so this is a warning: under the loads that last alone 6\.96 N tips it, 2\.32 times the push/);
+  assert.match(y.text, /so 1\.96 N there tips it, lifting z\d\.a and z\d\.a, 0\.65 times the push\./);
+  assert.match(y.card, /^tips along y at 1\.96 N under a brief push$/);
+  // taking the brief push off the feet's forces gives what a solve without it gives
+  const bare = way(tipsOf([], 3).tips, 'along y');
+  assert.equal(bare.level, 'pass');
+  absClose(y.values.lastingTips, bare.values.tips, 0.001, 'as the frame solved with no push on it');
+  // frame.rack says both figures beside its sway
+  const said =
+    /1\.96 N pushed this way at the top tips it over while a brief push acts, 6\.96 N under the loads that last/;
+  assert.match(way(brief.rack, 'along y').text, said);
+  absClose(way(brief.rack, 'along y').values.tips, y.values.tips, 0.001, "frame.rack's, while the brief push acts");
+  absClose(way(brief.rack, 'along y').values.lastingTips, HOLD / UP, 0.002, "frame.rack's, under the loads that last");
+  // along x no brief push turns it, so there is one figure
+  assert.equal('lastingTips' in way(brief.rack, 'along x').values, false);
+  // the same 5 N with nothing said of how long it lasts is taken to last: it fails, as it did
+  const lasts = tipsOf([{ on: 'a', value: 5 }], 3),
+    failed = way(lasts.tips, 'along y');
+  assert.deepEqual(levels(lasts.tips), ['pass', 'fail']);
+  absClose(failed.values.tips, (HOLD - 5 * UP) / UP, 0.002, 'the push that tips it');
+  assert.equal(failed.values.lastingTips, undefined);
+  assert.equal('lastingTips' in way(lasts.rack, 'along y').values, false);
+  assert.equal(failed.refs.brief, undefined);
+});
+
+test('frame.tip warns where a brief push tips the frame by itself, and fails where that push may last', () => {
+  // 10 N along y turns it over with 4900 N·mm, 1487 more than its weight's 3413: one way it goes over z3.a and z4.a,
+  // the other way over z1.a and z2.a
+  const { tips: brief, rack } = tipsOf([{ on: 'a', value: 10, brief: true }], 3),
+    rocks = brief.filter((x) => x.level === 'warn');
+  assert.deepEqual(levels(brief), ['warn', 'warn', 'pass', 'pass']);
+  assert.deepEqual(
+    rocks.map((x) => [x.refs.on, x.refs.lifts]),
+    [
+      [
+        ['z3.a', 'z4.a'],
+        ['z1.a', 'z2.a'],
+      ],
+      [
+        ['z1.a', 'z2.a'],
+        ['z3.a', 'z4.a'],
+      ],
+    ],
+  );
+  for (const x of rocks) {
+    assert.equal(x.values.tips, 0);
+    absClose(x.values.beyond, 10 * UP - HOLD, 0.5, 'what the push turns it with beyond its weight');
+    absClose(x.values.lastingHold, HOLD, 0.5, 'what holds it down under the loads that last');
+    assert.deepEqual(x.refs.brief, [{ joint: 'a', value: 10, unit: 'N', note: null }]);
+    assert.match(
+      x.text,
+      /^while the brief push on a \(10 N\) acts \(as drawn, joint loads [+-]\), the frame tips over/,
+    );
+    assert.match(x.text, /under the loads that last alone it stands, held down with 3410 N·mm/);
+    assert.match(x.card, /under a brief push$/);
+  }
+  // the side push is then read under the loads that last: 6.965 N tips it, over the 3 N it is pushed with
+  const y = way(brief, 'along y');
+  absClose(y.values.tips, HOLD / UP, 0.002, 'the push that tips it under the loads that last');
+  assert.match(y.text, /its brief pushes left out/);
+  // frame.rack: no push is needed while the brief push acts, and 6.965 N under the loads that last
+  const sways = way(rack, 'along y');
+  assert.equal(sways.values.tips, 0);
+  absClose(sways.values.lastingTips, HOLD / UP, 0.002, "frame.rack's, under the loads that last");
+  assert.match(sways.text, /it tips over while a brief push acts, with no push at the top; under the loads that last/);
+  assert.match(sways.text, /loads that last, 6\.96 N pushed this way there tips it over \(frame\.tip\)$/);
+  // the same push taken to last fails, as it did, and no side push is read on a frame that has fallen
+  const lasts = tipsOf([{ on: 'a', value: 10 }], 3).tips;
+  assert.deepEqual(levels(lasts), ['fail', 'fail']);
+  for (const x of lasts)
+    absClose(x.values.beyond, 10 * UP - HOLD, 0.5, 'what the push turns it with beyond its weight');
+});
+
+test('frame.tip fails on a push that may last whatever brief push comes with it, on the lasting figures', () => {
+  // 8 N that may last tips it by itself (3920 against 3413 N·mm): it fails on those 507 N·mm, not on the 997 the
+  // brief 1 N would make of them, and says the brief push is left out
+  const lasting = tipsOf(
+    [
+      { on: 'a', value: 8 },
+      { on: 'b', value: 1, brief: true },
+    ],
+    3,
+  ).tips;
+  assert.deepEqual(levels(lasting), ['fail', 'fail']);
+  for (const x of lasting) {
+    absClose(x.values.beyond, 8 * UP - HOLD, 0.5, 'beyond its weight under the push that may last');
+    assert.match(x.text, /joint loads [+-], its brief pushes left out\)/);
+  }
+  // a brief 12 N across tips it over the other two edges (5880 against 22.75 x 200 = 4550 N·mm): each edge has the
+  // level its own loads give it, a fail over the two the 8 N tips it on and a warning over the two the 12 N does
+  const both = tipsOf(
+    [
+      { on: 'a', value: 8 },
+      { on: 'across', value: 12, brief: true },
+    ],
+    3,
+  ).tips;
+  assert.deepEqual(levels(both), ['fail', 'fail', 'warn', 'warn']);
+  for (const x of both.slice(2)) {
+    absClose(x.values.beyond, 12 * UP - WEIGHT * 200, 0.5, 'beyond its weight under the brief push across');
+    assert.deepEqual(
+      x.refs.brief.map((b) => b.joint),
+      ['across'],
+    );
+    // the 8 N that may last tips the frame, so the warning does not say it stands under it: only that it is not tipped
+    // over these feet
+    assert.doesNotMatch(x.text, /it stands/);
+    assert.match(x.text, /under the loads that last alone it does not tip over them, held down with 4550 N·mm/);
+  }
+});
+
+test('frame.tip leaves a brief push out of the side push over an edge that push tips the frame over in any pose', () => {
+  // a brief 8 N along y, on a slide at the top in one pose and 300 mm up in another. At the top it turns the box over
+  // with 3920 N·mm against 3413, so it tips it with no push at the top: a warning each way. In the low pose it does
+  // not (2400), and 1013 / 490 = 2.067 N at the top would tip it: to warn of that too would say that the push needs
+  // help it does not need. The side push of 3 N is read under the loads that last, and stands
+  const low = {
+    ...pose,
+    label: 'low',
+    values: { a: 5 },
+    axes: { ...pose.axes, a: { O: [0, 150, 300], Z: [0, 1, 0] } },
+  };
+  const push = [{ on: 'a', value: 8, brief: true }];
+  for (const poses of [
+    [pose, low],
+    [low, pose],
+  ]) {
+    const { tips } = tipsOf(push, 3, { poses });
+    assert.deepEqual(levels(tips), ['warn', 'warn', 'pass', 'pass']);
+    for (const x of tips.slice(0, 2)) assert.match(x.refs.case, /^as drawn/);
+    absClose(way(tips, 'along y').values.tips, HOLD / UP, 0.002, 'the push that tips it under the loads that last');
+  }
+  // in the low pose alone, the brief push needs the side push to tip it, and that is the warning
+  const alone = tipsOf(push, 3, { poses: [low] }).tips;
+  assert.deepEqual(levels(alone), ['pass', 'warn']);
+  absClose(way(alone, 'along y').values.tips, (HOLD - 8 * 300) / UP, 0.002, 'the push that tips it in the low pose');
+});
+
+test('frame.tip with a brief push added to one that may last: the brief one is warned of, the side push read without it', () => {
+  // 4 N that may last leaves it standing (1453 N·mm of hold); a brief 5 N more tips it: a warning naming the brief
+  // push alone. A side push of 2 N is under the 2.965 N that tips it on the loads that last; one of 3 N is over it
+  const mixed = [
+    { on: 'a', value: 4 },
+    { on: 'b', value: 5, brief: true },
+  ];
+  const stands = tipsOf(mixed, 2).tips;
+  assert.deepEqual(levels(stands), ['warn', 'warn', 'pass', 'pass']);
+  for (const x of stands.slice(0, 2)) {
+    absClose(x.values.beyond, 9 * UP - HOLD, 0.5, 'beyond its weight under both pushes');
+    absClose(x.values.lastingHold, HOLD - 4 * UP, 0.5, 'its hold under the push that may last');
+    assert.deepEqual(
+      x.refs.brief.map((b) => b.joint),
+      ['b'],
+    );
+  }
+  absClose(way(stands, 'along y').values.tips, (HOLD - 4 * UP) / UP, 0.002, 'the push that tips it, lasting loads');
+  const falls = tipsOf(mixed, 3).tips;
+  assert.deepEqual(levels(falls), ['warn', 'warn', 'pass', 'fail'], 'the side push fails it on the loads that last');
+  absClose(way(falls, 'along y').values.tips, (HOLD - 4 * UP) / UP, 0.002, 'the push that tips it, lasting loads');
+});
+
+test('frame.tip names each brief push that tips the frame, and not one that turns it another way', () => {
+  // two of 4 N along y tip it together and are both named; one of 1 N across turns it over neither of those edges
+  const several = tipsOf(
+    [
+      { on: 'a', value: 4, brief: true },
+      { on: 'b', value: 4, brief: true },
+      { on: 'across', value: 1, brief: true },
+    ],
+    3,
+  ).tips.filter((x) => x.level === 'warn');
+  assert.equal(several.length, 2);
+  for (const x of several) {
+    assert.deepEqual(
+      x.refs.brief.map((b) => b.joint),
+      ['a', 'b'],
+    );
+    absClose(x.values.beyond, 8 * UP - HOLD, 0.5, 'beyond its weight under the two together');
+    assert.match(x.text, /the brief push on a \(4 N\) and the brief push on b \(4 N\) act \(/);
+  }
+});
+
+test('frame.tip reads a brief push without the brief pushes that steady the frame: one does not excuse another', () => {
+  // a brief 10 N along y and a brief 12 N the other way: every case solved has both, 2 N in all, and stands. Nothing
+  // says they act at one time, and either by itself tips the box. Each edge is warned of once, on the 12 N, which
+  // turns it over the furthest
+  const each = tipsOf(
+      [
+        { on: 'a', value: 10, brief: true },
+        { on: 'back', value: 12, brief: true },
+      ],
+      3,
+    ).tips,
+    rocks = each.filter((x) => x.level === 'warn');
+  assert.deepEqual(levels(each), ['warn', 'warn', 'pass', 'pass']);
+  assert.deepEqual(rocks.map((x) => x.refs.on).sort(), [
+    ['z1.a', 'z2.a'],
+    ['z3.a', 'z4.a'],
+  ]);
+  for (const x of rocks) {
+    assert.deepEqual(
+      x.refs.brief.map((b) => [b.joint, b.value]),
+      [['back', 12]],
+    );
+    absClose(x.values.beyond, 12 * UP - HOLD, 0.5, 'beyond its weight under the 12 N by itself');
+    absClose(x.values.lastingHold, HOLD, 0.5, 'what holds it down under the loads that last');
+    assert.match(x.text, /joint loads [+-], the brief pushes that steady it left out\)/);
+  }
+  // 5 N each way stand by themselves. The side push of 3 N tips the box with either of them, and not without
+  const pair = tipsOf(
+      [
+        { on: 'a', value: 5, brief: true },
+        { on: 'back', value: 5, brief: true },
+      ],
+      3,
+    ).tips,
+    y = way(pair, 'along y');
+  assert.deepEqual(levels(pair), ['pass', 'warn']);
+  assert.equal(y.refs.brief.length, 1, 'one of the two, by itself');
+  absClose(y.values.tips, (HOLD - 5 * UP) / UP, 0.002, 'the push that tips it while one brief push acts');
+  absClose(y.values.lastingTips, HOLD / UP, 0.002, 'the push that tips it under the loads that last');
+  assert.match(y.text, /the brief pushes that steady it left out\), so 1\.96 N there tips it/);
+});
+
+test('frame.tip fails a frame the loads that last tip, though a brief push steadies it in every case solved', () => {
+  // 8 N that may last, and a brief 8 N the other way: every case solved has both, and stands. The 8 N by itself,
+  // which is what the frame is under once the brief push is over, still tips it
+  const steadied = tipsOf(
+    [
+      { on: 'a', value: 8 },
+      { on: 'back', value: 8, brief: true },
+    ],
+    1,
+  ).tips;
+  assert.deepEqual(levels(steadied), ['fail', 'fail']);
+  for (const x of steadied) absClose(x.values.beyond, 8 * UP - HOLD, 0.5, 'beyond its weight with the brief push off');
+});
+
+test('a stalled motor pushes on its stop and back on its own mount: frame.tip reads that case on its weights', () => {
+  // 50 N between y1 and y2, equal and opposite along one line, would tip the box seven times over as a push from
+  // outside; inside the frame it turns it over nothing, so the stall's case stands as the bare frame does
+  const stall = {
+    joint: { id: 'a', dofs: [[0, 10]] },
+    motor: 'm1',
+    label: 'a at 10, m1 stalled against its stop',
+    values: {},
+    axes: pose.axes,
+    unit: 'N',
+    sign: 1,
+    value: 50,
+    end: 10,
+    hold: 0.4,
+    mount: { beam: 'y1', z: 140 },
+    motorMount: { beam: 'y2', z: 140 },
+  };
+  const stalled = tipsOf([], 3, { stalls: [stall] }).tips,
+    bare = tipsOf([], 3).tips;
+  assert.deepEqual(levels(stalled), ['pass', 'pass']);
+  for (const name of ['along x', 'along y'])
+    absClose(way(stalled, name).values.tips, way(bare, name).values.tips, 0.001, `the push that tips it ${name}`);
 });
 
 test('a frame held to a sway it cannot meet is warned for racking, with the change that would stiffen it', () => {

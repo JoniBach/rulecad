@@ -259,9 +259,10 @@ export const codes = {
     fix: 'A deeper profile or a shorter span.',
   },
   'frame.tip': {
-    levels: ['pass', 'info', 'fail'],
-    meaning: 'Whether the frame tips over under its loads, on its feet or held down.',
-    fix: 'Set the feet wider, lower what it carries, or fix it down.',
+    levels: ['pass', 'info', 'warn', 'fail'],
+    meaning:
+      'Whether the frame tips over under its loads, on its feet or held down: it fails under the loads that last, and warns where only a brief push tips it.',
+    fix: 'Set the feet wider, lower what it carries, or fix it down; where it warns, check that it settles back after the push.',
   },
   'frames.fault': {
     levels: ['refused'],
