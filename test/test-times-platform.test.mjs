@@ -33,7 +33,7 @@ test('a file of the table grown slow is warned of on every platform, and a quick
       assert.deepEqual(
         added.map((w) => w.split(' ')[0]),
         quick && platform === 'linux' ? ['a.test.mjs'] : [],
-        `${platform}, ${quick ? 'the quick files' : 'a part'}: only the Linux quick job says to add a file`,
+        `${platform}, ${quick ? 'the quick files' : 'a part'}: only the Linux quick jobs say to add a file`,
       );
       assert.equal(warnings.length, grown.length + added.length, platform);
     }
