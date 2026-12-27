@@ -31,12 +31,10 @@ variable says which rule it comes from. `npx cad help <command>` gives each comm
 - Use `v.shapes`' print-aware features (`teardropHole`, `crushRibs`, `wallOpening`; `countersinkCut`, `nutPocketCut`
   for a size that is no screw's) and `v.ops.union/subtract/intersect` (Manifold, as a new workspace has). An overlap
   finding that names Manifold is settled by doing what it says, never by widening a bore or a gap.
-- Designs run sandboxed: they may import only <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`, `@rulecad/flexures`,
-  `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings`, `@rulecad/fea`, `@rulecad/topopt`,
-  `@rulecad/robots`, `@rulecad/printcheck`, `@rulecad/fit`, `@rulecad/variables`, `@rulecad/keyboard-layout`,
-  `@rulecad/versions`<!-- /ALLOWED --> (no other package, no `/threads` or `/worker` subpath) and files in their
-  project, and can't write files or start programs. `console.log` shows a value. `design.time` or `design.memory` (an
-  hour, 4096 MB) is most often an endless loop: fix it; raise a limit only for a truly slow one.
+- Designs run sandboxed: they may import only <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`, `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings`, `@rulecad/fea`, `@rulecad/topopt`, `@rulecad/robots`, `@rulecad/printcheck`, `@rulecad/fit`, `@rulecad/variables`, `@rulecad/keyboard-layout`, `@rulecad/versions`<!-- /ALLOWED -->
+  (no other package, no `/threads` or `/worker` subpath) and files in their project, and can't write files or start
+  programs. `console.log` shows a value. `design.time` or `design.memory` (an hour, 4096 MB) is most often an endless
+  loop: fix it; raise a limit only for a truly slow one.
 - Something printed under the part and removed after is a named `support` part (`return { cap, pillar }`). Try an
   alternative as a **variant**, not a copy (`cad compare`; remove trial ones before a release); a part in another
   colour has a `filament`.
