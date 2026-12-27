@@ -58,10 +58,13 @@ test('sandbox docs: every document that lists what a design may import lists wha
 const KIT = kitPackages();
 // What a walk found that a design may not be handed, as lines for a failure: nothing, for a module that passes.
 // `known` is what is already written down as let through (KNOWN below), by the file it is in.
-const faults = (w, known = { outside: {}, reaches: {} }) => [
+const faults = (w, known = { outside: {}, later: {}, reaches: {} }) => [
   ...w.node,
   ...w.computed.map((c) => `an import worked out as it runs, ${c}`),
   ...w.lost,
+  ...Object.entries(w.later).flatMap(([f, names]) =>
+    names.filter((n) => !known.later[f]?.names.test(n)).map((n) => `${f} imports ${n} as it runs, with import()`),
+  ),
   ...Object.entries(w.outside).flatMap(([name, files]) =>
     ALLOWED.includes(name)
       ? []
@@ -75,11 +78,24 @@ const faults = (w, known = { outside: {}, reaches: {} }) => [
 ];
 // What the packages a design could already import reach for, each let through for the reason beside it. Nothing new
 // goes here without the same care: a package that needs one of these is left out of the list instead.
+const SETS = {
+  names: /^@rulecad\/rules\/[\w-]+\.mjs$/,
+  why: "loads one of the kit's rule sets when a design or a page asks for it (issue #509): each is named in full, in a file made by scripts/rule-index.mjs, and the walk follows every one. In the sandbox all of them are loaded before the design runs (lib/kit-sets.mjs)",
+};
 const KNOWN = {
   outside: {
     'manifold-3d': {
       files: ['packages/flexures/plane.mjs', 'packages/shapes/ops.mjs'],
       why: "Manifold, the second geometry engine, which reads its WASM file with Node's fs: the runner loads it before the design runs and it is never read again (sandbox-run.mjs, issue #779), and a design can't import it by name",
+    },
+  },
+  later: {
+    'packages/fixings/rule-index.mjs': SETS,
+    'packages/frames/rule-index.mjs': SETS,
+    'packages/motors/rule-index.mjs': SETS,
+    'packages/shapes/ops.mjs': {
+      names: /^manifold-3d$/,
+      why: 'loads Manifold when it is first asked for: the runner asks before the design runs (as above, issue #779)',
     },
   },
   reaches: {
@@ -121,6 +137,7 @@ test('sandbox list: the walk reads each way a module imports or reaches for Node
     const made = new Function('return 1'), isOne = typeof made === 'function', other = thing.eval;
   `);
   assert.deepEqual(found.imports, ['one', './two.mjs', './three.mjs', 'four', './five.mjs', 'six', 'seven']);
+  assert.deepEqual(found.later, ['six', 'seven'], 'the names it imports as it runs, with import()');
   assert.deepEqual(found.computed, ['import(name)', "import('./' + name)"]);
   assert.deepEqual(found.reaches, [
     'Function',
@@ -132,6 +149,10 @@ test('sandbox list: the walk reads each way a module imports or reaches for Node
     'require',
   ]);
   assert.deepEqual(scan("eval('1'); globalThis.eval('2')").reaches, ['eval']);
+  // the global object under another name, or asked by a name worked out as it runs, could be asked for anything
+  for (const text of ['const g = globalThis; g.fetch(url)', 'globalThis[name]', '(globalThis)[name]', 'use(global)'])
+    assert.deepEqual(scan(text).reaches, ['globalThis'], text);
+  assert.deepEqual(scan("globalThis.isNaN; globalThis['isNaN']; ({ global: 1 }).global").reaches, []);
   // an export that chooses its file by who asks has no one file to walk: only "types" and "default" name one
   const offered = exported({
     dir: '/kit/x',
@@ -179,6 +200,8 @@ test('sandbox list: the walk refuses a module that reaches Node through another 
         'a.mjs': "import { b } from 'b';\nexport const a = b;\n",
         'clean.mjs': "import data from './data.json' with { type: 'json' };\nexport const clean = data;\n",
         'data.json': '{}',
+        'late.mjs': "export const late = () => import('./clean-too.mjs');\n",
+        'clean-too.mjs': 'export const x = 1;\n',
         'uses-c.mjs': "export * from 'c';\n",
       },
     ),
@@ -203,6 +226,10 @@ test('sandbox list: the walk refuses a module that reaches Node through another 
   assert.match(a.node[0], /deep\.mjs imports node:fs$/);
   assert.deepEqual(Object.keys(a.outside), ['left-pad']);
   assert.notDeepEqual(faults(a), [], 'a module that reaches node:fs through another package does not pass');
+  const late = walk(at('a', 'late.mjs'), { kit });
+  assert.equal(late.files.length, 2, 'an import() of a name written out is followed');
+  assert.equal(faults(late).length, 1, 'and does not pass unless it is written down');
+  assert.match(faults(late)[0], /late\.mjs imports \.\/clean-too\.mjs as it runs, with import\(\)$/);
   const clean = walk(at('a', 'clean.mjs'), { kit });
   assert.deepEqual(faults(clean), [], 'a module that imports only data passes');
   assert.equal(clean.files.length, 2);
@@ -230,7 +257,7 @@ test('sandbox list: nothing a design may import by name reaches Node, the networ
     [],
     '@rulecad/cad depends on every package a design may import',
   );
-  const seen = { outside: {}, reaches: {} };
+  const seen = { outside: {}, later: new Set(), reaches: {} };
   let files = 0;
   for (const name of KIT_ALLOWED) {
     const offered = exported(KIT[name]);
@@ -243,6 +270,7 @@ test('sandbox list: nothing a design may import by name reaches Node, the networ
       files = Math.max(files, w.files.length);
       for (const [pkg, from] of Object.entries(w.outside))
         for (const f of from) (seen.outside[pkg] ??= new Set()).add(f);
+      for (const f of Object.keys(w.later)) seen.later.add(f);
       for (const [f, names] of Object.entries(w.reaches)) for (const n of names) (seen.reaches[f] ??= new Set()).add(n);
     }
   }
@@ -257,11 +285,16 @@ test('sandbox list: nothing a design may import by name reaches Node, the networ
     'the packages from outside the kit that the allowed ones import',
   );
   assert.deepEqual(
+    [...seen.later].sort(),
+    Object.keys(KNOWN.later),
+    'the files that import as they run, with import()',
+  );
+  assert.deepEqual(
     Object.fromEntries(Object.entries(seen.reaches).map(([k, v]) => [k, [...v].sort()])),
     Object.fromEntries(Object.entries(KNOWN.reaches).map(([k, v]) => [k, v.names])),
     'the files of the allowed packages that reach for Node or the network with no import',
   );
-  for (const k of [...Object.values(KNOWN.outside), ...Object.values(KNOWN.reaches)])
+  for (const k of [...Object.values(KNOWN.outside), ...Object.values(KNOWN.later), ...Object.values(KNOWN.reaches)])
     assert.ok(k.why.length > 40, 'each thing let through says why');
 });
 

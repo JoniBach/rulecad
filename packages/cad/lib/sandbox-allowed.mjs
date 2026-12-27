@@ -9,9 +9,10 @@
 // trust), which is the same decision said plainly.
 //
 // The list is not kept by hand alone. test/sandbox-docs.test.mjs walks what each name below imports, and fails when
-// any of it reaches one of Node's own modules, an import whose name is worked out as it runs, the network, or a
-// package from outside the kit; and it fails when a module of the kit that passes that walk is neither listed here nor
-// left out below with its reason. So a new package, or a new subpath of one, is a decision made here, in words.
+// any of it reaches one of Node's own modules, an import made as it runs (import()), the network, or a package from
+// outside the kit, but for what that test writes down file by file with its reason; and it fails when a module of the
+// kit that passes that walk is neither listed here nor left out below with its reason. So a new package, or a new
+// subpath of one, is a decision made here, in words.
 //
 // This module imports nothing, so it loads wherever cad does (a page too).
 

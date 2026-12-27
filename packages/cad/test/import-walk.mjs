@@ -4,14 +4,16 @@
 //
 // A module passes the walk when nothing it loads, itself or through another module or package of the kit:
 // - imports one of Node's own modules (node:fs, fs, node:child_process, node:worker_threads, net and the rest);
-// - imports by a name worked out as it runs (import(x)): such an import could load anything. An import() of a name
-//   written out (import('@rulecad/rules/m3.mjs')) loads that module and no other, so the walk follows it as it follows
-//   an import statement;
+// - imports as it runs, with import(). One of a name worked out as it runs (import(x)) could load anything. One of a
+//   name written out (import('@rulecad/rules/m3.mjs')) loads that module and no other, so the walk follows it as it
+//   follows an import statement, but says which file has it: the caller lets it through by name, or not at all;
 // - imports a package from outside the kit (the caller says which of those a design may already import);
 // - reaches for Node or the network by a name every module has without an import: require, process, Buffer, fetch,
 //   WebSocket, EventSource, XMLHttpRequest, Worker, SharedWorker, importScripts, or import.meta's resolve, dirname and
 //   filename. The sandbox's runner takes these from a design before it runs, but a package the runner itself loads
 //   first could have kept one;
+// - uses the global object itself any other way than by a name written out (const g = globalThis; globalThis[name]):
+//   what it takes from it then can't be read here;
 // - makes code from text as it runs (eval, Function): such code could import anything, and no walk can read it;
 // - is found through a package whose exports choose a file by who asks ("import", "require", "node", "browser"): the
 //   walk would then read one file and a design be handed another. The kit's packages name one file for each export
@@ -105,13 +107,15 @@ const META = ['resolve', 'dirname', 'filename'];
  * What one module's source imports and reaches for.
  * @param {string} source the module's text
  * @param {string} [file] its name, for the parser
- * @returns {{ imports: string[], computed: string[], reaches: string[] }} imports: every name it imports, by a
- *   statement or by import() of a name written out; computed: each import() of anything else, as written; reaches:
- *   the names of REACHES it uses, and import.meta.resolve and the like
+ * @returns {{ imports: string[], later: string[], computed: string[], reaches: string[] }} imports: every name it
+ *   imports, by a statement or by import() of a name written out; later: those among them it imports by import();
+ *   computed: each import() of anything else, as written; reaches: the names of REACHES it uses, import.meta.resolve
+ *   and the like, and 'globalThis' where it uses the global object other than by a name written out
  */
 export function scan(source, file = 'module.mjs') {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const imports = [],
+    later = [],
     computed = [],
     reaches = new Set();
   // (an expression without the brackets round it: (globalThis).Worker, as a JSDoc cast writes it)
@@ -132,14 +136,26 @@ export function scan(source, file = 'module.mjs') {
     if (ts.isBindingElement(p) && p.propertyName === n) return false;
     return true;
   };
+  // (globalThis.x and globalThis['x'] name what they take, which is looked for below; anything else hides it)
+  const hides = (n) => {
+    let e = n;
+    while (ts.isParenthesizedExpression(e.parent)) e = e.parent;
+    const p = e.parent;
+    if (ts.isPropertyAccessExpression(p) && p.expression === e) return false;
+    return !(ts.isElementAccessExpression(p) && p.expression === e && ts.isStringLiteralLike(p.argumentExpression));
+  };
   const visit = (n) => {
     if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier)
       imports.push(/** @type {any} */ (n.moduleSpecifier).text);
     else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const [name] = n.arguments;
-      if (name && (ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name))) imports.push(name.text);
-      else computed.push(n.getText().replace(/\s+/g, ' ').slice(0, 80));
+      if (name && (ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name))) {
+        imports.push(name.text);
+        later.push(name.text);
+      } else computed.push(n.getText().replace(/\s+/g, ' ').slice(0, 80));
     } else if (ts.isIdentifier(n) && REACHES.includes(n.text) && used(n)) reaches.add(n.text);
+    else if (ts.isIdentifier(n) && ['globalThis', 'global'].includes(n.text) && used(n) && hides(n))
+      reaches.add('globalThis');
     else if (
       ts.isElementAccessExpression(n) &&
       ts.isIdentifier(bare(n.expression)) &&
@@ -153,7 +169,7 @@ export function scan(source, file = 'module.mjs') {
     ts.forEachChild(n, visit);
   };
   visit(tree);
-  return { imports, computed, reaches: [...reaches].sort() };
+  return { imports, later, computed, reaches: [...reaches].sort() };
 }
 
 // Whether the export a name of a kit package leads through chooses its file by who asks (exported's `chosen`): for a
@@ -174,10 +190,11 @@ const rel = (file) => path.relative(REPO, file).split(path.sep).join('/');
  * Everything a module loads, and what in it a design may not be handed.
  * @param {string} file the module's file
  * @param {{ kit?: Record<string, { dir: string, json: any }> }} [o] kit: the kit's packages (kitPackages())
- * @returns {{ files: string[], node: string[], computed: string[], outside: Record<string, string[]>,
- *   reaches: Record<string, string[]>, lost: string[] }} files: every file of the kit it loads, from the
+ * @returns {{ files: string[], node: string[], computed: string[], later: Record<string, string[]>,
+ *   outside: Record<string, string[]>, reaches: Record<string, string[]>, lost: string[] }} files: every file of the kit it loads, from the
  *   repository's root; node: each import of one of Node's modules ('packages/fea/threads.mjs imports node:os');
- *   computed: each import() of a name worked out as it runs; outside: each package from outside the kit, with the
+ *   computed: each import() of a name worked out as it runs; later: each file that imports by import() of a name
+ *   written out, with those names (each is followed); outside: each package from outside the kit, with the
  *   files that import it; reaches: each file that reaches for Node or the network with no import, with the names it
  *   uses; lost: an import the walk could not follow (a name its package does not export, a file that is not there)
  */
@@ -185,6 +202,7 @@ export function walk(file, { kit = kitPackages() } = {}) {
   const files = new Set(),
     node = [],
     computed = [],
+    later = {},
     outside = {},
     reaches = {},
     lost = [],
@@ -200,6 +218,7 @@ export function walk(file, { kit = kitPackages() } = {}) {
     if (f.endsWith('.json')) continue; // (data, with no code to run)
     const found = scanFile(f);
     for (const text of found.computed) computed.push(`${rel(f)}: ${text}`);
+    if (found.later.length) later[rel(f)] = found.later;
     if (found.reaches.length) reaches[rel(f)] = found.reaches;
     for (const spec of found.imports) {
       if (isNodes(spec)) node.push(`${rel(f)} imports ${spec}`);
@@ -224,6 +243,7 @@ export function walk(file, { kit = kitPackages() } = {}) {
     files: [...files].map(rel).sort(),
     node: node.sort(),
     computed: computed.sort(),
+    later,
     outside: Object.fromEntries(
       Object.keys(outside)
         .sort()

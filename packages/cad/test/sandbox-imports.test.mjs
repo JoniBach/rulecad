@@ -337,7 +337,8 @@ test("sandbox imports: a design that changes what checks a module's name is stil
     // uses. Two ways it could: Array.prototype.includes, to pass any name for one on a package's list; and
     // Array.prototype.find with Object.prototype.toString, to pass any package for one that is allowed and any folder
     // for its own (which handed a design manifold-3d, the package that reads files, before the file was checked).
-    // What the name led to is checked on its own, with nothing a design can change, so neither is handed over.
+    // What the name led to is checked on its own, with nothing a design can change, so neither is handed over. On older
+    // Node the hook runs in a worker, where nothing the design changes reaches it: the check of the name refuses.
     object(
       ws,
       'demo/tamper',
@@ -379,11 +380,14 @@ test("sandbox imports: a design that changes what checks a module's name is stil
       assert.doesNotMatch(answer, /GOT /, `${way}: the design was handed nothing`);
       assert.match(
         answer,
-        /^design\.sandbox designs can't import ".*": it leads to a module .* that no design may/,
+        inThread
+          ? /^design\.sandbox designs can't import ".*": it leads to a module .* that no design may/
+          : /^design\.sandbox designs can't import ".*": (of @rulecad\/fea a design may import )?only /,
         way,
       );
     }
-    assert.match(said.listed, /"@rulecad\/fea\/worker": it leads to a module of @rulecad\/fea that no design may/);
+    if (inThread)
+      assert.match(said.listed, /"@rulecad\/fea\/worker": it leads to a module of @rulecad\/fea that no design may/);
   } finally {
     done();
   }

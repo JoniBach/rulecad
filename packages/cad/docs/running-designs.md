@@ -219,9 +219,10 @@ A name that is not allowed is refused with `design.sandbox`, naming it and what 
 import "@rulecad/fea/threads": of @rulecad/fea a design may import only @rulecad/fea, @rulecad/fea/frame, …`.
 
 The list is held to the kit's code. `test/sandbox-docs.test.mjs` walks everything each allowed name imports, and
-fails if any of it reaches one of Node's modules, an import whose name is worked out as it runs, code made from text
-(`eval`), the network or a package from outside the kit (but JSCAD, and Manifold from the two files that load it
-today). It also fails if a module of the kit passes that walk and is neither on the list nor left out with its
+fails if any of it reaches one of Node's modules, an import made as it runs (`import()`), code made from text (`eval`),
+the network or a package from outside the kit. What is let through is written there file by file, with why: JSCAD,
+Manifold from the two files that load it (one by `import()`), and the three lists of rule sets of fixings, frames and
+motors, which load a set by its full name when asked. It also fails if a module of the kit passes that walk and is neither on the list nor left out with its
 reason. A kept build is keyed by the code of every package of the kit on the list, so an upgrade of one builds again.
 
 Before Node 25 what keeps a design off the network is rulecad's own runner, in the design's own process, not Node:
