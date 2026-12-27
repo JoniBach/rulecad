@@ -162,10 +162,13 @@ const MOST_CELLS = 10e6;
 // the README's and the tests' inverters 246 to 295; the README's PLA inverter at 121 volumes a millionth apart 241 to
 // 303; reference/inverter.mjs's with robust added 342; and of 47 others like them (other volumes, springs, filters,
 // cells, sizes, outputs, a solid slab) 19 took more than 300, the slowest but one 520 (a 2.5 mm filter on 1 mm cells)
-// and one 960. In CI the tests' five runs took up to 304 on macOS and 283 on Windows. 700 is twice the 342 and a third above the 520: the same inverter's count varies by a quarter for a
-// hair's difference in volume, so less room than that above the slowest seen would not hold. A run stops when it
-// settles, so the figure costs a run that settles nothing. One that never settles (most often a robust mechanism under
-// a limit) uses every step: 700 where a flat one took 300 and a solid 500
+// and one 960. In CI the tests' five runs took up to 304 on macOS and 283 on Windows. 700 is twice the 342 and a third
+// above the 520: the same inverter's count varies by a quarter for a hair's difference in volume, so less room than
+// that above the slowest seen would not hold. A filter of two cells or more can take longer: of 56 runs of the two
+// inverters with filters of 2 to 4 mm on 1 mm cells, 40 settled within 700 steps, 4 at 734 to 960, and 12 had not at
+// 2,000, so no figure near these fits every run. A run stops when it settles, so the figure costs a run that settles
+// nothing. One that never settles (most often under a limit, or with such a filter) uses every step: 700 where a flat
+// one took 300 and a solid 500
 const ROBUST_STEPS = 700;
 
 // The numbers a problem gives, each checked by name before any maths: a slip in one (a filter of 0, a missing

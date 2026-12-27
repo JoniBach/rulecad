@@ -7,12 +7,14 @@
 // part way up the climb that follows the last sharpening (on Windows, solved by multigrid, with its thin copy at
 // 1.55 mm where the other runs brought it to 1.73 to 1.75 mm; on Linux at a volume of 0.300011, at 1.57 mm).
 // What a robust run improves, the copy that moves least, agrees: this file holds it within a tenth from run to run, and
-// of the figure recorded on Linux, on every machine CI runs (it has passed on Linux, macOS and Windows). Its travel as made is at least that, and most often the
-// same, but about one run in seventeen ends in a layout whose copy as made moves 2.7 to 3.1 mm (the README's "The same
-// run on every machine"), so nothing more is held of it. The plain run improves its eroded copy alone, so that copy's
-// travel is what agrees; its travel as made still varies, from 0.94 to 1.80 mm, and is held to a floor
-// A robust run that ends by that rule takes more steps than it did, 241 to 303 over 121 volumes a hair apart
-// on Linux and up to 304 on macOS, so a robust mechanism is given 700 where none are asked for, in place of a flat part's 300: the last two tests here
+// of the figure recorded on Linux, on every machine CI runs (it has passed on Linux, macOS and Windows). Its travel as
+// made is at least that, and most often the same, but about one run in seventeen ends in a layout whose copy as made
+// moves 2.7 to 3.1 mm (the README's "The same run on every machine"), so nothing more is held of it. The plain run
+// improves its eroded copy alone, so that copy's travel is what agrees; its travel as made still varies, from 0.94 to
+// 1.80 mm, and is held to a floor.
+// A robust run that ends by that rule takes more steps than it did, 241 to 303 over 121 volumes a hair apart on Linux
+// and up to 304 on macOS, so a robust mechanism is given 700 where none are asked for, in place of a flat part's 300:
+// the last two tests here
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { discretise, optimise } from '@rulecad/topopt';
