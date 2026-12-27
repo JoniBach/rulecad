@@ -576,6 +576,9 @@ in a commit that names `main`'s commit. To start it by hand: `gh workflow run wi
   then delete the page on the wiki.
 - `wiki/` holds pages and nothing else. A sub-folder, a link or a file that is not `.md` stops the publish before it
   writes anything, and `test/wiki-publish.test.mjs` fails on the pull request that adds one.
+- Two names that differ only in the case of their letters (`Home.md`, `home.md`) stop the publish too, whether both
+  are in `wiki/` or one is on the wiki. Windows and macOS keep one file for the two, and Linux keeps two.
+- Git changes no line end in `wiki/` on any machine (`.gitattributes`), so a page is published as it was written.
 - The publish never runs for a pull request, and only on `main` of this repository.
 - The pages are dated reviews and reports, kept as they were written. So the tests that hold the other documents to
   today's file names, Node versions and commands leave `wiki/` out (`test/docs-relative-links.test.mjs`,

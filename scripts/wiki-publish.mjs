@@ -14,6 +14,9 @@
 //   - Anything in the folder that is not a plain .md file (a sub-folder, a link, a file of another kind, a name that
 //     starts with a dot) stops it before anything is written. So does a checkout with changes of its own, or one
 //     where a page's name is taken by a folder or a link. It does not guess what was meant.
+//   - Two names that differ only in the case of their letters (Home.md, home.md) stop it too, whether both are in the
+//     folder or one is on the wiki. Windows and macOS keep one file for the two, Linux keeps two: the publish would
+//     do one thing on one machine and another on the next, so it does neither.
 //   - With --push it pushes the commit to the checkout's origin, on the branch the checkout is on. When the push is
 //     refused because the wiki changed in the meantime, it fetches, lays the pages on the wiki's new head and pushes
 //     once more. It never forces a push.
@@ -34,6 +37,14 @@ export class Refusal extends Error {}
  * @returns {string}
  */
 export const shown = (name) => (/^[A-Za-z0-9._-]+$/.test(name) ? name : JSON.stringify(name));
+
+/**
+ * What a name is to a file system that takes no notice of case (Windows, macOS): two names with the same answer are
+ * one file there.
+ * @param {string} name
+ * @returns {string}
+ */
+const caseless = (name) => name.toLowerCase();
 
 /**
  * The pages of a folder: the names of its .md files, sorted. Refuses a folder that holds anything else.
@@ -57,6 +68,16 @@ export function pagesOf(folder) {
       throw new Refusal(`${where} is not a page: only .md files are kept there, so nothing is published.`);
   }
   if (!names.length) throw new Refusal(`${folder} holds no pages, so there is nothing to publish.`);
+  const seen = new Map();
+  for (const name of names) {
+    const twin = seen.get(caseless(name));
+    if (twin !== undefined)
+      throw new Refusal(
+        `${shown(twin)} and ${shown(name)} in ${folder} differ only in the case of their letters: Windows and macOS ` +
+          'keep one file for the two, so nothing is published. Give one of them another name.',
+      );
+    seen.set(caseless(name), name);
+  }
   return names;
 }
 
@@ -87,17 +108,22 @@ const listed = (text) => text.split('\0').filter(Boolean);
 
 /**
  * Refuses a checkout the pages cannot safely be written into: not the top of a git checkout, or with changes of its
- * own, or with something other than a plain file where a page goes.
+ * own, or with something other than a plain file where a page goes, or with a name that is a page's but for its case.
  * @param {string} to the wiki's checkout
  * @param {string[]} names the pages to write
  */
 function checkCheckout(to, names) {
   if (!fs.statSync(to, { throwIfNoEntry: false })?.isDirectory())
     throw new Refusal(`${to} is not a folder: give a checkout of the wiki (--to).`);
-  const top = git(to, ['rev-parse', '--show-toplevel'], [0, 128]);
-  if (top.status !== 0 || fs.realpathSync(top.stdout.trim()) !== fs.realpathSync(to))
+  // Asked of git itself: is this folder inside a checkout, and how far below its top (nothing, at the top)? Two
+  // spellings of one path are never compared: Windows gives its temporary folder a short name (RUNNER~1) that git
+  // writes out in full, and the two then differ though the folder is the same.
+  const top = git(to, ['rev-parse', '--is-inside-work-tree', '--show-prefix'], [0, 128]);
+  const [inside, below] = top.stdout.split(/\r?\n/);
+  if (top.status !== 0 || inside !== 'true' || below !== '')
     throw new Refusal(`${to} is not the top folder of a git checkout: give a checkout of the wiki (--to).`);
-  const own = listed(git(to, ['status', '--porcelain=v1', '-z', '--untracked-files=all']).stdout);
+  // (--no-renames: one name to a line, so that a file moved shows as one taken away and one added, each by its name)
+  const own = listed(git(to, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all']).stdout);
   if (own.length)
     throw new Refusal(
       `${to} has changes of its own (${own.map((l) => shown(l.slice(3))).join(', ')}): ` +
@@ -108,6 +134,19 @@ function checkCheckout(to, names) {
     if (there && !there.isFile())
       throw new Refusal(
         `${shown(name)} in ${to} is not a plain file (a folder or a link has its name), so nothing is published.`,
+      );
+  }
+  // What the wiki holds at its top (a file, or the folder a file is in). The checkout is clean, so the files git
+  // lists are the files that are there. A page new to the wiki must not be an old page's name in another case.
+  const held = new Set(listed(git(to, ['ls-files', '-z']).stdout).map((file) => file.split('/')[0]));
+  for (const name of names) {
+    if (held.has(name)) continue;
+    const twin = [...held].find((other) => caseless(other) === caseless(name));
+    if (twin !== undefined)
+      throw new Refusal(
+        `${shown(name)} differs only in the case of its letters from ${shown(twin)}, which the wiki holds: Windows ` +
+          'and macOS would write over that page and Linux would add a second, so nothing is published. ' +
+          'Give the page the name the wiki has.',
       );
   }
 }

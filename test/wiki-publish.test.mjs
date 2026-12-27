@@ -5,6 +5,9 @@
 // the wiki: pages are added and updated, a page made by hand on the wiki is left alone and named, a second run makes
 // no commit, anything that is not a plain .md file is refused, and a push the wiki refuses is tried once more on top
 // of the wiki's new head, never forced.
+// The file runs on Linux, macOS and Windows. Where a machine cannot make what a case needs (Windows takes no quote,
+// colon, star or line break in a file's name, and it and macOS keep one file for two names that differ only in
+// case), that one case is left out there and the run says so; every other case runs everywhere.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -227,7 +230,8 @@ const NEXT = 'b'.repeat(40);
 function sandbox() {
   const top = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-wiki-'));
   const settings = path.join(top, 'gitconfig');
-  fs.writeFileSync(settings, '');
+  // (no line-end rule either, as on the Linux runner the workflow uses: the pages are copied byte for byte)
+  fs.writeFileSync(settings, '[core]\n\tautocrlf = false\n');
   const env = {
     ...process.env,
     GIT_CONFIG_GLOBAL: settings,
@@ -388,10 +392,13 @@ test('a second publish with nothing new changes nothing and makes no commit', ()
   }
 });
 
-test('a page whose name has spaces, quotes, a leading dash or shell marks is copied under that name, and nothing is run', () => {
+test('a page whose name has spaces, quotes, a leading dash or shell marks is copied under that name, and nothing is run', (t) => {
   const names = ["-rf $(touch pwned) & 'quoted' [1] ; été.md", 'two  spaces.md', '--force.md'];
-  // (Windows takes none of these in a file's name: a pattern, a leading colon, a line break)
-  if (process.platform !== 'win32') names.push('a*.md', ':!Home.md', 'line\nbreak.md', '"double".md');
+  // (Windows takes none of these in a file's name: a star, a colon, a line break, a double quote. The names above,
+  // with their single quotes, leading dashes and shell marks, are tried there as everywhere.)
+  const notOnWindows = ['a*.md', ':!Home.md', 'line\nbreak.md', '"double".md'];
+  if (process.platform !== 'win32') names.push(...notOnWindows);
+  else t.diagnostic(`Windows cannot hold these names, so they were not tried: ${notOnWindows.map(shown).join(', ')}`);
   const w = standIn(
     { 'Home.md': 'Welcome.\n', 'ab.md': 'on the wiki only\n' },
     Object.fromEntries(names.map((n, i) => [n, `page ${i}\n`])),
@@ -496,6 +503,12 @@ test("a checkout that is not the wiki's own, has changes of its own, or holds a 
     assert.equal(sub.status, 1, sub.stdout);
     assert.match(sub.stderr, /is not the top folder of a git checkout/);
     fs.rmdirSync(inside);
+    // git's own folder, and a repository with no files checked out (the stand-in for the wiki itself)
+    for (const notOne of [path.join(w.checkout, '.git'), w.origin]) {
+      const r = run(notOne);
+      assert.equal(r.status, 1, r.stdout);
+      assert.match(r.stderr, /is not the top folder of a git checkout/, notOne);
+    }
     const none = run(path.join(w.top, 'no-such-checkout'));
     assert.equal(none.status, 1, none.stdout);
     assert.match(none.stderr, /is not a folder: give a checkout of the wiki/);
@@ -505,6 +518,12 @@ test("a checkout that is not the wiki's own, has changes of its own, or holds a 
     assert.equal(dirty.status, 1, dirty.stdout);
     assert.match(dirty.stderr, /has changes of its own \("Half written\.md"\)/);
     fs.rmSync(path.join(w.checkout, 'Half written.md'));
+    // a page moved and not committed: both of its names are given, whole
+    w.git(w.checkout, 'mv', 'Home.md', 'Moved.md');
+    const moved = run(w.checkout);
+    assert.equal(moved.status, 1, moved.stdout);
+    assert.match(moved.stderr, /has changes of its own \(Home\.md, Moved\.md\)/);
+    w.git(w.checkout, 'reset', '--quiet', '--hard');
     // the wiki holds a folder where a page of the folder's would go
     const taken = run(w.checkout, w.put(path.join(w.top, 'other'), { 'Home.md': 'x\n', 'Folder.md': 'a page\n' }));
     assert.equal(taken.status, 1, taken.stdout);
@@ -514,6 +533,100 @@ test("a checkout that is not the wiki's own, has changes of its own, or holds a 
   } finally {
     w.done();
   }
+});
+
+test('the checkout is taken under another spelling of its path: git is asked, and no two paths are compared', (t) => {
+  // On Windows the temporary folder often has a short name (C:\Users\RUNNER~1\...) that git writes out in full, so
+  // every test here already gives the script a path git spells another way. This gives one on every machine: a link
+  // to the checkout, and the path with a step out and back in.
+  const w = standIn({ 'Home.md': 'Welcome.\n' }, { 'Home.md': 'Welcome, all.\n', 'New.md': '# New\n' });
+  try {
+    const run = (to, commit) =>
+      spawnSync(process.execPath, [SCRIPT, '--from', w.folder, '--to', to, '--commit', commit], {
+        encoding: 'utf8',
+        env: w.env,
+        timeout: 120_000,
+      });
+    const roundabout = [w.checkout, '..', path.basename(w.checkout), '.'].join(path.sep) + path.sep;
+    const first = run(roundabout, MAIN);
+    assert.equal(first.status, 0, first.stderr);
+    assert.deepEqual(w.files(w.checkout), ['Home.md', 'New.md']);
+    assert.equal(w.commits(w.checkout), 2);
+    // (a junction on Windows, which needs no special rights)
+    const link = path.join(w.top, 'a link to the checkout');
+    fs.symlinkSync(w.checkout, link, 'junction');
+    fs.writeFileSync(path.join(w.folder, 'Later.md'), '# Later\n');
+    const second = run(link, NEXT);
+    assert.equal(second.status, 0, second.stderr);
+    assert.deepEqual(w.files(w.checkout), ['Home.md', 'Later.md', 'New.md'], 'the pages went into the checkout itself');
+    assert.equal(w.commits(w.checkout), 3);
+    assert.equal(w.git(w.checkout, 'status', '--porcelain'), '');
+    if (process.platform === 'win32') t.diagnostic(`the temporary folder here is ${os.tmpdir()}`);
+  } finally {
+    w.done();
+  }
+});
+
+test('two names that differ only in case are refused, in the folder or against the wiki, and nothing is written', (t) => {
+  // Windows and macOS keep one file for Home.md and home.md, Linux keeps two: the same publish would write over a page
+  // on one machine and add a second page on another. So it is refused on every machine, with the same words.
+  const against = standIn(
+    { 'Home.md': 'Welcome.\n', 'Notes.md': 'Notes.\n' },
+    { 'home.md': 'x\n', 'New.md': '# New\n' },
+  );
+  try {
+    const head = against.git(against.checkout, 'rev-parse', 'HEAD');
+    const r = against.publish('--push');
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /^home\.md differs only in the case of its letters from Home\.md, which the wiki holds/);
+    assert.match(r.stderr, /nothing is published/);
+    assert.equal(against.git(against.checkout, 'rev-parse', 'HEAD'), head, 'no commit');
+    assert.equal(against.git(against.checkout, 'status', '--porcelain'), '', 'no file written, not even New.md');
+    assert.equal(fs.readFileSync(path.join(against.checkout, 'Home.md'), 'utf8'), 'Welcome.\n', 'Home is as it was');
+    assert.equal(against.git(against.origin, 'rev-parse', 'master'), head, 'nothing pushed');
+    // the name the wiki has is taken, whatever else the wiki holds
+    fs.renameSync(path.join(against.folder, 'home.md'), path.join(against.folder, 'Home.md'));
+    const good = against.publish('--push');
+    assert.equal(good.status, 0, good.stderr);
+    assert.deepEqual(against.files(against.origin, 'master'), ['Home.md', 'New.md', 'Notes.md']);
+  } finally {
+    against.done();
+  }
+  const twins = standIn({ 'Home.md': 'Welcome.\n' }, { 'Page.md': 'one\n', 'page.md': 'two\n' });
+  try {
+    // (on Windows and macOS the second name wrote over the first file: the folder cannot hold the two)
+    if (fs.readdirSync(twins.folder).length < 2)
+      return t.diagnostic('two files whose names differ only in case: this machine keeps one, so it was not tried');
+    const head = twins.git(twins.checkout, 'rev-parse', 'HEAD');
+    const r = twins.publish('--push');
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /^Page\.md and page\.md in .* differ only in the case of their letters/);
+    assert.match(r.stderr, /nothing is published/);
+    assert.equal(twins.git(twins.checkout, 'status', '--porcelain'), '', 'no file written');
+    assert.equal(twins.git(twins.origin, 'rev-parse', 'master'), head, 'nothing pushed');
+  } finally {
+    twins.done();
+  }
+});
+
+test('git leaves the line ends of wiki/ alone on every machine, so a page is published as it was written', (t) => {
+  // Without this line a checkout on Windows may hold each page with Windows line ends, and a publish run from it
+  // would put those on the wiki. (The workflow runs on Linux, where git changes none.)
+  const attributes = fs.readFileSync(path.join(ROOT, '.gitattributes'), 'utf8').split(/\r?\n/);
+  assert.ok(attributes.includes('wiki/** -text'), '.gitattributes has the line "wiki/** -text"');
+  // and git itself, asked of each page, where this is a git checkout
+  const pages = pagesOf(path.join(ROOT, 'wiki'));
+  const asked = spawnSync('git', ['check-attr', '-z', 'text', '--', ...pages.map((n) => `wiki/${n}`)], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 60_000,
+  });
+  if (asked.status !== 0)
+    return t.diagnostic('git could not be asked here (not a git checkout), so only the line was read');
+  const answers = asked.stdout.split('\0').filter(Boolean);
+  assert.equal(answers.length, pages.length * 3, asked.stdout);
+  for (let i = 0; i < answers.length; i += 3)
+    assert.deepEqual(answers.slice(i + 1, i + 3), ['text', 'unset'], `${answers[i]}: git changes nothing in it`);
 });
 
 test('a push refused because the wiki was edited in the meantime is tried once more on its new head, never forced', () => {
