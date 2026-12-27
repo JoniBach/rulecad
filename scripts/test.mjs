@@ -4,6 +4,8 @@
 //   node scripts/test.mjs                  every test file: packages/*/test.mjs, packages/*/test/*.test.mjs, test/*.test.mjs
 //   node scripts/test.mjs --shard 2/3      the second of three parts; the three parts together hold every file once
 //   node scripts/test.mjs --quick          only the files that take under 18 seconds (the quick verdict on a pull request)
+//   node scripts/test.mjs --quick --shard 1/2   the first of two parts of those quick files, shared out the same way: CI's
+//                                          two quick jobs run a part each, and the two together hold every quick file once
 //   node scripts/test.mjs --slow           only the files that hold the slowest tests, and those tests run too
 //                                          (RULECAD_SLOW_TESTS=1): what the nightly run does
 //   node scripts/test.mjs <file> ...       only the test files named: test.mjs, or a name ending .test.mjs or
@@ -17,8 +19,8 @@
 // and a part takes as long as the files in it. This script shares the files out by how long each took on CI instead
 // (MINUTES below): the slowest first, each to the part with the least so far. A file not in the table counts as
 // quick. The table only steers how the files are shared out and which are quick: a time that has gone stale makes the
-// parts less even or the quick job longer, never leaves a file out. Refresh it from the times each run lists in its
-// summary (scripts/test-times.mjs measures them) when one part runs much longer than the others, when the quick job
+// parts less even or the quick jobs longer, never leaves a file out. Refresh it from the times each run lists in its
+// summary (scripts/test-times.mjs measures them) when one part runs much longer than the others, when a quick job
 // warns of a quick file grown slow, or when any run warns of a file that took far longer than its time in the table.
 // The slowest tests themselves are marked in their files with an option named SLOW, which skips them unless
 // RULECAD_SLOW_TESTS is set (packages/cad/test/helpers.mjs); --slow finds the files that use it.
@@ -46,8 +48,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
  * Minutes each slower file took on a Linux runner, with the other files of its part beside it: the sum of its tests'
  * times, the median of three runs that passed (ubuntu, Node 24, the parts of runs 51534054668, 51578361327 and
  * 51641544612 on main, 2026-12-24; the tests marked SLOW left out). Every file of 0.3 minutes (18 seconds) or more is
- * here: the rest count as quick, and the quick job runs only those, so that it gives its verdict in a few minutes. A
- * quick file that grows past half a minute is named in a warning on the quick job, a file here that takes far longer
+ * here: the rest count as quick, and the two quick jobs run only those, so that they give a verdict in a few minutes. A
+ * quick file that grows past half a minute is named in a warning on its quick job, a file here that takes far longer
  * than its time is named in a warning on any run (GROWN), and every run's summary lists the slower files' times:
  * CONTRIBUTING.md says how to refresh this table from them.
  */
@@ -420,7 +422,7 @@ export function timesReport(seconds, o = {}, minutes = MINUTES) {
     if (!(f in minutes)) {
       if (o.quick && platform === 'linux' && m > WARN)
         warnings.push(
-          `${f} took ${m.toFixed(1)} minutes, and the quick job runs only files that take under 0.3: add it to MINUTES in scripts/test.mjs, so that it runs in the parts alone`,
+          `${f} took ${m.toFixed(1)} minutes, and the quick jobs run only files that take under 0.3: add it to MINUTES in scripts/test.mjs, so that it runs in the parts alone`,
         );
     } else if (!o.slow && m > most * minutes[f])
       warnings.push(
@@ -514,14 +516,30 @@ export function options(argv, env = process.env) {
     } else if (!a.startsWith('-') && TEST_FILE.test(a)) o.files.push(a);
     else o.rest.push(a);
   }
-  if ([o.quick, o.slow, !!o.shard].filter(Boolean).length > 1)
-    throw new Error('--shard, --quick and --slow each choose the files: give one of them');
+  // (--quick with --shard is a part of the quick files: the two quick jobs of CI)
+  if (o.slow && (o.quick || o.shard))
+    throw new Error(
+      '--slow chooses the files, and so do --quick and --shard: give one of them (or --quick with --shard, for a part of the quick files)',
+    );
   if (o.files.length && (o.quick || o.slow || o.shard))
     throw new Error(
       `${o.files.join(', ')}: name the test files, or choose them with --shard, --quick or --slow, not both (to run the ` +
         'slowest tests in a file named, set RULECAD_SLOW_TESTS=1)',
     );
   return o;
+}
+
+/**
+ * The files a command line chooses, from every test file: those it names; or a part of them all (--shard) or, with
+ * --quick, of the quick ones; or the quick ones; or those with the slowest tests; or, with none of these, all.
+ * @param {string[]} all every test file (testFiles) @param {ReturnType<typeof options>} o @param {string} [root]
+ * @returns {string[]}
+ */
+export function chosen(all, o, root = ROOT) {
+  if (o.files.length) return namedFiles(o.files, root);
+  if (o.shard) return shard(o.quick ? quick(all) : all, ...o.shard);
+  if (o.quick) return quick(all);
+  return o.slow ? slow(all, root) : all;
 }
 
 if (startedDirectly(import.meta.url)) {
@@ -536,15 +554,7 @@ if (startedDirectly(import.meta.url)) {
   const all = testFiles(root);
   let files;
   try {
-    files = o.files.length
-      ? namedFiles(o.files, root)
-      : o.shard
-        ? shard(all, ...o.shard)
-        : o.quick
-          ? quick(all)
-          : o.slow
-            ? slow(all, root)
-            : all;
+    files = chosen(all, o, root);
   } catch (e) {
     console.error(/** @type {Error} */ (e).message);
     process.exit(2);
@@ -590,9 +600,10 @@ if (startedDirectly(import.meta.url)) {
     RULECAD_TEST_RUNNING: running,
     ...(o.slow ? { RULECAD_SLOW_TESTS: '1' } : {}),
   };
-  console.log(
-    `${files.length} of ${all.length} test files${o.files.length ? ', those named' : o.shard ? `, part ${o.shard[0]} of ${o.shard[1]}` : o.quick ? ', the quick ones' : o.slow ? ', those with the slowest tests' : ''}`,
-  );
+  const which = o.files.length
+    ? ', those named'
+    : `${o.quick ? ', the quick ones' : o.slow ? ', those with the slowest tests' : ''}${o.shard ? `, part ${o.shard[0]} of ${o.shard[1]}` : ''}`;
+  console.log(`${files.length} of ${all.length} test files${which}`);
   // (beside the usual report, scripts/test-times.mjs writes each file's time to a file of its own, unless the line
   // names a reporter itself)
   const timed = !o.rest.some((a) => a.startsWith('--test-reporter'));

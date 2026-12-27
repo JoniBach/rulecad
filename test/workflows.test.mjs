@@ -1,12 +1,13 @@
 // The workflows' own guards, read from the YAML as text: each commit is tested once, a newer push stops the run it
 // replaces, publishing has a time limit, and the Pages deploy is a job of its own that tries twice. Then the test job
 // in parts (scripts/test.mjs shares the files out), macOS's parts in a job of their own so that a part GitHub had no
-// runner for does not fail the tests check (scripts/ci-verdict.mjs), a quick job, and the slowest tests nightly and on
-// release pull requests (slow-tests.yml).
+// runner for does not fail the tests check (scripts/ci-verdict.mjs), two quick jobs that share the quick files, and the
+// slowest tests nightly and on release pull requests (slow-tests.yml).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.github', 'workflows');
@@ -89,7 +90,7 @@ test('Pages is built in one job and deployed in another that needs it, and the d
 });
 
 // ---------- the test job in parts, and the slow tests nightly ----------
-import { testFiles, shard, quick, slow, options, MINUTES } from '../scripts/test.mjs';
+import { testFiles, shard, quick, slow, options, chosen, MINUTES } from '../scripts/test.mjs';
 
 test('the test job runs in parts side by side on each Node, each part a share of the files, within a limit', () => {
   const job = block(block(read('test.yml'), 'jobs'), 'test', 2);
@@ -124,7 +125,7 @@ test('the test job runs in parts side by side on each Node, each part a share of
   assert.match(
     mac,
     /needs:\s*quick/,
-    'it waits for the quick job, so a pull request that fails it takes no macOS runner',
+    'it waits for the quick jobs, so a pull request that fails either takes no macOS runner',
   );
   assert.match(mac, /fail-fast:\s*false/);
   // The parts took about 17 to 27 minutes in December 2026, once the catapult's tests were split
@@ -194,23 +195,82 @@ test('macOS and Windows run the quick files on a pull request, and every file on
   assert.match(page, /Require branches to be up to date before merging/);
 });
 
-test('a quick job gives a first verdict, and one check stands for every part', () => {
-  const jobs = block(read('test.yml'), 'jobs');
-  const q = block(jobs, 'quick', 2);
+/** The quick job of test.yml, and the halves its matrix lists (as the matrix writes them: 1, 2). */
+function quickJob() {
+  const q = block(block(read('test.yml'), 'jobs'), 'quick', 2);
   assert.ok(q, 'test.yml has a quick job');
-  assert.match(q, /run:\s*npm test -- --quick/);
-  // Twenty minutes, not ten: on 2026-12-25 the 35 quick jobs that passed took 6 to 10 minutes, and three more were
-  // stopped at ten, each after its tests had all passed. No more than twenty, so that a hung test still costs little,
-  // and no less than fifteen, so that a slow runner does not stop a run that is passing. (With no limit of its own a
-  // job has GitHub's, six hours.)
+  const m = q.match(/^ {8}half:\s*\[([^\]]*)\]/m);
+  assert.ok(m, "the quick job's matrix lists its halves (half: [1, 2]): as one job it had grown to six to ten minutes");
+  return { q, halves: m[1].split(',').map((x) => Number(x.trim())) };
+}
+
+test('two quick jobs give a first verdict side by side, each quick file in one of them', () => {
+  const { q, halves } = quickJob();
+  assert.deepEqual(halves, [1, 2], 'two halves, numbered 1 and 2');
+  const run = q.match(
+    /^ {6}- run: npm test -- (--quick --shard \$\{\{ matrix\.half \}\}\/(\d+)(?: --file-minutes \S+)?)$/m,
+  );
+  assert.ok(run, 'each job runs its half of the quick files: npm test -- --quick --shard ${{ matrix.half }}/2');
+  assert.equal(
+    Number(run[2]),
+    halves.length,
+    'the n in --shard i/n is the number of halves in the matrix, or some quick files would run in neither',
+  );
+  assert.equal(
+    (q.match(/npm test --/g) || []).length,
+    1,
+    'one step runs the tests, so a quick file runs in one half only',
+  );
+  assert.match(q, /^ {4}name: quick \(half \$\{\{ matrix\.half \}\} of 2\)$/m, 'named as the tests check counts them');
+  assert.match(q, /fail-fast:\s*false/, 'a fault in one half does not stop the other');
+  assert.doesNotMatch(q, /^\s*(exclude|include|max-parallel):/m, 'both halves run, and side by side');
+  assert.doesNotMatch(q, /^ {4}if:|continue-on-error/m, 'neither half is skipped, and neither may fail unseen');
+  // What the test script gives each half, as the workflow asks for it: every quick file once, none of the slower ones
+  const files = testFiles(),
+    all = quick(files);
+  const given = halves.map((i) =>
+    chosen(files, options(run[1].replace('${{ matrix.half }}', String(i)).split(' '), {})),
+  );
+  assert.deepEqual(given.flat().sort(), all, 'the two halves together hold every quick file, none twice');
+  for (const f of given.flat()) assert.ok(!(f in MINUTES), `${f} is in the table of slower files`);
+  // Of about equal time: the table counts every quick file alike, so the halves differ by one file at most
+  assert.ok(Math.abs(given[0].length - given[1].length) <= 1, `${given[0].length} and ${given[1].length} files`);
+  // The format check, the lint and the finding codes run once for the run, in a half that exists
+  for (const step of [
+    /^ {6}- if: matrix\.half == (\d+)\n {8}run: npm run format:check$/m,
+    /^ {6}- if: matrix\.half == (\d+)\n {8}run: npm run lint$/m,
+    /^ {6}- name: every cad finding code has a test of its fault \(scripts\/check-codes\.mjs\)\n {8}if: matrix\.half == (\d+)\n {8}run: \|\n(?: {10}.*\n)* {10}node scripts\/check-codes\.mjs /m,
+  ]) {
+    const m = q.match(step);
+    assert.ok(m, `the quick job has the step ${step}`);
+    assert.ok(halves.includes(Number(m[1])), `half ${m[1]} is one of the halves`);
+  }
+  // Twelve minutes for a half. As one job the quick files took 5 to 10 minutes (318 to 581 seconds over the 28 jobs
+  // that passed, 2026-12-25 and 26), up to 537 seconds of that in the tests: so a half takes about 3 to 5 (160 to 313
+  // seconds: half the tests, and the other steps), and the first two runs took 183 to 321 seconds. No less than ten,
+  // about twice a half's time on a slow runner, so that a slow runner does not stop a run that is passing; no more than
+  // fifteen, so that a hung test costs little.
+  // (With no limit of its own a job has GitHub's, six hours.)
   const quickLimit = Number(q.match(/^ {4}timeout-minutes:\s*(\d+)/m)?.[1]);
   const quickHas = Number.isNaN(quickLimit)
     ? 'it has no timeout-minutes of its own, which leaves it six hours'
     : `its timeout-minutes is ${quickLimit}`;
   assert.ok(
-    quickLimit >= 15 && quickLimit <= 20,
-    `the quick job is held to between 15 and 20 minutes, about twice its time on a slow runner, and ${quickHas}: its files are those under 18 seconds`,
+    quickLimit >= 10 && quickLimit <= 15,
+    `each quick job is held to between 10 and 15 minutes, about twice its time on a slow runner, and ${quickHas}: its files are half of those under 18 seconds`,
   );
+  // A quick file that hangs is stopped by the test script, which names it, before the job's limit, which names none:
+  // so a file has at most half the job's time (the tests start within the first minute, and the last file about five
+  // minutes in). At least two minutes: no quick file should take more than half a minute.
+  const { fileMinutes } = options(run[1].replace('${{ matrix.half }}', '1').split(' '), {});
+  assert.ok(
+    fileMinutes !== null && fileMinutes >= 2 && fileMinutes <= quickLimit / 2,
+    `each quick job gives a file its own time limit (--file-minutes), from 2 minutes to half the job's ${quickLimit}, or a file that hangs is not named: it has ${fileMinutes ?? 'none'}`,
+  );
+});
+
+test('one check stands for every part, and a quick half that failed, was stopped or is missing fails it', () => {
+  const jobs = block(read('test.yml'), 'jobs');
   const all = block(jobs, 'tests', 2);
   assert.ok(all, 'test.yml has a tests job that stands for them all');
   assert.match(all, /needs:\s*\[\s*quick,\s*test,\s*test-windows,\s*test-macos,\s*change-notes\s*\]/);
@@ -228,7 +288,7 @@ test('a quick job gives a first verdict, and one check stands for every part', (
     "the jobs of this attempt (a re-run's list keeps those it kept)",
   );
   assert.match(all, /node scripts\/ci-verdict\.mjs --prefix 'test \(' /);
-  assert.match(all, /--need "quick=\$QUICK"/);
+  assert.match(all, /--need "the quick jobs=\$QUICK"/);
   assert.match(all, /QUICK:\s*\$\{\{\s*needs\.quick\.result\s*\}\}/);
   assert.match(all, /--need "[^"=]*=\$LINUX"/);
   assert.match(all, /LINUX:\s*\$\{\{\s*needs\.test\.result\s*\}\}/);
@@ -240,6 +300,73 @@ test('a quick job gives a first verdict, and one check stands for every part', (
   assert.match(all, /--need "change notes=\$NOTES"/);
   assert.match(all, /NOTES:\s*\$\{\{\s*needs\.change-notes\.result\s*\}\}/);
   assert.doesNotMatch(all, /continue-on-error/, 'the verdict fails the check when it fails');
+
+  // The verdict's own command, as the workflow writes it, run on a pull request's jobs as GitHub's API lists them: the
+  // names are those the workflow gives its jobs. Each $NAME is the result GitHub gives for the jobs it needs.
+  const { q, halves } = quickJob();
+  const line = all.match(/^ {10}(node scripts\/ci-verdict\.mjs .*) < jobs\.jsonl$/m)?.[1];
+  assert.ok(line, 'the tests job runs scripts/ci-verdict.mjs on the list of jobs');
+  const job = (name, conclusion = 'success') => ({
+    name,
+    conclusion,
+    labels: [/macos/.test(name) ? 'macos-latest' : 'ubuntu-latest'],
+    runner_id: 7,
+    runner_name: 'GitHub Actions 7',
+    steps: [{ name: 'Set up job', conclusion: 'success' }],
+  });
+  // (each half named as the workflow names it: quick (half 1 of 2), quick (half 2 of 2))
+  const quickName = (i) => q.match(/^ {4}name: (.+)$/m)[1].replace('${{ matrix.half }}', String(i));
+  const others = [
+    ...[1, 2, 3].flatMap((p) => ['22.13.0', '24'].map((n) => job(`test (ubuntu-latest, ${n}, part ${p} of 3)`))),
+    job('test (windows-latest, 24, the quick files)'),
+    job('test (macos-latest, 24, the quick files)'),
+    job('change-notes'),
+    job('browser'),
+  ];
+  const verdict = (list, results = {}) => {
+    const env = {
+      QUICK: 'success',
+      LINUX: 'success',
+      WINDOWS: 'success',
+      MACOS: 'success',
+      NOTES: 'success',
+      ...results,
+    };
+    const args = [...line.matchAll(/'([^']*)'|"([^"]*)"|(\S+)/g)]
+      .slice(2) // (node, and the script's path)
+      .map((m) => (m[1] ?? m[2] ?? m[3]).replace(/\$([A-Z]+)/g, (_, name) => env[name]));
+    const r = spawnSync(process.execPath, [path.join(DIR, '..', '..', 'scripts', 'ci-verdict.mjs'), ...args], {
+      input: list.map((j) => JSON.stringify(j)).join('\n') + '\n',
+      encoding: 'utf8',
+      env: { ...process.env, GITHUB_STEP_SUMMARY: undefined },
+    });
+    return { status: r.status, out: `${r.stdout}\n${r.stderr}` };
+  };
+  const passed = verdict([...halves.map((i) => job(quickName(i))), ...others]);
+  assert.equal(passed.status, 0, passed.out);
+  for (const i of halves) assert.match(passed.out, new RegExp(`^quick \\(half ${i} of 2\\): success$`, 'm'));
+  // A half that failed, was stopped at its limit, or was skipped: GitHub's one word for the two is then not "success",
+  // and the half's own record says the same. Either alone fails the check.
+  for (const [conclusion, result] of [
+    ['failure', 'failure'],
+    ['cancelled', 'cancelled'],
+    ['skipped', 'skipped'],
+  ]) {
+    const list = [job(quickName(1)), job(quickName(2), conclusion), ...others];
+    assert.equal(verdict(list, { QUICK: result }).status, 1, `half 2 ${conclusion}, and needs says ${result}`);
+    const byRecord = verdict(list);
+    assert.equal(byRecord.status, 1, `half 2 ${conclusion}, though needs said success\n${byRecord.out}`);
+    assert.equal(verdict([job(quickName(1)), job(quickName(2)), ...others], { QUICK: result }).status, 1);
+  }
+  // A half that is not in the run at all, though everything that ran passed
+  for (const i of halves) {
+    const missing = verdict([job(quickName(i)), ...others]);
+    assert.equal(missing.status, 1, `only half ${i} in the run\n${missing.out}`);
+    assert.match(missing.out, /jobs whose names start with "quick \(": 1 in this run, and there must be 2/);
+  }
+  assert.equal(verdict(others).status, 1, 'no quick job in the run');
+  // and the count the verdict asks for is the number of halves the quick job lists
+  assert.ok(line.includes(` --count 'quick (=${halves.length}' `), line);
 });
 
 test('the nightly slow tests say so when GitHub had no macOS runner, and fail when a job failed', () => {
@@ -367,6 +494,19 @@ test('the test runner reads --shard i/n, --quick and --slow, and passes the rest
   });
   assert.equal(options(['--quick']).quick, true);
   assert.equal(options(['--slow']).slow, true);
+  // --quick with --shard: a part of the quick files, as CI's two quick jobs run them
+  const half = options(['--quick', '--shard', '2/2'], {});
+  assert.deepEqual([half.quick, half.shard], [true, [2, 2]]);
+  const some = ['a.test.mjs', 'b.test.mjs', 'c.test.mjs', 'packages/flexures/test.mjs'];
+  assert.ok(some[3] in MINUTES, `${some[3]} is in the table of slower files`);
+  assert.deepEqual(
+    [1, 2].map((i) => chosen(some, { ...half, shard: [i, 2] })),
+    [['a.test.mjs', 'c.test.mjs'], ['b.test.mjs']],
+    'the quick files only, each in one part',
+  );
+  assert.deepEqual(chosen(some, options(['--shard', '1/2'], {})), [some[3]], '--shard alone shares out every file');
+  assert.throws(() => options(['--slow', '--shard', '1/2']), /give one of them/);
+  assert.throws(() => options(['--shard', '1/2', '--quick', '--slow']), /give one of them/);
   assert.throws(() => options(['--shard', '3']), /--shard is a part and how many parts, as 2\/3 \(got "3"\)/);
   assert.throws(() => options(['--shard']), /got nothing/);
   assert.throws(() => options(['--quick', '--slow']), /give one of them/);
