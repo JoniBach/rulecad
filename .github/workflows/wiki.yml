@@ -1,0 +1,63 @@
+# The wiki's pages (https://github.com/JoniBach/rulecad/wiki) are kept in this repository's wiki/ folder, and this
+# workflow copies them to the wiki, which is a git repository of its own (rulecad.wiki.git). So a page is written,
+# reviewed and merged like any other file, and whoever writes it needs no right to push to the wiki: only this
+# workflow writes there, with the token GitHub gives each run, and only from main.
+# It runs on a push to main that changes wiki/, the script or this file, and by hand (gh workflow run wiki.yml). It
+# never runs for a pull request: a pull request's pages are published when it merges. The job is skipped anywhere but
+# on main of this repository, so a fork, or a run started by hand on another branch, publishes nothing.
+# scripts/wiki-publish.mjs does the work, and its top says all of it. Every .md file in wiki/ is written over the page
+# of the same name. A page that is only on the wiki is left alone and named in the log, never deleted. A commit is
+# made only when a page changed, and its message names main's commit. An edit made on the wiki itself to a page that
+# wiki/ holds is overwritten by the next run (CONTRIBUTING.md, "The wiki").
+# The token. contents: write is the one right asked for: the wiki is written with it. The checkout of this repository
+# keeps no credentials (persist-credentials: false). Git gets the token only in the one step that clones the wiki and
+# pushes to it, through that step's environment: a credential helper reads it from there and answers for github.com
+# alone. So it is never in the remote's address, in a file or on a command line. That step reads none of the runner's
+# own git settings (GIT_CONFIG_NOSYSTEM, GIT_CONFIG_GLOBAL), as a helper set there that stores passwords would write
+# the token to disk. No shell line holds a value from the event (a branch's name, a commit's message).
+# Order. Runs wait for each other (concurrency: wiki), and each publishes main as it is when the run starts
+# (ref: main), so a run that starts late, or an old run started again, never puts older pages over newer ones. GitHub
+# keeps one run waiting and cancels it when another arrives: no page is lost, as the later run publishes main as it is
+# then. When someone edits the wiki between the clone and the push, the push is refused: the script then fetches, lays
+# the pages on the wiki's new head and pushes once more. Nothing here forces a push.
+# The wiki must have its first page already (it has): GitHub makes a wiki's repository only then.
+name: wiki
+on:
+  push:
+    branches: [main]
+    paths: [wiki/**, scripts/wiki-publish.mjs, .github/workflows/wiki.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: wiki
+jobs:
+  publish:
+    name: publish wiki/ to the wiki
+    if: github.repository == 'JoniBach/rulecad' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Copy wiki/ to the wiki
+        env:
+          WIKI_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: 0
+          GIT_CONFIG_NOSYSTEM: 1
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: '!f() { if test "$1" = get; then printf "username=x-access-token\npassword=%s\n" "$WIKI_TOKEN"; fi; }; f'
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          commit="$(git rev-parse HEAD)"
+          git clone --quiet "https://github.com/$GITHUB_REPOSITORY.wiki.git" "$RUNNER_TEMP/wiki"
+          node scripts/wiki-publish.mjs --from wiki --to "$RUNNER_TEMP/wiki" --commit "$commit" --push
