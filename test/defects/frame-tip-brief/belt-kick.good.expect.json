@@ -1,0 +1,7 @@
+{
+  "check": "frame-tip-brief",
+  "about": "the same box under the same 10 N with nothing said of how long it lasts: it is taken to last, and a push that lasts tips the box over, so it must still fail",
+  "code": "frame.tip",
+  "level": "fail",
+  "text": "tips over z2.a and z4.a"
+}

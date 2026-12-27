@@ -703,7 +703,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `frame.solve` | info, warn | Whether the frame could be solved: beams missing from it, or supports that do not hold it. | Join every beam to the frame, and hold it with supports, as the finding says. |
 | `frame.square` | info | How square a frame's bays can be built: the cut tolerances and the joins' play across each bay's diagonals. | Nothing to do: measure the diagonals as you build. |
 | `frame.stress` | pass, info, warn, fail | The stress in each beam under the loads, against its strength and the margin asked. | A deeper profile or a shorter span. |
-| `frame.tip` | pass, info, fail | Whether the frame tips over under its loads, on its feet or held down. | Set the feet wider, lower what it carries, or fix it down. |
+| `frame.tip` | pass, info, warn, fail | Whether the frame tips over under its loads, on its feet or held down: it fails under the loads that last, and warns where only a brief push tips it. | Set the feet wider, lower what it carries, or fix it down; where it warns, check that it settles back after the push. |
 | `frames.fault` | refused | The frame generator, or the frame check, made a fault of its own: not a fault in the request. | Report it, with the request. |
 | `frames.fit` | refused | Parts given together do not fit each other: a place past a beam's end, a pulley for another belt, and the like. | Give parts made for each other, as the message says. |
 | `frames.grid` | refused | A fitting's finite-element grid found nothing held or nothing loaded: the fitting is too small for it. | Give a finer grid, or check the fitting's sizes. |

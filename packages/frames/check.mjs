@@ -1164,25 +1164,37 @@ function nodeLoadsOf(fr) {
 }
 // a joint's load, one way (push 1) or the other (-1): a slide's force along its axis through the joint's place, a
 // hinge's torque about its axis, each at the node where its chain meets the beam
-function jointPushes(fr, at, values, push, lasting, out) {
+function jointPush(fr, at, values, push, x) {
   const { nodes, nodeAt } = fr.mesh;
-  for (const x of fr.onJoints.filter(fr.keep)) {
-    if (lasting && x.brief) continue;
-    const n = nodeAt(x.mount.beam, mountStation(x.mount, values));
-    if (!n)
-      refuse(
-        'frames.fault',
-        `frame: no node on ${x.mount.beam.id} for the load on ${x.joint.id} (a pose this check did not foresee)`,
-        { field: 'mount' },
-      );
-    const { O, Z } = axisAt(at, x.joint.id),
-      F = x.unit === 'N' ? scale(Z, push * x.value) : [0, 0, 0];
-    out.push({
-      node: n,
-      force: F,
-      moment: x.unit === 'N' ? cross(sub(O, nodes[n]), F) : scale(Z, push * x.value * 1000),
-    });
-  }
+  const n = nodeAt(x.mount.beam, mountStation(x.mount, values));
+  if (!n)
+    refuse(
+      'frames.fault',
+      `frame: no node on ${x.mount.beam.id} for the load on ${x.joint.id} (a pose this check did not foresee)`,
+      { field: 'mount' },
+    );
+  const { O, Z } = axisAt(at, x.joint.id),
+    F = x.unit === 'N' ? scale(Z, push * x.value) : [0, 0, 0];
+  return {
+    node: n,
+    force: F,
+    moment: x.unit === 'N' ? cross(sub(O, nodes[n]), F) : scale(Z, push * x.value * 1000),
+  };
+}
+// every joint's load of a case (with lasting, only those not brief)
+function jointPushes(fr, at, values, push, lasting, out) {
+  for (const x of fr.onJoints.filter(fr.keep)) if (!(lasting && x.brief)) out.push(jointPush(fr, at, values, push, x));
+}
+// each brief push of a load case, alone: the joint's load and what it puts on its node. frame.tip takes them off the
+// case to find what the loads that last do by themselves. A stall is not among them: it pushes on its stop and back on
+// its motor's mount, equal and opposite, so it turns the frame over nothing
+function briefPushesOf(fr) {
+  return (c) =>
+    c.push
+      ? fr.onJoints
+          .filter((x) => x.brief && fr.keep(x))
+          .map((x) => ({ on: x, load: jointPush(fr, fr.placed(c.values), c.values, c.push, x) }))
+      : [];
 }
 // a motor stalled against a stop: the push (or turn) on the stop at the joint's place, and back on the motor's mount,
 // both along the joint's line, so they cancel in the whole and load the frame between them
@@ -1298,8 +1310,8 @@ const centreAt = (x, local, at, b, z) =>
  * What moves (the cad command's input): poses ({ label, values, places, axes }), a mount moved by a joint ({ beam,
  * joint, sign?, shift? }, joint as @rulecad/model-link gives it), an item placed by `item` and `centre` (or a load by
  * `item` and `point`) in each pose's places, onJoints and stalls (a joint's load and a motor stalled at a stop, each
- * at its mount; a joint's load that lasts a moment says brief: true, and creep is not solved under it), and together,
- * rides, loose, unknown and missing, said as given.
+ * at its mount; a joint's load that lasts a moment says brief: true: creep is not solved under it, and frame.tip warns
+ * where the frame tips only while it acts), and together, rides, loose, unknown and missing, said as given.
  * @param {object} input
  * @returns {object} the model; { beams, left, missing, empty: true } where no beam is left to solve
  */
@@ -1370,6 +1382,7 @@ export function structuralModel(input) {
     rigid: solveModel(mesh, supportMap, down, true),
     springs: mesh.springs, // (each join's spring: the join, the element at a's end and which end of it; cad's frame sizing rebuilds them)
     nodeLoads: nodeLoadsOf(fr),
+    briefPushes: briefPushesOf(fr), // (c) => each brief push of case c alone, as { on, load }: frame.tip reads them
     nodeMasses: nodeMassesOf(fr),
     bays: mesh.bays,
     webs: mesh.webs,
@@ -2130,8 +2143,9 @@ export function frameChecks(fm, f, options = {}) {
  * joins' springs and with them rigid. The reactions are linear in the push, so the push the other way gives the same
  * reactions with their signs turned, and a load case with the push gives the case's reactions plus these: footFindings
  * reads the feet's largest reaction over every case, unpushed and pushed each way. Where the push tips the frame over
- * (frame.tip fails it), the solve still holds the lifting feet down, so the figure on the feet that stay down is the
- * least they carry as it goes over. A way the frame is free to move (nothing holds it: frame.rack warns) is left out.
+ * (frame.tip fails it, or warns where it takes a brief push too), the solve still holds the lifting feet down, so the
+ * figure on the feet that stay down is the least they carry as it goes over. A way the frame is free to move (nothing
+ * holds it: frame.rack warns) is left out.
  * @param {object} fm structuralModel's model @param {ReturnType<typeof rackOf>} rk @param {object | null} tip tipOf's
  * @returns {{ name: string, F: number, loadFrom: string, tips: boolean, spring: object, rigid: object }[]}
  */
@@ -2316,7 +2330,13 @@ function rackCheck(fm, f, { restsJoins, restsOn, tip, options: given }) {
     panel: `a ${RACK_PANEL.thickness} mm ${RACK_PANEL.sheet} panel on`,
   };
   for (const { dir, name } of sideways(down)) {
-    const { tips, tipSaid } = tipsWay(tip, name);
+    const { tips, lastingTips, tipSaid } = tipsWay(tip, name),
+      // (the push that tips it standing free and, where only a brief push brings it that low, the one that does under
+      // the loads that last: frame.tip)
+      tipping = {
+        tips: tips == null ? null : r3(tips),
+        ...(lastingTips == null ? {} : { lastingTips: r3(lastingTips) }),
+      };
     let sway, rigid;
     try {
       sway = swayOf(base, dir);
@@ -2337,7 +2357,7 @@ function rackCheck(fm, f, { restsJoins, restsOn, tip, options: given }) {
         {
           code: 'frame.rack',
           at: r4(fm.nodes[top[0]]),
-          values: { load: r3(F), limit: r3(lim.value), height: r3(H), tips: tips == null ? null : r3(tips) },
+          values: { load: r3(F), limit: r3(lim.value), height: r3(H), ...tipping },
           refs: {
             direction: name,
             dir: r4(dir),
@@ -2419,7 +2439,7 @@ function rackCheck(fm, f, { restsJoins, restsOn, tip, options: given }) {
         rigidStiffness: r3(k0),
         limit: r3(lim.value),
         height: r3(H),
-        tips: tips == null ? null : r3(tips),
+        ...tipping,
         options: options.map((o) => ({
           kind: o.kind,
           bays: o.bays.map((b) => b.name),
