@@ -1164,25 +1164,37 @@ function nodeLoadsOf(fr) {
 }
 // a joint's load, one way (push 1) or the other (-1): a slide's force along its axis through the joint's place, a
 // hinge's torque about its axis, each at the node where its chain meets the beam
-function jointPushes(fr, at, values, push, lasting, out) {
+function jointPush(fr, at, values, push, x) {
   const { nodes, nodeAt } = fr.mesh;
-  for (const x of fr.onJoints.filter(fr.keep)) {
-    if (lasting && x.brief) continue;
-    const n = nodeAt(x.mount.beam, mountStation(x.mount, values));
-    if (!n)
-      refuse(
-        'frames.fault',
-        `frame: no node on ${x.mount.beam.id} for the load on ${x.joint.id} (a pose this check did not foresee)`,
-        { field: 'mount' },
-      );
-    const { O, Z } = axisAt(at, x.joint.id),
-      F = x.unit === 'N' ? scale(Z, push * x.value) : [0, 0, 0];
-    out.push({
-      node: n,
-      force: F,
-      moment: x.unit === 'N' ? cross(sub(O, nodes[n]), F) : scale(Z, push * x.value * 1000),
-    });
-  }
+  const n = nodeAt(x.mount.beam, mountStation(x.mount, values));
+  if (!n)
+    refuse(
+      'frames.fault',
+      `frame: no node on ${x.mount.beam.id} for the load on ${x.joint.id} (a pose this check did not foresee)`,
+      { field: 'mount' },
+    );
+  const { O, Z } = axisAt(at, x.joint.id),
+    F = x.unit === 'N' ? scale(Z, push * x.value) : [0, 0, 0];
+  return {
+    node: n,
+    force: F,
+    moment: x.unit === 'N' ? cross(sub(O, nodes[n]), F) : scale(Z, push * x.value * 1000),
+  };
+}
+// every joint's load of a case (with lasting, only those not brief)
+function jointPushes(fr, at, values, push, lasting, out) {
+  for (const x of fr.onJoints.filter(fr.keep)) if (!(lasting && x.brief)) out.push(jointPush(fr, at, values, push, x));
+}
+// each brief push of a load case, alone: the joint's load and what it puts on its node. frame.tip takes them off the
+// case to find what the loads that last do by themselves. A stall is not among them: it pushes on its stop and back on
+// its motor's mount, equal and opposite, so it turns the frame over nothing
+function briefPushesOf(fr) {
+  return (c) =>
+    c.push
+      ? fr.onJoints
+          .filter((x) => x.brief && fr.keep(x))
+          .map((x) => ({ on: x, load: jointPush(fr, fr.placed(c.values), c.values, c.push, x) }))
+      : [];
 }
 // a motor stalled against a stop: the push (or turn) on the stop at the joint's place, and back on the motor's mount,
 // both along the joint's line, so they cancel in the whole and load the frame between them
@@ -1298,8 +1310,8 @@ const centreAt = (x, local, at, b, z) =>
  * What moves (the cad command's input): poses ({ label, values, places, axes }), a mount moved by a joint ({ beam,
  * joint, sign?, shift? }, joint as @rulecad/model-link gives it), an item placed by `item` and `centre` (or a load by
  * `item` and `point`) in each pose's places, onJoints and stalls (a joint's load and a motor stalled at a stop, each
- * at its mount; a joint's load that lasts a moment says brief: true, and creep is not solved under it), and together,
- * rides, loose, unknown and missing, said as given.
+ * at its mount; a joint's load that lasts a moment says brief: true: creep is not solved under it, and frame.tip warns
+ * where the frame tips only while it acts), and together, rides, loose, unknown and missing, said as given.
  * @param {object} input
  * @returns {object} the model; { beams, left, missing, empty: true } where no beam is left to solve
  */
@@ -1370,6 +1382,7 @@ export function structuralModel(input) {
     rigid: solveModel(mesh, supportMap, down, true),
     springs: mesh.springs, // (each join's spring: the join, the element at a's end and which end of it; cad's frame sizing rebuilds them)
     nodeLoads: nodeLoadsOf(fr),
+    briefPushes: briefPushesOf(fr), // (c) => each brief push of case c alone, as { on, load }: frame.tip reads them
     nodeMasses: nodeMassesOf(fr),
     bays: mesh.bays,
     webs: mesh.webs,
