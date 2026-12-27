@@ -551,9 +551,9 @@ That takes more steps: 238 to 298 at the 121 volumes below, where it took 226 to
 had ended with its figure still changing (by up to 3.2% over those 10 steps). Every run here was given `steps: 400`.
 
 **So a robust mechanism is given 700 steps where none are asked for**, flat or solid, with a stress or strain limit or
-without. A flat part's 300 left no room (the longest run above used 298), and other robust mechanisms take more. A
-mechanism without `robust`, and every part that is not a mechanism, is given what it was. What robust mechanisms took
-to settle, each allowed 2,000 steps (Linux, Node 24):
+without. A flat part's 300 left no room: the longest run above used 298, one of the tests' runs took 304 on macOS, and
+other robust mechanisms take more. A mechanism without `robust`, and every part that is not a mechanism, is given what
+it was. What robust mechanisms took to settle, each allowed 2,000 steps (Linux, Node 24):
 
 | Robust mechanisms, no limit | Runs | Steps to settle |
 |---|---|---|
@@ -562,30 +562,35 @@ to settle, each allowed 2,000 steps (Linux, Node 24):
 | `reference/inverter.mjs`'s inverter (0.5 mm cells, a 1.5 mm filter) with `robust` added | 1 | 342 |
 | Others like them: the two inverters at other volumes (0.15 to 0.5), with other springs, filters, cells, block sizes and outputs, a penalty of 4, a mirror, no projection, the equations solved other ways, and a slab three cells deep | 47 | 39 to 520, and one 960 |
 
-Of the 47 others, 19 took more than 300 steps, and 2 more than 500: 520 (a 2.5 mm filter on 1 mm cells) and 960 (the
-reference script's inverter on 1 mm cells with a 3 mm filter, which ended with its worst copy moving 0.03 mm). The slab,
-the one solid tried, took 469 of the 500 a solid is given. So 700: twice the reference script's 342, and a third above
-the 520. The same inverter's count varies by a quarter for a hair's difference in volume (241 to 303), so less room
-than that above the slowest seen would not hold. Only the run of 960 does not fit. With Node 22, whose sums differ in
-their last digits, the first row's six not solved by `mg` took 243 to 288, the reference script's 330, and the PLA
-inverter with a 2 and a 2.5 mm filter 448 and 469 (493 and 520 with Node 24).
+Of the 47 others, 19 took more than 300 steps, and 2 of them more than 500: 520 (a 2.5 mm filter on 1 mm cells) and 960
+(the reference script's inverter on 1 mm cells with a 3 mm filter, which ended with its worst copy moving 0.03 mm). The
+slab, the one solid tried, took 469 of the 500 a solid is given. So 700: twice the reference script's 342, and a third
+above the 520 (and more than twice the 304 seen on macOS). The same inverter's count varies by a quarter for a hair's
+difference in volume (241 to 303), so less room than that above the slowest seen would not hold. Only the run of 960
+does not fit. With Node 22, whose sums differ in their last digits, the first row's six not solved by `mg` took 243 to
+288, the reference script's 330, and the PLA inverter with a 2 and a 2.5 mm filter 448 and 469 (493 and 520 with Node
+24).
+
+On other systems only the tests' five runs of the inverter have been counted, in CI (at 0.29999, 0.3, 0.300001, 0.3 by
+`mg` and 0.300011): 264 to 304 steps on macOS, 262 to 283 on Windows, and 246 to 295 on Linux.
 
 A run stops when it settles, so the steps it is allowed cost it nothing: the inverter above takes its 246 steps, about
 5 seconds, and comes out the same to the last digit given 300, 700 or 2,000. A run that never settles uses every step,
-as a robust mechanism under a stress or strain limit most often does
-([A mechanism's strength](#a-mechanisms-strength)): it now takes 700 steps where it took 300, 18 seconds where it took
-7 for the inverter there. A run whose steps ran out says so (`converged` false), and may have stopped part way up the
-same climb. None of this has been measured on macOS or Windows.
+as a robust mechanism under a stress or strain limit most often does ([A mechanism's
+strength](#a-mechanisms-strength)): it now takes 700 steps where it took 300, 18 seconds where it took 7 for the
+inverter there. A solid that never settles takes 700 where it took 500, and solids are slow: the slab's 469 steps took
+an hour and a half, beside other work on four processors. A run whose steps ran out says so (`converged` false), and
+may have stopped part way up the same climb.
 
-**With `robust: true` the copy that moves least holds.** That copy is what the run improves, and what a maker can
-count on: `Math.min(travel, copies.eroded, copies.dilated)` of `result.mechanism`. On Linux, at each of the 121
-volumes from 0.29994 to 0.30006 a millionth apart, it moved 1.64 to 1.75 mm, and 1.68 to 1.75 mm at all but one of
-them (1.57 to 1.75 mm before the rule changed). With the equations solved two other ways, whose last digits differ as
-another machine's do (`method: 'mg'` at 0.29999, 0.3 and 0.300001, and `'cg'` at the last two; at 0.29999 `'cg'` gives
-up on a step, as it did before), it moved 1.73 to 1.78 mm. topopt's tests hold it within a tenth, from run to run and of
-1.74 mm, at five runs on each kind of machine they run on, and print what each gave: 1.70 to 1.75 mm on Linux (Node 22
-and 24) and 1.72 to 1.75 mm on Windows. It has not been measured on macOS. A tenth is not far off: the least and the
-most of all the Linux runs above, 1.64 and 1.78 mm, are 8.9% apart.
+**With `robust: true` the copy that moves least holds.** That copy is what the run improves, and what a maker can count
+on: `Math.min(travel, copies.eroded, copies.dilated)` of `result.mechanism`. On Linux, at each of the 121 volumes from
+0.29994 to 0.30006 a millionth apart, it moved 1.64 to 1.75 mm, and 1.68 to 1.75 mm at all but one of them (1.57 to
+1.75 mm before the rule changed). With the equations solved two other ways, whose last digits differ as another
+machine's do (`method: 'mg'` at 0.29999, 0.3 and 0.300001, and `'cg'` at the last two; at 0.29999 `'cg'` gives up on a
+step, as it did before), it moved 1.73 to 1.78 mm. topopt's tests hold it within a tenth, from run to run and of 1.74
+mm, at five runs on each kind of machine they run on, and print what each gave: 1.70 to 1.75 mm on Linux (Node 22 and
+24), 1.72 to 1.75 mm on Windows and 1.74 to 1.75 mm on macOS. A tenth is not far off: the least and the most of all the
+Linux runs above, 1.64 and 1.78 mm, are 8.9% apart.
 
 **Its travel as made holds less well.** As made the output moves at least as far as that copy, and most often the
 same: 1.69 to 1.76 mm at 114 of the 121 volumes. At the other 7 (0.300003 is the nearest to 0.3) it moved 2.68 to

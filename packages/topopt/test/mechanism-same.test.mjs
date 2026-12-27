@@ -7,13 +7,12 @@
 // part way up the climb that follows the last sharpening (on Windows, solved by multigrid, with its thin copy at
 // 1.55 mm where the other runs brought it to 1.73 to 1.75 mm; on Linux at a volume of 0.300011, at 1.57 mm).
 // What a robust run improves, the copy that moves least, agrees: this file holds it within a tenth from run to run, and
-// of the figure recorded on Linux, on every machine CI runs (it has passed on Linux and Windows; on macOS it had not
-// yet run when this was written). Its travel as made is at least that, and most often the
+// of the figure recorded on Linux, on every machine CI runs (it has passed on Linux, macOS and Windows). Its travel as made is at least that, and most often the
 // same, but about one run in seventeen ends in a layout whose copy as made moves 2.7 to 3.1 mm (the README's "The same
 // run on every machine"), so nothing more is held of it. The plain run improves its eroded copy alone, so that copy's
 // travel is what agrees; its travel as made still varies, from 0.94 to 1.80 mm, and is held to a floor
-// A robust run that ends by that rule takes more steps than it did, 241 to 303 over 121 volumes a hair apart, so a
-// robust mechanism is given 700 where none are asked for, in place of a flat part's 300: the last two tests here
+// A robust run that ends by that rule takes more steps than it did, 241 to 303 over 121 volumes a hair apart
+// on Linux and up to 304 on macOS, so a robust mechanism is given 700 where none are asked for, in place of a flat part's 300: the last two tests here
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { discretise, optimise } from '@rulecad/topopt';
@@ -237,13 +236,11 @@ test('a robust mechanism is given 700 steps where none are asked for; every othe
 });
 
 test('a robust mechanism that takes more than 300 steps to settle settles, with no steps asked for', (t) => {
-  // The robust inverter at a volume of 0.30003: 303 steps on Linux with Node 24, the most of the 121 volumes from
-  // 0.29994 to 0.30006. Given a flat part's 300 its steps ran out three short, with `converged` false; given 700 it
-  // ends by its figure. (Another machine's sums may settle it sooner, as Node 22's do, in 298 steps: there this run
-  // settled before as well)
+  // The robust inverter at a volume of 0.2: 374 steps on Linux with Node 24, 329 with Node 22. Given a flat part's 300
+  // its steps ran out, with `converged` false; given 700 it ends by its figure
   const {
     runs: [r],
     said,
-  } = optimised(t, { robust: true, steps: undefined }, [{ volume: 0.30003 }]);
+  } = optimised(t, { robust: true, steps: undefined }, [{ volume: 0.2 }]);
   assert.ok(r.converged, `its steps ran out: ${said}`);
 });
