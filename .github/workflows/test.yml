@@ -34,7 +34,7 @@ jobs:
     # main went from 448 quick files to 467, the 28 that passed took 5 to 10 minutes (318 to 581 seconds, half of them
     # 473 or less): 286 to 537 seconds in the tests and 29 to 48 in the other steps. So the quick files run in two
     # halves (issue #655). By those figures a half takes 160 to 313 seconds: half the tests, and the other steps (the
-    # first half runs them all, the second about 15 seconds of them).
+    # first half runs them all, the second 12 to 22 seconds of them).
     # The limit is about twice a half's time on a slow runner (twice 313 seconds is ten and a half minutes), so a slow
     # runner does not stop a run that is passing, with a little room for the files still being added.
     # A quick file that hangs is stopped here by this limit, which names no file: scripts/test.mjs stops a file ten
