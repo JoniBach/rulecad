@@ -34,12 +34,14 @@ jobs:
     # main went from 448 quick files to 467, the 28 that passed took 5 to 10 minutes (318 to 581 seconds, half of them
     # 473 or less): 286 to 537 seconds in the tests and 29 to 48 in the other steps. So the quick files run in two
     # halves (issue #655). By those figures a half takes 160 to 313 seconds: half the tests, and the other steps (the
-    # first half runs them all, the second 12 to 22 seconds of them).
-    # The limit is about twice a half's time on a slow runner (twice 313 seconds is ten and a half minutes), so a slow
-    # runner does not stop a run that is passing, with a little room for the files still being added.
-    # A quick file that hangs is stopped here by this limit, which names no file: scripts/test.mjs stops a file ten
-    # minutes after it starts, and the job is stopped before most files reach that. The Linux parts below run the same
-    # file and have the time: there the run fails naming it.
+    # first half runs them all, the second 12 to 22 seconds of them). In the first two runs on GitHub, on 27 December,
+    # the first half took 223 and 321 seconds and the second 183 and 233.
+    # The limit is about twice a half's time on a slow runner (twice 321 seconds is ten and three quarter minutes), so a
+    # slow runner does not stop a run that is passing, with a little room for the files still being added.
+    # A quick file that hangs is stopped five minutes after it starts (--file-minutes 5, in place of the ten minutes
+    # scripts/test.mjs gives it elsewhere), and the job fails naming it. At ten, this job's limit came first for most
+    # files, and it names none. The tests of the slowest half so far ended five and a third minutes into the job, so a
+    # file that starts last is still stopped, and named, inside the twelve.
     # A quick file that has grown past half a minute is named in a warning on its half: add it to the table.
     # The first half runs three more checks before its tests, once for the run. Every .mjs and .js under packages,
     # test, scripts and docs must be as the formatter writes it (Prettier, .prettierrc.json): a line left unformatted
@@ -72,7 +74,7 @@ jobs:
         run: |
           git fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF:-main}"
           node scripts/check-codes.mjs --base FETCH_HEAD
-      - run: npm test -- --quick --shard ${{ matrix.half }}/2
+      - run: npm test -- --quick --shard ${{ matrix.half }}/2 --file-minutes 5
       # No test may leave a file in the kit's own folders or change one (issue #872): a test that ran cad in
       # examples/bench left the kit's rule sets in its rules/ folder, and the fixings inventory failed whenever it ran
       # later in the same part (#839). Run when the tests failed too, so the files are named either way.

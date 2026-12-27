@@ -1,6 +1,6 @@
-// How scripts/test.mjs keeps the quick job quick: the files that take 18 seconds or more are in its table of times
+// How scripts/test.mjs keeps the quick jobs quick: the files that take 18 seconds or more are in its table of times
 // (MINUTES) and run only in the parts; the quick ones are shared into two halves for CI's two quick jobs; each run
-// measures every file's time (scripts/test-times.mjs), warns on the quick job of a quick file grown past half a minute,
+// measures every file's time (scripts/test-times.mjs), warns on the quick jobs of a quick file grown past half a minute,
 // and in any run of a file that took far longer than its time in the table, and lists the slower files' times in its
 // summary. And --slow finds every file with a test marked SLOW, whatever its name is written as.
 import { test } from 'node:test';
@@ -55,7 +55,7 @@ test('--slow finds a file whose SLOW test is named by a variable, or given SLOW 
   );
 });
 
-test('the quick files are those under 18 seconds: every file the table times is out of the quick job', () => {
+test('the quick files are those under 18 seconds: every file the table times is out of the quick jobs', () => {
   const files = testFiles();
   const q = quick(files);
   for (const f of Object.keys(MINUTES)) {
@@ -122,7 +122,7 @@ test('--quick --shard 1/2 and 2/2 run every quick file once between them, and no
   );
 });
 
-test('a run warns of a quick file grown past half a minute, on the quick job only, and lists the slower files', () => {
+test('a run warns of a quick file grown past half a minute, on the quick jobs only, and lists the slower files', () => {
   const minutes = { 'a.test.mjs': 2 };
   const seconds = { 'a.test.mjs': 150, 'b.test.mjs': 45, 'c.test.mjs': 25, 'd.test.mjs': 3 };
   const quickRun = timesReport(seconds, { quick: true }, minutes);

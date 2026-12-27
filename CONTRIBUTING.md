@@ -299,8 +299,8 @@ in the repository is what runs.
   it: find what made the file slow, or give it its new time.
   As one job the quick files took five to ten minutes by 26 December 2026, with about 470 of them, which is why they
   run in two: each half takes about three to five minutes and is stopped at twelve, about twice its time on a slow
-  runner (`timeout-minutes` in `.github/workflows/test.yml`). A quick file that hangs is stopped there by that limit,
-  which names no file; the Linux parts run it too, and name it.
+  runner (`timeout-minutes` in `.github/workflows/test.yml`). A quick file that hangs is stopped there after five
+  minutes (`--file-minutes 5`), so that the job fails naming it before its own limit, which names no file.
   When one part runs much longer than the others, refresh the table from three recent runs on
   `main` (the Linux, Node 24 parts: the median of the three for each file) and say in the comment above it which runs
   they were. A file's tests run one after another, and node --test starts a part's files in the order of their names, so
@@ -327,10 +327,10 @@ in the repository is what runs.
 - **Time limits on test files and the processes they start.** `scripts/test.mjs` stops a test file that runs past its
   limit, with every process it started, and the run fails, naming the file in the log and in the job's summary (issue
   #798: a file that hung held its part until CI cancelled the job, 50 minutes in, and the log never said which).
-  A file's limit is five times its minutes in `MINUTES`, ten minutes at least, and 160 minutes in the nightly run of
-  the slowest tests (twice the slowest time seen on macOS, whose runners differ the most: read the times above
-  `SLOW_LIMIT` in the script before you lower a limit); a file stopped while it waited on a process it had started says which command and from which line
-  of the test. On a slower machine, or to follow a file in a debugger, give one limit for every file instead:
+  A file's limit is five times its minutes in `MINUTES`, ten minutes at least (five in the quick jobs), and 160
+  minutes in the nightly run of the slowest tests (twice the slowest time seen on macOS, whose runners differ the
+  most: read the times above `SLOW_LIMIT` in the script before you lower a limit); a file stopped while it waited on a
+  process it had started says which command and from which line of the test. On a slower machine, or to follow a file in a debugger, give one limit for every file instead:
   `npm test -- --file-minutes 30` (or `RULECAD_TEST_FILE_MINUTES=30`; 0 for none). Within a file, every process a
   cad test starts through `packages/cad/test/helpers.mjs` (`runCad`, the `cad()` of `workspace()`, and `runNode` for
   a script run with node) is stopped past eight minutes unless the test gives its own `timeout`, and the test then

@@ -207,7 +207,9 @@ function quickJob() {
 test('two quick jobs give a first verdict side by side, each quick file in one of them', () => {
   const { q, halves } = quickJob();
   assert.deepEqual(halves, [1, 2], 'two halves, numbered 1 and 2');
-  const run = q.match(/^ {6}- run: npm test -- (--quick --shard \$\{\{ matrix\.half \}\}\/(\d+))$/m);
+  const run = q.match(
+    /^ {6}- run: npm test -- (--quick --shard \$\{\{ matrix\.half \}\}\/(\d+)(?: --file-minutes \S+)?)$/m,
+  );
   assert.ok(run, 'each job runs its half of the quick files: npm test -- --quick --shard ${{ matrix.half }}/2');
   assert.equal(
     Number(run[2]),
@@ -221,6 +223,7 @@ test('two quick jobs give a first verdict side by side, each quick file in one o
   );
   assert.match(q, /^ {4}name: quick \(half \$\{\{ matrix\.half \}\} of 2\)$/m, 'named as the tests check counts them');
   assert.match(q, /fail-fast:\s*false/, 'a fault in one half does not stop the other');
+  assert.doesNotMatch(q, /^\s*(exclude|include|max-parallel):/m, 'both halves run, and side by side');
   assert.doesNotMatch(q, /^ {4}if:|continue-on-error/m, 'neither half is skipped, and neither may fail unseen');
   // What the test script gives each half, as the workflow asks for it: every quick file once, none of the slower ones
   const files = testFiles(),
@@ -244,8 +247,9 @@ test('two quick jobs give a first verdict side by side, each quick file in one o
   }
   // Twelve minutes for a half. As one job the quick files took 5 to 10 minutes (318 to 581 seconds over the 28 jobs
   // that passed, 2026-12-25 and 26), up to 537 seconds of that in the tests: so a half takes about 3 to 5 (160 to 313
-  // seconds: half the tests, and the other steps). No less than ten, about twice a half's time on a slow runner, so
-  // that a slow runner does not stop a run that is passing; no more than fifteen, so that a hung test costs little.
+  // seconds: half the tests, and the other steps), and the first two runs took 183 to 321 seconds. No less than ten,
+  // about twice a half's time on a slow runner, so that a slow runner does not stop a run that is passing; no more than
+  // fifteen, so that a hung test costs little.
   // (With no limit of its own a job has GitHub's, six hours.)
   const quickLimit = Number(q.match(/^ {4}timeout-minutes:\s*(\d+)/m)?.[1]);
   const quickHas = Number.isNaN(quickLimit)
@@ -254,6 +258,14 @@ test('two quick jobs give a first verdict side by side, each quick file in one o
   assert.ok(
     quickLimit >= 10 && quickLimit <= 15,
     `each quick job is held to between 10 and 15 minutes, about twice its time on a slow runner, and ${quickHas}: its files are half of those under 18 seconds`,
+  );
+  // A quick file that hangs is stopped by the test script, which names it, before the job's limit, which names none:
+  // so a file has at most half the job's time (the tests start within the first minute, and the last file about five
+  // minutes in). At least two minutes: no quick file should take more than half a minute.
+  const { fileMinutes } = options(run[1].replace('${{ matrix.half }}', '1').split(' '), {});
+  assert.ok(
+    fileMinutes !== null && fileMinutes >= 2 && fileMinutes <= quickLimit / 2,
+    `each quick job gives a file its own time limit (--file-minutes), from 2 minutes to half the job's ${quickLimit}, or a file that hangs is not named: it has ${fileMinutes ?? 'none'}`,
   );
 });
 
