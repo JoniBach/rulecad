@@ -167,6 +167,9 @@ solver still misses 2 of 360,000 targets.
 
 ## Follow-ups not yet issues
 
+**Added on 27 December:** all 82 have since been checked. What became of each is on
+[the follow-ups page](Hardening-follow-ups-2026-12-27).
+
 The agents left 82; none is an issue yet. 14 were found still on main; the rest are as reported. About 30 can be found
 in the pull requests' texts; the others are only in records off GitHub. Bracketed numbers are pull requests.
 
