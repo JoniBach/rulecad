@@ -190,9 +190,11 @@ The packages a design may import are <!-- ALLOWED -->`@jscad/modeling`, `@ruleca
 `@rulecad/gears`, `@rulecad/motors`, `@rulecad/frames`, `@rulecad/fixings`, `@rulecad/fea`, `@rulecad/topopt`,
 `@rulecad/robots`, `@rulecad/printcheck`, `@rulecad/fit`, `@rulecad/variables`, `@rulecad/keyboard-layout`,
 `@rulecad/versions`<!-- /ALLOWED --> (the hook's own list, `ALLOWED` in `lib/sandbox-hooks.mjs`, kept in
-`lib/sandbox-allowed.mjs`), and no `node:` modules by `import` or `require()`. A design and its project's
-files are ES modules (`import` and `export`): a CommonJS file of the project is refused before it runs, with
-`designs can't load …: it is a CommonJS file`, as one could reach Node's own modules past the hook.
+`lib/sandbox-allowed.mjs`), and no `node:` modules by `import` or `require()`.
+
+A design and its project's files are ES modules (`import` and `export`): a CommonJS file of the project is refused
+before it runs, with `designs can't load …: it is a CommonJS file`, as one could reach Node's own modules past the
+hook.
 
 The rule behind the list: JSCAD, and every package of the kit that loads with none of Node's own modules anywhere in
 what it imports, itself or through another package of the kit. Such a package works sums out and makes shapes, and
@@ -208,9 +210,10 @@ loads it before the design runs, it is never read again, and a design can't impo
   and a board design is handed it as `v.pcb`. `@rulecad/rules` has no fixed list of modules, a kept build is keyed
   only by the sets the helpers read, and a design is given its values as `v`. `@rulecad/model-link` makes links to
   models and can ask the network for one. cad does not depend on `@rulecad/smooth`. The viewer and `create-rulecad`
-  are a page and a command. A package left out is left out whole: a few of their modules would pass the rule above
-  (the lists of codes of cad, pcb and model-link, cad's `./errors`, model-link's `./matrix`, and smooth), and the test
-  below names them, so that each is a decision.
+  are a page and a command.
+- **Left out whole.** A few modules of the packages left out would pass the rule above: the lists of codes of cad, pcb
+  and model-link, cad's `./errors`, model-link's `./matrix`, and smooth. The test below names them, so that each is a
+  decision.
 - **Nothing from outside the kit.** Any other package is refused, and no setting allows one. A workspace that needs
   one turns the sandbox off for its own designs (`"sandbox": false`, counted once you have run `cad trust`), and they
   then run with your rights: see [Trust, asked once](#trust-asked-once).
@@ -222,9 +225,10 @@ The list is held to the kit's code. `test/sandbox-docs.test.mjs` walks everythin
 if any of it reaches one of Node's modules, an import made as it runs (`import()`), code made from text (`eval`), the
 network or a package from outside the kit. What is let through is written there file by file, with why: JSCAD,
 Manifold from the two files that load it, and the three lists of rule sets of fixings, frames and motors, which load a
-set by its full name when asked. It also fails if a module of the kit passes that walk and is neither on the list nor
-left out with its reason. A kept build is keyed by the code of every package of the kit on the list, so an upgrade of
-one builds again.
+set by its full name when asked.
+
+The test also fails if a module of the kit passes that walk and is neither on the list nor left out with its reason. A
+kept build is keyed by the code of every package of the kit on the list, so an upgrade of one builds again.
 
 Before Node 25 what keeps a design off the network is rulecad's own runner, in the design's own process, not Node:
 cad says so once a run, `designs are kept off the network on Node 24 by rulecad alone, not by Node itself: use Node
@@ -287,10 +291,12 @@ real path.
 
 An import of a package must lead inside that package. A file of JSCAD is named by its path there
 (`@jscad/modeling/src/primitives/index.js`), never with `..`, `.`, `node_modules`, a backslash, `%` or `~`; one of the
-kit's packages only by the names above. The file it finds must be the package's own, as rulecad finds it, or one in the
-project, so no path or link climbs out of it to another file. For one of the kit's packages it must also be the module
-one of its allowed names leads to, checked by the file itself, whatever a design made of the check of the name. A file
-of such a package may in turn import only what that package depends on (its own tests' tools are refused).
+kit's packages only by the names above.
+
+The file an import finds must be the package's own, as rulecad finds it, or one in the project, so no path or link
+climbs out of it to another file. For one of the kit's packages it must also be the module one of its allowed names
+leads to, checked by the file itself, whatever a design made of the check of the name. A file of such a package may in
+turn import only what that package depends on (its own tests' tools are refused).
 
 ### What comes back
 
