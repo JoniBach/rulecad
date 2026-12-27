@@ -14,8 +14,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire, builtinModules } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { remove } from './helpers.mjs';
+import { KIT_ALLOWED } from '../lib/sandbox-allowed.mjs';
 
 let ws, optimise, design, topoptDir, require;
 before(async () => {
@@ -318,6 +319,56 @@ test('a kept build is keyed by the kit figures its helper packages read: a corre
   assert.notEqual(design.buildSaltOf(m4Corrected), salt, 'a corrected M4 figure builds again');
 });
 
+// Issue #511. A design may import more of the kit than the six helper packages: fea, topopt, robots, printcheck, fit,
+// variables, keyboard-layout and versions (lib/sandbox-allowed.mjs). A build made with one of them is made from its
+// code, so that code is in every build's key, as the six helpers' is: an upgrade of @rulecad/robots that kept the old
+// key would hand back a build the old robots made. And cad's digest, which stands in for the sources where cad is
+// installed, records each one's version and holds only while it is the one installed.
+test('a kept build is keyed by the code of every package of the kit a design may import: an edit to one builds again', () => {
+  const inputs = design.buildInputs(),
+    salt = design.buildSaltOf(inputs);
+  for (const name of ['@rulecad/fea', '@rulecad/topopt', '@rulecad/robots', '@rulecad/printcheck', '@rulecad/fit'])
+    assert.ok(KIT_ALLOWED.includes(name), `${name} is a package a design may import`);
+  const modulesOf = (name) => {
+    const dir = path.dirname(require2.resolve(name));
+    return fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.mjs') && f !== 'test.mjs' && !f.startsWith('.'))
+      .map((f) => path.join(dir, f));
+  };
+  for (const name of KIT_ALLOWED)
+    for (const f of modulesOf(name))
+      assert.ok(
+        inputs.sources.includes(fs.readFileSync(f, 'utf8')),
+        `${name}'s ${path.basename(f)} is not in the build key`,
+      );
+  // an edit to any module of one moves the key (here, one of each package a design could not import before)
+  for (const name of KIT_ALLOWED.filter((n) => !/shapes|flexures|gears|motors|frames|fixings/.test(n))) {
+    const file = pathToFileURL(modulesOf(name).at(-1)).href,
+      seen = [];
+    const edited = design.buildInputs((f) => {
+      const href = new URL(f, LIB).href,
+        text = fs.readFileSync(new URL(href), 'utf8');
+      seen.push(href);
+      return href === file ? `${text}\nexport const x = 1;` : text;
+    });
+    assert.ok(seen.includes(file), `${file} is read through the reader given`);
+    assert.notEqual(design.buildSaltOf(edited), salt, `${name} edited (${path.basename(file)})`);
+  }
+  // cad's digest names each one's version as cad finds it, and one made for another version is not read
+  const versions = design.digestVersions();
+  for (const name of KIT_ALLOWED) {
+    assert.ok(
+      design.DIGEST_PACKAGES.some(([n, from]) => n === name && from === null),
+      `${name} is among the digest's packages`,
+    );
+    assert.equal(versions[`${name}<@rulecad/cad`], installed(name), `${name}'s version, as installed`);
+  }
+  const digest = JSON.stringify({ format: 'rulecad.build-digest/1', build: salt, stage: salt, versions });
+  assert.deepEqual(design.readDigest(digest, versions), { build: salt, stage: salt });
+  assert.equal(design.readDigest(digest, { ...versions, '@rulecad/topopt<@rulecad/cad': '0.0.1' }), null);
+});
+
 // Issue #757. A kept build's key held design.mjs, fixings.mjs and frames.mjs of cad's own code, but a build also runs
 // through designshapes.mjs (v.shapes), parts.mjs (how parts are named, and their faces handed over and read back),
 // packed.mjs (how a kept build's meshes are written and read) and the sandbox's runner (sandbox-run.mjs, which binds v
@@ -377,6 +428,8 @@ const LEFT_OUT = {
     "starts the runner with the request design.mjs made, and hands its reply to parts.mjs; its own code is the sandbox's walls (what a design may read, its time and memory), which decide whether a design runs, not what it makes",
   'sandbox-hooks.mjs':
     "which imports a design may make, and notes them; what it imports is in the key (its project's files by their text, the kit's packages by their code, JSCAD by its version)",
+  'sandbox-allowed.mjs':
+    "which packages of the kit a design may import: the list decides which packages' code is in the key (buildInputs reads each one's), and is itself none of what a build makes",
   'sandbox-lock.mjs': "takes away the runner's ways out (the network, other processes, files)",
   'sandbox-preload.mjs': "puts sandbox-hooks.mjs's hooks in place in the runner",
   'kept.mjs': 'how much of the stages and routes a run hands back is kept: what is kept, not what is made',
@@ -397,11 +450,10 @@ const LEFT_OUT = {
     "loads every rule set frames, fixings and motors can load, before a design runs (issue #509): those sets are in the key by their text (kitFigures reads each package's rule-index.mjs), so whether one was loaded changes no build",
 };
 // The packages those modules import: the kit's helper packages a design calls are in the key by their code
-// (buildInputs), JSCAD by its version, the board engine by engineId; these are not, and why
-const PACKAGES_LEFT_OUT = {
-  '@rulecad/variables': 'works out the printer values v.fixings is bound to, which are in the key by value',
-  '@rulecad/versions': 'which release of another object a design reads, whose files are in the key by their text',
-};
+// (buildInputs), JSCAD by its version, the board engine by engineId; these are not, and why. (None now: variables and
+// versions were left out, for what cad's own modules use them for, until a design could import them itself, issue
+// #511. Their code is in the key with every other package of the kit a design may import, as the test above holds.)
+const PACKAGES_LEFT_OUT = {};
 const PACKAGES_KEYED = ['@jscad/modeling', '@rulecad/pcb'];
 // cad's own modules a module names (imports, and starts by its path), and the packages it imports
 function namedBy(file) {

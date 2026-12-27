@@ -28,6 +28,11 @@ Fixes go into the newest version of each package on npm. Older versions are not 
 - **The design sandbox:** a design run by `cad` that gets past what the sandbox allows it, such as writing or deleting
   files, starting programs, reading files outside its workspace, reaching the network or reading your environment
   (see Sandbox in [How designs run](packages/cad/docs/running-designs.md#sandbox)).
+- **What a design may import:** only the files of its own project, JSCAD, and the kit's own packages that use none of
+  Node's modules, by the names [the Sandbox section lists](packages/cad/docs/running-designs.md#sandbox). Please
+  report a design that imports anything else and is not refused: a package from outside the kit (no setting allows
+  one), one of Node's own modules, or a module of the kit that is not on the list. Report as well a package on the
+  list that hands a design a file, a program, a thread or the network.
 - **The trust list:** a workspace that turns the sandbox off, runs its own code or runs a board design without `cad
   trust` having been run in it, or that gets more than what was trusted (see [Trust, asked once](packages/cad/docs/running-designs.md#trust-asked-once)).
 - **Model links and the viewer page:** a model link, or a file dropped on the model page
