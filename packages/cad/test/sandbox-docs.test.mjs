@@ -82,6 +82,10 @@ const SETS = {
   names: /^@rulecad\/rules\/[\w-]+\.mjs$/,
   why: "loads one of the kit's rule sets when a design or a page asks for it (issue #509): each is named in full, in a file made by scripts/rule-index.mjs, and the walk follows every one. In the sandbox all of them are loaded before the design runs (lib/kit-sets.mjs)",
 };
+const PLANE = {
+  names: /^manifold-3d$/,
+  why: 'loads Manifold when it is first asked for: the runner asks before the design runs (KNOWN.outside, issue #779)',
+};
 const KNOWN = {
   outside: {
     'manifold-3d': {
@@ -90,13 +94,11 @@ const KNOWN = {
     },
   },
   later: {
+    'packages/flexures/plane.mjs': PLANE,
     'packages/fixings/rule-index.mjs': SETS,
     'packages/frames/rule-index.mjs': SETS,
     'packages/motors/rule-index.mjs': SETS,
-    'packages/shapes/ops.mjs': {
-      names: /^manifold-3d$/,
-      why: 'loads Manifold when it is first asked for: the runner asks before the design runs (as above, issue #779)',
-    },
+    'packages/shapes/ops.mjs': PLANE,
   },
   reaches: {
     'packages/flexures/cache.mjs': {
@@ -286,7 +288,7 @@ test('sandbox list: nothing a design may import by name reaches Node, the networ
   );
   assert.deepEqual(
     [...seen.later].sort(),
-    Object.keys(KNOWN.later),
+    Object.keys(KNOWN.later).sort(),
     'the files that import as they run, with import()',
   );
   assert.deepEqual(
