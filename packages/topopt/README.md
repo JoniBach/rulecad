@@ -495,9 +495,9 @@ try, in mm. The usual cause is cells too large for the filter ([below](#a-mechan
 
 **Take out loose chips.** `result.mechanism.loose` lists every piece of the drawn shape that is not joined to the push,
 the largest first: its `size` (about, in mm², or mm³ for a solid), `at` (its middle, in mm) and `support` when it holds
-one. A piece that holds a support, or is as large as a square of the filter's radius, can be an arm of the part, so
-`joined` is then false. A smaller one is a chip: it carries nothing, but it would print as a stray bit. A warning gives
-its place. Take it out of the part. Until then `result.stress.within` is false.
+one. A piece that holds a support, or is as large as a bar the filter's radius wide and four times as long, counts as an
+arm the part lacks, so `joined` is then false. A smaller one is a chip: it carries nothing, but it would print as a
+stray bit. A warning gives its place. Take it out of the part. Until then `result.stress.within` is false.
 
 Left to itself, mechanism synthesis makes point hinges: a joint one cell wide and half empty is the most compliant
 there is, and no printer makes it. So a mechanism is optimised robustly (Wang, Lazarov and Sigmund 2011): its travel
@@ -528,12 +528,12 @@ pieces. So on cells this coarse it is a layout to read, not a part to print, and
 
 ### A mechanism in one piece
 
-**Make the cells a third of the filter's radius or less.** A hinge comes out about as wide as the filter's radius. On
-1 mm cells a 1.5 mm hinge cannot be drawn, so the optimiser joins the bars at the corners of cells, where they turn
+**Make the cells a third of the filter's radius or less.** A hinge comes out about as wide as the filter's radius. On 1
+mm cells a 1.5 mm hinge cannot be drawn, so the optimiser joins the bars at the corners of cells, where they turn
 freely. On 0.5 mm cells it is a real hinge. The robust inverter above on 0.5 mm cells is joined, with one loose chip of
 about 1.5 mm² at (4.5, 15.75) to take out. Its output moves 0.57 mm as made, and 0.087 mm made a little thin or a little
-thick (342 steps, about a minute). It moves less than on 1 mm cells because its hinges have width and are stiff, as a
-print's are.
+thick (342 steps, about a minute, with Node 24; Node 22's sums give a chip of 3.25 mm² elsewhere). It moves less than on
+1 mm cells because its hinges have width and are stiff, as a print's are.
 
 **Get there with smaller cells, not a wider filter.** What was measured is 0.5 mm cells with filters of 1.5 to 2.5 mm on
 this 40 × 20 mm part. A 3 mm filter on 1 mm cells is three cells too, and at a volume of 0.3 it was not joined in 3 runs
@@ -552,21 +552,20 @@ the time is the processor's for the middle run). As they were, 2 of the 18 were 
 | The same, in a second run from the finished layout | 0 of 13 (8 come apart altogether) | 12 s |
 | A filter of 2 cells | 1 of 13, and it barely moves | 14 s |
 | A second run on 0.5 mm cells, from the coarse layout | 2 of 13 | 41 s |
-| **0.5 mm cells from the start, as now** | **12 of 13** | **65 to 230 s** |
+| **0.5 mm cells from the start, as now** | **13 of 13** | **65 to 230 s** |
 
-Of the 12, 6 are a single piece and 6 have a loose chip of 1.5 or 2 mm² beside them. The other one, at a volume of 0.45,
-has a loose piece of about 4.5 mm² beside its output, so it does not count as joined. Of all 18 on 0.5 mm cells, 17 are
-joined: 8 a single piece, 9 with chips. With no limit held, cells of 0.8 mm gave none of six joined, 0.625 mm one of
-six, and 0.5 mm seven of eight.
+Joined is not always a single piece. Of the 13, 6 are, and 7 have a loose chip of 1.5 to 4.5 mm² to take out. Of all 18
+on 0.5 mm cells, 8 are a single piece and 10 have chips. With no limit held, cells of 0.8 mm gave none of six joined,
+0.625 mm one of six, and 0.5 mm seven of eight (the other, at a volume of 0.45, has a loose piece of 9.5 mm²).
 
 **Where the limit breaks it, it is optimised again without the limit.** On cells this fine a tight limit can still leave
 a mechanism in pieces: the cheapest way to keep the stress in the cells down is to leave the hinges grey, and then
 nothing solid joins the part. So a flat robust mechanism under a limit that comes out so is run once more without
 holding the limit, and that layout is given if it is joined. The limit then only decides the force. `result.stress.runs`
 is 2, `result.stress.held` is null, and a warning says so. If the second layout is in pieces too, the first is given,
-`held` is the limit, and the warning says that a looser limit will not join it. Of the 18 runs on 0.5 mm cells, 6 were
-joined at the first run and 11 at the second. A solid is not run twice, as that would take hours: it says that it is in
-pieces.
+unless only the second's push reaches its output, and the warning says that a looser limit will not join it. (`held` is
+then the limit when the first is given, and null when the second is.) Of the 18 runs on 0.5 mm cells, 7 were joined at
+the first run and 11 at the second. A solid is not run twice, as that would take hours: it says that it is in pieces.
 
 On coarser cells nothing is run again, as nothing tried there helps. The result says it is not joined and which cells to
 try. The grid is yours to choose: it sets the time and memory a run takes, and the densities are given on it. Without

@@ -13,7 +13,7 @@ bump: minor
 - **A flat mechanism with `robust: true` and a stress or strain limit may be optimised twice.** Where holding the limit
   leaves it in pieces, on cells of a third of its filter's radius or less, it is optimised again without holding the
   limit, and that layout is given if it is joined. `stress.runs` is then 2, `stress.held` is null, and `result.warnings`
-  says so. If it is in pieces too, the first is given and the warning says that a looser limit will not help. The limit
+  says so. If it is in pieces too, the warning says so, and that a looser limit will not help. The limit
   still decides the force. Such a run takes about half as long again, and gives a part where there was no force at all.
   Its result is a different layout, so a part made from one comes out new (#1082).
 - **More mechanisms are said to barely move.** `mechanism.barelyMoves`, and its warning, now stand for an output that
@@ -30,10 +30,11 @@ robust mechanism from 1 mm cells, look at it for loose pieces.
   `corners` or `outline` then say what is wrong, `mechanism.finer` gives the cell size to try (mm), and a warning says it
   in words. So a mechanism with no limit can now have a warning where it had none.
 - `mechanism.loose`: every piece of the drawn shape that the push is not joined to, with its size, place and whether it
-  holds a support. One that holds a support, or is as large as a square of the filter's radius, makes `joined` false. A
-  smaller one is a chip: a warning gives its place, so that you can cut it out. `stress.drawn` has the same list.
+  holds a support. One that holds a support, or is as large as a bar the filter's radius wide and four times as long,
+  makes `joined` false. A smaller one is a chip: a warning gives its place, so that you can cut it out. `stress.drawn`
+  has the same list.
 - The README's "A mechanism in one piece": what was tried to join a robust mechanism, and what each gave. On cells of a
-  third of the filter's radius, 17 of 18 runs were joined, 9 of them with chips of 1 to 2 mm² to cut out.
+  third of the filter's radius, all of 18 runs were joined, 10 of them with chips of 1 to 4.5 mm² to cut out.
 
 ### Printed sizes that moved
 

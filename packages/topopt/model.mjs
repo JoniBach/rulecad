@@ -476,6 +476,12 @@ export function model(spec, options = {}) {
   return { physical, evaluate, volumeGradient, drawn, joined, cells, passive, limits: Ss ? cells * Ss.length : 0 };
 }
 
+// The least loose piece that counts as an arm of a mechanism, in squares (cubes, for a solid) of the filter's radius: a
+// member is about that radius wide, and this one four times as long. Measured on the 40 × 20 mm PLA inverter, robust, on
+// 0.5 mm cells with a filter of 1.5 mm. The chips beside whole layouts were 0.25 to 6 mm² (up to 2.7 squares), and one
+// problem's was 1.5 mm² with Node 24 and 3.25 with Node 22, so one square would part the two. The loose pieces of the
+// layouts that lack a member were 9.5 mm² (4.2 squares) and more
+const ARM = 4;
 /**
  * How a mechanism's part as drawn is joined: from the solid cells that take its push to those at its output and at a
  * support (one is enough here: spec.fixed holds them all as one), and what of the shape drawn is loose from them. Nothing
@@ -487,9 +493,9 @@ export function model(spec, options = {}) {
  *   a corner carry a force through that one node, a hinge of no width, and the stress there grows as the cells shrink;
  * - outline: 'apart' when the shape drawn at half density (outlines, or surface for a solid) comes apart between them,
  *   whatever the cells do: it is narrower than the cells where they meet at a corner or make a bar one cell thick. And
- *   when a loose piece of it is more than a chip: it holds a support, or is as large as a square (a cube, for a solid)
- *   of the filter's radius or larger, so it can be an arm of the part (issue #1082's review: an inverter with four
- *   supports, one arm of it hanging loose on its own support, was joined by the other three tests);
+ *   when a loose piece of it is more than a chip: it holds a support, or is as large as an arm (ARM, below), so the part
+ *   lacks a member it was to have (issue #1082's review: an inverter with four supports, one arm of it hanging loose on
+ *   its own support, was joined by the other three tests);
  * - loose: the pieces of that shape the pushed one is not joined to, the largest first: size (mm², or mm³ for a solid,
  *   by its grid nodes, each a cell's worth), at (its middle, mm) and support, true when it holds one.
  * The drawn shape is followed over the grid's nodes, as draw.mjs draws it (which no module here may import, as cad keeps
@@ -576,7 +582,7 @@ function joints(g, solid, phys, spec) {
     });
   }
   loose.sort((a, b) => b.size - a.size);
-  const arm = loose.some(({ size, support }) => support || size >= spec.filter ** dim * (1 - 1e-9));
+  const arm = loose.some(({ size, support }) => support || size >= ARM * spec.filter ** dim * (1 - 1e-9));
   return {
     ...(lost(
       pads,

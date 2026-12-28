@@ -431,7 +431,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   if (r.mechanism?.loose && !r.mechanism.outline) console.log(`  warning: ${chipLine(r)}`);
   if (r.mechanism && r.stress?.runs > 1)
     console.log(
-      `  optimised twice: held to the limit it came out in pieces, ${r.stress.held === null ? 'so this layout was optimised without it, and the limit only decides the push it may be given' : 'and so did the layout optimised without it, so a looser limit will not join it (this is the first of the two)'}`,
+      `  optimised twice: held to the limit it came out in pieces, ${r.stress.held === null ? `so this layout was optimised without it, and the limit only decides the push it may be given${r.mechanism.joined ? '' : '. It is in pieces too, so a looser limit will not join it'}` : 'and so did the layout optimised without it, so a looser limit will not join it (this is the first of the two)'}`,
     );
   if (r.stress?.copies)
     console.log(

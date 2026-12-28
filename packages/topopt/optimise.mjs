@@ -72,7 +72,7 @@ const MOVE = { mechanism: 0.1, other: 0.2 },
  *   (the limit the kept run held at the cells' centres: lower than the limit when it is one of those later runs); steps
  *   counts every run's. A flat robust mechanism that came out in pieces under its limit, on cells of a third of its
  *   filter or less, was optimised again without holding it: runs is then 2, and held null when that second layout,
- *   joined, is the one given (else it is in pieces too, which warnings says). For a mechanism, force and travel, the input force that takes it
+ *   joined, or at least not apart where the first was, is the one given (warnings says so, and when it is in pieces too). For a mechanism, force and travel, the input force that takes it
  *   to the limit (N) and how far
  *   its output moves then (mm), worked out from the larger of peak and drawn.judged, whichever reaches the limit first,
  *   and from the lesser of mechanism.travel and drawn.travel. Both are null, and within false, when drawn.apart is
@@ -89,7 +89,7 @@ const MOVE = { mechanism: 0.1, other: 0.2 },
  *   warnings also says;
  *   joined, with a limit or without, true when whole cells join its push to its output and a support, so does the shape
  *   drawn from them, and what is loose of that shape (loose, as drawn's above) is only chips: pieces that hold no support
- *   and are smaller than a square (a cube, for a solid) of the filter's radius; false when a part made from it would not
+ *   and are smaller than a bar as wide as the filter's radius and four times as long; false when a part made from it would not
  *   hold together, with apart, corners and outline as drawn's above (what is wrong) and finer, the cells to try (mm);
  *   unsupported: with a build direction, the share of the kept regions' material nothing holds up (0: all held up);
  *   each case's deflection is along its load (mm, compliance over the load's size), stiffness the load over that (N/mm);
@@ -160,7 +160,8 @@ export function optimise(spec, options = {}) {
 
 // A robust mechanism that came out in pieces under its limit, on cells small enough to hold a real hinge: optimised
 // again without holding the limit, which then only decides the force it may be pushed with, and that layout kept if it is
-// joined; if it is not, the first is kept, and says that a looser limit will not help. A tight limit is what broke it: the cheapest way to keep the cells' stress down is to leave the hinges
+// joined, or if its push at least reaches its output and a support where the first's did not. Else the first is kept, and
+// says that a looser limit will not help. A tight limit is what broke it: the cheapest way to keep the cells' stress down is to leave the hinges
 // grey, and nothing solid then joins the part. On coarser cells the first run stands, and says which cells to give. A
 // solid is not run twice: that would take hours, and only flat ones were measured
 function unheld(spec, options, first) {
@@ -172,22 +173,19 @@ function unheld(spec, options, first) {
       hold: false,
       ...(onStep ? { onStep: (st) => onStep({ ...st, step: done + st.step, steps: done + st.steps }) } : {}),
     }),
-    kept = again.mechanism.joined ? again : first,
+    { joined, apart } = again.mechanism,
+    kept = joined || (first.mechanism.apart && !apart) ? again : first,
     warnings = [
-      ...(kept === again
-        ? [
-            'Held to its limit this mechanism came out in pieces, so it was optimised again without it. The layout given is not shaped by the limit, which only decides the force it may be pushed with',
-          ]
-        : [
-            'Held to its limit this mechanism came out in pieces. It was optimised again without holding it, and that layout is in pieces too, so a looser limit will not join it. The layout given is the first',
-          ]),
+      kept === first
+        ? 'Held to its limit this mechanism came out in pieces. It was optimised again without holding it, and that layout is in pieces too, so a looser limit will not join it. The layout given is the first'
+        : `Held to its limit this mechanism came out in pieces, so it was optimised again without it. ${joined ? '' : 'That layout is in pieces too, so a looser limit will not join it, but its push reaches its output and a support, so it is the one given. '}The layout given is not shaped by the limit, which only decides the force it may be pushed with`,
       // (nor will a looser limit make the first move further)
       ...(kept.warnings ?? []).map((w) => w.replace(LOOSER, '')),
     ];
   return {
     ...kept,
     stress: { ...kept.stress, held: kept === again ? null : spec.stress, runs: 2 },
-    ...(warnings.length ? { warnings } : {}),
+    warnings,
     steps: done + again.steps,
     seconds: first.seconds + again.seconds,
   };

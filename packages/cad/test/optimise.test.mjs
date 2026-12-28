@@ -1131,10 +1131,7 @@ test('a robust problem: cad optimise reports the design made a little thin and a
     // pieces, and it says so: that a second run was made, and that neither a looser limit nor finer cells alone will do
     const twice = joining('twice', { filter: 3, strain: 0.003, steps: 60 });
     assert.deepEqual([twice.mechanism.joined, twice.stress.runs], [false, 2], twice.text);
-    assert.match(
-      twice.text,
-      /optimised twice: .* and so did the layout optimised without it, so a looser limit will not/,
-    );
+    assert.match(twice.text, /optimised twice: .* so a looser limit will not join it/);
     assert.match(twice.text, /smaller filter/);
     assert.doesNotMatch(twice.text, /or with a looser stress/);
     // A chip kept apart from the rest is named, with its place, and it is not within its limit until that is taken out
@@ -1708,10 +1705,8 @@ test('what an optimisation will take: a mechanism that may be optimised twice is
       output: {},
       ...more,
     }).line;
-  assert.match(
-    line(),
-    /up to 700 steps, and as many again if its limit leaves it in pieces: expect about 2 minutes \(about 4 minutes for both\) and \d+ MB/,
-  );
+  assert.match(line(), /up to 700 steps, and as many again if its limit leaves it in pieces: expect/);
+  assert.match(line(), /expect about 2 minutes \(about 4 minutes for both\) and \d+ MB/);
   // (a small one's two times read the same, and are said once)
   assert.match(line({ grid: { nx: 40, ny: 20, h: 0.5 } }), /leaves it in pieces: expect under a minute and \d+ MB/);
   // One that is only ever run once: no limit, not robust, not a mechanism, a solid, or cells too coarse for a second run

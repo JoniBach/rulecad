@@ -237,8 +237,8 @@ function mechanismHolds(spec, r) {
   );
   // Joined only at corners, or in pieces in the outline drawn from it, it says so whether it keeps to its limit or not
   const shape = outlineJoins(spec, r.density);
-  const arms = shape.loose.filter((p) => p.support || p.size > 1.3 * spec.filter ** 2),
-    chips = shape.loose.filter((p) => !p.support && p.size < 0.7 * spec.filter ** 2);
+  const arms = shape.loose.filter((p) => p.support || p.size > 1.3 * 4 * spec.filter ** 2),
+    chips = shape.loose.filter((p) => !p.support && p.size < 0.7 * 4 * spec.filter ** 2);
   // (between the two sizes the result's own count of it, by its grid's nodes, may fall either way)
   if (!shape.joined || arms.length)
     assert.equal(drawn.outline, 'apart', `the outline, ${shape.loops} loops: ${figures}`);
@@ -334,7 +334,7 @@ test('a mechanism with an arm loose on a support of its own is in pieces, though
     }),
     r = optimise(spec),
     { joined, apart, corners, loose } = r.mechanism,
-    arms = outlineJoins(spec, r.density).loose.filter((p) => p.support || p.size > 1.3 * 9);
+    arms = outlineJoins(spec, r.density).loose.filter((p) => p.support || p.size > 1.3 * 4 * 9);
   t.diagnostic(JSON.stringify({ within: r.stress.within, runs: r.stress.runs, ...r.mechanism, warnings: r.warnings }));
   mechanismHolds(spec, r);
   if (arms.length) assert.deepEqual([joined, r.stress.within], [false, false], JSON.stringify(r.mechanism));
@@ -522,11 +522,12 @@ test('a loose piece of the shape drawn puts a mechanism in pieces when it can be
   const part = (i, j) => (i < 2 && j < 4) || j === 2 || j === 3,
     also = [{ at: [6.5, 7.5], size: [1, 1] }],
     sound = { apart: undefined, corners: undefined, outline: undefined };
-  for (const [what, block, joints, loose] of [
+  for (const [what, block, joints, loose, supports = also] of [
     ['nothing beside it', () => false, sound, []],
     ['a chip of two cells by two', (i) => i > 1 && i < 4, sound, [{ support: false }]],
     ['a chip that holds the other support', (i) => i > 5 && i < 8, { ...sound, outline: 'apart' }, [{ support: true }]],
-    ['a block of five cells by two', (i) => i < 5, { ...sound, outline: 'apart' }, [{ support: false }]],
+    ['a block of five cells by two', (i) => i < 5, sound, [{ support: false }]],
+    ['a bar of twelve cells by two', () => true, { ...sound, outline: 'apart' }, [{ support: false }], []],
     [
       'both a chip and an arm on the other support',
       (i) => (i > 0 && i < 3) || (i > 5 && i < 11),
@@ -534,7 +535,7 @@ test('a loose piece of the shape drawn puts a mechanism in pieces when it can be
       [{ support: true }, { support: false }],
     ],
   ]) {
-    const one = byHand((i, j) => part(i, j) || (j > 5 && block(i)), { filter: 1.5, also }),
+    const one = byHand((i, j) => part(i, j) || (j > 5 && block(i)), { filter: 1.5, also: supports }),
       drawn = outlines(one.spec.grid, one.density).filter((l) => area(l) > 0);
     assert.deepEqual(one.joints, joints, what);
     assert.equal(drawn.length, 1 + loose.length, `${what}: its outline`);

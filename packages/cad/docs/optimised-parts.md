@@ -117,8 +117,8 @@ with numbers as expressions like an object's (schema: `schemas/problem.schema.js
 
   Small loose chips can be drawn beside a mechanism that is joined. A warning gives the size and place of each
   (`mechanism.loose`). Cut them out of the part: they carry nothing, and `cad check` finds any that are left. Until then
-  `stress.within` is false. A loose piece that holds a support, or is as large as a square of the filter's radius,
-  counts as an arm of the part, and `joined` is false.
+  `stress.within` is false. A loose piece that holds a support, or is as large as a bar the filter's radius wide and
+  four times as long, counts as an arm the part lacks, and `joined` is false.
 
   A flat robust mechanism that its limit leaves in pieces on such fine cells is optimised again without holding the
   limit, which then only decides the push. `cad optimise` says when it did, and when that layout is in pieces too, so
