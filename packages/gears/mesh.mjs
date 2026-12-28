@@ -2,7 +2,7 @@
 // tips and the backlash, each with a finding. What differs from one kind of gear to the next (an outer gear, a ring, a
 // rack) is read from the second gear's entry in GEAR_KINDS (kinds.mjs); what is here holds for any of them.
 import { refuse } from '@rulecad/fea';
-import { isNum, shown, fmt, handed } from './checks.mjs';
+import { isNum, shown, fmt, handed, whole } from './checks.mjs';
 import { gearModel, bevelModel } from './core.mjs';
 import { kindOf } from './kinds.mjs';
 
@@ -288,6 +288,7 @@ export function mesh(a, b, o = {}) {
 export function bevelMesh(a, b) {
   handed('bevelMesh', 'a', a, "give each gear's parameters as an object ({ module, teeth, … })");
   handed('bevelMesh', 'b', b, "give each gear's parameters as an object ({ module, teeth, … })");
+  whole('bevelModel', 'teeth', b.teeth, 6); // (else a's model would refuse it as its mate, a name nobody gave)
   const ga = bevelModel({ ...a, mate: b.teeth }),
     gb = bevelModel({ ...b, mate: a.teeth });
   const out = [],

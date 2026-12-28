@@ -91,6 +91,37 @@ const CASES = [
     0.2,
     /^strength: torque is in N·mm \(newton millimetres\): 0\.2 N·mm is 0\.0002 N·m/,
   ],
+  // the parameter at fault is named, and not one worked out from it that nobody gave
+  [() => G.spur({ teeth: 20, width: 5 }), 'gears.input', 'module', undefined, /^spur: module is a size above 0/],
+  [() => G.rack({ teeth: 20, width: 5 }), 'gears.input', 'module', undefined, /^rack: module is a size above 0/],
+  [
+    () => G.spur({ module: -1, teeth: 20, width: 5, chamfer: 0.1 }),
+    'gears.input',
+    'module',
+    -1,
+    'spur: module is a size above 0 (got -1)',
+  ],
+  [
+    () => G.spur({ ...pinion, width: 5, chamfer: NaN }),
+    'gears.input',
+    'chamfer',
+    NaN,
+    'spur: chamfer is a size in mm (0 or more), or [bed face, top face] (got NaN)',
+  ],
+  [
+    () => G.bevelMesh(pinion, { module: 1 }),
+    'gears.input',
+    'teeth',
+    undefined,
+    'bevelModel: teeth is a whole number of 6 or more (got nothing)',
+  ],
+  [
+    () => G.compoundPlanetary({ module: 0.3, ratio: 40, printInPlace: true }),
+    'gears.input',
+    'gap',
+    undefined,
+    /^compoundPlanetary: gap is the print gap each side.*\(got nothing\)$/,
+  ],
   // sound parameters that make no gear, or no pair, together
   [
     () => G.gearModel({ module: 1, teeth: 8 }),

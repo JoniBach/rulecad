@@ -829,7 +829,10 @@ function chamfers(what, p, width) {
   const most = 0.25 * p.module,
     c = p.chamfer ?? Math.min(D('chamfer'), most),
     pair = Array.isArray(c) ? c : [c, 0]; // (the default: no more than the teeth can lose)
-  if (pair.length !== 2 || !pair.every((x) => isNum(x) && x >= 0))
+  const sound = pair.length === 2 && pair.every((x) => isNum(x) && x >= 0);
+  // (the default and the most are a share of the module: where it is at fault, it is refused, and not the chamfer)
+  if ((!sound && p.chamfer == null) || (sound && pair.some((x) => x > most))) size(what, 'module', p.module);
+  if (!sound)
     refuse('gears.input', `${what}: chamfer is a size in mm (0 or more), or [bed face, top face] (got ${shown(c)})`, {
       field: 'chamfer',
       got: c,

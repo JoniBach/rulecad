@@ -517,12 +517,12 @@ function printedInPlace(what, spec, m, pa) {
     refuse(
       'gears.input',
       `${what}: gap is the print gap each side, above 0 and under half the module (${fmt(m / 2)} mm) (got ${shown(spec.gap)})`,
-      { field: 'gap', got: gap },
+      { field: 'gap', got: spec.gap },
     );
   if (!(typeof helix === 'number' && helix >= 10 && helix <= 45))
     refuse('gears.input', `${what}: helix is the herringbone's angle, from 10 to 45° (got ${shown(spec.helix)})`, {
       field: 'helix',
-      got: helix,
+      got: spec.helix,
     });
   // The gap normal to a flank: the transverse backlash j_t at the pitch circle, times cos α_t across the involute,
   // times cos β_b along the helix (ISO/TR 10064-2: j_bn = j_t cos α_t cos β_b), shared by the two flanks of a space
