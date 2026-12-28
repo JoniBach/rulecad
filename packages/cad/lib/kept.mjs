@@ -5,9 +5,10 @@
 // How many and how much: the kit's largest launcher makes a handful of stages, its physics about 5 MB and its flood's
 // probe about 9 (November 2026); a lamina makes at most four (kinematics, physics, frame, flood probe). Below the 60
 // each design's folder of the cache keeps (design.mjs STAGES_KEEP), so one reply never pushes all the design's own out.
-import fs from 'node:fs';
-import path from 'node:path';
-import crypto from 'node:crypto';
+import fs from '#fs';
+import path from '#path';
+import crypto from '#crypto';
+import { utf8Length } from './bytes.mjs';
 
 /**
  * The text of the kept file `<k>.json` directly in the cache folder `dir`, as the sandbox's runner reads a stage or a
@@ -101,7 +102,7 @@ export function keeper(most) {
   return {
     kept,
     put: (k, text) => {
-      const n = Buffer.byteLength(text, 'utf8'),
+      const n = utf8Length(text),
         had = k in size;
       if ((had ? count : count + 1) > most.count || bytes - (size[k] || 0) + n > most.bytes) return;
       if (!had) count++;
@@ -110,4 +111,21 @@ export function keeper(most) {
       kept[k] = text;
     },
   };
+}
+
+/** The form of a stage's key, as the stage cache makes it: a stage's name, a dash and the 64 hex digits of a SHA-256. */
+export const STAGE_KEY = /^[a-z][a-z0-9 _-]{0,39}-[0-9a-f]{64}$/;
+
+/** The form of a route's key, as @rulecad/pcb's route cache makes it: the 64 hex digits of a SHA-256. */
+export const ROUTE_KEY = /^[0-9a-f]{64}$/;
+
+/**
+ * The file a stage of the cache is kept in, or null when its key would put it anywhere but directly in `dir`.
+ * @param {string} dir the stages folder @param {unknown} key @returns {string | null}
+ */
+export function stageFile(dir, key) {
+  if (typeof key !== 'string' || !key) return null;
+  const file = path.resolve(dir, `${key}.json`),
+    rel = path.relative(path.resolve(dir), file);
+  return rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..') && path.basename(rel) === rel ? file : null;
 }

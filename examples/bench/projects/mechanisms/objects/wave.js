@@ -11,7 +11,6 @@ export function main (v) {
   const printer = { line: v.x1c.line, layer: v.x1c.layer, wall_min: v.x1c.wall_min }
   const p = { span: v.span, pitch: v.pitch, turns: v.turns, thickness: v.leg_t, bend: v.bend_t, smooth: v.smooth, fillet: v.round }
   const R = v.pitch / 2, top = (v.turns - 1) * v.pitch, lo = 0 - R - v.bend_t / 2 - v.room, hi = v.span + R + v.bend_t / 2 + v.room
-  const end = f.ports('waveSpring', p).end.at
   // The base under the first leg, the channel's walls either side of the bends, the plunger over the last leg
   // The base holds the first leg only, clear of the first bend below; the plunger caps the last leg only, with wings
   // over the last bend that slide in the channel and meet ledges on its walls before the spring is squashed too far

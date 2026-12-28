@@ -48,10 +48,8 @@ test('cad rules check names a kit figure newer than the copy, and a copy that is
     assert.equal(changed.level, 'info');
     const said = cad.run('rules', 'check', 'mx');
     assert.equal(said.status, 0, 'a note never fails a set');
-    assert.match(
-      said.stdout,
-      /mx: NOTE {2}the kit's mx has a newer figure than your copy for cutout \(13\.8 here, 14 in the kit's, checked 2026-10-11\)/,
-    );
+    assert.match(said.stdout, /mx: NOTE {2}the kit's mx has a newer figure than your copy for cutout/);
+    assert.match(said.stdout, /for cutout \(13\.8 here, 14 in the kit's, checked 2026-10-11\)/);
     assert.match(said.stdout, /cad rules update mx/);
     assert.match(said.stdout, /\(rules\.changed\)/);
     assert.doesNotMatch(said.stdout, /rules\.same/);

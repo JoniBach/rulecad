@@ -3,6 +3,133 @@
 What changed in each release, for someone upgrading a workspace. A **drilled size** here is a dimension the fab
 makes (a hole's diameter in the drill file). Each release says whether any drilled or printed size moved, and why.
 
+## 0.15.1: follows @rulecad/fixings 0.10.0
+
+### Changed
+
+- Takes @rulecad/fixings 0.10.0.
+
+## 0.15.0: a board with its routes kept builds without the router; every export described; homepage on the docs site; a KiCad board read in named steps; thread sets handed to fixings; A mounting hole's unknown thread keeps @rulecad/fixings' refusal code; a part given no schematic place is placed automatically; a written stability policy; a via in a pad is held to the fab's via sizes whatever its shape
+
+### Fixed
+
+- A board whose routes are all kept in the route cache (`RULECAD_ROUTE_CACHE`, or a workspace's `.cache/routes`) now
+  builds where the autorouter isn't installed. The router used to be loaded before the cache was read, and a route
+  was kept under the version of the router found installed, so a machine without it stopped with "the autorouter
+  isn't installed" even when the route was there. The cache is now read first, under the router version pcb names
+  (the only one it routes with), and the router is loaded only for a route that isn't kept. A kept route that still
+  needs a repair needs the router too, and says so with the install line.
+- pcb's documents no longer give `jscad-electronics`, which pcb stopped installing, as a reason for its Node 24
+  floor: the floor stays, because `circuit-to-svg` asks for Node 24.
+
+Upgrading: nothing to change. Routes kept by a router installed at the version pcb names are found as before. No
+copper, hole or printed size moves.
+
+- Sixteen exports that had a plain comment or none (`views`, `png`, `schematicPng`, `render`, `solids`, `outputs`,
+  `fromLayout`, `laneOrder`, `pico`, `picoPin`, `picoGpio`, `do35`, `stripModel`, `padsOnBoard`, `viaHoleGaps`,
+  `sourceEdgeGap`) and `codes` say what they are in their JSDoc. Every export now has a sentence of its own on the
+  package's new reference page on the docs site (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and
+  in an editor's hover (#433).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- A part made with `mx()`, `pico()`, `hybridSwitch()` or `do35()` and given no place on the schematic was drawn there
+  at no position at all: its symbol, its pins and its labels had no x and y, so the schematic's picture and KiCad file
+  were wrong. Such a part is now placed automatically, in the rows a clone's parts go in, and so is any part whose
+  `sch` gives no `x` and `y` (one that only names its pins, say). A switch or a diode placed this way keeps its wires
+  and its nets' names, and a chip placed this way carries each net's name on its pin once.
+- A net's name reads the same at every pin on the schematic: a `/` before it, as KiCad writes a net of a sheet, is left
+  off at a switch and a diode as it already was at a chip placed automatically. Two chips placed automatically and
+  joined by a drawn track that is in no net are now labelled at both ends; before, nothing showed the connection.
+
+Upgrading: nothing to change. A part whose `sch` gives an `x` and a `y` stays where it was; a label that began with a
+`/` loses it. Only the schematic is touched: no copper, hole or printed size moves.
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/pcb/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- `fromKicadPcb()` is cut into named steps (the outline, each part, its pads, its holes, the nets, the planes), and
+  reads every board as before (#886).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- @rulecad/fixings now loads its thread sets when asked. `mountHole` cannot wait for a load, so pcb reads every
+  thread set fixings knows as it starts, each by its name in fixings' index, and hands them to it: `mountHole('M2',
+  ...)` works as it did.
+
+Upgrading: nothing to change. No printed size moves.
+
+- `mountHole` given a thread `@rulecad/fixings` cannot read is refused in the words it always had, now carrying
+  fixings' code, field and value (`fixings.name` for a thread it has no rule set for).
+
+Upgrading: nothing to do. No printed size moves.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+- The board check now holds every via to the fab's smallest via hole and via pad, whatever its shape. A plated hole
+  inside a surface pad of its own pin (a chip's thermal via) was compared only when it was a round hole in a round
+  pad: a slotted one, or one in a rectangular or oval pad, always passed. Its hole is now read by its narrowest drill
+  (a slot's narrow side) and its pad by its smallest copper width (a rectangle's or an oval's smaller side, an
+  outline's narrowest way across), and `pcb.via.size` gives those two figures as `hole` and `pad`.
+- In a pad drawn as an outline that is not convex (an L, or one with a notch), a slot's copper ring is now measured
+  all along the slot, not only at its two ends, so the narrowest place beside the slot's middle is found. A slot whose
+  middle crosses a notch in its pad is said to break out of the pad.
+
+Upgrading: a board with an undersized slotted via in a pad, or with a slot whose ring is thin mid-way in an L-shaped
+or notched pad, passed `pcb.via.size` or `pcb.ring` before and fails now; that is why this is a minor and not a
+patch. Round vias, and holes in round, oval, rectangular and convex pads, are judged as before. Only the check
+changes: no copper, hole or printed size moves.
+
+## 0.14.0: Type declarations shipped; The README says where the KiCad tests run; Finding codes listed with their meaning and fix; mount is mountHole, grid is keyGrid and bounds is outlineBox; README examples are run by a test
+
+### Fixed
+
+- `@rulecad/pcb` now ships type declarations (`pcb.d.mts`, one beside each module, and `codes.d.mts`), named in its
+  `exports` with a `types` condition. Before, a TypeScript project that imported it was refused ("could not find a
+  declaration file") and an editor showed no help.
+- `fabFiles`, `kicadFiles`, `pinHeaders` and `clearLabels` now say the options they read (`source`, `clearance`,
+  `track`, `edgeExempt`; a header's sizes; a label's `reach`, `area` and the rest) and what they give.
+
+Upgrading: nothing to do in JavaScript. TypeScript users get the types, and may see new errors where their code relied
+on the package being untyped. Many board functions still take and give plain objects. No board, file or check changes.
+
+- A test now runs the README's JavaScript examples as written, each copied into a file of its own (#431). The pad
+  data `fromKicad` gives, written out to read, is marked not to be run, with that reason beside it; nothing in what
+  the README shows has changed.
+
+Upgrading: nothing to change; no printed size moves.
+
+### Changed
+
+- The README says that the files `kicadFiles` writes need KiCad 9 or later, and that pcb's tests of KiCad's
+  design-rule check and fab files skip in the ordinary test runs (no KiCad there) and run in a CI job of their own
+  with KiCad 10 installed. Documentation only: no code or printed size changes.
+
+- `mount(thread, x, y)` is now `mountHole`: @rulecad/motors' `mount` cuts a motor's mount into a part (#490). Its
+  refusals name `mountHole`. In a cad design `v.pcb.mountHole` reads the workspace's thread sets, as `v.pcb.mount` did.
+- `grid(rows, cols, pitch)` is now `keyGrid`: @rulecad/fea's `grid` is a grid of cells for an analysis.
+- `bounds(points)` is now `outlineBox`: it gives an outline's centre, width and height, where @rulecad/fea/geom's and
+  @rulecad/printcheck's `bounds` give the lowest and highest corners (`{ lo, hi }`).
+
+Upgrading: `mount`, `grid` and `bounds` still work for one more release and are the same functions; move to the new names. No
+board changes.
+
+### Added
+
+- `@rulecad/pcb/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
 ## 0.13.2: follows @rulecad/fixings 0.7.0
 
 ### Changed

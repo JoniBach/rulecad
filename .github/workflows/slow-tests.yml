@@ -1,7 +1,8 @@
 # The slowest end-to-end tests, which the test workflow skips: the EXAMPLES.md walk-through (about half an hour alone),
 # the bench's quadruped checked whole as leg/crawl and leg/quadruped (about half an hour each, a file each so that they
-# run side by side), the fresh --machine workspaces checked from end to end (three to five minutes each) and the
-# examples sweep (test/examples-sweep.test.mjs: every example design's cad check compared with
+# run side by side), the frames and machines guides replayed (docs/guides, a few minutes each), the fresh
+# --machine workspaces checked from end to end (three to five minutes each) and the examples sweep
+# (test/examples-sweep.test.mjs: every example design's cad check compared with
 # examples/expected-findings.json, so that an example which comes to fail or gains a warning shows). They are
 # marked SLOW in their files and run when RULECAD_SLOW_TESTS is set; node scripts/test.mjs --slow runs the files that
 # hold them, with it set.
@@ -24,6 +25,10 @@ on:
       - packages/cad/EXAMPLES.md
       - packages/cad/test/coupons.test.mjs
       - packages/cad/test/examples.test.mjs
+      - docs/guides/building-frames.md
+      - docs/guides/machines.md
+      - packages/cad/test/docs-guides.test.mjs
+      - packages/cad/test/guide-replay.mjs
       - packages/create-rulecad/test.mjs
       - packages/cad/test/bench-leg-*.test.mjs
       - examples/expected-findings.json
@@ -51,8 +56,11 @@ jobs:
           - { os: macos-latest, node: 24 }
           - { os: windows-latest, node: 24 }
     runs-on: ${{ matrix.platform.os }}
-    # (the walk-through and the two leg checks, about half an hour each, beside each other, and the examples sweep beside
-    # them: about an hour, longer on a night when the kit's code changed what an optimisation works out)
+    # (the walk-through and the two leg checks beside each other, and the examples sweep beside them: under an hour on
+    # most nights, longer when the kit's code changed what an optimisation works out. The limit is set by macOS, whose
+    # runners differ the most: from 29 November to 25 December 2026 its job took 14 to 144 minutes, 39 and 133 on one
+    # commit, so 180 leaves 36 minutes past the longest. scripts/test.mjs says the same of one file's limit, SLOW_LIMIT,
+    # and why macOS runs every night rather than on some.)
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

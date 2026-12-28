@@ -14,10 +14,10 @@
 //   build being made again (cad's own assembly and plate files are taken by their names alone: projectDigest's note
 //   says why). The cost: an edit to any file of a
 //   project builds its sandboxed designs again, not only those that import it.
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL, fileURLToPath } from 'node:url';
+import crypto from '#crypto';
+import fs from '#fs';
+import path from '#path';
+import { pathToFileURL, fileURLToPath } from '#url';
 import { host, readOwnText, hashOwnFile } from './host.mjs';
 import { codeOnly } from './code-text.mjs';
 

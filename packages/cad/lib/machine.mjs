@@ -18,6 +18,7 @@ import { chainOf, accuracyOf, sample, jacobianError } from './task.mjs';
 import { paths } from './workspace.mjs';
 import { writeOutput } from './own-files.mjs';
 import { top } from './helpers.mjs';
+import { jointDrive, jointSlides, jointTurns } from './joint-kinds.mjs';
 
 // The acceleration a description carries where the task gives none and its motors give no figure to plan on (a rule
 // set with no rotor inertia), and the tool's speed where the task gives none: LOAD_CHECK.accel and LOAD_CHECK.speed
@@ -36,6 +37,13 @@ const plotFigures = (s, m) => [
 const num = Number.isFinite,
   r6 = (x) => +Number(x).toFixed(6),
   n3 = (x, d = 2) => String(Number(x.toFixed(d)));
+// The task's figures as the description carries them: worked out (s.task, not the assembly's expressions) and rounded, so
+// that a program reading the file finds numbers without a sum's last digits
+const figures = (x) => {
+  if (typeof x === 'number') return r6(x);
+  if (Array.isArray(x)) return x.map(figures);
+  return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, figures(v)])) : x;
+};
 
 // One driven joint as an axis: its motor, the steps it takes a degree (or mm) through its train, and the fastest it steps
 function axisOf(s, id) {
@@ -48,7 +56,7 @@ function axisOf(s, id) {
     throw new Error(`${s.project}/${s.name}: joint ${id} has no stepper driving it, and a step file needs one`);
   const micro = d.spec.microsteps ?? 16,
     per = (360 / d.model.stepAngle) * micro,
-    stepsPerUnit = j.type === 'prismatic' ? (per * t.ratio) / t.slide / 360 : (per * t.ratio) / 360;
+    stepsPerUnit = jointSlides(j) ? (per * t.ratio) / t.slide / 360 : (per * t.ratio) / 360;
   const rpm = workingSpeed(d.model, d.spec, d.supply),
     maxRate = (rpm / 60) * per,
     home = spec.home;
@@ -70,7 +78,7 @@ function axisOf(s, id) {
     microsteps: micro,
     ratio: r6(t.ratio),
     stepsPerUnit: r6(stepsPerUnit),
-    unit: j.type === 'prismatic' ? 'mm' : 'deg',
+    unit: jointDrive(j).unit,
     limits: (j.limits ?? j.dofs[0].slice(0, 2)).map(r6),
     maxRate: Math.round(maxRate),
     homing,
@@ -174,12 +182,12 @@ export function machineOf(s) {
     motion = s.motion;
   const axes = c.names.map((id) => axisOf(s, id));
   const kinematics =
-    c.names.length === 2 && motion.joints.filter((j) => c.names.includes(j.id)).every((j) => j.type === 'revolute')
+    c.names.length === 2 && motion.joints.filter((j) => c.names.includes(j.id)).every(jointTurns)
       ? 'scara'
-      : motion.joints.filter((j) => c.names.includes(j.id)).every((j) => j.type === 'prismatic')
+      : motion.joints.filter((j) => c.names.includes(j.id)).every(jointSlides)
         ? 'cartesian'
         : 'serial';
-  const pen = s.a.task.pen ?? null;
+  const { sheet, region, volume, pen } = s.task;
   return {
     format: 'rulecad.machine/1',
     name: `${s.project}/${s.name}`,
@@ -189,16 +197,16 @@ export function machineOf(s) {
     axes,
     controller: controllerSummary(controllerOf(s.a)),
     task: {
-      sheet: s.a.task.sheet ?? null,
-      region: s.a.task.region ?? null,
-      volume: s.a.task.volume ?? null,
+      sheet: figures(sheet ?? null),
+      region: figures(region ?? null),
+      volume: figures(volume ?? null),
       speed: s.task.speed,
       accuracy: s.task.accuracy,
       accel: plan.accel ?? DEFAULT_ACCEL,
       ...(s.task.blockTime ? { blockTime: s.task.blockTime } : {}),
       _why: { accel: accelWhy(plan) },
     },
-    ...(pen ? { pen } : {}),
+    ...(pen ? { pen: figures(pen) } : {}),
   };
 }
 

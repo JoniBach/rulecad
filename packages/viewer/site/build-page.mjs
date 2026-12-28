@@ -1,12 +1,17 @@
 import { $, el } from './common.mjs';
+// (one fastening of a step in words, the fit, its screws, the key and how tight: the function cad order writes with,
+// so the page and cad say the same of a printed bolt)
+import { fastenerText } from './model-link/model-link.mjs';
 
 // ---------- the build page ----------
-// One fastening of a step: the fit, its screws by count and name, the key that turns them and how tight (as cad order says it)
-const fastenerText = (f) =>
-  `${f.fit}${f.fastener ? ` (${f.count != null ? `${f.count} × ` : ''}${f.fastener})` : ''}${f.key ? ` with ${/^[aeiou8]/i.test(f.key) ? 'an' : 'a'} ${f.key}` : ''}${f.tighten ? `, ${f.tighten.given ? `to ${f.tighten.torque} N m` : f.tighten.load ? `to ${f.tighten.torque} N m (what the joint's load leaves the thread)` : f.tighten.thread ? `to ${f.tighten.torque} N m at most (half what the thread strips at)` : `to ${f.tighten.torque} N m at most (half what the seat takes)`}` : ''}`;
 // A link as the whole project, beside the model: what to buy, the plates, the wiring sheet, the assembly steps (each
 // showing the model at that step, the new part held off along its way on) and the machine's settings. All of it the
 // link's data, written as text.
+// What this takes apart of the link's build (each list it goes through, each object it reads a field of, each number
+// it does sums on) is what @rulecad/model-link checks a link for before the page is given it: BUILD_SECTIONS in its
+// fields-machine.mjs. packages/viewer/test/build-sections.test.mjs keeps the two in step (issue #657): it runs this
+// function over a full build page and fails on anything taken apart here that the table does not hold, and on anything
+// held there that is never read here. Change the two together.
 export function buildPage(model, { apply, view, foot, narrow, panel, spin }) {
   const box = $('build'),
     b = model.build,
@@ -97,19 +102,29 @@ export function buildPage(model, { apply, view, foot, narrow, panel, spin }) {
             L.wires.map((x) => [x.length, x.gauge ?? 'not given', x.runs.join(', ')]),
           ),
         );
-      if (L.printed?.length)
+      // (each plastic under its own heading; a part that names none, or a list from before parts did, in the project's)
+      const plasticOf = (x) => x.material ?? L.totals.material;
+      for (const plastic of new Set((L.printed ?? []).map(plasticOf)))
         kids.push(
-          el('h3', null, `Printed (${L.totals.material})`),
+          el('h3', null, `Printed (${plastic})`),
           table(
             ['Grams', 'Minutes', 'Part'],
-            L.printed.map((x) => [x.grams, x.minutes, x.id]),
+            L.printed.filter((x) => plasticOf(x) === plastic).map((x) => [x.grams, x.minutes, x.id]),
+          ),
+        );
+      if (L.unprinted?.length)
+        kids.push(
+          el('h3', null, 'Not printed'),
+          table(
+            ['Grams', 'Material', 'Part'],
+            L.unprinted.map((x) => [x.grams, x.material, x.id]),
           ),
         );
       kids.push(
         el(
           'p',
           null,
-          `${L.totals.printedGrams} g printed, about ${L.totals.minutes} min of printing, ${L.totals.fixingsGrams ? `${L.totals.fixingsGrams} g of fixings, ` : ''}${L.totals.machineGrams} g as a machine${L.totals.noMassFor ? ` (no mass for ${L.totals.noMassFor.join(', ')})` : ''}.`,
+          `${L.totals.printedGrams} g printed, about ${L.totals.minutes} min of printing, ${L.totals.unprintedGrams ? `${L.totals.unprintedGrams} g not printed, ` : ''}${L.totals.fixingsGrams ? `${L.totals.fixingsGrams} g of fixings, ` : ''}${L.totals.machineGrams} g as a machine${L.totals.noMassFor ? ` (no mass for ${L.totals.noMassFor.join(', ')})` : ''}.`,
         ),
       );
       parts.push(section('What to buy', ...kids));

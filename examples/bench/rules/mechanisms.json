@@ -1,0 +1,14 @@
+{
+  "_doc": "What the mechanisms printed flat share: how tall they print, their frames' walls, and how their flexures are held and rounded. A figure one mechanism alone uses stays in it.",
+  "name": "mechanisms",
+  "rules": {
+    "height": {"value": 6, "unit": "mm", "rule": "How tall a mechanism prints: its flexures' width, so it sets their force", "kind": "default", "source": "The mechanisms' design (examples/bench/projects/mechanisms/README.md)", "checked": "2026-12-25"},
+    "wall": {"value": 3, "unit": "mm", "rule": "A frame's walls", "kind": "default", "source": "The mechanisms' design (examples/bench/projects/mechanisms/README.md)", "checked": "2026-12-25"},
+    "block": {"value": 3, "unit": "mm", "rule": "The blocks a flexure is held by: stiff beside its leaves", "kind": "default", "source": "The mechanisms' design (examples/bench/projects/mechanisms/README.md)", "checked": "2026-12-25"},
+    "round": {"value": 1, "unit": "mm", "rule": "Rounds where flexures meet blocks, and on every inside corner", "kind": "default", "source": "The mechanisms' design (examples/bench/projects/mechanisms/README.md)", "checked": "2026-12-25"},
+    "taper": {"value": 0.6, "rule": "How far a guide's leaves taper towards their middles (0 a bar, 1 uniform strength)", "kind": "default", "source": "The mechanisms' design (examples/bench/projects/mechanisms/README.md)", "checked": "2026-12-25"},
+    "guide_gap": {"value": 6, "unit": "mm", "rule": "Between a guide's two leaves", "kind": "default", "source": "The mechanisms' design (examples/bench/projects/mechanisms/README.md)", "checked": "2026-12-25"},
+    "mover": {"value": 6, "unit": "mm", "rule": "The width of the part a guide carries: a key's stem, a latch's plunger", "kind": "default", "source": "The mechanisms' design (examples/bench/projects/mechanisms/README.md)", "checked": "2026-12-25"},
+    "upright": {"value": 90, "unit": "deg", "rule": "A leaf that stands straight out from the way its mechanism moves", "kind": "derived", "source": "Geometry", "checked": "2026-12-25"}
+  }
+}

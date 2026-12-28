@@ -51,7 +51,7 @@ export function pipParts (v) {
   // (the held stage's teeth run straight for s0 before they turn, so where the housing's underside and the planets'
   // upper step widen at 45° the teeth don't twist as well: the two together lean past what prints)
   const g = v.clear, c = v.chamfer, a = b.centre, z1 = v.low + g, top = z1 + v.high, s0 = v.straight
-  const tipP1 = b.planet.model.tip / 2, tipP2 = b.planet2.model.tip / 2, rootR1 = b.ring.model.root / 2, rootR2 = b.ring2.model.root / 2
+  const tipP1 = b.planet.model.tip / 2, tipP2 = b.planet2.model.tip / 2
   const reach = a + tipP1 + g // the planets' upper step, at its widest, and a gap
   const under = z1 + g + a + tipP2 + g // the housing's underside: z = under − r, a gap above the planets' lower step everywhere
   const roofAt = top + g + reach // the roof's underside: z = roofAt − r, a gap above the planets' tops

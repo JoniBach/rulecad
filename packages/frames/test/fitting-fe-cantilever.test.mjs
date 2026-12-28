@@ -4,6 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fittingFE } from '../frames.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 // A cantilever L long, t thick (the thinnest member, three cubes across it, as the fittings are sized) and w wide, held
 // over its end x = 0 and pulled across its thickness at x = L. Its peak away from the first 2t of it (the stretch

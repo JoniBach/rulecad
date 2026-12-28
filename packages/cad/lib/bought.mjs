@@ -1,14 +1,16 @@
 // Bought parts in assemblies: a bearing, a switch, a driver, a board, a supply or a frame's fitting named by its rule set, drawn from the
 // set's figures as a faint reference (never on a plate), with anchors from what it is. A motor is the same thing with a
 // shaft that turns a joint, so its item is built here too (lib/motors.mjs).
-import crypto from 'node:crypto';
-import fs from 'node:fs';
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
+import crypto from '#crypto';
+import fs from '#fs';
 import jscad from '@jscad/modeling';
 import { peekRuleSet as loadRuleSet } from './rules.mjs';
 import { RULE_DIRS } from './workspace.mjs';
 import { framesContext } from './frames-context.mjs';
 import { readJson } from './host.mjs';
 import { named } from './parts.mjs';
+import { closeNames } from './close-names.mjs';
 import { boughtFittingModel, boughtFitting } from '@rulecad/frames';
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
@@ -241,9 +243,24 @@ const SHAPES = {
   },
 };
 
+// How many names the refusal of an unknown bought part offers at most, its guess among them
+const FEW = 5;
+// What a name that is no bought part's is told: the one it most likely meant and a few others close to it, never every
+// bought part of the kit (over 250 names, issue #884); cad rules find finds the rest
+function unknownBought(name, names) {
+  // (the likeliest is the first, so a name that holds what was typed, bearing-608 for 608, comes before a short one a
+  // letter or two away, m8)
+  const [guess, ...others] = closeNames(name, names, FEW);
+  return (
+    `no bought part "${name}"${guess ? ` (did you mean "${guess}"?)` : ''}` +
+    (others.length ? `; others close to it: ${others.join(', ')}` : '') +
+    `. cad rules find <word> finds a rule set by a word in its name, its part or what it is`
+  );
+}
+
 export function boughtModel(name, variant) {
   const sets = boughtSets();
-  if (!sets.has(name)) throw new Error(`no bought part "${name}" (${[...sets.keys()].sort().join(', ')})`);
+  if (!sets.has(name)) throw new Error(unknownBought(name, [...sets.keys()]));
   const set = loadRuleSet(name);
   let rules = set.rules;
   if (variant != null) {

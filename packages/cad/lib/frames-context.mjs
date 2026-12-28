@@ -2,9 +2,9 @@
 // and what beams, joins and fittings are given. Kept apart from lib/frames.mjs, which the sandbox's runner imports and
 // which may therefore read no files: this module reads the workspace's rules/ folder, and its settings
 // (lib/workspace.mjs) are read as it is imported.
-import fs from 'node:fs';
-import path from 'node:path';
-import crypto from 'node:crypto';
+import fs from '#fs';
+import path from '#path';
+import crypto from '#crypto';
 import { readOwnText } from './host.mjs';
 import { RULE_DIRS } from './workspace.mjs';
 

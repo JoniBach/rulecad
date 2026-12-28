@@ -5,6 +5,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rodsLayout, motorPlateModel, endstopMountModel, boughtFittingModel, rodSag } from '../frames.mjs';
 import { SETS } from '../catalogue.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 // a copy of a kit set with some of its figures changed, as a workspace's rules/<name>.json would hold it
 const copy = (name, figures, rename) => {

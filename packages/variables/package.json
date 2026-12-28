@@ -1,15 +1,23 @@
 {
   "name": "@rulecad/variables",
-  "version": "0.8.0",
+  "version": "0.9.1",
   "description": "Design values you can trace: every number says where it comes from, and expressions are parsed, never run.",
   "type": "module",
   "exports": {
-    "types": "./variables.d.mts",
-    "default": "./variables.mjs"
+    ".": {
+      "types": "./variables.d.mts",
+      "default": "./variables.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    }
   },
   "files": [
     "variables.mjs",
     "variables.d.mts",
+    "codes.mjs",
+    "codes.d.mts",
     "finding-type.mjs",
     "finding-type.d.mts",
     "README.md",
@@ -33,7 +41,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/variables"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/variables#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/variables/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },

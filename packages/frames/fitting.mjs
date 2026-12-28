@@ -13,9 +13,9 @@ import jscad from '@jscad/modeling';
 import { hole, holeModel, counterbore, fixingModel, seating, DEFAULTS as FIX } from '@rulecad/fixings';
 import * as fea from '@rulecad/fea';
 import { anticlockwise, pointInPolygon } from '@rulecad/fea/geom';
-import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
-import pla from '@rulecad/rules/pla.json' with { type: 'json' };
-import petg from '@rulecad/rules/petg.json' with { type: 'json' };
+import x1c from '@rulecad/rules/x1c.mjs';
+import pla from '@rulecad/rules/pla.mjs';
+import petg from '@rulecad/rules/petg.mjs';
 import { profileModel } from './profile.mjs';
 import { nutFor, NUT_KINDS } from './slotnut.mjs';
 import {
@@ -29,8 +29,16 @@ import {
   materialOf as sharedMaterialOf,
   passOn,
   reason,
+  rethrowUnloaded,
 } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+import { needThreads } from './catalogue.mjs';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { grid: feGrid, analyse, surfaceStress } = fea;
 const { polygon, cuboid } = jscad.primitives,
@@ -204,6 +212,7 @@ export const profileOf = (what, p, given) => {
   try {
     return profileModel(p, {}, given);
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${what}: ${reason(e, 'profileModel')}`);
   }
 };
@@ -245,7 +254,8 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
       .map((kind) => {
         try {
           return nutFor(p, face, t, { kind, given });
-        } catch {
+        } catch (failed) {
+          rethrowUnloaded(failed);
           return null;
         }
       })
@@ -253,6 +263,8 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
   let t = thread,
     nuts;
   if (t == null) {
+    // (every thread it may try is loaded first, or all are named at once: issue #509)
+    needThreads(['M10', 'M8', 'M6', 'M5', 'M4', 'M3'], what);
     for (const c of ['M10', 'M8', 'M6', 'M5', 'M4', 'M3']) {
       nuts = nutsOf(c);
       if (nuts.length) {
@@ -264,6 +276,7 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
       try {
         nutFor(p, face, 'M5', { given });
       } catch (e) {
+        rethrowUnloaded(e);
         passOn(e, `${what}: ${reason(e, 'nutFor')}`);
       }
       // (nuts are made for the slot, none of the kind asked: say which kinds there are)
@@ -273,7 +286,8 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
             NUT_KINDS.filter((kind) => {
               try {
                 return !!nutFor(p, face, c, { kind, given });
-              } catch {
+              } catch (failed) {
+                rethrowUnloaded(failed);
                 return false;
               }
             }),
@@ -291,6 +305,7 @@ export function slotSide(what, p, face, thread, nut, fit, given) {
     try {
       nutFor(p, face, t, { ...(nut ? { kind: nut } : {}), given });
     } catch (e) {
+      rethrowUnloaded(e);
       passOn(e, `${what}: ${reason(e, 'nutFor')}`);
     }
   }
@@ -583,6 +598,7 @@ const tried = (solve) => (t) => {
   try {
     return solve(t);
   } catch (e) {
+    rethrowUnloaded(e);
     if (e?.code === 'frames.grid') return null;
     throw e;
   }
@@ -642,7 +658,8 @@ function tipWindow(sd, thread) {
   let hex = has;
   try {
     hex = fixingModel(thread).figures.nut_height?.value ?? has;
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     // (no nut figures for the thread: the height given stands)
   }
   return { lo: r3(from + Math.min(has, hex)), hi: r3(sd.slot.cavityDepth - FITTING_DEFAULTS.floor.value) };
@@ -650,7 +667,8 @@ function tipWindow(sd, thread) {
 const soldOf = (thread) => {
   try {
     return [...(fixingModel(thread).figures.lengths?.value ?? [])].sort((a, b) => a - b);
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return [];
   }
 };
@@ -702,6 +720,7 @@ export function screwOf(what, thread, head, pr) {
   try {
     fx = fixingModel(thread);
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${what}: thread: ${reason(e)}`);
   }
   const fig = head === 'cap' ? 'head' : `${head}_head`,
@@ -1297,7 +1316,7 @@ function bracketSolid(m, pr, tongues = true, ops = null) {
  * line on the slots' centre). tongues: false leaves them off (the body alone, which may not overlap a beam's envelope);
  * ops: booleans to join and cut with ({ union, subtract }, as @rulecad/shapes' ops gives), JSCAD's where left out.
  * @param {object | string} m a Bracket, or bracketModel's profile @param {object} [o] bracketModel's options, pose, tongues and ops
- * @returns {object} a JSCAD geom3, with .model
+ * @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model
  */
 export function bracket(m, o = {}) {
   const { pose = 'print', tongues = true, ops = null, ...rest } = o ?? {};
@@ -1669,7 +1688,7 @@ function plateSolid(m, pr, tongues = true, ops = null) {
  * 'fit': x along b, y along a, the contact face at z = 0 and the plate on +z, away from the beams). tongues: false leaves
  * them off; ops: booleans to join and cut with, as bracket's.
  * @param {object | string} m a Plate, or plateModel's profile @param {object} [o] plateModel's options, pose, tongues and ops
- * @returns {object} a JSCAD geom3, with .model
+ * @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model
  */
 export function plate(m, o = {}) {
   const { pose = 'print', tongues = true, ops = null, ...rest } = o ?? {};

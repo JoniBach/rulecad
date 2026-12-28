@@ -15,11 +15,12 @@
 // nothing said to have moved. The coupons come into a maker's workspace with cad coupons (packages/cad/templates/
 // coupons), and each source names the coupon's MEASURE.md there. exportMeasured gives what a workspace measured that
 // the kit lacks, as a diff of the kit's rule sets, to send upstream.
-import fs from 'node:fs';
-import path from 'node:path';
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
+import fs from '#fs';
+import path from '#path';
 import { setAt } from './jsonedit.mjs';
 import { CadError } from './errors.mjs';
-import { paths, WS, RULE_DIRS, printerOf, ruleSetOf } from './workspace.mjs';
+import { paths, wsRoot, workspace, RULE_DIRS, printerOf, ruleSetOf } from './workspace.mjs';
 import { peekRuleSet, insideWorkspace } from './rules.mjs';
 import { readOwnText } from './host.mjs';
 import { checkDesign, writeDesign, writeOutput } from './own-files.mjs';
@@ -29,6 +30,7 @@ import { fixingsContext } from './design.mjs';
 import { fixingsFor, threads } from '@rulecad/fixings';
 import { couponFigure } from './frameprint.mjs';
 import { springFor } from './joins.mjs';
+import { reason } from './helpers.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10),
   n = (x) => String(Number(Number(x).toFixed(4)));
@@ -38,9 +40,9 @@ const today = () => new Date().toISOString().slice(0, 10),
  * @param {string | null} project
  */
 export const ledgerFile = (project) =>
-  project ? path.join(paths.project(project), 'ledger.jsonl') : path.join(WS, 'ledger.jsonl');
+  project ? path.join(paths.project(project), 'ledger.jsonl') : path.join(wsRoot(), 'ledger.jsonl');
 // a project's folder, or with no project the workspace (whose printer is cad.config.json's, and which has no plastic)
-const projectDir = (project) => (project ? paths.project(project) : WS);
+const projectDir = (project) => (project ? paths.project(project) : wsRoot());
 
 // The coupons that settle a figure, each as a source names it: where it is in this workspace (the MEASURE.md of the
 // project that holds it: the project measured first, then the one cad coupons adds, then any other), so a rule set
@@ -202,7 +204,7 @@ function ruleFile(name) {
     );
   const set = name.slice(0, dot),
     rule = name.slice(dot + 1);
-  const file = path.join(WS, 'rules', `${set}.json`);
+  const file = path.join(wsRoot(), 'rules', `${set}.json`);
   // the workspace's copy is written, so never through a link (own-files.mjs): a rules/<set>.json that is a link to a
   // file not there yet (fs.existsSync says false) would otherwise have the kit's set copied outside through it
   checkDesign(file);
@@ -703,7 +705,7 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
     try {
       slotModel(data, change);
     } catch (e) {
-      throw new CadError('measured.value', `${set}: ${e.message.replace(/^slotModel: /, '')}`);
+      throw new CadError('measured.value', `${set}: ${reason(e, 'slotModel')}`);
     }
   }
   if (slips.length) throw new CadError('measured.value', slips.join('\n'));
@@ -714,7 +716,7 @@ export async function recordMeasured(ref, values, { unit, source, rule, date = t
   insideWorkspace(ledgerFile(project)); // (the ledger, written after them, held to the guard before the first set is)
   for (const [file, w] of texts) {
     writeDesign(file, w.text); // (never through a link: own-files.mjs)
-    if (w.copied) console.error(w.copied);
+    if (w.copied) workspace().note(w.copied);
   }
   // (with no assembly there are no checks to run again: nothing is said to have moved)
   const after = ref == null ? [] : await findingsOf(ref),
@@ -862,9 +864,10 @@ const ruleAt = (name) => {
  * figure, what it is, the coupon in the kit that measures it, and whether this assembly is that coupon), each figure
  * a coupon in it measures that its set does not hold yet, and each prediction its checks make.
  * @param {string} ref project/assembly
- * @returns {Promise<{ assembly: string, rows: { name: string, value: any, unit: string, rule: string, trust: string,
+ * @returns {Promise<{ assembly: string, printer: string, rows: { name: string, value: any, unit: string, rule: string, trust: string,
  *   coupon: string | null, here: boolean, settle: string, was?: string, code?: string }[] }>} trust is the rule's kind
- *   (estimate, community, default), "none yet" for a coupon's figure the set lacks, or "prediction" (code: the check's)
+ *   (estimate, community, default), "none yet" for a coupon's figure the set lacks, or "prediction" (code: the check's);
+ *   printer is the rule set of the project's printer, by its own name (x1c), as the rows name its rules
  */
 export async function assumptions(ref) {
   const [project] = String(ref).split('/');
@@ -918,7 +921,7 @@ export async function assumptions(ref) {
       here: true,
       settle: settle(x.predict.name ?? x.code),
     });
-  return { assembly: ref, rows };
+  return { assembly: ref, printer, rows };
 }
 // a rule the assembly reads, as a row of the table if it is not settled (an estimate, a community figure, a default)
 function unsettledRow(name, est) {
@@ -1041,7 +1044,7 @@ export function strikeLedger(ref, date, which) {
   // the rule set the figure went into: the workspace's copy, if the name is a rule's
   let rule = null;
   const dot = name.indexOf('.'),
-    file = dot > 0 ? path.join(WS, 'rules', `${name.slice(0, dot)}.json`) : null;
+    file = dot > 0 ? path.join(wsRoot(), 'rules', `${name.slice(0, dot)}.json`) : null;
   if (file && fs.existsSync(file)) {
     let held;
     try {
@@ -1050,7 +1053,7 @@ export function strikeLedger(ref, date, which) {
       held = undefined; // (a set that does not read: nothing to say of it)
     }
     if (held) {
-      const rel = path.relative(WS, file).split(path.sep).join('/'),
+      const rel = path.relative(wsRoot(), file).split(path.sep).join('/'),
         same = struck.some((e) => e.measured === held.value);
       rule = {
         file: rel,
@@ -1079,7 +1082,7 @@ export function strikeLedger(ref, date, which) {
  *   rules: { name: string, value: any, unit: string, checked: string | null, source: string }[] }[], diff: string }}
  */
 export function exportMeasured() {
-  const own = path.join(WS, 'rules'),
+  const own = path.join(wsRoot(), 'rules'),
     kitDir = RULE_DIRS.at(-1),
     sets = [],
     alone = [],

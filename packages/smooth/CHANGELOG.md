@@ -3,6 +3,43 @@
 What changed in each release, for someone upgrading a workspace. Releases before this file was started are
 described in their pull requests on GitHub.
 
+## 0.4.5: every export described; homepage on the docs site; a written stability policy
+
+### Fixed
+
+- `distance`, `copperOf`, `netsOf` and `padShape` say what they are in their JSDoc. Every export now has a sentence of
+  its own on the package's new reference page on the docs site (jonibach.github.io/rulecad/docs/reference/), read from
+  its JSDoc, and in an editor's hover (#433).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/smooth/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+## 0.4.4: README examples run as written; finishCircuit() is typed with its clearance option
+
+### Fixed
+
+- The README's JavaScript examples run as written, each copied into a file of its own. The Circuit JSON block, which
+  needs a routed board, is marked not to be run; the block after it runs. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
+- `finishCircuit()` has types for what it takes and gives, its `clearance` (copper to copper, mm) among them: the
+  option had no type, so the published types failed to compile in a strict TypeScript project.
+
+For someone upgrading: nothing changes in what the package does.
+
 ## 0.4.3: The README says why its first example is not run in a browser
 
 ### Changed

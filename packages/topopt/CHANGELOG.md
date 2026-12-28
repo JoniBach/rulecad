@@ -2,6 +2,234 @@
 
 What changed in each release, for someone upgrading.
 
+## 0.12.0: a mechanism's force and travel to its limit rest on its surface stress
+
+### Changed
+
+- **The force reported for a mechanism falls, often by several times.** For a mechanism with a stress or strain limit,
+  `result.stress.force` (the push that takes it to the limit) and `result.stress.travel` (how far its output moves then)
+  are worked out from the larger of two readings: the peak at the cells' centres (`peak`), and the peak at the surface
+  of the part as drawn (`drawn.judged`, which `cad check` judges a part by). They rested on the centres alone, which read
+  low in a thin bar that bends. The README's inverter with `robust: true` at a strain limit of 0.3% was given 9.66 N and
+  2.42 mm. It is now given 1.85 N and 0.45 mm. On other runs of that inverter the force was up to 10.8 times too high.
+  Where the centres read higher the force does not move, and `peak` itself is as it was. If you have printed a mechanism
+  and push it by the `force` an earlier release gave, optimise it again and keep under the new one: the old one can
+  break it (#996).
+- `travel` is worked out from the lesser of the design's travel and the part as drawn's. A result that ends partly grey
+  can move its output several times as far as the part drawn from it does.
+- `force` and `travel` are null when the solid cells do not join the push to the output (a run stopped early, or hinges
+  still grey) or to a support. They were a figure from the grey design, or Infinity. A program that reads them must now
+  take a null.
+
+### Added
+
+- `result.stress.within` for a mechanism: whether both readings keep to the limit, to 2%, at its input force.
+- A warning in `result.warnings` when a mechanism is over its limit at its input force, with the figure, where it is, by
+  how much, and the force it may be pushed with; and one when no force can be given. `result.stress.drawn.apart` then
+  says what the push is not joined to: `'output'` or `'support'`, or `'push'` when nothing solid takes it.
+- A warning when a mechanism is joined only where cells meet at a corner, a hinge of no width, or when the shape drawn
+  from it comes apart, whether it keeps to its limit or not. `result.stress.drawn.corners` and `drawn.outline` say
+  which, and `drawn.travel` how far the output of the part as drawn moves.
+- The README's "A mechanism's strength" has a worked robust example, its table the surface readings, and the readings on
+  finer cells. The force from a run's own cells was 1.1 to 1.8 times too high by cells half the size, and up to 3.2
+  times by the finest tried, so leave room.
+
+### Printed sizes that moved
+
+- None: every layout comes out as it did. Only what is reported of it changes.
+
+## 0.11.0: a robust mechanism is given 700 steps
+
+### Changed
+
+- A mechanism optimised with `robust: true` is given 700 steps where `steps` is not given, flat or solid, with a stress
+  or strain limit or without. It was given 300 (a solid 500), and since 0.10.0 a robust run ends only once the travel of
+  its copy that moves least has held still, which takes most of that or more: the README's inverter took 238 to 298
+  steps at 121 volumes a hair apart with Node 22, and 241 to 303 with Node 24, so three of those ran out of 300 steps.
+  On macOS one of the tests' runs took 304. Nothing else changes: a mechanism without `robust` and the stiffest part are
+  given 300 (500 for a solid) and the lightest layout under a stress limit 1000, as before, and `steps` given is kept
+  (#651).
+- Why 700, as measured on Linux with Node 24, each run allowed 2,000 steps: the README's and the tests' robust
+  mechanisms took 246 to 295 steps to settle; `reference/inverter.mjs`'s inverter with `robust` added, 342; and of 47
+  others like them (other volumes, springs, filters, cells, block sizes and outputs, a solid slab) 19 took more than
+  300, the slowest but one 520 and one 960. 700 is twice the 342 and a third above the 520; the same inverter's count
+  varies by a quarter for a hair's difference in volume, so less room than that would not hold. The one run of 960 does
+  not fit: give such a run its own `steps`. On macOS and Windows only the tests' runs have been counted, in CI. Five
+  took 264 to 304 steps on macOS and 262 to 283 on Windows. A sixth, at a volume of 0.2, took 311 on macOS, 329 and 374
+  on Linux (Node 22 and 24), and 500 on Windows: a run that takes over about 440 steps on one machine may run out of 700
+  on another.
+- A wide filter on coarse cells can take more, or never settle. Of 56 more runs of the README's two inverters, with
+  filters of 2 to 4 mm on 1 mm cells, 40 settled within 700 steps, 4 at 734 to 960, and 12 had not settled at 2,000.
+- What it costs. A run stops when it settles, so one that settles takes no longer: the README's robust inverter takes
+  its 246 steps, about 5 seconds, and comes out the same to the last digit given 300, 700 or 2,000. A run that never
+  settles uses every step, so it takes 700 where it took 300. A robust mechanism under a stress or strain limit most
+  often does not settle (of nine tried, three settled within 300 steps, one took 443 and five had not settled at 1,000),
+  and the README's took 18 seconds where it took 7. Some with a filter of two cells or more do not settle either, with
+  no limit, and also take more than twice as long. A solid that never settles takes 700 steps where it took 500, and
+  solids are slow. To have a run as it was, give it `steps: 300` (`steps: 500` for a solid).
+- The README no longer says to give a robust mechanism `steps: 400`. Its own runs still do, so its figures are as they
+  were; it gains a table of those steps, what the copy that moves least gave on macOS (1.74 to 1.75 mm), and what its
+  inverter under a strain limit gives with no steps asked for.
+
+### Printed sizes that moved
+
+- None in this repository: no example, picture or shipped result is a robust mechanism, and the README's and the tests'
+  robust runs give their own `steps`, all but the new test's.
+- A robust mechanism of your own that gives no `steps` comes out as another layout when it is next optimised, if its run
+  used to run out of steps (`converged` false at 300 steps, or at 500 for a solid): it now goes on until it settles, or
+  to 700. A part drawn from it changes shape, and its travel and peak stress with it. Most often that is a robust
+  mechanism under a stress or strain limit, or one with a filter of two cells or more.
+- The new layout can be the worse one, as a run that never settles is not better for more steps. The README's inverter
+  under a strain limit of 0.15% (4.02 MPa) peaked at 3.29 MPa as made and moved 0.88 mm at 300 steps, inside its limit.
+  At 700 it peaks at 4.13 MPa, 3% over its limit, and moves 0.26 mm. With no limit, the README's force inverter with a 2
+  mm filter at a volume of 0.35 had a worst copy that moved 1.51 mm at 300 steps, and 1.18 mm at 700 (all on Linux, Node
+  24). Where `converged` is false, check the stress and the travel before printing the part again.
+- A run that settled within its steps comes out the same to the last digit, and so does every part that is not a robust
+  mechanism.
+
+Upgrading: nothing to change. `cad optimise` works each optimisation out once more, as after any change to the
+solver's code.
+
+## 0.10.0: the README links its reference on GitHub, and every export described; homepage on the docs site; a robust mechanism's worst copy moves the same within a tenth; a Poisson's ratio outside -1 to 0.5 is refused by name; a written stability policy; a Web Worker entry
+
+### Fixed
+
+- The README's L-bracket picture and its script, `reference/lbracket.mjs`, are linked on GitHub: the `reference`
+  folder is not in the npm package, so the picture was missing on npm and the link went nowhere (#433).
+- `codes` says what it holds in its JSDoc. Every export now has a sentence of its own on the package's new reference
+  page on the docs site (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and in an editor's hover.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- A mechanism optimised with `robust: true`: the copy that moves least (the design as made, made a little thin or made
+  a little thick, which is what the run improves) now moves the same, within a tenth, for a hair's difference in the
+  volume or in a machine's sums, where it has been measured: on Linux and Windows, not yet on macOS. The README's PLA
+  inverter's moved 1.44, 1.49 or 1.72 mm at volumes of 0.29999, 0.3 and 0.300001; it now moves 1.70, 1.74 and 1.74 mm,
+  and 1.64 to 1.75 mm at each of 121 volumes from 0.29994 to 0.30006, on Linux; on Windows, 1.72 to 1.75 mm at the
+  five runs the tests make (#651).
+- A robust mechanism's run no longer ends part way up the climb that follows its last sharpening. It ended when the
+  travel of the copy that moves least matched what it was 10 steps before, whatever it did between: on Linux the
+  inverter at a volume of 0.300011 stopped so with its thin copy at 1.57 mm, and on Windows, solved by multigrid, it
+  ended with its thin copy at 1.55 mm where its other runs gave 1.73 to 1.75 mm. The travel must now hold within 0.1%
+  at every one of those 10 steps (#651).
+- Without `robust` a hair's difference matters less than it did, but still matters: the same inverter moves 0.94 to
+  1.80 mm, where it moved 0.12 to 0.70 mm. That run improves only the copy made a little thin, so nothing in it holds
+  the travel as made. Use `robust: true` for a mechanism you mean to make (#651).
+
+- A `nu` of 0.5 or more in a solid design, above 0.5 in a flat one, or -1 or less in either, is refused as the design
+  is read (`discretise`), in a plain sentence with code `topopt.material`, in the words `analyse` uses. `discretise`
+  took any number before, and the run then stopped inside the solver, with a message that named one of its functions.
+
+Upgrading: a design with such a `nu` now stops with that sentence; give the material's own figure, about 0.35 for
+printed plastics. Every other design gives the same answer, and no printed size moves.
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/topopt/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+- The CHANGELOG's sections for 0.3.5 and 0.3.7, versions never published to npm, are folded into the next
+  version that was, with a line saying so.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+- A mechanism takes steps half as long as before: `optimise`'s `move` is 0.1 for a mechanism and its `tol` 0.005, where
+  neither is given (0.2 and 0.01 for every other problem, as before). `optimise(spec, { move: 0.2, tol: 0.01 })` gives
+  the steps as they were: without `robust` the run is then as it was before, and with `robust` it still ends by the
+  new rule above.
+- A robust mechanism's run takes a few more steps (the README's inverter 238 to 298 over those 121 volumes, where it
+  took 226 to 290). The default for a flat part is 300 steps, which the longest of those only just fits: give a robust
+  mechanism `steps: 400`, as the README's runs have. A run whose steps ran out says so (`converged` false, and
+  `cad optimise` prints "stopped before it settled (raise steps)"), and may have stopped part way up the same climb.
+- A robust mechanism optimised under a stress or strain limit, whose travel does not hold still, now runs to its last
+  step and says it did not settle (`converged` false) where it used to stop on a chance match and say it had: the
+  README's, 400 steps where it took 369. More steps do not settle it (1,200 did not), so for this one `cad optimise`'s
+  "raise steps" is no help: read its travel and its peak stress as one run's figures, as the README says.
+- Not settled, and said in the README: a robust mechanism's travel as made (`result.mechanism.travel`). Most often it is
+  the same as its worst copy's (1.69 to 1.76 mm at 114 of the 121 volumes), but at 7 of them the run ended in another
+  layout, whose copy as made moves 2.68 to 3.05 mm while its thin and thick copies move as far as the others' do. Plan
+  on the copy that moves least: the least of `travel`, `copies.eroded` and `copies.dilated`.
+- The README records every setting tried, and what is still sensitive and why: a mechanism without `robust`, a robust
+  mechanism's travel as made, and a robust mechanism optimised under a stress or strain limit.
+
+- A flat (2D) design whose material's Poisson's ratio `nu` (a rule set's `poisson`) is exactly 0.5, a rubber's, is
+  refused, as `@rulecad/fea`'s `analyse` refuses it. It was taken before, and solved. Give a figure just under, such as
+  0.499: the answer is all but the same.
+
+### Printed sizes that moved
+
+- Every mechanism topopt optimises comes out as another layout, so a part drawn from one changes shape when it is next
+  optimised, and its travel and peak stress with it: the inverter above, without `robust`, moves further and peaks at
+  17.9 MPa under 10 N in place of 5.0. Check its stress and travel before printing it again. Parts that are not
+  mechanisms (the stiffest for a volume, the lightest under a stress limit) are as they were.
+
+Upgrading: nothing to change. `cad optimise` works a mechanism out again, as its kept result came from the older solver.
+
+### Added
+
+- `@rulecad/topopt/worker` runs the optimisation in a Web Worker, so a page stays responsive while it works:
+  `topoptWorker()` gives `optimise(spec, { onStep })` as a promise of what `optimise` gives, each step reported to
+  `onStep` as it is made, and `cancel()` to stop a run part way and `close()` to stop the worker.
+  The worker's module, `dist/worker.mjs`, is the package and all it imports in one file, made when the package is
+  packed, so it loads as published, with no import map (a worker cannot use the page's); from a CDN as well. A
+  refusal comes back as an error with its code. It needs Web Workers (a browser, Deno or Bun), not Node.
+- `@rulecad/topopt/codes` lists the worker's codes (`worker.cancelled`, `worker.failed` and the rest) with the rest.
+- The package now ships that one built file, `dist/worker.mjs`, beside its sources. It holds a copy of `@rulecad/fea`, so topopt is
+  released again whenever fea is.
+
+Upgrading: nothing to change; existing imports are as they were. No check passes or fails differently, and no printed
+size moves.
+
+## 0.9.0: discretise gives a named Spec type; Finding codes listed with their meaning and fix; printable is now printableDensities, and bounds is regionBounds; README examples run as written; The types of outlines(), refine() and a model's evaluate match what they take
+
+### Fixed
+
+- `discretise` was declared to give a bare `object`, so `optimise` and `model`, which take what it gives, were no
+  better typed. It now gives `Spec` (exported from `@rulecad/topopt`): the grid, its origin, each cell's state, the
+  held directions, the load cases and the problem's options carried on. `model` and `optimise` take a `Spec`.
+
+Upgrading: nothing to do. TypeScript code that read fields of the spec as `object` now sees them typed. No result
+changes.
+
+- The README's JavaScript examples run as written, each copied into a file of its own. Every block imports what it uses.
+  New: a table of what `discretise` takes, the MBB beam of the published 88-line code as a block that prints its 127
+  steps and 218.80, the 3D example made printable with `printableDensities` before it is drawn, with its run time, and
+  `reduce` shown on a surface of its own. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
+- `outlines()` takes a grid's `nz` (a flat grid: 1, or left out), `refine()` its `smooth` option (box-blur passes over
+  the fine cells) and a model's `evaluate` its `multipliers` (the stress limits' own, carried from the step before):
+  each read these all along, but their types left them out, so TypeScript rejected them and the published types
+  failed to compile in a strict project.
+
+For someone upgrading: nothing changes in what the package does, and no printed size moves.
+
+### Added
+
+- `@rulecad/topopt/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- `printable(size, density, { up, ... })`, which empties the cells nothing holds up, is now `printableDensities`
+  (#490). Every other library's `printable(model, printer)` gives findings; this one rewrites densities, so it has a
+  name of its own. Its refusals name `printableDensities`.
+- `bounds(region)` is now `regionBounds`: it gives one list of numbers (`[min x, min y, (min z), max x, ...]`), where
+  @rulecad/fea/geom's and @rulecad/printcheck's `bounds` give the lowest and highest corners (`{ lo, hi }`).
+
+Upgrading: `printable` and `bounds` still work for one more release and are the same functions; move to
+`printableDensities` and `regionBounds`.
+No result changes.
+
 ## 0.8.0: A 3D result's surface is a closed solid even where the part touches itself along an edge; every refusal carries a code, the field at fault and what it got, with its words kept; topopt takes its point in a polygon, its loop area and its small solve from @rulecad/fea/geom
 
 ### Fixed
@@ -282,11 +510,16 @@ or later (24 recommended). Nothing else changes, and no printed size moves.
 
 - `reference/top88.py` and `reference/top3d.py`, Python copies of Andreassen and others' top88.m and Liu and Tovar's top3d.m that the tests' reference numbers were worked out with, are gone from the repository: top88.m's authors reserve all rights to it, and top3d.m's terms were not checked. They were never in the npm package, so nothing you install changes. The tests keep the same numbers, and their comments and the README now cite the original codes and papers and say the numbers were worked out with copies kept outside the repository. To work them out again, run the original MATLAB codes, which each paper prints in full. The two files remain in the repository's git history; nothing a design builds, and no printed size, changes.
 
-## 0.3.8: robust stress limits and mechanisms
+## 0.3.8: robust stress limits and mechanisms; tool radius, draft, several sides, voids prevented, the thinnest member
+
+0.3.7 was never published to npm: its changes first went out in 0.3.8, and are listed here with its own.
+
+### Changed
 
 - Experimental: a robust mechanism under a stress or strain limit varies with the machine's floating point (within 2% of the limit to 5.7% over, and on one machine in more than one piece). The README says so and to check the drawn result.
 
 - A robust mechanism under a stress or strain limit stops only once the design as made keeps to it (within 2%). Its travel could settle first, and where it stopped then rested on the machine's floating point: on Linux the design as made ended 9% over, on macOS within the limit.
+
 ### Added
 
 - `robust: true` on a problem: the design is optimised as three copies, as made, eroded (a little thin, threshold
@@ -302,21 +535,6 @@ or later (24 recommended). Nothing else changes, and no printed size moves.
   peaks. `result.mechanism.copies`: every mechanism's copies' travels.
 - `densityFilter(size, radius, { pad })`: with pad, cells past the grid's edges count as empty (Clausen and
   Andreassen 2017). A robust mechanism uses it, and keeps the cells at its supports, input and output solid.
-
-### Fixed
-
-- The stress limits' gradient was projected at the design's threshold for every copy; it now uses the copy's own
-  (no effect before: only the design as made was ever limited).
-
-### Not done
-
-- The L-bracket's inside corner still stays sharp (issue 39): robust, on 1.6 mm cells, its peak as made is 27.5 MPa
-  against 25. Limiting cells at their corners or Gauss points empties the corner cell but takes 68 to 76% of the
-  space and does not settle; not built in. The README has the figures.
-- A limited robust mechanism's dilated copy can end over the limit (66% over on the inverter at 0.15%).
-
-## 0.3.7: tool radius, draft, several sides, voids prevented, the thinnest member
-### Added
 
 - `tool` (mm, with `mill`): a flat end mill's radius. `toolFilter` closes each layer across the tool's axis by a disc
   that size, so no pocket is narrower than the tool and every inside corner seen from it is rounded to its radius. In
@@ -335,11 +553,24 @@ or later (24 recommended). Nothing else changes, and no printed size moves.
 
 ### Fixed
 
+- The stress limits' gradient was projected at the design's threshold for every copy; it now uses the copy's own
+  (no effect before: only the design as made was ever limited).
+
 - An empty cell no longer crashes the optimality criteria's update.
 - A tool under a cell is refused with cells no bigger than the tool, rounded down (to the nearest, 1.237 mm asked
   for 1.24 mm cells, still too big).
 
-## 0.3.6: fewer triangles, problems in 2D from a part
+### Not done
+
+- The L-bracket's inside corner still stays sharp (issue 39): robust, on 1.6 mm cells, its peak as made is 27.5 MPa
+  against 25. Limiting cells at their corners or Gauss points empties the corner cell but takes 68 to 76% of the
+  space and does not settle; not built in. The README has the figures.
+- A limited robust mechanism's dilated copy can end over the limit (66% over on the inverter at 0.15%).
+
+## 0.3.6: fewer triangles, problems in 2D from a part; stress-limited optimisation
+
+0.3.5 was never published to npm: its changes first went out in 0.3.6, and are listed here with its own.
+
 ### Added
 
 - `reduce(mesh, { tolerance, lo, hi, overhang })`: a closed surface with fewer triangles. Edges are collapsed
@@ -350,9 +581,6 @@ or later (24 recommended). Nothing else changes, and no printed size moves.
   21,124 with the volume within 0.01%.
 - A part's mesh can be a region of a flat (2D) problem: `{ triangles, flat: true }`, its section halfway up.
 - The docs site runs the MBB beam live in the browser, in a worker, with this package's own code.
-
-## 0.3.5: stress-limited optimisation
-### Added
 
 - `strain`: a strain limit in place of `stress` (0.02 is 2%), times the material's E. Both at once is refused.
 - A mechanism (a problem with an `output`) given a stress or strain limit is optimised as before, then checked at its

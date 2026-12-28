@@ -65,13 +65,13 @@ const CASES = [
   ['crush ribs facing nowhere', () => S.crushRibs({ ...ribs, into: undefined }), /^crushRibs: into is a list/],
   [
     'a countersink head inside its hole',
-    () => S.countersink({ hole: 6, head: 3, length: 10 }),
-    /^countersink: a head 3 mm across is no wider than its 6 mm hole/,
+    () => S.countersinkCut({ hole: 6, head: 3, length: 10 }),
+    /^countersinkCut: a head 3 mm across is no wider than its 6 mm hole/,
   ],
   [
     'a nut pocket narrower than its hole',
-    () => S.nutPocket({ flats: 5.5, height: 2.4, hole: 8, into: '+z' }),
-    /^nutPocket: a hole 8 mm across is no narrower than the nut's 5.5 mm flats/,
+    () => S.nutPocketCut({ flats: 5.5, height: 2.4, hole: 8, into: '+z' }),
+    /^nutPocketCut: a hole 8 mm across is no narrower than the nut's 5.5 mm flats/,
   ],
   [
     'a wall opening whose printer bridges nothing',
@@ -94,13 +94,13 @@ test('good sizes still draw: a shell, a lid, vents, a gabled box, ribs, a counte
   assert.ok(v(S.vents({ count: 1, width: 2, pitch: 4, length: 10, depth: 3 })) > 0);
   assert.ok(v(S.gabled([0, 5], [0, 3], [0, 4], 'x')) > 0);
   assert.ok(v(S.crushRibs({ ...ribs, radius: 0.5, protrude: 0.5 })) > 0, 'a rib may stand its whole radius');
-  assert.ok(v(S.countersink({ hole: 3.4, head: 6.72, length: 10 })) > 0);
-  assert.ok(v(S.nutPocket({ flats: 5.5, height: 2.4, hole: 3.4, into: '+z' })) > 0);
+  assert.ok(v(S.countersinkCut({ hole: 3.4, head: 6.72, length: 10 })) > 0);
+  assert.ok(v(S.nutPocketCut({ flats: 5.5, height: 2.4, hole: 3.4, into: '+z' })) > 0);
   assert.ok(v(S.wallOpening({ width: 12, height: 6, depth: 3, bridge: 5 })) > 0);
 });
 
 test('text: a word an object answers to, and a number, are drawn like any other', () => {
-  const size = (t) => S.size(S.text({ text: t, height: 4, stroke: 0.8 }));
+  const size = (t) => S.planSize(S.text({ text: t, height: 4, stroke: 0.8 }));
   for (const t of ['toString', 'constructor', 'hasOwnProperty']) {
     const [w, h] = size(t);
     assert.ok(w > 10 && h > 4, `${t} is drawn (${w} × ${h})`);

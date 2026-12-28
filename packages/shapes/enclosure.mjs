@@ -1,7 +1,7 @@
 // Enclosure helpers: the pieces printed cases are made of, drawn the same way everywhere, so a family of parts looks
 // like one system. Footprints are in x and y, centred on 0; z is up, from the bed. Every slope is 45 degrees, so
 // everything prints without supports when the part lies as drawn.
-//   outline(w, h, { round, bevel })   a rectangle with rounded (round: radius) or cut (bevel: along each side) corners
+//   rectOutline(w, h, { round, bevel })   a rectangle with rounded (round: radius) or cut (bevel: along each side) corners
 //   slab({ width, height, depth, round, bevel, bottom, top })   a block on that outline; bottom and top slope its lower
 //     and upper edges in at 45 degrees (bottom: against elephant's foot; top: a bevelled front edge)
 //   shell({ ...slab, wall, floor })   a slab hollowed out from floor up, open at the top
@@ -15,6 +15,12 @@
 import jscad from '@jscad/modeling';
 import { seal } from './seal.mjs';
 import { sizes, atLeast0, range } from './sizes.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
+ */
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom2.Geom2} Outline a JSCAD outline (geom2), as @jscad/modeling's types name it
+ */
 
 const { polygon, roundedRectangle, rectangle, cuboid } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -23,9 +29,9 @@ const { translate, rotateX, rotateY } = jscad.transforms,
   { hull } = jscad.hulls;
 const THIN = 1e-3; // the height of a slice that hulls join into slopes
 
-/** A rectangle with rounded or cut corners, centred on 0. @returns {object} geom2 */
-export function outline(w, h, { round = 0, bevel = 0, segments = 32 } = {}) {
-  if (!(w > 0) || !(h > 0)) throw new Error(`outline: ${w} × ${h} mm is not a shape`); // (NaN and missing too)
+/** A rectangle with rounded or cut corners, centred on 0. @returns {Outline} */
+export function rectOutline(w, h, { round = 0, bevel = 0, segments = 32 } = {}) {
+  if (!(w > 0) || !(h > 0)) throw new Error(`rectOutline: ${w} × ${h} mm is not a shape`); // (NaN and missing too)
   if (round > 0)
     return roundedRectangle({ size: [w, h], roundRadius: Math.min(round, w / 2 - THIN, h / 2 - THIN), segments });
   if (bevel > 0) {
@@ -55,7 +61,10 @@ const inset = (o, d) => ({
   bevel: o.bevel ? Math.max(o.bevel - d * (2 - Math.SQRT2), 0) : 0,
 });
 const slice = (o, d, z0, z1 = z0 + THIN) =>
-  translate([0, 0, z0], extrudeLinear({ height: z1 - z0 }, outline(o.width - d * 2, o.height - d * 2, inset(o, d))));
+  translate(
+    [0, 0, z0],
+    extrudeLinear({ height: z1 - z0 }, rectOutline(o.width - d * 2, o.height - d * 2, inset(o, d))),
+  );
 
 // A slab's sizes, checked in the name of the helper that was called (slab, shell or lid)
 function slabSizes(what, { width, height, depth, round = 0, bevel = 0, bottom = 0, top = 0 }) {
@@ -65,7 +74,7 @@ function slabSizes(what, { width, height, depth, round = 0, bevel = 0, bottom = 
     throw new Error(`${what}: slopes of ${bottom} and ${top} mm need more than ${depth} mm of depth`);
 }
 
-/** A block on an outline, its lower and upper edges sloped in at 45 degrees by bottom and top. @returns {object} geom3 */
+/** A block on an outline, its lower and upper edges sloped in at 45 degrees by bottom and top. @returns {Solid} */
 export function slab({ width, height, depth, round = 0, bevel = 0, bottom = 0, top = 0, segments = 32 }) {
   slabSizes('slab', { width, height, depth, round, bevel, bottom, top });
   const o = { width, height, round, bevel, segments };
@@ -73,7 +82,7 @@ export function slab({ width, height, depth, round = 0, bevel = 0, bottom = 0, t
   return hull(slice(o, bottom, 0), slice(o, 0, bottom, depth - top), slice(o, top, depth - THIN));
 }
 
-/** A slab hollowed from floor up, open at the top; the walls wall thick. @returns {object} geom3 */
+/** A slab hollowed from floor up, open at the top; the walls wall thick. @returns {Solid} */
 export function shell({ wall, floor, ...o }) {
   slabSizes('shell', o);
   sizes('shell', { wall, floor });
@@ -94,14 +103,14 @@ export function shell({ wall, floor, ...o }) {
   return seal(
     subtract(
       slab(o),
-      translate([0, 0, floor], extrudeLinear({ height: o.depth }, outline(room.width, room.height, room))),
+      translate([0, 0, floor], extrudeLinear({ height: o.depth }, rectOutline(room.width, room.height, room))),
     ),
   );
 }
 
 /**
  * A lid printed face down: a plate thick deep whose front edge slopes in by edge (on the bed), and on top a lip, ring
- * wide, that drops lip deep inside a shell's walls (wall thick) with fit to spare. @returns {object} geom3
+ * wide, that drops lip deep inside a shell's walls (wall thick) with fit to spare. @returns {Solid}
  */
 export function lid({ width, height, round = 0, bevel = 0, thick, edge = 0, wall, fit, lip, ring, segments = 32 }) {
   const o = { width, height, round, bevel, segments };
@@ -121,7 +130,7 @@ export function lid({ width, height, round = 0, bevel = 0, thick, edge = 0, wall
   if (!lip) return plate;
   const out = inset(o, wall + fit),
     hole = inset(o, wall + fit + ring);
-  const band = subtract(outline(out.width, out.height, out), outline(hole.width, hole.height, hole));
+  const band = subtract(rectOutline(out.width, out.height, out), rectOutline(hole.width, hole.height, hole));
   // (the lip stands on the plate's back face: the seams round its foot joined, so plate and lip are one closed solid)
   return seal(union(plate, translate([0, 0, thick], extrudeLinear({ height: lip }, band))));
 }
@@ -131,7 +140,7 @@ export function lid({ width, height, round = 0, bevel = 0, thick, edge = 0, wall
  * slot's flanks stand gap clear of the rail's, measured square to them (so gap × √2 wider each side across), and its
  * top gap above the rail's; it runs on 1 mm below y = 0, so it cuts cleanly out of the face it opens in.
  * @param {{ base: number, height: number, gap?: number }} options
- * @returns {object} a JSCAD geom2
+ * @returns {Outline} a JSCAD geom2
  */
 export function dovetail({ base, height, gap = 0 }) {
   sizes('dovetail', { base, height });
@@ -204,3 +213,10 @@ export function vents({ count, width, pitch, length, depth }) {
     ),
   );
 }
+
+/**
+ * The old name of rectOutline, kept for one release (#490): @rulecad/frames' outline gives a profile's section and
+ * means another thing, so this one is rectOutline.
+ * @deprecated use rectOutline
+ */
+export const outline = rectOutline;

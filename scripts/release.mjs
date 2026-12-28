@@ -18,8 +18,11 @@
 // released one raised to it (create-rulecad's CAD too: PINS). A package whose range no longer allows a dependency's new
 // version is released too, as following it, and so is one that bundles a released package (its package.json
 // "bundles"). Before any of that, a dry run or a real one asks npm for the versions of every package an internal range
-// names, and refuses a range whose lowest version npm does not have. Then the lockfile (npm install), unless
-// --no-install. --dry-run writes nothing and says what it would do.
+// names, and refuses a range whose lowest version npm does not have. The example workspaces (examples/<name>/
+// package.json) are not packages and are never released, but each names the kit's packages it installs when copied out
+// of the repository: their ranges on a released package are raised too (EXAMPLES), and their floors checked with the
+// rest. Then the lockfile (npm install), unless --no-install: that takes the npm the workflows use, so a release under
+// another stops before it writes anything (issue #1006). --dry-run writes nothing and says what it would do.
 // Any other option is refused before anything is read or written, and --help only prints the usage (an agent once ran
 // it with --help to read the usage, and it made a real release).
 //   node scripts/release.mjs [--dry-run] [--no-install] [--root <repo>]
@@ -34,11 +37,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 export const USAGE = `node scripts/release.mjs [--dry-run] [--no-install] [--root <repo>]
 
   --dry-run      say what it would release, and the order to publish in; write nothing
-  --no-install   leave the lockfile alone (no npm install afterwards)
+  --no-install   leave the lockfile alone (no npm install afterwards; a release that writes it needs Node 24's npm)
   --root <repo>  release the repository in that folder (this script's own, if not given)
   --help         print this and change nothing`;
 
@@ -65,6 +69,38 @@ export function parseArgs(args) {
       );
   }
   return o;
+}
+
+// The Node the workflows install with, and the npm that comes with it. A release's lockfile is written by that npm and no
+// other: npm 10 leaves out its "libc" fields and marks sharp's binaries as development packages. test/release.test.mjs
+// holds the Node to the workflows, and scripts/lockfile-check.mjs, in the test workflow, holds the npm to that Node.
+export const RELEASE_NODE = 24;
+export const RELEASE_NPM = 11;
+
+/** npm, run with these arguments (on Windows it is npm.cmd, which needs a shell). @param {string[]} args @param {any} o */
+export const runNpm = (args, o) => execFileSync('npm', args, { ...o, shell: process.platform === 'win32' });
+
+/** The version of the npm that is first on PATH. */
+export const npmVersion = () => runNpm(['--version'], { encoding: 'utf8' }).trim();
+
+/**
+ * Stops a release that would write the lockfile with another npm than the workflows'.
+ * @param {() => string} version reads npm's version
+ */
+export function needsReleaseNpm(version) {
+  const instead = `Put Node ${RELEASE_NODE} first on PATH (npm ${RELEASE_NPM} comes with it) and run the release again, or give --no-install to leave the lockfile alone.`;
+  let v;
+  try {
+    v = version();
+  } catch (e) {
+    throw new Error(
+      `a release writes package-lock.json, and could not run npm (${e.message}): nothing was changed. ${instead}`,
+    );
+  }
+  if (Number.parseInt(v, 10) !== RELEASE_NPM)
+    throw new Error(
+      `a release writes package-lock.json, and npm ${v} writes it another way than npm ${RELEASE_NPM}, which the workflows use: nothing was changed. ${instead}`,
+    );
 }
 
 // Front matter with only a note's keys (title, bump), at least one of them
@@ -149,26 +185,114 @@ export function parseNote(text, where = 'a note') {
   return { title: head.title || '', bump, body };
 }
 
-/** Notes' bodies grouped under their ### headings, in the order each heading first appears; lines before any heading go
- * under ### Changed. @param {string[]} bodies */
-export function groupEntries(bodies) {
-  const groups = new Map();
-  for (const b of bodies) {
-    let at = 'Changed';
-    for (const line of b.split('\n')) {
-      const h = line.match(/^###\s+(.+?)\s*$/);
-      if (h) {
-        at = h[1];
-        continue;
-      }
-      if (!groups.has(at)) groups.set(at, []);
-      groups.get(at).push(line);
+// An upgrading paragraph: "Upgrading: ..." or "For someone upgrading: ...", in bold or not, as a paragraph or as the last
+// item of a list. A paragraph starts after a blank line or a heading, so a wrapped line is not taken for one.
+const UPGRADING = /^(?:\*\*)?(?:Upgrading|For (?:someone|anyone) upgrading)\b/;
+const UPGRADING_ITEM = /^[-*] (?:\*\*)?(?:Upgrading|For (?:someone|anyone) upgrading[^:]*):/;
+const ENTRY = /^(?:[-*+]|\d+\.) /;
+// The headings whose entries can ask something of someone upgrading. One upgrading paragraph closing a note speaks of
+// these, not of what the note adds or mends
+const ASKING = ['changed', 'deprecated', 'removed'];
+// ... but one under this heading speaks of the sizes, and stays with them
+const SIZES = 'printed sizes that moved';
+
+/**
+ * A note's body by heading: under each, its entries and its upgrading paragraphs, in the order written (lines before
+ * any heading go under Changed; a heading written twice is one).
+ * @param {string} body
+ * @returns {Map<string, { upgrading: boolean, lines: string[] }[]>}
+ */
+function noteSections(body) {
+  const sections = new Map();
+  let at = 'Changed',
+    blank = true;
+  for (const line of body.split('\n')) {
+    const h = line.match(/^###\s+(.+?)\s*$/);
+    if (h) {
+      at = h[1];
+      blank = true;
+      continue;
+    }
+    if (!sections.has(at)) sections.set(at, []);
+    const parts = sections.get(at);
+    const upgrading = UPGRADING_ITEM.test(line) || (blank && UPGRADING.test(line));
+    if (!parts.length || upgrading || (parts.at(-1).upgrading && ENTRY.test(line)))
+      parts.push({ upgrading, lines: [] });
+    parts.at(-1).lines.push(line);
+    blank = !line.trim();
+  }
+  for (const [h, parts] of sections) {
+    const said = parts.filter((p) => p.lines.some((l) => l.trim()));
+    if (said.length) sections.set(h, said);
+    else sections.delete(h);
+  }
+  return sections;
+}
+
+/**
+ * A note's sections with its upgrading paragraphs where the release puts them, and what it cannot place. A paragraph
+ * belongs to the entries above it under the same heading. The one paragraph that closes a note with several headings
+ * goes to the end of its Changed (or Deprecated, or Removed) entries, unless it stands under the printed sizes.
+ * @param {string} body
+ */
+function placeUpgrading(body) {
+  const sections = noteSections(body),
+    faults = [];
+  const quote = (p) => {
+    const words = p.lines.join(' ').replace(/\s+/g, ' ').trim();
+    return JSON.stringify(words.length > 70 ? `${words.slice(0, 70)}...` : words);
+  };
+  for (const [h, parts] of sections) {
+    const last = parts.findLast((p) => p.upgrading);
+    if (parts[0].upgrading)
+      faults.push(`${quote(parts[0])} has no entry of its note above it under "### ${h}": write it below its change`);
+    else if (last && last !== parts.at(-1))
+      faults.push(
+        `${quote(last)} has entries below it under "### ${h}": write it as one paragraph after the last entry it speaks of`,
+      );
+  }
+  const [end, closing] = [...sections].at(-1) ?? ['', []];
+  const all = [...sections.values()].flat().filter((p) => p.upgrading);
+  if (!faults.length && sections.size > 1 && all.length === 1 && all[0] === closing.at(-1)) {
+    const asking = [...sections.keys()].filter((h) => ASKING.includes(h.toLowerCase()));
+    if (end.toLowerCase() !== SIZES && asking.length > 1)
+      faults.push(
+        `${quote(all[0])} closes a note with entries under ${asking.map((h) => `"### ${h}"`).join(' and ')}, and does not say which it speaks of: write one under each`,
+      );
+    else if (end.toLowerCase() !== SIZES && asking.length === 1 && asking[0] !== end) {
+      closing.pop();
+      sections.get(asking[0]).push({ ...all[0], lines: ['', ...all[0].lines] });
+      if (!closing.length) sections.delete(end);
     }
   }
-  return [...groups]
-    .map(([h, lines]) => `### ${h}\n\n${lines.join('\n').replace(/^\n+|\n+$/g, '')}`)
-    .filter((s) => !/^### .+\n\n$/.test(s))
-    .join('\n\n');
+  return { sections, faults };
+}
+
+/**
+ * The upgrading paragraphs of a note that the release cannot put beside their change: one plain sentence for each,
+ * quoting the paragraph's first words. @param {string} body the note's text under its front matter
+ * @returns {string[]}
+ */
+export const upgradingFaults = (body) => placeUpgrading(body).faults;
+
+/**
+ * Notes' bodies grouped under their ### headings, in the order each heading first appears; lines before any heading go
+ * under ### Changed. Under a heading, each note's entries and their upgrading paragraph stay together as one block.
+ * The blocks that end in an upgrading paragraph come first, then those with none, each in the notes' order: an entry
+ * with no upgrading paragraph above another note's would read as covered by it ("nothing to change").
+ * @param {string[]} bodies
+ */
+export function groupEntries(bodies) {
+  const groups = new Map();
+  for (const b of bodies)
+    for (const [h, parts] of placeUpgrading(b).sections) {
+      if (!groups.has(h)) groups.set(h, { closed: [], open: [] });
+      const text = parts.flatMap((p) => p.lines).join('\n');
+      groups
+        .get(h)
+        [parts.at(-1).upgrading ? 'closed' : 'open'].push(text.replace(/^\n+|\s+$/g, '').replace(/\n{3,}/g, '\n\n'));
+    }
+  return [...groups].map(([h, { closed, open }]) => `### ${h}\n\n${[...closed, ...open].join('\n\n')}`).join('\n\n');
 }
 
 /** The next version: 0.7.93 by patch is 0.7.94, by minor 0.8.0. @param {string} v @param {'patch'|'minor'} bump */
@@ -264,6 +388,31 @@ export const PINS = [
   { dir: 'create-rulecad', file: 'index.mjs', name: '@rulecad/cad', pattern: /^const CAD = '([^']*)';$/m },
 ];
 
+// The folder of the example workspaces, each with a package.json that installs the kit (examples/bench, say). They are
+// not workspaces of the repository, so npm never raises their ranges: without the release doing it, a copied example
+// installed the kit as it was when its range was last written by hand (issue #442).
+export const EXAMPLES = 'examples';
+
+/**
+ * The example workspaces that name a package of the kit: each with its package.json (as text and read).
+ * @param {string} root @param {Set<string>} names the kit's packages
+ * @returns {{ dir: string, file: string, text: string, json: any }[]}
+ */
+function readExamples(root, names) {
+  const at = path.join(root, EXAMPLES);
+  if (!fs.existsSync(at)) return [];
+  return fs
+    .readdirSync(at)
+    .sort()
+    .map((d) => path.join(at, d, 'package.json'))
+    .filter((file) => fs.existsSync(file))
+    .map((file) => {
+      const text = fs.readFileSync(file, 'utf8');
+      return { dir: path.dirname(file), file, text, json: JSON.parse(text), pins: [] };
+    })
+    .filter((e) => internalRanges(e, names).length);
+}
+
 /**
  * A package's change notes waiting in its changes folder, and an old Unreleased section of its CHANGELOG as one more.
  * @param {string} d the package's folder name
@@ -346,7 +495,8 @@ function internalRanges(p, names) {
 /**
  * Each internal range whose floor is not a version npm has: a floor gives a dependent's lowest version, so one that
  * names a version never published (or names none) says nothing true about what the package needs. Every range in
- * dependencies, peerDependencies, optionalDependencies and devDependencies, and the pins, is read.
+ * dependencies, peerDependencies, optionalDependencies and devDependencies, the pins, and the example workspaces'
+ * ranges on the kit, is read.
  * @param {string} root the repository
  * @param {(name: string) => string[]} published the versions npm has of a package
  * @param {{ pins?: typeof PINS }} [o]
@@ -356,9 +506,13 @@ export function unpublishedFloors(root, published, { pins = PINS } = {}) {
   const pkgs = readPackages(root, pins),
     names = new Set([...pkgs.values()].map((p) => p.json.name)),
     out = [];
-  for (const [d, p] of pkgs)
+  const each = [
+    ...[...pkgs].map(([d, p]) => [`packages/${d}`, p]),
+    ...readExamples(root, names).map((e) => [path.relative(root, e.dir).replace(/\\/g, '/'), e]),
+  ];
+  for (const [d, p] of each)
     for (const r of internalRanges(p, names)) {
-      const where = r.section === 'pin' ? `packages/${d}'s ${r.name} pin` : `packages/${d}'s ${r.section}`;
+      const where = r.section === 'pin' ? `${d}'s ${r.name} pin` : `${d}'s ${r.section}`;
       for (const floor of rangeFloors(r.range))
         if (floor === null)
           out.push(`${where} gives ${r.name} the range ${r.range}, which names no lowest version: write ^x.y.z`);
@@ -373,7 +527,8 @@ export function unpublishedFloors(root, published, { pins = PINS } = {}) {
 /**
  * Plan (and with write, make) the release. @param {string} root the repository
  * @param {{ write?: boolean, pins?: typeof PINS }} [o] pins: ranges kept in code (PINS, unless given)
- * @returns {{ released: { name: string, from: string, to: string, title: string, notes: string[] }[], order: string[] }}
+ * @returns {{ released: { name: string, from: string, to: string, title: string, notes: string[] }[], order: string[], examples: string[] }}
+ *   examples: the example workspaces' package.json files whose ranges the release raises
  */
 export function release(root, { write = false, pins = PINS } = {}) {
   const stray = strayNotes(root);
@@ -403,6 +558,16 @@ export function release(root, { write = false, pins = PINS } = {}) {
     const notes = waitingNotes(d, p.dir);
     if (notes.length) plan.set(d, { notes, bump: notes.some((n) => n.bump === 'minor') ? 'minor' : 'patch' });
   }
+  const unplaced = [...plan].flatMap(([d, q]) =>
+    q.notes.flatMap((n) => {
+      const where = n.file ? path.relative(root, n.file).replace(/\\/g, '/') : `packages/${d}/CHANGELOG.md, Unreleased`;
+      return upgradingFaults(n.body).map((f) => `  ${where}: ${f}`);
+    }),
+  );
+  if (unplaced.length)
+    throw new Error(
+      `the release cannot tell which change an upgrading paragraph speaks of: nothing was changed. Put it right in the note (CONTRIBUTING.md, Releasing), then run the release again.\n${unplaced.join('\n')}`,
+    );
   const next = (dd) => nextVersion(pkgs.get(dd).json.version, plan.get(dd).bump);
   // a dependent whose range no longer allows a dependency's new version, or that bundles a released package, is released
   // too, following it
@@ -443,6 +608,22 @@ export function release(root, { write = false, pins = PINS } = {}) {
     }
     raises.set(d, list);
   }
+  // and each example workspace's range on a released package, the same way (an example is never released itself)
+  const examples = readExamples(root, names).map((e) => {
+    const where = path.relative(root, e.file).replace(/\\/g, '/'),
+      list = [];
+    for (const r of internalRanges(e, names)) {
+      const dd = byName.get(r.name);
+      if (!to.has(dd)) continue;
+      const range = raiseRange(r.range, to.get(dd));
+      if (range === null)
+        throw new Error(
+          `${where} (${r.section}) gives ${r.name} the range ${r.range}, which does not allow its new version ${to.get(dd)}, and the release script raises only ^x.y.z, ~x.y.z and exact ranges: nothing was changed. Write the range as one of those, or widen it by hand, then run the release again.`,
+        );
+      list.push({ ...r, to: range });
+    }
+    return { ...e, where, raises: list };
+  });
   // publishing order: dependencies (and bundled packages) first
   const order = [],
     seen = new Set();
@@ -465,10 +646,20 @@ export function release(root, { write = false, pins = PINS } = {}) {
     title: titleOf(q),
     notes: q.notes.filter((n) => n.file).map((n) => path.relative(root, n.file)),
   }));
-  if (!write) return { released, order };
+  const raised = examples.filter((e) => e.raises.some((r) => r.to !== r.range)).map((e) => e.where);
+  if (!write) return { released, order, examples: raised };
   for (const [d, q] of plan) writeRelease(pkgs.get(d), to.get(d), titleOf(q), q.notes, raises.get(d));
-  return { released, order };
+  for (const e of examples) if (e.raises.length) fs.writeFileSync(e.file, raiseRanges(e.text, e.raises));
+  return { released, order, examples: raised };
 }
+
+// A package.json's text with each range raised, as written (no other line of it moves)
+const raiseRanges = (text, raises) => {
+  const quote = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  for (const r of raises.filter((x) => x.section !== 'pin'))
+    text = text.replace(new RegExp(`("${quote(r.name)}":\\s*")${quote(r.range)}"`, 'g'), `$1${r.to}"`);
+  return text;
+};
 
 /**
  * One package's release written: its version, its raised ranges (package.json and pins), one CHANGELOG section with the
@@ -477,11 +668,7 @@ export function release(root, { write = false, pins = PINS } = {}) {
  * @param {any[]} notes @param {{ section: string, name: string, range: string, to: string }[]} raises
  */
 function writeRelease(p, v, title, notes, raises) {
-  const quote = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  let text = p.text.replace(/("version":\s*")[^"]+"/, `$1${v}"`);
-  for (const r of raises.filter((x) => x.section !== 'pin'))
-    text = text.replace(new RegExp(`("${quote(r.name)}":\\s*")${quote(r.range)}"`, 'g'), `$1${r.to}"`);
-  fs.writeFileSync(p.file, text);
+  fs.writeFileSync(p.file, raiseRanges(p.text.replace(/("version":\s*")[^"]+"/, `$1${v}"`), raises));
   for (const r of raises.filter((x) => x.section === 'pin')) {
     const pin = p.pins.find((x) => x.name === r.name);
     fs.writeFileSync(
@@ -499,7 +686,7 @@ function writeRelease(p, v, title, notes, raises) {
   for (const n of notes) if (n.file) fs.rmSync(n.file);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (startedDirectly(import.meta.url)) {
   let o;
   try {
     o = parseArgs(process.argv.slice(2));
@@ -532,6 +719,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   };
   let r;
   try {
+    if (!dry && o.install) needsReleaseNpm(npmVersion);
     const floors = unpublishedFloors(root, published);
     if (floors.length)
       throw new Error(
@@ -551,6 +739,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
       `${x.name} ${x.from} -> ${x.to}${x.title ? `: ${x.title}` : ''}${x.notes.length ? ` (${x.notes.length} note${x.notes.length > 1 ? 's' : ''})` : ''}`,
     );
   console.log(`publish in this order: ${r.order.join(', ')}`);
+  if (r.examples.length) console.log(`the kit's ranges raised in ${r.examples.join(', ')}`);
   if (dry) console.log('dry run: nothing written');
-  else if (o.install) execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
+  else if (o.install) runNpm(['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
 }

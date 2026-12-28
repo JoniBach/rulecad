@@ -74,6 +74,7 @@ import crypto from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
+import { startedDirectly } from './started.mjs';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 const LOCK = 'package-lock.json';
@@ -1348,14 +1349,6 @@ function clean() {
   console.log(`Removed ${removed.length} kept ${removed.length === 1 ? 'copy' : 'copies'} from ${tmpFolder()}.`);
 }
 
-const realPath = (f) => {
-  try {
-    return fs.realpathSync(f);
-  } catch {
-    return path.resolve(f);
-  }
-};
-
 async function main() {
   if (flag('--clean')) return clean();
   const pos = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !VALUED.includes(all[i - 1]));
@@ -1390,10 +1383,6 @@ async function main() {
   else if (t.unfinished) process.exitCode = 2;
 }
 
-// (run as a command: the file named, by its real path, as a temporary folder on macOS is reached through a link)
-const named = process.argv[1];
-const asCommand =
-  named &&
-  (import.meta.url === pathToFileURL(path.resolve(named)).href || realPath(named) === fileURLToPath(import.meta.url));
+// (run as a command: told by the files' real paths, as a temporary folder on macOS is reached through a link)
 if (process.argv[2] === '--worker') await worker(process.argv[3], process.argv.slice(4));
-else if (asCommand) await main();
+else if (startedDirectly(import.meta.url)) await main();

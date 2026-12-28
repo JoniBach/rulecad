@@ -9,7 +9,8 @@
 // the findings with what only the assembly knows: the key's way to each head with the order of assembly
 // (fasten.access) and what a joint carries (fasten.load). The screws, nuts, washers and inserts are placed as reference
 // parts (hardware, below): faint, checked for overlap, and carried into previews and links.
-import crypto from 'node:crypto';
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
+import crypto from '#crypto';
 import { fixingsFor, DEFAULTS, screwGroup, parseName, threads } from '@rulecad/fixings';
 import {
   jointOf as jointRead,
@@ -25,13 +26,16 @@ import {
   holesIn,
   partsOnAxis,
   boltMate,
+  boltNut,
+  governsSays,
 } from '@rulecad/fixings/check';
 import { placeItems, jointValues } from '@rulecad/model-link';
 import { massesOf } from './loads.mjs';
 import { mountTorque } from './motors.mjs';
 import { jscad, fixingsContext } from './design.mjs';
-import { named } from './parts.mjs';
+import { named, unsnapped } from './parts.mjs';
 import { paths } from './workspace.mjs';
+import { readMaterial, anyPlastic } from './materials.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { orderOf, isBuilt } from './order.mjs';
 import { frameBuild, frameStepOf } from './framebuild.mjs';
@@ -39,7 +43,7 @@ import { nutFor, slotNut, beamAnchor, NUT_KINDS } from '@rulecad/frames';
 import { framesContext, onItem } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { entryName } from './origin.mjs';
-import { mm, dot, sub, add, scale, cross, unit, top, isNamed } from './helpers.mjs';
+import { mm, dot, sub, add, scale, cross, unit, top, isNamed, passOn, reason } from './helpers.mjs';
 
 // The screw check's working figures, its stages and its mesh reading are @rulecad/fixings/check's: given on from here
 // for cad's own modules (pins, magnets) and tests
@@ -59,22 +63,48 @@ const r3 = (x) => +x.toFixed(3);
 const an = (t) => (/^(?:[aeiou8]|M\d)/i.test(String(t)) ? 'an' : 'a'); // (an M3 screw, a 6-32 screw)
 
 // ---------- the project's fixings ----------
-const bound = new Map();
-export function fixingsOf(project) {
-  const { context, hash } = fixingsContext({ project, dir: paths.project(project) });
-  if (bound.get(project)?.hash !== hash)
-    bound.set(project, {
+const bound = new Map(); // (by the project's folder: two workspaces open in one process may each have a project of a name)
+/**
+ * @rulecad/fixings bound to a project's printer and rule sets, with a part's material beside it: `own`, the name the
+ * part gives itself, where it gives one the kit reads, else the project's (design.mjs fixingsContext).
+ * @param {string} project @param {string | null} [own]
+ */
+export function fixingsOf(project, own = null) {
+  const dir = paths.project(project),
+    { context, hash, unread } = fixingsContext({ project, dir }, own),
+    key = JSON.stringify([dir, own]);
+  if (bound.get(key)?.hash !== hash)
+    bound.set(key, {
       hash,
       F: fixingsFor({
         ...(Object.keys(context.sets).length ? { sets: context.sets } : {}),
         ...(context.printer ? { printer: context.printer } : {}),
       }),
       material: context.material,
+      unread,
       printer: context.printer?.name ?? 'x1c',
       sets: context.sets,
     });
-  return bound.get(project);
+  return bound.get(key);
 }
+// A part as the screw check measures it: its faces where its solid has them, which the overlap check reads too, so a head
+// or a nut placed on a face stands on it and not a hair inside (issue #1001). Worked out when first read, once for each
+// built solid; its hash says so, as the screw check keeps what it measured by it. A part with no solid is as it is
+const solidFaces = new WeakMap();
+function onItsSolid(p) {
+  const g = p.localGeometry;
+  if (!g || !p.m || !p.localTriangles) return p;
+  return Object.create(p, {
+    localTriangles: {
+      get: () => {
+        if (!solidFaces.has(g)) solidFaces.set(g, unsnapped(g, p.localTriangles));
+        return solidFaces.get(g);
+      },
+    },
+    hash: { value: `${p.hash ?? p.shape}:solid` },
+  });
+}
+
 // A piece of hardware as a part's shape, made once for each name: the light solid of @rulecad/fixings, its faces, a hash.
 // m is a model (a screw) or a thread's name (a nut, a washer, an insert), so a thread's name is the key as it is
 const shapes = new Map();
@@ -162,7 +192,7 @@ function slotInto(s, n, what) {
     try {
       distance = beamAnchor(b, `${open[0].name}@${m[3]}`).distance;
     } catch (e) {
-      throw new Error(`${what}: ${onItem(e, id)}`);
+      passOn(e, `${what}: ${onItem(e, id)}`);
     }
   }
   return {
@@ -210,7 +240,7 @@ export function fastenOf(s, worlds, opts = {}) {
   const list = s.a.fasten || [];
   if (!list.length) return { relations: [], hardware: [], fits: [] };
   const { F, material, printer, sets } = fixingsOf(s.project),
-    parts = s.parts.filter((p) => !p.hardware),
+    parts = s.parts.filter((p) => !p.hardware).map(onItsSolid),
     ids = s.motion.items.map((x) => x[0]);
   const ctx = { s, worlds, opts, F, material, printer, sets, parts, ids, ...aroundOf(s) };
   const relations = [],
@@ -337,10 +367,11 @@ function entryRead({ s, ids, parts }, x, what, fx, form) {
     const ps = pickParts(parts, slotAt && j === through.length ? slotAt.item : n);
     if (!ps.length) throw new Error(`${what}: no part "${n}" (items: ${ids.join(', ')})`);
     // (what it says it is made of, and whether its holes are drilled as drawn, not printed)
+    const said = s.objects.find((o) => o.id === ps[0].leaf)?.built?.object?.material;
     return {
       name: n,
       parts: ps,
-      material: s.objects.find((o) => o.id === ps[0].leaf)?.built?.object?.material,
+      material: typeof said === 'string' && anyPlastic(readMaterial(said)) ? undefined : said, // (the project's)
       board: !!isBoard(s, { parts: ps }),
     };
   });
@@ -382,7 +413,7 @@ function slotNutAt(x, what, fx, form, slotAt) {
       given: givenFor(framesContext(), slotAt.beam.profile.name),
     });
   } catch (e) {
-    throw new Error(`${what}: ${String(e.message).replace(/^nutFor: /, '')}`);
+    passOn(e, `${what}: ${reason(e, 'nutFor')}`);
   }
 }
 // A motor item ends the screws in its own tapped mounting holes, which its light solid does not draw; so does a bought
@@ -489,9 +520,27 @@ function carrierOf(s, x) {
   return [...new Set(s.parts.filter((p) => p.item === b && !p.hardware).map((p) => p.leaf))];
 }
 
+// The castor plate whose castor a relation bolts on, by its object's id, or null: the plate is one of the parts joined, and
+// its castor another, wherever the screws are said to be (the plate's anchors, the castor's, or "holes"); or the screws
+// are at the plate's own c1 .. c4, their far part a castor the person has drawn. cad list then counts the bolts, nuts and
+// washers the relation places, and not again as the plate's own hardware (lib/list.mjs)
+function castorPlateOf(s, x) {
+  const drawn = s.objects.filter((o) => o.fitting?.fitting === 'castor-plate'),
+    onIt = (n, o) => n === o.id || n.startsWith(`${o.id}.`),
+    at = (x.at ?? []).filter((q) => typeof q === 'string'),
+    names = [...(x.through ?? []), x.into, ...at];
+  const joined = drawn.filter((o) => names.some((n) => onIt(n, o))),
+    plate = joined.find((o) => o.role !== 'reference');
+  if (!plate) return null;
+  const toCastor = joined.some((o) => o.role === 'reference'),
+    atPlate = at.some((q) => onIt(q, plate) && /^c[1-4]$/.test(q.slice(plate.id.length + 1)));
+  return toCastor || atPlate ? plate.id : null;
+}
+
 // The hardware of one relation, each piece named and placed in the item it moves with; counted by kind in J.count
-function relationHardware({ ids, worlds }, J) {
+function relationHardware({ s, ids, worlds }, J) {
   const { F, fx, k, material, rel, label } = J,
+    castorPlate = castorPlateOf(s, J.x),
     count = { screw: 0, nut: 0, washer: 0, insert: 0 },
     out = [];
   for (const sc of rel.screws)
@@ -516,6 +565,7 @@ function relationHardware({ ids, worlds }, J) {
         grams: bolt ? bolt.grams : hm.mass,
         label,
         ...(bolt ? { printed: true } : {}),
+        ...(castorPlate ? { castorPlate } : {}),
         length: hm.length ?? null,
         head: h.kind === 'screw' ? hm.head : h.kind === 'nut' ? hm.kind : null,
         shape: h.shape,
@@ -792,11 +842,12 @@ function printedLoad(F, fx, sc, pick, material) {
       length: sc.length,
       head: sc.model?.head,
       material,
-      nut: boltMate(sc),
+      ...boltNut(sc),
       ...(sc.engaged > 0 ? { depth: sc.engaged } : {}),
-    });
-  const across = b.rootArea * b.strip.shear,
-    kT = T > 0 ? b.breaking / T : Infinity,
+    }),
+    { breaking, governs: along, strip } = b;
+  const across = b.rootArea * strip.boltShear,
+    kT = T > 0 ? breaking / T : Infinity,
     kS = S > 0 ? across / S : Infinity,
     margin = Math.min(kT, kS),
     want = DEFAULTS.load_margin.value,
@@ -805,12 +856,12 @@ function printedLoad(F, fx, sc, pick, material) {
     governs =
       kS < kT
         ? 'shear across its root'
-        : b.governs === 'tension'
+        : along === 'tension'
           ? 'its root in tension'
-          : b.governs === 'strip'
+          : along === 'strip'
             ? 'its teeth in the nut'
             : 'its head';
-  const text = `${b.name} in ${b.material}, done up by hand, with ${mm(+T.toFixed(1))} N of pull and ${mm(+S.toFixed(1))} N of shear: it breaks along at about ${mm(b.breaking)} N (${b.governs}) and across at ${mm(+across.toFixed(1))} N (its ${mm(b.rootArea)} mm² root at ${mm(b.strip.shear)} MPa), estimates. ${margin === Infinity ? 'Nothing pulls on it' : `It holds ${k2(margin)} times the load, ${governs} first`}${level === 'pass' ? '' : `, where the kit asks ${want} times`}`;
+  const text = `${b.name} in ${b.material}, done up by hand, with ${mm(+T.toFixed(1))} N of pull and ${mm(+S.toFixed(1))} N of shear: it breaks along at about ${mm(breaking)} N (${governsSays(b)}) and across at ${mm(+across.toFixed(1))} N (its ${mm(b.rootArea)} mm² root at ${mm(strip.boltShear)} MPa), estimates. ${margin === Infinity ? 'Nothing pulls on it' : `It holds ${k2(margin)} times the load, ${governs} first`}${level === 'pass' ? '' : `, where the kit asks ${want} times`}`;
   const r2 = (x) => (x === Infinity ? Infinity : +x.toFixed(2));
   return {
     thread: fx.thread,
@@ -818,7 +869,7 @@ function printedLoad(F, fx, sc, pick, material) {
     shear: S,
     preload: { force: 0, torque: 0, given: false },
     proof: null,
-    strip: b.strip.load,
+    strip: strip.load,
     margins: { screw: r2(kT), thread: null, slip: null },
     margin: r2(margin),
     governs: 'screw',
@@ -831,7 +882,7 @@ function printedLoad(F, fx, sc, pick, material) {
         values: {
           tension: +T.toFixed(1),
           shear: +S.toFixed(1),
-          breaking: b.breaking,
+          breaking,
           across: +across.toFixed(1),
           margin: margin === Infinity ? null : r2(margin),
         },
@@ -877,6 +928,7 @@ export function hardwarePart(h, hostWorld) {
       length: h.length,
       head: h.head,
       ...(h.printed ? { printed: true } : {}),
+      ...(h.castorPlate ? { castorPlate: h.castorPlate } : {}),
     },
     moves: h.hostItem,
     with: h.with,
@@ -885,8 +937,21 @@ export function hardwarePart(h, hostWorld) {
   };
 }
 
-// fasten.access for one screw, with the order of assembly: a part over the head that goes on later is no trouble
+// fasten.access for one screw: its verdict (accessVerdict), and, where the hexkey rule set lists no key of the screw's
+// size (a small key, an inch one), words saying that its reach is a larger key's and its width worked out, with that key
+// in the values (issue #550: the check ran on such a key without a word)
 function accessSays(sc, rel, order, numbered = null) {
+  const said = accessVerdict(sc, rel, order, numbered),
+    t = sc.access.tool;
+  if (t.reachKey == null) return said;
+  return {
+    ...said,
+    text: `${said.text}. The hexkey rule set lists no ${mm(t.size)} mm key, so its reach is taken as the ${mm(t.reachKey)} mm key's long arm and its width is worked out from its flats: near figures, not that key's own`,
+    values: { ...said.values, reach_key: t.reachKey },
+  };
+}
+// The verdict, with the order of assembly: a part over the head that goes on later is no trouble
+function accessVerdict(sc, rel, order, numbered = null) {
   const acc = sc.access,
     t = acc.tool,
     values = { key: t.size, radius: t.radius, reach: t.reach };

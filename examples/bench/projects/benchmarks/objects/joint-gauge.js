@@ -32,7 +32,7 @@ export function main (v) {
   const hole4 = v.fixings.holeModel('M4', { depth: w }).diameter, pocket = v.fixings.nutPocketModel('M4')
   const z = v.gap + v.high / 2, down = (s) => translate([0, 0, z], mirrorZ(translate([0, 0, -z], s))) // (a teardrop that points up on the bed)
   const across = down(v.shapes.teardropHole({ d: hole4, length: w + 2, at: [-w / 2 - 1, -v.pinch, z], into: '+x' }))
-  const nut = down(v.shapes.nutPocket({ flats: pocket.flats, height: pocket.depth, hole: hole4, at: [w / 2, -v.pinch, z], into: '-x' }))
+  const nut = down(v.shapes.nutPocketCut({ flats: pocket.flats, height: pocket.depth, hole: hole4, at: [w / 2, -v.pinch, z], into: '-x' }))
   // drawn as it prints: turned over about x and lifted, the arm's top face on the bed and the foot's underside on top
   return translate([0, 0, top], rotateX(Math.PI, v.ops.subtract(body, ...m5, stem, slit, across, nut)))
 }

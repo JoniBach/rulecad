@@ -116,7 +116,14 @@ result.material = JSON.parse(h.files.get(${JSON.stringify(path.join(ws, 'project
   assert.deepEqual(r.projects, ['home']);
   assert.deepEqual(r.status, {
     workspace: ws,
-    projects: [{ project: 'home', version: null, objects: [{ name: 'box', last: null, kind: 'first', reasons: [] }] }],
+    projects: [
+      {
+        project: 'home',
+        version: null,
+        objects: [{ name: 'box', last: null, kind: 'first', reasons: [] }],
+        unlisted: [],
+      },
+    ],
   });
   assert.deepEqual(r.since, { last: null, kind: 'first', reasons: [] });
   assert.equal(r.link.src, 'home/box@0.1.0+unreleased');
@@ -303,7 +310,7 @@ test('a host that writes to disk is held to the guard against links whatever it 
     const hosts = {
       named: `useHost({ name: 'memory' });`,
       saving: `{
-  const { nodeHost } = await import(LIB('host.mjs'));
+  const { nodeHost } = await import(LIB('host-node.mjs'));
   const fs = await import('node:fs'), path = await import('node:path');
   const m = memoryHost({}, { root: process.env.CAD_WORKSPACE });
   useHost({ ...m, exists: nodeHost.exists, readText: nodeHost.readText, readBytes: nodeHost.readBytes, list: nodeHost.list,
@@ -311,7 +318,7 @@ test('a host that writes to disk is held to the guard against links whatever it 
     remove: (f) => { m.remove(f); fs.rmSync(f, { force: true }); } });
 }`,
       editor: `{
-  const { nodeHost } = await import(LIB('host.mjs'));
+  const { nodeHost } = await import(LIB('host-node.mjs'));
   useHost({ name: 'editor', writeText: nodeHost.writeText.bind(null) });
 }`,
     };
@@ -378,7 +385,7 @@ test('a release is never made through a host that keeps no git, and a diff write
       'releases through hosts that keep no git, at a git repository on disk',
       ws,
       `
-const { nodeHost } = await import(LIB('host.mjs'));
+const { nodeHost } = await import(LIB('host-node.mjs'));
 const { release } = await import(LIB('releases.mjs'));
 const { diff } = await import(LIB('status.mjs'));
 const { locate } = await import(LIB('design.mjs'));
@@ -433,7 +440,7 @@ test('the links kept in the cache are never written through a link, whatever the
       'links kept through hosts that write to disk',
       ws,
       `
-const { nodeHost } = await import(LIB('host.mjs'));
+const { nodeHost } = await import(LIB('host-node.mjs'));
 const { keepLinks } = await import(LIB('links.mjs'));
 const fs = await import('node:fs'), path = await import('node:path');
 const m = memoryHost({}, { root: process.env.CAD_WORKSPACE });

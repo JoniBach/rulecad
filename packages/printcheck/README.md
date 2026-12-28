@@ -21,9 +21,63 @@ Each finding is in the kit's one shape: a `level`, its `text`, and for programs 
 fault), `warn` or `fail`; a program looking for faults reads `warn` and `fail`. The type is `Finding`, in
 `finding-type.mjs`.
 
+What the levels mean, and which to act on:
+
+- `fail`: the part cannot print as it is: it does not fit the bed, it does not sit on the bed (its lowest point is
+  above z = 0, `print.off-bed`, with the gap in mm; or nothing of it lies flat there), it is turned inside out, or it
+  is empty. Change the part.
+- `warn`: it may print, but not as drawn without help: it needs supports (an underside or island in mid-air, a bridge
+  too wide, a ledge, an overhang past the limit), it has holes in its surface, a piece of it is loose, or two parts
+  join on the first layer. Read each one: supports in the slicer may be the answer.
+- `pass` and `info`: what was checked and found sound, and notes. Nothing to do.
+
+A program that stops a print, or a build, should stop on `fail` **and** on `warn`: a part that needs supports it does
+not have prints badly, with nothing failed. Stopping on `fail` alone lets such a part through.
+
 `triangles` is `[[[x, y, z], [x, y, z], [x, y, z]], …]` in millimetres, **Z up, the bed at z = 0**: the model is
 checked as it will print, so its orientation is part of the design. Any CAD library's output works once
 triangulated.
+
+## From JSCAD, with the kit's printer
+
+`triangles(solid)` turns a JSCAD solid (a geom3: what `cuboid`, `union` or `extrudeLinear` gives) into that list,
+transforms and all, and takes a list of solids as well. It reads the solid as plain data, so printcheck still needs no
+JSCAD of its own. The printer's limits are the kit's rule sets, read as plain values in a few lines (a cad design is
+handed them as `v`; the same lines are in the [shapes](https://github.com/JoniBach/rulecad/tree/main/packages/shapes#readme),
+[rules](https://github.com/JoniBach/rulecad/tree/main/packages/rules#readme) and
+[variables](https://github.com/JoniBach/rulecad/tree/main/packages/variables#readme) READMEs):
+
+```js
+import jscad from '@jscad/modeling';
+import { check, triangles } from '@rulecad/printcheck';
+import { resolve } from '@rulecad/variables';
+import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+const v = resolve({ uses: ['x1c'] }, { sets: { x1c } }).values;
+
+const block = jscad.primitives.cuboid({ size: [30, 30, 10], center: [0, 0, 5] }); // on the bed, z from 0
+const findings = check(triangles(block), v.x1c, { slice: false });
+console.log(findings.filter((f) => f.level === 'warn' || f.level === 'fail').length, 'faults');
+```
+
+```text
+0 faults
+```
+
+`v.x1c` is the X1C's rule set as numbers (`bed`, `overhang`, `layer`, `line`, `bridge`, …); `mk4`, `p1s` and
+`ender3-v3` are the other printers in the kit. Name each set in `uses` as its file is named and hand it in under that
+name.
+
+From TypeScript, the package's types name each of these (`npm run types` compiles this example strictly):
+
+```ts
+import { check } from '@rulecad/printcheck';
+import type { Face, Printer, Finding } from '@rulecad/printcheck';
+
+const printer: Printer = { bed: [256, 256, 256], overhang: 45, layer: 0.2, line: 0.42 };
+const triangles: Face[] = [[[0, 0, 0], [0, 4, 0], [20, 0, 0]]]; // yours: the model's faces
+const findings: Finding[] = check(triangles, printer, { slice: false }); // the layers left out, for a quick look
+const faults = findings.filter((f) => f.level === 'warn' || f.level === 'fail');
+```
 
 What it checks:
 
@@ -47,7 +101,8 @@ What it checks:
   each side, and that is judged as a ledge or a bridge like any other underside, wherever on the underside it lies (a
   gap between two supports as much as a rim round one). The breakaway tick gives the area covered; supports that lie
   over each other (two solids not joined into one) hold their footprint once. A rim left bare all round that is
-  nowhere half a print line from the support is not spoken of. The bridge is the widest circle that
+  nowhere half a print line from the support is not spoken of. A support drawn in the same mesh is not joined to what
+  it holds, and is not called a loose piece for that (**One piece**, below). The bridge is the widest circle that
   fits in the underside, measured to the edges held up by material below. An underside held by nothing starts in
   mid-air. One held on one side only (its supports all within a half turn of it, and a little), further out than a
   print line, is a **ledge**: nothing bridges it, each line is laid past the last in the air, and it droops (slant its
@@ -56,7 +111,8 @@ What it checks:
   round it hangs out from the held edge, so it reaches the ring's width. An underside that is a bridge taken whole,
   its hole filled in (a nut slot's roof with the screw's hole up through it: lines run wall to wall past the hole), is
   still a bridge, as wide as it is; so is a counterbore whose seat is no wider than `bridge`. A seat roofed over by a
-  layer printed across it (drilled out afterwards) is a bridge as wide as the seat. What lies within a breakaway gap or two layers of the bed, or of a
+  layer printed across it (drilled out afterwards) is a bridge as wide as the seat. A gap in the underside narrower
+  than a print line (`line`) is a crack the slicer closes over, not a hole. What lies within a breakaway gap or two layers of the bed, or of a
   surface below it, rests on it. Undersides within a layer of each other are one height; what starts in mid-air
   and what hangs as a ledge is said once per height, with how many and the worst, and where.
   Each underside is taken on its own (the faces at a height joined where they touch), and an edge is held wherever
@@ -92,28 +148,88 @@ What it checks:
   near it, so a mesh with many holes or T-junctions (as booleans leave on a large part) is checked in about a second
   for 40,000 triangles, not minutes.
 - **One piece**: a loose piece would print as a stray bit or fall over. A cavity inside a part (its surface faces in)
-  isn't a piece.
+  isn't a piece. Nor is a breakaway support: a piece whose highest face is a flat top that the check above counts as
+  holding up another piece of the part. One nearer than half a `support_gap` to what is over it is still called loose:
+  that is a joint drawn a hair short, not a support to snip off. The tick says how many there are, so read that number: a stray bit drawn one
+  `support_gap` over the part's highest face looks just the same, and the part under it is counted as its support.
 - **Nothing starting in mid-air**: the lowest point of a tip hanging down (an icicle), with nothing below it to print
   on. Its faces point down, and for a millimetre above it the surface stays narrow. The face-by-face overhang check
   misses a tip like this, because each of its faces may slope at 45° or less. A shallow dip in a smoothed underside
   spreads wide, so it doesn't count.
 
+Not checked, so a part can pass with these and still print badly or not at all:
+
+- **Walls thinner than a print line.** A 0.3 mm wall on a 0.42 mm line passes with no finding: the slicer may leave
+  it out or lay one weak line. Draw walls at least two lines thick: the kit's designs size theirs from the printer's
+  `line` (the starter project's box: `printer.line * 4`).
+- **Parts too small to print.** A 0.4 mm cube passes: nothing holds a part to a smallest size, and features under a
+  line or two (pins, text, tips) come out as blobs or not at all.
+- **Strength.** How the part bears its load, which way its layers lie against it, and whether it is stiff enough
+  (`@rulecad/fea` and `@rulecad/topopt` work that out).
+- **Fit.** Whether it fits what it goes with (`@rulecad/fit` measures the gap between two parts).
+- **The printer's own limits beyond its rule set**: cooling, speed, the material's shrinking and warping, and how the
+  slicer orders its lines.
+
+A part off the bed is not among these: a part whose lowest point is above z = 0 fails (`print.off-bed`), whatever
+else it gives, so a program that stops on `fail` stops on it.
+
 The layer checks (islands, the first layer, overhang as sliced) are the slow part, seconds on a curved part:
 `check(triangles, printer, { slice: false })` leaves them out and says so (`print.unsliced`), for a page that shows
 a part at once and slices it off its own thread (the viewer does). A layer drawn the same as the one below (an upright
 wall) is not measured again, so a part's height costs little where its section does not change: `islands()` says how
-many layers it cut (`layers`) and how many of them it measured (`measured`).
+many layers it cut (`layers`) and how many of them it measured (`measured`), and the `print.islands` finding carries
+the same two numbers in its values.
 
 Several parts printed together (a keycap with an inlaid legend in another colour): pass
 `{ parts: [{ triangles, role }] }`. Then one part resting on another isn't an overhang, and each part must be closed on
 its own. A part with `role: 'support'` is printed and then removed.
 
 Also exported: `bounds(triangles)` (`{ lo, hi, size }`), `seams(triangles)`
-(`{ gaps, tjunctions, hairlines, flipped }`), `flipped(triangles)` (the faces turned inside out, by their places),
-`shape(triangles)` (`{ pieces, tips }`), `widest(polys, held, under)` (the bridge measurement, the widest circle's diameter to within 0.01 mm) and
+(`{ gaps, tjunctions, hairlines, flipped }`; `seams(triangles, eps, work)` adds to `work.looked` each edge and face an
+open edge was measured against, the work it did), `flipped(triangles)` (the faces turned inside out, by their places),
+`meshPieces(triangles)` (`{ pieces, tips }`; its old name, `shape`, works for one more release), `widest(polys, held, under)` (the bridge measurement, the widest circle's diameter to within 0.01 mm) and
 `ledges(polys, held, under)` (how far an underside reaches past its last support).
 
 To run or test one check on its own: `PRINT_CHECKS` (the checks, in the order `check()` runs them), `PART_CHECKS`
 (those run on each part printed), `printContext(model, printer, options)` (what the checks read; it refuses a printer
 it can't read, as `check()` does) and `notedTicks(findings)` (the last step, which turns a tick another finding
 contradicts into a note).
+
+## Run it in a worker
+
+Checking a large model takes seconds (a model of 100,000 triangles takes about six), and a page that checks on its
+own thread stops answering meanwhile. `@rulecad/printcheck/worker` runs the same check in a Web Worker:
+
+<!-- no-run: a page's code: Web Workers are a browser's, not Node's -->
+
+```js
+import { printcheckWorker } from '@rulecad/printcheck/worker';
+
+const pc = printcheckWorker();
+const printer = { bed: 256, overhang: 45, layer: 0.2 };
+const findings = await pc.check(faces, printer); // as check(faces, printer) gives them
+const quick = await pc.check(triangles, printer, { slice: false }); // a Float32Array from an STL: 9 numbers a triangle
+pc.close();
+```
+
+`check` takes the faces as a list, as `check()` does, or as a typed array of triangles (x, y, z of each corner, nine
+numbers a triangle, as an STL reader gives them); either way they go to the worker as one typed array, handed over
+rather than copied corner by corner.
+
+The worker starts at the first call and answers one call at a time, in turn. What a call is given is copied to it,
+so it must be plain values, arrays and objects (no functions). A refusal comes back as an error with the same words
+and code as the function's own. `cancel()` stops the worker at once: every call still waiting fails with the code
+`worker.cancelled`, and the next call starts a new worker; `close()` does the same when the page is done with it.
+
+The worker's module, `dist/worker.mjs`, is the package and everything it imports in one file, made when the package
+is packed for npm, so it loads as published with no import map (a worker cannot use the page's import map, so a
+module that imports another package by its name does not load in one as it is). It is found beside `worker.mjs`;
+give `{ url }` if you serve it from somewhere else. Loaded from a CDN, the worker is started through a small module of
+the page's own, as a browser starts workers only from the page's own site. It needs Web Workers: a browser, Deno or
+Bun. In Node, call the package's functions directly.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

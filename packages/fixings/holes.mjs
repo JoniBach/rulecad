@@ -12,6 +12,7 @@ import {
   finding,
   positive,
   oneOf,
+  closestOf,
   isNum,
   shown,
   mm,
@@ -22,6 +23,9 @@ import {
 import { along, bore, OUT, DIRECTIONS } from './draw.mjs';
 import { materialClass, refuse } from './util.mjs';
 import { threadedHoleModel, threadedHole } from './threads.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
+ */
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -129,7 +133,9 @@ export const said = (into) => HOW[into];
  *   normal hole a screw passes through, the default), close, loose, pilot (the screw forms its own thread in the
  *   plastic), tap (the tap drill), insert (a heat-set insert; a pilot and an insert read the printer's measured
  *   pilot_<set> or insert_<set>, as x1c.pilot_m3, before the thread's starting figure), or thread (a thread modelled to
- *   print, which also takes threadModel's mate, gap, flanks, hand, starts, pitch, segments, display and flat); depth:
+ *   print, which also takes threadModel's mate, gap, flanks, hand, starts, pitch, segments, display and flat); mate:
+ *   what a threaded hole's screw is, printed (the default: the hole takes half the printer's thread_gap, the screw
+ *   the other half) or bought (the hole takes all of it: say so for a bought screw); depth:
  *   how deep, or the thickness passed through; through: out of the far face (the default for the clearances);
  *   thickness: the part's, along the hole: a hole through it is that deep, and a blind one deeper than it is refused;
  *   printer: the printer's rule set, or its values (default the kit's X1C); material: the plastic, for a pilot ('PLA',
@@ -238,6 +244,7 @@ export function holeModel(m, o = {}) {
         values: { comp },
       }),
     );
+  if (comp) out.push(...pr.odd('hole_comp'));
   // a figure that names one plastic, asked for another
   if (
     kind === 'pilot' &&
@@ -373,16 +380,22 @@ export function holeModel(m, o = {}) {
  *   mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', starts?:
  *   number, pitch?: number, segments?: number, display?: 'thread' | 'plain', flat?: boolean }} [o] as holeModel, and
  *   at: the point on the face where the hole starts. A clearance hole needs depth: the thickness it passes
- * @returns {object} a JSCAD geom3 to subtract, with .model holding holeModel's numbers
+ * @returns {Solid & { model: Hole }} a JSCAD geom3 to subtract, with .model holding holeModel's numbers
  */
 export function hole(m, o = {}) {
   const h = holeModel(m, o),
     at = pointOf('hole', o.at);
   if (h.kind === 'thread') return threadedHole(h, at);
-  if (h.depth == null)
-    refuse('fixings.input', `hole: ${a(h.thread)} ${h.kind} hole needs depth, the thickness it passes through, in mm`, {
-      field: 'input',
-    });
+  if (h.depth == null) {
+    // (a key one or two letters from depth is the depth mistyped: said, as it is the reason there is none)
+    const typed = Object.keys(o).find((k) => k !== 'depth' && closestOf(k, ['depth']));
+    refuse(
+      'fixings.input',
+      `hole: ${a(h.thread)} ${h.kind} hole needs depth, the thickness it passes through, in mm` +
+        (typed ? ` (it was given ${shown(typed)}: did you mean depth?)` : ''),
+      { field: 'input' },
+    );
+  }
   if (h.teardrop)
     return Object.assign(teardropHole({ d: h.diameter, length: h.depth, at, into: h.into, through: h.through }), {
       model: h,

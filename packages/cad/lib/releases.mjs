@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { insideWorkspace } from './rules.mjs';
-import { WS, paths } from './workspace.mjs';
+import { wsRoot, paths } from './workspace.mjs';
 import { host, readJson, readOwnText, writesInMemory } from './host.mjs';
 import { CadError } from './errors.mjs';
 import { locate, locateIn, build, readObject } from './design.mjs';
@@ -28,6 +28,7 @@ import { rawNumbers, rawTexts } from './raw-numbers.mjs';
 import { checkDesign, writeDesign, removeDesign } from './own-files.mjs';
 import { setAt } from './jsonedit.mjs';
 import { since, projectFile, KINDS } from './status.mjs';
+import { stalledAgain } from './programs.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -72,18 +73,20 @@ function releasable() {
   try {
     git('rev-parse', '--is-inside-work-tree');
   } catch (e) {
+    stalledAgain(e); // (git stopped at its time limit is said as that, not as a folder that is no repository)
     if (e.code === 'ENOENT')
       throw new Error(
         'not released: a release is kept in git (a commit and a tag), and git is not installed on this computer. Install it (https://git-scm.com), then release again',
       );
     throw new Error(
-      `not released: a release is kept in git (a commit and a tag), and ${WS} is not a git repository yet. Make it one and commit your designs (git init, then git add -A and git commit -m "My designs"), then release again`,
+      `not released: a release is kept in git (a commit and a tag), and ${wsRoot()} is not a git repository yet. Make it one and commit your designs (git init, then git add -A and git commit -m "My designs"), then release again`,
     );
   }
   try {
     git('var', 'GIT_AUTHOR_IDENT');
     git('var', 'GIT_COMMITTER_IDENT');
-  } catch {
+  } catch (e) {
+    stalledAgain(e);
     throw new Error(
       'not released: git has no name and email address to put on the release. Run git config user.name "Your Name" and git config user.email "you@example.com" (add --global to use them in every repository), then release again',
     );
@@ -110,15 +113,16 @@ function commitAndTag(list, subject, tag, message, kept, { push = false, trailer
   const head = (() => {
     try {
       return git('rev-parse', '--verify', '-q', 'HEAD');
-    } catch {
+    } catch (e) {
+      stalledAgain(e);
       return null; // (a repository with no commit yet)
     }
   })();
   let index = null;
   try {
     index = git('write-tree'); // what is staged now, to stage again
-  } catch {
-    // (an index git can't write as a tree: the release's files are unstaged instead)
+  } catch (e) {
+    stalledAgain(e); // (any other failure: an index git can't write as a tree; the release's files are unstaged instead)
   }
   let step = 'commit';
   try {
@@ -162,14 +166,14 @@ function commitAndTag(list, subject, tag, message, kept, { push = false, trailer
 function changelog(dir, heading, message, reasons) {
   const f = path.join(dir, 'CHANGELOG.md');
   const same = `## ${heading.slice(0, heading.indexOf(' ('))} (`,
-    logFile = path.relative(WS, f).split(path.sep).join('/');
+    logFile = path.relative(wsRoot(), f).split(path.sep).join('/');
   const entries = (text) => text.replace(/^# .*\n+/, '').split(/^(?=## )/m);
   const committed = new Map(); // heading -> how many committed entries have it
   try {
     for (const e of entries(git('show', `HEAD:./${logFile}`)))
       if (e.startsWith(same)) committed.set(e.split('\n')[0], (committed.get(e.split('\n')[0]) || 0) + 1);
-  } catch {
-    // (no commit yet, or the changelog was never committed: every entry for this release is a leftover)
+  } catch (e) {
+    stalledAgain(e); // (else no commit yet, or the changelog was never committed: every entry here is a leftover)
   }
   const old = fs.existsSync(insideWorkspace(f))
     ? entries(readOwnText(f))
@@ -239,7 +243,7 @@ async function releaseObject(d, o, steps, { batch = false } = {}) {
   const allowed = [
     ...files(d, object, b),
     `projects/${d.project}/CHANGELOG.md`,
-    path.relative(WS, printsFile(d)).split(path.sep).join('/'),
+    path.relative(wsRoot(), printsFile(d)).split(path.sep).join('/'),
   ];
   if (!batch) {
     releasable(); // releaseAll checked these first
@@ -252,7 +256,7 @@ async function releaseObject(d, o, steps, { batch = false } = {}) {
   // (the tag records what the build read besides the design's own files: lib/versions.mjs readsLine)
   const notes = [b.circuit ? `engine: ${engineId()}` : '', readsLine(b)].filter(Boolean);
   commitAndTag(
-    [...files(d, object, b), log].filter((f) => fs.existsSync(path.join(WS, f))),
+    [...files(d, object, b), log].filter((f) => fs.existsSync(path.join(wsRoot(), f))),
     `${tag}: ${message}`,
     tag,
     `${kind}: ${message}${notes.length ? `\n\n${notes.join('\n')}` : ''}`,
@@ -272,7 +276,7 @@ async function releaseProject(project, o, steps) {
     pj = projectFile(project);
   const p = readJson(pj),
     manifest = {};
-  for (const name of p.objects) {
+  for (const name of p.objects ?? []) {
     const d = locateIn(project, name, `projects/${project}/project.json, its "objects"`),
       s = await since(d);
     if (!s.last) throw new Error(`${name} has no release yet: cad release ${project}/${name} -m "…"`);
@@ -346,7 +350,7 @@ async function releaseProject(project, o, steps) {
 async function releaseAll(project, o, steps) {
   const pj = readJson(projectFile(project));
   const changed = [];
-  for (const n of pj.objects) {
+  for (const n of pj.objects ?? []) {
     const d = locateIn(project, n, `projects/${project}/project.json, its "objects"`);
     if ((await since(d)).kind) changed.push(d);
   }

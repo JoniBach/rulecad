@@ -14,6 +14,9 @@
 import jscad from '@jscad/modeling';
 import { lathe, teardrop } from './profiles.mjs';
 import { seal } from './seal.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
+ */
 
 const { cylinder, cylinderElliptic, cuboid, polygon } = jscad.primitives,
   { translate, rotateX, rotateY, rotateZ } = jscad.transforms;
@@ -131,7 +134,7 @@ export function seatSize(bearing, { fit = 'press', lip, printer } = {}) {
  *   relief: how far past the ledge (mm); through: run the relief out of the far face; thickness: with through, the
  *   part's thickness along the seat, from the face it opens on (default the seat's depth and the relief); going up from
  *   the bed the relief ends in a 45° cone, past the far face when it goes through; lead: the lead-in chamfer at the mouth (none across a part, where its top half would overhang)
- * @returns {object} a JSCAD geom3 to subtract, with .seat holding seatSize's numbers
+ * @returns {Solid & { seat: ReturnType<typeof seatSize> }} a JSCAD geom3 to subtract, with .seat holding seatSize's numbers
  */
 export function bearingSeat(
   bearing,
@@ -250,9 +253,10 @@ const SHAFT_FIT_NAMES = ['slide', 'press', 'run'];
  * side, plus the printer's hole compensation (printed holes come out that much small across; below 0 for a printer
  * whose holes come out large).
  * @param {number} shaft diameter
- * @param {{ fit?: 'slide' | 'press' | 'run' | number, across?: number, printer: { hole_comp: number, fit?: number } }} o
+ * @param {{ fit?: 'slide' | 'press' | 'run' | number, across?: number, printer: { hole_comp: number, fit?: number }, what?: string }} o
  *   fit: one of SHAFT_FITS, run (the printer's fit each side, for a part that turns on the shaft), or a gap each side
- *   in mm (below 0, a press); across: a D-shaft's width across its flat, to have the flat's line as drawn as well
+ *   in mm (below 0, a press); across: a D-shaft's width across its flat, to have the flat's line as drawn as well;
+ *   what: the name a message starts with (a caller's own, such as a motor's bore)
  * @returns {{ diameter: number, across?: number, each: number, comp: number, fit: string | number, kind: string }}
  *   each: the gap each side as drawn, before hole_comp; kind: how far that gap is trusted (measured, estimate, the
  *   derived for run, from the printer's rule; given for a number)
@@ -298,10 +302,10 @@ export function shaftBore(shaft, { fit = 'slide', across, printer, what = 'shaft
  * z = 0 to add (a tube lying down wouldn't print round). Going up from the bed (+z) the bore ends in a 45° cone, past
  * its length when it goes through (length is then the part's thickness).
  * @param {number} shaft diameter
- * @param {{ fit?: 'run' | 'slide' | 'press' | number, clearance?: number, length: number, wall?: number, through?: boolean, printer: object, at?: number[], into?: string }} o
+ * @param {{ fit?: 'run' | 'slide' | 'press' | number, clearance?: number, length: number, wall?: number, through?: boolean, printer: object, at?: number[], into?: string, what?: string }} o
  *   fit: as shaftBore (default run, the printer's fit each side, as a bearing turns on its shaft); clearance: a gap each
- *   side in mm, the same as a number for fit
- * @returns {object} a JSCAD geom3, with .bore the diameter as drawn and .clearance each side
+ *   side in mm, the same as a number for fit; what: the name a message starts with
+ * @returns {Solid & { bore: number, clearance: number, fit: string | number, kind: string }} a JSCAD geom3, with .bore the diameter as drawn and .clearance each side
  */
 export function plainBearing(
   shaft,
@@ -367,7 +371,7 @@ export function plainBearing(
  * a 45° underside so it starts from the shaft with nothing hanging.
  * @param {number} shaft diameter @param {{ shoulder: number, height: number, at?: number[] }} o shoulder: the collar's diameter;
  *   height: from where it leaves the shaft to its flat top; at: the point on the shaft's axis at its top
- * @returns {object} a JSCAD geom3 to add
+ * @returns {Solid} a JSCAD geom3 to add
  */
 export function shaftShoulder(shaft, { shoulder, height, at = [0, 0, 0] } = {}) {
   const what = 'shaftShoulder',
@@ -402,7 +406,7 @@ export function shaftShoulder(shaft, { shoulder, height, at = [0, 0, 0] } = {}) 
  * for the clip to bear on, a sloped upper face so nothing bridges.
  * @param {number} shaft diameter @param {{ width: number, depth: number, at?: number[] }} o width: of the flat part;
  *   depth: into the shaft each side; at: the point on the axis at the flat lower face
- * @returns {object} a JSCAD geom3 to subtract, with .root the diameter at the groove's root
+ * @returns {Solid & { root: number }} a JSCAD geom3 to subtract, with .root the diameter at the groove's root
  */
 export function clipGroove(shaft, { width, depth, at = [0, 0, 0] } = {}) {
   const what = 'clipGroove',
@@ -438,7 +442,7 @@ export function clipGroove(shaft, { width, depth, at = [0, 0, 0] } = {}) {
  *   through: the rod's hole runs out of the far face; thickness: with through, the part's thickness along the pocket,
  *   from the face it opens on (default the pocket and 2 mm, or going up from the bed the pocket and its 45° step in to
  *   the rod); going up from the bed the rod's hole ends in a 45° cone, past the far face when it goes through
- * @returns {object} a JSCAD geom3 to subtract, with .pocket the diameter as drawn
+ * @returns {Solid & { pocket: number, clearance: number }} a JSCAD geom3 to subtract, with .pocket the diameter as drawn
  */
 export function lm8uuPocket(
   bearing,
@@ -524,10 +528,10 @@ function screwHole(what, given, part, comp) {
  *   from its rule set; flange_width is the rule set's name for flange_thickness
  * @param {{ fit?: number, hole?: number, printer: object, at?: number[], depth?: number }} o fit: clearance across the flange (default the printer's fit, each side);
  *   hole: the screws' holes as drawn, in mm
- * @returns {object} a JSCAD geom3 to subtract, with .flange and .body the diameters as drawn, and .hole the screws' holes as drawn
+ * @returns {Solid & { flange: number, body: number, hole: number }} a JSCAD geom3 to subtract, with .flange and .body the diameters as drawn, and .hole the screws' holes as drawn
  */
-export function nutTrap(nut, { fit, hole: hole_, printer, at = [0, 0, 0], depth } = {}) {
-  const what = 'nutTrap',
+export function nutTrapCut(nut, { fit, hole: hole_, printer, at = [0, 0, 0], depth } = {}) {
+  const what = 'nutTrapCut',
     p = printerOf(what, printer),
     comp = size(what, 'printer.hole_comp', p.hole_comp, { zero: true }),
     gap = fit ?? 2 * size(what, 'printer.fit', p.fit),
@@ -543,7 +547,7 @@ export function nutTrap(nut, { fit, hole: hole_, printer, at = [0, 0, 0], depth 
     R = (flange + comp + gap) / 2;
   if (circle / 2 + (hole - comp) / 2 > R + 0.01 || circle / 2 - (hole - comp) / 2 < r)
     throw new Error(
-      `nutTrap: holes on a ${circle} mm circle don't fall between the ${body} mm body and the ${flange} mm flange`,
+      `nutTrapCut: holes on a ${circle} mm circle don't fall between the ${body} mm body and the ${flange} mm flange`,
     );
   const cuts = [tear(R, R, OUT, -t), tear(r, r, -t + EDGE, -D - OUT)],
     holes = Array.from({ length: n }, (_, i) => {
@@ -564,7 +568,7 @@ export function nutTrap(nut, { fit, hole: hole_, printer, at = [0, 0, 0], depth 
  * same as a motor's bore: a 5 mm bore is drawn 5.2 mm on the X1C.
  * @param {{ bore: number }} pulley @param {{ length: number, fit?: 'slide' | 'run' | 'press' | number, printer: object, at?: number[], into?: string, through?: boolean }} o
  *   fit: as shaftBore (default slide); run, for an idler that turns on its axle
- * @returns {object} a JSCAD geom3 to subtract, with .bore the diameter as drawn and .clearance each side
+ * @returns {Solid & { bore: number, clearance: number }} a JSCAD geom3 to subtract, with .bore the diameter as drawn and .clearance each side
  */
 export function pulleyBore(
   pulley,
@@ -585,10 +589,10 @@ export function pulleyBore(
  * A comb that grips a GT2 belt, to add: teeth of the belt's pitch on a block, the belt pressed in face first and held by
  * a plain cover. Printed teeth up, so nothing overhangs.
  * @param {{ pitch: number, width: number }} belt @param {{ length: number, height: number, wall: number, at?: number[] }} o
- * @returns {object} a JSCAD geom3 to add, x along the belt, z up
+ * @returns {Solid} a JSCAD geom3 to add, x along the belt, z up
  */
-export function beltClamp(belt, { length, height, wall, at = [0, 0, 0] } = {}) {
-  const what = 'beltClamp',
+export function beltComb(belt, { length, height, wall, at = [0, 0, 0] } = {}) {
+  const what = 'beltComb',
     pitch = size(what, 'pitch', belt?.pitch),
     width = size(what, 'width', belt.width);
   size(what, 'length', length);
@@ -615,3 +619,17 @@ export function beltClamp(belt, { length, height, wall, at = [0, 0, 0] } = {}) {
   // drawn in x and z, pushed out along y: turned a quarter about x, it runs from -across to 0 in y, so moved half back
   return translate([at[0], at[1] + across / 2, at[2]], rotateX(Math.PI / 2, extrudeLinear({ height: across }, side)));
 }
+
+/**
+ * The old name of nutTrapCut, kept for one release (#490): @rulecad/fixings' nutTrap takes a thread by name and means
+ * another thing, so this one is nutTrapCut. (A lead-screw nut's pocket, flange and all.)
+ * @deprecated use nutTrapCut
+ */
+export const nutTrap = nutTrapCut;
+
+/**
+ * The old name of beltComb, kept for one release (#490): @rulecad/frames' beltClamp draws a belt clamp from its
+ * model (beltClampModel) and means another thing, so this one is beltComb.
+ * @deprecated use beltComb
+ */
+export const beltClamp = beltComb;

@@ -51,16 +51,26 @@ const listOf = (what, field, v, n, per, named = field) => {
       'fea.input',
       (what ? `${what}: ` : '') +
         (n === undefined || !has
-          ? `${named} is a list of ${n === undefined ? 'numbers' : `${n} numbers, one for each of the ${per}`} (got ${said(v)})`
+          ? `${named} is a list of ${n === undefined ? 'numbers' : `${n} numbers, one for each of the ${per}`} ` +
+            `(got ${said(v)})`
           : `${named} has ${v.length} values for ${n} ${per}`),
       { field, got: v },
     );
   return v;
 };
 
-/** @typedef {{ nx: number, ny: number, nz?: number, h: number }} GridSize cells along x, y (and z for 3D), and their side in mm */
-/** @typedef {GridSize & { dim: 2 | 3, cells: number, nodes: number, dofs: number, cellDofs: number, edof: Int32Array, node: (i: number, j: number, k?: number) => number }} Grid */
-/** @typedef {{ E: number, nu: number }} Material Young's modulus (MPa) and Poisson's ratio (or a rule set's { modulus, poisson }, as material() takes it) */
+/**
+ * @typedef {{ nx: number, ny: number, nz?: number, h?: number }} GridSize cells along x, y (and z for 3D), and their
+ *   side in mm (h: 1 mm unless given)
+ */
+/**
+ * @typedef {GridSize & { h: number, dim: 2 | 3, cells: number, nodes: number, dofs: number, cellDofs: number,
+ *   edof: Int32Array, node: (i: number, j: number, k?: number) => number }} Grid
+ */
+/**
+ * @typedef {{ E: number, nu: number }} Material Young's modulus (MPa) and Poisson's ratio (or a rule set's { modulus,
+ *   poisson }, as material() takes it)
+ */
 
 // A cell's corners, in order: counter-clockwise from the lowest (then the same again a layer up, in 3D)
 const CORNERS = {
@@ -84,6 +94,7 @@ const CORNERS = {
 
 /**
  * A grid of square (2D) or cube (3D) cells, with each cell's unknowns: its corners in order, x, y (and z) for each.
+ * The cells' side h is 1 mm unless you give it.
  * @param {GridSize} size
  * @returns {Grid}
  */
@@ -209,7 +220,8 @@ export function cellStiffness(nu, dim = 2) {
   if (typeof nu !== 'number' || !(nu > -1 && (dim === 2 ? nu <= 0.5 : nu < 0.5)))
     refuse(
       'fea.material',
-      `cellStiffness: Poisson's ratio nu is a number between -1 and 0.5, about 0.35 for printed plastics (got ${said(nu)})`,
+      "cellStiffness: Poisson's ratio nu is a number between -1 and 0.5, about 0.35 for printed plastics (got " +
+        `${said(nu)})`,
       { field: 'nu', got: nu },
     );
   const D = elasticity(nu, dim),
@@ -323,7 +335,13 @@ export function blockInverses(g, pat, values, fixed, into) {
  * they are (here: symmetric Gauss-Seidel through the nodes' blocks). Multigrid smooths with it where it is there, and
  * with damped Jacobi sweeps (more iterations) where it isn't; it must be symmetric, as multigrid preconditions
  * conjugate gradients. backend-suite.mjs checks it.
- * @type {{ name: string, precision: number, operator: (g: Grid, ke: Float64Array | null, cellMatrices?: Float64Array) => { multiply: (scale: Float64Array | null, x: Float64Array, y: Float64Array) => void, diagonal: (scale: Float64Array | null, d: Float64Array) => void, smooth?: (scale: Float64Array | null, fixed: Uint8Array, r: Float64Array, x: Float64Array) => void }, dot: (a: Float64Array, b: Float64Array) => number, axpy: (a: number, x: Float64Array, y: Float64Array) => void }}
+ * @type {{ name: string, precision: number,
+ *   operator: (g: Grid, ke: Float64Array | null, cellMatrices?: Float64Array) => {
+ *     multiply: (scale: Float64Array | null, x: Float64Array, y: Float64Array) => void,
+ *     diagonal: (scale: Float64Array | null, d: Float64Array) => void,
+ *     smooth?: (scale: Float64Array | null, fixed: Uint8Array, r: Float64Array, x: Float64Array) => void },
+ *   dot: (a: Float64Array, b: Float64Array) => number,
+ *   axpy: (a: number, x: Float64Array, y: Float64Array) => void }}
  */
 export const jsBackend = {
   name: 'js',
@@ -484,7 +502,8 @@ const shared = (a) => {
  *   rows hold a block for each node it shares a cell with)
  * @property {Int32Array} rows where each node's row starts in cols, and the end (nodes + 1 entries)
  * @property {Int32Array} cols the nodes in each row, in node order
- * @property {Int32Array} slot for each node and each neighbourhood offset, its place in the node's row (-1: off the grid)
+ * @property {Int32Array} slot for each node and each neighbourhood offset, its place in the node's row (-1: off the
+ *   grid)
  * @property {Int32Array} self each node's place in its own row (its diagonal block)
  * @property {Int32Array} pairOffset for a cell's corners p and q, the offset of q's node from p's
  * @property {number} O how many neighbourhood offsets a node has (9 in 2D, 27 in 3D)
@@ -603,13 +622,17 @@ export function assemble(g, pat, cellMatrices, ke, scale, into) {
 /**
  * Solve K u = f for each load. K is every cell's stiffness (cellStiffness) times scale[cell]; fixed dofs don't move.
  * @param {Grid} g
- * @param {{ scale: Float64Array, ke: Float64Array, fixed: Uint8Array, loads: Float64Array[], springs?: Float64Array, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend, tol?: number, maxIter?: number, start?: Float64Array[] }} o
+ * @param {{ scale: Float64Array, ke: Float64Array, fixed: Uint8Array, loads: Float64Array[], springs?: Float64Array,
+ *   method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend, tol?: number, maxIter?: number,
+ *   start?: Float64Array[] }} o
  *   springs: a stiffness added on each dof (N/mm), as a mechanism's input and output springs
  *   start: a first guess for the iterative solvers (the last solution, when solving again after a small change)
- * @returns {{ u: Float64Array[], iterations: number, again: (loads: Float64Array[]) => Float64Array[], levels?: number, warning?: string }} warning: multigrid on a grid it couldn't halve far (slow); again: more
+ * @returns {{ u: Float64Array[], iterations: number, again: (loads: Float64Array[]) => Float64Array[], levels?: number,
+ *   warning?: string }} warning: a long, thin grid with so many cells that even its quickest solve is slow; again: more
  *   loads on the same matrix (an adjoint), reusing its factor or preconditioner; levels: multigrid's grids, the given
- *   one first. With "mg", a grid with an odd side is padded on its far sides with empty cells to one that halves, unless
- *   it is thin enough to solve directly as quickly (see padFor); the answer is for the grid given, the padding dropped.
+ *   one first. With "mg", a grid with an odd side is padded on its far sides with empty cells to one that halves,
+ *   unless it is thin enough to solve directly as quickly (see padFor); the answer is for the grid given, the padding
+ *   dropped.
  */
 export function solve(g, o) {
   gridOf('solve', g);
@@ -639,7 +662,8 @@ export function solve(g, o) {
   if (typeof tol !== 'number' || !(tol > 0 && tol <= 0.1))
     refuse(
       'fea.solver',
-      `tol is how closely the iterative solvers settle, as a share of the load: a number above 0 and at most 0.1, about 1e-9 (got ${said(tol)})`,
+      'tol is how closely the iterative solvers settle, as a share of the load: a number above 0 and at most 0.1, ' +
+        `about 1e-9 (got ${said(tol)})`,
       { field: 'tol', got: tol },
     );
   if (!Number.isInteger(maxIter) || maxIter < 1)
@@ -662,7 +686,8 @@ export function solve(g, o) {
     if (!(scale[e] > 0) || !Number.isFinite(scale[e]))
       refuse(
         'fea.stiffness',
-        `cell ${e}'s stiffness is ${said(scale[e])}: every cell needs a stiffness above 0 (a density, modulus or thickness is 0, negative or not a number)`,
+        `cell ${e}'s stiffness is ${said(scale[e])}: every cell needs a stiffness above 0 (a density, modulus or ` +
+          'thickness is 0, negative or not a number)',
         { field: `scale[${e}]`, got: scale[e] },
       );
   for (let i = 0; i < ke.length; i++)
@@ -718,14 +743,16 @@ function iterate(g, { scale, ke, fixed, loads, springs, method, backend, tol, ma
     : cells;
   const precondition =
     method === 'mg' ? multigrid(g, { scale, ke, fixed, backend, op }) : jacobi(g, { scale, fixed, op });
-  // Multigrid halves each side while it can: a grid with an odd side stops early, and its coarsest grid, solved
-  // directly, can be most of the work (33 × 17 × 17 cells took 80 times 32 × 16 × 16). Said, with the sides to give,
-  // where that direct solve is costly (a thin grid's is cheap however many unknowns it has: its band is narrow)
+  // Multigrid's coarsest grid is solved directly, and hierarchy() goes on halving while that is quicker. What is left
+  // to solve slowly is a grid thin enough that a direct solve is its quickest way, and so long that it still takes
+  // seconds. Said, with what to change
   const coarse = method === 'mg' ? hierarchy(g).grids.at(-1) : null,
     slow =
       coarse && directWork(coarse.dim === 3 ? [coarse.nx, coarse.ny, coarse.nz] : [coarse.nx, coarse.ny]) > SLOW_WORK;
   const warning = slow
-    ? `multigrid stopped at ${[coarse.nx, coarse.ny, coarse.nz].filter(Boolean).join(' × ')} cells (${coarse.dofs} unknowns, solved directly): a side that can't be halved again; give each side a multiple of 8 cells for a fast solve`
+    ? `multigrid stopped at ${[coarse.nx, coarse.ny, coarse.nz].filter(Boolean).join(' × ')} cells (${coarse.dofs} ` +
+      'unknowns, solved directly): the quickest way for a part this long and thin, but slow at this many cells; ' +
+      'larger cells are quicker'
     : null;
   const again = (ls) =>
     conjugateGradients(g, { scale, fixed, loads: held(ls), backend, tol, maxIter, precondition, op }).u;
@@ -744,8 +771,9 @@ function iterate(g, { scale, ke, fixed, loads, springs, method, backend, tol, ma
 // on, less leaves a larger coarsest grid to solve directly. A thin grid (a bar or plate a few cells through) has a
 // narrow band, so its direct solve is cheap, and padding it, three cells through to eight, would only slow it: it is
 // left as it is. The cells of the grid given are the same cells, so the answer is the same to the solver's tolerance;
-// it is handed back on the grid given. A grid whose sides are all even is left as it is, so its answers don't move at
-// all. The padded grid, and where each node lands on it, are kept for the grid.
+// it is handed back on the grid given. A grid whose sides are all even is left as it is; where
+// a coarser grid under it has an odd side, hierarchy() halves that. The padded grid, and where each node lands on it,
+// are kept for the grid.
 //
 // The estimates are in units of about one multiply-add (some 8e8 a second here): the banded direct solve of a grid
 // costs its unknowns × its band², and a multigrid solve about MG_WORK a fine unknown (calibrated on cantilevers).
@@ -762,7 +790,8 @@ function directWork(sides) {
   return unknowns * band * band;
 }
 
-// The sides of the coarsest grid multigrid's hierarchy reaches from these (as hierarchy() halves them)
+// The sides of the coarsest grid that halving even sides alone reaches from these: what padFor weighs its choices by.
+// (hierarchy() goes on past an odd side where that is quicker, so a choice's real coarsest grid is this one or smaller)
 function coarsestSides(sides) {
   for (let s = sides; ; s = s.map((x) => x / 2))
     if (sides.length * s.reduce((t, x) => t * (x + 1), 1) <= COARSEST || s.some((x) => x % 2)) return s;
@@ -818,7 +847,8 @@ function solvePadded(g, { G, node, cell }, { scale, fixed, loads, springs, start
       return x;
     };
   const Scale = new Float64Array(G.cells), // the padding: 0, no stiffness
-    Fixed = new Uint8Array(G.dofs).fill(1); // a node only the padding touches is held: otherwise free, with nothing to stiffen it
+    // a node only the padding touches is held: otherwise free, with nothing to stiffen it
+    Fixed = new Uint8Array(G.dofs).fill(1);
   for (let e = 0; e < g.cells; e++) Scale[cell[e]] = scale[e];
   for (let n = 0; n < g.nodes; n++) for (let d = 0; d < dim; d++) Fixed[dim * node[n] + d] = fixed[dim * n + d];
   const r = iterate(G, {
@@ -977,7 +1007,9 @@ function conjugateGradients(g, { scale, fixed, loads, backend, tol, maxIter, sta
     if (it >= maxIter)
       refuse(
         'fea.solver',
-        `the solver didn't settle in ${maxIter} steps: the part may be barely held, or a piece of it loose; or the tolerance asked for (tol ${tol}) is closer than it can reach in that many (give a larger tol, or a larger maxIter)`,
+        `the solver didn't settle in ${maxIter} steps: the part may be barely held, or a piece of it loose; or the ` +
+          `tolerance asked for (tol ${tol}) is closer than it can reach in that many (give a larger tol, or a ` +
+          'larger maxIter)',
         { field: 'maxIter', got: maxIter, tol },
       );
     total += it;
@@ -987,7 +1019,8 @@ function conjugateGradients(g, { scale, fixed, loads, backend, tol, maxIter, sta
 }
 
 // ---------- multigrid ----------
-// Coarser grids halve each side while every side is even and the grid has more than about 3,000 unknowns. A coarse
+// Coarser grids halve each side while the grid has more than COARSEST unknowns. An odd side is halved rounding up, the
+// last coarse cell then half empty, where that is quicker than solving the odd grid directly (halvesOn). A coarse
 // cell's matrix is its 2^d children's, carried up by the trilinear (bilinear) interpolation from its corners to theirs
 // (Pᵀ K P), with fixed dofs left out, so the coarse problem is the fine one seen at half the resolution. The cycle is a
 // V: two damped Jacobi sweeps down, the coarsest grid solved exactly (banded Cholesky), two sweeps on the way up.
@@ -999,14 +1032,23 @@ const SWEEPS = 2,
 // The coarser grids under a grid, and the maps between each pair, worked out once per grid (they don't change as the
 // cells' stiffnesses do)
 const hierarchies = new WeakMap();
+// Whether a grid with an odd side is halved again: where another grid's work, and the direct solve of the one below, is
+// estimated under the direct solve of this one. Before, the coarser grids ended at the first odd side, so 50 × 26 × 26
+// cells ended at 25 × 13 × 13, whose direct solve was nearly all of its 9 s
+const halved = (sides) => sides.map((s) => Math.ceil(s / 2));
+function halvesOn(sides) {
+  const unknowns = sides.length * sides.reduce((t, s) => t * (s + 1), 1);
+  return MG_WORK * unknowns + directWork(halved(sides)) < directWork(sides);
+}
 function hierarchy(g) {
   if (hierarchies.has(g)) return hierarchies.get(g);
   const grids = [g];
   for (;;) {
     const fg = grids.at(-1),
       sides = fg.dim === 3 ? [fg.nx, fg.ny, fg.nz] : [fg.nx, fg.ny];
-    if (fg.dofs <= COARSEST || sides.some((s) => s % 2)) break;
-    grids.push(grid({ nx: fg.nx / 2, ny: fg.ny / 2, ...(fg.dim === 3 ? { nz: fg.nz / 2 } : {}), h: fg.h * 2 }));
+    if (fg.dofs <= COARSEST || (sides.some((s) => s % 2) && !halvesOn(sides))) break;
+    const [nx, ny, nz] = halved(sides);
+    grids.push(grid({ nx, ny, ...(fg.dim === 3 ? { nz } : {}), h: fg.h * 2 }));
   }
   const maps = grids.slice(1).map((cg, l) => transfer(grids[l], cg));
   const out = { grids, maps };
@@ -1156,7 +1198,8 @@ function coarsen(fg, cg, K, scale, fixed) {
     KP = new Float64Array(mm),
     held = new Uint8Array(m);
   const shared = scale ? K : null; // fine level: one matrix scaled per cell; coarser: each cell its own
-  const offset = corners.map((o) => ((o[2] || 0) * fg.ny + o[1]) * fg.nx + o[0]); // a child's cell number from its first
+  // a child's cell number from its first
+  const offset = corners.map((o) => ((o[2] || 0) * fg.ny + o[1]) * fg.nx + o[0]);
   for (let E = 0; E < cg.cells; E++) {
     const I = E % cg.nx,
       J = Math.floor(E / cg.nx) % cg.ny,
@@ -1164,6 +1207,9 @@ function coarsen(fg, cg, K, scale, fixed) {
     const first = (2 * Kz * fg.ny + 2 * J) * fg.nx + 2 * I,
       o0 = E * mm;
     for (let oi = 0; oi < corners.length; oi++) {
+      // (past an odd side's end there is no child: that half of the coarse cell is empty)
+      const [a0, b0, c0 = 0] = corners[oi];
+      if (2 * I + a0 >= fg.nx || 2 * J + b0 >= fg.ny || (dim === 3 && 2 * Kz + c0 >= fg.nz)) continue;
       const e = first + offset[oi],
         s = scale ? scale[e] : 1,
         base = shared ? 0 : e * mm,
@@ -1332,7 +1378,8 @@ export function vonMises(s, dim, grad) {
 
 /**
  * Each cell's von Mises stress (MPa) at its centre, from a solution u.
- * @param {Grid} g @param {Float64Array} u @param {Float64Array} modulus each cell's Young's modulus (MPa) @param {number} nu
+ * @param {Grid} g @param {Float64Array} u @param {Float64Array} modulus each cell's Young's modulus (MPa)
+ * @param {number} nu
  * @returns {Float64Array}
  */
 export function stress(g, u, modulus, nu) {
@@ -1420,7 +1467,8 @@ function balancedCorners(nu, dim) {
       for (let a = 0; a < m; a++) G[t * m + a] += w * v * B[c * m + a];
     });
   }
-  // R = (G Gᵀ)⁻¹ G ke: the terms whose forces Gᵀ β are the cell's K u (exactly: K u has no rigid part, and G's rows span the rest)
+  // R = (G Gᵀ)⁻¹ G ke: the terms whose forces Gᵀ β are the cell's K u (exactly: K u has no rigid part, and G's rows
+  // span the rest)
   const A = new Float64Array(n * n),
     GK = new Float64Array(n * m);
   for (let i = 0; i < n; i++)
@@ -1467,10 +1515,11 @@ const BALANCED_SHARE = 1 / 3;
  * cells round a node cancels the false shear a square cell shows at its corners when it bends. At a corner the stress
  * is two thirds the cell's strains read there, and one third the stress field that reproduces the forces on its corners
  * (BALANCED_SHARE): the strains alone read low where the cells bend too stiffly. A 4-cell-deep cantilever's surface
- * stress is within 2% of M c / I, in 2D and 3D, away from the clamped end. At a sharp inside corner, or a curved edge stepped into cells, the
- * peak keeps rising as the cells shrink: the stress there is concentrated beyond what any grid settles on. A node
- * with no solid cell round it is averaged over the cells it has.
- * @param {Grid} g @param {Float64Array} u @param {Float64Array} modulus each cell's Young's modulus (MPa) @param {number} nu
+ * stress is within 2% of M c / I, in 2D and 3D, away from the clamped end. At a sharp inside corner, or a curved edge
+ * stepped into cells, the peak keeps rising as the cells shrink: the stress there is concentrated beyond what any grid
+ * settles on. A node with no solid cell round it is averaged over the cells it has.
+ * @param {Grid} g @param {Float64Array} u @param {Float64Array} modulus each cell's Young's modulus (MPa)
+ * @param {number} nu
  * @param {ArrayLike<number>} [density] each cell's density, 0 to 1 (all solid if left out)
  * @returns {{ nodes: Float64Array, cells: Float64Array }} nodes: von Mises (MPa) at each node; cells: for a solid cell,
  *   the largest of its corners' (its surface stress), and for a cell under 0.5, its centre stress (as `stress`)
@@ -1559,8 +1608,9 @@ function recover(g, u, modulus, nu, density, centres) {
 const STRESS_CELLS = 8;
 
 // Where a load's peak surface stress is in a member under STRESS_CELLS cells through, a finding saying so. The member's
-// thickness is counted in solid cells, from the peak cell to the first cell under 0.5 or the grid's edge each way, along
-// the axes the stress changes fastest across the peak cell (through the depth, for a beam that bends): the shortest.
+// thickness is counted in solid cells, from the peak cell to the first cell under 0.5 or the grid's edge each way,
+// along the axes the stress changes fastest across the peak cell (through the depth, for a beam that bends): the
+// shortest.
 function coarsePeak(g, density, surface, centre, load, loads) {
   const dim = g.dim,
     m = g.cellDofs,
@@ -1605,7 +1655,11 @@ function coarsePeak(g, density, surface, centre, load, loads) {
   return {
     level: 'warn',
     code: 'fea.coarse-stress',
-    text: `the highest stress${loads > 1 ? ` under load ${load + 1}` : ''}, ${r(most)} MPa at the part's surface, is in a member only ${through} cell${through === 1 ? '' : 's'} through, under the ${STRESS_CELLS} it takes to read stress closely: there the centre stress reads ${low}% lower, and even the surface stress can be some percent out. Check it on cells half the size, or with a member ${STRESS_CELLS} cells through`,
+    text:
+      `the highest stress${loads > 1 ? ` under load ${load + 1}` : ''}, ${r(most)} MPa at the part's surface, ` +
+      `is in a member only ${through} cell${through === 1 ? '' : 's'} through, under the ${STRESS_CELLS} it takes ` +
+      `to read stress closely: there the centre stress reads ${low}% lower, and even the surface stress can be ` +
+      `some percent out. Check it on cells half the size, or with a member ${STRESS_CELLS} cells through`,
     values: { surface: r(most), centre: r(centre[peak]), cells: through, need: STRESS_CELLS, load },
     at: lo.map((x) => r(x + g.h / 2)),
     box: { lo: lo.map(r), hi: hi.map(r) },
@@ -1623,7 +1677,8 @@ function checkAnalysis(g, material, thickness, density, penal) {
   if (!(material.nu > -1 && material.nu < 0.5))
     refuse(
       'fea.material',
-      `the material needs a Poisson's ratio nu between -1 and 0.5 (got ${said(material.nu)}): about 0.35 for printed plastics`,
+      `the material needs a Poisson's ratio nu between -1 and 0.5 (got ${said(material.nu)}): about 0.35 for ` +
+        'printed plastics',
       { field: 'material.nu', got: material.nu },
     );
   if (g.dim === 2 && !(thickness > 0))
@@ -1642,7 +1697,8 @@ function checkAnalysis(g, material, thickness, density, penal) {
   if (typeof penal !== 'number' || !(penal >= 1) || !Number.isFinite(penal))
     refuse(
       'fea.input',
-      `penal is the power a cell's density is raised to for its stiffness: a number, 1 or more (got ${said(penal)}); 1 for a part, 3 in topology optimisation`,
+      "penal is the power a cell's density is raised to for its stiffness: a number, 1 or more (got " +
+        `${said(penal)}); 1 for a part, 3 in topology optimisation`,
       { field: 'penal', got: penal },
     );
 }
@@ -1650,19 +1706,22 @@ function checkAnalysis(g, material, thickness, density, penal) {
 /**
  * Analyse a part: each cell's density (0 empty to 1 solid; Young's modulus scales with density^penal, never below
  * E × 1e-9 so empty cells don't leave the matrix singular), supports and loads. In 2D the part is a plate of the given
- * thickness; in 3D thickness is not used.
- * @param {{ grid: Grid, density: Float64Array, material: Material, thickness?: number, fixed: Uint8Array, loads: Float64Array[], penal?: number, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} o
- * @returns {{ u: Float64Array[], thin: { share: number, cells: number }, adrift: number[], compliance: number[], stress: Float64Array[], surface: Float64Array[], findings: import('./finding-type.mjs').Finding[], deflection: { most: number, at: number[] }[], warning?: string }}
- *   warning: the solver's (solve()), handed on: multigrid on a grid it couldn't halve far, so slow. compliance: f · u per load (N·mm): the work the load does; lower is stiffer. stress: each cell's von Mises stress
- *   (MPa) at its centre, which reads bending stress low by about one cell's share of the member's depth (27% at 4
- *   cells through, 10% at 10). surface: each solid cell's von Mises stress at its surface, the largest of its corners'
- *   (surfaceStress): within 2% of beam theory at 4 cells through; use it for strength. findings: a warning
- *   (fea.coarse-stress) for each load whose peak surface stress is in a member under 8 cells through. deflection: the
- *   largest movement of any node in solid material, and where. thin: how much of the part is in members under 4 cells
- *   thick (thinShare), where a cell's stiffness is a rough figure. adrift: per load, the share of the solid nodes on
- *   pieces not joined to anything held, or that moved without limit (a loose piece lying beside the part; 0 when it is
- *   all one). Throws, with code fea.unheld, when over half the part moved without limit or when a load acts on a
- *   loose piece; penal must be 1 or more.
+ * thickness, 1 mm unless you give it; in 3D thickness is not used.
+ * @param {{ grid: Grid, density: Float64Array, material: Material, thickness?: number, fixed: Uint8Array, loads:
+ *   Float64Array[], penal?: number, method?: 'direct' | 'cg' | 'mg', backend?: typeof jsBackend }} o
+ * @returns {{ u: Float64Array[], thin: { share: number, cells: number }, adrift: number[], compliance: number[],
+ *   stress: Float64Array[], surface: Float64Array[], findings: import('./finding-type.mjs').Finding[], deflection:
+ *   { most: number, at: number[] }[], warning?: string }} warning: the solver's (solve()), handed on: a long, thin
+ *   grid with so many cells that its solve is slow. compliance: f · u per load (N·mm): the work the load does; lower is
+ *   stiffer. stress: each cell's von Mises stress (MPa) at its centre, which reads bending stress low by about one
+ *   cell's share of the member's depth (27% at 4 cells through, 10% at 10). surface: each solid cell's von Mises stress
+ *   at its surface, the largest of its corners' (surfaceStress): within 2% of beam theory at 4 cells through; use it
+ *   for strength. findings: a warning (fea.coarse-stress) for each load whose peak surface stress is in a member under
+ *   8 cells through. deflection: the largest movement of any node in solid material, and where. thin: how much of the
+ *   part is in members under 4 cells thick (thinShare), where a cell's stiffness is a rough figure. adrift: per load,
+ *   the share of the solid nodes on pieces not joined to anything held, or that moved without limit (a loose piece
+ *   lying beside the part; 0 when it is all one). Throws, with code fea.unheld, when over half the part moved without
+ *   limit or when a load acts on a loose piece; penal must be 1 or more.
  */
 export function analyse(o) {
   if (!o || typeof o !== 'object')
@@ -1672,7 +1731,8 @@ export function analyse(o) {
     });
   const g = gridOf('analyse', o.grid),
     { density, fixed, loads, thickness = 1, penal = 1, method = g.dim === 3 ? 'mg' : 'direct', backend } = o;
-  const material = asMaterial(o.material); // (a rule set's { modulus, poisson }, or the rule set itself, read as { E, nu })
+  // (a rule set's { modulus, poisson }, or the rule set itself, read as { E, nu })
+  const material = asMaterial(o.material);
   checkAnalysis(g, material, thickness, density, penal);
   const { E, nu } = material,
     Emin = E * 1e-9,
@@ -1727,7 +1787,8 @@ export function analyse(o) {
     if (drifting > solid / 2)
       refuse(
         'fea.unheld',
-        'the part is not held still (it can slide or turn under this load): fix more of it, in each direction it could move',
+        'the part is not held still (it can slide or turn under this load): fix more of it, in each direction it ' +
+          'could move',
         { field: 'fixed', got: undefined, load: c },
       );
     // (a node of the solid part only: a load spread over the nodes near a point can take in some in the empty cells
@@ -1741,7 +1802,8 @@ export function analyse(o) {
         const at = position[n].map((v) => Math.round(v * 1000) / 1000);
         refuse(
           'fea.unheld',
-          `load ${c + 1} acts at (${at.join(', ')}) mm on a piece that is not joined to anything held, so nothing stops it moving: join that piece to the part, or hold it too`,
+          `load ${c + 1} acts at (${at.join(', ')}) mm on a piece that is not joined to anything held, so nothing ` +
+            'stops it moving: join that piece to the part, or hold it too',
           { field: `loads[${c}]`, got: undefined, load: c, at },
         );
       }

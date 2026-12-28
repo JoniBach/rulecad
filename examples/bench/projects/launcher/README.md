@@ -22,7 +22,8 @@ itself, so a print should not break them at once, but they have less margin than
 Shaped again on 19 December 2026, with the kit as it is now, neither found a shape within 1.00% in its room (the
 hinge 1.13% again, the slide's spring 1.12% after 21 minutes and 19998 tries), so the shapes shipped are left as
 they were: the hinge must also hold the spring's 40 N pull with less than 0.1 mm of give, and the slide's spring must
-travel 19.5 mm in a room 62 by 28 mm. A bigger room for each is the next version's work. `cad check launcher/inline`
+travel 19.5 mm in a room 62 by 28 mm. Shaping is too slow to run in a build, so both shapes are kept as source files
+(limit 2 in [LIMITS.md](../../../LIMITS.md)). A bigger room for each is the next version's work. `cad check launcher/inline`
 also fails the newer lamina checks (the in-line section says which), and `examples/expected-findings.json` lists what
 it gives.
 
@@ -203,8 +204,14 @@ the insert is drawn squeezed in its column while `magazine` itself is printed op
 - The bead at the leaf's tip: a leaning leaf would otherwise touch a vertical tab below its tip.
 - The sear's tooth stands past the tray's edge, so its underside there is cut at 45° to print.
 - Pins go through walls, not floors: a tray's floor faces outward, so a pin through it would point into air.
-- `strain_limit` is 2%, the working guess until the flexure bench's plates are measured. Don't leave the launcher
-  cocked: PLA creeps.
+- The strain limit goes with the plastic. The in-line action prints in PETG, whose limit is 1.25% (`petg.strength` over
+  `petg.modulus`, 34 / 1810 = 1.88%, over the design's `safety` of 1.5), and its springs are shaped to keep under 80% of
+  that, 1.00%. The project's plastic, in `project.json`, is PETG for it.
+- The pinned-cartridge pistol was sized for PLA, and its objects still name PLA: its `strain_limit` in
+  `rules/launcher.json` is 2%, the working guess until the flexure bench's plates are measured. The in-line action does
+  not read it. Its snap pins are judged in the plastic their objects name, PLA, which may take 3.2%: the pin bends
+  1.95% (`cad check launcher/pin`) and the fit test plate's pins (`fittest`) 3.1% at most, so they pass.
+- Don't leave the pistol cocked: PLA creeps.
 
 ## Still to do
 

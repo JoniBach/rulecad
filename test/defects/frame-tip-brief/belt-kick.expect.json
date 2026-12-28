@@ -1,0 +1,8 @@
+{
+  "check": "frame-tip-brief",
+  "about": "a 2020 box weighing 24.8 N on feet 180 mm apart, and a belt's push of 10 N at 300 mm for the moment its carriage speeds up: the push turns it over two feet with 3000 N·mm against the 2232 its weight holds it with, so it may rock, and it stands once the push is over; the check failed it as if the push lasted",
+  "code": "frame.tip",
+  "level": "warn",
+  "text": "under the loads that last alone it stands",
+  "must_not": [{ "code": "frame.tip", "level": "fail" }]
+}

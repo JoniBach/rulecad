@@ -1,16 +1,25 @@
 {
   "name": "@rulecad/versions",
-  "version": "0.4.4",
+  "version": "0.5.0",
   "description": "Semver for physical parts: a change to what other parts fit against is major, so you know when an old print stops fitting.",
   "type": "module",
   "exports": {
-    "types": "./versions.d.mts",
-    "default": "./versions.mjs"
+    ".": {
+      "types": "./versions.d.mts",
+      "default": "./versions.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    }
   },
   "files": [
     "versions.mjs",
     "versions.d.mts",
+    "codes.mjs",
+    "codes.d.mts",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "license": "MIT",
@@ -30,7 +39,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/versions"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/versions#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/versions/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
@@ -38,8 +47,8 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@rulecad/variables": "^0.8.0",
-    "@rulecad/keyboard-layout": "^0.2.1"
+    "@rulecad/variables": "^0.9.1",
+    "@rulecad/keyboard-layout": "^0.3.0"
   },
   "types": "./versions.d.mts"
 }

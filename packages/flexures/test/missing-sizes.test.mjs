@@ -45,7 +45,7 @@ const two = {
 const MODELS = {
   leafModel: { p: { length: 40, thickness: 2, width: 8 } },
   fixedGuidedModel: { p: { length: 40, thickness: 2, width: 8 } },
-  beamModel: { p: { length: 40, thickness: 2, width: 8, taper: 0.5 }, optional: ['taper'] },
+  shapedBeamModel: { p: { length: 40, thickness: 2, width: 8, taper: 0.5 }, optional: ['taper'] },
   pivotPairModel: { p: { length: 20, thickness: 0.84, width: 8, angles: [60, 120], near: 5 } },
   parallelGuideModel: { p: { length: 30, thickness: 1.26, width: 10, gap: 12 }, optional: ['gap'] },
   serpentineModel: { p: { length: 20, thickness: 0.84, width: 6, turns: 5 } },
@@ -187,7 +187,9 @@ const refused = async (name, act, field, what) => {
 };
 
 test('every model the package exports is in the table', () => {
-  const exported = Object.keys(f).filter((n) => /Model$/.test(n) && n !== 'snapPinModel');
+  // (beamModel is shapedBeamModel's old name, kept for one release: the same function, tried as shapedBeamModel)
+  const exported = Object.keys(f).filter((n) => /Model$/.test(n) && n !== 'snapPinModel' && n !== 'beamModel');
+  assert.equal(f.beamModel, f.shapedBeamModel);
   assert.deepEqual(exported.filter((n) => !MODELS[n]).sort(), [], 'a model with no design in the table');
 });
 
@@ -380,7 +382,7 @@ test('the other shapes and helpers refuse a size left out or not a number by nam
   for (const [name, call] of [
     ['leafModel', (q) => f.leafModel(q, pla)],
     ['fixedGuidedModel', (q) => f.fixedGuidedModel(q, pla)],
-    ['beamModel', (q) => f.beamModel(q, pla)],
+    ['shapedBeamModel', (q) => f.shapedBeamModel(q, pla)],
     ['leaf', (q) => f.leaf(q)],
   ])
     for (const [k, v] of [
@@ -392,7 +394,7 @@ test('the other shapes and helpers refuse a size left out or not a number by nam
       ['least', 0],
     ])
       assert.throws(() => call({ ...p, [k]: v }), new RegExp(`^Error: ${name}: ${k} is`), `${name} ${k} ${v}`);
-  assert.ok(Number.isFinite(f.beamModel({ ...p, taper: 1, fillet: 1 }, pla).stiffness));
+  assert.ok(Number.isFinite(f.shapedBeamModel({ ...p, taper: 1, fillet: 1 }, pla).stiffness));
   // the shapes and stops that fell through to a drawing error, a TypeError or NaN
   for (const [name, act, field] of [
     ['spiralPath', () => core.spiralPath({ hub: 4, turns: 3, thickness: 0.84 }), 'pitch'],

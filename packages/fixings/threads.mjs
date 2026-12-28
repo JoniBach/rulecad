@@ -6,7 +6,7 @@
 // printed: the flank of each tooth that faces down is laid back to the printer's overhang, the printer's thread_gap is
 // left between it and its mate, and each end has a lead-in. Units: mm, degrees.
 import jscad from '@jscad/modeling';
-import t8screw from '@rulecad/rules/t8-screw.json' with { type: 'json' };
+import t8screw from '@rulecad/rules/t8-screw.mjs';
 import {
   DEFAULTS,
   fixingOf,
@@ -27,6 +27,9 @@ import {
 } from './model.mjs';
 import { along, lathe, OUT, SEGMENTS, UP } from './draw.mjs';
 import { materialClass, refuse } from './util.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
+ */
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -358,12 +361,16 @@ export function threadModel(spec, o = {}) {
     byLine = (DEFAULTS.thread_lines.value * line * P) / basicTooth,
     least = Math.max(byLayers, byLine);
   if (P < least - 1e-9) {
+    // (the smallest thread of its form that would print, named where every thread's set is loaded: with one not
+    // loaded, a smaller one might be missed, so the pitch that would print is said instead; issue #509)
+    let unloaded = false;
     const family = b.fx
       ? threadNames(o)
           .map((t) => {
             try {
               return fixingModel(t, {}, { sets: o.sets });
-            } catch {
+            } catch (failed) {
+              if (/** @type {any} */ (failed)?.code === 'rules.not-loaded') unloaded = true;
               return null;
             }
           })
@@ -376,7 +383,7 @@ export function threadModel(spec, o = {}) {
         `${DEFAULTS.thread_layers.value} layers to a pitch (${mm(byLayers)} mm at ${pr.cite('layer')} ` +
         `${mm(layer)} mm) and a tooth a line deep (a pitch of ${mm(r3(byLine))} mm at ${pr.cite('line')} ` +
         `${mm(line)} mm). ` +
-        ((family
+        ((family && !unloaded
           ? `The smallest ${b.fx.form} thread that would print is ${family.thread} (${mm(family.pitch)} mm pitch)`
           : `A pitch of ${mm(r3(least))} mm or more would print`) +
           `. ` +
@@ -494,7 +501,7 @@ export function threadModel(spec, o = {}) {
   if (length < 2 * run + P - 1e-9)
     refuse(
       'fixings.fit',
-      `${what}: a ${b.said} thread ${mm(length)} mm long is shorter than its two lead-ins and one pitch (` +
+      `${what}: ${a(b.said)} thread ${mm(length)} mm long is shorter than its two lead-ins and one pitch (` +
         `${mm(r3(2 * run + P))} mm): make it longer, or give a smaller { leadIn }`,
       { field: 'input' },
     );
@@ -573,6 +580,8 @@ export function threadModel(spec, o = {}) {
         values: { clearance },
       }),
     );
+  // (read by every thread, a screw's too: its printed mate is drawn with it, and it sets the least overlap)
+  out.push(...pr.odd('hole_comp'));
   const overhang = { standard: 90 - b.alpha, drawn: r3(90 - beta), limit };
   if (axis !== 'z')
     out.push(
@@ -897,7 +906,8 @@ export function threadSurface(t, o) {
  * pitch?: number, mate?: 'printed' | 'bought', gap?: number,
  *   flanks?: 'printed' | 'standard', leadIn?: number, segments?: number, display?: 'thread' | 'plain', top?: '+z' |
  *   '-z', axis?: 'x' | 'y' | 'z', flat?: boolean, variant?: string, sets?: object }} o as threadModel
- * @returns {object} a JSCAD geom3, with .model holding threadModel's numbers. Lying on its side (axis x or y) it runs
+ * @returns {Solid & { model: ReturnType<typeof threadModel> }}
+ *   a JSCAD geom3, with .model holding threadModel's numbers. Lying on its side (axis x or y) it runs
  *   along that axis from the origin, its flat facing down (a screw's) or its roof up (a hole's)
  */
 export function thread(spec, o = {}) {
@@ -986,7 +996,9 @@ function cutter(t, o) {
 // ---------- a threaded hole ----------
 /**
  * A threaded hole, as numbers in a hole's shape: hole(m, { kind: 'thread' }) is this. The thread is modelled, so a
- * printed part takes a screw with no tap, no insert and no nut.
+ * printed part takes a screw with no tap, no insert and no nut. Its mate is a printed screw unless told (mate:
+ * 'printed', threadModel's default), so the hole takes half the printer's thread_gap; for a bought screw give mate:
+ * 'bought', and it takes the whole of it. The hole's finding (hole.drawn) says which it was drawn for.
  * @param {string} what @param {Fixing} fx @param {object} o hole's options, and a thread's (mate, gap, flanks, hand,
  * starts, segments, display, flat)
  * @param {{ into: string, axis: 'x' | 'y' | 'z', across: boolean }} dir
@@ -1055,13 +1067,20 @@ export function threadedHoleModel(what, fx, o, dir) {
         { values: { depth, need } },
       ),
     );
+  // Which screw the hole is drawn for, said every time: the mate decides how much of the gap the hole takes, and a
+  // hole left at the default is drawn for a printed screw, half the gap tighter than one for a bought screw
+  const mateSays =
+    t.mate === 'bought'
+      ? "It is drawn for a bought screw (mate: 'bought'), so the hole takes the whole gap"
+      : `It is drawn for a printed screw${o.mate == null ? ', the default' : " (mate: 'printed')"}, which takes the ` +
+        "other half of the gap: for a bought screw give mate: 'bought', and the hole takes the whole of it";
   out.push(
     finding(
       'info',
       `${a(fx.thread)} threaded hole drawn ${mm(t.drawn.major)} mm over its roots: it rests on ` +
         `${cite(fx, 'major_diameter')} (${mm(fx.major)} mm), the ${t.mate === 'bought' ? 'whole' : 'half'} of ` +
         `${t.rests.find((r) => /thread_gap$/.test(r.name))?.name ?? 'the gap given'} each side and ` +
-        `${pr.cite('hole_comp')} ${mm(t.comp)} mm across`,
+        `${pr.cite('hole_comp')} ${mm(t.comp)} mm across. ${mateSays}`,
       'hole.drawn',
       {
         values: { diameter: t.drawn.major, nominal: fx.major, comp: t.comp },
@@ -1070,6 +1089,7 @@ export function threadedHoleModel(what, fx, o, dir) {
           set: fx.set,
           rule: cite(fx, 'major_diameter'),
           kind: fx.figures.major_diameter.kind,
+          mate: t.mate,
         },
       },
     ),
@@ -1131,7 +1151,7 @@ export function threadedHole(h, at) {
  * thread down to z = -length. It prints standing on its head, so the model it is given is a thread with top: '-z'.
  * @param {{ head: string, length: number, headDiameter: number, headHeight: number, flats?: number, sink?: number }} s
  * a screw's numbers @param {Thread} t
- * @returns {object} a JSCAD geom3
+ * @returns {Solid} a JSCAD geom3
  */
 export function threadedScrew(s, t) {
   const n = t.segments,
@@ -1195,7 +1215,7 @@ export function threadedScrew(s, t) {
  * corner on x. It prints as it stands.
  * @param {{ kind: string, across: number, height: number }} nut a nut's numbers @param {Thread} t an internal thread as
  * long as the nut is high
- * @returns {object} a JSCAD geom3
+ * @returns {Solid} a JSCAD geom3
  */
 export function threadedNut(nut, t) {
   const sides = nut.kind === 'square' ? 4 : 6,

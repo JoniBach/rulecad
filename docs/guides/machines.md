@@ -75,15 +75,15 @@ screw through the parts as drawn and chooses the shortest sold length that reach
 | 4 | M2x10 cap | The two home switches, each on its post |
 | 1 | M3x3 set | The pen's clamp screw, down through the shuttle's wall |
 | 4 | M3x6 cap | The shoulder motor (m1) on the housing |
-| 3 | M3x8 cap | The housing on the base's three columns |
+| 6 | M3x8 cap | The housing on the base's three columns, and the three clips on their posts |
 | 4 | M3x8 countersunk | The spindle on the output's flange, the heads flush under the bridge |
-| 6 | M3x10 cap | The bridge on the housing's posts, and the three clips on their posts |
+| 3 | M3x10 cap | The bridge on the housing's posts |
 | 8 | M3x12 cap | The forearm on the elbow's output, and the elbow motor (m2) on the upper arm |
 | 1 | M3x16 cap | The upper arm clamped down on the spindle's hexagon |
 | 2 | M3x30 cap | The pen holder in the forearm's yoke |
 | 2 | M3 hex nut | The ends of the two yoke screws |
 
-That is 35 screws and 2 nuts, 30.4 g of fixings, bought in packs of 10 (one pack of each size covers it). The servo's own
+That is 33 screws and 2 nuts, 30.1 g of fixings, bought in packs of 10 (one pack of each size covers it). The servo's own
 screws come in its bag and are not listed. Every line in the list says which joint it is for, so a length you do not have
 in the drawer can be checked against the joint before you substitute one: give that joint's `fasten` entry a `"length"` and run
 `npx cad check arm/arm` again, and the check says whether that screw still reaches, still engages and stops short of the
@@ -101,25 +101,27 @@ says by how much.
 
 The check says what voltage to set each driver's trimmer to for the current in the assembly. Read the sense resistors on your own
 driver boards first: clones differ, and the voltage follows from them. Power the arm only with the shield's jumpers and the firmware
-in place, and flash the streamer before connecting the motors.
+in place, and flash the streamer (`projects/arm/firmware/arm/arm.ino`, to the Uno, with the Arduino IDE or
+arduino-cli) before connecting the motors.
+
+## 5. Plan the drawing, then watch it first
 
 ```sh
-# flash projects/arm/firmware/arm/arm.ino to the Uno, with the Arduino IDE or arduino-cli, then:
+npx cad plot arm/arm projects/arm/drawings/test.svg   # exports/arm/arm-test.steps.json: the step file
+```
+
+`cad plot` turns the drawing into joint moves and a step file, refusing a stroke that leaves the sheet. The preview in `.preview/arm/`
+animates the arm drawing it: watch it before moving anything real. `npx cad plot arm/arm --calibrate` writes the calibration drawing.
+
+Then dry-run the step file, with no board:
+
+```sh
 node projects/arm/send.mjs exports/arm/arm-test.steps.json --machine exports/arm/arm.machine.json --dry-run
 ```
 
 The dry run prints each line it would send with the answer the streamer would give, without a port, and refuses a block
 faster than the streamer takes (8000 steps/s) or than the machine description gives an axis. `projects/arm/STREAMER.md`
 writes up the protocol and the streamer's timing.
-
-## 5. Plan the drawing, then watch it first
-
-```sh
-npx cad plot arm/arm projects/arm/drawings/test.svg
-```
-
-`cad plot` turns the drawing into joint moves and a step file, refusing a stroke that leaves the sheet. The preview in `.preview/arm/`
-animates the arm drawing it: watch it before moving anything real. `npx cad plot arm/arm --calibrate` writes the calibration drawing.
 
 ## 6. Draw, and measure
 
@@ -137,7 +139,12 @@ examples: use what your bench says, not these.
 ## A leg on the same streamer
 
 The streamer knows only axes and steps, so the leg's stand (EXAMPLES chapter 14) runs on it too, its hip's motor on the
-shield's X slot and its knee's on Y:
+shield's X slot and its knee's on Y. It comes in a workspace of its own:
+
+```sh
+npm create rulecad my-leg -- --machine leg
+cd my-leg
+```
 
 ```sh
 npx cad machine leg/stand              # exports/leg/stand.machine.json: an axis for each motor's shaft, in the shield's slot order
@@ -157,8 +164,10 @@ The quadruped's eight motors are more than the shield's three slots. Its assembl
 `arduino-mega-2560` rule set) and a DRV8825 for each motor on a driver breakout (`driver-breakout`), each breakout's
 signal wire on one of the Mega's slots `S0` to `S7`. `cad machine` reads the board and writes it as the machine's
 `controller`; the same streamer, compiled for `arduino:avr:mega`, steps all eight axes in each block, and the sender
-writes eight numbers a block for it:
+writes eight numbers a block for it. The quadruped is in the kit's bench, not in a workspace made for a leg, so run
+these in `examples/bench` of a copy of [the repository](https://github.com/JoniBach/rulecad):
 
+<!-- no-run: the quadruped is in the kit's bench, not in a workspace made here; the firmware job of the kit's tests makes its files there and streams them -->
 ```sh
 npx cad machine leg/quadruped          # controller: the Mega; fl_hd on S0, fl_kd on S1, ... br_kd on S7
 npx cad plot leg/quadruped             # exports/leg/quadruped-gait.steps.json: three cycles of the trot
@@ -175,7 +184,8 @@ The arm stands on its own base. A machine with axes along beams (a slider, a plo
 instead, and the frame is part of its error budget: the beam the axis runs on sags, is never quite straight, and
 twists. Build the frame first, from [the frames guide](../building-frames/), then put the axis and the task on it in
 the same assembly. Here, the box from that guide with a rail along its top front beam, a tool's mass on its
-carriage and the task, each written by a command that checks it first:
+carriage and the task, each written by a command that checks it first (the first makes the `frame` project too, where the
+workspace has none):
 
 ```sh
 npx cad new frame/slide --assembly --title "Box frame with an axis" --frame box --inside 300,300,350 --profile 2020-misumi-hfs5 --join blind --feet levelling
@@ -190,6 +200,7 @@ The assembly they write, laid out shorter here:
 {
   "title": "Box frame with an axis",
   "kind": "fit",
+  "uses": ["printer"],
   "frame": { "kind": "box", "inside": [300, 300, 350], "profile": "2020-misumi-hfs5", "join": "blind", "feet": "levelling" },
   "guides": [{ "kind": "rail", "rail": "rail-mgn12", "carriage": "MGN12H", "on": "x3.top", "from": 25, "length": 250, "nut": "drop-in" }],
   "loads": [{ "mass": 1, "at": "g1-carriage-1.top", "note": "A 1 kg tool on the carriage" }],

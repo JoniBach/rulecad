@@ -30,6 +30,39 @@ laptop, in Node).
 The material is `{ E, nu }` in MPa, or one from `@rulecad/rules` as it is: a rule set's `{ modulus, poisson }`, or the
 rule set itself, read through `@rulecad/fea`'s `material()`.
 
+### What `discretise` takes
+
+Every length is in mm, every force in N. A problem is in 2D when its space is (a region with x and y only), else in 3D.
+
+| Option | What it is | Default |
+|---|---|---|
+| `space` | Where material may go: a region, or a list of them | needed |
+| `keep` | Regions that must stay solid (bosses round bolt holes) | none |
+| `avoid` | Regions that must stay empty (holes, clearances); avoid wins over keep | none |
+| `supports` | Regions held still: each holds the nodes in it, in the directions `fix` names (`'x'`, `'y'`, `'xy'`, `'xyz'`): `fix: 'y'` is a roller, free to slide along x | `fix`: every direction |
+| `loads` | Regions pushed: each `force` (N) is shared by the nodes in it, in its load `case` | `case`: `'load'` |
+| `cases` | Each load case's weight, `{ down: 1, side: 0.5 }`; a case weighted 0 is solved only at the end, for its figures | 1 each |
+| `material` | `{ E, nu }`: E in MPa, nu between -1 and 0.5; a rule set's `{ modulus, poisson }`, or the rule set itself | needed |
+| `thickness` | A 2D part's thickness | needed in 2D |
+| `cell` | The grid's cell size | needed |
+| `volume` | The share of the space to fill, 0 to 1 (keep regions count towards it) | needed, or `stress` |
+| `stress`, `strain` | A limit on von Mises stress (MPa), or a strain limit in its place: the lightest layout under it ([Stress limits](#stress-limits)); with an `output`, the mechanism checked against it | none |
+| `robust` | Optimise the design as made a little thin and a little thick too | false |
+| `filter` | The density filter's radius: about the thinnest member | 1.5 cells |
+| `penal` | The penalty: stiffness grows as density to this power | 3 |
+| `projection` | Sharpen the result towards solid and empty (Heaviside projection) | true |
+| `steps` | At most this many steps | 300 in 2D, 500 in 3D; 700 for a mechanism with `robust` ([why](#the-same-run-on-every-machine)); 1000 for the lightest layout under a stress limit |
+| `overhang`, `bridge` | Printed this way up (`'+z'`, `'-y'`, …), with nothing past 45°; `bridge`, the widest gap the printer spans | none |
+| `output`, `input_spring` | A mechanism's output (`at`, a `size` or `r`, a `direction`, a `spring` in N/mm) and the spring its input pushes against ([Mechanisms](#mechanisms)) | none |
+| `mill`, `tool`, `cast`, `draft` | Process filters: milled from a side, with a tool's radius; cast in a mould, with a draft in degrees | none |
+| `symmetry`, `extrude` | The same either side of the middle planes, or each half or quarter turn; one section all along an axis | none |
+| `voids` | `'prevented'`: no enclosed empty pockets | `'allowed'` |
+| `feature` | The thinnest member made (a printer's two lines) | none |
+
+A region is a box (`at` its centre, `size`), a disc or ball (`at`, `r`), a cylinder (`at`, `r`, `length`, `axis`,
+`teardrop`), a polygon (`points`, 2D) or a closed mesh (`triangles`, 3D; with `flat: true`, a region of a 2D problem).
+`optimise(spec, { onStep })` calls `onStep` with each step's figures as it goes.
+
 A flat problem's region can be a box (`size`, x and y), a disc (`at`, `r`), a polygon (`points`), or a cylinder along
 z, which is a disc on the plate. Supports, loads and the output can be any of them: a support or load acts on the nodes
 inside it or within three quarters of a cell of it (`growRegion(region, mm)` grows a region by that rule), and a load
@@ -45,24 +78,71 @@ direction across its axis. It gets a 45° point that way, so it prints without s
 A part's mesh can be a region of a flat problem too: `{ triangles, flat: true }` is its section halfway up (a plate's
 outline, its holes open), so a flat part can be optimised within the blank it's cut from.
 
+<!-- slow: it takes about seven minutes (below) -->
 ```js
+import { discretise, optimise, surface, printableDensities } from '@rulecad/topopt';
+import { check } from '@rulecad/printcheck';
+
 const spec = discretise({
   space: { at: [10, 0, 43], size: [40, 40, 86] },
   keep: [{ at: [10, 0, 80], r: 5, length: 16, axis: 'x', teardrop: '-z' }],
   supports: [{ at: [10, 0, 1], size: [40, 40, 2] }],
   loads: [{ at: [10, 0, 80], r: 2.4, length: 16, axis: 'x', force: [0, -20, 0] }],
   material: { E: 2680, nu: 0.36 }, cell: 2.5, volume: 0.2, filter: 5,
-  overhang: '+z',                                    // printable standing this way up: no supports
+  overhang: '+z',                                    // optimised to print standing this way up
 });
 const result = optimise(spec);                       // multigrid solves each step
-const { vertices, faces } = surface(spec.grid, result.density, spec.origin, { overhang: { up: '+z', angle: 45 } });
+const keep = Uint8Array.from(spec.passive, (p) => (p === 1 ? 1 : 0)); // the kept cells always stay
+const { density } = printableDensities(spec.grid, result.density, { up: '+z', keep }); // nothing left hanging
+const { vertices, faces } = surface(spec.grid, density, spec.origin, { overhang: { up: '+z', angle: 45 } });
+const printer = { bed: 256, overhang: 45, layer: 0.2, line: 0.42, bridge: 5, support_gap: 0.2 };
+const findings = check(faces.map((f) => f.map((i) => vertices[i])), printer); // @rulecad/printcheck, on the surface
 ```
 
 **Time and memory.** This one is a grid of 16 × 16 × 40 cubes: about 1.6 s a step, so a run of 100 to 250 steps takes
-3 to 7 minutes (it stopped after 256 steps, in about 7 minutes, using about 200 MB; measured on a laptop, in Node). Its
-`surface` takes half a second. Watch `onStep` to tell a slow run from a stuck one. Halve a solid's cell and there are
-eight times as many cells to solve each step. A grid of more than ten million cells is refused by name: it would take
-hours a step and more memory than most computers have.
+3 to 7 minutes (it stopped after 256 steps, in about 7 minutes, using about 200 MB; measured on a laptop, in Node: 394 s
+on 2026-12-23). Its `surface` takes half a second. Watch `onStep` to tell a slow run from a stuck one. Halve a
+solid's cell and there are eight times as many cells to solve each step. A grid of more than ten million cells is
+refused by name: it would take hours a step and more memory than most computers have.
+
+**Check it before printing.** The optimiser holds the cells to 45° from the bed, and `printableDensities` empties any
+cell still left hanging (here none), but the smoothed surface can lean past the limit where it rounds off the cells'
+steps. Printcheck, on this one's surface, finds 26.5 mm² of sliced layers past 45° and a ledge 0.5 mm wide at z 60.6:
+read its findings, and support or reshape what it names.
+
+## Run it in a worker
+
+An optimisation takes seconds to minutes (the example at the top, half a minute), and a page that runs it on its own
+thread stops answering until it ends. `@rulecad/topopt/worker` runs it in a Web Worker, tells the page of each step
+as it is made, and can be stopped part way:
+
+<!-- no-run: a page's code: Web Workers are a browser's, not Node's -->
+
+```js
+import { discretise } from '@rulecad/topopt';
+import { topoptWorker } from '@rulecad/topopt/worker';
+
+const opt = topoptWorker();
+const spec = discretise({ /* as at the top */ });
+const result = await opt.optimise(spec, { onStep: (s) => draw(s.density) }); // as optimise(spec) gives it
+stopButton.onclick = () => opt.cancel(); // the run's promise fails with the code worker.cancelled
+```
+
+Each step comes to `onStep` with a copy of its densities. The spec is copied to the worker, as `discretise` gives it; a
+`backend` cannot be sent (it is code): the worker solves with `@rulecad/fea`'s own. The docs site's topology page runs
+its beam this way.
+
+The worker starts at the first call and answers one call at a time, in turn. What a call is given is copied to it,
+so it must be plain values, arrays and objects (no functions). A refusal comes back as an error with the same words
+and code as the function's own. `cancel()` stops the worker at once: every call still waiting fails with the code
+`worker.cancelled`, and the next call starts a new worker; `close()` does the same when the page is done with it.
+
+The worker's module, `dist/worker.mjs`, is the package and everything it imports in one file, made when the package
+is packed for npm, so it loads as published with no import map (a worker cannot use the page's import map, so a
+module that imports another package by its name does not load in one as it is). It is found beside `worker.mjs`;
+give `{ url }` if you serve it from somewhere else. Loaded from a CDN, the worker is started through a small module of
+the page's own, as a browser starts workers only from the page's own site. It needs Web Workers: a browser, Deno or
+Bun. In Node, call the package's functions directly.
 
 ## How it works
 
@@ -162,7 +242,7 @@ compliance's own gradient. Otherwise `penalty` is 0 and `dc` is `dcompliance`.
 A slip in one number is refused by name before any maths, saying what to give: a filter, thickness (2D), modulus `E`,
 stress limit or bridge that is not a number above 0, `steps` under 1, a load with no force, a case's weight below 0 (or
 every case weighted 0), a `cases` entry naming no load case, a `bridge` without `overhang`, or a cell so small the grid
-would pass ten million cells. The helpers that draw and check results (`outlines`, `surface`, `printable`, `despike`,
+would pass ten million cells. The helpers that draw and check results (`outlines`, `surface`, `printableDensities`, `despike`,
 `voids`, `refine`) refuse a grid that is not whole numbers of cells, densities that are not one number a cell, and a
 build direction that is not a sign and an axis (`'+z'`); `mma` refuses a value or gradient that is not a number.
 Each refusal is thrown by `@rulecad/fea`'s `refuse`, as an `Error` that carries `code` (`topopt.size` for a filter of
@@ -189,7 +269,7 @@ so nothing starts in mid-air when it is sliced. Faces left steeper than the limi
 example above (40 steps), 2.5% of the surface's area overhangs past 45°, against 0.04% with `tip`. With `tip: true` in
 `overhang`, those faces are tipped back to the limit as well, the two in turn until neither finds any; it is off by
 default because tipping a face can leave a new tip at a corner, which slices as an island. A result optimised with a
-build direction keeps its cells to 45° (the overhang filter, and `printable`), so what overhangs further comes from
+build direction keeps its cells to 45° (the overhang filter, and `printableDensities`), so what overhangs further comes from
 smoothing their steps.
 
 `reduce` gives a closed surface fewer triangles. It collapses edges one at a time, cheapest first, by the quadric
@@ -203,7 +283,22 @@ slices as an island). On the bracket bench's printable result, 0.1 mm (a quarter
 triangles to 21,124, the volume from 27.808 to 27.806 cm³, with no islands before or after.
 
 ```js
-const fewer = reduce({ vertices, faces }, { tolerance: 0.1, lo, hi, overhang: { up: '+z', angle: 45 } }); // lo, hi: the grid's corners
+import { surface, reduce } from '@rulecad/topopt';
+
+// a ball 16 mm across, as densities on a grid of 20 × 20 × 20 cells of 1 mm: solid inside, empty outside
+const grid = { nx: 20, ny: 20, nz: 20, h: 1 }, origin = [0, 0, 0];
+const density = Float64Array.from({ length: 20 ** 3 }, (_, e) => {
+  const [i, j, k] = [e % 20, Math.floor(e / 20) % 20, Math.floor(e / 400)];
+  return Math.hypot(i + 0.5 - 10, j + 0.5 - 10, k + 0.5 - 10) < 8 ? 1 : 0;
+});
+const { vertices, faces } = surface(grid, density, origin);
+const lo = origin, hi = origin.map((o) => o + 20 * grid.h);                     // the grid's corners
+const fewer = reduce({ vertices, faces }, { tolerance: 0.1, lo, hi, overhang: { up: '+z', angle: 45 } });
+console.log(faces.length, 'triangles to', fewer.faces.length);
+```
+
+```text
+7584 triangles to 2600
 ```
 
 On the 3D example's surface (17,820 triangles to 9,498) it takes about a second.
@@ -214,8 +309,9 @@ On the 3D example's surface (17,820 triangles to 9,498) it takes about a second.
 | Collapse allowed | error ≤ tolerance², ends share exactly two corners, no face turned over 70° | Garland and Heckbert (1997); Dey and others (1999) |
 | A face hangs | its normal points down more than sin(limit) from level, and it isn't on the bed | the printer's overhang limit, degrees from vertical |
 
-`printable` makes a result printable before it's drawn, the hard way: built up layer by layer from the bed, a cell stays
-only if something holds it up (a cell in the layer below, straight under it or next to that along one axis of the layer,
+`printableDensities` (called `printable` until #490, a name kept for one more release: every other library's
+`printable(model, printer)` gives findings, and this rewrites densities) makes a result printable before it's drawn,
+the hard way: built up layer by layer from the bed, a cell stays only if something holds it up (a cell in the layer below, straight under it or next to that along one axis of the layer,
 the five cells the overhang filter uses; a cell that touches one below only at a corner leans 54.7° and is not held; or,
 within `reach` cells along its own layer, one that is: a short bridge); kept regions always stay. Whatever's left
 hanging is emptied, and with it, layer by layer, whatever rested on it. It's what `cad optimise` does to every 3D result
@@ -226,8 +322,19 @@ with a build direction.
 Stiffness alone puts material in sharp inside corners, where stress concentrates and cracks start. Give a stress limit
 (MPa) instead of a volume, and `optimise` finds the lightest layout that keeps every cell's von Mises stress under it:
 
+<!-- slow: it takes three and a half minutes (below) -->
 ```js
-const spec = discretise({ ...problem, volume: undefined, stress: 13 }); // pla.strength / 3
+import { discretise, optimise } from '@rulecad/topopt';
+
+const problem = {                                                   // the first example's
+  space: { at: [60, 0], size: [140, 40] },
+  keep: [{ at: [0, 0], r: 6 }, { at: [120, 0], r: 5 }],
+  avoid: [{ at: [0, 0], r: 2.8 }, { at: [120, 0], r: 2.3 }],
+  supports: [{ at: [0, 0], r: 2.8 }],
+  loads: [{ at: [120, 0], r: 2.3, force: [0, -20], case: 'down' }],
+  material: { E: 2680, nu: 0.36 }, thickness: 6, cell: 1, filter: 2.5,
+};
+const spec = discretise({ ...problem, stress: 13 }); // pla.strength / 3, in place of a volume
 const result = optimise(spec);
 result.stress;     // { peak, limit, held, within, runs, drawn: { peak, surface, at, beside, away, judged }, copies }: MPa
 result.grey;       // the share of design cells neither empty nor solid: under 0.1 is a clear part
@@ -268,7 +375,7 @@ that reads lowest at its surface is kept, and `steps` counts every run's. If tha
 - **Supports and loads:** every cell is limited, those where the part is held and loaded too, so give them some area
   (a hole's edge, a pad): a force on a point is an unlimited stress there.
 
-The L-bracket (`reference/lbracket.mjs`), the usual test: a 100 mm square less its top-right 60 mm, held along the
+The L-bracket ([`reference/lbracket.mjs`](https://github.com/JoniBach/rulecad/blob/main/packages/topopt/reference/lbracket.mjs), in the repository), the usual test: a 100 mm square less its top-right 60 mm, held along the
 top of its upright arm and pushed down with 100 N at the end of its lower one, PLA 2 mm thick, on 1 mm cells. Each
 result is re-analysed as it would be made: its smoothed outline, on 0.5 mm cells.
 
@@ -277,7 +384,7 @@ result is re-analysed as it would be made: its smoothed outline, on 0.5 mm cells
 | Stiffest at 40% | 40.0% | 0.3% | 373 N·mm | – | – | 67.2 MPa |
 | Lightest under 25 MPa | 37.5% | 9.2% | 433 N·mm | 26.2 MPa | 28.5, 34.8 MPa | 37.8 MPa |
 
-![The L-bracket, stiffest and stress-limited](reference/lbracket.svg)
+![The L-bracket, stiffest and stress-limited](https://raw.githubusercontent.com/JoniBach/rulecad/main/packages/topopt/reference/lbracket.svg)
 
 For the same material, the stress-limited bracket draws its members together with filleted joints, and its peak stress
 falls by 44%. Two things to know:
@@ -349,6 +456,8 @@ A compliant mechanism is a part that moves by bending: push here, and there move
 step's, so the run goes the same way whatever the part's size, stiffness or force.
 
 ```js
+import { discretise, optimise } from '@rulecad/topopt';
+
 const spec = discretise({
   space: { at: [20, 10], size: [40, 20] }, cell: 1, volume: 0.3, filter: 1.5, material: { E: 1, nu: 0.3 }, thickness: 1,
   supports: [{ at: [0.5, 0.5], size: [1, 1] }, { at: [0.5, 19.5], size: [1, 1] }],
@@ -360,21 +469,22 @@ result.mechanism;  // { travel (mm, the output along its direction), input (mm, 
                    //   firstTravel (mm, how far the first step moved the output, either way), barelyMoves (true or false) }
 ```
 
-**Time and memory.** 40 × 20 cells: about 230 steps, 4 seconds, 70 MB (measured on a laptop, in Node).
+**Time and memory.** 40 × 20 cells: about 200 steps, 4 seconds, 70 MB (measured on a laptop, in Node).
 
 That one is the force inverter, the classic test: a block pushed at its left edge whose right edge moves the other
 way. The springs matter: the output's stands for what the mechanism works against, the input's for what pushes it;
 softer springs give more travel and a smaller advantage. The travel's gradient (an adjoint solve with the output's
 direction as the load) agrees with finite differences.
 
-**Check that it moves.** Where a mechanism's run ends is sensitive: a change of a millionth in the volume asked for,
-or another machine, can turn a layout that moves its output nearly 2 mm into one that barely moves. A layout that does
-not move keeps any stress limit, so it can look like a good result. The run starts from an even block, whose output
+**Check that it moves.** Where a mechanism's run ends is sensitive to what you ask for: under a stress limit, or
+without `robust`, a small change in the volume can turn a layout that moves its output well into one that hardly moves
+([The same run on every machine](#the-same-run-on-every-machine)). A layout that does not move keeps any stress limit,
+so it can look like a good result. The run starts from an even block, whose output
 moves a little the way it is pushed; if the output of the design as made travels less than that first step's
 (`firstTravel`), the wrong way or hardly at all, `result.mechanism.barelyMoves` is true and `result.warnings` says
 so. Run it again with the volume a hair either side (0.3001 or 0.2999 in place of 0.3), or a looser limit. A working
-inverter's output moves 8 to 40 times as far as the first step's; the PLA inverter below, held still under a strain
-limit, moved a sixth as far.
+inverter's output moves 7 to 34 times as far as the first step's; the PLA inverter below, optimised under a strain
+limit, once ended moving a sixth as far.
 
 Left to itself, mechanism synthesis makes point hinges: a joint one cell wide and half empty is the most compliant
 there is, and no printer makes it. So a mechanism is optimised robustly (Wang, Lazarov and Sigmund 2011): its travel
@@ -385,7 +495,7 @@ stiffness (which goes as the width cubed), so `result.mechanism` reports what th
 less than the run's progress figures suggested. `result.mechanism.copies` gives the eroded and dilated copies' travels.
 
 The eroded copy alone leaves the dilated one free to stiffen: made a little thick, the hinges of the PLA inverter
-below fill in and its output moves 0.013 mm against 0.35 mm as made. With `robust: true` the worst of the three copies
+below fill in and its output moves 0.014 mm against 1.54 mm as made. With `robust: true` the worst of the three copies
 is optimised, by the bound formulation (Bendsøe, Olhoff and Taylor 1983, as Wang, Lazarov and Sigmund 2011 use it):
 one more variable z is minimised under each copy's minus travel over the first step's, z for each, so whichever
 copy moves least is the one improved. Two more things come with it, as in da Silva, Beck and Sigmund (2019): the filter
@@ -394,17 +504,124 @@ edge survives erosion and the copies cheat there; and so the cells at the suppor
 
 | PLA inverter, 1 mm cells, 10 N | Travel as made | Made thin | Made thick | Space used |
 |---|---|---|---|---|
-| Eroded copy (default) | 0.35 mm | 16.5 mm | 0.013 mm | 29.8% |
-| Worst of three (`robust`) | 2.56 mm | 1.50 mm | 1.50 mm | 23.3% |
+| Eroded copy (default) | 1.54 mm | 16.5 mm | 0.014 mm | 29.8% |
+| Worst of three (`robust`) | 1.74 mm | 1.74 mm | 1.74 mm | 27.9% |
 
-The worst copy moves about 115 times as far. (Made a little thin, the default layout's hinges all but part, so it
-moves far and weakly. These layouts are sensitive to where the run goes: a volume of 0.300001 or 0.29999 in place
-of 0.3 moves the default layout's output 0.70 or 0.12 mm, so read these as one run's figures. Before its travel was
-divided by the first step's, the same layout moved 1.87 mm.) The robust layout leaves its volume unused (more material would not move the
-worst copy further). On these cells, with a 1.5 mm filter, it keeps two joints where cells meet only at a corner, in all
-three copies: a hinge a node wide. A wider filter is the cure in principle; at 2.5 mm on 1 mm cells the inverter moved
-0.02 mm, so on cells this coarse the robust inverter is a layout to read, not a part to print: its members are one
-and two cells wide, and the smoothed outline (`outlines`) loses them, drawing it in pieces.
+The worst copy moves about 120 times as far. (Made a little thin, the default layout's hinges all but part, so it
+moves far and weakly.) The robust layout leaves some of its volume unused (more material would not move the worst copy
+further). On these cells, with a 1.5 mm filter, it still has joints where cells meet only at a corner: a hinge a node
+wide. A wider filter is the cure in principle; at 2.5 mm on 1 mm cells the inverter's worst copy moved 0.02 mm, so on
+cells this coarse the robust inverter is a layout to read, not a part to print: some of its members are one and two
+cells wide, and the smoothed outline (`outlines`) loses them, drawing it in pieces.
+
+### The same run on every machine
+
+A run is thousands of sums, and the last digits of a sum differ a little from one kind of computer to another. A
+mechanism has many layouts that move its output nearly as well, so that hair's difference could lead the run to
+another one, as a volume of 0.300001 in place of 0.3 did. Two things were changed for it, and they settle what a
+`robust` run improves, the copy that moves least, though not every figure of a mechanism.
+
+**A mechanism takes steps half as long as the other layouts'**: a step changes a cell's density by 0.1 at most, not
+0.2, and the design counts as still at a change of 0.005, not 0.01. (`optimise(spec, { move, tol })` sets them
+yourself.) The inverters above, at three volumes a hair apart, with each setting tried (the output's travel as made
+in mm, on Linux; for the `robust` run its copy that moves least too, where it was measured):
+
+| Longest step, still at | PLA inverter at 0.29999, 0.3, 0.300001 | The same, `robust` | Its copy that moves least | Force inverter (E 1) |
+|---|---|---|---|---|
+| 0.2, 0.01 (before) | 0.12, 0.35, 0.70 | 2.54, 2.53, 4.84 | 1.44, 1.49, 1.72 | 1.53, 1.58, 1.55 |
+| 0.1, 0.01 | 1.40, 1.05, 1.28 | 3.06, 3.06, 3.07 | 1.78, 1.78, 1.78 | 1.55, 1.58, 1.58 |
+| **0.1, 0.005 (now)** | **1.61, 1.54, 1.63** | **1.73, 1.74, 1.74** | **1.70, 1.74, 1.74** | **1.49, 1.60, 1.56** |
+| 0.05, 0.0025 | 1.93, 1.23, 1.46 | 1.79, 1.78, 1.77 | 1.30, 1.28, 1.28 | 1.65, 1.66, 1.67 |
+| 0.2, 0.01, the penalty raised in stages (1, 2, 3) | 2.04, 0.11, 4.37 | 4.32, 4.99, 4.94 | not recorded | 0, 0, 0 |
+| 0.2, 0.01, the edges sharpened in stages half as big | 0.15, 0.34, 0.19 | 2.63, 2.17, 2.72 | not recorded | 1.54, 1.55, 1.56 |
+
+(The trials were run before the rule below changed. With it, the second and fourth rows' `robust` runs give the same
+figures as shown; the last two rows' cannot be run again, as `optimise` has no such settings.)
+
+**A `robust` run ends only once its figure has held.** When the edges are last sharpened, the travel of the copy made
+thin falls to nothing, then climbs back over some 50 steps, in fits and starts. The run is done when the travel of the
+copy that moves least has stopped improving: within 0.1% over 10 steps. It used to compare only the first of those
+steps with the last, so a step that happened to match the one 10 before it ended the run part way up the climb. On
+Linux a volume of 0.300011 stopped the inverter above so, its figure 0.85% apart over those steps and its thin copy at
+1.57 mm; on Windows, with its equations solved by multigrid, it ended with its thin copy at 1.55 mm, where the other
+runs there gave 1.73 to 1.75 mm. Now the figure must hold within 0.1% at every one of the 10 steps, and the Linux run
+ends at 1.75 mm. The other kinds of run still compare the first step with the last, as they always have.
+
+That takes more steps: 238 to 298 at the 121 volumes below with Node 22, where it took 226 to 290, and at 73 of them the
+old run had ended with its figure still changing (by up to 3.2% over those 10 steps). Every run here was given
+`steps: 400`.
+
+**So a robust mechanism is given 700 steps where none are asked for**, flat or solid, with a stress or strain limit or
+without. A flat part's 300 left no room: the longest run above used 298 (303 with Node 24), one of the tests' runs took
+304 on macOS, and other robust mechanisms take more. A mechanism without `robust`, and every part that is not a
+mechanism, is given what it was. What robust mechanisms took to settle, each allowed 2,000 steps (Linux, Node 24):
+
+| Robust mechanisms, no limit | Runs | Steps to settle |
+|---|---|---|
+| This README's and the tests': the PLA inverter above (at 0.29999, 0.3, 0.300001 and 0.300011, and at 0.3 by `mg`), the force inverter, and the PLA inverter on 2 mm cells (which does not move on cells that coarse) | 7 | 246 to 295 |
+| The PLA inverter above at the 121 volumes below | 121 | 241 to 303 |
+| `reference/inverter.mjs`'s inverter (0.5 mm cells, a 1.5 mm filter) with `robust` added | 1 | 342 |
+| Others like them: the two inverters at other volumes (0.15 to 0.5), with other springs, filters, cells, block sizes and outputs, a penalty of 4, a mirror, no projection, the equations solved other ways, and a slab three cells deep | 47 | 39 to 520, and one 960 |
+
+Of the 47 others, 19 took more than 300 steps, and 2 of them more than 500: 520 (a 2.5 mm filter on 1 mm cells) and 960
+(the reference script's inverter on 1 mm cells with a 3 mm filter), whose worst copies ended moving 0.02 and 0.03 mm.
+The slab, the one solid tried, took 469 of the 500 a solid is given. So 700: twice the reference script's 342, and a
+third above the 520 (and more than twice the 304 seen on macOS). The same inverter's count varies by a quarter for a
+hair's difference in volume (241 to 303), so less room than that above the slowest seen would not hold. Of these, only
+the run of 960 does not fit. With Node 22, whose sums differ in their last digits, the first row's six not solved by
+`mg` took 243 to 288, the reference script's 330, and the PLA inverter with a 2 and a 2.5 mm filter 448 and 469 (493 and
+520 with Node 24).
+
+**A wide filter on coarse cells can take more, or never settle.** The two inverters on 1 mm cells were run again with
+filters of 2, 2.5, 3 and 4 mm, at seven volumes from 0.2 to 0.5: 56 runs, each allowed 2,000 steps. 40 settled within
+700 steps, 4 more at 734 to 960, and 12 had not settled at 2,000, so no figure near these would let every run finish.
+On 0.5 mm cells, at a volume of 0.3 with filters of 2, 2.5 and 3 mm, all six settled: five within 429 steps, one at
+828. The force inverter above with a 2 mm filter is one of the 12. The figure of such a run can swing up and down, so
+what it ends with rests on the step it stops at, and more steps need not make it better. That inverter's worst copy
+moved 1.50 mm at 300 steps and at 700, but at a volume of 0.35 it moved 1.51 mm at 300 and 1.18 mm at 700, and with a
+3 mm filter 0.28 and 0.18 mm. When `converged` is false, try finer cells or another volume before giving it more steps.
+
+On other systems only the tests' runs of the inverter have been counted, in CI. Five (at 0.29999, 0.3, 0.300001, 0.3 by
+`mg` and 0.300011) took 264 to 304 steps on macOS, 262 to 283 on Windows, and 246 to 295 on Linux. At a volume of 0.2
+the count differs far more from one machine to another: 311 steps on macOS, 329 and 374 on Linux (Node 22 and 24) and
+500 on Windows. So a run that takes over about 440 steps on one machine may run out of 700 on another.
+
+A run stops when it settles, so the steps it is allowed cost it nothing: the inverter above takes its 246 steps, about 5
+seconds, and comes out the same to the last digit given 300, 700 or 2,000. A run that never settles uses every step, as
+a robust mechanism under a stress or strain limit most often does ([A mechanism's strength](#a-mechanisms-strength)),
+and as some with a filter of two cells or more do with no limit: it now takes 700 steps where it took 300, 18 seconds
+where it took 7 for the inverter under a limit. A solid that never settles takes 700 where it took 500, and solids are
+slow: the slab's 469 steps took an hour and a half, beside other work on four processors. A run whose steps ran out says
+so (`converged` false), and may have stopped part way up the same climb.
+
+**With `robust: true` the copy that moves least holds.** That copy is what the run improves, and what a maker can
+count on: `Math.min(travel, copies.eroded, copies.dilated)` of `result.mechanism`. On Linux, at each of the 121
+volumes from 0.29994 to 0.30006 a millionth apart, it moved 1.64 to 1.75 mm, and 1.68 to 1.75 mm at all but one of
+them (1.57 to 1.75 mm before the rule changed). With the equations solved two other ways, whose last digits differ as
+another machine's do (`method: 'mg'` at 0.29999, 0.3 and 0.300001, and `'cg'` at the last two; at 0.29999 `'cg'` gives
+up on a step, as it did before), it moved 1.73 to 1.78 mm. topopt's tests hold it within a tenth, from run to run and of
+1.74 mm, at five runs on each kind of machine they run on, and print what each gave: 1.70 to 1.75 mm on Linux (Node 22
+and 24), 1.72 to 1.75 mm on Windows and 1.74 to 1.75 mm on macOS. A tenth is not far off: the least and the most of
+all the Linux runs above, 1.64 and 1.78 mm, are 8.9% apart.
+
+**Its travel as made holds less well.** As made the output moves at least as far as that copy, and most often the
+same: 1.69 to 1.76 mm at 114 of the 121 volumes. At the other 7 (0.300003 is the nearest to 0.3) it moved 2.68 to
+3.05 mm, and 3.07 mm by `'cg'` at 0.300001: another layout, whose thin and thick copies move as far as the others' do
+while its copy as made moves nearly twice as far. A robust run improves only the copy that moves least, so nothing in
+it chooses between the two layouts, and a hair's difference still does. No setting has been tried against this, so
+plan on the copy that moves least, and read `travel` as what this one run gave.
+
+**Without `robust` the travel as made does not hold, and no setting tried makes it.** The three volumes in the table
+agree at the kept setting, but 0.300002 moved the output 1.02 mm, 0.300005 1.80 mm, and `method: 'cg'` at 0.3 0.94 mm.
+The reason is what that run improves: only the copy made a little thin, which moved 16.1 to 16.5 mm in every one of
+them. Many layouts serve that copy equally well and move differently as made, so the travel as made rests on where the
+run happens to stop: kept going to 800 steps, it fell to 0.14 mm while the thin copy still moved 16.5 mm. Shorter steps
+do narrow it (0.94 to 1.80 mm, where it was 0.12 to 0.70 mm), and the tests hold the thin copy's travel within a tenth
+and the travel as made to at least 0.8 mm.
+
+A bigger change in the volume can lead further away. Without `robust`, a volume of 0.301 or 0.3001 moved the output
+1.72 or 1.53 mm, but 0.2999 moved it 0.87 mm and 0.299, 0.40 mm. With `robust` the same four volumes gave 1.74 to
+2.53 mm as made, and no copy moved less than 1.48 mm. So use `robust` for a mechanism you mean to make.
 
 ### A mechanism's strength
 
@@ -413,17 +630,82 @@ share of the length, times the material's E: a printed plastic's strain at yield
 modulus), and once optimised it is checked against it at its input force:
 
 ```js
+import { discretise, optimise } from '@rulecad/topopt';
+
+const inverter = {                                                  // the force inverter above, in PLA 4 mm thick
+  space: { at: [20, 10], size: [40, 20] }, cell: 1, volume: 0.3, filter: 1.5, thickness: 4,
+  supports: [{ at: [0.5, 0.5], size: [1, 1] }, { at: [0.5, 19.5], size: [1, 1] }],
+  loads: [{ at: [0.5, 10], size: [1, 2], force: [10, 0] }], input_spring: 0.268,
+  output: { at: [39.5, 10], size: [1, 2], direction: [-1, 0], spring: 0.268 },
+};
 const result = optimise(discretise({ ...inverter, material: { E: 2680, nu: 0.36 }, strain: 0.003 })); // PLA, 0.3%
-result.stress; // { peak, limit, strain, strainLimit, force, travel }
+result.stress; // { peak, limit, strain, strainLimit, within, force, travel, copies, drawn: { peak, surface, at, beside, away, judged, travel, apart, corners, outline } }
 ```
 
-**Time and memory.** The inverter above with its strength checked: about 230 steps, 8 seconds, 75 MB.
+**Time and memory.** The inverter above with its strength checked: about 220 steps, 8 seconds, 75 MB.
 
-`peak` is the largest von Mises stress in the design as made (cells at least half solid) under the input force;
-`force` is the input force that takes the peak to the limit, and `travel` how far the output moves then. The part is
-linear, so both are the input force and the output's travel times limit over peak. For the PLA inverter above (40 by
-20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), the peak is 5.0 MPa and the output moves 0.35 mm,
-so at 0.3% (8.04 MPa) it may be pushed with 10 × 8.04 / 5.0 = 16 N, its output then 0.56 mm along.
+`peak` is the largest von Mises stress at the cells' centres in the design as made (cells at least half solid) under the
+input force. A bar that bends has its stress at its surface and almost none at its middle, and a mechanism's bars are one
+to three cells thick, so the centres can read several times too low. So the result also reads the part as drawn at its
+surface, as `cad check` does: `drawn.judged`, away from supports and loads ([Stress limits](#stress-limits) says how).
+
+`force` is the input force that takes the part to the limit, and `travel` how far the output moves then. **They rest on
+the larger of the two readings.** The part is linear, so both scale with it: `force` is the input force times the limit
+over that reading. `travel` is scaled the same way from the lesser of two travels, the design's
+(`result.mechanism.travel`) and the part as drawn's (`drawn.travel`), so a part pushed until its output has moved that
+far is not over its limit either. A result that ends partly grey can move much further as designed: 0.26 mm against
+0.049 mm for the robust run at 0.15% below, with Node 24.
+
+`within` is true when both readings are no more than 2% over the limit at the input force. When it is false,
+`result.warnings` says by how much, where on the surface when it is the surface that is over, and the force it may be
+pushed with.
+
+For the PLA inverter above (40 by 20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), `peak` is 17.9
+MPa, the surface reads 15.0 MPa and the output moves 1.54 mm. So at 0.3% (8.04 MPa) it may be pushed with only 10 × 8.04
+/ 17.9 = 4.5 N, its output then 0.69 mm along. These are one run's figures. Without `robust`, a hair's difference in the
+volume (nine from 0.2999 to 0.3001) peaked it at 9 to 21 MPa at the centres and 14 to 41 MPa at the surface, and in some
+of those runs the surface reads higher and decides the force.
+
+With `robust: true` added to that call, `peak` is 8.32 MPa, 3.5% over the limit, but the surface reads 43.5 MPa, at
+(5.5, 19.5), on the top edge 5 mm from the held corner. The output moves 2.51 mm at 10 N, and 2.42 mm as drawn. So it
+may be pushed with only 10 × 8.04 / 43.5 = 1.85 N, its output then 0.45 mm along. By the centres alone, as it was worked
+out before, it was given 9.66 N and 2.42 mm: 5.2 times too much. (Linux, Node 24. With Node 22 the run ends in another
+layout, whose surface reads 48.1 MPa: 1.67 N and 0.27 mm.)
+
+**The force can still be too high, so leave room.** It is read on the run's own cells, and the same shape reads higher
+on finer ones:
+
+| Surface as drawn at 10 N, on cells of | 1 mm | 0.5 mm | 0.25 mm | 0.125 mm |
+|---|---|---|---|---|
+| The inverter above | 15.0 MPa | 31.6 MPa | 42.9 MPa | 57.9 MPa |
+| The same, `robust` | 43.5 MPa | 53.4 MPa | 56.3 MPa | 56.8 MPa |
+
+The robust one settles. The other does not: its peak is at a sharp corner of the stepped shape, where stress grows as
+the cells shrink. So its 4.5 N, which rests on 17.9 MPa, is 1.8 times too high by cells half the size and 3.2 times by
+the finest. Over nine shapes tried, the force was 1.1 to 1.8 times too high by cells half the size, and 1.3 to 3.2 times
+by the finest. Check the part on finer cells before making it.
+
+A hinge within 3 mm of a support, the input or the output is not counted, and a mechanism often bends most there. So
+read `drawn.surface` as well: beside its held corner the inverter above reads 43 MPa at 10 N, and nothing in `within`
+says so.
+
+**A part can be joined only at corners.** `drawn` takes each cell as solid at half density or more, else empty, and
+cells that meet only at a corner carry a force through that one point. It is a hinge of no width. `drawn.corners` is
+true when nothing better joins the push to the output and a support. `drawn.outline` is `'apart'` when the shape drawn
+at half density (`outlines`, or `surface` for a solid) comes apart between them. The force is then of the cells, not of
+the part made from that shape, and a warning says so even when `within` is true.
+
+Both hold for the robust inverter above: its 1.85 N is for cells that meet at corners, and `outlines` draws it in ten
+pieces. The plain one is joined at corners too, but its outline just holds together. Of the robust inverters tried on
+1 mm cells, all 13 that were given a force have an outline in pieces. On 0.5 mm cells, two of five were joined by whole
+cells, and the other three were given no force. So give a mechanism you mean to make smaller cells, and look at its
+outline.
+
+**When the solid cells do not join the push to the output, there is no force.** A run stopped early, or one whose hinges
+are still grey, can end so. Its surface then reads next to nothing at any push, so `force` and `travel` are null,
+`within` is false, and a warning says so. `drawn.apart` names what the push is not joined to: `'output'`, or `'push'`
+when nothing solid takes it. It is `'support'` when the push reaches the output but no support: then only the springs
+hold the part, and no force is given either.
 
 Without `robust`, the limit checks the layout and does not shape it. With `robust: true` the mechanism is optimised
 under it, as in da Silva, Beck and Sigmund (2019): every cell's limit on each of the three copies, kept by the
@@ -433,29 +715,43 @@ is a stress there, whatever the layout, as the paper also sets it), and each lim
 cubed rather than its density. With density alone the empty cells between moving parts, which stretch far and as if
 solid carry huge stresses, held the output still: the travel went to 0 at every limit tried, 2% included.
 
-| PLA inverter, 10 N, limit 0.15% (4.02 MPa) | Peak as made | Made thin | Made thick | Travel as made | Worst copy |
-|---|---|---|---|---|---|
-| Checked only (default) | 5.00 MPa | | | 0.35 mm | 0.013 mm |
-| Optimised under it (`robust`) | 0.28 MPa | 0.003 MPa | 1.26 MPa | 0.008 mm | 0.008 mm |
+| PLA inverter, 10 N, limit 0.15% (4.02 MPa) | Peak as made (centres) | Surface as drawn | Made thin | Made thick | Travel as made | Worst copy |
+|---|---|---|---|---|---|---|
+| Checked only (default) | 17.9 MPa | 15.0 MPa | | | 1.54 mm | 0.014 mm |
+| Optimised under it (`robust`) | 1.30 MPa | none: in pieces | 0.09 MPa | 4.78 MPa | 0.071 mm | 0.067 mm |
 
-**Experimental: the figures above are one machine's.** A mechanism optimised under a limit is sensitive to the
-floating point of the machine it runs on. The same problem in CI ended within 2% of the limit with the worst copy
-moving 0.55 mm and in more than one piece (macOS), 5.7% over (Linux), and within 2% (Windows). It cuts the
-checked-only layout's peak, but check the result as drawn (`cad check` finds loose pieces) before
-printing it, and read its peak in `result.stress`. Making it hold the same on every machine is left. Since the method
-of moving asymptotes was rewritten (0.4.0), the run in the table ends well under the limit but hardly moving; with a
-volume of 0.300001 or 0.29999 in place of 0.3 its output moves 0.77 or 0.56 mm, and the code before the rewrite did
-the same (0.66 mm at 0.300001): the result is that sensitive to where the run goes, so try a volume a hair either side
-when one barely moves. A run that ends like the one in the table now says so (`barelyMoves`, and a warning), and
-topopt's own test that this inverter still moves is kept as a known failure (marked to do) until it holds on every
-machine.
+**The limit is held at the cells' centres, not at the surface.** So a mechanism optimised under a limit can end well over
+it at its surface, as the robust inverter at 0.3% above does. Nothing in the run corrects that: the `force` reported
+does. Running it again under a lower limit, as is done for a lightest layout, was tried on six such inverters. It did not
+help. Five read over at their surface at first. Within two more runs, four of them moved their output less than the run's
+first step did, and the fifth moved a tenth as far as it had and did not settle.
 
-Before the rewrite, on one machine, the design as made kept to the limit (4.03 MPa) and still moved its output 1.9 mm. Made a little thick, its peak was 66% over:
-the dilated copy's limits are in the problem but did not hold by the time it settled (its stopping test is the travel,
-not the limit). So read `result.stress.copies` before trusting a thick print, and keep the input force under the
-`force` reported. Earlier tries, without the three copies: the augmented Lagrangian added to the eroded copy's travel
-(the travel went to 0), and the stresses' p-norm (p = 8) as a second limit after de Leon, Alexandersen, Fonseca and
-Sigmund (2015), with Le et al.'s (2010) correction (the final peaks missed the limit by up to 80%).
+**Experimental: the figures above are one machine's.** A mechanism optimised under a limit is still sensitive to a
+hair's difference, in the volume or in the sums of the machine it runs on: shorter steps settle a mechanism without a
+limit (above), not this one. The run in the table ends well under the limit but moves little, and its 400 steps ran
+out with its travel still changing (a tenth over the last 10); with a volume of 0.300001 or 0.29999 in place of 0.3 its
+output moves 0.55 or 0.12 mm (0.57 and 0.93 mm with the longer steps).
+More steps do not settle it: given 1,200 it ran them all, the travel of its copy that moves least never within 1.4%
+over 10 steps (0.1% would end the run), and `converged` was false as it is at 400. Before, it ended at step 369 and
+said it had settled, on a step that happened to match the one 10 before it.
+With no steps asked for it is given 700 (300 before), and its figures move again: 1.47 MPa and 0.081 mm as made, on the
+machine the table's are from (Linux, Node 22). With Node 24 there, 300 steps gave 3.29 MPa and 0.88 mm, inside the limit
+of 4.02 MPa as made; 400 gave 4.08 MPa and 0.72 mm, and 700 give 4.13 MPa and 0.26 mm, both just over it. The surface of
+all three reads 2.6 MPa. (With Node 22 the runs of 300, 400 and 700 steps all come apart as drawn.) None of these runs
+settled, so more steps are not a better result here: read `converged` and `within` before using one. Of nine robust
+mechanisms tried under a limit, three settled within 300 steps, one took 443, and five had not settled at 1,000.
+It cuts the checked-only layout's peak, but check the result as drawn (`cad check` finds loose pieces) before printing
+it, read `within`, `force` and `drawn` in `result.stress` and its travel in `result.mechanism`, and try a volume a hair
+either side when it hardly moves. Making it hold the same on every machine is left: topopt's own test that this inverter
+still moves is kept as a known failure (marked to do) until it does.
+
+Before the method of moving asymptotes was rewritten (0.4.0), on one machine, the design as made kept to the limit (4.03
+MPa) and still moved its output 1.9 mm. Made a little thick, its peak was 66% over: the dilated copy's limits are in the
+problem but did not hold by the time it settled (its stopping test is the travel, not the limit). So read
+`result.stress.copies` before trusting a thick print, and keep the input force under the `force` reported. Earlier
+tries, without the three copies: the augmented Lagrangian added to the eroded copy's travel (the travel went to 0), and
+the stresses' p-norm (p = 8) as a second limit after de Leon, Alexandersen, Fonseca and Sigmund (2015), with Le et al.'s
+(2010) correction (the final peaks missed the limit by up to 80%).
 
 ## Checked against the published code
 
@@ -463,6 +759,30 @@ With projection off, it matches the 88-line MATLAB code of Andreassen and others
 
 - **The MBB beam** (60 × 20, volume 0.5): 127 steps to a compliance of 218.80.
 - **A short cantilever** (48 × 24, volume 0.4): 100 steps to 99.49.
+
+The MBB beam, as `discretise` takes it. The published code optimises the half beam: its left edge is the line of
+symmetry, so it is held across only (`fix: 'x'`), and its bottom right corner rests on a roller (`fix: 'y'`). The
+code has no projection and a filter of 1.5 cells, and its material has E 1 and ν 0.3. It takes about two seconds:
+
+```js
+import { discretise, optimise } from '@rulecad/topopt';
+
+const spec = discretise({
+  space: { at: [30, 10], size: [60, 20] },             // 60 × 20 cells of 1 mm
+  supports: [
+    { at: [0, 10], size: [0.1, 20], fix: 'x' },        // the left edge, the line of symmetry: held across
+    { at: [60, 0], r: 0.1, fix: 'y' },                 // a roller under the bottom right corner: held up
+  ],
+  loads: [{ at: [0, 20], r: 0.1, force: [0, -1] }],    // a unit load down on the top left corner
+  material: { E: 1, nu: 0.3 }, thickness: 1, cell: 1, volume: 0.5, filter: 1.5, projection: false,
+});
+const result = optimise(spec);
+console.log(result.steps, 'steps, compliance', result.history.at(-1).toFixed(2));
+```
+
+```text
+127 steps, compliance 218.80
+```
 
 The docs site runs the same MBB beam live in the browser, in a worker, to the same 127 steps and 218.80.
 
@@ -574,3 +894,9 @@ MIT (see [LICENSE](LICENSE)), all of it. The method of moving asymptotes (`mma`)
 papers, his 1987 paper and his 2007 notes (in the references above), since version 0.4.0. Versions 0.2.2 to 0.3.9 carried
 a translation of his MATLAB code, which is under the GNU General Public License version 3 or later: if you copied `mma`
 from one of those, take it again from a later version.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

@@ -13,8 +13,9 @@
 // writes), off the cut list; its findings say how it prints and what stops it.
 // Its operations ("ops": cut, mitre, tap, access, drill, counterbore, pocket, notch, deburr) are @rulecad/frames': each
 // is cut into its preview, a mitre into its envelope too, and their findings (beam.op) are the beam's.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import * as frames from '@rulecad/frames';
-import crypto from 'node:crypto';
+import crypto from '#crypto';
 import {
   beamModel,
   beam,
@@ -25,30 +26,34 @@ import {
   printedBeam,
   printedInPlace,
 } from '@rulecad/frames';
-import { frame } from '@rulecad/model-link';
+import { frameMatrix as frame } from '@rulecad/model-link';
 import { paths } from './workspace.mjs';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
 import { givenFor } from './frames.mjs';
 import { framesContext } from './frames-context.mjs';
 import { writeOutput, removeOutputsNamed } from './own-files.mjs';
-import { mm2 as mm } from './helpers.mjs';
+import { mm2 as mm, passOn, reason } from './helpers.mjs';
 
 const KEYS = ['profile', 'length', 'printed', 'material', 'ops', 'laid'];
 const OP_NUMBERS = ['angle', 'depth', 'diameter', 'length', 'radius'];
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
-const strip = (e) => String(e?.message ?? e).replace(/^(beamModel|beamAnchor|profileModel|beam): /, '');
+const strip = (e) => reason(e, 'beamModel', 'beamAnchor', 'profileModel', 'beam');
 /**
  * A refusal of an address on a beam (beamAnchor's), said of the assembly's item: an address past the end named with the
  * item's id and the item before its profile, "x3.top.1@400" is past the end of x3 (profile-2020-misumi-hfs5 x 300),
  * rather than the profile alone, which every beam of a frame shares (issue #524).
  * @param {unknown} e the refusal @param {string} id the beam item's id @returns {string}
  */
-export const onItem = (e, id) =>
-  strip(e).replace(
-    /^"([^"]*)" is past the end of (.+?): it is/,
-    (_, address, name) => `"${id}.${address}" is past the end of ${id} (${name}): it is`,
+export function onItem(e, id) {
+  const past = /** @type {any} */ (e)?.past; // (what beamAnchor refused, as figures: the address, the beam, its length)
+  if (!past) return strip(e);
+  const L = mm(past.length);
+  return (
+    `"${id}.${past.address}" is past the end of ${id} (${past.beam}): it is ${L} mm long, so a distance is from 0 to ` +
+    `${L} mm, -${L} to -0 from end b, or 0% to 100%`
   );
+}
 // This workspace's frames sets: lib/frames-context.mjs's framesContext, passed on for the modules that read beams from here
 export { framesContext };
 
@@ -57,6 +62,7 @@ export { framesContext };
  * distance from from to to. Refused by name: an unknown key, no profile, printed neither true, false nor its options, a
  * length that disagrees with its ends, ends and at both given.
  * @param {object} it the item @param {(x: any) => number} num the assembly's expressions @param {object} [context] framesContext()'s
+ * @returns {{ model: ReturnType<typeof import('@rulecad/frames').beamModel>, length: number }}
  */
 export function beamOf(it, num, context = framesContext()) {
   const what = `item ${it.id}`,
@@ -131,7 +137,7 @@ export function beamOf(it, num, context = framesContext()) {
       given,
     });
   } catch (e) {
-    throw new Error(`${what}: ${strip(e)}`);
+    passOn(e, `${what}: ${strip(e)}`);
   }
   return { model, length };
 }
@@ -312,7 +318,7 @@ export function beamAddress(m, address, what, id) {
   try {
     a = beamAnchor(m, address);
   } catch (e) {
-    throw new Error(`${what}: ${id ? onItem(e, id) : strip(e)}`);
+    passOn(e, `${what}: ${id ? onItem(e, id) : strip(e)}`);
   }
   return frame(a.origin, a.axis, a.ref);
 }

@@ -14,8 +14,12 @@ test/viewer-build.png
 test/viewer-pen-phone.png
 test/viewer-frame.png
 packages/*/*.d.mts
+packages/cad/lib/**/*.d.mts
 /rules/
 docs/_site/
 test/docs-shots/
 scratch/
 .cache/
+packages/cad/build-digest.json
+packages/*/dist/
+packages/viewer/site/printcheck/

@@ -62,19 +62,29 @@ test("a worm's laid-back thread only takes material away: it lies inside the rac
     { module: 1, length: 4 },
     { module: 1.5, starts: 2, length: 6, hand: 'left' },
   ]) {
-    // the section at the bed face, point for point (both are drawn at the same angles)
+    // the section at the bed face: each point the laid-back thread is drawn through, against the rack's own thread at
+    // the same angle (each is drawn at angles of its own, so the rack's is read between two points, drawn to 0.001 mm)
     const at0 = (g) =>
       polygons(g)
         .flatMap((q) => q.vertices)
         .filter((v) => Math.abs(v[2]) < 1e-9)
-        .map((v) => [Math.round(Math.atan2(v[1], v[0]) * 1e6), Math.hypot(v[0], v[1])]);
-    const std = new Map(at0(worm({ ...p, flanks: 'standard' }))),
+        .map((v) => [Math.atan2(v[1], v[0]), Math.hypot(v[0], v[1])])
+        .sort((a, b) => a[0] - b[0]);
+    const std = at0(worm({ ...p, flanks: 'standard', tolerance: 0.001 })),
       laid = at0(worm(p));
+    const rackAt = (t) => {
+      const i = Math.max(
+          1,
+          std.findIndex(([a]) => a >= t),
+        ),
+        [a, b] = [std[i - 1], std[i]];
+      return b[0] - a[0] < 1e-9 ? b[1] : a[1] + ((b[1] - a[1]) * (t - a[0])) / (b[0] - a[0]);
+    };
     let lower = 0;
-    for (const [k, r] of laid) {
-      assert.ok(std.has(k), 'the same angles');
-      assert.ok(r <= std.get(k) + 1e-9, `at ${k / 1e6} rad the laid-back thread reaches ${r}, past ${std.get(k)}`);
-      if (r < std.get(k) - 1e-3) lower++;
+    for (const [t, r] of laid) {
+      if (t < std[0][0] || t > std.at(-1)[0]) continue; // (the gap where the angle comes round, with no point past it)
+      assert.ok(r <= rackAt(t) + 1e-3, `at ${t} rad the laid-back thread reaches ${r}, past ${rackAt(t)}`);
+      if (r < rackAt(t) - 1e-3) lower++;
     }
     assert.ok(lower > 0 && lower < laid.length, `${lower} of ${laid.length} points laid back`);
   }

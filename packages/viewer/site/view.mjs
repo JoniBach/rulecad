@@ -17,10 +17,11 @@ import {
   LIMITS,
   fabName,
 } from './model-link/model-link.mjs';
-import { $, status, saveBlob } from './common.mjs';
+import { $, status, saveBlob, gridNote } from './common.mjs';
 import { show } from './project.mjs';
 import { split } from './split.mjs';
 import { flatViews } from './flat-views.mjs';
+import { printcheckWorker } from './printcheck/worker.mjs';
 
 // A board's fab zip, as the link carries it: the bytes saved as they are, under a name JLCPCB's upload takes (older
 // links carry names with @ and dots, which it refuses)
@@ -31,13 +32,14 @@ function saveFab(f) {
 }
 
 // The file is made in a worker (make-file.mjs): mending a large model's parts takes seconds, and on the page's own
-// thread the page froze and 'Making STL…' never showed
+// thread the page froze and 'Making STL…' never showed. A failure carries size: true where the worker says it is one
+// of size (more things than one bed takes, or more than the browser could hold)
 const makeFile = (model, kind, keep) =>
   new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./make-file.mjs', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }) => {
       worker.terminate();
-      if (data.error) reject(new Error(data.error));
+      if (data.error) reject(Object.assign(new Error(data.error), { size: !!data.size }));
       else resolve(data.bytes);
     };
     worker.onerror = (e) => {
@@ -56,7 +58,10 @@ async function download(model, kind, pick = {}) {
   try {
     bytes = await makeFile(model, kind, pick.keep);
   } catch (e) {
-    return status(`No ${kind.toUpperCase()}: ${e.message}. Tick fewer parts in the parts panel`);
+    // (fewer parts cure only a failure of size; any other, a worker that did not start among them, is said as it is:
+    // until issue #870 every failure ended "Tick fewer parts", whatever its cause)
+    const fewer = e.size ? ' Tick fewer parts in the parts panel' : '';
+    return status(`No ${kind.toUpperCase()}: ${e.message}.${fewer}`);
   }
   const name = filename(model, kind, pick.name);
   saveBlob(bytes, kind === '3mf' ? 'model/3mf' : 'model/stl', name);
@@ -135,6 +140,7 @@ function open(model, hash, findings) {
     b.addEventListener('click', () => saveFab(f));
     actions.insertBefore(b, actions.firstChild);
   });
+  $('grid-note').textContent = gridNote(model.q); // (under the downloads: how finely the link holds its corners)
   $('copy').addEventListener('click', async () => {
     const link = `${location.origin}${location.pathname}${hash}`;
     await navigator.clipboard.writeText(link);
@@ -154,20 +160,37 @@ const tooLong = (n) =>
 // would run out of memory (each triangle is drawn and checked as well as kept).
 const DROP = 2e6;
 const PRINTER = { bed: 256, overhang: 45, layer: 0.2, support_gap: 0.2, bridge: 5, line: 0.42 }; // a common FDM printer
+// Above the drop zone, what rulecad is, a few models to open and the way to the docs and the source (issue #432: a
+// visitor sent here by the README found only the drop zone). Its words are fixed: nothing from a link is written as HTML.
 function welcome() {
-  const box = document.createElement('label');
+  const intro = document.createElement('header'),
+    box = document.createElement('label');
+  intro.className = 'welcome';
+  intro.innerHTML =
+    '<h1>rulecad</h1>' +
+    '<p>Design things to 3D print as code, where every measurement says which rule it comes from. Check that they print ' +
+    'and fit, and share them as links that open on this page.</p>' +
+    '<nav aria-label="Examples" hidden><h2>Open an example</h2><ul></ul></nav>' +
+    '<p class="links"><a href="https://jonibach.github.io/rulecad/docs/">Read the docs</a>' +
+    '<a href="https://github.com/JoniBach/rulecad">rulecad on GitHub</a></p>';
   box.className = 'problem drop';
   box.innerHTML =
     '<span>Drop an STL file here, or choose one, to see it, check it for printing and make a link to share.<br>' +
     '<small>Nothing is uploaded: the model stays in your browser, and in the link.</small></span>' +
     '<span class="refused" role="alert" hidden></span><input type="file" accept=".stl" hidden>';
-  document.body.replaceChildren(box);
+  const welcomePage = document.createElement('main');
+  welcomePage.className = 'welcome-page';
+  welcomePage.append(intro, box);
+  document.body.replaceChildren(welcomePage);
+  document.title = 'rulecad: open a model';
+  examples(intro.querySelector('nav'));
   // A file the page can't read (not an STL, damaged, too big) is said in the box, which still takes another file
   // (or, once a model is shown, on the status line)
   const refuse = (message) =>
     box.isConnected
       ? Object.assign(box.querySelector('.refused'), { textContent: message, hidden: false })
       : status(message);
+  let checking = null; // (the print check of the model last dropped, in its worker)
   const take = async (file) => {
     if (!file) return;
     // (a binary STL of DROP triangles is 100 MB; a text one of that size holds far fewer)
@@ -217,25 +240,38 @@ function welcome() {
         },
         tail = [said, linkNote];
       open(model, hash, [{ level: 'info', text: 'checking…' }, ...tail]);
-      const worker = new Worker(new URL('./check.mjs', import.meta.url), { type: 'module' }),
+      // (through @rulecad/printcheck's own worker entry, copied into printcheck/ by scripts/build.mjs: the quick checks
+      // are asked first, and the worker answers in turn; a model dropped meanwhile stops this one's checks)
+      checking?.close();
+      const checks = printcheckWorker(),
         flat = Float32Array.from(tris.flat(2));
-      worker.onmessage = ({ data }) => {
-        if (data.quick) {
+      checking = checks;
+      let done = false;
+      checks.check(flat, PRINTER, { slice: false }).then(
+        (quick) => {
+          if (done || checking !== checks) return;
           showFindings([
-            ...data.quick.filter((f) => f.code !== 'print.unsliced'),
+            ...quick.filter((f) => f.code !== 'print.unsliced'),
             { level: 'info', text: 'slicing it, layer by layer…' },
             ...tail,
           ]);
-          return;
-        }
-        worker.terminate();
-        showFindings(
-          data.findings
-            ? [...data.findings, ...tail]
-            : [{ level: 'warn', text: `the check stopped: ${data.error}` }, ...tail],
-        );
-      };
-      worker.postMessage({ tris: flat, printer: PRINTER }, [flat.buffer]);
+        },
+        () => {}, // (said by the whole check, below)
+      );
+      checks.check(flat, PRINTER).then(
+        (findings) => {
+          done = true;
+          if (checking !== checks) return;
+          checks.close();
+          showFindings([...findings, ...tail]);
+        },
+        (e) => {
+          done = true;
+          if (checking !== checks || e.code === 'worker.cancelled') return;
+          checks.close();
+          showFindings([{ level: 'warn', text: `the check stopped: ${e.message}` }, ...tail]);
+        },
+      );
     } catch (e) {
       problem(e.message);
     }
@@ -251,7 +287,34 @@ function welcome() {
     take(e.dataTransfer.files[0]);
   });
 }
+// The example models: examples.json beside the page, a list of { title, hash }, which the docs build writes from the
+// kit's own designs (the viewer's own copy is empty, so a page hosted elsewhere offers none). Each hash must be a long
+// link's fragment and nothing else, and its title is written as text, so a list edited by hand can't make the page
+// open anything else.
+async function examples(nav) {
+  let list;
+  try {
+    const r = await fetch('examples.json');
+    list = r.ok ? await r.json() : [];
+  } catch {
+    return; // (no list: the welcome goes without examples)
+  }
+  const items = (Array.isArray(list) ? list : [])
+    .filter((e) => typeof e?.title === 'string' && typeof e.hash === 'string' && /^#m=\d+\.[\w-]+$/.test(e.hash))
+    .slice(0, 3)
+    .map((e) => {
+      const li = document.createElement('li');
+      li.append(Object.assign(document.createElement('a'), { href: e.hash, textContent: e.title.slice(0, 60) }));
+      return li;
+    });
+  if (!items.length) return;
+  nav.querySelector('ul').replaceChildren(...items);
+  nav.hidden = false;
+}
 const page = document.body.cloneNode(true); // the page as it loads, to restore after the drop screen
 
 window.addEventListener('hashchange', () => location.reload());
-main();
+// The page says when it has finished starting (data-ready on its root element): main() has run to its end and the
+// frame after it, the model's first, has been drawn. Until then boot.js puts any error the script reports on the
+// status line, whatever is drawn by then; after it, a fault is said by the part of the page it happens in.
+main().then(() => requestAnimationFrame(() => document.documentElement.setAttribute('data-ready', '')));

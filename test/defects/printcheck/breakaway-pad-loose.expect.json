@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "a slab on a breakaway pad in one mesh rests on a support, so the pad is not a loose piece as well",
+  "code": "print.breakaway",
+  "level": "pass",
+  "must_not": ["print.pieces"]
+}

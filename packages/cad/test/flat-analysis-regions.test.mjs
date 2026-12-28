@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace, object } from './helpers.mjs';
+import { workspace, object, testDesign } from './helpers.mjs';
+import { relClose } from '../../../test/assert.mjs';
 
 // A PLA plate 60 × 10 × 4 mm lying on the bed, clamped along its left end, pushed 10 N in its own plane at its tip
 // (along -y, across its 10 mm). Beam theory (Euler-Bernoulli): F L³ / (3 E I) = 10 × 60³ / (3 × 2680 × 4 × 10³ / 12)
@@ -17,12 +18,7 @@ const box = [{ at: [0.5, 0], size: [1, 10] }];
 
 function plate() {
   const w = workspace();
-  object(
-    w.ws,
-    'opt/bar',
-    { variables: {}, analysis: [{ problem: 'beam' }] },
-    "import jscad from '@jscad/modeling'\nexport function main () { return jscad.primitives.cuboid({ size: [60, 10, 4], center: [30, 0, 2] }) }\n",
-  );
+  object(w.ws, 'opt/bar', { variables: {}, analysis: [{ problem: 'beam' }] }, testDesign('bar-60mm'));
   const problem = (supports, loads = tip, extra = {}) =>
     fs.writeFileSync(
       path.join(w.ws, 'projects', 'opt', 'problems', 'beam.json'),
@@ -49,8 +45,7 @@ function plate() {
   return { ...w, problem, deflection };
 }
 
-const near = (got, want, what) =>
-  assert.ok(Math.abs(got / want - 1) <= 0.1, `${what}: ${got.toFixed(3)} mm, not within 10% of ${want.toFixed(3)} mm`);
+const near = (got, want, what) => relClose(got, want, 0.1, `${what} (mm)`);
 
 test('a plate clamped along its end by a box support bends as beam theory says, and as cad optimise reads the same problem at volume 1', () => {
   const { cad, problem, deflection, done } = plate();
@@ -99,12 +94,7 @@ test('a polygon support, a polygon load and a part support are analysed as the r
     ]);
     near(deflection(), BEAM, 'the plate pushed by a polygon at its tip');
     // a support that is another design's part (its section halfway up): a clamp over the plate's end
-    object(
-      ws,
-      'opt/clamp',
-      { variables: {} },
-      "import jscad from '@jscad/modeling'\nexport function main () { return jscad.primitives.cuboid({ size: [2, 11, 4], center: [0.4, 0, 2] }) }\n",
-    );
+    object(ws, 'opt/clamp', { variables: {} }, testDesign('block-2x11'));
     problem([{ part: 'clamp' }]);
     near(deflection(), BEAM, 'the plate clamped by a part');
     // a box that catches no node of the part is still refused with the words it always had

@@ -87,6 +87,37 @@ test('Linux or Windows with no runner, a failed part there, or a failed quick jo
   assert.equal(run([...others(), ...mac], { macOS: 'skipped' }).ok, false, 'macOS skipped means it was never tried');
 });
 
+test('the two quick jobs are counted: one that failed, was stopped, was skipped or is not in the run fails the check', () => {
+  // The quick files run in two jobs side by side (issue #655), named as .github/workflows/test.yml names them
+  const half = (i, conclusion = 'success') => ({ ...ran('ubuntu', 1, conclusion), name: `quick (half ${i} of 2)` });
+  const rest = [...others(), ...[1, 2, 3].map((p) => ran('macos', p))];
+  const counted = (jobs, counts = { 'quick (': 2 }) => verdict(jobs, { prefix: 'test (', needs, counts });
+  const both = counted([half(1), half(2), ...rest]);
+  assert.equal(both.ok, true, both.lines.join('\n'));
+  assert.ok(both.lines.includes('quick (half 1 of 2): success') && both.lines.includes('quick (half 2 of 2): success'));
+  // (needs says "success" throughout: each half's own record decides here)
+  for (const conclusion of ['failure', 'cancelled', 'skipped', 'timed_out', null]) {
+    const v = counted([half(1), half(2, conclusion), ...rest]);
+    assert.equal(v.ok, false, `half 2 ${conclusion}`);
+    assert.ok(v.lines.includes(`quick (half 2 of 2): ${conclusion}`), v.lines.join('\n'));
+  }
+  for (const i of [1, 2]) {
+    const v = counted([half(i), ...rest]);
+    assert.equal(v.ok, false, `only half ${i} in the run`);
+    assert.ok(
+      v.lines.includes('jobs whose names start with "quick (": 1 in this run, and there must be 2'),
+      v.lines.join('\n'),
+    );
+  }
+  assert.equal(counted(rest).ok, false, 'neither half in the run');
+  assert.equal(counted([half(1), half(2), half(3), ...rest]).ok, false, 'a third the check was not told of');
+  // not on macOS, so never excused for want of a runner
+  assert.equal(counted([half(1), { ...noRunner('ubuntu', 1), name: 'quick (half 2 of 2)' }, ...rest]).ok, false);
+  // nothing counted, nothing asked: as before
+  assert.equal(counted(rest, {}).ok, true);
+  assert.equal(verdict(rest, { prefix: 'test (', needs }).ok, true);
+});
+
 test('no parts found fails the check rather than passing on nothing', () => {
   assert.equal(run([]).ok, false);
   assert.equal(run([{ ...ran('ubuntu', 1), name: 'browser' }]).ok, false);

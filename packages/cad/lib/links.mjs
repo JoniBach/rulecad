@@ -1,12 +1,16 @@
 // Model links: a design or an assembly as the model page's data (@rulecad/model-link): its parts (each on its filament
 // slot), the rules card and sheet, a board's 2D views, an assembly's joints. Used by cad link and cad show, which print
 // the links these make (objectLink, assemblyLink, shortLink: data, for a program to call too).
-import crypto from 'node:crypto';
-import path from 'node:path';
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
+import crypto from '#crypto';
+import { env } from './env.mjs';
+import path from '#path';
 import { fromParts, fromShapes, encode } from '@rulecad/model-link';
 import { fmt, peekRuleSet } from './rules.mjs';
-import { paths, config, DEFAULT_VIEW, printerOf } from './workspace.mjs';
+import { paths, config, DEFAULT_VIEW, printerOf, workspace } from './workspace.mjs';
 import { readJson } from './host.mjs';
+import { schema, validate } from './schema.mjs';
+import { CadError } from './errors.mjs';
 import { pcbEngine, locate, build } from './design.mjs';
 import { since } from './status.mjs';
 import { setSuffix } from './check.mjs';
@@ -18,8 +22,27 @@ import { taskData, stepsData, buildData, ledgerRows } from './buildpage.mjs';
 import { beamSheet } from '@rulecad/frames';
 import { cutListOf } from './beams.mjs';
 
-/** The project's filaments: { base: { slot: 1, … }, legend: { slot: 2, … } } in project.json. @param {string} project */
-export const filaments = (project) => readJson(path.join(paths.project(project), 'project.json')).filaments || {};
+/**
+ * The project's filaments: { base: { slot: 1, … }, legend: { slot: 2, … } } in project.json. A slot its schema does
+ * not take (0, 17, 1.5) is refused by the filament's name, before a link or a print file is made with it: a 0 was
+ * passed over as no slot, and any other stopped the command with words that did not say where it was written.
+ * @param {string} project
+ */
+export function filaments(project) {
+  const file = path.join(paths.project(project), 'project.json'),
+    fil = readJson(file).filaments || {},
+    slot = schema('project').properties.filaments.additionalProperties.properties.slot;
+  for (const [name, f] of Object.entries(fil)) {
+    const wrong = f?.slot == null ? [] : validate(f.slot, slot);
+    if (wrong.length)
+      throw new CadError(
+        'schema',
+        `projects/${project}/project.json: filaments.${name}.slot is ${JSON.stringify(f.slot)}, and an AMS slot is a whole number from ${slot.minimum} to ${slot.maximum}: change it with cad set ${project} filaments.${name}.slot=${slot.minimum}`,
+        { file, path: `filaments.${name}.slot` },
+      );
+  }
+  return fil;
+}
 /**
  * The material a print file names (written into the 3MF for the slicer): the object's own ("material": "PETG"), else
  * the project's (project.json's "material"), else none.
@@ -52,16 +75,21 @@ export function printBed(project) {
   return ok(bed) || (Array.isArray(bed) && bed.length >= 2 && bed.slice(0, 2).every(ok)) ? bed : 256;
 }
 
-export const VIEW = process.env.CAD_VIEW_URL || config.viewUrl;
+/**
+ * The model page links open: CAD_VIEW_URL where it is set, else the workspace's viewUrl (the kit's own page unless
+ * cad.config.json names another), for the workspace a call works in.
+ * @returns {string}
+ */
+export const viewPage = () => env.CAD_VIEW_URL || config.viewUrl;
 /**
  * A line to print with links when they open a model page other than the kit's own: a workspace from elsewhere can
  * name any site in its cad.config.json, and the person sharing a link should see where it leads. Null for the kit's.
  * @param {string} [view] the page the links open
  * @returns {string | null}
  */
-export function viewNote(view = VIEW) {
+export function viewNote(view = viewPage()) {
   if (view === DEFAULT_VIEW) return null;
-  const from = view === process.env.CAD_VIEW_URL ? 'CAD_VIEW_URL' : `"viewUrl" in cad.config.json`;
+  const from = view === env.CAD_VIEW_URL ? 'CAD_VIEW_URL' : `"viewUrl" in cad.config.json`;
   return `note: these links open ${view}, the model page ${from} names, not the kit's own (${DEFAULT_VIEW})`;
 }
 /**
@@ -84,10 +112,11 @@ export async function linkTo(model, { target = 'address', shortenable = true } =
         : '';
     throw new Error(`no link: ${e.message}${setUp}`);
   }
-  return `${VIEW}#m=${token}`;
+  return `${viewPage()}#m=${token}`;
 }
 
-// The rules sheet: each object's variables, then the rules they use (once each)
+// The rules sheet: each object's variables, then the rules they use (once each), printer.<rule> under the printer it
+// stands for, "printer (x1c)"
 export function sheet(objects, { noRules = false } = {}) {
   if (noRules) return {};
   const rows = [],
@@ -103,12 +132,13 @@ export function sheet(objects, { noRules = false } = {}) {
     }
   for (const [, entries] of objects)
     for (const e of entries) {
-      if (!e.name.includes('.') || !e.used || e.private || seen.has(e.name)) continue;
-      seen.add(e.name);
+      const key = `${e.name} ${e.printer || ''}`; // (a release may have been made for another printer: both are listed)
+      if (!e.name.includes('.') || !e.used || e.private || seen.has(key)) continue;
+      seen.add(key);
       const [set, name] = e.name.split('.');
       rows.push(
         trim([
-          set,
+          e.printer ? `${set} (${e.printer})` : set,
           name,
           fmt(e.value),
           e.unit || '',
@@ -164,7 +194,7 @@ async function fabOf(boards) {
         zip: Buffer.from(await zip(Object.entries(files))).toString('base64'),
       });
     } catch (e) {
-      console.error(`  ${name}: no fab zip in the link (${String(e.message || e).split('\n')[0]})`);
+      workspace().note(`  ${name}: no fab zip in the link (${String(e.message || e).split('\n')[0]})`);
     }
   }
   return fab.length ? { fab } : {};
@@ -379,7 +409,7 @@ export async function shortLink(l) {
     cache[hash] = await (await targetOf('shorten'))(token, { desc: `model: ${l.src}` });
     writeCacheFile(file, JSON.stringify(cache, null, 2));
   }
-  const url = `${VIEW}#s=${cache[hash]}`;
+  const url = `${viewPage()}#s=${cache[hash]}`;
   return { ...l, view: url, stl: `${url}&get=stl`, '3mf': `${url}&get=3mf`, short: true };
 }
 

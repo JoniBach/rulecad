@@ -5,6 +5,125 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.11.2: the drawing arm's check asks for its pen clamp's hole to be tried in PETG
+
+### Changed
+
+- `--machine arm`: `cad check arm/holder` now warns that the hole for the pen's clamp screw was sized in another plastic
+  (`hole.material`). The holder prints in PETG, and the kit has measured an M3 pilot in PLA only. Try an M3 in a print of
+  your own in PETG, and write what you find with `npx cad measured arm/arm x1c.pilot_m3_petg=<mm>`: the hole is then
+  drawn to it. No printed size moves until you do.
+
+## 0.11.1: the notes list every package a design may import
+
+### Changed
+
+- A new workspace's `AGENTS.md` lists the packages a sandboxed design may import as cad now allows them: fea, topopt,
+  robots, printcheck, fit, variables, keyboard-layout and versions beside the seven there were. No printed size moves.
+
+## 0.11.0: the agent guide in a new workspace describes cad check's tally; AGENTS.md says which cad commands answer --json; the workspace's README names the guide after the tutorial; homepage on the docs site; the machines' ring gears print with a rounder rim; a new workspace's README suggests a name of your own; the arm's and the leg's shared figures are in their rule sets; a written stability policy; when the firmware is tested, said truly
+
+### Changed
+
+- `AGENTS.md`, which a new workspace is given, now says that `cad check` ends with a tally of its findings and takes
+  `--fails` (#526).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The workspace's AGENTS.md tells an agent that `--json` gives data on every cad command but `import-kle`, `clone`,
+  `rules draw`, `animate` and `help`, which refuse it, and where the cad README says what each gives.
+
+Upgrading: nothing to do; `npx cad agents` writes the new AGENTS.md into a workspace. No printed size moves.
+
+- The workspace's README sends a maker on from the tutorial to the guide "Your own part": round corners, chamfers,
+  screw holes from `v.fixings` and a fit of your own (#439).
+
+Upgrading: nothing to change; a workspace made before keeps its README as it was.
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/create-rulecad/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- In the arm and the leg that `--machine arm` (or `leg`) makes, the figures that more than one part is drawn from (the
+  gears' teeth and module, the posts, the columns, the bolt circle, the forearm's yoke, the switch posts) are kept once,
+  in `rules/gearbox.json` and `rules/arm.json`, each with its kind and source, and the parts read them. Before, each
+  part typed its own copy, so a change to one had to be made in every part by hand. A part changes size with one edit
+  to the rule.
+
+- The notes for AI agents a new workspace starts with (`AGENTS.md`) say that a figure two designs share goes in a rule
+  set, and that `cad check` counts the bare numbers left.
+
+Upgrading: a workspace already made is left as it is. No printed size moves.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+### Printed sizes that moved
+
+No file of the machines changed. Four of their parts hold a ring gear, and `@rulecad/gears` now draws a ring's rim to the
+print tolerance, as many points as keep its flats within 0.01 mm of its circle, where it had 96 whatever its size (#881).
+So these parts of `--machine arm` and `--machine leg` print with a rounder rim, in a workspace made afresh and in one
+that takes that `@rulecad/gears` (volumes in mm3):
+
+| Machine | Part | What moved | Volume | Reason |
+|---|---|---|---|---|
+| arm, leg | housing | The 62 mm rim of its fixed ring, 8 mm high: 124 flats where it had 96, their middles 0.010 mm inside the circle where they were 0.017 mm | 24912.36 to 24919.25 | A ring's rim keeps within the print tolerance of its circle |
+| arm, leg | output | The 66 mm rim of its ring, 8 mm high: 128 flats where it had 96, their middles 0.010 mm inside the circle where they were 0.018 mm | 22872.28 to 22880.83 | As the housing |
+| arm | upper | The 62 mm rim of the elbow's ring, as the housing's | 100096.44 to 100103.21 | As the housing |
+| leg | thigh | The 62 mm rim of the knee's ring, as the housing's | 77415.36 to 77422.37 | As the housing |
+
+Nothing else in them moves: each part's size, its teeth, its bores, its screws' holes and the faces that mate are where
+they were, and every other part of both machines builds to the same file. The move is finer than a print shows, so a
+part printed before fits one printed after.
+
+### Fixed
+
+- A new workspace's README suggests `npx cad new home/my-part` for your first design. It suggested `home/hook`, which is
+  the name of the design the tutorial makes, so following the tutorial afterwards wrote over your own (#883).
+
+Upgrading: nothing to change in a workspace you have; no printed size moves and no finding changes.
+
+- The arm's and the leg's `STREAMER.md` say when the streamer is compiled and run on the simulated boards: on every pull
+  request and every push to main. They said on every push to the kit, but a branch pushed without a pull request is not
+  tested (#594).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+## 0.10.0: AGENTS.md says the shape of cad's --json answers; The template's agent notes point at the page of finding codes; A new workspace's AGENTS.md is the short core; The machines' README says to check one part first; The guide and the arm's holder use printable(model, printer)
+
+### Changed
+
+- The workspace's AGENTS.md tells an agent the shape of `cad ... --json` answers (`format`, `command`, `subject`,
+  `kind`, `findings`, or a refusal's `error`), where its schema is, and that a finding's `at` is a point and `box` the
+  space it covers.
+
+Upgrading: nothing to do; `npx cad agents` writes the new AGENTS.md into a workspace. No printed size moves.
+
+- The template's `AGENTS.md` (a copy of `@rulecad/cad`'s) now says that what each finding code means, and what to do
+  about it, is on the kit's page of finding codes. Nothing else changes: no printed size moves.
+
+- The template's `AGENTS.md` (a copy of `@rulecad/cad`'s) is now a 79-line core, from 366 lines: what only some
+  designs need (frames, machines, circuit boards, cases, gears and more) is a topic note that `npx cad agents <topic>`
+  adds, and `npx cad check` names the one a design needs. The template's README says so, and that a circuit board's
+  autorouter is installed on its own: a board that needs it stops with the `npm install` line to run. No printed size
+  moves.
+
+- A `--machine arm` or `--machine leg` workspace's README, and this package's README, say to check one part first
+  (`npx cad check arm/base`, `leg/thigh`), which takes seconds, and that the first check of the whole machine takes a
+  minute or more, says what it is doing as it goes, and is kept so later checks take seconds.
+
+Upgrading: nothing to do. No printed size moves.
+
+- AGENTS.md says every library's `printable` takes a model and the printer (#490), names shapes' `countersinkCut`
+  and `nutPocketCut` and a board's `v.pcb.mountHole`; the arm machine's holder checks its leaves with
+  `v.flexures.printable({ ..., material, model }, printer)`.
+
+Upgrading: nothing to do. No printed size moves.
+
 ## 0.9.1: follows @rulecad/cad 0.19.0
 
 ### Changed

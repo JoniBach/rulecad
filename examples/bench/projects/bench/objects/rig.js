@@ -29,7 +29,7 @@ export function main (v) {
   const cuts = [0, b.pitch].flatMap((x) => [
     // The specimen's fixing bolt, through the wall, and its nut's pocket in the back
     v.shapes.teardropHole({ d: hole5, length: v.through, at: [x, 0, b.bolt_z], into: '+y' }),
-    v.shapes.nutPocket({ flats: nut5, height: nut5_h, hole: hole5, at: [x, b.wall, b.bolt_z], into: '-y' }),
+    v.shapes.nutPocketCut({ flats: nut5, height: nut5_h, hole: hole5, at: [x, b.wall, b.bolt_z], into: '-y' }),
     // The gauge arm's bolt, down from the top, and the slot its nut slides into from the back
     translate([x, b.wall / 2, (v.top_z - nut5_h + v.height + x1c.fit) / 2], cylinder({ radius: hole5 / 2, height: v.height + x1c.fit - v.top_z + nut5_h, segments: v.smooth })),
     v.shapes.wallOpening({ width: nut5_corner, height: nut5_h, depth: slot_depth, at: [x, b.wall, v.top_z], into: '-y', bridge: x1c.bridge })

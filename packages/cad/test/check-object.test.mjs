@@ -80,9 +80,18 @@ test("a board's check gives the raw-number finding's code and the warning for a 
     assert.ok(none, `a warning for the variable with no rule (got ${JSON.stringify(j.findings.map((f) => f.code))})`);
     assert.equal(none.level, 'warn');
     assert.deepEqual(none.refs.variables, ['w']);
-    // and @rulecad/cad/check gives a program the same findings, about the same board
+    // and @rulecad/cad/check gives a program the same findings, about the same board (the command adds the answer's
+    // own keys, issue #504: its format, the command, and the board as its subject and kind; and the tally of its
+    // findings, issue #526)
     const lib = checkInLibrary(ws, 'p/b');
-    const { findings, ...about } = j;
+    const { findings, format, command, subject, kind, tally, ...about } = j;
+    assert.deepEqual([format, command, subject, kind], ['rulecad.check/1', 'check', 'p/b', 'board']);
+    assert.deepEqual(
+      tally,
+      Object.fromEntries(
+        ['pass', 'info', 'warn', 'fail'].map((l) => [l, findings.filter((f) => f.level === l).length]),
+      ),
+    );
     assert.deepEqual(lib.about, about);
     assert.deepEqual(lib.findings, findings);
   } finally {
@@ -99,7 +108,16 @@ test("checkObject gives the template box's findings as cad check --json gave the
     const { findings, ...about } = before;
     const now = slashes(checkInLibrary(ws, 'home/box'));
     assert.deepEqual(now.about, about);
-    assert.deepEqual(now.findings, findings);
+    // (the one finding added since: how many of its variables are bare numbers, issue #544)
+    const isShare = (f) => f.code === 'vars.literal';
+    assert.deepEqual(
+      now.findings.filter(isShare).map((f) => [f.level, f.values]),
+      [['info', { literal: 2, total: 6 }]],
+    );
+    assert.deepEqual(
+      now.findings.filter((f) => !isShare(f)),
+      findings,
+    );
   } finally {
     done();
   }

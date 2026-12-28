@@ -7,6 +7,10 @@ import assert from 'node:assert/strict';
 import * as fixings from '@rulecad/fixings';
 import { beamModel, OPS } from '../frames.mjs';
 import * as opsModule from '../ops.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await Promise.all([loadFrames(), loadFixings()]);
 
 // (by the module, not by name: a test of what the fault did still runs where these are missing)
 const { HEAD_KEYS } = fixings,

@@ -10,7 +10,7 @@ export function main (v) {
   const f = v.flexures, material = f.flexureMaterial({ modulus: v.petg.modulus, strength: v.petg.strength, name: 'PETG' })
   const leaf = { length: v.leaf_l, thickness: v.leaf_t, width: v.thick, gap: v.gap, taper: v.taper, fillet: v.fillet, shuttle: v.pen_x - v.block_x - v.leaf_l + v.pen_wall, base: v.block_x * 2 }
   const model = f.parallelGuideModel(leaf, { E: v.petg.modulus })
-  for (const x of f.printable({ thickness: v.leaf_t, width: v.thick, travel: v.travel }, v.x1c, material, model)) if (x.level === 'fail') throw new Error(x.text)
+  for (const x of f.printable({ thickness: v.leaf_t, width: v.thick, travel: v.travel, material, model }, v.x1c)) if (x.level === 'fail') throw new Error(x.text)
   const guide = translate([v.block_x, 0, 0], f.parallelGuide(leaf))
   const block = cuboid({ size: [v.block_x * 2, v.shuttle * 2, v.thick], center: [0, 0, v.half] })
   const frameBody = cuboid({ size: [v.frame_x + v.block_x, v.frame_top - v.frame_low, v.thick], center: [(v.frame_x - v.block_x) / 2, (v.frame_top + v.frame_low) / 2, v.half] })

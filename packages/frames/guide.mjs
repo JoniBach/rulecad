@@ -10,13 +10,19 @@
 // at z = H (carriage_height). A jig's fitted frame is a mount's (x along the beam, y across, z out of the face, 0 on
 // it); it prints on its side, its section the first layer. Units: mm, N, N m, kg, grams.
 import jscad from '@jscad/modeling';
-import { SETS } from './catalogue.mjs';
+import { SETS, setNames, needThreads } from './catalogue.mjs';
 import { profileOf, options, roundConcave, ccw } from './fitting.mjs';
 import { nutFor, NUT_KINDS, carrierModel } from './slotnut.mjs';
 import { partSetup, weigh, closingFindings, sideToFit } from './panel.mjs';
 import { guideLoad, finiteRatios, lifeOptions, ratedLife, LIFE_DEFAULTS } from './guide-loads.mjs';
-import { isNum, shown, mm2 as mm, r3, finding, ruleAt, reason } from '@rulecad/fixings/internal';
+import { isNum, shown, mm2 as mm, r3, finding, ruleAt, reason, rethrowUnloaded } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -27,7 +33,11 @@ const rule = ruleAt(CHECKED);
 const box = (lo, hi) => cuboid({ size: hi.map((h, k) => h - lo[k]), center: hi.map((h, k) => (h + lo[k]) / 2) });
 const prism = (loop, h) => extrudeLinear({ height: h }, polygon({ points: ccw(loop) }));
 
-/** The kinds of guide, each with what it is. Only rails are built yet; wheels, rods, sliders, screws and belts follow. */
+/**
+ * The kinds of guide this module makes, each with what it is: a rail. The other guides have models of their own:
+ * V-wheels and a printed slider (wheelsModel, sliderModel), rods, a lead screw and an endstop (rodsLayout) and a belt
+ * drive (beltLayout).
+ */
 export const GUIDE_KINDS = {
   rail: {
     what: 'a miniature linear rail screwed down on a slotted face, its carriages riding on it',
@@ -35,7 +45,10 @@ export const GUIDE_KINDS = {
   },
 };
 
-/** The working figures of the guides, each with what it rests on. */
+/**
+ * The working figures of the guides, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const GUIDE_DEFAULTS = {
   endLeast: rule(
     1,
@@ -103,11 +116,8 @@ export const GUIDE_DEFAULTS = {
   ...LIFE_DEFAULTS,
 };
 
-const RAILS = () =>
-  Object.values(SETS)
-    .filter((s) => s.part === 'rail')
-    .map((s) => s.name)
-    .sort();
+// (by the catalogue's index: loaded or not)
+const RAILS = () => setNames('rail').sort();
 /** The rail sets frames knows, by name. @returns {string[]} */
 export const rails = () => RAILS();
 
@@ -153,7 +163,7 @@ const threadRules = (t) => SETS[String(t).toLowerCase().replace('.', '_')]?.rule
  * @param {string | object} set a rail's rule set or its name (rail-mgn12)
  * @param {{ variant?: string, length: number, carriages?: number, given?: object }} o
  *   variant: the carriage (MGN12C, standard; MGN12H, long); carriages: how many ride it, each its own share
- * @returns {object} its model: rail, carriage, holes, screws, lanes, travel, terms, findings
+ * @returns {FrameModel} its model: rail, carriage, holes, screws, lanes, travel, terms, findings
  */
 export function railModel(set, o = {}) {
   const what = 'railModel';
@@ -345,7 +355,7 @@ const railTravelSays = ({ n, variant, Lm, lane, travel }) =>
   `${n > 1 ? `each in its own ${mm(lane)} mm of the rail, ` : ''}travel ${mm(travel)} mm`;
 
 /**
- * A rail's solid in its frame, its counterbored holes cut. @param {object} m railModel's @returns {object} a JSCAD geom3
+ * A rail's solid in its frame, its counterbored holes cut. @param {object} m railModel's @returns {Solid} a JSCAD geom3
  */
 export function rail(m) {
   if (m?.guide !== 'rail')
@@ -360,7 +370,7 @@ export function rail(m) {
 
 /**
  * A carriage's solid in its frame (its middle at the origin, on the rail's face): its block over the rail with a
- * channel the rail runs in, and its four tapped holes drawn at the tap drill. @param {object} m railModel's @returns {object}
+ * channel the rail runs in, and its four tapped holes drawn at the tap drill. @param {object} m railModel's @returns {Solid}
  */
 export function carriage(m) {
   if (m?.guide !== 'rail')
@@ -498,6 +508,7 @@ export function guideFit(m, profile, o = {}) {
     try {
       carrier = carrierModel(slot.name, { thread: m.rail.thread, count: m.holes.length, pitch: m.rail.pitch, given });
     } catch (e) {
+      rethrowUnloaded(e);
       f(
         'fail',
         `no printed carrier for an ${m.rail.thread} hex nut fits ${slot.name}: ${reason(e, 'carrierModel')}`,
@@ -519,6 +530,7 @@ export function guideFit(m, profile, o = {}) {
   try {
     nut = nutFor(p, face, m.rail.thread, { ...(o.nut ? { kind: o.nut } : {}), given });
   } catch (e) {
+    rethrowUnloaded(e);
     // the numbers: the threads the slot's nuts are made in, and a printed carrier that may fit where none is sold
     const missing = { m, o, slot, there: threadsSold(p, face, given), printed: printedCarrier(slot, m, given) };
     f(
@@ -539,11 +551,12 @@ export function guideFit(m, profile, o = {}) {
 }
 // The threads a slot nut is made in for a face, among the common ones
 const threadsSold = (p, face, given) =>
-  ['M3', 'M4', 'M5', 'M6', 'M8'].filter((t) => {
+  (needThreads(['M3', 'M4', 'M5', 'M6', 'M8'], 'guideFit'), ['M3', 'M4', 'M5', 'M6', 'M8']).filter((t) => {
     try {
       nutFor(p, face, t, { given });
       return true;
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       return false;
     }
   });
@@ -552,7 +565,8 @@ const threadsSold = (p, face, given) =>
 function printedCarrier(slot, m, given) {
   try {
     return carrierModel(slot.name, { thread: m.rail.thread, given });
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return null;
   }
 }
@@ -657,7 +671,7 @@ export function railTerms(m, profile, o = {}) {
  * each screw goes in. It prints on its side, its section the first layer, with no supports.
  * @param {string | object} profile the beam's profile
  * @param {{ rail: string | object, face?: string, length?: number, load?: number, printer?: object, material?: string | object, given?: object }} o
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function railJigModel(profile, o = {}) {
   const what = 'railJigModel';
@@ -816,7 +830,7 @@ export function railJigModel(profile, o = {}) {
   return m;
 }
 
-/** A rail jig's solid: on its side to print, or fitted. @param {object} m railJigModel's @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object }} [o] @returns {object} */
+/** A rail jig's solid: on its side to print, or fitted. @param {object} m railJigModel's @param {{ pose?: 'print' | 'fit', tongues?: boolean, ops?: object }} [o] @returns {Solid} */
 export function railJig(m, o = {}) {
   if (m?.fitting !== 'rail-jig')
     refuse('frames.kind', `railJig: give a rail jig's model (railJigModel), not ${shown(m)}`, {

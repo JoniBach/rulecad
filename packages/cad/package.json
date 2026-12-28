@@ -1,44 +1,185 @@
 {
   "name": "@rulecad/cad",
-  "version": "0.19.0",
+  "version": "0.23.0",
   "description": "The cad command: JSCAD designs from traceable rules, checked for printing and fit, versioned by what fits, shared as links and exported as Bambu 3MF.",
   "type": "module",
   "bin": {
     "cad": "bin/cad.mjs"
   },
+  "scripts": {
+    "prepack": "node scripts/build-digest.mjs"
+  },
   "exports": {
-    "./workspace": "./lib/workspace.mjs",
-    "./rules": "./lib/rules.mjs",
-    "./design": "./lib/design.mjs",
-    "./layout": "./lib/layout.mjs",
-    "./assembly": "./lib/assembly.mjs",
-    "./versions": "./lib/versions.mjs",
-    "./status": "./lib/status.mjs",
-    "./releases": "./lib/releases.mjs",
-    "./preview": "./lib/preview.mjs",
-    "./targets": "./lib/targets.mjs",
-    "./threemf": "./lib/threemf.mjs",
-    "./host": "./lib/host.mjs",
-    "./links": "./lib/links.mjs",
-    "./edit": "./lib/edit.mjs",
-    "./explain": "./lib/explain.mjs",
-    "./schema": "./lib/schema.mjs",
-    "./errors": "./lib/errors.mjs",
-    "./optimise": "./lib/optimise.mjs",
-    "./check": "./lib/check.mjs"
+    "./workspace": {
+      "types": "./lib/workspace.d.mts",
+      "default": "./lib/workspace.mjs"
+    },
+    "./rules": {
+      "types": "./lib/rules.d.mts",
+      "default": "./lib/rules.mjs"
+    },
+    "./design": {
+      "types": "./lib/design.d.mts",
+      "default": "./lib/design.mjs"
+    },
+    "./layout": {
+      "types": "./lib/layout.d.mts",
+      "default": "./lib/layout.mjs"
+    },
+    "./assembly": {
+      "types": "./lib/assembly.d.mts",
+      "default": "./lib/assembly.mjs"
+    },
+    "./versions": {
+      "types": "./lib/versions.d.mts",
+      "default": "./lib/versions.mjs"
+    },
+    "./status": {
+      "types": "./lib/status.d.mts",
+      "default": "./lib/status.mjs"
+    },
+    "./releases": {
+      "types": "./lib/releases.d.mts",
+      "default": "./lib/releases.mjs"
+    },
+    "./preview": {
+      "types": "./lib/preview.d.mts",
+      "default": "./lib/preview.mjs"
+    },
+    "./targets": {
+      "types": "./lib/targets.d.mts",
+      "default": "./lib/targets.mjs"
+    },
+    "./threemf": {
+      "types": "./lib/threemf.d.mts",
+      "default": "./lib/threemf.mjs"
+    },
+    "./host": {
+      "types": "./lib/host.d.mts",
+      "default": "./lib/host.mjs"
+    },
+    "./host-node": {
+      "types": "./lib/host-node.d.mts",
+      "default": "./lib/host-node.mjs"
+    },
+    "./links": {
+      "types": "./lib/links.d.mts",
+      "default": "./lib/links.mjs"
+    },
+    "./edit": {
+      "types": "./lib/edit.d.mts",
+      "default": "./lib/edit.mjs"
+    },
+    "./explain": {
+      "types": "./lib/explain.d.mts",
+      "default": "./lib/explain.mjs"
+    },
+    "./schema": {
+      "types": "./lib/schema.d.mts",
+      "default": "./lib/schema.mjs"
+    },
+    "./errors": {
+      "types": "./lib/errors.d.mts",
+      "default": "./lib/errors.mjs"
+    },
+    "./optimise": {
+      "types": "./lib/optimise.d.mts",
+      "default": "./lib/optimise.mjs"
+    },
+    "./check": {
+      "types": "./lib/check.d.mts",
+      "default": "./lib/check.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    }
+  },
+  "imports": {
+    "#path": {
+      "browser": "./lib/web/path.mjs",
+      "types": "./lib/web/node/path.d.cts",
+      "default": "path"
+    },
+    "#url": {
+      "browser": "./lib/web/url.mjs",
+      "types": "./lib/web/node/url.d.ts",
+      "default": "url"
+    },
+    "#crypto": {
+      "browser": "./lib/web/crypto.mjs",
+      "types": "./lib/web/node/crypto.d.ts",
+      "default": "crypto"
+    },
+    "#os": {
+      "browser": "./lib/web/os.mjs",
+      "types": "./lib/web/node/os.d.ts",
+      "default": "os"
+    },
+    "#fs": {
+      "browser": "./lib/web/fs.mjs",
+      "types": "./lib/web/node/fs.d.ts",
+      "default": "fs"
+    },
+    "#async-hooks": {
+      "browser": "./lib/web/async-hooks.mjs",
+      "types": "./lib/web/node/async_hooks.d.ts",
+      "default": "async_hooks"
+    },
+    "#zlib": {
+      "browser": "./lib/web/zlib.mjs",
+      "types": "./lib/web/node/zlib.d.ts",
+      "default": "zlib"
+    },
+    "#buffer": {
+      "browser": "./lib/web/buffer.mjs",
+      "types": "./lib/web/node/buffer.d.ts",
+      "default": "buffer"
+    },
+    "#child-process": {
+      "browser": "./lib/web/child-process.mjs",
+      "types": "./lib/web/node/child_process.d.ts",
+      "default": "child_process"
+    },
+    "#worker-threads": {
+      "browser": "./lib/web/worker-threads.mjs",
+      "types": "./lib/web/node/worker_threads.d.ts",
+      "default": "worker_threads"
+    },
+    "#fea-threads": {
+      "browser": "./lib/web/fea-threads.mjs",
+      "default": "@rulecad/fea/threads"
+    },
+    "#sandbox": {
+      "browser": "./lib/web/no-sandbox.mjs",
+      "default": "./lib/sandbox.mjs"
+    },
+    "#pcb": {
+      "browser": "./lib/web/no-pcb.mjs",
+      "default": "@rulecad/pcb"
+    },
+    "#default-host": {
+      "browser": "./lib/web/no-host.mjs",
+      "default": "./lib/host-node.mjs"
+    }
   },
   "files": [
     "bin",
     "lib",
+    "codes.mjs",
+    "*.d.mts",
     "finding-type.mjs",
+    "build-digest.json",
     "schemas",
     "templates",
     "README.md",
     "CHANGELOG.md",
     "TUTORIAL.md",
     "EXAMPLES.md",
+    "docs",
     "LICENSE",
-    "AGENTS.md"
+    "AGENTS.md",
+    "agents"
   ],
   "license": "MIT",
   "keywords": [
@@ -57,32 +198,32 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/cad"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/cad#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/cad/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
   "dependencies": {
-    "@rulecad/variables": "^0.8.0",
-    "@rulecad/keyboard-layout": "^0.2.1",
-    "@rulecad/printcheck": "^0.8.1",
-    "@rulecad/fit": "^0.5.5",
-    "@rulecad/model-link": "^0.6.2",
-    "@rulecad/versions": "^0.4.4",
-    "@rulecad/shapes": "^0.9.2",
-    "@rulecad/rules": "^0.8.0",
+    "@rulecad/variables": "^0.9.1",
+    "@rulecad/keyboard-layout": "^0.3.0",
+    "@rulecad/printcheck": "^0.10.0",
+    "@rulecad/fit": "^0.7.0",
+    "@rulecad/model-link": "^0.9.0",
+    "@rulecad/versions": "^0.5.0",
+    "@rulecad/shapes": "^0.10.1",
+    "@rulecad/rules": "^0.9.0",
     "@jscad/modeling": "^2.12.0",
     "three": "^0.187.0",
-    "@rulecad/fea": "^0.8.0",
-    "@rulecad/topopt": "^0.8.0",
-    "@rulecad/flexures": "^0.14.1",
-    "@rulecad/gears": "^0.7.1",
-    "@rulecad/motors": "^0.5.2",
-    "@rulecad/fixings": "^0.7.0",
-    "@rulecad/robots": "^0.3.1",
-    "@rulecad/frames": "^0.8.0"
+    "@rulecad/fea": "^0.10.0",
+    "@rulecad/topopt": "^0.12.0",
+    "@rulecad/flexures": "^0.16.1",
+    "@rulecad/gears": "^0.9.0",
+    "@rulecad/motors": "^0.7.1",
+    "@rulecad/fixings": "^0.10.0",
+    "@rulecad/robots": "^0.5.0",
+    "@rulecad/frames": "^0.11.1"
   },
   "peerDependencies": {
-    "@rulecad/pcb": "^0.13.2"
+    "@rulecad/pcb": "^0.15.1"
   },
   "peerDependenciesMeta": {
     "@rulecad/pcb": {

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace, object } from './helpers.mjs';
+import { workspace, object, testDesign } from './helpers.mjs';
 
 test("a gear mesh's info notes carry no card: the worm's ratio is not shown as a fault", () => {
   const { ws, cad, done } = workspace();
@@ -20,7 +20,7 @@ test("a gear mesh's info notes carry no card: the worm's ratio is not shown as a
         variables: { ...vars, length: { value: 24, unit: 'mm', rule: 'Thread length' } },
         anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] } },
       },
-      'export function main (v) { return v.gears.worm({ module: v.module, length: v.length, bore: v.bore }) }\n',
+      testDesign('gear-worm'),
     );
     object(
       ws,
@@ -33,7 +33,7 @@ test("a gear mesh's info notes carry no card: the worm's ratio is not shown as a
         },
         anchors: { axis: { at: [0, 0, 0], axis: [0, 0, 1] } },
       },
-      'export function main (v) { return v.gears.wormWheel({ module: v.module }, { teeth: v.teeth, width: v.width, bore: v.bore }) }\n',
+      testDesign('gear-worm-wheel'),
     );
     fs.mkdirSync(path.join(ws, 'projects/drive/assemblies'));
     fs.writeFileSync(

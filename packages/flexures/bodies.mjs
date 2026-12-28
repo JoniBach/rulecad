@@ -453,8 +453,9 @@ const shares = (loads) => {
 /**
  * The lamina.body findings, for lamina(): each rigid body's strength and stiffness under what pushes on it. A stage
  * kept between builds, by the bodies' outlines, where they are held and what loads them.
- * @param {object} o lamina's own: { f, parts, joints, pinsOf, sim, material, height, what }, and fire, the spec's own
- *   (the state it fires from), for a design that fires: the shot is checked as well
+ * @param {{ f: any, parts: any, joints: any, pinsOf: any, sim: any, fire?: any, material: any, height: number, what: string }} o
+ *   lamina's own: { f, parts, joints, pinsOf, sim, material, height, what }, and fire, the spec's own (the state it
+ *   fires from), for a design that fires: the shot is checked as well
  */
 export async function bodyStage({ f, parts, joints, pinsOf, sim, fire, material, height, what }) {
   const bodies = Object.keys(parts).filter((n) => parts[n].kind === 'body');

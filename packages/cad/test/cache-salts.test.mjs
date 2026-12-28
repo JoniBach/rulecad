@@ -13,9 +13,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { createRequire, builtinModules } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { remove } from './helpers.mjs';
+import { KIT_ALLOWED } from '../lib/sandbox-allowed.mjs';
 
 let ws, optimise, design, topoptDir, require;
 before(async () => {
@@ -47,6 +48,10 @@ const edit = (file, was, now) => {
   return { [file]: text.replace(was, now) };
 };
 
+// files that decide no result: the finding codes' list, the tests, and the Web Worker entry (worker.mjs, the page's side;
+// worker-body.mjs, what runs in the worker; worker-protocol.mjs, their messages), which no key reads
+const NOT_RESULTS = ['test.mjs', 'codes.mjs', 'worker.mjs', 'worker-body.mjs', 'worker-protocol.mjs'];
+
 test("the densities are kept by every module of topopt's that decides them, and by none that only draws a result", () => {
   const seen = [];
   codeWith({}, seen);
@@ -59,7 +64,7 @@ test("the densities are kept by every module of topopt's that decides them, and 
   // every module of the package is one or the other: a module added to topopt is read by one key or the other
   const modules = fs
     .readdirSync(topoptDir)
-    .filter((f) => f.endsWith('.mjs') && !['test.mjs', 'topopt.mjs'].includes(f));
+    .filter((f) => f.endsWith('.mjs') && !NOT_RESULTS.includes(f) && f !== 'topopt.mjs');
   assert.deepEqual(modules.filter((f) => !read.includes(f)).sort(), ['draw.mjs']);
   // and the key reads them as they run: the same as from the files
   const problem = { size: [40, 20], volume: 0.4 };
@@ -114,7 +119,7 @@ test('a change to draw.mjs, which only draws a result, keeps the densities key, 
   assert.equal(optimise.densitiesKey(problem, codeWith(drawn)), was);
   // the shape's key (and a part's analysis's) reads topopt whole: every module, draw.mjs among them
   const whole = optimise.moduleSource('@rulecad/topopt');
-  for (const file of fs.readdirSync(topoptDir).filter((f) => f.endsWith('.mjs') && f !== 'test.mjs'))
+  for (const file of fs.readdirSync(topoptDir).filter((f) => f.endsWith('.mjs') && !NOT_RESULTS.includes(f)))
     assert.ok(whole.includes(topoptFile(file)), `${file} is in the shape's key`);
 });
 
@@ -282,13 +287,14 @@ test('a kept build is keyed by the kit figures its helper packages read: a corre
   const inputs = design.buildInputs(),
     salt = design.buildSaltOf(inputs);
   assert.equal(salt, design.buildSaltOf(design.buildInputs()), 'the same inputs, the same key');
-  const m3 = fs.readFileSync(require2.resolve('@rulecad/rules/m3.json'), 'utf8'),
-    nema17 = fs.readFileSync(require2.resolve('@rulecad/rules/nema17.json'), 'utf8');
-  assert.equal(inputs.figures['@rulecad/rules/m3.json'], m3, "fixings' M3 figures are in the key");
-  assert.equal(inputs.figures['@rulecad/rules/nema17.json'], nema17, "motors' NEMA 17 figures are in the key");
+  // (the helpers read the rule sets as the modules made from them, issue #508: the module's text is what is keyed)
+  const m3 = fs.readFileSync(require2.resolve('@rulecad/rules/m3.mjs'), 'utf8'),
+    nema17 = fs.readFileSync(require2.resolve('@rulecad/rules/nema17.mjs'), 'utf8');
+  assert.equal(inputs.figures['@rulecad/rules/m3.mjs'], m3, "fixings' M3 figures are in the key");
+  assert.equal(inputs.figures['@rulecad/rules/nema17.mjs'], nema17, "motors' NEMA 17 figures are in the key");
   const corrected = {
     ...inputs,
-    figures: { ...inputs.figures, '@rulecad/rules/m3.json': m3.replace(/"value": ([\d.]+)/, '"value": 99$1') },
+    figures: { ...inputs.figures, '@rulecad/rules/m3.mjs': m3.replace(/"value": ([\d.]+)/, '"value": 99$1') },
   };
   assert.notDeepEqual(corrected.figures, inputs.figures, 'a figure is changed');
   // every rule set a helper package names in its code (not its tests) is in the key, however it is imported
@@ -302,6 +308,65 @@ test('a kept build is keyed by the kit figures its helper packages read: a corre
         assert.ok(spec in inputs.figures, `${name}/${f} reads ${spec}, which is not in the key`);
   }
   assert.notEqual(design.buildSaltOf(corrected), salt, 'a corrected M3 figure builds again');
+  // a set the helpers load only when asked (issue #509), named in their rule-index.mjs and imported nowhere up front:
+  // its figures are in the key all the same, and a corrected one builds again
+  const m4 = fs.readFileSync(require2.resolve('@rulecad/rules/m4.mjs'), 'utf8');
+  assert.equal(inputs.figures['@rulecad/rules/m4.mjs'], m4, "fixings' M4 figures, loaded when asked, are in the key");
+  const m4Corrected = {
+    ...inputs,
+    figures: { ...inputs.figures, '@rulecad/rules/m4.mjs': m4.replace(/"value": ([\d.]+)/, '"value": 99$1') },
+  };
+  assert.notEqual(design.buildSaltOf(m4Corrected), salt, 'a corrected M4 figure builds again');
+});
+
+// Issue #511. A design may import more of the kit than the six helper packages: fea, topopt, robots, printcheck, fit,
+// variables, keyboard-layout and versions (lib/sandbox-allowed.mjs). A build made with one of them is made from its
+// code, so that code is in every build's key, as the six helpers' is: an upgrade of @rulecad/robots that kept the old
+// key would hand back a build the old robots made. And cad's digest, which stands in for the sources where cad is
+// installed, records each one's version and holds only while it is the one installed.
+test('a kept build is keyed by the code of every package of the kit a design may import: an edit to one builds again', () => {
+  const inputs = design.buildInputs(),
+    salt = design.buildSaltOf(inputs);
+  for (const name of ['@rulecad/fea', '@rulecad/topopt', '@rulecad/robots', '@rulecad/printcheck', '@rulecad/fit'])
+    assert.ok(KIT_ALLOWED.includes(name), `${name} is a package a design may import`);
+  const modulesOf = (name) => {
+    const dir = path.dirname(require2.resolve(name));
+    return fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.mjs') && f !== 'test.mjs' && !f.startsWith('.'))
+      .map((f) => path.join(dir, f));
+  };
+  for (const name of KIT_ALLOWED)
+    for (const f of modulesOf(name))
+      assert.ok(
+        inputs.sources.includes(fs.readFileSync(f, 'utf8')),
+        `${name}'s ${path.basename(f)} is not in the build key`,
+      );
+  // an edit to any module of one moves the key (here, one of each package a design could not import before)
+  for (const name of KIT_ALLOWED.filter((n) => !/shapes|flexures|gears|motors|frames|fixings/.test(n))) {
+    const file = pathToFileURL(modulesOf(name).at(-1)).href,
+      seen = [];
+    const edited = design.buildInputs((f) => {
+      const href = new URL(f, LIB).href,
+        text = fs.readFileSync(new URL(href), 'utf8');
+      seen.push(href);
+      return href === file ? `${text}\nexport const x = 1;` : text;
+    });
+    assert.ok(seen.includes(file), `${file} is read through the reader given`);
+    assert.notEqual(design.buildSaltOf(edited), salt, `${name} edited (${path.basename(file)})`);
+  }
+  // cad's digest names each one's version as cad finds it, and one made for another version is not read
+  const versions = design.digestVersions();
+  for (const name of KIT_ALLOWED) {
+    assert.ok(
+      design.DIGEST_PACKAGES.some(([n, from]) => n === name && from === null),
+      `${name} is among the digest's packages`,
+    );
+    assert.equal(versions[`${name}<@rulecad/cad`], installed(name), `${name}'s version, as installed`);
+  }
+  const digest = JSON.stringify({ format: 'rulecad.build-digest/1', build: salt, stage: salt, versions });
+  assert.deepEqual(design.readDigest(digest, versions), { build: salt, stage: salt });
+  assert.equal(design.readDigest(digest, { ...versions, '@rulecad/topopt<@rulecad/cad': '0.0.1' }), null);
 });
 
 // Issue #757. A kept build's key held design.mjs, fixings.mjs and frames.mjs of cad's own code, but a build also runs
@@ -311,6 +376,15 @@ test('a kept build is keyed by the kit figures its helper packages read: a corre
 // A kept FE result's key held @rulecad/fea's code but not cad's own share of the sum (loads.mjs, motors.mjs, and
 // optimise.mjs's solidFill), whose versions had to be raised by hand.
 const LIB = new URL('../lib/', import.meta.url);
+// cad's own '#' imports (package.json "imports"), as Node takes them: one of cad's modules ('./x.mjs'), a package, or
+// one of Node's own ('node:x'); a page's bundler takes the browser's stand-ins (lib/web/), which no build here runs
+const IMPORTS = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).imports;
+const asNode = (spec) => {
+  const to = spec.startsWith('#') ? IMPORTS[spec]?.default : null;
+  if (!to) return spec;
+  if (to.startsWith('./lib/')) return `./${to.slice('./lib/'.length)}`;
+  return builtinModules.includes(to) ? `node:${to}` : to;
+};
 const libFile = (f) => new URL(f, LIB).href;
 // buildInputs with some of cad's modules read as edited ({ 'parts.mjs': its new text }), every other as it is
 const buildWith = (edits = {}, seen = []) =>
@@ -344,12 +418,18 @@ test('a change to a cad module that only checks or reports keeps the build key',
 // runner comes to import, which is in neither list, fails the test below: put it in design.mjs's BUILD_MODULES if it
 // shapes what a build makes, or here with the reason it does not.
 const LEFT_OUT = {
+  'bytes.mjs':
+    "how text and bytes are counted and written as base64 (Node's Buffer, or the same by hand in a browser): the same bytes either way",
+  'env.mjs':
+    "the environment's settings, read as they are: a setting that changes a build is in its key where it is read",
   'errors.mjs': "a fault's message and line: what a build says when it fails, not what it makes",
   'host.mjs': 'reads the files a build is made from, which are in its key by their text',
   'sandbox.mjs':
     "starts the runner with the request design.mjs made, and hands its reply to parts.mjs; its own code is the sandbox's walls (what a design may read, its time and memory), which decide whether a design runs, not what it makes",
   'sandbox-hooks.mjs':
     "which imports a design may make, and notes them; what it imports is in the key (its project's files by their text, the kit's packages by their code, JSCAD by its version)",
+  'sandbox-allowed.mjs':
+    "which packages of the kit a design may import: the list decides which packages' code is in the key (buildInputs reads each one's), and is itself none of what a build makes",
   'sandbox-lock.mjs': "takes away the runner's ways out (the network, other processes, files)",
   'sandbox-preload.mjs': "puts sandbox-hooks.mjs's hooks in place in the runner",
   'kept.mjs': 'how much of the stages and routes a run hands back is kept: what is kept, not what is made',
@@ -364,14 +444,16 @@ const LEFT_OUT = {
   'design-reads.mjs':
     'which files a design read, and their digest: the key and a kept build hold those files by their text',
   'names.mjs': 'which names are allowed',
+  'programs.mjs': "how long node may take to find a syntax error's line (issue #812): such a design makes no build",
   'board-work.mjs': "runs the board engine's solids and checks in a thread: the engine is in a board's key (engineId)",
+  'kit-sets.mjs':
+    "loads every rule set frames, fixings and motors can load, before a design runs (issue #509): those sets are in the key by their text (kitFigures reads each package's rule-index.mjs), so whether one was loaded changes no build",
 };
 // The packages those modules import: the kit's helper packages a design calls are in the key by their code
-// (buildInputs), JSCAD by its version, the board engine by engineId; these are not, and why
-const PACKAGES_LEFT_OUT = {
-  '@rulecad/variables': 'works out the printer values v.fixings is bound to, which are in the key by value',
-  '@rulecad/versions': 'which release of another object a design reads, whose files are in the key by their text',
-};
+// (buildInputs), JSCAD by its version, the board engine by engineId; these are not, and why. (None now: variables and
+// versions were left out, for what cad's own modules use them for, until a design could import them itself, issue
+// #511. Their code is in the key with every other package of the kit a design may import, as the test above holds.)
+const PACKAGES_LEFT_OUT = {};
 const PACKAGES_KEYED = ['@jscad/modeling', '@rulecad/pcb'];
 // cad's own modules a module names (imports, and starts by its path), and the packages it imports
 function namedBy(file) {
@@ -382,7 +464,7 @@ function namedBy(file) {
     ...[...text.matchAll(/import\(\s*'([^']+)'\s*\)/g)].map((m) => m[1]),
     ...[...text.matchAll(/new URL\(\s*'(\.\/[\w-]+\.mjs)'/g)].map((m) => m[1]),
     ...[...text.matchAll(/path\.join\(\s*here,\s*'([\w-]+\.mjs)'\s*\)/g)].map((m) => `./${m[1]}`),
-  ];
+  ].map(asNode);
   return {
     own: [...new Set(specs.filter((s) => s.startsWith('./')).map((s) => s.slice(2)))],
     packages: [...new Set(specs.filter((s) => !s.startsWith('.') && !s.startsWith('node:')))],
@@ -473,6 +555,7 @@ const FE_LEFT_OUT = {
   './cache-file.mjs': 'where and how the result is written and read',
   './fe-key.mjs': 'the name it is kept under',
   './workspace.mjs': 'the folder it is kept in',
+  './env.mjs': 'whether it is kept at all (CAD_NO_CACHE)',
 };
 test("every function of cad's own an FE sum runs is in its key, and every module it calls is keyed or left out", async () => {
   const fe = await import('../lib/fe-key.mjs'),
@@ -492,7 +575,7 @@ test("every function of cad's own an FE sum runs is in its key, and every module
       for (const i of text.matchAll(/^import\s+\{([^}]*)\}\s+from\s+'([^']+)'/gm))
         for (const part of i[1].split(',')) {
           const [a, b] = part.trim().split(/\s+as\s+/);
-          if (a) imported[b ?? a] = { from: i[2], name: a };
+          if (a) imported[b ?? a] = { from: asNode(i[2]), name: a };
         }
       // (a name used, not an object's key of that name: { material: … })
       const body = all

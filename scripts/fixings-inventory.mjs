@@ -32,7 +32,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const RECORD = path.join(ROOT, 'test', 'fixings-inventory.json');
@@ -396,7 +397,7 @@ export const DELIBERATE = [
   {
     file: 'examples/thin-picro/projects/thin-picro/objects/module.json',
     name: 'hole_d',
-    why: "The module is a drop-in for a Raspberry Pi Pico, so its two holes are the Pico's 2.1 mm, and cases made for a Pico fit it. It goes through v.pcb.mount('M2', ..., { d }), which reads the M2 set and refuses a hole that would not pass the screw; the set's clearance (2.4 mm) would move the fab drill",
+    why: "The module is a drop-in for a Raspberry Pi Pico, so its two holes are the Pico's 2.1 mm, and cases made for a Pico fit it. It goes through v.pcb.mountHole('M2', ..., { d }), which reads the M2 set and refuses a hole that would not pass the screw; the set's clearance (2.4 mm) would move the fab drill",
   },
   {
     file: 'examples/thin-picro/projects/thin-picro/objects/module.json',
@@ -599,12 +600,21 @@ export const DELIBERATE = [
   ),
 ];
 
-// Files that import thread sets by name and are no screw table: a generated catalogue of every rule set a package
-// reads, one import per set so a bundler can see them, holding no figure of its own and choosing no screw by thread.
+// Files that import thread sets by name and are no screw table: a generated index of every rule set a package reads,
+// one import() per set so a bundler can see them and a page fetches only those it loads (issue #509), holding no
+// figure of its own and choosing no screw by thread. (fixings' own index is a size table already: packages/fixings/.)
 export const CATALOGUES = [
   {
-    file: 'packages/frames/catalogue.mjs',
-    why: "Every profile, slot, slot nut, thread and material set @rulecad/frames reads, imported by name for a bundler (the docs page): its threads are the ones profiles' bores tap to, read as sets, with no figure typed here.",
+    file: 'packages/frames/rule-index.mjs',
+    why: "Every profile, slot, slot nut, thread and material set @rulecad/frames reads, by name, each imported when it is loaded (made by scripts/rule-index.mjs): its threads are the ones profiles' bores tap to, read as sets, with no figure typed here.",
+  },
+  {
+    file: 'packages/cad/lib/kit-sets.mjs',
+    why: 'Every set the three indexes hold, imported by name and handed to their catalogues before any design runs (made by scripts/rule-index.mjs): a list of names, with no figure typed here.',
+  },
+  {
+    file: 'packages/motors/rule-index.mjs',
+    why: 'Every motor and driver set @rulecad/motors reads, by name, each imported when it is loaded (made by scripts/rule-index.mjs): no thread set, and no figure typed here.',
   },
 ];
 
@@ -621,7 +631,7 @@ export const SWEPT = [
   },
   {
     place: 'packages/keyboard-layout',
-    why: "Key positions only: no holes. A keyboard board's corner holes are pcb's mount('M2', { set: v.m2 }), which reads the M2 set; a case reads them through pcb.holes() and fastens with fasten",
+    why: "Key positions only: no holes. A keyboard board's corner holes are pcb's mountHole('M2', { set: v.m2 }), which reads the M2 set; a case reads them through pcb.holes() and fastens with fasten",
   },
   {
     place: 'packages/viewer',
@@ -637,7 +647,7 @@ export const SWEPT = [
   },
   {
     place: 'examples/bench/projects/arm/objects/zcar.json',
-    why: "The T8 nut's flange holes read t8_nut.mount_hole_diameter, the bought nut's own rule set, through shapes' nutTrap: no thread typed by hand",
+    why: "The T8 nut's flange holes read t8_nut.mount_hole_diameter, the bought nut's own rule set, through shapes' nutTrapCut: no thread typed by hand",
   },
 ];
 // The entry in DELIBERATE for a variable (by its file, its name and, in a document, its JSON block's path), or for a
@@ -727,8 +737,12 @@ function codeItems(f, place, read) {
 function tableItems(f, place, read) {
   const text = read(f) || '',
     out = [];
-  for (const s of text.matchAll(/^\s*import\s+\w+\s+from\s+'@rulecad\/rules\/([\w-]+)\.json'/gm))
-    if (SET_FILE.test(s[1])) out.push({ place, file: f, name: s[1], kind: 'table' });
+  // (a set imported as its .json or as the module made from it, m3.mjs, issue #508: the same table either way; and
+  // imported when it is asked for, import('@rulecad/rules/m3.mjs') as the indexes do, issue #509)
+  for (const s of text.matchAll(
+    /^\s*import\s+\w+\s+from\s+'@rulecad\/rules\/([\w-]+)\.(?:json|mjs)'|\bimport\(\s*'@rulecad\/rules\/([\w-]+)\.(?:json|mjs)'/gm,
+  ))
+    if (SET_FILE.test(s[1] ?? s[2])) out.push({ place, file: f, name: s[1] ?? s[2], kind: 'table' });
   return out;
 }
 
@@ -873,7 +887,7 @@ function table(r) {
   return lines.join('\n');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (startedDirectly(import.meta.url)) {
   const r = inventory(),
     flag = (f) => process.argv.includes(f);
   if (flag('--json')) console.log(JSON.stringify({ places: r.places, objects: r.objects, total: r.total }, null, 2));

@@ -1,16 +1,27 @@
 {
   "name": "@rulecad/model-link",
-  "version": "0.6.2",
+  "version": "0.9.0",
   "description": "Share a printable model as a link (the model lives in the URL), and write STL or multi-colour Bambu Studio 3MF files, in the browser or Node.",
   "type": "module",
   "exports": {
-    "types": "./model-link.d.mts",
-    "default": "./model-link.mjs"
+    ".": {
+      "types": "./model-link.d.mts",
+      "default": "./model-link.mjs"
+    },
+    "./matrix": {
+      "types": "./matrix.d.mts",
+      "default": "./matrix.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    }
   },
   "files": [
     "*.mjs",
     "*.d.mts",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE",
     "!test.mjs"
   ],
@@ -32,7 +43,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/model-link"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/model-link#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/model-link/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },

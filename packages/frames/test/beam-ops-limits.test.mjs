@@ -3,6 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { beamModel } from '../frames.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 const P = '2020-misumi-hfs5';
 const beam = (ops, length = 300, p = P) => beamModel(p, { length, ops });
@@ -155,7 +158,8 @@ test('holes and pockets whose edges cross each other fail', () => {
     ).length,
     1,
   );
-  // a hole in a pocket's floor, holes side by side and holes on other faces are not crossing
+  // a hole in a pocket's floor, holes side by side and a hole on another face further along are not crossing (holes
+  // from two faces at one place are compared inside the beam: holes-meet.test.mjs, issue #588)
   assert.deepEqual(
     fails(
       beam([
@@ -170,7 +174,7 @@ test('holes and pockets whose edges cross each other fail', () => {
       beam([
         { op: 'drill', at: 'top@150', diameter: 5 },
         { op: 'drill', at: 'top@156', diameter: 5 },
-        { op: 'drill', at: 'front@150', diameter: 5 },
+        { op: 'drill', at: 'front@170', diameter: 5 },
       ]),
     ),
     [],

@@ -19,13 +19,25 @@ ul.rules b { color: var(--ink-1); font-weight: 500; }
 .actions .fab { font-weight: 600; } /* a board's zip for its fab: the download a board is for */
 button { font: inherit; font-size: 15px; color: var(--ink-1); background: none; border: 1px solid var(--ink-3); border-radius: 6px; padding: 9px 16px; cursor: pointer; }
 button:hover { border-color: var(--ink-1); }
-#picked-foot { color: var(--ink-3); font-size: 13px; text-align: right; margin-top: 8px; }
+#picked-foot, #grid-note { color: var(--ink-3); font-size: 13px; text-align: right; margin-top: 8px; }
+#grid-note:empty { display: none; }
 #status { color: var(--ink-2); font-size: 15px; text-align: right; min-height: 1.2em; margin-top: 8px; }
 .problem { display: grid; place-items: center; height: 100%; color: var(--ink-2); font-size: 20px; padding: 40px; text-align: center; grid-column: 1 / -1; }
 .drop { cursor: pointer; border: 2px dashed var(--ink-3); border-radius: 16px; margin: 24px; height: auto; min-height: 60vh; line-height: 1.5; }
 .drop.over { border-color: var(--ink-1); color: var(--ink-1); }
 .drop small { color: var(--ink-3); font-size: 15px; }
 .drop .refused { color: var(--ink-1); font-size: 16px; max-width: 40em; } /* a file it can't read, said where it was dropped */
+/* The welcome, with no link: what rulecad is, models to open and the way to the docs, above the drop zone */
+.welcome-page { grid-column: 1 / -1; grid-row: 1 / -1; overflow-y: auto; min-height: 0; }
+.welcome-page .drop { min-height: 40vh; }
+.welcome { max-width: 70ch; margin: 0 24px; padding: 32px 0 0; font-size: 18px; line-height: 1.5; color: var(--ink-2); }
+.welcome h1 { color: var(--ink-1); }
+.welcome h2 { margin: 18px 0 6px; font-size: 18px; font-weight: 500; color: var(--ink-1); }
+.welcome ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.welcome a { color: var(--ink-1); }
+.welcome ul a { display: inline-block; border: 1px solid var(--ink-3); border-radius: 6px; padding: 7px 14px; text-decoration: none; font-size: 16px; }
+.welcome ul a:hover, .welcome ul a:focus-visible { border-color: var(--ink-1); }
+.welcome .links { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 18px 0 0; }
 
 /* Parts panel: the project view */
 #panel { width: 300px; border-left: 1px solid var(--line); overflow-y: auto; font-size: 14px; color: var(--ink-2); }
@@ -183,7 +195,7 @@ input[type=checkbox] { accent-color: var(--ink-1); }
   body > #sheet { position: static; }
   h1 { font-size: 22px; }
   .actions { justify-content: flex-start; }
-  #status, #picked-foot { text-align: left; }
+  #status, #picked-foot, #grid-note { text-align: left; }
   .problem { grid-row: 1 / -1; }
 }
 @media (max-width: 760px) and (orientation: landscape), (pointer: coarse) and (max-width: 1100px) and (orientation: landscape) {

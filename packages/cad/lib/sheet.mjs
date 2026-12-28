@@ -2,6 +2,7 @@
 // drawing from what a set says a part mounts by (so whoever read a datasheet can compare the two by eye), and cad
 // rules draft pulls the figures out of a datasheet's text for a person to choose from. Nothing here writes a value
 // the kit trusts: a draft is all "estimate" until someone has checked it.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -20,7 +21,9 @@ import {
 import { RULE_DIRS } from './workspace.mjs';
 import { readJson } from './host.mjs';
 import { schema, validate } from './schema.mjs';
-import { distance, near } from './errors.mjs';
+import { near } from './errors.mjs';
+import { reason } from './helpers.mjs';
+import { closeNames } from './close-names.mjs';
 
 const vocabularyFile = fileURLToPath(import.meta.resolve('@rulecad/rules/vocabulary.json'));
 const readSet = (f) => readJson(f); // (a set linked in from outside the workspace is refused: host.mjs)
@@ -45,32 +48,6 @@ function fileOf(name) {
   return file;
 }
 
-/**
- * The names most like one that is no set's, at most `most`, the likeliest first: those that hold it ("2020-misumi-hfs5"
- * is in "profile-2020-misumi-hfs5") or that it holds, then those a few letters from it, then those that share at least
- * half of its parts between hyphens (profile-2040-misumi-hfs5 shares misumi and hfs5).
- * @param {string} word @param {string[]} names @param {number} [most] @returns {string[]}
- */
-export function closeNames(word, names, most = 10) {
-  const w = String(word).toLowerCase(),
-    far = Math.max(2, Math.floor(w.length / 3)),
-    parts = w.split(/[-_\s]+/).filter(Boolean);
-  const score = (n) => {
-    const l = n.toLowerCase();
-    if (l.includes(w) || (w.includes(l) && l.length > 2)) return 0;
-    const d = distance(w, l);
-    if (d <= far) return 1 + d / 100;
-    const own = new Set(l.split(/[-_]+/)),
-      shared = parts.filter((p) => own.has(p)).length / parts.length;
-    return parts.length > 1 && shared >= 0.5 ? 3 - shared : Infinity;
-  };
-  return names
-    .map((n) => [n, score(n)])
-    .filter(([, d]) => d < Infinity)
-    .sort((a, b) => a[1] - b[1] || a[0].length - b[0].length || a[0].localeCompare(b[0]))
-    .slice(0, most)
-    .map(([n]) => n);
-}
 // What a name that is no set's is told: the one it most likely meant and a few others close to it, never the whole
 // kit (over 300 names, issue #528); cad rules list finds the rest
 function unknownSet(name, names) {
@@ -326,7 +303,6 @@ function given(name, file, all = allSets()) {
   }
   return { load, ...(measured ? { outline: measured } : {}), problems };
 }
-const own = (e) => e.message.replace(/^\w+: /, ''); // a refusal without the function's name: the set's name follows
 
 // A profile, a slot or a slot nut held to sense as well as to the vocabulary: what @rulecad/frames finds in its model
 function partFindings(set, name, file, all) {
@@ -362,7 +338,7 @@ function partFindings(set, name, file, all) {
         );
     }
   } catch (e) {
-    say('fail', `${set.part}.model`, own(e));
+    say('fail', `${set.part}.model`, reason(e)); // (without the function's name: the set's name follows)
   }
   return out;
 }
@@ -415,8 +391,13 @@ function draftLeft(set, parts = {}) {
   return out;
 }
 
-/** Every named set checked (or all of them): [{ name, file, findings, notes? }]. A finding's level is fail, warn or info;
- * notes: what is said and never fails */
+/**
+ * Every named set checked (or all of them): [{ name, file, findings, notes? }]. A finding's level is fail, warn or info;
+ * notes: what is said and never fails.
+ * @param {string[]} [names] the sets to check, by name (every set, when none is given)
+ * @returns {{ name: string, file: string, findings: import('../finding-type.mjs').Finding[],
+ *   notes?: import('../finding-type.mjs').Finding[] }[]}
+ */
 export function checkSets(names = []) {
   const v = vocabulary(),
     all = allSets();

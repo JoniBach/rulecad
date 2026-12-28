@@ -26,6 +26,12 @@ const CHROME =
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   ].find((f) => fs.existsSync(f));
 
+// How long Chrome may take over one picture, in milliseconds: a minute, or the seconds in RULECAD_TEST_CHROME_SECONDS.
+// That is for cad's own tests (test/helpers.mjs sets it), not for a user to set: a busy Windows runner in CI once took
+// Chrome past the minute, and a change with nothing wrong in it failed (issue #878)
+const CHROME_WAIT = 60_000;
+const chromeWait = () => Number(process.env.RULECAD_TEST_CHROME_SECONDS) * 1000 || CHROME_WAIT;
+
 export async function preview(parts, { title = '', meta = '', out, explode = false, marks = null, built = false }) {
   const flat = (tris) => {
     const positions = [];
@@ -97,7 +103,7 @@ async function chrome(server, shot, { width = 1800, height = 1200 } = {}) {
       const t = setTimeout(() => {
         p.kill();
         reject(new Error('Chrome took too long to render the preview'));
-      }, 60000);
+      }, chromeWait());
       p.on('error', (e) => {
         clearTimeout(t);
         reject(

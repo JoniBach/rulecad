@@ -1,18 +1,36 @@
 {
   "name": "@rulecad/printcheck",
-  "version": "0.8.1",
+  "version": "0.10.0",
   "description": "Is this mesh printable? Bed fit, flat base, overhangs, bridges, breakaway supports and watertightness, for any FDM printer.",
   "type": "module",
   "exports": {
-    "types": "./printcheck.d.mts",
-    "default": "./printcheck.mjs"
+    ".": {
+      "types": "./printcheck.d.mts",
+      "default": "./printcheck.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    },
+    "./worker": {
+      "types": "./worker.d.mts",
+      "default": "./worker.mjs"
+    }
   },
   "files": [
     "printcheck.mjs",
     "printcheck.d.mts",
+    "codes.mjs",
+    "codes.d.mts",
     "finding-type.mjs",
     "finding-type.d.mts",
+    "worker.mjs",
+    "worker.d.mts",
+    "worker-protocol.mjs",
+    "worker-protocol.d.mts",
+    "dist",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "license": "MIT",
@@ -32,11 +50,12 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/printcheck"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/printcheck#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/printcheck/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
   "scripts": {
+    "prepack": "node ../../scripts/worker-bundle.mjs",
     "test": "node --test"
   },
   "types": "./printcheck.d.mts"

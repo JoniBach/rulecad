@@ -4,6 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { holeModel, hole } from '../fixings.mjs';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFixings();
 
 test('a hole in a part that is not printed has no hole compensation; a printed one keeps it', () => {
   const printed = holeModel('M2.5', { depth: 1.6 }),

@@ -5,10 +5,21 @@ scratch/
 docs/_site/
 # made by scripts, not written by hand
 packages/*/*.d.mts
+# the rule sets' modules, made from their .json by scripts/rule-modules.mjs and checked byte for byte against it
+packages/rules/*.mjs
+!packages/rules/test.mjs
+packages/rules/outlines/*.mjs
+# the index of the rule sets a package reads, and cad's import of them all, made by scripts/rule-index.mjs and checked
+# byte for byte against it
+packages/*/rule-index.mjs
+packages/cad/lib/kit-sets.mjs
 packages/viewer/site/three.min.js
 packages/viewer/site/model-link/
 packages/viewer/site/printcheck.mjs
 packages/viewer/site/robots/
+# the Web Worker entries' bundles, made by scripts/worker-bundle.mjs (each package's prepack, the docs and viewer builds)
+packages/*/dist/
+packages/viewer/site/printcheck/
 # code copied from another project as it was published, byte for byte (packages/pcb/vendor/README.md)
 packages/pcb/vendor/
 # designs copied into people's workspaces, written in the designs' own style (no semicolons): they stay as people get
@@ -16,5 +27,7 @@ packages/pcb/vendor/
 packages/create-rulecad/template/
 packages/create-rulecad/machines/
 packages/cad/templates/
+# cad's test designs, real JSCAD files read by testDesign() in packages/cad/test/helpers.mjs, in the same style
+packages/cad/test/fixtures/
 # the examples are designs too, in the same style: their code is part of each example's build key and size table
 examples/

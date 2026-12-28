@@ -67,6 +67,9 @@ const within = (f, p) =>
  * Returns { json, exits: [{ trace, pad, at, kept }], fills: [{ at, angle, layer }], left: [{ kind, at, why }] }.
  * A redrawn kept track (rulecad_kept, one segment) carries its first shape as rulecad_squared ({ a, b }); fill copper is
  * a track of its own, marked rulecad_fill.
+ * @param {any[]} json the board's Circuit JSON (not changed: a copy is finished)
+ * @param {{ movable?: (trace: any) => boolean, clearance?: number, stubs?: number[], jitter?: number, square?: (trace: any) => boolean }} [o]
+ * @returns {{ json: any[], exits: object[], fills: object[], left: object[] }}
  */
 export function finishCircuit(
   json,

@@ -698,9 +698,10 @@ test('profiles and slots: one maker one set, named for size and maker, every fig
         continue;
       }
       if (name.includes('-misumi-')) {
+        assert.match(x.source, /MISUMI FA Mechanical Standard Components catalogue 2014, page 2-\d+, /, `${name}.${k}`);
         assert.match(
           x.source,
-          /MISUMI FA Mechanical Standard Components catalogue 2014, page 2-\d+, https:\/\/my\.misumi-ec\.com\/pdf\/fa\/2014\/p2_\d+\.pdf/,
+          /, https:\/\/my\.misumi-ec\.com\/pdf\/fa\/2014\/p2_\d+\.pdf/,
           `${name}.${k} names its page`,
         );
         assert.equal(x.kind, /scaled off/.test(x.source) ? 'estimate' : 'spec', `${name}.${k}`);
@@ -880,7 +881,10 @@ test('plain sections: a base set to each family, ready sizes named for what they
     }
   }
   // the kit's own outlines: each beside a set of its name, with its source and licence, and nothing of a maker's
-  const outlines = fs.existsSync(dir + 'outlines') ? fs.readdirSync(dir + 'outlines') : [];
+  // (their .json files: each .mjs beside one is made from it, test/modules.test.mjs)
+  const outlines = fs.existsSync(dir + 'outlines')
+    ? fs.readdirSync(dir + 'outlines').filter((f) => f.endsWith('.json'))
+    : [];
   assert.ok(outlines.includes('profile-custom.json'));
   for (const file of outlines) {
     const o = JSON.parse(fs.readFileSync(`${dir}outlines/${file}`, 'utf8'));

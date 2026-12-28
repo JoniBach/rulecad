@@ -3,6 +3,125 @@
 What changed in each release, for someone upgrading a workspace. Releases before this file was started are described
 in their pull requests on GitHub.
 
+## 0.10.0: a breakaway support is not a loose piece, and holes are told from cracks by the printer's line; what it does not check, what its levels mean, and every export described; homepage on the docs site; the layer check in named steps; the package ships its CHANGELOG.md; a written stability policy; a Web Worker entry
+
+### Fixed
+
+- A built-in breakaway support (a pad one support gap under a flat underside) is no longer called a loose piece. The
+  same report used to pass the support and warn that a piece was 'loose from the main one', which nobody could clear.
+  The `print.pieces` pass now says how many such supports there are, in its words and as `supports` in its values. A
+  piece that is no support still warns, and so does one nearer than half a support gap to the part over it (a joint
+  drawn a hair short).
+- A gap in a flat underside is a hole, or a crack the slicer closes over, by the printer's own `line`; it was held
+  against 0.42 mm whatever the printer's line. A printer that gives no `line` is still taken to lay 0.42 mm.
+
+Upgrading: nothing to change. A part with a breakaway support in its mesh loses a `print.pieces` warning. On a printer
+whose line is not 0.42 mm, an underside with a gap in it nearly as narrow as a line may now read as a bridge where it
+read as a ledge, or the other way round. No printed size moves.
+
+- The README says what each level means and which to act on: `fail` (cannot print as it is: off the bed, too big,
+  inside out, empty), `warn` (needs supports or care) and `pass` and `info`; a program that stops a print should stop
+  on `warn` as well as `fail` (#433).
+- The README lists what printcheck does not check: walls thinner than a print line (a 0.3 mm wall passes), parts too
+  small to print (a 0.4 mm cube passes), strength, fit and the printer's limits beyond its rule set. It says that a
+  part off the bed fails (`print.off-bed`, with the gap in mm), which a new test holds.
+- `codes` says what it holds in its JSDoc. Every export now has a sentence of its own on the package's new reference
+  page on the docs site (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and in an editor's hover.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The package now ships its `CHANGELOG.md`. Its `"files"` list left the file out, so the package on npm came without
+  it, and someone who installed it could not read what changed between versions. Each release still wrote to it, so
+  the whole record is there from this version on.
+
+Upgrading: nothing to change. No code changes, no check passes or fails differently, and no printed size moves.
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/printcheck/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- `islands()`, which looks at a part layer by layer, is cut into named steps, with the same answers (#886).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+### Added
+
+- `@rulecad/printcheck/worker` runs the print check in a Web Worker, so a page stays responsive while it works:
+  `printcheckWorker()` gives `check(faces, printer, options)` as a promise of what `check` gives (the faces as a
+  list or as a typed array of triangles), and `cancel()` and `close()` to stop the worker.
+  The worker's module, `dist/worker.mjs`, is the package and all it imports in one file, made when the package is
+  packed, so it loads as published, with no import map (a worker cannot use the page's); from a CDN as well. A
+  refusal comes back as an error with its code. It needs Web Workers (a browser, Deno or Bun), not Node.
+- `@rulecad/printcheck/codes` lists the worker's codes (`worker.cancelled`, `worker.failed` and the rest) with the rest.
+- The package now ships that one built file, `dist/worker.mjs`, beside its sources.
+
+Upgrading: nothing to change; existing imports are as they were. No check passes or fails differently, and no printed
+size moves.
+
+## 0.9.0: widest and ledges declare what they take and give; The islands finding says how many layers were cut and how many measured; Finding codes listed with their meaning and fix; shape is meshPieces; triangles(): a JSCAD solid as the triangles check() takes; The types of islands() and the print checks match what they do
+
+### Added
+
+- The `print.islands` finding's values now carry `layers` (how many layers the part was cut into) and `measured` (how
+  many of them were measured: a layer drawn the same as the one below is not), the two numbers `islands()` already
+  gave. They say how much work the slicing did, so a test can hold the check to its work rather than to a time, which
+  a busy machine stretches. Nothing else in the finding moves, and no printed size changes.
+- `seams(triangles, eps, work)` takes a third, optional argument: an object whose `looked` it raises by each edge and
+  face an open edge was measured against. Left out, `seams()` is as before.
+
+- `@rulecad/printcheck/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+- `triangles(solid)` turns a JSCAD solid (a geom3, from `cuboid`, `union`, `extrudeLinear` and the rest), or a list of
+  them, into the triangle list `check()` takes, and that `@rulecad/fit` and `@rulecad/model-link` take: the faces
+  JSCAD's own `geom3.toPolygons` gives, with the solid's transforms applied (a mirrored solid stays the right way out),
+  each cut into triangles. It reads the solid as plain data, so printcheck still has no dependencies (#431).
+- The README shows it, with the kit's printer read from `@rulecad/rules` as plain values, in a block that runs as
+  written.
+
+Upgrading: nothing to change; no finding moves.
+
+### Changed
+
+- `shape(triangles)`, a part's pieces and its tips, is now `meshPieces`: @rulecad/pcb's `shape` is its board outlines
+  (#490).
+
+Upgrading: `shape` still works for one more release and is the same function; move to `meshPieces`. No finding
+changes.
+
+### Fixed
+
+- `widest` was declared to give a number but gives `null` when nothing holds the underside up; it is now declared
+  `number | null`. Its `held` (and `ledges`') was declared to take one edge, `[a, b]`, but is called with the two
+  points, `held(a, b)`; it is now declared so.
+
+Upgrading: a TypeScript caller of `widest` handles `null`, and a `held` written to the old declaration takes `(a, b)`.
+JavaScript callers change nothing. No finding changes.
+
+- `islands()` is typed with its `onLayer` option (its description had been parted from it, so TypeScript rejected
+  the option) and with the two things it gives besides the islands: `firstSprawl` (the first layer's outline against
+  a circle's of the same area) and `fused` (where two parts stand nearer than `firstGap` on the first layer). Given no
+  faces, it now gives those two as well (0 and an empty list), as it does for any other mesh.
+- `bounds()` is typed: it takes the faces and gives `{ lo, hi, size }` (its types had said it took anything).
+- `PRINT_CHECKS` is typed with each check's `ends` mark (a check that stops the list when it finds anything).
+- The package's main module is now checked against its JSDoc (`// @ts-check`) when its types are made, so a type that
+  drifts from the code stops the release. The README shows the package used from TypeScript, and that example is
+  compiled strictly with the types.
+
+For someone upgrading: no finding changes and no printed size moves.
+
 ## 0.8.1: The README's first example runs as written, in a browser or in Node
 
 ### Changed

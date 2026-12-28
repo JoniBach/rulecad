@@ -8,7 +8,7 @@ import * as topopt from '@rulecad/topopt';
 
 const EXPORTS = {
   area: 'function',
-  bounds: 'function',
+  bounds: 'function', // regionBounds' old name, kept for one release (#490)
   densityFilter: 'function',
   despike: 'function',
   dimension: 'function',
@@ -25,10 +25,12 @@ const EXPORTS = {
   optimise: 'function',
   outlines: 'function',
   overhangFilter: 'function',
-  printable: 'function',
+  printable: 'function', // printableDensities' old name, kept for one release (#490)
+  printableDensities: 'function',
   processFilter: 'function',
   reduce: 'function',
   refine: 'function',
+  regionBounds: 'function',
   resultant: 'function',
   settle: 'function',
   surface: 'function',

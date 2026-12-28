@@ -343,15 +343,39 @@ beside them, and `npx cad rules find <word>` searches it (`cad rules find nema -
   layout convention, someone's notes. A maker's figure passed on by a third party is community unless the maker's own
   document is cited.
 - **default**: a setting that works, such as a slicer's.
-- **derived**: read off someone else's model with `cad measure`: check it against the real thing, and see its
-  `licence`.
+- **derived**: worked out from other figures, or read off someone else's model, and its rule or source says which.
+  One worked out (a Poisson's ratio from a sheet's two moduli, a printed slot from the nuts it takes and the printer's
+  rules) is as good as the figures it comes from. One read off a model with `cad measure` wants checking against the
+  real thing: see its `licence`.
 - **estimate**: nobody has published it: measure it and correct it.
 
 `test/kinds.test.mjs` holds every spec rule to this: its source must name a document, and a listing, a convention, or
 a page on a shop, wiki or forum that names no maker's or standard's document fails it.
 
-Use the sets with `@rulecad/variables` (`uses: ['x1c']`, then `x1c.line * 3` in any expression), or read
-the JSON from anywhere.
+**The sets as plain values.** Use the sets with `@rulecad/variables` (`uses: ['x1c']`, then `x1c.line * 3` in any
+expression), or read the JSON from anywhere. A cad design is handed the sets it names as `v` (`v.x1c.line`); anywhere
+else, four lines give the same plain values, every expression in the sets worked out and their units checked:
+
+```js
+import { resolve } from '@rulecad/variables';
+import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+import bearing608 from '@rulecad/rules/bearing-608.json' with { type: 'json' };
+const v = resolve({ uses: ['x1c', 'bearing-608'] }, { sets: { x1c, 'bearing-608': bearing608 } }).values;
+
+console.log(v.x1c.line, v['bearing-608'].outer_diameter); // the printer's line width and the bearing's outside, mm
+```
+
+```text
+0.42 22
+```
+
+Name each set in `uses` as its file is named (`bearing-608` for `bearing-608.json`), and hand it in under that name.
+
+**Each set as a module too.** Beside every set's `.json` is a `.mjs` module with the same figures as its default
+export (`import x1c from '@rulecad/rules/x1c.mjs'`), made from the `.json` by the repository's
+`scripts/rule-modules.mjs`. A module loads everywhere: in Node, in a bundler, through an import map and from the CDNs,
+esm.sh and jsDelivr, which cannot hand on a `.json` file imported as JSON. The kit's own libraries import this form.
+[Use it in a browser](https://jonibach.github.io/rulecad/docs/browser/) says how to load the kit in a page.
 
 **Printers.** Four printers ship, each with the stock 0.4 mm nozzle: `x1c` (Bambu Lab X1 Carbon), `p1s` (Bambu Lab
 P1S), `mk4` (Original Prusa MK4 and MK4S) and `ender3-v3` (Creality Ender-3 V3). Only the X1C's set holds figures
@@ -372,6 +396,14 @@ its datasheet by eye:
 ![The NEMA 17 rule set as a drawing](drawings/nema17.svg)
 
 Bearings, linear bearings, nuts, couplers, pulleys and idlers draw as an end view and a section (bore, outer diameter, width or length, any flange and hole circle), a lead screw from the side with pitch against lead, a belt as a short length with its pitch, and driver modules as the board with its two header rows at their spacing, so a bought part can be held against its datasheet the same way.
+
+**Units.** The kit's sets write each unit one way, as `vocabulary.json` lists it under `units`: `deg` for an angle,
+`degC` for a temperature, `MPa` for a stress. A Poisson's ratio, which is a plain number, keeps the key and leaves it
+empty in every set: `"unit": ""`. So code that compares units as text has one spelling to look for. A data sheet's own
+`°` and `°C` are in the list as well, since `cad rules draft` writes a figure as its sheet spells it and a set of your
+own may keep that, and so are `%`, `mm/s` and `kJ/m²`, which a plastic's sheet gives; the vocabulary's `spellings` says
+which unit each of the two stands for (`"°C": "degC"`). `test/units.test.mjs` fails on a kit set that writes one of
+them, on a unit the list lacks, and on a Poisson's ratio without its empty unit.
 
 **Threads.** Each thread size is one set with `"part": "thread"`, holding everything that hangs off that thread under
 the same names whatever the size, so `m3.clearance`, `m8.clearance` and `unc_1_4_20.clearance` mean the same thing.
@@ -502,8 +534,11 @@ draws the section with its slot and bore dimensions and that comparison, to hold
 ![MISUMI's HFS5-2020 rule set as a drawing](drawings/profile-2020-misumi-hfs5.svg)
 
 A dimension the maker prints is `spec` with its page. One scaled off the maker's drawing (the width of a slot's
-floor) is an `estimate` and says so; one borrowed from the section a profile is made to match is `community`. Not yet
-here: item's profiles, the 5 mm slot, V-slot, the small 10 and 15 mm beams, inch series and plain sections.
+floor) is an `estimate` and says so; one borrowed from the section a profile is made to match is `community`. Besides
+the 20 to 45 mm metric beams of Bosch Rexroth, MISUMI, Motedis and unbranded makers, there are item's (its 5 mm slot
+too), OpenBuilds' V-slot rails, the small 10 and 15 mm beams of MakerBeam and OpenBeam, 80/20's inch series, beams
+printed on the kit's printers, and plain sections (tube, round tube, bar, round bar, angle, channel) in aluminium and
+steel: `npx cad rules list --part profile` lists them.
 
 `cad rules draft mymotor --from datasheet.pdf` pulls the figures out of a datasheet's text for you to name and check. It
 marks every one `estimate`, and many datasheets are pictures it can't read at all: a person reads the datasheet, the
@@ -512,3 +547,9 @@ check and the drawing are how they catch a slip.
 **Corrections are the most useful contribution.** If you measured something, use the "Correct a rule" issue form on
 GitHub, or open a pull request with the value,
 `"kind": "measured"`, how you measured it, and the date.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

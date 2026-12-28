@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace, object } from './helpers.mjs';
+import { workspace, object, testDesign } from './helpers.mjs';
 
 test("cad link says when its links open a model page other than the kit's", () => {
   const { ws, cad, done } = workspace();
@@ -14,7 +14,7 @@ test("cad link says when its links open a model page other than the kit's", () =
       ws,
       'demo/cube',
       { variables: { s: { value: 10, unit: 'mm', rule: 'Size' } } },
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.transforms.translate([0, 0, v.s / 2], jscad.primitives.cuboid({ size: [v.s, v.s, v.s] })) }\n",
+      testDesign('cube-translated'),
     );
     const own = cad.run('link', 'demo/cube', '--md', '--long');
     assert.equal(own.status, 0, own.out);
@@ -25,6 +25,7 @@ test("cad link says when its links open a model page other than the kit's", () =
     fs.writeFileSync(file, JSON.stringify({ ...config, viewUrl: 'https://elsewhere.example/view/' }));
     const r = cad.run('link', 'demo/cube', '--md', '--long');
     assert.equal(r.status, 0, r.out);
+    // golden message: link
     assert.match(
       r.stderr,
       /note: these links open https:\/\/elsewhere\.example\/view\/, the model page "viewUrl" in cad\.config\.json names, not the kit's own \(https:\/\/jonibach\.github\.io\/rulecad\/\)/,

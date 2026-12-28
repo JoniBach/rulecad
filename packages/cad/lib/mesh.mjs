@@ -6,10 +6,10 @@
 //   slabLevels(tris, lo, hi, step) -> heights whose sections together cover what lies between z lo and hi
 //   align(moving, fixed) -> the turn and shift that best lays moving over fixed
 //   deviation(from, to) -> how far points on one surface are from the other, signed (+ outside, - inside)
-import fs from 'node:fs';
-import path from 'node:path';
-import zlib from 'node:zlib';
-import { constants as bufferLimits } from 'node:buffer';
+import fs from '#fs';
+import path from '#path';
+import zlib from '#zlib';
+import { constants as bufferLimits } from '#buffer';
 import { dot, sub } from './helpers.mjs';
 
 export const AXES = ['x', 'y', 'z'];
@@ -85,8 +85,11 @@ const finite = (v) => v.length === 3 && v.every(Number.isFinite);
 // readStl(buf, { triangles, text }) -> triangles; refuses a corner that is not three numbers, and a file past a limit
 export function readStl(buf, { triangles: most = MESH_LIMITS.triangles, text: longest = MESH_LIMITS.text } = {}) {
   const n = buf.length >= 84 ? buf.readUInt32LE(80) : -1;
-  if (n >= 0 && 84 + n * 50 === buf.length) {
-    // binary
+  // binary: exactly its triangles' size, or with fewer bytes of padding after them than one more would take, as some
+  // programs write it (@rulecad/model-link's fromSTL reads it the same way). A text STL never comes near this: its
+  // characters read as a count are over a hundred million triangles
+  const extra = buf.length - (84 + n * 50);
+  if (n >= 0 && (extra === 0 || (n > 0 && extra > 0 && extra < 50))) {
     if (n > most) throw new Error(`the STL has ${grouped(n)} triangles, more than the ${grouped(most)} cad reads`);
     const tris = [];
     for (let i = 0; i < n; i++) {

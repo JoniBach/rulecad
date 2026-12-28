@@ -1,0 +1,1 @@
+{ "profile": "2020-misumi-hfs5", "length": 300, "ops": [{ "op": "drill", "at": "top@100", "diameter": 5, "through": "beam" }, { "op": "drill", "at": "front@120", "diameter": 5, "through": "beam" }] }

@@ -5,6 +5,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as motors from '../motors.mjs';
+import { load as loadMotors } from '@rulecad/motors';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadMotors();
 
 // (by the module, not by name: a test of what the fault did still runs where these are missing)
 const { MOTOR_TYPES, TORQUE_CURVES, motorModel, performance } = motors;

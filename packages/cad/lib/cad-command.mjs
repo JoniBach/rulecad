@@ -8,17 +8,17 @@ import path from 'node:path';
 import { runProgram } from './programs.mjs';
 import { fmt, insideWorkspace } from './rules.mjs';
 import {
-  WS,
+  wsRoot,
   TOOL,
   paths,
-  configError,
+  workspace,
   printerOf,
   refusePrinterAsSetName,
   asks,
   trust,
   RULE_DIRS,
 } from './workspace.mjs';
-import { plainName } from './names.mjs';
+import { plainName, isPlainName, variantName } from './names.mjs';
 import { fromKLE } from '@rulecad/keyboard-layout';
 import { target, hasTarget } from './targets.mjs';
 import { locate, locateIn, build, pick, readObject, printer, pcbEngine } from './design.mjs';
@@ -38,15 +38,18 @@ import {
 } from './assembly.mjs';
 import { valuesOf, why } from './explain.mjs';
 import { CadError, errorData } from './errors.mjs';
+import { FORMAT, oneShape } from './answer.mjs';
 import { parse, helpText, commandHelp, rowOf as commandRow } from './commands.mjs';
 import { nameClash } from './name-clash.mjs';
 import { schemaFindings, stopsBuild } from './schema.mjs';
 import { readJson } from './host.mjs';
 import { writeCacheFile, readCacheText } from './cache-file.mjs';
 import { writeOutput, madeElsewhere, checkDesign, writeDesign, copyDesignFolder } from './own-files.mjs';
-import { optimised, ownResults, readProblem, picture, problemFile, densitiesKey } from './optimise.mjs';
+import { optimisation, ownResults, readProblem, picture, problemFile, densitiesKey } from './optimise.mjs';
 import { sig, howFar } from './analyses.mjs';
 import { checkObject, checkAssembly as checkAssemblyAll, assemblyFindings, fileFindings, setSuffix } from './check.mjs';
+import { agents as agentsNotes, topicsOf, topicHints } from './agents.mjs';
+import { progressLine } from './progress.mjs';
 import {
   setVariables,
   addToAssembly,
@@ -78,7 +81,7 @@ import {
   TOO_LONG,
   linkTarget as libLinkTarget,
 } from './links.mjs';
-import { status, diff, projects } from './status.mjs';
+import { status, diff, projects, projectFile } from './status.mjs';
 import { release, history } from './releases.mjs';
 import { endSandbox } from './sandbox.mjs';
 
@@ -113,18 +116,35 @@ function stlNotes(parts) {
 }
 
 // --open: the 3MF in Bambu Studio (macOS), else whatever opens .3mf files (each found on PATH, never in the workspace:
-// lib/programs.mjs)
-const openInSlicer = (f) =>
-  process.platform === 'darwin'
-    ? runProgram('open', ['-a', 'Bambu Studio', f], {}, 'open, which opens the file in Bambu Studio,')
-    : runProgram(
+// lib/programs.mjs). Where it can't be opened (no Bambu Studio, no program for .3mf files), a plain refusal that says
+// the file is written all the same, and where, never the program's own words alone (issue #526). The opener alone
+// has no time limit (timeout 0; lib/programs.mjs gives every other program one): on a computer with no desktop to
+// hand the file to, xdg-open runs the slicer itself and ends when the person closes it, and stopping it there would
+// close the slicer they are looking at
+const openInSlicer = (f) => {
+  const options = /** @type {const} */ ({ stdio: 'pipe', timeout: 0 });
+  try {
+    if (process.platform === 'darwin')
+      runProgram('open', ['-a', 'Bambu Studio', f], options, 'open, which opens the file in Bambu Studio,');
+    else
+      runProgram(
         process.platform === 'win32' ? 'explorer' : 'xdg-open',
         [f],
-        {},
+        options,
         process.platform === 'win32'
           ? "explorer, Windows' file browser,"
           : 'xdg-open, which opens a file in its program,',
       );
+  } catch (e) {
+    const said = String(e?.stderr || '').trim() || e?.message || String(e),
+      where = path.relative(wsRoot(), f) || f;
+    throw new Error(
+      process.platform === 'darwin'
+        ? `${where} is written, but Bambu Studio couldn't open it (${said}). Install Bambu Studio, or open the file in the slicer you use`
+        : `${where} is written, but it couldn't be opened (${said}). Open the file in the slicer you use`,
+    );
+  }
+};
 
 // The command line, read once against the table of commands (lib/commands.mjs) when main starts: its row, its words
 // (the command's first: cad values keyboard/case depth width --json) and its options, each read by its kind. An option
@@ -161,23 +181,115 @@ const sets = () =>
   );
 const suffix = setSuffix; // in file names: nothing that could name another folder (lib/check.mjs)
 
-// --progress: what a long build or sweep is doing, on one line of stderr
-const showProgress = (e) => {
-  if (!opt('progress')) return;
-  process.stderr.write(
-    `\r\x1b[K${e.stage === 'sweep' ? `sweeping ${e.joint} ${e.step}/${e.steps}` : `building ${e.item} (${e.done})`}`,
+// The progress line: what a long build, sweep or check is doing, on one line of stderr (lib/progress.mjs). Always with
+// --progress; a check shows it unasked on a terminal once it has run two seconds; never with --json unless asked
+let progress = null;
+const progressNow = () =>
+  (progress ||= progressLine({ flag: !!opt('progress'), json: !!opt('json'), auto: given?.row.name === 'check' }));
+const showProgress = (e) => progressNow().show(e);
+const endProgress = () => progress?.end();
+// The words of the command line after the command's own: what it is about (cad check bathroom/soap-tray), or null
+const subjectRef = () => (given ? (given.pos[given.row.name.split(' ').length] ?? null) : null);
+// What sort of thing a name is, for an answer's kind: an assembly, an object, or (no slash) a project
+const kindOf = (ref) =>
+  ref == null ? null : isAssembly(ref) ? 'assembly' : String(ref).includes('/') ? 'object' : 'project';
+/**
+ * The one shape of every --json answer that carries findings, schemas/check-output.schema.json (issue #504):
+ * `{ format, command, subject, kind, ...the command's own keys, findings }`. format names the shape and its version
+ * (FORMAT); command is the command that answered; subject what it is about (bathroom/soap-tray) and kind what sort of
+ * thing that is (object, board, assembly, problem, project). The keys each command gave before the format came in
+ * (object, assembly, title, version, ...) stay beside them for a release, so a program that reads them still works;
+ * an assembly's own kind (fit, mechanism, plate) is assemblyKind, since kind is now the subject's sort. Each finding
+ * takes the kit's one shape (oneShape).
+ * @param {{ findings: import('../finding-type.mjs').Finding[], subject?: string | null, kind?: string | null,
+ *   command?: string, [key: string]: any }} a
+ */
+function answer({ findings, subject, kind, command, ...own }) {
+  subject ??= own.object ?? own.assembly ?? subjectRef();
+  kind ??= kindOf(subject);
+  return {
+    format: FORMAT,
+    command: command ?? given?.row.name ?? null,
+    subject,
+    kind,
+    ...own,
+    findings: findings.map(oneShape),
+  };
+}
+/**
+ * A --json answer that carries data and no findings (cad status, cad release, cad link, ...), in the same shape as
+ * answer's but for the findings: `{ format, command, subject, kind, ...the command's own keys }`, printed (issue #505).
+ * @param {{ subject?: string | null, kind?: string | null, command?: string, [key: string]: any }} a
+ */
+function printData({ subject, kind, command, ...own }) {
+  if (subject === undefined) subject = subjectRef();
+  if (kind === undefined) kind = kindOf(subject); // (null where it is none of answer's sorts: a model's file, a rule set)
+  console.log(
+    JSON.stringify({ format: FORMAT, command: command ?? given?.row.name ?? null, subject, kind, ...own }, null, 2),
   );
+}
+// An assembly check's about as an answer's keys: its own kind (fit, mechanism, ...) as assemblyKind (answer)
+const assemblyAbout = ({ kind, ...about }) => ({
+  subject: about.assembly,
+  kind: 'assembly',
+  ...about,
+  ...(kind ? { assemblyKind: kind } : {}),
+});
+// How many findings there are of each level, for the line a check ends with and its --json answer's tally
+const tallyOf = (findings) => {
+  const n = { pass: 0, info: 0, warn: 0, fail: 0 };
+  for (const r of findings) if (r.level in n) n[r.level]++;
+  return n;
 };
-// Findings: as text (a mark and the words), or with --json as data: { ...about, findings: [{ level, text, code, values, refs, at }] }
-function report(findings, about = {}) {
-  if (opt('json')) console.log(JSON.stringify({ ...about, findings }, null, 2));
+// The tally in words: '178 pass, 98 notes, 1 warning, 3 fail', each level only where there are some, so a check
+// with nothing failing has no "fail" in it at all (a script that looks for the word still finds only failures)
+const tallyText = (n) =>
+  [
+    n.pass && `${n.pass} pass`,
+    n.info && `${n.info} note${n.info === 1 ? '' : 's'}`,
+    n.warn && `${n.warn} warning${n.warn === 1 ? '' : 's'}`,
+    n.fail && `${n.fail} fail`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+// A check longer than this many lines has its warnings and failures said again at its end, together, so they are not
+// lost among the passes (an assembly's check runs to hundreds of lines; an object's to a dozen, which read as they are)
+const REPEAT_PAST = 20;
+// Findings: as text (a mark and the words), or with --json as data, the one shape of answer above (answer). `about` is
+// the answer's keys: subject and kind where the command line doesn't say them, and the command's own. A check (any
+// list with a pass, a warning or a failure in it) ends with its tally, and a long one with its warnings and failures
+// again, together; --fails (cad check) prints only those and the tally, and with --json gives only those findings
+// (the tally still counts them all). `after`: lines said after the findings, before the tally (issue #526)
+function report(findings, about = {}, { after = [] } = {}) {
+  endProgress();
+  const tally = tallyOf(findings),
+    checked = tally.pass + tally.warn + tally.fail > 0,
+    needs = (r) => r.level === 'warn' || r.level === 'fail',
+    fails = !!opt('fails');
+  if (opt('json'))
+    console.log(
+      JSON.stringify(
+        answer({ ...about, ...(checked ? { tally } : {}), findings: fails ? findings.filter(needs) : findings }),
+        null,
+        2,
+      ),
+    );
   else {
-    const mark = { pass: '✓', warn: '!', fail: '✗', info: '·' };
-    for (const r of findings) console.log(`  ${mark[r.level]} ${r.text}`);
+    const mark = { pass: '✓', warn: '!', fail: '✗', info: '·' },
+      line = (r) => console.log(`  ${mark[r.level]} ${r.text}`),
+      bad = findings.filter(needs);
+    for (const r of fails ? bad : findings) line(r);
+    if (!fails) for (const l of after) console.log(l);
+    if (!fails && bad.length && findings.length > REPEAT_PAST && bad.length < findings.length) {
+      console.log(`  The ${bad.length === 1 ? 'one' : bad.length} to look at again, together:`);
+      for (const r of bad) line(r);
+    }
+    if (checked) console.log(`  ${tallyText(tally)}`);
   }
   return findings.some((r) => r.level === 'fail');
 }
 const say = (...a) => {
+  endProgress();
   if (!opt('json')) console.log(...a);
 }; // text output that --json leaves out
 
@@ -189,9 +301,9 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   const allowHosts = allowedHosts();
   const file = problemFile(project, name.split(':')[0]);
   if (fs.existsSync(file)) {
-    const bad = schemaFindings(readJson(file), 'problem', path.relative(WS, file));
+    const bad = schemaFindings(readJson(file), 'problem', path.relative(wsRoot(), file));
     if (bad.length) {
-      report(bad);
+      report(bad, { subject: String(ref), kind: 'problem' });
       process.exitCode = 1;
       return;
     }
@@ -209,8 +321,10 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   const rec = recorder(); // each step kept, so the run can be watched again (cad preview <project>/problems/<name>)
   try {
     ownResults();
-    r = await optimised(project, name, {
+    r = await optimisation(project, name, {
       fresh: !!opt('fresh') || !!view,
+      // before it optimises: why, and what it will take (its grid, its steps, the time and memory to expect)
+      onRun: (reason, estimate) => console.error(`optimising ${ref} (${reason}): ${estimate}`),
       onStep: (s) => {
         rec.step(s);
         if (live)
@@ -232,13 +346,13 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
   // The page keeps showing the end for ten minutes (the process waits for it), so a finished run isn't a dead link
   if (view) {
     view.close(`finished: ${r.steps} steps${r.converged ? '' : ', not settled'}`, { hold: 10 * 60e3 });
-    say(`the live view shows the result for ten more minutes (Ctrl-C to stop it)`);
+    say(`the live view shows the result for ten more minutes (its Close the view button, or Ctrl-C, ends it)`);
   }
   const p = await readProblem(project, name),
     cells = r.dim === 3 ? `${r.grid.nx} × ${r.grid.ny} × ${r.grid.nz}` : `${r.grid.nx} × ${r.grid.ny}`;
   const lines = [
     `${p.material.name}${r.dim === 2 ? `, ${fmt(r.thickness)} mm thick` : ''}: ${r.cases.map((c) => (c.moment ? `${c.name} ${sig((c.angle * 180) / Math.PI)}° (${sig(((c.torsion / 1000) * Math.PI) / 180)} N·m/°)` : `${c.name} ${sig(c.deflection)} mm (${sig(c.stiffness)} N/mm)`)).join(', ')}`,
-    `${fmt(r.volume * 100)}% of the space, ${cells} cells of ${fmt(r.grid.h)} mm, ${r.steps} steps${r.converged ? '' : ' (stopped: not settled)'}${r.overhang ? `, printable built ${r.overhang}` : ''}${r.stress ? `, peak stress ${sig(r.stress.peak)} MPa (limit ${sig(r.stress.limit)}${r.stress.within === false ? ', over it at its surface' : ''})` : ''}${r.dropped ? `; ${r.dropped.length} loose ${r.dropped.length === 1 ? 'piece' : 'pieces'} dropped (${sig(r.dropped.reduce((t, v) => t + v, 0))} mm³)` : ''}${r.emptied ? `; ${r.emptied} ${r.emptied === 1 ? 'cell' : 'cells'} that wouldn't print emptied` : ''}${r.cleared ? `; sliced as the printer will, ${r.cleared} ${r.cleared === 1 ? 'cell' : 'cells'} under islands emptied` : ''}`,
+    `${fmt(r.volume * 100)}% of the space, ${cells} cells of ${fmt(r.grid.h)} mm, ${r.steps} steps${r.converged ? '' : ' (stopped: not settled)'}${r.overhang ? `, printable built ${r.overhang}` : ''}${r.stress ? `, peak stress ${sig(r.stress.peak)} MPa (limit ${sig(r.stress.limit)}${r.stress.within === false ? overLimit(r) : ''})` : ''}${r.dropped ? `; ${r.dropped.length} loose ${r.dropped.length === 1 ? 'piece' : 'pieces'} dropped (${sig(r.dropped.reduce((t, v) => t + v, 0))} mm³)` : ''}${r.emptied ? `; ${r.emptied} ${r.emptied === 1 ? 'cell' : 'cells'} that wouldn't print emptied` : ''}${r.cleared ? `; sliced as the printer will, ${r.cleared} ${r.cleared === 1 ? 'cell' : 'cells'} under islands emptied` : ''}`,
     ...(r.unsupported > 0.01
       ? [
           `${fmt(r.unsupported * 100)}% of the kept regions has nothing holding it up (at ${r.overhang ? "the printer's overhang limit" : '45°'} or less): give the part more material to stand them on, or keep less`,
@@ -274,7 +388,9 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
         ),
   );
   if (opt('json')) return console.log(JSON.stringify((({ density, history, mesh, ...x }) => x)(r), null, 2));
-  console.log(`${r.title}${r.cached ? ' (cached)' : ` (${fmt(r.seconds)} s)`}`);
+  console.log(
+    `${r.title}${r.cached ? ' (cached)' : r.shipped ? ` (from the project's shipped result, ${r.shipped})` : ` (${fmt(r.seconds)} s)`}`,
+  );
   for (const c of r.cases) console.log(`  ${c.name}: ${howFar(c)}`);
   if (r.mechanism)
     console.log(
@@ -286,7 +402,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     );
   if (r.stress && r.mechanism)
     console.log(
-      `  peak stress ${sig(r.stress.peak)} MPa at its input force${r.stress.strain != null ? ` (strain ${sig(r.stress.strain * 100)}%)` : ''}, the limit ${sig(r.stress.limit)} MPa${r.stress.strainLimit != null ? ` (${sig(r.stress.strainLimit * 100)}%)` : ''}: it reaches the limit at ${sig(r.stress.force)} N of push, its output then ${sig(r.stress.travel)} mm along`,
+      `  peak stress ${sig(r.stress.peak)} MPa at its input force${r.stress.strain != null ? ` (strain ${sig(r.stress.strain * 100)}%)` : ''}, the limit ${sig(r.stress.limit)} MPa${r.stress.strainLimit != null ? ` (${sig(r.stress.strainLimit * 100)}%)` : ''}: ${r.stress.force == null ? (r.stress.drawn.apart === 'support' ? 'no push is given for the limit, as only its springs hold the part as drawn' : 'the push that reaches the limit is not known, as the part as drawn comes apart') : `it reaches the limit at ${sig(r.stress.force)} N of push, its output then ${sig(r.stress.travel)} mm along${r.stress.drawn.judged > r.stress.peak ? `, by its surface as drawn (${sig(r.stress.drawn.judged)} MPa at its input force)` : ''}`}`,
     );
   else if (r.stress)
     console.log(
@@ -301,7 +417,10 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     console.log(
       `  as drawn, peak stress ${sig(d.peak)} MPa at the cells' centres, ${sig(d.surface)} MPa at its surface${at(d.at)} (what cad check's min_safety reads)${d.beside ? `, beside ${d.beside === 'support' ? 'a support' : 'the load'}, where stress at a support or load acting on a few points reads higher the smaller the cells (away from supports and loads: ${d.away ? `${sig(d.away.stress)} MPa${at(d.away.at)}` : 'every cell is beside one'})` : ''}`,
     );
-    if (r.stress.within === false && d.judged > r.stress.limit * 1.02)
+    if (r.mechanism) {
+      if (r.stress.within === false) console.log(`  warning: ${strengthLine(r)}`);
+      if (!d.apart && (d.corners || d.outline)) console.log(`  warning: ${hingeLine(d)}`);
+    } else if (r.stress.within === false && d.judged > r.stress.limit * 1.02)
       console.log(
         `  warning: as drawn, the part reads ${sig(d.judged)} MPa at its surface${d.beside && d.away ? ' away from supports and loads' : ''}, ${sig((d.judged / r.stress.limit - 1) * 100)}% over the limit of ${sig(r.stress.limit)} MPa${r.stress.runs > 1 ? `, after ${r.stress.runs} runs holding the cells' centres lower` : ''}: give a lower limit or a smaller cell, and check the part with cad check (min_safety) before making it`,
       );
@@ -346,6 +465,36 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
       `${run}\n  ${recorded ? `the run, step by step: open it to watch it again (${r.steps} steps)` : "the run's end only: its steps weren't recorded (cad preview --fresh runs it again and records them)"}`,
     );
 }
+// How a result over its stress or strain limit is said in a line's brackets: a mechanism is judged at its input force
+const overLimit = (r) =>
+  !r.mechanism
+    ? ', over it at its surface'
+    : r.stress.force == null
+      ? r.stress.drawn.apart === 'support'
+        ? ', held by its springs alone'
+        : ', in pieces as drawn'
+      : ', over it at its push';
+// A mechanism over its limit at its input force (topopt's stress.within false): by which reading, by how much, and the
+// push it may be given; or in pieces as drawn, so that no push can be given
+function strengthLine(r) {
+  const { peak, limit, force, travel, drawn } = r.stress;
+  if (force == null) {
+    const loose = {
+      push: 'the part comes apart: nothing is solid where it is pushed, so its surface stress says nothing',
+      output: 'the part comes apart: its push is not joined to its output, so its surface stress says nothing',
+      support: 'the push is not joined to a support, so only the springs hold the part',
+    }[drawn.apart];
+    return `as drawn, ${loose ?? 'no stress can be read in the part'}. No safe push is given: give it more steps, a larger volume or a smaller cell`;
+  }
+  const surface = drawn.judged > limit * 1.02,
+    figure = surface ? drawn.judged : peak;
+  return `at its input force it is over its limit: ${surface ? `as drawn, the part reads ${sig(figure)} MPa at its surface${drawn.beside && drawn.away ? ' away from supports and loads' : ''}` : `the part reads ${sig(figure)} MPa at its cells' centres`}, ${sig((figure / limit - 1) * 100)}% over the limit of ${sig(limit)} MPa. Push it with no more than ${sig(force)} N, its output then ${sig(travel)} mm along, and check the part with cad check (min_safety) before making it`;
+}
+// A mechanism whose cells hold together where the part made from them may not (topopt's drawn.corners and drawn.outline)
+const hingeLine = ({ corners, outline }) =>
+  outline
+    ? `the shape drawn from it comes apart: ${corners ? 'it is joined only where cells meet at a corner, a hinge of no width' : 'a bar one cell thick joins it, drawn thinner than its cells or not at all'}. The push above is read on the cells, held together there, and not on that shape: give it a smaller cell, look for loose pieces, and do not trust the push for a part made from it`
+    : 'it is joined only where cells meet at a corner, a hinge of no width, where the stress grows as the cells shrink: it may take much less than the push above, so check the part on finer cells before making it';
 // How a milled or cast result is made, and its undercuts (none, unless an avoid region or the space's own shape sits
 // behind material: the optimiser keeps every cell as solid as those on its way out, but can't fill a cell it mustn't)
 function processLine(r) {
@@ -538,13 +687,19 @@ function ruleSheets(what, names) {
       `drew ${path.relative(process.cwd(), to).split(path.sep).join('/')}: compare it with the datasheet`,
     );
   }
+  return draftRules(name, names);
+}
+
+// cad rules draft: a printer of your own (printer <name>), a part's every field (profile <name>, ...), or the figures in
+// a datasheet's text (<name> --from <file.pdf>), each into rules/<name>.json; --json says the file and what it holds
+function draftRules(name, names) {
   const save = (as, set) => {
     refusePrinterAsSetName(as); // (rules/printer.json would stand for every project's printer: workspace.mjs ruleSetOf)
     const to = insideWorkspace(
-      path.join(paths.rules ? paths.rules() : path.join(WS, 'rules'), `${plainName(as, 'rule set name')}.json`),
+      path.join(paths.rules ? paths.rules() : path.join(wsRoot(), 'rules'), `${plainName(as, 'rule set name')}.json`),
     ); // (from the command line: never ../, nor through a link out of rules/)
     if (fs.existsSync(to) && !opt('force'))
-      throw new Error(`${path.relative(WS, to)} already exists (--force replaces it)`);
+      throw new Error(`${path.relative(wsRoot(), to)} already exists (--force replaces it)`);
     writeDesign(to, JSON.stringify(set, null, 2) + '\n'); // (whole, never through a link: own-files.mjs)
     return to;
   };
@@ -558,8 +713,9 @@ function ruleSheets(what, names) {
         `the kit has a rule set "${as}" already: name it in your project as it is (cad set <project> printer=${as}), or give --force to draft one of your own in its place in rules/${as}.json`,
       );
     const to = save(as, draftPrinter(as));
+    if (opt('json')) return printData({ subject: as, kind: null, file: rel(to), draft: 'printer' });
     return console.log(
-      `a draft printer in ${path.relative(WS, to)}, every figure the X1C's, marked estimate: set each for your printer (docs/guides/your-printer.md), name it in a project with cad set <project> printer=${as}, then cad rules check ${as}`,
+      `a draft printer in ${path.relative(wsRoot(), to)}, every figure the X1C's, marked estimate: set each for your printer (docs/guides/your-printer.md), name it in a project with cad set <project> printer=${as}, then cad rules check ${as}`,
     );
   }
   // cad rules draft profile <name>: every field of the vocabulary for that part, to fill from a sheet
@@ -568,8 +724,9 @@ function ruleSheets(what, names) {
       as = names[1];
     if (!as) throw new Error(`usage: cad rules draft ${part} <name>`);
     const to = save(as, draftPart(part, as));
+    if (opt('json')) return printData({ subject: as, kind: null, file: rel(to), draft: part });
     return console.log(
-      `a draft ${part.replace('_', ' ')} in ${path.relative(WS, to)}, every figure an estimate: fill it from the maker's sheet (source, page, date), then cad rules check ${as} and cad rules draw ${as}`,
+      `a draft ${part.replace('_', ' ')} in ${path.relative(wsRoot(), to)}, every figure an estimate: fill it from the maker's sheet (source, page, date), then cad rules check ${as} and cad rules draw ${as}`,
     );
   }
   if (!opt('from'))
@@ -578,13 +735,15 @@ function ruleSheets(what, names) {
     );
   refusePrinterAsSetName(name); // (before the sheet is read: rules/printer.json would stand for every project's printer)
   const { set, found } = draftSet(name, opt('from'));
+  if (!found && opt('json')) return printData({ subject: name, kind: null, file: null, figures: 0 });
   if (!found)
     return console.log(
       `no figures in ${opt('from')}'s text: it's probably a picture of a drawing, so read it by eye and write rules/${name}.json by hand`,
     );
   const to = save(name, set);
+  if (opt('json')) return printData({ subject: name, kind: null, file: rel(to), figures: found });
   return console.log(
-    `${found} figures in ${path.relative(WS, to)}, every one an estimate: name them from the vocabulary, check them against the datasheet, then cad rules check ${name}`,
+    `${found} figures in ${path.relative(wsRoot(), to)}, every one an estimate: name them from the vocabulary, check them against the datasheet, then cad rules check ${name}`,
   );
 }
 
@@ -597,17 +756,41 @@ async function main() {
   if (args.some((a) => a === '--help' || a === '-h'))
     return console.log(commandHelp(args.find((a) => !a.startsWith('-')) ?? first));
   given = parse(args); // (a command, an option or a value that isn't there is refused by name: lib/commands.mjs)
-  if (configError) throw configError;
+  if (workspace().configError) throw workspace().configError;
   const { row, pos, o } = given,
     words = row.name.split(' ').length,
     ref = pos[words];
   if (pos.length - words < (row.min ?? 0))
     throw new CadError('command.usage', `usage: cad ${row.name} ${row.usage}`.trimEnd());
+  refuseThirdPart(row, pos);
   // A name that is both an assembly and an object of its project is refused by both files, whatever the command: either
   // would be read in place of the other (issue #428)
   const clash = row.clash && ref !== undefined ? nameClash(ref) : null;
   if (clash) throw clash;
   return RUN[row.name]({ cmd: row.name, o, pos, ref });
+}
+
+// A design is named <project>/<name>, two parts: of a name with a third (cad new home/a/b) the rest was dropped without
+// a word, and the command went on with home/a. It is refused by name here, for every command that takes a design's
+// name. A path to a design's own file (projects/home/objects/a.json, or with no .json, and for cad why with the
+// variable after it: projects/home/objects/a.width) and a problem's (cad preview home/problems/arm) have more parts,
+// and are read as they were; and a name whose first two parts are not plain names (../p/block) is left to the refusal
+// of those
+function refuseThirdPart(row, pos) {
+  const named = pos[row.name === 'add' ? 2 : row.name.split(' ').length];
+  if (!(row.clash || row.name === 'new') || typeof named !== 'string' || named.includes('=')) return;
+  const plain = named.split(/[:@]/)[0],
+    [project, name, ...more] = plain.split('/');
+  if (!more.length || !isPlainName(project) || !isPlainName(name.split('.')[0])) return;
+  const stem = plain.replace(/\.[^/]*$/, ''), // (without what follows the file's name: .json, .width)
+    file =
+      /\.(js|json)$/i.test(plain) || path.isAbsolute(plain) || [plain, stem].some((f) => fs.existsSync(`${f}.json`)),
+    problem = row.name === 'preview' && /^(?:projects\/)?[^/]+\/problems\/[^/]+$/.test(plain);
+  if (file || problem) return;
+  throw new CadError(
+    'command.usage',
+    `"${named}" has too many parts: a design is named <project>/<name>, with one / (as ${project}/${name}). A path to a design's own file is taken too, as projects/<project>/objects/<name>.json`,
+  );
 }
 
 // What runs each command of the table (lib/commands.mjs), by its row's name: each is given the command's name, its
@@ -681,41 +864,25 @@ function newRun({ o, ref }) {
 // cad trust: this workspace may do what its cad.config.json asks (designs outside the sandbox, its own targets)
 function trustCommand() {
   const what = asks();
-  if (!what.length) return console.log('this workspace asks for nothing outside the sandbox: nothing to trust');
+  // --json: what it asks for, and whether it is trusted now (nothing to trust: nothing written)
+  if (!what.length)
+    return opt('json')
+      ? printData({ asks: [], trusted: false })
+      : console.log('this workspace asks for nothing outside the sandbox: nothing to trust');
   trust();
+  if (opt('json')) return printData({ asks: what, trusted: true });
   return console.log(
-    `trusted ${WS} for ${what.join(' and ')} (kept in your own list; a workspace that asks for more is asked again)`,
+    `trusted ${wsRoot()} for ${what.join(' and ')} (kept in your own list; a workspace that asks for more is asked again)`,
   );
 }
 
-// cad agents: the notes for AI agents, into this workspace (AGENTS.md, and CLAUDE.md pointing at it): neither written
-// through a link, which in a workspace from someone else could lead to a file of the user's elsewhere (rules.mjs)
-function agentsCommand({ o }) {
-  const to = insideWorkspace(path.join(WS, 'AGENTS.md')),
-    ours = fs.readFileSync(path.join(TOOL, 'AGENTS.md'), 'utf8'),
-    record = paths.cache('agents.md');
-  insideWorkspace(path.join(WS, 'CLAUDE.md'));
-  // An AGENTS.md as cad agents last wrote it (or, with no record of that, one that is an earlier copy of ours) is
-  // brought up to date; one edited here is kept, unless --force
-  const mine = fs.existsSync(to) ? fs.readFileSync(to, 'utf8') : null,
-    last = readCacheText(record) ?? null; // (never read through a link out, and only a record this user's cad kept)
-  const ourCopy =
-    mine === null || mine === ours || (last !== null ? mine === last : mine.startsWith(ours.split('\n')[0]));
-  if (!ourCopy && !o.force)
-    throw new Error(
-      "AGENTS.md here has been edited (or isn't rulecad's): it is kept as it is (cad agents --force replaces it)",
-    );
-  writeDesign(to, ours); // (whole, never through a link: own-files.mjs)
-  writeCacheFile(record, ours);
-  const claude = path.join(WS, 'CLAUDE.md');
-  if (!fs.existsSync(claude)) writeDesign(claude, '@AGENTS.md\n');
-  else {
-    const said = fs.readFileSync(claude, 'utf8');
-    if (!said.includes('@AGENTS.md')) writeDesign(claude, `${said}\n@AGENTS.md\n`);
-  }
-  return console.log(
-    `wrote ${path.relative(process.cwd(), to) || 'AGENTS.md'}: how an AI agent should design here (CLAUDE.md includes it)`,
-  );
+// cad agents: the notes for AI agents, into this workspace (AGENTS.md, or a topic's note into agents/, and CLAUDE.md
+// pointing at it), never written through a link; --list names the topics (lib/agents.mjs)
+function agentsCommand({ o, ref }) {
+  const said = agentsNotes({ topic: ref, force: !!o.force, list: !!o.list });
+  // --json: what it printed, as words in the answer
+  if (opt('json')) return printData({ subject: ref ?? null, kind: null, message: said });
+  return console.log(said);
 }
 
 // cad import-kle: a layout from keyboard-layout-editor.com into a project's layouts/
@@ -725,14 +892,21 @@ function importKle({ o, pos, ref }) {
     throw new Error(
       'usage: cad import-kle <layout.json> <project>/<name> (the JSON download, or a file with its Raw data)',
     );
+  // (a project that is not there is refused, naming those there are: before issue #542 the layout was written into a
+  // folder with no project.json, which no other command reads)
+  projectFile(project);
   const { layout, notes } = fromKLE(fs.readFileSync(ref, 'utf8'));
+  const keys = layout.rows.flat().filter((k) => !k.gap).length;
+  if (!keys)
+    throw new Error(
+      `${ref} has no keys in it, so there is no layout to import: a layout is a list of rows, each a list of keys, as [["Esc","Q"],["Tab","A"]]`,
+    );
   const to = path.join(paths.project(project), 'layouts', `${name}.json`);
   checkDesign(to); // (never through a link, a dangling one included: own-files.mjs)
-  if (fs.existsSync(to) && !o.force) throw new Error(`${path.relative(WS, to)} already exists (--force to replace it)`);
+  if (fs.existsSync(to) && !o.force)
+    throw new Error(`${path.relative(wsRoot(), to)} already exists (--force to replace it)`);
   writeDesign(to, `${JSON.stringify({ title: layout.title || name, ...layout }, null, 1)}\n`);
-  console.log(
-    `made ${path.relative(WS, to)}: ${layout.rows.length} rows, ${layout.rows.flat().filter((k) => !k.gap).length} keys`,
-  );
+  console.log(`made ${path.relative(wsRoot(), to)}: ${layout.rows.length} rows, ${keys} keys`);
   for (const n of notes) console.log(`  note: ${n}`);
 }
 
@@ -744,7 +918,7 @@ async function measureCommand({ o, ref }) {
     );
   if (o.profile) {
     const { measureProfile } = await import('./profilemeasure.mjs');
-    return measureProfile(ref, {
+    const r = await measureProfile(ref, {
       profile: o.profile,
       along: o.along,
       tol: o.tol && o.tol !== true ? o.tol : undefined,
@@ -752,7 +926,20 @@ async function measureCommand({ o, ref }) {
       licence: o.licence || o.license,
       force: !!o.force,
       pictures: !o['no-pictures'],
+      quiet: !!o.json,
     });
+    // --json: what it found (each slot and bore, the slot families) and the files it wrote; the section's outline is
+    // in the file it names, rules/outlines/<name>.json
+    if (o.json)
+      return printData({
+        subject: ref,
+        kind: null,
+        profile: r.name,
+        features: r.features,
+        groups: r.groups,
+        files: r.files.map(rel),
+      });
+    return;
   }
   if (/\.dxf$/i.test(ref))
     throw new Error(
@@ -764,7 +951,7 @@ async function measureCommand({ o, ref }) {
           .split(k === 'line' ? ';' : ',')
           .filter(Boolean)
       : [];
-  return measure(ref, {
+  const r = await measure(ref, {
     along: o.along,
     at: list('at'),
     line: list('line'),
@@ -773,7 +960,17 @@ async function measureCommand({ o, ref }) {
     licence: o.licence || o.license,
     force: !!o.force,
     pictures: !o['no-pictures'],
+    quiet: !!o.json,
   });
+  // --json: the report as data, its files by their paths in the workspace
+  if (o.json)
+    printData({
+      subject: ref,
+      kind: null,
+      ...r,
+      drawing: r.drawing && rel(r.drawing),
+      rules: r.rules && { ...r.rules, file: rel(r.rules.file) },
+    });
 }
 
 // The commands that build a design, an object or an assembly, and do what they do with it: check, preview, export,
@@ -797,7 +994,12 @@ async function designCommand({ cmd, pos, ref }) {
       return;
     }
   }
+  if (cmd === 'match') matchTol(); // (a --tol that is no distance is refused before anything is built)
+  // (cad animate too, with --progress: a mechanism's build works out every state, which can take minutes, issue #542)
+  if (cmd === 'check' || cmd === 'animate') showProgress({ stage: 'step', text: `building ${d.name}` });
   const b = opt('part') ? pick(await build(d, set), { part: opt('part') }) : await build(d, set);
+  if (cmd === 'check')
+    showProgress({ stage: 'step', text: `checking ${d.name}: how it prints, its fixings and analyses` });
   const tag = `${d.variant ? `-${d.variant}` : ''}${suffix(set)}${opt('part') ? `-${opt('part')}` : ''}`; // in file names
   const title = `${b.object.title || b.object.name}${d.variant ? ` (${d.variant})` : ''}`,
     version = b.object.version || '0.0.0';
@@ -808,8 +1010,8 @@ async function designCommand({ cmd, pos, ref }) {
     const file = pos[2];
     if (!file || file.startsWith('--'))
       throw new Error(`usage: cad match ${ref} <model.stl|model.3mf> [--tol 0.2] [--place "rz90 t1,2,3"]`);
-    const tol = opt('tol') ? Number(opt('tol')) : (printer(b, d).fit ?? 0.2);
-    const ok = await match(b, d, file, {
+    const tol = matchTol() ?? printer(b, d).fit ?? 0.2;
+    const r = await match(b, d, file, {
       place: opt('place'),
       tol,
       samples: Number(opt('samples')) || 20000,
@@ -817,8 +1019,12 @@ async function designCommand({ cmd, pos, ref }) {
       title: `${title} ${version}`,
       tag,
       pictures: !opt('no-pictures'),
+      quiet: !!opt('json'),
     });
-    process.exitCode = ok ? 0 : 1;
+    // --json: the report as data, exit 1 as with words when the design is outside the tolerance
+    if (opt('json'))
+      printData({ subject: `${d.project}/${d.name}`, kind: 'object', version, ...r, pictures: r.pictures.map(rel) });
+    process.exitCode = r.ok ? 0 : 1;
     return;
   }
 
@@ -845,6 +1051,7 @@ async function designCommand({ cmd, pos, ref }) {
               expr: e.expr || null,
               rule: e.rule || null,
               ...(e.source ? { source: e.source, kind: e.kind || null } : {}),
+              ...(e.printer ? { printer: e.printer } : {}), // (the printer that printer.<rule> stands for)
               read: read.has(e.name),
             })),
           },
@@ -858,10 +1065,14 @@ async function designCommand({ cmd, pos, ref }) {
       left = b.entries.length - shown.length;
     for (const e of shown)
       console.log(
-        `${e.name.padEnd(18)} ${`${fmt(e.value)} ${e.unit || ''}`.padEnd(14)} ${e.expr ? `= ${e.expr}  ` : ''}${e.rule || ''}${e.source ? `  [${e.kind ? `${e.kind}: ` : ''}${e.source}]` : ''}${e.set ? '  (set)' : ''}`,
+        `${shownName(e).padEnd(18)} ${`${fmt(e.value)} ${e.unit || ''}`.padEnd(14)} ${e.expr ? `= ${e.expr}  ` : ''}${e.rule || ''}${e.source ? `  [${e.kind ? `${e.kind}: ` : ''}${e.source}]` : ''}${e.set ? '  (set)' : ''}`,
       );
     if (left) {
-      const from = [...new Set(b.entries.filter((e) => !read.has(e.name)).map((e) => e.name.split('.')[0]))];
+      const from = [
+        ...new Set(
+          b.entries.filter((e) => !read.has(e.name)).map((e) => shownName({ ...e, name: e.name.split('.')[0] })),
+        ),
+      ];
       const named = from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from.at(-1)}` : from[0];
       console.log(
         `(${left} more rule${left === 1 ? '' : 's'} of ${named} that ${d.name} doesn't read: npx cad rules ${ref} --all lists every one. The checks read some of them, such as the printer's bed)`,
@@ -873,10 +1084,16 @@ async function designCommand({ cmd, pos, ref }) {
   if (cmd === 'check') {
     say(`${title} ${version}${Object.keys(set).length ? ` (${suffix(set).slice(1)})` : ''}`);
     const { about, findings } = await checkObject(d, b, { set, tag }); // (lib/check.mjs: one list, for any program)
-    const failed = report(findings, about);
-    if (b.object.orientation) say(`  orientation: ${b.object.orientation}`);
-    if (b.parts.length > 1)
-      say(`  parts: ${b.parts.map((p) => `${p.name}${p.role === 'support' ? ' (support)' : ''}`).join(', ')}`);
+    // the first time a design uses a topic whose notes for agents the workspace lacks, the command that writes them
+    findings.push(...topicHints(topicsOf({ object: b.object, source: fs.readFileSync(d.js, 'utf8') })));
+    const failed = report(findings, about, {
+      after: [
+        ...(b.object.orientation ? [`  orientation: ${b.object.orientation}`] : []),
+        ...(b.parts.length > 1
+          ? [`  parts: ${b.parts.map((p) => `${p.name}${p.role === 'support' ? ' (support)' : ''}`).join(', ')}`]
+          : []),
+      ],
+    });
     process.exitCode = failed ? 1 : 0;
     return;
   }
@@ -886,6 +1103,18 @@ async function designCommand({ cmd, pos, ref }) {
       throw new Error(
         `${d.project}/${d.name} isn't a lamina mechanism: cad animate plays the sequence of one made with flexures.lamina()`,
       );
+    // The mechanism's own checks that fail are said before the files, which stay the last lines, and the command ends
+    // with exit 1: the sequence is still drawn, as it shows what the mechanism does (before issue #542 a mechanism
+    // that failed its checks was animated without a word of them)
+    const failed = (b.mechanism.findings || []).filter((x) => x.level === 'fail');
+    if (failed.length) {
+      const count = failed.length === 1 ? 'one of its own checks fails' : `${failed.length} of its own checks fail`;
+      endProgress();
+      console.log(`${ref}: ${count} (cad check ${ref} says them all); its sequence is drawn as it is`);
+      for (const x of failed) console.log(`  ✗ ${x.text}`);
+      process.exitCode = 1;
+    }
+    showProgress({ stage: 'step', text: `drawing ${d.name}'s sequence` });
     const out = paths.preview(d.project, `${d.name}${tag}-sequence.svg`);
     writeOutput(
       out,
@@ -900,6 +1129,7 @@ async function designCommand({ cmd, pos, ref }) {
       html = paths.preview(d.project, `${d.name}${tag}-player.html`);
     writeOutput(json, JSON.stringify(data));
     writeOutput(html, playerHtml(data));
+    endProgress();
     console.log(out);
     console.log(json);
     return console.log(html);
@@ -921,6 +1151,9 @@ async function designCommand({ cmd, pos, ref }) {
       out,
       explode: !!opt('explode'),
     });
+    // --json: the picture it drew, by its path in the workspace
+    if (opt('json'))
+      return printData({ subject: `${d.project}/${d.name}`, kind: 'object', version, files: [rel(out)] });
     return console.log(out);
   }
 
@@ -951,7 +1184,7 @@ async function designCommand({ cmd, pos, ref }) {
     if (opt('json'))
       return console.log(
         JSON.stringify(
-          { object: `${d.project}/${d.name}`, version, file: path.relative(WS, out), findings: notes },
+          answer({ object: `${d.project}/${d.name}`, version, file: path.relative(wsRoot(), out), findings: notes }),
           null,
           2,
         ),
@@ -1016,8 +1249,14 @@ async function editVariables(ref) {
     }),
   );
   const r = await setVariables(ref, changes, { create: !!opt('new'), dryRun: !!opt('dry-run') });
-  if (opt('json')) return console.log(JSON.stringify(r));
-  console.log(`${r.dryRun ? `dry run, nothing written: would set` : 'set'} ${r.changed.join(', ')} in ${rel(r.file)}`);
+  // the answer every edit gives (edited): its file by its path in the workspace, each change, the checks; and, kept a
+  // release beside them, the names it changed (issue #505)
+  edited(
+    r,
+    'set',
+    { changed: r.changed },
+    `${r.dryRun ? 'would set' : 'set'} ${r.changed.join(', ')} in ${rel(r.file)}`,
+  );
 }
 
 // cad add item --object tray --set legend=007: each value read by the object's variable's kind, as cad set reads it
@@ -1101,7 +1340,7 @@ async function editAssembly(what, ref) {
       screw: typeof opt('screw') === 'string' ? opt('screw') : undefined,
       dryRun: !!opt('dry-run'),
     });
-    if (opt('json')) return console.log(JSON.stringify(r));
+    if (opt('json')) return console.log(JSON.stringify(answer({ subject: ref, kind: 'assembly', ...r, findings: [] })));
     if (r.dryRun) console.log('dry run, nothing written:');
     for (const x of r.added)
       console.log(
@@ -1139,6 +1378,13 @@ async function editAssembly(what, ref) {
         `give the pose's name once: --name open or id=open (got ${[typeof opt('name') === 'string' ? `--name ${opt('name')}` : null, ...ids].filter(Boolean).join(' and ')})`,
       );
     const poseName = typeof opt('name') === 'string' ? opt('name') : ids.length ? ids[0].slice('id='.length) : '';
+    // (a joint with no value, or a value with no joint, is refused by name: "j9" alone ended in an error of Node's)
+    const odd = pairs.find((p) => !/^[^=]+=./.test(p));
+    if (odd)
+      throw new CadError(
+        'command.usage',
+        `cad add pose: "${odd}" isn't joint=value. Give each joint the pose moves with its value, as hinge=90 (usage: cad add pose <project>/<assembly> --name open hinge=90 [joint=value …])`,
+      );
     if (!poseName || !pairs.length)
       throw new Error(
         'usage: cad add pose <project>/<assembly> --name open hinge=90 [joint=value …] (or id=open for --name)',
@@ -1184,7 +1430,7 @@ function pairsOf(list, what) {
     return [p.slice(0, i).trim(), parseSetting(p.slice(i + 1))];
   });
 }
-const rel = (f) => path.relative(WS, f).split(path.sep).join('/');
+const rel = (f) => path.relative(wsRoot(), f).split(path.sep).join('/');
 const shownValue = (v) =>
   v === undefined
     ? 'nothing'
@@ -1196,8 +1442,14 @@ function edited(r, command, extra = {}, head = null) {
   if (opt('json'))
     return console.log(
       JSON.stringify(
-        {
+        answer({
           command,
+          // (by the file it edits: an assembly cad new has not written yet is one all the same)
+          kind: /(^|\/)assemblies\//.test(rel(r.file))
+            ? 'assembly'
+            : /(^|\/)objects\//.test(rel(r.file))
+              ? 'object'
+              : 'project',
           file: rel(r.file),
           written: r.written,
           ...(r.dryRun ? { dryRun: true } : {}),
@@ -1205,7 +1457,7 @@ function edited(r, command, extra = {}, head = null) {
           ...extra,
           changes: r.changes,
           findings: r.findings,
-        },
+        }),
         null,
         2,
       ),
@@ -1357,6 +1609,22 @@ async function removeOrMove(cmd, ref, what) {
   );
 }
 
+// --depth N: how many levels of what a value reads cad why explains; 0 is the value alone, and with no --depth it is
+// why()'s own. Anything but a whole number, 0 or more, is refused: 0 and a word both printed the whole tree before
+function depthAsked() {
+  const d = opt('depth');
+  if (d === undefined) return undefined;
+  if (!/^\d+$/.test(String(d)))
+    throw new CadError(
+      'option.value',
+      `--depth takes a whole number of levels, 0 (the value alone) or more (got "${d}")`,
+    );
+  return Number(d);
+}
+
+// A name as cad why and cad rules show it: printer.<rule> with the printer it stands for, "printer.line (x1c)"
+const shownName = (e) => (e.printer ? `${e.name} (${e.printer})` : e.name);
+
 // cad why <project>/<object>.<name>: the value, and what it reads, down to the rules (estimates marked)
 async function explainValue(ref) {
   const m = /^([^/]+\/[^.]+)\.(.+)$/.exec(ref || '');
@@ -1364,13 +1632,13 @@ async function explainValue(ref) {
     throw new Error(
       'usage: cad why <project>/<object>.<variable> (or .<set>.<rule>), e.g. cad why keyboard/case.depth',
     );
-  const tree = await why(m[1], m[2], { depth: Number(opt('depth')) || 12 });
+  const tree = await why(m[1], m[2], { depth: depthAsked() });
   if (opt('json')) return console.log(JSON.stringify(tree, null, 2));
   const line = (n, pad) => {
     const about = n.kind ? `  [${n.kind === 'estimate' ? 'ESTIMATE' : n.kind}${n.source ? `: ${n.source}` : ''}]` : '';
     const where = n.via ? `  (${n.object})` : '';
     console.log(
-      `${pad}${n.name} = ${fmt(n.value)}${n.unit ? ` ${n.unit}` : ''}${n.expr ? `  = ${n.expr}` : ''}${where}${n.seen ? '  (above)' : ''}${about}`,
+      `${pad}${shownName(n)} = ${fmt(n.value)}${n.unit ? ` ${n.unit}` : ''}${n.expr ? `  = ${n.expr}` : ''}${where}${n.seen ? '  (above)' : ''}${about}`,
     );
     if (!n.seen && n.rule && !pad) console.log(`  ${n.rule}`);
     if (n.problem) {
@@ -1429,8 +1697,12 @@ async function board(cmd, d, b, { title, version, tag }) {
     say(`${title} ${version}`);
     // (lib/check.mjs: a board's findings are put together where an object's are, so it gets the same warnings)
     const { about, findings } = await checkObject(d, b);
-    const failed = report(findings, about);
-    if (b.object.orientation) say(`  ${b.object.orientation}`);
+    findings.push(...topicHints(topicsOf({ object: b.object, source: fs.readFileSync(d.js, 'utf8') }))); // (as an object's check)
+    const failed = report(
+      findings,
+      { kind: 'board', ...about },
+      { after: b.object.orientation ? [`  ${b.object.orientation}`] : [] },
+    );
     process.exitCode = failed ? 1 : 0;
     return;
   }
@@ -1446,6 +1718,8 @@ async function board(cmd, d, b, { title, version, tag }) {
       .join(' × ');
     const out = paths.preview(d.project, `${d.name}${tag}.png`);
     await preview(b.parts, { title: `${title} ${version}`, meta: `${size} mm · a circuit board`, out, explode: false });
+    if (opt('json'))
+      return printData({ subject: `${d.project}/${d.name}`, kind: 'board', version, files: [top, sch, out].map(rel) });
     return console.log(`${top}\n${sch}\n${out}`);
   }
   // export: exports/<project>/<name>-fab.zip (Gerbers, drills, BOM, placement: upload it to JLCPCB as it is), KiCad's
@@ -1474,7 +1748,13 @@ async function board(cmd, d, b, { title, version, tag }) {
   if (opt('json'))
     return console.log(
       JSON.stringify(
-        { object: `${d.project}/${d.name}`, version, files: written.map((f) => path.relative(WS, f)), findings: done },
+        answer({
+          kind: 'board',
+          object: `${d.project}/${d.name}`,
+          version,
+          files: written.map((f) => path.relative(wsRoot(), f)),
+          findings: done,
+        }),
         null,
         2,
       ),
@@ -1491,12 +1771,12 @@ async function assembly(cmd, ref) {
   // before the build would fail on it (issue #523; any other command is refused by the build). A key the schema does
   // not list fails beside the other findings, as it always has.
   if (cmd === 'check') {
-    const file = path.relative(WS, assemblyPath(ref)),
+    const file = path.relative(wsRoot(), assemblyPath(ref)),
       json = readJson(assemblyPath(ref)),
       bad = [...schemaFindings(json, 'assembly', file), ...duplicateIds(json, file)].filter(stopsBuild);
     if (bad.length) {
       say(`${json && typeof json.title === 'string' ? json.title : ref}`);
-      report(bad, { assembly: ref, kind: json?.kind || 'fit' });
+      report(bad, assemblyAbout({ assembly: ref, kind: json?.kind || 'fit' }));
       process.exitCode = 1;
       return;
     }
@@ -1505,6 +1785,18 @@ async function assembly(cmd, ref) {
   const set = sets(),
     overrides = assemblyOverrides(ref, set),
     setTag = suffix(set); // (in file names, as an object's)
+  // The first check in a workspace builds every part and measures every pair that touches: minutes for a machine.
+  // Said once, before it starts, where the progress line would show (a terminal, or --progress); the overlaps kept
+  // (.cache/overlaps.json) are what a check before this one left
+  if (
+    cmd === 'check' &&
+    !opt('json') &&
+    (process.stderr.isTTY || opt('progress')) &&
+    !fs.existsSync(paths.cache('overlaps.json'))
+  )
+    process.stderr.write(
+      `The first check of an assembly builds every part and checks each pair that touches: it can take minutes. What it works out is kept (.cache), so later checks take seconds. To start smaller, check one part first (cad check ${ref.split('/')[0]}/<part>).\n`,
+    );
   const s = await buildAssembly(ref, [], overrides, { pose, progress: showProgress }),
     a = s.a,
     title = `${a.title || s.name}${pose ? ` (${pose})` : ''}${setTag ? ` (${setTag.slice(1)})` : ''}`;
@@ -1524,7 +1816,8 @@ async function assembly(cmd, ref) {
         steps: sweepAll ? sweepSteps() : undefined,
         progress: showProgress,
       });
-    process.exitCode = report(findings, about) ? 1 : 0;
+    findings.push(...topicHints(topicsOf({ assembly: a }))); // (as an object's check: lib/agents.mjs)
+    process.exitCode = report(findings, assemblyAbout(about)) ? 1 : 0;
     return;
   }
   if (cmd === 'animate') {
@@ -1583,7 +1876,8 @@ async function assembly(cmd, ref) {
       built,
     });
     // each motor at work beside it: its curve with the working point, and the torque through its train (said before
-    // the picture, which stays the last line, for whatever reads it)
+    // the picture, which stays the last line, for whatever reads it; with --json, every file in one answer)
+    const drawn = [];
     if (s.motion?.drives?.length && !pose && !opt('explode') && !check) {
       const { motorWork, workCurve, trainSvg } = await import('./motorsvg.mjs');
       for (const w of motorWork(s)) {
@@ -1593,10 +1887,12 @@ async function assembly(cmd, ref) {
         ]) {
           const file = paths.preview(s.project, `${s.name}-${w.id}-${kind}.svg`);
           writeOutput(file, svg);
-          console.log(file);
+          drawn.push(file);
+          say(file);
         }
       }
     }
+    if (opt('json')) return printData({ subject: ref, kind: 'assembly', files: [...drawn, out].map(rel) });
     return console.log(out);
   }
   if (cmd === 'export') {
@@ -1626,9 +1922,14 @@ async function assembly(cmd, ref) {
             { material: printMaterial(s.project, s.a.packed?.material), bed: printBed(s.project), title },
           ),
     );
-    report(asStl ? stlNotes(printed) : filamentNotes(printed, fil));
+    // (with --json the file is in the answer, not a line after it, so what is printed reads as JSON: issue #504)
+    report(asStl ? stlNotes(printed) : filamentNotes(printed, fil), {
+      subject: ref,
+      kind: 'assembly',
+      file: path.relative(wsRoot(), out),
+    });
     if (opt('open')) openInSlicer(out);
-    return console.log(out);
+    return opt('json') ? undefined : console.log(out);
   }
   const link = async () => {
     const l = await assemblyLink(s, {
@@ -1704,6 +2005,7 @@ async function printLinks(l) {
           : 'For short links, add "shorten": "gist" to "targets" in cad.config.json: each model you share is then stored in a secret GitHub Gist (needs the gh command, signed in).'
       }`,
     );
+  if (opt('json')) return printLinkData(l); // (the notes above on stderr, as with words)
   // One link: the page picks which parts go in a download (all of them, one key, only the case)
   if (opt('md'))
     return console.log(
@@ -1718,7 +2020,7 @@ async function printLinks(l) {
     const f = keepLinks(l);
     if (f)
       return console.log(
-        `  links in ${path.relative(WS, f)} (--md: one ${hasTarget('shorten') ? 'short ' : ''}link for chat; --long: print them)`,
+        `  links in ${path.relative(wsRoot(), f)} (--md: one ${hasTarget('shorten') ? 'short ' : ''}link for chat; --long: print them)`,
       );
   }
   console.log(`  view  ${l.view}`);
@@ -1726,41 +2028,64 @@ async function printLinks(l) {
   console.log(`  3mf   ${l['3mf']}`);
 }
 
+// cad link --json (and cad show): the link as data. Its title and version, which design it is (src) and whether that
+// is a release, the long link's size, and the links themselves (with the one Markdown line --md prints) where they are
+// short or --long or --md asks for them; else the file of .cache/links they are kept in, as the words say it (a long
+// link is the whole model, megabytes for a keyboard)
+function printLinkData(l) {
+  const isRelease = !l.src.includes('+'),
+    md = `**${[l.title, l.version].filter(Boolean).join(' ')}**${isRelease ? '' : ' (not a release)'}: [View and download](${l.view})`,
+    kept = !l.short && !opt('long') && !opt('md') ? keepLinks(l) : null,
+    links = kept ? { file: rel(kept) } : { markdown: md, view: l.view, stl: l.stl, '3mf': l['3mf'] };
+  return printData({
+    title: l.title,
+    version: l.version,
+    src: l.src,
+    release: isRelease,
+    short: !!l.short,
+    size: l.size,
+    ...(l.steps ? { steps: l.steps } : {}),
+    ...links,
+  });
+}
+
 // ---------- versions ----------
 const today = () => new Date().toISOString().slice(0, 10);
 
 // cad release: each release (lib/releases.mjs) said as it is about to be made, and again once tagged
-function releaseRun({ o, ref }) {
-  return release(
-    ref,
-    {
-      message: o.m,
-      bump: o.bump,
-      force: !!o.force,
-      dryRun: !!o['dry-run'],
-      push: !!o.push,
-      trailer: o.trailer,
-      all: !!o.all,
+async function releaseRun({ o, ref }) {
+  const options = {
+    message: o.m,
+    bump: o.bump,
+    force: !!o.force,
+    dryRun: !!o['dry-run'],
+    push: !!o.push,
+    trailer: o.trailer,
+    all: !!o.all,
+  };
+  // --json: nothing said as it goes; the releases made (or, with --dry-run, that would be) as data once done
+  if (o.json) {
+    const { releases } = await release(ref, options);
+    return printData({ kind: kindOf(ref), ...(options.dryRun ? { dryRun: true } : {}), releases });
+  }
+  return release(ref, options, {
+    onPlan: (r) => {
+      if (r.objects)
+        return console.log(
+          `${r.tag} (${r.kind}): ${Object.entries(r.objects)
+            .map(([n, v]) => `${n}@${v}`)
+            .join(', ')}`,
+        );
+      console.log(`${r.tag} (${r.kind}${r.from ? `, from ${r.from}` : ''})`);
+      for (const x of r.reasons) console.log(`  ${x.kind.padEnd(5)} ${x.text}`);
     },
-    {
-      onPlan: (r) => {
-        if (r.objects)
-          return console.log(
-            `${r.tag} (${r.kind}): ${Object.entries(r.objects)
-              .map(([n, v]) => `${n}@${v}`)
-              .join(', ')}`,
-          );
-        console.log(`${r.tag} (${r.kind}${r.from ? `, from ${r.from}` : ''})`);
-        for (const x of r.reasons) console.log(`  ${x.kind.padEnd(5)} ${x.text}`);
-      },
-      onTagged: (r) =>
-        console.log(
-          r.objects // (a project's release)
-            ? `tagged ${r.tag}`
-            : `tagged ${r.tag}${r.pushed ? ' and pushed' : ' (not pushed: --push, or git push --follow-tags)'}`,
-        ),
-    },
-  );
+    onTagged: (r) =>
+      console.log(
+        r.objects // (a project's release)
+          ? `tagged ${r.tag}`
+          : `tagged ${r.tag}${r.pushed ? ' and pushed' : ' (not pushed: --push, or git push --follow-tags)'}`,
+      ),
+  });
 }
 
 // The object's variants, one a line: name, then its inputs
@@ -1777,10 +2102,15 @@ function variants(d) {
     );
 }
 
-// Two variants or releases side by side in one preview, the second to the right of the first
+// Two variants or releases side by side in one preview, the second to the right of the first. --set builds both sides
+// at the values given, and the picture's name and title say so: before issue #542 the picture kept the name of the
+// two as they are filed, and replaced it
 async function compareVariants(d, a, b) {
   if (!a || !b) throw new Error('usage: cad compare <project>/<object> <variant or version> <variant or version>');
-  const one = async (x) => build(/^\d+\.\d+\.\d+$/.test(x) ? materialise(d, x) : { ...d, variant: x }, sets());
+  const set = sets(),
+    setTag = suffix(set); // (in the file's name, as a check's or a preview's)
+  const one = async (x) =>
+    build(/^\d+\.\d+\.\d+$/.test(x) ? materialise(d, x) : { ...d, variant: variantName(x) }, set);
   const [A, B] = [await one(a), await one(b)];
   const { bounds } = await import('@rulecad/printcheck');
   const gap = (bounds(A.triangles).size[0] + bounds(B.triangles).size[0]) / 4,
@@ -1790,20 +2120,35 @@ async function compareVariants(d, a, b) {
     ...A.parts.map((p) => ({ ...p, item: a, label: `${a}: ${p.label}` })),
     ...B.parts.map((p) => moved({ ...p, item: b, label: `${b}: ${p.label}` })),
   ];
-  const out = paths.preview(d.project, `${d.name}-${a}-vs-${b}.png`);
+  const out = paths.preview(d.project, `${d.name}-${a}-vs-${b}${setTag}.png`);
   await preview(parts, {
-    title: `${A.object.title || d.name}: ${a} and ${b}`,
-    meta: `${a} on the left, ${b} on the right`,
+    title: `${A.object.title || d.name}: ${a} and ${b}${setTag ? ` (${setTag.slice(1)})` : ''}`,
+    meta: `${a} on the left, ${b} on the right${setTag ? `, both built with ${setTag.slice(1)}` : ''}`,
     out,
     explode: false,
   });
+  if (opt('json'))
+    return printData({
+      subject: `${d.project}/${d.name}`,
+      kind: 'object',
+      left: a,
+      right: b,
+      ...(setTag ? { set } : {}),
+      files: [rel(out)],
+    });
   console.log(out);
 }
 
 // cad status: each project and its objects, from lib/status.mjs status()
 async function statusRun(project) {
+  // --json: the projects status() gives, each object with its last release and what changed since (the workspace's
+  // own folder left out: the paths a program reads are the workspace's, issue #505)
+  if (opt('json')) {
+    const { projects: list } = await status(project ?? null);
+    return printData({ subject: project ?? null, kind: project ? 'project' : null, projects: list });
+  }
   if (!project && !projects().length)
-    return console.log(`no projects in ${WS} yet: cad new <project>/<object> starts one`);
+    return console.log(`no projects in ${wsRoot()} yet: cad new <project>/<object> starts one`);
   printStatus(await status(project ?? null));
 }
 function printStatus(st) {
@@ -1813,12 +2158,13 @@ function printStatus(st) {
       console.log(
         `  ${x.name.padEnd(16)} ${x.last ? x.last.padEnd(8) : 'unreleased'} ${x.kind === 'first' ? '' : x.kind ? `changed since: needs a ${x.kind} release` : 'up to date'}`,
       );
+    // (designs in objects/ that project.json leaves out: named, so a project shows all it holds, issue #442)
+    if (p.unlisted?.length) console.log(`  not listed in project.json: ${p.unlisted.join(', ')}`);
   }
 }
 
 async function machineCommand(what, ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly(what, ref);
   const m = await import('./machine.mjs'),
     s = await buildAssembly(ref);
   if (what === 'machine') {
@@ -1843,12 +2189,14 @@ async function machineCommand(what, ref) {
   if (opt('json')) {
     console.log(
       JSON.stringify(
-        {
+        answer({
+          subject: ref,
+          kind: 'assembly',
           ok: r.ok,
           findings: r.findings,
           ...(r.time ? { time: r.time } : {}),
           ...(r.ok ? { file: m.writePlot(s, r, base).file } : {}),
-        },
+        }),
         null,
         2,
       ),
@@ -1859,8 +2207,8 @@ async function machineCommand(what, ref) {
   report(r.findings, { assembly: ref, title: `${ref}: ${base}` });
   if (r.ok) {
     const w = m.writePlot(s, r, base);
-    console.log(path.relative(WS, w.file));
-    console.log(path.relative(WS, w.preview));
+    console.log(path.relative(wsRoot(), w.file));
+    console.log(path.relative(wsRoot(), w.preview));
   }
   process.exitCode = failed ? 1 : 0;
 }
@@ -1877,7 +2225,14 @@ async function gaitPlot(m, s, ref) {
   if (opt('json')) {
     console.log(
       JSON.stringify(
-        { ok: r.ok, findings: r.findings, time: r.time, ...(r.ok ? { file: m.writeGait(s, r).file } : {}) },
+        answer({
+          subject: ref,
+          kind: 'assembly',
+          ok: r.ok,
+          findings: r.findings,
+          time: r.time,
+          ...(r.ok ? { file: m.writeGait(s, r).file } : {}),
+        }),
         null,
         2,
       ),
@@ -1888,15 +2243,37 @@ async function gaitPlot(m, s, ref) {
   report(r.findings, { assembly: ref, title: `${ref}: its gait` });
   if (r.ok) {
     const w = m.writeGait(s, r);
-    console.log(path.relative(WS, w.file));
-    console.log(path.relative(WS, w.preview));
+    console.log(path.relative(wsRoot(), w.file));
+    console.log(path.relative(wsRoot(), w.preview));
   }
   process.exitCode = r.ok ? 0 : 1;
 }
 
+// What a command that takes an assembly (cad kit, plates, order, list, beams, frame, machine, plot) says of a name that
+// is none: that it is an object, where it is one, named in any way a design is (its variant, its release or its file's
+// path with it; before issue #542 they said there was nothing of that name), else that there is nothing of that name.
+// The object is looked for as it is named and then without its variant: a variant whose name a design may not be built
+// under (home/box:../up, lib/names.mjs variantName) still names an object, and none of these commands builds it
+function needsAssembly(what, ref) {
+  if (isAssembly(ref)) return;
+  const named = String(ref).split('@')[0];
+  let object = null;
+  for (const name of new Set([named, named.replace(/:[^:]*$/, '')])) {
+    try {
+      object ??= locate(name);
+    } catch {
+      // (no object by that name)
+    }
+  }
+  throw new Error(
+    object
+      ? `cad ${what} works on an assembly (<project>/<assembly>), and ${object.project}/${object.name} is an object: name the assembly it is built into (cad new ${object.project}/<name> --assembly starts one)`
+      : `cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`,
+  );
+}
+
 async function platesCommand(what, ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly(what, ref);
   const s = await buildAssembly(ref);
   if (what === 'order') {
     const { orderOf, orderText, stepPictures } = await import('./order.mjs'),
@@ -1920,7 +2297,7 @@ async function platesCommand(what, ref) {
         const st = fb.steps[n - 1],
           out = paths.preview(s.project, `${s.name}-step-${String(n).padStart(2, '0')}.png`);
         await preview(parts, { title: `${s.a.title || s.name}: step ${n} of ${fb.steps.length}`, meta: st.text, out });
-        console.log(path.relative(WS, out));
+        console.log(path.relative(wsRoot(), out));
       }
       return;
     } // (numbered as the frame's build is)
@@ -1934,7 +2311,7 @@ async function platesCommand(what, ref) {
           meta: st.text,
           out,
         });
-        console.log(path.relative(WS, out));
+        console.log(path.relative(wsRoot(), out));
       }
     }
     return;
@@ -1958,7 +2335,7 @@ async function platesCommand(what, ref) {
     results.push({ name: p.name, findings: await checkPlate(`${s.project}/${p.name}`) });
   const jigRows = jigs
     ? {
-        plates: jigs.plates.map((p) => ({ ...p, file: path.relative(WS, p.file) })),
+        plates: jigs.plates.map((p) => ({ ...p, file: path.relative(wsRoot(), p.file) })),
         count: jigs.jigs.length,
         grams: +jigs.jigs.reduce((t, x) => t + x.grams, 0).toFixed(1),
         findings: jigs.findings,
@@ -1970,7 +2347,8 @@ async function platesCommand(what, ref) {
   if (opt('json')) {
     console.log(
       JSON.stringify(
-        {
+        answer({
+          kind: 'assembly',
           assembly: ref,
           bed: r.bed,
           gap: r.gap,
@@ -1980,7 +2358,7 @@ async function platesCommand(what, ref) {
           findings: r.findings,
           checks: results,
           ...(jigRows ? { jigs: jigRows } : {}),
-        },
+        }),
         null,
         2,
       ),
@@ -2014,6 +2392,18 @@ async function platesCommand(what, ref) {
   process.exitCode = fails ? 1 : 0;
 }
 
+// cad match --tol <mm>: how far the model may stand off the design, a distance above 0; undefined when not given (the
+// printer's fit is used). Before issue #542 `--tol abc` was read as "not a number", which no distance is within, so a
+// perfect match failed
+function matchTol() {
+  const v = opt('tol');
+  if (v == null) return undefined;
+  const n = Number(v);
+  if (String(v).trim() === '' || !Number.isFinite(n) || !(n > 0))
+    throw new Error(`--tol takes a distance in mm, above 0, as --tol 0.2 (got "${v}")`);
+  return n;
+}
+
 // cad check --sweep --steps <n>: how many steps each joint is swept in, a whole number 1 or more (24 when not given)
 function sweepSteps() {
   const v = opt('steps');
@@ -2028,11 +2418,10 @@ function sweepSteps() {
 
 // cad kit: the folder to build an assembly from, without the model (lib/kit.mjs)
 async function kitCommand(ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad kit works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly('kit', ref);
   // (laying out its plates reads the printer's rule set: a fresh workspace gets its own copy in rules/, as cad plates
   // gives it, and the kit says which it copied)
-  const rulesDir = path.join(WS, 'rules'),
+  const rulesDir = path.join(wsRoot(), 'rules'),
     had = new Set(fs.existsSync(rulesDir) ? fs.readdirSync(rulesDir) : []);
   const s = await buildAssembly(ref),
     { writeKit } = await import('./kit.mjs');
@@ -2042,7 +2431,7 @@ async function kitCommand(ref) {
     .map((f) => `rules/${f}`);
   const shown = {
     assembly: ref,
-    dir: path.relative(WS, r.dir),
+    dir: path.relative(wsRoot(), r.dir),
     files: r.files,
     copied,
     plates: r.plates.map(({ name, material, filament, parts, grams, minutes, file, issues }) => ({
@@ -2081,12 +2470,11 @@ async function kitCommand(ref) {
     );
 }
 
-// cad frame --size --write: the design it would write, built and checked as cad check checks it; refused, naming the
-// failing checks (each code and how many, the first three in full), where any check would fail
-async function refuseFailing(ref, next) {
-  const n = await buildAssembly(ref, [], {}, { assembly: next }),
-    failing = assemblyFindings(n, { raw: next }).filter((x) => x.level === 'fail');
-  if (!failing.length) return;
+// cad frame --size: the design it would write (next, built as n), checked as cad check checks it: null where every check
+// passes, else what fails, in words (said: how many checks, by code; first: the first three in full)
+function failingAsWritten(next, n) {
+  const failing = assemblyFindings(n, { raw: next }).filter((x) => x.level === 'fail');
+  if (!failing.length) return null;
   const count = new Map();
   for (const x of failing) count.set(x.code ?? 'check', (count.get(x.code ?? 'check') ?? 0) + 1);
   const codes = [...count].map(([c, k]) => (k > 1 ? `${c} x${k}` : c)).join(', '),
@@ -2094,72 +2482,115 @@ async function refuseFailing(ref, next) {
       .slice(0, 3)
       .map((x) => x.text)
       .join('; ');
-  throw new Error(
-    `${ref}: with the sized profiles written in, cad check would fail ${failing.length} check${failing.length > 1 ? 's' : ''} (${codes}), so nothing is written. The first: ${first}. Fix what they name in the design, or leave the profile that breaks them out of frame.size.profiles, then size again`,
-  );
+  return { said: `cad check would fail ${failing.length} check${failing.length > 1 ? 's' : ''} (${codes})`, first };
+}
+
+// cad frame --size: the lightest profiles, with the figures of the frame as it would be written; --write writes them in
+async function sizeCommand(ref, file, raw, expandFrame) {
+  const { frameSizing, sizingChanges, writtenSizing, writeSizing, sizeOption } = await import('./framesize.mjs'),
+    { placeItems, jointValues } = await import('@rulecad/model-link'),
+    { mul } = await import('@rulecad/model-link/matrix');
+  const helpers = { placeItems, jointValues, mul },
+    s = await buildAssembly(ref),
+    tried = frameSizing(s, helpers, sizeOption(s) ?? undefined);
+  if (!tried)
+    throw new Error(`${ref} has no frame to size: its beams need joins between them, or "frame": { "supports" }`);
+  const write = !!opt('write');
+  if (write && !tried.ok)
+    throw new Error(
+      `${ref}: no profile in the list meets every limit, so nothing is written (cad frame ${ref} --size says how near it comes)`,
+    );
+  const changes = tried.ok && sizingChanges(tried),
+    next = () => writeSizing(raw, raw.frame?.kind != null ? expandFrame(raw, s.num).a : raw, tried);
+  if (!write) {
+    const { r, unwritten } = changes ? await sizedAsWritten(ref, tried, next, helpers) : { r: tried, unwritten: null };
+    return saySizing(ref, r, {
+      more: unwritten ? { unwritten } : {},
+      note: `(${sizingNote(ref, r, changes, unwritten)})`,
+    });
+  }
+  // the profiles drawn are already the ones chosen: nothing to write, and a generated frame stays generated
+  if (!changes)
+    return saySizing(ref, tried, {
+      more: { file: rel(file), written: false, unchanged: true },
+      note: `nothing written: every beam already has the profile chosen for it, so ${rel(file)} stays as it is`,
+    });
+  const a = next(),
+    built = await buildAssembly(ref, [], {}, { assembly: a });
+  const failing = failingAsWritten(a, built);
+  if (failing)
+    throw new Error(
+      `${ref}: with the sized profiles written in, ${failing.said}, so nothing is written. The first: ${failing.first}. Fix what they name in the design, or leave the profile that breaks them out of frame.size.profiles, then size again`,
+    );
+  const r = writtenSizing(tried, built, helpers);
+  if (!r.asWritten.ok) {
+    const w = r.asWritten.worst;
+    throw new Error(
+      `${ref}: as written, the frame breaks its ${w.limit} limit at ${w.where} ${+w.ratio.toFixed(3)} times over (its beams move and change length with the profiles they meet), so nothing is written. Leave the profile that breaks it out of frame.size.profiles, then size again`,
+    );
+  }
+  if (opt('dry-run'))
+    // the sizing and the checks above, nothing written
+    return saySizing(ref, r, {
+      more: { file: rel(file), written: false, dryRun: true },
+      note: `dry run, nothing written: would write ${rel(file)}, which cad check passes`,
+    });
+  writeDesign(file, `${JSON.stringify(a, null, 2)}\n`); // (whole, never through a link: own-files.mjs)
+  return saySizing(ref, r, {
+    more: { file: path.relative(wsRoot(), file) },
+    note: `wrote ${path.relative(wsRoot(), file)}: ${r.rows.reduce((t, x) => t + x.beams.length, 0)} beams given their profiles${raw.frame?.kind != null ? ' (the generated frame written out expanded, as --expand does, as a generator takes one profile)' : ''}; their lines are kept (a deeper beam that would stand past the end of the one it meets moves along it), so check the joins and ends of any beam that changed size`,
+  });
+}
+
+// cad frame --size without --write, where a beam would change: the sizing with the figures of the frame as written (those
+// tried, where the profiles cannot be written in), and why --write would write nothing, null where it would write
+async function sizedAsWritten(ref, tried, next, helpers) {
+  const { writtenSizing } = await import('./framesize.mjs');
+  let a, built;
+  try {
+    a = next();
+    built = await buildAssembly(ref, [], {}, { assembly: a });
+  } catch (e) {
+    // (a fault in the code is thrown on, not said as a design that cannot be written)
+    if (e instanceof TypeError || e instanceof ReferenceError) throw e;
+    return { r: tried, unwritten: `the profiles cannot be written in: ${e.message}` };
+  }
+  const r = writtenSizing(tried, built, helpers),
+    failing = failingAsWritten(a, built);
+  if (failing) return { r, unwritten: `with these profiles written in, ${failing.said}` };
+  return { r, unwritten: r.asWritten.ok ? null : 'as written, the frame breaks a limit it met as tried' };
+}
+
+// what cad frame --size ends with: how to write the profiles in, only where that changes something, else why not
+function sizingNote(ref, r, changes, unwritten) {
+  if (!r.ok) return 'nothing to write in: no profile in the list meets every limit';
+  if (!changes) return 'nothing to write in: every beam already has the profile chosen for it';
+  if (!r.asWritten) return `these figures are of the frame as drawn, as ${unwritten}`;
+  if (unwritten)
+    return `--write would write nothing: ${unwritten}. Leave the profile that breaks it out of frame.size.profiles, or fix the design`;
+  return `cad frame ${ref} --size --write writes these profiles into the assembly`;
+}
+
+// a sizing said: its data with --json (more added), else its table and a note under it
+async function saySizing(ref, r, { more = {}, note }) {
+  const { sizingText } = await import('./framesize.mjs');
+  if (opt('json')) {
+    const { ok, total, drawn, tried, search, rows: groups, limits, sags, turnedDown, unchecked, asWritten } = r,
+      said = { ok, total, drawn, tried, search, groups, limits, sags, turnedDown, unchecked };
+    return console.log(
+      JSON.stringify({ assembly: ref, ...said, ...(asWritten ? { asWritten } : {}), ...more }, null, 2),
+    );
+  }
+  console.log(`${opt('write') ? '' : `${ref}: `}${sizingText(r).join('\n')}\n${note}`);
 }
 
 // cad frame: a generated frame as it expands, and --expand writes the expansion into the assembly, to edit by hand
 async function frameCommand(ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad frame works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly('frame', ref);
   const { expandFrame, frameText } = await import('./framegen.mjs');
   const file = assemblyPath(ref),
     raw = readJson(file);
-  if (opt('size')) {
-    const { frameSizing, sizingText, writeSizing, sizeOption } = await import('./framesize.mjs'),
-      { placeItems, jointValues, mul } = await import('@rulecad/model-link');
-    const s = await buildAssembly(ref),
-      r = frameSizing(s, { placeItems, jointValues, mul }, sizeOption(s) ?? undefined);
-    if (!r)
-      throw new Error(`${ref} has no frame to size: its beams need joins between them, or "frame": { "supports" }`);
-    const rows = r.rows,
-      out = {
-        assembly: ref,
-        ok: r.ok,
-        total: r.total,
-        drawn: r.drawn,
-        tried: r.tried,
-        search: r.search,
-        groups: rows,
-        limits: r.limits,
-        unchecked: r.unchecked,
-      };
-    if (opt('write')) {
-      if (!r.ok)
-        throw new Error(
-          `${ref}: no profile in the list meets every limit, so nothing is written (cad frame ${ref} --size says how near it comes)`,
-        );
-      // the profiles drawn are already the ones chosen: nothing to write, and a generated frame stays generated
-      if (rows.every((x) => !x.roll && x.drawn.length === 1 && x.drawn[0] === x.profile.replace(/^profile-/, ''))) {
-        if (opt('json'))
-          return console.log(JSON.stringify({ ...out, file: rel(file), written: false, unchanged: true }, null, 2));
-        console.log(sizingText(r).join('\n'));
-        return console.log(
-          `nothing written: every beam already has the profile chosen for it, so ${rel(file)} stays as it is`,
-        );
-      }
-      const next = writeSizing(raw, raw.frame?.kind != null ? expandFrame(raw, s.num).a : raw, r);
-      await refuseFailing(ref, next);
-      if (opt('dry-run')) {
-        // the sizing and the checks above, nothing written
-        if (opt('json'))
-          return console.log(JSON.stringify({ ...out, file: rel(file), written: false, dryRun: true }, null, 2));
-        console.log(sizingText(r).join('\n'));
-        return console.log(`dry run, nothing written: would write ${rel(file)}, which cad check passes`);
-      }
-      writeDesign(file, `${JSON.stringify(next, null, 2)}\n`); // (whole, never through a link: own-files.mjs)
-      if (opt('json')) return console.log(JSON.stringify({ ...out, file: path.relative(WS, file) }, null, 2));
-      console.log(sizingText(r).join('\n'));
-      return console.log(
-        `wrote ${path.relative(WS, file)}: ${rows.reduce((t, x) => t + x.beams.length, 0)} beams given their profiles${raw.frame?.kind != null ? ' (the generated frame written out expanded, as --expand does, as a generator takes one profile)' : ''}; their lines are kept (a deeper beam that would stand past the end of the one it meets moves along it), so check the joins and ends of any beam that changed size`,
-      );
-    }
-    if (opt('json')) return console.log(JSON.stringify(out, null, 2));
-    return console.log(
-      `${ref}: ${sizingText(r).join('\n')}\n(cad frame ${ref} --size --write writes these profiles into the assembly)`,
-    );
-  }
+  if (opt('size')) return sizeCommand(ref, file, raw, expandFrame);
   if (raw.frame?.kind == null)
     throw new Error(
       `${ref} asks for no generated frame: give it "frame": { "kind": "box", "inside": [300, 300, 350], "profile": "2020-misumi-hfs5", "join": "blind" }`,
@@ -2183,9 +2614,9 @@ async function frameCommand(ref) {
   if (opt('expand')) {
     writeDesign(file, `${JSON.stringify(out, null, 2)}\n`); // (whole, never through a link: own-files.mjs)
     if (opt('json'))
-      return console.log(JSON.stringify({ assembly: ref, file: path.relative(WS, file), frame: m }, null, 2));
+      return console.log(JSON.stringify({ assembly: ref, file: path.relative(wsRoot(), file), frame: m }, null, 2));
     return console.log(
-      `wrote ${path.relative(WS, file)}: the ${m.kind} as ${m.beams.length + (m.moving ? 1 : 0)} beams, ${m.joins.length} joins and ${m.ends.length + m.panels.length} fittings, to edit by hand (its "frame" keeps only how it is solved)`,
+      `wrote ${path.relative(wsRoot(), file)}: the ${m.kind} as ${m.beams.length + (m.moving ? 1 : 0)} beams, ${m.joins.length} joins and ${m.ends.length + m.panels.length} fittings, to edit by hand (its "frame" keeps only how it is solved)`,
     );
   }
   if (opt('json')) return console.log(JSON.stringify({ assembly: ref, frame: m, expanded: out }, null, 2));
@@ -2195,8 +2626,7 @@ async function frameCommand(ref) {
 }
 
 async function listCommand(what, ref) {
-  if (!isAssembly(ref))
-    throw new Error(`cad ${what} works on an assembly (<project>/<assembly>), and there is no "${ref}"`);
+  needsAssembly(what, ref);
   const s = await buildAssembly(ref, [], assemblyOverrides(ref, sets())); // (--set item.variable=value, as cad check)
   if (what === 'list') {
     const { shoppingList, listText } = await import('./list.mjs'),
@@ -2206,7 +2636,7 @@ async function listCommand(what, ref) {
   if (what === 'beams' && opt('jigs')) {
     const { writeJigs, jigsText } = await import('./jigs.mjs'),
       r = await writeJigs(s),
-      rel = (f) => path.relative(WS, f);
+      rel = (f) => path.relative(wsRoot(), f);
     const shown = { ...r, plates: r.plates.map((p) => ({ ...p, file: rel(p.file) })) };
     if (opt('preview') && r.parts.length) {
       const out = paths.preview(s.project, `${s.name}-jigs.png`);
@@ -2224,7 +2654,7 @@ async function listCommand(what, ref) {
     }
     delete shown.parts;
     process.exitCode = r.findings.some((f) => f.level === 'fail') ? 1 : 0;
-    if (opt('json')) return console.log(JSON.stringify(shown, null, 2));
+    if (opt('json')) return console.log(JSON.stringify(answer({ subject: ref, kind: 'assembly', ...shown }), null, 2));
     console.log(jigsText(ref, shown));
     if (shown.preview) say(shown.preview);
     return;
@@ -2235,23 +2665,24 @@ async function listCommand(what, ref) {
     if (opt('json'))
       return console.log(
         JSON.stringify(
-          sheets.map((x) => ({ ...x, file: path.relative(WS, x.file) })),
+          sheets.map((x) => ({ ...x, file: path.relative(wsRoot(), x.file) })),
           null,
           2,
         ),
       );
     if (!sheets.length) return console.log(`${ref} has no beams`);
-    for (const x of sheets) say(`  mark ${x.mark} (${x.items.join(', ')}), 1:${x.scale}: ${path.relative(WS, x.file)}`);
+    for (const x of sheets)
+      say(`  mark ${x.mark} (${x.items.join(', ')}), 1:${x.scale}: ${path.relative(wsRoot(), x.file)}`);
     const { writeFrameShape, writeFrameMode } = await import('./framecheck.mjs'),
       sag = writeFrameShape(s),
       mode = writeFrameMode(s);
     if (sag)
       say(
-        `  the frame's sag, drawn ${+sag.scale.toPrecision(3)} times its size (a check view): ${path.relative(WS, sag.file)}`,
+        `  the frame's sag, drawn ${+sag.scale.toPrecision(3)} times its size (a check view): ${path.relative(wsRoot(), sag.file)}`,
       );
     if (mode)
       say(
-        `  the frame's lowest mode, ${+mode.Hz.toPrecision(3)} Hz, animated (a check view): ${path.relative(WS, mode.file)}`,
+        `  the frame's lowest mode, ${+mode.Hz.toPrecision(3)} Hz, animated (a check view): ${path.relative(wsRoot(), mode.file)}`,
       );
     return;
   }
@@ -2274,7 +2705,7 @@ async function listCommand(what, ref) {
   const { writeWiring } = await import('./buildpage.mjs'),
     file = writeWiring(s);
   console.log(wiringSheet(rows));
-  say(path.relative(WS, file));
+  say(path.relative(wsRoot(), file));
 }
 
 // cad coupons: the kit's coupons as a project of this workspace's own, projects/coupons, with the MEASURE.md that says
@@ -2298,6 +2729,15 @@ function couponsCommand() {
     `  npx cad measured printer.pilot_m3=<figure>: a result written back into rules/${printerOf(null)}.json, for every design here to follow`,
   );
   say('  npx cad measured --export: what you measured, as a change to send to the kit');
+  // --json: the project made, its objects and the page that says how to read them
+  if (opt('json'))
+    printData({
+      subject: 'coupons',
+      kind: 'project',
+      made: 'projects/coupons',
+      objects: readJson(path.join(to, 'project.json')).objects ?? [],
+      measure: 'projects/coupons/MEASURE.md',
+    });
 }
 
 // cad measured [<project>/<assembly>] <name>=<value> …: with an assembly, its checks run either side and what moved is
@@ -2314,7 +2754,9 @@ async function measuredCommand(ref) {
       'usage: cad measured <project>/<assembly> --table: the figures that assembly rests on (a table is of one assembly)',
     );
   if (opt('table')) {
-    if (opt('json')) return console.log(JSON.stringify(await assumptions(ref), null, 2));
+    // --json: the same rows as data, in the answers' shape, the printer's own set named (printer: x1c), as the
+    // table's rows name its rules (issue #505)
+    if (opt('json')) return printData({ subject: ref, kind: 'assembly', ...(await assumptions(ref)) });
     const table = await assumptionsTable(ref);
     if (opt('out')) {
       writeTable(path.resolve(opt('out')), table);
@@ -2472,6 +2914,11 @@ async function historyRun(ref) {
 // cad diff: what changed between two releases, or since one (lib/status.mjs diff)
 async function diffRun(d, from, to) {
   const r = await diff(d, from, to);
+  // --json: what diff() gives, the release the changes need as bump (kind is the subject's sort, as in every answer)
+  if (opt('json')) {
+    const { kind: bump, ...rest } = r;
+    return printData({ subject: r.object, kind: 'object', ...rest, bump });
+  }
   console.log(`${r.object} ${r.from} → ${r.to || 'now'}: ${r.kind ? `a ${r.kind} change` : 'no changes'}`);
   for (const x of r.reasons) console.log(`  ${x.kind.padEnd(5)} ${x.text}`);
 }
@@ -2497,23 +2944,44 @@ function printed(d) {
     ...(opt('note') ? { note: opt('note') } : {}),
   };
   fs.appendFileSync(insideWorkspace(printsFile(d)), JSON.stringify(entry) + '\n'); // (never through a link: rules.mjs)
-  console.log(`logged in ${path.relative(WS, printsFile(d))}: ${d.name}@${version} ${result}`);
+  if (opt('json'))
+    return printData({ subject: `${d.project}/${d.name}`, kind: 'object', file: rel(printsFile(d)), entry });
+  console.log(`logged in ${path.relative(wsRoot(), printsFile(d))}: ${d.name}@${version} ${result}`);
 }
+
+// A reader that leaves before cad has printed everything (cad status home | head -2, a pager closed part way) closes
+// the pipe cad prints to. That is no fault of the command: it is passed over, as Node passes it over for what
+// console.log prints, where anything written to stdout directly (the diff of cad measured --export) ended in a stack
+// trace. The command goes on to its end without printing, so one that writes files is never stopped half way. Any
+// other failure to print (a full disk under a file the output goes to) is said in one line, and the command fails
+process.stdout.on('error', (e) => {
+  if (e?.code === 'EPIPE') return;
+  console.error(`cad could not print its answer: ${e?.message ?? e}`);
+  process.exitCode = 1;
+});
 
 // How long a command that failed waits for work still in hand to finish before it lets it go, in milliseconds
 const LET_GO = 5000;
 main().catch(async (e) => {
+  endProgress();
   if (given ? opt('json') : args.includes('--json'))
     console.log(
       JSON.stringify(
-        { error: errorData({ ...e, message: e.message, code: e.code, file: e.file && path.relative(WS, e.file) }) },
+        {
+          // (the answers' one shape, schemas/check-output.schema.json: a refusal in place of the findings)
+          format: FORMAT,
+          // (a command line refused before it was read whole, an option its command does not take say, still names
+          // the command it was for)
+          command: given?.row.name ?? commandRow(args.filter((a) => !a.startsWith('-')))?.name ?? null,
+          error: errorData({ ...e, message: e.message, code: e.code, file: e.file && path.relative(wsRoot(), e.file) }),
+        },
         null,
         2,
       ),
     );
   else
     console.error(
-      `${e.message}${e.file ? ` (${path.relative(WS, e.file)}${e.line ? `:${e.line}` : ''}${e.path ? `: ${e.path}` : ''})` : ''}`,
+      `${e.message}${e.file ? ` (${path.relative(wsRoot(), e.file)}${e.line ? `:${e.line}` : ''}${e.path ? `: ${e.path}` : ''})` : ''}`,
     );
   // Nothing of this command is left running in the workspace once it returns (a script may move or remove the folder
   // straight after, which Windows refuses while a process sits in it): a command that ends by itself waits in

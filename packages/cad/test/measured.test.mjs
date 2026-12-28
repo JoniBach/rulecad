@@ -56,10 +56,9 @@ test("cad measured on the template: the hole compensation moves the lid's fasten
   try {
     // the table: the figures the lid rests on that no one has measured, with the coupon that measures one
     const table = cad('measured', 'home/lidded-box', '--table');
-    assert.match(
-      table,
-      /\| `x1c\.hole_comp` \| 0\.1 mm: .*\| community \| the fit bar \(MEASURE\.md row 4\) \| `cad measured home\/lidded-box x1c\.hole_comp=<value>` \|/,
-    );
+    const row = table.split('\n').find((l) => l.startsWith('| `x1c.hole_comp` |'));
+    assert.match(row, /^\| `x1c\.hole_comp` \| 0\.1 mm: .*\| community \| the fit bar \(MEASURE\.md row 4\) \|/);
+    assert.match(row, /\| `cad measured home\/lidded-box x1c\.hole_comp=<value>` \|$/);
     assert.match(
       table,
       /\| `x1c\.fit` \| 0\.2 mm: .*\| community \| .*\| `cad measured home\/lidded-box x1c\.fit=<value>` \|/,

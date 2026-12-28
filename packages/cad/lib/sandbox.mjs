@@ -5,8 +5,8 @@
 // files of its own project, and loads no CommonJS file of the project (which would have the CommonJS loader to hand);
 // the runner (sandbox-run.mjs, with sandbox-lock.mjs) takes away fetch and its kin and process's own ways to Node's
 // modules, shuts the CommonJS loader to Node's modules, and gives the design plain streams in place of the standard
-// streams' sockets. What that leaves a design, Node version by Node version, is the table in the README's Sandbox
-// paragraph (its rows tried by test/sandbox-docs.test.mjs, sandbox-loader.test.mjs and sandbox.test.mjs): it can never
+// streams' sockets. What that leaves a design, Node version by Node version, is the table in the Sandbox section
+// of docs/running-designs.md (its rows tried by test/sandbox-docs.test.mjs, sandbox-loader.test.mjs and sandbox.test.mjs): it can never
 // write files or start programs, reads only what its imports name (its project's files, the allowed packages), and
 // reaches no socket by any way the tests know of. Before Node 25 that last rests on the runner alone, in the design's
 // own process, as the permission model doesn't cover the network: cad says so once a run (networkWarning). From Node
@@ -15,7 +15,7 @@
 // It gets its values as data and sends back its parts' faces. A workspace that trusts its designs sets
 // "sandbox": false in cad.config.json (counted once the user has run cad trust there) or CAD_TRUST=1.
 // Board designs (engine pcb) run here too, with the board engine: the sandbox may then also read @rulecad/pcb and what
-// it loads (tscircuit's packages), the design gets v.pcb as it would in the tool's process (v.pcb.mount reads the
+// it loads (tscircuit's packages), the design gets v.pcb as it would in the tool's process (v.pcb.mountHole reads the
 // workspace's thread sets, handed in as data), the runner builds the board's Circuit JSON, and the reply carries it
 // (with the keyboard matrix and a cloned board's source) for the tool to check and make the board's solid and files
 // from. The autorouter's results come back the same way as a lamina's stages, for the tool to keep.
@@ -26,7 +26,7 @@ import { constants as bufferConstants } from 'node:buffer';
 import * as nodeModule from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import {
-  WS,
+  wsRoot,
   TOOL,
   config,
   trusted,
@@ -35,10 +35,12 @@ import {
   ownFile,
   unlistedError,
   designProject,
+  routeCache,
+  workspace,
 } from './workspace.mjs';
 import { fromFaces } from './parts.mjs';
 import { located } from './errors.mjs';
-import { STAGES_MOST, ROUTES_MOST } from './kept.mjs';
+import { STAGES_MOST, ROUTES_MOST, STAGE_KEY, ROUTE_KEY, stageFile } from './kept.mjs';
 import { keptHeads, cacheKeyFile, isWithin } from './cache-file.mjs';
 import { ALLOWED, NOTES_FD } from './sandbox-hooks.mjs';
 import { whereIs } from './programs.mjs';
@@ -63,7 +65,7 @@ export const sandboxed = () => !!flag && process.env.CAD_TRUST !== '1' && !(conf
 // what those load in turn (@rulecad/frames sizes a beam's operations through @rulecad/fixings). Node's permission
 // model follows a link inside these folders wherever it leads, so a link in the design's project or rules/ that leads
 // out of the workspace is refused before the sandbox starts (workspace.mjs noLinksOut, from design.mjs).
-function readable({ board = false, extra = [], own = [WS] } = {}) {
+function readable({ board = false, extra = [], own = [wsRoot()] } = {}) {
   const real = (p) => {
     try {
       return fs.realpathSync(p);
@@ -81,7 +83,7 @@ function readable({ board = false, extra = [], own = [WS] } = {}) {
       return null;
     }
   };
-  const fromWs = path.join(WS, 'package.json'),
+  const fromWs = path.join(wsRoot(), 'package.json'),
     fromTool = path.join(TOOL, 'package.json');
   // Every node_modules above the workspace and the tool (package lookups read their links), and where links lead
   const up = (dir) => {
@@ -94,7 +96,7 @@ function readable({ board = false, extra = [], own = [WS] } = {}) {
   const dirs = [
     ...own,
     TOOL,
-    ...[...up(WS), ...up(TOOL)].filter((d) => fs.existsSync(d)),
+    ...[...up(wsRoot()), ...up(TOOL)].filter((d) => fs.existsSync(d)),
     ...[
       ...ALLOWED, // (what a design may import, and what the runner loads besides)
       '@rulecad/rules/x1c.json',
@@ -321,7 +323,7 @@ function linkOnWay(named, file, js, projectDir) {
     if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
     return rel.split(path.sep).map((_, i, all) => path.join(from, ...all.slice(0, i + 1)));
   };
-  for (const p of steps(WS, named) || steps(realOf(WS), named) || [named])
+  for (const p of steps(wsRoot(), named) || steps(realOf(wsRoot()), named) || [named])
     if (isLink(p)) return { link: p, to: realOf(p), project: true };
   if (isWithin(js, projectDir) && path.resolve(js) !== projectDir) return null;
   for (const p of steps(named, path.resolve(file)) || []) {
@@ -333,7 +335,7 @@ function linkOnWay(named, file, js, projectDir) {
 }
 // The refusal for linkOnWay's link: code workspace.outside, naming the link, with what to do
 function linkedError({ link, to, project }, named) {
-  const rel = (p) => path.relative(WS, p).split(path.sep).join('/') || p;
+  const rel = (p) => path.relative(wsRoot(), p).split(path.sep).join('/') || p;
   return Object.assign(
     new Error(
       project
@@ -380,7 +382,7 @@ const linkOutError = ({ link, to, names, unlisted }) =>
       );
 // What the sandbox reads, as runSandboxed has it, but for the design's own cache folders (a run hands it those)
 const ownReads = (projectDir, { board = false, extra = [] } = {}) =>
-  readable({ board, extra, own: [projectDir, ...[path.join(WS, 'package.json')].filter((f) => !isLink(f))] });
+  readable({ board, extra, own: [projectDir, ...[path.join(wsRoot(), 'package.json')].filter((f) => !isLink(f))] });
 /**
  * The refusal runSandboxed gives a design whose project holds a link to a file or folder it may not read (another
  * project's, or one out of the workspace), or null: for a kept build, looked at before it is used (issue #762), so
@@ -401,7 +403,8 @@ export function projectLinkOut(file, { board = false } = {}) {
   }
   try {
     const projectDir = fs.realpathSync(named);
-    const shared = board && process.env.RULECAD_ROUTE_CACHE ? [path.resolve(process.env.RULECAD_ROUTE_CACHE)] : [];
+    const routes = board && routeCache(),
+      shared = routes ? [path.resolve(routes)] : [];
     const leads = linkOut(projectDir, ownReads(projectDir, { board, extra: shared }));
     return leads ? linkOutError(leads) : null;
   } catch {
@@ -459,13 +462,12 @@ function replyFault(r, board, imports) {
   );
 }
 
-/** The form of a stage's key, as the stage cache makes it: a stage's name, a dash and the 64 hex digits of a SHA-256. */
-export const STAGE_KEY = /^[a-z][a-z0-9 _-]{0,39}-[0-9a-f]{64}$/;
-
 // How many stages one reply may hand back, and how much text in all (kept.mjs, which the runner keeps to): a reply past
 // either is refused whole, since it would fill the disk, or push the design's honest stages out of its folder of the
 // cache. Routes likewise.
 export { STAGES_MOST, ROUTES_MOST };
+// (the forms of the cache's keys, and where a stage is kept: kept.mjs's, here too for the sandbox's own readers)
+export { STAGE_KEY, ROUTE_KEY, stageFile };
 // What is wrong with a reply's stages or routes past its cap, or null
 const overCap = (o, most, what) => {
   const all = Object.values(o),
@@ -474,17 +476,6 @@ const overCap = (o, most, what) => {
   if (bytes > most.bytes) return `it hands back ${bytes} bytes of ${what}, more than the ${most.bytes} a build makes`;
   return null;
 };
-
-/**
- * The file a stage of the cache is kept in, or null when its key would put it anywhere but directly in `dir`.
- * @param {string} dir the stages folder @param {unknown} key @returns {string | null}
- */
-export function stageFile(dir, key) {
-  if (typeof key !== 'string' || !key) return null;
-  const file = path.resolve(dir, `${key}.json`),
-    rel = path.relative(path.resolve(dir), file);
-  return rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..') && path.basename(rel) === rel ? file : null;
-}
 
 const plain = (x) =>
   x !== null && typeof x === 'object' && !Array.isArray(x) && Object.getPrototypeOf(x) === Object.prototype;
@@ -517,8 +508,6 @@ const pinRecord = (x) =>
   x.count >= 1;
 const fields = (o, kinds) => Object.entries(o).find(([k, x]) => !(k in kinds) || typeof x !== kinds[k]);
 
-/** The form of a route's key, as @rulecad/pcb's route cache makes it: the 64 hex digits of a SHA-256. */
-export const ROUTE_KEY = /^[0-9a-f]{64}$/;
 // A key JSON.parse keeps as a plain field that Object.assign and the like would take as the object's prototype
 const polluting = (x) => {
   for (const stack = [x]; stack.length;) {
@@ -630,7 +619,7 @@ export function networkWarning(version = process.version) {
     ? `designs are kept off the network on Node ${major} by rulecad alone, not by Node itself: use Node 25 or above for designs you did not write`
     : null;
 }
-let warned = false; // (said once a run)
+const warned = new WeakSet(); // (said once for each workspace a run works in: each keeps its own notes, issue #500)
 
 // What a sandbox that stopped without a reply printed, in a few words: Node's own error line where it printed one (its
 // stack dump ends in a brace and Node's version), else its last three lines
@@ -932,7 +921,7 @@ const HEAP_DEATH = /JavaScript heap out of memory|Reached heap limit|Ineffective
  * @param {'jscad' | 'manifold'} [request.engine] v.ops's booleans
  * @param {string[]} [request.optional] names main may read that aren't among the values (the display's own inputs)
  * @param {{ dir: string, salt: string, get: (k: string) => string | undefined, put: (k: string, text: string) => void } | null} [request.stages] where a lamina's slow stages are kept: the child reads them from this design's own folder of the cache, dir (it may read the workspace), and hands back what it made, which is written there
- * @param {{ frames?: object, fixings?: { sets?: object, printer?: object, material?: string | null } | null }} [request.bound] what the design's helpers are bound to: frames, the workspace's profile sets (lib/frames-context.mjs framesContext); fixings, what v.fixings is bound to (design.mjs fixingsContext), whose calls come back as fixings. A board's v.pcb.mount reads fixings.sets too
+ * @param {{ frames?: object, fixings?: { sets?: object, printer?: object, material?: string | null } | null }} [request.bound] what the design's helpers are bound to: frames, the workspace's profile sets (lib/frames-context.mjs framesContext); fixings, what v.fixings is bound to (design.mjs fixingsContext), whose calls come back as fixings. A board's v.pcb.mountHole reads fixings.sets too
  * @param {{ routes?: { dir: string, shared?: string | null, put: (k: string, text: string) => void } | null } | null} [request.board] set for a board design (engine pcb): routes, where the autorouter's results are kept (the child reads this design's own folder, dir, then the route cache the tool's own process writes, shared; what it routes is handed back and put in dir only)
  * @param {string[]} [request.read] more folders the sandbox may read (a copy of a workspace held in memory)
  * @param {string | null} [request.runner] the script the sandbox runs in place of sandbox-run.mjs (tests: a runner that fails), a file the sandbox may read
@@ -959,10 +948,10 @@ export function runSandboxed({
   } catch (e) {
     return Promise.reject(located(e, d.js, 'design.limit'));
   }
-  if (!warned) {
-    warned = true;
+  if (!warned.has(workspace())) {
+    warned.add(workspace());
     const w = networkWarning();
-    if (w) process.stderr.write(`Note: ${w}\n`);
+    if (w) workspace().note(`Note: ${w}`);
   }
   // (real paths: Node names an imported file by where it really is, so a workspace reached through a link still matches.
   // The project is the folder the design is in by its name, <project>/objects/<name>.js, as the tool keys its kept build
@@ -993,7 +982,7 @@ export function runSandboxed({
   // folder the sandbox reads anyway, never to another project or out of the workspace (linksIn)
   const own = [
     projectDir,
-    ...[path.join(WS, 'package.json')].filter((f) => !isLink(f)),
+    ...[path.join(wsRoot(), 'package.json')].filter((f) => !isLink(f)),
     ...[stages?.dir, board?.routes?.dir]
       .filter(Boolean)
       .map((dir) => ownFolder(path.resolve(dir)))

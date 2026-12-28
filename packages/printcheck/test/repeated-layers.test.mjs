@@ -20,22 +20,18 @@ const cube = (s) => {
     ...quad(v(0, 1, 0), v(0, 0, 0), v(0, 0, 1), v(0, 1, 1)),
   ];
 };
-const timed = (s) => {
-  const t = performance.now(),
-    r = islands(cube(s), { layer: 0.2, overhang: 45 });
-  return { ...r, ms: performance.now() - t };
-};
+const sliced = (s) => islands(cube(s), { layer: 0.2, overhang: 45 });
 
-test('a 200 mm cube measures about as many layers as a 199 mm one, in about the same time', () => {
-  const a = timed(199),
-    b = timed(200);
+// (the layers measured are the work: their count is held here, not the time, which a busy machine or a coverage run
+// stretches; scripts/bench.mjs times the two cubes)
+test('a 200 mm cube measures about as many layers as a 199 mm one', () => {
+  const a = sliced(199),
+    b = sliced(200);
   assert.equal(a.layers, 995);
   assert.equal(b.layers, 1000);
   assert.ok(a.measured <= 3, `the 199 mm cube measured ${a.measured} layers, not one or two`);
   assert.ok(b.measured <= a.measured + 2, `the 200 mm cube measured ${b.measured} layers against ${a.measured}`);
   assert.deepEqual([b.islands.length, b.overhang], [0, 0]);
-  // loose: the same work, so well under three times as long (it was six to nine times as long)
-  assert.ok(b.ms < 3 * a.ms + 1000, `200 mm took ${Math.round(b.ms)} ms against ${Math.round(a.ms)} ms`);
 });
 
 test('a cube whose rows fall on its layers draws every layer alike, with no row left out', () => {

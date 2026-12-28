@@ -2,6 +2,7 @@
 // measured with cad measure --profile, with its outline beside it) before the kit's. No files are read here: the
 // sandbox's runner imports this module, so it reads nothing and imports nothing that does. framesContext
 // (lib/frames-context.mjs) reads the sets for the build, and the runner is handed what it found.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import * as frames from '@rulecad/frames';
 
 // profileModel's third argument for a profile by name: the workspace's sets, and its measured outline if it has one

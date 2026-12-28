@@ -3,6 +3,7 @@
 // A board design (board set) gets v.pcb, the board engine, and what it hands back is built into Circuit JSON here:
 // the reply carries that circuit (and the matrix, and a cloned board's source) in place of parts, and the tool makes
 // the board's solid from it. Routes the autorouter found are read from the tool's route cache and handed back.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import fs from 'node:fs';
 import * as shapes from '@rulecad/shapes';
 import * as flexures from '@rulecad/flexures';
@@ -87,13 +88,14 @@ await Promise.allSettled([
   import(new URL('plane.mjs', import.meta.resolve('@rulecad/flexures')).href).then((plane) => plane.ready()),
   ...(pcb?.planesReady ? [pcb.planesReady()] : []),
 ]);
-const engineFor = () => ({
-  ...pcb,
-  mount: (thread, x, y, o = {}) => {
+// v.pcb.mountHole reads the workspace's thread sets (mount, its old name kept for one release, the same)
+const engineFor = () => {
+  const boundHole = (thread, x, y, o = {}) => {
     mounted = true;
-    return pcb.mount(thread, x, y, { sets: context?.sets, ...o });
-  },
-});
+    return pcb.mountHole(thread, x, y, { sets: context?.sets, ...o });
+  };
+  return { ...pcb, mountHole: boundHole, mount: boundHole };
+};
 // stdout carries the result, so what a design prints (console.log, to see a value) goes to stderr (shutStreams), which
 // the tool passes on
 const done = (o) => {

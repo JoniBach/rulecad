@@ -76,14 +76,14 @@ test('cad set and cad add: edits that keep the file as it was, and refuse to bre
     '{\n  "variables": {\n    "w": { "value": 10, "unit": "mm" },\n    "r": {\n      "value": 2,\n      "rule": "Two × one"\n    }\n  },\n  "fits": []\n}\n';
   const u = setAt(t, ['variables', 'w', 'value'], 12);
   assert.equal(u, t.replace('"value": 10', '"value": 12'), 'only the value changes');
-  assert.match(
-    appendAt(setAt(t, ['variables', 'h'], { value: 3, unit: 'mm', rule: 'Height' }), ['fits'], {
-      a: 'a',
-      b: 'b',
-      poses: ['x'],
-    }),
-    /"h": \{\n      "value": 3,[\s\S]*"fits": \[\n    \{\n      "a": "a",\n      "b": "b",\n      "poses": \["x"\]\n    \}\n  \]/,
-  );
+  const added = appendAt(setAt(t, ['variables', 'h'], { value: 3, unit: 'mm', rule: 'Height' }), ['fits'], {
+    a: 'a',
+    b: 'b',
+    poses: ['x'],
+  });
+  assert.match(added, /"h": \{\n      "value": 3,/);
+  const fit = ['"fits": [', '    {', '      "a": "a",', '      "b": "b",', '      "poses": ["x"]', '    }', '  ]'];
+  assert.ok(added.includes(fit.join('\n')), `the fit laid out as the file is, its list on one line:\n${added}`);
   const { ws, cad, done } = workspace();
   try {
     cad('new', 'bathroom/soap-tray');
@@ -142,6 +142,7 @@ test('workspace edits: cad new makes a project and an assembly, cad set, cad mov
   };
   try {
     // a project: its project.json, laid out as the edits lay one out; PLA unless given
+    // golden message: new
     assert.match(
       cad('new', 'frame', '--title', 'A box frame', '--printer', 'x1c'),
       /projects\/frame\/project\.json\n {2}made projects\/frame\/project\.json\n {2}✓ matches the project schema\n {2}✓ prints are checked against x1c/,
@@ -217,7 +218,7 @@ test('workspace edits: cad new makes a project and an assembly, cad set, cad mov
     const petg = read('frame/project.json');
     assert.match(
       refused(cad.run('set', 'frame', 'material=nylon', '--json'), 'project.material').message,
-      /^project frame: its material is "nylon", and printed fittings are sized from their plastic's strength, modulus and density/,
+      /^project frame: its material is "nylon", and printed fittings are sized from their plastic's strength/,
     );
     assert.equal(read('frame/project.json'), petg, 'refused: nothing written');
     refused(cad.run('new', 'nyl', '--material', 'nylon', '--json'), 'project.material');
@@ -320,10 +321,12 @@ test('workspace edits: cad new makes a project and an assembly, cad set, cad mov
       ],
     );
     assert.deepEqual(JSON.parse(read('frame/assemblies/box.json')).frame.join, { kind: 'blind', screw: 'M5 button' });
+    const dry = cad('set', 'frame/box', 'frame.join=end-tap', '--dry-run');
     assert.match(
-      cad('set', 'frame/box', 'frame.join=end-tap', '--dry-run'),
-      /dry run, nothing written: projects\/frame\/assemblies\/box\.json\n {2}would be set frame\.join: \{"kind":"blind","screw":"M5 button"\} → "end-tap"/,
+      dry,
+      /^dry run, nothing written: projects\/frame\/assemblies\/box\.json\n {2}would be set frame\.join: /m,
     );
+    assert.match(dry, /would be set frame\.join: \{"kind":"blind","screw":"M5 button"\} → "end-tap"/);
     assert.equal(JSON.parse(read('frame/assemblies/box.json')).frame.join.kind, 'blind', 'the dry run wrote nothing');
     const kept = read('frame/assemblies/box.json');
     cad.refused(

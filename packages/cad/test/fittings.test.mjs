@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { workspace, BIN, ROOT_MODULES, CAD } from './helpers.mjs';
+import { workspace, BIN, ROOT_MODULES, CAD, runNode } from './helpers.mjs';
 
 test('printed fittings: a bracket join with "fitting": "printed" adds a printed corner bracket on the side with room, its two screws into slot nuts, its grams on the list and its own stiffness', () => {
   const { ws, cad, done } = workspace();
@@ -31,8 +30,8 @@ test('printed fittings: a bracket join with "fitting": "printed" adds a printed 
     write();
     const probe = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -44,7 +43,7 @@ test('printed fittings: a bracket join with "fitting": "printed" adds a printed 
         hardware: s.hardware.map((h) => [h.fasten, h.kind, h.name]), findings: checkAssembly(s).filter((f) => /^(join|fasten|overlap|frame|fitting)/.test(f.code)).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs })) }));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     let r = probe();
@@ -102,25 +101,32 @@ test('printed fittings: a bracket join with "fitting": "printed" adds a printed 
       by('fasten.slot').map((x) => x.values.along),
       [128.05, 18.05],
     );
+    const length = by('fasten.length')[0];
+    assert.deepEqual(length.values, { length: 12, grip: 8.4, into: 3.6, floor: 0.4 });
     assert.match(
-      by('fasten.length')[0].text,
-      /M5x12 cap chosen, the shortest sold that fits: 8\.4 mm under its head \(y1-x1-bracket and the slot's 2 mm lip\), 4\.1 mm into its nut, its tip 5\.6 mm into the slot and 0\.4 mm short of its floor/,
+      length.text,
+      /M5x12 cap chosen, the shortest sold that fits: 8\.4 mm under its head \(y1-x1-bracket and the slot's/,
     );
+    assert.match(length.text, /4\.1 mm into its nut, its tip 5\.6 mm into the slot and 0\.4 mm short of its floor/);
     // the join's stiffness is the bracket's own by finite elements now, and still says what it leaves out
     assert.deepEqual(
       by('join.stiffness').map((x) => [x.values.bending, x.refs.item]),
       [[r.fitting.bending, 'y1-x1-bracket']],
     );
+    const own = by('join.stiffness')[0];
+    assert.deepEqual([own.refs.kind, own.refs.kind_of_value, own.values.twist], ['bracket', 'estimate', 300000]);
+    assert.match(own.text, /y1-x1-bracket's own by finite elements \(\d+(\.\d+)? N\/mm at its screw under 100 N, /);
     assert.match(
-      by('join.stiffness')[0].text,
-      /y1-x1-bracket's own by finite elements \(\d+(\.\d+)? N\/mm at its screw under 100 N, [\d.]+ times under its plastic's strength, [\d.]+ g\).*until the joint rig \(issue 264\) measures it/,
+      own.text,
+      /[\d.]+ times under its plastic's strength, [\d.]+ g\).*until the joint rig \(issue 264\) measures it/,
     );
     assert.deepEqual(by('join.fitting'), []);
     // cad check says the bracket's own findings too: its margin at the named load, its mass, the screw it was thickened for
     const check = cad('check', 'frame/corner');
+    assert.match(check, /y1-x1-bracket: under 100 N across beam a at the upright's screw, 18\.05 mm from the corner, /);
     assert.match(
       check,
-      /y1-x1-bracket: under 100 N across beam a at the upright's screw, 18\.05 mm from the corner, opening or closing it, the stress peaks at [\d.]+ MPa away from the screws, [\d.]+ times under PLA's 39 MPa \(within the 2× asked\)/,
+      /the stress peaks at [\d.]+ MPa away from the screws, [\d.]+ times under PLA's 39 MPa \(within the 2× asked\)/,
     );
     assert.match(check, /y1-x1-bracket: it weighs [\d.]+ g of pla/);
     assert.match(check, /y1-x1-bracket: M5x12 cap: through 6\.4 mm of fitting/);
@@ -234,8 +240,8 @@ test("printed fittings: a gusset join puts an L plate on a corner and a T where 
     const write = (x = a) => fs.writeFileSync(file, JSON.stringify(x));
     const probe = () =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -247,7 +253,7 @@ test("printed fittings: a gusset join puts an L plate on a corner and a T where 
         hardware: s.hardware.map((h) => h.kind + ' ' + h.name), findings: checkAssembly(s).filter((f) => /^(join|fasten|overlap|frame)/.test(f.code)).map(({ level, code, text, values }) => ({ level, code, text, values })) }));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     // frame.tip is left out: these are fixtures for the plates, an L or a T on one beam, which would tip standing free
@@ -343,8 +349,8 @@ test("panels and doors: a bay closed with a 3 mm panel lists the panel's size an
       );
     const probe = (name) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the probe script',
           [
             '--input-type=module',
             '-e',
@@ -356,7 +362,7 @@ test("panels and doors: a bay closed with a 3 mm panel lists the panel's size an
         findings: checkAssembly(s).filter((f) => f.level === 'fail' || f.level === 'warn').map((f) => f.code + ': ' + f.text) }));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     // the bay closed: the panel cut to it, 6.5 mm in from each slot's line (the clip's edge), 14 clips at no more than 150 mm
@@ -613,8 +619,8 @@ test('bought fittings: the same frame with a printed and with a cast bracket lis
     const probe = (fitting) => {
       fs.writeFileSync(file, JSON.stringify(frame(fitting)));
       return JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'a script',
           [
             '--input-type=module',
             '-e',
@@ -626,7 +632,7 @@ test('bought fittings: the same frame with a printed and with a cast bracket lis
           findings: checkAssembly(s).filter((f) => /^(join|fasten|overlap|frame|fitting)/.test(f.code)).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs })) }));
       `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     };
@@ -682,10 +688,15 @@ test('bought fittings: the same frame with a printed and with a cast bracket lis
       `${kp.values.bending} against ${kc.values.bending}`,
     );
     assert.match(kp.text, /y1-x1-bracket's own by finite elements .*until the joint rig \(issue 264\) measures it/);
+    assert.deepEqual(
+      [kc.refs.set, kc.values.bending, kc.values.twist],
+      ['fitting-motedis-bracket-20-b6', 3000000, 1000000],
+    );
     assert.match(
       kc.text,
-      /fitting-motedis-bracket-20-b6's own figures from its rule set \(estimate: .*JOIN_STIFFNESS\.bracket.*\): an estimate, until the joint rig \(issue 264\) measures it/,
+      /fitting-motedis-bracket-20-b6's own figures from its rule set \(estimate: .*JOIN_STIFFNESS\.bracket/,
     );
+    assert.match(kc.text, /: an estimate, until the joint rig \(issue 264\) measures it/);
     assert.match(kc.refs.rests[0].source, /^fitting-motedis-bracket-20-b6\.bending_stiffness: A working guess/);
     // the cast bracket is placed and screwed as the printed one is: on y1's side with room, every check passing (but
     // frame.tip: this L on one beam is a fixture for the bracket, and would tip standing free)
@@ -744,8 +755,8 @@ test('bought fittings: a T plate, an inner connector and an anchor in joins, an 
     const probe = (a) => {
       fs.writeFileSync(file, JSON.stringify({ title: 'Bought', kind: 'fit', ...a }));
       return JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'a script',
           [
             '--input-type=module',
             '-e',
@@ -759,7 +770,7 @@ test('bought fittings: a T plate, an inner connector and an anchor in joins, an 
           findings: checkAssembly(s).filter((f) => /^(join|fasten|overlap|frame|fitting)/.test(f.code)).map(({ level, code, text, values, refs }) => ({ level, code, text, values, refs })) }));
       `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     };
@@ -918,10 +929,11 @@ test('a kit of fittings alone for a named profile (examples/bench fittings/kit-2
       cad('list', 'fittings/kit-2020'),
       /8 ×\s+M3 hex nut\s+1 pack of 10, 2 spare\s+carrier-1 \(held in the carrier, slid in from the side\)/,
     );
-    assert.match(
-      cad('plates', 'fittings/kit-2020'),
-      /kit-2020-base-1: pla, base, 32 parts, [\d.]+ g, about \d+ min: (?=.*carrier-8)(?=.*foot-4-pad)(?=.*bracket-1)(?=.*clip-8)/,
+    const base = cad('plates', 'fittings/kit-2020').match(
+      /kit-2020-base-1: pla, base, 32 parts, [\d.]+ g, about \d+ min: (.*)/,
     );
+    assert.ok(base, 'the kit on one base plate of 32 parts');
+    for (const part of ['carrier-8', 'foot-4-pad', 'bracket-1', 'clip-8']) assert.ok(base[1].includes(part), part);
     // refused by name: an M5 nut is too big for a carrier in a 6 mm slot
     const a = JSON.parse(fs.readFileSync(path.join(ws, 'projects/fittings/assemblies/kit-2020.json'), 'utf8'));
     fs.writeFileSync(

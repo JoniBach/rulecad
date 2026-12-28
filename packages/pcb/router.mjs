@@ -54,6 +54,9 @@ export async function defaultRouter(json, toRoute, board) {
     try {
       return [...list, ...(await routeOnce([...json, ...lay(list)], connections, room, work)).traces];
     } catch (e) {
+      // (the router is not there to try with, where the first route was read back from the cache: said, not passed
+      // over as a connection that would not route, which would leave the board as it is without a word)
+      if (e.noRouter) throw e;
       if (e.late) repair.cut++;
       return null; // (too tight, or over its work: the caller tries another way)
     } finally {
@@ -226,7 +229,9 @@ const PIPELINES = [
 // The route cache: a route per router input, keyed by the SHA-256 (64 hex digits) of the input and the router's
 // version. Kept in the store routeStore() was given, else as a file of that name in the folder RULECAD_ROUTE_CACHE
 // names; nothing (null) when neither is set. (cad's design sandbox can't write files: its runner sets a store that
-// reads the folder and hands what it routed back to the tool, which writes it.)
+// reads the folder and hands what it routed back to the tool, which writes it.) The version is the one pcb names as
+// its peer, the only one it routes with (loadRouter refuses another), not the one found installed: so a route is
+// found again where the router isn't installed, and a board whose routes are all kept builds without it (issue #885)
 let routes = null;
 /**
  * Where the autorouter's results are kept, in place of the RULECAD_ROUTE_CACHE folder: `get(key)` gives a route's
@@ -239,18 +244,13 @@ export function routeStore(store) {
 async function routeCache(input) {
   const dir = typeof process !== 'undefined' && process.env?.RULECAD_ROUTE_CACHE;
   if (!dir && !routes) return null;
-  const [fs, path, crypto, { createRequire }] = await Promise.all([
+  const [fs, path, crypto, { default: pj }] = await Promise.all([
     import('node:fs'),
     import('node:path'),
     import('node:crypto'),
-    import('node:module'),
+    import('./package.json', { with: { type: 'json' } }),
   ]);
-  let version = '?';
-  try {
-    version = createRequire(import.meta.url)('@tscircuit/capacity-autorouter/package.json').version;
-  } catch {
-    // (the router's package.json can't be read: its version is '?' in the cache key)
-  }
+  const version = pj.peerDependencies[ROUTER];
   const key = crypto
     .createHash('sha256')
     .update(JSON.stringify([version, input]))
@@ -374,14 +374,6 @@ export async function loadRouter(
 // work: a repair's count of the router's steps, { steps }, shared by every pipeline it tries, bounded by repairLimits;
 // a first route has none, and runs as long as the router does
 async function routeOnce(json, toRoute, board, work = null) {
-  // The autorouter uses JavaScript features from Node 22 (iterator helpers), and stops inside itself on anything
-  // older: say what pcb needs instead. pcb states Node 24 (package.json engines, for circuit-to-svg and
-  // jscad-electronics), the number the message gives; routing is left to run on 22 and 23, as it did before.
-  if (Number(process.versions.node.split('.')[0]) < 22)
-    throw new Error(
-      `routing a board's remaining connections needs Node 24 or newer, which @rulecad/pcb asks for (this is Node ${process.versions.node}): install a newer Node and build again`,
-    );
-  const router = await loadRouter();
   const srj = await routeInput(json, toRoute, board);
   // The router's own pipeline first. If it gives up, one of its later stages throws (its via clean-up can, on a crowded
   // two-sided board: "a layer transition without a via"), or what it hands back fails here (a pad left without a
@@ -404,6 +396,22 @@ async function routeOnce(json, toRoute, board, work = null) {
     } catch {
       // (a stale one: route again)
     }
+  // No route kept for this input: now the router is needed, and not before (a board whose routes are all kept builds
+  // where the router isn't installed). The autorouter uses JavaScript features from Node 22 (iterator helpers), and
+  // stops inside itself on anything older: say what pcb needs instead. pcb states Node 24 (package.json engines, for
+  // circuit-to-svg), the number the message gives; routing is left to run on 22 and 23, as it did before.
+  // (noRouter, on either refusal: a repair must not take it for a connection too tight to route, and carry on
+  // without saying)
+  if (Number(process.versions.node.split('.')[0]) < 22)
+    throw Object.assign(
+      new Error(
+        `routing a board's remaining connections needs Node 24 or newer, which @rulecad/pcb asks for (this is Node ${process.versions.node}): install a newer Node and build again`,
+      ),
+      { noRouter: true },
+    );
+  const router = await loadRouter().catch((e) => {
+    throw Object.assign(e, { noRouter: true });
+  });
   const until = work && repairLimits.now() + repairLimits.seconds * 1000; // the safety stop
   for (const name of pipelines) {
     if (!router[name]) continue;

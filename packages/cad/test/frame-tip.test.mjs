@@ -1,9 +1,10 @@
-// cad's tests of frame.tip: a frame standing free on its feet that a side push, or its own load, would tip over. The
-// shared helpers are in ./helpers.mjs.
+// cad's tests of frame.tip: a frame standing free on its feet that a side push, or its own load, would tip over, and
+// one that only a brief push tips, which is warned (issue #646). The shared helpers are in ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { absClose } from '../../../test/assert.mjs';
 import { workspace, write } from './helpers.mjs';
-import { tipOf, tipCheck } from '../lib/frametip.mjs';
+import { tipOf, tipCheck } from '@rulecad/frames/check';
 
 const WAYS = [
   { dir: [1, 0, 0], name: 'along x' },
@@ -134,6 +135,7 @@ test('frame.tip fails a frame its own load tips over, naming the feet it lifts o
   );
   // what turns it over beyond its weight's hold: 98.1 x 220 - 20 x 90 = 19782 N·mm
   assert.ok(Math.abs(f[0].values.beyond - 19782) < 0.01, `${f[0].values.beyond}`);
+  // golden message: check frame.tip
   assert.match(
     f[0].text,
     /under its own weight and what it carries, the frame tips over z2\.a and z4\.a: what it carries and the loads on it turn it over them with 19800 N·mm more than its weight holds it down with \(118 N in all\), lifting z1\.a and z3\.a/,
@@ -168,4 +170,69 @@ test('frame.tip: feet in one line tip over the ends of the line, and across it t
   );
   const f = findings(tip, rk);
   assert.ok(f.some((y) => y.level === 'info' && /in one line/.test(y.text)));
+});
+
+test("frame.tip warns where a motor's brief reaction tips a frame that stands on its weight, and fails on a load said", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    // A 2020 beam 300 mm long lying free on its two ends, a stub on a hinge at its end b turning about the beam's
+    // side, and a NEMA 17 there. Its weight holds it down over x1.b, under the motor, with about 221 N·mm. Where the
+    // motor drives the hinge, its 0.417 N m while the stub speeds up is held at the beam, and turns it over that end
+    const arm = ({ drives = false, loads = [] }) => ({
+      title: 'Arm',
+      kind: 'fit',
+      items: [
+        { id: 'x1', beam: { profile: '2020-misumi-hfs5' }, from: [0, 0, 300], to: [300, 0, 300] },
+        { id: 'h', beam: { profile: '2020-misumi-hfs5', length: 50 } },
+        { id: 'm2', motor: { model: 'nema17', ...(drives ? { drives: 'hinge' } : {}) }, at: 'x1.top@300' },
+      ],
+      joints: [
+        {
+          id: 'hinge',
+          type: 'revolute',
+          parent: { item: 'x1', at: [0, 10, 300], axis: [1, 0, 0] },
+          child: { item: 'h', at: [0, 0, 25], axis: [0, 0, 1] },
+          min: 0,
+          max: 90,
+        },
+      ],
+      loads,
+      frame: { points: ['x1.top@300'] },
+    });
+    write(ws, 'projects/frame/project.json', { name: 'frame', material: 'PLA', objects: [] });
+    write(ws, 'projects/frame/assemblies/driven.json', arm({ drives: true }));
+    write(ws, 'projects/frame/assemblies/said.json', arm({ loads: [{ joint: 'hinge', torque: 0.417 }] }));
+    write(ws, 'projects/frame/assemblies/both.json', arm({ drives: true, loads: [{ joint: 'hinge', torque: 0.1 }] }));
+    // (its feet are in one line, which frame.tip notes: the note is left out here)
+    const tips = (name) =>
+      cad.findings('check', `frame/${name}`, '--json').filter((x) => x.code === 'frame.tip' && x.level !== 'info');
+    // driven: one warning, naming the motor's reaction and the end the frame goes over
+    const [warned, ...rest] = tips('driven');
+    assert.deepEqual([warned.level, rest.length], ['warn', 0]);
+    assert.deepEqual([warned.refs.on, warned.refs.lifts], [['x1.b'], ['x1.a']]);
+    assert.deepEqual(
+      warned.refs.brief.map((b) => [b.joint, b.value, b.unit]),
+      [['hinge', 0.417, 'N m']],
+    );
+    assert.match(warned.text, /^while the brief torque on hinge \(0\.417 N m: m2's reaction, /);
+    assert.match(warned.text, /A push that brief may only rock it on its feet, so this is a warning/);
+    assert.match(warned.text, /under the loads that last alone it stands, held down with 221 N·mm/);
+    // what the torque turns it with beyond its weight, and its weight's hold, make up the torque: 417 N·mm
+    absClose(warned.values.beyond + warned.values.lastingHold, 417, 0.5, "the motor's torque in N·mm");
+    // the same torque said on the joint by hand gives no time, so it is taken to last: it fails, as it did
+    const [failed, ...more] = tips('said');
+    assert.deepEqual([failed.level, more.length], ['fail', 0]);
+    absClose(failed.values.beyond, 417 - warned.values.lastingHold, 0.5, 'beyond its weight under the load said');
+    assert.equal(failed.refs.brief, undefined);
+    // both on the joint: 100 N·mm that may last leaves it standing, so the motor's reaction alone is warned of
+    const [mixed, ...others] = tips('both');
+    assert.deepEqual([mixed.level, others.length], ['warn', 0]);
+    assert.deepEqual(
+      mixed.refs.brief.map((b) => b.note),
+      ["m2's reaction, the most torque it turns hinge with"],
+    );
+    absClose(mixed.values.lastingHold, warned.values.lastingHold - 100, 0.5, 'its hold with the load said on it');
+  } finally {
+    done();
+  }
 });

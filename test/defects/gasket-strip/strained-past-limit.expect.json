@@ -1,0 +1,8 @@
+{
+  "check": "gasket-strip",
+  "about": "a strip for a 2 mm gap is so low that half a millimetre of squeeze strains its walls 7.6%, four times PETG's 1.9% limit: it only warned",
+  "finding": "frames-motion-8",
+  "code": "fitting.margin",
+  "level": "fail",
+  "text": "4 times over"
+}

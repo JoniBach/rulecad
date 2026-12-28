@@ -48,7 +48,7 @@ test("toothStress's JSDoc gives the cells default the code uses", () => {
 });
 
 test("mesh's options name width, and it says what it returns", () => {
-  const src = read('core.mjs');
+  const src = read('mesh.mjs');
   assert.match(
     src,
     /@param \{GearModel\} a @param \{GearModel\} b @param \{\{ centre\?: number, width\?: number \}\} \[o\]/,

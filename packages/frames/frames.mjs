@@ -1,3 +1,4 @@
+// @ts-check
 // @rulecad/frames: structures from beams, of any profile. This release reads a profile (a beam's constant section, as
 // a model from its rule set, its outline, and what that outline is worth beside the maker's sheet) and makes beams of
 // it: a length with its mass, its anchors, the operations on it (cut, mitre, tap, holes, pockets, notches) and its solid;
@@ -33,6 +34,9 @@
  * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
  * @typedef {import('./finding-type.mjs').Level} Level
  */
+// (the load step: the kit's rule sets are loaded when asked, await frames.load([...]), before the calls that read
+// them; issue #509)
+export { load, isLoaded, ruleSets } from './catalogue.mjs';
 export * from './profile.mjs';
 export { beamModel, beam, beamAnchor, printable, workOrder } from './beam.mjs';
 export { blindKeyBlocked } from './keyreach.mjs';

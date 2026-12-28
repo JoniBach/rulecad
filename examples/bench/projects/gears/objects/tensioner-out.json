@@ -12,7 +12,7 @@
     "module": {
       "value": 1.25,
       "unit": "mm",
-      "rule": "The smallest that carries a 100 N strap at 2\u00d7: the weakest tooth (the second pinion) 2.8\u00d7 under PLA by Lewis, about 2.2\u00d7 by finite elements"
+      "rule": "The smallest that carries a 100 N strap at 2\u00d7: the weakest tooth (the second pinion) 2.8\u00d7 under PLA by Lewis, about 1.9\u00d7 by finite elements"
     },
     "helix": {
       "value": 30,

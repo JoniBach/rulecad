@@ -23,6 +23,7 @@ test('the standing bound refuses a box that would tip, by name, and offers the d
   // a 2020 box may be twice its narrower side less 120 mm tall: 200 mm sides stand to 280 mm
   assert.equal(tallest(FRAME_PROFILES['2020-misumi-hfs5'], 200), 280);
   assert.equal(refusal([200, 200, 280], '2020-misumi-hfs5'), null);
+  // golden message: --size
   assert.match(
     refusal([200, 900, 281], '2020-misumi-hfs5'),
     /^--size 200x900x281 in 2020-misumi-hfs5 would tip over: 281 mm tall on a 200 mm side, a 20 N push at its top tips it over its feet \(cad check fails frame\.tip\)\. Its height may be at most twice the narrower side less 120 mm, here 280 mm; or make the narrower side at least 200\.5 mm$/,

@@ -1,19 +1,31 @@
 {
   "name": "@rulecad/topopt",
-  "version": "0.8.0",
+  "version": "0.12.0",
   "description": "Topology optimisation for flat and solid parts: the stiffest layout of a fixed amount of material, printable without supports if asked, as outlines or a surface ready to print.",
   "type": "module",
   "exports": {
-    "types": "./topopt.d.mts",
-    "default": "./topopt.mjs"
+    ".": {
+      "types": "./topopt.d.mts",
+      "default": "./topopt.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    },
+    "./worker": {
+      "types": "./worker.d.mts",
+      "default": "./worker.mjs"
+    }
   },
   "files": [
     "*.mjs",
     "*.d.mts",
     "!test.mjs",
+    "dist",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "!worker-body.mjs"
   ],
   "license": "MIT",
   "keywords": [
@@ -31,15 +43,19 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/topopt"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/topopt#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/topopt/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
   "scripts": {
+    "prepack": "node ../../scripts/worker-bundle.mjs",
     "test": "node --test"
   },
   "dependencies": {
-    "@rulecad/fea": "^0.8.0"
+    "@rulecad/fea": "^0.10.0"
   },
+  "bundles": [
+    "@rulecad/fea"
+  ],
   "types": "./topopt.d.mts"
 }

@@ -4,6 +4,94 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.7.1: follows @rulecad/fixings 0.10.0
+
+### Changed
+
+- Takes @rulecad/fixings 0.10.0.
+
+## 0.7.0: loads from CDNs; every export described; homepage on the docs site; a motor's model and its mount in named steps; rule sets load on demand; a written stability policy
+
+### Fixed
+
+- The package loads in a browser from esm.sh and jsDelivr. It read its figures from @rulecad/rules as JSON modules
+  (`import … with { type: 'json' }`), which those CDNs cannot hand on, so the import failed ("Failed to fetch
+  dynamically imported module"); it now imports the same sets as the modules @rulecad/rules publishes beside them
+  (`m3.mjs`). A new guide, "Use it in a browser", gives the CDN addresses, the kit's import map and how to serve your
+  own copy.
+
+Upgrading: needs the @rulecad/rules release that has the modules (installed with it); nothing else to change. The
+figures are the same, so no printed size moves.
+
+- `codes`, the finding codes in `@rulecad/motors/codes`, says what it holds in its JSDoc. Every export now has a
+  sentence of its own on the package's new reference page on the docs site
+  (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and in an editor's hover (#433).
+- A test holds the README's own mount, a NEMA 17 in a 5 mm plate, to what it says: it prints motor face down
+  (`mount.printable` names the pose) with no bridge, ledge or underside in mid-air.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/motors/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- `motorModel()` and `mountModel()` are cut into named steps, with the same answers (#886). A rule set of your own with
+  no figures at all is refused naming the figure it lacks, where it stopped with an error of the program's own.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- motors loads its motor and driver sets when asked, not all as it starts. `await load(['nema17'])` before
+  `motorModel('nema17')` loads the motor and, in @rulecad/fixings, the thread its mounting screws take; the calls stay
+  as they were, not async. A call on a motor or a driver not loaded yet is refused with the new code
+  `rules.not-loaded`, naming the load to make. `motors()` and the variant names a motor is found by read the
+  package's index and need nothing loaded.
+
+Upgrading: add `await load([...])` (or `await load()` once) before the calls, or use @rulecad/cad, which loads every
+set before a design runs. The figures are the same, so no printed size moves.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+### Added
+
+- `load(names)`, `isLoaded(name)` and `ruleSets(part)`. `load()` loads every set, `load(['motor'])` every motor. A name
+  motors reads no set by is refused with `rules.unknown`, and nothing is fetched.
+
+## 0.6.0: Finding codes listed with their meaning and fix; A motor by its catalogue name everywhere; printable(model, printer); torqueCurve; README examples run as written
+
+### Added
+
+- Every function that takes a motor's model (`motor`, `motorParts`, `mountModel`, `mount`, `boreModel`, `bore`,
+  `printable`, `performance`, and the diagram's `torqueCurve`) takes its name in the catalogue too, as fixings takes a
+  thread by name: `mountModel('nema17', { plate: 4 })` is `mountModel(motorModel('nema17'), { plate: 4 })`. A name not
+  in the catalogue is refused as `motorModel` refuses it (#490).
+- `@rulecad/motors/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- `printable(model, printer)` takes a printer second, as every library's does; a motor fails on any printer, so it is
+  not read (one that is not an object is refused).
+- `@rulecad/motors/diagram`'s `curve` is now `torqueCurve`: @rulecad/flexures' `curve` draws a curved flexure.
+
+Upgrading: `curve` still works for one more release; move to `torqueCurve`. No printed size moves.
+
+### Fixed
+
+- The README's JavaScript examples run as written, each copied into a file of its own. The blocks after the first import
+  `motorModel` and `performance`. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
 ## 0.5.2: A screw a motor's mount cannot read keeps @rulecad/fixings' refusal code; The mount's checks of its plate and screws work out their numbers, then a verdict, then the words
 
 ### Changed

@@ -131,7 +131,8 @@ export function voids({ nx, ny, nz = 1, h }, density, { iso = 0.5, origin } = {}
  * The edges of a result at density 0.5 as closed loops in mm (marching squares on the densities averaged to the
  * cells' corners), solid on the left: outer edges counter-clockwise, holes clockwise. Smoothed (Taubin, which keeps
  * the size), simplified, and with loops smaller than minArea (mm²) dropped.
- * @param {{ nx: number, ny: number, h: number }} size @param {ArrayLike<number>} density @param {[number, number]} origin
+ * @param {{ nx: number, ny: number, nz?: number, h: number }} size a flat grid (nz 1 or left out)
+ * @param {ArrayLike<number>} density @param {[number, number]} origin
  * @param {{ smooth?: number, minArea?: number, tolerance?: number }} [options]
  * @returns {[number, number][][]}
  */
@@ -947,7 +948,7 @@ function fill(pts, faces, held, { up }, lo) {
  * cells become kept blocks.
  * @param {{ nx: number, ny: number, nz?: number, h: number }} size @param {ArrayLike<number>} density
  * @param {number} factor fine cells per coarse cell along each axis (a whole number, 1 for no change)
- * @param {{ keep?: ArrayLike<number>, method?: 'linear' | 'nearest' }} [options] keep: cells that always stay, carried to
+ * @param {{ keep?: ArrayLike<number>, method?: 'linear' | 'nearest', smooth?: number }} [options] keep: cells that always stay, carried to
  *   the fine grid; method: interpolated between coarse centres (linear, default), or each fine cell its coarse cell's
  *   value (nearest: the stairs kept exactly, for the smoother to round); smooth: box-blur passes over the fine cells (0)
  * @returns {{ grid: { nx: number, ny: number, nz?: number, h: number }, density: Float64Array, keep?: Uint8Array }}
@@ -1100,7 +1101,8 @@ export function despike({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, thin
 }
 
 /**
- * A result made printable before it's drawn. Built up layer by layer from the bed, a cell denser than iso stays only if
+ * A result made printable before it's drawn (printableDensities: the kit's other packages' printable(model, printer)
+ * gives findings; this rewrites densities, so it has a name of its own). Built up layer by layer from the bed, a cell denser than iso stays only if
  * something holds it up: a cell kept in the layer below, straight under it or next to that along one axis of the layer
  * (so nothing overhangs by more than 45°: a cell touching one below only at a corner leans 54.7° and is not held), or, within reach cells along its own layer, one that is (a short bridge). Kept regions
  * always stay, and hold up what's above them. Whatever's left hanging (an icicle, a loose bit, a sheet hanging under an
@@ -1111,11 +1113,11 @@ export function despike({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, thin
  *   '-y', …); keep: cells that always stay (non-zero); reach: how many cells a bridge may run out from what holds it
  * @returns {{ density: Float64Array, emptied: number }} the densities, and how many cells were emptied
  */
-export function printable({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, reach = 0 }) {
-  checkGrid('printable', { nx, ny, nz }, density);
+export function printableDensities({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, reach = 0 }) {
+  checkGrid('printableDensities', { nx, ny, nz }, density);
   const n = nz > 1 ? [nx, ny, nz] : [nx, ny],
     dim = n.length,
-    { ax, sign } = buildAxis('printable (up)', up, dim);
+    { ax, sign } = buildAxis('printableDensities (up)', up, dim);
   const stride = [1, nx, nx * ny],
     other = [0, 1, 2].slice(0, dim).filter((a) => a !== ax),
     cells = n.reduce((p, c) => p * c, 1);
@@ -1178,6 +1180,13 @@ export function printable({ nx, ny, nz = 1 }, density, { up, iso = 0.5, keep, re
     }
   return { density: out, emptied };
 }
+
+/**
+ * The old name of printableDensities, kept for one release: it takes and gives the same. Every other package's
+ * printable(model, printer) gives findings, so this one is to go.
+ * @deprecated use printableDensities
+ */
+export const printable = printableDensities;
 
 /**
  * A closed surface with fewer triangles: its edges collapsed, cheapest first, while every corner stays within

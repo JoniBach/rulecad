@@ -447,9 +447,8 @@ test("an expression reads either end of a rule's range: pa_cf.strength.low, in t
     'var.range',
     '"pa_cf.modulus.low": pa_cf.modulus gives no low (the rules in pa_cf with a range: strength), so read its value, pa_cf.modulus',
   ]);
-  assert.match(
-    bad('pa_cf.strength.mid')[1],
-    /"pa_cf\.strength\.mid": a rule is named <set>\.<rule>, with one dot, and the ends of its range <set>\.<rule>\.low and <set>\.<rule>\.high/,
-  );
+  const mid = bad('pa_cf.strength.mid')[1];
+  assert.match(mid, /^"pa_cf\.strength\.mid": a rule is named <set>\.<rule>, with one dot/);
+  assert.match(mid, /<set>\.<rule>\.low and <set>\.<rule>\.high/, 'and says how the ends of a range are named');
   assert.match(bad('pa_cf.strength.low.low')[1], /with one dot/);
 });

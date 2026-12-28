@@ -20,7 +20,7 @@
 // slicer can name it.
 //   await bambu3mf([{ name, parts: [{ name, triangles, slot }] }], { bed, material }) -> Uint8Array (a zip)
 import { slotOk, SLOT_PROBLEM } from './model.mjs';
-import { mesh } from './mesh.mjs';
+import { mendMesh } from './mesh.mjs';
 import { zip } from './zip.mjs';
 /**
  * @typedef {import('./model-link.mjs').Triangle} Triangle
@@ -122,9 +122,14 @@ function bedPlaces(objects, { bed, centre, gap }) {
     bed,
     gap,
   );
+  // (marked tooMany, for a program that offers a remedy of its own: the model page says to tick fewer parts for this
+  // refusal, and for no other failure to make a file)
   if (!at)
-    throw new Error(
-      `these ${real.length} objects don't fit side by side on one ${mm1(bed[0])} × ${mm1(bed[1])} mm bed, ${mm1(gap)} mm apart: export fewer at once, or put them on plates (cad plates)`,
+    throw Object.assign(
+      new Error(
+        `these ${real.length} objects don't fit side by side on one ${mm1(bed[0])} × ${mm1(bed[1])} mm bed, ${mm1(gap)} mm apart: export fewer at once, or put them on plates (cad plates)`,
+      ),
+      { tooMany: true },
     );
   return centred(real, (b, i) => at[real.findIndex(([, j]) => j === i)]);
 }
@@ -170,7 +175,7 @@ export async function bambu3mf(
       parts
         .map(
           (p) =>
-            `  <object id="${p.id}" p:UUID="${uuid(p.id, 1)}" type="model">${meshXml(mesh(p.triangles, work))}</object>\n`,
+            `  <object id="${p.id}" p:UUID="${uuid(p.id, 1)}" type="model">${meshXml(mendMesh(p.triangles, work))}</object>\n`,
         )
         .join('') +
       ' </resources>\n <build/>\n</model>\n';

@@ -22,5 +22,5 @@ export function main (v) {
     column(v.gauge_x, 0 - b.reach, v.bore), // the indicator's stem
     box(v.gauge_x - v.slit / 2, v.gauge_x + v.slit / 2, v.end - x1c.fit, 0 - b.reach, 0 - x1c.fit, t + x1c.fit), // the slit
     v.shapes.teardropHole({ d: hole4, length: v.beam, at: [v.gauge_x - half, v.pinch_y, t / 2], into: '+x' }),
-    v.shapes.nutPocket({ flats: nut4, height: nut4_h, hole: hole4, at: [v.gauge_x + half, v.pinch_y, t / 2], into: '-x' }))
+    v.shapes.nutPocketCut({ flats: nut4, height: nut4_h, hole: hole4, at: [v.gauge_x + half, v.pinch_y, t / 2], into: '-x' }))
 }

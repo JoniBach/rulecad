@@ -25,9 +25,15 @@ repository) is taken as empty.
 ```sh
 npm create rulecad my-arm -- --machine arm --sheet a5 --accuracy 0.3
 cd my-arm
+npx cad check arm/base
 npx cad check arm/arm
 npx cad plot arm/arm projects/arm/drawings/test.svg
 ```
+
+Check one part first (`npx cad check arm/base`, or `leg/thigh` for the leg): it takes seconds. The first check of the
+whole machine builds every part and checks each pair that touches, which takes a minute or more, with a line on the
+terminal saying what it is doing; what it works out is kept in the workspace's `.cache`, so the checks after it take
+seconds.
 
 `--machine arm` also makes a two-link arm that draws: sized for a landscape A5 or A4 sheet (`--sheet`, default A5; an A6 sheet
 fits inside the A5 arm's reach, as an A6 arm's 80 mm forearm is too short to carry its pen holder) and an
@@ -90,3 +96,9 @@ make the box in range and change its `"inside"`, `"profile"`, `"join"` or `"feet
 what that needs. `npx cad kit frame/box` writes the
 folder to build it from without the model: the build page, the shopping list, the plates to print, the jigs and each
 beam's cut-and-drill sheet. It does not ask: with no `--size` or `--profile` it makes the default.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

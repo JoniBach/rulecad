@@ -4,7 +4,8 @@
 // on the arm, in its frame). Findings: joint.moment, what the bearing takes, as an assembly's check gives it (the load
 // checks of lib/loads.mjs, which read the one list of masses lib/carried.mjs pointMasses makes).
 import jscad from '@jscad/modeling';
-import { placeItems, jointValues, mul } from '@rulecad/model-link';
+import { placeItems, jointValues } from '@rulecad/model-link';
+import { mul } from '@rulecad/model-link/matrix';
 import { loadChecks } from '../../../packages/cad/lib/loads.mjs';
 
 const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];

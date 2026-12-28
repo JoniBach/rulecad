@@ -7,9 +7,8 @@
 // npm has never had needs its first publish by hand (scripts/first-publish.sh), and is named as such.
 // Needs the history (fetch-depth: 0) to tell when each version was set.
 import { execFileSync } from 'node:child_process';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { readPackages, registry, settingCommit } from './publish-plan.mjs';
+import { startedDirectly } from './started.mjs';
 
 /** Hours a version on main may wait for npm before this fails: a release's tests and publishing take under one. */
 export const GRACE_HOURS = 6;
@@ -43,7 +42,7 @@ export const behindNote = (p) =>
     ? `::error::${p.name} is on main at ${p.version} and not on npm at all: a new package's first version is published by hand (scripts/first-publish.sh, CONTRIBUTING.md).`
     : `::error::${p.name}@${p.version} is on main and not on npm, so its README on GitHub may describe what the installed version lacks. Open the publish workflow's latest runs in the Actions tab: re-run the one for the release that set this version (git log --first-parent -G'"version"' -- packages/${p.dir}/package.json finds it), or make a new release.`;
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (startedDirectly(import.meta.url)) {
   // npm unreachable would read as every package missing: say so instead, and fail (the check did not run)
   try {
     execFileSync('npm', ['ping'], { stdio: 'ignore', shell: process.platform === 'win32' });

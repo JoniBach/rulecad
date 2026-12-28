@@ -1,0 +1,7 @@
+{
+  "check": "beam-ops",
+  "about": "a Ø5 hole right through from the top and one right through from the front, both 100 mm from end a, run into each other in the middle of the beam",
+  "code": "beam.op",
+  "level": "fail",
+  "text": "inside the beam"
+}

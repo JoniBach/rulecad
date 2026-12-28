@@ -7,13 +7,14 @@
 // spring for a frame's solve, saying whether it was measured on the joint rig, and when, or is an estimate),
 // join.fitting (a kind whose fitting comes later), and join.drop (a beam held by one join and nothing else, a mass on it:
 // its drop, from the frame's own solve or on the joint rig, a prediction cad measured turns into the join's spring).
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { JOINS, JOIN_SCALE, joinModel } from '@rulecad/frames';
 import { placeItems } from '@rulecad/model-link';
 import { beamOf, beamPlace, framesContext } from './beams.mjs';
-import { joinFitting, fittedStiffness } from './fittings.mjs';
+import { joinFitting, fittedStiffness, isCastor } from './fittings.mjs';
 import { entryName } from './origin.mjs';
 import { joinDropOf } from './framecheck.mjs';
-import { mm2 as mm, dot, sub, cross } from './helpers.mjs';
+import { mm2 as mm, dot, sub, cross, passOn, reason } from './helpers.mjs';
 
 const KEYS = ['kind', 'a', 'b', 'fitting', 'screw', 'brace', 'load', 'nut', 'face', 'shape', 'note'];
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
@@ -39,7 +40,7 @@ export const JOIN_CHECK = {
   },
   square: {
     value: 0.5,
-    unit: '°',
+    unit: 'deg',
     rule: "An end meets a face square when its axis is within this of the face's normal: a beam cut square to ±0.5 mm across 20 mm is about 1.4° out, so this holds the drawing, not the saw",
     kind: 'default',
     source: 'A working figure of @rulecad/cad',
@@ -129,7 +130,7 @@ export function expandJoins(a, num, context = framesContext(), material = 'pla')
         },
       );
     } catch (e) {
-      throw new Error(`${what}: ${String(e.message).replace(/^(joinModel|beamAnchor): /, '')}`);
+      passOn(e, `${what}: ${reason(e, 'joinModel', 'beamAnchor')}`);
     }
     for (const [side, ops] of [
       ['a', m.a.ops],
@@ -590,7 +591,7 @@ function supportsOn(a, id, mine) {
   for (const it of a.items || []) {
     const kind = it.fitting?.kind ?? (it.bought && /foot|castor/i.test(it.bought) ? 'foot' : null),
       m = typeof it.at === 'string' ? /^([\w-]+)\.([ab])(\.\d+)?$/.exec(it.at.trim()) : null;
-    if (m && m[1] === id && /foot|castor/.test(kind ?? '')) out.push(`${it.id}, a ${kind}`);
+    if (m && m[1] === id && /foot|castor/.test(kind ?? '') && !isCastor(it)) out.push(`${it.id}, a ${kind}`);
   }
   return out;
 }

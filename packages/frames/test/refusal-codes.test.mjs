@@ -9,13 +9,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as frames from '../frames.mjs';
 import { signedArea } from '@rulecad/fea/geom';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 const README = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 const FIXINGS = fs.readFileSync(new URL('../../fixings/README.md', import.meta.url), 'utf8');
 const listed = (text, pkg) =>
-  new Set([...text.matchAll(new RegExp(`^\\| \`(${pkg}\\.[a-z]+)\` \\|`, 'gm'))].map((m) => m[1]));
+  new Set([...text.matchAll(new RegExp(`^\\| \`(${pkg}\\.[a-z-]+)\` \\|`, 'gm'))].map((m) => m[1]));
 const OWN = listed(README, 'frames'),
-  PASSED = listed(FIXINGS, 'fixings');
+  // (fixings' codes, and the load step's, rules.not-loaded and rules.unknown, listed in fixings' README: issue #509)
+  PASSED = new Set([...listed(FIXINGS, 'fixings'), ...listed(FIXINGS, 'rules')]);
 // a refusal @rulecad/fea found (a frame's or a grid's) carries fea's code, listed in fea's README
 const known = (code) => OWN.has(code) || PASSED.has(code) || /^fea\./.test(code ?? '');
 
@@ -121,7 +125,7 @@ const WRONG = [
   ['rail-mgn12', { given: null }],
 ];
 
-test('everything frames exports refuses wrong input with a listed code, null included, never a raw TypeError', () => {
+test('everything frames exports refuses wrong input with a listed code, null included, never a raw TypeError', async () => {
   const uncoded = [];
   let refusals = 0;
   for (const [name, f] of Object.entries(frames)) {
@@ -129,7 +133,8 @@ test('everything frames exports refuses wrong input with a listed code, null inc
     if (typeof f !== 'function' || f === signedArea) continue;
     for (const args of WRONG)
       try {
-        f(...args);
+        // (the load step is async, issue #509: its refusal comes as the promise's)
+        await f(...args);
       } catch (e) {
         refusals++;
         if (!known(e?.code)) uncoded.push(`${name}(${args.map((a) => JSON.stringify(a)).join(', ')}): ${e}`);
@@ -166,7 +171,7 @@ test('options of null in third place are refused by name, and a null workspace i
   assert.equal(frames.slotModel('slot-6-8020', {}, null).name, 'slot-6-8020');
 });
 
-test('a right first argument with options of null or of the wrong kind is refused with a listed code', () => {
+test('a right first argument with options of null or of the wrong kind is refused with a listed code', async () => {
   // (the fuzz above leads with a name, which the functions that take a model refuse before reading their options:
   // beamSheet, boughtFitting, printedSection, section and profileFindings read into options of null, and slotNut drew
   // a beam's model as a nut)
@@ -183,7 +188,7 @@ test('a right first argument with options of null or of the wrong kind is refuse
     for (const m of models)
       for (const o of [null, 'nonsense', -1, []])
         try {
-          f(m, o);
+          await f(m, o); // (the load step is async: its refusal comes as the promise's)
         } catch (e) {
           if (!known(e?.code)) uncoded.push(`${name}(<${m.kind ?? m.name}>, ${JSON.stringify(o)}): ${e}`);
         }

@@ -6,14 +6,15 @@
   "uses": [
     "x1c",
     "m5",
-    "pla"
+    "pla",
+    "benchmarks"
   ],
   "engine": "manifold",
   "orientation": "Flat on the bed, either face down: one plain plate. One screw through it into the slot nut under test",
   "description": "A tab screwed to one slot nut in the joint rig's base beam, with a hole at its end for a luggage scale's hook: pull along the slot until the nut slips, and read the scale. Its screw hole takes M5 and smaller; the plate is sized so the screw's shank bearing on it holds about twice a 50 kg luggage scale's top reading (load_margin, an M4 the smallest screw). MEASURE.md, row 37.",
   "variables": {
     "wide": {
-      "value": 20,
+      "value": "benchmarks.beam",
       "unit": "mm",
       "rule": "As wide as the beam's 20 mm face"
     },
@@ -82,7 +83,7 @@
       "rule": "The weakest way the tab fails, over PLA's strength (shear at 0.577 of it, one over the square root of 3, von Mises; bearing taken at the strength itself, on the safe side): the kit asks about twice"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes"
     }
   },

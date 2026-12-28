@@ -94,7 +94,9 @@
       "text": "no islands in 100 layers of 0.2 mm",
       "code": "print.islands",
       "values": {
-        "islands": []
+        "islands": [],
+        "layers": 100,
+        "measured": 4
       }
     },
     {

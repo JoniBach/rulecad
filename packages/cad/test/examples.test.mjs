@@ -5,8 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
-import { run, ok, replay, templateDesignsClean, CAD, SLOW, remove } from './helpers.mjs';
+import { run, ok, replay, templateDesignsClean, CAD, SLOW, remove, runNode } from './helpers.mjs';
 
 test('the tutorial: every file and command in TUTORIAL.md works as written, in a workspace npm create rulecad makes', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tutorial-')),
@@ -72,9 +71,10 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
       /sweep knob, -180 to 180° in 12 steps: nothing collides/,
     );
     const winder = ok(ws, ['check', 'home/winder']);
+    assert.match(winder, /the carrier drives the sun and the planets \(the ring held\)/);
     assert.match(
       winder,
-      /the carrier drives the sun and the planets \(the ring held\): 4 turns of the sun for each turn of the carrier, the same way/,
+      /4 turns of the sun for each turn of the carrier, the same way/,
       'the planetary: four turns a crank',
     );
     assert.doesNotMatch(winder, /✗/, winder);
@@ -116,8 +116,8 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
     assert.doesNotMatch(wound, /✗/, wound);
     // ...and drawn as the preview draws it: the motor's curve at the working point, the torque through the train
     const drawn = JSON.parse(
-      execFileSync(
-        process.execPath,
+      runNode(
+        'the drawn script',
         [
           '--input-type=module',
           '-e',
@@ -128,7 +128,7 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
       const s = await buildAssembly('home/winder-driven'), [w] = motorWork(s);
       console.log(JSON.stringify({ joint: w.joint, margin: w.margin, curve: workCurve(w), train: trainSvg(w), marks: workMarks(s), drive: driveSvg(s) }));`,
         ],
-        { cwd: ws, encoding: 'utf8', maxBuffer: 1 << 26 },
+        { cwd: ws },
       ),
     );
     assert.equal(drawn.joint, 'reel');
@@ -245,10 +245,9 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
       [2, 33],
       'the margins the chapter gives',
     );
-    assert.match(
-      ok(ws, ['list', 'fix/shelf']),
-      /2 ×\s+M3x16 countersunk[\s\S]*2 ×\s+M3 hex nut[\s\S]*1 ×\s+M3 insert[\s\S]*5\.8 g\s+about \d+ min\s+plate\s+11\.6 g\s+about \d+ min\s+bracket/,
-    );
+    const listed = ok(ws, ['list', 'fix/shelf']);
+    assert.match(listed, /2 ×\s+M3x16 countersunk[\s\S]*2 ×\s+M3 hex nut[\s\S]*1 ×\s+M3 insert/);
+    assert.match(listed, /5\.8 g\s+about \d+ min\s+plate\s+11\.6 g\s+about \d+ min\s+bracket/);
     const short = run(ws, ['check', 'fix/short']);
     assert.equal(short.code, 1);
     assert.match(
@@ -331,8 +330,9 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
     assert.equal(trapped.code, 1);
     assert.match(
       trapped.out,
-      /✗ The board plate: 2 slide-in nuts \(slot-nut-6-misumi-m4-slide-in\) go into x1's top slot at 105 and 155 mm, between .* which close it at both ends: .* give "nut": "drop-in"/,
+      /✗ The board plate: 2 slide-in nuts \(slot-nut-6-misumi-m4-slide-in\) go into x1's top slot/,
     );
+    assert.match(trapped.out, /at 105 and 155 mm, between .* which close it at both ends: .* give "nut": "drop-in"/);
     const shut = run(ws, ['order', 'frame/trapped']);
     assert.equal(shut.code, 1);
     assert.match(
@@ -367,10 +367,8 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
       each.every((x) => x.level === 'pass' && x.refs.printable && x.values.margin > 50),
       JSON.stringify(each.map((x) => [x.refs.beam, x.values.margin])),
     );
-    assert.match(
-      all17.text,
-      /^every beam of the frame can be printed in PETG \(13\), printed together and solved once more: the least margin is [\d.]+ on sag as it creeps/,
-    );
+    assert.match(all17.text, /^every beam of the frame can be printed in PETG \(13\), printed together and solved/);
+    assert.match(all17.text, /the least margin is [\d.]+ on sag as it creeps/);
     // the sag under the board, both ways. By hand, m1 alone (PETG lying, E 1810 MPa, I 7604.94 mm⁴ from the printed
     // section, 130 mm): held fixed at its ends, the board and its mount, (0.05 + 0.0271) kg x 9.80665 = 0.756 N at the
     // middle, and its own 33.8 g (w = 0.00255 N/mm): F L³ / (192 E I) + w L⁴ / (384 E I) = 0.00063 + 0.00014 = 0.00077 mm,
@@ -441,8 +439,9 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
     assert.equal(foot17.code, 1);
     assert.match(
       foot17.out,
-      /✗ Foot 1, an M5 cap screw: p1's end a is printed with an M3 captive nut in place of a tap, and the screw is M5: use an M3 screw/,
+      /✗ Foot 1, an M5 cap screw: p1's end a is printed with an M3 captive nut in place of a tap/,
     );
+    assert.match(foot17.out, /and the screw is M5: use an M3 screw/);
     // the kit: no bars, no sheets, one plate that prints clean
     const kit = path.join(ws, 'exports/case/printed-kit');
     assert.deepEqual(fs.readdirSync(kit).sort(), ['README.md', 'buy.csv', 'print']);

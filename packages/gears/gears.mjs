@@ -1,3 +1,4 @@
+// @ts-check
 // Gears for printed parts: involute spur gears, racks and internal (ring) gears drawn from their rules, each with its
 // numbers (pitch, base, tip and root diameters, tooth thickness), how a pair meshes (centre distance, ratio, contact
 // ratio, the phase that puts a tooth in a gap) and how it prints. The involute relations are the standard ones (ISO 53
@@ -17,7 +18,14 @@
  * A finding's level: pass, info (a note, neither a pass nor a fault), warn or fail.
  * @typedef {import('./finding-type.mjs').Level} Level
  */
+/**
+ * How two gears mesh, as mesh() gives it: the centre distance, the ratio, the contact ratio, the play and the findings.
+ * @typedef {import('./mesh.mjs').MeshResult} MeshResult
+ */
 export * from './core.mjs';
+// How two gears mesh, and how one prints
+export { mesh, bevelMesh } from './mesh.mjs';
+export { printable } from './printing.mjs';
 // Planetary gearboxes, plain and compound
 export {
   planetary,

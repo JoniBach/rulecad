@@ -4,11 +4,11 @@
 // no numbers live here. @rulecad/fixings reads a thread's rule set and the printer's and calls these with the figures.
 // Every feature starts at a point on a face (at) and goes into the material along a direction (into): '+x', '-x',
 // '+y', '-y', '+z' (up from the bed) or '-z' (down from a top face).
-//   countersink({ hole, head, length, at, into, teardrop })   a flat-head screw's hole and its 90° cone, the head flush
+//   countersinkCut({ hole, head, length, at, into, teardrop })   a flat-head screw's hole and its 90° cone, the head flush
 //     with the face at `at`
 //   teardropHole({ d, length, at, into, through })   a round hole across a part (into ±x or ±y) with a 45° pointed
 //     roof; through: it runs on out of the far face too (a hole exactly as long as the wall is thick)
-//   nutPocket({ flats, height, hole, at, into, bridge })   a hex pocket for a captive nut, open at the face: going up
+//   nutPocketCut({ flats, height, hole, at, into, bridge })   a hex pocket for a captive nut, open at the face: going up
 //     (+z) it gets a 45° hexagonal roof to the hole; across (±x, ±y) a flat top as long as a side, and given the
 //     printer's bridge, a longer one rises at 45° from each end to a flat that wide
 //   crushRibs({ at, into, z, radius, protrude })   half-round ribs standing protrude into a pocket from its wall, each at
@@ -25,6 +25,9 @@ import jscad from '@jscad/modeling';
 import { lathe, teardrop } from './profiles.mjs';
 import { seal } from './seal.mjs';
 import { sizes, range } from './sizes.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
+ */
 
 const { cylinder, cylinderElliptic, cuboid } = jscad.primitives,
   { translate, rotateX, rotateY, rotateZ } = jscad.transforms;
@@ -72,10 +75,10 @@ function tear(r0, r1, z0, z1, up) {
 // Sizes are lengths above 0 (sizes.mjs): a feature given 0 or less (or nothing) says so by name, rather than drawing
 // garbage; sizes that contradict each other (a head inside its hole) are refused the same way
 
-/** A flat-head screw's hole and 90° countersink, the head flush with the face at `at`. */
-export function countersink({ hole, head, length, at = [0, 0, 0], into = '-z', teardrop: tear_ = across(into) }) {
-  sizes('countersink', { hole, head, length });
-  if (head <= hole) throw new Error(`countersink: a head ${head} mm across is no wider than its ${hole} mm hole`);
+/** A flat-head screw's hole and 90° countersink, the head flush with the face at `at`, to subtract. */
+export function countersinkCut({ hole, head, length, at = [0, 0, 0], into = '-z', teardrop: tear_ = across(into) }) {
+  sizes('countersinkCut', { hole, head, length });
+  if (head <= hole) throw new Error(`countersinkCut: a head ${head} mm across is no wider than its ${hole} mm hole`);
   const up = tear_ ? UP[into] : null,
     cone = (head - hole) / 2,
     rings = [
@@ -103,10 +106,10 @@ export function teardropHole({ d, length, at = [0, 0, 0], into = '+x', through =
 
 /** A hex pocket for a captive nut, open at the face at `at`, with its roof drawn to print. Across a part, given the
  * printer's bridge, a top flat wider than that rises at 45° from each end to a flat that wide. */
-export function nutPocket({ flats, height, hole, at = [0, 0, 0], into = '-z', bridge }) {
-  sizes('nutPocket', { flats, height, hole, ...(bridge != null ? { bridge } : {}) });
+export function nutPocketCut({ flats, height, hole, at = [0, 0, 0], into = '-z', bridge }) {
+  sizes('nutPocketCut', { flats, height, hole, ...(bridge != null ? { bridge } : {}) });
   if (hole >= flats)
-    throw new Error(`nutPocket: a hole ${hole} mm across is no narrower than the nut's ${flats} mm flats`);
+    throw new Error(`nutPocketCut: a hole ${hole} mm across is no narrower than the nut's ${flats} mm flats`);
   const corner = flats / 2 / Math.cos(Math.PI / 6);
   // Across, a flat on top (a bridge as long as a side, which is the corner's radius); going up, a corner along x
   const hex = (g) => (across(into) && UP[into][0] !== 0 ? rotateZ(Math.PI / 6, g) : g);
@@ -206,7 +209,7 @@ export function wallOpening({ width, height, depth, at = [0, 0, 0], into = '-y',
  * @param {{ at?: number[], into?: '+x' | '-x' | '+y' | '-y' | '+z' | '-z', length?: number }} [o]
  *   at: the centre of the socket's mouth (default the origin); into: the way the plug goes in (default +y); length:
  *   how far the overmould runs back out of the mouth (default the set's overmould_length)
- * @returns {object} a JSCAD geom3, the plug and its overmould as one closed solid, with .overmould [width, height] and
+ * @returns {Solid & { overmould: number[], shell: number[] }} a JSCAD geom3, the plug and its overmould as one closed solid, with .overmould [width, height] and
  *   .shell [width, height] as drawn
  */
 export function plug(set, { at = [0, 0, 0], into = '+y', length } = {}) {
@@ -245,3 +248,17 @@ export function plug(set, { at = [0, 0, 0], into = '+y', length } = {}) {
     : translate([0, 0, reach / 2], cuboid({ size: [...sec(grip), reach] }));
   return Object.assign(along(seal(union(body, back)), into, at), { overmould: grip, shell });
 }
+
+/**
+ * The old name of countersinkCut, kept for one release (#490): @rulecad/fixings' countersink takes a thread by name and means
+ * another thing, so this one is countersinkCut.
+ * @deprecated use countersinkCut
+ */
+export const countersink = countersinkCut;
+
+/**
+ * The old name of nutPocketCut, kept for one release (#490): @rulecad/fixings' nutPocket takes a thread by name and means
+ * another thing, so this one is nutPocketCut.
+ * @deprecated use nutPocketCut
+ */
+export const nutPocket = nutPocketCut;

@@ -2,27 +2,29 @@
 // slider is the motor turning), and the assembly can say what it has to do: "loads" on joints or masses on links.
 // From those, what reaches each loaded joint through the meshes and planetaries, whether the joint holds with the
 // power on and off, and whether the shaft and its mount are fit for it.
-import { createRequire } from 'node:module';
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { motorModel, motorParts, mountModel, performance } from '@rulecad/motors';
+import { env } from './env.mjs';
 import { stageEfficiency } from '@rulecad/gears';
 import { screwGroup } from '@rulecad/fixings';
+import { classOfModulus } from '@rulecad/fixings/internal';
 import { screwBuckling, screwWhip } from '@rulecad/frames';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
-import { backendFor } from '@rulecad/fea/threads';
+import { backendFor } from '#fea-threads';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { feKey } from './fe-key.mjs';
 import { slowSolve } from './fe-note.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { peekRuleSet, resolve } from './rules.mjs';
-import { isPlainName } from './names.mjs';
+import { partMaterials, judgedIn } from './materials.mjs';
 import { positive, within } from './ranges.mjs';
 import { solidFill } from './optimise.mjs';
 import { axisOf, partMasses, pointMasses, driveLoadAt, countedFor } from './carried.mjs';
 import { sub, add, dot, cross, norm, top } from './helpers.mjs';
+import { jointDrive, jointSlides, jointTurns } from './joint-kinds.mjs';
 
-const require = createRequire(import.meta.url);
 const n3 = (x, d = 3) => String(Number(x.toFixed(d)));
 const G = 9.80665; // m/s²
 
@@ -60,7 +62,7 @@ export const MOTOR_CHECK = {
   },
   screw_flank: {
     value: 15,
-    unit: '°',
+    unit: 'deg',
     rule: "A lead screw's flank angle, half its thread's included angle, where its drive gives none: a trapezoidal thread's 30° thread has 15° flanks. Friction on a flank pushes harder than on a square thread, by one over the cosine of this angle",
     kind: 'standard',
     source:
@@ -110,7 +112,7 @@ export const MOTOR_CHECK = {
   },
   room: {
     value: 25,
-    unit: '°C',
+    unit: 'degC',
     rule: "The room a motor works in, which its maker's temperature rise is added to for its case's temperature against what it is mounted on",
     kind: 'default',
     source: 'A working figure of @rulecad/cad: a warm room; a motor in an enclosure runs hotter',
@@ -244,8 +246,8 @@ export function motorDrives(a, placed, joints, num, file) {
     const j = joints.find((x) => x.id === id);
     if (!j)
       throw new Error(`${what}: drives "${id}", which isn't a joint (${joints.map((x) => x.id).join(', ') || 'none'})`);
-    if (j.type === 'prismatic' && (spec.leadscrew || spec.belt)) j.slide = slideDrive(spec, where, j, num);
-    else if (j.type !== 'revolute')
+    if (jointSlides(j) && (spec.leadscrew || spec.belt)) j.slide = slideDrive(spec, where, j, num);
+    else if (!jointTurns(j))
       throw new Error(
         `${what}: a motor turns a revolute (${j.id} is a ${j.type}): drive the gear and let the slide follow it, or give "leadscrew" or "belt"`,
       );
@@ -391,12 +393,9 @@ export function loadsOf(a, anchor, num, joints, file) {
       throw new Error(
         `${what}: give a "mass" and "at", or a "joint" with its "torque" or "force" (joints: ${joints.map((x) => x.id).join(', ')})`,
       );
-    if (j.type === 'prismatic' ? l.force == null : l.torque == null)
-      throw new Error(
-        `${what}: ${j.id} is a ${j.type}, so give its ${j.type === 'prismatic' ? 'force (N)' : 'torque (N m)'}`,
-      );
-    const field = j.type === 'prismatic' ? 'force' : 'torque',
-      value = num(l[field], `${where}: ${field}`);
+    const { effort: field, effortUnit } = jointDrive(j);
+    if (l[field] == null) throw new Error(`${what}: ${j.id} is a ${j.type}, so give its ${field} (${effortUnit})`);
+    const value = num(l[field], `${where}: ${field}`);
     // (either way along the joint, so any sign: but a number, not an expression that came to NaN or Infinity)
     if (!Number.isFinite(value))
       throw new Error(`${where}: "${field}" is a number, ${field === 'force' ? 'in N' : 'in N m'} (got ${value})`);
@@ -413,7 +412,7 @@ export function trainFrom(motion, id) {
   let j = motion.joints.find((x) => x.id === id),
     ratio = 1,
     efficiency = 1,
-    slide = j.type === 'prismatic' ? 1 : null,
+    slide = jointSlides(j) ? 1 : null,
     locks = null;
   if (j.slide)
     return {
@@ -559,46 +558,16 @@ function screwChecks(s, d, j, f, at) {
   }
 }
 
-const material = (name) => {
-  const n = String(name || 'pla')
-    .toLowerCase()
-    .split(/\s/)[0];
-  if (!isPlainName(n)) return null;
-  try {
-    // (a name from project.json: never a path out of the kit's rules)
-    return {
-      name: n,
-      ...Object.fromEntries(Object.entries(require(`@rulecad/rules/${n}.json`).rules).map(([k, r]) => [k, r.value])),
-    };
-  } catch {
-    return null;
-  }
-};
-
-// g/cm³ of what the project prints in: given (lib/list.mjs materialOf), or from its rule set by name; PLA's 1.25 when
-// neither says, as materialOf assumes
-function densityOf(printed) {
-  if (typeof printed === 'object' && printed?.density > 0) return printed.density;
-  const n = String((typeof printed === 'object' ? printed?.name : printed) || 'pla')
-    .toLowerCase()
-    .split(/\s/)[0];
-  try {
-    const d = isPlainName(n) ? peekRuleSet(n).rules.density?.value : null;
-    return d > 0 ? d : 1.25;
-  } catch {
-    return 1.25;
-  }
-}
-
 /**
  * Everything an assembly's motors lift, as points on its items: the parts as drawn and the bought parts (their centres
  * read against the frames the parts were built at), the declared masses and the task's payload. motorChecks and
  * motor.accel (lib/loads.mjs) both read this, so they count the same weight.
  * @param {object} s a built assembly @param {number[][]} worlds each item's world matrix as the parts were built
- * @param {{ density?: number } | string} [printed] the project's material (lib/list.mjs materialOf, or its name)
+ * @param {import('./materials.mjs').PartMaterial | string} [project] the project's material, or its name (read from the
+ *   project unless given): each part is weighed in its own where it names one (lib/materials.mjs)
  */
-export function carriedMasses(s, worlds, printed) {
-  return pointMasses(s, partMasses(s, worlds, densityOf(printed)));
+export function carriedMasses(s, worlds, project) {
+  return pointMasses(s, partMasses(s, worlds, partMaterials(s, project)));
 }
 
 /**
@@ -607,10 +576,11 @@ export function carriedMasses(s, worlds, printed) {
  * assembly, so the findings are the same whichever check runs first).
  * @param {object} s a built assembly @param {Function} f the findings' sink
  * @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
- * @param {{ density?: number } | string} materialName the project's material (lib/list.mjs materialOf, or its name)
+ * @param {import('./materials.mjs').PartMaterial | string} [project] the project's material, or its name (read from the
+ *   project unless given)
  * @param {{ loads: object[] }} [belts] beltLoads(s): needed when the assembly has a belt guide
  */
-export function motorChecks(s, f, helpers, materialName, belts) {
+export function motorChecks(s, f, helpers, project, belts) {
   if (!belts && s.guides?.some((r) => r.kind === 'belt'))
     throw new Error("motorChecks: a belt guide's push is a load on its motor: give beltLoads(s) from lib/belts.mjs");
   const motion = s.motion,
@@ -630,7 +600,8 @@ export function motorChecks(s, f, helpers, materialName, belts) {
   const worlds = placeItems(motion, s.jointValues ?? jointValues(motion, motion.pose ?? undefined));
   // everything the motors lift: the parts as drawn (their frames as built), the bought parts, the declared masses and the
   // task's payload, under gravity (down, -Z, when the assembly gives none). motor.accel reads the same (lib/loads.mjs)
-  const masses = carriedMasses(s, worlds, materialName);
+  const masses = carriedMasses(s, worlds, project),
+    materials = partMaterials(s, project);
   for (const d of drives) {
     const m = d.model,
       grams = n3(m.mass * 1000, 1),
@@ -787,7 +758,7 @@ export function motorChecks(s, f, helpers, materialName, belts) {
         refs: { item: d.id },
       });
     else {
-      const slideRate = main.x.type === 'prismatic' ? (speedOut * 360 * main.t.slide) / 60 : null,
+      const slideRate = jointSlides(main.x) ? (speedOut * 360 * main.t.slide) / 60 : null,
         span = slideRate ? main.x.dofs[0][1] - main.x.dofs[0][0] : 0,
         time = slideRate ? span / slideRate : 60 / speedOut; // along a slide's travel, or a turn
       f(
@@ -797,7 +768,7 @@ export function motorChecks(s, f, helpers, materialName, belts) {
         { code: 'motor.speed', at: at(main.x), values: { rpm: speedOut, time } },
       );
     }
-    mountCheck(s, d, f, W, avail, materialName, { worlds, mul });
+    mountCheck(s, d, f, W, avail, materials, { worlds, mul });
     // Does it hold?
     const fig = (k) => m.figures[k]?.value,
       kt = m.type === 'brushless' ? 60 / (2 * Math.PI * fig('kv')) : 0;
@@ -863,10 +834,11 @@ export function motorChecks(s, f, helpers, materialName, belts) {
         at: at(main.x),
         values: { margin: pmargin, counted: counted.values },
       });
-    // The case, against what it's bolted to
-    const mat = material(materialName),
+    // The case, against what it's bolted to (the part's own material; the project's where no fit names the part)
+    const mat = judgedIn(mountPlate(s, d, W)?.parts ?? [{}], materials).figures,
       rise = fig('temperature_rise');
-    if (mat?.softening != null && rise != null) {
+    // (a metal does not soften at a motor's heat; a plastic whose set does not say where it does is not passed over)
+    if (rise != null && mat && classOfModulus(mat.modulus) === 'plastic') {
       // (the rise is the maker's at rated current; the heat goes as the current squared, so a driver set lower runs cooler)
       const I = fig('rated_current'),
         set = d.spec.current != null && I ? Math.min(1, (d.spec.current / I) ** 2) : 1;
@@ -875,6 +847,20 @@ export function motorChecks(s, f, helpers, materialName, belts) {
         caseT = room + rise * duty * set,
         ok = caseT <= mat.softening,
         name = mat.name.toUpperCase();
+      if (mat.softening == null) {
+        f(
+          'info',
+          `${d.id}'s case can reach ${n3(caseT, 1)} °C, and ${name} gives no softening point to check that against: give its set a softening rule`,
+          null,
+          {
+            code: 'motor.heat',
+            at: S,
+            refs: { item: d.id, material: mat.name },
+            values: { case: caseT, rise, room, scale: set * duty },
+          },
+        );
+        continue;
+      }
       const how =
         [set < 1 ? `at ${n3(d.spec.current, 2)} A` : null, duty < 1 ? `at ${n3(duty * 100, 0)}% duty` : null]
           .filter(Boolean)
@@ -1015,7 +1001,7 @@ export function motorScrews(s, { placeItems, jointValues }) {
   return out;
 }
 
-function mountCheck(s, d, f, W, avail, materialName, frame) {
+function mountCheck(s, d, f, W, avail, materials, frame) {
   const m = d.model,
     at = mountPlate(s, d, W);
   if (!at) return;
@@ -1031,11 +1017,10 @@ function mountCheck(s, d, f, W, avail, materialName, frame) {
       ...(sunk ? { counterbore: true } : {}),
       screw: screwsFor(d, +plate.toFixed(2), +t.toFixed(2)).name,
     }),
-    mat = material(materialName) || material('pla'),
+    { figures: mat, unknown } = judgedIn(parts, materials),
     // (avail is in N m; @rulecad/fixings takes a moment in N·mm, issue #493)
     each = Math.max(...screwGroup(m.mount.holes, { moment: [0, 0, avail * 1000] }).screws.map((x) => x.shear)),
-    bearing = each / (hd * t),
-    margin = mat.strength / bearing;
+    bearing = each / (hd * t);
   // mount.printable is left out: it is about the solid mount() cuts for a pose, and neither is known here (the part
   // may be drawn for the other pose, or by hand), so it would say what is not true of this part. How the part prints
   // is read from its own mesh, by the print checks
@@ -1045,7 +1030,14 @@ function mountCheck(s, d, f, W, avail, materialName, frame) {
       ...(x.values ? { values: x.values } : {}),
       ...(x.refs ? { refs: { item: d.id, ...x.refs } } : {}),
     });
-  const pulls = margin < MOTOR_CHECK.mount.value;
+  if (!mat)
+    return f('info', `${d.id} on ${other}: the plate is not judged under the motor's torque: ${unknown}`, null, {
+      code: 'motor.mount',
+      refs: { item: d.id, part: other },
+      values: { plate, bearing },
+    });
+  const margin = mat.strength / bearing,
+    pulls = margin < MOTOR_CHECK.mount.value;
   f(
     pulls ? 'fail' : 'pass',
     `${d.id} on ${other}: ${n3(plate, 2)} mm of plate at the screws, each taking ${n3(each, 1)} N against the torque (bearing ${n3(bearing, 1)} MPa, ${n3(margin, 0)} times under ${mat.name.toUpperCase()}'s ${mat.strength} MPa)`,
@@ -1119,7 +1111,7 @@ export function mountFE({
     'mount',
     `${feKey('mount', [tris, holes, hole, plate, side, held, down, weight, centre, torque, tip, ref, E, nu, budget])}.json`,
   );
-  const kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+  const kept = !env.CAD_NO_CACHE && readCacheJson(file);
   if (kept) return kept;
   const { lo, hi } = box3(tris.flat()),
     span = sub(hi, lo);
@@ -1405,6 +1397,85 @@ function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worl
   );
 }
 
+// How near a ray an edge's end lies to be on it (mm): past what a sum rounds off, and far under any real edge
+const ON_RAY = 1e-9;
+// How far to the side of a corner a ray passes it (mm, at the shaft's face). A gap of less than two of them is where two
+// parts meet, rounded apart, not a slit
+const HAIR = 0.0005;
+// The way from the axis to the nearest point of a slice's outline (segments [p, q]), an angle: 0 where there is no outline
+function nearestWall(segs) {
+  let least = Infinity,
+    way = 0;
+  for (const [p, q] of segs) {
+    const ex = q[0] - p[0],
+      ey = q[1] - p[1],
+      l2 = ex * ex + ey * ey,
+      u = l2 > 0 ? Math.min(1, Math.max(0, -(p[0] * ex + p[1] * ey) / l2)) : 0,
+      x = p[0] + u * ex,
+      y = p[1] + u * ey,
+      d = Math.hypot(x, y);
+    if (d < least - 1e-9) [least, way] = [d, Math.atan2(y, x)]; // (of facets as near as each other, the first)
+  }
+  return way;
+}
+// The ways to look out from the axis for a slice's thinnest wall and for a gap right through it: just each side of every
+// corner of its outline, `hair` (an angle) off it, and at most `step` apart between two corners. They are read from the
+// outline alone, so a narrow groove or slit is met however the part is turned (issue #1080)
+function outlineWays(segs, hair, step) {
+  const corners = segs
+      .flat()
+      .map(([x, y]) => Math.atan2(y, x))
+      .sort((a, b) => a - b),
+    ways = [];
+  corners.forEach((c, i) => {
+    const from = c + hair,
+      to = (corners[i + 1] ?? corners[0] + 2 * Math.PI) - hair;
+    if (to < from) return; // (the same corner, met by its other edge)
+    const n = Math.max(1, Math.ceil((to - from) / step));
+    for (let k = 0; k <= n; k++) ways.push(from + ((to - from) * k) / n);
+  });
+  return ways;
+}
+// Why a fit on a shaft is not judged where the printer's rule set gives no number for hole_comp
+const noHoleComp = (got) => `the printer's hole_comp, how much smaller across a hole prints, is no number (${got})`;
+
+// What pressing a hub on does to it, by its thinnest wall (Lamé's thick ring): the wall's stress against what the
+// plastic takes. A stress that is no number is over no limit and under none, so it is never a pass (issue #1080)
+function pressSays(f, label, extra, { figures: mat, unknown, radius: a, wall, gap, holeComp }) {
+  if (!mat)
+    return f('info', `${label}: pressing it on stretches the wall, and that is not judged: ${unknown}`, null, extra);
+  const u = Math.max(0, holeComp / 2 - gap),
+    b = a + wall,
+    Kf = (b * b + a * a) / (b * b - a * a),
+    E = mat.modulus,
+    nu = mat.poisson ?? 0.36,
+    sigma = (E * (u / a) * Kf) / (Kf + nu),
+    limit = mat.strength,
+    name = mat.name.toUpperCase();
+  if (!Number.isFinite(sigma) || !Number.isFinite(limit))
+    return f(
+      'warn',
+      `${label}: the stress in its wall as it is pressed on could not be worked out: ${
+        Number.isFinite(holeComp) ? `no thickness of wall was read round the shaft` : noHoleComp(holeComp)
+      }. Measure the hub, or try the press on a spare`,
+      `${label}: press not judged`,
+      extra,
+    );
+  const values = { stress: sigma, strength: limit, wall };
+  if (sigma > limit)
+    f(
+      'fail',
+      `${label}: pressing it on stretches a ${n3(wall, 2)} mm wall to ${n3(sigma, 1)} MPa, past ${name}'s ${limit} MPa: it splits. A thicker hub or a slide fit`,
+      `${label}: hub splits`,
+      { ...extra, values },
+    );
+  else
+    f('pass', `${label}: pressing it on stretches the wall to ${n3(sigma, 1)} MPa (${name} takes ${limit} MPa)`, null, {
+      ...extra,
+      values,
+    });
+}
+
 // A "shaft" fit: a motor's shaft in the bore of a part. Reads the bore from the part as drawn: a slice across the
 // shaft at the grip, a ray out from the axis every few degrees, the wall inside and outside.
 export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeComp = 0.1 }) {
@@ -1467,19 +1538,21 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeC
     }
     if (c.length === 2) segs.push(c);
   }
-  // Each ray: the nearest wall out from the axis, and the part's outside beyond it
+  // Each ray: the nearest wall out from the axis, and the part's outside beyond it. An edge is crossed where its two ends
+  // lie on different sides of the ray, and an end on the ray itself counts as on one side, always the same one: so a
+  // corner two edges share is crossed once, not twice, which read as a wall of no thickness (issue #1080)
   const hits = (ang) => {
     const dx = Math.cos(ang),
       dy = Math.sin(ang),
+      off = (p) => dx * p[1] - dy * p[0],
       out = [];
     for (const [p, q] of segs) {
-      const ex = q[0] - p[0],
-        ey = q[1] - p[1],
-        den = dx * ey - dy * ex;
-      if (Math.abs(den) < 1e-12) continue;
-      const t = (p[0] * ey - p[1] * ex) / den,
-        u = (p[0] * dy - p[1] * dx) / den;
-      if (t > 1e-6 && u >= 0 && u <= 1) out.push(t);
+      const a = off(p),
+        b = off(q);
+      if (a > -ON_RAY === b > -ON_RAY) continue;
+      const u = Math.min(1, Math.max(0, a / (a - b))),
+        t = dx * (p[0] + u * (q[0] - p[0])) + dy * (p[1] + u * (q[1] - p[1]));
+      if (t > 1e-6) out.push(t);
     }
     return out.sort((a, b) => a - b);
   };
@@ -1492,42 +1565,49 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeC
     if (S.flats === 1 && a > 0) return Math.min(r, flatY / a);
     return r;
   };
+  // (the rays, and the turns tried, are counted from where the bore comes nearest the axis: the middle of its flat, or of a
+  // facet. So they lie the same way on the hub however it is turned, and a flat between two of them is not read as tight)
   const N = 72,
-    inner = [];
+    first = nearestWall(segs),
+    even = Array.from({ length: N }, (_, k) => first + (2 * Math.PI * k) / N),
+    walls = [...even, ...outlineWays(segs, HAIR / r, (2 * Math.PI) / N)].map(hits),
+    inner = even.map((ang, k) => [ang, walls[k][0]]);
+  if (walls.some((h) => !h.length))
+    return f('fail', `${label}: at ${n3(z, 1)} mm along the shaft, the part doesn't go round it`, `${label}: no bore`, {
+      code: 'shaft.bore',
+    });
+  // (a ray that only grazes the tip of a corner goes in and out at one point: no wall is there)
   let minWall = Infinity;
-  for (let k = 0; k < N; k++) {
-    const ang = (2 * Math.PI * k) / N,
-      h = hits(ang);
-    if (!h.length)
-      return f(
-        'fail',
-        `${label}: at ${n3(z, 1)} mm along the shaft, the part doesn't go round it`,
-        `${label}: no bore`,
-        { code: 'shaft.bore' },
-      );
-    inner.push([ang, h[0]]);
-    if (h.length > 1) minWall = Math.min(minWall, h[1] - h[0]);
-  }
+  for (const h of walls) if (h.length > 1 && h[1] - h[0] > 1e-6) minWall = Math.min(minWall, h[1] - h[0]);
   const gapAt = (psi) => Math.min(...inner.map(([a, h]) => h - section(a, psi)));
-  let gap = S.flats ? -Infinity : gapAt(0);
-  if (S.flats) for (let k = 0; k < N; k++) gap = Math.max(gap, gapAt((2 * Math.PI * k) / N));
+  const turned = S.flats ? inner.map(([psi]) => gapAt(psi)) : [gapAt(0)],
+    gap = Math.max(...turned);
   const code = (c) => ({ code: c, refs: { item: d.id, part: other } }),
     press = x.shaft === 'press' || (x.shaft !== 'slide' && gap < 0);
-  if (S.flats) {
-    const radial = inner.map(([, h]) => h);
-    if (Math.max(...radial) - Math.min(...radial) < 0.2)
-      return f(
-        'fail',
-        `${label}: the bore is round and the shaft has a flat: nothing turns the part but friction. Cut the flat in the bore (bore() in @rulecad/motors), or add a grub screw`,
-        `${label}: round bore`,
-        { ...code('shaft.flat') },
-      );
+  // A bore that leaves as much room whichever way the shaft's flat faces does not hold it. (not judged by the bore's own
+  // widest and narrowest: a narrow slot in a round bore made it look flatted, on the turns where a ray met the slot)
+  if (S.flats && gap - Math.min(...turned) < 0.2) {
+    const radial = walls.map((h) => h[0]),
+      round = Math.max(...radial) - Math.min(...radial) < 0.2;
+    return f(
+      'fail',
+      `${label}: ${round ? 'the bore is round and the shaft has a flat' : "the shaft's flat meets no flat in the bore, whichever way it faces"}: nothing turns the part but friction. Cut the flat in the bore (bore() in @rulecad/motors), or add a grub screw`,
+      `${label}: round bore`,
+      { ...code('shaft.flat') },
+    );
   }
   // A slide fit, as a part printed in place needs (it can't be pressed on: the push would go through its teeth, or
   // whatever holds it in place): the bore as printed, hole_comp smaller across than drawn, still clear of the shaft
   if (x.shaft === 'slide') {
     const printed = gap - holeComp / 2;
-    if (printed < 0)
+    if (!Number.isFinite(printed))
+      f(
+        'warn',
+        `${label}: whether it slides on could not be worked out: ${noHoleComp(holeComp)}`,
+        `${label}: slide not judged`,
+        code('shaft.slide'),
+      );
+    else if (printed < 0)
       f(
         'fail',
         `${label}: a slide fit, but printed the bore comes out ${n3(holeComp, 2)} mm smaller across than drawn, ${n3(-printed, 3)} mm a side tighter than the shaft: it won't slide on, and it can't be pressed on. Draw the bore as bore() in @rulecad/motors does for a slide (the shaft, its fit each side and hole_comp)`,
@@ -1578,29 +1658,12 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeC
       null,
       gripRefs,
     );
-  if (press && minWall < Infinity) {
-    const a = r,
-      u = Math.max(0, holeComp / 2 - gap),
-      b = a + minWall,
-      Kf = (b * b + a * a) / (b * b - a * a),
-      mat = material(materialName) || material('pla'),
-      E = mat.modulus,
-      nu = mat.poisson ?? 0.36,
-      sigma = (E * (u / a) * Kf) / (Kf + nu),
-      limit = mat.strength;
-    if (sigma > limit)
-      f(
-        'fail',
-        `${label}: pressing it on stretches a ${n3(minWall, 2)} mm wall to ${n3(sigma, 1)} MPa, past ${mat.name.toUpperCase()}'s ${limit} MPa: it splits. A thicker hub or a slide fit`,
-        `${label}: hub splits`,
-        { ...code('shaft.hoop'), values: { stress: sigma, strength: limit } },
-      );
-    else
-      f(
-        'pass',
-        `${label}: pressing it on stretches the wall to ${n3(sigma, 1)} MPa (${mat.name.toUpperCase()} takes ${limit} MPa)`,
-        null,
-        { ...code('shaft.hoop') },
-      );
-  }
+  if (press)
+    pressSays(f, label, code('shaft.hoop'), {
+      ...judgedIn(parts, partMaterials(s, materialName)),
+      radius: r,
+      wall: minWall,
+      gap,
+      holeComp,
+    });
 }

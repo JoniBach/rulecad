@@ -276,10 +276,8 @@ export function report(parts, printer, material) {
     const travel = turning ? part.angle : part.travel,
       dims = { thickness: part.params.thickness ?? part.params.neck ?? part.params.bar, width: part.params.width };
     for (const f of printable(
-      { ...dims, travel: turning ? undefined : travel, stop: part.stop },
+      { ...dims, travel: turning ? undefined : travel, stop: part.stop, material, model },
       printer,
-      material,
-      model,
     ))
       findings.push({ ...f, part: part.name });
     if (travel != null && model.strain != null) {

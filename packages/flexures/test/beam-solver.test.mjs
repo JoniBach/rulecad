@@ -6,6 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { beamSystem, energyOf, equilibrium } from '../beams.mjs';
+import { relClose } from '../../../test/assert.mjs';
 
 // A shuttle on eight leaves of PETG, 40 mm long, 3 mm apart: 939 unknowns
 const guide = () =>
@@ -33,8 +34,7 @@ const sys = guide(),
   mid8 = sys.nodes[7 * 39 + 19].dof; // and of leaf 8, 819 unknowns further on
 
 // Within the solver's own tolerance: it stops on what force is left, so places agree to about a millionth of a mm
-const near = (got, want, what, tol = 1e-6) =>
-  assert.ok(Math.abs(got - want) <= tol * Math.max(1, Math.abs(want)), `${what}: ${got}, before ${want}`);
+const near = (got, want, what, tol = 1e-6) => relClose(got, want, tol, what, { atLeast: 1 });
 const same = (r, want, label) => {
   [d, d + 1, d + 2, mid1, mid1 + 1, mid8 + 1].forEach((k, i) => near(r.q[k], want.q[i], `${label}: unknown ${k}`));
   for (const [k, v] of want.reaction) near(r.reaction.get(k), v, `${label}: reaction at ${k}`);

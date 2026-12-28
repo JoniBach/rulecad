@@ -10,7 +10,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { motorModel } from '@rulecad/motors';
+import { motorModel, load } from '@rulecad/motors';
+
+// (motors loads its motor sets when asked, issue #509)
+await load(['motor']);
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 // Each copy of each machine: where its project is and where its rule sets are

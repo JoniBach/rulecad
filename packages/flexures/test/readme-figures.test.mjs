@@ -2,6 +2,8 @@
 // row used to be computed, and tested, with a frame base of 12 mm the README never showed (the default is 10), so a
 // reader making the documented switch got a weaker one and a warning the README did not mention. Moved here from
 // ../test.mjs with that hidden base taken out; the waterbomb's grams and the Kresling tube's print check are here too.
+// Since #863 the default base is 12, so the documented switch no longer warns of its frame, and the README shows a
+// 10 mm bar as the one that does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -53,15 +55,17 @@ test("the README's linkages, amplifiers and bistables table is the code's, each 
   has(
     `the frame gives ${s.give.toFixed(3)} mm; the strip pushes its pockets with ${x1(s.load)} N and bows ${x2(s.rise)} mm; ${x2(s.snap.force)} N switches it either way; ${x1(s.strain * 100)}% | ${x1(s.grams)} (strip and frame) |`,
   );
-  // what the paragraph under the table says of the two bistables and the switch's frame, and of a 12 mm base
+  // what the paragraph under the table says of the two bistables and the switch's frame, and of a 10 mm base
   for (const x of [t, s]) assert.equal(x.findings.find((y) => y.code === 'flexure.strain').level, 'fail');
-  has(`they snap through at ${x1(t.strain * 100)}% and ${x1(s.strain * 100)}%, past what PLA keeps`);
-  assert.equal(s.findings.find((y) => y.code === 'switch.frame').level, 'warn');
-  has(`frame's default 10 mm bar gives ${s.give.toFixed(3)} mm, over a quarter of the 0.4 mm squeeze`);
-  const deep = f.buckledSwitchModel({ ...p, base: 12 }, pla);
-  assert.ok(!deep.findings.some((y) => y.code === 'switch.frame' && y.level !== 'pass'), 'a 12 mm bar holds it');
+  has(`they snap through at ${x2(t.strain * 100)}% and ${x2(s.strain * 100)}%, past what PLA keeps`);
+  assert.ok(!s.findings.some((y) => y.code === 'switch.frame' && y.level !== 'pass'), 'the default bar holds it');
+  assert.deepEqual(s.give, f.buckledSwitchModel({ ...p, base: 12 }, pla).give, 'the default bar is 12 mm');
+  has(`The frame's default 12 mm bar gives ${s.give.toFixed(3)} mm, about a fifth of\nthe 0.4 mm squeeze`);
+  assert.ok(s.give / 0.4 > 0.19 && s.give / 0.4 < 0.21, `about a fifth: ${s.give / 0.4}`);
+  const shallow = f.buckledSwitchModel({ ...p, base: 10 }, pla);
+  assert.equal(shallow.findings.find((y) => y.code === 'switch.frame').level, 'warn');
   has(
-    `with \`base: 12\` the frame gives ${deep.give.toFixed(3)} mm, the strip bows ${x2(deep.rise)} mm\nand ${x2(deep.snap.force)} N switches it, at ${x2(deep.strain * 100)}% and ${x1(deep.grams)} g.`,
+    `with \`base: 10\` the frame gives ${shallow.give.toFixed(3)} mm, the strip bows\n${x2(shallow.rise)} mm and ${x2(shallow.snap.force)} N switches it, at ${x2(shallow.strain * 100)}% and ${x1(shallow.grams)} g.`,
   );
 });
 

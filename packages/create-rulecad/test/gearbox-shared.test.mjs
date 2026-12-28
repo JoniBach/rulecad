@@ -39,12 +39,22 @@ const PLACES = ['arm', 'leg'].flatMap((m) => [
 // Each printed part of the gearbox as it was before the move (cad export --stl in a fresh --machine arm workspace, at
 // commit c888d58c): its volume in mm³ and its size in mm. The leg's were the same files but for the rule set's name,
 // and built to the same figures. "sun:tip=11.7" is the elbow's and the knee's sun, set as the assemblies set it.
+//
+// Two volumes have moved since, the housing's and the output's, by one declared change (issue #881, in @rulecad/gears'
+// change notes under "Printed sizes that moved"): a ring gear's rim is drawn to the print tolerance, as many points as
+// keep its flats within 0.01 mm of its circle, where it had 96 whatever its size. The housing's fixed ring (rim 62 mm)
+// has 124, its flats' middles 0.010 mm inside the circle where they were 0.017 mm; the output's (rim 66 mm) has 128,
+// 0.010 mm where they were 0.018 mm. Over each ring's 8 mm that fills the rim out by 6.89 mm³ on the housing (24912.36
+// before) and 8.55 mm³ on the output (22872.28 before), 0.03% of each: the rim's polygon alone predicts 6.90 and 8.54.
+// Built before and after and cut every 0.05 mm of height, the two differ only on the rim's wall, by 0.018 mm at most:
+// the teeth, the bores, the screws' holes, the posts, the feet and both parts' sizes are where they were, and every
+// other part's STL is the same, byte for byte.
 const BEFORE = {
-  housing: { volume: 24912.36, size: [76.087, 85.999, 30] },
+  housing: { volume: 24919.25, size: [76.087, 85.999, 30] },
   sun: { volume: 2534.69, size: [20, 19.775, 16] },
   'sun:tip=11.7': { volume: 2538.8, size: [20, 19.775, 16] },
   planet: { volume: 4641.95, size: [22.906, 22.968, 16] },
-  output: { volume: 22872.28, size: [66, 66, 13] },
+  output: { volume: 22880.83, size: [66, 66, 13] },
   spindle: { volume: 6119.63, size: [48, 48, 15.6] },
   bridge: { volume: 10424.39, size: [76.086, 67.5, 7] },
   clip: { volume: 211.46, size: [10, 8, 3] },

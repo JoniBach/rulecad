@@ -7,8 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { workspace, CAD } from './helpers.mjs';
+import { workspace, CAD, runNode } from './helpers.mjs';
 
 test("a box carrying four 100 kg loads fails its printed levelling feet at the frame's reaction, about 987 N each; a foot with no frame is judged at the default and says so", () => {
   const { ws, done } = workspace();
@@ -55,8 +54,8 @@ test("a box carrying four 100 kg loads fails its printed levelling feet at the f
       }),
     );
     const r = JSON.parse(
-      execFileSync(
-        process.execPath,
+      runNode(
+        'the r script',
         [
           '--input-type=module',
           '-e',
@@ -70,7 +69,7 @@ test("a box carrying four 100 kg loads fails its printed levelling feet at the f
       console.log(JSON.stringify(out));
     `,
         ],
-        { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+        { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
       ),
     );
     const feet = r.heavy;
@@ -81,9 +80,10 @@ test("a box carrying four 100 kg loads fails its printed levelling feet at the f
       assert.ok(x.values.margin < 2, x.text);
       assert.equal(x.refs.support, `${x.refs.item.slice(5)}.a`);
       // (with frame.rack's 20 N push at the top, the far side's share of its turning on each foot: #641)
+      assert.match(x.refs.push, /^along [xy]$/, "with frame.rack's push at the top");
       assert.match(
         x.text,
-        /\(the frame's largest reaction at z\d\.a, with frame\.rack's push at the top, 20 N along [xy], from frame\.push, an estimate\)/,
+        /\(the frame's largest reaction at z\d\.a, with frame\.rack's push at the top, 20 N along [xy]/,
       );
       assert.match(x.text, /short of the 2× asked/);
     }

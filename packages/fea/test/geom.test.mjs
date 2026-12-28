@@ -32,12 +32,13 @@ import {
   choleskySolve,
   choleskyInverse,
 } from '@rulecad/fea/geom';
+import { relClose } from '../../../test/assert.mjs';
 
-const near = (a, b, tol = 1e-12) =>
-  assert.ok(
-    a.length === b.length && Array.from(a).every((v, i) => Math.abs(v - b[i]) <= tol * Math.max(1, Math.abs(b[i]))),
-    `${Array.from(a)} is not ${b}`,
-  );
+// each entry within a share of its own, or of 1 where it is smaller (a sum that should give 0)
+const near = (a, b, tol = 1e-12) => {
+  assert.equal(a.length, b.length, `${Array.from(a)} is not ${b}`);
+  Array.from(a).forEach((v, i) => relClose(v, b[i], tol, `entry ${i} of ${Array.from(a)}`, { atLeast: 1 }));
+};
 
 test('vectors in the plane and in space', () => {
   assert.deepEqual(add2([1, 2], [3, 5]), [4, 7]);

@@ -3,9 +3,12 @@
 // thread, so they come from @rulecad/fixings, which reads the M2 rule set and the printer's and draws through shapes.
 import jscad from '@jscad/modeling';
 import { shell, lid, dovetail, gabled } from '@rulecad/shapes';
-import { countersink } from '@rulecad/fixings';
+import { countersink, load } from '@rulecad/fixings';
 import { fromParts, encode } from '@rulecad/model-link';
 import { stage, triangles, slider } from '../view3d.mjs';
+
+// (fixings loads a thread's rule set when asked, issue #509: the page fetches the M2's alone)
+await load(['m2']);
 
 const { translate, rotateX } = jscad.transforms,
   { extrudeLinear } = jscad.extrusions,

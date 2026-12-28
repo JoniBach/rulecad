@@ -23,9 +23,16 @@ compare(before, after)   // { kind: 'major', reasons: [{ kind: 'major', text: 'i
 bump('1.4.2', 'major')   // '2.0.0'
 ```
 
+A snapshot needs all three of `object`, `entries` and `js`: `compare` refuses one without, saying which it lacks.
 Every reason is a short line you can put straight into a changelog. Where releases are kept is up to you (git tags,
 files, a database): this package only reads and compares.
 
 `satisfies(version, range)` handles `^1.2.0`, `~1.2.0` and `1.2.0`, so an assembly can say which versions of a part it
 takes. One difference from npm: `^0.2.0` accepts `0.3.0`, because here a minor release never breaks a fit, even before
 1.0. Also exported: `parse`, `newer` and `bigger`.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

@@ -3,14 +3,13 @@
 // (their results kept in .cache/fitting). A join with "fitting": "printed" adds its own: placed from where the two beams
 // are, its screws into slot nuts in both as fastens (so the fasten checks choose their lengths and count them), and its
 // own stiffness in place of the join's estimate.
-import fs from 'node:fs';
-import path from 'node:path';
-import crypto from 'node:crypto';
-import { createRequire } from 'node:module';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
+import path from '#path';
+import { env } from './env.mjs';
+import crypto from '#crypto';
 import * as frames from '@rulecad/frames';
 const { bracketModel, bracket, plateModel, plate } = frames;
-import { readJson } from './host.mjs';
+import { host, readJson, kitFile, resolveFrom } from './host.mjs';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { paths, RULE_DIRS } from './workspace.mjs';
 import { named } from './parts.mjs';
@@ -21,7 +20,7 @@ import { ops as booleans } from '@rulecad/shapes';
 import jscad from '@jscad/modeling';
 import { entryName } from './origin.mjs';
 import { madeName } from './made-names.mjs';
-import { mm2 as mm, dot, sub, cross } from './helpers.mjs';
+import { mm2 as mm, dot, sub, cross, passOn, reason } from './helpers.mjs';
 
 /**
  * The name a printed levelling foot's pad gets beside its body: an ending after the foot item's id
@@ -53,7 +52,8 @@ const KEYS = [
   'nut',
 ];
 // The printed fittings for panels, doors and beams' ends: each kind's model and solid in @rulecad/frames, whether it
-// is drawn for a profile, and the parts it has (a hinge's two leaves, a levelling foot's body and pad: an item each)
+// is drawn for a profile, and the parts it has (a hinge's two leaves, a levelling foot's body and pad, a castor plate and
+// its castor's top plate: an item each), with the one of them that is bought, not printed
 const MORE = {
   'panel-clip': ['panelClipModel', 'panelClip'],
   'panel-corner': ['panelCornerModel', 'panelCorner'],
@@ -67,7 +67,7 @@ const MORE = {
   'end-cap': ['endCapModel', 'endCap'],
   foot: ['footModel', 'foot'],
   'levelling-foot': ['levellingFootModel', 'levellingFoot', { parts: ['body', 'pad'] }],
-  'castor-plate': ['castorPlateModel', 'castorPlate'],
+  'castor-plate': ['castorPlateModel', 'castorPlate', { parts: ['plate', 'castor'], bought: 'castor' }],
   'stacking-foot': ['stackingFootModel', 'stackingFoot'],
   'device-mount': ['deviceMountModel', 'deviceMount'],
   'fan-mount': ['fanMountModel', 'fanMount'],
@@ -106,32 +106,36 @@ const IN_SLOT = ['panel-edge', 'slot-cover', 'nut-carrier'];
 /** The kinds of fitting an item may name. */
 export const FITTING_KINDS = ['bracket', 'gusset', 'splice', ...Object.keys(MORE)];
 const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
-const strip = (e) => String(e?.message ?? e).replace(/^(bracketModel|plateModel|bracket|plate): /, '');
+const strip = (e) => reason(e, 'bracketModel', 'plateModel', 'bracket', 'plate');
 
 // The code of @rulecad/fea that frames' fittings are worked out with, as frames finds it, without comments or blank
 // lines: frames keys its results by its own code and fea's exported functions (fittingCode), which it can read in a
 // browser; on disk they are kept by all of fea's code as well, the functions it does not export among them, and the
 // shared geometry and small solves fea.mjs and frames take from @rulecad/fea/geom (geom.mjs)
-const feaCode = (() => {
-  const framesDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/frames'))),
-    find = createRequire(pathToFileURL(path.join(framesDir, 'package.json')).href);
-  return crypto
+// (read through the host the first time a fitting is kept or looked up: never as this module loads)
+let feaKept = null;
+const feaCode = () => {
+  if (feaKept) return feaKept;
+  const from = path.join(path.dirname(kitFile('@rulecad/frames')), 'package.json');
+  feaKept = crypto
     .createHash('sha256')
-    .update(
-      ['@rulecad/fea', '@rulecad/fea/geom'].map((m) => codeOnly(fs.readFileSync(find.resolve(m), 'utf8'))).join('\n'),
-    )
+    .update(['@rulecad/fea', '@rulecad/fea/geom'].map((m) => codeOnly(host.readText(resolveFrom(m, from)))).join('\n'))
     .digest('hex');
-})();
+  return feaKept;
+};
 const fittingFile = (key) =>
-  paths.cache('fitting', `${crypto.createHash('sha256').update(`${feaCode}\n${key}`).digest('hex').slice(0, 24)}.json`);
+  paths.cache(
+    'fitting',
+    `${crypto.createHash('sha256').update(`${feaCode()}\n${key}`).digest('hex').slice(0, 24)}.json`,
+  );
 /** The finite elements' results kept on disk, as the motor mount's are: .cache/fitting/<hash>.json (CAD_NO_CACHE skips it). */
 export const fittingCache = {
   get(key) {
-    if (process.env.CAD_NO_CACHE) return undefined;
+    if (env.CAD_NO_CACHE) return undefined;
     return readCacheJson(fittingFile(key));
   },
   set(key, v) {
-    if (process.env.CAD_NO_CACHE) return;
+    if (env.CAD_NO_CACHE) return;
     writeCacheFile(fittingFile(key), JSON.stringify(v)); // (one that cannot be written is solved again next time)
   },
 };
@@ -195,7 +199,7 @@ export function plastics() {
   for (const d of RULE_DIRS) {
     let files = [];
     try {
-      files = fs.readdirSync(d).filter((f) => f.endsWith('.json'));
+      files = host.list(d).filter((f) => f.endsWith('.json'));
     } catch {
       continue;
     }
@@ -281,7 +285,7 @@ export function fittingModel(spec, context, material = 'pla', what = 'fitting') 
       ...(spec.count != null ? { count: spec.count } : {}),
     });
   } catch (e) {
-    throw new Error(`${what}: ${strip(e)}`);
+    passOn(e, `${what}: ${strip(e)}`);
   }
 }
 
@@ -334,7 +338,7 @@ function moreModel(spec, context, material, what) {
       };
     return m;
   } catch (e) {
-    throw new Error(`${what}: ${String(e?.message ?? e).replace(/^\w+: /, '')}`);
+    passOn(e, `${what}: ${reason(e)}`);
   }
 }
 
@@ -425,9 +429,33 @@ export async function fittingBuilt(it, id, context, material = 'pla') {
   return { key: `fitting:${id}:${hash}`, objName: `fitting:${m.name}`, b, version: '0.0.0', role: 'part', fitting: m };
 }
 
+// The anchors on a fitting's screws' axes, each at its head: b1, b2 .. into a slot or a bore, d1, d2 .. a hinge's door
+// leaf's, c1 .. c4 a castor's bolts. A castor (bought) has its bolts' alone, where each comes out of its top plate
+function screwAnchors(m, kind, part, bought) {
+  const screws = m.screws ?? [],
+    numbered = (letter, list) => list.map((q, k) => [`${letter}${k + 1}`, q]),
+    own =
+      kind === 'hinge' && part === 'door'
+        ? numbered('d', m.door)
+        : numbered(
+            'b',
+            screws.filter((q) => !bought && q.into !== 'castor' && q.into !== 'pilot'),
+          ),
+    castor = numbered(
+      'c',
+      screws
+        .filter((q) => q.into === 'castor')
+        .map((q) => (bought ? { ...q, at: [q.at[0], q.at[1], m.thickness + m.top] } : q)),
+    );
+  return Object.fromEntries(
+    [...own, ...castor].map(([n, q]) => [n, { at: q.at, axis: q.axis.map((c) => (c ? -c : 0)) }]),
+  );
+}
+
 // A panel's, a door's or an end's fitting built: fitted, its tongue (where it has one) left out of the overlap check;
 // an anchor on each screw's axis at its head (b1, b2 .. for screws into a slot or a bore; d1, d2 .. for a hinge's
-// door leaf's, through the door); a hinge's door leaf and a levelling foot's pad carry no findings or hardware of their own
+// door leaf's, through the door; c1 .. c4 for a castor's bolts); a hinge's door leaf, a levelling foot's pad and a
+// castor carry no findings or hardware of their own, and a castor is bought: a reference, weighed by nobody
 function moreBuilt(it, id, m, ops, pose = 'fit') {
   const [, solid, o = {}] = MORE[it.fitting.kind],
     part = it.fitting.part ?? o.parts?.[0],
@@ -441,7 +469,14 @@ function moreBuilt(it, id, m, ops, pose = 'fit') {
         return f({});
       }
     };
-  const parts = named({ body: draw({}) }, { body: { label: `${m.title}${part ? `, ${part}` : ''}` } });
+  const bought = part != null && part === o.bought,
+    ending = part && !(o.bought && !second) ? `-${part}` : '', // (a castor plate keeps its name: its castor's gets the ending)
+    role = bought ? 'reference' : 'part',
+    title = bought ? `the ${part}'s top plate, bolted to a ${m.title}` : m.title;
+  const parts = named(
+    { body: draw({}) },
+    { body: { label: bought ? title : `${m.title}${ending ? `, ${part}` : ''}` } },
+  );
   if (TONGUED.includes(m.fitting) && pose === 'fit')
     parts[0].collide = named({ body: draw({ tongues: false }) }, {})[0].geometry;
   if (IN_SLOT.includes(m.fitting) && pose === 'fit') {
@@ -450,26 +485,21 @@ function moreBuilt(it, id, m, ops, pose = 'fit') {
       above = intersect(parts[0].geometry, cuboid({ size: [1e4, 1e4, 1e3], center: [0, 0, 500] }));
     parts[0].collide = above;
   }
-  const list =
-    it.fitting.kind === 'hinge' && part === 'door'
-      ? m.door.map((q, k) => [`d${k + 1}`, q])
-      : (m.screws ?? []).filter((q) => q.into !== 'castor' && q.into !== 'pilot').map((q, k) => [`b${k + 1}`, q]);
-  const anchors = {
-    ...Object.fromEntries(list.map(([n, q]) => [n, { at: q.at, axis: q.axis.map((c) => (c ? -c : 0)) }])),
-    ...(m.anchors ?? {}),
-  }; // (and its own: a mount's device and screws, a clip's cable)
-  const values = {
-    grams: m.grams,
-    ...(m.margin != null && Number.isFinite(m.margin) ? { margin: m.margin } : {}),
-    ...(m.load?.force ? { load: m.load.force } : {}),
-  };
+  const anchors = { ...screwAnchors(m, it.fitting.kind, part, bought), ...(m.anchors ?? {}) }; // (and its own: a mount's device and screws, a clip's cable)
+  const values = bought
+    ? { top: m.top }
+    : {
+        grams: m.grams,
+        ...(m.margin != null && Number.isFinite(m.margin) ? { margin: m.margin } : {}),
+        ...(m.load?.force ? { load: m.load.force } : {}),
+      };
   const hash = crypto
     .createHash('sha256')
     .update(JSON.stringify([it.fitting, m.name, m.grams, part]))
     .digest('hex')
     .slice(0, 16);
   const b = {
-    object: { name: `${m.name}${part ? `-${part}` : ''}`, title: m.title, role: 'part', version: '0.0.0', anchors },
+    object: { name: `${m.name}${ending}`, title, role, version: '0.0.0', anchors },
     values,
     entries: [],
     deps: [],
@@ -482,10 +512,10 @@ function moreBuilt(it, id, m, ops, pose = 'fit') {
   const model = second ? { ...m, findings: [], hardware: [] } : m;
   return {
     key: `fitting:${id}:${hash}`,
-    objName: `fitting:${m.name}${part ? `-${part}` : ''}`,
+    objName: `fitting:${m.name}${ending}`,
     b,
     version: '0.0.0',
-    role: 'part',
+    role,
     fitting: model,
   };
 }
@@ -890,6 +920,13 @@ const said = (f, o, x, refs = {}) =>
 
 // The parts a frame stands on, and their findings that hang on the load they carry: said by footFindings once the
 // frame is solved, at the load the frame puts on each (#378), its side push included (#641)
+/**
+ * Whether an item is a castor (a castor-plate fitting's "part": "castor"): it hangs under its plate, and the plate is
+ * the foot the frame stands on.
+ * @param {{ fitting?: { kind?: string, part?: string } } | null | undefined} it an assembly's item
+ * @returns {boolean}
+ */
+export const isCastor = (it) => it?.fitting?.kind === 'castor-plate' && it.fitting.part === 'castor';
 const FEET = ['foot', 'levelling-foot', 'castor-plate', 'stacking-foot'],
   AT_LOAD = ['fitting.margin', 'fitting.seat'];
 const isFoot = (o) => FEET.includes(o.fitting?.fitting);

@@ -114,6 +114,21 @@ function sdfAt(g, x, y) {
     gy: ((c - a) * (1 - u) + (e - b) * u) / g.h,
   };
 }
+// The distance alone, as sdfAt gives it, with nothing made to hold it: most contact queries end here, touching nothing.
+// Outside the grid it is `far`
+function distanceAt(g, x, y, far) {
+  const fx = (x - g.x0) / g.h,
+    fy = (y - g.y0) / g.h,
+    i = Math.floor(fx),
+    j = Math.floor(fy);
+  if (i < 0 || j < 0 || i >= g.nx - 1 || j >= g.ny - 1) return far;
+  const u = fx - i,
+    v = fy - j,
+    k = j * g.nx + i;
+  return (
+    g.d[k] * (1 - u) * (1 - v) + g.d[k + 1] * u * (1 - v) + g.d[k + g.nx] * (1 - u) * v + g.d[k + g.nx + 1] * u * v
+  );
+}
 const boxOf = (loops) => {
   const lo = [Infinity, Infinity],
     hi = [-Infinity, -Infinity];
@@ -135,6 +150,32 @@ const sample = (loops, ds) =>
       return Array.from({ length: n }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]);
     }),
   );
+
+// Outline points in runs of a few neighbours, in their order, each with a circle round it (its middle and radius), so
+// a whole run far from a shape is passed over at one look: RUN points at most, cut where the next is over `apart` away
+const RUN = 8;
+function runsOf(points, apart) {
+  const runs = [];
+  let run = null;
+  for (const p of points) {
+    const last = run?.at(-1);
+    if (!last || run.length === RUN || Math.hypot(p[0] - last[0], p[1] - last[1]) > apart) runs.push((run = []));
+    run.push(p);
+  }
+  return runs.map((list) => {
+    const { lo, hi } = boxOf([list]),
+      middle = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2];
+    return {
+      points: list,
+      middle,
+      radius: Math.max(...list.map((p) => Math.hypot(p[0] - middle[0], p[1] - middle[1]))),
+    };
+  });
+}
+// Whether p, along x or along y, is past both ends of an element (a and b) by more than r, on the same side: too far to
+// touch it, so its distance need not be worked out
+const beyond = (p, a, b, r) => (p < a - r && p < b - r) || (p > a + r && p > b + r);
+const HAIR = 1e-6; // mm: more than the rounding in any of these, so nothing that touches is passed over
 
 /**
  * The mechanism as beams and bodies, before anything moves: what the solve and the checks share. Cheap, so a build
@@ -225,11 +266,13 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
             if (!map.has(k)) map.set(k, []);
             map.get(k).push(p);
           }
-          return [n, map];
+          return [n, new Map([...map].map(([key, list]) => [key, runsOf(list, 2 * ds)]))];
         }),
-    );
+    ),
+    ownRuns = Object.fromEntries(names.filter((n) => !bodies[n].fixed).map((n) => [n, runsOf(pts[n], 2 * ds)]));
+  // (A's outline points that may lie in the box from lo to hi, in runs)
   const near = (A, lo, hi) => {
-    if (!buckets[A]) return pts[A];
+    if (!buckets[A]) return ownRuns[A];
     const out = [];
     for (let i = Math.floor(lo[0] / BUCKET); i <= Math.floor(hi[0] / BUCKET); i++)
       for (let j = Math.floor(lo[1] / BUCKET); j <= Math.floor(hi[1] / BUCKET); j++) {
@@ -250,25 +293,41 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
       'dofs',
       sys.dofs,
     );
-  const poseOf = (n, q) =>
-    bodies[n].fixed ? [0, 0, 0] : [q[sys.body[n].dof], q[sys.body[n].dof + 1], q[sys.body[n].dof + 2]];
-  const toWorld = (n, q, p) => {
-    const [tx, ty, f] = poseOf(n, q),
-      c = centre[n],
-      cs = Math.cos(f),
-      sn = Math.sin(f),
-      rx = p[0] - c[0],
-      ry = p[1] - c[1];
-    return [c[0] + tx + cs * rx - sn * ry, c[1] + ty + sn * rx + cs * ry, cs * rx - sn * ry, sn * rx + cs * ry];
+  // Where each body is now, worked out once for all the points tested against it: its middle, and its turn's cosine and
+  // sine (a fixed one stays as it is drawn)
+  const pose = Object.fromEntries(
+    names.map((n) => [n, { x: centre[n][0], y: centre[n][1], tx: 0, ty: 0, f: 0, cs: 1, sn: 0 }]),
+  );
+  const place = (q) => {
+    for (const n of names) {
+      if (bodies[n].fixed) continue;
+      const P = pose[n],
+        d = sys.body[n].dof;
+      P.tx = q[d];
+      P.ty = q[d + 1];
+      P.f = q[d + 2];
+      P.cs = Math.cos(P.f);
+      P.sn = Math.sin(P.f);
+    }
   };
-  const toLocal = (n, q, w) => {
-    const [tx, ty, f] = poseOf(n, q),
-      c = centre[n],
-      cs = Math.cos(f),
-      sn = Math.sin(f),
-      dx = w[0] - c[0] - tx,
-      dy = w[1] - c[1] - ty;
-    return [c[0] + cs * dx + sn * dy, c[1] - sn * dx + cs * dy, dx, dy, cs, sn];
+  // How finely each shape's distance is told at a look: the distance read at one place is within `rough` of the shape's
+  // own (its grid's cells are h across), so a circle of points whose middle reads further off than its radius and twice
+  // that has none that touches
+  const rough = Object.fromEntries(names.map((n) => [n, Math.SQRT2 * sdfs[n].h + HAIR]));
+  // Whether a run of A's points is clear of B, all of it, by its circle: outside B's box, or far from its outline
+  const runClear = (run, A, B) => {
+    const a = pose[A],
+      b = pose[B],
+      bb = boxes[B],
+      r = run.radius + HAIR,
+      rx = run.middle[0] - a.x,
+      ry = run.middle[1] - a.y,
+      dx = a.x + a.tx + a.cs * rx - a.sn * ry - b.x - b.tx,
+      dy = a.y + a.ty + a.sn * rx + a.cs * ry - b.y - b.ty,
+      x = b.x + b.cs * dx + b.sn * dy,
+      y = b.y - b.sn * dx + b.cs * dy;
+    if (x < bb.lo[0] - r || x > bb.hi[0] + r || y < bb.lo[1] - r || y > bb.hi[1] + r) return true;
+    return distanceAt(sdfs[B], x, y, reach) > r + 2 * rough[B];
   };
   // Each node as thick as the beam is where it is (the thicker of its two elements): a beam thicker at its root than in
   // its middle mustn't touch what it passes with its root's thickness
@@ -307,6 +366,19 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
         sys.elements.filter((e) => beamOf[e.beam] === jn && e.a.dof != null && e.b.dof != null),
       ]),
     );
+  // Each flexure's elements in runs of a few neighbours, each run in a box as it is now (boxed, below), so a node far from
+  // a run passes over all of it at one look; and, for one node, the runs of those it may touch
+  const elementRuns = Object.fromEntries(
+      jointNames.map((jn) => [
+        jn,
+        Array.from({ length: Math.ceil(elsOf[jn].length / RUN) }, (_, i) => ({
+          els: elsOf[jn].slice(i * RUN, (i + 1) * RUN),
+          box: [0, 0, 0, 0],
+        })),
+      ]),
+    ),
+    runsFor = (jn, may) =>
+      elementRuns[jn].map(({ els, box }) => ({ els: els.filter(may), box })).filter((x) => x.els.length);
   const segment = (px, py, ax, ay, bx, by) => {
     const ex = bx - ax,
       ey = by - ay,
@@ -331,21 +403,22 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
           nd,
           r,
           // the elements of B this node may touch: those it is clear of at rest
-          els: elsOf[B].filter(
+          runs: runsFor(
+            B,
             (e) => segment(nd.at[0], nd.at[1], e.a.at[0], e.a.at[1], e.b.at[0], e.b.at[1]).d - r - e.t / 2 >= gap / 2,
           ),
         })),
       });
     }
   // A flexure's box as it is now, grown by `grow`, so pairs far apart are passed over at once
-  const boxNow = (q, list, grow) => {
+  const boxNow = (list, grow) => {
     let x0 = Infinity,
       y0 = Infinity,
       x1 = -Infinity,
       y1 = -Infinity;
     for (const nd of list) {
-      const x = nd.at[0] + q[nd.dof],
-        y = nd.at[1] + q[nd.dof + 1];
+      const x = nodeX[nd.dof],
+        y = nodeY[nd.dof];
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
       if (y < y0) y0 = y;
@@ -353,10 +426,26 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
     }
     return [x0 - grow, y0 - grow, x1 + grow, y1 + grow];
   };
+  // A run of elements' box as it is now, grown by half the thickest
+  const boxed = ({ els, box }) => {
+    box[0] = box[1] = Infinity;
+    box[2] = box[3] = -Infinity;
+    for (const e of els) {
+      const ax = nodeX[e.a.dof],
+        ay = nodeY[e.a.dof],
+        bx = nodeX[e.b.dof],
+        by = nodeY[e.b.dof],
+        grow = e.t / 2 + HAIR;
+      box[0] = Math.min(box[0], ax - grow, bx - grow);
+      box[1] = Math.min(box[1], ay - grow, by - grow);
+      box[2] = Math.max(box[2], ax + grow, bx + grow);
+      box[3] = Math.max(box[3], ay + grow, by + grow);
+    }
+  };
   // Self-contact: each flexure's free nodes against its own elements further along it than a few thicknesses (a wave
   // spring's legs meeting as it stacks solid, a serpentine's folds)
   const selfs = Object.keys(joints).map((jn) => {
-    const els = sys.elements.filter((e) => beamOf[e.beam] === jn && e.a.dof != null && e.b.dof != null);
+    const els = elsOf[jn];
     let run = 0;
     const arc = new Map();
     for (const e of sys.elements.filter((e) => beamOf[e.beam] === jn)) {
@@ -365,15 +454,13 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
       if (e.b.dof != null) arc.set(e.b, run);
     }
     const tmax = Math.max(0, ...els.map((e) => e.t));
-    return {
-      els: els.map((e) => ({ e, s: (arc.get(e.a) + arc.get(e.b)) / 2 })),
-      nodes: [...arc.keys()].map((nd) => ({
-        nd,
-        s: arc.get(nd),
-        t: els.find((e) => e.a === nd || e.b === nd)?.t ?? tmax,
-      })),
-      skip: 3 * tmax + 1,
-    };
+    const skip = 3 * tmax + 1,
+      mid = (e) => (arc.get(e.a) + arc.get(e.b)) / 2;
+    return [...arc.keys()].map((nd) => ({
+      nd,
+      r: (els.find((e) => e.a === nd || e.b === nd)?.t ?? tmax) / 2,
+      runs: runsFor(jn, (e) => Math.abs(mid(e) - arc.get(nd)) >= skip + e.L0 / 2),
+    }));
   });
   let withLoose = false; // loose parts (a disc) only touch anything when firing
   // The forces the contacts and the hand put in where the solver last asked (the sum of their squares, N²): what's
@@ -418,14 +505,31 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
       p.w += m;
     },
   };
+  const nodeX = new Float64Array(sys.dofs), // where each node is, by its first unknown
+    nodeY = new Float64Array(sys.dofs);
   const extra = (q, g, H) => {
     pushes = 0;
+    place(q);
     let U = 0;
-    // One point (with its dofs and how it moves with them) against body B; key: the point's own, for its anchor
-    const touch = (w, dw, r, B, key, A) => {
-      const L = toLocal(B, q, w),
+    // One point (x, y) against body B. How it moves with the unknowns: dof is its own (a node's, or its body's), null
+    // where it is fixed; arm is where it is from its body's middle, turned as the body is (a node has none). key: the
+    // point's own, for its anchor
+    const touch = (x, y, dof, arm, r, B, key, A) => {
+      const P = pose[B],
+        cs = P.cs,
+        sn = P.sn,
+        dx = x - P.x - P.tx,
+        dy = y - P.y - P.ty,
+        lx = P.x + cs * dx + sn * dy,
+        ly = P.y - sn * dx + cs * dy,
         bb = boxes[B];
-      if (L[0] < bb.lo[0] - r || L[0] > bb.hi[0] + r || L[1] < bb.lo[1] - r || L[1] > bb.hi[1] + r) return;
+      if (lx < bb.lo[0] - r || lx > bb.hi[0] + r || ly < bb.lo[1] - r || ly > bb.hi[1] + r) return;
+      if (distanceAt(sdfs[B], lx, ly, reach) >= r) return;
+      const w = [x, y],
+        L = [lx, ly, dx, dy],
+        dw = [];
+      if (dof != null) dw.push([dof, 1, 0], [dof + 1, 0, 1]);
+      if (arm) dw.push([dof + 2, -arm[1], arm[0]]);
       const at = sdfAt(sdfs[B], L[0], L[1]);
       if (!at) return;
       const pen = r - at.s;
@@ -433,8 +537,6 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
       const gl = Math.hypot(at.gx, at.gy) || 1,
         dlx = -at.gx / gl,
         dly = -at.gy / gl; // ∂pen/∂local: down the distance's slope, into the shape
-      const cs = L[4],
-        sn = L[5];
       // How a direction in B's frame (a point's place along it) moves with the unknowns: through the point's own, and B's
       const jac = (ex, ey) => {
         const dwx = cs * ex - sn * ey,
@@ -485,120 +587,87 @@ export function simulate(m, { steps = 24, contact, friction = 0, system, iterati
       if (bodies[A].loose && !withLoose) continue;
       for (const B of names) {
         if (A === B || (bodies[A].fixed && bodies[B].fixed) || (bodies[B].loose && !withLoose)) continue;
-        // A's points near B (B's box, as it is now, grown a little)
-        const [tx, ty] = poseOf(B, q),
+        // A's points near B (B's box, as it is now, grown a little), a run at a time
+        const { tx, ty, f } = pose[B],
           bb = boxes[B],
-          m0 = 2 + Math.hypot(bb.hi[0] - bb.lo[0], bb.hi[1] - bb.lo[1]) * Math.abs(poseOf(B, q)[2]);
-        for (const p of near(A, [bb.lo[0] + tx - m0, bb.lo[1] + ty - m0], [bb.hi[0] + tx + m0, bb.hi[1] + ty + m0])) {
-          const w = toWorld(A, q, p);
-          if (
-            w[0] < bb.lo[0] + tx - m0 ||
-            w[0] > bb.hi[0] + tx + m0 ||
-            w[1] < bb.lo[1] + ty - m0 ||
-            w[1] > bb.hi[1] + ty + m0
-          )
-            continue;
-          const dw = bodies[A].fixed
-            ? []
-            : (() => {
-                const a = sys.body[A].dof;
-                return [
-                  [a, 1, 0],
-                  [a + 1, 0, 1],
-                  [a + 2, -w[3], w[2]],
-                ];
-              })();
-          touch(w, dw, 0, B, p, A);
+          m0 = 2 + Math.hypot(bb.hi[0] - bb.lo[0], bb.hi[1] - bb.lo[1]) * Math.abs(f),
+          lo = [bb.lo[0] + tx - m0, bb.lo[1] + ty - m0],
+          hi = [bb.hi[0] + tx + m0, bb.hi[1] + ty + m0],
+          P = pose[A],
+          dof = bodies[A].fixed ? null : sys.body[A].dof;
+        for (const run of near(A, lo, hi)) {
+          if (runClear(run, A, B)) continue;
+          for (const p of run.points) {
+            const rx = p[0] - P.x,
+              ry = p[1] - P.y,
+              x = P.x + P.tx + P.cs * rx - P.sn * ry,
+              y = P.y + P.ty + P.sn * rx + P.cs * ry;
+            if (x < lo[0] || x > hi[0] || y < lo[1] || y > hi[1]) continue;
+            const arm = dof == null ? null : [P.cs * rx - P.sn * ry, P.sn * rx + P.cs * ry];
+            touch(x, y, dof, arm, 0, B, p, A);
+          }
         }
       }
     }
-    for (const { els, nodes, skip } of selfs)
-      for (const { nd, s: si, t: ti } of nodes) {
-        const px = nd.at[0] + q[nd.dof],
-          py = nd.at[1] + q[nd.dof + 1];
-        for (const { e, s: se } of els) {
-          if (Math.abs(se - si) < skip + e.L0 / 2) continue;
-          const ax = e.a.at[0] + q[e.a.dof],
-            ay = e.a.at[1] + q[e.a.dof + 1],
-            bx = e.b.at[0] + q[e.b.dof],
-            by = e.b.at[1] + q[e.b.dof + 1];
-          const ex = bx - ax,
-            ey = by - ay,
-            l2 = ex * ex + ey * ey,
-            u = l2 ? Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / l2)) : 0;
-          const fx = ax + u * ex,
-            fy = ay + u * ey,
-            d = Math.hypot(px - fx, py - fy),
-            pen = (ti + e.t) / 2 - d;
-          if (pen <= 0 || d < 1e-9) continue;
-          const nx = (px - fx) / d,
-            ny = (py - fy) / d,
-            J = [
-              [nd.dof, -nx],
-              [nd.dof + 1, -ny],
-              [e.a.dof, nx * (1 - u)],
-              [e.a.dof + 1, ny * (1 - u)],
-              [e.b.dof, nx * u],
-              [e.b.dof + 1, ny * u],
-            ];
-          U += 0.5 * k * pen * pen;
-          pushes += (k * pen) ** 2;
-          for (const [di, v] of J) g[di] += k * pen * v;
-          if (H) for (const [a, va] of J) for (const [b, vb] of J) H.add(a, b, k * va * vb);
-        }
+    // Where every node is now
+    for (const nd of sys.nodes) {
+      nodeX[nd.dof] = nd.at[0] + q[nd.dof];
+      nodeY[nd.dof] = nd.at[1] + q[nd.dof + 1];
+    }
+    // One node, r thick to its side, against one element of a flexure (its own, or B's: then A and B are named, for
+    // the meter)
+    const press = (nd, r, e, A, B) => {
+      const px = nodeX[nd.dof],
+        py = nodeY[nd.dof],
+        ax = nodeX[e.a.dof],
+        ay = nodeY[e.a.dof],
+        bx = nodeX[e.b.dof],
+        by = nodeY[e.b.dof],
+        far = r + e.t / 2 + HAIR;
+      if (beyond(px, ax, bx, far) || beyond(py, ay, by, far)) return;
+      const { u, fx, fy, d } = segment(px, py, ax, ay, bx, by),
+        pen = r + e.t / 2 - d;
+      if (pen <= 0 || d < 1e-9) return;
+      const nx = (px - fx) / d,
+        ny = (py - fy) / d,
+        J = [
+          [nd.dof, -nx],
+          [nd.dof + 1, -ny],
+          [e.a.dof, nx * (1 - u)],
+          [e.a.dof + 1, ny * (1 - u)],
+          [e.b.dof, nx * u],
+          [e.b.dof + 1, ny * u],
+        ];
+      U += 0.5 * k * pen * pen;
+      pushes += (k * pen) ** 2;
+      for (const [di, v] of J) g[di] += k * pen * v;
+      if (H) for (const [a, va] of J) for (const [b, vb] of J) H.add(a, b, k * va * vb);
+      if (A && meter.on) meter.add(A, B, [px, py], nx * k * pen, ny * k * pen, 0, 0); // (on A's node, pushed off B)
+    };
+    const pressAll = (nd, r, list, A, B) => {
+      const x = nodeX[nd.dof],
+        y = nodeY[nd.dof];
+      for (const { els, box } of list) {
+        if (x < box[0] - r || x > box[2] + r || y < box[1] - r || y > box[3] + r) continue;
+        for (const e of els) press(nd, r, e, A, B);
       }
+    };
+    for (const list of Object.values(elementRuns)) for (const run of list) boxed(run);
+    for (const nodes of selfs) for (const { nd, r, runs } of nodes) pressAll(nd, r, runs);
     for (const { A, B, within, nodes, ends, own } of crosses) {
-      const bb = boxNow(q, ends, within),
-        ba = boxNow(q, own, 0);
+      const bb = boxNow(ends, within),
+        ba = boxNow(own, 0);
       if (ba[0] > bb[2] || ba[2] < bb[0] || ba[1] > bb[3] || ba[3] < bb[1]) continue;
-      for (const { nd, r, els } of nodes) {
-        const px = nd.at[0] + q[nd.dof],
-          py = nd.at[1] + q[nd.dof + 1];
+      for (const { nd, r, runs } of nodes) {
+        const px = nodeX[nd.dof],
+          py = nodeY[nd.dof];
         if (px < bb[0] || px > bb[2] || py < bb[1] || py > bb[3]) continue;
-        for (const e of els) {
-          const { u, fx, fy, d } = segment(
-            px,
-            py,
-            e.a.at[0] + q[e.a.dof],
-            e.a.at[1] + q[e.a.dof + 1],
-            e.b.at[0] + q[e.b.dof],
-            e.b.at[1] + q[e.b.dof + 1],
-          );
-          const pen = r + e.t / 2 - d;
-          if (pen <= 0 || d < 1e-9) continue;
-          const nx = (px - fx) / d,
-            ny = (py - fy) / d,
-            J = [
-              [nd.dof, -nx],
-              [nd.dof + 1, -ny],
-              [e.a.dof, nx * (1 - u)],
-              [e.a.dof + 1, ny * (1 - u)],
-              [e.b.dof, nx * u],
-              [e.b.dof + 1, ny * u],
-            ];
-          U += 0.5 * k * pen * pen;
-          pushes += (k * pen) ** 2;
-          for (const [di, v] of J) g[di] += k * pen * v;
-          if (H) for (const [a, va] of J) for (const [b, vb] of J) H.add(a, b, k * va * vb);
-          if (meter.on) meter.add(A, B, [px, py], nx * k * pen, ny * k * pen, 0, 0); // (on A's node, pushed off B)
-        }
+        pressAll(nd, r, runs, A, B);
       }
     }
     for (const { nd, joint, r, against } of nodeBeam) {
-      const w = [nd.at[0] + q[nd.dof], nd.at[1] + q[nd.dof + 1]];
       for (const B of against)
-        if (withLoose || !bodies[B].loose)
-          touch(
-            w,
-            [
-              [nd.dof, 1, 0],
-              [nd.dof + 1, 0, 1],
-            ],
-            r,
-            B,
-            nd,
-            joint,
-          );
+        if (withLoose || !bodies[B].loose) touch(nodeX[nd.dof], nodeY[nd.dof], nd.dof, null, r, B, nd, joint);
     }
     return U;
   };
@@ -1121,10 +1190,16 @@ export function bend(shape, lines) {
 // however long it lasts; a slide is cut each time it has gone SPAN from where it began, so that its push is loaded
 // where it bears then, not at the middle of the whole slide (a disc running 20 mm down a barrel's wall), and a push
 // that turns as it goes (round a curve) isn't netted into a smaller one between the two ends
-const CLUSTER = 1, // mm
-  FOLLOW = 2, // mm
-  SPAN = 3, // mm
-  TURN = Math.PI / 4;
+const FOLLOW = 2, // mm
+  SPAN = 3; // mm
+// How one face of the frame is told from another, where a part bears on more than one: the points of one face lie
+// within CLUSTER of each other and push the same way, within TURN. The frame check's finding tells the faces it names
+// apart by the same two figures (checks.mjs, sharesOf), so they are exported: for the lamina's own stages, not part
+// of the package's public names.
+/** How near each other the points of one face lie, mm. @internal */
+export const CLUSTER = 1;
+/** How near the same way the points of one face push, radians: an eighth of a turn. @internal */
+export const TURN = Math.PI / 4;
 // One step's contact points put together where they lie within CLUSTER of each other and push the same way, by what is
 // struck and what strikes it: each group's push on the fixed body (N), and its centre weighted by the push. `fixed`
 // says which bodies are fixed; a point between two that both move, or both don't, is in no group. (Shared by the blows

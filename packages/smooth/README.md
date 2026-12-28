@@ -19,6 +19,7 @@ track's `leads` (`{ start, end }`, points from the stub's root to the track's en
 on it, it is cut back to where the track can leave cleanly, never into its first segment. `trimmed` then says what's
 left of it, so you can shorten that copper to match.
 
+<!-- no-run: needs a routed board's Circuit JSON, and its lead-ins; the next block runs smooth() on a track of its own -->
 <!-- not run in a browser: needs a routed board's Circuit JSON -->
 ```js
 import { smoothCircuit } from '@rulecad/smooth';
@@ -104,3 +105,9 @@ has: `{ exits, acute }`, for checks.
 The straight runs can be at any angle; they aren't snapped to 45°. Check the board again after smoothing, as with any
 change to copper. `@rulecad/pcb` does that itself: with `smooth: true`, it smooths the router's tracks, and puts back
 any track the design checks then find in a new error.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

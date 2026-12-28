@@ -331,7 +331,7 @@ export function fourBarModel(p, m, o) {
   );
   const clear = swept(k, (d) => fourBarMoves(k, d), travel * rad);
   clearFinding(f, clear, k.gap, travel);
-  if (o?.printer) for (const x of printable({ thickness: k.fx.t, width: k.W }, o.printer, m)) out.push(x);
+  if (o?.printer) for (const x of printable({ thickness: k.fx.t, width: k.W, material: m }, o.printer)) out.push(x);
   const grams = gramsOf(fourBar(p), m, f);
   return {
     kind,
@@ -696,8 +696,9 @@ export function sliderCrankModel(p, m, o) {
   const clear = swept(k, (d) => sliderMoves(k, d), travel * rad);
   clearFinding(f, clear, k.gap, travel);
   if (o?.printer) {
-    for (const x of printable({ thickness: k.fx.t, width: k.W }, o.printer, m)) out.push({ ...x, part: 'joints' });
-    for (const x of printable({ thickness: k.tg, width: k.W }, o.printer, m))
+    for (const x of printable({ thickness: k.fx.t, width: k.W, material: m }, o.printer))
+      out.push({ ...x, part: 'joints' });
+    for (const x of printable({ thickness: k.tg, width: k.W, material: m }, o.printer))
       if (x.code === 'flexure.lines') out.push({ ...x, part: 'guide' });
   }
   const grams = gramsOf(sliderCrank(p), m, f);

@@ -3,7 +3,8 @@
 //   THIRD-PARTY.md naming the file (and that note ships with the package), so a translation never sits unmarked
 //   under the repository's MIT licence (CONTRIBUTING.md, "Code written from someone else's");
 // - every package installed with cad or pcb is under a licence on the allow-list below, or is named, with the reason,
-//   in EXCEPTIONS, so a new dependency under copyleft or unknown terms is seen when it arrives.
+//   in EXCEPTIONS (test/licence-exceptions.mjs), so a new dependency under copyleft or unknown terms is seen when it
+//   arrives.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -11,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { EXCEPTIONS } from './licence-exceptions.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const self = 'test/notices.test.mjs';
@@ -112,51 +114,8 @@ test('every package with a THIRD-PARTY.md ships it', () => {
 // files stay open, which rulecad never makes).
 const ALLOWED = new Set(['MIT', 'ISC', 'BSD-2-Clause', 'BSD-3-Clause', 'Apache-2.0', 'CC0-1.0', '0BSD', 'MPL-2.0']);
 
-// Packages outside the allow-list, by name, with the licence they are known to have and why they are accepted. A
-// package whose licence changes from the one given here fails again, to be looked at afresh.
-const EXCEPTIONS = [
-  {
-    name: '@tscircuit/copper-pour-solver',
-    licence: '(none)',
-    why: "one of pcb's own dependencies: published with no licence, though its repository (github.com/tscircuit/copper-pour-solver) is MIT; the owner is asking upstream to add it",
-  },
-  ...[
-    'stack-svgs',
-    'graphics-debug',
-    '@tscircuit/mm',
-    '@tscircuit/schematic-match-adapt',
-    '@tscircuit/internal-dynamic-import',
-    '@tscircuit/ngspice-spice-engine',
-    '@tscircuit/simple-3d-svg',
-    'circuit-json-to-simple-3d',
-  ].map((name) => ({
-    name,
-    licence: '(none)',
-    why: 'a tscircuit package published with no licence; its repository on GitHub is MIT (checked 2026-11-29)',
-  })),
-  {
-    name: '@tscircuit/infgrid-ijump-astar',
-    licence: '(none)',
-    why: "brought in by tscircuit's core, published with no licence and no repository named; pcb's code does not import it",
-  },
-  {
-    name: 'occt-import-js',
-    licence: 'LGPL-2.1',
-    why: "tscircuit's 3D export reads STEP files with it; pcb's code does not import tscircuit's 3D export, and rulecad changes nothing in it",
-  },
-  {
-    name: 'rollup-plugin-dts',
-    licence: 'LGPL-3.0-only',
-    why: 'a build tool the tscircuit package lists among its dependencies; nothing in pcb loads it',
-  },
-  {
-    name: /^@img\/sharp-(libvips-|win32-|wasm32)/,
-    licence: /LGPL-3\.0-or-later/,
-    why: "sharp's own copy of the libvips image library, loaded as a separate library and not changed (LGPL allows that); installed for image comparison and texture reading",
-  },
-  { name: 'robust-predicates', licence: 'Unlicense', why: 'given to the public domain, as CC0 is' },
-];
-
+// (the packages outside that list, each with the licence it has and why it is accepted: EXCEPTIONS, in
+// test/licence-exceptions.mjs)
 const licenceOf = (dir, pj) => {
   let l = pj.license ?? pj.licenses ?? null;
   if (l && typeof l === 'object') l = Array.isArray(l) ? l.map((x) => x.type ?? x).join(' OR ') : l.type;
@@ -227,7 +186,7 @@ test('every package installed with cad or pcb is under an allowed licence, or na
   assert.deepEqual(
     bad,
     [],
-    'A new dependency under another licence: check its terms, then add it to EXCEPTIONS in test/notices.test.mjs with the reason',
+    'A new dependency under another licence: check its terms, then add it to EXCEPTIONS in test/licence-exceptions.mjs with the reason',
   );
 });
 

@@ -1,9 +1,9 @@
 // What an object's numbers are, and why: `cad values` and `cad why`. A value's explanation is the tree of names its
 // expression reads, down to the rules (each with its kind and source), following other objects' values into their own
 // designs (link.l = keyboard.link_l, explained in the keyboard).
-import path from 'node:path';
+import path from '#path';
 import { locate, build, isObjectRef } from './design.mjs';
-import { WS, paths } from './workspace.mjs';
+import { wsRoot, paths } from './workspace.mjs';
 import { host } from './host.mjs';
 
 /**
@@ -18,11 +18,11 @@ export async function problemInputs(project, ref) {
   const kept = paths.cache('densities', `${densitiesKey(r.problem)}.json`);
   return {
     problem: ref,
-    file: path.relative(WS, r.file).split(path.sep).join('/'),
+    file: path.relative(wsRoot(), r.file).split(path.sep).join('/'),
     title: r.title,
     material: r.material.name,
     ...r.inputs,
-    densities: path.relative(WS, kept).split(path.sep).join('/'),
+    densities: path.relative(wsRoot(), kept).split(path.sep).join('/'),
     made: host.exists(kept),
   };
 }
@@ -55,7 +55,8 @@ export function valuesOf(b, names = []) {
 }
 
 /**
- * Why a value is what it is: { name, value, unit, expr?, rule?, kind?, source?, object, reads: [...] }, each name its
+ * Why a value is what it is: { name, value, unit, expr?, rule?, kind?, source?, printer?, object, reads: [...] }
+ * (printer: for printer.<rule>, the rule set of the printer it stands for, as x1c), each name its
  * expression reads explained the same way, to `depth` levels. A name met twice is explained once (later: { …, seen: true }).
  * @param {string} ref project/object @param {string} name a variable, or a rule (x1c.line) @param {{ depth?: number }} [options]
  */
@@ -93,6 +94,7 @@ export async function why(ref, name, { depth = 12 } = {}) {
       ...(e.rule ? { rule: e.rule } : {}),
       ...(e.kind ? { kind: e.kind } : {}),
       ...(e.source ? { source: e.source } : {}),
+      ...(e.printer ? { printer: e.printer } : {}),
     };
     const key = `${r}:${n}`;
     if (seen.has(key)) return { ...out, seen: true };

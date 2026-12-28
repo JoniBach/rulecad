@@ -4,6 +4,181 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.16.1: follows @rulecad/fixings 0.10.0
+
+### Changed
+
+- Takes @rulecad/fixings 0.10.0.
+
+## 0.16.0: loads from CDNs; a lamina's physics is solved in a fraction of the time; every export described; homepage on the docs site; the frame finding names each face a part pushes on; a friction past printed plastic's warns; two impossible shapes are refused; a lamina with many booleans no longer holds gigabytes of memory; the split-tooth gear drawn to the print tolerance; A material or a gear refused is said again without a regular expression; the package ships its CHANGELOG.md; a written stability policy; the buckled switch's default frame is deep enough to pass its own check; imports by topic; need moves to /inputs
+
+### Fixed
+
+- The package loads in a browser from esm.sh and jsDelivr. It failed there through @rulecad/fixings, which read its
+  figures as JSON modules that those CDNs cannot hand on; fixings now reads them as plain modules. A new guide, "Use it
+  in a browser", gives the CDN addresses, the kit's import map and how to serve your own copy.
+
+Upgrading: nothing to change; no printed size moves.
+
+- The fifteen models that had only their parameters' types (`fixedGuidedModel`, `serpentineModel`, `bistableModel`,
+  `livingHingeModel`, `compoundGuideModel`, `ellipticalHingeModel`, `cartwheelModel`, `filletHingeModel`,
+  `hyperbolicHingeModel`, `snapHookModel`, `foldedGuideModel`, `curvedLeafModel`, `contactLeafModel`,
+  `parallelogramModel`, `tweezersModel`) open on a sentence saying what each works out, and `codes` says what it
+  holds. Every export now has a sentence of its own on the package's new reference page on the docs site
+  (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and in an editor's hover (#433).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- `lamina`'s frame finding (`lamina.frame`) names each face of the frame a part pushes on, whichever way the faces
+  point (#865). It told faces apart by the way each was pushed, to a quarter turn, so the two faces of a V-notch whose
+  pushes were under a quarter turn apart were named as one push, their sum: a wedge pressing 26 N on one face and 28 N
+  on the other read "wedge pushing 47.09 N on one face of the frame". A face is now told by where it is as well as by
+  the way it is pushed, so that reads as two pushes, 28.10 N and 26.14 N. Only the words and the finding's `loads`
+  list change: the frame was loaded on each face all along, so how far it bends, and whether it passes, are as they
+  were. No printed size moves.
+
+- Checking a large `lamina` mechanism takes far less memory (#809). Each 2D boolean, offset and area left some of its
+  lists of points in the memory of manifold-3d, the library that works them out, whose JavaScript never frees them:
+  over the thousands a large mechanism takes, that came to about 2 GB for the kit's in-line launcher. They are now
+  freed as each operation ends. No finding changes and no printed size moves.
+
+- The package now ships its `CHANGELOG.md`. Its `"files"` list left the file out, so the package on npm came without
+  it, and someone who installed it could not read what changed between versions. Each release still wrote to it, so
+  the whole record is there from this version on.
+
+Upgrading: nothing to change. No code changes, no check passes or fails differently, and no printed size moves.
+
+### Changed
+
+- `lamina`'s physics, and the shot above all, is solved several times faster (#879). At every step it looked at every
+  point of every outline, and at every piece of a flexure from every one of its nodes, to find what touches what; it
+  now passes over whatever is far off at one look. A step of `equilibrium` that is tried again with more damping no
+  longer reads the whole stiffness afresh for each try. The forces, strains and findings are the same to the last
+  digit, and no printed size moves.
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/flexures/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- `curvedLeaf` and `curvedLeafModel` refuse a `rise` over half the `length` (`flexure.geometry`, field `rise`).
+  `length` is the chord, root to tip in a straight line, and at a rise of half of it the arc is a half circle: an arc
+  that bowed further would leave its root heading away from its tip, and the shape drawn for one did not end on its
+  chord.
+- `constantForceModel`, `constantForce` and `constantForceCrank` refuse a `crank` longer than the `leaf`
+  (`flexure.geometry`, field `crank`): a leaf shorter than its crank stands on end before the stroke is over and the
+  slider jams, where the model still gave a stroke, a force and a flat stretch.
+- `snapHookModel` and `ratchetModel` refuse a `friction` that is not a number of 0 or more (`flexure.material`, field
+  `material.friction`): one that was not a number, or below 0, gave forces of NaN, or too low, without a word. `null`
+  is read as none given, 0.3, as the slip clutch reads it.
+
+Upgrading: a design that asked for either shape now stops with a message naming the size; give a rise of half the
+length or less, or a crank no longer than the leaf (half the leaf, the default, is what keeps the force level). A
+design within those limits is untouched: no printed size moves and no other finding changes.
+
+- `materialOf` and the split-tooth gears take the refusing function's name off the front of its words with a small
+  helper, no longer a regular expression. Their refusals are the same, words and codes.
+
+Upgrading: nothing to do. No printed size moves.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+- The CHANGELOG's sections for 0.5.14 and 0.5.16, versions never published to npm, are folded into the next
+  version that was, with a line saying so.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+- `buckledSwitch`, `buckledSwitchModel`, `balancedStrip` and `balancedStripModel`: the frame's bar under the strip
+  (`base`) is 12 mm deep unless you give one, where it was 10 (#863). The switch the README shows, called with its
+  defaults, warned of its own frame (`switch.frame`): the 10 mm bar gave 0.120 mm of the 0.4 mm squeeze, over the
+  quarter the check allows. The 12 mm bar gives 0.082 mm, about a fifth, so a first switch no longer warns. The check
+  itself is unchanged: a switch given `base: 10` still warns as before.
+
+- `need` is no longer exported by `@rulecad/flexures`: it is a helper rather than a flexure, and now comes from
+  `@rulecad/flexures/inputs` alone (#491). `said` and `printerOf` stay in the main entry too.
+
+Upgrading: a design that imports `need` from `@rulecad/flexures` stops with "does not provide an export named need";
+import it from `@rulecad/flexures/inputs` instead. It is the same function. No printed size moves and no finding
+changes.
+
+- `splitToothGear` draws its teeth to 0.01 mm of the true ones, as the gears of `@rulecad/gears` are, where it took the
+  fine outline its stiffness is read off. One of 24 teeth, module 2, goes from 8,252 polygons to 6,332 and builds in
+  about half the time. `splitToothGearModel` still reads the fine outline, so its figures are the same (#881).
+
+### Added
+
+- `snapHookModel` and `ratchetModel` warn when the friction given is past the 0.6 printed plastic reaches on itself
+  (#808), as the slip clutch already did: the push in, the pull out and the click are worked out at that friction, so
+  they may read high. Both models now give `findings`, a list that is empty unless they warn; the warning's code is
+  `flexure.friction`, with the friction given and the 0.6 in its `values`. The forces themselves are unchanged.
+
+- Subpaths give the flexures by topic, for a shorter list to find one in (#491): `@rulecad/flexures/bistables` (the
+  flexures that snap over and stay), `@rulecad/flexures/pivots` (the hinges and pivots, the LET joint and the turn's
+  stop) and `@rulecad/flexures/lattices`. Each gives the very functions `@rulecad/flexures` gives, which still gives
+  them all.
+- `@rulecad/flexures/inputs` gives the checks for a model of your own: `need`, `said` and `printerOf`.
+
+### Printed sizes that moved
+
+- The split-tooth gear's flanks, by 0.01 mm at most: finer than a printer holds.
+
+- A buckled switch or a balanced strip cell drawn without a `base` prints its frame 2 mm deeper, and a few tenths of a
+  gram heavier (the README's switch: 10.6 g, from 9.6 g). The strip, its pockets and its knob are as they were. The
+  stiffer frame squeezes the strip a little harder, so the same strip bows further and takes more to switch, and its
+  strain is higher: the README's switch bows 2.19 mm (from 2.03), switches at 7.00 N (from 5.70) and sees 1.62% (from
+  1.39%). A design whose strain was close to its material's limit can newly warn or fail `flexure.strain`.
+
+Upgrading: to keep the frame you printed before, give `base: 10`. A design that already gives a `base` is untouched.
+
+## 0.15.0: The seal function's type matches shapes; Finding codes listed with their meaning and fix; The README opens on a contents list; printable(part, printer), with the material and model in the part; shapedBeamModel; README examples run as written; The types of beamSystem() and the body stage match what they take
+
+### Fixed
+
+- `seal` is typed as returning a `Solid` (a JSCAD geom3), the same as the copy in `@rulecad/shapes`, which this file
+  is kept line for line with.
+
+Upgrading: nothing to do in JavaScript. TypeScript code sees a typed solid instead of `object`. No printed size moves.
+
+- The README's JavaScript examples run as written, each copied into a file of its own. Each block sets up its own
+  material and printer (`pla`, `petg`, `x1c` came from earlier blocks or from nowhere); the curve-shaping block says it
+  takes about seven minutes. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
+- `beamSystem()` is typed with the `pins` it takes (a point on one body kept on the same point of another, free to
+  turn) and a beam's `density`, and the lamina body stage with the options it reads: the published types named
+  options of an untyped object, which failed to compile in a strict TypeScript project.
+
+For someone upgrading: nothing changes in what the package does, and no printed size moves.
+
+### Added
+
+- `@rulecad/flexures/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+- The README's table of lamina findings is written from the registry, so each code now has its levels and what to do
+  beside what it checks.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- The README opens on a contents list of its sections, each linked by the anchor GitHub and npm give its heading
+  (#438). `node scripts/contents.mjs` keeps the list in step with the headings, and a test fails when it falls behind.
+  On the docs site the same sections can be linked by the same anchors, and the page makes its own list.
+
+Upgrading: nothing to do. Only the README changes; no code, and no printed size, moves.
+
+- `printable(part, printer)` is called as every library's `printable` is (#490): the material and the flexure's model
+  it checks the travel and the stop by come in the part, `{ thickness, width, travel, stop, material, model }`. The
+  kit's own calls (the generators' print findings, `compose`, the gripper, the strain report) now pass them so.
+- `beamModel` is now `shapedBeamModel`: @rulecad/frames' `beamModel` is a frame's beam, cut from a profile, and means
+  another thing. Its refusals name `shapedBeamModel`.
+
+Upgrading: `printable(part, printer, material, model)` and `beamModel` still work for one more release and give the
+same; move to `printable({ ...part, material, model }, printer)` and `shapedBeamModel`. No printed size moves.
+
 ## 0.14.1: follows @rulecad/fixings 0.7.0
 
 ### Changed
@@ -684,7 +859,10 @@ takes a little longer. No printed size moves.
 
 - `lamina.frame` loaded the frame only at the end of each step, and only with the flexures' pull at their roots. A catch on the frame that something rides over, a stop or a wall something presses on, all push on the frame too, and a catch pushes hardest part-way through a step, so a frame that a catch bent shut half-way passed. The frame is now loaded with the physics' contact forces on it as well as the flexures' pull, both at each step's end and at the moment the most bears on it away from where it is held. The finding says which step, how far through it, and what loaded the frame then, with each force in newtons. If you upgrade, a lamina whose frame is pushed onto a moving part by a catch, a stop or a wall now warns or fails `lamina.frame` where it passed: stiffen the frame there, or tie it across. The warning that the frame isn't held where it is loaded now says so of what pushes on it as well as of its springs. A build kept in the cache works the frame stage out again once. No printed size changes.
 
-## 0.5.17: TPU flexures, the Kresling tube, the waterbomb, the cone, a balanced strip
+## 0.5.17: TPU flexures, the Kresling tube, the waterbomb, the cone, a balanced strip; the Young and tensural bistables, split-tooth gears
+
+0.5.16 was never published to npm: its changes first went out in 0.5.17, and are listed here with its own.
+
 ### Added
 
 - `kreslingTube`, `kreslingTubeModel` (issue #78): the Kresling fold printed standing in TPU, one piece: a floor, a wall
@@ -703,13 +881,6 @@ takes a little longer. No printed size moves.
   most, 2.33 times under the strain limit, 19.0 g; the arch's balanced cell wanted 409 mm of leaf for 1.86 mm.
 - `flexureMaterial` takes a rule set's `flex_strain` as the strain limit as it stands, and refuses a rubber (strength
   over modulus past 0.5) without one, by name. Stiff plastics are as before.
-
-### Printed sizes
-
-No existing printed size moved: the new parts are new.
-
-## 0.5.16: the Young and tensural bistables, split-tooth gears
-### Added
 
 - `youngBistable` and `youngBistableModel` (issue #76): the Young bistable mechanism of US 6215081, class I (both
   arms fixed-pinned segments in one link), as two prints, a mover and a ground, joined by two filament pins. The model
@@ -735,7 +906,14 @@ No existing printed size moved: the new parts are new.
 
 No printed size moved: the new parts are new, and nothing else's outline changed.
 
-## 0.5.15: kirigami, developable mechanisms, Kresling and zero-stiffness cells (#78, #79)
+### Printed sizes
+
+No existing printed size moved: the new parts are new.
+
+## 0.5.15: kirigami, developable mechanisms, Kresling and zero-stiffness cells (#78, #79); a tristable, a force gauge and a slip clutch
+
+0.5.14 was never published to npm: its changes first went out in 0.5.15, and are listed here with its own.
+
 ### Added
 
 - `rotatingSquares`, `rotatingSquaresModel`, `kirigamiFindings` (issues #78 and #79): a kirigami sheet of rotating
@@ -759,16 +937,6 @@ No printed size moved: the new parts are new, and nothing else's outline changed
 
 No printed size of an existing part moved.
 
-## 0.5.14: a tristable, a force gauge and a slip clutch
-### Fixed
-
-- `forceGaugeModel`: `gauge.ticks` fails whenever the ticks lie closer than two slots, as `forceGauge` refuses to cut
-  them. It used to pass any spacing of 1 mm or more, so ticks 1.0 to 1.2 mm apart passed while the drawing refused
-  them and the grams came back empty. No printed size moved.
-- The `SlipClutch` type's `sweep` reads its real default, 225 / arms (75° for three), not 90°.
-
-### Added
-
 - `tiltedTristable` and `tiltedTristableModel` (issue #76): two tilted-leaf bistables in series, one piece. The frame's
   leaves carry a stage, the stage's leaves carry the shuttle, so it rests in three places. The model runs the beam
   solver on the drawn leaves, the stage's bar and the frame's bar, and gives every place it rests, the push to each, the
@@ -784,6 +952,13 @@ No printed size of an existing part moved.
   curved cantilever's EI / r³ (φ/2 - sin 2φ / 4), the slip torque from the snap-fit wedge, the clicks a turn, the arms'
   strain against half the limit, and checks a torque it must carry (`clutch.torque`). A flank that would lock is
   refused by name.
+
+### Fixed
+
+- `forceGaugeModel`: `gauge.ticks` fails whenever the ticks lie closer than two slots, as `forceGauge` refuses to cut
+  them. It used to pass any spacing of 1 mm or more, so ticks 1.0 to 1.2 mm apart passed while the drawing refused
+  them and the grams came back empty. No printed size moved.
+- The `SlipClutch` type's `sweep` reads its real default, 225 / arms (75° for three), not 90°.
 
 ### Changed
 

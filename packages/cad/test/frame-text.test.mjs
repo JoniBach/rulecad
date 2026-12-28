@@ -1,5 +1,5 @@
-// cad's tests of frame.solve's words (lib/frame-text.mjs, issue #470): each clause builder alone, on plain data, then
-// the sentence they make together. Nothing here builds a design.
+// cad's tests of frame.solve's words (issue #470; in @rulecad/frames/check since issue #507): each clause builder
+// alone, on plain data, then the sentence they make together. Nothing here builds a design.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -19,7 +19,7 @@ import {
   leftOutClause,
   guessClause,
   solveText,
-} from '../lib/frame-text.mjs';
+} from '@rulecad/frames/check';
 
 const beam = (id) => ({ beam: { id } });
 

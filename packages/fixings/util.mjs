@@ -3,25 +3,39 @@
 // from what a function was handed. Internal: the three packages import it as @rulecad/fixings/internal, and it may
 // change in any release. Each package keeps the precision its messages always had: mm says three decimals, as
 // fixings and motors always have; frames imports mm2 as its mm, two decimals; fixed says as many as asked.
-import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
-import pla from '@rulecad/rules/pla.json' with { type: 'json' };
-import petg from '@rulecad/rules/petg.json' with { type: 'json' };
-import abs from '@rulecad/rules/abs.json' with { type: 'json' };
-import asa from '@rulecad/rules/asa.json' with { type: 'json' };
-import pa_cf from '@rulecad/rules/pa_cf.json' with { type: 'json' };
-import al6061 from '@rulecad/rules/al6061.json' with { type: 'json' };
-import al7075 from '@rulecad/rules/al7075.json' with { type: 'json' };
-import s275 from '@rulecad/rules/s275.json' with { type: 'json' };
-import ss304 from '@rulecad/rules/ss304.json' with { type: 'json' };
+import x1c from '@rulecad/rules/x1c.mjs';
+import pla from '@rulecad/rules/pla.mjs';
+import petg from '@rulecad/rules/petg.mjs';
+import abs from '@rulecad/rules/abs.mjs';
+import asa from '@rulecad/rules/asa.mjs';
+import pa_cf from '@rulecad/rules/pa_cf.mjs';
+import al6061 from '@rulecad/rules/al6061.mjs';
+import al7075 from '@rulecad/rules/al7075.mjs';
+import s275 from '@rulecad/rules/s275.mjs';
+import ss304 from '@rulecad/rules/ss304.mjs';
+import { rethrowUnloaded } from './rule-sets.mjs';
+// (the catalogue that loads a package's rule sets when asked, issue #509, and fixings' own, which frames and motors
+// follow)
+export { ruleCatalogue, rethrowUnloaded, adoptRuleSets } from './rule-sets.mjs';
+export { fixingsRuleSets } from './catalogue.mjs';
 
 /** How far a cutter starts outside the face it enters by, mm, so no faces lie on each other. */
 export const OUT = 0.1;
 
-/** @param {number} x @returns {number} x to a tenth */
+/**
+ * A number rounded to a tenth.
+ * @param {number} x @returns {number} x to a tenth
+ */
 export const n1 = (x) => +x.toFixed(1);
-/** @param {number} x @returns {number} x to a hundredth */
+/**
+ * A number rounded to a hundredth.
+ * @param {number} x @returns {number} x to a hundredth
+ */
 export const n2 = (x) => +x.toFixed(2);
-/** @param {number} x @returns {number} x to a thousandth */
+/**
+ * A number rounded to a thousandth.
+ * @param {number} x @returns {number} x to a thousandth
+ */
 export const r3 = (x) => +x.toFixed(3);
 /**
  * A number as a message says it, to so many decimals and no trailing zeros (a number as text is read as the number).
@@ -36,7 +50,10 @@ export const fixed = (x, digits) => String(+Number(x).toFixed(digits));
 export const mm = (x) => fixed(x, 3);
 /** A number as frames' messages say it, to two decimals (frames imports it as its mm). @param {number} x */
 export const mm2 = (x) => fixed(x, 2);
-/** @param {unknown} x @returns {x is number} whether x is a finite number */
+/**
+ * Whether x is a finite number.
+ * @param {unknown} x @returns {x is number} whether x is a finite number
+ */
 export const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 /**
  * What a function was handed, as a message shows it: undefined as "nothing", NaN and Infinity as themselves (JSON
@@ -82,10 +99,9 @@ export function refuse(code, text, { field, got, ...more }) {
  */
 export function reason(e, ...names) {
   const text = String(/** @type {any} */ (e)?.message ?? e),
-    at = text.indexOf(': '),
-    head = at > 0 ? text.slice(0, at) : '';
-  const named = names.length ? names.includes(head) : head !== '' && /^\w+$/.test(head);
-  return named ? text.slice(at + 2) : text;
+    // (a name given may have a colon of its own: a join's note, "corner: left")
+    head = names.length ? names.find((n) => text.startsWith(`${n}: `)) : text.match(/^\w+(?=: )/)?.[0];
+  return head === undefined ? text : text.slice(head.length + 2);
 }
 /**
  * Refuses again, under a caller's own words, what a function it called refused: the code, the field and the value got
@@ -229,6 +245,7 @@ export function materialClass(what, material, sets) {
     try {
       return read(said);
     } catch (e) {
+      rethrowUnloaded(e);
       // (a name it has no set for is refused with fixings.name; anything else wrong with the set is passed on)
       if (e?.code !== 'fixings.name') throw e;
       if (!other)
@@ -249,6 +266,64 @@ export function materialClass(what, material, sets) {
     );
   return read(material);
 }
+/**
+ * What a part's material, as a person wrote it, is read as: the one way the kit reads such a name (issues #857, #995).
+ * The whole name first ('mild steel', '6061-T6'); then each word in it on its own ('aluminium 6061', 'PLA+', and each
+ * side of a hyphen: 'aluminium-6061'), a word that names a material's set ahead of one that names only a class. A
+ * hyphen may stand for the underscore of a set's name ('PA-CF' is pa_cf). Words that read as different classes
+ * ('aluminium on steel') are not guessed between: null, as for a name with nothing in it known.
+ * @param {string} said the name as written
+ * @param {(name: string) => ({ name: string | null, cls: string } | null)} read reads one name: its set's name (null
+ *   for a class) and its class, or null where it is neither (materialClass, for the caller's sets)
+ * @returns {{ name: string, cls: string, set: boolean, whole: boolean, partly: boolean } | null} name: the set or class
+ *   read; set: whether it is a set's; whole: whether the whole name was read, rather than a word in it; partly: whether
+ *   something in the name was not read, or read as another material ('PETG-CF' is read as petg, and nothing is known of
+ *   its CF; every word of 'aluminium 6061' is read)
+ */
+export function readMaterialName(said, read) {
+  const text = String(said ?? '')
+      .trim()
+      .toLowerCase(),
+    one = (/** @type {string} */ m) => {
+      const got = read(m);
+      return got && { name: got.name ?? got.cls, cls: got.cls, set: got.name != null };
+    };
+  if (!text) return null;
+  const whole = one(text);
+  if (whole) return { ...whole, whole: true, partly: false };
+  // ('PA-CF' and 'PA CF' name pa_cf whole, though 'pa' and 'cf' name nothing)
+  const joined = one(text.replace(/[\s-]+/g, '_'));
+  if (joined?.set) return { ...joined, whole: false, partly: false };
+  const tokens = text.split(/[\s,;/()]+/).filter(Boolean),
+    snake = (/** @type {string} */ w) => w.replaceAll('-', '_'),
+    words = [...new Set(tokens.flatMap((w) => [w, w.replace(/[^a-z0-9]/g, ''), snake(w), ...w.split('-')]))].filter(
+      Boolean,
+    ),
+    got = words.map(one).filter((g) => g != null),
+    best = got.find((g) => g.set) ?? got[0];
+  if (!best || new Set(got.map((g) => g.cls)).size > 1) return null;
+  const agrees = (/** @type {string} */ w) => {
+      const g = one(w);
+      return g != null && (g.name === best.name || !g.set);
+    },
+    isRead = (/** @type {string} */ w) =>
+      agrees(w) || agrees(snake(w)) || (w.includes('-') && w.split('-').filter(Boolean).every(agrees));
+  return { ...best, whole: false, partly: !tokens.every(isRead) };
+}
+/**
+ * readMaterialName among the kit's materials and a workspace's sets: what fixings bound to those sets reads the name
+ * as.
+ * @param {string} said @param {object[] | Record<string, object>} [sets] the workspace's own sets, by name or as a list
+ */
+export const readMaterial = (said, sets) =>
+  readMaterialName(said, (m) => {
+    try {
+      return materialClass('material', m, sets);
+    } catch (e) {
+      rethrowUnloaded(e);
+      return null;
+    }
+  });
 /**
  * @typedef {{ value: number, name: string, kind?: string, source?: string }} MaterialFigure
  * @typedef {{ name: string, cls: string | null, strength: MaterialFigure, across: MaterialFigure | null,

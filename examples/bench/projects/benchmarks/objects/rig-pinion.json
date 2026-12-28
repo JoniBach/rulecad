@@ -4,7 +4,8 @@
   "title": "Mesh rig: pinion and lever",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "The pinion standing on its lever: the lever is as wide as the gear, so nothing overhangs. Turned over, the teeth go towards the plate.",
@@ -29,29 +30,29 @@
   },
   "variables": {
     "module": {
-      "value": 1,
+      "value": "benchmarks.module",
       "unit": "mm",
       "rule": "The shoulder's"
     },
     "teeth": {
-      "value": 14,
+      "value": "benchmarks.rig_pinion",
       "rule": "The pinion"
     },
     "shift": {
-      "value": 0.2,
+      "value": "benchmarks.rig_shift",
       "rule": "As the mesh"
     },
     "backlash": {
-      "value": 0.2,
+      "value": "benchmarks.rig_backlash",
       "unit": "mm",
-      "rule": "Change to the card's winner",
+      "rule": "The card's winner: set it in rules/benchmarks.json",
       "tweak": {
         "min": 0,
         "max": 0.5
       }
     },
     "width": {
-      "value": 6,
+      "value": "benchmarks.rig_gear",
       "unit": "mm",
       "rule": "The gear"
     },
@@ -61,9 +62,9 @@
       "rule": "The lever"
     },
     "bore": {
-      "value": 5.4,
+      "value": "benchmarks.rig_bore",
       "unit": "mm",
-      "rule": "On a 5 mm printed pin: change to the fit bar's winner"
+      "rule": "On a 5 mm printed pin: the fit bar's winner, set in rules/benchmarks.json"
     },
     "bar": {
       "value": 16.6,
@@ -81,12 +82,12 @@
       "rule": "The lever, away from the wheel"
     },
     "gap": {
-      "value": 0.4,
+      "value": "benchmarks.rig_gap",
       "unit": "mm",
       "rule": "Clear of the plate"
     },
     "hole": {
-      "value": 3,
+      "value": "benchmarks.string",
       "unit": "mm",
       "rule": "For a string"
     },
@@ -106,7 +107,7 @@
       "rule": "A hole"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

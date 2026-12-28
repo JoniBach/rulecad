@@ -37,8 +37,11 @@ export const FAB_MINIMUMS = {
   min_board_edge_clearance: 0.2,
 };
 
-// A board with an outline: its centre and size from the outline's bounds (an explicit centre, width or height wins)
-export function bounds(points) {
+/**
+ * A board's centre and size from its outline's corners (where a board gives a centre, width or height, it wins).
+ * @param {{ x: number, y: number }[]} points the outline @returns {{ center: { x: number, y: number }, width: number, height: number }}
+ */
+export function outlineBox(points) {
   const xs = points.map((p) => p.x),
     ys = points.map((p) => p.y),
     x0 = Math.min(...xs),
@@ -47,6 +50,13 @@ export function bounds(points) {
     y1 = Math.max(...ys);
   return { center: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, width: x1 - x0, height: y1 - y0 };
 }
+/**
+ * The old name of outlineBox, kept for one release (#490): @rulecad/fea/geom's and @rulecad/printcheck's bounds give
+ * the lowest and highest corners ({ lo, hi }), where this gives a centre, a width and a height, so this one is outlineBox.
+ * @deprecated use outlineBox
+ * @type {typeof outlineBox}
+ */
+export const bounds = outlineBox;
 
 // A polygon as horizontal strips step tall (each the span of the polygon across its middle): boxes a router can use
 export function strips(points, step) {

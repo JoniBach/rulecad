@@ -29,7 +29,8 @@ import { anObject, down2, fmt, got } from './words.mjs';
  * @property {number} [volume] the share of the space to fill, 0 to 1 (keep regions count towards it)
  * @property {number} [stress] a limit on von Mises stress, MPa. Without an output: the lightest layout that keeps every
  *   cell under it, in place of volume. With an output: the mechanism is optimised as before (it fills its volume) and
- *   then checked against it at its input force, with the force and the output's travel that take it to the limit
+ *   then checked against it at its input force, with the force and the output's travel that take it to the limit (by
+ *   the larger of its peaks at the cells' centres and at the surface of the part as drawn)
  * @property {number} [strain] a strain limit in place of stress (0.02 is 2%): the stress limit is it times the material's
  *   E. A printed plastic's strain at yield is about its strength over its modulus
  * @property {boolean} [robust] optimise the design as made a little thin and a little thick too (its eroded and dilated
@@ -46,7 +47,8 @@ import { anObject, down2, fmt, got } from './words.mjs';
  * @property {number} [input_spring] with output, a spring the input pushes against (N/mm)
  * @property {number} [bridge] with overhang, the widest gap the printer bridges (mm): material may also be held up by a run
  *   of solid cells along its own layer, half that long, ending on a held cell
- * @property {number} [steps] at most this many steps (default 300)
+ * @property {number} [steps] at most this many steps (default 300 for a flat part and 500 for a solid; 700 for a robust
+ *   mechanism, an output with robust, flat or solid; 1000 for the lightest layout under a stress limit)
  * @property {{ mirror?: string, turns?: 2 | 4, axis?: 'x' | 'y' | 'z' }} [symmetry] the same either side of the grid's
  *   middle planes across each axis in mirror ('x', 'xz', …), and the same each half or quarter turn about its middle
  *   (about axis in 3D, z by default); keep and avoid regions stay as given
@@ -66,6 +68,26 @@ import { anObject, down2, fmt, got } from './words.mjs';
  *   nothing to do where a cell is already as wide
  * @property {number} [draft] with cast, the draft (degrees): the part narrows towards the side it is drawn off, a cell
  *   every whole number of layers in 1 / tan(draft), so at least this; the grid must be deep enough for one step
+ */
+/**
+ * A problem on its grid, as discretise() gives it and optimise() and model() take it. It carries the problem's own
+ * options on as well (volume, filter, overhang, mill, symmetry and the rest, as Problem names them).
+ * @typedef {{
+ *   grid: { nx: number, ny: number, nz?: number, h: number },
+ *   origin: number[],
+ *   passive: Int8Array,
+ *   fixed: Uint8Array,
+ *   loads: { name: string, force: Float64Array, weight: number, size: number, moment?: number }[],
+ *   output?: { force: Float64Array, spring: number, input: Float64Array },
+ *   springs?: Float64Array,
+ *   material: { E: number, nu: number },
+ *   regions: { keep: Region[], avoid: Region[] },
+ *   [option: string]: any,
+ * }} Spec
+ * - grid: the cells along each axis (nz in 3D) and their size h, mm. origin: the grid's lowest corner, mm.
+ * - passive: each cell, 1 kept, -1 avoided, -2 outside the space, 0 free. fixed: each node's direction, 1 held.
+ * - loads: each load case's forces on the nodes, its weight and its resultant (size, N; moment, N mm).
+ * - output, springs: a mechanism's output and the springs on its input and output.
  */
 
 /**
@@ -135,6 +157,21 @@ function offGrid(r, dim) {
 // here by name, before the grid is made
 const MOST_CELLS = 10e6;
 
+// The most steps a robust mechanism takes where none are given, flat or solid, with a stress or strain limit or without
+// (issue #651). Its run ends only once the travel of its copy that moves least has held over 10 steps (optimise.mjs,
+// settles), and that takes more than a flat part's 300. Measured on Linux with Node 24, each run allowed 2,000 steps:
+// the README's and the tests' inverters 246 to 295; the README's PLA inverter at 121 volumes a millionth apart 241 to
+// 303; reference/inverter.mjs's with robust added 342; and of 47 others like them (other volumes, springs, filters,
+// cells, sizes, outputs, a solid slab) 19 took more than 300, the slowest but one 520 (a 2.5 mm filter on 1 mm cells)
+// and one 960. In CI the tests' runs took up to 311 on macOS and 500 on Windows. 700 is twice the 342 and a third
+// above the 520: the same inverter's count varies by a quarter for a hair's difference in volume, so less room than
+// that above the slowest seen would not hold. A filter of two cells or more can take longer: of 56 runs of the two
+// inverters with filters of 2 to 4 mm on 1 mm cells, 40 settled within 700 steps, 4 at 734 to 960, and 12 had not at
+// 2,000, so no figure near these fits every run. A run stops when it settles, so the figure costs a run that settles
+// nothing. One that never settles (most often under a limit, or with such a filter) uses every step: 700 where a flat
+// one took 300 and a solid 500
+const ROBUST_STEPS = 700;
+
 // The numbers a problem gives, each checked by name before any maths: a slip in one (a filter of 0, a missing
 // thickness or E) would otherwise surface deep in the solver as a cell with no stiffness, naming none of them
 function checkNumbers(p, dim) {
@@ -188,11 +225,14 @@ export function checkMaterial(mat) {
       field: 'material.E',
       got: mat?.E,
     });
-  if (!(typeof mat.nu === 'number' && Number.isFinite(mat.nu)))
-    refuse('topopt.material', `material: nu, the Poisson's ratio, is a number such as 0.35 (got ${got(mat.nu)})`, {
-      field: 'material.nu',
-      got: mat.nu,
-    });
+  // (at 0.5 and above, or -1 and below, a solid's stiffness cannot be worked out: 0.5 is a material that cannot change
+  // volume at all)
+  if (!(typeof mat.nu === 'number' && mat.nu > -1 && mat.nu < 0.5))
+    refuse(
+      'topopt.material',
+      `the material needs a Poisson's ratio nu between -1 and 0.5 (got ${got(mat.nu)}): about 0.35 for printed plastics`,
+      { field: 'material.nu', got: mat.nu },
+    );
 }
 
 // The load cases' weights: each a case's name, 0 or more, and at least one above 0 (a case weighted 0 is only solved
@@ -224,7 +264,7 @@ function checkCases(cases, names) {
  * supports and loads go on the nodes in or near them that touch material that may be solid. A 3D grid's sides are
  * rounded up to a multiple of 2, 4 or 8 cells (extra cells are outside the space), so multigrid can halve it.
  * @param {Problem} p
- * @returns {object} a spec for optimise(), with origin (the grid's lowest corner, mm) and regions
+ * @returns {Spec} a spec for optimise(), with origin (the grid's lowest corner, mm) and regions
  */
 export function discretise(p) {
   anObject('discretise', p, 'problem', 'a problem: an object of its space, supports, loads, material and cell size');
@@ -472,7 +512,7 @@ export function discretise(p) {
       filter: p.filter ?? p.cell * 1.5,
       penal: p.penal ?? 3,
       projection: p.projection ?? true,
-      steps: p.steps ?? (stress && !p.output ? 1000 : dim === 3 ? 500 : 300),
+      steps: p.steps ?? (stress && !p.output ? 1000 : p.robust && p.output ? ROBUST_STEPS : dim === 3 ? 500 : 300),
       ...(p.overhang ? { overhang: p.overhang } : {}),
       ...(p.bridge ? { bridge: p.bridge } : {}),
       ...(stress ? { stress, ...(p.strain != null ? { strain: p.strain } : {}) } : {}),

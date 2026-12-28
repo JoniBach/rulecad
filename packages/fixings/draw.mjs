@@ -3,6 +3,9 @@
 // triangles. Nothing here knows a thread: sizes come in as plain numbers.
 import jscad from '@jscad/modeling';
 import { OUT } from './util.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
+ */
 
 const { translate, rotateX, rotateY } = jscad.transforms,
   { geom3, poly3 } = jscad.geometries;
@@ -34,7 +37,7 @@ export function along(g, into, at = [0, 0, 0]) {
  * back to the axis at the top (or a closed loop clear of the axis, anticlockwise, for a ring). Each edge of the profile
  * is one band of n flat faces, so the count of triangles is known: 2 n for a band, n where it meets the axis.
  * @param {number[][]} profile @param {number} [n] faces round @param {number} [phase] the first corner's angle, radians
- * @returns {object} a JSCAD geom3
+ * @returns {Solid} a JSCAD geom3
  */
 export function lathe(profile, n = SEGMENTS, phase = 0) {
   const ring = (r, z) =>
@@ -79,7 +82,7 @@ export function turnedVolume(profile) {
 /**
  * A round cutter going down from z = 0, from its steps: [radius, depth] pairs from the mouth inwards, the radius
  * changing between one depth and the next. It starts OUT above the face, and with through it runs OUT past its end.
- * @param {number[][]} steps @param {{ through?: boolean }} [o] @returns {object} a JSCAD geom3 to subtract
+ * @param {number[][]} steps @param {{ through?: boolean }} [o] @returns {Solid} a JSCAD geom3 to subtract
  */
 export function bore(steps, { through = false } = {}) {
   const last = steps.at(-1),
@@ -95,7 +98,7 @@ export function bore(steps, { through = false } = {}) {
  * closed solid with no joins in it, for the stepped and coned cutters @rulecad/shapes has no helper for.
  * @param {number[][]} steps [radius, depth] pairs from the mouth inwards @param {number[]} up which way is up in the
  * drawing: [1, 0], [0, 1] …
- * @param {{ through?: boolean }} [o] @returns {object} a JSCAD geom3 to subtract
+ * @param {{ through?: boolean }} [o] @returns {Solid} a JSCAD geom3 to subtract
  */
 export function teardrop(steps, up, { through = false } = {}) {
   // 35 steps round: no corner then lies level with the axis or 30° off it, the only places a corner's height is a round

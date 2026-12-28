@@ -1,19 +1,25 @@
 // The file formats' JSON Schemas (schemas/*.schema.json) and a small validator for the parts of JSON Schema they use:
 // type, enum, const, pattern, minLength, minimum, maximum, exclusiveMinimum, properties, required,
 // additionalProperties, minProperties, items, prefixItems, minItems, maxItems, uniqueItems, anyOf, oneOf and $ref to
-// $defs (KEYWORDS; test/schema-keywords.test.mjs fails on a schema that uses any other). Problems come back with the
+// $defs or to another of these schemas by its file name (KEYWORDS; test/schema-keywords.test.mjs fails on a schema that uses any other). Problems come back with the
 // path to fix (variables.cap_h.unti: not allowed, did you mean unit?).
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { near } from './errors.mjs';
+import { readKitJson } from './host.mjs';
+import { JOINTS } from '@rulecad/model-link';
 
-const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'schemas');
 const cache = new Map();
-/** A schema by name: object, assembly, project, rules, layout, problem or outline. @param {'object' | 'assembly' | 'project' | 'rules' | 'layout' | 'problem' | 'outline'} name */
+/**
+ * A schema by name: one of the files cad reads (object, assembly, project, rules, layout, problem, outline), or of
+ * what it answers with --json (check-output, and finding, each finding in it).
+ * @param {'object' | 'assembly' | 'project' | 'rules' | 'layout' | 'problem' | 'outline' | 'check-output' | 'finding'} name
+ */
 export function schema(name) {
-  if (!cache.has(name)) cache.set(name, JSON.parse(fs.readFileSync(path.join(DIR, `${name}.schema.json`), 'utf8')));
-  return cache.get(name);
+  if (!cache.has(name)) cache.set(name, structuredClone(readKitJson(`@rulecad/cad/schemas/${name}.schema.json`)));
+  const s = cache.get(name);
+  // An assembly's joint types are @rulecad/model-link's JOINTS, the one table of them: the file's own list is a copy
+  // for editors, held to the table by test/items.test.mjs
+  if (name === 'assembly') s.$defs.joint.properties.type.enum = Object.keys(JOINTS);
+  return s;
 }
 
 /** The keywords validate() implements: a schema that uses another is refused by test/schema-keywords.test.mjs, so no
@@ -71,15 +77,19 @@ export function validate(value, s, root = s, at = '') {
     here = at || '(top)',
     p = (k) => (at ? `${at}.${k}` : String(k));
   if (s.$ref) {
-    const found = validate(
-      value,
-      s.$ref
-        .replace('#/$defs/', '')
-        .split('/')
-        .reduce((o, k) => o[k], root.$defs),
-      root,
-      at,
-    );
+    // #/$defs/name in the same schema, or another of these schemas by its file (finding.schema.json), read as its own
+    const other = /^([\w-]+)\.schema\.json$/.exec(s.$ref),
+      found = other
+        ? validate(value, schema(other[1]), schema(other[1]), at)
+        : validate(
+            value,
+            s.$ref
+              .replace('#/$defs/', '')
+              .split('/')
+              .reduce((o, k) => o[k], root.$defs),
+            root,
+            at,
+          );
     if (found.length) return found; // (else the keywords beside it apply too, as JSON Schema has it: a count, at least 1)
   }
   // oneOf is read as anyOf: the schemas' alternatives differ by type, so a value never fits two of them
@@ -226,6 +236,7 @@ export const UNITS = [
   'mm/s',
   '°',
   '°C',
+  'degC',
   'deg',
   'degree',
   'degrees',

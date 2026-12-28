@@ -1,0 +1,27 @@
+# How much of each quick package's code its tests run, once a week (issue #453): line, branch and function coverage,
+# measured by node's own test runner (scripts/coverage.mjs, whose top says what it measures and how). The table is in
+# the run's summary. The run fails when a package's branch coverage falls under its floor in scripts/coverage.mjs, or a
+# test fails under coverage, so that coverage falling is seen; GitHub emails whoever last changed the schedule. It does
+# not stop a pull request or a release. Started by hand: gh workflow run coverage.yml (on a branch: --ref <branch>).
+name: coverage
+on:
+  schedule:
+    - cron: '23 4 * * 1' # every Monday at 04:23 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  coverage:
+    name: coverage of the quick packages
+    runs-on: ubuntu-latest
+    # (about an hour and ten minutes on a laptop in December 2026, the packages one after another)
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node scripts/coverage.mjs

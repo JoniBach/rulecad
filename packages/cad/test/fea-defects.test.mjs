@@ -5,7 +5,7 @@
 // case. The shared helpers are in ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workspace, object, write } from './helpers.mjs';
+import { workspace, object, write, testDesign } from './helpers.mjs';
 
 // A PLA plate 60 × 10 × 4 mm lying on the bed, clamped along its left end and pushed 10 N across its 10 mm at its tip:
 // it bends about 0.8 mm (flat-analysis-regions.test.mjs works it by beam theory). Its volume is 2400 mm³.
@@ -14,7 +14,7 @@ function plate(ws, analysis, { problem = {}, more = {} } = {}) {
     ws,
     'opt/bar',
     { variables: {}, analysis: [{ problem: 'beam', ...analysis }], ...more },
-    "import jscad from '@jscad/modeling'\nexport function main () { return jscad.primitives.cuboid({ size: [60, 10, 4], center: [30, 0, 2] }) }\n",
+    testDesign('bar-60mm'),
   );
   write(ws, 'projects/opt/problems/beam.json', {
     title: 'Cantilever',

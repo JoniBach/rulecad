@@ -1,7 +1,7 @@
 // One report for the launcher's flexures, from the built parts' own values (so it can't drift from the design): each
 // with its strain at the travel or angle the launcher gives it. Run from examples/bench: node projects/launcher/report.mjs
 import { size, report } from '@rulecad/flexures';
-import { build, locate } from '../../../../packages/cad/lib/design.mjs';
+import { build, locate } from '@rulecad/cad/design';
 
 const values = async (name) => (await build(locate(`launcher/${name}`))).values;
 const a = await values('action'), m = await values('magazine');

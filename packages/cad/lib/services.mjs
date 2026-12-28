@@ -6,13 +6,14 @@
 // Before the items are built, each mount is added as a fitting item with its fastens (into the slot, and into or
 // through the device) and the device placed on it; each run's clips are added at their places along the slot and the
 // wire routed through them, so its length follows the beam. Units: mm.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { beamAnchor, runClips, SERVICE_DEFAULTS } from '@rulecad/frames';
 import { beamOf, framesContext, onItem } from './beams.mjs';
 import { fittingModel } from './fittings.mjs';
 import { boughtSets } from './bought.mjs';
 import { madeName } from './made-names.mjs';
 import { WIRE_NAMES, wireId } from './wires.mjs';
-import { mm2 as mm } from './helpers.mjs';
+import { mm2 as mm, passOn, reason } from './helpers.mjs';
 
 /**
  * The name a mounted board's or supply's build gives its printed mount: an ending after the item's id
@@ -117,7 +118,7 @@ export function expandServices(a, num, context = framesContext(), material = 'pl
     try {
       onBeam = beamAnchor(B, rest);
     } catch (e) {
-      throw new Error(`${what}: on: ${onItem(e, bid)}`);
+      passOn(e, `${what}: on: ${onItem(e, bid)}`);
     }
     const q = slotPlace(what, bid, B, face),
       mid = free(madeName(it.id, MOUNT_NAMES.items.mount));
@@ -225,7 +226,7 @@ export function expandServices(a, num, context = framesContext(), material = 'pl
       try {
         clips = runClips(Math.abs(to - from), v.pitch != null ? { pitch: num(v.pitch) } : {});
       } catch (e) {
-        throw new Error(`${what}: ${String(e.message).replace(/^runClips: /, '')}`);
+        passOn(e, `${what}: ${reason(e, 'runClips')}`);
       }
       const sgn = to >= from ? 1 : -1,
         cable = v.cable != null ? num(v.cable) : SERVICE_DEFAULTS.cable.value,

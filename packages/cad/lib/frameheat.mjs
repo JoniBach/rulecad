@@ -30,7 +30,7 @@ export const FRAME_HEAT = {
   },
   built: {
     value: 20,
-    unit: '°C',
+    unit: 'degC',
     rule: 'The air a frame is built, squared and measured in, where the assembly does not say',
     kind: 'default',
     source: 'A working figure of @rulecad/cad: a room',
@@ -38,7 +38,7 @@ export const FRAME_HEAT = {
   },
   margin: {
     value: 10,
-    unit: '°C',
+    unit: 'degC',
     rule:
       "A printed fitting or beam within this many degrees under its plastic's softening point is " +
       'warned of: the heat deflection temperature is measured under a light load (0.45 MPa), and ' +
@@ -205,7 +205,7 @@ export function frameHeatChecks(s, f) {
   const rows = [];
   for (const o of s.objects) {
     const beam = o.beam?.printed && !o.unplaced;
-    if (!beam && (!o.fitting || o.unplaced || o.fitting.bought)) continue;
+    if (!beam && (!o.fitting || o.unplaced || o.fitting.bought || o.role === 'reference')) continue;
     const m = beam ? materialOf(o) : null,
       mat = beam ? m.name : (o.fitting.material ?? 'pla');
     let soft = m?.figures?.softening ?? null;

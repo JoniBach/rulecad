@@ -24,17 +24,27 @@ import { cholesky, choleskySolve, choleskyInverse } from './geom.mjs';
 import { refuse as refuseAny, said } from './refuse.mjs';
 
 /** @typedef {[number, number, number]} Vec3 */
-/** @typedef {{ at: number[], r: number, through?: boolean }} LayoutAvoid a ball (a circle in a flat layout) no node or member may enter: centre, mm, and radius; through: members may pass through it and only nodes are kept out (a wheel that stays straddle) */
-/** @typedef {{ node: string | number, force: number[] }} LayoutLoad a force, N, at a node: [x, y, z] (or [x, y] in a flat layout) */
+/**
+ * @typedef {{ at: number[], r: number, through?: boolean }} LayoutAvoid a ball (a circle in a flat layout) no node or
+ *   member may enter: centre, mm, and radius; through: members may pass through it and only nodes are kept out (a wheel
+ *   that stays straddle)
+ */
+/**
+ * @typedef {{ node: string | number, force: number[] }} LayoutLoad a force, N, at a node: [x, y, z] (or [x, y] in a
+ *   flat layout)
+ */
 /**
  * @typedef {object} LayoutProblem
- * @property {Record<string, number[]> | number[][]} [nodes] the candidate nodes, mm, by name (or a list, named by place)
+ * @property {Record<string, number[]> | number[][]} [nodes] the candidate nodes, mm, by name (or a list, named by
+ *   place)
  * @property {{ from: number[], to: number[], pitch: number }} [grid] more candidate nodes, every `pitch` mm across a
- *   box, named "x,y" or "x,y,z" by their place in it; one within a hundredth of the pitch of a named node gives way to it
+ *   box, named "x,y" or "x,y,z" by their place in it; one within a hundredth of the pitch of a named node gives way to
+ *   it
  * @property {Record<string, 'pinned' | { x?: boolean, y?: boolean, z?: boolean }>} supports by node: 'pinned' holds
  *   every movement, or say which
  * @property {LayoutLoad[]} [loads] the one load case
- * @property {{ label?: string, loads: LayoutLoad[] }[]} [cases] several load cases, each carried alone, sharing the areas
+ * @property {{ label?: string, loads: LayoutLoad[] }[]} [cases] several load cases, each carried alone, sharing the
+ *   areas
  * @property {number | { tension: number, compression: number }} strength MPa: one for both, or each
  * @property {number} [density] g/cm³, for the mass
  * @property {number} [joint] a joint's cost as a length of member, mm (0): above 0, fewer and longer members
@@ -143,8 +153,11 @@ export function nodeGrid(g, o = {}) {
     refuse(
       'input',
       nodesOf(counts) > 20000
-        ? `grid at pitch ${round(g.pitch)} mm makes ${nodesOf(counts)} nodes: at most 20000. Give a coarser pitch (a pitch of ${suggest} mm or more, with ${reachText}), or a smaller box`
-        : `grid at pitch ${round(g.pitch)} mm, with ${reachText}, makes ${nodesOf(counts)} nodes and over 2,000,000 candidate members between them, more than a layout can hold in memory. Give a coarser pitch (a pitch of ${suggest} mm or more), a shorter reach, or a smaller box`,
+        ? `grid at pitch ${round(g.pitch)} mm makes ${nodesOf(counts)} nodes: at most 20000. Give a coarser pitch ` +
+            `(a pitch of ${suggest} mm or more, with ${reachText}), or a smaller box`
+        : `grid at pitch ${round(g.pitch)} mm, with ${reachText}, makes ${nodesOf(counts)} nodes and over ` +
+            '2,000,000 candidate members between them, more than a layout can hold in memory. Give a coarser pitch ' +
+            `(a pitch of ${suggest} mm or more), a shorter reach, or a smaller box`,
       { field: 'grid.pitch', got: g.pitch, pitch: g.pitch, reach: Number.isFinite(reach) ? reach : null, suggest },
     );
   }
@@ -237,7 +250,9 @@ export function groundStructure(nodes, o = {}) {
       if (members.length >= MOST_CANDIDATES)
         refuse(
           'input',
-          `the ${n} nodes make over 2,000,000 candidate members${Number.isFinite(reach) ? ` within reach ${round(reach)} mm` : ''}, more than a layout can hold in memory: give fewer nodes (a coarser pitch), or a shorter reach`,
+          `the ${n} nodes make over 2,000,000 candidate ` +
+            `members${Number.isFinite(reach) ? ` within reach ${round(reach)} mm` : ''}, more than a layout can ` +
+            'hold in memory: give fewer nodes (a coarser pitch), or a shorter reach',
           { field: 'nodes', got: n, nodes: n, reach: Number.isFinite(reach) ? reach : null },
         );
       members.push({ a, b, length: L });
@@ -472,8 +487,8 @@ const mul = (c, h, rows, m) => {
  *   node's nearest candidates in the first programme (8 flat, 18 in space); add: most members added a round (a tenth
  *   of the programme's, at least 100); adding: false puts every candidate in the one programme
  * @returns {{ volume: number, mass: number | null, members: LayoutMember[], nodes: Record<string, Vec3>,
- *   cases: string[], plane: boolean, candidates: number, programme: number, rounds: number, strain: number, left: number,
- *   virtual: Record<string, number[]>[], strength: { tension: number, compression: number }, joint: number,
+ *   cases: string[], plane: boolean, candidates: number, programme: number, rounds: number, strain: number, left:
+ *   number, virtual: Record<string, number[]>[], strength: { tension: number, compression: number }, joint: number,
  *   supports: Record<string, string>, loads: { label: string, loads: LayoutLoad[] }[] }}
  *   volume mm³ (the members' l a, every member counted); mass kg with a density; members the kept ones, thickest
  *   first; nodes the ones they meet at, with the loaded and supported ones; candidates how many members the ground
@@ -562,7 +577,8 @@ export function layout(problem, o = {}) {
     )
       refuse(
         'input',
-        `avoid ${i + 1} is { at, r, through }: a centre in mm, a radius above 0, and through true where members may pass through it (got ${said(v)})`,
+        `avoid ${i + 1} is { at, r, through }: a centre in mm, a radius above 0, and through true where members ` +
+          `may pass through it (got ${said(v)})`,
         { field: `avoid[${i}]`, got: v },
       );
   });
@@ -572,7 +588,8 @@ export function layout(problem, o = {}) {
         (!solid || !v.through) &&
         Math.hypot(p[0] - v.at[0], p[1] - v.at[1], (p[2] ?? 0) - (v.at[2] ?? 0)) < v.r * (1 - 1e-9),
     );
-  // a named node may sit inside a region members pass through (the axle of a wheel the stays straddle); the grid's may not
+  // a named node may sit inside a region members pass through (the axle of a wheel the stays straddle); the grid's may
+  // not
   for (const [id, p] of Object.entries(named))
     if (inside(p, true))
       refuse('node', `node ${said(id)} is inside an avoided region`, { field: `nodes.${id}`, got: p, node: id });
@@ -812,7 +829,8 @@ export function layout(problem, o = {}) {
     if (!adding || first >= n)
       refuse(
         'unstable',
-        'no frame of the candidate members carries the loads to the supports: hold more freedoms, or add nodes and members (a larger reach, a finer grid, or less avoided)',
+        'no frame of the candidate members carries the loads to the supports: hold more freedoms, or add nodes and ' +
+          'members (a larger reach, a finer grid, or less avoided)',
         { field: 'supports', got: undefined, rounds },
       );
     first = Math.min(2 * first, n);
@@ -835,7 +853,8 @@ export function layout(problem, o = {}) {
     if (!r.ok)
       refuse(
         'unstable',
-        'the programme did not settle after adding members: the problem may be badly scaled (forces or lengths over many orders)',
+        'the programme did not settle after adding members: the problem may be badly scaled (forces or lengths ' +
+          'over many orders)',
         { field: 'loads', got: undefined, rounds },
       );
   }
@@ -938,9 +957,11 @@ const vec3 = (f) => /** @type {Vec3} */ ([f[0] ?? 0, f[1] ?? 0, f[2] ?? 0]);
  * its supports (z and the two rotations out of plane) and any other way nothing resists is held while its loads do
  * not push it (`loose: 'hold'`).
  * @param {ReturnType<typeof layout>} result
- * @param {{ material: { E: number, nu?: number, G?: number, density?: number, strength?: number }, section?: object, ends?: 'rigid' | 'pinned' }} o
- *   material: the members' (E in MPa; a rule set's { modulus, poisson }, or the rule set itself, as material() takes it); section: one section for every member in place of the round bars; ends:
- *   'rigid' (welded, brazed or bonded: the default) or 'pinned' (each member's ends free to turn: one 'ball', one 'pinned')
+ * @param {{ material: { E: number, nu?: number, G?: number, density?: number, strength?: number }, section?: object,
+ *   ends?: 'rigid' | 'pinned' }} o
+ *   material: the members' (E in MPa; a rule set's { modulus, poisson }, or the rule set itself, as material() takes
+ *   it); section: one section for every member in place of the round bars; ends: 'rigid' (welded, brazed or bonded: the
+ *   default) or 'pinned' (each member's ends free to turn: one 'ball', one 'pinned')
  * @returns {{ model: object, cases: { label: string, loads: { node: string, force: Vec3 }[] }[], members: string[] }}
  *   model: nodes, elements (ids as the layout's members), supports, the first case's loads and loose: 'hold';
  *   cases: every case as sizing takes it; members: the element ids
@@ -951,7 +972,8 @@ export function layoutFrame(result, o = {}) {
   if (!mat || !(mat.E > 0))
     refuse(
       'input',
-      `layoutFrame needs the members' material: { E, nu, density, strength } with E in MPa above 0 (got ${said(o.material)})`,
+      "layoutFrame needs the members' material: { E, nu, density, strength } with E in MPa above 0 (got " +
+        `${said(o.material)})`,
       { field: 'material', got: o.material },
     );
   if (o.ends != null && !['rigid', 'pinned'].includes(o.ends))
@@ -996,14 +1018,16 @@ export function layoutFrame(result, o = {}) {
  * a bracket is then shaped for the forces the layout found. Flat layouts give flat problems, `thickness` the widest
  * member's diameter; the rest give 3D ones. Each problem is centred on its node; `at` says where that is.
  * @param {ReturnType<typeof layout>} result
- * @param {{ material: string, diameters?: Record<string, number>, forces?: Record<string, number[]>, stub?: number, cell?: number, volume?: number, nodes?: string[] }} o
+ * @param {{ material: string, diameters?: Record<string, number>, forces?: Record<string, number[]>, stub?: number,
+ *   cell?: number, volume?: number, nodes?: string[] }} o
  *   material: the rule set the joint is made of (pla, al6061, ...); diameters: each member's outside diameter by id
  *   (a solid bar of its area if left out: give the sized tubes'); forces: each member's force in each case, N,
  *   tension positive (the layout's own if left out: one set the strengths allow, where a frame with several cases may
- *   have many; give the sized frame's, solved, for the forces it will carry); stub: how far each stub reaches from the node, mm
- *   (twice the widest diameter); cell: the grid's cell (a quarter of the narrowest diameter); volume: share of the
- *   space to fill (0.3); nodes: which joints (every node where two members or more meet)
- * @returns {{ node: string, at: Vec3, members: { id: string, to: string, direction: number[], forces: number[], diameter: number }[], problem: object }[]}
+ *   have many; give the sized frame's, solved, for the forces it will carry); stub: how far each stub reaches from the
+ *   node, mm (twice the widest diameter); cell: the grid's cell (a quarter of the narrowest diameter); volume: share of
+ *   the space to fill (0.3); nodes: which joints (every node where two members or more meet)
+ * @returns {{ node: string, at: Vec3, members: { id: string, to: string, direction: number[], forces: number[],
+ *   diameter: number }[], problem: object }[]}
  */
 export function layoutJoints(result, o = {}) {
   const r = isLayout(result, 'layoutJoints');
@@ -1109,7 +1133,10 @@ export function layoutJoints(result, o = {}) {
     });
     const problem = {
       title: `Joint ${id} of a frame layout`,
-      description: `The joint where ${members.map((e) => e.id).join(', ')} meet, centred on the node (at ${p.map(fig).join(', ')} mm in the layout). Each member is a stub ${fig(stub)} mm long; ${held.id} is held, and the others carry their forces from the layout in each case.`,
+      description:
+        `The joint where ${members.map((e) => e.id).join(', ')} meet, centred on the node (at ` +
+        `${p.map(fig).join(', ')} mm in the layout). Each member is a stub ${fig(stub)} mm long; ${held.id} is ` +
+        'held, and the others carry their forces from the layout in each case.',
       material: o.material,
       cell,
       volume: o.volume ?? 0.3,

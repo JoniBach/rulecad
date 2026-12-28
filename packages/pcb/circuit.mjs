@@ -15,7 +15,8 @@
 //            x, y: where tracks join it),
 //            holes: [{ x, y, d }], courtyard: { w, h } | null,
 //            footprint: 'sod123' | 'jst4_sh' | 'pinrow4' ... (a footprinter string, SMD or through-hole, instead of pads),
-//            sch: { x, y, symbol?, pinLabels? } }
+//            sch: { x, y, symbol?, pinLabels? } (its place on the schematic; without an x and a y it is placed
+//            there automatically, in rows) }
 //          a diode's two ports are its 'cathode' (pin 1, also 'K') and 'anode' (pin 2, also 'A'): a pad whose pin is
 //          'cathode' or 'anode' is that end, else pad 1 is the cathode, as KiCad and assemblers number a diode's pads
 //   trace  { from: [part, port], to: [part, port], width, path: [{ x, y }] (absolute, between the two ports), layer }; a trace
@@ -59,7 +60,7 @@ import {
   FAB_MINIMUMS,
   PASTE,
   SUB,
-  bounds,
+  outlineBox,
   checkBoard,
   leastDrill,
   platedBox,
@@ -71,7 +72,7 @@ import { copperLayers, planeVias, pours } from './planes.mjs';
 import { netTraces, portNames, schematic } from './schematic.mjs';
 import { clearSilkAfter, inward, keptCopper } from './kept.mjs';
 import { finishTracks, gapRepair, smoothRouted, viaHoleRepair } from './repair.mjs';
-export { bounds, holeSize, leastDrill, smtBounds } from './board-basics.mjs';
+export { outlineBox, bounds, holeSize, leastDrill, smtBounds } from './board-basics.mjs';
 export { finishTracks, gapRepair, smoothRouted, stubChains, viaHoleGaps, viaHoleRepair } from './repair.mjs';
 export { arrowPath, slideClear } from './kept.mjs';
 export { planesReady } from './planes.mjs';
@@ -83,7 +84,7 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
   board = { parts: [], traces: [], silk: [], ...board }; // the lists are optional
   if (board.outline) {
     if (board.outline.length < 3) throw new Error('a board outline needs at least 3 points');
-    board = { ...bounds(board.outline), ...board };
+    board = { ...outlineBox(board.outline), ...board };
   }
   const out = [],
     next = {},

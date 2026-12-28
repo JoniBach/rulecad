@@ -1,18 +1,23 @@
-// The sandbox's import hook: code in the design's project may import the packages in ALLOWED (below: the one list,
-// which the README, AGENTS.md and sandbox.mjs follow, and test/sandbox-docs.test.mjs holds them to) and files of its
-// own project, nothing else (no node: modules: no files, network or processes). The tool's own modules are free.
+// The sandbox's import hook: code in the design's project may import the packages in ALLOWED (the one list, kept in
+// sandbox-allowed.mjs with the names each may be imported by, which docs/running-designs.md, AGENTS.md and sandbox.mjs
+// follow, and test/sandbox-docs.test.mjs holds them to) and files of its own project, nothing else (no node: modules:
+// no files, network or processes). The tool's own modules are free.
 // Where Node has module.registerHooks (22.15 on) the hook runs in the design's own thread and sees require() as well as
 // import; before that it runs in a worker and sees only import. A CommonJS file has the CommonJS loader itself to hand
 // (module.constructor, require.cache), which can load Node's own modules past any hook: so no file of the project is
 // loaded as CommonJS (.cjs, or a .js file Node reads as CommonJS), on every Node. A design and its files are ES modules
-// (import and export), as the README says. The runner (sandbox-run.mjs) shuts the CommonJS loader to Node's own
+// (import and export), as docs/running-designs.md says. The runner (sandbox-run.mjs) shuts the CommonJS loader to Node's own
 // modules as well, before the design loads, for any other way to it (test/sandbox-loader.test.mjs tries them).
 // An allowed package is named plainly and must lead inside that package: '@jscad/modeling/../../graceful-fs' would
 // otherwise climb out of it to any file of the workspace, and a file outside the project isn't held to these rules.
+// One of the kit's own packages is imported only by the names the list gives it ('@rulecad/fea', '@rulecad/fea/frame'):
+// a module of it that needs Node's own modules or starts a thread ('@rulecad/fea/threads', '@rulecad/fea/worker') is
+// refused by its name, and again by the file the name led to.
 import fs from 'node:fs';
 import path from 'node:path';
 import { builtinModules } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ALLOWED, MAY_IMPORT, namesOf, leftOut } from './sandbox-allowed.mjs';
 
 // (Not @rulecad/pcb: a board design reaches the board engine as v.pcb, which the runner loads as the tool's own
 // module. The engine imports Node's modules, which a package a design may import may not, and the permission model
@@ -60,16 +65,8 @@ export const isNodes = (spec) =>
 export const quiet = (spec) => typeof spec === 'string' && call(has, QUIET_NOW, [bare(spec)]);
 const within = (url, folder) => typeof url === 'string' && !!folder && call(startsWith, url, [folder]);
 
-/** The packages a design may import, by name (a file inside one too): the hook's one list, as the documents give it. */
-export const ALLOWED = [
-  '@jscad/modeling',
-  '@rulecad/shapes',
-  '@rulecad/flexures',
-  '@rulecad/gears',
-  '@rulecad/motors',
-  '@rulecad/frames',
-  '@rulecad/fixings',
-];
+// The packages a design may import, by name: the hook's one list, as the documents give it (sandbox-allowed.mjs)
+export { ALLOWED };
 
 // Each allowed package's real folder, as the tool itself finds it (from its entry up to the package.json of that
 // name: exports may hide that file), found once; null where the tool can't find the package
@@ -107,9 +104,26 @@ function needs(url) {
  */
 export const homesOf = () => Object.fromEntries(ALLOWED.map((a) => [a, home(a)]));
 
+/**
+ * The module each name of the kit's packages a design may import leads to, as the tool itself finds it: file: URLs,
+ * as Node's own look-up gives them. A name of a package the tool can't find is left out (its import is refused: it
+ * leads nowhere the tool knows). Found in the tool's own thread, with the packages' folders (homesOf).
+ * @returns {string[]}
+ */
+export const filesOf = () =>
+  ALLOWED.flatMap((a) => namesOf(a) ?? []).flatMap((spec) => {
+    try {
+      return [import.meta.resolve(spec)];
+    } catch {
+      return []; // (not where the tool can find it)
+    }
+  });
+
 let project = '',
   homes = {},
-  deps = {};
+  deps = {},
+  whole = [],
+  named = new Set();
 // The files of its own project the design imported (file: URLs, without a query), for the build's cache: a kept build
 // holds while each of them reads as it did (design.mjs). The runner asks for them by importing IMPORTED, a module these
 // hooks make up, which works the same whether they run in the runner's thread or in a worker of their own (older Node).
@@ -149,13 +163,19 @@ function tell(url) {
   }
 }
 /**
- * Set the hooks up: the design's project (a file: URL ending in a slash) and, from the preload, the packages' folders.
- * @param {{ project?: string, homes?: Record<string, string | null> }} [data]
+ * Set the hooks up: the design's project (a file: URL ending in a slash) and, from the preload, the packages' folders
+ * and the modules their names lead to.
+ * @param {{ project?: string, homes?: Record<string, string | null>, files?: string[] }} [data]
  */
 export async function initialize(data) {
   project = data?.project || '';
   homes = data?.homes || homesOf();
   deps = Object.fromEntries(ALLOWED.filter((a) => homes[a]).map((a) => [a, needs(homes[a])]));
+  // What an import by name may lead to outside the project: any file of a package allowed whole (JSCAD), by its
+  // folder, and of the kit's packages only the modules their names lead to. Kept as a list and a set of the hook's
+  // own, read with functions taken before any design runs (handed, below).
+  whole = ALLOWED.filter((a) => !MAY_IMPORT[a] && homes[a]).map((a) => homes[a]);
+  named = new Set(data?.files || filesOf());
 }
 
 const deny = (spec, why) =>
@@ -389,9 +409,10 @@ const after = (spec, r) => {
     if (!within(r.url, project)) throw deny(spec, 'it is outside the project');
     return r;
   }
+  if (within(r.url, project)) return r; // (a copy kept in the project: the design's own code, held as its files are)
   const name = packageOf(spec),
     inside = homes[name];
-  if (!within(r.url, project) && !within(r.url, inside)) {
+  if (!within(r.url, inside)) {
     const to = r.url.startsWith('file:') ? fileURLToPath(r.url) : r.url;
     const own = inside ? ` (${fileURLToPath(inside)})` : '';
     throw deny(
@@ -399,8 +420,31 @@ const after = (spec, r) => {
       `it leads outside the package ${name}, to ${to}. A design may use only the copy rulecad itself uses${own} or one inside its project: if the workspace installs another copy, give it the version rulecad uses (npm ls ${name} lists the copies)`,
     );
   }
+  // (the wall behind the check of the name: by the file alone, whatever the design made of the name's own check)
+  if (!handed(r.url)) throw deny(spec, `it leads to a module of ${name} that no design may import: ${onlyNames(name)}`);
   return r;
 };
+// Whether the file an import by name led to, outside the project, is one a design may be handed: any file of a package
+// allowed whole (JSCAD) that is not in a node_modules folder inside it (another package), or the module one of the
+// kit's allowed names leads to. A design shares String.prototype, Array.prototype and the rest with the hook where it
+// runs in the design's thread, and may have changed what the check of the name (check, below) uses, so that
+// '@rulecad/fea/threads', or a package that is on no list, passed for a name on the list. This reads the file's URL
+// alone (without a query), with functions taken before any design ran, a loop by index and a set of the hook's own:
+// nothing a design can change.
+function handed(url) {
+  if (typeof url !== 'string') return false;
+  for (let i = 0; i < whole.length; i++)
+    if (within(url, whole[i])) {
+      const rest = call(toLowerCase, call(slice, url, [whole[i].length - 1]), []); // (from the folder's last slash)
+      return call(indexOf, rest, ['/node_modules/']) < 0;
+    }
+  const q = call(indexOf, url, ['?']),
+    h = call(indexOf, url, ['#']),
+    end = q >= 0 && (h < 0 || q < h) ? q : h >= 0 ? h : url.length;
+  return call(has, named, [call(slice, url, [0, end])]);
+}
+// The names a design may import one of the kit's packages by, as a sentence for a refusal
+const onlyNames = (name) => `of ${name} a design may import only ${(namesOf(name) ?? [name]).join(', ')}`;
 // A file inside a package is named plainly: no '.' or '..' among the folders, no backslash, no %-encoded letters, and
 // never in the package's own node_modules (another package, which may read files: a nested graceful-fs, say). Windows
 // drops a name's trailing dots and spaces and knows NODE_M~1 for node_modules, so those spellings are refused too.
@@ -430,12 +474,15 @@ function check(spec, context) {
     if (isNodes(spec)) throw deny(spec, 'a design only makes shapes (no files, network or programs)');
     if (!isRelative(spec)) {
       const name = packageOf(spec);
-      if (!name) throw deny(spec, `only ${ALLOWED.join(', ')} and files in its project`);
+      if (!name) throw deny(spec, `only ${ALLOWED.join(', ')} and files in its project${leftOut(spec)}`);
       if (climbs(spec, name))
         throw deny(
           spec,
           `a file of ${name} is named by its path inside the package, with no "." or ".." folders, node_modules, backslashes, "%" or "~", and no folder whose name ends in a dot or a space`,
         );
+      // (one of the kit's packages: only by the names the list gives it, before Node looks for anything)
+      const names = namesOf(name);
+      if (names && !names.includes(spec)) throw deny(spec, `${onlyNames(name)}${leftOut(spec)}`);
     }
   }
   return fromDesign;

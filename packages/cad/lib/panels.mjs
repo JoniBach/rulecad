@@ -5,6 +5,7 @@
 // printed clips placed at a pitch along each edge, each with a fasten into its beam's slot. With "door" it is a door:
 // it stands off the faces on printed hinges along one beam, turns on a revolute joint (poses <id>-shut and <id>-open),
 // has a handle and a magnet catch, and the screws through it are fastens with their holes cut in it. Units: mm.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import {
   panelModel,
   panel,
@@ -25,7 +26,7 @@ import { referenceBuilt } from './bought.mjs';
 import { THROUGH } from './slotnuts.mjs';
 import { ops as booleans } from '@rulecad/shapes';
 import { madeName } from './made-names.mjs';
-import { mm2 as mm, dot, sub, add, cross, unit } from './helpers.mjs';
+import { mm2 as mm, dot, sub, add, cross, unit, passOn, reason } from './helpers.mjs';
 
 /**
  * The names a panel's build gives the items and joints it makes: each an ending after the panel item's id
@@ -74,7 +75,7 @@ export const PANEL_CHECK = {
   },
   latch_probe: {
     value: 0.5,
-    unit: '°',
+    unit: 'deg',
     rule: "A door with its latch shut is also swept this far off shut, finer than the sweep's steps: the latch's tab stands just over the door's edge, so the door hits it within its first degree and a coarse step would jump past it",
     kind: 'default',
     source: 'A working figure of @rulecad/cad: the panels test sees the hit from 0.5° on a 400 x 300 mm door',
@@ -236,7 +237,7 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
       try {
         own = clipWith(e, P.nut);
       } catch (x) {
-        throw new Error(`${what}: ${String(x.message).replace(/^\w+: /, '')}`);
+        passOn(x, `${what}: ${reason(x)}`);
       }
       if (P.nut) return own;
       for (const thread of [own.thread, null])
@@ -252,7 +253,7 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
     try {
       panelModel(sheet, T, { size: [1, 1], corner: 0 });
     } catch (x) {
-      throw new Error(`${what}: ${String(x.message).replace(/^panelModel: /, '')}`);
+      passOn(x, `${what}: ${reason(x, 'panelModel')}`);
     }
     if (door) {
       const H = edges.find((e) => e.id === door.hinge);
@@ -264,7 +265,7 @@ export function expandPanels(a, num, context = framesContext(), material = 'pla'
           ...(door.load != null ? { load: door.load } : {}),
         });
       } catch (x) {
-        throw new Error(`${what}: ${String(x.message).replace(/^\w+: /, '')}`);
+        passOn(x, `${what}: ${reason(x)}`);
       }
       const probe = latchModel(H.profile, { sheet: T, standoff: hm.standoff, given: given(H), material }),
         clip = clipFor(H);

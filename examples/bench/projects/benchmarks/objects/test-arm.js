@@ -1,7 +1,7 @@
 // The arm, printed on its side: a flat bar on the bed with a hub rising at one end (the bore closed at its floor, its
 // mouth up) and a pointer rising at the other. Turned over, it goes on the motor's shaft with the pointer towards the dial.
 import jscad from '@jscad/modeling'
-const { cylinder, cylinderElliptic, roundedRectangle, sphere } = jscad.primitives
+const { cylinder, cylinderElliptic, roundedRectangle } = jscad.primitives
 const { extrudeLinear } = jscad.extrusions
 const { translate, rotateX } = jscad.transforms
 

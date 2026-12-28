@@ -9,10 +9,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as fixings from '../fixings.mjs';
 import { refuse, reason, passOn, materialClass } from '../util.mjs';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFixings();
 
 const README = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 // the codes the README's table lists, `fixings.<what>` at the start of a row
-const LISTED = new Set([...README.matchAll(/^\| `(fixings\.[a-z]+)` \|/gm)].map((m) => m[1]));
+// (fixings' own codes, and the load step's, rules.not-loaded and rules.unknown: issue #509)
+const LISTED = new Set([...README.matchAll(/^\| `((?:fixings|rules)\.[a-z-]+)` \|/gm)].map((m) => m[1]));
 
 const caught = (f) => {
   try {
@@ -26,7 +30,16 @@ const caught = (f) => {
 test('the README lists the codes, each once', () => {
   assert.deepEqual(
     [...LISTED].sort(),
-    ['fixings.fit', 'fixings.input', 'fixings.kind', 'fixings.name', 'fixings.pull', 'fixings.rule'].sort(),
+    [
+      'fixings.fit',
+      'fixings.input',
+      'fixings.kind',
+      'fixings.name',
+      'fixings.pull',
+      'fixings.rule',
+      'rules.not-loaded',
+      'rules.unknown',
+    ].sort(),
   );
 });
 
@@ -47,7 +60,12 @@ test('one refusal of each code, with the field refused, the value got and the wo
     assert.deepEqual(e.got, got, e.message);
     assert.match(e.message, words);
   }
-  assert.deepEqual(new Set(cases.map((c) => c[1])), LISTED, 'every listed code is pinned here');
+  // (the load step's codes are pinned in test/lazy-rules.test.mjs, where nothing is loaded up front)
+  assert.deepEqual(
+    new Set(cases.map((c) => c[1])),
+    new Set([...LISTED].filter((c) => !c.startsWith('rules.'))),
+    'every listed code is pinned here',
+  );
 });
 
 // What is wrong with each argument in turn: nothing, null, a name where an object goes and the other way round, a
@@ -71,14 +89,15 @@ const WRONG = [
   ['disc magnet 8x3', null],
 ];
 
-test('everything fixings exports refuses wrong input with a listed code, null included, never a raw TypeError', () => {
+test('everything fixings exports refuses wrong input with a listed code, null included, never a raw TypeError', async () => {
   const uncoded = [];
   let refusals = 0;
   for (const [name, f] of Object.entries(fixings)) {
     if (typeof f !== 'function') continue;
     for (const args of WRONG)
       try {
-        f(...args);
+        // (the load step is async, issue #509: its refusal comes as the promise's)
+        await f(...args);
       } catch (e) {
         refusals++;
         if (!LISTED.has(e?.code)) uncoded.push(`${name}(${args.map((a) => JSON.stringify(a)).join(', ')}): ${e}`);

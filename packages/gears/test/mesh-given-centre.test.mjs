@@ -6,9 +6,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gearModel, internalModel, rackModel, mesh, contact } from '@rulecad/gears';
+import { absClose } from '../../../test/assert.mjs';
 
 const DEG = Math.PI / 180;
-const near = (a, b, tol, what) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a}, wanted ${b} ± ${tol}`);
 const find = (r, code) => r.findings.find((x) => x.code === code);
 const g = (teeth, more = {}) => ({ module: 1, teeth, ...more });
 const noNonsense = (r, what) => {
@@ -26,9 +26,9 @@ test('mesh: the contact ratio at the centre given, from the working pressure ang
       (Math.PI * Math.cos(20 * DEG))
     );
   };
-  near(mesh(a, b).contact, 1.635, 0.002, 'at its own 30 mm, as before');
-  for (const c of [30.3, 30.5, 31]) near(mesh(a, b, { centre: c }).contact, byHand(c), 1e-9, `at ${c} mm`);
-  near(
+  absClose(mesh(a, b).contact, 1.635, 0.002, 'at its own 30 mm, as before');
+  for (const c of [30.3, 30.5, 31]) absClose(mesh(a, b, { centre: c }).contact, byHand(c), 1e-9, `at ${c} mm`);
+  absClose(
     mesh(a, b, { centre: 31 }).pressureAngle,
     Math.acos((30 * Math.cos(20 * DEG)) / 31) / DEG,
     1e-9,
@@ -45,7 +45,7 @@ test('mesh: the contact ratio at the centre given, from the working pressure ang
   // a rack lifted off its pinion's pitch line: the rack's share of the path shortens
   const k = rackModel(g(30)),
     p = gearModel(g(18));
-  near(
+  absClose(
     mesh(p, k, { centre: 9.5 }).contact,
     mesh(p, k).contact - 0.5 / Math.sin(20 * DEG) / (Math.PI * Math.cos(20 * DEG)),
     1e-9,
@@ -69,8 +69,8 @@ test('mesh: a pinion moved out in its ring is tighter, not looser, as contact() 
   );
   assert.equal(at(21.3).level, 'fail', at(21.3).text);
   assert.equal(at(20.5).level, 'warn', '0.5 mm in: loose');
-  near(mesh(p, ring, { centre: 20.8 }).backlash, 0.15 + 2 * 0.2 * Math.tan(20 * DEG), 1e-9, '0.2 mm in: looser');
-  near(
+  absClose(mesh(p, ring, { centre: 20.8 }).backlash, 0.15 + 2 * 0.2 * Math.tan(20 * DEG), 1e-9, '0.2 mm in: looser');
+  absClose(
     contact(g(18), g(60, { kind: 'internal' }), { centre: 20.8, steps: 4 }).backlash.least,
     0.15 + 2 * 0.2 * Math.tan(20 * DEG),
     0.01,
@@ -105,27 +105,27 @@ test('mesh: shifted pairs keep room under their tips, and the shortened addendum
   const tip = find(x, 'mesh.tipClearance');
   assert.equal(tip.level, 'fail', tip.text);
   assert.match(tip.text, /0\.165 mm into the mate's roots/);
-  near(x.clearance, -0.165, 0.001, 'clearance');
+  absClose(x.clearance, -0.165, 0.001, 'clearance');
   // shortened by (x1 + x2 − y) modules, as the finding says, the room is back
   const y = (x.centre - 18) / 1,
     k = 2 - y;
-  near(tip.values.addendum[0], 1 - k, 0.001, 'ISO 21771 shortening');
+  absClose(tip.values.addendum[0], 1 - k, 0.001, 'ISO 21771 shortening');
   const short = mesh(
     gearModel(g(18, { shift: 1, addendum: tip.values.addendum[0] })),
     gearModel(g(18, { shift: 1, addendum: tip.values.addendum[1] })),
   );
   assert.equal(find(short, 'mesh.tipClearance').level, 'pass');
-  near(short.clearance, 0.25, 0.001, 'the 0.25 module drawn');
+  absClose(short.clearance, 0.25, 0.001, 'the 0.25 module drawn');
   // KHK's worked example (Gear Technical Reference, profile shifted spur gears): module 3, 12 and 24 teeth shifted
   // 0.6 and 0.36, at 56.4999 mm; its tips, shortened, are 44.840 and 79.400 mm
   const k1 = gearModel({ module: 3, teeth: 12, shift: 0.6 }),
     k2 = gearModel({ module: 3, teeth: 24, shift: 0.36 }),
     km = mesh(k1, k2);
-  near(km.centre, 56.4999, 0.0005, 'KHK centre distance');
-  near(km.pressureAngle, 26.0886, 0.0005, 'KHK working pressure angle');
+  absClose(km.centre, 56.4999, 0.0005, 'KHK centre distance');
+  absClose(km.pressureAngle, 26.0886, 0.0005, 'KHK working pressure angle');
   const cut = find(km, 'mesh.tipClearance').values.addendum;
-  near(gearModel({ module: 3, teeth: 12, shift: 0.6, addendum: cut[0] }).tip, 44.84, 0.01, 'KHK pinion tip');
-  near(gearModel({ module: 3, teeth: 24, shift: 0.36, addendum: cut[1] }).tip, 79.4, 0.01, 'KHK wheel tip');
+  absClose(gearModel({ module: 3, teeth: 12, shift: 0.6, addendum: cut[0] }).tip, 44.84, 0.01, 'KHK pinion tip');
+  absClose(gearModel({ module: 3, teeth: 24, shift: 0.36, addendum: cut[1] }).tip, 79.4, 0.01, 'KHK wheel tip');
   // a little room is a warn; the room of plain gears a pass
   assert.equal(
     find(mesh(gearModel(g(18, { shift: 0.7 })), gearModel(g(18, { shift: 0.7 }))), 'mesh.tipClearance').level,
@@ -134,8 +134,8 @@ test('mesh: shifted pairs keep room under their tips, and the shortened addendum
   );
   assert.equal(find(mesh(gearModel(g(20)), gearModel(g(40))), 'mesh.tipClearance').level, 'pass');
   // a ring and a rack have their own
-  near(mesh(gearModel(g(20)), internalModel(g(60))).clearance, 0.25, 1e-9, 'ring');
-  near(mesh(gearModel(g(18)), rackModel(g(30))).clearance, 0.25, 1e-9, 'rack');
+  absClose(mesh(gearModel(g(20)), internalModel(g(60))).clearance, 0.25, 1e-9, 'ring');
+  absClose(mesh(gearModel(g(18)), rackModel(g(30))).clearance, 0.25, 1e-9, 'rack');
 });
 
 test("a pinion in a ring: its tips foul the ring round much of the turn (contact) and by KHK's condition (mesh)", () => {
@@ -225,7 +225,7 @@ test('mesh: tips that dig in because the axes are set too close say to move the 
   // shifted and too close: both, with the shortening reckoned where they belong
   const both = tip(mesh(gearModel(g(18, { shift: 1 })), gearModel(g(18, { shift: 1 })), { centre: 19.5 }));
   assert.match(both.text, /move the axes apart, to 19\.585 mm, and shorten both gears' tips/);
-  near(
+  absClose(
     both.values.addendum[0],
     tip(mesh(gearModel(g(18, { shift: 1 })), gearModel(g(18, { shift: 1 })))).values.addendum[0],
     1e-9,

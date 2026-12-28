@@ -6,14 +6,15 @@
   "uses": [
     "x1c",
     "m5",
-    "pla"
+    "pla",
+    "benchmarks"
   ],
   "engine": "manifold",
   "orientation": "Flat on the bed, either face down: one plain plate. One M5 button-head screw holds it on the beam's tapped end",
   "description": "A plate screwed to the free end of each joint rig beam, its top edge flush with the beam's top for the dial indicator's plunger, and a hole under the beam for the hook the mass hangs from. The hook hangs in line with the plate's middle, so the arm is the beam's length and half the plate. Sized by the M5 head and the beam's face, not the load: a 2 kg mass stresses it far under PLA's strength (load_margin). MEASURE.md, rows 34 to 36.",
   "variables": {
     "wide": {
-      "value": 20,
+      "value": "benchmarks.beam",
       "unit": "mm",
       "rule": "As wide as the beam's 20 mm face, so its top edge is the beam's top and the plunger lands on it"
     },
@@ -38,7 +39,7 @@
       "rule": "The hook's hole, half way down the part under the beam"
     },
     "round": {
-      "value": 3,
+      "value": "benchmarks.corner",
       "unit": "mm",
       "rule": "The plate's corners, rounded so they stay down"
     },
@@ -67,7 +68,7 @@
       "rule": "The weaker of the two, over PLA's strength (shear at 0.577 of it, one over the square root of 3, von Mises): the kit asks about twice"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes"
     }
   },

@@ -109,7 +109,9 @@ export function stepBounds(text) {
  * Pin headers under a board, for its 3D model: at each hole, a square pin through the board and a plastic spacer under
  * it, sized as a standard 2.54 mm male header (pin 0.64 mm square; spacer 2.54 mm square, 2.5 mm tall; 6 mm of pin
  * below it, 3 mm above). Give the result as a part's `model`: { boxes } in the part's frame, z from the board's top.
- * @param {{ x, y }[]} holes in the part's frame @param {object} [o] { thickness = 1.6, pitch = 2.54, pin = 0.64, spacer = 2.5, below = 6, above = 3 }
+ * @param {{ x: number, y: number }[]} holes in the part's frame
+ * @param {{ thickness?: number, pitch?: number, pin?: number, spacer?: number, below?: number, above?: number }} [o]
+ *   in mm: { thickness = 1.6, pitch = 2.54, pin = 0.64, spacer = 2.5, below = 6, above = 3 }
  */
 export function pinHeaders(
   holes,
@@ -200,12 +202,17 @@ export function partModels(json, { thickness, meshes = {} }) {
 }
 
 // ---------- building ----------
-// render(board) -> Circuit JSON (circuit.mjs)
-export const render = (board, options) => circuitJson(board, options); // options.route: a router in place of the autorouter
+/**
+ * A board description made into Circuit JSON (circuit.mjs), every part placed and every track drawn by rule
+ * (options.route: a router in place of the autorouter).
+ */
+export const render = (board, options) => circuitJson(board, options);
 
-// The board as a solid (previews, fits, the on-screen copy, the model page): the bare board, drilled, bottom at z = 0. Its
-// copper is drawn in the 2D views (views), not in 3D. The board is a 2D outline with its holes, extruded: its faces
-// triangulate cleanly (cylinders subtracted from a block leave long slivers).
+/**
+ * The board as a solid (previews, fits, the on-screen copy, the model page): the bare board, drilled, bottom at z =
+ * 0. Its copper is drawn in the 2D views (views), not in 3D. The board is a 2D outline with its holes, extruded: its
+ * faces triangulate cleanly (cylinders subtracted from a block leave long slivers).
+ */
 export function solids(json, { thickness, smooth = 16, models }) {
   // models: { file: triangles }, the parts' meshes (cad loads them) // smooth: segments per hole (a board without the variable gets 16)
   const { rectangle, circle, polygon } = jscad.primitives,
@@ -234,8 +241,10 @@ export function solids(json, { thickness, smooth = 16, models }) {
   return { board, ...(parts.length ? { components: jscad.geometries.geom3.fromPoints(parts) } : {}) }; // the parts' 3D models, where there are any
 }
 
-// What a built board tells the parts around it, as numbers an assembly can use (board.pico_y): its outline (centre and
-// size, mm, in the layout's frame) and, with the Pico under it, the Pico's centre
+/**
+ * What a built board tells the parts around it, as numbers an assembly can use (board.pico_y): its outline (centre
+ * and size, mm, in the layout's frame) and, with the Pico under it, the Pico's centre
+ */
 export function outputs(json, matrix) {
   const b = json.find((e) => e.type === 'pcb_board');
   return {

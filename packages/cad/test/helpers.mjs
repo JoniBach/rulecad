@@ -7,10 +7,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { validate, schema } from '../lib/schema.mjs';
 
 // cad's cache key (lib/cache-file.mjs), for every run of the command a test starts and every test that loads cad's own
 // modules: the tests' own, in the system's temporary folder, never the user's in ~/.config/rulecad
 process.env.CAD_CACHE_KEY ||= path.join(os.tmpdir(), 'rulecad-test-key', 'cache-key');
+
+// How long Chrome may take over one picture in cad's tests, in seconds (lib/preview.mjs): four minutes, where a user's
+// is given one. CI's Windows runners are slow at times, and a cad optimise test failed there once for Chrome taking more
+// than the minute, with nothing wrong (issue #878). Under PROCESS_LIMIT below, so a Chrome that hangs is still told of as
+// that, by cad itself.
+process.env.RULECAD_TEST_CHROME_SECONDS ||= '240';
 
 /** The URL of packages/cad/, the folder test.mjs stood in: `new URL('./lib/x.mjs', CAD)`, `new URL('../rules/m3.json', CAD)`. */
 export const CAD = new URL('../', import.meta.url).href;
@@ -37,8 +44,9 @@ export const SLOW = {
  * runNode). Before, a process that never ended held its test file until CI cancelled the whole job (issue #798). The
  * slowest tests run ten or more commands in five to nine minutes on CI (December 2026), so eight minutes is several
  * times the longest one command takes; scripts/test.mjs stops a whole file at ten minutes or more. In the nightly run
- * of the slowest tests (RULECAD_SLOW_TESTS) one command checks the bench quadruped whole, 79 minutes on macOS, so
- * there it is 150. RULECAD_TEST_PROCESS_MINUTES sets it.
+ * of the slowest tests (RULECAD_SLOW_TESTS) one command checks the bench quadruped whole, which took 4.8 to 80.7
+ * minutes on macOS in December 2026 (13.8 and 78.8 on one commit), so there it is 150, which leaves 69 minutes past the
+ * slowest seen (scripts/test.mjs, SLOW_LIMIT, says more). RULECAD_TEST_PROCESS_MINUTES sets it.
  */
 export const PROCESS_LIMIT =
   (Number(process.env.RULECAD_TEST_PROCESS_MINUTES) || (process.env.RULECAD_SLOW_TESTS ? 150 : 8)) * 60_000;
@@ -192,8 +200,28 @@ const told = (r) =>
   `cad ${r.args.join(' ')}\n(in ${r.ws})\nexited ${r.status ?? `on ${r.signal}${r.timedOut ? `: it ran past ${r.timeout / 1000} s, so it may hang` : ''}`}\n${r.out}`;
 
 /**
+ * What is wrong with a `--json` answer that carries findings or a refusal, against the published shape of them,
+ * schemas/check-output.schema.json (each finding against schemas/finding.schema.json): ["path: problem", ...], empty
+ * when it fits, and empty for an answer of another shape (cad values, cad rules list), which that schema does not cover.
+ * Every check a test reads through findingsOf, cad.findings or cad.json is held to it (issue #504).
+ * @param {any} json what the run printed, read as JSON
+ */
+export function answerProblems(json) {
+  if (!json || typeof json !== 'object' || Array.isArray(json) || !('findings' in json || 'error' in json)) return [];
+  return validate(json, schema('check-output')).map((x) => `${x.path}: ${x.message}`);
+}
+const heldToShape = (r) => {
+  const bad = answerProblems(r.json);
+  if (bad.length)
+    assert.fail(
+      `the --json answer is not in the published shape (schemas/check-output.schema.json):\n${bad.slice(0, 8).join('\n')}\n${told(r)}`,
+    );
+};
+
+/**
  * The findings a `--json` run printed, after checking its exit status agrees with them: 1 when a finding fails, 0 when
- * none does. A run that printed no findings, stopped, or exited otherwise fails the test.
+ * none does, and that the answer is in its published shape (answerProblems). A run that printed no findings, stopped,
+ * or exited otherwise fails the test.
  * @param {ReturnType<typeof runCad>} r the run
  */
 export function findingsOf(r) {
@@ -204,6 +232,7 @@ export function findingsOf(r) {
     assert.fail(
       `a run ${want ? 'with a failing finding should exit 1' : 'with no failing finding should exit 0'}, and this one did not:\n${told(r)}`,
     );
+  heldToShape(r);
   return findings;
 }
 
@@ -238,6 +267,7 @@ export function cadIn(ws, options = {}) {
       const r = go(args);
       if (r.status !== 0 && !AUDIT) assert.fail(`a run that should succeed did not:\n${told(r)}`);
       if (r.json === undefined) assert.fail(`the run printed no JSON:\n${told(r)}`);
+      heldToShape(r);
       return r.json;
     },
     refused: (want, ...args) => {
@@ -415,6 +445,14 @@ export const write = (ws, file, x) => {
   fs.mkdirSync(path.dirname(path.join(ws, file)), { recursive: true });
   fs.writeFileSync(path.join(ws, file), typeof x === 'string' ? x : JSON.stringify(x));
 };
+
+/**
+ * A test design from ./fixtures, as the text of its file: a real JSCAD design (`<name>.js`, written in the designs'
+ * own style), to give object() or write(). A design a test makes from its own figures stays in the test.
+ * @param {string} name the fixture's name, its file's without `.js`
+ */
+export const testDesign = (name) =>
+  fs.readFileSync(new URL(`./fixtures/${name}.js`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 /** A box design of v.w × v.d × v.h standing on the bed, for object(). */
 export const BOX = `import jscad from '@jscad/modeling'

@@ -4,11 +4,12 @@
 // panels where asked and, for a gantry, its moving beam on a sliding joint with a pose at each end of its travel. The
 // expansion is what the rest of cad sees, so its joins, fastens, cut list and frame checks are a hand-drawn frame's.
 // cad frame <project>/<assembly> --expand writes it into the assembly, where it can be edited by hand.
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { frameModel, FRAME_KINDS } from '@rulecad/frames';
 import { beamPlace, framesContext } from './beams.mjs';
 import { givenFor } from './frames.mjs';
 import { ORIGIN } from './origin.mjs';
-import { dot } from './helpers.mjs';
+import { dot, passOn, reason } from './helpers.mjs';
 
 /** The keys of "frame" that ask for a generated frame; the rest (supports, limit, rack ..) say how it is solved. */
 export const FRAME_GEN_KEYS = [
@@ -55,7 +56,7 @@ export function frameOf(a, num, context = framesContext()) {
   try {
     m = frameModel(f.kind, { ...o, given: givenFor(context, f.profile) });
   } catch (e) {
-    throw new Error(`frame: ${String(e.message).replace(/^frameModel: /, '')}`);
+    passOn(e, `frame: ${reason(e, 'frameModel')}`);
   }
   // a portal lies in one plane: standing on its two feet, a foot holds an upright's end from moving and not from turning,
   // so nothing holds it out of that plane and it tips over sideways under any load. It checks clean once its feet are
@@ -78,7 +79,8 @@ export function frameOf(a, num, context = framesContext()) {
 /**
  * The items, joins, joint and poses a generated frame adds, in the assembly's own words.
  * @param {object} m frameOf's @param {object} a the assembly @param {(x: any) => number} num
- * A printed foot is screwed into its upright's end: the end tapped (the beam's ops) and a fasten of the foot's screw.
+ * A printed foot is screwed into its upright's end: the end tapped (the beam's ops) and a fasten of the foot's screw. A
+ * castor plate's castor is an item too, its top plate alone, with a fasten of its bolts.
  * @returns {{ items: object[], joins: object[], fasten: object[], joints: object[], poses: Record<string, object> | null }}
  */
 export function frameParts(m, a, num) {
@@ -103,6 +105,20 @@ export function frameParts(m, a, num) {
       at: [`${e.id}.b1`],
       note: `${e.id} screwed into ${beamId}'s end ${e.tap.at}`,
     });
+    if (e.bolts) {
+      // a castor plate's castor: its top plate under the plate, and its bolts through both into a nut each (#648)
+      const castor = `${e.id}-castor`;
+      items.push({ id: castor, fitting: { kind: e.fitting, profile, ...(e.with ?? {}), part: 'castor' }, at: e.at });
+      fasten.push({
+        screw: e.bolts.screw,
+        through: [e.id],
+        into: castor,
+        at: Array.from({ length: e.bolts.count }, (_, k) => `${e.id}.c${k + 1}`),
+        nut: true,
+        ...(e.bolts.washer ? { washer: true } : {}),
+        note: `${castor} bolted to ${e.id}`,
+      });
+    }
   }
   for (const p of m.panels)
     items.push({ id: p.id, panel: { sheet: p.sheet, thickness: p.thickness, bay: p.bay, out: p.out, nut: p.nut } });
@@ -201,7 +217,7 @@ export function frameText(m) {
   // the whole frame with its feet and end caps (an outside asked for is this envelope's), where it is more than the beams
   const env = m.envelope;
   const overall = !env
-    ? "overall: not known, as a castor plate's castor is bought and not drawn: add its height from its maker's drawing"
+    ? "overall: not known, as of a castor plate's castor, bought, only the top plate is drawn: add its height from its maker's drawing"
     : env.size.some((v, k) => Math.abs(v - m.outside[k]) > 1e-6)
       ? `overall, its feet and end caps fitted: ${size(env.size)} mm` +
         `${env.from[2] < 0 ? `, standing ${+(-env.from[2]).toFixed(2)} mm below the beams on its ${m.ends.some((e) => e.role === 'foot') ? 'feet' : 'end caps'}` : ''}`

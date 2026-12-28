@@ -4,7 +4,8 @@
   "title": "Gear card: a gear",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "One gear of the card, its backlash marked with dots on top.",
@@ -33,11 +34,11 @@
       }
     },
     "teeth": {
-      "value": 14,
+      "value": "benchmarks.card_teeth",
       "rule": "The card's"
     },
     "shift": {
-      "value": 0.2,
+      "value": "benchmarks.card_shift",
       "rule": "The card's"
     },
     "backlash": {
@@ -50,7 +51,7 @@
       }
     },
     "width": {
-      "value": 5,
+      "value": "x1c.layer * 25",
       "unit": "mm",
       "rule": "Twenty-five layers"
     },
@@ -68,22 +69,22 @@
       }
     },
     "dot": {
-      "value": 0.9,
+      "value": "benchmarks.dot",
       "unit": "mm",
       "rule": "A dot, two lines"
     },
     "dot_height": {
-      "value": 0.4,
+      "value": "x1c.layer * 2",
       "unit": "mm",
       "rule": "Two layers"
     },
     "dot_pitch": {
-      "value": 1.4,
+      "value": "benchmarks.dot_pitch",
       "unit": "mm",
       "rule": "Between dots"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

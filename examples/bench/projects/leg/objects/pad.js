@@ -1,7 +1,7 @@
 // A C of TPU, printed lying down: its bore has a 45° ridge that snaps into the foot's groove, and ribs across its tread.
 import jscad from '@jscad/modeling'
 const { polygon, cuboid } = jscad.primitives
-const { translate, rotateZ } = jscad.transforms
+const { rotateZ } = jscad.transforms
 const { extrudeRotate } = jscad.extrusions
 
 export function main (v) {

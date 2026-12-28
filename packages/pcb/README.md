@@ -31,7 +31,8 @@ to reach GitHub as well as npm. Install it beside pcb, at the version pcb is tes
 npm install @tscircuit/capacity-autorouter@0.0.982
 ```
 
-A board that needs it, built without it, stops and gives that line.
+A board that needs it, built without it, stops and gives that line. A board whose routes are all kept in the route
+cache (below) needs no router: its tracks are read back, and the router is loaded only for a route that isn't kept.
 
 **Any board.** Place parts from rule sets or any standard footprint, turn them in quarter turns, join their pins with
 nets, and let the autorouter draw the tracks:
@@ -61,13 +62,14 @@ export function main(v) {
 - **Silkscreen:** each entry of a board's `silk` is a label, `{ text, x, y, size, layer, rotation }`, or a solid bar,
   `{ rect: { x, y, w, h }, layer }`. Its `layer` is `'top'` or `'bottom'`; left out, it goes on the top. Any other
   layer is refused, naming the entry, as no fab file would print it.
-- **Mounting holes, by thread:** `mount('M2', x, y)` is a board's own hole for an M2 screw, sized from the thread's
-  rule set through @rulecad/fixings: `m2.clearance`, 2.4 mm (ISO 273's normal clearance hole). The fab drills it, so
+- **Mounting holes, by thread:** `mountHole('M2', x, y)` (its old name, `mount`, works for one more release) is a
+  board's own hole for an M2 screw, sized from the thread's rule set through @rulecad/fixings: `m2.clearance`, 2.4 mm
+  (ISO 273's normal clearance hole). The fab drills it, so
   nothing is added for a printer. `{ fit: 'close' }` or `{ fit: 'loose' }` take ISO 273's other two holes; `{ d: 2.1 }`
   takes a hole the board's maker gives (a Pico's), refused where it is no wider than the thread; `{ keepout: 1.5 }` keeps
-  the router's tracks that far from the hole's centre. Put the result in the board's `holes`: `holes: [mount('M2', 10,
-  5)]`. In a cad design, `v.pcb.mount` reads the workspace's own thread set (`rules/m2.json`) before the kit's. The
-  keyboard recipe's corner holes (`mount_holes: 1`) are `mount('M2')`. A case reads them (`board_holes`) and puts an
+  the router's tracks that far from the hole's centre. Put the result in the board's `holes`: `holes: [mountHole('M2',
+  10, 5)]`. In a cad design, `v.pcb.mountHole` reads the workspace's own thread set (`rules/m2.json`) before the
+  kit's. The keyboard recipe's corner holes (`mount_holes: 1`) are `mountHole('M2')`. A case reads them (`board_holes`) and puts an
   insert's boss under each (`v.fixings.insertBoss('M2', ...)`); an assembly then screws the board down with `fasten`
   and `"holes": "<item>.board"` (cad's EXAMPLES, chapter 6).
 - **Parts from KiCad:** `fromKicad(text)` turns a KiCad footprint (`.kicad_mod`, KiCad 6 or later; open a KiCad 5
@@ -79,6 +81,7 @@ export function main(v) {
   keeps its turn and gets its solder paste. A through-hole pad that isn't round can turn only by quarter turns: one at
   another angle is refused by name. A slide switch's oval pad, as `fromKicad` gives it:
 
+  <!-- no-run: the pad data fromKicad gives, written out to read, not code to run -->
   ```js
   // (pad "1" thru_hole oval (at 0 0) (size 1.2 2) (drill oval 0.6 1.4) (layers "*.Cu" "*.Mask"))
   { pin: '1', x: 0, y: 0, hole: 0.6, outer: 2, rect: { w: 1.2, h: 2, offset: [0, 0], slot: [0.6, 1.4] } }
@@ -136,7 +139,9 @@ export function main(v) {
   its pads at an angle; an acute corner traps etchant). If the design checks then find a new error, the board goes
   back as it was. A check lists anything left, and fails the board if it asked for finishing.
 - **Route cache:** set `RULECAD_ROUTE_CACHE` to a folder (cad sets `.cache/routes`) and a route the router has found
-  for an identical input is read back instead of searched again.
+  for an identical input is read back instead of searched again. The cache is read before the router is loaded, and a
+  route is kept under the router version pcb names, so a board whose routes are all kept builds where the router
+  isn't installed; one that needs a route that isn't kept, or a repair of a kept one, stops with the install line.
 - **Smoothing:** with `smooth: true`, the router's tracks are pulled tight once routed
   ([@rulecad/smooth](../smooth)): wiggles, detours and doubling-backs straightened wherever the straight run keeps
   `clearance`, sharp bends cut across. Only the router's tracks move, and drawn tracks never do. A clone's kept
@@ -149,9 +154,12 @@ export function main(v) {
   VBUS pads, both its A4) gets a track between them, as its net joins the first. Pads that touch (a half hole in its
   header pad) are one copper already, and a plane net's pads each reach the plane.
 - **Fab checks for vias:** a via's ring is measured against JLCPCB's figures for vias (`via_annular_min`, `via_annular`:
-  its pad 0.1 mm wider than its hole, 0.15 preferred), a plated hole's against those for holes. Each via's hole is
-  measured edge to edge to the nearest track of another net (`via_hole_track`, 0.2 mm): JLCPCB measures from the hole,
-  so a small via's thin ring leaves less room than the copper clearance suggests.
+  its pad 0.1 mm wider than its hole, 0.15 preferred), a plated hole's against those for holes. A via's hole and pad
+  are held to the fab's smallest (`via_hole`, `via_pad`) whatever their shape: a slotted via by its slot's narrow
+  side, a via in a rectangular or oval pad by the pad's smaller side, one in a pad drawn as an outline by the
+  outline's narrowest way across. A plated hole in a surface pad of its own pin (a chip's thermal via) is a via
+  here. Each via's hole is measured edge to edge to the nearest track of another net (`via_hole_track`, 0.2 mm):
+  JLCPCB measures from the hole, so a small via's thin ring leaves less room than the copper clearance suggests.
 - **Fab files, plotted by KiCad where they must be:** the Gerber writer plots a rounded pad square, so beside a copper
   plane its corners would short to it, and it can't drill a slot. For a board with either, `fabFiles` has KiCad plot the
   Gerbers and drill files from the very board its design-rule check has just passed, and refuses if the check finds an
@@ -160,14 +168,18 @@ export function main(v) {
 - **KiCad, as a second opinion:** `kicadFiles` writes the board as KiCad reads it (kicad.mjs: every pad, track and via
   on its named net, a hole set off-centre in its pad where KiCad drills it, castellated pins marked, rounded pads round,
   and a `.kicad_pro` and `.kicad_dru` with the board's rules). Where KiCad is installed, `checks` also runs its
-  design-rule check (`kicad-cli`, `KICAD_CLI` to name another), KiCad pouring the planes itself.
+  design-rule check (`kicad-cli`, `KICAD_CLI` to name another), KiCad pouring the planes itself. KiCad 9 or later
+  reads these files. The test runs of each pull request have no KiCad, so these tests skip there; a job of its own
+  (`.github/workflows/kicad.yml`) installs KiCad 10 on Linux and runs pcb's tests with it, on each pull request that
+  changes pcb and once a week.
 - **Labels clear of copper:** `clearLabels(silk, circuit)` slides each silkscreen label across its reading direction to
   the nearest place clear of every pad and of the labels before it (the fab trims silkscreen off copper, so a label
   on a pad loses letters). A label for a pin hemmed in by its neighbours (`to`: where the pin is) goes to the nearest
   clear place instead, with a small triangle beside it pointing at the pin. Silkscreen text takes a `rotation`.
-- **Schematics without a layout:** parts with no place on the schematic (a clone's) are laid out in rows, biggest
-  first, each pin drawn once and labelled with its net, in place of wires across the sheet. After routing, silkscreen
-  labels the router's vias landed on slide clear too.
+- **Schematics without a layout:** parts with no place on the schematic (a clone's, or one made with `mx()`,
+  `pico()`, `hybridSwitch()` or `do35()` and given no `sch` with an `x` and a `y`) are laid out in rows, biggest
+  first, each chip's pin drawn once and labelled with its net, in place of wires across the sheet. After routing,
+  silkscreen labels the router's vias landed on slide clear too.
 - **Off the BOM and placement files:** a part with `bom: false` (edge pads, test points) isn't in the BOM, and one with
   `place: false` isn't in the placement file. `fromKicadPcb` reads both from KiCad's footprint attributes.
 - **Parts in 3D:** `fromKicadPcb` keeps each part's 3D model (its path, offset, scale, turn), and `cad clone` fetches
@@ -219,12 +231,12 @@ A keyboard:
 ```js
 // projects/macropad/objects/board.js: main(v) returns a board, built with v.pcb
 export function main(v) {
-  const keys = v.pcb.grid(v.rows, v.cols, v.mx.pitch);
+  const keys = v.pcb.keyGrid(v.rows, v.cols, v.mx.pitch);
   return v.pcb.keyboard(v, keys);              // { board, matrix }
 }
 ```
 
-pcb needs Node 24 or later: two of the libraries it draws with, `circuit-to-svg` and `jscad-electronics`, ask for it.
+pcb needs Node 24 or later: one of the libraries it draws with, `circuit-to-svg`, asks for it.
 
 ```sh
 npm install @rulecad/pcb
@@ -236,7 +248,8 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
 
 - The checks are tscircuit's design rules and JLCPCB's limits measured from the board itself: track widths, holes (vias
   too; a hole with no size fails), each via's and plated hole's ring where it is thinnest (a slot on its narrow side, a
-  hole set off its pad's centre on its near side; under `annular_min` fails, under the recommended `annular` warns), the
+  hole set off its pad's centre on its near side, a slot in an L-shaped or notched pad all along its length; under
+  `annular_min` fails, under the recommended `annular` warns), the
   silkscreen's line widths and text heights, castellated holes, the board's size, and the matrix. A board says what
   vias the router may make (`via_hole`, `via_pad`; the recommended ring unless it says) and what silkscreen it draws
   (`silk_line`, `silk_text`); the keyboard recipe takes them from the fab's rules.
@@ -260,7 +273,7 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
   | | `pcb.finish.source` | the same, as a clone's source has them: warn |
   | `tracksAndGaps` | `pcb.tracks` | the narrowest track and nearest gap against the fab's least (`width`, `gap`) |
   | `makeable` | `pcb.makeable` | a board that can't be made: no size, a hole through its edge, two parts of one name |
-  | `ringsAndVias` | `pcb.via.size` | vias under the fab's hole and pad (`hole`, `pad`) |
+  | `ringsAndVias` | `pcb.via.size` | vias under the fab's hole and pad (`hole`: its narrowest drill, `pad`: its smallest copper width) |
   | | `pcb.ring` | the thinnest ring of a via or plated hole (`ring`): fail under the least, warn under what is recommended |
   | `viaHoleToTrack` | `pcb.via.track` | a track too near a via's hole (`gap`, `at`) |
   | `silkscreen` | `pcb.silkscreen` | lines and text the fab can't print (`line`, `text`) |
@@ -293,8 +306,32 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
   line that installs the right one, rather than route with it.
 - Ordering is your click: `cad export` makes the fab zip and never places an order.
 
+## In TypeScript
+
+The package ships its types (a declaration file, ending .d.mts, beside each module), so an editor shows what each
+function takes, and a TypeScript program is checked against them. Many of the board functions still take and give
+plain objects (`any`); what is typed is held to it.
+
+```ts
+import { pinHeaders, kicadFiles } from '@rulecad/pcb';
+
+// a 2.54 mm header in two holes, with 3 mm of pin below the board
+const { boxes } = pinHeaders([{ x: 0, y: 0 }, { x: 2.54, y: 0 }], { below: 3 });
+console.log(boxes.length, boxes[0].min, boxes[0].max);
+
+declare const board: object[]; // yours: a board's Circuit JSON
+const files: Record<string, string> = await kicadFiles(board, 'macropad', { clearance: 0.2 });
+console.log(Object.keys(files)); // macropad.kicad_pcb, .kicad_sch, .kicad_pro, .kicad_dru
+```
+
 ## Licence
 
 MIT (see [LICENSE](LICENSE)). `fixedTraces` in route-input.mjs follows tscircuit's MIT-licensed `withFixedTraces`, and
 the Gerber and drill writer in `vendor/` is tscircuit's MIT-licensed `circuit-json-to-gerber`: their copyright notices
 are in [THIRD-PARTY.md](THIRD-PARTY.md), which goes with any copy of the package.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

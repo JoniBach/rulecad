@@ -3,24 +3,57 @@
 //   minor: something added that doesn't break fits: a new interface variable, a new tweakable option, a rule set used
 //   patch: anything else (print quality, tolerances that aren't interface, the shape's code, the rules it uses)
 // A project release (keyboard@1.0.0) records which version of each object it contains.
-import fs from 'node:fs';
-import path from 'node:path';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import crypto from 'node:crypto';
+import fs from '#fs';
+import path from '#path';
+import { fileURLToPath } from '#url';
+import crypto from '#crypto';
 import { resolve, loadRuleSet } from './rules.mjs';
-import { WS, paths, ruleSetOf } from './workspace.mjs';
-import { host, readJson, readOwnText, writesInMemory } from './host.mjs';
+import { wsRoot, paths, ruleSetOf } from './workspace.mjs';
+import { host, readJson, readOwnText, writesInMemory, resolveFrom } from './host.mjs';
 import { plainName, isPlainName, isWorkspacePath } from './names.mjs';
 import { readLayout, hasLayout } from './layout.mjs';
 import { newer } from '@rulecad/versions';
-import { runProgram } from './programs.mjs';
+import { runProgram, programLimit, stalledAgain } from './programs.mjs';
+import { env as ENV } from './env.mjs';
 import { notOwn, writeOwnFile, removeOwnFolder } from './cache-file.mjs';
 
 // git, found by cad itself on PATH and never in the workspace (programs.mjs), run in the workspace
 const GIT = 'git, which keeps releases,';
-const runGit = (args) =>
-  runProgram('git', args, { cwd: WS, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }, GIT).trimEnd();
+// What cad is doing when it runs a git command, by the command, for the sentence it says when git stalls (issue #812)
+const DOING = {
+  config: "listing git's settings for this workspace",
+  'for-each-ref': "reading the workspace's releases",
+  status: 'asking git what has changed in the workspace',
+  add: "staging the release's files",
+  commit: 'committing the release',
+  tag: "reading or writing a release's tag",
+  push: 'pushing the release to origin',
+  show: 'reading a file as a release has it',
+  'ls-tree': "listing a release's files",
+};
+const doing = (sub) => `${DOING[sub] ?? 'working on the releases'} (git ${sub})`;
+// The git commands that wait on a server (push), or run the repository's own hooks and signing as by hand (commit,
+// tag), where a person may be typing a passphrase: these get the longer of the time limits (programs.mjs)
+const WAITS = ['push', 'commit', 'tag'];
+// What every git command cad starts is run with: the workspace as its folder, nothing on its input, a time limit, and
+// GIT_TERMINAL_PROMPT=0 (unless the environment sets it), so that git with no credential for a server fails at once
+// and says so, rather than waiting at a prompt on the terminal for a name and password, which nobody sees where cad
+// is run by a program
+const gitOptions = (kind = 'local') => ({
+  cwd: wsRoot(),
+  stdio: /** @type {['ignore', 'pipe', 'pipe']} */ (['ignore', 'pipe', 'pipe']),
+  env: { ...ENV, GIT_TERMINAL_PROMPT: ENV.GIT_TERMINAL_PROMPT ?? '0' },
+  timeout: programLimit(kind),
+});
+// (sub: the git command among args, add or push, which a read's closing options come before)
+const runGit = (args, sub, byHand = false) =>
+  runProgram(
+    'git',
+    args,
+    { ...gitOptions(byHand && WAITS.includes(sub) ? 'network' : 'local'), encoding: 'utf8' },
+    GIT,
+    doing(sub),
+  ).trimEnd();
 
 // git's own settings can name programs for it to run, and a workspace that comes with its .git folder (an archive, a
 // copy) brings its .git/config and .git/hooks with it. Of the commands cad runs to read a workspace's releases and
@@ -59,14 +92,12 @@ function closed() {
     list = runProgram(
       'git',
       ['--no-pager', 'config', '--list', '-z'],
-      {
-        cwd: WS,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        maxBuffer: 64 * 1024 * 1024,
-      },
+      { ...gitOptions(), maxBuffer: 64 * 1024 * 1024 },
       GIT,
+      doing('config'),
     );
   } catch (e) {
+    stalledAgain(e); // (git stalled: said in plain words)
     if (e.code === 'ENOENT') throw e; // (git missing: said in plain words)
     // (settings git can't read, or too many to read: git is not run on them, as cad could not tell what they start)
     throw new Error(
@@ -89,12 +120,12 @@ function closed() {
 }
 
 /** A git command, run in the workspace with every program git's settings name closed (above). */
-export const git = (...args) => runGit([...closed(), ...args]);
+export const git = (...args) => runGit([...closed(), ...args], args[0]);
 /**
  * A git command run as it would be by hand, the repository's hooks and settings in force: only for what a release
- * commits, tags and pushes (the cad README, "Programs cad starts"), where the user's own hooks and signing are wanted.
+ * commits, tags and pushes (docs/running-designs.md, "Programs cad starts"), where the user's own hooks and signing are wanted.
  */
-export const gitAsByHand = (...args) => runGit(args);
+export const gitAsByHand = (...args) => runGit(args, args[0], true);
 
 // ---------- semver: @rulecad/versions ----------
 export { parse, bump, newer, bigger, compare } from '@rulecad/versions';
@@ -145,7 +176,7 @@ const layoutNames = (d, object) =>
     .filter((n) => hasLayout(d.project, n, d.layoutsDir));
 
 // A file's path in git's terms: relative to the workspace, forward slashes on every system (git show tag:path needs them)
-const rel = (f) => path.relative(WS, f).split(path.sep).join('/');
+const rel = (f) => path.relative(wsRoot(), f).split(path.sep).join('/');
 
 // The files a design depends on, relative to the workspace (its git repo): its .js and .json, the rule sets and the
 // layouts it uses, and, given its build (b), everything else the build read (design.mjs readsOf): the files its design
@@ -169,7 +200,14 @@ export function files(d, object, b) {
 // What a release records of its build's reads, in its tag's message (a line "reads: {…}"): the files its design
 // imported, whether it called v.fixings and v.frames, and the files of the objects it reads. Its rule sets aren't
 // listed: a release is rebuilt with every rule set its tag holds.
+/**
+ * What starts the line in a release's tag message that records its build's reads ("reads: {…}").
+ */
 export const READS = 'reads: ';
+/**
+ * The line a release's tag message records its build's reads in: the files its design imported, whether it called
+ * v.fixings and v.frames, and the files of the objects it reads.
+ */
 export const readsLine = (b) =>
   b?.reads
     ? `${READS}${JSON.stringify({
@@ -186,7 +224,8 @@ function recorded(tag) {
   let text;
   try {
     text = git('tag', '-l', '--format=%(contents)', tag);
-  } catch {
+  } catch (e) {
+    stalledAgain(e);
     return null;
   }
   const line = text.split('\n').findLast((l) => l.startsWith(READS)); // (the tool's line comes after the message)
@@ -222,17 +261,17 @@ const importedBy = (from, text) =>
 // in a model link). So nothing under .versions/ is written, read or removed through a link (cache-file.mjs notOwn,
 // the guard .cache/ has too): one found is refused, named, and nothing is written or removed (issue #696).
 function linkRefused(bad) {
-  const name = path.relative(WS, bad) || bad;
+  const name = path.relative(wsRoot(), bad) || bad;
   throw Object.assign(
     new Error(
-      `${name} is a link (or not the plain folder or file cad makes there: a file with a second name elsewhere, say), so cad does not unpack or read a released version through it: it could lead outside this workspace (${WS}). cad keeps its copies of released versions in .versions/ and makes them again when they are needed: look at where the link leads, then remove the .versions folder and run the command again`,
+      `${name} is a link (or not the plain folder or file cad makes there: a file with a second name elsewhere, say), so cad does not unpack or read a released version through it: it could lead outside this workspace (${wsRoot()}). cad keeps its copies of released versions in .versions/ and makes them again when they are needed: look at where the link leads, then remove the .versions folder and run the command again`,
     ),
     { code: 'versions.link', file: bad },
   );
 }
 // A path under .versions/ that may be read or written: it, and every folder on its way, plain or not there yet
 const ownVersionPath = (p, folder = false) => {
-  const bad = notOwn(p, WS, { folder });
+  const bad = notOwn(p, wsRoot(), { folder });
   if (bad) linkRefused(bad);
   return p;
 };
@@ -245,7 +284,8 @@ function treeOf(tag, base) {
     let text;
     try {
       text = show(f);
-    } catch {
+    } catch (e) {
+      stalledAgain(e);
       return false;
     }
     writeOwnFile(to, text, linkRefused);
@@ -274,7 +314,8 @@ function objectFrom(t, project, name, where) {
   let object;
   try {
     object = JSON.parse(t.show(json));
-  } catch {
+  } catch (e) {
+    stalledAgain(e);
     throw new Error(`${where} has no ${project}/${name} that can be read (${json})`);
   }
   t.put(json);
@@ -293,20 +334,23 @@ function rulesFrom(tag, t) {
   try {
     // (--full-tree: below the repository's root, ls-tree would list only what is under the same folder of the tree)
     names = git('ls-tree', '-r', '--name-only', '--full-tree', `${tag}:./rules`).split('\n');
-  } catch {
-    // (no rules/ in the release)
+  } catch (e) {
+    stalledAgain(e); // (any other failure: no rules/ in the release)
   }
   for (const n of names) if (/^(outlines\/)?[^/]+\.json$/.test(n)) t.put(`rules/${n}`);
 }
 
-// A released version's files, written under .versions/ so its imports still find node_modules. -> a design to build
+/**
+ * A released version's files, written under .versions/ so its imports still find node_modules. -> a design to build
+ */
 export function materialise(d, version) {
   const tag = `${d.project}/${d.name}@${version}`;
   let id;
   try {
     if (!keepsGit()) throw new Error('no git here'); // (a workspace on another host has no releases: keepsGit)
     id = git('rev-parse', '--verify', `refs/tags/${tag}`);
-  } catch {
+  } catch (e) {
+    stalledAgain(e);
     throw new Error(
       `no release ${tag} (releases: ${
         tags(d.project, d.name)
@@ -386,13 +430,15 @@ export function inRelease(d, project, name) {
 
 // The board engine's identity: all its code, and the versions of the libraries that route, place and check a board. A
 // board's release tag records it ("engine: …"), and the build cache keys boards on it.
-// A package's version, from the package.json above its entry point (some packages don't export their package.json).
-// from: where to look from (a file URL), when it's another package's dependency, as tscircuit is the board engine's
+/**
+ * A package's version, from the package.json above its entry point (some packages do not export their package.json);
+ * from: where to look from, for another package's dependency.
+ */
 export function packageVersion(name, from = import.meta.url) {
-  for (let dir = path.dirname(createRequire(from).resolve(name)); dir !== path.dirname(dir); dir = path.dirname(dir)) {
+  for (let dir = path.dirname(resolveFrom(name, from)); dir !== path.dirname(dir); dir = path.dirname(dir)) {
     const f = path.join(dir, 'package.json');
-    if (fs.existsSync(f)) {
-      const pj = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (host.exists(f)) {
+      const pj = JSON.parse(host.readText(f));
       if (pj.name === name) return pj.version;
     }
   }
@@ -455,7 +501,7 @@ const geomOf = (read, ...from) => {
   for (const f of from) {
     let file;
     try {
-      file = createRequire(f).resolve('@rulecad/fea/geom');
+      file = resolveFrom('@rulecad/fea/geom', f);
     } catch {
       continue; // (not there for this one: the next)
     }
@@ -472,7 +518,7 @@ const geomOf = (read, ...from) => {
 export const engineId = (read = readText) => {
   const pcb = import.meta.resolve('@rulecad/pcb'),
     dir = path.dirname(fileURLToPath(pcb));
-  const smooth = createRequire(pcb).resolve('@rulecad/smooth');
+  const smooth = resolveFrom('@rulecad/smooth', pcb);
   return engineHash(`${sources(dir, read)}\n${sources(path.dirname(smooth), read)}\n${geomOf(read, pcb, smooth)}`);
 };
 // From a tag's message, or for releases before tags recorded it, from the engine's code in the repo at the tag
@@ -481,14 +527,17 @@ function taggedEngine(tag) {
   if (m) return m[1];
   try {
     return engineHash(git('show', `${tag}:./lib/pcb.mjs`));
-  } catch {
+  } catch (e) {
+    stalledAgain(e);
     return '';
   } // (the engine once lived in the workspace)
 }
 
-// Resolve a design as it is on disk, or as materialised from a release.
-// refs: the numbers of objects it reads (design.mjs objectSets), which a snapshot can't build itself.
-// reads: the text of each file it read besides its own (design.mjs readTexts), compared file by file by compare()
+/**
+ * Resolve a design as it is on disk, or as materialised from a release. refs: the numbers of objects it reads
+ * (design.mjs objectSets), which a snapshot can't build itself. reads: the text of each file it read besides its own
+ * (design.mjs readTexts), compared file by file by compare()
+ */
 export function snapshot(d, refs = {}, reads = null) {
   const object = readJson(d.json); // (the workspace's own files only where they really are inside it: host.mjs)
   // "printer" in uses: the printer its project names (a release's project as it was), as build reads it
@@ -516,7 +565,10 @@ export function snapshot(d, refs = {}, reads = null) {
 }
 
 // ---------- prints log ----------
-// projects/<project>/prints.jsonl: one JSON object a line: { date, object, version, set, material, result, note }
+/**
+ * The file a project's prints log is kept in: projects/<project>/prints.jsonl, one JSON object a line ({ date,
+ * object, version, set, material, result, note }).
+ */
 export const printsFile = (d) => path.join(d.dir, 'prints.jsonl');
 export function prints(d) {
   const f = printsFile(d);

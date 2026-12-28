@@ -48,9 +48,14 @@ function make(root, sheet) {
 }
 const rulesOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'rules/arm.json'), 'utf8')).rules;
 
+// And one warning more, of one part: the pen holder prints in PETG in a PLA project, and the kit has measured an M3 pilot
+// in PLA only, so the check says to try the clamp's screw before trusting its hole (issue #995). It asks to be measured
+// too: cad measured x1c.pilot_m3_petg settles it
+const pilotInPetg = (part, x) =>
+  part === 'holder' && x.code === 'hole.material' && /^x1c\.pilot_m3 does not name petg/.test(x.text);
 // What a part's check says that is not a pass. A fresh arm's figures are estimates until the bench measures them, so
 // rules.estimate warns on every part that reads one (switch_pitch, x1c.press): that is the arm asking to be measured,
-// not a fault in the part, and it is the only warning let through.
+// not a fault in the part, and it is the only warning let through but the holder's own, above.
 function faults(dir, part, project = 'arm') {
   const r = JSON.parse(
     execFileSync(process.execPath, [CAD, 'check', `${project}/${part}`, '--json'], {
@@ -61,7 +66,7 @@ function faults(dir, part, project = 'arm') {
   );
   assert.ok(r.findings, JSON.stringify(r.error ?? r));
   return r.findings
-    .filter((x) => (x.level === 'fail' || x.level === 'warn') && x.code !== 'rules.estimate')
+    .filter((x) => (x.level === 'fail' || x.level === 'warn') && x.code !== 'rules.estimate' && !pilotInPetg(part, x))
     .map((x) => `${part}: ${x.level} ${x.code}: ${x.text}`);
 }
 function checkParts(parts) {

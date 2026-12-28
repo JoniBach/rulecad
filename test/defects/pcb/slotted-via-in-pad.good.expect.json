@@ -1,0 +1,8 @@
+{
+  "check": "pcb",
+  "about": "the same via with a slot 0.3 mm wide is one the fab makes: its 0.15 mm ring passes as a via's",
+  "code": "pcb.ring",
+  "level": "pass",
+  "text": "1 vias (rings 0.15 mm or more)",
+  "must_not": ["pcb.via.size"]
+}

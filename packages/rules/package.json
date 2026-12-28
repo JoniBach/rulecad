@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/rules",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Researched rule sets as open data: a Bambu Lab X1C, Cherry MX switches, OEM keycaps, M2 inserts, the Raspberry Pi Pico, motors and servos, materials for analysis (printed PLA and PETG, aluminium, steel, titanium) and more, each value with its source.",
   "type": "module",
   "exports": {
@@ -8,7 +8,10 @@
   },
   "files": [
     "*.json",
+    "*.mjs",
     "outlines/*.json",
+    "outlines/*.mjs",
+    "!test.mjs",
     "drawings/*.svg",
     "README.md",
     "CHANGELOG.md",
@@ -33,7 +36,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/rules"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/rules#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/rules/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   }

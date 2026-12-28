@@ -4,6 +4,96 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a gear's tip diameter, a tooth's thickness). Each release says whether any printed size moved, and why.
 Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.9.0: every export described; homepage on the docs site; every gear kind in one table; racks, worms and rings drawn to the print tolerance; a written stability policy
+
+### Fixed
+
+- `codes`, the finding codes in `@rulecad/gears/codes`, says what it holds in its JSDoc. Every export now has a
+  sentence of its own on the package's new reference page on the docs site
+  (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and in an editor's hover (#433).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- A worm's thread keeps within 0.01 mm of the true one. It had 90 points a start and 72 slices a turn whatever its size,
+  and strayed 0.027 mm at module 1 on the rack's own flanks, and more on a bigger one. A 20 mm worm of module 1 with a bore goes from 126,960
+  polygons to 52,284, and builds in a fraction of the time (#881).
+- The rim of a ring gear keeps within the tolerance of its circle. It had 96 points whatever its size, so on a ring of
+  100 teeth of module 2 its flats lay 0.06 mm inside the circle, and on a small ring it had more than it needed (#881).
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/gears/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- What sets an outer gear, a ring and a rack apart is now read from one table by `mesh()` and `printable()` too, as
+  `contact()` and `diagram()` already did, rather than from checks of the kind's name all through them (#886). Both are
+  called as before and answer the same.
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- A helical or herringbone rack is one piece from the chamfer to the top (a herringbone turns at its middle), where it
+  was a slice each half millimetre: its teeth run straight up it, so the slices changed nothing. A rack of 20 teeth,
+  module 1, 10 mm wide at 20° goes from 14,208 polygons to 1,934, with the same faces (#881).
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+### Added
+
+- `worm()` takes a `tolerance`, as the other gears do: how far its faces may stray from the true thread, from 0.001 to
+  0.1 mm (0.01 mm unless given) (#881).
+
+### Printed sizes that moved
+
+- A worm's thread, by up to 0.03 mm at module 1 and in proportion on a bigger one, toward its true shape: its pitch,
+  lead and root are as they were. Finer than a print shows.
+- A ring gear's rim: its flats lie within 0.01 mm of its circle at any size, and nowhere more than 0.01 mm inside where
+  they were. A rim over about 37 mm has more points than its old 96 and fills out between the old corners: by 0.02 mm
+  on a rim of 68.5 mm, 0.06 mm on one of 217 mm. A ring of 60 teeth, module 1, 8 mm wide (that 68.5 mm rim) gains
+  9.9 mm³, 0.15% of it. A rim under about 34 mm has fewer points, and its flats lie further in: by 0.004 mm on a rim of
+  22 mm, which loses 1.3 mm³ at 8 mm wide. Between the two it keeps its 96 and does not move. (A helical ring's rim is
+  drawn to half the tolerance, as its teeth are: half those sizes.) Its width across is as it was, and so are its
+  teeth. Racks do not move.
+
+## 0.8.0: Finding codes listed with their meaning and fix; printable(model, printer), with the width carried in the model; README examples run as written; The gears module is checked against its types, with a TypeScript example
+
+### Added
+
+- `@rulecad/gears/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
+### Changed
+
+- `printable(model, printer)` is called as every library's `printable` is (#490): the width it counts in layers is
+  the model's own. `gearModel`, `internalModel` and `rackModel` carry a `width` when given one (the same parameters
+  `spur`, `internal` and `rack` take), and `wormModel` carries a worm's `length`. A width or length that is not a size
+  above 0 is refused by the model, by name.
+
+Upgrading: `printable(model, printer, width)` still works for one more release and gives the same findings; give the
+width to the model instead (`printable(gearModel({ module, teeth, width }), printer)`). A model made with no width
+counts no layers, as before. No printed size moves.
+
+- The package's main module is now checked against its JSDoc (`// @ts-check`) when its types are made, so a type
+  that drifts from the code stops the release. The README has a section, From TypeScript, whose example
+  (`mesh(pinion, wheel, { centre: 30, width: 6 })`) is compiled strictly with the package's types.
+
+For someone upgrading: nothing changes in what the package does, and no printed size moves.
+
+### Fixed
+
+- The README's JavaScript examples run as written, each copied into a file of its own. The strength block imports what
+  it uses and prints its finding. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
 ## 0.7.1: findings are typed with the kit's one Finding type, its level pass, info, warn or fail; A tooth's stress takes its point in a polygon and its distances from @rulecad/fea/geom
 
 ### Changed

@@ -1,12 +1,16 @@
 {
   "name": "@rulecad/robots",
-  "version": "0.3.1",
+  "version": "0.5.0",
   "description": "Kinematics for serial chains as plain data: forward and inverse kinematics, the Jacobian, reach over a sheet or a volume, an SVG drawing turned into joint moves and step blocks. No dependencies; runs in a browser with no build step.",
   "type": "module",
   "exports": {
     ".": {
       "types": "./robots.d.mts",
       "default": "./robots.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
     }
   },
   "types": "./robots.d.mts",
@@ -37,7 +41,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/robots"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/robots#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/robots/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },

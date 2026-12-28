@@ -13,7 +13,6 @@
 // is a deliberate change to what designs may use.
 export {
   // checks for a model or a print check of your own (the README shows each)
-  need,
   said,
   printerOf,
   // the flexures, each a shape and its model
@@ -21,7 +20,8 @@ export {
   leafModel,
   fixedGuided,
   fixedGuidedModel,
-  beamModel,
+  shapedBeamModel,
+  beamModel, // shapedBeamModel's old name, kept for one release (#490)
   pivotPair,
   pivotPairModel,
   parallelGuide,

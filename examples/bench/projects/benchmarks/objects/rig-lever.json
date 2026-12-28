@@ -4,7 +4,8 @@
   "title": "Mesh rig: wheel lever",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "benchmarks"
   ],
   "engine": "manifold",
   "description": "A plain flat lever that screws to the wheel.",
@@ -34,12 +35,12 @@
       "rule": "Width"
     },
     "thick": {
-      "value": 3,
+      "value": "x1c.layer * 15",
       "unit": "mm",
       "rule": "Fifteen layers"
     },
     "corner": {
-      "value": 5,
+      "value": "benchmarks.lever_end",
       "unit": "mm",
       "rule": "Rounded ends"
     },
@@ -64,7 +65,7 @@
       "rule": "Clear of the pin's screw and washer"
     },
     "hole": {
-      "value": 3,
+      "value": "benchmarks.string",
       "unit": "mm",
       "rule": "For a string"
     },
@@ -84,7 +85,7 @@
       "rule": "A hole"
     },
     "segments": {
-      "value": 48,
+      "value": "benchmarks.round",
       "rule": "Facets on round holes and corners"
     }
   }

@@ -147,6 +147,7 @@ written. After the three commands the assembly reads:
   "$schema": "https://jonibach.github.io/rulecad/schemas/assembly.schema.json",
   "title": "Box frame",
   "kind": "fit",
+  "uses": ["printer"],
   "frame": {
     "kind": "box",
     "inside": [300, 300, 350],
@@ -177,7 +178,11 @@ foot stops a leg's end moving but lets it turn, so on its feet alone a portal ti
 its frame says the feet are held down, bolted to a bench or a wall, which `cad new` takes as fields after the options:
 `npx cad new frame/portal --assembly --frame portal --inside 300,200 --profile 2020-acme 'frame.supports["z1.a"]=fixed'
 'frame.supports["z2.a"]=fixed'` (a key with a dot in it goes in brackets and quotes). To stand free, make a table or a
-box. `npx cad frame frame/box` says what it expands into:
+box. To see what the box expands into:
+
+```sh
+npx cad frame frame/box
+```
 
 ```
 frame/box: a box of 2020-acme (20 mm), joined blind: the upright beams run through and the rest butt against their faces
@@ -195,7 +200,7 @@ of its 10 mm range (5 mm more or less either way), and its 24 mm pad stands 2 mm
 cap adds its 2 mm plate on top. So the frame needs a space 344 x 344 x 452.1 mm. To fit a space you have, ask for it
 by its outside: `--outside 340,340,408.5` makes a frame whose feet and caps fit in 340 x 340 x 408.5 mm, its beams
 336 x 336 x 364.9 mm round an inside of 296 x 296 x 306.4 mm. A frame on castors is asked for by its inside: the
-castor is bought, not drawn, so its height is not known to the kit. `--expand` writes the beams and joins into
+castor is bought, and only its top plate is drawn, so its height is not known to the kit. `--expand` writes the beams and joins into
 the assembly, to change from there with `cad set`, `cad move`, `cad add` and `cad remove`.
 
 Then check it:
@@ -204,11 +209,11 @@ Then check it:
 npx cad check frame/box
 ```
 
-It took 15 seconds, and fails one check, `frame.tip`: pushed along y at the top with 20 N (a hand steadying it), the
-box tips forward over its front feet, z1.a and z2.a, lifting the back ones. Its 5 kg sits on x3, right above those
-feet, so only the beams' own 2.2 kg holds the box down, and about 8 N at the top tips it. A foot stands on the floor,
-and the floor never holds it down, so `cad check` takes moments about the feet's edges rather than trusting a solve
-that would. There are two ways to put it right:
+It takes from ten seconds to half a minute, depending on the machine, and fails one check, `frame.tip`: pushed along y
+at the top with 20 N (a hand steadying it), the box tips forward over its front feet, z1.a and z2.a, lifting the back
+ones. Its 5 kg sits on x3, right above those feet, so only the frame's own 2.1 kg holds the box down, and about 8 N at
+the top tips it. A foot stands on the floor, and the floor never holds it down, so `cad check` takes moments about the
+feet's edges rather than trusting a solve that would. There are two ways to put it right:
 
 - Carry the load over the middle: half of it on the back beam too (`npx cad set frame/box loads.0.mass=2.5`, then
   `npx cad add load frame/box --mass 2.5 --at x4.top@50%`). That is what `npm create rulecad -- --machine frame` does.
@@ -260,8 +265,15 @@ npx cad set frame/box frame.join.kind=bracket frame.join.fitting=printed frame.f
 ```
 
 (`"join": "blind"` stands for `{ "kind": "blind" }`, so it becomes `{ "kind": "bracket", "fitting": "printed" }`.) It
-checks, but warns that it racks 3.407 mm under a 20 N push at the top, against 0.95 mm, and works out what would cure
-it. The cheapest is one diagonal brace, which brings it to 0.825 mm.
+checks, but warns that it racks 3.263 mm under a 20 N push at the top, against 0.95 mm, and works out what each cure
+would do, as a stiffness: one diagonal brace makes it 25 N/mm, four times what it is. The cheapest that brings it
+under the limit is gussets at the corners of one bay, which bring it to 0.925 mm. Then put the blind joins and the
+levelling feet back, as the rest of this guide is about that box:
+
+```sh
+npx cad check frame/box                  # warns: the box racks too far
+npx cad set frame/box frame.join=blind frame.feet=levelling
+```
 
 ## 6. What the checks say
 
@@ -294,12 +306,12 @@ between, near the pinned figure, because a blind join holds the end only a littl
 To let the kit choose the size, give it a list, then ask:
 
 ```sh
-npx cad set frame/box "frame.size.profiles=[1515-openbeam, 2020-misumi-hfs5, 3030-misumi-hfs6]"
+npx cad set frame/box "frame.size.profiles=[1515-openbeam, 2020-acme, 3030-misumi-hfs6]"
 npx cad frame frame/box --size
 ```
 
 It says the lightest that meets each limit, beam group by beam group, and the limit that set it, or the join a
-lighter profile could not make. For the box above it keeps 2020-misumi-hfs5 everywhere, 2.017 kg of beams, each group
+lighter profile could not make. For the box above it keeps 2020-acme everywhere, 2.017 kg of beams, each group
 set by a join. OpenBeam's 1515 is lighter and stiff enough, but its joins do not go together: a 2020's M5 screw does
 not pass its 3.2 mm slot opening, an M3 button head pulls through a 2020's 6 mm one, and in a blind join of 1515 to
 1515 a 2 mm hex key cannot reach the head, as the slot's floor slants down to a narrow groove past the access hole. The
@@ -308,7 +320,8 @@ beams along x are the nearest their limit, at a margin of 17.8 times: the 0.047 
 `npx cad frame frame/box --size --write` writes the profiles it chose into the assembly, and where nothing changes, as
 here, says so and writes nothing, so the box stays a generated one. Before it writes, it checks the design it would
 write as `cad check` does, and writes nothing that would fail: it names the checks instead, so fix what they say or
-take the profile that breaks them out of the list. A printed foot written in takes its new profile's screw and tapped
+take the profile that breaks them out of the list. The sags and margins `--size` prints are those of the frame as it
+would be written, so they are the ones `cad check` gives afterwards. A printed foot written in takes its new profile's screw and tapped
 end (a 1515's M3, a 2020's M5).
 
 ## 7. Nuts, and parts on a beam
@@ -358,6 +371,14 @@ would. The rail's error budget (`guide.budget`) quotes the same 0.0494 mm as its
 said once the frame is solved. Putting a whole machine on a frame (a task, its
 error budget and the frequencies its moves excite) is in [the machines guide](../machines/).
 
+The next section builds the box as it was checked in section 4, so take the rail and the plate out again (the plate's
+`fasten` goes with it):
+
+```sh
+npx cad remove frame/box g1
+npx cad remove frame/box plate --with-refs
+```
+
 ## 9. Building it square
 
 ```sh
@@ -398,7 +419,9 @@ mark's sheet. It refuses a design whose check fails.
   diagonals to accept all rest on them, and say so.
 - A spec sheet's section figures are taken as printed; the outline the kit draws is from the interface dimensions, so
   a section with webs or hollows the sheet does not dimension comes out different (a warning past 5%), and the checks
-  use the sheet's figures. Only a measured outline (`cad measure`) is the true shape.
+  use the sheet's figures. Each beam's own line reads the other way round: it gives the beam's mass from the drawn
+  section (201.28 g for an upright of the box, from its 182.49 mm²) and the sheet's beside it (204.25 g), while the
+  frame is solved with the sheet's (2.017 kg of beams). Only a measured outline (`cad measure`) is the true shape.
 - The kit arranges a generated frame's corners for `blind`, `end-tap`, `bracket`, `gusset`, `hidden`, `anchor` and
   `cube` joins, and builds them with a screw it draws (blind, end-tap) or with a fitting given (a printed bracket or
   gusset, a bought one by its set); a cube's node, or a bracket, gusset, hidden or anchor join with no fitting, is

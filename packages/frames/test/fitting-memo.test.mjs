@@ -6,6 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fittingFE, fittingCode, bracketModel } from '../frames.mjs';
+import { load as loadFrames } from '@rulecad/frames';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
 
 // A bar 3 × 1 × 1 mm held at one end and pushed down at the other, in cubes a third of a millimetre: quick to solve.
 // `seen` counts the samples taken of the part, which a result read from memory takes none of.

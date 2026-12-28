@@ -19,6 +19,12 @@ import { profileOf, options, roundConcave, ccw, combine, tongueLoop, pfig, FITTI
 import { partSetup, weigh, closingFindings } from './panel.mjs';
 import { isNum, shown, mm2 as mm, r3, up as stepUp, finding, ruleAt } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { polygon, cylinder, cylinderElliptic, roundedRectangle } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -52,7 +58,10 @@ export const JIG_KINDS = {
   },
 };
 
-/** The working figures of the jigs, each with what it rests on. */
+/**
+ * The working figures of the jigs, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const JIG_DEFAULTS = {
   load: rule(
     20,
@@ -112,7 +121,7 @@ export const JIG_DEFAULTS = {
   ),
   square: rule(
     0.5,
-    '°',
+    'deg',
     "How near square a squaring corner holds two beams: the play of its tongues in both slots. The same figure cad's join.geometry holds a join to (JOIN_CHECK.square)",
     'default',
     'A working figure of @rulecad/cad, mirrored here',
@@ -233,7 +242,7 @@ const opOf = (what, b, op, kinds) => {
  * @param {object} b the beam's model (beamModel)
  * @param {number | object} op the hole's index in b.ops (in their place from end a, where the sheet numbers them in the order they are done: workOrder), or the op itself
  * @param {{ from?: 'a' | 'b', load?: number, printer?: object, material?: string | object }} [o] from: the end the stop is on (the nearer where not given)
- * @returns {object} its model: name, title, profile, beam, op, from, distance, bush, plate, stop, tongue, size, fit (the 4x4 turn from the print frame to the beam's), findings
+ * @returns {FrameModel} its model: name, title, profile, beam, op, from, distance, bush, plate, stop, tongue, size, fit (the 4x4 turn from the print frame to the beam's), findings
  */
 export function drillGuideModel(b, op, o = {}) {
   const what = 'drillGuideModel';
@@ -390,7 +399,7 @@ export function drillGuideModel(b, op, o = {}) {
 /**
  * A drill guide's solid: in its print pose, or fitted on the beam (in the beam's frame). A mark is cut into its contact
  * face beside the tongue where one is given (a geom2 in the label's frame: x along, y across, about its middle).
- * @param {object} m drillGuideModel's @param {{ pose?: 'print' | 'fit', mark?: object, ops?: object }} [o] @returns {object} a JSCAD geom3
+ * @param {object} m drillGuideModel's @param {{ pose?: 'print' | 'fit', mark?: object, ops?: object }} [o] @returns {Solid} a JSCAD geom3
  */
 export function drillGuide(m, o = {}) {
   if (m?.jig !== 'drill-guide')
@@ -442,7 +451,7 @@ function markCut(label, mark) {
  * It prints on its outer face, the sleeve standing up, the bores upright.
  * @param {object} b the beam's model @param {number | object} op the tap's index in b.ops, or the op
  * @param {{ shank?: number, load?: number, printer?: object, material?: string | object }} [o] shank: the tap's shank in mm, where it is wider than its thread
- * @returns {object} its model: name, title, profile, beam, op, end, thread, bores (print X, Y), plate, sleeve, size, fit, findings
+ * @returns {FrameModel} its model: name, title, profile, beam, op, end, thread, bores (print X, Y), plate, sleeve, size, fit, findings
  */
 export function tapGuideModel(b, op, o = {}) {
   const what = 'tapGuideModel';
@@ -544,7 +553,7 @@ export function tapGuideModel(b, op, o = {}) {
   return m;
 }
 
-/** A tap guide's solid: in its print pose, or fitted on the beam's end. @param {object} m tapGuideModel's @param {{ pose?: 'print' | 'fit', mark?: object, ops?: object }} [o] @returns {object} */
+/** A tap guide's solid: in its print pose, or fitted on the beam's end. @param {object} m tapGuideModel's @param {{ pose?: 'print' | 'fit', mark?: object, ops?: object }} [o] @returns {Solid} */
 export function tapGuide(m, o = {}) {
   if (m?.jig !== 'tap-guide')
     refuse('frames.kind', `tapGuide: give a tap guide's model (tapGuideModel), not ${shown(m)}`, {
@@ -584,7 +593,7 @@ export function tapGuide(m, o = {}) {
  * printer's chamfer so the first layer's spread does not lengthen the gauge or hold the beam off the stop.
  * @param {string | object} profile @param {number} length the cut, mm (a mitred beam's long side)
  * @param {{ load?: number, printer?: object, material?: string | object, given?: object }} [o]
- * @returns {object} its model: name, title, profile, length, block, gauge { pieces, length, section }, within, size, findings
+ * @returns {FrameModel} its model: name, title, profile, length, block, gauge { pieces, length, section }, within, size, findings
  */
 export function lengthStopModel(profile, length, o = {}) {
   const what = 'lengthStopModel';
@@ -659,7 +668,7 @@ export function lengthStopModel(profile, length, o = {}) {
   return m;
 }
 
-/** A length stop's block, or one piece of its gauge, in its print pose. @param {object} m lengthStopModel's @param {{ part?: 'block' | 'gauge', mark?: object, ops?: object }} [o] @returns {object} */
+/** A length stop's block, or one piece of its gauge, in its print pose. @param {object} m lengthStopModel's @param {{ part?: 'block' | 'gauge', mark?: object, ops?: object }} [o] @returns {Solid} */
 export function lengthStop(m, o = {}) {
   if (m?.jig !== 'length-stop')
     refuse('frames.kind', `lengthStop: give a length stop's model (lengthStopModel), not ${shown(m)}`, {
@@ -730,7 +739,7 @@ export function lengthStop(m, o = {}) {
  * @param {{ profile: string | object, face?: string, end?: 'a' | 'b', length?: number }} a the beam whose end meets b, its face in the plane, the end that meets b (a where not given), and its length (for the fitted pose on end b)
  * @param {{ profile: string | object, face?: string, edge?: 'lo' | 'hi' }} b the beam a meets, its face in the plane, and which edge of that face (along the place's across direction) a stands on
  * @param {{ hand?: 'right' | 'left', load?: number, printer?: object, material?: string | object, given?: object }} [o] hand: which way arm b runs (right where not given)
- * @returns {object} its model: name, title, profiles, hand, outline, arms, tongues, square, size, fit (the 4x4 turn from the print frame to a's, or null on end b with no length), findings
+ * @returns {FrameModel} its model: name, title, profiles, hand, outline, arms, tongues, square, size, fit (the 4x4 turn from the print frame to a's, or null on end b with no length), findings
  */
 export function squareCornerModel(a, b, o = {}) {
   const what = 'squareCornerModel';
@@ -920,7 +929,7 @@ export function squareCornerModel(a, b, o = {}) {
   return m;
 }
 
-/** A squaring corner's solid: in its print pose, or fitted on beam a (in a's frame). @param {object} m squareCornerModel's @param {{ pose?: 'print' | 'fit', mark?: object, ops?: object }} [o] @returns {object} */
+/** A squaring corner's solid: in its print pose, or fitted on beam a (in a's frame). @param {object} m squareCornerModel's @param {{ pose?: 'print' | 'fit', mark?: object, ops?: object }} [o] @returns {Solid} */
 export function squareCorner(m, o = {}) {
   if (m?.jig !== 'square-corner')
     refuse('frames.kind', `squareCorner: give a squaring corner's model (squareCornerModel), not ${shown(m)}`, {

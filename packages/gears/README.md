@@ -16,7 +16,7 @@ console.log(m.centre, m.ratio.toFixed(4), m.contact.toFixed(2), m.backlash);
 console.log(m.findings.map((f) => `${f.level} ${f.code}`).join(', '));
 console.log(phase(pinion, wheel, 0).toFixed(3));        // turn the wheel this far (degrees) to put a tooth in a gap
 console.log(pinion.pitch, pinion.base.toFixed(3), pinion.tip, pinion.root);
-console.log(printable(pinion, { line: 0.42, layer: 0.2, nozzle: 0.4 }, 6).map((f) => `${f.level}: ${f.text}`).join('\n'));
+console.log(printable(gearModel({ module: 1, teeth: 18, width: 6 }), { line: 0.42, layer: 0.2, nozzle: 0.4 }).map((f) => `${f.level}: ${f.text}`).join('\n'));
 console.log(mesh(pinion, rackModel({ module: 1, teeth: 30 })).text);
 
 const solid = spur({ module: 1, teeth: 18, width: 6, bore: 5 }); // a JSCAD solid, its face on the bed
@@ -67,7 +67,7 @@ What every gear takes:
 | `chamfer` | 0.3 mm, at most a quarter module | Round the bed face, so the first layer's squish doesn't widen the teeth there. `[bed, top]` for both faces. On helical teeth the bed chamfer is drawn untwisted, so it leans 45°, as on a spur gear. |
 | `bore`, `flat` | none | A hole for a shaft, and the depth of a flat across it (a D shaft). |
 | `helix`, `hand`, `herringbone` | 0°, right, no | Helical teeth: the angle (up to 45°), which way they turn (`"right"` turns anticlockwise up z), and whether they turn back at the middle. Racks and rings take them too. `module` and `pressureAngle` stay the transverse ones, so the centre distance is a spur gear's. |
-| `tolerance` | 0.01 mm | How far a solid's flat faces may stray from the true teeth (0.001 to 0.1 mm). Each part of a tooth gets as few points as keep within it, so a big gear is no heavier than it needs to be; a helical gear shares it between its outline and its twist. Finer than a printer holds, so the printed teeth are the same. The 2D outlines are drawn finer still unless given one. |
+| `tolerance` | 0.01 mm | How far a solid's flat faces may stray from the true teeth (0.001 to 0.1 mm). Each part of a tooth gets as few points as keep within it, so a big gear is no heavier than it needs to be; a helical gear shares it between its outline and its twist. Racks, a ring's rim and a worm's thread keep to it too (`worm()` takes a `tolerance` as well). Finer than a printer holds, so the printed teeth are the same. The 2D outlines are drawn finer still unless given one. |
 
 ## How a pair meshes
 
@@ -193,7 +193,7 @@ toward the end that was on the bed, where its thrust bearing goes. Turned the ot
 flank, which meets the wheel's teeth near their tips only: for light loads, such as letting a load down slowly.
 `wormMesh` says the contact ratio on the flank that drives (`worm.flanks`: about 1.4 for a single start of module 1
 on 30 teeth, 1.8 with the full flank; a warn under 1.2). `flanks: 'standard'` keeps the rack's flank on both sides,
-for a worm printed with supports or bought. `printable(wormModel(…), printer, length)` names the pose (`gear.pose`)
+for a worm printed with supports or bought. `printable(wormModel({ …, length }), printer)` names the pose (`gear.pose`)
 and, where the flank facing down leans past the printer's overhang, warns with the angle and the area under it.
 
 A **bevel gear** carries a turn round a corner. `bevel({ module, teeth, mate, shaftAngle, width, bore })` draws a
@@ -228,9 +228,12 @@ error; with the axes 0.2 mm apart, 0.30 mm (2 Δa tan α more). `cad check` meas
 
 ## How it prints
 
-`printable(model, printer, width)` reads the gear against the printer (`{ line, layer, nozzle, wall_min, overhang }`,
+`printable(model, printer)` reads the gear against the printer (`{ line, layer, nozzle, wall_min, overhang }`,
 as in `@rulecad/rules`; `overhang`, 45° by default, is the steepest lean from upright it lays with no support) and
-returns findings, each `{ level, text, code, at }` with `at` on the first tooth:
+returns findings, each `{ level, text, code, at }` with `at` on the first tooth. The width it counts in layers is the
+model's own: give it to the model (`gearModel({ module, teeth, width })`; a worm's `length` to `wormModel`), as the
+solid takes it. Every library in the kit that has a `printable` takes it this way, `printable(model, printer)` (#490).
+The old form, `printable(model, printer, width)`, gives the same for one more release.
 
 - `gear.module`: a module under twice the nozzle prints a tooth as a blob (module 0.8 at a 0.4 mm nozzle).
 - `gear.root`: a tooth narrower at its root than the thinnest wall.
@@ -271,8 +274,14 @@ gives both, `torque` in N·m and `torqueNmm`: hand the gears `torqueNmm`. A torq
 strength, where its 417.2 N·mm warns.
 
 ```js
-strength(gearModel({ module: 1, teeth: 18 }), { width: 6, material: { strength: 39, name: 'PLA' }, torque: 500 });
-// at 500 N·mm (0.5 N·m) the teeth see 30 MPa at their roots (Lewis, Y 0.309): 1.3× under PLA's 39 MPa, under the 2× asked
+import { strength, gearModel } from '@rulecad/gears';
+
+const { findings } = strength(gearModel({ module: 1, teeth: 18 }), { width: 6, material: { strength: 39, name: 'PLA' }, torque: 500 });
+console.log(findings[0].level, findings[0].text);
+```
+
+```text
+warn at 500 N·mm (0.5 N·m) the teeth see 30 MPa at their roots (Lewis, Y 0.309): 1.3× under PLA's 39 MPa, under the 2× asked
 ```
 
 It is a first number. A printed tooth is weaker than a moulded one where its layers and voids are, and stronger than
@@ -326,6 +335,21 @@ a point.
 | Bevel pitch cone | tan δ₁ = sin Σ / (z₂/z₁ + cos Σ); R = r / sin δ; virtual teeth z / cos δ | Tredgold's approximation; Shigley, §13-12 |
 | Bevel face width | at most R / 3 | AGMA 2005 |
 
+## From TypeScript
+
+The package's types come from its JSDoc, and `npm run types` compiles this example strictly, so every option above is
+one TypeScript takes:
+
+```ts
+import { gearModel, mesh } from '@rulecad/gears';
+import type { GearModel, MeshResult } from '@rulecad/gears';
+
+const pinion: GearModel = gearModel({ module: 1, teeth: 18 });
+const wheel: GearModel = gearModel({ module: 1, teeth: 42 });
+const m: MeshResult = mesh(pinion, wheel, { centre: 30, width: 6 }); // the axes you plan, and the face width
+const rough: boolean = m.contact < 1.2;
+```
+
 ## Words used
 
 | Word | Meaning |
@@ -351,3 +375,9 @@ a point.
 - D. W. Dudley, *Handbook of Practical Gear Design*, McGraw-Hill, 1984.
 - KHK, *Gear Technical Reference* (khkgears.net): undercut, profile shift, internal gears.
 - R. G. Budynas and J. K. Nisbett, *Shigley's Mechanical Engineering Design*, 10th ed., McGraw-Hill, 2015: the Lewis equation and form factors.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

@@ -5,7 +5,8 @@
   "uses": [
     "x1c",
     "petg",
-    "mx"
+    "mx",
+    "mechanisms"
   ],
   "material": "PETG",
   "engine": "manifold",
@@ -17,7 +18,7 @@
   },
   "variables": {
     "height": {
-      "value": 6,
+      "value": "mechanisms.height",
       "unit": "mm",
       "rule": "How tall it prints: the flexures' width, so it sets their force (a thinner print, a lighter key)"
     },
@@ -27,7 +28,7 @@
       "rule": "The least gap that prints apart"
     },
     "travel": {
-      "value": 3.5,
+      "value": "mx.travel - 0.5",
       "unit": "mm",
       "rule": "How far the stem goes down before it bottoms out: shorter than an MX switch's 4 mm, so the guide stays within its strain"
     },
@@ -47,12 +48,12 @@
       "rule": "The guide leaves' thickness at their ends: the thinnest wall"
     },
     "guide_gap": {
-      "value": 6,
+      "value": "mechanisms.guide_gap",
       "unit": "mm",
       "rule": "Between the guide's two leaves"
     },
     "taper": {
-      "value": 0.6,
+      "value": "mechanisms.taper",
       "rule": "How far the guide leaves taper towards their middles (0 a bar, 1 uniform strength)"
     },
     "least": {
@@ -61,22 +62,22 @@
       "rule": "The thinnest a tapered leaf gets"
     },
     "round": {
-      "value": 1,
+      "value": "mechanisms.round",
       "unit": "mm",
       "rule": "Rounds where flexures meet blocks, and on every inside corner"
     },
     "block": {
-      "value": 3,
+      "value": "mechanisms.block",
       "unit": "mm",
       "rule": "The guide's base and shuttle blocks"
     },
     "wall": {
-      "value": 3,
+      "value": "mechanisms.wall",
       "unit": "mm",
       "rule": "The frame's walls"
     },
     "stem_w": {
-      "value": 6,
+      "value": "mechanisms.mover",
       "unit": "mm",
       "rule": "The stem's width"
     },
@@ -131,8 +132,8 @@
       "rule": "How far a leaf runs into the block it grows from"
     },
     "up": {
-      "value": 90,
-      "unit": "degrees",
+      "value": "mechanisms.upright",
+      "unit": "deg",
       "rule": "The click leaf stands up"
     },
     "room": {

@@ -26,6 +26,9 @@ import { lathe, turnedVolume, booleans, LIGHT } from './draw.mjs';
 import { threadModel, threadedScrew, threadedNut } from './threads.mjs';
 import { materialOf } from './strength.mjs';
 import { refuse } from './util.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
+ */
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -290,7 +293,8 @@ export function screwModel(m, o = {}) {
  *   mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' | 'standard', hand?: 'right' | 'left', segments?:
  *   number }} [o] as screwModel
  * @param {{ union: Function }} [ops] the design's v.ops (a hexagon head is joined to its thread)
- * @returns {object} a JSCAD geom3, with .model holding screwModel's numbers (its anchors and mass)
+ * @returns {Solid & { model: ReturnType<typeof screwModel> }}
+ *   a JSCAD geom3, with .model holding screwModel's numbers (its anchors and mass)
  */
 export function screw(m, o = {}, ops = booleans) {
   const s = screwModel(m, o);
@@ -386,7 +390,7 @@ export function nutModel(m, o = {}) {
  * @param {Fixing | string} m @param {{ kind?: string, material?: 'steel' | 'stainless', sets?: object,
  * display?: 'plain' | 'thread', printer?: object, mate?: 'printed' | 'bought', gap?: number, flanks?: 'printed' |
  * 'standard', hand?: 'right' | 'left', segments?: number }} [o] as nutModel
- * @returns {object} a JSCAD geom3, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3, with .model
  */
 export function nut(m, o = {}) {
   const n = nutModel(m, o),
@@ -450,7 +454,8 @@ export function washerModel(m, o = {}) {
 }
 
 /** A plain washer as a light solid: a flat
- * ring. @param {Fixing | string} m @param {{ material?: 'steel' | 'stainless', sets?: object }} [o] @returns {object} a
+ * ring. @param {Fixing | string} m @param {{ material?: 'steel' | 'stainless', sets?: object }} [o]
+ * @returns {Solid & { model: Record<string, any> }} a
  * JSCAD geom3, with .model */
 export function washer(m, o = {}) {
   const w = washerModel(m, o),
@@ -511,7 +516,8 @@ export function insertModel(m, o = {}) {
 }
 
 /** A heat-set insert as a light solid: a plain
- * tube. @param {Fixing | string} m @param {{ sets?: object }} [o] @returns {object} a JSCAD geom3, with .model */
+ * tube. @param {Fixing | string} m @param {{ sets?: object }} [o]
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3, with .model */
 export function insert(m, o = {}) {
   const i = insertModel(m, o),
     r = (i.bore / 2) * CLEAR,

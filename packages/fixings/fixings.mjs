@@ -14,6 +14,7 @@
 // live in @rulecad/rules as open data: this package holds no screw's numbers of its own. Units: mm, degrees, grams. The
 // plan is https://github.com/JoniBach/rulecad/issues/212.
 import { fixingModel } from './model.mjs';
+import { load, isLoaded, ruleSets } from './catalogue.mjs';
 import { refuse, shown } from './util.mjs';
 import { holeModel, hole } from './holes.mjs';
 import {
@@ -60,6 +61,8 @@ import {
  * @typedef {import('./finding-type.mjs').Level} Level
  */
 export { fixingModel, parseName, threads, GRAMMAR, HEADS, HEAD_KEYS, NUTS, DEFAULTS } from './model.mjs';
+// (the load step: the kit's thread sets are loaded when asked, issue #509)
+export { load, isLoaded, ruleSets } from './catalogue.mjs';
 export { holeModel, hole, HOLE_KINDS } from './holes.mjs';
 export {
   counterboreModel,
@@ -216,6 +219,10 @@ export function fixingsFor(given = {}) {
     fixingModel: (name, change, opts) => fixingModel(name, change, { ...(sets ? { sets } : {}), ...opts }),
     printable,
     status,
+    // (the load step, as the package's own: the kit's thread sets are the same whoever loads them)
+    load,
+    isLoaded,
+    ruleSets,
   };
   const drawn = ['threadModel', 'thread', 'holeModel', 'hole'],
     as = (k, o) =>

@@ -3,12 +3,9 @@
 // own lift arc (which is the lift, so it always passed). The shared helpers are in ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { workspace } from './helpers.mjs';
+import { workspace, testDesign, write as put } from './helpers.mjs';
 
-const LINK =
-  "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, 6, 6], center: [v.long / 2, 0, 0] }) }\n";
+const LINK = testDesign('bar-6mm');
 const link = (name, long) => ({
   name,
   title: name,
@@ -58,10 +55,7 @@ function check(
 ) {
   const { ws, cad, done } = workspace();
   try {
-    const write = (f, x) => {
-      fs.mkdirSync(path.dirname(path.join(ws, f)), { recursive: true });
-      fs.writeFileSync(path.join(ws, f), typeof x === 'string' ? x : JSON.stringify(x));
-    };
+    const write = (f, x) => put(ws, f, x);
     write('projects/home/project.json', { name: 'home', material: 'PLA', objects: Object.keys(objects) });
     for (const [n, o] of Object.entries(objects)) {
       write(`projects/home/objects/${n}.json`, o);

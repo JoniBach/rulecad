@@ -98,10 +98,13 @@ function stateOf(what, sys, q) {
 /**
  * A system of rigid bodies and flexures, at rest.
  * @param {{ bodies: Record<string, { at: number[], fixed?: boolean, mass?: number, inertia?: number }>,
- *   beams: { name: string, path: number[][], thickness: number | number[], width: number, E: number, from?: string, to?: string }[],
+ *   beams: { name: string, path: number[][], thickness: number | number[], width: number, E: number, density?: number, from?: string, to?: string }[],
+ *   pins?: { name: string, at: number[], from: string, to: string, k?: number, E?: number, width?: number }[],
  *   segments?: number }} spec bodies: each with its reference point (`at`); `fixed` for the ground. beams: a flexure's
  *   centreline as points from one end to the other (a beam, or a serpentine's folds), its thickness (one, or one per
- *   span between points), width and modulus; `from` and `to` the bodies its ends are fixed to (none: that end free).
+ *   span between points), width and modulus, and its density for a moving system; `from` and `to` the bodies its ends
+ *   are fixed to (none: that end free). pins: a point (`at`) on body `from` kept on the same point of body `to`, free to
+ *   turn, as stiff as `k` (N/mm), or as its modulus `E` times the pin's `width` (its height) where no k is given.
  *   Each span is cut into elements no longer than its thickness times `segments` allows (default: 16 a beam)
  */
 export function beamSystem(spec) {
@@ -522,13 +525,13 @@ const NODE_BAND = 5;
  * the border by a small dense system of what is left of it once they are (its Schur complement). The answer is
  * checked against the matrix; if the nodes alone can't be factored, the border is more than half the unknowns, or
  * the check fails, the whole matrix is solved as it always was.
+ * A step tried again with more damping has the same matrix but for the shift, so what is read of it (by
+ * stepMatrix: its entries, and where each unknown goes) is worked out once for all its tries.
  * @returns {{ x: Float64Array | null, band: number, border: number }} band: the band of the banded part (of the whole
  *   matrix, when it was solved whole); border: how many unknowns were solved apart from the band
  */
-function stepSolve(H, n, free, isNode, b, shift) {
-  const m = free.length,
-    E = entriesAmong(H, n, free),
-    { pos, p, k } = placesOf(free, isNode, E);
+function stepSolve({ E, pos, p, k }, b, shift) {
+  const m = pos.length;
   const whole = () => {
     const A = new Float64Array(m * m);
     for (let e = 0; e < E.count; e++) A[E.ri[e] * m + E.ci[e]] = E.vs[e];
@@ -539,6 +542,12 @@ function stepSolve(H, n, free, isNode, b, shift) {
   if (2 * k > m) return whole();
   const s = borderedSolve(E, pos, p, k, b, shift);
   return s && settles(E, b, s.x, shift) ? { x: s.x, band: s.bw, border: k } : whole();
+}
+
+// What stepSolve reads of a step's stiffness: its entries among the free unknowns, and the order it solves them in
+function stepMatrix(H, n, free, isNode) {
+  const E = entriesAmong(H, n, free);
+  return { E, ...placesOf(free, isNode, E) };
 }
 
 // The stiffness's entries among the free unknowns (ri, ci: their places among them; vs: the values; count of them)
@@ -734,13 +743,11 @@ export function equilibrium(
     }
     let step = null;
     const H = r.hessian,
-      diag = Math.max(1e-12, ...free.map((d) => Math.abs(H.get(d, d))));
+      diag = Math.max(1e-12, ...free.map((d) => Math.abs(H.get(d, d)))),
+      matrix = stepMatrix(H, n, free, isNode);
     for (let tries = 0; tries < 8 && !step; tries++) {
       const s = stepSolve(
-          H,
-          n,
-          free,
-          isNode,
+          matrix,
           gf.map((x) => -x),
           lambda ? lambda * diag : 0,
         ),

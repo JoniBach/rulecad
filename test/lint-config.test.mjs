@@ -49,8 +49,8 @@ test('the list of old faults names only files that exist and are linted, each wi
 test('the lint leaves out what the formatter leaves out', async () => {
   const ignores = prettierIgnores();
   assert.ok(ignores.includes('**/examples/**') && ignores.includes('**/node_modules/**'), ignores.join(', '));
+  // (the examples, which the formatter leaves out, are read for two rules: test/lint-examples.test.mjs)
   for (const file of [
-    'examples/bench/projects/new.mjs',
     'packages/create-rulecad/template/projects/a.mjs',
     'packages/cad/templates/a.mjs',
     'packages/viewer/site/three.min.js',

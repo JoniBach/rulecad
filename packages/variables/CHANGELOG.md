@@ -2,6 +2,52 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.9.1: every export described; homepage on the docs site; a written stability policy
+
+### Fixed
+
+- `ANCHORS`, `isName`, `options`, `checkName`, `checkRuleSet`, `fmt` and `codes` say what they are in their JSDoc.
+  Every export now has a sentence of its own on the package's new reference page on the docs site
+  (jonibach.github.io/rulecad/docs/reference/), read from its JSDoc, and in an editor's hover (#433).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/variables/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+## 0.9.0: resolve declares its units; Finding codes listed with their meaning and fix; README examples run as written
+
+### Fixed
+
+- `resolve` gives `units`, the variables whose expressions mix units or come to another unit than they say, but its
+  type left them out, so `resolve(design).units` was refused in a strict TypeScript project. It is now declared
+  (`{ name, path, message }[]`). The README shows it in TypeScript.
+
+Upgrading: nothing to do. No result changes.
+
+- The README's JavaScript examples run as written, each copied into a file of its own. A new section shows the kit's
+  rule sets read as plain values in four lines, with what it prints. A test now runs every block (#431).
+
+Upgrading: nothing to change; no printed size moves.
+
+### Added
+
+- `@rulecad/variables/codes` gives every code the package's findings and refusals carry, keyed by code: the levels it is
+  given at (`refused` for an error that refuses the input), what it means and what to do about it. The kit's page of
+  finding codes (docs/guides/finding-codes.md, on the docs site) is written from it.
+
+Upgrading: nothing to do. No finding, refusal or figure changes, and no printed size moves.
+
 ## 0.8.0: findings are typed with the kit's one Finding type, its level pass, info, warn or fail; A modulus in GPa, kPa or Pa is never taken as MPa
 
 ### Changed

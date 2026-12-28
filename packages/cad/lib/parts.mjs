@@ -110,8 +110,10 @@ export const solid = (g) =>
 export const faces = (g) => geom3.toPolygons(g).map((p) => p.vertices.map((v) => [v[0], v[1], v[2]]));
 export const fromFaces = (list) => geom3.create(list.map((vs) => poly3.create(vs)));
 
-// Any JSCAD result -> polygons (corner lists), transforms applied. triangulate: also split faces at T-junctions (a
-// corner of one face in the middle of a neighbour's edge, left by booleans) so every edge pairs up, as slicers want.
+/**
+ * Any JSCAD result -> polygons (corner lists), transforms applied. triangulate: also split faces at T-junctions (a
+ * corner of one face in the middle of a neighbour's edge, left by booleans) so every edge pairs up, as slicers want.
+ */
 export function polygons(result, { triangulate = false } = {}) {
   const { geom3, geom2 } = jscad.geometries;
   const out = [];
@@ -123,4 +125,66 @@ export function polygons(result, { triangulate = false } = {}) {
   }
   if (!out.length) throw new Error('the design has no 3D shapes');
   return out;
+}
+
+/**
+ * A part's triangles with each corner back where its solid has it. named's are snapped to a grid that grows with the part
+ * (JSCAD's measureEpsilon: 2.4 µm on a plate 400 x 300 mm), so a face read from them lies up to half a step off the
+ * solid the overlap check measures, and a nut placed on it stood that far into the part (issue #1001). The triangles are
+ * the same ones, edge to edge: their corners alone move, each by no more than the snapping had moved it.
+ * @param {object} geometry the part's solid, as named gives it (a JSCAD geom3)
+ * @param {number[][][]} triangles its triangles, as named gives them
+ * @returns {number[][][]}
+ */
+export function unsnapped(geometry, triangles) {
+  const step = jscad.measurements.measureEpsilon(geometry);
+  if (!(step > 0)) return triangles;
+  const corner = cornersOf(geometry, step),
+    at = new Map(); // where each corner goes, by the corner as it is
+  for (const v of triangles.flat()) if (!at.has(v.join())) at.set(v.join(), corner(v));
+  // What is no corner of the solid is the middle JSCAD fans a face of five corners or more from: the mean of the face's
+  // corners, so it goes to their mean where they now are, in the face's own plane
+  const round = new Map();
+  for (const t of triangles)
+    t.forEach((v, i) => {
+      const k = v.join();
+      if (at.get(k)) return;
+      if (!round.has(k)) round.set(k, new Map());
+      for (const w of [t[(i + 1) % 3], t[(i + 2) % 3]]) round.get(k).set(w.join(), at.get(w.join()) ?? w);
+    });
+  for (const [k, ring] of round) {
+    const all = [...ring.values()];
+    at.set(
+      k,
+      [0, 1, 2].map((c) => all.reduce((sum, w) => sum + w[c], 0) / all.length),
+    );
+  }
+  return triangles.map((t) => t.map((v) => at.get(v.join())));
+}
+// A solid's corners, looked up by where a grid of `step` puts them: a function giving the corner a snapped one was, or
+// null where none was near
+function cornersOf(geometry, step) {
+  const cell = (v) => v.map((x) => Math.round(x / step)),
+    corners = new Map();
+  for (const p of geom3.toPolygons(geometry))
+    for (const v of p.vertices) {
+      const k = cell(v).join();
+      if (!corners.has(k)) corners.set(k, [v[0], v[1], v[2]]); // (of corners the grid makes one, one: no seam opens)
+    }
+  // (a part of several solids is snapped solid by solid, each on a finer grid of its own, so its corner may lie in a cell
+  // beside: the nearest within half a step)
+  const beside = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => [-1, 0, 1].map((c) => [a, b, c])));
+  return (v) => {
+    const [i, j, k] = cell(v),
+      own = corners.get(`${i},${j},${k}`);
+    if (own) return own;
+    let best = null,
+      least = step / 2;
+    for (const [a, b, c] of beside) {
+      const w = corners.get(`${i + a},${j + b},${k + c}`),
+        far = w ? Math.max(...w.map((x, n) => Math.abs(x - v[n]))) : Infinity;
+      if (far < least) [best, least] = [w, far];
+    }
+    return best;
+  };
 }

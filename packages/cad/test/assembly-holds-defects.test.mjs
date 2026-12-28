@@ -5,7 +5,7 @@
 // such case. The shared helpers are in ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workspace, object, write, BOX } from './helpers.mjs';
+import { workspace, object, write, BOX, testDesign } from './helpers.mjs';
 
 const mm = (rule, value) => ({ value, unit: 'mm', rule });
 // The findings of cad check with a code (the run's exit status held to them by the helper)
@@ -122,7 +122,7 @@ test("a board whose mounting hole lands on solid case fails fit.holes; a case wi
           thickness: { value: 'jlcpcb.thickness', unit: 'mm', rule: 'Standard' },
         },
       },
-      "export function main (v) { return { center: { x: 0, y: 0 }, width: v.w, height: v.d, thickness: v.thickness, parts: [], traces: [], silk: [], holes: [v.pcb.mount('M2', 0, 0)] } }\n",
+      testDesign('board-one-mount'),
     );
     // a case block under it, with a hole of `bore` at its middle (0: solid)
     object(

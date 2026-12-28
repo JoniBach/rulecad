@@ -9,9 +9,15 @@ import jscad from '@jscad/modeling';
 import { profileModel, section, beamFigures, outline, DEFAULTS } from './profile.mjs';
 import { opsOf, opCutters } from './ops.mjs';
 import { printOptions, printedOf } from './printing.mjs';
-import { isNum, shown, mm2 as mm, passOn, reason } from '@rulecad/fixings/internal';
+import { isNum, shown, mm2 as mm, passOn, reason, rethrowUnloaded } from '@rulecad/fixings/internal';
 import { anticlockwise } from '@rulecad/fea/geom';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { cuboid, cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -331,6 +337,7 @@ export function beamModel(profile, o = {}) {
   try {
     done = opsOf(b, list, beamAnchor, { printed: !!pr });
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${what}: ${reason(e, 'beamAnchor')}`);
   }
   for (const x of done.ops)
@@ -366,7 +373,7 @@ export function beamModel(profile, o = {}) {
  * depth), for an overlap check where V-wheels run in them: a rim in its track is clear of it, a rim out of it is not.
  * @param {Beam | Profile | string | object} m a beam's model, or a profile with { length } as beamModel takes
  * @param {{ display?: 'link' | 'preview', tracks?: boolean, length?: number, ends?: any, material?: string, given?: object, cells?: number }} [o]
- * @returns {object} a JSCAD geom3, with .model holding beamModel's numbers (its anchors and mass)
+ * @returns {Solid & { model: FrameModel }} a JSCAD geom3, with .model holding beamModel's numbers (its anchors and mass)
  */
 export function beam(m, o = {}) {
   const what = 'beam';
@@ -479,7 +486,7 @@ export function beamAnchor(b, address) {
     refuse(
       'frames.fit',
       `${what}: "${address}" is past the end of ${b.name}: it is ${mm(L)} mm long, so a distance is from 0 to ${mm(L)} mm, -${mm(L)} to -0 from end b, or 0% to 100%`,
-      { field: 'sizes' },
+      { field: 'sizes', past: { address, beam: b.name, length: L } },
     );
   return { name, origin: [a.origin[0], a.origin[1], z], axis: [...a.axis], ref: [...a.ref], distance: z };
 }
@@ -488,10 +495,22 @@ export function beamAnchor(b, address) {
  * What a printer can make of it, as findings. A printed beam (beamModel's printed) says how it prints and what stops it:
  * a slot in a side face lying down, lips that hang out over the cavity, a length past the bed. A beam of a profile not
  * printed is bought and cut from stock, and so is a profile: both fail.
+ * Called as every package's printable is, printable(model, printer): a printed beam's findings were judged for the
+ * printer its model was made with (beamModel's printed), so a printer given here is not read.
  * @param {Beam | Profile | object} x a beam's or a profile's model, or a solid beam() or printedBeam() made
+ * @param {object} [printer] not read: a printed beam's model holds its own printer's findings
  * @returns {import('./finding-type.mjs').Finding[]}
  */
-export function printable(x) {
+export function printable(x, printer) {
+  if (printer != null && typeof printer !== 'object')
+    refuse(
+      'frames.input',
+      `printable: the printer is its figures ({ line, layer, ... }) or nothing, not ${shown(printer)}`,
+      {
+        field: 'printer',
+        got: printer,
+      },
+    );
   const m = x?.model?.kind === 'beam' ? x.model : x;
   if (m?.kind === 'beam' && m.printed) return m.findings.filter((f) => f.code === 'beam.printable');
   if (m?.kind === 'beam')

@@ -11,14 +11,16 @@
 //     --jq '.jobs[]' | node scripts/ci-verdict.mjs --prefix 'test (' --need quick=success --macos cancelled
 //
 //   --prefix TEXT       the parts are the jobs whose names start with TEXT
+//   --count TEXT=N      there must be N jobs whose names start with TEXT, and each must have passed: the two quick
+//                       jobs (--count 'quick (=2'), so that a half which failed, was stopped or is not in the run
+//                       fails the check; may be given more than once
 //   --need NAME=RESULT  another job's result (needs.<job>.result), which must be success; may be given more than once
 //   --macos RESULT      the macOS job's own needs result, where macOS is a job of its own: success, or abandoned or
 //                       cancelled when GitHub had no runner for a part (GitHub gave abandoned in runs 46432751419 and
 //                       46467731298); anything else fails the check. Each part's own record then decides.
 // It prints its reasons, adds the macOS line to $GITHUB_STEP_SUMMARY when there is one, and exits 1 on a fail.
 import fs from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { startedDirectly } from './started.mjs';
 
 /**
  * @typedef {{ name: string, conclusion: string | null, labels?: string[], runner_id?: number | null,
@@ -46,18 +48,31 @@ function noRunner(/** @type {Job} */ job) {
 /**
  * Whether the tests passed, from the jobs of the run.
  * @param {Job[]} jobs  every job of the run (the latest attempt: a re-run's list holds the jobs it kept too)
- * @param {{ prefix: string, needs?: Record<string, string>, macos?: string }} o
+ * @param {{ prefix: string, needs?: Record<string, string>, macos?: string, counts?: Record<string, number> }} o
  *   prefix: the parts' names start with it; needs: other jobs' results, each of which must be success; macos: the
- *   macOS job's own result, where it is a job of its own (success, or abandoned or cancelled when a part had no runner)
+ *   macOS job's own result, where it is a job of its own (success, or abandoned or cancelled when a part had no runner);
+ *   counts: for each start of a name, how many jobs must have it, every one of them passed
  * @returns {{ ok: boolean, lines: string[], notice: string | null }}  lines: the reasons, one per line; notice: what
  *   to tell a reader when macOS did not run, else null
  */
-export function verdict(jobs, { prefix, needs = {}, macos }) {
+export function verdict(jobs, { prefix, needs = {}, macos, counts = {} }) {
   const lines = [];
   let ok = true;
   for (const [name, result] of Object.entries(needs)) {
     lines.push(`${name}: ${result}`);
     if (result !== 'success') ok = false;
+  }
+  // (a job counted is on Linux: none is excused for want of a runner, as a macOS part is)
+  for (const [start, count] of Object.entries(counts)) {
+    const found = jobs.filter((j) => j.name.startsWith(start));
+    for (const j of found) {
+      lines.push(`${j.name}: ${j.conclusion}`);
+      if (j.conclusion !== 'success') ok = false;
+    }
+    if (found.length !== count) {
+      lines.push(`jobs whose names start with "${start}": ${found.length} in this run, and there must be ${count}`);
+      ok = false;
+    }
   }
   if (macos !== undefined) {
     lines.push(`macOS: ${macos}`);
@@ -118,6 +133,7 @@ function options(argv) {
     prefix: '',
     needs: /** @type {Record<string, string>} */ ({}),
     macos: /** @type {string|undefined} */ (undefined),
+    counts: /** @type {Record<string, number>} */ ({}),
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i],
@@ -129,13 +145,20 @@ function options(argv) {
       const at = v.lastIndexOf('=');
       if (at < 1) throw new Error(`--need is a job and its result, as quick=success (got "${v}")`);
       o.needs[v.slice(0, at)] = v.slice(at + 1);
-    } else throw new Error(`unknown option ${a}: give --prefix, --need or --macos`);
+    } else if (a === '--count') {
+      const m = /^(.+)=([1-9]\d*)$/s.exec(v);
+      if (!m)
+        throw new Error(
+          `--count is the start of the jobs' names and how many there must be, as "quick (=2" (got "${v}")`,
+        );
+      o.counts[m[1]] = Number(m[2]);
+    } else throw new Error(`unknown option ${a}: give --prefix, --count, --need or --macos`);
   }
   if (!o.prefix) throw new Error("give --prefix, the start of the parts' names");
   return o;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (startedDirectly(import.meta.url)) {
   const o = options(process.argv.slice(2));
   const v = verdict(readJobs(fs.readFileSync(0, 'utf8')), o);
   for (const l of v.lines) console.log(l);

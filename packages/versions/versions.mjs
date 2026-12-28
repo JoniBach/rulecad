@@ -14,17 +14,28 @@ import { project } from '@rulecad/keyboard-layout';
 // ---------- semver ----------
 /** @typedef {{ object: object, entries: { name: string, value: any }[], js: string, layouts?: Record<string, object>, engine?: string, reads?: Record<string, string | null> }} Snapshot a design: its .json, resolve()'s entries and its code; reads: the text of each other file it read (a helper it imports, a rule set its fixings read), by path, null where the file isn't there */
 
+// Refuses input as every library of the kit does (packages/fea/refuse.mjs): an Error with the words as its message
+// and, for programs, its code (codes.mjs), the field refused and the value it got
+/** @param {string} code @param {string} text @param {{ field: string, got?: unknown }} refused @returns {never} */
+function refuse(code, text, { field, got }) {
+  throw Object.assign(new Error(text), { code, field, got });
+}
+
 const KINDS = ['patch', 'minor', 'major'];
 /** A version's three numbers. @param {string} v '1.2.3' @returns {number[]} */
 export const parse = (v) => {
   const m = String(v).match(/^(\d+)\.(\d+)\.(\d+)$/);
-  if (!m) throw new Error(`"${v}" isn't a version like 1.2.0`);
+  if (!m) refuse('versions.input', `"${v}" isn't a version like 1.2.0`, { field: 'version', got: v });
   return m.slice(1).map(Number);
 };
 /** The next version. @param {string} v '1.2.3' @param {'major' | 'minor' | 'patch'} kind @returns {string} */
 export function bump(v, kind) {
   const [a, b, c] = parse(v);
-  if (!KINDS.includes(kind)) throw new Error(`a bump is major, minor or patch (got ${JSON.stringify(kind)})`);
+  if (!KINDS.includes(kind))
+    refuse('versions.input', `a bump is major, minor or patch (got ${JSON.stringify(kind)})`, {
+      field: 'kind',
+      got: kind,
+    });
   return kind === 'major' ? `${a + 1}.0.0` : kind === 'minor' ? `${a}.${b + 1}.0` : `${a}.${b}.${c + 1}`;
 }
 /** Whether version x is after version y. @param {string} x @param {string} y @returns {boolean} */
@@ -40,7 +51,11 @@ export const bigger = (k1, k2) => (KINDS.indexOf(k1) >= KINDS.indexOf(k2) ? k1 :
 /** Whether a version is in a range (^1.2.0, ~1.2.0 or 1.2.0); ^0.2.0 takes 0.3.0. @param {string} version @param {string} range @returns {boolean} */
 export function satisfies(version, range) {
   const m = String(range).match(/^([~^]?)(\d+\.\d+\.\d+)$/);
-  if (!m) throw new Error(`"${range}" isn't a version range like ^1.2.0, ~1.2.0 or 1.2.0`);
+  if (!m)
+    refuse('versions.input', `"${range}" isn't a version range like ^1.2.0, ~1.2.0 or 1.2.0`, {
+      field: 'range',
+      got: range,
+    });
   const [a, b, c] = parse(version),
     [x, y, z] = parse(m[2]),
     atLeast = a > x || (a === x && (b > y || (b === y && c >= z)));
@@ -50,14 +65,30 @@ export function satisfies(version, range) {
 }
 
 // ---------- what changed ----------
+// A snapshot is refused by name where compare() could not read it: which of the two, and what it lacks
+function checkSnapshot(which, s) {
+  const no = (needs, field, got) =>
+    refuse(
+      'versions.input',
+      `compare: ${which} is a snapshot of a design, { object, entries, js }: it needs ${needs}`,
+      { field, got },
+    );
+  if (!s || typeof s !== 'object') no('a snapshot', which, s);
+  if (!s.object || typeof s.object !== 'object') no("object, the design's .json", `${which}.object`, s.object);
+  if (!Array.isArray(s.entries)) no('entries, the list resolve() gives', `${which}.entries`, s.entries);
+  if (typeof s.js !== 'string') no("js, the design's code as text", `${which}.js`, s.js);
+}
 // compare(before, after) -> { kind: 'major'|'minor'|'patch'|null, reasons }
 // before/after: { object, entries, js } (entries from resolve(), js the design's source).
 /**
- * What changed between two snapshots of a design, and the bump that needs.
+ * What changed between two snapshots of a design, and the bump that needs. A snapshot without its object, entries or js
+ * is refused, by name.
  * @param {Snapshot} before @param {Snapshot} after
  * @returns {{ kind: 'major' | 'minor' | 'patch' | null, reasons: { kind: 'major' | 'minor' | 'patch', text: string }[] }}
  */
 export function compare(before, after) {
+  checkSnapshot('before', before);
+  checkSnapshot('after', after);
   const reasons = [],
     add = (kind, text) => reasons.push({ kind, text });
   const val = (r, name) => r.entries.find((e) => e.name === name);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { workspace, object, CAD } from './helpers.mjs';
+import { workspace, object, CAD, testDesign } from './helpers.mjs';
 
 test('a lamina mechanism: its own checks in cad check (through the sandbox and the cache), its sequence as an animated SVG', () => {
   const { ws, cad, done } = workspace();
@@ -18,6 +18,7 @@ test('a lamina mechanism: its own checks in cad check (through the sandbox and t
       post: { ...n(0.42, 'How far the stop post stands from the tip block'), tweak: { min: 0.05, max: 2 } },
       bend: n(0.3, 'How far the state bends it'),
       block: n(4, 'The tip block and the root'),
+      round: n(1, "The round where the leaf meets each block, so its strain doesn't peak at a square corner"),
     };
     object(
       ws,
@@ -30,21 +31,18 @@ export function main (v) {
   return f.lamina({
     height: v.h, gap: v.gap, material: f.flexureMaterial({ modulus: v.pla.modulus, strength: v.pla.strength }),
     ground: [rect(0 - b, 0 - b, 0, b), rect(v.len, tipTop + v.post, v.len + b, tipTop + v.post + b)],
-    bodies: { tip: rect(v.len - b / 2, 0 - b / 2, v.len + b, tipTop) },
-    joints: { leaf: { kind: 'leaf', params: { length: v.len, thickness: v.t }, at: [0 - 1, 0], from: 'ground', to: 'tip' } },
+    bodies: { tip: rect(v.len, 0 - b / 2, v.len + b, tipTop) },
+    joints: { leaf: { kind: 'leaf', params: { length: v.len, thickness: v.t, fillet: v.round, tip: true, into: v.t }, at: [0, 0], from: 'ground', to: 'tip' } },
     states: { bent: { leaf: v.bend } }, sequence: ['rest', 'bent', 'rest'],
   })
 }
 `,
     );
-    const ok = cad.refused('its strain peaks at a square corner', 'check', 'demo/flick'); // (its leaf's square root fails the corner check; what is tested here passes)
+    const ok = cad('check', 'demo/flick');
     assert.match(ok, /✓ everything clears what it isn't joined to by 0\.3 mm/);
     assert.match(ok, /✓ leaf: stopped by the ground at [\d.]+ mm, before its limit/);
     assert.match(ok, /✓ rest to bent: clear all the way/);
-    assert.match(
-      cad.refused('its strain peaks at a square corner', 'check', 'demo/flick'),
-      /✓ rest to bent: clear all the way/,
-    ); // the same from the cache
+    assert.match(cad('check', 'demo/flick'), /✓ rest to bent: clear all the way/); // the same from the cache
     // The physics, the slow stage, is kept apart (.cache/stages, in the design's own folder there): the sandbox handed
     // it back and the tool wrote it
     const folders = fs.readdirSync(path.join(ws, '.cache', 'stages'));
@@ -73,17 +71,11 @@ export function main (v) {
     json.variables.len.rule = 'The leaf, reworded';
     fs.writeFileSync(file, JSON.stringify(json, null, 2));
     const before = kept.length;
-    assert.match(
-      cad.refused('its strain peaks at a square corner', 'check', 'demo/flick'),
-      /✓ rest to bent: clear all the way/,
-    );
+    assert.match(cad('check', 'demo/flick'), /✓ rest to bent: clear all the way/);
     assert.equal(fs.readdirSync(stages).length, before, 'reworded: nothing computed again');
     json.variables.bend.value = 0.2;
     fs.writeFileSync(file, JSON.stringify(json, null, 2));
-    assert.match(
-      cad.refused('its strain peaks at a square corner', 'check', 'demo/flick'),
-      /✓ rest to bent: clear all the way/,
-    );
+    assert.match(cad('check', 'demo/flick'), /✓ rest to bent: clear all the way/);
     assert.ok(fs.readdirSync(stages).length > before, 'a value changed: the physics made again');
     cad.refused(
       /✗ the ground and tip are 0\.1 mm apart at rest: under the 0\.3 mm gap, they print as one/,
@@ -116,12 +108,7 @@ export function main (v) {
       'utf8',
     );
     assert.ok(/<canvas id="view">/.test(page) && page.includes('"frames":'), 'a page that plays it, its data inside');
-    object(
-      ws,
-      'demo/cube',
-      { variables: { w: n(10, 'Width') } },
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cuboid({ size: [v.w, v.w, v.w], center: [0, 0, v.w / 2] }) }\n",
-    );
+    object(ws, 'demo/cube', { variables: { w: n(10, 'Width') } }, testDesign('cube-on-bed'));
     cad.refused(/isn't a lamina mechanism/, 'animate', 'demo/cube');
   } finally {
     done();

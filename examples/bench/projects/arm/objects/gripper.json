@@ -4,7 +4,10 @@
   "title": "Gripper: palm and two fingers on leaves",
   "version": "0.1.0",
   "uses": [
-    "x1c"
+    "x1c",
+    "gearbox",
+    "arm",
+    "sg90"
   ],
   "engine": "manifold",
   "material": "PETG",
@@ -136,7 +139,7 @@
       }
     },
     "width": {
-      "value": 16,
+      "value": "arm.yoke",
       "unit": "mm",
       "rule": "The print's thickness, and the width of the leaves: the yoke's slot and stiff against the payload's weight across the leaves",
       "interface": true
@@ -147,17 +150,17 @@
       "rule": "Half of it, where the horn turns and the load sits"
     },
     "block_x": {
-      "value": 8,
+      "value": "arm.yoke_x",
       "unit": "mm",
       "rule": "Half the block in the yoke, along the arm"
     },
     "block_y": {
-      "value": 9,
+      "value": "arm.yoke_y",
       "unit": "mm",
       "rule": "Half the block across it"
     },
     "bolt_x": {
-      "value": 4,
+      "value": "arm.yoke_bolt",
       "unit": "mm",
       "rule": "Half the spacing of the yoke's two screws, as the pen holder's"
     },
@@ -299,7 +302,7 @@
       "interface": true
     },
     "horn_t": {
-      "value": 2,
+      "value": "arm.horn_t",
       "unit": "mm",
       "rule": "The horn's thickness"
     },
@@ -344,12 +347,12 @@
       "rule": "The floor under the horn: what's left of the stem where the horn sweeps"
     },
     "pad_front": {
-      "value": 8.4,
+      "value": "sg90.mount_hole_spacing / 2 - sg90.boss_offset",
       "unit": "mm",
       "rule": "The servo's front screw, from the shaft"
     },
     "pad_back": {
-      "value": 19.1,
+      "value": "sg90.mount_hole_spacing / 2 + sg90.boss_offset",
       "unit": "mm",
       "rule": "The servo's rear screw, from the shaft"
     },
@@ -369,7 +372,7 @@
       "rule": "How far the posts run down into the stem"
     },
     "pilot_d": {
-      "value": 8,
+      "value": "arm.servo_pilot",
       "unit": "mm",
       "rule": "How deep each of the servo's screws goes into its post"
     },
@@ -408,11 +411,11 @@
       "rule": "Half a turn"
     },
     "deg": {
-      "value": 0.017453293,
+      "value": "arm.degree",
       "rule": "Radians in a degree"
     },
     "segments": {
-      "value": 48,
+      "value": "arm.round",
       "rule": "Round enough"
     }
   }

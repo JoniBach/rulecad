@@ -2,63 +2,17 @@
 // thread is one rule set in @rulecad/rules, so its numbers are open data and live there, not here; a workspace's own
 // rule set for a thread is used before the kit's. Also here: the name grammar, the printer's rules as fixings reads
 // them, and the few rules this package adds. Units: mm, degrees, grams.
-import m1_6 from '@rulecad/rules/m1_6.json' with { type: 'json' };
-import m2 from '@rulecad/rules/m2.json' with { type: 'json' };
-import m2_5 from '@rulecad/rules/m2_5.json' with { type: 'json' };
-import m3 from '@rulecad/rules/m3.json' with { type: 'json' };
-import m4 from '@rulecad/rules/m4.json' with { type: 'json' };
-import m5 from '@rulecad/rules/m5.json' with { type: 'json' };
-import m6 from '@rulecad/rules/m6.json' with { type: 'json' };
-import m8 from '@rulecad/rules/m8.json' with { type: 'json' };
-import m10 from '@rulecad/rules/m10.json' with { type: 'json' };
-import m12 from '@rulecad/rules/m12.json' with { type: 'json' };
-import unc_4_40 from '@rulecad/rules/unc_4_40.json' with { type: 'json' };
-import unc_6_32 from '@rulecad/rules/unc_6_32.json' with { type: 'json' };
-import unc_8_32 from '@rulecad/rules/unc_8_32.json' with { type: 'json' };
-import unc_10_24 from '@rulecad/rules/unc_10_24.json' with { type: 'json' };
-import unf_10_32 from '@rulecad/rules/unf_10_32.json' with { type: 'json' };
-import unc_1_4_20 from '@rulecad/rules/unc_1_4_20.json' with { type: 'json' };
-import unc_5_16_18 from '@rulecad/rules/unc_5_16_18.json' with { type: 'json' };
-import unc_3_8_16 from '@rulecad/rules/unc_3_8_16.json' with { type: 'json' };
-import pt_k22 from '@rulecad/rules/pt_k22.json' with { type: 'json' };
-import pt_k25 from '@rulecad/rules/pt_k25.json' with { type: 'json' };
-import pt_k30 from '@rulecad/rules/pt_k30.json' with { type: 'json' };
-import pt_k35 from '@rulecad/rules/pt_k35.json' with { type: 'json' };
-import pt_k40 from '@rulecad/rules/pt_k40.json' with { type: 'json' };
-import pt_k50 from '@rulecad/rules/pt_k50.json' with { type: 'json' };
-import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
+import x1c from '@rulecad/rules/x1c.mjs';
 import { r3, mm, isNum, shown, near, finding, refuse } from './util.mjs';
-import engagementSet from '@rulecad/rules/engagement.json' with { type: 'json' };
-import s275 from '@rulecad/rules/s275.json' with { type: 'json' };
-import ss304 from '@rulecad/rules/ss304.json' with { type: 'json' };
+import engagementSet from '@rulecad/rules/engagement.mjs';
+import s275 from '@rulecad/rules/s275.mjs';
+import ss304 from '@rulecad/rules/ss304.mjs';
+import { fixingsRuleSets } from './catalogue.mjs';
 
-const KIT = [
-  m1_6,
-  m2,
-  m2_5,
-  m3,
-  m4,
-  m5,
-  m6,
-  m8,
-  m10,
-  m12,
-  unc_4_40,
-  unc_6_32,
-  unc_8_32,
-  unc_10_24,
-  unf_10_32,
-  unc_1_4_20,
-  unc_5_16_18,
-  unc_3_8_16,
-  pt_k22,
-  pt_k25,
-  pt_k30,
-  pt_k35,
-  pt_k40,
-  pt_k50,
-];
-const KIT_BY_NAME = Object.fromEntries(KIT.map((s) => [s.name, s]));
+// The kit's thread sets, by name, each loaded when asked (catalogue.mjs, issue #509): the index says each set's thread
+// without loading it, so a thread is found by how it is written before its set is loaded
+const KIT = fixingsRuleSets;
+const kitThread = (name) => KIT.entry(name)?.thread;
 
 /**
  * The rules this package adds to the threads' and the printer's own, each with what it comes from.
@@ -419,17 +373,47 @@ export const DEFAULTS = {
 // ---------- small things every module here uses ----------
 // (r3, mm, isNum, shown, near and finding are shared with frames and motors: util.mjs)
 export { r3, mm, isNum, shown, near, finding };
-export function positive(what, k, v) {
-  if (!(isNum(v) && v > 0))
-    refuse('fixings.input', `${what}: ${k} is a number above 0, in mm (got ${shown(v)})`, { field: k, got: v });
-  return v;
+// A key that says its own unit, last thing in its brackets: 'load (in N)', 'torque (the tightening torque, in N·mm)',
+// 'hole (its diameter, in mm)'. (Not 'depth (thread engaged in the nut)', which names none and is said in mm.)
+const SAYS_UNIT = /\bin (?:mm|N|N·mm|N·m|MPa)\)$/;
+/**
+ * A figure held to a number above 0: refused by name, with its unit, where it is not one. A key that says its own unit
+ * ('load (in N)', 'torque (the tightening torque, in N·mm)') is said as it is; any other is said in `unit`, so a force
+ * or a torque is never said to be in mm.
+ * @param {string} what the function asking, for its refusal
+ * @param {string} k the figure's name, as the refusal says it and as its field
+ * @param {unknown} v the value given
+ * @param {string} [unit] the unit of a key that does not say its own (default mm, as every length is)
+ * @returns {number} v, where it is a number above 0
+ */
+export function positive(what, k, v, unit = 'mm') {
+  if (!(isNum(v) && v > 0)) {
+    const inUnit = SAYS_UNIT.test(k) ? '' : `, in ${unit}`;
+    refuse('fixings.input', `${what}: ${k} is a number above 0${inUnit} (got ${shown(v)})`, { field: k, got: v });
+  }
+  return /** @type {number} */ (v);
 }
+/**
+ * The one of `list` a mistyped word is one or two letters from (one, for a word of four letters or fewer, which two
+ * edits make into most others: "slot" is no "pilot"), or null (near: the edits between them).
+ * @param {unknown} v the word given @param {readonly unknown[]} list the words there are
+ * @returns {unknown} the nearest of them, or null
+ */
+export const closestOf = (v, list) => {
+  if (typeof v !== 'string') return null;
+  const best = list.map((n) => [n, near(v, String(n))]).sort((x, y) => x[1] - y[1])[0];
+  return best && best[1] <= (v.length <= 4 ? 1 : 2) ? best[0] : null;
+};
 export function oneOf(what, k, v, list) {
-  if (!list.includes(v))
-    refuse('fixings.input', `${what}: ${k} is ${list.slice(0, -1).join(', ')} or ${list.at(-1)} (got ${shown(v)})`, {
-      field: k,
-      got: v,
-    });
+  if (!list.includes(v)) {
+    const guess = closestOf(v, list);
+    refuse(
+      'fixings.input',
+      `${what}: ${k} is ${list.slice(0, -1).join(', ')} or ${list.at(-1)} ` +
+        `(got ${shown(v)}${guess != null ? `: did you mean ${shown(guess)}?` : ''})`,
+      { field: k, got: v },
+    );
+  }
   return v;
 }
 /** What a result rests on: a figure's name, value, kind and source, without its whole rule. */
@@ -440,8 +424,9 @@ export const rest = (name, f) => ({
   kind: f.kind,
   source: f.source,
 });
-const article = (s) => (/^(M|8-)/.test(s) ? 'an' : 'a');
-/** "an M3", "a 1/4-20 UNC", "a PT K30". */
+// (said aloud: an em-three, an eight, an eleven, an eighteen; a ten, a quarter, a tee-arr)
+const article = (s) => (/^(M|8|11(?!\d)|18(?!\d)|[aeiou])/.test(s) ? 'an' : 'a');
+/** "an M3", "an insert", "an 8-32 UNC", "a 1/4-20 UNC", "a PT K30", "a Tr8x2". */
 export const a = (thread) => `${article(thread)} ${thread}`;
 
 // ---------- the name grammar ----------
@@ -484,6 +469,9 @@ const NUT_WORDS = { hex: 'hex', square: 'square', lock: 'lock', nyloc: 'lock' };
 const NOISE = ['screw', 'bolt', 'head', 'plain', 'heat-set'];
 const ITEMS = ['nut', 'washer', 'insert'];
 const squash = (s) => String(s).toLowerCase().replace(/[\s#]/g, '');
+// A metric size is read as a number, so 'M3.0' is M3 and 'M2.50' is M2.5: the zeros after its point say nothing
+const plainSize = (s) =>
+  s.replace(/^(m\d+(?:\.\d*?[1-9])?)\.?0+(?!\d)/i, (all, size) => (all.includes('.') ? size : all));
 const inches = (text) => {
   const [whole, frac] = /\//.test(text)
       ? /\s/.test(text.trim())
@@ -513,7 +501,7 @@ export function parseName(name) {
   const s = name.trim();
   let t, thread, form;
   if ((t = /^m\s*(\d+(?:\.\d+)?)/i.exec(s))) {
-    thread = `M${t[1]}`;
+    thread = plainSize(`M${t[1]}`);
     form = 'metric';
   } else if ((t = /^(?:pt\s*)?k\s*(\d+)/i.exec(s))) {
     thread = `K${t[1]}`;
@@ -586,18 +574,15 @@ export function parseName(name) {
 }
 
 // ---------- rule sets by thread ----------
-// The keys a thread is found by: as written, and an inch thread without its series, a plastic screw without its maker's
-// PT
+// The keys a thread is found by: as written (a metric size as a number, as a name's is), and an inch thread without its
+// series, a plastic screw without its maker's PT
 const keysOf = (text) => {
-  const k = squash(text);
+  const k = plainSize(squash(text));
   return [...new Set([k, k.replace(/un[cf]$/, ''), k.replace(/^pt/, '')])];
 };
-const index = (sets) => {
-  const out = new Map();
-  for (const s of sets) for (const k of keysOf(s.rules.thread.value)) if (!out.has(k)) out.set(k, s);
-  return out;
-};
-const KIT_INDEX = index(KIT);
+// (the kit's: each key to its set's name, read from the index, so its set need not be loaded to be found)
+const KIT_INDEX = new Map();
+for (const n of KIT.names()) for (const k of keysOf(kitThread(n))) if (!KIT_INDEX.has(k)) KIT_INDEX.set(k, n);
 const isSet = (s) => !!s && typeof s === 'object' && !!s.rules && typeof s.rules === 'object';
 // A workspace's sets, by the thread each is for: the one its `thread` rule names, or (an older set, from before threads
 // said what they were) the kit's set of the same name
@@ -614,8 +599,7 @@ function ownIndex(what, sets) {
   const out = new Map();
   for (const [n, s] of Array.isArray(sets) ? sets.map((x) => [x?.name, x]) : Object.entries(sets)) {
     if (!isSet(s)) continue;
-    const text =
-      typeof s.rules.thread?.value === 'string' ? s.rules.thread.value : KIT_BY_NAME[s.name ?? n]?.rules.thread.value;
+    const text = typeof s.rules.thread?.value === 'string' ? s.rules.thread.value : kitThread(s.name ?? n);
     if (text) for (const k of keysOf(text)) if (!out.has(k)) out.set(k, { ...s, name: s.name ?? n });
   }
   OWN.set(sets, out);
@@ -628,9 +612,9 @@ function ownIndex(what, sets) {
  */
 export function threads(opts = {}) {
   const own = [...new Set([...ownIndex('threads', opts?.sets).values()])].map(
-    (s) => s.rules.thread?.value ?? KIT_BY_NAME[s.name].rules.thread.value,
+    (s) => s.rules.thread?.value ?? kitThread(s.name),
   );
-  return [...new Set([...own, ...KIT.map((s) => s.rules.thread.value)])];
+  return [...new Set([...own, ...KIT.names().map(kitThread)])];
 }
 
 const HEAD_FIGURES = {
@@ -844,7 +828,9 @@ export function fixingModel(name, change = {}, opts = {}) {
     );
   const key = squash(p.thread),
     own = ownIndex(what, opts?.sets).get(key),
-    kit = KIT_INDEX.get(key);
+    // (the kit's set for the thread, refused (rules.not-loaded) where it is not loaded yet: await fixings.load([...]))
+    kitName = KIT_INDEX.get(key),
+    kit = kitName ? KIT.SETS[kitName] : undefined;
   if (!own && !kit) {
     const all = threads(opts),
       // (one near miss is a slip: 10-32 UNC; several, as round M7, are no help)
@@ -1049,10 +1035,24 @@ const BASICS = [
   'print_gap',
 ];
 /**
+ * The most a printer's figure may plausibly be. A figure past its line is still used as it was given, and what is drawn
+ * from it warns (printer.figure): that far out it is likelier a slip, a decimal point or another unit, than a printer.
+ * @type {Record<string, { most: number, unit: string, why: string }>}
+ */
+export const PLAUSIBLE = {
+  hole_comp: {
+    most: 1,
+    unit: 'mm',
+    why: "a printed hole comes out a tenth or two of a millimetre small (the X1C's hole_comp is 0.1 mm)",
+  },
+};
+/**
  * @typedef {{ name: string, figure: (k: string) => (Figure & { name: string, borrowed?: boolean }) | null,
- * n: (k: string) => number, cite: (k: string) => string, rest: (k: string) => object }} Printer
+ * n: (k: string) => number, cite: (k: string) => string, rest: (k: string) => object,
+ * odd: (k: string) => import('./finding-type.mjs').Finding[] }} Printer
  *   figure: a rule of the printer's own (never borrowed); n: a basic clearance as a number, the printer's own or, where
- *   it has none, the X1C's; cite: the name that number is cited by
+ *   it has none, the X1C's; cite: the name that number is cited by; odd: a warning where that number is past what a
+ *   printer plausibly has (PLAUSIBLE), in a list to add to a model's findings, empty where it is not
  */
 /**
  * The printer's rules as fixings reads them. Handed nothing, the kit's X1C. Handed a rule set ({ name, rules }), its
@@ -1103,10 +1103,26 @@ export function printerOf(what, p) {
       );
     return f.value;
   };
+  const odd = (k) => {
+    const line = PLAUSIBLE[k],
+      f = basic(k);
+    if (!line || !f || !isNum(f.value) || f.value <= line.most) return [];
+    return [
+      finding(
+        'warn',
+        `${f.name} is ${mm(f.value)} ${line.unit}, more than a printer plausibly has: ${line.why}, and over ` +
+          `${mm(line.most)} ${line.unit} is likelier a slip of the decimal point or a figure in another unit. It is ` +
+          `used as given: check it`,
+        'printer.figure',
+        { values: { value: f.value, most: line.most }, refs: { rule: f.name } },
+      ),
+    ];
+  };
   return {
     name,
     figure,
     n,
+    odd,
     cite: (k) => basic(k)?.name ?? `${name}${sep}${k}`,
     rest: (k) => {
       const f = basic(k);

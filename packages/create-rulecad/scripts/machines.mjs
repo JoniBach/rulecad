@@ -20,6 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { startedDirectly } from '../../../scripts/started.mjs';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 export const BENCH = 'examples/bench';
@@ -188,7 +189,7 @@ function write() {
   for (const f of extra) console.error(`took away ${f}`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (startedDirectly(import.meta.url)) {
   try {
     if (process.argv.includes('--check')) {
       const { differ, extra } = differences();

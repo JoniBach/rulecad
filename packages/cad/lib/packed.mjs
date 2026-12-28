@@ -8,14 +8,16 @@
 // The numbers are written as base64 text of little-endian arrays, inside the cache's JSON file. A machine that stores
 // numbers the other way round (none that Node runs on today, in practice) keeps no builds rather than misread them.
 
+import { bytesToBase64, base64ToBytes } from './bytes.mjs';
+
 /** Whether this machine stores numbers little-end first, as the packed form is written. */
 export const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
-const toBase64 = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
+const toBase64 = (a) => bytesToBase64(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
 // (copied into a buffer of its own, which a typed array of 8-byte numbers needs to start on an 8-byte boundary)
 function fromBase64(text, Type) {
   if (typeof text !== 'string') throw new Error('not packed text');
-  const b = Buffer.from(text, 'base64');
+  const b = base64ToBytes(text);
   if (b.byteLength % Type.BYTES_PER_ELEMENT) throw new Error('packed text of the wrong length');
   const out = new Type(b.byteLength / Type.BYTES_PER_ELEMENT);
   new Uint8Array(out.buffer).set(b);

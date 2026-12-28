@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { workspace, CAD, remove, runNode } from './helpers.mjs';
+import { workspace, CAD, remove, runNode, testDesign } from './helpers.mjs';
 
 const LIB = (f) => pathToFileURL(fileURLToPath(new URL(`../lib/${f}`, import.meta.url))).href;
 const EXAMPLE = fileURLToPath(new URL('../../../examples/thin-picro/', import.meta.url));
@@ -30,8 +30,7 @@ const BOARD_JSON = {
     thickness: { value: 'jlcpcb.thickness', unit: 'mm', rule: 'Standard' },
   },
 };
-const BARE =
-  "export function main (v) { return { center: { x: 0, y: 0 }, width: v.w, height: v.d, thickness: v.thickness, parts: [], traces: [], silk: [], holes: [v.pcb.mount('M2', 0, 0)] } }\n";
+const BARE = testDesign('board-one-mount');
 
 // (helpers.mjs's workspace(), with a project for boards; its cad() run with CAD_TRUST cleared, so nothing is trusted)
 function boardWorkspace() {
@@ -124,17 +123,13 @@ test(
   async () => {
     const w = boardWorkspace();
     try {
-      w.board(
-        'r',
-        "export function main (v) { return { center: { x: 0, y: 0 }, width: v.w, height: v.d, thickness: v.thickness, autoroute: true, track: v.track, parts: [v.pcb.part('R1', '0603', 0 - v.apart, 0), v.pcb.part('R2', '0603', v.apart, 0)], nets: { A: ['R1.1', 'R2.1'], B: ['R1.2', 'R2.2'] } } }\n",
-        {
-          variables: {
-            ...BOARD_JSON.variables,
-            track: { value: 0.3, unit: 'mm', rule: 'Track width' },
-            apart: { value: 6, unit: 'mm', rule: 'Each resistor from the middle' },
-          },
+      w.board('r', testDesign('board-routed-pair'), {
+        variables: {
+          ...BOARD_JSON.variables,
+          track: { value: 0.3, unit: 'mm', rule: 'Track width' },
+          apart: { value: 6, unit: 'mm', rule: 'Each resistor from the middle' },
         },
-      );
+      });
       const cad = w.cad.with({ env: { CAD_NO_CACHE: undefined, RULECAD_ROUTE_CACHE: undefined } });
       cad('check', 'p/r');
       // (in the design's own folder of the route cache, .cache/routes/<design>/: a route a sandboxed board hands back
@@ -297,8 +292,7 @@ test("a workspace in memory runs its designs in the sandbox through the host's r
     mark = path.join(dir, 'ran.txt');
   fs.mkdirSync(tmp);
   try {
-    const shape =
-      "import jscad from '@jscad/modeling'\nimport { twice } from './size.mjs'\nexport function main (v) { return jscad.primitives.cuboid({ size: [v.w, twice(v.w), v.w] }) }\n";
+    const shape = testDesign('cuboid-imports-size');
     const built = memoryBuild(root, tmp, shape, {});
     assert.equal(built.code, null, built.message);
     assert.equal(
@@ -316,8 +310,7 @@ test("a workspace in memory runs its designs in the sandbox through the host's r
     assert.match(refused.message, /designs can't import "node:fs"/);
     assert.ok(!fs.existsSync(mark), 'it ran in the sandbox, which refused it');
     assert.deepEqual(fs.readdirSync(tmp), [], 'the copy of the project made for the sandbox was removed');
-    const plain =
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cuboid({ size: [v.w, v.w, v.w] }) }\n"; // (in the tool's process a design in memory imports packages only)
+    const plain = testDesign('cube-centred'); // (in the tool's process a design in memory imports packages only)
     const ran = memoryBuild(
       root,
       tmp,

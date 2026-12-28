@@ -55,20 +55,38 @@ function toTriangle(px, py, pz, t) {
   return to(a[0] + abx * v + acx * w, a[1] + aby * v + acy * w, a[2] + abz * v + acz * w);
 }
 
-// Faces given are faces: a list of polygons of three or more [x, y, z] corners, all numbers. Said by name, not left
+// Refuses input as every library of the kit does (packages/fea/refuse.mjs): an Error with the words as its message
+// and, for programs, its code, the field refused and the value it got
+/** @param {string} code @param {string} text @param {{ field: string, got?: unknown }} refused @returns {never} */
+function refuse(code, text, { field, got }) {
+  throw Object.assign(new Error(text), { code, field, got });
+}
+
+// Faces given are faces: a list of one or more polygons of three or more [x, y, z] corners, all numbers. Said by name, not left
 // to fail inside as a TypeError
 function faces(what, polys, which) {
   if (!Array.isArray(polys))
-    throw new Error(
+    refuse(
+      'fit.input',
       `${what}: ${which} is a list of faces (polygons of [x, y, z] corners), not ${polys === null ? 'null' : typeof polys}`,
+      { field: which, got: polys },
     );
+  // (with nothing to measure to, the answer was Infinity, as if the two were far apart)
+  if (!polys.length)
+    refuse('fit.input', `${what}: ${which} has no faces, so there is nothing to measure to: give a solid's faces`, {
+      field: which,
+      got: polys,
+    });
   for (const p of polys)
     if (
       !Array.isArray(p) ||
       p.length < 3 ||
       !p.every((v) => Array.isArray(v) && v.length === 3 && v.every((c) => typeof c === 'number' && Number.isFinite(c)))
     )
-      throw new Error(`${what}: ${which} has a face that isn't three or more [x, y, z] corners of numbers`);
+      refuse('fit.input', `${what}: ${which} has a face that isn't three or more [x, y, z] corners of numbers`, {
+        field: which,
+        got: p,
+      });
 }
 const tris = (polys) => polys.flatMap((t) => t.slice(1, -1).map((_, i) => [t[0], t[i + 1], t[i + 2]]));
 /**
@@ -162,7 +180,8 @@ function grid(T, cell) {
 // The closest gap between two sets of faces (mm): each one's corners to the other's faces, and their edges to each
 // other's edges, which together find the nearest two triangles can be. Infinity if they're farther apart than reach.
 /**
- * The smallest gap between two meshes, in mm: 0 if they touch, Infinity if farther apart than reach.
+ * The smallest gap between two meshes, in mm: 0 if they touch, Infinity if farther apart than reach. A mesh with no
+ * faces is refused.
  * @param {Face[]} polysA @param {Face[]} polysB
  * @param {number} [reach] how far to look, in mm (2)
  * @returns {number}
@@ -174,13 +193,14 @@ export function closest(polysA, polysB, reach = 2) {
  * The smallest gap between two meshes and where it is: the point (on one of them) nearest the other.
  * @param {Face[]} polysA @param {Face[]} polysB
  * @param {number} [reach] how far to look, in mm (2)
- * @returns {{ gap: number, at: Point | null }} gap Infinity and at null if farther apart than reach
+ * @returns {{ gap: number, at: Point | null, overlap?: true }} gap Infinity and at null if farther apart than reach;
+ *   overlap true (gap 0, at a point they share) when the two run into each other
  */
 export function closestAt(polysA, polysB, reach = 2) {
   faces('closestAt', polysA, 'a');
   faces('closestAt', polysB, 'b');
   if (!(typeof reach === 'number' && reach > 0))
-    throw new Error(`closestAt: reach is a distance above 0 mm (got ${reach})`);
+    refuse('fit.input', `closestAt: reach is a distance above 0 mm (got ${reach})`, { field: 'reach', got: reach });
   const A = tris(polysA),
     B = tris(polysB);
   const near = (p, bx) => p.every((c, k) => c >= bx.lo[k] - reach && c <= bx.hi[k] + reach);
@@ -434,16 +454,24 @@ function rays(T) {
 /**
  * Is a point inside a closed solid? A ray from the point is followed through the solid's faces: an odd number of
  * crossings means inside. Used to follow a screw's path: clear where it should be a hole, solid where it should grip.
- * @param {Point} p @param {Face[]} faces a closed solid
+ * The shape comes first and the point second, as every package's inside takes them (pcb's, smooth's, topopt's). The
+ * old order, inside(point, faces), is still read for one release: a point is a list of numbers, and faces never are.
+ * @param {Face[]} faces a closed solid @param {Point} p
  * @returns {boolean}
  */
-export function inside(p, faces) {
+export function inside(faces, p) {
+  if (numbers(faces) && !numbers(p)) [faces, p] = [p, faces]; // the old order, kept for one release (#490)
   if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite))
-    throw new Error(`inside: the point is [x, y, z] in numbers (got ${JSON.stringify(p)})`);
+    refuse('fit.input', `inside: the point is [x, y, z] in numbers (got ${JSON.stringify(p)})`, {
+      field: 'p',
+      got: p,
+    });
   let n = 0;
   for (const [a, b, c] of tris(faces)) if (crosses(p, RAY, a, b, c)) n++;
   return n % 2 === 1;
 }
+// A point, or something written as one (a list of numbers, not of faces): what tells inside's two orders apart
+const numbers = (x) => Array.isArray(x) && x.every((c) => !Array.isArray(c));
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

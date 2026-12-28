@@ -26,7 +26,7 @@ r.findings;        // [{ level, text, code, values, at, box }]: a warning where 
 r.deflection[0];   // { most, at }: the largest movement of solid material, and where
 r.thin;            // { share, cells }: how much of the part is in members under 4 cells thick (thinShare), where a cell's stiffness is rough
 r.adrift[0];       // the share of the part on pieces not joined to anything held, or moved without limit: 0 when it is all one
-r.warning;         // only where multigrid stopped early on a grid it couldn't halve (slow): which grid, and what to give
+r.warning;         // only where a long, thin part has so many cells that even its quickest solve is slow: which grid, and what to do
 ```
 
 - **Material:** `{ E, nu }` in MPa, or a material from `@rulecad/rules` as it is: its values' `{ modulus, poisson }`,
@@ -34,6 +34,8 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   (`material({ modulus: 2680, poisson: 0.36 })` is `{ modulus: 2680, poisson: 0.36, E: 2680, nu: 0.36 }`), and refuses
   a material that gives the modulus both ways, differently. `analyse`, `frame` and `layoutFrame` read their material
   through it, as do `@rulecad/topopt`, `@rulecad/gears`' `toothStress` and `@rulecad/flexures`' models.
+- **Sizes left out:** a grid with no `h` has cells of 1 mm, and a flat part analysed with no `thickness` is 1 mm thick.
+  Give both for a real part: at half the thickness it bends twice as far.
 - **3D:** give the grid `nz` too (`grid({ nx, ny, nz, h })`) and every node has x, y and z.
 - **Cells:** 4-node squares (bilinear, integrated at 2 × 2 Gauss points) or 8-node cubes (trilinear, 2 × 2 × 2). Each cell's density, 0 to 1, scales its
   stiffness (by `density ** penal`), so the same code analyses a part, a part filling only some of its thickness, and
@@ -44,17 +46,19 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   - `mg`: conjugate gradients with a multigrid preconditioner, the default in 3D. Coarser grids halve each side. Each
     coarse cell's matrix is built from its children's exactly (Galerkin), so it stays accurate when cells'
     stiffnesses differ a millionfold, as they do in topology optimisation. A cantilever of 16,000 cubes takes 9
-    iterations, where plain `cg` takes 371. A side that can't be halved ends the coarser grids there, and a coarsest
-    grid that is still large, solved directly, is nearly all the work: a 41 × 21 × 21 cantilever took 164 s and
-    850 MB, against one second at 40 × 20 × 20. So a grid with an odd side is padded on its far sides with empty cells
+    iterations, where plain `cg` takes 371. The coarsest grid is solved directly, which is nearly all the work where
+    that grid is still large: ended at its first odd side, a 41 × 21 × 21 cantilever took 164 s and 850 MB, against one
+    second at 40 × 20 × 20. So a grid with an odd side is padded on its far sides with empty cells
     (no stiffness, no loads, every node only they touch held) to sides of a multiple of 2, 4 or 8, whichever is
     estimated quickest; the answer, and everything `analyse` reads from it, is handed back on the grid given, the same
     to the solver's tolerance. That 41 × 21 × 21 cantilever now takes under two seconds. A thin grid (a bar or plate a
     few cells through) is quick to solve directly however long it is, so it is not padded; nor is a grid whose sides
-    are all even, so its answers don't move. Where the coarser grids still stop early at a grid that is costly to
-    solve directly (an even side that halves only once: 26 × 26 × 26 stops at 13 × 13 × 13), `solve` and `analyse`
-    give a `warning` naming the grid it stopped at; a multiple of 8 cells a side keeps every grid quick. `solve` also
-    gives `levels`, the number of grids.
+    are all even. A coarser grid that comes to an odd side (25 × 13 × 13, under 50 × 26 × 26) is halved rounding up, its
+    last cells half empty, where that is estimated quicker than solving it directly: that cantilever took about 9 s
+    ended there, and takes about 2 s halved on, its answer the same to the solver's tolerance. What is left is a part so
+    long and thin that solving it directly is its quickest way, yet with so many cells that it takes seconds
+    (1,900 × 15 × 1): there `solve` and `analyse` give a `warning` naming the grid. Larger cells are quicker. `solve`
+    also gives `levels`, the number of grids.
 - **Solving again:** `solve(...)` returns `again(loads)`, which solves more right-hand sides on the same matrix,
   reusing its factorisation or preconditioner: an adjoint, for a gradient.
 - **What is refused:** each input that is wrong is said by name before anything is solved: a cell side `h` that is
@@ -102,7 +106,8 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   row), worked out once a grid, and `assemble(g, pattern(g), cellMatrices, ke, scale, into)` fills in its values,
   from each cell's own matrix or from one cell matrix times each cell's scale. The threads backend is built on both.
 - **Threads:** `import { threadsBackend, backendFor } from '@rulecad/fea/threads'` (Node only) shares each product,
-  and multigrid's sweep, over the machine's cores (`FEA_THREADS` to say how many), the rest as `jsBackend`. Its sweep
+  and multigrid's sweep, over the machine's cores: over worker threads, one fewer than the machine's cores and at most 8 (`FEA_THREADS` to say
+  how many, 1 to 8), and the calling thread, which takes a share as large as theirs. The rest is as `jsBackend`. Its sweep
   is the same symmetric Gauss-Seidel in colours: the nodes in 8 sets by whether each coordinate is odd or even (4 in
   2D), no two of a set sharing a cell, each set shared over the threads, from the all-odd set down and back. It takes
   no more than one multigrid iteration over `jsBackend`'s. A grid under 4,096 nodes is worked on the calling thread
@@ -111,7 +116,7 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   `jsBackend` below, by size alone (the two smooth in different orders, so their answers differ in the last digits:
   by size, a grid gets the same answer on every machine). cad uses it. Measured on an 8-core laptop at a load of 2 to
   3 (other work running), a cantilever held at one end solved with `mg`, seven threads; first solve (starting the
-  threads) and the best of three after:
+  threads) and the best of three after (measured before the calling thread took a share of its own):
 
   | grid | cells | `jsBackend` | threads, first | threads, after | most memory, js against threads |
   |---|---|---|---|---|---|
@@ -128,8 +133,8 @@ r.warning;         // only where multigrid stopped early on a grid it couldn't h
   with nothing else running.
 - **A worker that stops:** a worker thread that fails, exits, or stops answering for 10 seconds (the system stopping
   it, out of memory say, leaves no word) stops the solve with an `Error` with code `fea.thread`, naming the worker and
-  what happened; the next solve starts new workers. The workers keep the arrays of the last four grids they were
-  handed (three past a sixteenth of the machine's memory) and let the rest go. On Node 20, below the kit's floor, a
+  what happened; the next solve starts new workers. The workers keep the arrays of the four grids used
+  last (three past a sixteenth of the machine's memory) and let the rest go. On Node 20, below the kit's floor, a
   product now and then came out wrong when the workers let go of an old operator's shared memory (a few solves in
   sixty, more with more threads, none on Node 22 or 24), so there it is plain JavaScript under another name (its
   `name` says so).
@@ -333,8 +338,21 @@ import { sizing } from '@rulecad/fea/frame';
 
 const bar = (b) => ({ name: `bar ${b}`, section: { A: b * b, Iy: b ** 4 / 12, Iz: b ** 4 / 12, J: 0.141 * b ** 4, cy: b / 2, cz: b / 2 },
   material: { E: 70000, nu: 0.33, density: 2.7, strength: 205 } });
-// model: a table, four 700 mm legs on pinned feet and a ring of rails 600 x 400 mm joined rigidly, its own weight
+// a table: four 700 mm legs on pinned feet and a ring of rails 600 x 400 mm joined rigidly, its own weight
 // and 20 kg at the middle of each long rail (nodes m1 and m2)
+const [W, D, H] = [600, 400, 700];
+const nodes = { f1: [0, 0, 0], f2: [W, 0, 0], f3: [0, D, 0], f4: [W, D, 0], t1: [0, 0, H], t2: [W, 0, H], t3: [0, D, H], t4: [W, D, H],
+  m1: [W / 2, 0, H], m2: [W / 2, D, H] };
+const { section, material } = bar(20), el = (id, a, b, of = id) => ({ id, of, a, b, section, material });
+const model = {
+  nodes,
+  elements: [el('z1', 'f1', 't1'), el('z2', 'f2', 't2'), el('z3', 'f3', 't3'), el('z4', 'f4', 't4'),       // legs
+    el('x1a', 't1', 'm1', 'x1'), el('x1b', 'm1', 't2', 'x1'), el('x2a', 't3', 'm2', 'x2'), el('x2b', 'm2', 't4', 'x2'), // long rails, in halves
+    el('y1', 't1', 't3'), el('y2', 't2', 't4')],                                                          // short rails
+  supports: { f1: 'pinned', f2: 'pinned', f3: 'pinned', f4: 'pinned' },
+  gravity: [0, 0, -9.81],
+  loads: [{ node: 'm1', force: [0, 0, -196.2] }, { node: 'm2', force: [0, 0, -196.2] }],
+};
 const r = sizing(model, {
   groups: { legs: ['z1', 'z2', 'z3', 'z4'], rails: ['x1', 'x2'], ends: ['y1', 'y2'] },   // by element id, or by `of`
   choices: [10, 15, 20, 25, 30].map(bar),
@@ -413,7 +431,13 @@ const r = layout({
 });
 r.volume;      // 8333.3 mm³: two bars of 8.33 mm², 833 N each
 r.members[0];  // { id: 'B-C', a: 'B', b: 'C', length: 500, area: 8.333, forces: [-833.3], kind: 'compression' }
-const f = layoutFrame(r, { material: { E: 200000, nu: 0.3, density: 7.85, strength: 275 } });
+const steel = { E: 200000, nu: 0.3, density: 7.85, strength: 275 };
+const tube = (D, t) => {                               // a round tube, D across and t thick, in mm
+  const d = D - 2 * t, I = (Math.PI * (D ** 4 - d ** 4)) / 64;
+  return { name: `tube ${D} x ${t}`, section: { A: (Math.PI * (D * D - d * d)) / 4, Iy: I, Iz: I, J: 2 * I, cy: D / 2, cz: D / 2 }, material: steel };
+};
+const tubes = [[8, 1], [10, 1], [12, 1], [16, 1.5], [20, 2]].map(([D, t]) => tube(D, t)); // the tubes you can buy
+const f = layoutFrame(r, { material: steel });
 const sized = sizing(f.model, { groups: { bars: f.members }, choices: tubes, cases: f.cases, limits: { stress: { margin: 2 }, buckling: { factor: 2, euler: 1 } } });
 const joints = layoutJoints(r, { material: 's275' });  // [{ node: 'C', members, problem }]: a problem file for each joint
 ```
@@ -522,6 +546,41 @@ solve([2, 1, 1, 3], [3, 5], 2); // Float64Array [0.8, 1.4]: 2x + y = 3, x + 3y =
   for a singular matrix); `invert(A, n)` is Gauss-Jordan (null for a singular one); `cholesky(S, n)`,
   `choleskySolve(L, b, n)` and `choleskyInverse(S, n)` factor a symmetric matrix, solving a direction it lacks as 0.
 
+## Run it in a worker
+
+A fine grid takes seconds to solve, and a page that solves on its own thread stops answering meanwhile.
+`@rulecad/fea/worker` runs the heavy solves in a Web Worker:
+
+<!-- no-run: a page's code: Web Workers are a browser's, not Node's -->
+
+```js
+import { grid } from '@rulecad/fea';
+import { feaWorker } from '@rulecad/fea/worker';
+
+const fea = feaWorker();
+const g = grid({ nx: 100, ny: 10, h: 1 });
+const r = await fea.analyse({ grid: g, density, material: { E: 2680, nu: 0.36 }, thickness: 5, fixed, loads: [load] });
+const s = await fea.statics(model); // a frame of beams, as statics(model) from @rulecad/fea/frame
+fea.close();
+```
+
+It offers `analyse`, and `statics`, `buckling`, `modes` and `sizing` from `./frame` and `layout` from `./layout`, each
+as a promise of what the function gives. A grid as `grid()` makes it is sent as its size and made again in the worker.
+A `backend` cannot be sent (it is code): the worker solves with the package's own. In Node, `./threads` spreads one
+solve over several threads instead.
+
+The worker starts at the first call and answers one call at a time, in turn. What a call is given is copied to it,
+so it must be plain values, arrays and objects (no functions). A refusal comes back as an error with the same words
+and code as the function's own. `cancel()` stops the worker at once: every call still waiting fails with the code
+`worker.cancelled`, and the next call starts a new worker; `close()` does the same when the page is done with it.
+
+The worker's module, `dist/worker.mjs`, is the package and everything it imports in one file, made when the package
+is packed for npm, so it loads as published with no import map (a worker cannot use the page's import map, so a
+module that imports another package by its name does not load in one as it is). It is found beside `worker.mjs`;
+give `{ url }` if you serve it from somewhere else. Loaded from a CDN, the worker is started through a small module of
+the page's own, as a browser starts workers only from the page's own site. It needs Web Workers: a browser, Deno or
+Bun. In Node, call the package's functions directly.
+
 ## Sources
 
 - Amir, Aage, Lazarov (2014). On multigrid-CG for efficient topology optimization. *Structural and Multidisciplinary
@@ -551,3 +610,9 @@ solve([2, 1, 1, 3], [3, 5], 2); // Float64Array [0.8, 1.4]: 2x + y = 3, x + 3y =
 - Young, Budynas (2002). *Roark's Formulas for Stress and Strain*, 7th ed. McGraw-Hill.
 - Zhang (1998). Solving large-scale linear programs by interior-point methods under the MATLAB environment.
   *Optimization Methods and Software* 10, 1–31.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

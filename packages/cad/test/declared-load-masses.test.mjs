@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace } from './helpers.mjs';
+import { workspace, testDesign } from './helpers.mjs';
 
 // a two-link arm swinging about +y, gravity slanting across its axis (so its weight tips the shoulder), its shoulder on one 6800 bearing, a 100 g payload at the forearm's tip
 function arm(ws, loads) {
@@ -32,10 +32,7 @@ function arm(ws, loads) {
       },
     }),
   );
-  fs.writeFileSync(
-    path.join(ws, 'projects/home/objects/link.js'),
-    "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long + 20, v.wide, v.thick], center: [v.long / 2, 0, 0] }) }\n",
-  );
+  fs.writeFileSync(path.join(ws, 'projects/home/objects/link.js'), testDesign('plate-wide'));
   fs.writeFileSync(
     path.join(ws, 'projects/home/assemblies/arm.json'),
     JSON.stringify({

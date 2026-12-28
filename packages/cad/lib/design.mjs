@@ -16,24 +16,27 @@
 // it hands back its circuit as data, and the tool makes the board's solid from it (boardBuild).
 // Builds are cached in .cache/builds/, by everything they're made from (CAD_NO_CACHE=1 to skip), and a lamina's slow
 // stages apart in .cache/stages/<design>/, a folder for each design (see stageStore).
-import { spawnSync } from 'node:child_process';
-import { located, lineOf } from './errors.mjs';
-import { host, readJson } from './host.mjs';
+import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
+import { spawnSync } from '#child-process';
+import { env } from './env.mjs';
+import { CadError, located, lineOf, near } from './errors.mjs';
+import { host, readJson, kitFile, resolveFrom, lookupPaths, writesInMemory } from './host.mjs';
 import { named, faces, fromFaces, polygons, unpack, watch } from './parts.mjs';
 import { packMeshes, unpackMeshes, littleEndian } from './packed.mjs';
-import { sandboxed, canSandbox, stageFile, ROUTE_KEY, designLimits, linkedDesign, projectLinkOut } from './sandbox.mjs';
-import { roomFor, STAGES_HELD, ROUTES_HELD } from './kept.mjs';
+import jscad from '@jscad/modeling';
+import { utf8Length } from './bytes.mjs'; // (the one JSCAD the designs run here import too, and the one a page's bundle holds)
+import { sandboxed, canSandbox, designLimits, linkedDesign, projectLinkOut } from '#sandbox'; // (none in a browser: lib/web/no-sandbox.mjs)
+import { roomFor, STAGES_HELD, ROUTES_HELD, stageFile, ROUTE_KEY } from './kept.mjs';
 import { ownCacheFile, writeCacheFile, readCacheJson, readCacheText } from './cache-file.mjs';
-import { Worker } from 'node:worker_threads';
+import { Worker } from '#worker-threads';
 export { polygons };
-import fs from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL, fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
-import crypto from 'node:crypto';
-import { resolve, loadRuleSet } from './rules.mjs';
+import fs from '#fs';
+import path from '#path';
+import { pathToFileURL, fileURLToPath } from '#url';
+import crypto from '#crypto';
+import { resolve, loadRuleSet, noRuleSet } from './rules.mjs';
 import {
-  WS,
+  wsRoot,
   config,
   paths,
   printerOf,
@@ -42,9 +45,12 @@ import {
   readOwnText,
   noLinksOut,
   designProject,
+  routeCache,
+  workspace,
+  withWorkspace,
 } from './workspace.mjs';
 import { readLayout, hasLayout, keys, width, depth } from './layout.mjs';
-import { optimised, forDesign, ownResults } from './optimise.mjs';
+import { optimisation, forDesign, ownResults } from './optimise.mjs';
 import * as shapes from '@rulecad/shapes';
 import { designShapes } from './designshapes.mjs';
 import * as flexures from '@rulecad/flexures';
@@ -55,8 +61,11 @@ import { framesContext } from './frames-context.mjs';
 import { resolve as resolveWith } from '@rulecad/variables';
 import { engineId, packageVersion, materialise, files as filesOf, inRelease } from './versions.mjs';
 import { importsIn, projectDigest, designCode } from './design-reads.mjs';
+import { readMaterial, MATERIAL_SETS } from '@rulecad/fixings/internal';
 import { satisfies } from '@rulecad/versions';
-import { plainName, isObjectRefName, isWorkspacePath } from './names.mjs';
+import { plainName, variantName, isObjectRefName, isWorkspacePath } from './names.mjs';
+import { programLimit } from './programs.mjs';
+import { KIT_ALLOWED } from './sandbox-allowed.mjs';
 
 // A kept build's key takes what cad writes in a project itself (the assembly and plate files directly in its
 // assemblies/ folder), which the sandbox never lets a design import, by name alone: so a plate packed again or an
@@ -64,19 +73,27 @@ import { plainName, isObjectRefName, isWorkspacePath } from './names.mjs';
 // package it imports read one for it: the packages' WASM is loaded before it runs, issue #779.)
 const OWN_WRITES = { ownWrites: true };
 
-const require = createRequire(import.meta.url);
-const jscad = require('@jscad/modeling');
-
 // "keyboard/keycap", "keyboard/keycap:oem-r3" (a variant) or a path to the .js or .json
-//   -> { project, name, js, json, dir, variant }
-export function locate(ref) {
-  const [plain, variant] = String(ref).split(':');
-  ref = plain;
+//   -> { project, name, js, json, dir, variant }; options.workspace: the workspace to find it in, else the one the call
+//   runs in
+export function locate(ref, { workspace: w } = {}) {
+  return withWorkspace(w, () => locateHere(ref));
+}
+function locateHere(ref) {
+  // (a Windows path opens with its drive, C:\work\...: that colon is the path's own, and only one after it names a
+  // variant. The path was read as a design "C" before)
+  const [, drive, rest] = /^([a-z]:(?=[\\/]))?([^]*)$/i.exec(String(ref)),
+    [plain, variant] = rest.split(':');
+  ref = `${drive ?? ''}${plain}`;
   let base = ref.replace(/\.(js|json)$/, '');
-  if (!base.includes(path.sep) || !host.exists(`${base}.json`)) {
-    const [project, name] = ref.split('/');
-    if (!project || !name) throw new Error(`name a design as <project>/<object>, e.g. keyboard/keycap (got "${ref}")`);
+  // (a path is written with / on Windows too)
+  if (!(base.includes(path.sep) || base.includes('/')) || !host.exists(`${base}.json`)) {
+    const [project, name, more] = ref.split('/'),
+      twoParts = () => new Error(`name a design as <project>/<object>, e.g. keyboard/keycap (got "${ref}")`);
+    if (!project || !name) throw twoParts();
     base = path.join(paths.project(project), 'objects', plainName(name, 'object name'));
+    // (a third part, home/a/b, is refused too: it was dropped without a word, and home/a read in its place)
+    if (more !== undefined) throw twoParts();
   }
   return designAt(base, variant);
 }
@@ -84,8 +101,19 @@ export function locate(ref) {
 // projects/<name>/, deeper in a project, at the top of the workspace or in another workspace is refused, issue #792.
 // A design in its place is then known by its name, so every later step reads one path for it.)
 const designAt = (base, variant) => {
-  if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`))
-    throw new Error(`no design at ${path.relative(WS, base)}.{js,json}`);
+  variantName(variant); // (refused where it could name another folder, before anything is built or written)
+  if (!host.exists(`${base}.json`) || !host.exists(`${base}.js`)) {
+    // (a design in the same folder a letter or two from the name asked for: the name mistyped, issue #526)
+    const there = host.list(path.dirname(base)),
+      names = there
+        .filter((f) => f.endsWith('.json') && there.includes(`${f.slice(0, -5)}.js`))
+        .map((f) => f.slice(0, -5)),
+      guess = near(path.basename(base), names);
+    throw new CadError(
+      'design.missing',
+      `no design at ${path.relative(wsRoot(), base)}.{js,json}${guess ? `: did you mean "${guess}"?` : ''}`,
+    );
+  }
   const { project, name } = designProject(`${base}.js`, { releases: false }),
     dir = path.join(paths.projects, project);
   base = path.join(dir, 'objects', name);
@@ -114,8 +142,17 @@ export function locateIn(project, name, where) {
 // expression, v.pcb.board_w in code): its variables, and what a board tells the parts around it (board_x, board_y,
 // board_w, board_d, and for code board_holes, board_parts (where each part is) and board_outline, for a shaped board). The object is built (cached) first. "macropad/pcb@^0.2.0" also checks
 // its version; "macropad/pcb@0.2.0" reads that release instead of the working copy.
+/**
+ * Whether a name in a design's uses is another object (project/name, with a slash) rather than a rule set.
+ */
 export const isObjectRef = (u) => String(u).includes('/');
-const building = new Set();
+// (each workspace's own: two open in one process may each build a design of the same name at once, even at one folder,
+// as two workspaces in memory are at /rulecad-memory unless given another; issue #500)
+const building = new WeakMap();
+/**
+ * The numbers of the objects a design uses ("macropad/pcb"), each built first if it must be, as rule sets named after
+ * them: { sets, extra, files }.
+ */
 export async function objectSets(d, object, { trusted = false } = {}) {
   const refs = (object.uses || []).filter(isObjectRef),
     sets = {},
@@ -123,20 +160,22 @@ export async function objectSets(d, object, { trusted = false } = {}) {
     files = []; // the files of the objects it reads as they are now (not a release of theirs): their own and what they read
   // Its rule sets (the entries without a slash) become paths, rules/<name>.json: plain names only, said with the file they're in
   for (const u of object.uses || [])
-    if (!isObjectRef(u)) plainName(u, 'rule set name', `${path.relative(WS, d.json)}, in its "uses"`);
+    if (!isObjectRef(u)) plainName(u, 'rule set name', `${path.relative(wsRoot(), d.json)}, in its "uses"`);
   if (!refs.length) return { sets, extra, files };
-  const self = `${d.project}/${d.name}`;
-  building.add(self);
+  const self = `${d.project}/${d.name}`,
+    w = workspace(),
+    mine = building.get(w) ?? building.set(w, new Set()).get(w);
+  mine.add(self);
   try {
     for (const u of refs) {
       // (from the object's file: a design reference, never a path that locate() would also take)
       if (!isObjectRefName(u))
         throw new Error(
-          `${path.relative(WS, d.json)}: "${u}" in its "uses" is not a design reference. Name another object as <project>/<object>, both plain names (letters, digits, - and _), optionally with :<variant> and @<version>, as keyboard/keycap@^1.0.0`,
+          `${path.relative(wsRoot(), d.json)}: "${u}" in its "uses" is not a design reference. Name another object as <project>/<object>, both plain names (letters, digits, - and _), optionally with :<variant> and @<version>, as keyboard/keycap@^1.0.0`,
         );
       const [ref, want] = u.split('@'),
         exact = /^\d+\.\d+\.\d+$/.test(want || '');
-      if (building.has(ref))
+      if (mine.has(ref))
         throw new Error(
           `${self} and ${ref} read each other's numbers: one of them has to give its numbers to the other, not both`,
         );
@@ -173,12 +212,14 @@ export async function objectSets(d, object, { trusted = false } = {}) {
       }
     }
   } finally {
-    building.delete(self);
+    mine.delete(self);
   }
   return { sets, extra, files: [...new Set(files)].sort() };
 }
 
-// The layouts an object can pick, by name, from its layout variables' choices (built-ins like grid have no file)
+/**
+ * The layouts an object can pick, by name, from its layout variables' choices (built-ins like grid have no file)
+ */
 export function layoutsOf(d, object) {
   const out = {};
   for (const v of Object.values(object.variables || {}))
@@ -189,7 +230,9 @@ export function layoutsOf(d, object) {
   return out;
 }
 
-// The optimised layouts an object's problem variables pick, by name, for v.problems
+/**
+ * The optimised layouts an object's problem variables pick, by name, for v.problems
+ */
 export async function problemsOf(d, object, values) {
   const out = {};
   for (const [name, v] of Object.entries(object.variables || {}))
@@ -197,12 +240,19 @@ export async function problemsOf(d, object, values) {
       const ref = values[name];
       if (!ref || ref === 'none') continue; // a variant that draws without the optimiser (a test rig, or the regions a problem reads)
       if (!out[ref]) {
-        // Optimising here can take an hour on a big solid: say so, why, and (on a terminal) how far it's got
-        const live = process.stderr.isTTY;
+        // Optimising here can take an hour on a big solid: say so (a note), why, and (the command's own workspace, on
+        // a terminal) how far it's got
+        const w = workspace(),
+          live = w.live;
         ownResults();
-        const r = await optimised(d.project, ref, {
-          onRun: (why) =>
-            console.error(`optimising ${ref} (${why}; the result is kept until the problem or the solver changes)…`),
+        // (capped: an optimisation a build needs, on a check or any other command, is held to the memory cap, and refused
+        // past it with optimise.memory)
+        const r = await optimisation(d.project, ref, {
+          capped: true,
+          onRun: (why, estimate) =>
+            w.note(
+              `optimising ${ref} (${why}; the result is kept until the problem or the solver changes): ${estimate}…`,
+            ),
           onStep: (s) => {
             if (live)
               process.stderr.write(
@@ -218,7 +268,9 @@ export async function problemsOf(d, object, values) {
   return out;
 }
 
-// A variant's inputs, under what's set explicitly
+/**
+ * A variant's inputs, under what's set explicitly
+ */
 export function variantSet(d, object, set = {}) {
   if (!d.variant) return set;
   const v = (object.variants || {})[d.variant];
@@ -229,17 +281,19 @@ export function variantSet(d, object, set = {}) {
   return { ...v, ...set };
 }
 
-const CACHE = paths.cache('builds'),
+// (each a function: the folders of the workspace a build works in, which one process may have several of open)
+const CACHE = () => paths.cache('builds'),
   CACHE_VERSION = 8; // (4: a kept build lists the files its design imported, and holds only while they read the same;
 // 5: and says whether the design used v.frames, which a release records; 6: and holds what v.shapes' seats were drawn to;
 // 7: each part's meshes packed, packed.mjs, in a file named with the version: an older version's files are removed;
 // 8: a sandboxed design's list is the tool's own, and its build holds only while its whole project reads the same,
 // but for cad's own plain assemblies/*.json files, counted by name, issue #745: a build kept before, from a list the
 // design's reply gave, is made again once)
-// The autorouter's results too, by its exact input (@rulecad/pcb reads RULECAD_ROUTE_CACHE): a board rebuilt for anything
-// but its routing (a change to the library, its finish, its checks) reuses its route instead of searching again
-if (!process.env.CAD_NO_CACHE) process.env.RULECAD_ROUTE_CACHE ||= paths.cache('routes');
-const source = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
+// The autorouter's results too, by its exact input (routeCache: RULECAD_ROUTE_CACHE, else the workspace's
+// .cache/routes): a board rebuilt for anything but its routing (a change to the library, its finish, its checks) reuses
+// its route instead of searching again
+// (cad's own modules, read through the host: lib/<file>, by a path from this module or a file URL)
+const source = (f) => host.readText(fileURLToPath(new URL(f, import.meta.url)));
 // What every build is made with: this code, the shape helpers and JSCAD's version (an upgrade rebuilds everything);
 // boards also with the board engine (engineId: its code and tscircuit's version), loaded only for boards
 /**
@@ -258,49 +312,75 @@ export const BUILD_MODULES = Object.freeze([
   'packed.mjs', // how a kept build's meshes are written and read back
   'sandbox-run.mjs', // the sandbox's runner: a sandboxed design's v, bound by its own copy of the binding code
 ]);
-const shapesDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/shapes'))),
-  flexuresDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/flexures'))),
-  gearsDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/gears'))),
-  motorsDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/motors'))),
-  framesDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/frames'))),
-  fixingsDir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/fixings')));
+// The helper packages' folders, found the first time a salt is worked out from their sources (never as this module
+// loads: a page has no folders to find, and reads the salts from cad's digest, below)
+let dirs = null;
+const helperDirs = () => {
+  if (dirs) return dirs;
+  const dirOf = (name) => path.dirname(kitFile(name));
+  const flexuresDir = dirOf('@rulecad/flexures');
+  dirs = {
+    shapesDir: dirOf('@rulecad/shapes'),
+    flexuresDir,
+    gearsDir: dirOf('@rulecad/gears'),
+    motorsDir: dirOf('@rulecad/motors'),
+    framesDir: dirOf('@rulecad/frames'),
+    fixingsDir: dirOf('@rulecad/fixings'),
+    feaDir: path.dirname(resolveFrom('@rulecad/fea', path.join(flexuresDir, 'package.json'))), // (flexures' own, wherever npm put it)
+    // every package of the kit a sandboxed design may import by name (sandbox-allowed.mjs), each as cad itself finds
+    // it: the copy the sandbox's import hook hands a design (sandbox-hooks.mjs homesOf)
+    importedDirs: KIT_ALLOWED.map(dirOf),
+  };
+  return dirs;
+};
 // (every module of a helper package but its tests: they change nothing a design builds; nor a dot-file, which is a
 // package's tests writing a scratch module beside its sources, there for a moment and gone mid-read)
 const helperSources = (dir, read = source) =>
-  fs
-    .readdirSync(dir)
+  host
+    .list(dir)
     .filter((f) => f.endsWith('.mjs') && f !== 'test.mjs' && !f.startsWith('.'))
     .sort()
     .map((f) => read(pathToFileURL(path.join(dir, f)).href))
     .join('');
-const feaDir = path.dirname(
-  createRequire(pathToFileURL(path.join(flexuresDir, 'package.json')).href).resolve('@rulecad/fea'),
-); // (flexures' own, wherever npm put it)
 // The kit's rule sets a helper package's modules import (fixings' threads, pins and magnets; motors' motors and
-// drivers; frames' profiles, slots and fittings): { '@rulecad/rules/<file>.json': its text }, each read where that
+// drivers; frames' profiles, slots and fittings): { '@rulecad/rules/<file>.mjs': its text }, each read where that
 // package finds it. A design that calls the helper is made from those figures as much as from its code, and they are
 // not the workspace's rules/ that a build's key reads by name: a release of @rulecad/rules that corrects one builds
-// again. Only the files imported, so a release that changes another set (a keyboard's) keeps every build.
-const KIT_FIGURE = /^import\s[^;]*?\sfrom\s+'(@rulecad\/rules\/[^']+\.json)'/gm;
+// again. Only the files imported, so a release that changes another set (a keyboard's) keeps every build. A set is
+// imported as the module made from its .json (m3.mjs, issue #508: a JSON module does not load from a CDN) or, as
+// before, as the .json itself: either is read. Most sets are not imported up front but loaded when asked (issue #509),
+// each named by a line of the package's generated index (its rule-index.mjs, where each set's line ends in a load
+// function that imports @rulecad/rules/<set>.mjs): every set the index can load is read too, so a corrected thread or
+// profile builds again whether or not the design happened to load it.
+const KIT_FIGURE =
+  /^import\s[^;]*?\sfrom\s+'(@rulecad\/rules\/[^']+\.(?:json|mjs))'|^\s*"[^"]+":\s*\{[^\n]*\bload:\s*\(\)\s*=>\s*import\('(@rulecad\/rules\/[^']+\.mjs)'\)/gm;
 function kitFigures(dir) {
-  const find = createRequire(pathToFileURL(path.join(dir, 'package.json')).href),
+  const from = path.join(dir, 'package.json'),
     out = {};
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.mjs') && x !== 'test.mjs' && !x.startsWith('.')))
-    for (const [, spec] of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(KIT_FIGURE))
-      out[spec] ??= fs.readFileSync(find.resolve(spec), 'utf8');
+  for (const f of host.list(dir).filter((x) => x.endsWith('.mjs') && x !== 'test.mjs' && !x.startsWith('.')))
+    for (const [, imported, indexed] of host.readText(path.join(dir, f)).matchAll(KIT_FIGURE)) {
+      const spec = imported ?? indexed;
+      out[spec] ??= host.readText(resolveFrom(spec, from));
+    }
   return out;
 }
 /**
  * What every build is made with, besides its own design and rules: cad's code that runs it (this module and
  * BUILD_MODULES), the code of the helper packages a design calls (frames, shapes, flexures, gears, motors, fixings, and
- * fea under flexures), the kit's rule sets those packages import their figures from (@rulecad/rules), and JSCAD's
- * version.
+ * fea under flexures) and of every other package of the kit a design may import (KIT_ALLOWED in sandbox-allowed.mjs:
+ * topopt, robots, printcheck and the rest, so that an upgrade of one makes a build that imported it again), the kit's
+ * rule sets those packages import their figures from (@rulecad/rules), and JSCAD's version.
  * @param {(file: string) => string} [read] reads a module's text, given its path from this module or its file URL
  * (tests read an edited copy)
  * @returns {{ sources: string, figures: Record<string, string>, jscad: string }}
  */
 export function buildInputs(read = source) {
-  const helpers = [framesDir, shapesDir, flexuresDir, gearsDir, motorsDir, fixingsDir, feaDir];
+  const { framesDir, shapesDir, flexuresDir, gearsDir, motorsDir, fixingsDir, feaDir, importedDirs } = helperDirs();
+  // (each folder once: the six helpers and fea are among the packages a design may import, where cad and flexures
+  // find the same copy)
+  const helpers = [
+    ...new Set([framesDir, shapesDir, flexuresDir, gearsDir, motorsDir, fixingsDir, feaDir, ...importedDirs]),
+  ];
   // (each file once; where two packages find two copies that read differently, both)
   const figures = {};
   for (const [spec, text] of helpers.flatMap((dir) => Object.entries(kitFigures(dir))))
@@ -323,11 +403,11 @@ export function buildInputs(read = source) {
  * @param {ReturnType<typeof buildInputs>} inputs @returns {string}
  */
 export const buildSaltOf = (inputs) => crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
-// (as one digest, so each build's key hashes a line and not a megabyte of source; worked out on the first build of a
-// run and kept, not as this module loads: a command that builds nothing, cad status or cad set, never reads the
-// helper packages' sources, issue #515)
+// (as one digest, so each build's key hashes a line and not a megabyte of source; read from cad's digest where cad is
+// installed as a package, else worked out on the first build of a run and kept, not as this module loads: a command
+// that builds nothing, cad status or cad set, never reads the helper packages' sources, issue #515)
 let own = null;
-const buildSalt = () => (own ??= buildSaltOf(buildInputs())); // every shapes module, not just its entry
+const buildSalt = () => (own ??= packageDigest()?.build ?? buildSaltOf(buildInputs())); // every shapes module, not just its entry
 // A lamina's slow stages (the physics, the flood's probe) are kept apart from the builds, keyed by the library's code
 // and their own inputs, so a build that changes only what comes after them (a strap, a check, a rule's words) has them
 // at once: .cache/stages/. A design in the sandbox can't write them, so the sandbox hands them back and the tool writes
@@ -343,14 +423,13 @@ const buildSalt = () => (own ??= buildSaltOf(buildInputs())); // every shapes mo
 // the stages reach fixings only through core.mjs's re-export of snapPin, which no stage calls; a design's own figures
 // come in with the stage's inputs). cache-salts.test.mjs holds it so: a stage that came to read a kit figure would
 // need that rule set in this salt, as a build's key has (buildInputs).
-const nextTo = (name, dir) =>
-  path.dirname(createRequire(pathToFileURL(path.join(dir, 'package.json')).href).resolve(name));
+const nextTo = (name, dir) => path.dirname(resolveFrom(name, path.join(dir, 'package.json')));
 // (a package's version as installed where `dir` finds it, by its package.json, which manifold-3d does not export;
 // 'none' where it is not installed)
 function installedVersion(name, dir) {
-  for (const at of createRequire(pathToFileURL(path.join(dir, 'package.json')).href).resolve.paths(name) ?? []) {
+  for (const at of lookupPaths(name, path.join(dir, 'package.json'))) {
     const f = path.join(at, name, 'package.json');
-    if (fs.existsSync(f)) return JSON.parse(fs.readFileSync(f, 'utf8')).version;
+    if (host.exists(f)) return JSON.parse(host.readText(f)).version;
   }
   return 'none';
 }
@@ -360,6 +439,7 @@ function installedVersion(name, dir) {
  * @returns {{ sources: string[], versions: Record<string, string> }}
  */
 export function stageInputs() {
+  const { flexuresDir, feaDir } = helperDirs();
   const fixings = nextTo('@rulecad/fixings', flexuresDir);
   return {
     sources: [
@@ -377,10 +457,106 @@ export function stageInputs() {
  * @param {ReturnType<typeof stageInputs>} inputs @returns {string}
  */
 export const stageSaltOf = (inputs) => crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex');
-const STAGES = paths.cache('stages');
+const STAGES = () => paths.cache('stages');
 // (worked out the first time a design's stages are looked up, and kept for the run: as buildSalt)
 let stageSaltKept = null;
-const stageSalt = () => (stageSaltKept ??= stageSaltOf(stageInputs()));
+const stageSalt = () => (stageSaltKept ??= packageDigest()?.stage ?? stageSaltOf(stageInputs()));
+
+// cad's digest (build-digest.json, issue #501): the two salts above as they were worked out when cad was packed for
+// npm (scripts/build-digest.mjs, its prepack script), with the versions of the packages they were worked out from. Read
+// where cad is installed as a package (its folder in a node_modules folder: so never in a checkout of the repository,
+// whose sources change under it), and only while each of those packages is installed at that version, as a published
+// version's files never change; else the salts are worked out from the sources. A page reads it through its host
+// (host.mjs kitFile), with nothing to work them out from.
+let digestKept;
+// (the packages the salts were worked out from before a design could import more of the kit, issue #511)
+/** @type {[string, string | null][]} */
+const DIGEST_FIRST = [
+  ['@rulecad/cad', null],
+  ['@rulecad/frames', null],
+  ['@rulecad/shapes', null],
+  ['@rulecad/flexures', null],
+  ['@rulecad/gears', null],
+  ['@rulecad/motors', null],
+  ['@rulecad/fixings', null],
+  ['@rulecad/rules', null],
+  ['@jscad/modeling', null],
+  ['@rulecad/fea', '@rulecad/flexures'],
+  ['@rulecad/fixings', '@rulecad/flexures'],
+  ['@rulecad/gears', '@rulecad/flexures'],
+  ['manifold-3d', '@rulecad/flexures'],
+  ['@jscad/modeling', '@rulecad/flexures'],
+];
+/**
+ * The packages each salt is worked out from, by where design.mjs finds them: [name, the package whose folder it is
+ * found from (null: cad's own)]. What cad's digest records the versions of (digestVersions), and holds to. Every
+ * package of the kit a design may import is among them, as cad finds it (KIT_ALLOWED: its code is in the build's salt).
+ * @type {readonly [string, string | null][]}
+ */
+export const DIGEST_PACKAGES = Object.freeze([
+  ...DIGEST_FIRST,
+  ...KIT_ALLOWED.filter((name) => !DIGEST_FIRST.some(([n, from]) => n === name && from === null)).map(
+    (name) => /** @type {[string, null]} */ ([name, null]),
+  ),
+]);
+/**
+ * The versions of DIGEST_PACKAGES as installed now: { 'name<from': version } ('none' where one is not installed).
+ * @returns {Record<string, string>}
+ */
+export function digestVersions() {
+  const cadDir = path.dirname(kitFile('@rulecad/cad/package.json'));
+  return Object.fromEntries(
+    DIGEST_PACKAGES.map(([name, from]) => [
+      `${name}<${from ?? '@rulecad/cad'}`,
+      name === '@rulecad/cad'
+        ? JSON.parse(host.readText(path.join(cadDir, 'package.json'))).version
+        : installedVersion(name, from ? path.dirname(kitFile(from)) : cadDir),
+    ]),
+  );
+}
+/**
+ * cad's digest as it works out now, from the sources: { format, build, stage, versions }, which
+ * scripts/build-digest.mjs writes as cad is packed.
+ * @returns {{ format: string, build: string, stage: string, versions: Record<string, string> }}
+ */
+export const makeDigest = () => ({
+  format: DIGEST_FORMAT,
+  build: buildSaltOf(buildInputs()),
+  stage: stageSaltOf(stageInputs()),
+  versions: digestVersions(),
+});
+const DIGEST_FORMAT = 'rulecad.build-digest/1';
+/**
+ * The salts a digest's text gives, where it is one cad wrote (its format, two salts) and every version it records is
+ * the one installed now (`now`: digestVersions(), or null where the host can't look, as a page's can't); else null.
+ * @param {string} text @param {Record<string, string> | null} now @returns {{ build: string, stage: string } | null}
+ */
+export function readDigest(text, now) {
+  let d;
+  try {
+    d = JSON.parse(text);
+  } catch {
+    return null; // (one that doesn't read: the salts from the sources, slower and never wrong)
+  }
+  const hex = (x) => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x);
+  if (d?.format !== DIGEST_FORMAT || !hex(d.build) || !hex(d.stage) || !d.versions || typeof d.versions !== 'object')
+    return null;
+  if (now && Object.keys(now).some((k) => now[k] !== d.versions[k])) return null;
+  return { build: d.build, stage: d.stage };
+}
+/**
+ * cad's digest where it holds (above), else null: the salts are then worked out from the sources.
+ * @returns {{ build: string, stage: string } | null}
+ */
+export function packageDigest() {
+  if (digestKept !== undefined) return digestKept;
+  const file = kitFile('@rulecad/cad/build-digest.json');
+  const installed = file.split(/[\\/]/).includes('node_modules');
+  // (a page can't look up what is installed: it reads the digest that came with the files it holds)
+  digestKept =
+    installed && host.exists(file) ? readDigest(host.readText(file), host.lookupPaths ? digestVersions() : null) : null;
+  return digestKept;
+}
 // (a cache file is written only where it and every folder between it and the workspace are a plain file and plain
 // folders, or not there yet, and whole: cache-file.mjs ownCacheFile and writeCacheFile)
 // The files of the workspace a design imported (its project's helpers: lid.js's ./box.js), as each reads now: { path in
@@ -397,7 +573,7 @@ function importHashes(files) {
     try {
       out[f] = crypto
         .createHash('sha256')
-        .update(readOwnText(path.resolve(WS, f)))
+        .update(readOwnText(path.resolve(wsRoot(), f)))
         .digest('hex');
     } catch {
       return null;
@@ -409,16 +585,11 @@ const sameHashes = (a, b) =>
   !!a && !!b && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((f) => a[f] === b[f]);
 // (a path inside the workspace, with forward slashes, as importHashes takes them: Node names an imported file by its
 // real path, so a workspace reached through a link, /var for /private/var, is matched by its real path too)
-let realWS = null;
 function inWorkspace(f) {
   const leaves = (rel) => rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
-  let rel = path.relative(WS, f);
+  let rel = path.relative(wsRoot(), f);
   if (leaves(rel)) {
-    try {
-      realWS ||= fs.realpathSync(WS);
-    } catch {
-      realWS = WS;
-    }
+    const realWS = workspace().real();
     if (!leaves(path.relative(realWS, f))) rel = path.relative(realWS, f);
   }
   return rel.split(path.sep).join('/');
@@ -441,7 +612,7 @@ const designFolder = (dir, d, code) =>
     dir,
     `${crypto
       .createHash('sha256')
-      .update(`kept 2\n${path.relative(WS, path.resolve(d.js)).split(path.sep).join('/')}`)
+      .update(`kept 2\n${path.relative(wsRoot(), path.resolve(d.js)).split(path.sep).join('/')}`)
       .digest('hex')
       .slice(0, 16)}-${code ? code.digest.slice(0, 32) : 'trusted'}`,
   );
@@ -499,7 +670,7 @@ function clearOldFolders(top) {
   oldCleared.add(top);
   for (const f of host.list(top))
     if (/^[0-9a-f]{16}$/.test(f)) emptyFolder(path.join(top, f));
-    else if (top === STAGES && f.endsWith('.json') && ownCacheFile(path.join(top, f)))
+    else if (top === STAGES() && f.endsWith('.json') && ownCacheFile(path.join(top, f)))
       try {
         host.remove(path.join(top, f));
       } catch {
@@ -557,15 +728,15 @@ function makeRoom(top, dir, n, held) {
 // tool has checked the run against that code, heldPuts)
 function stageStore(d, code, held) {
   if (held && !code) return null; // (a sandboxed design whose code can't be read keeps no stages, nor reads any)
-  const dir = designFolder(STAGES, d, held ? code : null);
+  const dir = designFolder(STAGES(), d, held ? code : null);
   const write = (k, text) => {
     const f = stageFile(dir, k);
     if (!f || !ownCacheFile(f)) return;
     try {
-      clearOldFolders(STAGES);
-      dropVersions(STAGES, dir);
+      clearOldFolders(STAGES());
+      dropVersions(STAGES(), dir);
       prune(dir, STAGES_KEEP);
-      if (makeRoom(STAGES, dir, Buffer.byteLength(text, 'utf8'), STAGES_HELD)) writeCacheFile(f, text);
+      if (makeRoom(STAGES(), dir, utf8Length(text), STAGES_HELD)) writeCacheFile(f, text);
     } catch {
       // (a cache that can't be written is only slower)
     }
@@ -579,7 +750,7 @@ function stageStore(d, code, held) {
     // same check, sandbox.mjs)
     get: (k) => {
       const f = stageFile(dir, k);
-      if (!f || process.env.CAD_NO_CACHE) return undefined;
+      if (!f || env.CAD_NO_CACHE) return undefined;
       return readCacheText(f);
     }, // (CAD_NO_CACHE: computed afresh, and kept)
     ...heldPuts(write, held),
@@ -595,7 +766,7 @@ const STAGES_KEEP = 60, // (a launcher's physics is 5 MB, its probe 9; a reply m
 // that design alone, as its code reads now (designFolder), never by another board, another workspace or a later
 // version of the design. None with CAD_NO_CACHE.
 const routeStore = (d, code) => {
-  const shared = process.env.RULECAD_ROUTE_CACHE;
+  const shared = routeCache();
   if (!shared || !code) return null;
   const top = paths.cache('routes'),
     dir = designFolder(top, d, code);
@@ -606,7 +777,7 @@ const routeStore = (d, code) => {
       clearOldFolders(top);
       dropVersions(top, dir);
       prune(dir, ROUTES_KEEP);
-      if (makeRoom(top, dir, Buffer.byteLength(text, 'utf8'), ROUTES_HELD)) writeCacheFile(f, text);
+      if (makeRoom(top, dir, utf8Length(text), ROUTES_HELD)) writeCacheFile(f, text);
     } catch {
       // (a cache that can't be written is only slower)
     }
@@ -635,11 +806,34 @@ const sharedRoutes = (dir) => {
     },
   };
 };
+/**
+ * The route cache the board engine is given (@rulecad/pcb routeStore): one store for the process, which reads and
+ * writes the route cache of the workspace each lookup runs in (routeCache, asked at the lookup). The engine keeps one
+ * store for the whole process, so a store of one workspace's folder, set as a board was built there, was used by a
+ * board building in another workspace open at the same time, which then read and wrote its routes in the first one's
+ * .cache/routes (issue #500).
+ */
+export const boardRoutes = {
+  /** @param {string} k @returns {string | undefined} */
+  get: (k) => {
+    const shared = routeCache();
+    return shared ? sharedRoutes(shared).get(k) : undefined;
+  },
+  /** @param {string} k @param {string} text */
+  put: (k, text) => {
+    const shared = routeCache();
+    if (shared) sharedRoutes(shared).put(k, text);
+  },
+};
+/**
+ * The board engine, @rulecad/pcb, loaded when a board is first built, with its route cache set up; a missing install
+ * is said in plain words.
+ */
 export const pcbEngine = () =>
-  import('@rulecad/pcb').then(
+  import('#pcb').then(
     (pcb) => {
-      const shared = process.env.RULECAD_ROUTE_CACHE;
-      pcb.routeStore?.(shared ? sharedRoutes(shared) : null);
+      // (none with CAD_NO_CACHE and no RULECAD_ROUTE_CACHE, which hold for the whole process)
+      pcb.routeStore?.(routeCache() ? boardRoutes : null);
       return pcb;
     },
     (e) => {
@@ -653,13 +847,19 @@ let kitRules = null;
 /**
  * What v.fixings is bound to (lib/fixings.mjs): the workspace's own rule sets by name (a release's own, where it is
  * one: its threads and materials are used before the kit's), the project's printer as a rule set with its values
- * worked out, and the project's material (a release's, as it was then). With a hash of all of it and of the kit's
- * sets: a build that called v.fixings is made from these too, so its cache holds only while they stand. And the files
+ * worked out, and the material its parts are drawn for (a release's, as it was then). With a hash of all of it and of
+ * the kit's sets: a build that called v.fixings is made from these too, so its cache holds only while they stand. And the files
  * it read them from: a release records those of the workspace, so a changed thread set counts as a change.
  * @param {{ project: string, dir: string, rulesDir?: string, tree?: string }} d the design (a release's, materialised)
- * @returns {{ context: { sets: object, printer: object | null, material: string | null }, hash: string, files: string[] }}
+ * @param {string | null} [itsOwn] the material the object names for itself ("material" in its json), as written: what
+ *   v.fixings draws in it is drawn for that, not for the project's (issue #995)
+ * @returns {{ context: { sets: object, printer: object | null, material: string | null, plastic?: string },
+ *   hash: string, files: string[], unread: string | null }} material: the object's own where it names one, else the
+ *   project's, by the name the kit's reader reads it as (@rulecad/fixings readMaterial); plastic: the project's, where
+ *   material is a metal; unread: the object's own name where nothing in it is known, or it says only "plastic", and the
+ *   project's stands in for it
  */
-export function fixingsContext(d) {
+export function fixingsContext(d, itsOwn = null) {
   const dir = d.rulesDir || RULE_DIRS[0],
     sets = {},
     text = [],
@@ -685,7 +885,7 @@ export function fixingsContext(d) {
     peek = (n) => {
       plainName(n, 'rule set name');
       const f = [dir, ...RULE_DIRS].map((x) => path.join(x, `${n}.json`)).find((x) => host.exists(x));
-      if (!f) throw new Error(`no rule set "${n}" (rules/${n}.json)`);
+      if (!f) throw new Error(noRuleSet(n, [dir, ...RULE_DIRS]));
       files.push(f);
       return readJson(f);
     };
@@ -705,7 +905,7 @@ export function fixingsContext(d) {
   if (set) {
     // A set that is there but does not resolve (a bad reference) is refused, saying why: dropped, the design was drawn
     // for no printer, and the print check then said there was none rather than what is wrong with it (issue #524)
-    const where = path.relative(WS, files.at(-1)); // (peek's: the set's file)
+    const where = path.relative(wsRoot(), files.at(-1)); // (peek's: the set's file)
     let values;
     try {
       values = resolveWith({ uses: [name] }, { load: peek }).values[name];
@@ -724,41 +924,70 @@ export function fixingsContext(d) {
       ),
     };
   }
-  let material = null;
-  try {
-    const f = path.join(projectDir, 'project.json');
-    if (host.exists(f))
-      material =
-        String(readJson(f).material || '')
-          .trim()
-          .toLowerCase()
-          .split(/\s/)[0] || null;
-  } catch {
-    // (a project.json that can't be read is cad check's to name: no material here)
-  }
-  kitRules ||= (() => {
-    const k = RULE_DIRS.at(-1);
-    return crypto
-      .createHash('sha256')
-      .update(
-        fs
-          .readdirSync(k)
-          .filter((f) => f.endsWith('.json'))
-          .sort()
-          .map((f) => fs.readFileSync(path.join(k, f), 'utf8'))
-          .join(''),
-      )
-      .digest('hex');
-  })();
-  const context = { sets, printer, material };
+  kitRules ||= readKitRules();
+  // (the kit's materials fixings holds no set of itself, TPU among them, are handed to it with the workspace's sets, so
+  // it knows every material the kit has figures for; a workspace's own set of a name comes before the kit's)
+  for (const [n, s] of Object.entries(kitRules.materials)) if (!Object.hasOwn(sets, n)) sets[n] = s;
+  const { material, plastic, unread } = materialFor(projectDir, itsOwn, sets);
+  const context = { sets, printer, material, ...(plastic ? { plastic } : {}) };
   return {
     context,
     files: [...new Set(files)].sort(),
     hash: crypto
       .createHash('sha256')
-      .update(JSON.stringify([text, printer, material, kitRules]))
+      .update(JSON.stringify([text, printer, material, kitRules.hash, ...(plastic ? [plastic] : [])]))
       .digest('hex')
       .slice(0, 24),
+    unread,
+  };
+}
+// The material v.fixings draws for: the object's own name for it (itsOwn, as written) where the kit's reader reads it
+// among the sets, else the project's (project.json's, as it is written there where nothing in it is known; "plastic"
+// alone names none, so a part's is the project's and a project's is PLA). For a metal, the project's plastic too, which
+// a bolt printed for the part is in. And the object's own name where it was not read
+function materialFor(projectDir, itsOwn, sets) {
+  const readIn = (said) => (said ? readMaterial(said, sets) : null),
+    bare = (r) => r?.cls === 'plastic' && !r.set,
+    said = typeof itsOwn === 'string' && itsOwn.trim() ? itsOwn.trim() : null,
+    its = readIn(said),
+    read = its && !bare(its) ? its : null;
+  let project = null;
+  try {
+    const f = path.join(projectDir, 'project.json');
+    if (host.exists(f)) project = String(readJson(f).material || '').trim() || null;
+  } catch {
+    // (a project.json that can't be read is cad check's to name: no material here)
+  }
+  const stands = readIn(project),
+    whole = bare(stands) ? 'pla' : (stands?.name ?? project?.toLowerCase() ?? null),
+    metal = read && read.cls !== 'plastic';
+  return {
+    material: read?.name ?? whole,
+    ...(metal && stands?.cls === 'plastic' ? { plastic: whole } : {}),
+    unread: read ? null : said,
+  };
+}
+// The kit's own rule sets, read once: the hash of them all, and the materials among them (a strength, a modulus and a
+// density) that @rulecad/fixings holds no set of its own for
+function readKitRules() {
+  const k = RULE_DIRS.at(-1),
+    texts = host
+      .list(k)
+      .filter((f) => f.endsWith('.json'))
+      .sort()
+      .map((f) => [f.slice(0, -5), host.readText(path.join(k, f))]);
+  const materials = {};
+  for (const [n, t] of texts) {
+    if (Object.hasOwn(MATERIAL_SETS, n) || !/"modulus"/.test(t)) continue;
+    const s = JSON.parse(t);
+    if (['strength', 'modulus', 'density'].every((r) => typeof s.rules?.[r]?.value === 'number')) materials[n] = s;
+  }
+  return {
+    hash: crypto
+      .createHash('sha256')
+      .update(texts.map(([, t]) => t).join(''))
+      .digest('hex'),
+    materials,
   };
 }
 
@@ -779,19 +1008,19 @@ export const booleans = (object) => {
     );
   if (object.engine === 'manifold') return 'manifold';
   if (object.engine === 'pcb') return 'jscad';
-  if (process.env.CAD_ENGINE) return process.env.CAD_ENGINE;
+  if (env.CAD_ENGINE) return env.CAD_ENGINE;
   if (object.engine === 'jscad' || config.engine !== 'manifold') return 'jscad';
   if (manifoldInstalled()) return 'manifold';
-  if (!toldNoManifold) {
-    toldNoManifold = true;
-    process.stderr.write(
-      `Note: cad.config.json asks for the Manifold engine, but manifold-3d isn't installed here, so designs are built with JSCAD (slower, and its seams can read as overlaps). To use Manifold: npm install manifold-3d (in ${WS}). To keep JSCAD and not be told again: "engine": "jscad" in cad.config.json\n`,
+  if (!toldNoManifold.has(workspace())) {
+    toldNoManifold.add(workspace()); // (once for each workspace: each has its own cad.config.json)
+    workspace().note(
+      `Note: cad.config.json asks for the Manifold engine, but manifold-3d isn't installed here, so designs are built with JSCAD (slower, and its seams can read as overlaps). To use Manifold: npm install manifold-3d (in ${wsRoot()}). To keep JSCAD and not be told again: "engine": "jscad" in cad.config.json`,
     );
   }
   return 'jscad';
 };
-let toldNoManifold = false,
-  manifoldThere = null;
+const toldNoManifold = new WeakSet();
+let manifoldThere = null;
 // (found where the boolean engine looks for it, without loading it: a workspace's packages sit side by side)
 function manifoldInstalled() {
   if (manifoldThere == null)
@@ -804,6 +1033,9 @@ function manifoldInstalled() {
   return manifoldThere;
 }
 
+/**
+ * A design's object file read, with its older fields read under their new names (display as mirror).
+ */
 export const readObject = (d) => {
   const o = readJson(d.json);
   if (o.display && !o.mirror) o.mirror = o.display;
@@ -812,10 +1044,15 @@ export const readObject = (d) => {
 };
 
 // A design that doesn't parse: JavaScript's own error says what it met but not where, so ask Node to check the file
-// and add the line it stopped at
+// and add the line it stopped at. Node only reads the one file, so it is given a few seconds (programLimit): where it
+// has not answered by then it is stopped, and the error is said as it is, without its line
 function syntaxAt(e, d) {
   if (e?.name !== 'SyntaxError' || e.line || host.name !== 'node') return e;
-  const r = spawnSync(process.execPath, ['--check', d.js], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['--check', d.js], {
+    encoding: 'utf8',
+    timeout: programLimit('parse'),
+    killSignal: 'SIGKILL',
+  });
   const m = r.status ? String(r.stderr).match(/^(?:file:\/\/)?.*?:(\d+)\r?\n(.*)\r?\n/) : null;
   if (m) {
     e.line = Number(m[1]);
@@ -846,14 +1083,14 @@ function mayRunHere(d, trusted) {
       }
     }; // (one folder by any spelling: a link, /var and /private/var)
     const outside = (f) => {
-      const where = path.relative(real(WS), real(f));
+      const where = path.relative(real(wsRoot()), real(f));
       return where === '..' || where.startsWith(`..${path.sep}`) || path.isAbsolute(where);
     };
     const away = [d.json, d.js].find(outside); // (the .js is the code that runs: a link to one elsewhere is elsewhere)
-    if (away && process.env.CAD_TRUST !== '1') {
+    if (away && env.CAD_TRUST !== '1') {
       throw Object.assign(
         new Error(
-          `${real(away)} is a design outside this workspace (${WS}): this workspace's trust covers only its own designs. Run it from its own workspace (cd there, read its designs, and run cad trust there if you trust them); until then, it isn't run`,
+          `${real(away)} is a design outside this workspace (${wsRoot()}): this workspace's trust covers only its own designs. Run it from its own workspace (cd there, read its designs, and run cad trust there if you trust them); until then, it isn't run`,
         ),
         { code: 'workspace.untrusted' },
       );
@@ -863,7 +1100,7 @@ function mayRunHere(d, trusted) {
   if (trusted === true) return;
   throw Object.assign(
     new Error(
-      `${path.relative(WS, d.json).split(path.sep).join('/')} would run in the tool's own process, without the sandbox: this workspace is held ${host.name === 'memory' ? 'in memory' : `by the ${host.name} host`}, where designs can't be sandboxed${host.runDesign ? ' (this Node has no permission model)' : ''}. Build it with { trusted: true } only if you trust its designs; until then, it isn't run`,
+      `${path.relative(wsRoot(), d.json).split(path.sep).join('/')} would run in the tool's own process, without the sandbox: this workspace is held ${host.name === 'memory' ? 'in memory' : `by the ${host.name} host`}, where designs can't be sandboxed${host.runDesign ? ' (this Node has no permission model)' : ''}. Build it with { trusted: true } only if you trust its designs; until then, it isn't run`,
     ),
     { code: 'workspace.untrusted' },
   );
@@ -881,10 +1118,11 @@ async function boardBuild(pcb, board, values, object, d, until = null) {
   Object.assign(values, pcb.outputs(board.circuit, board.matrix));
   const meshes = {};
   const inWs = (file) => {
-    // (on Node's file system, by real paths: /var and /private/var are one folder, a link out is out)
-    if (host.name !== 'node') return true;
+    // (on the disc, by real paths: /var and /private/var are one folder, a link out is out; for any host but a workspace
+    // in memory, as workspace.mjs ownFile)
+    if (writesInMemory()) return true;
     try {
-      const rel = path.relative(fs.realpathSync(WS), fs.realpathSync(file));
+      const rel = path.relative(fs.realpathSync(wsRoot()), fs.realpathSync(file));
       return !!rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..');
     } catch {
       return false;
@@ -893,8 +1131,8 @@ async function boardBuild(pcb, board, values, object, d, until = null) {
   for (const c of board.circuit.filter((e) => e.type === 'cad_component' && e.rulecad_model?.mesh)) {
     const f = c.rulecad_model.mesh;
     if (typeof f !== 'string' || f in meshes) continue;
-    const file = path.resolve(WS, f),
-      rel = path.relative(WS, file);
+    const file = path.resolve(wsRoot(), f),
+      rel = path.relative(wsRoot(), file);
     const plainPath =
       f.endsWith('.json') && !path.isAbsolute(f) && rel && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..');
     meshes[f] = plainPath && host.exists(file) && inWs(file) ? JSON.parse(host.readText(file)).triangles : null;
@@ -988,7 +1226,7 @@ export async function boardChecks(b, d) {
 // (a file's path inside the workspace, or inside the release a design was materialised from, else null: the kit's own)
 const inside = (d, f) => {
   const r = path
-    .relative(d.tree || WS, f)
+    .relative(d.tree || wsRoot(), f)
     .split(path.sep)
     .join('/');
   return isWorkspacePath(r) ? r : null;
@@ -1013,6 +1251,16 @@ function readsOf(d, { imports, fixings, frames, also, framed, fixed }) {
   };
 }
 
+// The material a design's own json names, as written, or null where it names none (or can't be read, said elsewhere)
+const ownMaterialOf = (d) => {
+  try {
+    const m = readObject(d).material;
+    return typeof m === 'string' ? m : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * The text of each file a design read besides its own, as a release's record names them (lib/versions.mjs: the files
  * its design imported, and, where it called v.fixings or v.frames, the rule sets those read and the project's material),
@@ -1023,7 +1271,7 @@ function readsOf(d, { imports, fixings, frames, also, framed, fixed }) {
  * @returns {Record<string, string | null>} by path inside the workspace
  */
 export function readTexts(d, reads) {
-  const top = d.tree || WS,
+  const top = d.tree || wsRoot(),
     out = {};
   const text = (f) => {
     try {
@@ -1033,21 +1281,30 @@ export function readTexts(d, reads) {
     }
   };
   for (const f of reads.files) out[f] = text(f);
-  const fx = reads.fixings ? fixingsContext(d) : null;
+  const itsOwn = reads.fixings ? ownMaterialOf(d) : null,
+    fx = reads.fixings ? fixingsContext(d, itsOwn) : null;
   const sets = [...(fx ? fx.files : []), ...(reads.frames ? framesContext(d.rulesDir || RULE_DIRS[0]).files : [])]
     .map((f) => inside(d, f))
     .filter(Boolean);
   for (const f of sets.sort()) out[f] = text(f);
   if (fx) {
-    // (the project's material and printer, which v.fixings draws for: a project.json with another printer is a change)
-    out[`projects/${d.project}/project.json: material`] = fx.context.material;
+    // (the material and the printer v.fixings draws for: the object's own material where it names one the kit reads,
+    // else the project's. A project.json with another printer is a change)
+    out[
+      itsOwn && !fx.unread
+        ? `projects/${d.project}/objects/${d.name}.json: material`
+        : `projects/${d.project}/project.json: material`
+    ] = fx.context.material;
+    if (fx.context.plastic) out[`projects/${d.project}/project.json: material`] = fx.context.plastic;
     out[`projects/${d.project}/project.json: printer`] = fx.context.printer?.name ?? null;
   }
   return out;
 }
 
-// build(design, set, { mirror, trusted }) -> { object, values, entries, parts, polygons (for the mirror), triangles (for checks and export), fixings? }
+// build(design, set, { mirror, trusted, workspace }) -> { object, values, entries, parts, polygons (for the mirror), triangles (for checks and export), fixings? }
 //   trusted: the caller trusts the design, for a host other than Node's file system (memoryHost): run it in this process, not the sandbox (runsHere)
+//   workspace: the workspace to build in (workspace.mjs openWorkspace), else the one the call runs in: its rule sets,
+//   its host and its .cache/
 //   fixings: what the design's calls to v.fixings found (each hole and seat, what it was drawn to and rests on), as findings
 //   seats: what v.shapes' seat helpers drew (shaftBore, bearingSeat, plainBearing, pulleyBore), as 'seat.drawn' findings
 //   pins: the snap pins it drew itself (v.flexures.snapPin, v.fixings.snapPin), each by its figures and how many alike,
@@ -1056,7 +1313,18 @@ export function readTexts(d, reads) {
 //   imports: the files of the workspace the design imported (its project's helpers), paths inside the workspace with
 //   forward slashes: the build is made from them too, and its kept copy holds only while they read the same
 //   reads: what it read besides its own files, as a release records it (readsOf)
-export async function build(d, set = {}, { mirror = false, trusted = false } = {}) {
+//   notes: what the build had to say (a rule set copied into the workspace, an optimisation begun), as data, where it
+//   said anything: the workspace's notes made while it ran (the command prints them as they come)
+export function build(d, set = {}, options = {}) {
+  return withWorkspace(options.workspace, async () => {
+    const w = workspace(),
+      from = w.notes.length,
+      b = await buildHere(d, set, options),
+      said = w.notes.slice(from);
+    return said.length ? { ...b, notes: said } : b;
+  });
+}
+async function buildHere(d, set = {}, { mirror = false, trusted = false } = {}) {
   // (the design's project, from where its file is: one that is not <project>/objects/<name>.js in the workspace's
   // projects folder, or a release's, is refused here, trusted or not, before it runs or a kept build is read, #792)
   const projectDir = designProject(d.js).dir;
@@ -1084,6 +1352,9 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     throw located(e, d.json, 'var');
   } // mirror: lighter for the display
   const { values, entries, deps, units } = resolved;
+  // (each printer.<rule> says which printer it stands for, for cad why, cad rules and the rules sheet to show; a
+  // workspace's own rules/printer.json stands for itself)
+  if (printer && printer !== 'printer') for (const e of entries) if (e.name.startsWith('printer.')) e.printer = printer;
   for (const [n, x] of Object.entries(refs.extra)) Object.assign(values[n], x);
   const files = layoutsOf(d, object);
   if (object.layouts) values.layouts = object.layouts; // older designs kept layouts in their .json
@@ -1133,12 +1404,12 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       ]),
     )
     .digest('hex');
-  const hit = path.join(CACHE, `${key}.v${CACHE_VERSION}.json`);
+  const hit = path.join(CACHE(), `${key}.v${CACHE_VERSION}.json`);
   // (a build that called v.fixings is also made from the workspace's thread sets, its printer and material: it holds
   // while those stand, and is known by them too, so what is kept by a build's hash, an overlap, follows a changed pilot.
   // Likewise the files the design imported: a kept build holds while they read the same, and is known by them)
   let fx = null;
-  const fixed = () => (fx ||= fixingsContext(d)),
+  const fixed = () => (fx ||= fixingsContext(d, object.material)),
     // (v.fixings as this object has it: a reference is not printed)
     bound = () => ({ ...fixed().context, ...(reference ? { printed: false } : {}) }),
     known = (f, imported, project) => {
@@ -1164,7 +1435,7 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
     const out = projectLinkOut(d.js, { board: object.engine === 'pcb' });
     if (out) throw out;
   }
-  const kept = (!process.env.CAD_NO_CACHE && readCacheJson(hit)) || null; // (one cut short or spoiled: a miss, made again)
+  const kept = (!env.CAD_NO_CACHE && readCacheJson(hit)) || null; // (one cut short or spoiled: a miss, made again)
   const keptImports =
     kept && kept.imports && typeof kept.imports === 'object' && !Array.isArray(kept.imports)
       ? importHashes(Object.keys(kept.imports))
@@ -1292,25 +1563,22 @@ export async function build(d, set = {}, { mirror = false, trusted = false } = {
       // a fresh copy after each edit
       // Designs import JSCAD themselves, so it has to be installed where they are (it's the workspace's dependency)
       if (e.code === 'ERR_MODULE_NOT_FOUND' && /@jscad\/modeling/.test(e.message))
-        throw new Error(`designs need JSCAD in the workspace: npm install @jscad/modeling (in ${WS})`);
+        throw new Error(`designs need JSCAD in the workspace: npm install @jscad/modeling (in ${wsRoot()})`);
       if (/import statement outside a module/.test(e.message))
-        throw new Error(`designs are ES modules: set "type": "module" in ${path.join(WS, 'package.json')}`);
+        throw new Error(`designs are ES modules: set "type": "module" in ${path.join(wsRoot(), 'package.json')}`);
       throw syntaxAt(located(e, d.js, 'design.run'), d);
     });
-    if (typeof mod.main !== 'function') throw new Error(`${path.relative(WS, d.js)} has no exported main(v)`);
+    if (typeof mod.main !== 'function') throw new Error(`${path.relative(wsRoot(), d.js)} has no exported main(v)`);
     const ops = await shapes.ops(booleans(object)),
       df = (await import('./fixings.mjs')).designFixings({ ...bound(), ops }, flexures), // (loaded when a design is run here: the sandbox's runner has its own)
       ds = designShapes(shapes, { printer: fixed().context.printer });
-    // v.pcb.mount('M2', ...) reads the workspace's thread sets, as v.fixings does: such a build is known by them too
-    const engine = pcb
-      ? {
-          ...pcb,
-          mount: (thread, x, y, o = {}) => {
-            mounted = true;
-            return pcb.mount(thread, x, y, { sets: fixed().context.sets, ...o });
-          },
-        }
-      : null;
+    // v.pcb.mountHole('M2', ...) reads the workspace's thread sets, as v.fixings does: such a build is known by them
+    // too. (mount is its old name, kept for one release, and bound the same.)
+    const boundHole = (thread, x, y, o = {}) => {
+      mounted = true;
+      return pcb.mountHole(thread, x, y, { sets: fixed().context.sets, ...o });
+    };
+    const engine = pcb ? { ...pcb, mountHole: boundHole, mount: boundHole } : null;
     const w = watch(
       values,
       {
@@ -1425,15 +1693,15 @@ function unpackParts(list) {
 // The builds an older version of the tool kept (named otherwise: <key>.json, or another version's <key>.v<n>.json) are
 // read by no one now: removed once a run, before the first build is kept (only plain files of the workspace's own
 // folder, never through a link). The whole cache is held to its size as each file is written (cache-file.mjs).
-let oldBuildsCleared = false;
+const oldBuildsCleared = new Set(); // (each workspace's cache once)
 function clearOldBuilds() {
-  if (oldBuildsCleared) return;
-  oldBuildsCleared = true;
+  if (oldBuildsCleared.has(CACHE())) return;
+  oldBuildsCleared.add(CACHE());
   const mine = `.v${CACHE_VERSION}.json`;
-  for (const f of host.list(CACHE))
-    if (f.endsWith('.json') && !f.endsWith(mine) && ownCacheFile(path.join(CACHE, f)))
+  for (const f of host.list(CACHE()))
+    if (f.endsWith('.json') && !f.endsWith(mine) && ownCacheFile(path.join(CACHE(), f)))
       try {
-        host.remove(path.join(CACHE, f));
+        host.remove(path.join(CACHE(), f));
       } catch {
         // (left for another run)
       }
@@ -1460,6 +1728,11 @@ export const printer = (b, d) => {
 
 // Only some parts: --part cap (by name), the real parts without supports, or what the mirror shows (no supports, and
 // no parts marked mirror: false).
+/**
+ * A build with only some of its parts: one named, the real parts without supports, or what the mirror shows.
+ * @param {any} b the build @param {{ part?: string, noSupports?: boolean, forMirror?: boolean }} [options]
+ * @returns {any} the build with those parts, their polygons and triangles
+ */
 export function pick(b, { part, noSupports = false, forMirror = false } = {}) {
   let parts = b.parts;
   if (part) {

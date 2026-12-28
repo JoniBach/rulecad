@@ -7,15 +7,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { workspace, write, object, CAD, ROOT_MODULES } from './helpers.mjs';
+import { workspace, write, object, CAD, ROOT_MODULES, testDesign, runNode } from './helpers.mjs';
 
 // The review's two-link arm (scratch/cad-assembly/wsclip): two 150 mm links on two NEMA 17s, a sheet to draw on
-const LINK =
-  "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long + 20, v.wide, v.thick], center: [v.long / 2, 0, 0] }) }\n";
-const CLIP =
-  "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.foot, v.foot, v.pad], center: [0, 0, v.pad / 2] }) }\n";
+const LINK = testDesign('plate-wide');
+const CLIP = testDesign('foot-pad');
 
 function arm(ws, name, payload, task = {}) {
   object(
@@ -134,7 +131,8 @@ test('the belt, motor and load checks give the same findings run alone, in eithe
       import { loadChecks } from ${lib('loads.mjs')};
       import { motorWork } from ${lib('motorsvg.mjs')};
       import { materialOf } from ${lib('list.mjs')};
-      import { placeItems, jointValues, mul } from '@rulecad/model-link';
+      import { placeItems, jointValues } from '@rulecad/model-link';
+      import { mul } from '@rulecad/model-link/matrix';
       const helpers = { placeItems, jointValues, mul };
       async function run(order) {
         const s = await buildAssembly('frame/x-belt'), out = {};
@@ -153,10 +151,8 @@ test('the belt, motor and load checks give the same findings run alone, in eithe
       console.log(JSON.stringify({ a, b, work: work.map((w) => ({ joint: w.joint, needed: w.needed, margin: w.margin })) }));
       process.exit(0); // (the checks' worker threads would keep it running)`;
     const { a, b, work } = JSON.parse(
-      execFileSync(process.execPath, [(write(ws, 'orders.mjs', script), path.join(ws, 'orders.mjs'))], {
+      runNode('a script', [(write(ws, 'orders.mjs', script), path.join(ws, 'orders.mjs'))], {
         cwd: ws,
-        encoding: 'utf8',
-        maxBuffer: 1 << 26,
       }),
     );
     assert.ok(
@@ -206,7 +202,8 @@ test("the frame's solve hands each rail guide's beam sag to the error budget rat
       import { guideBudgetFindings } from ${lib('guides.mjs')};
       import { accuracyOf } from ${lib('task.mjs')};
       import { taskData } from ${lib('buildpage.mjs')};
-      import { placeItems, jointValues, mul } from '@rulecad/model-link';
+      import { placeItems, jointValues } from '@rulecad/model-link';
+      import { mul } from '@rulecad/model-link/matrix';
       const s = await buildAssembly('slide/axis'), found = [], budget = [];
       const keys = Object.keys(s);
       const solved = frameChecks(s, (level, text, card, extra = {}) => found.push({ code: extra.code, values: extra.values, refs: extra.refs }), { placeItems, jointValues, mul });
@@ -227,10 +224,8 @@ test("the frame's solve hands each rail guide's beam sag to the error budget rat
       }));
       process.exit(0); // (the checks' worker threads would keep it running)`;
     const r = JSON.parse(
-      execFileSync(process.execPath, [(write(ws, 'sag.mjs', script), path.join(ws, 'sag.mjs'))], {
+      runNode('the r script', [(write(ws, 'sag.mjs', script), path.join(ws, 'sag.mjs'))], {
         cwd: ws,
-        encoding: 'utf8',
-        maxBuffer: 1 << 26,
       }),
     );
     assert.deepEqual(r.added, [], 'frameChecks writes nothing on the assembly');

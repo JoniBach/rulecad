@@ -8,11 +8,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { workspace, object, write, ROOT_MODULES, CAD } from './helpers.mjs';
+import { workspace, object, write, ROOT_MODULES, CAD, testDesign } from './helpers.mjs';
 
 const levels = (xs) => xs.map((x) => x.level);
-const LINK =
-  "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, v.thick, v.thick], center: [v.long / 2, 0, v.thick / 2] }) }\n";
+const LINK = testDesign('bar-square');
 
 // A two-link arm on two NEMA 17s drawing on an A5 sheet (as machine.test.mjs's), with items added and the task changed
 function arm(ws, { task = {}, items = [] } = {}) {
@@ -93,7 +92,7 @@ test('a reference riding the arm warns that it weighs nothing known; the arm alo
       ws,
       'home/camera',
       { role: 'reference', variables: { w: { value: 20, unit: 'mm', rule: 'W' } } },
-      "import jscad from '@jscad/modeling'\nexport function main (v) { return jscad.primitives.cuboid({ size: [v.w, v.w, v.w], center: [0, 0, v.w / 2] }) }\n",
+      testDesign('cube-on-bed'),
     );
     arm(ws, { items: [{ id: 'cam', object: 'camera', at: 'fore.tip' }] });
     const mass = check('joint.moment.mass');
@@ -134,7 +133,7 @@ test('a leg whose shin hits its thigh through the gait fails gait.sweep; with th
         anchors: { base: { at: [0, 0, 0], axis: [0, 1, 0] }, tip: { at: ['long', 0, 0], axis: [0, 1, 0] } },
         variables: { long: { value: 80, unit: 'mm', rule: 'Long' } },
       },
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.long, 6, 6], center: [v.long / 2, 0, 0] }) }\n",
+      testDesign('bar-6mm'),
     );
     const leg = (fits) =>
       write(ws, 'projects/home/assemblies/leg.json', {

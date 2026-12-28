@@ -83,7 +83,7 @@ bullet says so.
   suggests one where it finds the two older fits on a pair.
 - **There were no beams.** No rule set described a profile, and no item kind had a length. This is still so until
   the frames plan (section 4) is built. The gap analysis for
-  machines (`docs/robots-gap-analysis.md`) lists 2020 and 2040 extrusion, T-nuts and brackets as needed for a
+  machines (`docs/internal/robots-gap-analysis.md`) lists 2020 and 2040 extrusion, T-nuts and brackets as needed for a
   plotter and a printer.
 
 What already exists and is reused: rule sets with sources and kinds, `cad rules check` and `cad rules draw`, bought
@@ -138,7 +138,7 @@ numbers with findings and the other the solid to cut or show.
 | `thread(m, { length, internal })` and `threadModel` | A real thread to print (2.4) |
 | `engagement`, `stripping`, `preload`, `seating` | Whether enough thread is engaged, the load that strips it, the clamp force from a tightening torque, the pressure under the head |
 | `lengthFor(stack, m)` | The sold length that passes through a stack and engages enough at the far end |
-| `printable(m)` | What a printer can make of it, as findings |
+| `printable(m, printer?)` | What a printer can make of it, as findings (the printer the model was made with) |
 
 Refusals are by name: a thread nobody has a set for, a head form that size is not made in, a length nobody sells, a
 pocket deeper than the part.
@@ -424,7 +424,7 @@ pose.
 | `frame.buckling` | Each beam in compression against its buckling load |
 | `frame.frequency` | The lowest modes, against the frequencies the machine excites |
 | `frame.rack` | How far an unbraced bay sways under a side load, and what a brace, gusset or panel would do |
-| `frame.tip` | Whether a frame standing free on its feet tips over under its own load or the same side push, and the push that would tip it |
+| `frame.tip` | Whether a frame standing free on its feet tips over under its own load or the same side push, and the push that would tip it; a warning where only a brief push (a belt's, or a motor's reaction, while it accelerates) tips it |
 | `frame.square` | The diagonal error that cut tolerances and joint play allow, and the two diagonals to measure when building |
 | `frame.heat` | Printed fittings near a heater or inside an enclosure, against the plastic's softening point |
 | `frame.cut` | Lengths against the sold lengths, the saw's kerf and tolerance |
@@ -696,5 +696,5 @@ Makers' catalogues to draw profile and slot rule sets from, each cited with its 
 supports: Bosch Rexroth, item, MISUMI, Motedis, 80/20, OpenBuilds, MakerBeam and OpenBeam for profiles; Hiwin for
 miniature rails.
 
-Within the kit: `docs/robots-gap-analysis.md` (what a machine needs, including frames), the cad README (assemblies,
+Within the kit: `docs/internal/robots-gap-analysis.md` (what a machine needs, including frames), the cad README (assemblies,
 joints, fits and bought items), and `packages/rules/vocabulary.json` (the names rule sets share).

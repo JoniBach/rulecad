@@ -5,6 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { motorModel, boreModel, powerBudget, setting, driver } from '@rulecad/motors';
+import { load as loadMotors } from '@rulecad/motors';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadMotors();
 
 test('powerBudget sizes the supply for everything drawing at once, and gives the average by duty beside it', () => {
   const heater = [{ name: 'heater', watts: 100, duty: 0.1 }];

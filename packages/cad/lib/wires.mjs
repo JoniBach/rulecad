@@ -2,9 +2,11 @@
 // poses. A wire that won't reach the elbow at full stretch, or is too thin for what it carries, is found here rather than
 // on the bench. "wires": [{ "from": "elbow.connector", "to": "board.Y", "via": ["upper.cable"], "gauge": "awg22" }]
 import { peekRuleSet as loadRuleSet } from './rules.mjs';
-import { placeItems, jointValues, mul } from '@rulecad/model-link';
+import { placeItems, jointValues } from '@rulecad/model-link';
+import { mul } from '@rulecad/model-link/matrix';
 import { positive } from './ranges.mjs';
 import { top } from './helpers.mjs';
+import { jointMoves } from './joint-kinds.mjs';
 
 /**
  * A wire's id: its own, or w1, w2 .. by its place in the list (`i` from 0), as the build and edit validation both name it.
@@ -61,7 +63,7 @@ function pointer(s, { mul }) {
 // Joint values to try: each named pose, each moving joint at its ends and middle, all together when few enough
 function samples(motion, jointValues) {
   const base = jointValues(motion, motion.pose ?? undefined),
-    free = motion.joints.filter((j) => !j.follow && j.type !== 'fixed' && j.dofs.length === 1),
+    free = motion.joints.filter((j) => !j.follow && jointMoves(j) && j.dofs.length === 1),
     out = [base];
   for (const p of Object.keys(motion.poses || {})) out.push(jointValues(motion, p));
   const levels = (j) => {
@@ -341,6 +343,15 @@ export function wiringSheet(rows) {
 // An assembly's wires with model-link's placing: their rows (lengths, gauges, pins), tubes to draw and routes. Here
 // rather than in assembly.mjs, which re-exports them, so list.mjs can use them without importing assembly.mjs back
 // (a loop of imports, issue #278).
+/**
+ * An assembly's wires as rows: their lengths, gauges and pins, placed by model-link.
+ */
 export const wiresFor = (s) => wireRows(s, { placeItems, jointValues, mul });
+/**
+ * An assembly's wires as tubes to draw, placed by model-link.
+ */
 export const wireTubesOf = (s) => wireTubes(s, { placeItems, mul });
+/**
+ * An assembly's wires' routes, placed by model-link.
+ */
 export const wireRoutesOf = (s) => wireRoutes(s, { placeItems, mul });

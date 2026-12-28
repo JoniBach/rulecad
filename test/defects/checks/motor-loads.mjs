@@ -5,7 +5,8 @@
 // lib/loads.mjs): motor.torque, motor.holds, motor.speed and motor.accel, each with its level and text.
 import jscad from '@jscad/modeling';
 import { motorModel } from '@rulecad/motors';
-import { placeItems, jointValues, mul } from '@rulecad/model-link';
+import { placeItems, jointValues } from '@rulecad/model-link';
+import { mul } from '@rulecad/model-link/matrix';
 import { motorChecks } from '../../../packages/cad/lib/motors.mjs';
 import { accelChecks } from '../../../packages/cad/lib/loads.mjs';
 

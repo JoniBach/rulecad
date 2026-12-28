@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { setTable } from '../packages/cad/lib/sheet.mjs';
+import { startedDirectly } from './started.mjs';
 
 export const README = fileURLToPath(new URL('../packages/rules/README.md', import.meta.url));
 const START = '<!-- sets: written by node scripts/rules-table.mjs from the set files; do not edit by hand -->',
@@ -32,7 +33,7 @@ export function withTable(text) {
   return `${t.slice(0, a + START.length)}\n${written()}\n${t.slice(b)}`;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
+if (startedDirectly(import.meta.url)) {
   const text = fs.readFileSync(README, 'utf8');
   if (process.argv.includes('--check')) {
     const same = tableIn(text) === written();

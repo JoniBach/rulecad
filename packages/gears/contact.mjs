@@ -5,7 +5,8 @@
 // either way and meets nothing has lost contact. Plain 2D geometry: the outlines' edges where the teeth can meet (the
 // lens where each gear's teeth reach inside the other's tip circle: by the pitch point for outer gears, round much of
 // the ring for a pinion close in a ring), tested for crossing.
-import { spurProfile, gearModel, mesh, phase, rackPhase } from './core.mjs';
+import { spurProfile, gearModel, phase, rackPhase } from './core.mjs';
+import { mesh } from './mesh.mjs';
 import { gearKind } from './kinds.mjs';
 
 const DEG = Math.PI / 180;

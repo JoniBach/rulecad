@@ -23,4 +23,4 @@ the system on the way to the disc launcher.
   track is a loop the pin runs all the way round, so the heart in the middle can't join the frame anywhere in the plane:
   in one flat layer it prints loose. Real push-push latches cut the track as a groove, with the heart held by the
   groove's floor. Lamina needs parts at different heights (a floor under the track, the pin riding above it) before
-  this one can work.
+  this one can work: limit 1 in [LIMITS.md](../../../LIMITS.md).

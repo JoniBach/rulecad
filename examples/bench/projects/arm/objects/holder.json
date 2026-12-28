@@ -18,9 +18,9 @@
     "cable": {"at": ["xh", "yh", 0], "axis": [0, 0, 1]}
   },
   "variables": {
-    "thick": {"value": 16, "unit": "mm", "rule": "The block's thickness, 80 layers, and the leaves' width", "interface": true},
+    "thick": {"value": "arm.yoke", "unit": "mm", "rule": "The block's thickness, 80 layers, and the leaves' width", "interface": true},
     "half": {"value": "thick / 2", "unit": "mm", "rule": "Half of it"},
-    "pen_x": {"value": 54, "unit": "mm", "rule": "From the bolts to the pen", "interface": true},
+    "pen_x": {"value": "arm.pen_x", "unit": "mm", "rule": "From the bolts to the pen", "interface": true},
     "paper": {"value": "0 - arm.fore_mid", "unit": "mm", "rule": "The paper, in this frame: the bench is the sheet's plane, the bolts are level with the forearm's middle"},
     "pen_d": {"value": 10.4, "unit": "mm", "rule": "A 10 mm fineliner, 0.2 mm each side; set this to your pen"},
     "pen_wall": {"value": 7, "unit": "mm", "rule": "The shuttle reaches this far past the pen each way"},
@@ -30,9 +30,9 @@
     "fillet": {"value": "x1c.line * 3", "unit": "mm", "rule": "A round where each leaf meets its block: no square corner to yield at"},
     "travel": {"value": 5, "unit": "mm", "rule": "1 mm below the paper at rest, to 4 mm above it lifted"},
     "gap": {"value": 20, "unit": "mm", "rule": "Between the leaves: resists the pen's drag twisting the shuttle"},
-    "block_x": {"value": 8, "unit": "mm", "rule": "Half the bolt block's length along x"},
+    "block_x": {"value": "arm.yoke_x", "unit": "mm", "rule": "Half the bolt block's length along x"},
     "shuttle": {"value": 14, "unit": "mm", "rule": "Half the shuttle's height along y"},
-    "bolt_y": {"value": 4, "unit": "mm", "rule": "Half the bolts' spacing along x"},
+    "bolt_y": {"value": "arm.yoke_bolt", "unit": "mm", "rule": "Half the bolts' spacing along x"},
     "lug_x0": {"value": 43, "unit": "mm", "rule": "The lug the horn lifts, its left edge"},
     "lug_x1": {"value": 47.5, "unit": "mm", "rule": "Its right edge, clear of the pen"},
     "lug_y": {"value": -22.2, "unit": "mm", "rule": "Its underside, a hair above the horn at rest"},

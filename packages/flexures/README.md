@@ -5,6 +5,41 @@ JSCAD shape and a model: its stiffness, the strain its material sees at a travel
 Needs JSCAD, [`@rulecad/fea`](https://github.com/JoniBach/rulecad/tree/main/packages/fea) for its finite-element checks, and
 [`@rulecad/fixings`](https://github.com/JoniBach/rulecad/tree/main/packages/fixings), whose snap pins it passes on. Part of [rulecad](https://github.com/JoniBach/rulecad).
 
+<!-- contents -->
+**Contents**
+
+- [The flexures](#the-flexures)
+- [Printed flat](#printed-flat)
+- [Bent for real: the elastica](#bent-for-real-the-elastica)
+- [Out of the plane: the LET joint](#out-of-the-plane-the-let-joint)
+- [Folding: sheets printed flat that fold up](#folding-sheets-printed-flat-that-fold-up)
+- [Pinned where it must be: the constant-force mechanism](#pinned-where-it-must-be-the-constant-force-mechanism)
+- [Gripper jaws: a servo opens, springs grip](#gripper-jaws-a-servo-opens-springs-grip)
+  - [Against the arm's hand-built gripper](#against-the-arms-hand-built-gripper)
+- [Linkages, amplifiers and things that click](#linkages-amplifiers-and-things-that-click)
+  - [Three rests, a scale and a clutch](#three-rests-a-scale-and-a-clutch)
+  - [Two more bistables, and gear teeth with no play](#two-more-bistables-and-gear-teeth-with-no-play)
+- [Composing mechanisms](#composing-mechanisms)
+  - [Displacement first](#displacement-first)
+  - [Shaped beams: tapers and rounds](#shaped-beams-tapers-and-rounds)
+- [Lamina mechanisms](#lamina-mechanisms)
+  - [As it would behave: the physics](#as-it-would-behave-the-physics)
+  - [Modules](#modules)
+  - [More flexures](#more-flexures)
+  - [Springs that turn, and hinges that bend further](#springs-that-turn-and-hinges-that-bend-further)
+  - [Pivots that keep their axis, a joint that rolls, and a stage that turns](#pivots-that-keep-their-axis-a-joint-that-rolls-and-a-stage-that-turns)
+  - [Shaped by the solver: curves](#shaped-by-the-solver-curves)
+- [Joints that aren't flexures](#joints-that-arent-flexures)
+- [Lattices: a block that springs](#lattices-a-block-that-springs)
+- [Kirigami: rotating squares](#kirigami-rotating-squares)
+- [Negative- and zero-stiffness cells](#negative--and-zero-stiffness-cells)
+- [Developable mechanisms: a four-bar in a tube's wall](#developable-mechanisms-a-four-bar-in-a-tubes-wall)
+- [What the models are good for](#what-the-models-are-good-for)
+- [What the package exports](#what-the-package-exports)
+- [Sources](#sources)
+- [Stability](#stability)
+<!-- /contents -->
+
 ```js
 import { leaf, leafModel, parallelGuide, parallelGuideModel, serpentine, notchHinge, notchHingeModel, printable, flexureMaterial } from '@rulecad/flexures';
 import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
@@ -19,7 +54,7 @@ m.travel(pla.strainLimit); // 8.2 mm: how far before PLA's 0.97%
 m.strain(5);              // 0.0059 at 5 mm
 leaf(spring);             // the shape
 
-printable({ ...spring, travel: 5 }, { line: 0.42, layer: 0.2, wall_min: 0.84 }, pla, m);
+printable({ ...spring, travel: 5, material: pla, model: m }, { line: 0.42, layer: 0.2, wall_min: 0.84 });
 // [{ level: 'pass', text: '1.26 mm thick: 3 lines of 0.42 mm', code: 'flexure.lines' }, { level: 'pass', text: 'at 5 mm of travel the material sees 0.59% strain, within PLA limit of 1.0%', ... }]
 ```
 
@@ -45,7 +80,9 @@ every limit, so a check would pass it): `leafModel({ length: 40, thick: 1, width
 thickness is needed, a size in mm above 0 (got nothing)". So does a design that is not an object, a model given no
 material, and geometry that cannot be (a contact leaf's stop at or past its tip, a notch hinge's neck as thick as its
 two notches). A value shown in a message is shown as it is: NaN as "NaN, not a number", not null. `need(what, sizes,
-material, required)` is that check, for a model of your own, and `said(value)` shows a value as the messages do.
+material, required)` is that check, for a model of your own, and `said(value)` shows a value as the messages do. Both
+come from `@rulecad/flexures/inputs`, with `printerOf` (`import { need, said } from '@rulecad/flexures/inputs'`);
+`said` and `printerOf` are in the main entry too, `need` no longer is.
 
 Every refusal in the package is thrown by `@rulecad/fea`'s one helper, `refuse`, as an `Error` that carries `code`
 (`flexure.size` above; `flexure.count` for a count, `flexure.material`, `flexure.printer`, `lattice.angle`, ...),
@@ -78,8 +115,8 @@ Every refusal in the package is thrown by `@rulecad/fea`'s one helper, `refuse`,
 | `butterflyPivot` | Four blade pairs in series, all turning about one axis, the drift of each pair running against the next's (Henein et al. 2003): a pivot that keeps its axis | `butterflyPivotModel`: a pair 8EI/L × (1 + 3a/L + 3a²/L²), a the blades' inner ends from the axis; the pivot a quarter of that; `drift` from the beam solver | t/L × (2 + 3a/L) at a quarter of the turn |
 | `rollingJoint` | Two rollers held by crossed bands, one each way: they roll on each other with no friction or play (a CORE). Four parts: two rollers standing, two bands flat | `rollingJointModel`: none of its own; it turns twice as far as the contact moves, until a roller meets a lug | t / 2ρ at every angle, ρ = R + t/2 (Halverson et al. 2007) |
 | `xyThetaStage` | The XY stage with a cartwheel on its stage: x, y and a turn about z | `xyThetaStageModel`: the guides' 2 E w t³ / L³ (a little less at the hub, as the guides turn); about z the cartwheel in series with the stage turning, 2 E A c² / L + 2 E I / L a guide | the guides' 3tδ / L² or the spokes', the worse |
-| `snapHook` | A cantilever with a hook: pushed in it deflects and springs back behind the catch | the leaf's; `force` at the undercut, `insertion` and `removal` with friction μ (BASF, Bayer) | 3ty / 2L² at the undercut y |
-| `ratchetWheel`, `ratchetPawl` | Saw teeth on a pin and a leaf pawl: a one-way click | `ratchetModel`: the pawl's `lift` a tooth high and the `click` along the rim | the pawl's, at the tooth height |
+| `snapHook` | A cantilever with a hook: pushed in it deflects and springs back behind the catch | the leaf's; `force` at the undercut, `insertion` and `removal` with friction μ (BASF, Bayer); a μ past 0.6 warns (`flexure.friction`) | 3ty / 2L² at the undercut y |
+| `ratchetWheel`, `ratchetPawl` | Saw teeth on a pin and a leaf pawl: a one-way click | `ratchetModel`: the pawl's `lift` a tooth high and the `click` along the rim, with friction μ; a μ past 0.6 warns (`flexure.friction`) | the pawl's, at the tooth height |
 | `foldedGuide` | A shuttle on two folds, each a beam out to a floating truss and back to an anchor: a compound guide in a shorter box | E w t³ / L³ | 3t(δ/2) / L²; no drift |
 | `pinJoint` | A pin, a ring with an arm and a cap, printed in place a support gap apart: the joint to compare the flexures against | not compliant: `pinJointCheck` reads the printer's fit and support gap, and gives the ring's play | — |
 | `snapPin`, `snapSocket` | A barbed, slotted peg that clicks into a hole, printed standing. These live in `@rulecad/fixings` now and are passed on here unchanged | `snapPinModel`: two snap hooks' worth of `force`, `insertion` and `removal` | 3ty / 2L² in each half |
@@ -88,7 +125,7 @@ Every refusal in the package is thrown by `@rulecad/fea`'s one helper, `refuse`,
 | `parallelogram` | A four-bar with a notch hinge at each corner: the coupler moves sideways and stays parallel, rising a little | 4K / L² at the coupler | the hinges' at θ = asin(δ / L) |
 | `tweezers` | Two arms on a fixed-guided spring: squeeze to close the jaws; the simplest compliant gripper | E w t³ / L³ at the fingers | 3tδ / L² at a squeeze δ |
 | `gripperJaws` | Two jaws, each on a parallel guide with a stop both ways, resting closed and opened by a servo's double horn: the springs grip, so it holds with the power off | `gripperJawsModel`: the guide's 2 E w t³ / L³ in series with the bar's 3 E I / l³, the grip k (w - g) / 2 on an object w across | the guide's 3tδ / L² at the horn's stroke |
-| `curvedLeaf` | A leaf drawn as an arc, so its rest is the middle of its working range: a spring that works from a loaded rest | E w t³ / 4L³ | 3tδ / 2L² from the curved rest, either way; `preset` t / 2ρ already in the curve |
+| `curvedLeaf` | A leaf drawn as an arc, so its rest is the middle of its working range: a spring that works from a loaded rest. `length` is the chord, root to tip, and `rise` the arc's bow off it, at most half the length (a half circle): more is refused | E w t³ / 4L³ | 3tδ / 2L² from the curved rest, either way; `preset` t / 2ρ already in the curve |
 | `angleStop` | Posts at a pivot's arm end where its strain limit says the turn must end, less a margin | — | `angle`: factor × angle(strainLimit) |
 | `fourBar` | A four-bar on four short flexures: a crank-rocker turns a small swing into another; crank = rocker and coupler = ground make a parallelogram | `fourBarModel`: K = 1 / ∫ dx / EI at each joint, the crank's torque dU/dθ from the joints' ½ K ψ² | t ψ / 2l at the most turned joint (ψ its turn) |
 | `sliderCrank` | A crank, a coupler and a slider on a parallel guide, every joint a flexure: a press near the toggle, a pump's stroke | `sliderCrankModel`: the joints' and the guide's energy; the push (T - dU/dθ) / \|dx/dθ\| | the joints' and the guide's 3tδ / L² |
@@ -115,11 +152,15 @@ Manifold engine reads it without falling back to JSCAD, and a slicer has nothing
 leave where one block meets another are joined, as `@rulecad/shapes`' `seal` joins them.) The one exception is
 `rollingJoint`'s fitted view (`part: 'all'`): four parts laid against each other to be seen, not printed as one.
 
-`printable(shape, printer, material, model)` says how it prints, as findings like `@rulecad/printcheck`'s: the
+`printable(part, printer)` says how it prints, as findings like `@rulecad/printcheck`'s: the
 thickness in whole extrusion lines (and at least two of them: `line` and `wall_min` from the printer's rules), the
 width in whole layers, and the strain at the travel against the material's `strainLimit`. Give it `stop: false` and it
 warns that nothing bounds the flexure's travel before the limit; give it the stop's travel and it checks that against
-the limit. `travelStop` draws the stop where the limit says.
+the limit. `travelStop` draws the stop where the limit says. The part carries what the check needs beyond the
+printer: `{ thickness, width, travel, stop, material, model }`, the material (with its `strainLimit`) and the
+flexure's model (`leafModel` and the others) to check the travel and the stop by. It is called as every package's
+`printable` is, `printable(model, printer)` (#490); the old form, `printable(shape, printer, material, model)`, gives
+the same for one more release.
 
 The printer is its values in mm, worked out: `{ line: 0.42, layer: 0.2, wall_min: 0.84 }`. A figure still written as a
 rule (the X1C's rule set says `wall_min` is `line * 2`), or missing, is refused by name (`flexure.printer`), as it is
@@ -140,7 +181,11 @@ force below 0, are refused by name (past it the sums ran away: a travel of 0.9 o
 force of 10³⁰⁶ N).
 
 ```js
-elastica({ length: 40, thickness: 0.84, width: 8 }, pla, { travel: 20 }); // the PLA above
+import { elastica, flexureMaterial } from '@rulecad/flexures';
+import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
+
+const r = plaRules.rules, pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // the kit's PLA, as at the top
+elastica({ length: 40, thickness: 0.84, width: 8 }, pla, { travel: 20 });
 // { force: 1.35, travel: 20, shortening: 6.6, angle: 0.79, strain: 0.018, stiffness: 0.068, centreline: [...] }
 ```
 
@@ -298,7 +343,9 @@ the slider's line (the model's `offset`), so the leaf prints straight and the cr
 flexure, so it is pinned: `constantForce` draws the coupler (a slider block, the leaf, a boss at its tip) and
 `constantForceCrank` the crank with a boss at each end, for pins of filament. `constantForceModel` gives
 `force(stroke)`, the `flat` stretch, the leaf's `strain(stroke)` and the stroke a strain allows. The force scales
-with the leaf's thickness cubed: 1.7 N at three lines (1.26 mm) on a 40 mm leaf 8 mm wide in PLA, 13 N at six.
+with the leaf's thickness cubed: 1.7 N at three lines (1.26 mm) on a 40 mm leaf 8 mm wide in PLA, 13 N at six. The
+`crank` is half the leaf's length unless given, and never longer than the leaf: a leaf shorter than its crank stands on
+end before the stroke is over and the slider jams, so that is refused by name (`flexure.geometry`, field `crank`).
 
 ## Gripper jaws: a servo opens, springs grip
 
@@ -394,14 +441,15 @@ also runs the beam solver on the drawn flexures, where the springs-and-pins sums
 
 ```js
 import { fourBar, fourBarModel, bridgeAmplifierModel, tiltedBistableModel, buckledSwitch, buckledSwitchModel, flexureMaterial } from '@rulecad/flexures';
+import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
-const pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // r: the kit's PLA rules, as at the top
+const r = plaRules.rules, pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // the kit's PLA, as at the top
 const flex = { length: 6, thickness: 0.84 };
 const m = fourBarModel({ ground: 40, crank: 15, coupler: 40, rocker: 30, angle: 60, width: 6, flex }, pla);
 m.kind;          // 'crank-rocker'
 m.swing;         // [5.5, 5.7] degrees down and up before a joint reaches PLA's 0.97%
 m.torque(10);    // 75.6 N·mm at the crank, 10° on (the beam solver: 75.5)
-const s = buckledSwitchModel({ length: 50, thickness: 0.84, width: 6, squeeze: 0.4 }, pla); // the frame's default base, 10 mm
+const s = buckledSwitchModel({ length: 50, thickness: 0.84, width: 6, squeeze: 0.4 }, pla); // the frame's default base, 12 mm
 ```
 
 The figures for that four-bar, and for one of each of the others, all in PLA, 6 mm wide, joints 6 mm by 0.84 mm, each
@@ -412,14 +460,15 @@ part at its defaults (the switch as called above):
 | `fourBar`, links 15, 40, 30 on 40 | each joint 159.9 N·mm a radian; swung ±2.8° (to half the limit) the rocker turns 1.0° | 5.2 |
 | `bridgeAmplifier`, links 20 at 10° | cot 10° = 5.67; over 0.1 mm the rigid links give 5.93 and the drawn flexures 5.76; the strain limit stops the input at 0.536 mm (the links would lie flat at 0.608) | 5.7 |
 | `tiltedBistable`, leaves 30 at 8° | rises 4.18 mm; 7.39 N switches it, 1.00 mm in; it rests again 5.95 mm down, and 1.21 N brings it back (1.82 N on a rigid frame); 1.65% on the way | 13.7 |
-| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.120 mm; the strip pushes its pockets with 15.8 N and bows 2.03 mm; 5.70 N switches it either way; 1.4% | 9.6 (strip and frame) |
+| `buckledSwitch`, strip 50 squeezed 0.4 | the frame gives 0.082 mm; the strip pushes its pockets with 15.8 N and bows 2.19 mm; 7.00 N switches it either way; 1.6% | 10.6 (strip and frame) |
 
 In the kit's PLA, whose limit is 0.97%, the four-bar and the bridge pass, and the two bistables fail `flexure.strain`:
-they snap through at 1.6% and 1.4%, past what PLA keeps. They show how each part works; to print one that lasts, give
-it thinner or longer leaves, or a tougher material, and check it again. The switch also warns `switch.frame`: its
-frame's default 10 mm bar gives 0.120 mm, over a quarter of the 0.4 mm squeeze, so the frame's stiffness counts as
-much as the strip's. A deeper bar holds it harder: with `base: 12` the frame gives 0.082 mm, the strip bows 2.19 mm
-and 7.00 N switches it, at 1.62% and 10.6 g.
+they snap through at 1.65% and 1.62%, past what PLA keeps. They show how each part works; to print one that lasts, give
+it thinner or longer leaves, or a tougher material, and check it again. The switch's frame counts too: the strip's
+push opens it, and what it gives comes off the squeeze. The frame's default 12 mm bar gives 0.082 mm, about a fifth of
+the 0.4 mm squeeze. A shallower bar gives more, and past a quarter of the squeeze the switch warns `switch.frame`, as
+the frame's stiffness then counts as much as the strip's: with `base: 10` the frame gives 0.120 mm, the strip bows
+2.03 mm and 5.70 N switches it, at 1.39% and 9.6 g.
 
 - **The slider-crank** pushes its slider with (T - dU/dθ) / |dx/dθ| for a torque T at the crank (virtual work, T in
   N·mm). The push grows as the crank and coupler come into line, the press's toggle. The slider rides a parallel
@@ -461,8 +510,9 @@ and 7.00 N switches it, at 1.62% and 10.6 g.
 
 ```js
 import { tiltedTristableModel, forceGauge, forceGaugeModel, slipClutch, slipClutchModel, flexureMaterial } from '@rulecad/flexures';
+import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
-const pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // r: the kit's PLA rules, as at the top
+const r = plaRules.rules, pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // the kit's PLA, as at the top
 const t = tiltedTristableModel({ outer: { length: 45, angle: 7 }, inner: { length: 32, angle: 7 }, thickness: 0.84, width: 6 }, pla);
 t.places;        // [0, 7.93, 13.31] mm down: where it rests
 const g = forceGaugeModel({ length: 40, thickness: 0.8, width: 6, range: 1.5, step: 0.5 }, pla);
@@ -520,8 +570,9 @@ its weaker way's slip torque, under the twice `clutch.torque` asks.
 
 ```js
 import { youngBistableModel, tensuralBistableModel, splitToothGear, splitToothGearModel, flexureMaterial } from '@rulecad/flexures';
+import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
-const pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // r: the kit's PLA rules, as at the top
+const r = plaRules.rules, pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // the kit's PLA, as at the top
 const y = youngBistableModel({ spacing: 46, thickness: 0.84, width: 6 }, pla);
 y.second;        // 60.7 degrees: the coupler's turn to where it rests again
 const t = tensuralBistableModel({ length: 18, spacing: 12, angle: 7, thickness: 0.84, width: 6 }, pla);
@@ -605,7 +656,13 @@ arithmetic:
   its strain at the travel or angle its pose gives it, whether a stop bounds it, and the worst of them named.
 
 ```js
-import { size, ports, report, constantForce } from '@rulecad/flexures';
+import { size, ports, report, constantForce, flexureMaterial } from '@rulecad/flexures';
+import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
+import { resolve } from '@rulecad/variables';
+import x1cRules from '@rulecad/rules/x1c.json' with { type: 'json' };
+
+const r = plaRules.rules, pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' }); // the kit's PLA, as at the top
+const x1c = resolve({ uses: ['x1c'] }, { sets: { x1c: x1cRules } }).values.x1c; // the printer's rules, as plain values
 const trigger = size.constantForce({ force: 5, stroke: 6, width: 8, material: pla }, x1c);    // { leaf: 100, thickness: 3.36, crank: 50, … }
 const pin = ports('constantForce', trigger).pin.at;                                             // where the crank's pin goes
 report([{ name: 'trigger', kind: 'constantForce', params: trigger, travel: 6, stop: 8 }], x1c, pla).ok;
@@ -628,6 +685,12 @@ the thinnest that reaches it, lengthened to give just that. The result says its 
 ratio is the same strain at any size, so a design scales.
 
 ```js
+import { size, flexureMaterial } from '@rulecad/flexures';
+import { resolve } from '@rulecad/variables';
+import x1cRules from '@rulecad/rules/x1c.json' with { type: 'json' };
+
+const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }); // strain limit 1.25%
+const x1c = resolve({ uses: ['x1c'] }, { sets: { x1c: x1cRules } }).values.x1c; // the printer's rules, as plain values
 size.forTravel('parallelGuide', { travel: 12, energy: 50, width: 14, material: petg }, x1c);
 // { length: 87.8, thickness: 2.1, width: 14, force: 8.33, energy: 50, strain: 0.0098, ratio: 0.137 }
 ```
@@ -642,10 +705,16 @@ block so they join. `thickness` is then the most it is.
 
 A square inside corner, where a bar meets its block, concentrates the strain. On a printed part that corner is where
 it yields and stays bent. A round of about the beam's thickness brings it back to beam theory's. A fully tapered beam
-bends 1.7 times as far as a bar before it reaches the same strain, and stores 1.7 times the energy. `beamModel`
+bends 1.7 times as far as a bar before it reaches the same strain, and stores 1.7 times the energy. `shapedBeamModel`
 integrates the beam's own profile, rounds included, and `size.forTravel` takes a `shape` to size one.
 
 ```js
+import { size, flexureMaterial } from '@rulecad/flexures';
+import { resolve } from '@rulecad/variables';
+import x1cRules from '@rulecad/rules/x1c.json' with { type: 'json' };
+
+const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }); // strain limit 1.25%
+const x1c = resolve({ uses: ['x1c'] }, { sets: { x1c: x1cRules } }).values.x1c; // the printer's rules, as plain values
 size.forTravel('parallelGuide', { travel: 12, energy: 50, width: 14, material: petg, shape: { taper: 1, fillet: 2, least: 0.84 } }, x1c);
 // 71 mm leaves, against 88 for bars
 ```
@@ -679,35 +748,58 @@ mechanism drawn that way and checks it as it will print and move:
 - **Friction, the cautious way:** what must move is checked sticky (a ramp must still push a latch aside at 0.5),
   and what must hold is checked slippery (a catch must still hold at 0.1).
 
-The findings, each pass or fail with its code:
+The findings, each with its code, the levels it is given at, and what to do when it fails or warns:
 
-| Code | What |
-|---|---|
-| `lamina.free` | At rest, everything clears what it isn't joined to by the printer's gap, and each flexure touches only its two bodies, in one place each: else it prints fused |
-| `lamina.attached` | Each flexure runs into its bodies, not just along an edge (an edge join prints as two pieces) |
-| `lamina.seat` | Each curve's end flare and run on lie inside its body (a seat added where they wouldn't); one hanging out of a frame drawn as it is fails |
-| `lamina.sequence`, `lamina.collide` | Nothing runs into anything in any state or on the way; a step into a state a catch holds may settle on the catch |
-| `lamina.jam`, `lamina.follow` | No driver jams on a follower, and no follower has to give past its limit |
-| `lamina.holds` | A catch holds: the joint pushing back towards rest jams on it. It says the least friction it holds at, and how far the catch must move to let go. A catch that bites presses into what it holds as it's moved: what it holds is cammed back out of it first |
-| `lamina.strain` | Each flexure's strain at the most it is moved, against the limit, by beam theory |
-| `lamina.peak` | Each flexure's real peak strain, by finite elements: the flexure and a band of each body it meets, laid on a grid of squares, held beyond the band at its root and pushed at its tip to the travel it reaches. A peak at a square inside corner fails: the strain there has no bound, and it's where a print yields. A spiral spring's hub, or a body turning about its own middle, is not a push along a line: it says so (info), and its strain is the model's |
-| `lamina.coils` | A spiral spring's coils close up as it winds: a warning with their gap at rest, since the stop sweeps the bodies and not the coils. Stop it before they touch, and check a wide turn with the beam solver |
-| `lamina.stop` | Something hard stops each flexure before its strain limit, scaled by its finite-element peak (swept from rest, so a stop that is jumped over doesn't count) |
-| `lamina.energy` | What each state stores, and the forces |
-| `lamina.force` | The force a hand needs along each driven step, from the physics: a force curve. The travel is the joint's own, as the state sets it (mm along a slide, mm of a leaf's tip, degrees for a turn), with how far the hand moved along its straight line beside it. Over a hand's 50 N, it jams |
-| `lamina.release` | Where a body is let go of on the way (a latch letting go), and how far the hand had moved, with what force |
-| `lamina.held` | Let go of in a state a catch holds, the body stays, and the force the catch takes (the physics, with `physics.friction` or frictionless, so cautious) |
-| `lamina.bite` | Which way the held load pushes the catch: from the physics' contact forces, normal only, against how each contact point moves as the catch lets go. Under `check.bite` (5°) into the catch, it holds by friction or its own spring alone, and a printed catch slips |
-| `lamina.carried` | A loose part (a disc) is held over and under, its middle over a bridge and a floor, loaded and all through the shot while it's in the frame |
-| `lamina.trip` | Pulling the trigger lets the catch go: how far and how hard the finger pulled, against the force the catch held |
-| `lamina.holes` | Each fastener hole through a flooded frame is all frame: inside the outline, clear of the moving parts' room |
-| `lamina.home` | At the end of the sequence, everything is back where it started |
-| `lamina.beams` | Each flexure's strain all the way through, bending as far as it bends |
-| `lamina.requires` | A driven step's force curve does what you asked: its peak, its click (the fall after the peak), its end |
-| `lamina.fire` | Let go and stepped through time: each body's top speed, and the disc's exit speed and energy against a limit. A disc given less than `fire.least` (default a quarter) of what the springs stored fails. Each shot says where all of what was stored is as the disc leaves (the disc, its spin as well as its flight, the other parts, the springs, the parts still pressed into what they hit, the flexures' own motion, the simulation's damping, and the rest, lost in its steps and contacts; a rest below nothing is said as energy the simulation's steps gained, which no design does) and how much mass the simulation added to keep its steps stable; more than a tenth warns, since the speeds then read low |
-| `lamina.room` | In every frame, planned and as the physics moved it, the shot included, nothing that moves runs into the frame deeper than half the gap (a flexure where it's anchored aside). With the physics off, each flexure is checked in the planned frames, bent as the kinematic model draws it: what it runs into there is a warning, and a clear run is information, since that bend is an estimate |
-| `lamina.solver` | A step of the physics the beam solver didn't settle, even taken again in smaller steps, warns: the force and shapes there are its best try. Where a hold (`lamina.held`), a flexure's most strain (`lamina.beams`) or the start of the shot (`lamina.fire`) rests on such a step, it fails |
-| `lamina.body` | Each body's strength, though the physics moves it as a rigid piece: its peak strain under what pushes on it, against the limit, and how far it bends against its spring's travel (below) |
+<!-- codes: lamina, written by node scripts/codes.mjs --write from codes.mjs; do not edit -->
+| Code | Levels | What it checks | What to do |
+|---|---|---|---|
+| `lamina.across` | pass, warn, fail | Pushed across the plane (a hand's pull 15° off it), how far each body moves out of it. | Hold it across the plane with a guide or a cap, or stiffen what holds it. |
+| `lamina.attached` | fail | Each flexure runs into its bodies, not just along an edge (an edge join prints as two pieces). | Run the flexure's ends into its bodies. |
+| `lamina.beams` | pass, fail | Each flexure's strain all the way through, bending as far as it bends (large-deflection beams). | Thinner or longer flexures, or less travel. |
+| `lamina.bite` | pass, fail | Which way the held load pushes the catch: from the physics' contact forces, normal only, against how each contact point moves as the catch lets go. Under `check.bite` (5°) into the catch, it holds by friction or its own spring alone, and a printed catch slips. | Lean the catch's face further into it. |
+| `lamina.body` | pass, info, warn, fail, refused | Each body's strength, though the physics moves it as a rigid piece: its peak strain under what pushes on it, against the limit, and how far it bends against its spring's travel. | Thicken the body where it bends, or tie its free arm back. |
+| `lamina.bridge` | pass, warn, fail, refused | A bridge drawn over a body, in 3D: it has something to cross, and spans no more than the printer bridges. | Shorten the span, or give the bridge a body it belongs to (the ground or a body). |
+| `lamina.carried` | pass, fail | A loose part (a disc) is held over and under, its middle over a bridge and a floor, loaded and all through the shot while it is in the frame. | Add bridges or a floor where it is not held. |
+| `lamina.coils` | warn | A spiral spring's coils close up as it winds: a warning with their gap at rest, since the stop sweeps the bodies and not the coils. | Stop it before they touch, and check a wide turn with the beam solver. |
+| `lamina.collide` | pass, fail | Nothing runs into anything in any state or on the way; a step into a state a catch holds may settle on the catch. | Move the parts apart, or change the states. |
+| `lamina.energy` | info | What each state stores, and the forces. | Nothing to do: figures to read. |
+| `lamina.fire` | info, warn, fail | Let go and stepped through time: each body's top speed, and the disc's exit speed and energy against a limit. A disc given less than `fire.least` (default a quarter) of what the springs stored fails. Each shot says where all of what was stored is as the disc leaves (the disc, its spin as well as its flight, the other parts, the springs, the parts still pressed into what they hit, the flexures' own motion, the simulation's damping, and the rest, lost in its steps and contacts; a rest below nothing is said as energy the simulation's steps gained, which no design does) and how much mass the simulation added to keep its steps stable; more than a tenth warns, since the speeds then read low. | Stiffer springs, a lighter disc, or less lost to the other parts. |
+| `lamina.flood` | info | The frame is flooded: solid all but the room the moving parts sweep, loose bits left out. | Nothing to do: a note of what was flooded. |
+| `lamina.follow` | fail | A follower would have to give past its limit. | Change the driver's path or the follower's limit. |
+| `lamina.follows` | refused | A follows entry names a joint that is not there. | Name a joint of the mechanism. |
+| `lamina.force` | info, fail | The force a hand needs along each driven step, from the physics: a force curve. The travel is the joint's own, as the state sets it (mm along a slide, mm of a leaf's tip, degrees for a turn), with how far the hand moved along its straight line beside it. Over a hand's 50 N, it jams. | Softer springs or a longer lever, so the force stays under 50 N. |
+| `lamina.frame` | pass, warn, fail | How the frame itself bends under what loads it (its springs' roots, what pushes on it), where it is held. | Say where the frame is held, over an area or a long strip, near what loads it; or turn it off with check.frame: false. |
+| `lamina.free` | pass, fail | At rest, everything clears what it is not joined to by the printer's gap, and each flexure touches only its two bodies, in one place each: else it prints fused. | Move the parts apart by the printer's gap where the finding says. |
+| `lamina.guide` | pass, fail | A guide (a ridge in a groove, flanks at 45°) that holds a body across the plane: it names a body that passes through it. | Name a body that runs in the guide, and place it where the body passes. |
+| `lamina.held` | pass, fail | Let go of in a state a catch holds, the body stays, and the force the catch takes (the physics, with physics.friction or frictionless, so cautious). | A deeper or steeper catch, or a stronger spring behind it. |
+| `lamina.hold` | refused | A holds entry names a joint or a part that is not there. | Name a joint and a part of the mechanism. |
+| `lamina.holds` | pass, info, fail | A catch holds: the joint pushing back towards rest jams on it. It says the least friction it holds at, and how far the catch must move to let go. A catch that bites presses into what it holds as it is moved: what it holds is cammed back out of it first. | A steeper catch face, or more overlap. |
+| `lamina.holes` | pass, fail | Each fastener hole through a flooded frame is all frame: inside the outline, clear of the moving parts' room. | Move the hole into solid frame. |
+| `lamina.home` | pass, fail | At the end of the sequence, everything is back where it started. | Give the sequence the steps that bring each body home, or a spring that does. |
+| `lamina.input` | refused | The mechanism is not given as { ground, bodies, joints, height, gap, material }, or a joint has no kind or shape. | Give it as the message says. |
+| `lamina.jam` | fail | A driver jams on a follower: it meets a face too steep to push aside. | A gentler face, or less friction. |
+| `lamina.joint` | refused | A joint is given wrong: a kind it does not know, a body that is not there. | Give the joint as the message says. |
+| `lamina.limit` | info | The strain limit is for a flexure bent and held: fatigue and creep are not modelled. | For many cycles or a steady load, keep the strain well under the limit. |
+| `lamina.manifold` | refused | Lamina mechanisms need manifold-3d: its 2D geometry is what the checks trust. | npm install manifold-3d in the workspace. |
+| `lamina.model` | info | A flexure whose strain is not from its own model: one that turns on a pin (its strain from the physics), or one of your own (not checked). | Nothing to do; give a kind the kit has to have it checked. |
+| `lamina.module` | refused | A module to place is not given as { ground, bodies, joints, ports }. | Give the module as the message says. |
+| `lamina.peak` | pass, info, fail | Each flexure's real peak strain, by finite elements: the flexure and a band of each body it meets, laid on a grid of squares, held beyond the band at its root and pushed at its tip to the travel it reaches. A peak at a square inside corner fails: the strain there has no bound, and it is where a print yields. A spiral spring's hub, or a body turning about its own middle, is not a push along a line: it says so (info), and its strain is the model's. | Round the inside corner, or thin the flexure. |
+| `lamina.physics` | info | Flexures with no centreline to solve as beams (a notch, a cartwheel, a shape of your own): how they behave comes from the kinematic model only. | Nothing to do: a note of what the physics skipped. |
+| `lamina.pin` | pass, warn, fail | A pin printed in place: a post with no floor joining it to its body fails; the clearance round it against the printer's fit; how tall the carried body turns on it. | Give the pin an under (its floor), and the printer's fit round it. |
+| `lamina.printer` | refused | The printer's figures given for the lamina are missing or wrong. | Give the printer's rule set (its line, layer, fit and gap). |
+| `lamina.release` | info | Where a body is let go of on the way (a latch letting go), and how far the hand had moved, with what force. | Nothing to do: figures to read. |
+| `lamina.requires` | pass, fail | A driven step's force curve does what you asked: its peak, its click (the fall after the peak), its end. | Change the springs or the catch until the curve meets what you asked. |
+| `lamina.rigid` | warn | A rigid part has an arm narrower than check.rigid (3 mm) tied on at one end only: it bends under load. | Fill it in, or tie its other end back. |
+| `lamina.room` | pass, info, warn, fail | In every frame, planned and as the physics moved it, the shot included, nothing that moves runs into the frame deeper than half the gap (a flexure where it is anchored aside). With the physics off, each flexure is checked in the planned frames, bent as the kinematic model draws it: what it runs into there is a warning, and a clear run is information, since that bend is an estimate. | Cut more room in the frame where the finding says. |
+| `lamina.seat` | pass, info, fail | Each curve's end flare and run on lie inside its body (a seat added where they would not); one hanging out of a frame drawn as it is fails. | Fill the body out there, or move the end in. |
+| `lamina.sequence` | pass, fail | Nothing runs into anything in any state or on the way through the sequence. | Move the parts apart, or change the states. |
+| `lamina.shape` | refused | A shape is not a 2D shape, a prism standing on the bed, or a loop of [x, y]. | Give the shape as the message says. |
+| `lamina.solver` | warn, fail | A step of the physics the beam solver did not settle, even taken again in smaller steps, warns: the force and shapes there are its best try. Where a hold (`lamina.held`), a flexure's most strain (`lamina.beams`) or the start of the shot (`lamina.fire`) rests on such a step, it fails. | Smaller steps, or a stiffer design that settles. |
+| `lamina.state` | refused | A state gives a joint something that is not a number, or names a joint that is not there. | Give each joint in a state as mm or degrees. |
+| `lamina.stop` | pass, fail | Something hard stops each flexure before its strain limit, scaled by its finite-element peak (swept from rest, so a stop that is jumped over does not count). | Add a stop before the limit. |
+| `lamina.strain` | pass, fail | Each flexure's strain at the most it is moved, against the limit, by beam theory. | Thinner or longer flexures, or less travel. |
+| `lamina.trip` | info | Pulling the trigger lets the catch go: how far and how hard the finger pulled, against the force the catch held. | Nothing to do: figures to read. |
+<!-- /codes -->
 
 It returns the printed `parts` (`body`, the drawing extruded, after an optional `finish` for 3D work such as holes
 through it, and any `loose` parts), the `findings`, the `energy` in each state, and `frames` along the sequence with
@@ -801,7 +893,10 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   (nearer a fixture's outline than the printed frame's), however near the frame it is, and the finding names what
   pushes there (`fixtures`). A part that touches the frame in more than one place, or pushes on it more than one way
   (a wedge pressed between two faces), in a step as in the shot, pushes on each face where it bears there, not with the
-  sum of them, which all but cancels, at their middle, which can fall between the faces. A spring rooted, or a push
+  sum of them, which all but cancels, at their middle, which can fall between the faces. The finding names each face's
+  push on its own ("on one face of the frame"): two pushes are one face's when they push the same way, within an
+  eighth of a turn, and bear in line across that way, within 1 mm. So the two faces of a V-notch, pushed more than an
+  eighth of a turn apart, are two pushes. A spring rooted, or a push
   landing, where there is no frame is put on the nearest frame: the finding names each with how far it was moved
   (`moved`), and one moved further than two of the plate's cells warns, as how the frame bends there is a guess (root
   the flexure in the frame; draw the frame out to where the push bears, or give the part it bears on as a fixture). A
@@ -890,8 +985,8 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
 - `physics: false` turns it off.
 
 The slow stages are kept between builds when a store is given, `laminaCache({ get, put, salt })` (cad gives one,
-in the workspace's `.cache/stages/`): the physics (about 18 of the in-line launcher's 23 minutes, cold, most of it
-the contacts in the shot), a flooded frame's probe
+in the workspace's `.cache/stages/`): the physics (over a third of the in-line launcher's cold build, most of it
+the shot), a flooded frame's probe
 (the mechanism solved once more without the frame, for the room it needs), the kinematics (the sequence walked,
 each state, the latches, the strain and stops) and the frame's finite elements. Each is keyed by what it is made
 from (the mechanism in the plane: parts, joints, states, sequence, holds, material, height, the checks' settings;
@@ -1015,8 +1110,13 @@ Free-form points wander into tangles, so start it from a shape of the right kind
 folds an arm into its room as legs joined by round bends. Each arm must be long enough to spread the travel's strain
 (for a 12 mm stroke at 1%, 14 cm or more of a three-line arm), and a meander is how that length fits. From there the
 shaping moves everything. The launcher's in-line action (`launcher/inline`) is shaped this way, from five legs.
+The search below takes about seven minutes on a laptop (432 s): give it `onRound` to watch it.
 
+<!-- slow: its search takes about seven minutes -->
 ```js
+import { meander, shapeCurve, flexureMaterial } from '@rulecad/flexures';
+
+const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }); // strain limit 1.25%
 const job = { root: [44, 35], tip: [0, 5], start: 270, end: -90, region: { lo: [-18, 5.6], hi: [46, 35] }, gap: 0.3,
   thickness: [1.26, 4], moves: 'x', travel: -12, energy: 50, mirror: 0, width: [10, 20], margin: 0.8,
   guess: meander({ root: [44, 35], tip: [0, 5], legs: 5, lo: 7.5, hi: 33 }) };
@@ -1261,8 +1361,9 @@ into a carriage on two leaves from one post on the frame (a parallel guide, free
 stays straight; leaves held at both ends would stretch and stiffen).
 
 ```js
-import { balancedStrip, balancedStripModel } from '@rulecad/flexures';
+import { balancedStrip, balancedStripModel, flexureMaterial } from '@rulecad/flexures';
 
+const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }); // strain limit 1.25%
 const cell = { length: 90, thickness: 0.84, width: 6, squeeze: 0.28, base: 12 };
 const c = balancedStripModel(cell, petg);
 c.negative; // -0.133 N/mm: the strip alone at its middle, its pad turned 6°
@@ -1340,8 +1441,9 @@ least distance between their wall middles, less a wall); its `findings` check th
 its hinges' limit), the cone below folds two links that are not joined into each other, and `developable.gap` fails.
 
 ```js
-import { coneFourBar, coneFourBarModel } from '@rulecad/flexures';
+import { coneFourBar, coneFourBarModel, flexureMaterial } from '@rulecad/flexures';
 
+const petg = flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG', density: 1.27 }); // strain limit 1.25%
 const cone = { radius: 26, angle: 20, wall: 2.5, height: 20, joints: [200, 140, 60, -20], hinge: { flex: 7, thickness: 0.84 } };
 const c = coneFourBarModel(cone, petg);
 c.links;    // { input: 19.69, coupler: 25.40, output: 25.40, ground: 37.49 } degrees between the axes
@@ -1372,12 +1474,26 @@ the kit's `tpu`, an estimate: neither maker's sheet gives a fatigue limit) and r
 ## What the package exports
 
 A stated list of names: each flexure and its model (the model is the flexure's name with `Model` after it), the
-composing, curve, beam-solver and lamina functions on this page, and the three checks for work of your own (`need`,
-`said`, `printerOf`). The helpers the flexures are built from (a beam's thickness along its length, a wave spring's or
-a spiral's centre line, the material and strain-verdict checks every model calls) stay inside the package, so they can
-change without breaking a design. The list is stated in `flexures.mjs` and held by a test; `beamProfile`,
-`materialOf`, `spiralPath`, `STRAIN_CAP`, `strainVerdict` and `waveSpringPath`, which an earlier version passed on by
-accident, are no longer exported.
+composing, curve, beam-solver and lamina functions on this page, and two of the three checks for work of your own
+(`said`, `printerOf`). The third, `need`, is a helper rather than a flexure, so it is on a subpath of its own,
+`@rulecad/flexures/inputs`, with the other two. The helpers the flexures are built from (a beam's thickness along its
+length, a wave spring's or a spiral's centre line, the material and strain-verdict checks every model calls) stay
+inside the package, so they can change without breaking a design. The list is stated in `flexures.mjs` and held by a
+test; `beamProfile`, `materialOf`, `spiralPath`, `STRAIN_CAP`, `strainVerdict` and `waveSpringPath`, which an earlier
+version passed on by accident, are no longer exported.
+
+The same functions are also given by topic, for a shorter list to find one in:
+
+- `@rulecad/flexures/bistables`: the flexures that snap over and stay (`bistable`, `tiltedBistable`, `buckledSwitch`,
+  `tiltedTristable`, `balancedStrip`, `youngBistable`, `tensuralBistable`, each with its model, and `snapCurve`).
+- `@rulecad/flexures/pivots`: the flexures that turn (the notch, elliptical, fillet, hyperbolic and living hinges,
+  `pivotPair`, `cartwheel`, `butterflyPivot`, `rollingJoint`, `splitTube`, the LET joint and its arrays, each with its
+  model, and `angleStop`).
+- `@rulecad/flexures/lattices`: `latticeCell`, `latticeBlock`, `latticeBlockModel` and `latticeFindings`.
+- `@rulecad/flexures/inputs`: `need`, `said` and `printerOf`, the checks for a model of your own.
+
+`import { notchHingeModel } from '@rulecad/flexures/pivots'` gives the very function `@rulecad/flexures` gives, so
+either import works and the two can be mixed.
 
 ## Sources
 
@@ -1414,3 +1530,9 @@ accident, are no longer exported.
 - Howell, L. L., and Masters, N., "Self-retracting fully compliant bistable micromechanism", US Patent 7,126,446, 2006: the coupling with tensural pivots (its FIGS. 1 to 3), drawn here as the tensural bistable.
 - Wilcox, D. L., and Howell, L. L., "Fully compliant tensural bistable micromechanisms (FTBM)", *Journal of Microelectromechanical Systems* 14(6), 1223-1235, 2005: the class's name (its text was not read here).
 - Smith, R., Ricks, D., and Morrise, J., "Compliant anti-backlash gear", US Patent Application 2023/0003291 A1, 2023: teeth as pairs of compliant members that pinch the mating tooth.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

@@ -21,7 +21,7 @@ export function main (v) {
   parts.push(box(x0, xg, y0, floorBottom, 0, z0), box(xg - t, x1, yb, floorBottom, 0, z0)) // the floor
   parts.push(box(x0, x0 + t, y0, floorBottom, 0, zTop), box(x0, xg, y0, y0 + t, 0, zTop), box(xg - t, xg, y0, yb + t, 0, zTop)) // the column's back, bottom and front
   parts.push(box(xg - t, x1, yb, yb + t, 0, zTop), box(x1 - t, x1, yb, floorBottom, 0, zTop)) // the block's bottom and front
-  const tabBack = v.bead - v.travel_max, tabFront = v.rest_x + v.sled.tab
+  const tabBack = v.bead - v.travel_max
   parts.push(box(x0, tabBack - v.fit, floorBottom - t, floorBottom, 0, zTop)) // the top wall behind the tab's run
   parts.push(box(v.tooth_back + v.tooth + v.fit, x1, floorBottom - t, floorBottom, 0, zTop)) // and ahead of the sear's tooth
 

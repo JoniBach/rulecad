@@ -19,8 +19,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
  */
 const FLOOR = '22.13.0';
 /**
- * Packages allowed a higher floor, and why. pcb draws with circuit-to-svg and builds 3D boards with jscad-electronics,
- * and both state Node 24 only.
+ * Packages allowed a higher floor, and why. pcb draws with circuit-to-svg, which states Node 24 only
+ * (test/pcb-leftovers.test.mjs fails once it no longer does, so the reason cannot outlive its cause).
  */
 const EXCEPTIONS = { '@rulecad/pcb': '24.0.0' };
 
@@ -179,14 +179,21 @@ test('both test workflows run the exact floor and Node 24, and nothing older', (
 });
 
 test('the documents name the floor, not another number', () => {
-  // Every Markdown file of the repository but the records of what was (CHANGELOGs, change notes, the review)
+  // Every Markdown file of the repository but the records of what was (CHANGELOGs, change notes, docs/internal, and
+  // the wiki's pages in wiki/: dated reports, which say what Node did at the time and are published as written)
   const docs = [];
   const walk = (dir) => {
     for (const d of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
       const p = dir ? `${dir}/${d.name}` : d.name;
       if (d.isDirectory()) {
         if (!/^(node_modules|\.git|\.cache|changes)$/.test(d.name)) walk(p);
-      } else if (d.name.endsWith('.md') && d.name !== 'CHANGELOG.md' && !p.startsWith('docs/review-')) docs.push(p);
+      } else if (
+        d.name.endsWith('.md') &&
+        d.name !== 'CHANGELOG.md' &&
+        !p.startsWith('docs/internal/') &&
+        !p.startsWith('wiki/')
+      )
+        docs.push(p);
     }
   };
   walk('');

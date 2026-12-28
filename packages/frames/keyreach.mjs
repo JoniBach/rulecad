@@ -1,10 +1,11 @@
 // A blind join's hex key and its head: whether the key, put in through the access hole drilled across the beam its head
 // sits in, reaches the head straight. cad's frame sizing (a join it would write) and the frame generators (a join they
 // would make) ask the same question, as fasten.access does of a built frame. Units: mm.
-import HEXKEY from '@rulecad/rules/hexkey.json' with { type: 'json' };
+import HEXKEY from '@rulecad/rules/hexkey.mjs';
 import { beamModel } from './beam.mjs';
 import { outline } from './profile.mjs';
 import { refuse } from '@rulecad/fea';
+import { rethrowUnloaded } from '@rulecad/fixings/internal';
 
 const mm1 = (x) => String(+Number(x).toFixed(2));
 const a = () => 'an'; // (a metric thread's name is said em: an M5, an M3)
@@ -70,7 +71,8 @@ export function blindKeyBlocked(B, place, sl, thread, fx, bName, corners = null)
       length: B.length,
       ops: [{ op: 'access', at: `${far.name}@${B.length / 2}`, thread, head: 'button', through: 'beam' }],
     }).ops.find((o) => o.op === 'access');
-  } catch {
+  } catch (failed) {
+    rethrowUnloaded(failed);
     return null; // (an access hole that cannot be drilled is the join's own refusal, said when it is built)
   }
   const i = HEXKEY.rules.sizes.value.findIndex((s) => Math.abs(s - key) < 1e-6),

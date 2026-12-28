@@ -27,6 +27,22 @@ export function plainName(name, what, where) {
   );
 }
 
+/**
+ * `variant` as it is, or an error where it could name another folder. A variant's name (an object's or a problem's
+ * "variants") may hold a space or a dot, but it goes into the names of the files cad writes
+ * (exports/<project>/<object>@<version>-<variant>.3mf), so one with a slash, a backslash or two dots together is
+ * refused before anything is built or written.
+ * @param {string | undefined} variant
+ * @returns {string | undefined}
+ */
+export function variantName(variant) {
+  if (variant && (/[\\/]/.test(variant) || variant.includes('..')))
+    throw new Error(
+      `the variant name "${variant}" holds a slash, a backslash or two dots together, which a variant's name may not: it goes into the names of the files cad writes. Rename the variant in the file's "variants", as legend-f`,
+    );
+  return variant;
+}
+
 // Names Windows keeps for devices: a file called CON, or CON.json, is no file there
 const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
 /** The longest name plainFileName gives, in characters (a whole path on Windows is at most 260). */

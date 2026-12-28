@@ -4,6 +4,59 @@ Structures built from beams. A beam is a length of a profile: an aluminium extru
 plain tube or angle, or a beam printed in plastic. Part of [rulecad](https://github.com/JoniBach/rulecad), a kit for
 designing physical things where every measurement says which rule it comes from.
 
+<!-- contents -->
+**Contents**
+
+- [Loading the rule sets](#loading-the-rule-sets)
+- [A profile](#a-profile)
+  - [The model](#the-model)
+  - [Cells and faces](#cells-and-faces)
+  - [Outlines](#outlines)
+  - [Plain sections: a family and a size](#plain-sections-a-family-and-a-size)
+  - [A custom section](#a-custom-section)
+  - [What a check finds](#what-a-check-finds)
+- [A beam](#a-beam)
+  - [Anchors and addresses](#anchors-and-addresses)
+  - [Face names in an assembly](#face-names-in-an-assembly)
+  - [Operations](#operations)
+  - [The solid](#the-solid)
+  - [Mass beside the sheet](#mass-beside-the-sheet)
+- [Printed beams](#printed-beams)
+  - [Printable profiles](#printable-profiles)
+  - [A metal's profile printed standing up](#a-metals-profile-printed-standing-up)
+  - [What a printed beam is worth](#what-a-printed-beam-is-worth)
+  - [Creep, and the beam coupon's figures](#creep-and-the-beam-coupons-figures)
+  - [A splice for a beam longer than the bed](#a-splice-for-a-beam-longer-than-the-bed)
+- [The cut list](#the-cut-list)
+  - [A cut-and-drill sheet](#a-cut-and-drill-sheet)
+- [Joins](#joins)
+  - [Stiffness](#stiffness)
+- [Bought fittings](#bought-fittings)
+- [Printed fittings](#printed-fittings)
+- [Panels and doors](#panels-and-doors)
+- [Services: cables, boards, supplies and fans](#services-cables-boards-supplies-and-fans)
+- [Guides: a rail on a face](#guides-a-rail-on-a-face)
+- [Guides: wheels in a V-slot, and a printed slider](#guides-wheels-in-a-v-slot-and-a-printed-slider)
+- [Guides: rods, a lead screw and an endstop](#guides-rods-a-lead-screw-and-an-endstop)
+- [Guides: a belt drive](#guides-a-belt-drive)
+- [Ends and feet](#ends-and-feet)
+- [Jigs](#jigs)
+- [Squaring a frame](#squaring-a-frame)
+- [Slot nuts](#slot-nuts)
+  - [A printed carrier](#a-printed-carrier)
+  - [Your own slot, measured](#your-own-slot-measured)
+- [Frames from a size](#frames-from-a-size)
+  - [Profiles as choices for sizing](#profiles-as-choices-for-sizing)
+- [Checking a frame](#checking-a-frame)
+- [Refusal codes](#refusal-codes)
+- [Formulas](#formulas)
+- [What it rests on](#what-it-rests-on)
+- [Exports](#exports)
+  - [Every export](#every-export)
+- [Licence](#licence)
+- [Stability](#stability)
+<!-- /contents -->
+
 It reads a profile, which is everything the rest is built on, makes beams of it, works them, lists what to buy and
 cut, and fastens to them:
 
@@ -68,10 +121,54 @@ It depends on `@rulecad/rules`, where the profiles live as open data, `@rulecad/
 operation names by a thread, and `@rulecad/fea`, which bends a printed fitting under its load. It takes JSCAD (`@jscad/modeling`, which a
 rulecad design already has) as a peer for a beam's solid.
 
+## Loading the rule sets
+
+The profiles, slots, slot nuts, fittings, rails, wheels, rods, belts, threads and materials frames reads are rule sets
+in `@rulecad/rules`, over 240 of them. frames does not fetch them all as it starts: a page that draws one slot nut
+would fetch every one, about 300 files (1.4 MB in one bundle). Each set is loaded when asked, by name, before the
+calls that read it, and the calls then stay as they always were, not async:
+
+```js
+import { load, slotNut, slotNutModel, isLoaded, ruleSets } from '@rulecad/frames'
+
+await load(['slot-nut-6-misumi-m5-slide-in'])   // the nut, and what it names: its slot (slot-6-misumi), its thread (m5)
+slotNut('slot-nut-6-misumi-m5-slide-in')        // the solid, as before
+console.log(slotNutModel('slot-nut-6-misumi-m5-slide-in').slot, isLoaded('slot-6-misumi'), ruleSets('slot_nut').length)
+```
+
+```text
+slot-6-misumi true 76
+```
+
+- **`load(names)`** takes rule sets' names as `@rulecad/rules` names them (`'profile-2020-misumi-hfs5'`), or a part's
+  name for every set of it (`'profile'`, `'slot'`, `'slot_nut'`, `'fitting'`, `'thread'`); `load()` with nothing loads
+  every set. What a set names loads with it: a profile's slot families, material and the thread its bore taps to, a
+  slot nut's slot and thread, a wheel's bearing, here and in `@rulecad/fixings`. It resolves to the names of frames'
+  sets it loaded. A set already loaded is not fetched again.
+- **A call on a set not loaded yet** is refused with the code `rules.not-loaded`, naming the load to make first (`Run
+  await frames.load(["profile-2020-misumi-hfs5"]) first`). A call that looks through every set of a part (`nutFor`, a
+  printed slot drawn round every nut of its family, a join that picks a bought fitting) needs that part loaded
+  (`load(['slot_nut'])`); one that tries threads in turn (the largest slot nut from M10 down) names every thread it may
+  try at once.
+- **A name frames does not read** is refused with `rules.unknown`, and nothing is fetched: a set is found only as a name
+  in frames' own index (`rule-index.mjs`), never by a path or an address made from the name. A rule set of your own is
+  handed to the call that reads it (`{ sets }`), not loaded.
+- **`isLoaded(name)`** says whether a set is loaded; **`ruleSets(part)`** lists the names of the sets frames reads (of
+  one part, or all), loaded or not. `profiles()`, `slots()`, `slotNuts()` and the other lists read the same index, so
+  they need nothing loaded.
+
+Where start-up time does not matter (a script in Node, a test), `await load()` once at the start keeps every call as it
+was. rulecad's own tool, `@rulecad/cad`, loads every set before a design runs, so a design needs no load step of its
+own. A bundler puts each set in a file of its own, fetched when it is loaded: `{ slotNut }` alone bundles to about
+120 KB. The choice of a load step before calls that stay synchronous, rather than every call made async, was made in
+[issue 509](https://github.com/JoniBach/rulecad/issues/509): it keeps today's calls working for the sets loaded up
+front.
+
 ## A profile
 
 ```js
-import { profileModel, outline, section, profiles } from '@rulecad/frames'
+import { profileModel, outline, section, profiles, load } from '@rulecad/frames'
+await load(['profile-2020-misumi-hfs5'])
 
 profiles()                                  // ['profile-2020-bosch', 'profile-2020-generic', 'profile-2020-misumi-hfs5', …]
 const p = profileModel('2020-misumi-hfs5')  // MISUMI's HFS5-2020, by its set's name with or without 'profile-'
@@ -153,6 +250,9 @@ Tube, round tube, angle, channel, flat bar and round bar have no maker's sheet. 
 holds a starting size, and any other size is the family's name with the figures you have:
 
 ```js
+import { profileModel, section, beamFigures, load } from '@rulecad/frames';
+await load(['profile-tube', 'profile-angle', 's275', 'profile-round-bar']);
+
 const tube = profileModel('tube', { width: 25, height: 25, wall: 2, material: 'al6063-t5' });
 tube.title;                                   // '25 x 25 x 2 tube, al6063-t5'
 section(tube).area;                           // 184 mm²: 25² less 21²
@@ -191,6 +291,9 @@ Family `custom` is any closed outline. A custom profile is its outline: the set 
 the material, and the outline comes with it, as `rules/outlines/<set name>.json` in a workspace or handed in:
 
 ```js
+import { profileModel, section, load } from '@rulecad/frames';
+await load(['profile-custom', 's275']);
+
 const hat = { source: 'traced from my own bar', licence: 'my own measurement',
   loops: [[[-20, -10], [-10, -10], [-10, 8], [10, 8], [10, -10], [20, -10], [20, -8], [12, -8], [12, 10], [-12, 10], [-12, -8], [-20, -8]]] };
 const mine = profileModel('custom', { width: 40, height: 20, material: 's275' }, { outline: hat });
@@ -204,7 +307,8 @@ with no outline is refused by name, and a check says where an outline's envelope
 
 ### What a check finds
 
-`profileFindings(model)` returns findings in rulecad's one shape, `{ level, code, text, rule, at, values }`:
+`profileFindings(model)` returns findings in rulecad's one shape, `{ level, code, text, rule, at, values }`. The level is
+`pass`, `info` (a note, neither a pass nor a fault), `warn` or `fail`, here and in every check of this package:
 
 | Code | Level | When |
 |---|---|---|
@@ -231,7 +335,8 @@ A beam is a length of a profile. It lies along z: end `a` at z = 0, end `b` at z
 as the profile draws it.
 
 ```js
-import { beamModel, beam, beamAnchor, printable } from '@rulecad/frames'
+import { beamModel, beam, beamAnchor, printable, load } from '@rulecad/frames'
+await load(['profile-2040-misumi-hfs5'])
 
 const b = beamModel('2040-misumi-hfs5', { length: 300 })
 b.mass                       // 264.3 g: the drawn section's 326.2 mm² x 300 mm x 2.7 g/cm³
@@ -303,7 +408,7 @@ run along +x faces -y.
 
 In an assembly an address names the item first: `x1.a`, `x1.a.1`, `x1.top@120`, `x1.top.2@-20`, `x1.top@50%`. A place's
 anchor has its z out of the face and its x along the beam toward `b`, so a part placed at an address sits on the face
-with its own x along the beam. The cad README says where addresses are taken.
+with its own x along the beam. The cad reference's frames page (Beams) says where addresses are taken.
 
 ### Operations
 
@@ -312,6 +417,9 @@ placed by an address on the beam: an end (`a`, `b`), an end's bore (`a.1`), or a
 end a (`top@120`, `top@-20` from end b, `top@50%`).
 
 ```js
+import { beamModel, workOrder, load } from '@rulecad/frames';
+await load(['profile-2020-misumi-hfs5']);
+
 const b = beamModel('2020-misumi-hfs5', { length: 300, ops: [
   { op: 'tap', at: 'a', thread: 'M5' },          // M5 in end a's bore, 10 mm deep: 2 diameters for aluminium
   { op: 'access', at: 'top@-10', thread: 'M5' }, // a Ø5.3 mm hole 10 mm from end b, for an M5 cap screw's 4 mm key
@@ -331,9 +439,9 @@ sheet's number; `drillGuideModel` and `tapGuideModel` take the index into `b.ops
 | `cut` | A square cut to length. Each end with no cut or mitre of its own gets one (`implied: true`) | `a`, `b` | |
 | `mitre` | An end cut at an angle from square, seen on a named face | `a`, `b` | `angle` (above 0, under 90), `about` (the face), `long` (the side the length is on) |
 | `tap` | A thread cut in an end bore. `ends: 'tapped'` is the same | `a`, `b`, `a.1` | `thread` (default the profile's `bore_thread`), `depth` |
-| `access` | A hole across the beam, in line with a slot, through its floor, for a key | a face | `thread` (sizes it for that screw's key) and `head` (the head the key turns: `cap`, the default, `button`, `countersunk` or `set`), or `diameter`; `depth`, `through` (`wall`, the default, or `beam`: every wall on its line, to the slot on the far side) |
-| `drill` | A hole through one wall or right through, plain or tapped | a face | `thread` and `kind` (clearance, close, loose, tap) or `diameter`; `through` (`wall`, the default, or `beam`); `depth` |
-| `counterbore` | A seat for a head in a face, with the screw's hole through the wall | a face | `thread`, `head`, `diameter`, `depth` |
+| `access` | A hole across the beam, in line with a slot, through its floor, for a key | a face | `thread` (sizes it for that screw's key) and `head` (the head the key turns: `cap`, the default, `button`, `countersunk` or `set`), or `diameter`; `depth`, `through` (`wall`, the default, or `beam`: every wall on its line, to the slot on the far side); `cross` (`true` where it is meant to cross a hole drilled from another face, which says so too) |
+| `drill` | A hole through one wall or right through, plain or tapped | a face | `thread` and `kind` (clearance, close, loose, tap) or `diameter`; `through` (`wall`, the default, or `beam`); `depth`; `cross` (as `access`) |
+| `counterbore` | A seat for a head in a face, with the screw's hole through the wall | a face | `thread`, `head`, `diameter`, `depth`, `cross` (as `access`) |
 | `pocket` | A milled pocket | a face | `size` (`[along, across]`) or `outline` (points about the address), `radius`, `depth` |
 | `notch` | Part of a slot's lips cut away, to load a nut mid-span | a face with a slot | `length` |
 | `deburr` | Named so the sheet asks for it | `a`, `b` | |
@@ -374,7 +482,15 @@ meet; a hole that crosses a tapped thread; a hole whose edge leaves less than ha
 - two holes or pockets on one face that overlap, neither wholly inside the other: holes that overlap, a hole across a
   pocket's edge, two pockets that run into each other (side by side on one line too). A hole wholly inside a pocket
   (through its floor), or a smaller hole wholly inside a larger one (a step), passes. A counterbore is drawn by its
-  seat; notches are not compared.
+  seat; notches are not compared;
+- two holes drilled from different faces that meet inside the beam: one down from the top and one in from the front at
+  the same distance, or one from the top beside one from the bottom. Each is taken as the cylinder it cuts, to its own
+  depth (a counterbore as its seat and its hole), and the finding names both holes, where along the beam they meet and
+  how far to move one. Holes that share space only where the section has no metal (in a tube's hollow, inside an end
+  bore) cut nothing between them and pass, as does a hole from one face wholly inside a wider one from the face
+  opposite (a seat from below round a hole from above). Two holes that are meant to cross each say `cross: true`, and
+  pass: a blind join's key hole says it, as two of them cross in an upright where a beam across and a beam along
+  meet it at one height. One that says it and one that does not still fail.
 
 Each names the operation by its place in the list and its address (`refs: { op, at }`, and `with` for the other of
 two that cross). Thread engagement is `@rulecad/fixings`' `engagement` in the beam's
@@ -411,7 +527,8 @@ hollows and hooked lips the dimensions do not describe, and come out 8 to 21% he
 
 `printable(x)` takes a beam's model, its solid or a profile's model. A beam given `printed` gets its `beam.printable`
 findings (below); any other beam, and a profile, fails: it is bought and cut, and what prints is the parts that fasten
-to it.
+to it. It takes a printer second, as every library's `printable(model, printer)` does, but reads the one the beam was
+made for.
 
 ## Printed beams
 
@@ -420,7 +537,8 @@ light frame, seldom a gantry. A beam given `printed` is a printed part: it has a
 a plate, and it stays off the cut list.
 
 ```js
-import { beamModel, printedBeam, spliceModel, splice, nutFor } from '@rulecad/frames';
+import { beamModel, printedBeam, spliceModel, splice, nutFor, load } from '@rulecad/frames';
+await load(['profile-2020-printed', 'slot_nut']);
 
 const b = beamModel('2020-printed', { length: 240, printed: true, ends: 'tapped' });
 b.printed.pose;            // 'lying': on its bottom face, its layers along it
@@ -522,6 +640,9 @@ Both shares are estimates and the finding says so: printed PLA held at 0.3 of it
 study (Waseem et al., 2020), and the kit takes half that share with no long test behind it.
 
 ```js
+import { beamModel, beamCreep, load } from '@rulecad/frames';
+await load(['profile-2020-printed', 'slot_nut']);
+
 const b = beamModel('profile-2020-printed', { length: 240, material: 'petg', printed: true });
 beamCreep(b, { stress: 2.55 })    // { level: 'pass', code: 'beam.creep', values: { limit: 5.1, margin: 2, ... } }
 beamCreep(b, { stress: 1, sag: 0.3, limit: 0.5 })   // fails: 0.3 mm creeps to about 0.6 mm
@@ -570,7 +691,8 @@ A frame's beams, listed for the saw: `cutList(beams, { kerf?, trim?, tolerance?,
 `{ id, beam }` with each item's name.
 
 ```js
-import { beamModel, cutList, cutListText, beamSheet } from '@rulecad/frames';
+import { beamModel, cutList, cutListText, beamSheet, load } from '@rulecad/frames';
+await load(['profile-2020-misumi-hfs5']);
 
 const beams = [300, 300, 260, 260].map((length, i) => ({ id: `x${i + 1}`, beam: beamModel('2020-misumi-hfs5', { length }) }));
 const c = cutList(beams);
@@ -647,13 +769,14 @@ a's end meets it (`back@120`), or b's end for beams that meet end to end or at a
 each kind of join does to both beams, the screws that hold it, and the stiffness it is taken to have.
 
 ```js
-import { beamModel, joinModel } from '@rulecad/frames'
+import { beamModel, joinModel, load } from '@rulecad/frames'
+await load(['profile-2020-misumi-hfs5'])
 
 const post = beamModel('2020-misumi-hfs5', { length: 200 }), rail = beamModel('2020-misumi-hfs5', { length: 300 })
 const j = joinModel('blind', { beam: post, end: 'a' }, { beam: rail, address: 'back@120' })
 
 j.a.ops      // [{ op: 'tap', at: 'a.1', thread: 'M5', depth: 18.5 }]: the post's end bore tapped M5
-j.b.ops      // [{ op: 'access', at: 'front.1@120', thread: 'M5', head: 'button', through: 'beam' }]: a hole for the button head's 3 mm key, across the rail
+j.b.ops      // [{ op: 'access', at: 'front.1@120', thread: 'M5', head: 'button', through: 'beam', cross: true }]: a hole for the button head's 3 mm key, across the rail
 j.screws     // [{ screw: 'M5 button', thread: 'M5', head: 'button', bore: 'a.1' }]
 j.stiffness  // { bending: 1500000, twist: 300000, end: { rx: 300000, ry: 1500000, rz: 1500000 }, kind: 'estimate', … }
 
@@ -662,8 +785,10 @@ beamModel(rail.profile, { length: 300, ops: j.b.ops })   // the rail with its ac
 
 In a blind join the screw goes into the tapped end of a, its button head slides into the slot of b, and a hex key
 reaches the head through the access hole drilled across b from the opposite face, in line with the screw. The access
-hole goes through every wall on its line (`through: 'beam'`) and stops at the slot the head sits in. An end-tap join
-drills a clearance hole right across b instead, and the screw's cap head sits on the far face.
+hole goes through every wall on its line (`through: 'beam'`) and stops at the slot the head sits in. It says
+`cross: true`: nothing stays in a key's hole, so it may cross another blind join's (see [Operations](#operations)).
+An end-tap join drills a clearance hole right across b instead, and the screw's cap head sits on the far face; its
+hole holds the screw, and fails where it meets another.
 
 | Kind | What it is | `b` | What this release derives |
 |---|---|---|---|
@@ -681,7 +806,7 @@ drills a clearance hole right across b instead, and the screw's cap head sits on
 
 With `fitting: 'printed'`, a bracket, gusset or splice join has its fitting drawn by this release: `JOINS[kind].printed`
 names the generator, `j.fitting.made` is true, and no warning is given. Where the fitting goes depends on where the
-beams are, so the caller places it: cad's joins do (its README, Joins). With a bought fitting's set by name
+beams are, so the caller places it: cad's joins do (the cad reference's frames page, Joins). With a bought fitting's set by name
 (`fitting: 'fitting-motedis-bracket-20-b6'`), `j.fitting.bought` is that set's model and the stiffness is the set's
 (below). A kind whose fitting is not chosen, or comes later, says so in a `join.fitting` warning that names what there
 is, and adds no operations or screws. A join that
@@ -750,7 +875,8 @@ it, its price on the date checked (`cost`), and its stiffness. A join or a mount
 name; the list, the operations and the stiffness follow the choice.
 
 ```js
-import { beamModel, joinModel, boughtFittingModel } from '@rulecad/frames'
+import { beamModel, joinModel, boughtFittingModel, load } from '@rulecad/frames'
+await load(['profile-2020-motedis-b6', 'fitting', 'profile-2020-misumi-hfs5'])
 
 const post = beamModel('2020-motedis-b6', { length: 200 }), rail = beamModel('2020-motedis-b6', { length: 300 })
 const j = joinModel('bracket', { beam: post, end: 'a' }, { beam: rail, address: 'back@120' }, { fitting: 'fitting-motedis-bracket-20-b6' })
@@ -795,7 +921,8 @@ that thread's slot nuts, less the fit, so it never meets the nut. It is broken r
 opening clear of it.
 
 ```js
-import { bracketModel, bracket, plateModel } from '@rulecad/frames'
+import { bracketModel, bracket, plateModel, load as loadFrames } from '@rulecad/frames'
+await loadFrames(['profile-2020-misumi-hfs5', 'm10', 'm8', 'm6', 'm4', 'm3', 'slot_nut', 'profile-4040-item-8'])
 
 const m = bracketModel('2020-misumi-hfs5')            // 100 N across beam a at its screw, by default
 m.thickness, m.leg, m.screwAt                          // 6.4, 24, 18.05 (mm)
@@ -878,6 +1005,11 @@ The printed parts that hold it are drawn from the profile's, the thread's and th
 | `slotCoverModel(profile, { length })` | A flange on the face, a stem in the opening, a barb under each lip leaning 45° | Flange down |
 | `gasketStripModel({ gap, length })` | A hollow triangle of two-line walls leaning 30°, as high as a door's standoff and its squeeze, in PETG | On its base |
 
+A gasket strip's `fitting.margin` is its plastic's strain limit over its walls' strain at the squeeze. Under 1 the
+walls are strained past the limit and it fails, as every printed part does, saying how many times over: a strip for
+a 2 mm gap is strained 7.6% against PETG's 1.9%, 4 times over. From 1 to the 2 asked it warns; a 7 mm gap or more
+passes.
+
 A door is a panel that stands off the faces on printed hinges:
 
 | Part | What it is | Prints |
@@ -893,7 +1025,8 @@ hinge side stops a knuckle and 1 mm from it. Turned about that axis, every point
 higher from shut to 180°: the door swings out and away from the frame, never into it.
 
 ```js
-import { panelModel, panelClipModel, hingeModel } from '@rulecad/frames'
+import { panelModel, panelClipModel, hingeModel, load } from '@rulecad/frames'
+await load(['profile-2020-misumi-hfs5', 'm10', 'm8', 'm6', 'm4', 'm3', 'slot_nut'])
 
 panelModel('acrylic', 3, { size: [367, 287] }).grams   // 376.02
 const c = panelClipModel('2020-misumi-hfs5', { sheet: 3 })
@@ -927,7 +1060,10 @@ The parts that carry a machine's services on its frame, drawn from the same rule
 pitch apart (100 mm by default). A pitch under 1 mm, or a run of more than 1000 clips, is refused as a slip of units.
 
 ```js
-import { deviceMountModel } from '@rulecad/frames'
+import { deviceMountModel, load as loadFrames } from '@rulecad/frames'
+import { load as loadFixings } from '@rulecad/fixings'
+await loadFrames(['profile-2020-misumi-hfs5', 'm10', 'm8', 'm6', 'm4', 'm3', 'slot_nut', 'm2_5', 'm2'])
+await loadFixings(['m3'])
 import supply from '@rulecad/rules/supply-24v.json' with { type: 'json' }
 import shield from '@rulecad/rules/cnc-shield-v3.json' with { type: 'json' }
 
@@ -955,7 +1091,8 @@ without its seals, its tapped holes, its mass, its load ratings C and C0 and its
 rail), MP (pitch, end over end) and MY (yaw, across the rail).
 
 ```js
-import { railModel, guideFit, carriageMargin, railTerms, railJigModel } from '@rulecad/frames'
+import { railModel, guideFit, carriageMargin, railTerms, railJigModel, load } from '@rulecad/frames'
+await load(['rail-mgn12', 'profile-2020-misumi-hfs5', 'slot_nut'])
 
 const m = railModel('rail-mgn12', { length: 300, variant: 'MGN12H' })
 m.holes.length, m.rail.end, m.travel        // 12 holes 25 mm apart, 12.5 mm from each end; 254.2 mm of travel
@@ -1010,14 +1147,15 @@ OpenBuilds' Delrin wheels read off its drawings, each naming the bearings it run
 and the eccentric spacer that sets its preload (`eccentric-6-openbuilds`, `eccentric-mini-6-openbuilds`).
 
 ```js
-import { trackFit, wheelsModel, wheelMargin, sliderModel } from '@rulecad/frames'
+import { trackFit, wheelsModel, wheelMargin, sliderModel, load } from '@rulecad/frames'
+await load(['profile-2040-openbuilds', 'v-wheel-solid', 'profile-2020-misumi-hfs5'])
 
 trackFit('2040-openbuilds', 'front', 'v-wheel-solid').seat     // { depth: 1.63, axle: 10.32, contact: [0, 1.455], ... }
 const m = wheelsModel('2040-openbuilds', { wheel: 'v-wheel-solid', face: 'top', wheels: 4 })
 m.wheels.map((w) => [w.x, w.y])   // [-20, -30.32], [20, -30.32] fixed; [-20, 30.32], [20, 30.32] on eccentrics
 m.length, m.gap, m.grams          // 63.9 mm over its wheels; the plate 1.5 mm over the face; 24.5 g of PLA
 wheelMargin(m, { force: [0, 0, -19.6], moment: [0, 0, 0] }).level   // 'pass': 2 kg, a quarter along each axle
-wheelsModel('2040-misumi-hfs5', {})   // refused: its front face has slot-6-misumi, a plain T-slot with no V track ...
+try { wheelsModel('2040-misumi-hfs5', {}) } catch (e) { console.log(e.message) } // refused: its front face has slot-6-misumi, a plain T-slot with no V track ...
 sliderModel('2020-misumi-hfs5', { mode: 'in', material: 'petg' })   // a block under the lips, 0.2 mm clear a side
 ```
 
@@ -1054,6 +1192,8 @@ sliderModel('2020-misumi-hfs5', { mode: 'in', material: 'petg' })   // a block u
 A carriage's frame: x along the beam, y across, z out of the face the plate lies over (0 on it), its origin on the
 face's middle line at the middle of the plate. A wheel's: z along its axle toward the plate, x toward the face it runs
 on. `wheelPlate(m, { pose })` and `vWheel(m, { eccentric, collide })` draw them; `slider(m, { pose, tongues })` the slider.
+The plate and the slider come as they print, on the bed, as every printed part's solid does; `pose: 'fit'` gives
+each in its carriage's frame (the plate `gap` off the face).
 
 ## Guides: rods, a lead screw and an endstop
 
@@ -1067,7 +1207,8 @@ the one used. The layout's `own`, and a motor plate's or an endstop mount's, lis
 findings name each `(your own set)`, so you can see whose figure was taken. A bought fitting's model has `own` too.
 
 ```js
-import { rodsLayout, rodHolderModel, motorPlateModel, rodCarriageModel, endstopMountModel, rodMargin } from '@rulecad/frames'
+import { rodsLayout, rodHolderModel, motorPlateModel, rodCarriageModel, endstopMountModel, rodMargin, load } from '@rulecad/frames'
+await load(['profile-2020-misumi-hfs5', 'rod-8', 'lm8uu', 't8-screw', 't8-nut', 'bearing-608', 'coupler-5-8', '28byj48', 'm4', 'm3', 'm2_5', 'm2', 'm10', 'm8', 'm6', 'slot_nut', 'profile-2040-openbuilds', 'nema17', 'endstop-10t85'])
 
 const L = rodsLayout('2020-misumi-hfs5', { screw: 't8-screw', motor: '28byj48' })
 L.spacing, L.height                // 40 mm apart, 13 mm over the face: set by the 608 in a holder
@@ -1136,14 +1277,15 @@ belt (`gt2-belt-6`, Gates's figures), the pulley (`pulley-gt2-20`, `pulley-gt2-1
 (`idler-gt2-toothed-20`) and the motor (`nema14`, `nema17`).
 
 ```js
-import { beltLayout, beltRub, railModel } from '@rulecad/frames'
+import { beltLayout, beltRub, railModel, load } from '@rulecad/frames'
+await load(['rail-mgn12', 'profile-2020-misumi-hfs5', 'gt2-belt-6', 'pulley-gt2-20', 'idler-gt2-toothed-20', 'nema17', 'm10', 'm8', 'm6', 'm4', 'slot_nut'])
 
 const m = railModel('rail-mgn12', { length: 300, variant: 'MGN12H' }), c = m.carriage, lane = m.lanes[0]
 const L = beltLayout('2020-misumi-hfs5', { beam: 400, rail: { from: 30, length: 300, width: 12, height: 8 },
   carriage: { top: c.height, width: c.width, length: c.lengthMax, clearance: c.clearance, holes: c.holes, thread: c.thread, depth: c.depth, rest: lane.rest, travel: lane.travel } })
 L.height, L.mmPerTurn                 // the belt 19.4 mm over the face; 40 mm of travel a turn
 L.length, L.cut, L.buy                // a 810.3 mm path; cut 808 mm (404 teeth); buy 1000 mm
-L.plate.grams, L.clamp.grams, L.block.grams   // 17.4, 4.4 and 18.6 g of PLA
+L.plate.grams, L.clamp.grams, L.block.grams   // 17.1, 4.5 and 18.3 g of PLA
 beltRub(L).rubs                       // [] : the runs clear the beam, the rail, the carriage and the clamp
 ```
 
@@ -1215,7 +1357,7 @@ that starts under the plate, and an idler block that meets the rail or runs past
 | `endCapModel(profile)` | A plate the beam's outline, pegs pushed into each slot's opening and the bore, their roots chamfered 45°; `endCap(m, { tongues: false })` is the plate alone, as an overlap check measures it | Plate down |
 | `footModel(profile)` | A pad 2 mm past the beam each way, screwed into the end's tapped bore through a counterbore in its underside | As it stands |
 | `levellingFootModel(profile, { stud? })` | A body screwed into the end's bore and a pad that screws up and down a printed thread (10 mm of travel, one diameter always engaged): the first of `END_DEFAULTS.studs` (M12, Tr16x4, Tr20x4, Tr24x5) whose bore passes the end screw's head, so M12 on a 20 series (M5) and Tr20x4 on a 30 or 40 series (M8, a 13 mm head); `stud: 'Tr24x5'` names one. Or, with `stud: 'M8'`, an M8 nut sunk in the body for a bought foot's stud | As they stand, threads upright |
-| `castorPlateModel(profile, { holes, thread, top? })` | A plate for a castor whose hole spacing (from its maker's drawing) and bolts are given, screwed into the end's bore. Its thickness is sized from bending at the beam's edge each way, each pair of bolts on its own lever over its own section, the worse taken: a rectangular castor's long lever governs. Its four bolts are its `hardware` (chosen to length through the plate and the castor's top plate, `top`, 3 mm where not given, an estimate, into a nut), with a plain washer under each head where the bare seat cannot take the bolt tightened fully and the washer has room beside the beam, and `torque`, the most to tighten them to (finding `fitting.seat`). Refused where the castor's bolts' heads would sit under the beam | Beam side down |
+| `castorPlateModel(profile, { holes, thread, top? })` | A plate for a castor whose hole spacing (from its maker's drawing) and bolts are given, screwed into the end's bore. Its thickness is sized from bending at the beam's edge each way, each pair of bolts on its own lever over its own section, the worse taken: a rectangular castor's long lever governs. Its four bolts are its `hardware` (chosen to length through the plate and the castor's top plate, `top`, 3 mm where not given, an estimate, into a nut), with a plain washer under each head where the bare seat cannot take the bolt tightened fully and the washer has room beside the beam, and `torque`, the most to tighten them to (finding `fitting.seat`). Refused where the castor's bolts' heads would sit under the beam. `castorPlate(m, { part: 'castor' })` draws the castor's top plate, a stand-in for the bought part that its bolts go through | Beam side down |
 | `stackingFootModel(profile)` | A plate on the end with a socket under it that fits over the end of the same profile below | Beam side down |
 
 Each foot is judged at a named load, `load` in newtons, the force down the beam onto it (`END_DEFAULTS.load`, 250 N,
@@ -1239,6 +1381,11 @@ sized for it. A bought levelling foot is judged at the same reaction against the
 `allowable_load` gives; a set with none is warned about, not judged.
 
 ```js
+import { footAt, levellingFootModel, footModel, load as loadFrames } from '@rulecad/frames';
+import { load as loadFixings } from '@rulecad/fixings';
+await loadFrames(['profile-2020-misumi-hfs5']);
+await loadFixings(['m12']);
+
 footAt(levellingFootModel('2020-misumi-hfs5'), 987).margin   // 1.56: short of the 2× asked
 footModel('2020-misumi-hfs5').bearing                       // { on: 'section', area: 182.488, pad: 505.118, section: 182.488 }
 ```
@@ -1261,7 +1408,8 @@ profile's rules and the printer's, prints without supports on a plain first laye
 margin at a named load (`JIG_DEFAULTS.load`, 20 N: a hand pressing it on, or a tool pushing sideways).
 
 ```js
-import { beamModel, drillGuideModel, drillGuide, tapGuideModel, lengthStopModel, squareCornerModel } from '@rulecad/frames'
+import { beamModel, drillGuideModel, drillGuide, tapGuideModel, lengthStopModel, squareCornerModel, load as loadFrames } from '@rulecad/frames'
+await loadFrames(['profile-2020-misumi-hfs5'])
 
 const b = beamModel('2020-misumi-hfs5', { length: 300, ops: [{ op: 'access', at: 'front@30', thread: 'M5', through: 'beam' }, { op: 'tap', at: 'a' }] })
 const g = drillGuideModel(b, b.ops.findIndex((x) => x.op === 'access'))
@@ -1364,9 +1512,12 @@ under the lips, as it sits once its screw is tight.
 | `nutFor(profile, face, thread, { kind?, given? })` | The nut for that face: one made for the slot's nut family (a slot's `nut_family`), of that thread and kind (any kind where none is asked), that fits; the strongest first. Its `others` name the rest that would do. Refused by name where there is none, naming the nuts made for that slot, and other families' nuts that fit it by their sizes |
 
 ```js
+import { nutFor, load } from '@rulecad/frames';
+await load(['m5', 'profile-2020-openbuilds', 'slot_nut']);
+
 nutFor('profile-2020-openbuilds', 'top', 'M5', { kind: 'drop-in' }).name; // 'slot-nut-6-openbuilds-m5-drop-in'
-nutFor('profile-2020-openbuilds', 'top', 'M8');
-// throws: nutFor: no M8 nut is made for profile-2020-openbuilds's top face (slot-6-openbuilds, nut family
+try { nutFor('profile-2020-openbuilds', 'top', 'M8') } catch (e) { console.log(e.message) }
+// refused: nutFor: no M8 nut is made for profile-2020-openbuilds's top face (slot-6-openbuilds, nut family
 // slot-6-openbuilds). Made for it: M5 drop-in (slot-nut-6-openbuilds-m5-drop-in). ...
 ```
 
@@ -1449,7 +1600,10 @@ beams placed by their ends, the joins between them, the fittings for the ends no
 the result can be built, checked, written out and edited by hand.
 
 ```js
-import { box } from '@rulecad/frames';
+import { box, load as loadFrames } from '@rulecad/frames';
+import { load as loadFixings } from '@rulecad/fixings';
+await loadFrames(['profile-2020-misumi-hfs5', 'm3', 'm4', 'm6', 'm8', 'm10', 'slot_nut']);
+await loadFixings(['m12']);
 const m = box({ inside: [300, 300, 350], profile: '2020-misumi-hfs5', join: 'blind', feet: 'levelling' });
 m.outside;  // [340, 340, 408.5]: the beams' box, the bottom ring raised 18.5 mm, clear of the feet's taps (below)
 m.envelope; // { size: [344, 344, 452.1], from: [-2, -2, -41.6] }: the whole frame, its feet and end caps fitted
@@ -1464,12 +1618,13 @@ m.ends[0];  // { id: 'foot-z1', at: 'z1.a', fitting: 'levelling-foot', role: 'fo
 | `portal(o)` | Two legs and a beam across their tops, standing in the x-z plane. It lies in one plane, so it stands only with its feet held down (bolted to a bench or a wall); cad refuses a generated portal until `frame.supports` says so | `[width, height]` |
 | `table(o)` | Four legs and a ring at the top; the height is the clear height under the ring | `[width, depth, height]` |
 | `gantry(o)` | A box without its top beams across, and a beam `g` lying across the two top side beams, riding along y (`moving`: its track, direction and travel) | `[width, depth, height]` |
-| `shelf(o)` | A box with `shelves` rings between (default 1), spacing its height into equal clear bays | `[width, depth, height]` |
+| `shelf(o)` | A box with `shelves` rings between (1 to 20, default 1), spacing its height into equal clear bays | `[width, depth, height]` |
 
 `frameModel(kind, o)` is any of them by name. The options: `inside` or `outside` (one of them), `profile` (square:
 2020, 3030, 4040), `join` (a kind, or `{ kind, fitting, screw, nut, estimate }`), `feet` (`foot`, `levelling`, `stacking`,
 a bought set's name, or a castor plate as `{ kind: 'castor', holes: [x, y], thread: 'M6', top }`, its castor's hole
-spacing, bolts and top plate from its maker's drawing; `'castor'` alone is refused, naming holes and thread), `caps` (`true`, `false` or a bought set's name), `braces` and `panels.sides` (the upright
+spacing, bolts and top plate from its maker's drawing; `'castor'` alone is refused, naming holes and thread; each of its
+`ends` then has `bolts`, `{ screw, count, washer }`, those that hold the castor), `caps` (`true`, `false` or a bought set's name), `braces` and `panels.sides` (the upright
 sides `front`, `back`, `left`, `right`), `panels` (`{ sheet, thickness, sides }`), `shelves`, and `given` (other rule
 sets, as `profileModel` takes them).
 
@@ -1564,7 +1719,8 @@ whose thread is no wider than the end bore it is cut in (M8 in MISUMI's 10.5 mm 
 blind join's head that does not go into the slot's cavity or under its lips (Bosch's 2020: an M6 button head 3.3 mm
 high under 3 mm lips), a printed fitting or braces on a slot the kit has no nut for that goes
 in through its opening (item's 3030), feet on a box, shelf or gantry with cube corners (no upright end reaches the
-floor), braces with cube corners, braces on a bracket join that is not printed, and a side with no bay.
+floor), braces with cube corners, braces on a bracket join that is not printed, a side with no bay, and a shelf with
+fewer than 1 or more than 20 `shelves`.
 
 Each refusal names what is left: the screws from M3 to M12 that would fit (as `join.screw`), and the other joins the
 generator takes for that profile, each one that checks clean: a screw or an end-tap join is named only where its
@@ -1581,6 +1737,9 @@ takes, so a frame's beams can be given the lightest profiles that meet its limit
 `"frame": { "size" }`):
 
 ```js
+import { profileChoices, profileModel, load } from '@rulecad/frames';
+await load(['profile-2040-misumi-hfs5']);
+
 const [flat, edge] = profileChoices(profileModel('2040-misumi-hfs5'));
 flat;  // { name: '2040-misumi-hfs5', roll: 0, section: { A: 324, Iy: 13580, Iz: 51300, J, Wy, Wz }, material: { E: 69972, nu: 0.33, density: 2.7, strength: 205 }, mass: 0.88 }
 edge;  // the same, named '2040-misumi-hfs5 turned', roll: 90: standing on edge
@@ -1591,6 +1750,99 @@ beam's top is the section's +y), `Iz` its `inertia_y`. The mass per metre is the
 profile that is not square comes twice, as drawn and turned a quarter about its length; a square one once. A plain
 tube or bar comes the same way, its figures worked out from its outline, so a frame of tubes is sized by the same
 solver. Refused by name: a profile whose material gives no modulus.
+
+## Checking a frame
+
+`@rulecad/frames/check` says whether a frame of beams is stiff and strong enough, from plain data: its beams placed,
+the joins between them with their springs, where it is held, and what it carries. It is the check the `cad` command
+runs on an assembly's frame (cad reads the assembly into this input and says what it finds), so a web page or a
+program of your own gets the same findings without the `cad` command. It imports nothing of Node's own, so it runs in
+a browser.
+
+The frame is solved by `@rulecad/fea/frame`: each beam cut into elements at every place something meets it, each join
+a rigid link from the other beam's axis to the beam's end with the join's spring there, under the beams' own weight and
+what they carry. Every figure is worked out twice, with the joins' springs (the honest estimate) and with the joins
+rigid (the stiff bound), and each finding gives both.
+
+```js
+import { checkFrame } from '@rulecad/frames/check';
+import { joinStiffness } from '@rulecad/frames';
+
+// a 20 x 20 aluminium extrusion, as figures
+const alu = { E: 69000, G: 26000, section: { A: 160, Iy: 6900, Iz: 6900, J: 1500 }, width: 20, height: 20, strength: 160, alloy: '6063-T5' };
+const post = (id, x, y) => ({ id, from: [x, y, 0], to: [x, y, 500], ...alu, grams: 250 });
+const k = joinStiffness('blind', { profile: { width: 20, height: 20 }, material: { modulus: 69000 }, length: 380, figures: { inertiaX: { value: 6900 }, inertiaY: { value: 6900 } } });
+
+const { findings } = checkFrame(
+  {
+    beams: [post('z1', 0, 0), post('z2', 400, 0), { id: 'x1', from: [10, 0, 490], to: [390, 0, 490], ...alu, grams: 190 }],
+    joins: [
+      { beams: ['x1', 'z1'], end: 'a', at: 490, stiffness: k, kind: 'blind' }, // x1's end a on z1, 490 mm up it
+      { beams: ['x1', 'z2'], end: 'b', at: 490, stiffness: k, kind: 'blind' },
+    ],
+    supports: [
+      { where: 'z1.a', beam: 'z1', z: 0, how: 'fixed' }, // bolted down
+      { where: 'z2.a', beam: 'z2', z: 0, how: 'fixed' },
+    ],
+    loads: [{ kg: 5, beam: 'x1', z: 190, where: 'the middle of x1' }],
+  },
+  { rack: { limit: 1 } }, // the sway allowed under the side push, mm
+);
+for (const x of findings) console.log(x.level, x.code, x.text);
+```
+
+What it takes (`structuralModel` reads it; mm, kg, N and MPa):
+
+| Field | What |
+|---|---|
+| `beams` | Each `{ id, from, to }` (its two ends; or `A`, `u` and `L`: its end a, its axis and its length), `E` and `G` (or `nu`), `section` `{ A, Iy, Iz, J }` (`Iy` about the axis across `top`), `width` and `height` (its section's size across), and where known `top` (the way its top face looks), `strength`, `alloy`, `grams` (its own weight) and `creep` (the share of its modulus a printed beam keeps under a load held for months). A beam with no modulus, shear modulus or second moments is left out, by name |
+| `joins` | Each `{ beams: [a, b], end, at, stiffness }`: a's end (`'a'` or `'b'`) on b, `at` mm from b's end a, with its spring as `joinStiffness` gives it; `index`, `kind`, `label` and `fitted` (a printed fitting's `{ item, model }`, whose strength `frame.stress` checks the join's moment against) name it in the findings |
+| `supports` | Where it is held: each `{ beam, z, how }`, `how` `'pinned'` (from moving), `'fixed'` (from turning too) or `'resting'` (from moving and twisting about the beam's length); `where` names it. None given: its feet, else its lowest beam ends, pinned, as a foot on a floor is |
+| `feet` | Each `{ id, kind, end: 'z1.a' }` or `{ id, kind, at: [x, y, z] }`: a foot, levelling foot, castor plate or stacking foot, which `frame.tip` stands the frame on |
+| `items`, `loads` | What it carries: each `{ kg, beam, z }`, its centre at `at` (on the beam where not given). An item is weighed; a load's sag is checked too, named by its `where` |
+| `panels` | Each `{ id, bay: [four beams], sheet, thickness, clips, kg }`: a panel on a bay, a shear web of the frame |
+| `points`, `guides` | Places whose sag is checked: `{ beam, z, where? }`, and a rail's travel `{ id, beam, from, length, tolerance? }`, held to its own tolerance where given |
+| `down` | The way gravity pulls, `[0, 0, -1]` unless said |
+
+What moves comes from the `cad` command, which places each item in every pose itself: `poses` (`{ label, values,
+places, axes }`), a mount a joint moves (`{ beam, joint, sign?, shift? }`), an item placed by `item` in each pose's
+`places`, and `onJoints` and `stalls` (a joint's load, and a motor stalled at a stop). A joint's load that lasts a
+moment, as a belt's push while its carriage speeds up, says `brief: true`: a printed beam's sag after creep is solved
+without it, and without a stall, as creep takes months, and `frame.tip` warns, and does not fail, where the frame tips
+only while it acts (it reads the frame with and without each brief push that turns it over its feet, and never counts
+on one to steady it). A program of its own can leave them out: the frame is then solved as drawn.
+
+The options: `limit` (the sag allowed at every load, point and beam, mm, in place of a beam's span over `frame.sag`),
+`accuracy` (the sag and sway allowed where no limit is given, as a task's accuracy), `rack: { load, limit }` (the side
+push at the top in N, `frame.push` where not given, and the sway allowed in mm, the frame's height over `frame.sway`
+where not given) and `excites` (what a machine shakes the frame at, `{ kind: 'step' | 'move', what, Hz, from }` each).
+
+It gives `findings` in the kit's finding shape (`level`, `text`, `code`, `values`, `refs`, `at`, `between`, and `card`,
+the name of the card a fault goes on), the `model` and each case's solve (`results`):
+
+| Code | What it checks |
+|---|---|
+| `frame.solve` | What the frame is solved as: its beams and nodes, where it is held and why, what it carries, what is left out, and a way nothing holds it |
+| `frame.deflection` | The sag at each load, named point and guide, and every beam's own sag along its length, against its limit |
+| `frame.stress` | The worst stress in each beam against its strength, and the moment at each join against its printed fitting |
+| `frame.buckling` | Each beam in compression against Euler's load, and the whole frame's first buckling factor |
+| `frame.tip` | Whether, standing free on its feet, it tips over under its weight or the side push: a fail under the loads that last, a warning where only a `brief` push tips it (`refs.brief` names it, `values.lastingHold` or `values.lastingTips` says what holds it once the push is over) |
+| `frame.rack` | The sway under a side push at the top each way across, and what a gusset, a brace or a panel in an open bay would make of it |
+| `frame.frequency` | Its lowest modes against what shakes it |
+
+A place along a beam (`z`, a guide's travel) past one of its ends is taken at that end. A frame that is no frame (a
+beam with no place, section or size, a join, load, item, point or guide on no beam of the frame, a join placed off its
+beam, a guide whose travel is not above 0 long, a support that says neither pinned, fixed nor resting) is refused with
+`frames.input` (Refusal codes), and so is an option that is not a number above 0 (`limit`, `accuracy`, `rack.load`,
+`rack.limit`), its `field` naming it. A beam with no modulus, shear modulus or second moments is left out by name, with
+its joins. The
+finer pieces are there too: `structuralModel` (the model alone, which `@rulecad/fea/frame` solves), its steps
+(`frameBeams`, `frameLoads`, `frameSupports`, `frameJoins`, `frameMesh`, `guessSupports`), `frameChecks(model, f,
+options)` (the checks, each finding said through `f(level, text, card, extra)`), `solveAll`, `rackOf`, `tipOf`,
+`frameMode` and `frameShape` (the lowest mode and the deflected shape for a picture, with `frameModeSvg` and
+`frameShapeSvg`), `baysOf` (the bays four joined beams make), and `FRAME_CHECK` and `SHEET_STIFFNESS` (the working
+figures the checks rest on, each with its source). Heat, sizing a frame's profiles, the order of building it and the
+printed beams' own checks stay in the `cad` command for now.
 
 ## Refusal codes
 
@@ -1609,7 +1861,11 @@ Branch on `code` and `field`, never on the words, which may change between relea
 | `frames.rule` | A rule set without the figure the sums need, or with one it does not know | `profileModel('2020-misumi-hfs5', { nonsense_figure: 3 })` |
 | `frames.fit` | Each input is sound, but what they make does not fit, hold or print: a frame too small for its beams, a wall too thin to print, no sold screw that reaches | `frameModel('box', { outside: [30, 30, 30], profile: '2020-misumi-hfs5' })` |
 | `frames.grid` | A printed fitting's finite-element grid finds nothing held or nothing loaded: the fitting is too small for the grid (`fittingFE`; the fittings that size themselves by it try a thicker one) | `fittingFE` on a 1 mm box |
-| `frames.fault` | A fault in the kit itself, not in what was asked for (a generated frame whose beam meets no upright): report it | none to give |
+| `frames.fault` | A fault in the kit itself, not in what was asked for (a generated frame whose beam meets no upright, a load the frame check finds no point of the frame for): report it | none to give |
+
+Two more come from the load step ([Loading the rule sets](#loading-the-rule-sets)), the same in `@rulecad/fixings` and
+`@rulecad/motors`: `rules.not-loaded`, a call that reads a rule set not loaded yet (run the load its message names
+first), and `rules.unknown`, a name given to `load` that frames reads no rule set by (nothing is fetched).
 
 A refusal frames passes on from a function it called, its own or `@rulecad/fixings`' (a profile read for a fitting, a
 screw chosen for a join), keeps that refusal's code, field and value: only its words are the caller's, as they always
@@ -1799,6 +2055,22 @@ printed teeth's shear strength (`shear`), how square the belt must lie (`line`, 
 
 ## Exports
 
+Everything below comes from `@rulecad/frames`. The same functions are also given by topic, for a shorter list to
+find a part in:
+
+- `@rulecad/frames/guides`: what moves along a frame. Rails and their jig, V-wheels and the printed slider, rods with
+  their holders, carriage, motor plate and endstop mount, a rod's sag and a screw's buckling and whip, and a belt
+  drive (`rail`, `wheelsModel`, `rodsLayout`, `rodSag`, `beltLayout`, ...).
+- `@rulecad/frames/panels`: what closes a frame in. Panels and the printed parts that hold them, and a door's hinges,
+  handle, latch and catch (`panelModel`, `panelClip`, `hinge`, `latch`, ...).
+- `@rulecad/frames/joints`: what holds beams together. Joins and their stiffness, printed brackets and plates, bought
+  fittings, slot nuts and carriers (`joinModel`, `bracketModel`, `boughtFitting`, `slotNut`, ...).
+
+`import { railModel, rail } from '@rulecad/frames/guides'` gives the very functions `@rulecad/frames` gives, so either
+import works and the two can be mixed.
+
+### Every export
+
 | Export | What |
 |---|---|
 | `profileModel(which, change?, given?)` | A profile's model |
@@ -1825,8 +2097,9 @@ printed teeth's shear strength (`shear`), how square the belt must lie (`line`, 
 | `ROD_DEFAULTS`, `rodsLayout(profile, { face?, rod?, bearing?, spacing?, height?, screw?, nut?, support?, coupler?, motor? })`, `rodHolderModel(profile, { end?, spacing?, height?, screw?, leadNut?, support?, load?, ... })`, `rodHolder(m, { pose? })`, `motorPlateModel(profile, { motor, height?, coupler?, load?, ... })`, `motorPlate(m, { pose? })`, `rodCarriageModel(profile, { spacing?, height?, screw?, leadNut?, flag?, load?, ... })`, `rodCarriage(m, { pose? })`, `endstopMountModel(profile, { face, switch?, toward?, load?, ... })`, `endstopMount(m)`, `rodMargin(m, { force, moment }, { duty?, factor?, given? })`, `SPAN_DEFAULTS`, `rodSag(layout, load, { span, fixity?, limit?, weight? })`, `screwBuckling(screw, { length, thrust, fixity?, given? })`, `screwWhip(screw, { length, rpm, fixity?, given? })` | Rod guides and their drive: the layout from the sets, printed rod holders (with the screw's bearing), a motor plate for any catalogue motor, a carriage with its bearings, lead nut and endstop flag, an endstop's mount, the bearings' loads against their rating, the rods' sag, and the screw's buckling and whip |
 | `JIG_KINDS`, `JIG_DEFAULTS`, `drillGuideModel(beam, op, { from?, load? })`, `drillGuide(m, { pose?, mark? })`, `tapGuideModel(beam, op, { shank?, load? })`, `tapGuide(m, { pose?, mark? })`, `lengthStopModel(profile, length, { load? })`, `lengthStop(m, { part?, mark? })`, `squareCornerModel({ profile, face?, end?, length? }, { profile, face?, edge? }, { hand?, load? })`, `squareCorner(m, { pose?, mark? })` | Jigs for hand tools: a drill guide and a tap guide from a beam's operations, a cut-length stop with its gauge, and a squaring corner; each takes `printer` and `material` too |
 | `FRAME_KINDS`, `FRAME_JOINS`, `FRAME_FEET`, `FRAME_GEN`, `frameModel(kind, o)`, `box(o)`, `portal(o)`, `table(o)`, `gantry(o)`, `shelf(o)` | Frames from a size: the kinds, the joins (with their corners and whether the kit builds them) and feet a generator takes, its working figures, and each generator's beams, joins, ends and whole envelope (Frames from a size) |
+| `@rulecad/frames/check`: `checkFrame(input, options?)`, `structuralModel(input)`, `frameChecks(model, f, options?)`, `FRAME_CHECK`, `SHEET_STIFFNESS` and the rest (Checking a frame) | A frame's structural check from plain data: its model, solved, and its findings |
 | `squareness(width, height, { tolerance?, cuts?, plays? })` | A bay's two diagonals, inside corner to inside corner, and the difference between them to accept, stacked from its cuts and its joins' play, with the lean it stands for |
-| `END_DEFAULTS`, `endCapModel`, `endCap`, `footModel`, `foot`, `levellingFootModel`, `levellingFoot(m, { part: 'body' \| 'pad' })`, `castorPlateModel`, `castorPlate`, `stackingFootModel`, `stackingFoot`, `footAt(m, load, { from })` | The printed parts for a beam's end, and a foot as drawn judged at another load |
+| `END_DEFAULTS`, `endCapModel`, `endCap`, `footModel`, `foot`, `levellingFootModel`, `levellingFoot(m, { part: 'body' \| 'pad' })`, `castorPlateModel`, `castorPlate(m, { part: 'plate' \| 'castor' })`, `stackingFootModel`, `stackingFoot`, `footAt(m, load, { from })` | The printed parts for a beam's end, and a foot as drawn judged at another load |
 | `beamModel(profile, { length, ends?, ops?, material?, given?, cells?, printed? })` | A beam's model: mass, centre of mass, figures, places, anchors, operations; printed, a printed part |
 | `printedProfile(series, { nut?, printer?, pull?, material? })`, `PRINTED_SERIES` | A printable profile and its slot as rule sets, and the nut each size is drawn round |
 | `printedSection(profile, { walls?, infill?, line?, between? })`, `PRINTED_DEFAULTS`, `printerFigures(what, printer)` | A printed section's figures from its walls and infill (`between: [x0, x1]`: the part between two upright cuts, as a splice's half); the working figures printed beams use; a printer's figures |
@@ -1856,3 +2129,9 @@ It is called frames because "extrusion" also means filament leaving a nozzle.
 ## Licence
 
 MIT.
+
+## Stability
+
+Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to
+0.8.2), which only fixes faults. [STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md) says what each version number
+promises, and how a part of the kit is deprecated before it is removed.

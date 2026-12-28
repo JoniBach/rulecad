@@ -1,10 +1,11 @@
 // Seats: where a screw's head, a nut or an insert sits in a printed part. Each has a twin that gives the numbers with
 // findings (counterboreModel) and one that gives the solid (counterbore), and each prints without supports in the
 // direction it is drawn for. Sizes come from the thread's rules and the printer's; the shapes come from
-// @rulecad/shapes where it has one (countersink, nutPocket, teardropHole, wallOpening), which take plain dimensions.
+// @rulecad/shapes where it has one (countersinkCut, nutPocketCut, teardropHole, wallOpening), which take plain
+// dimensions.
 // A cutter starts at a point on a face (at) and goes into the part along a direction (into).
 import jscad from '@jscad/modeling';
-import { countersink as cone90, nutPocket as hexPocket, wallOpening } from '@rulecad/shapes';
+import { countersinkCut as cone90, nutPocketCut as hexPocket, wallOpening } from '@rulecad/shapes';
 import {
   DEFAULTS,
   fixingOf,
@@ -27,6 +28,9 @@ import {
 import { holeModel, directionOf, pointOf, optionsOf, said, inPart } from './holes.mjs';
 import { along, bore, lathe, teardrop, UP, OUT, SEGMENTS, DIRECTIONS } from './draw.mjs';
 import { refuse } from './util.mjs';
+/**
+ * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3)
+ */
 
 /**
  * @typedef {import('./model.mjs').Fixing} Fixing a fixing's model, as fixingModel gives it
@@ -157,6 +161,7 @@ export function counterboreModel(m, o = {}) {
     depth + cone,
     `a seat ${mm(depth)} mm deep for ${a(fx.thread)} ${form} head${cone ? ` with its ${mm(cone)} mm cone` : ''}`,
   );
+  out.push(...pr.odd('hole_comp'));
   out.push(
     finding(
       'info',
@@ -243,7 +248,7 @@ export function counterboreModel(m, o = {}) {
  * @param {{ head?: string, depth?: number, diameter?: number, length?: number, thickness?: number, hole?: string,
  * printer?: object, into?: string, axis?: string, sets?: object, at?: number[] }} [o] as counterboreModel; at: the
  * point on the face
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function counterbore(m, o = {}) {
   const c = counterboreModel(m, o),
@@ -299,6 +304,7 @@ export function countersinkModel(m, o = {}) {
     limit = pr.n('overhang'),
     out = [];
   inPart(what, o, depth, `a countersink ${mm(depth)} mm deep for ${a(fx.thread)} flat head`);
+  out.push(...pr.odd('hole_comp'));
   out.push(
     finding(
       'info',
@@ -348,11 +354,11 @@ export function countersinkModel(m, o = {}) {
 
 /**
  * A countersink and its hole, to subtract, the head flush with the face at `at`. A 90° head goes through
- * @rulecad/shapes' countersink; another angle (an inch screw's 82°) is drawn here in the same form.
+ * @rulecad/shapes' countersinkCut; another angle (an inch screw's 82°) is drawn here in the same form.
  * @param {Fixing | string} m
  * @param {{ length?: number, hole?: string, printer?: object, into?: string, axis?: string, sets?: object,
  * at?: number[] }} [o] as countersinkModel
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function countersink(m, o = {}) {
   const c = countersinkModel(m, o),
@@ -450,7 +456,7 @@ export function nutPocketModel(m, o = {}) {
     { fx, pr, nut, h } = s,
     dir = directionOf(what, o),
     layer = pr.n('layer'),
-    out = [];
+    out = [...pr.odd('hole_comp')];
   const depth = o.depth == null ? r3(nut.height + DEFAULTS.nut_sink.value * layer) : positive(what, 'depth', o.depth),
     roof = dir.into === '+z' ? r3((s.corner - h.diameter) / 2) : 0;
   inPart(
@@ -538,11 +544,11 @@ export function nutPocketModel(m, o = {}) {
 
 /**
  * A pocket for a nut, to subtract: open at the face at `at`, going in along the screw's axis. A hexagon goes through
- * @rulecad/shapes' nutPocket. The screw's hole is a hole() of its own.
+ * @rulecad/shapes' nutPocketCut. The screw's hole is a hole() of its own.
  * @param {Fixing | string} m
  * @param {{ kind?: string, depth?: number, fit?: string | number, hole?: string, printer?: object, into?: string,
  * axis?: string, sets?: object, at?: number[] }} [o] as nutPocketModel
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function nutPocket(m, o = {}) {
   const p = nutPocketModel(m, o),
@@ -576,7 +582,7 @@ export function nutTrapModel(m, o = {}) {
     { fx, pr, nut, h } = s,
     layer = pr.n('layer'),
     bridge = pr.n('bridge'),
-    out = [];
+    out = [...pr.odd('hole_comp')];
   const axis = oneOf(what, 'axis', o.axis ?? 'z', ['x', 'y', 'z']),
     into = oneOf(what, 'into', o.into ?? (axis === 'z' ? '+x' : '-z'), DIRECTIONS);
   if (into[1] === axis)
@@ -678,7 +684,7 @@ export function nutTrapModel(m, o = {}) {
  * @param {Fixing | string} m
  * @param {{ kind?: string, axis?: 'x' | 'y' | 'z', into?: string, depth: number, fit?: string | number, hole?: string,
  * printer?: object, sets?: object, flat?: number, at?: number[] }} o as nutTrapModel
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function nutTrap(m, o = {}) {
   const t = nutTrapModel(m, o),
@@ -729,7 +735,7 @@ export function squareNutSlotModel(m, o = {}) {
  * @param {Fixing | string} m
  * @param {{ axis?: 'x' | 'y' | 'z', into?: string, depth: number, fit?: string | number, printer?: object,
  * sets?: object, at?: number[] }} o as nutTrap
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function squareNutSlot(m, o = {}) {
   optionsOf('squareNutSlot', o, '{ depth: 6 }');
@@ -739,15 +745,17 @@ export function squareNutSlot(m, o = {}) {
 /**
  * A nut closed inside the part, put in while the print is paused, as numbers: a pocket with a flat floor at `at`, as
  * high as the nut and a layer, and a 45° roof over it to the screw's hole. The pause height is where the pocket's
- * walls end: the printer stops there, the nut goes in, and the next layers close the roof.
+ * walls end: the printer stops there, the nut goes in, and the next layers close the roof. A printer pauses between two
+ * layers, so the pause is a whole number of layers above the bed; where the floor is not on a layer the walls are drawn
+ * up to the next one, a little higher.
  * @param {Fixing | string} m
  * @param {{ kind?: string, fit?: string | number, hole?: string, thickness?: number, printer?: object, sets?: object,
  * at?: number[] }} [o] at: the middle of the pocket's floor, its z measured from the bed; fit: slip by default;
  *   thickness: the part's height there, from the bed (a pocket whose roof would break out of the top is refused)
  * @returns {{ thread: string, kind: string, flats: number, height: number, pause: number, layer: number, roof: number,
  * top: number, hole: number, rests: object[], findings: object[] }}
- *   height: of the pocket's upright walls; pause: the z to pause at; layer: the number of the last layer laid before
- *   the pause; top: the z where the roof meets the hole
+ *   height: of the pocket's upright walls; pause: the z to pause at, a whole number of layers; layer: the number of
+ *   the last layer laid before the pause (pause over the printer's layer); top: the z where the roof meets the hole
  */
 export function captiveNutModel(m, o = {}) {
   const what = 'captiveNut',
@@ -755,15 +763,20 @@ export function captiveNutModel(m, o = {}) {
     { fx, pr, nut, h } = s,
     at = pointOf(what, o.at),
     layer = pr.n('layer'),
-    out = [];
+    out = [...pr.odd('hole_comp')];
   if (!(layer > 0))
     refuse('fixings.input', `${what}: the printer's layer is above 0 mm (got ${shown(layer)})`, {
       field: 'layer',
       got: layer,
     });
-  const height = layers(nut.height + DEFAULTS.nut_slack.value * layer, layer),
-    pause = r3(at[2] + height),
+  // A printer pauses between two layers, so the pause is a whole number of layers above the bed. A floor that is not on
+  // a layer is printed on the next one, and the walls stand their full height over that, so they are a little higher
+  // (the floor is read to a thousandth, as every size here is, so a crumb left by a sum does not cost a layer)
+  const least = layers(nut.height + DEFAULTS.nut_slack.value * layer, layer),
+    pause = layers(r3(at[2] + least), layer),
     n = Math.round(pause / layer),
+    height = r3(pause - at[2]),
+    raised = r3(height - least),
     roof = r3((s.corner - h.diameter) / 2);
   if (o.thickness != null) {
     positive(what, 'thickness', o.thickness);
@@ -781,10 +794,20 @@ export function captiveNutModel(m, o = {}) {
       'info',
       `a closed pocket for ${nutName(s)} drawn ${mm(s.flats)} mm across the flats and ${mm(height)} mm high: ` +
         `${s.how}; the nut is ${mm(nut.height)} mm high (${cite(fx, nut.figures[1])}), with ` +
-        `${DEFAULTS.nut_slack.value} layer over it`,
+        `${DEFAULTS.nut_slack.value} layer over it` +
+        (raised > 0
+          ? `, and ${mm(raised)} mm more so its walls end on a whole layer: its floor, at z = ${mm(at[2])} mm, is ` +
+            `not on one`
+          : ''),
       'captiveNut.drawn',
       {
-        values: { flats: s.flats, height, hole: h.diameter, clearance: s.f.clearance },
+        values: {
+          flats: s.flats,
+          height,
+          ...(raised > 0 ? { raised } : {}),
+          hole: h.diameter,
+          clearance: s.f.clearance,
+        },
         refs: { thread: fx.thread, set: fx.set, nut: nut.kind },
       },
     ),
@@ -836,7 +859,7 @@ export function captiveNutModel(m, o = {}) {
  * is a hole() of its own, through the floor.
  * @param {Fixing | string} m @param {{ kind?: string, fit?: string | number, hole?: string, printer?: object,
  * sets?: object, at?: number[] }} [o] as captiveNutModel
- * @returns {object} a JSCAD geom3 to subtract, with .model
+ * @returns {Solid & { model: Record<string, any> }} a JSCAD geom3 to subtract, with .model
  */
 export function captiveNut(m, o = {}) {
   const c = captiveNutModel(m, o);
@@ -1014,11 +1037,20 @@ export function insertBoss(m, o = {}) {
  * What a printer can make of it, as findings. A fixing is bought, so it fails, and so does a screw, a nut, a washer
  * or an insert drawn as a light solid; a hole's, a seat's or a printed thread's model (or the solid made from one)
  * gives its finding on how it prints in the direction it was drawn for, and so does hardware with its thread drawn.
+ * Called as every package's printable is, printable(model, printer): the printer each finding was judged for is the
+ * one the model was made with (holeModel(m, { printer })), so a printer given here is not read.
  * @param {object} x a fixing's model, a model from holeModel, threadModel, a seat's twin or a piece of hardware's, or a
  * solid one of them made
- * @returns {object[]} findings
+ * @param {object} [printer] not read: the model's own printer is the one its findings were judged for
+ * @returns {import('./finding-type.mjs').Finding[]} findings
  */
-export function printable(x) {
+export function printable(x, printer) {
+  if (printer != null && typeof printer !== 'object')
+    refuse(
+      'fixings.input',
+      `printable: the printer is its figures ({ line, layer, ... }) or nothing, not ${shown(printer)}`,
+      { field: 'printer', got: printer },
+    );
   const bought = (thread, item) => [
     finding(
       'fail',

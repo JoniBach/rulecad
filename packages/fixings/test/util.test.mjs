@@ -4,9 +4,10 @@
 // motors, two in frames (mm2).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import x1c from '@rulecad/rules/x1c.json' with { type: 'json' };
-import pla from '@rulecad/rules/pla.json' with { type: 'json' };
-import petg from '@rulecad/rules/petg.json' with { type: 'json' };
+// (the modules fixings imports, issue #508: the same objects, which printerSet and materialOf hand back as they are)
+import x1c from '@rulecad/rules/x1c.mjs';
+import pla from '@rulecad/rules/pla.mjs';
+import petg from '@rulecad/rules/petg.mjs';
 import {
   OUT,
   n1,
@@ -32,6 +33,9 @@ import {
 import * as model from '../model.mjs';
 import { OUT as drawOut } from '../draw.mjs';
 import { materialOf as strengthMaterialOf, MATERIALS } from '../strength.mjs';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFixings();
 
 test('the internal subpath is the module fixings itself reads its helpers from', () => {
   for (const k of ['r3', 'mm', 'isNum', 'shown', 'near', 'finding'])

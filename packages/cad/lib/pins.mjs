@@ -5,10 +5,12 @@
 // for to its length (a pin too long for its part is refused by name), and the load the fit gives, shared by its pins,
 // to what each pin and its printed hole carry. The pins go on the shopping list (lib/list.mjs) and the build step
 // (lib/order.mjs) by their names.
+import { DEFAULTS } from '@rulecad/fixings';
 import { jscad } from './design.mjs';
+import { partMaterials, judgedIn } from './materials.mjs';
 import { profile, holesIn, fixingsOf, FASTEN } from './fasten.mjs';
 import { magnetOfFit } from './magnets.mjs';
-import { mm, unit, top } from './helpers.mjs';
+import { mm, unit, top, reason } from './helpers.mjs';
 
 export { magnetFit } from './magnets.mjs';
 
@@ -26,6 +28,8 @@ const TOL = FASTEN.size.value;
 const tolOf = (d, others) => Math.min(TOL, ...others.map((o) => Math.abs(o - d) / 2).filter((g) => g > 1e-9));
 /** How far off the pin's hole a round hole may be and still be looked at as one of its places, mm across. */
 const LOOK = 0.6;
+// A print's strength the weaker way, along its layers or across them: what pinModel takes a hole to bear
+const weakestWay = (m) => Math.min(m.strength, m.strength_z ?? Infinity);
 /** What a fit's pins may say: the assembly schema's $defs.pins. */
 const PIN_KEYS = ['pin', 'count', 'fit', 'load', 'pull'];
 
@@ -80,12 +84,20 @@ export function pinFit(x, s, f) {
   try {
     m0 = F.pinModel(x.fastener, { material, ...(p.fit ? { fit: p.fit } : {}) });
   } catch (e) {
-    return fail(e.message.replace(/^pinModel: /, ''));
+    return fail(reason(e, 'pinModel'));
   }
   const named = (q, n) => q.name === n || q.leaf === n || q.item === n || q.name.startsWith(`${n}.`);
   const A = s.parts.filter((q) => !q.hardware && named(q, top(x.a))),
     B = s.parts.filter((q) => !q.hardware && named(q, top(x.b)));
   if (!A.length || !B.length) return fail(`no part "${A.length ? x.b : x.a}"`, `${label}: no part`);
+  // What the pin bears on: each part in its own material (lib/materials.mjs), the pin itself, where it is printed, in
+  // the project's plastic, as it names none. The weaker of the two parts gives first, so it is the one asked
+  const materials = partMaterials(s),
+    bears = [A, B].map((q) => judgedIn(q, materials)),
+    weaker = bears
+      .map((b) => b.figures)
+      .filter(Boolean)
+      .sort((a, b) => weakestWay(a) - weakestWay(b))[0];
   const R = m0.diameter + 2,
     wanted = plainHoles(F, x.fastener, material, m0, p.fit);
   // A part measured along a world axis: where its material and its holes lie along it, and the holes' size
@@ -183,7 +195,8 @@ export function pinFit(x, s, f) {
     let m;
     try {
       m = F.pinModel(x.fastener, {
-        material,
+        material: weaker?.name ?? material,
+        ...(m0.type === 'dowel' ? {} : { pinMaterial: material ?? 'pla' }),
         thickness: room,
         grip,
         ...(p.fit ? { fit: p.fit } : {}),
@@ -193,7 +206,7 @@ export function pinFit(x, s, f) {
     } catch (e) {
       bad++;
       fail(
-        `${where} in ${x.a} and ${x.b}: ${e.message.replace(/^pinModel: /, '')}`,
+        `${where} in ${x.a} and ${x.b}: ${reason(e, 'pinModel')}`,
         `${label}: ${/too long/.test(e.message) ? 'pin too long' : /too short/.test(e.message) ? 'pin too short' : 'pin'}`,
         { at, values: { length: m0.length, room } },
       );
@@ -212,6 +225,18 @@ export function pinFit(x, s, f) {
     refs,
     values: { count, hole: m0.hole.diameter, grams: m0.grams },
   });
+  if (!weaker) {
+    // (both parts a metal that names no alloy: the pin's own shear is known, what the holes bear is not)
+    const m = worst.m ?? m0,
+      each = load != null ? load / count : null,
+      margin = each != null ? m.shear / each : null;
+    return f(
+      margin == null || margin >= DEFAULTS.load_margin.value ? 'info' : margin >= 1 ? 'warn' : 'fail',
+      `${label}: ${m.name} carries ${mm(m.shear)} N in shear${margin != null ? `, ${mm(+margin.toFixed(2))} times its share of the load` : ''}; what the holes bear is not judged: ${bears[0].unknown}`,
+      margin == null || margin >= DEFAULTS.load_margin.value ? null : `${label}: pins weak`,
+      { code: 'fit.pin.load', refs, values: { shear: m.shear, ...(margin != null ? { load: each, margin } : {}) } },
+    );
+  }
   if (worst.m)
     f(
       worst.s1.level,

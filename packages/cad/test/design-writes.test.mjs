@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { workspace, object, write, remove, CAD } from './helpers.mjs';
+import { workspace, object, write, remove, CAD, testDesign } from './helpers.mjs';
 
 const WINDOWS = process.platform === 'win32';
 // A link to a folder: a junction on Windows (no extra rights needed), a symbolic link elsewhere
@@ -125,8 +125,8 @@ test('cad import-kle: a layout is never written through a link, not even with --
   const s = setUp();
   try {
     fs.writeFileSync(s.at('kle.json'), JSON.stringify([['Esc', 'F1']]));
-    // the project's layouts/ a link to a folder outside
-    fs.mkdirSync(s.at('projects', 'kb'), { recursive: true });
+    // the project's layouts/ a link to a folder outside (the project itself there: one that is not is refused first)
+    write(s.ws, 'projects/kb/project.json', { name: 'kb', objects: [] });
     folderLink(s.out(), s.at('projects', 'kb', 'layouts'));
     s.cad.refused(refusal('projects/kb/layouts'), 'import-kle', 'kle.json', 'kb/main');
     assert.deepEqual(s.outside(), {}, 'nothing written outside the workspace');
@@ -165,7 +165,7 @@ test('cad plates: a plate file that is a link is refused aloud, not passed over 
       s.ws,
       'home/block',
       { variables: { side: { value: 10, unit: 'mm', rule: 'A side' } } },
-      "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.side, v.side, v.side], center: [v.side / 2, v.side / 2, v.side / 2] }) }\n",
+      testDesign('cube-from-corner'),
     );
     write(s.ws, 'projects/home/assemblies/kit.json', {
       title: 'Kit',
@@ -546,7 +546,7 @@ test('a design file edited in place is never written through a second name elsew
 // cache-file.mjs (the guarded writers) is one of these (matched by the start of its call, with the line after it), each with why it is not routed through the guard. A new one
 // fails here: write it with own-files.mjs (writeDesign, writeOutput) or add it below with its reason.
 const PLAIN_WRITES = {
-  'lib/host.mjs': [
+  'lib/host-node.mjs': [
     [
       'fs.mkdirSync(path.dirname(f)',
       "host.writeText: the node host's plain write, used only for a workspace in memory",

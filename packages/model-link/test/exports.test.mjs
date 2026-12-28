@@ -1,6 +1,7 @@
 // @rulecad/model-link's names, as the package gives them: model-link.mjs gathers the package's modules (the link's
 // format, the checks, motion, the file writers, Bambu Studio's 3MF, the zip), and these are what it gave when it was
-// one file. A name lost or added in moving code between the modules fails here.
+// one file. A name lost or added in moving code between the modules fails here. mul, inv and turn are on
+// @rulecad/model-link/matrix since #491 and stay here for one release, the same functions.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as link from '@rulecad/model-link';
@@ -8,6 +9,7 @@ import * as link from '@rulecad/model-link';
 const NAMES = [
   'DOFS',
   'FIELDS',
+  'JOINTS',
   'LIMITS',
   'VERSION',
   'bambu3mf',
@@ -17,8 +19,10 @@ const NAMES = [
   'encode',
   'expand',
   'fabName',
+  'fastenerText',
   'filename',
   'frame',
+  'frameMatrix',
   'fromGist',
   'fromParts',
   'fromSTL',
@@ -26,7 +30,9 @@ const NAMES = [
   'fromTriangles',
   'inv',
   'jointMatrix',
+  'jointType',
   'jointValues',
+  'mendMesh',
   'mesh',
   'mul',
   'parseHash',
@@ -48,7 +54,7 @@ test("the package's names are the ones it has always given", () => {
 });
 
 test('each name is what it was: functions are functions, tables are tables', () => {
-  const values = ['DOFS', 'FIELDS', 'LIMITS', 'VERSION'];
+  const values = ['DOFS', 'FIELDS', 'JOINTS', 'LIMITS', 'VERSION'];
   for (const name of NAMES)
     assert.equal(
       typeof link[name],

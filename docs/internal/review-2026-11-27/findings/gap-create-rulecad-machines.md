@@ -1,0 +1,132 @@
+# Review: create-rulecad and its machine templates (gap-create-rulecad-machines)
+
+Progress: files finished: index.mjs, test.mjs, template/ (README, config, gitignore), machines/arm objects and rules, machines/leg objects (leg-specific) and rules; experiments done; scores and coverage below.
+
+Unit: packages/create-rulecad (index.mjs, test.mjs, template/, machines/arm, machines/leg), at e71ed25, and the published create-rulecad 0.3.27 and 0.3.28 (0.3.28 on npm is byte-identical to the repo's; 0.3.27 differs only in AGENTS.md and the changelog). Scratch: /tmp/rulecad-review/scratch/gap-create-rulecad-machines/ (arm-ws and leg-ws are published installs; bin/cap.sh is the 175 s / 1.5 GB capped runner; *.log are the check outputs).
+
+## Assessment
+
+The scaffolder is small (158 lines), readable and careful where it has been exercised: the plain workspace is clean, the frame option refuses every bad size before writing anything and its ranges come from measured checks, the arm is sized from the sheet by the chapter's own rule, folder names with spaces become valid package names, and a non-empty folder is refused. The machine parts are good designs by the kit's standards: every hole comes from v.fixings, every motor mount from v.motors, gears from v.gears, rule values carry kind, source and date, and each part on its own checks in 3 to 16 s under 500 MB.
+
+But the machine path, which is the showcase for robots, motors and frames, does not work for a stranger. The documented command (`npm create rulecad my-arm --machine arm ...`, in nine places including AGENTS.md) silently makes a soap tray on npm 7+, because the flags need `--`. With `--`, the workspace lacks manifold-3d, so the printed first command fails. With manifold-3d added, the assembly check passes 1.5 GB within 18 to 35 s. A refused value leaves a half-made folder that blocks the retry. The tests miss all four because they run index.mjs directly against the monorepo's node_modules. Behind that, the arm and leg are one gearbox copied four times with hand-copied rule values, resizing leaves the A5's torque and deflection figures, and the A6 forearm needs supports.
+
+## Scores
+
+| Dimension | Score | Why |
+|---|---|---|
+| First-run success for a new machine user | 1 | The documented command makes the wrong workspace; the right one fails its first check; then it exceeds 1.5 GB. |
+| Scaffolder robustness (arguments, refusals, existing folders) | 2 | Frame refusals are exemplary; arm/leg refusals leave debris, unknown options and --key=value are ignored, a .git-only folder is refused. |
+| Design quality of the printed parts | 4 | Fixings, motors and gears come from the libraries, parts check clean alone; two gear ledges warn and A6 needs supports. |
+| Sizing and engineering figures | 3 | Link lengths follow the sheet correctly; the torque and deflection estimates stay at A5's values. |
+| Maintainability (duplication, single source) | 2 | 18 actuator files and 14 rule values in four copies; motor named in three places; rules copied from sets uses cannot read. |
+| Tests | 2 | Careful hand-checked numbers, but they skip npm create and the stranger's install, accept warnings, and take 29 minutes. |
+
+## Strengths
+
+- Frame option: sizes and profiles are refused by name before anything is written, with the measured limits in the message (index.mjs:46-60, test.mjs:184), and the README's ranges table matches the code.
+- Arm sizing implements EXAMPLES chapter 12's rule (far corner at 88% of stretch, shortest forearm that folds to the near edge) and the parts it makes for A4 (upper arm 251 mm) still fit the 256 mm bed.
+- Printed parts take every hole from v.fixings and every motor mount and bore from v.motors; the holder calls flexures' printable check and throws on a fail (holder.js:19).
+- Rule values carry kind, source and date, and estimates say how to measure them ("bench test 14"); the hand torque calculation in test.mjs:102-112 is reproduced by the check to 0.5%.
+- The manifold error names its own fix; a non-empty folder is refused; folder names with spaces give a valid package name (`My Arm Designs` -> `my-arm-designs`).
+- Install is fast and lean: 4.8 s, 19 packages, 37 MB, 0 vulnerabilities; 71.6 kB tarball.
+
+## Findings (added as found; numbered in the order found, F0 was found after F1-F8 and is the most severe)
+
+### F0 (high, reproduced). Every documented `npm create rulecad <folder> --machine ...` command silently makes the plain soap-tray workspace: npm 7+ keeps the flags for itself unless they follow `--`
+- Where: packages/create-rulecad/README.md:21 and :37, docs/guides/machines.md:12, docs/guides/building-frames.md:25, docs/fixings-and-frames.md:481 and :490, packages/cad/AGENTS.md:214 and :288 (and the template's copy of AGENTS.md, so every agent is told it), EXAMPLES.md:6175, and the README's `--no-install` / `--share gist` advice: none has the `--` npm 7 and later need before the initializer's own flags ("npm init foo -- --hello", npm-init docs; Vite's docs say the same).
+- Repro (npm 11.19, Node 24.21, /tmp/rulecad-review/scratch/gap-create-rulecad-machines): `npm create rulecad@0.3.28 rd-arm --machine arm --sheet a4 --share long --no-install` ran npm install anyway (`found 0 vulnerabilities`), printed `npx cad check home/soap-tray`, and `rd-arm/projects` holds only `home`: no arm, no A4, and `--no-install` ignored. With the separator, `npm create rulecad@0.3.28 rd-arm2 -- --machine arm --sheet a4 --no-install` printed `> 'create-rulecad' rd-arm2 --machine arm --sheet a4 --no-install`, made `projects/arm` sized for A4 (upper 195, forearm 165) and installed nothing.
+- Why the tests miss it: test.mjs and test/fresh-install.sh call `node index.mjs ...` directly, never through `npm create`.
+- Impact: the machine, frame, share and no-install journeys are blocked for anyone who copies the documented command, with no error: exit 0 and next steps that name the soap tray. The maker cannot tell what went wrong; an agent following AGENTS.md builds on the wrong workspace.
+- Fix: add ` --` after the folder in all nine places (`npm create rulecad my-arm -- --machine arm --sheet a5`); and, as belt and braces, read `process.env.npm_config_machine` and the other option names when the argv has none (npm exports unknown CLI flags to the child as npm_config_*; suspected, not verified here), printing a note that the flags were recovered; add one CI step that runs `npm create` from a packed tarball with a flag.
+
+### F1 (high, reproduced). A refused --sheet, --accuracy or --robot leaves a half-made workspace behind, and the retry is then refused as "isn't empty"
+- Where: packages/create-rulecad/index.mjs:61-64 (the non-empty check, then the template is copied), :102 (the machine copied), then the value checks at :104 (`--robot`), :112 (`--sheet`), :113 (`--accuracy`), each `process.exit(1)` with the files already written. Only `--machine frame`'s values are checked before anything is written (:46-60, and its test asserts "nothing written for a refusal", test.mjs:184); the arm and leg's are not, and their test (test.mjs:139-142) checks only that the `hexapod` folder is absent, not `y` or `z`.
+- Repro (create-rulecad 0.3.28 from npm, /tmp/rulecad-review/scratch/gap-create-rulecad-machines): `node index.mjs bad-sheet --no-install --machine arm --sheet a3` prints `made bad-sheet: a soap tray and a box ...` then `--sheet is a6, a5, a4 (got "a3" ...)`, exit 1, and leaves 49 files (the template plus an unsized A5 arm, no README section, no package install). Running it again with `--sheet a4`: `bad-sheet isn't empty: name a new folder`, exit 1. Same for `--machine leg --robot heavy` (52 files) and `--machine arm --accuracy -1` (49 files). In a terminal, the questions are asked after the template is on disk: under `script` (a pseudo-terminal) the "Sheet to draw on" prompt appeared with 14 files already written, so a typo there, or Ctrl-C at either question, leaves the same half-made folder.
+- Impact: a maker's first typo turns into a dead end: the folder must be found and deleted by hand, and the left-overs look like a working workspace (an A5 arm checks) though nothing was sized or installed.
+- Fix: move the sheet/accuracy/robot parsing and checks (and the interactive questions) above line 61 as frameAsk already does, so nothing is written before every value is known good; add `assert.deepEqual(fs.readdirSync(root), [])` after the arm and leg refusals in test.mjs as the frame test has.
+
+### F2 (medium, reproduced). Unknown and misspelt options are ignored silently; `--machine=arm` makes the plain workspace and exits 0
+- Where: index.mjs:20-24 (options are looked up by exact name with `args.includes`; nothing lists or refuses the rest; the folder is the first bare word, any later one is dropped).
+- Repro (0.3.28): `node index.mjs eqform --no-install --machine=arm` prints the soap-tray workspace's next steps and exits 0: `projects/` holds only `home`. `--machien arm` likewise makes a plain workspace with no word about the option. `node index.mjs one two --no-install` makes `one` and says nothing about `two`. The npm habit `--key=value` (which `npm create` users meet in every other create-* tool) is the likeliest way to ask for a machine and it is lost without a trace.
+- Impact: a user who asked for the arm gets a soap tray and, following the printed `npx cad check home/soap-tray`, may not notice until much later.
+- Fix: parse with `node:util` `parseArgs` (strict, accepts `--machine=arm`, refuses unknown options and extra positionals with a one-line message), which also removes the hand-written VALUED set.
+
+### F3 (medium, reproduced). A folder holding only `.git` (a freshly cloned empty repository, or `git init`) is refused as not empty
+- Where: index.mjs:61 (`fs.readdirSync(dir).length`, any entry at all).
+- Repro: `mkdir -p gitonly/.git; node index.mjs gitonly --no-install` -> `gitonly isn't empty: name a new folder`, exit 1. The common route "make a repository on GitHub, clone it, `npm create rulecad .`" is a dead end; so is a folder with only `.DS_Store` on a Mac. Also, a path that is a file crashes with a raw `ENOTDIR` stack from readdirSync rather than a sentence.
+- Impact: the developer who keeps designs in git (the template's own README pushes git and Gists) must create elsewhere and move files.
+- Fix: ignore `.git`, `.DS_Store`, `Thumbs.db`, `.gitkeep` (as create-vite does), and refuse only when a file the template would write already exists; say "is a file" for a file.
+
+### F4 (high, reproduced). `npm create rulecad --machine arm` (or `leg`) then the printed `npx cad check` fails at once: the machines' parts need manifold-3d, which the workspace does not install
+- Where: index.mjs:77 (the workspace's dependencies are `@rulecad/cad` and `@jscad/modeling` only, for every machine); machines/arm/projects/arm/objects/*.json (10 of 14 objects, e.g. base.json:7 `"engine": "manifold"`) and machines/leg/projects/leg/objects/*.json (13 of 16); manifold-3d is not a dependency or peer of cad at all, only an optional peer of shapes and flexures (^3.5.0). The repo's tests never meet it: test.mjs:95, :150 symlink the monorepo's node_modules (which has manifold-3d) "standing in for npm install", and test/fresh-install.sh:17-20 makes only the plain template.
+- Repro (published create-rulecad 0.3.28, @rulecad/cad 0.7.97, /tmp/rulecad-review/scratch/gap-create-rulecad-machines): `node index.mjs arm-ws --machine arm` (installs 19 packages, 4.8 s), `cd arm-ws && npx cad check arm/arm` -> after 3 s, exit 1: `the manifold engine needs manifold-3d: npm install manifold-3d (in the workspace) (projects/arm/objects/base.js)`. Same for `leg-ws` and `npx cad check leg/stand` (`... (projects/leg/objects/foot.js)`). The message is clear and names the fix, which is to the kit's credit, but the showcase's first printed command fails for every new user.
+- Impact: every advertised machine user (maker or agent) meets an error as their first experience; the machine templates have never been run as a stranger installs them.
+- Fix: when `--machine arm|leg` is asked, add `"manifold-3d": "^3"` (the range shapes and flexures name as an optional peer, ^3.5.0) to the workspace's dependencies; extend test/fresh-install.sh to make `--machine arm` and `--machine leg` and run at least `cad check` on one part of each.
+
+### F5 (high, reproduced). After manifold-3d is added, the machines' first `cad check` grows past 1.5 GB in 18 to 35 s in the main cad process; each part on its own checks in 3 to 14 s under 450 MB
+- Where: the assembly check of machines/arm/projects/arm/assemblies/arm.json and machines/leg/projects/leg/assemblies/stand.json in cad 0.7.97 (cause profiled by the performance unit, its F1/F8; not repeated here).
+- Measured (published 0.3.28 + cad 0.7.97 + manifold-3d 3.x, load 4-5.5, capped at 175 s / 1.5 GB tree RSS by /tmp/rulecad-review/scratch/gap-create-rulecad-machines/bin/cap.sh):
+  - `npx cad check arm/arm` cold: stopped at 35 s, 1,548 MB, after printing only the assembly's title line.
+  - the same with every part already cached: stopped at 18 s, 1,561 MB. A `ps` snapshot shows one process, the `cad check` itself, at 494 MB at 6 s and 1,480 MB at 12 s (not the design child processes).
+  - `npx cad check leg/stand` cold: stopped at 34 s, 1,503 MB.
+  - the arm's parts one by one (`cad check arm/<part>`, cold): base 8 s / 344 MB, housing 14 s / 424 MB, sun 4 / 220, planet 5 / 373, output 10 / 447, spindle 3 / 229, bridge 4 / 240, upper 9 / 413, forearm 6 / 426, holder 8 / 359: 71 s for ten parts, none over 450 MB.
+  - The repo's own test of these (tests log, 26 Nov): "--machine leg: the stand checks" 1,114.8 s, "--machine arm" 228.5 s.
+- Impact: the step every machine user is told to run first is minutes of silence and well over 1.5 GB; on an 8 GB laptop with a browser open, or in a small CI or cloud agent container, it is a likely out-of-memory. Users cannot tell progress from a hang (only the title line prints).
+- Fix: (1) the performance unit's F1 (the assembly check's heavy step); (2) until then, print per-step progress and a line "the first check of a machine takes a few minutes; later ones are cached"; (3) tell the README's machine section to start with `npx cad check arm/base` (seconds) and the assembly second.
+
+### F6 (medium, reproduced). Two of the arm's printed parts warn on a fresh workspace: the showcase's own sun and planet gears droop
+- Where: machines/arm/projects/arm/objects/sun.js and planet.js (and the same files in machines/leg and examples/bench).
+- Repro: in the published arm workspace, `npx cad check arm/sun` -> `! a ledge at z 3.8 reaches 0.4 mm out past what holds it, held on one side only: it droops. Slant the underside in at 45° to the wall, or support it`; `npx cad check arm/planet` -> `! 3 ledges at z 8 reach up to 0.5 mm out ...`. The other eight parts checked print no warning.
+- Impact: the arm's test is titled "a fresh workspace ... checks clean" (test.mjs:89); a maker's first look at the showcase shows warnings on the gears they print first, and an agent told "never edit a check to pass" has to decide whether to redesign the template. The test only asserts no `fail` on the assembly (test.mjs:99-100, :153-154), so warnings in the machines are never seen.
+- Fix: chamfer the two ledges at 45° (the warning names how), and make the machine tests assert no warn as the template and frame tests already do (test.mjs:52, :208).
+
+### F7 (medium, reproduced). `--sheet a6`, an offered size, makes a forearm that needs supports
+- Where: index.mjs:114-118 (the forearm is sized from the sheet, fore 80 mm for A6), machines/arm/projects/arm/objects/forearm.js (the flag, boss and slot are placed from `v.long`, `v.slot_from`, `v.flag_x` that were laid out for the A5's 115 mm).
+- Repro: `node index.mjs sz-a6 --no-install --machine arm --sheet a6` (prints "upper arm 136 mm, forearm 80 mm"), node_modules linked to the published install, `npx cad check arm/forearm` -> `! an underside at z 8 starts in mid-air: needs support (or a built-in breakaway support one 0.2 mm layer below)` and `! 10 mm bridge at z 8.4: wider than the 5 mm the printer can span, needs supports`. The A5 and A4 forearms check with no warning (141 mm and the default); the A4 upper arm, 251 mm long, fits the 256 mm bed.
+- Impact: the README promises a machine "sized when it is made"; the smallest sheet gives a part that is not print-ready without supports, and nothing in the create step says so. The test only makes A4 and A5 (test.mjs:127, :133) and checks the assembly only at A5.
+- Fix: make the forearm's features scale or clamp with `fore` (or refuse A6 until they do); in test.mjs, make each offered sheet and run `cad check arm/forearm` and `arm/upper` (6-16 s each, under 500 MB) rather than the whole assembly.
+
+### F8 (medium, read and hand-computed). Resizing the arm changes its links but leaves the A5's torque, deflection and description figures, which the motor and accuracy checks then use
+- Where: index.mjs:119-125 rewrites only sheet_w, sheet_h, upper, fore, the task's size and accuracy. machines/arm/rules/arm.json keeps `shoulder_torque` 0.22 N m ("drag 0.3 N x 0.242 m ... inertia 0.024 kg m2 ... 500 mm/s2 at 242 mm"), `elbow_torque` 0.08 ("at 115 mm"), `deflection` 0.02 mm (A5 links as cantilevers), and `arm` 12 mm ("0.5 mm of sag at 12", for 160 mm). The assembly's `limits` (arm.json:112-113) feed those two torques to motor.torque as what is needed; the task's `deflection` feeds the accuracy budget. The assembly's description still says "an A5 sheet in front of it" after `--sheet a4` (checked in sz-a4).
+- Hand figures for `--sheet a4` (upper 195, fore 165, far corner 317 mm from the shoulder, against 242 for A5): drag alone 0.3 x 0.317 = 0.095 N m against 0.073; link inertia grows about as length cubed, (360/275)^3 = 2.2 times, 0.05 to about 0.11 N m; with the 0.1 bias about 0.31 N m needed against the 0.22 the check compares with. A tip-loaded cantilever's sag goes as L^3: (195/160)^3 = 1.8 times, so the 0.02 mm and the 0.5 mm figures become about 0.036 and 0.9 mm. (Formulas: tau = F r + I alpha; delta = F L^3 / 3 E I, Roark, table 8.1 case 1a.)
+- Impact: the margins are large (the elbow's is 20 times), so no check flips today, but an engineering figure printed as "needed" is silently the A5's; a user who also changes the motor or the speed reads a margin built on a stale number. These are `estimate` rules, but their sources state lengths that are no longer true.
+- Fix: express the torques and the deflection as rule expressions of `upper`, `fore` and `drag` (the variables system parses expressions), or have `--sheet` recompute them and rewrite their `source`; update the description's sheet name.
+
+### F9 (medium, measured). The arm and leg are one gearbox drawn twice, then kept twice more in the bench: 18 actuator files and 14 rule values exist in four copies, partly because a rule set with words cannot be read through `uses`
+- Adds to robots-machines F13 (which counted template against bench). Across the two machines in create-rulecad: of the 19 file paths the arm and the leg share, 10 are byte-identical (bridge.js, clip.js, output.js, planet.js/json, speck.js, sun.js/json, send.mjs, STREAMER.md; arm.ino = leg.ino too), and 8 differ only in names (`arm.` for `leg.`, "upper arm" for "thigh"; housing, output, bridge, clip, speck, spindle .json, housing.js, spindle.js). The one change of substance is intended (the leg measures from the motor face, so its `face` is 0) but shows the copy was edited by hand: leg housing.json's `post_high` is `"leg.bridge_low - 0 - plate"` where the arm's is `"arm.bridge_low - arm.face - plate"`.
+- Rules: 14 rules of arm.json and leg.json carry the same value (plate, gear, ring_gap, flange, disc, bridge_gap, bridge, bridge_low, arm_gap, arm, bearing_bore, bearing_outer, bearing_width, boss), and examples/bench/rules has both again: four copies. bearing_bore/outer/width are typed from @rulecad/rules' bearing-6800.json (source says so) because that set holds words (`"type": "radial"`, `"radial_play": "CN"`); arm.json:30 says the same of the endstop's set ("the set has words among its figures, so an object can't read it through uses").
+- Template against bench (cmp of every file): arm 33 same, 2 differ (project.json, assemblies/arm.json, on purpose); leg 37 same, 1 differ (project.json).
+- Impact: a fix to the gearbox (say F6's ledges) must be made in four places; a maker who builds the arm and then the leg from two workspaces gets two diverging gearboxes. For the "more libraries" plan, this is the pattern that does not scale.
+- Fix: make the planetary joint a parameterised module (cad already expands `frame` and fasten modules; a `joint: { kind: "planetary", ... }` or a shared `projects/joint` the two assemblies mount), read its numbers from one rule set; let `uses` take a set's numeric rules and skip its words; then generate the template machine folders from the bench at pack time.
+
+### F10 (medium, read). The motor is named three ways in three places: the assembly, the housing/upper/thigh (17HS4401) and the sun (generic nema17); the 40 mm body is typed again in rules
+- Where: assemblies/arm.json:9, :19 (`"model": "17HS4401"`), objects/housing.js:10, upper.js:14, leg thigh.js:13 (`motorModel('17HS4401')`), sun.js:6 (`motorModel('nema17')`), rules/arm.json `motor17` 40 mm ("The 17HS4401's body length", typed from a web page) which sets `face`, the whole shoulder stack's height.
+- What it means: the assembly's motor is the one knob a maker sees ("The NEMA 14 it replaces" in test.mjs:107 shows it has been changed before), but changing it leaves the printed mounts, the sun's bore and the stack height on the old motor. Not run (the assembly check is over the memory cap, F5), so whether a fit check would catch the mismatch is unverified.
+- Fix: pass the motor to the parts as a variable (`"motor": {"value": "m1.model"}` or a rule `arm.motor`), read its body length from @rulecad/motors' model, and use the same model name in sun.js.
+
+### F11 (medium, read). The machine tests are slow and miss the stranger's path: they run the whole assembly against the monorepo's node_modules, accept warnings, and one assertion cannot fail
+- Where: packages/create-rulecad/test.mjs. :95, :150, :205 symlink the monorepo's node_modules (so F4 cannot show); no test goes through `npm create` (so F0 cannot show); :99-100 and :153-154 assert no `fail` only, so F6's warnings pass; :118 `assert.match(plot, /s|step|plot/i)` matches any output with an "s" in it; :139-142 check that `hexapod` was not made but not that the refused `y` and `z` folders were (F1). The file took 1,746 s locally (26 Nov log; "--machine leg: the stand checks" 1,114.8 s), the slowest in the suite.
+- Strengths alongside: the arm test's motor torque is checked against a hand calculation written out in the comment (test.mjs:102-112, matched to 0.5%), the frame test checks every profile at both corners of its range and every refusal writes nothing (:184), and the plain workspace's fasten, list and order outputs are pinned.
+- Fix: per-part checks (seconds each, F5) plus one assembly check in a nightly job; assert no warn on machines; a fresh-install step that runs `npm create` on the packed tarball with `-- --machine arm` and checks one part; replace the :118 regex with the step count the plot prints.
+
+### F12 (low, read). Smaller rough edges in index.mjs
+- `CAD = '^0.7.0'` (index.mjs:70) lets a lockfile or an offline cache supply any 0.7.x, though the machines need features from late 0.7 (motor.torque with supply, gaits); pin to the cad minor and patch the template was tested with (`^0.7.97`). (The release-plan side of this pin is in the release-packaging report.)
+- package.json's `scripts.check` is `cad check home/soap-tray` in machine workspaces too (index.mjs:76): `npm run check` in a new arm workspace checks the soap tray.
+- `npm create rulecad .` prints `cd ` with nothing after it (index.mjs:158, `path.relative` is empty).
+- `--robot` and `--accuracy` take any positive number (`--robot 500` is accepted: "a leg on its stand, for a 500 kg robot; its share of the weight is 250 kg", reproduced); the frame's sizes are bounded by what was checked, these are not.
+- The README's NAME substitution is `replaceAll('NAME', ...)` over the whole README (index.mjs:67): today only the title has it, but any later all-caps "NAME" in the README would be rewritten.
+
+## References checked against
+
+- npm-init documentation (npm 7+): options for the initializer go after `--` ("npm init foo -- --hello"); confirmed by running npm 11.19 both ways.
+- Torque: tau = F r + I alpha (rigid body); cantilever tip deflection delta = F L^3 / (3 E I) (Roark's Formulas for Stress and Strain, table 8.1 case 1a). Used for F8's scaling only, not to recheck the A5 figures.
+- ISO 216 sheet sizes for A4/A5/A6 (index.mjs:83 matches: 297x210, 210x148, 148x105).
+
+## Coverage
+
+- Read fully: packages/create-rulecad/index.mjs, test.mjs, README.md (first 60 lines: commands and options), template/{README.md head, CLAUDE.md, cad.config.json, gitignore}; machines/arm/projects/arm/objects/*.js (14), machines/arm/rules/arm.json; machines/leg/rules/leg.json, leg objects thigh, shin, foot, carriage, pad, tie, collar, scale (.js); test/fresh-install.sh.
+- Skimmed: machines/arm/projects/arm/assemblies/arm.json (motors, limits, task lines); the .json objects (by diff between arm and leg); earlier reports robots-machines.md, performance.md, journey-newcomer.md, release-packaging.md, journey-agent.md (by grep for this package).
+- Not covered: the assemblies' full checks to completion (over the 1.5 GB cap, F5; arm/arm and leg/stand never finished here); `cad plot`, `cad animate` and send.mjs on the machines; machines/frame beyond index.mjs; template/AGENTS.md content (docs-readiness covers it); Windows; the interactive prompts beyond one pseudo-terminal run; whether npm_config_* recovery works (F0 fix, suspected); leg objects housing/spindle/output .js read only by diff.
+- Experiments: about 45 commands: published tarballs packed and diffed; 14 create-rulecad runs with edge-case arguments; npm create with and without `--`; two full installs; 3 capped assembly checks; 18 per-part checks with time and memory; arm/leg/bench file comparisons with cmp; rule-set comparison script; A4 and A6 sizing with part checks.
+
+REPORT COMPLETE

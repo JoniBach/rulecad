@@ -4,41 +4,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-import * as nodeModule from 'node:module';
-import { execFileSync } from 'node:child_process';
 import { loadRouter, ROUTER } from '../circuit.mjs';
+import { canHide, withoutRouter } from './hidden-router.mjs';
 
 const pj = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-const node22 = Number(process.versions.node.split('.')[0]) >= 22;
-// registerHooks arrived in Node 22.15: without it the router can't be hidden this way
-const canHide = node22 && typeof nodeModule.registerHooks === 'function';
-
-// Runs a script in a Node where the router can't be found: every import of it is resolved from a folder with no
-// node_modules, which fails as it does on a machine where it was never installed. Gives what the script printed.
-const withoutRouter = (script) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-norouter-'));
-  const nowhere = pathToFileURL(path.join(dir, 'x.mjs')).href;
-  const hookFile = path.join(dir, 'hook.mjs');
-  fs.writeFileSync(
-    hookFile,
-    `import { registerHooks } from 'node:module';
-registerHooks({ resolve(s, c, next) {
-  return s === '${ROUTER}' || s.startsWith('${ROUTER}/') ? next(s, { ...c, parentURL: '${nowhere}' }) : next(s, c);
-} });`,
-  );
-  try {
-    return execFileSync(
-      process.execPath,
-      ['--import', pathToFileURL(hookFile).href, '--input-type=module', '-e', script],
-      { cwd: new URL('..', import.meta.url), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    );
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-};
 
 const board = (nets) =>
   `({ center: { x: 0, y: 0 }, width: 30, height: 20, thickness: 1.6, track: 0.3, autoroute: true, traces: [],

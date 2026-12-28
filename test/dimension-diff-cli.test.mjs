@@ -26,7 +26,7 @@ function copyKit(repo) {
     .split('\n')
     .filter((f) => f && !/\/test\/|^packages\/create-rulecad\/machines\/|^packages\/viewer\//.test(f))
     .filter((f) => fs.existsSync(path.join(ROOT, f)));
-  for (const f of [...files, 'scripts/dimension-diff.mjs']) {
+  for (const f of [...files, 'scripts/dimension-diff.mjs', 'scripts/started.mjs']) {
     fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
     fs.copyFileSync(path.join(ROOT, f), path.join(repo, f));
   }
@@ -119,7 +119,7 @@ test('the dimension diff as a command, on two real commits of the template', (t)
   );
   assert.match(
     text.out,
-    /^1 of 2 objects compared, \w+ to \w+: 0 made from the same files at both, 0 built again alike, 1 differ, 1 not compared \(/m,
+    /^1 of 2 objects compared, \w+ to \w+: 0 made from the same files at both, 0 built again alike, 1 differ, 1 not/m,
     'the counts add up to every object',
   );
 

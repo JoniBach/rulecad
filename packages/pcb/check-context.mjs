@@ -5,7 +5,9 @@ import { leastDrill, smtBounds } from './board-basics.mjs';
 import { padsOnBoard } from './placement.mjs';
 import { toSegment } from './geometry.mjs';
 
-// A source board's nearest track to its edge, copper to edge (mm): what its own layout allows there
+/**
+ * A source board's nearest track to its edge, copper to edge (mm): what its own layout allows there
+ */
 export function sourceEdgeGap(circuit) {
   const edges = [circuit.outline, ...(circuit.cutouts || [])]
     .filter((o) => o?.length)

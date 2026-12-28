@@ -1,0 +1,553 @@
+// @rulecad/frames/check: a frame's structural check from plain data (issue #507). A four-post box of 20 x 20
+// aluminium, given as beams, joins, loads and options alone, is solved and checked as the cad command checks an
+// assembly's frame: it holds its load, and one held to a sway it cannot meet is warned for racking. Refusals are by
+// name, and the check runs in a browser: nothing it imports, all the way down, is one of Node's own modules.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { builtinModules, createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { checkFrame, structuralModel, FRAME_CHECK } from '@rulecad/frames/check';
+import { joinStiffness } from '@rulecad/frames';
+import { load as loadFrames } from '@rulecad/frames';
+import { absClose, byCode } from '../../../test/assert.mjs';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFrames();
+
+// A 20 x 20 aluminium extrusion's figures (about a Misumi HFS5-2020's), as a frame's input takes them
+const ALU = {
+  E: 69000,
+  G: 26000,
+  section: { A: 160, Iy: 6900, Iz: 6900, J: 1500 },
+  width: 20,
+  height: 20,
+  strength: 160,
+  alloy: '6063-T5',
+};
+const beam = (id, from, to) => ({
+  id,
+  from,
+  to,
+  ...ALU,
+  grams: 0.5 * Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]),
+});
+// a blind join's spring for a 20 x 20 end, as the kit estimates it
+const K = joinStiffness('blind', {
+  profile: { width: 20, height: 20 },
+  material: { modulus: ALU.E },
+  length: 380,
+  figures: { inertiaX: { value: 6900 }, inertiaY: { value: 6900 } },
+});
+
+// four posts 500 mm tall at the corners of 400 x 300 mm, a ring of rails at the top and another at the bottom, each
+// rail's ends joined to the posts' sides; 5 kg on the middle of a top rail
+function box() {
+  const corner = { z1: [0, 0], z2: [400, 0], z3: [0, 300], z4: [400, 300] };
+  const beams = Object.entries(corner).map(([id, [x, y]]) => beam(id, [x, y, 0], [x, y, 500]));
+  const joins = [];
+  const rail = (id, a, b, z) => {
+    const [pa, pb] = [corner[a], corner[b]],
+      along = pa[0] === pb[0] ? [0, 10] : [10, 0];
+    beams.push(beam(id, [pa[0] + along[0], pa[1] + along[1], z], [pb[0] - along[0], pb[1] - along[1], z]));
+    joins.push(
+      { beams: [id, a], end: 'a', at: z, stiffness: K, kind: 'blind' },
+      { beams: [id, b], end: 'b', at: z, stiffness: K, kind: 'blind' },
+    );
+  };
+  for (const [z, n] of [
+    [490, 1],
+    [10, 3],
+  ]) {
+    rail(`x${n}`, 'z1', 'z2', z);
+    rail(`x${n + 1}`, 'z3', 'z4', z);
+    rail(`y${n}`, 'z1', 'z3', z);
+    rail(`y${n + 1}`, 'z2', 'z4', z);
+  }
+  return { beams, joins, loads: [{ kg: 5, beam: 'x1', z: 190, where: 'the middle of x1' }] };
+}
+
+test('a four-post frame given as plain data, bolted down at its feet, is solved and holds its load', () => {
+  const held = ['z1', 'z2', 'z3', 'z4'].map((id) => ({ where: `${id}.a`, beam: id, z: 0, how: 'pinned' }));
+  const { findings, model, results } = checkFrame({ ...box(), supports: held });
+  // every finding in the kit's shape
+  for (const x of findings) {
+    assert.ok(['pass', 'info', 'warn', 'fail'].includes(x.level), x.level);
+    assert.equal(typeof x.text, 'string');
+    assert.match(x.code, /^frame\.[a-z]+$/);
+  }
+  assert.equal(model.beams.size, 12);
+  assert.equal(model.joins.length, 16);
+  assert.deepEqual(
+    model.supports.map((x) => `${x.where} ${x.how}`),
+    ['z1.a', 'z2.a', 'z3.a', 'z4.a'].map((x) => `${x} pinned`),
+  );
+  assert.equal(byCode(findings, 'frame.tip')[0].level, 'info', 'held down, it is not checked for tipping');
+  assert.ok(results.length >= 1);
+  const [solve] = byCode(findings, 'frame.solve');
+  assert.match(solve.text, /^the frame is solved as 12 beams on \d+ nodes, held at z1\.a \(pinned, frame\.supports\)/);
+  // the load's sag: a figure, held to the rail's span over frame.sag, and passed
+  const sag = byCode(findings, 'frame.deflection').find((x) => x.refs.where === 'the middle of x1');
+  assert.equal(sag.level, 'pass');
+  assert.ok(sag.values.sag > 0 && sag.values.sag < sag.values.limit, JSON.stringify(sag.values));
+  assert.equal(sag.values.limit, +(380 / FRAME_CHECK.sag.value).toFixed(3));
+  assert.ok(sag.values.rigid <= sag.values.sag, 'rigid joins bound the sag from the stiff side');
+  for (const code of ['frame.stress', 'frame.buckling', 'frame.rack', 'frame.frequency', 'frame.tip'])
+    assert.ok(byCode(findings, code).length > 0, `${code} is said`);
+  assert.ok(
+    findings.every((x) => x.level !== 'fail'),
+    findings
+      .filter((x) => x.level === 'fail')
+      .map((x) => x.text)
+      .join('\n'),
+  );
+  assert.ok(byCode(findings, 'frame.rack').every((x) => x.level === 'pass'));
+});
+
+test('standing free on its lowest ends, a light frame tips over under the side push', () => {
+  const { findings, model } = checkFrame(box());
+  assert.deepEqual(
+    model.supports.map((x) => `${x.where} ${x.why}`),
+    ['z1.a', 'z2.a', 'z3.a', 'z4.a'].map((x) => `${x} a lowest end`),
+  );
+  const tips = byCode(findings, 'frame.tip').filter((x) => x.level === 'fail');
+  assert.ok(tips.length > 0);
+  assert.ok(tips.every((x) => x.values.tips < x.values.load));
+});
+
+// frame.tip and pushes that last a moment (issue #646). The same box with nothing on it, standing free, and slides at
+// the height of its top rails (490 mm) that push on it along y, or one across. By hand: its 4640 mm of beam weigh
+// 2.32 kg, 22.75 N, over its middle, 150 mm from the two edges of its feet that run along x (z1.a to z2.a, and z3.a to
+// z4.a), so its weight holds it down over each with 22.75 x 150 = 3413 N·mm. A push of F along y, 490 mm up, turns it
+// over one of them with 490 F: 6.965 N tips it.
+const WEIGHT = 2.32 * 9.80665,
+  HOLD = WEIGHT * 150,
+  UP = 490;
+const alongY = { O: [0, 150, UP], Z: [0, 1, 0] };
+const pose = {
+  label: 'as drawn',
+  values: {},
+  axes: { a: alongY, b: alongY, back: { ...alongY, Z: [0, -1, 0] }, across: { O: [200, 0, UP], Z: [1, 0, 0] } },
+};
+// the box with a push on each joint named: { on, value, brief?, note? }
+const pushed = (onJoints, more = {}) => {
+  const { beams, joins } = box();
+  return {
+    beams,
+    joins,
+    poses: [pose],
+    onJoints: onJoints.map(({ on, ...x }) => ({
+      joint: { id: on, dofs: [[0, 10]] },
+      unit: 'N',
+      mount: on === 'across' ? { beam: 'x1', z: 190 } : { beam: 'y1', z: 140 },
+      ...x,
+    })),
+    ...more,
+  };
+};
+// frame.tip's findings under a side push of `load` N at the top, and the one for a way across
+const tipsOf = (onJoints, load, more) => {
+  const { findings } = checkFrame(pushed(onJoints, more), { rack: { load } });
+  return { tips: byCode(findings, 'frame.tip'), rack: byCode(findings, 'frame.rack') };
+};
+const way = (list, name) => list.find((x) => x.refs.direction === name);
+const levels = (list) => list.map((x) => x.level);
+
+test('frame.tip warns where the side push tips the frame only with a brief push added, and fails where it may last', () => {
+  // a brief 5 N along y leaves 3413 - 2450 = 963 N·mm of hold: 1.965 N at the top then tips it, under the 3 N it is
+  // pushed with, while the loads that last alone take 6.965 N
+  const note = 'a belt speeding its carriage up';
+  const brief = tipsOf([{ on: 'a', value: 5, brief: true, note }], 3),
+    y = way(brief.tips, 'along y');
+  assert.deepEqual(levels(brief.tips), ['pass', 'warn'], 'along x it stands, along y it is warned');
+  absClose(y.values.tips, (HOLD - 5 * UP) / UP, 0.002, 'the push that tips it while the brief push acts');
+  absClose(y.values.lastingTips, HOLD / UP, 0.002, 'the push that tips it under the loads that last');
+  assert.deepEqual(y.refs.brief, [{ joint: 'a', value: 5, unit: 'N', note }]);
+  assert.match(y.text, /tips only while the brief push on a \(5 N: a belt speeding its carriage up\) acts/);
+  assert.match(y.text, /so this is a warning: under the loads that last alone 6\.96 N tips it, 2\.32 times the push/);
+  assert.match(y.text, /so 1\.96 N there tips it, lifting z\d\.a and z\d\.a, 0\.65 times the push\./);
+  assert.match(y.card, /^tips along y at 1\.96 N under a brief push$/);
+  // taking the brief push off the feet's forces gives what a solve without it gives
+  const bare = way(tipsOf([], 3).tips, 'along y');
+  assert.equal(bare.level, 'pass');
+  absClose(y.values.lastingTips, bare.values.tips, 0.001, 'as the frame solved with no push on it');
+  // frame.rack says both figures beside its sway
+  const said =
+    /1\.96 N pushed this way at the top tips it over while a brief push acts, 6\.96 N under the loads that last/;
+  assert.match(way(brief.rack, 'along y').text, said);
+  absClose(way(brief.rack, 'along y').values.tips, y.values.tips, 0.001, "frame.rack's, while the brief push acts");
+  absClose(way(brief.rack, 'along y').values.lastingTips, HOLD / UP, 0.002, "frame.rack's, under the loads that last");
+  // along x no brief push turns it, so there is one figure
+  assert.equal('lastingTips' in way(brief.rack, 'along x').values, false);
+  // the same 5 N with nothing said of how long it lasts is taken to last: it fails, as it did
+  const lasts = tipsOf([{ on: 'a', value: 5 }], 3),
+    failed = way(lasts.tips, 'along y');
+  assert.deepEqual(levels(lasts.tips), ['pass', 'fail']);
+  absClose(failed.values.tips, (HOLD - 5 * UP) / UP, 0.002, 'the push that tips it');
+  assert.equal(failed.values.lastingTips, undefined);
+  assert.equal('lastingTips' in way(lasts.rack, 'along y').values, false);
+  assert.equal(failed.refs.brief, undefined);
+});
+
+test('frame.tip warns where a brief push tips the frame by itself, and fails where that push may last', () => {
+  // 10 N along y turns it over with 4900 N·mm, 1487 more than its weight's 3413: one way it goes over z3.a and z4.a,
+  // the other way over z1.a and z2.a
+  const { tips: brief, rack } = tipsOf([{ on: 'a', value: 10, brief: true }], 3),
+    rocks = brief.filter((x) => x.level === 'warn');
+  assert.deepEqual(levels(brief), ['warn', 'warn', 'pass', 'pass']);
+  assert.deepEqual(
+    rocks.map((x) => [x.refs.on, x.refs.lifts]),
+    [
+      [
+        ['z3.a', 'z4.a'],
+        ['z1.a', 'z2.a'],
+      ],
+      [
+        ['z1.a', 'z2.a'],
+        ['z3.a', 'z4.a'],
+      ],
+    ],
+  );
+  for (const x of rocks) {
+    assert.equal(x.values.tips, 0);
+    absClose(x.values.beyond, 10 * UP - HOLD, 0.5, 'what the push turns it with beyond its weight');
+    absClose(x.values.lastingHold, HOLD, 0.5, 'what holds it down under the loads that last');
+    assert.deepEqual(x.refs.brief, [{ joint: 'a', value: 10, unit: 'N', note: null }]);
+    assert.match(
+      x.text,
+      /^while the brief push on a \(10 N\) acts \(as drawn, joint loads [+-]\), the frame tips over/,
+    );
+    assert.match(x.text, /under the loads that last alone it stands, held down with 3410 N·mm/);
+    assert.match(x.card, /under a brief push$/);
+  }
+  // the side push is then read under the loads that last: 6.965 N tips it, over the 3 N it is pushed with
+  const y = way(brief, 'along y');
+  absClose(y.values.tips, HOLD / UP, 0.002, 'the push that tips it under the loads that last');
+  assert.match(y.text, /its brief pushes left out/);
+  // frame.rack: no push is needed while the brief push acts, and 6.965 N under the loads that last
+  const sways = way(rack, 'along y');
+  assert.equal(sways.values.tips, 0);
+  absClose(sways.values.lastingTips, HOLD / UP, 0.002, "frame.rack's, under the loads that last");
+  assert.match(sways.text, /it tips over while a brief push acts, with no push at the top; under the loads that last/);
+  assert.match(sways.text, /loads that last, 6\.96 N pushed this way there tips it over \(frame\.tip\)$/);
+  // the same push taken to last fails, as it did, and no side push is read on a frame that has fallen
+  const lasts = tipsOf([{ on: 'a', value: 10 }], 3).tips;
+  assert.deepEqual(levels(lasts), ['fail', 'fail']);
+  for (const x of lasts)
+    absClose(x.values.beyond, 10 * UP - HOLD, 0.5, 'what the push turns it with beyond its weight');
+});
+
+test('frame.tip fails on a push that may last whatever brief push comes with it, on the lasting figures', () => {
+  // 8 N that may last tips it by itself (3920 against 3413 N·mm): it fails on those 507 N·mm, not on the 997 the
+  // brief 1 N would make of them, and says the brief push is left out
+  const lasting = tipsOf(
+    [
+      { on: 'a', value: 8 },
+      { on: 'b', value: 1, brief: true },
+    ],
+    3,
+  ).tips;
+  assert.deepEqual(levels(lasting), ['fail', 'fail']);
+  for (const x of lasting) {
+    absClose(x.values.beyond, 8 * UP - HOLD, 0.5, 'beyond its weight under the push that may last');
+    assert.match(x.text, /joint loads [+-], its brief pushes left out\)/);
+  }
+  // a brief 12 N across tips it over the other two edges (5880 against 22.75 x 200 = 4550 N·mm): each edge has the
+  // level its own loads give it, a fail over the two the 8 N tips it on and a warning over the two the 12 N does
+  const both = tipsOf(
+    [
+      { on: 'a', value: 8 },
+      { on: 'across', value: 12, brief: true },
+    ],
+    3,
+  ).tips;
+  assert.deepEqual(levels(both), ['fail', 'fail', 'warn', 'warn']);
+  for (const x of both.slice(2)) {
+    absClose(x.values.beyond, 12 * UP - WEIGHT * 200, 0.5, 'beyond its weight under the brief push across');
+    assert.deepEqual(
+      x.refs.brief.map((b) => b.joint),
+      ['across'],
+    );
+    // the 8 N that may last tips the frame, so the warning does not say it stands under it: only that it is not tipped
+    // over these feet
+    assert.doesNotMatch(x.text, /it stands/);
+    assert.match(x.text, /under the loads that last alone it does not tip over them, held down with 4550 N·mm/);
+  }
+});
+
+test('frame.tip leaves a brief push out of the side push over an edge that push tips the frame over in any pose', () => {
+  // a brief 8 N along y, on a slide at the top in one pose and 300 mm up in another. At the top it turns the box over
+  // with 3920 N·mm against 3413, so it tips it with no push at the top: a warning each way. In the low pose it does
+  // not (2400), and 1013 / 490 = 2.067 N at the top would tip it: to warn of that too would say that the push needs
+  // help it does not need. The side push of 3 N is read under the loads that last, and stands
+  const low = {
+    ...pose,
+    label: 'low',
+    values: { a: 5 },
+    axes: { ...pose.axes, a: { O: [0, 150, 300], Z: [0, 1, 0] } },
+  };
+  const push = [{ on: 'a', value: 8, brief: true }];
+  for (const poses of [
+    [pose, low],
+    [low, pose],
+  ]) {
+    const { tips } = tipsOf(push, 3, { poses });
+    assert.deepEqual(levels(tips), ['warn', 'warn', 'pass', 'pass']);
+    for (const x of tips.slice(0, 2)) assert.match(x.refs.case, /^as drawn/);
+    absClose(way(tips, 'along y').values.tips, HOLD / UP, 0.002, 'the push that tips it under the loads that last');
+  }
+  // in the low pose alone, the brief push needs the side push to tip it, and that is the warning
+  const alone = tipsOf(push, 3, { poses: [low] }).tips;
+  assert.deepEqual(levels(alone), ['pass', 'warn']);
+  absClose(way(alone, 'along y').values.tips, (HOLD - 8 * 300) / UP, 0.002, 'the push that tips it in the low pose');
+});
+
+test('frame.tip with a brief push added to one that may last: the brief one is warned of, the side push read without it', () => {
+  // 4 N that may last leaves it standing (1453 N·mm of hold); a brief 5 N more tips it: a warning naming the brief
+  // push alone. A side push of 2 N is under the 2.965 N that tips it on the loads that last; one of 3 N is over it
+  const mixed = [
+    { on: 'a', value: 4 },
+    { on: 'b', value: 5, brief: true },
+  ];
+  const stands = tipsOf(mixed, 2).tips;
+  assert.deepEqual(levels(stands), ['warn', 'warn', 'pass', 'pass']);
+  for (const x of stands.slice(0, 2)) {
+    absClose(x.values.beyond, 9 * UP - HOLD, 0.5, 'beyond its weight under both pushes');
+    absClose(x.values.lastingHold, HOLD - 4 * UP, 0.5, 'its hold under the push that may last');
+    assert.deepEqual(
+      x.refs.brief.map((b) => b.joint),
+      ['b'],
+    );
+  }
+  absClose(way(stands, 'along y').values.tips, (HOLD - 4 * UP) / UP, 0.002, 'the push that tips it, lasting loads');
+  const falls = tipsOf(mixed, 3).tips;
+  assert.deepEqual(levels(falls), ['warn', 'warn', 'pass', 'fail'], 'the side push fails it on the loads that last');
+  absClose(way(falls, 'along y').values.tips, (HOLD - 4 * UP) / UP, 0.002, 'the push that tips it, lasting loads');
+});
+
+test('frame.tip names each brief push that tips the frame, and not one that turns it another way', () => {
+  // two of 4 N along y tip it together and are both named; one of 1 N across turns it over neither of those edges
+  const several = tipsOf(
+    [
+      { on: 'a', value: 4, brief: true },
+      { on: 'b', value: 4, brief: true },
+      { on: 'across', value: 1, brief: true },
+    ],
+    3,
+  ).tips.filter((x) => x.level === 'warn');
+  assert.equal(several.length, 2);
+  for (const x of several) {
+    assert.deepEqual(
+      x.refs.brief.map((b) => b.joint),
+      ['a', 'b'],
+    );
+    absClose(x.values.beyond, 8 * UP - HOLD, 0.5, 'beyond its weight under the two together');
+    assert.match(x.text, /the brief push on a \(4 N\) and the brief push on b \(4 N\) act \(/);
+  }
+});
+
+test('frame.tip reads a brief push without the brief pushes that steady the frame: one does not excuse another', () => {
+  // a brief 10 N along y and a brief 12 N the other way: every case solved has both, 2 N in all, and stands. Nothing
+  // says they act at one time, and either by itself tips the box. Each edge is warned of once, on the 12 N, which
+  // turns it over the furthest
+  const each = tipsOf(
+      [
+        { on: 'a', value: 10, brief: true },
+        { on: 'back', value: 12, brief: true },
+      ],
+      3,
+    ).tips,
+    rocks = each.filter((x) => x.level === 'warn');
+  assert.deepEqual(levels(each), ['warn', 'warn', 'pass', 'pass']);
+  assert.deepEqual(rocks.map((x) => x.refs.on).sort(), [
+    ['z1.a', 'z2.a'],
+    ['z3.a', 'z4.a'],
+  ]);
+  for (const x of rocks) {
+    assert.deepEqual(
+      x.refs.brief.map((b) => [b.joint, b.value]),
+      [['back', 12]],
+    );
+    absClose(x.values.beyond, 12 * UP - HOLD, 0.5, 'beyond its weight under the 12 N by itself');
+    absClose(x.values.lastingHold, HOLD, 0.5, 'what holds it down under the loads that last');
+    assert.match(x.text, /joint loads [+-], the brief pushes that steady it left out\)/);
+  }
+  // 5 N each way stand by themselves. The side push of 3 N tips the box with either of them, and not without
+  const pair = tipsOf(
+      [
+        { on: 'a', value: 5, brief: true },
+        { on: 'back', value: 5, brief: true },
+      ],
+      3,
+    ).tips,
+    y = way(pair, 'along y');
+  assert.deepEqual(levels(pair), ['pass', 'warn']);
+  assert.equal(y.refs.brief.length, 1, 'one of the two, by itself');
+  absClose(y.values.tips, (HOLD - 5 * UP) / UP, 0.002, 'the push that tips it while one brief push acts');
+  absClose(y.values.lastingTips, HOLD / UP, 0.002, 'the push that tips it under the loads that last');
+  assert.match(y.text, /the brief pushes that steady it left out\), so 1\.96 N there tips it/);
+});
+
+test('frame.tip fails a frame the loads that last tip, though a brief push steadies it in every case solved', () => {
+  // 8 N that may last, and a brief 8 N the other way: every case solved has both, and stands. The 8 N by itself,
+  // which is what the frame is under once the brief push is over, still tips it
+  const steadied = tipsOf(
+    [
+      { on: 'a', value: 8 },
+      { on: 'back', value: 8, brief: true },
+    ],
+    1,
+  ).tips;
+  assert.deepEqual(levels(steadied), ['fail', 'fail']);
+  for (const x of steadied) absClose(x.values.beyond, 8 * UP - HOLD, 0.5, 'beyond its weight with the brief push off');
+});
+
+test('a stalled motor pushes on its stop and back on its own mount: frame.tip reads that case on its weights', () => {
+  // 50 N between y1 and y2, equal and opposite along one line, would tip the box seven times over as a push from
+  // outside; inside the frame it turns it over nothing, so the stall's case stands as the bare frame does
+  const stall = {
+    joint: { id: 'a', dofs: [[0, 10]] },
+    motor: 'm1',
+    label: 'a at 10, m1 stalled against its stop',
+    values: {},
+    axes: pose.axes,
+    unit: 'N',
+    sign: 1,
+    value: 50,
+    end: 10,
+    hold: 0.4,
+    mount: { beam: 'y1', z: 140 },
+    motorMount: { beam: 'y2', z: 140 },
+  };
+  const stalled = tipsOf([], 3, { stalls: [stall] }).tips,
+    bare = tipsOf([], 3).tips;
+  assert.deepEqual(levels(stalled), ['pass', 'pass']);
+  for (const name of ['along x', 'along y'])
+    absClose(way(stalled, name).values.tips, way(bare, name).values.tips, 0.001, `the push that tips it ${name}`);
+});
+
+test('a frame held to a sway it cannot meet is warned for racking, with the change that would stiffen it', () => {
+  const { findings } = checkFrame(box(), { rack: { load: 50, limit: 0.001 } });
+  const rack = byCode(findings, 'frame.rack');
+  assert.equal(rack.length, 2, 'racked each way across');
+  for (const x of rack) {
+    assert.equal(x.level, 'warn');
+    assert.match(x.card, /^racks along [xy]: /);
+    assert.ok(x.values.sway > x.values.limit);
+    assert.equal(x.values.load, 50);
+    assert.equal(x.refs.limit, "the assembly's frame.rack.limit");
+    assert.match(x.text, /times over/);
+    assert.ok(
+      x.values.options.some((o) => o.kind === 'brace' && o.gain > 1),
+      'a brace in a bay stiffens it',
+    );
+  }
+});
+
+test('a load beyond the frame fails its sag, and a sag limit given holds every load to it', () => {
+  const input = box();
+  input.loads[0].kg = 400;
+  const { findings } = checkFrame(input, { limit: 0.05 });
+  const sag = byCode(findings, 'frame.deflection').find((x) => x.refs.where === 'the middle of x1');
+  assert.equal(sag.level, 'fail');
+  assert.equal(sag.values.limit, 0.05);
+  assert.match(sag.card, /^the middle of x1: sags /);
+});
+
+test('a frame that is no frame is refused by name', () => {
+  const frame = box();
+  assert.throws(() => structuralModel(null), /^Error: frame: structuralModel takes the frame as \{ beams, joins/);
+  assert.throws(
+    () => structuralModel({ ...frame, beams: [{ ...frame.beams[0], section: undefined }] }),
+    /^Error: frame: beam z1 has no section/,
+  );
+  assert.throws(
+    () => structuralModel({ ...frame, beams: [{ ...frame.beams[0], to: frame.beams[0].from }] }),
+    /^Error: frame: beam z1's from and to are its two ends/,
+  );
+  assert.throws(
+    () => structuralModel({ ...frame, supports: [{ beam: 'q9', z: 0, how: 'pinned' }] }),
+    /^Error: frame\.supports: "support 1" is on a beam of the frame/,
+  );
+  assert.throws(
+    () => structuralModel({ ...frame, supports: [{ beam: 'z1', z: 0, how: 'glued' }] }),
+    /is held pinned \(from moving\), fixed \(from turning too\) or resting/,
+  );
+  assert.throws(
+    () => structuralModel({ ...frame, loads: [{ kg: 1, beam: 'q9', z: 10 }] }),
+    /^Error: frame: load 1 is on a beam of the frame/,
+  );
+  assert.throws(() => structuralModel({ ...frame, loads: [{ kg: -1, beam: 'x1', z: 10 }] }), /load 1's kg is its mass/);
+  assert.throws(
+    () => structuralModel({ ...frame, joins: [{ ...frame.joins[0], stiffness: { bending: 'stiff' } }] }),
+    /^Error: frame: join 1's stiffness is its spring/,
+  );
+  // each a refusal as every refusal of the package is (README, Refusal codes): code frames.input, with the field
+  assert.throws(() => structuralModel(null), { code: 'frames.input', field: 'input' });
+  assert.throws(() => structuralModel({ ...frame, loads: [{ kg: 1, beam: 'q9', z: 10 }] }), {
+    code: 'frames.input',
+    field: 'loads',
+  });
+  // a join to a beam the input has not is refused, not left out unsaid (a misspelt name would free a corner)
+  assert.throws(() => structuralModel({ ...frame, joins: [{ ...frame.joins[0], beams: ['x1', 'z9'] }] }), {
+    code: 'frames.input',
+    field: 'joins',
+    message: /^frame: join 1 is between two beams of the frame, and "z9" is none/,
+  });
+  // a join's place is on its beam: one past b's end would lengthen b in the solve
+  assert.throws(() => structuralModel({ ...frame, joins: [{ ...frame.joins[0], at: 900 }] }), {
+    code: 'frames.input',
+    field: 'joins',
+    message: /^frame: join 1 puts x1's end on z1 at 900 mm from its end a, which is off z1/,
+  });
+  // a guide's travel is above 0 long: a travel of -5 mm was said to sag -Infinity mm and pass
+  assert.throws(() => structuralModel({ ...frame, guides: [{ id: 'g', beam: 'x1', from: 0, length: -5 }] }), {
+    code: 'frames.input',
+    field: 'guides',
+    message: /^frame: guide g is .*its length above 0 \(got from 0, length -5/,
+  });
+  // checkFrame's figures are above 0: a limit of -1 failed every beam, and a push that is no number was said as a
+  // racking not found
+  for (const [options, field] of [
+    [{ limit: -1 }, 'limit'],
+    [{ accuracy: 0 }, 'accuracy'],
+    [{ rack: { load: 'x' } }, 'rack.load'],
+    [{ rack: { limit: 0 } }, 'rack.limit'],
+    [{ rack: 5 }, 'rack'],
+  ])
+    assert.throws(() => checkFrame(frame, options), { code: 'frames.input', field }, JSON.stringify(options));
+  // a join to a beam left out (no modulus) is left out with it
+  const loose = structuralModel({
+    ...frame,
+    beams: frame.beams.map((b) => (b.id === 'x2' ? { ...b, E: undefined } : b)),
+  });
+  assert.ok(loose.missing.includes('x2') && loose.joins.every((x) => x.A.id !== 'x2' && x.B.id !== 'x2'));
+  // a beam with no modulus is left out by name, not solved
+  const soft = structuralModel({ beams: [{ ...frame.beams[0], E: undefined }] });
+  assert.deepEqual([soft.empty, soft.missing], [true, ['z1']]);
+});
+
+// Every module @rulecad/frames/check imports, and every module those import, down to the packages outside the kit
+test('@rulecad/frames/check imports no Node built-in module, all the way down', () => {
+  const seen = new Set(),
+    bad = [],
+    todo = [fileURLToPath(new URL('../check.mjs', import.meta.url))];
+  const builtins = new Set(builtinModules);
+  while (todo.length) {
+    const file = todo.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const src = fs.readFileSync(file, 'utf8');
+    // (import ... from, export ... from, a bare import 'x' and import('x'))
+    const specs = src.matchAll(
+      /(?:^|\n)\s*(?:import|export)\s[^'"]*?from\s+['"]([^'"]+)['"]|\bimport\s*\(?\s*['"]([^'"]+)['"]/g,
+    );
+    for (const [, from, bare] of specs) {
+      const spec = from ?? bare;
+      if (spec.startsWith('node:') || builtins.has(spec.split('/')[0])) bad.push(`${file}: ${spec}`);
+      else if (spec.endsWith('.json')) continue;
+      else if (spec.startsWith('.') || spec.startsWith('@rulecad/')) todo.push(createRequire(file).resolve(spec));
+    }
+  }
+  assert.deepEqual(bad, []);
+  assert.ok(seen.size > 5, `${seen.size} modules walked`);
+});

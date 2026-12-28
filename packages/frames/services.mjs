@@ -23,8 +23,26 @@ import {
   screwOf,
 } from './fitting.mjs';
 import { partSetup, loadOk, weigh, closingFindings, bendT, bendMargin, sidePart, sideToFit } from './panel.mjs';
-import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt, passOn, reason } from '@rulecad/fixings/internal';
+import {
+  isNum,
+  shown,
+  mm2 as mm,
+  r3,
+  up,
+  finding,
+  ruleAt,
+  passOn,
+  reason,
+  rethrowUnloaded,
+} from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+import { needThreads } from './catalogue.mjs';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { polygon, cylinder, cylinderElliptic } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions;
@@ -45,7 +63,10 @@ const SPACINGS =
 const WEID =
   'Weidmüller TS 35X7.5 terminal rail data sheet: depth 7.5 mm, height 35 mm, thickness 1.00 mm, to DIN EN 60715, https://www.mouser.com/datasheet/3/864/1/8000006717_TS35X7.5_ST_KTB7650_VER_en.pdf';
 
-/** The working figures of the service fittings, each with what it rests on. */
+/**
+ * The working figures of the service fittings, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const SERVICE_DEFAULTS = {
   load: rule(
     50,
@@ -612,7 +633,7 @@ function rulesOf(what, set, variant) {
  * @param {string | object} profile
  * @param {{ device: object, variant?: string, turn?: 0 | 90 | 180 | 270, offset?: number, standoff?: number, screw?: string, deviceHead?: 'cap' | 'button', load?: number, face?: string, thread?: string, head?: 'cap' | 'button', nut?: string, printer?: object, material?: string | object, given?: object }} o
  *   device: its rule set; turn: the device's x from the slot's line, in degrees; offset: its middle across the slot (y), mm; screw: a board's screws, where not the largest its holes pass
- * @returns {object} its model: anchors.device (where the device's own frame goes), screws (into the slot), deviceScrews, findings
+ * @returns {FrameModel} its model: anchors.device (where the device's own frame goes), screws (into the slot), deviceScrews, findings
  */
 export function deviceMountModel(profile, o = {}) {
   const what = 'deviceMountModel';
@@ -670,7 +691,8 @@ export function deviceMountModel(profile, o = {}) {
     let dk = 0;
     try {
       dk = screwOf(what, r.mount_hole_thread.value, o.deviceHead ?? 'button', printerOf(what, o.printer)).dk;
-    } catch {
+    } catch (failed) {
+      rethrowUnloaded(failed);
       // (no such screw head for the device: no room is left for one)
     }
     const c = half + dk / 2 + FITTING_DEFAULTS.reach.value,
@@ -719,10 +741,12 @@ export function deviceMountModel(profile, o = {}) {
     // the largest screw its holes pass whose head sits whole on the board, the holes being where they are from its edges
     const edge = r3(Math.min(...holes.map(([x, y]) => Math.min(w / 2 - Math.abs(x), d / 2 - Math.abs(y))))),
       dkOf = (t, h) => fixingModel(t).figures[h === 'cap' ? 'head' : `${h}_head`]?.value;
+    if (!o.screw) needThreads(['M5', 'M4', 'M3', 'M2.5', 'M2'], what); // (every thread it may try is loaded first: #509)
     const passes = (o.screw ? [o.screw] : ['M5', 'M4', 'M3', 'M2.5', 'M2']).filter((t) => {
       try {
         return fixingModel(t).major <= dia - 0.15;
-      } catch {
+      } catch (failed) {
+        rethrowUnloaded(failed);
         return false;
       }
     });
@@ -785,7 +809,7 @@ export function deviceMountModel(profile, o = {}) {
     ],
   });
 }
-/** A device mount's solid: fitted (pose 'fit'), or laid to print. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object} */
+/** A device mount's solid: fitted (pose 'fit'), or laid to print. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {Solid} */
 export function deviceMount(m, o = {}) {
   if (m?.fitting !== 'device-mount')
     refuse('frames.kind', `deviceMount: give a device mount's model (deviceMountModel), not ${shown(m)}`, {
@@ -801,7 +825,7 @@ export function deviceMount(m, o = {}) {
  * screws through the fan's corners into pilots in the plate, a round opening for the air, screwed into the slot.
  * @param {string | object} profile @param {{ size: 40 | 60 | 80 | 92 | 120, depth?: number, side?: 1 | -1, load?: number, face?: string, thread?: string, head?: 'cap' | 'button', nut?: string, printer?: object, material?: string | object, given?: object }} o
  *   depth: the fan's frame depth (default the usual, FANS); side: which side of the slot it stands (+y or -y)
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function fanMountModel(profile, o = {}) {
   const what = 'fanMountModel';
@@ -862,7 +886,7 @@ export function fanMountModel(profile, o = {}) {
     ],
   });
 }
-/** A fan mount's solid. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object} */
+/** A fan mount's solid. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {Solid} */
 export function fanMount(m, o = {}) {
   if (m?.fitting !== 'fan-mount')
     refuse('frames.kind', `fanMount: give a fan mount's model (fanMountModel), not ${shown(m)}`, {
@@ -878,7 +902,7 @@ export function fanMount(m, o = {}) {
  * screws through the bracket into pilots in the plate, the plate screwed into the slot past it.
  * @param {string | object} profile @param {{ holes: number[][], screw: string, flange?: number, load?: number, face?: string, thread?: string, nut?: string, head?: 'cap' | 'button', printer?: object, material?: string | object, given?: object }} o
  *   holes: [[x, y], ...] the end bracket's holes from its middle, x along the slot; screw: their thread; flange: the bracket's thickness at its holes; thread: the screws into the slot's
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function dragChainEndModel(profile, o = {}) {
   const what = 'dragChainEndModel';
@@ -914,6 +938,7 @@ export function dragChainEndModel(profile, o = {}) {
   try {
     major = fixingModel(o.screw).major;
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${what}: screw: ${reason(e)}`);
   }
   const flange = o.flange ?? SERVICE_DEFAULTS.chainFlange.value,
@@ -945,7 +970,7 @@ export function dragChainEndModel(profile, o = {}) {
     rests: o.flange == null ? [{ name: 'SERVICE_DEFAULTS.chainFlange', value: flange, kind: 'estimate' }] : [],
   });
 }
-/** A drag chain end plate's solid. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object} */
+/** A drag chain end plate's solid. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {Solid} */
 export function dragChainEnd(m, o = {}) {
   if (m?.fitting !== 'drag-chain-end')
     refuse('frames.kind', `dragChainEnd: give a drag chain end's model (dragChainEndModel), not ${shown(m)}`, {
@@ -961,7 +986,7 @@ export function dragChainEnd(m, o = {}) {
  * pilot in the block, the block screwed into the slot each side of the rail, clear of its flanges.
  * @param {string | object} profile @param {{ length?: number, load?: number, face?: string, thread?: string, head?: 'cap' | 'button', nut?: string, printer?: object, material?: string | object, given?: object }} [o]
  *   length: how far the block reaches along the rail, across the beam (default the beam's cell)
- * @returns {object} its model, with the rail in its hardware
+ * @returns {FrameModel} its model, with the rail in its hardware
  */
 export function dinRailAdapterModel(profile, o = {}) {
   const what = 'dinRailAdapterModel';
@@ -1006,7 +1031,7 @@ export function dinRailAdapterModel(profile, o = {}) {
     })),
   });
 }
-/** A DIN rail adapter's solid. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object} */
+/** A DIN rail adapter's solid. @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {Solid} */
 export function dinRailAdapter(m, o = {}) {
   if (m?.fitting !== 'din-rail')
     refuse('frames.kind', `dinRailAdapter: give a DIN rail adapter's model (dinRailAdapterModel), not ${shown(m)}`, {
@@ -1023,7 +1048,7 @@ export function dinRailAdapter(m, o = {}) {
  * It prints on its side, its section the first layer. No screw: it goes in anywhere along the slot.
  * @param {string | object} profile @param {{ cable?: number, width?: number, load?: number, face?: string, printer?: object, material?: string | object, given?: object }} [o]
  *   cable: the bundle's diameter; width: the clip along the slot
- * @returns {object} its model: anchors.cable (the bundle's centre line), findings
+ * @returns {FrameModel} its model: anchors.cable (the bundle's centre line), findings
  */
 export function cableClipModel(profile, o = {}) {
   const what = 'cableClipModel';
@@ -1143,7 +1168,7 @@ export function cableClipModel(profile, o = {}) {
   });
   return m;
 }
-/** A cable clip's solid: on its side to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, printer?: object, ops?: object }} [o] @returns {object} */
+/** A cable clip's solid: on its side to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, printer?: object, ops?: object }} [o] @returns {Solid} */
 export function cableClip(m, o = {}) {
   if (m?.fitting !== 'cable-clip')
     refuse('frames.kind', `cableClip: give a cable clip's model (cableClipModel), not ${shown(m)}`, {
@@ -1211,7 +1236,7 @@ export function runClips(length, o = {}) {
  * the slot is tied down. It prints on its side; the tunnel's roof is pointed, so it needs no bridge.
  * @param {string | object} profile @param {{ tie?: number[], load?: number, face?: string, thread?: string, head?: 'cap' | 'button', nut?: string, printer?: object, material?: string | object, given?: object }} [o]
  *   tie: the tie's band [width, thickness]
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function tieAnchorModel(profile, o = {}) {
   const what = 'tieAnchorModel';
@@ -1320,7 +1345,7 @@ export function tieAnchorModel(profile, o = {}) {
   });
   return m;
 }
-/** A tie anchor's solid: on its side to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, printer?: object, ops?: object }} [o] @returns {object} */
+/** A tie anchor's solid: on its side to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, printer?: object, ops?: object }} [o] @returns {Solid} */
 export function tieAnchor(m, o = {}) {
   if (m?.fitting !== 'tie-anchor')
     refuse('frames.kind', `tieAnchor: give a tie anchor's model (tieAnchorModel), not ${shown(m)}`, {
@@ -1368,7 +1393,7 @@ export function tieAnchor(m, o = {}) {
  * It prints on its side, its section the first layer.
  * @param {string | object} profile @param {{ spool?: { bore: number, width: number, mass: number }, width?: number, load?: number, face?: string, thread?: string, head?: 'cap' | 'button', nut?: string, printer?: object, material?: string | object, given?: object }} [o]
  *   spool: its bore and width (mm) and mass full (kg); width: the arm along the slot (default the cell)
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function spoolHolderModel(profile, o = {}) {
   const what = 'spoolHolderModel';
@@ -1501,7 +1526,7 @@ export function spoolHolderModel(profile, o = {}) {
   });
   return m;
 }
-/** A spool holder's solid: on its side to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, printer?: object, ops?: object }} [o] @returns {object} */
+/** A spool holder's solid: on its side to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, printer?: object, ops?: object }} [o] @returns {Solid} */
 export function spoolHolder(m, o = {}) {
   if (m?.fitting !== 'spool-holder')
     refuse('frames.kind', `spoolHolder: give a spool holder's model (spoolHolderModel), not ${shown(m)}`, {

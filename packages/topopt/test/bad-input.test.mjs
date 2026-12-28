@@ -5,7 +5,7 @@
 // any maths (issue #538, Hardening 9.16).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { discretise, model, outlines, surface, printable, despike, voids, refine, mma } from '@rulecad/topopt';
+import { discretise, model, outlines, surface, printableDensities, despike, voids, refine, mma } from '@rulecad/topopt';
 
 const base = {
   space: { at: [10, 5], size: [20, 10] },
@@ -107,9 +107,13 @@ test('the drawing and checking helpers refuse a malformed grid, densities or bui
   refused('surface, a flat grid', () => surface(flat, new Float64Array(16).fill(1)), /surface/, /outlines/);
   refused('surface, NaN densities', () => surface(solid, new Float64Array(27).fill(NaN)), /densit/);
   refused('surface, cells across not whole', () => surface({ ...solid, nx: 2.5 }, new Float64Array(27)), /nx/);
-  refused('printable, up "z"', () => printable(solid, new Float64Array(27), { up: 'z' }), /up/, /\+z/);
-  refused('printable, no up', () => printable(solid, new Float64Array(27), {}), /up/);
-  refused('printable, up "+z" on a flat grid', () => printable(flat, new Float64Array(16), { up: '+z' }), /up/);
+  refused('printable, up "z"', () => printableDensities(solid, new Float64Array(27), { up: 'z' }), /up/, /\+z/);
+  refused('printable, no up', () => printableDensities(solid, new Float64Array(27), {}), /up/);
+  refused(
+    'printable, up "+z" on a flat grid',
+    () => printableDensities(flat, new Float64Array(16), { up: '+z' }),
+    /up/,
+  );
   refused('despike, no up', () => despike(solid, new Float64Array(27), {}), /up/);
   refused('voids, no cell size', () => voids({ nx: 3, ny: 3, nz: 3 }, new Float64Array(27).fill(1)), /\bh\b/);
   refused('refine, factor 0', () => refine(flat, new Float64Array(16), 0), /factor/, /whole number/);
@@ -117,7 +121,7 @@ test('the drawing and checking helpers refuse a malformed grid, densities or bui
   refused('refine, factor 2.5', () => refine(flat, new Float64Array(16), 2.5), /factor/);
   // (what is right still runs)
   assert.equal(refine(flat, new Float64Array(16), 2).grid.nx, 8);
-  assert.equal(printable(solid, new Float64Array(27), { up: '+z' }).emptied, 0);
+  assert.equal(printableDensities(solid, new Float64Array(27), { up: '+z' }).emptied, 0);
   assert.deepEqual(outlines(flat, new Float64Array(16)), []);
 });
 

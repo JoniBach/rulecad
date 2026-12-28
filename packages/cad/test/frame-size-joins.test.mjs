@@ -86,15 +86,15 @@ test('frame sizing: a cantilever drawn in 4040 sizes down only as far as its joi
       JSON.stringify(g),
     );
     assert.ok(g.governs.broken > 1 && g.governs.broken < 1.2, `2020 breaks it ${g.governs.broken} times over`);
-    // written in, the check passes, and its margin is the one sizing printed, within 2 % (the arm is 5 mm longer as
-    // written: its end moves to the narrower post's face)
+    // written in, the check passes, and its margin is the one sizing printed, within 1 % (the arm is 5 mm longer as
+    // written, its end moved to the narrower post's face, and the figures are of the frame as written: issue #647)
     cad('frame', 'frame/c40', '--size', '--write');
     assert.deepEqual(
       read('c40').items.map((x) => x.beam.profile),
       ['3030-item-6', '3030-item-6'],
     );
     const w = checked('c40');
-    assert.ok(Math.abs(w.margin / g.margin - 1) < 0.02, `sized ${g.margin}x, checked ${w.margin}x (${w.sag} mm)`);
+    assert.ok(Math.abs(w.margin / g.margin - 1) < 0.01, `sized ${g.margin}x, checked ${w.margin}x (${w.sag} mm)`);
     // 2020 written by hand is the frame sizing passed over: the check fails it
     write('c20', {
       ...c40(['2020-misumi-hfs5']),
@@ -127,18 +127,18 @@ test('frame sizing: a cantilever drawn in 2020 that its own joins let sag too fa
       g = r.groups[0];
     assert.ok(r.ok, JSON.stringify(r));
     assert.deepEqual([g.choice, g.governs.limit, g.governs.lighter], ['4040-item-8', 'deflection', '2020-misumi-hfs5']);
-    // written in, the check passes, with at least the margin printed: here the arm's end moves 10 mm out to the deeper
-    // post's face, so the arm is 290 mm, and its join's turn tells 3 % less at the tip than on the 300 mm arm sizing
-    // solved (sizing solves the frame as drawn: its geometry does not move)
+    // written in, the check passes, with the margin printed: here the arm's end moves 10 mm out to the deeper post's
+    // face, so the arm is 290 mm, and its join's turn tells 3 % less at the tip than on the 300 mm arm as drawn; the
+    // figures printed are of the frame as written
     cad('frame', 'frame/csz', '--size', '--write');
     assert.deepEqual(
       read('csz').items.map((x) => x.beam.profile),
       ['4040-item-8', '4040-item-8'],
     );
     const w = checked('csz');
-    assert.ok(w.margin >= g.margin && w.margin / g.margin < 1.05, `sized ${g.margin}x, checked ${w.margin}x`);
+    assert.ok(Math.abs(w.margin / g.margin - 1) < 0.01, `sized ${g.margin}x, checked ${w.margin}x`);
     // The same post, arm and load with the post's top end joined under the arm, which runs over it: nothing moves as
-    // written but the post's top (10 mm lower under a 4040 arm), and the margin is the printed one within 2 %
+    // written but the post's top (10 mm lower under a 4040 arm), and the margin is the printed one within 1 %
     write(
       'top',
       cantilever('2020-misumi-hfs5', {
@@ -152,7 +152,7 @@ test('frame sizing: a cantilever drawn in 2020 that its own joins let sag too fa
     assert.equal(t.choice, '4040-item-8');
     cad('frame', 'frame/top', '--size', '--write');
     const wt = checked('top');
-    assert.ok(Math.abs(wt.margin / t.margin - 1) < 0.02, `sized ${t.margin}x, checked ${wt.margin}x (${wt.sag} mm)`);
+    assert.ok(Math.abs(wt.margin / t.margin - 1) < 0.01, `sized ${t.margin}x, checked ${wt.margin}x (${wt.sag} mm)`);
   } finally {
     done();
   }
@@ -181,7 +181,7 @@ test("frame sizing: a printed bracket's spring is its fitting drawn again for ea
       [g.choice, g.governs.limit, g.governs.lighter],
       ['3030-misumi-hfs6', 'deflection', '2020-misumi-hfs5'],
     );
-    // written in, it checks with the margin printed, within 3 % (the arm 5 mm shorter as written, its end on the
+    // written in, it checks with the margin printed, within 1 % (the arm 5 mm shorter as written, its end on the
     // deeper post's face)
     cad('frame', 'frame/cb', '--size', '--write');
     assert.deepEqual(
@@ -191,7 +191,7 @@ test("frame sizing: a printed bracket's spring is its fitting drawn again for ea
       ['3030-misumi-hfs6', '3030-misumi-hfs6'],
     );
     const w = checked('cb');
-    assert.ok(Math.abs(w.margin / g.margin - 1) < 0.03, `sized ${g.margin}x, checked ${w.margin}x`);
+    assert.ok(Math.abs(w.margin / g.margin - 1) < 0.01, `sized ${g.margin}x, checked ${w.margin}x`);
   } finally {
     done();
   }

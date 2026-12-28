@@ -11,11 +11,18 @@
 // clamp's the carriage's top, the idler block's its own end toward a. Units: mm, N, kg, grams.
 import jscad from '@jscad/modeling';
 import { hole, holeModel, fixingModel, counterbore, washerModel, engagement } from '@rulecad/fixings';
-import { SETS } from './catalogue.mjs';
+import { peek } from './catalogue.mjs';
+import { known, setOf } from './part-set.mjs';
 import { FITTING_DEFAULTS, options, profileOf, printerOf, ccw, combine, screwOf, sold, slotSide } from './fitting.mjs';
 import { partSetup, weigh, closingFindings, bendMargin } from './panel.mjs';
 import { isNum, shown, mm2 as mm, r3, up, finding, fig, keep, ruleAt } from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { cylinder, polygon } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -26,7 +33,10 @@ const short = (n) => String(n).replace(/^profile-/, '');
 const want = () => FITTING_DEFAULTS.margin.value;
 const KIT = 'A working figure of @rulecad/frames';
 
-/** The working figures of a belt drive, each with what it rests on. */
+/**
+ * The working figures of a belt drive, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const BELT_DEFAULTS = {
   tension: rule(
     25,
@@ -72,7 +82,7 @@ export const BELT_DEFAULTS = {
   ),
   line: rule(
     0.25,
-    '°',
+    'deg',
     "The most the belt's working run may lie off square to the pulley and idler, along the travel",
     'estimate',
     `${KIT}: belt makers ask for pulleys aligned within a fraction of a degree, or the belt walks onto a flange and wears`,
@@ -102,26 +112,11 @@ export const BELT_DEFAULTS = {
 };
 
 // ---------- the sets ----------
-const known = (part) =>
-  Object.values(SETS)
-    .filter((s) => s.part === part)
-    .map((s) => s.name)
-    .sort();
-const setOf = (what, key, part, name) => {
-  const s = SETS[String(name ?? '').toLowerCase()];
-  if (!s || s.part !== part)
-    refuse(
-      'frames.input',
-      `${what}: ${key} is a ${part}'s rule set, one of ${known(part).join(', ') || 'none'} (got ${shown(name)})`,
-      { field: key, got: name },
-    );
-  return s;
-};
 /** A belt's, a pulley's and an idler's figures from their sets, checked against each other. @internal */
 function setsOf(what, o) {
-  const belt = setOf(what, 'belt', 'belt', o.belt ?? 'gt2-belt-6'),
-    pulley = setOf(what, 'pulley', 'pulley', o.pulley ?? 'pulley-gt2-20'),
-    idler = setOf(what, 'idler', 'idler', o.idler ?? 'idler-gt2-toothed-20');
+  const belt = setOf(what, 'belt', o.belt ?? 'gt2-belt-6'),
+    pulley = setOf(what, 'pulley', o.pulley ?? 'pulley-gt2-20'),
+    idler = setOf(what, 'idler', o.idler ?? 'idler-gt2-toothed-20');
   const p = fig(belt, 'pitch'),
     w = fig(belt, 'width');
   if (Math.abs(fig(pulley, 'pitch') - p) > 1e-9 || Math.abs(fig(pulley, 'belt_width') - w) > 1e-9)
@@ -190,7 +185,7 @@ function setsOf(what, o) {
 }
 // a motor's figures a plate takes: its square of mounting holes, their thread, its boss, its shaft, its body
 function motorOf(what, name) {
-  const s = setOf(what, 'motor', 'motor', name),
+  const s = setOf(what, 'motor', name),
     pattern = fig(s, 'mount_pattern'),
     sp = fig(s, 'mount_hole_spacing'),
     thread = fig(s, 'mount_hole_thread');
@@ -200,7 +195,7 @@ function motorOf(what, name) {
       `${what}: ${s.name} is not a square-bodied motor with four tapped mounting holes (a NEMA frame's): a belt plate holds one of those, ${known(
         'motor',
       )
-        .filter((n) => fig(SETS[n], 'mount_pattern') === 'square')
+        .filter((n) => peek(n) && fig(peek(n), 'mount_pattern') === 'square')
         .join(' or ')}`,
       { field: 'input' },
     );
@@ -274,7 +269,7 @@ const CLAMP_TEETH = 100;
  *   across: the pulley's middle off the slot's line, mm; least: the least height of the belt's middle over the face;
  *   lift: how much further up its shaft the pulley stands, mm (default 0: 1 mm over the plate), to raise the belt
  *   without a thicker plate
- * @returns {object} its model, with anchors motor (the motor's own frame: its face, its shaft out along z) and pulley
+ * @returns {FrameModel} its model, with anchors motor (the motor's own frame: its face, its shaft out along z) and pulley
  */
 export function beltPlateModel(profile, o = {}) {
   const what = 'beltPlateModel';
@@ -456,7 +451,7 @@ export function beltPlateModel(profile, o = {}) {
   });
   return m;
 }
-/** A belt plate's solid, in its fitted frame (which is how it prints). @param {object} m beltPlateModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
+/** A belt plate's solid, in its fitted frame (which is how it prints). @param {object} m beltPlateModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {Solid} */
 export function beltPlate(m, o = {}) {
   if (m?.fitting !== 'belt-plate')
     refuse('frames.kind', `beltPlate: give a belt plate's model (beltPlateModel), not ${shown(m)}`, {
@@ -501,10 +496,11 @@ function channelOf(what, c, pr, fit, belt) {
  * the belt's teeth face so they mesh, its floor rounded. Each end meshes over half the channel less the gap between
  * them: at least BELT_DEFAULTS.mesh teeth, and as many as its teeth take the end's pull with twice the margin in shear.
  * It prints as it sits, on its base.
- * @param {{ belt?: string, carriageHoles: number[][], thread: string, width: number, length: number, rise: number, tension?: number, printer?: object, material?: string | object }} o
- *   carriageHoles, thread: the carriage's tapped holes (x along, y across from its middle) and their thread; width, length: the
+ * @param {{ belt?: string, carriageHoles: number[][], carriageDepth?: number, thread: string, width: number, length: number, rise: number, tension?: number, printer?: object, material?: string | object }} o
+ *   carriageHoles, thread: the carriage's tapped holes (x along, y across from its middle) and their thread;
+ *   carriageDepth: how deep those holes are tapped, mm, so no screw is chosen longer than its hole; width, length: the
  *   carriage's; rise: the belt's middle over the carriage's top
- * @returns {object} its model, with anchors b1, b2 (the screws) and belt (the channel's middle at the belt's height)
+ * @returns {FrameModel} its model, with anchors b1, b2 (the screws) and belt (the channel's middle at the belt's height)
  */
 export function beltClampModel(o = {}) {
   const what = 'beltClampModel';
@@ -687,7 +683,7 @@ export function beltClampModel(o = {}) {
   );
   return m;
 }
-/** A belt clamp's solid, in its fitted frame (which is how it prints). @param {object} m beltClampModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
+/** A belt clamp's solid, in its fitted frame (which is how it prints). @param {object} m beltClampModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {Solid} */
 export function beltClamp(m, o = {}) {
   if (m?.fitting !== 'belt-clamp')
     refuse('frames.kind', `beltClamp: give a belt clamp's model (beltClampModel), not ${shown(m)}`, {
@@ -754,7 +750,7 @@ export function beltClamp(m, o = {}) {
  * @param {string | object} profile
  * @param {{ face?: string, idler?: string, belt?: string, rise: number, across?: number, stretch?: number, tension?: number, thread?: string, nut?: string, printer?: object, material?: string | object, given?: object }} o
  *   rise: the belt's middle over the face; across: the idler's axle off the slot's line; stretch: the belt's stretch at its tension, mm (the block moves half of it)
- * @returns {object} its model, with anchors axle (the idler's own frame, on its ring) and b1, b2 (the screws)
+ * @returns {FrameModel} its model, with anchors axle (the idler's own frame, on its ring) and b1, b2 (the screws)
  */
 export function beltIdlerModel(profile, o = {}) {
   const what = 'beltIdlerModel';
@@ -950,7 +946,7 @@ export function beltIdlerModel(profile, o = {}) {
   });
   return m;
 }
-/** A belt idler block's solid, in its fitted frame (which is how it prints). @param {object} m beltIdlerModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {object} */
+/** A belt idler block's solid, in its fitted frame (which is how it prints). @param {object} m beltIdlerModel's @param {{ pose?: 'print' | 'fit', ops?: object }} [o] @returns {Solid} */
 export function beltIdler(m, o = {}) {
   if (m?.fitting !== 'belt-idler')
     refuse('frames.kind', `beltIdler: give a belt idler block's model (beltIdlerModel), not ${shown(m)}`, {

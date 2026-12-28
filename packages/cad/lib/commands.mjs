@@ -14,8 +14,10 @@ import { CadError, near } from './errors.mjs';
 
 /**
  * Every option there is, and its kind: a flag stands alone; a value takes the word after it (--name value, or -m for
- * the one-letter -m); an optional value may be left out, and a field=value after it is a field to set, not its value
- * (cad new frame/box --assembly title=Box). `many`: given as often as wanted, each value kept (--allow-host).
+ * the one-letter -m), or is joined to it by an = (--name=value); an optional value may be left out, and after it a
+ * field=value is a field to set (cad new frame/box --assembly title=Box) and a name with a / in it is what the command
+ * is about (cad check --sweep home/lidded-box), not its value. `many`: given as often as wanted, each value kept
+ * (--allow-host).
  * `about`: what `cad help <command>` says of it, where the command's own help does not.
  * @type {Record<string, { kind: 'flag' | 'value' | 'optional', many?: boolean, about?: string }>}
  */
@@ -28,7 +30,7 @@ export const OPTIONS = {
   },
   part: { kind: 'value', about: 'only that part' },
   pose: { kind: 'value', about: "an assembly's pose by its name" },
-  progress: { kind: 'flag', about: 'what a long build or sweep is doing, on one line' },
+  progress: { kind: 'flag', about: 'what a long build, sweep or check is doing, on one line, wherever it goes' },
   trailer: { kind: 'value', about: 'a line added to the release commit ("Co-Authored-By: …")' },
   'dry-run': { kind: 'flag', about: 'say what it would write, and write nothing' },
   // the rest, each taken by the commands whose rows name it
@@ -51,6 +53,7 @@ export const OPTIONS = {
   expand: { kind: 'flag' },
   explode: { kind: 'flag' },
   export: { kind: 'flag' },
+  fails: { kind: 'flag', about: 'only the warnings and failures, and the tally' },
   feet: { kind: 'value' },
   fitting: { kind: 'value' },
   follow: { kind: 'value' },
@@ -73,6 +76,7 @@ export const OPTIONS = {
   licence: { kind: 'value' },
   license: { kind: 'value' },
   line: { kind: 'value' },
+  list: { kind: 'flag' },
   long: { kind: 'flag' },
   m: { kind: 'value' },
   mass: { kind: 'value' },
@@ -148,12 +152,14 @@ const WATCH = ['watch', 'allow-host', 'fresh', 'json'];
 /** The options several commands share, and the commands that take each (shown by cad help). */
 export const SHARED = ['json', 'set', 'part', 'pose', 'progress', 'trailer', 'dry-run'];
 /**
- * The options every command takes: --json, which gives a refusal as data ({ error: { code, message, … } }) whatever
- * the command, and the output too where the row names it among its options.
+ * Whether a row takes an option: the options its row names, and no other. --json is one of them only where the command
+ * answers with data: a row that names it prints what it found as JSON, `{ format, command, subject, kind, … }`
+ * (schemas/check-output.schema.json), and one that does not refuses it (option.not-taken), the refusal itself as data,
+ * so that a program that asks for data never reads words with exit 0 (issue #505). Before, every command took --json,
+ * and those that answer in words passed it over.
+ * @param {Row} row @param {string} k
  */
-export const EVERY = ['json'];
-/** Whether a row takes an option. @param {Row} row @param {string} k */
-export const takes = (row, k) => row.options.includes(k) || EVERY.includes(k);
+export const takes = (row, k) => row.options.includes(k);
 
 // What cad says where --set is given to a command that builds an assembly as its file says
 const asFiled = (cmd, ref) =>
@@ -201,7 +207,7 @@ export const COMMANDS = [
     name: 'coupons',
     group: 'design',
     usage: '',
-    options: [],
+    options: ['json'],
     help: `  cad coupons                       the kit's test prints as projects/coupons: the fixings, holds and slot coupons, and
                                     MEASURE.md, which says how to read each and the cad measured command that writes it back`,
   },
@@ -210,6 +216,7 @@ export const COMMANDS = [
     group: 'design',
     usage: '<layout.json> <project>/<name>',
     options: ['force'],
+    // (no --json: it writes a layout and says so in words, issue #505)
     help: `  cad import-kle <file> <project>/<name>   a keyboard layout from keyboard-layout-editor.com, into layouts/`,
   },
   {
@@ -222,15 +229,16 @@ export const COMMANDS = [
   {
     name: 'agents',
     group: 'design',
-    usage: '',
-    options: ['force'],
-    help: `  cad agents                        AGENTS.md: how an AI agent should design in this workspace [--force: over one edited here]`,
+    usage: '[topic]',
+    options: ['force', 'list', 'json'],
+    help: `  cad agents [topic]                AGENTS.md: how an AI agent should design in this workspace; with a topic (frames, gears,
+                                    boards…), its note into agents/ [--list: the topics] [--force: over one edited here]`,
   },
   {
     name: 'trust',
     group: 'design',
     usage: '',
-    options: [],
+    options: ['json'],
     help: `  cad trust                         allow what this workspace's cad.config.json asks (no sandbox, its own targets)`,
   },
   {
@@ -280,7 +288,7 @@ export const COMMANDS = [
     name: 'rules draw',
     group: 'design',
     usage: '<set>',
-    options: ['out'],
+    options: ['out'], // (no --json: a drawing to look at, issue #505)
     help: `  cad rules draw <set>              a dimension drawing of what a set says a part mounts by, .preview/rules/<set>.svg, to
                                     compare with its datasheet [--out file]`,
   },
@@ -288,7 +296,7 @@ export const COMMANDS = [
     name: 'rules draft',
     group: 'design',
     usage: '<name> --from <file.pdf>, or profile|slot|slot_nut|printer <name>',
-    options: ['from', 'force'],
+    options: ['from', 'force', 'json'],
     help: `  cad rules draft <name> --from <file.pdf>   the figures in a datasheet's text, into rules/<name>.json for you to name and
                                     check (all kind estimate). For a PDF with text in it: a part's sheet (a motor, a bearing, a
                                     profile) or a plastic's (MPa, GPa, °C, g/cm³, mm/s, %; a figure ± its spread, or a range
@@ -416,7 +424,8 @@ export const COMMANDS = [
     min: 1,
     clash: true,
     options: ['json', 'depth'],
-    help: `  cad why <project>/<object>.<name>  what a value reads, down to the rules and their sources [--json] [--depth N]`,
+    help: `  cad why <project>/<object>.<name>  what a value reads, down to the rules and their sources [--json] [--depth N:
+                                    how many levels down, 0 for the value alone]`,
   },
   {
     name: 'check',
@@ -424,8 +433,9 @@ export const COMMANDS = [
     usage: '<project>/<object>',
     min: 1,
     clash: true,
-    options: ['json', ...DESIGN, 'sweep', 'steps'],
-    help: `  cad check <project>/<object>      raw numbers in the design, then printability (exit 1 on a failure) [--json: findings as data]`,
+    options: ['json', ...DESIGN, 'sweep', 'steps', 'fails'],
+    help: `  cad check <project>/<object>      raw numbers in the design, then printability (exit 1 on a failure), ending with a
+                                    tally [--json: findings as data] [--fails: only the warnings and failures]`,
   },
   {
     name: 'preview',
@@ -445,7 +455,7 @@ export const COMMANDS = [
     usage: '<project>/<object>',
     min: 1,
     clash: true,
-    options: [...DESIGN, 'turns'],
+    options: [...DESIGN, 'turns'], // (no --json: pictures and a page to play, issue #505)
     help: `  cad animate <project>/<object>    a lamina mechanism's sequence, or an assembly's gait, start to finish, in .preview/: an animated SVG, the
                                     data (shapes, forces, energies, strains each frame, JSON) and a page that plays it; an
                                     assembly with a motor or gears: the drive turning them, cut across the shafts [--turns n]`,
@@ -481,7 +491,7 @@ export const COMMANDS = [
     usage: '<project>/<object>',
     min: 1,
     clash: true,
-    options: [...DESIGN, 'ttl', ...LINK],
+    options: [...DESIGN, 'ttl', ...LINK, 'json'],
     help: `  cad show <project>/<object>       the model on display through your show target, with its rules [--ttl 10m]`,
   },
   {
@@ -490,7 +500,7 @@ export const COMMANDS = [
     usage: '<project>/<object>',
     min: 1,
     clash: true,
-    options: [...DESIGN, ...LINK],
+    options: [...DESIGN, ...LINK, 'json'],
     help: `  cad link <project>/<object>       links to open the model in a browser, and to download its STL or 3MF
                                     [--md: one labelled Markdown link, for chat (the page downloads any parts): short unless --long]
                                     [--short: the model's data in a secret GitHub Gist, so links are ~80 characters]
@@ -505,8 +515,9 @@ export const COMMANDS = [
     name: 'status',
     group: 'versions',
     usage: '[project]',
-    options: [],
-    help: `  cad status [project]              each object's version, and whether it has changes since its last release`,
+    options: ['json'],
+    help: `  cad status [project]              each object's version, and whether it has changes since its last release
+                                    (and, on a line of their own, the designs in objects/ that project.json does not list)`,
   },
   {
     name: 'release',
@@ -514,7 +525,7 @@ export const COMMANDS = [
     usage: '<project>[/<object>] -m "what changed"',
     min: 1,
     clash: true,
-    options: ['m', 'bump', 'force', 'dry-run', 'push', 'trailer', 'all'],
+    options: ['m', 'bump', 'force', 'dry-run', 'push', 'trailer', 'all', 'json'],
     dryRun: true,
     help: `  cad release <project>/<object> -m "what changed" [--bump major|minor|patch] [--dry-run] [--push]
       check it, compare with the last release, suggest the bump, then commit, tag and log it in CHANGELOG.md
@@ -536,7 +547,7 @@ export const COMMANDS = [
     usage: '<project>/<object> <from> [<to>]',
     min: 1,
     clash: true,
-    options: [],
+    options: ['json'],
     help: `  cad diff <project>/<object> <from> [<to>]   what changed between two releases (or a release and now)`,
   },
   {
@@ -545,7 +556,7 @@ export const COMMANDS = [
     usage: '<project>/<object> --result ok|failed',
     min: 1,
     clash: true,
-    options: ['result', 'note', 'material', 'version', 'set'],
+    options: ['result', 'note', 'material', 'version', 'set', 'json'],
     help: `  cad printed <project>/<object> --result ok|failed [--note "…"] [--material PETG] [--version 0.1.0]`,
   },
 
@@ -676,7 +687,20 @@ export const COMMANDS = [
     group: 'build',
     usage:
       '<model.stl|model.3mf> [--along x] [--at 10,50] [--line 0.6,2.5] [--rules <name> --source <url>], or <beam.stl|3mf|section.dxf> --profile <name>',
-    options: ['along', 'at', 'line', 'rules', 'source', 'licence', 'license', 'force', 'no-pictures', 'profile', 'tol'],
+    options: [
+      'along',
+      'at',
+      'line',
+      'rules',
+      'source',
+      'licence',
+      'license',
+      'force',
+      'no-pictures',
+      'profile',
+      'tol',
+      'json',
+    ],
     help: `  cad measure <model.stl|3mf>       a model from elsewhere, measured: size, the stretches along its length with the same
                                     cross-section, and each section's shape, with a drawing in .preview/measure/
                                     [--along x|y|z] [--at 10,50: sections there too] [--line 0.6,2.5;4.6,2.5: where lines
@@ -693,7 +717,7 @@ export const COMMANDS = [
     usage: '<project>/<object> <model.stl|model.3mf>',
     min: 1,
     clash: true,
-    options: ['set', 'part', 'tol', 'place', 'at', 'samples', 'no-pictures'],
+    options: ['set', 'part', 'tol', 'place', 'at', 'samples', 'no-pictures', 'json'],
     help: `  cad match <project>/<object> <model.stl|3mf>   how closely the design matches a model: both ways, signed, with the
                                     worst places and sections through them [--tol 0.2 (default: the printer's fit)]
                                     [--place "rz90 t1,2,3": how to lay the model over the design, else it is fitted]
@@ -716,7 +740,7 @@ export const COMMANDS = [
     usage: '<project>/<object> <a> <b>',
     min: 1,
     clash: true,
-    options: ['set'],
+    options: ['set', 'json'],
     help: `  cad compare <project>/<object> <a> <b>   two variants (or releases, 1.2.0) side by side in one preview`,
   },
   {
@@ -759,7 +783,14 @@ export function helpText() {
     '',
     ...groups.flatMap((g) => [...COMMANDS.filter((r) => r.group === g).map((r) => r.help), '']),
     FOOT,
+    `  --json                            the answer as data; ${jsonText()}`,
   ].join('\n');
+}
+
+/** The commands that answer with data (--json), in words: those whose rows name it; every other refuses it. */
+export function jsonText() {
+  const no = COMMANDS.filter((r) => !r.options.includes('json')).map((r) => r.name);
+  return `every command but cad ${no.slice(0, -1).join(', ')} and ${no.at(-1)} takes it: those answer in words`;
 }
 
 // An option as cad help <command> names it: --json, --bump <value>, --sweep [value], -m <value>
@@ -783,10 +814,13 @@ export function commandHelp(word) {
     .flatMap((r) => [
       r.help,
       `  usage: cad ${r.name} ${r.usage}`.trimEnd(),
-      `  takes: ${[
-        ...r.options.map((k) => `${shown(k)}${OPTIONS[k].about && SHARED.includes(k) ? ` (${OPTIONS[k].about})` : ''}`),
-        ...(r.options.includes('json') ? [] : ['--json (a refusal as data)']),
-      ].join(', ')}${typeof r.dryRun === 'function' ? `; --dry-run only as ${dryRunForms(r)}` : ''}`,
+      `  takes: ${
+        [
+          ...r.options.map(
+            (k) => `${shown(k)}${OPTIONS[k].about && SHARED.includes(k) ? ` (${OPTIONS[k].about})` : ''}`,
+          ),
+        ].join(', ') || 'no options'
+      }${r.options.includes('json') ? '' : '; it answers in words, and refuses --json'}${typeof r.dryRun === 'function' ? `; --dry-run only as ${dryRunForms(r)}` : ''}`,
       '',
     ])
     .join('\n')
@@ -810,25 +844,27 @@ function notTaken(row, k, o, pos) {
     return `cad ${cmd}${o.size ? ' --size' : ''} takes no --dry-run, so nothing is run: ${dryRunsText()}`;
   if (row.hint?.[k]) return row.hint[k](cmd, pos[cmd.split(' ').length] ?? `<project>/<assembly>`);
   const others = COMMANDS.filter((r) => r.options.includes(k)).map((r) => `cad ${r.name}`),
-    own = [...row.options, ...EVERY.filter((x) => !row.options.includes(x))];
+    own = row.options;
+  // (--json where a command answers in words: what it does instead, so a program knows not to wait for data)
+  if (k === 'json') return `cad ${cmd} takes no --json: it answers in words, never data (--json: ${jsonText()})`;
   const whose = others.length
     ? ` (${others.length > 3 ? `${others.slice(0, 3).join(', ')} and others` : others.join(' and ')} ${others.length > 1 ? 'take' : 'takes'} it)`
     : '';
-  return `cad ${cmd} takes no ${name}${whose}: it takes ${own.map((x) => (x === 'm' ? '-m' : `--${x}`)).join(', ')} (cad help ${cmd.split(' ')[0]} says what each does)`;
+  return `cad ${cmd} takes no ${name}${whose}: ${own.length ? `it takes ${own.map((x) => (x === 'm' ? '-m' : `--${x}`)).join(', ')} (cad help ${cmd.split(' ')[0]} says what each does)` : 'it takes no options'}`;
 }
 
 /**
  * A command line read against the table: its row, its words (the command's first) and its options, each read once by
  * its kind. A word that is no command, an option no command takes (or one written with one dash, -x: only -m is), one
- * this command does not take, an option with no value where it needs one, and --dry-run where the command would pass
- * it over are each refused by name, with a code
+ * this command does not take, an option with no value where it needs one (or a flag given one: --json=yes), and
+ * --dry-run where the command would pass it over are each refused by name, with a code
  * (command.unknown, option.unknown, option.not-taken, option.value). Words and options may come in any order: cad
- * check --json keyboard/case.
+ * check --json keyboard/case. An option's value follows it, or is joined to it by an =: --bump minor, --bump=minor.
  * @param {string[]} args the command line after `cad`
  * @returns {{ row: Row, cmd: string, pos: string[], o: Record<string, any> }}
  */
 export function parse(args) {
-  const { pos, o, given } = read(args),
+  const { pos, o, given, valued } = read(args),
     word = pos[0],
     row = word === undefined ? undefined : rowOf(pos);
   if (!row) {
@@ -851,6 +887,8 @@ export function parse(args) {
       );
     }
     if (!takes(row, k)) throw new CadError('option.not-taken', notTaken(row, k, o, pos));
+    if (valued.has(k))
+      throw new CadError('option.value', `${name} takes no value: give it alone (got ${valued.get(k)})`);
     if (OPTIONS[k].kind === 'value' && !OPTIONS[k].many && o[k] === undefined)
       throw new CadError('option.value', `${name} needs a value after it`);
   }
@@ -860,11 +898,14 @@ export function parse(args) {
 }
 
 // The words and options of a command line, each option read by its kind (the first of one given twice; each of one
-// taken many times), and every option's name as given, known or not, to be checked once the command is known
+// taken many times), and every option's name as given, known or not, to be checked once the command is known. An
+// option's value may be joined to it by an = (--bump=minor is --bump minor), for every option that takes one; a flag
+// given one that way is noted in `valued`, to be refused by name
 function read(args) {
   const pos = [],
     o = {},
-    given = [];
+    given = [],
+    valued = new Map();
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     // one dash and a letter, as -x or -json: no option but -m is written so (refused once the command is known)
@@ -876,18 +917,28 @@ function read(args) {
       pos.push(a);
       continue;
     }
-    const k = a === '-m' ? 'm' : a.slice(2),
+    const eq = a === '-m' ? -1 : a.indexOf('='),
+      k = a === '-m' ? 'm' : a.slice(2, eq < 0 ? undefined : eq),
+      joined = eq < 0 ? undefined : a.slice(eq + 1), // (the value written onto the option: --bump=minor)
       d = OPTIONS[k],
       next = args[i + 1];
     given.push(k);
     if (!d) continue; // (refused once the command is known: its own options are the ones to guess from)
-    // a value is the word after it, unless that is an option, or a field=value after an optional value
+    if (d.kind === 'flag' && joined !== undefined) valued.set(k, a);
+    // a value is the word after it, unless that is an option; after an optional value, a field=value is a field to
+    // set and a name with a / in it (or a \, a path on Windows) is what the command is about (cad check --sweep
+    // home/lidded-box), not its value
     const takesNext =
-      d.kind !== 'flag' && !!next && !next.startsWith('--') && !(d.kind === 'optional' && next.includes('='));
-    const v = takesNext ? next : d.kind === 'value' ? undefined : true; // (no value where one is needed: refused)
+      joined === undefined &&
+      d.kind !== 'flag' &&
+      !!next &&
+      !next.startsWith('--') &&
+      !(d.kind === 'optional' && /[=/\\]/.test(next));
+    const none = d.kind === 'value' ? undefined : true; // (no value where one is needed: refused)
+    const v = takesNext ? next : d.kind !== 'flag' && joined ? joined : none;
     if (takesNext) i++;
     if (d.many) (o[k] ??= []).push(v);
     else if (!Object.hasOwn(o, k)) o[k] = v;
   }
-  return { pos, o, given };
+  return { pos, o, given, valued };
 }

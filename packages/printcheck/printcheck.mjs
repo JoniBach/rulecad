@@ -1,3 +1,4 @@
+// @ts-check
 // Printability, from the faces and the printer's rules. Each finding is { level, text, code, ... }, its level 'pass',
 // 'info' (a note: neither a pass nor a fault), 'warn' or 'fail'.
 //   fits the bed · sits flat on it · a closed solid (slicers need one) · one piece · overhangs past the printer's limit
@@ -44,6 +45,11 @@ const LEDGE_SLACK = (15 * Math.PI) / 180; // a point's supports all within a hal
  * @typedef {import('./finding-type.mjs').Level} Level
  */
 
+/**
+ * The box round the faces, in mm: its lowest and highest corners, and its size along x, y and z.
+ * @param {Face[]} polys the faces
+ * @returns {{ lo: number[], hi: number[], size: number[] }}
+ */
 export function bounds(polys) {
   const lo = [Infinity, Infinity, Infinity],
     hi = [-Infinity, -Infinity, -Infinity]; // a loop: spreading big models overflows the stack
@@ -54,6 +60,50 @@ export function bounds(polys) {
         if (v[k] > hi[k]) hi[k] = v[k];
       }
   return { lo, hi, size: hi.map((h, k) => h - lo[k]) };
+}
+
+/**
+ * A JSCAD solid as the list of triangles that check() and the kit's other packages that read a mesh take
+ * (@rulecad/fit, @rulecad/model-link): [[[x, y, z] ×3], …] in mm. It reads the solid as plain data (its `polygons`, each a list of
+ * `vertices`, and the `transforms` JSCAD keeps beside them until it is asked for them) and so needs no JSCAD of its
+ * own: the triangles are the same JSCAD's `geom3.toPolygons` would give, each polygon cut into a fan from its first
+ * corner, corners counter-clockwise seen from outside. Give one solid or a list of them (their triangles together).
+ * @param {{ polygons: { vertices: number[][] }[], transforms?: number[] } | { polygons: { vertices: number[][] }[], transforms?: number[] }[]} solid
+ *   a JSCAD geom3 (from cuboid, union, extrudeLinear, …), or a list of them
+ * @returns {Face[]} three corners each, plain numbers
+ */
+export function triangles(solid) {
+  const out = /** @type {Face[]} */ ([]);
+  for (const s of Array.isArray(solid) ? solid : [solid]) {
+    if (!s || !Array.isArray(s.polygons))
+      throw new TypeError(
+        'triangles() takes a JSCAD solid (a geom3, such as cuboid() gives) or a list of them: this has no polygons. ' +
+          'A 2D shape needs extruding first (extrudeLinear), and a mesh that is already triangles can go to check() as it is',
+      );
+    const m = s.transforms && s.transforms.length === 16 && !isIdentity(s.transforms) ? s.transforms : null;
+    // a transform that mirrors turns a solid inside out unless each face's corners are taken the other way round
+    const mirrors =
+      !!m &&
+      (m[1] * m[6] - m[2] * m[5]) * m[8] + (m[2] * m[4] - m[0] * m[6]) * m[9] + (m[0] * m[5] - m[1] * m[4]) * m[10] < 0;
+    for (const poly of s.polygons) {
+      const v = (poly.vertices ?? []).map((p) => (m ? place(m, p) : /** @type {Point} */ ([+p[0], +p[1], +p[2]])));
+      if (mirrors) v.reverse();
+      for (let i = 1; i + 1 < v.length; i++) out.push([v[0], v[i], v[i + 1]]);
+    }
+  }
+  return out;
+}
+
+const isIdentity = (/** @type {number[]} */ m) => m.every((x, i) => x === (i % 5 === 0 ? 1 : 0));
+
+// a corner moved by JSCAD's 4 × 4 matrix, kept column by column as JSCAD keeps it
+function place(/** @type {number[]} */ m, /** @type {number[]} */ [x, y, z]) {
+  const w = m[3] * x + m[7] * y + m[11] * z + m[15] || 1;
+  return /** @type {Point} */ ([
+    (m[0] * x + m[4] * y + m[8] * z + m[12]) / w,
+    (m[1] * x + m[5] * y + m[9] * z + m[13]) / w,
+    (m[2] * x + m[6] * y + m[10] * z + m[14]) / w,
+  ]);
 }
 
 // parts ([{ triangles, role }]): when parts print together (a keycap and its inlaid legend), an underside resting on
@@ -144,7 +194,7 @@ function refuseUnreadable(printer) {
  *   each height's undersides measured: its bridges, what starts in mid-air, its ledges
  * @property {Face[]} judged the flat undersides a finding judges: the sliced overhang leaves the layer over each alone
  * @property {{ tris: Face[], shape: object, sliced: object }[]} prints the parts printed (the model whole when it is
- *   one), each with its pieces and tips (shape) and its layers (sliced)
+ *   one), each with its pieces, their faces and its tips (shape) and its layers (sliced)
  */
 
 /**
@@ -381,7 +431,7 @@ function levelsOf(ctx) {
       const held = (a, b) => walls.some(([c, d]) => alongEdge(a, b, c, d, eps));
       const under = flatUp.filter((u) => z - u.z > eps && z - u.z <= nearBed + eps).map((u) => u.p); // breakaway supports' tops, and what a part printed in place rests on
       const bare = group.flatMap((p) => restOf.get(p) || []);
-      const measured = spans(group, held, under, bridgeMax, bare, line),
+      const measured = spans(group, held, under, bridgeMax, bare, line, null, line),
         span = measured?.span ?? null,
         groupArea = group.reduce((s, p) => s + Math.hypot(...areaNormal(p)) / 2, 0);
       if (span == null) found.midAir.push({ at, area: groupArea });
@@ -412,7 +462,7 @@ function printsOf(ctx) {
     lazily(
       { tris },
       {
-        shape: () => shape(tris, eps, layer / 4),
+        shape: () => piecesAndTips(tris, eps, layer / 4),
         sliced: () =>
           islands(tris, {
             layer,
@@ -610,9 +660,11 @@ function slopedOverhang({ printer, faces: { support, zs, overBox } }) {
   ];
 }
 
+const RESTS = 0.5; // mm²: how much of an underside has to lie over a support for it to count, unless all of it does
+
 // Flat undersides on a breakaway support (one support gap above its top), whole or in part
 function onBreakaway({ gap, undersides: { held, heldArea } }) {
-  if (!(heldArea > 0.5 || held.length)) return [];
+  if (!(heldArea > RESTS || held.length)) return [];
   return [
     finding(
       'pass',
@@ -750,7 +802,7 @@ function closed({ polys, parts, eps }) {
  * The print checks, in the order check() runs them. Each takes the context (printContext) and returns its findings;
  * one whose `ends` is true stops the list when it finds anything (a solid inside out). Frozen: check() runs this list,
  * so a change to it would change check() for everything that imports printcheck.
- * @type {readonly ((ctx: PrintContext) => Finding[])[]}
+ * @type {readonly (((ctx: PrintContext) => Finding[]) & { ends?: boolean })[]}
  */
 export const PRINT_CHECKS = Object.freeze([
   fitsBed,
@@ -766,20 +818,59 @@ export const PRINT_CHECKS = Object.freeze([
 
 // ---------- part by part ----------
 
-// One piece: an assembly's parts are apart on purpose, so each part is held to it on its own
-function onePiece(ctx, { shape: { pieces } }) {
-  const loose = pieces.slice(1);
+// The pieces of a part that are built-in breakaway supports: a piece whose very top is flat and holds up another piece of
+// the part, one support gap over it, as the breakaway finding counted it (undersides.resting). The same report must not
+// tell a designer to put a pad there and then call the pad a stray bit (#587). Only a piece's highest face counts: a
+// part with a stray bit over some lower ledge of it is no support. So a support is always lower than what it holds, and
+// the piece at the top of every such pile is left, however small it is beside its support. A piece nearer than half a
+// support gap is none either: that is a joint drawn a hair short, which nothing would snip off (nearBed lets a pad
+// stand half a gap too low; this lets it stand half a gap too high). Nor is one that only grazes the underside.
+// (faces are matched by their corners, not as objects: parts given on their own may be copies of the model's faces)
+function supportPieces({ eps, gap, undersides: { resting } }, { pieces, facesIn }) {
+  const supports = new Set();
+  if (pieces.length < 2 || !resting.length) return supports;
+  const key = (p) => p.map((v) => v.map((c) => Math.round(c / eps)).join(',')).join('|'),
+    pieceOf = new Map(pieces.flatMap((piece) => facesIn.get(piece).map((p) => [key(p), piece])));
+  const holds = new Map(); // how much each piece's top holds up, mm²
+  for (const d of resting) {
+    const above = pieceOf.get(key(d.p));
+    if (!above) continue; // (another part's underside)
+    const under = new Map(); // how much of this underside each piece holds, mm²
+    for (const top of d.tops) {
+      const below = pieceOf.get(key(top));
+      if (!below || below === above || top.some((v) => v[2] < below.box.hi[2] - eps)) continue;
+      if (d.z - Math.max(...top.map((v) => v[2])) < gap / 2 - eps) continue;
+      under.set(below, (under.get(below) ?? 0) + overlap(d.p, top));
+    }
+    for (const [below, area] of under) {
+      holds.set(below, (holds.get(below) ?? 0) + area);
+      if (d.whole && area > hairOf(d.area)) supports.add(below);
+    }
+  }
+  for (const [piece, area] of holds) if (area > RESTS) supports.add(piece);
+  return supports;
+}
+
+// One piece: an assembly's parts are apart on purpose, so each part is held to it on its own. Its breakaway supports are
+// apart on purpose too: they are left out, and counted
+function onePiece(ctx, { shape }) {
+  const supports = supportPieces(ctx, shape),
+    pieces = shape.pieces.filter((p) => !supports.has(p)),
+    loose = pieces.slice(1),
+    counted = supports.size ? { supports: supports.size } : {},
+    besides = `${supports.size} breakaway support${supports.size === 1 ? '' : 's'}`;
   if (loose.length)
     return [
       finding(
         'warn',
-        `${pieces.length} pieces: ${loose.length} loose from the main one (${loose.length === 1 ? mm(loose[0].volume) : `${mm(Math.min(...loose.map((l) => l.volume)))} to ${mm(Math.max(...loose.map((l) => l.volume)))}`} mm³), which would print as stray bits or fall over`,
+        `${pieces.length} pieces${supports.size ? `, besides ${besides}` : ''}: ${loose.length} loose from the main one (${loose.length === 1 ? mm(loose[0].volume) : `${mm(Math.min(...loose.map((l) => l.volume)))} to ${mm(Math.max(...loose.map((l) => l.volume)))}`} mm³), which would print as stray bits or fall over`,
         'print.pieces',
-        { pieces: pieces.length, loose: loose.map((l) => l.volume) },
+        { pieces: pieces.length, loose: loose.map((l) => l.volume), ...counted },
         loose.reduce((b, l) => grow(grow(b, [l.box.lo]), [l.box.hi]), emptyBox()),
       ),
     ];
-  return pieces.length ? [finding('pass', 'one piece', 'print.pieces', { pieces: 1 })] : [];
+  const text = supports.size ? `one piece, besides ${besides} to snip off after printing` : 'one piece';
+  return pieces.length ? [finding('pass', text, 'print.pieces', { pieces: 1, ...counted })] : [];
 }
 
 // Tips hanging down whose lowest point has nothing below to print on (but the bed, or another part printed with it)
@@ -894,11 +985,15 @@ function slicedIslands(ctx, part) {
         isl.z - d.z <= layer + eps &&
         isl.cells.some((c) => isOver(c, d.p) && d.tops.some((u) => isOver(c, u))),
     );
-  const isl = sliced.islands.filter((x) => !restsOnTop(x));
+  const isl = sliced.islands.filter((x) => !restsOnTop(x)),
+    // (the work the slicing did: layers cut, and how many of them were measured, the rest being drawn the same as the
+    // one below; a test counts these rather than timing the check)
+    work = { layers: sliced.layers, measured: sliced.measured };
   if (!isl.length)
     return [
       finding('pass', `no islands in ${sliced.layers} layers of ${ctx.printer.layer ?? 0.2} mm`, 'print.islands', {
         islands: [],
+        ...work,
       }),
     ];
   return [
@@ -906,7 +1001,7 @@ function slicedIslands(ctx, part) {
       'warn',
       `${isl.length === 1 ? 'an island' : `${isl.length} islands`} when sliced: ${isl.length === 1 ? `${mm(isl[0].area)} mm² at z ${mm(isl[0].z)}` : `${mm(Math.min(...isl.map((x) => x.area)))} to ${mm(Math.max(...isl.map((x) => x.area)))} mm², z ${mm(Math.min(...isl.map((x) => x.z)))} to ${mm(Math.max(...isl.map((x) => x.z)))}`}: a layer's region with nothing under it within the overhang reach, which the printer lays on air`,
       'print.islands',
-      { islands: isl },
+      { islands: isl, ...work },
       isl.reduce((b, x) => grow(b, [x.at]), emptyBox()),
     ),
   ];
@@ -1126,9 +1221,11 @@ const SUPPORT_NEEDED = new Set(['print.ledge', 'print.mid-air', 'print.bridge', 
 // holds is a ledge too, unless the underside taken whole, the hole filled in, is a bridge within `bridge` mm.
 /**
  * The widest circle that fits in an underside, measured to its held-up edges (the bridge it makes).
- * @param {Face[]} polys @param {(edge: [Point, Point]) => boolean} [held] @param {Face[]} [under]
+ * @param {Face[]} polys the underside's faces
+ * @param {(a: Point, b: Point) => boolean} [held] whether an edge, from a to b, is held up (every edge, when not given)
+ * @param {Face[]} [under] the tops of breakaway supports one layer below
  * @param {number} [bridge] the longest bridge the printer spans, mm (5): an underside with a hole in it that is no wider, hole and all, is a bridge
- * @returns {number} mm
+ * @returns {number | null} mm, null if nothing holds it up
  */
 export function widest(polys, held = () => true, under = [], bridge = 5) {
   return spans(polys, held, under, bridge, [], 0, { enough: Infinity })?.span ?? null;
@@ -1181,7 +1278,9 @@ function finer(polys, best, farFrom, onTop, { enough = Infinity }) {
 /**
  * How far an underside reaches out past its last support, held on one side only (a ledge in the air): mm, 0 if it is
  * held on both sides everywhere (a bridge), null if nothing holds it.
- * @param {Face[]} polys @param {(edge: [Point, Point]) => boolean} [held] @param {Face[]} [under]
+ * @param {Face[]} polys the underside's faces
+ * @param {(a: Point, b: Point) => boolean} [held] whether an edge, from a to b, is held up (every edge, when not given)
+ * @param {Face[]} [under] the tops of breakaway supports one layer below
  * @param {number} [bridge] the longest bridge the printer spans, mm (5): an underside with a hole in it that is no wider, hole and all, is a bridge
  * @returns {number | null} mm
  */
@@ -1195,7 +1294,8 @@ export function ledges(polys, held = () => true, under = [], bridge = 5) {
 // than this is of no interest to the caller (check() reports one past a print line), so it is not looked for.
 // fit ({ enough }, optional): the widest circle read to within WIDEST_TOLERANCE of the truth (finer, above), or until
 // it is found to be at least `enough` mm across; without it, the points spread over the faces are all it is read at.
-function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null) {
+// line: the print line's width, which tells a hole in the underside from a crack (freeHoles).
+function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null, line = LINE) {
   const key = (v) => `${v[0].toFixed(3)},${v[1].toFixed(3)}`,
     count = new Map(),
     edges = [];
@@ -1299,7 +1399,7 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null)
   // either a bridge (a nut slot's roof with the screw's hole up through it: lines run wall to wall across it, past the
   // hole), measured by its own width, or it is not, and then the line round the hole hangs out from the nearest
   // support: a ledge reaching as far (as wide as the ring, round a counterbore).
-  const holes = freeHoles(polys, edges, count, held);
+  const holes = freeHoles(polys, edges, count, held, line);
   if (holes.length) {
     const reachOf = (pt) => (onTop(pt) ? 0 : Math.min(...supports.map((s) => nearest(pt, s).d)));
     // The widest circle in the seat with its holes filled in: measured at the middle of the hole straight across from
@@ -1329,8 +1429,8 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null)
 // of the hole straight across from it. An edge with the underside on one side of it only is on the outline (one with it
 // on both is a T-junction inside it, which booleans leave); the other side is in a hole when every way out from there
 // runs into the underside again (eight ways, an eighth of a turn apart), and outside it when one gets away. A gap
-// narrower than a print line across is one the slicer closes over (a crack), not a hole.
-function freeHoles(polys, edges, count, held) {
+// narrower than a print line (line, mm) across is one the slicer closes over (a crack), not a hole.
+function freeHoles(polys, edges, count, held, line) {
   const candidates = edges.filter(([k]) => count.get(k) === 1).map(([, a, b]) => [a, b]);
   if (candidates.length < 3 || candidates.every(([a, b]) => held(a, b))) return [];
   const inFace = (pt) =>
@@ -1359,6 +1459,7 @@ function freeHoles(polys, edges, count, held) {
     if (left === right) continue; // inside the underside (a T-junction), or a sliver
     outline.push({ a, b, m, out: left ? [-n[0], -n[1]] : n, held: held(a, b), len });
   }
+  /** @param {number[]} q @param {number[]} along */
   const hit = (q, [dx, dy]) => {
     // how far a ray from q runs before it meets the outline (Infinity: it gets away)
     let best = Infinity;
@@ -1381,7 +1482,7 @@ function freeHoles(polys, edges, count, held) {
     const o = e.out,
       q = [e.m[0] + o[0] * d, e.m[1] + o[1] * d],
       across = hit(q, o);
-    if (across < LINE) continue; // a crack, not a hole
+    if (across < line) continue; // a crack, not a hole
     let enclosed = across < Infinity;
     for (let k = 1; k < 8 && enclosed; k++) {
       const t = (k * Math.PI) / 4,
@@ -1443,9 +1544,11 @@ function pointToTriangle(p, a, b, c) {
  * Open edges, sorted: real gaps, T-junctions (closed) and hairline seams (closed); and flipped, how many faces are
  * turned inside out (their edges are matched, by edges running the same way, so they are not gaps: see flipped()).
  * @param {Face[]} polys @param {number} [eps]
+ * @param {{ looked: number }} [work] if given, `looked` is raised by each edge and face an open edge was measured
+ *   against: the work done, which a test counts rather than timing seams()
  * @returns {{ gaps: number, tjunctions: number, hairlines: number, flipped: number }}
  */
-export function seams(polys, eps = 1e-3) {
+export function seams(polys, eps = 1e-3, work) {
   const key = (v) => `${Math.round(v[0] / eps)},${Math.round(v[1] / eps)},${Math.round(v[2] / eps)}`,
     segs = [],
     keys = [],
@@ -1472,13 +1575,19 @@ export function seams(polys, eps = 1e-3) {
   if (open.length) {
     // Each open edge is measured against its neighbours only, found in a grid of cubes, not against every edge and
     // every face: on a mesh with holes or many T-junctions that took minutes (#512)
-    const near = segmentGrid(segs, eps);
+    // (each edge and face handed back to be measured is counted, when the caller asks)
+    const tally = (list) => {
+        if (work) work.looked += list.length;
+        return list;
+      },
+      grid = segmentGrid(segs, eps),
+      near = { along: (a, b) => tally(grid.along(a, b)), at: (p) => tally(grid.at(p)) };
     let faces; // made the first time an edge is neither covered nor within a longer one
     for (const n of open) {
       const [a, b] = segs[n],
         [ka, kb] = keys[n];
       if (tjunction(a, b, near, eps)) tjunctions++;
-      else if (hairline(a, b, ka, kb, (faces ||= faceGrid(polys)), key)) hairlines++;
+      else if (hairline(a, b, ka, kb, (faces ||= faceGrid(polys)), key, tally)) hairlines++;
       else gaps++;
     }
   }
@@ -1511,10 +1620,10 @@ function tjunction(a, b, near, eps) {
 
 // A seam whose middle lies within HAIRLINE of another face (not one of its own) is a hairline left by booleans, far
 // narrower than anything the printer can make: closed, for printing
-function hairline(a, b, ka, kb, faces, key) {
+function hairline(a, b, ka, kb, faces, key, tally) {
   const mid = [0, 1, 2].map((k) => (a[k] + b[k]) / 2),
     own = (t) => t.some((v) => key(v) === ka) && t.some((v) => key(v) === kb);
-  return faces.at(mid).some((t) => !own(t) && pointToTriangle(mid, ...t) < HAIRLINE);
+  return tally(faces.at(mid)).some((t) => !own(t) && pointToTriangle(mid, ...t) < HAIRLINE);
 }
 
 // A grid of cubes (side cell, counted from lo) holding items by number: file(n, l, h) files item n in every cube the
@@ -1695,116 +1804,41 @@ export function flipped(polys, eps = 1e-3) {
   return out;
 }
 
-/**
- * A model's pieces and the tips hanging down from it. Corners closer than eps are one point. A piece is a set of faces
- * joined by their corners; one enclosing no volume, or a negative one (a cavity's surface, facing in), isn't a piece.
- * Pieces come biggest first. A tip is a corner below every corner it shares a face with, by more than drop, on faces
- * facing down (not a hole's floor), and narrow for hang mm above it (not a dip in an underside): the start of
- * something hanging in the air (corners in a flat underside are level with their neighbours, so they're not tips;
- * nor is the bed, which the caller leaves out). Tips closer than a millimetre are one.
- * @param {Face[]} polys @param {number} [eps] @param {number} [drop] @param {number} [hang] how far a tip must hang, mm
- * @returns {{ pieces: { volume: number, box: { lo: number[], hi: number[] } }[], tips: number[][] }}
- */
-/**
- * The slicer's view: the mesh cut at every layer, each layer's regions checked against the one below. A region that
- * overlaps nothing in the layer below, within the overhang reach (a layer's height over the tangent of the limit, so a
- * 45° wall counts as held), starts in mid-air: an island, which a printer lays on nothing. Each layer is drawn on a
- * grid of a quarter of the print line and opened by half a line, so anything narrower than a line (which the slicer
- * never extrudes) is not a region, and the rest is compared by pixels.
- * @param {Face[]} polys the closed mesh
- * @param {{ layer?: number, overhang?: number, line?: number, firstGap?: number, flats?: Face[], support_gap?: number, onLayer?: (layer: number, layers: number) => void }} printer
- *   layer height, overhang limit (degrees from vertical), the line width; firstGap: how far apart two parts must stand
- *   on the first layer; flats: flat undersides judged on their own (bridges, ledges), whose first layer is left out of
- *   the overhang, just over each face and nowhere else; support_gap: a breakaway support's gap, mm (a layer just over
- *   such a gap is held by what lies the gap below, or two layers, as check() takes it; none: by the layer below only);
- *   onLayer: called as each layer is cut (progress)
- * @returns {{ islands: { z: number, area: number, at: number[], cells: number[][] }[], layers: number, measured: number, overhang: number }}
- *   each island's layer (its z), its area (mm²), its centre, and its pixels' centres ([x, y], for whatever fixes it); how
- *   many layers were cut; how many of them were measured (a layer drawn the same as the one below is not: an upright
- *   cube is measured once, whatever its height); and overhang: the area (mm²) of layers lying further out than the one below can hold, but
- *   for what lies right over one of the flats
- */
 const SPANS = [2, 5, 20]; // layers: the spans a lean is held over (see islands)
-export function islands(
-  polys,
-  { layer = 0.2, overhang = 45, line = LINE, firstGap = 0, flats = [], support_gap = 0, onLayer } = {},
-) {
-  if (!(layer > 0) || !(line > 0) || !(overhang > 0 && overhang < 90))
-    throw new Error(
-      `islands: layer and line are lengths above 0 and overhang an angle between 0 and 90 (got layer ${layer}, line ${line}, overhang ${overhang})`,
-    );
-  if (!polys.length) return { islands: [], layers: 0, measured: 0, overhang: 0 };
-  // The pixel: a quarter of a line, or coarser on a big part so a layer stays under about a million pixels
+
+// ---------- islands, a stage at a time ----------
+// islands() draws each layer on a grid of pixels and compares it with the ones below. Its stages, in the order it runs
+// them: the grid and what is done on it (pixelGrid), how far a layer may step out (stepsOut), the faces filed by layer
+// (facesByLayer, flatsByLayer), a layer's cut (cutAt), the first layer's own measures (sprawlOf, fusedOf), what holds a
+// layer (heldOn), what of it is not held (notHeld, leaning) and the regions that lie on nothing (floating).
+
+/**
+ * The grid a part's layers are drawn on, and what is done to a drawing on it: size, its pixels; fill, an outline's
+ * segments drawn in; widen, a drawing widened by r pixels; open, what is narrower than a line taken out; at, where a
+ * pixel is, mm. A drawing is one byte a pixel, row after row.
+ * @typedef {{ nx: number, ny: number, size: number, pitch: number, half: number, lo: number[], hi: number[],
+ *   fill: (segs: number[][][], into?: Uint8Array) => Uint8Array,
+ * widen: (f: Uint8Array, r: number, into?: Uint8Array) => Uint8Array, open: (f: Uint8Array) => Uint8Array,
+ *   at: (i: number, j: number) => number[] }} PixelGrid
+ */
+/**
+ * The pixel is a quarter of a line, or coarser on a big part so a layer stays under about a million pixels; half is
+ * half a line, in pixels.
+ * @param {Face[]} polys @param {number} line @returns {PixelGrid}
+ */
+function pixelGrid(polys, line) {
   const { lo, hi } = bounds(polys),
     pitch = Math.max(line / 4, Math.max(hi[0] - lo[0], hi[1] - lo[1]) / 1000),
     nx = Math.ceil((hi[0] - lo[0]) / pitch) + 6,
-    ny = Math.ceil((hi[1] - lo[1]) / pitch) + 6;
-  const r2 = Math.max(1, Math.round(line / 2 / pitch)); // half a line, in pixels
-  // Pixels a layer may step out past the one below: its height times the tangent of the limit (measured from upright,
-  // so a wall leaning 45° steps out one layer's height each layer), and a line beyond that: a line hanging out is held
-  // by the one beside it
-  const step = layer * Math.tan((overhang * Math.PI) / 180),
-    reach = Math.ceil(step / pitch) + 2 * r2;
-  // That line's grace is for a ledge, once. A wall that leans on, layer after layer, would take it every layer (at
-  // 0.2 mm layers and a 0.42 mm line, a 72° lean would pass), so each layer is also held against the ones SPANS
-  // layers down, with the same single line's grace over the whole span: the longer a lean goes on, the nearer to the
-  // limit it is held. The shortest span is two layers, so even a lean over two layers takes the grace once: a collar
-  // leaning 75° over a millimetre, or a trapezoidal thread's flank, steps out half a line a layer and passed (#407).
-  const reachOver = SPANS.map((n) => Math.ceil((n * step) / pitch) + 2 * r2),
-    history = [];
-  // A breakaway support: an underside a support gap above a flat top (the gap, or two layers, as check() takes it)
-  // slices to a layer or two with nothing there. The layer over that gap is held by the layers within it below, so a
-  // part on a breakaway support is not also an island (#407). Without a support_gap, every layer is held by the one
-  // just below it only.
-  const gapLayers = support_gap > 0 ? Math.floor(Math.max(1.5 * support_gap, 2 * layer) / layer + 1e-6) : 0;
-  const tris = [];
-  for (const p of polys) for (let i = 1; i < p.length - 1; i++) tris.push([p[0], p[i], p[i + 1]]);
-  const zmin = tris.map((t) => Math.min(t[0][2], t[1][2], t[2][2])),
-    zmax = tris.map((t) => Math.max(t[0][2], t[1][2], t[2][2]));
-  const count = Math.max(1, Math.round((hi[2] - lo[2]) / layer)),
-    out = [];
-  // Each triangle filed under the layers whose middle it spans, so a layer looks only at its own. (A face that ends right
-  // at a layer's middle is filed under it too: 9.1 / 0.2 - 0.5 comes out a hair under 45, and a hole ending there
-  // was in no layer's list, so the layer was drawn with the hole filled in)
-  const byLayer = Array.from({ length: count }, () => []);
-  for (let t = 0; t < tris.length; t++)
-    for (
-      let L = Math.max(0, Math.ceil((zmin[t] - lo[2]) / layer - 0.5 - 1e-6));
-      L <= Math.min(count - 1, Math.floor((zmax[t] - lo[2]) / layer - 0.5 + 1e-6));
-      L++
-    )
-      byLayer[L].push(t);
-  // Each flat underside filed under the first layer over it: the one whose middle lies within a layer above it, and the
-  // one cut right at its height too, when a layer's middle falls on it (which side of the cut it lies is then a toss)
-  const flatsBy = new Map();
-  for (const p of flats || []) {
-    const z0 = Math.min(...p.map((v) => v[2])),
-      z1 = Math.max(...p.map((v) => v[2]));
-    for (
-      let L = Math.max(0, Math.floor((z0 - lo[2]) / layer));
-      L < count && lo[2] + (L + 0.5) * layer <= z1 + layer + 1e-9;
-      L++
-    )
-      if (lo[2] + (L + 0.5) * layer > z0 - layer / 2) flatsBy.set(L, [...(flatsBy.get(L) || []), p]);
-  }
-  let below = null,
-    held = null,
-    prev = null,
-    spare = null,
-    counted = null,
-    overhangArea = 0,
-    measured = 0; // layers drawn and measured (the rest were drawn the same as the one below)
-  let firstSprawl = 0; // the first layer's outline against a circle's of the same area
-  const fused = []; // on the first layer, regions nearer each other than firstGap: { at, gap } (the first layer spreads, and they print as one)
-  const px = (x) => Math.floor((x - lo[0]) / pitch) + 3;
-  // Only what the printer can lay counts: each layer is opened by half a line (eroded, then grown back), so anything
-  // narrower than a line, which the slicer drops, is not a region at all
-  // Square windows, by running sums along each row and then each column: any (grow) or all (shrink) within r pixels
+    ny = Math.ceil((hi[1] - lo[1]) / pitch) + 6,
+    size = nx * ny,
+    half = Math.max(1, Math.round(line / 2 / pitch));
+  // Square windows, by running sums along each row and then each column: any (widen) or all (shrink) within r pixels
   // (the row pass's buffer and the running sums are kept from call to call; `out` is new unless a buffer is given for
   // a result that is used and dropped within the layer)
-  const tmp = new Uint8Array(nx * ny),
+  const tmp = new Uint8Array(size),
     sum = new Int32Array(Math.max(nx, ny) + 1);
-  const sweep = (f, r, all, out = new Uint8Array(nx * ny)) => {
+  const sweep = (f, r, all, out = new Uint8Array(size)) => {
     const w = 2 * r + 1;
     for (let j = 0; j < ny; j++) {
       // along x
@@ -1831,11 +1865,9 @@ export function islands(
     }
     return out;
   };
-  const eroded = new Uint8Array(nx * ny),
-    erode = (f) => sweep(f, r2, true, eroded),
-    dilate = (f, r, into) => sweep(f, r, false, into);
+  const px = (x) => Math.floor((x - lo[0]) / pitch) + 3;
   // Scanline fill of outlines (segments [[x, y], [x, y]]), even-odd, a pixel row at a time
-  const fill = (segs, into = new Uint8Array(nx * ny)) => {
+  const fill = (segs, into = new Uint8Array(size)) => {
     for (let j = 0; j < ny; j++) {
       const y = lo[1] + (j - 2.5) * pitch,
         xs = [];
@@ -1847,234 +1879,421 @@ export function islands(
     }
     return into;
   };
-  const opened = (f) => dilate(erode(f), r2);
-  const heldBuf = new Uint8Array(nx * ny),
-    overBuf = new Uint8Array(nx * ny); // where this layer may lie, and where a layer further down holds it: used within a layer
+  // Only what the printer can lay counts: each layer is opened by half a line (eroded, then grown back), so anything
+  // narrower than a line, which the slicer drops, is not a region at all
+  const eroded = new Uint8Array(size),
+    widen = (f, r, into) => sweep(f, r, false, into),
+    open = (f) => widen(sweep(f, half, true, eroded), half),
+    at = (i, j) => [lo[0] + (i - 2.5) * pitch, lo[1] + (j - 2.5) * pitch];
+  return { nx, ny, size, pitch, half, lo, hi, fill, widen, open, at };
+}
+
+/**
+ * How far a layer may step out, in pixels: reach, past the one below; over, past the ones SPANS layers below; and
+ * gapLayers, how many layers a breakaway support's gap may leave empty.
+ * @param {PixelGrid} g @param {{ layer: number, overhang: number, support_gap: number }} printer
+ * @returns {{ reach: number, over: number[], gapLayers: number }}
+ */
+function stepsOut(g, { layer, overhang, support_gap }) {
+  // Pixels a layer may step out past the one below: its height times the tangent of the limit (measured from upright,
+  // so a wall leaning 45° steps out one layer's height each layer), and a line beyond that: a line hanging out is held
+  // by the one beside it
+  const step = layer * Math.tan((overhang * Math.PI) / 180),
+    reach = Math.ceil(step / g.pitch) + 2 * g.half;
+  // That line's grace is for a ledge, once. A wall that leans on, layer after layer, would take it every layer (at
+  // 0.2 mm layers and a 0.42 mm line, a 72° lean would pass), so each layer is also held against the ones SPANS
+  // layers down, with the same single line's grace over the whole span: the longer a lean goes on, the nearer to the
+  // limit it is held. The shortest span is two layers, so even a lean over two layers takes the grace once: a collar
+  // leaning 75° over a millimetre, or a trapezoidal thread's flank, steps out half a line a layer and passed (#407).
+  const over = SPANS.map((n) => Math.ceil((n * step) / g.pitch) + 2 * g.half);
+  // A breakaway support: an underside a support gap above a flat top (the gap, or two layers, as check() takes it)
+  // slices to a layer or two with nothing there. The layer over that gap is held by the layers within it below, so a
+  // part on a breakaway support is not also an island (#407). Without a support_gap, every layer is held by the one
+  // just below it only.
+  const gapLayers = support_gap > 0 ? Math.floor(Math.max(1.5 * support_gap, 2 * layer) / layer + 1e-6) : 0;
+  return { reach, over, gapLayers };
+}
+
+/**
+ * The mesh's triangles, each with its lowest and highest z, filed under the layers whose middle it spans, so a layer
+ * looks only at its own. (A face that ends right at a layer's middle is filed under it too: 9.1 / 0.2 - 0.5 comes out a
+ * hair under 45, and a hole ending there was in no layer's list, so the layer was drawn with the hole filled in)
+ * @param {Face[]} polys @param {number} floor the part's lowest z @param {number} layer @param {number} count layers
+ * @returns {{ tri: number[][], from: number, to: number }[][]}
+ */
+function facesByLayer(polys, floor, layer, count) {
+  const byLayer = Array.from({ length: count }, () => []);
+  for (const p of polys)
+    for (let i = 1; i < p.length - 1; i++) {
+      const tri = [p[0], p[i], p[i + 1]],
+        from = Math.min(tri[0][2], tri[1][2], tri[2][2]),
+        to = Math.max(tri[0][2], tri[1][2], tri[2][2]),
+        first = Math.max(0, Math.ceil((from - floor) / layer - 0.5 - 1e-6)),
+        last = Math.min(count - 1, Math.floor((to - floor) / layer - 0.5 + 1e-6));
+      if (first > last) continue;
+      const face = { tri, from, to };
+      for (let L = first; L <= last; L++) byLayer[L].push(face);
+    }
+  return byLayer;
+}
+
+/**
+ * Each flat underside filed under the first layer over it: the one whose middle lies within a layer above it, and the
+ * one cut right at its height too, when a layer's middle falls on it (which side of the cut it lies is then a toss).
+ * @param {Face[]} flats @param {number} floor the part's lowest z @param {number} layer @param {number} count layers
+ * @returns {Map<number, Face[]>}
+ */
+function flatsByLayer(flats, floor, layer, count) {
+  const by = new Map();
+  for (const p of flats) {
+    const z0 = Math.min(...p.map((v) => v[2])),
+      z1 = Math.max(...p.map((v) => v[2]));
+    for (
+      let L = Math.max(0, Math.floor((z0 - floor) / layer));
+      L < count && floor + (L + 0.5) * layer <= z1 + layer + 1e-9;
+      L++
+    )
+      if (floor + (L + 0.5) * layer > z0 - layer / 2) by.set(L, [...(by.get(L) || []), p]);
+  }
+  return by;
+}
+
+/**
+ * A layer's outline: the segments the plane at z cuts from the faces filed under it.
+ * @param {{ tri: number[][], from: number, to: number }[]} faces @param {number} z @returns {number[][][]}
+ */
+function cutAt(faces, z) {
+  const segs = [];
+  for (const { tri, from, to } of faces) {
+    if (from > z || to < z) continue;
+    const pts = [];
+    for (let i = 0; i < 3; i++) {
+      // Each edge cut from its lower end, so the two triangles that share it get the very same point. Taken from
+      // either end, the point came out a rounding apart; when a pixel row fell right on it (the rows and the layers
+      // on the same 0.2 mm grid, a 200 mm part at 0.2 mm layers), the row was filled in one layer and not the next,
+      // and no layer was drawn the same as the one below (a 200 mm cube took six times as long as a 199 mm one)
+      let a = tri[i],
+        b = tri[(i + 1) % 3];
+      if (a[2] > b[2]) [a, b] = [b, a];
+      if (a[2] < z !== b[2] < z) {
+        const u = (z - a[2]) / (b[2] - a[2]);
+        pts.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]);
+      }
+    }
+    if (pts.length === 2) segs.push(pts);
+  }
+  return segs;
+}
+
+// A buffer for a layer's drawing: a whole number of four bytes long, so two can be compared four pixels at a time
+const drawing = (size) => new Uint8Array(new ArrayBuffer(Math.ceil(size / 4) * 4), 0, size);
+/** Whether two drawings (of drawing's making) are the same @param {Uint8Array} p @param {Uint8Array} q */
+function sameDrawing(p, q) {
+  const a = new Uint32Array(p.buffer),
+    b = new Uint32Array(q.buffer);
+  for (let n = 0; n < a.length; n++) if (a[n] !== b[n]) return false;
+  return true;
+}
+
+/**
+ * How long a layer's outline is, against a circle's of the same area: 1 for a disc, more the more it's cut up.
+ * @param {PixelGrid} g @param {Uint8Array} filled @returns {number}
+ */
+function sprawlOf({ nx, size, pitch }, filled) {
+  let area = 0,
+    edges = 0;
+  for (let n = 0; n < size; n++)
+    if (filled[n]) {
+      area++;
+      if (!filled[n - 1]) edges++;
+      if (!filled[n + 1]) edges++;
+      if (!filled[n - nx]) edges++;
+      if (!filled[n + nx]) edges++;
+    }
+  return area ? (edges * pitch) / (2 * Math.sqrt(Math.PI * area * pitch * pitch)) : 0;
+}
+
+/**
+ * A drawing's regions, numbered from 1: each pixel's region (0 for none), and how many there are.
+ * @param {PixelGrid} g @param {Uint8Array} mask @returns {{ lab: Int32Array, n: number }}
+ */
+function numbered({ nx, size }, mask) {
+  const lab = new Int32Array(size),
+    stack = new Int32Array(size);
+  let n = 0;
+  for (let st = 0; st < size; st++) {
+    if (!mask[st] || lab[st]) continue;
+    n++;
+    let top = 0;
+    stack[top++] = st;
+    lab[st] = n;
+    while (top) {
+      const e = stack[--top],
+        i = e % nx;
+      for (const d of [i + 1 < nx ? e + 1 : -1, i > 0 ? e - 1 : -1, e + nx < size ? e + nx : -1, e >= nx ? e - nx : -1])
+        if (d >= 0 && mask[d] && !lab[d]) {
+          lab[d] = n;
+          stack[top++] = d;
+        }
+    }
+  }
+  return { lab, n };
+}
+
+// Whether a region other than `mine` lies within d pixels of pixel (i0, j0), in a square window
+function meetsOther({ nx, ny }, lab, mine, i0, j0, d) {
+  for (let j = Math.max(0, j0 - d); j <= Math.min(ny - 1, j0 + d); j++)
+    for (let i = Math.max(0, i0 - d); i <= Math.min(nx - 1, i0 + d); i++) {
+      const other = lab[j * nx + i];
+      if (other && other !== mine) return true;
+    }
+  return false;
+}
+
+/**
+ * On the first layer, the regions nearer each other than firstGap (the first layer spreads, and they print as one):
+ * for each, a point between them and how far apart they are, mm. Each region is numbered; grown by half the gap, two
+ * that meet were nearer than it, and where they meet is the spot.
+ * @param {PixelGrid} g @param {Uint8Array} filled @param {number} firstGap @param {number} z
+ * @returns {{ at: number[], gap: number }[]}
+ */
+function fusedOf(g, filled, firstGap, z) {
+  const { nx, size, pitch } = g,
+    own = numbered(g, filled);
+  if (own.n < 2) return [];
+  const r = Math.max(1, Math.round(firstGap / 2 / pitch)),
+    grown = numbered(g, g.widen(filled, r)),
+    seen = new Map(), // a grown region → the first of the layer's own regions in it
+    spots = new Map(); // a grown region → the first pixel of a second one
+  for (let e = 0; e < size; e++) {
+    if (!own.lab[e]) continue;
+    const region = grown.lab[e],
+      first = seen.get(region);
+    if (first == null) seen.set(region, own.lab[e]);
+    else if (first !== own.lab[e] && !spots.has(region)) spots.set(region, e);
+  }
+  return [...spots.values()].map((e) => {
+    // the gap itself: how far this pixel is from the other region, in pixels, by growing it until they meet
+    const i = e % nx,
+      j = Math.floor(e / nx);
+    let d = 1;
+    while (d <= 2 * r + 1 && !meetsOther(g, own.lab, own.lab[e], i, j, d)) d++;
+    return { at: [...g.at(i, j), z], gap: +(Math.max(0, d - 1) * pitch).toFixed(2) };
+  });
+}
+
+/**
+ * Where a layer may lie: on the one below, or a step out from it, or across a breakaway support's gap, on what lies a
+ * gap below. held and spare are buffers: held is written and given back, spare used within the call.
+ * @param {PixelGrid} g @param {(Uint8Array | null)[]} under the layers under this one, the nearest first
+ * @param {number} reach @param {Uint8Array} held @param {Uint8Array} spare @returns {Uint8Array}
+ */
+function heldOn(g, [below, ...further], reach, held, spare) {
+  g.widen(below, reach, held);
+  for (const far of further) {
+    if (!far || far === below) continue;
+    const over = g.widen(far, reach, spare);
+    for (let n = 0; n < g.size; n++) if (over[n]) held[n] = 1;
+  }
+  return held;
+}
+
+/**
+ * What lies right over a flat underside judged on its own (a bridge, a ledge), which is that finding's and not an
+ * overhang here: each face drawn, and grown a pixel for the drawing's rounding. Null where there is none.
+ * @param {PixelGrid} g @param {Face[] | undefined} flats the ones just under the layer @returns {Uint8Array | null}
+ */
+function overFlats(g, flats) {
+  if (!flats) return null;
+  const mask = new Uint8Array(g.size);
+  for (const p of flats)
+    g.fill(
+      p.map((a, i) => [a, p[(i + 1) % p.length]]),
+      mask,
+    );
+  return g.widen(mask, 1);
+}
+
+/**
+ * How many of a layer's pixels are not held, and how many of those are not over a flat judged on its own.
+ * @param {Uint8Array} filled @param {Uint8Array} held @param {Uint8Array | null} mask overFlats'
+ * @returns {{ unheld: number, out: number }}
+ */
+function notHeld(filled, held, mask) {
+  let unheld = 0,
+    out = 0;
+  for (let n = 0; n < filled.length; n++)
+    if (filled[n] && !held[n]) {
+      unheld++;
+      if (!mask || !mask[n]) out++;
+    }
+  return { unheld, out };
+}
+
+/**
+ * How many pixels of a layer lean too far over a span: what isn't straight above the layer below, and lies out past
+ * what the layer a span down allows. (What is straight above the layer below rests on it: the layers over a bridge,
+ * say.) A pixel counts once, however many spans find it.
+ * @param {PixelGrid} g @param {{ filled: Uint8Array, held: Uint8Array, below: Uint8Array, mask: Uint8Array | null }} layer
+ * @param {(Uint8Array | null)[]} spanned the layers SPANS down, null where there is none @param {number[]} over stepsOut's
+ * @param {Uint8Array} spare a buffer used within the call @returns {number}
+ */
+function leaning(g, { filled, held, below, mask }, spanned, over, spare) {
+  let leant = 0,
+    counted = null;
+  spanned.forEach((far, k) => {
+    if (!far || far === below) return;
+    const heldOver = g.widen(far, over[k], spare);
+    for (let n = 0; n < g.size; n++)
+      if (filled[n] && held[n] && !below[n] && !heldOver[n] && !(counted && counted[n]) && !(mask && mask[n])) {
+        leant++;
+        (counted ||= new Uint8Array(g.size))[n] = 1;
+      }
+  });
+  return leant;
+}
+
+/**
+ * A layer's regions that lie on nothing: those with no pixel within reach of the layer below.
+ * @param {PixelGrid} g @param {Uint8Array} filled @param {Uint8Array} held @param {number} z
+ * @returns {{ z: number, area: number, at: number[], cells: number[][] }[]}
+ */
+function floating(g, filled, held, z) {
+  const { nx, size, pitch } = g,
+    out = [],
+    seen = new Uint8Array(size),
+    stack = new Int32Array(size);
+  let top = 0;
+  const visit = (e) => {
+    if (!filled[e] || seen[e]) return;
+    seen[e] = 1;
+    stack[top++] = e;
+  };
+  for (let start = 0; start < size; start++) {
+    if (!filled[start] || held[start] || seen[start]) continue;
+    let onSomething = false;
+    const cells = [];
+    visit(start);
+    while (top) {
+      const e = stack[--top],
+        i = e % nx;
+      cells.push(e);
+      if (held[e]) onSomething = true;
+      if (i + 1 < nx) visit(e + 1);
+      if (i > 0) visit(e - 1);
+      if (e + nx < size) visit(e + nx);
+      if (e >= nx) visit(e - nx);
+    }
+    if (onSomething) continue;
+    const ci = cells.reduce((s, e) => s + (e % nx), 0) / cells.length,
+      cj = cells.reduce((s, e) => s + Math.floor(e / nx), 0) / cells.length;
+    out.push({
+      z: +z.toFixed(3),
+      area: cells.length * pitch * pitch,
+      at: [...g.at(ci, cj), z],
+      cells: cells.map((e) => g.at(e % nx, Math.floor(e / nx))),
+    });
+  }
+  return out;
+}
+
+/**
+ * The slicer's view: the mesh cut at every layer, each layer's regions checked against the one below. A region that
+ * overlaps nothing in the layer below, within the overhang reach (a layer's height over the tangent of the limit, so a
+ * 45° wall counts as held), starts in mid-air: an island, which a printer lays on nothing. Each layer is drawn on a
+ * grid of a quarter of the print line and opened by half a line, so anything narrower than a line (which the slicer
+ * never extrudes) is not a region, and the rest is compared by pixels.
+ * @param {Face[]} polys the closed mesh
+ * @param {{ layer?: number, overhang?: number, line?: number, firstGap?: number, flats?: Face[], support_gap?: number, onLayer?: (layer: number, layers: number) => void }} printer
+ *   layer height, overhang limit (degrees from vertical), the line width; firstGap: how far apart two parts must stand
+ *   on the first layer; flats: flat undersides judged on their own (bridges, ledges), whose first layer is left out of
+ *   the overhang, just over each face and nowhere else; support_gap: a breakaway support's gap, mm (a layer just over
+ *   such a gap is held by what lies the gap below, or two layers, as check() takes it; none: by the layer below only);
+ *   onLayer: called as each layer is cut (progress)
+ * @returns {{ islands: { z: number, area: number, at: number[], cells: number[][] }[], layers: number, measured: number, overhang: number, firstSprawl: number, fused: { at: number[], gap?: number }[] }}
+ *   each island's layer (its z), its area (mm²), its centre, and its pixels' centres ([x, y], for whatever fixes it); how
+ *   many layers were cut; how many of them were measured (a layer drawn the same as the one below is not: an upright
+ *   cube is measured once, whatever its height); and overhang: the area (mm²) of layers lying further out than the one below can hold, but
+ *   for what lies right over one of the flats; firstSprawl: the first layer's outline over a circle's of the same area
+ *   (1 for a disc, more for a sprawling footprint); fused: on the first layer, where two parts stand nearer than
+ *   firstGap (each at a point between them, and gap, how far apart, mm)
+ */
+export function islands(
+  polys,
+  { layer = 0.2, overhang = 45, line = LINE, firstGap = 0, flats = [], support_gap = 0, onLayer } = {},
+) {
+  if (!(layer > 0) || !(line > 0) || !(overhang > 0 && overhang < 90))
+    throw new Error(
+      `islands: layer and line are lengths above 0 and overhang an angle between 0 and 90 (got layer ${layer}, line ${line}, overhang ${overhang})`,
+    );
+  if (!polys.length) return { islands: [], layers: 0, measured: 0, overhang: 0, firstSprawl: 0, fused: [] };
+  const g = pixelGrid(polys, line),
+    floor = g.lo[2],
+    steps = stepsOut(g, { layer, overhang, support_gap }),
+    count = Math.max(1, Math.round((g.hi[2] - floor) / layer)),
+    byLayer = facesByLayer(polys, floor, layer, count),
+    flatsBy = flatsByLayer(flats || [], floor, layer, count);
+  const out = [],
+    history = []; // each layer's drawing, opened, for as long as a span or a gap looks back at it
+  let below = null,
+    prev = null, // the layer below as it was drawn, and an older drawing's buffer to draw this one in
+    spare = null,
+    overhangArea = 0,
+    measured = 0, // layers drawn and measured (the rest were drawn the same as the one below)
+    firstSprawl = 0, // the first layer's outline against a circle's of the same area
+    fused = []; // on the first layer, regions nearer each other than firstGap
+  const heldBuf = new Uint8Array(g.size),
+    overBuf = new Uint8Array(g.size); // where this layer may lie, and where a layer further down holds it: used within a layer
   for (let L = 0; L < count; L++) {
     onLayer?.(L, count);
-    const z = lo[2] + (L + 0.5) * layer,
-      segs = [];
-    for (const t of byLayer[L]) {
-      if (zmin[t] > z || zmax[t] < z) continue;
-      const pts = [];
-      for (let i = 0; i < 3; i++) {
-        // Each edge cut from its lower end, so the two triangles that share it get the very same point. Taken from
-        // either end, the point came out a rounding apart; when a pixel row fell right on it (the rows and the layers
-        // on the same 0.2 mm grid, a 200 mm part at 0.2 mm layers), the row was filled in one layer and not the next,
-        // and no layer was drawn the same as the one below (a 200 mm cube took six times as long as a 199 mm one)
-        let a = tris[t][i],
-          b = tris[t][(i + 1) % 3];
-        if (a[2] > b[2]) [a, b] = [b, a];
-        if (a[2] < z !== b[2] < z) {
-          const u = (z - a[2]) / (b[2] - a[2]);
-          pts.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])]);
-        }
-      }
-      if (pts.length === 2) segs.push(pts);
-    }
+    const z = floor + (L + 0.5) * layer;
     // (two buffers in turn: this layer's drawing, and the one below's to compare it with)
-    const raw = fill(
-      segs,
-      (spare || new Uint8Array(new ArrayBuffer(Math.ceil((nx * ny) / 4) * 4), 0, nx * ny)).fill(0),
-    );
-    spare = prev;
+    const raw = g.fill(cutAt(byLayer[L], z), (spare || drawing(g.size)).fill(0));
     // A layer drawn the same as the one below (an upright wall, most of most parts) lies wholly on it: nothing to measure
-    let same = !!prev;
-    if (same) {
-      // (four pixels at a time: the drawings' buffers are a whole number of four bytes long)
-      const a = new Uint32Array(raw.buffer),
-        b = new Uint32Array(prev.buffer);
-      for (let n = 0; n < a.length; n++)
-        if (a[n] !== b[n]) {
-          same = false;
-          break;
-        }
-    }
+    const same = !!prev && sameDrawing(raw, prev);
+    spare = prev;
     prev = raw;
     history.push(same ? below : null); // (filled in below, once this layer is drawn)
     if (history.length > SPANS.at(-1) + 1) history[history.length - SPANS.at(-1) - 2] = null; // older layers are let go
     if (same) continue;
     measured++;
-    const filled = opened(raw);
+    const filled = g.open(raw);
     history[L] = filled;
     if (L === 0) {
-      // how long the first layer's outline is, against a circle's of the same area: 1 for a disc, more the more it's cut up
-      let area = 0,
-        edges = 0;
-      for (let n = 0; n < nx * ny; n++)
-        if (filled[n]) {
-          area++;
-          if (!filled[n - 1]) edges++;
-          if (!filled[n + 1]) edges++;
-          if (!filled[n - nx]) edges++;
-          if (!filled[n + nx]) edges++;
-        }
-      firstSprawl = area ? (edges * pitch) / (2 * Math.sqrt(Math.PI * area * pitch * pitch)) : 0;
-    }
-    if (L === 0 && firstGap > 0) {
-      // Each region labelled; grown by half the gap, two that meet were nearer than it. Where they meet is the spot
-      const label = (mask) => {
-        const lab = new Int32Array(nx * ny),
-          stack = new Int32Array(nx * ny);
-        let n = 0;
-        for (let st = 0; st < nx * ny; st++) {
-          if (!mask[st] || lab[st]) continue;
-          n++;
-          let top = 0;
-          stack[top++] = st;
-          lab[st] = n;
-          while (top) {
-            const e = stack[--top],
-              i = e % nx;
-            for (const d of [
-              i + 1 < nx ? e + 1 : -1,
-              i > 0 ? e - 1 : -1,
-              e + nx < nx * ny ? e + nx : -1,
-              e >= nx ? e - nx : -1,
-            ])
-              if (d >= 0 && mask[d] && !lab[d]) {
-                lab[d] = n;
-                stack[top++] = d;
-              }
-          }
-        }
-        return { lab, n };
-      };
-      const own = label(filled),
-        r = Math.max(1, Math.round(firstGap / 2 / pitch)),
-        grown = label(dilate(filled, r));
-      if (own.n > 1) {
-        const seen = new Map(); // a grown region → the first own label in it, and the first pixel of a second
-        for (let e = 0; e < nx * ny; e++) {
-          if (!own.lab[e]) continue;
-          const g = grown.lab[e],
-            first = seen.get(g);
-          if (first == null) seen.set(g, own.lab[e]);
-          else if (first !== own.lab[e] && !fused.some((x) => x.region === g))
-            fused.push({
-              region: g,
-              at: [lo[0] + ((e % nx) - 2.5) * pitch, lo[1] + (Math.floor(e / nx) - 2.5) * pitch, z],
-            });
-        }
-        for (const x of fused) {
-          // the gap itself: how far this pixel is from the other region, in pixels, by growing it until they meet
-          let d = 1;
-          const mine =
-            own.lab[Math.round((x.at[1] - lo[1]) / pitch + 2.5) * nx + Math.round((x.at[0] - lo[0]) / pitch + 2.5)];
-          for (; d <= 2 * r + 1; d++) {
-            const i0 = Math.round((x.at[0] - lo[0]) / pitch + 2.5),
-              j0 = Math.round((x.at[1] - lo[1]) / pitch + 2.5);
-            let met = false;
-            for (let dj = -d; dj <= d && !met; dj++)
-              for (let di = -d; di <= d && !met; di++) {
-                const i = i0 + di,
-                  j = j0 + dj;
-                if (i >= 0 && j >= 0 && i < nx && j < ny && own.lab[j * nx + i] && own.lab[j * nx + i] !== mine)
-                  met = true;
-              }
-            if (met) break;
-          }
-          x.gap = +(Math.max(0, d - 1) * pitch).toFixed(2);
-          delete x.region;
-        }
-      }
+      firstSprawl = sprawlOf(g, filled);
+      if (firstGap > 0) fused = fusedOf(g, filled, firstGap, z);
     }
     if (below) {
-      held = dilate(below, reach, heldBuf); // where this layer may lie: on the one below, or a step out from it
-      for (let k = 2; k <= gapLayers + 1 && L - k >= 0; k++) {
-        // (or across a breakaway support's gap, on what lies a gap below)
-        const far = history[L - k];
-        if (!far || far === below) continue;
-        const over = dilate(far, reach, overBuf);
-        for (let n = 0; n < nx * ny; n++) if (over[n]) held[n] = 1;
-      }
-      // What lies right over a flat underside judged on its own (a bridge, a ledge) is that finding's, not an overhang
-      // here: each face drawn, and grown a pixel for the drawing's rounding
-      let mask = null;
-      if (flatsBy.has(L)) {
-        mask = new Uint8Array(nx * ny);
-        for (const p of flatsBy.get(L))
-          fill(
-            p.map((a, i) => [a, p[(i + 1) % p.length]]),
-            mask,
-          );
-        mask = dilate(mask, 1);
-      }
-      let unheld = 0,
-        unheldOut = 0;
-      for (let n = 0; n < nx * ny; n++)
-        if (filled[n] && !held[n]) {
-          unheld++;
-          if (!mask || !mask[n]) unheldOut++;
-        }
-      // A lean kept up over a span: what isn't straight above the layer below, and lies out past what the layer a
-      // span down allows. (What is straight above the layer below rests on it: the layers over a bridge, say.)
-      let leant = 0;
-      for (let k = 0; k < SPANS.length; k++) {
-        const far = L >= SPANS[k] ? history[L - SPANS[k]] : null;
-        if (!far || far === below) continue;
-        const heldOver = dilate(far, reachOver[k], overBuf);
-        for (let n = 0; n < nx * ny; n++)
-          if (filled[n] && held[n] && !below[n] && !heldOver[n] && !(counted && counted[n]) && !(mask && mask[n])) {
-            leant++;
-            (counted ||= new Uint8Array(nx * ny))[n] = 1;
-          }
-      }
-      counted = null;
-      overhangArea += (unheldOut + leant) * pitch * pitch;
-      // Regions of this layer that lie on nothing: an island is a region with no pixel within reach of the layer
-      // below, so only a region holding an unheld pixel can be one. Most layers have none, and are done here.
-      if (unheld) {
-        const seen = new Uint8Array(nx * ny),
-          stack = new Int32Array(nx * ny);
-        for (let start = 0; start < nx * ny; start++) {
-          if (!filled[start] || held[start] || seen[start]) continue;
-          let top = 0,
-            onSomething = false;
-          const cells = [];
-          stack[top++] = start;
-          seen[start] = 1;
-          while (top) {
-            const e = stack[--top],
-              i = e % nx;
-            cells.push(e);
-            if (held[e]) onSomething = true;
-            if (i + 1 < nx && filled[e + 1] && !seen[e + 1]) {
-              seen[e + 1] = 1;
-              stack[top++] = e + 1;
-            }
-            if (i > 0 && filled[e - 1] && !seen[e - 1]) {
-              seen[e - 1] = 1;
-              stack[top++] = e - 1;
-            }
-            if (e + nx < nx * ny && filled[e + nx] && !seen[e + nx]) {
-              seen[e + nx] = 1;
-              stack[top++] = e + nx;
-            }
-            if (e >= nx && filled[e - nx] && !seen[e - nx]) {
-              seen[e - nx] = 1;
-              stack[top++] = e - nx;
-            }
-          }
-          if (!onSomething) {
-            const cx = cells.reduce((s, e) => s + (e % nx), 0) / cells.length,
-              cy = cells.reduce((s, e) => s + Math.floor(e / nx), 0) / cells.length;
-            out.push({
-              z: +z.toFixed(3),
-              area: cells.length * pitch * pitch,
-              at: [lo[0] + (cx - 2.5) * pitch, lo[1] + (cy - 2.5) * pitch, z],
-              cells: cells.map((e) => [lo[0] + ((e % nx) - 2.5) * pitch, lo[1] + (Math.floor(e / nx) - 2.5) * pitch]),
-            });
-          }
-        }
-      }
+      const under = [below, ...history.slice(Math.max(0, L - steps.gapLayers - 1), L - 1).reverse()],
+        held = heldOn(g, under, steps.reach, heldBuf, overBuf),
+        mask = overFlats(g, flatsBy.get(L)),
+        loose = notHeld(filled, held, mask),
+        spanned = SPANS.map((n) => history[L - n] ?? null),
+        leant = leaning(g, { filled, held, below, mask }, spanned, steps.over, overBuf);
+      overhangArea += (loose.out + leant) * g.pitch * g.pitch;
+      // An island is a region with no pixel within reach of the layer below, so only a region holding an unheld pixel
+      // can be one. Most layers have none, and are done here.
+      if (loose.unheld) out.push(...floating(g, filled, held, z));
     }
     below = filled;
   }
   return { firstSprawl, islands: out, layers: count, measured, overhang: overhangArea, fused };
 }
 
-export function shape(polys, eps = 1e-3, drop = 0.05, hang = 1) {
+/**
+ * A part's pieces (its faces joined where they share corners) and its tips: lowest points that hang, nothing within
+ * drop mm above them and the surface staying narrow within hang mm (a spike or an icicle, not a smoothed dip).
+ * @param {number[][][]} polys the part's triangles @param {number} [eps] mm, corners this close are one
+ * @param {number} [drop] mm @param {number} [hang] mm
+ * @returns {{ pieces: any[], tips: number[][] }}
+ */
+export function meshPieces(polys, eps = 1e-3, drop = 0.05, hang = 1) {
+  const { pieces, tips } = piecesAndTips(polys, eps, drop, hang);
+  return { pieces, tips };
+}
+
+// What meshPieces gives, and facesIn beside it: each piece's faces, a Map (check() asks which piece a support's top is of)
+function piecesAndTips(polys, eps, drop, hang = 1) {
   const ids = new Map(),
     at = [],
     key = (v) => v.map((c) => Math.round(c / eps)).join(',');
@@ -2116,8 +2335,9 @@ export function shape(polys, eps = 1e-3, drop = 0.05, hang = 1) {
       near[b].add(a);
     }
   });
-  const by = new Map();
-  for (const f of faces) {
+  const by = new Map(),
+    facesIn = new Map();
+  for (const [n, f] of faces.entries()) {
     const r = find(f[0]),
       piece = by.get(r) ?? {
         volume: 0,
@@ -2133,6 +2353,8 @@ export function shape(polys, eps = 1e-3, drop = 0.05, hang = 1) {
         piece.box.hi[k] = Math.max(piece.box.hi[k], at[v][k]);
       }
     by.set(r, piece);
+    if (!facesIn.has(piece)) facesIn.set(piece, []);
+    facesIn.get(piece).push(polys[n]);
   }
   const pieces = [...by.values()].filter((p) => p.volume > eps).sort((a, b) => b.volume - a.volume);
   const tips = [];
@@ -2156,5 +2378,12 @@ export function shape(polys, eps = 1e-3, drop = 0.05, hang = 1) {
     if (!near[i].size || facing[i] >= 0 || [...near[i]].some((j) => at[j][2] - v[2] <= drop) || !narrow(i)) return;
     if (!tips.some((t) => Math.hypot(t[0] - v[0], t[1] - v[1], t[2] - v[2]) < 1)) tips.push(v);
   });
-  return { pieces, tips };
+  return { pieces, tips, facesIn };
 }
+/**
+ * The old name of meshPieces, kept for one release (#490): @rulecad/pcb's shape is its board outlines, and means
+ * another thing, so this one is meshPieces.
+ * @deprecated use meshPieces
+ * @type {typeof meshPieces}
+ */
+export const shape = meshPieces;

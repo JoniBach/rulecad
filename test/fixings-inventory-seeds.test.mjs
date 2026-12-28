@@ -144,7 +144,7 @@ test("a package's code is read, its tests and the kit's own size tables are not"
     'packages/shapes/test/peg.test.mjs': code,
     'packages/fixings/holes.mjs': code,
     'packages/rules/index.mjs': code,
-    'packages/frames/catalogue.mjs': code,
+    'packages/frames/rule-index.mjs': code,
   };
   const r = inventory({ files: Object.keys(text), read: (f) => text[f] });
   assert.deepEqual(

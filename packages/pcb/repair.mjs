@@ -136,9 +136,11 @@ export async function smoothRouted(out, board) {
   }
 }
 
-// Each via's hole against the tracks of other nets near it: { via, gap (hole edge to track edge, mm), at, kept (the
-// via and the track both a source's own copper), trace, seg (the segment's index) }: the nearest track for each via,
-// or (all) every track segment closer than under
+/**
+ * Each via's hole against the tracks of other nets near it: { via, gap (hole edge to track edge, mm), at, kept (the
+ * via and the track both a source's own copper), trace, seg (the segment's index) }: the nearest track for each via,
+ * or (all) every track segment closer than under
+ */
 export function viaHoleGaps(json, { all = false, under = Infinity } = {}) {
   const nets = traceNets(json);
   const traceOf = new Map(json.filter((e) => e.type === 'pcb_trace').map((t) => [t.pcb_trace_id, t]));

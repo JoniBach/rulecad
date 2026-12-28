@@ -1,11 +1,21 @@
 {
   "name": "@rulecad/pcb",
-  "version": "0.13.2",
+  "version": "0.15.1",
   "description": "Circuit boards from rules: parts from rule sets or any standard footprint, quarter-turn rotation, nets and autorouting; keyboards with every matrix track drawn by rule. Gerbers, KiCad files and a JLCPCB BOM. Circuit JSON written directly: no React.",
   "type": "module",
-  "exports": "./pcb.mjs",
+  "exports": {
+    ".": {
+      "types": "./pcb.d.mts",
+      "default": "./pcb.mjs"
+    },
+    "./codes": {
+      "types": "./codes.d.mts",
+      "default": "./codes.mjs"
+    }
+  },
   "files": [
     "*.mjs",
+    "*.d.mts",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
@@ -32,18 +42,18 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/pcb"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/pcb#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/pcb/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
   "dependencies": {
     "@flatten-js/core": "1.7.1",
     "@jscad/modeling": "^2.12.0",
-    "@rulecad/fea": "^0.8.0",
-    "@rulecad/fixings": "^0.7.0",
-    "@rulecad/rules": "^0.8.0",
+    "@rulecad/fea": "^0.10.0",
+    "@rulecad/fixings": "^0.10.0",
+    "@rulecad/rules": "^0.9.0",
     "@resvg/resvg-js": "2.6.2",
-    "@rulecad/smooth": "^0.4.3",
+    "@rulecad/smooth": "^0.4.5",
     "@tscircuit/alphabet": "^0.0.25",
     "@tscircuit/checks": "0.0.264",
     "@tscircuit/circuit-json-util": "0.0.122",

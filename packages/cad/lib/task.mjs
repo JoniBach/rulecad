@@ -4,11 +4,13 @@
 //   "task": { "tool": "pen.tip", "sheet": { "size": "a5", "at": [60, -74, 0] }, "speed": 50, "accuracy": 0.3 }
 import { chainFromMotion, reach, sheetFrame, sheetPoint, jacobian, fk } from '@rulecad/robots';
 import { peekRuleSet } from './rules.mjs';
+import { namesIn } from './expressions.mjs';
 import { paths, ruleSetOf } from './workspace.mjs';
 import { trainFrom, workingSpeed } from './motors.mjs';
 import { placeItems } from '@rulecad/model-link';
 import { writeOutput } from './own-files.mjs';
 import { dot } from './helpers.mjs';
+import { jointSlides } from './joint-kinds.mjs';
 
 const n3 = (x, d = 2) => String(Number(x.toFixed(d)));
 const CORNERS = ['lower left', 'lower right', 'upper right', 'upper left'];
@@ -68,6 +70,7 @@ export function taskOf(a, motion, num) {
     );
   if (t.region) out.region = ranges(t.region);
   if (t.volume) out.volume = ranges(t.volume);
+  if (t.pen) out.pen = ranges(t.pen);
   try {
     if (out.sheet) sheetFrame(out.sheet);
   } catch (e) {
@@ -76,6 +79,11 @@ export function taskOf(a, motion, num) {
   return out;
 }
 
+/**
+ * The arm's chain, from its motion, ending at the task's item and point.
+ * @param {object} s the assembly state
+ * @returns {ReturnType<typeof import('@rulecad/robots').chainFromMotion>}
+ */
 export const chainOf = (s) => chainFromMotion(s.motion, { tip: s.task.item, tool: s.task.point });
 
 // One sampling of the task, kept so the three checks and the picture read the same samples
@@ -303,7 +311,7 @@ export function terms(s, c, stretch = null, guideSag = null) {
         note: `${belt.load} N over ${belt.length} mm`,
       });
     for (const [term, expr] of Object.entries(spec?.errors ?? {}))
-      out.push({ term, value: s.num(expr), kind: kindOf(expr, s.project), expr });
+      out.push({ term, value: s.num(expr), kind: kindOf(expr, s), expr });
     for (const x of spec?._guide?.terms ?? []) out.push({ term: x.term, value: x.value, kind: x.kind, note: x.note }); // (a guide's rail: mm along its travel, from its rule sets and the beam's)
     if (spec?._guide?.id) {
       const fr = frameTerms(s, spec._guide, guideSag);
@@ -388,10 +396,11 @@ function worldOf(s, id) {
   }
 }
 // (printer.<rule>: the project's printer's, as the build read it)
-function kindOf(expr, project) {
-  const kinds = [...String(expr).matchAll(/([a-z][\w-]*)\.([a-z_]\w*)/gi)].map(([, set, rule]) => {
+function kindOf(expr, s) {
+  const kinds = namesIn(expr, s.a.uses || []).map((n) => {
+    const [set, rule] = n.split('.');
     try {
-      return peekRuleSet(ruleSetOf(set, project)).rules[rule]?.kind ?? 'estimate';
+      return peekRuleSet(ruleSetOf(set, s.project)).rules[rule]?.kind ?? 'estimate';
     } catch {
       return 'estimate';
     }
@@ -443,7 +452,7 @@ function accuracyCheck(s, f, picture, worked) {
   if (!worst) return null;
   const big = [...worst.e.parts].sort((a, b) => b.mm - a.mm)[0],
     soft = worst.e.parts.filter((p) => p.kind === 'estimate');
-  const slides = new Set(s.motion.joints.filter((j) => j.type === 'prismatic').map((j) => j.id)); // (a sliding joint's terms are mm already)
+  const slides = new Set(s.motion.joints.filter(jointSlides).map((j) => j.id)); // (a sliding joint's terms are mm already)
   const name = (p) =>
     `${p.joint ? `${p.joint}'s ` : ''}${p.term}${p.angle != null && !slides.has(p.joint) ? ` (${n3(p.angle, 3)}°)` : ''}`;
   const unmeasured = list

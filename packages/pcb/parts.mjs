@@ -2,20 +2,32 @@
 // headers and connectors, and any standard footprint (part).
 import { createRequire } from 'node:module';
 import { fixingModel } from '@rulecad/fixings';
+import { adoptRuleSets, fixingsRuleSets, passOn, reason } from '@rulecad/fixings/internal';
 // The published rule sets a footprint's pins come from (a Pico's GPIO, a XIAO's labels): read from @rulecad/rules as
 // published, not through @rulecad/cad, which pcb would then depend on (and cad names pcb: a loop), and which copies a
 // set into the current folder when it reads one
 export const loadRuleSet = (name) => createRequire(import.meta.url)(`@rulecad/rules/${name}.json`);
+// (fixings loads its thread sets when asked, issue #509, which mountHole cannot wait for: a board's holes may be for
+// any thread, so every thread set fixings reads is read here, each by its name in fixings' index, and handed to it)
+adoptRuleSets(fixingsRuleSets.names('thread').map(loadRuleSet));
 
 // A rows × cols grid of keys at the key pitch, centred on the origin: [{ r, c, x, y, n }], n counting from 1, row 0
 // at the back (+y)
-export function grid(rows, cols, pitch) {
+/** @param {number} rows @param {number} cols @param {number} pitch mm @returns {{ r: number, c: number, n: number, x: number, y: number }[]} */
+export function keyGrid(rows, cols, pitch) {
   const keys = [];
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++)
       keys.push({ r, c, n: r * cols + c + 1, x: (c - (cols - 1) / 2) * pitch, y: ((rows - 1) / 2 - r) * pitch });
   return keys;
 }
+/**
+ * The old name of keyGrid, kept for one release (#490): @rulecad/fea's grid is a grid of cells for an analysis, and
+ * means another thing, so this one is keyGrid.
+ * @deprecated use keyGrid
+ * @type {typeof keyGrid}
+ */
+export const grid = keyGrid;
 
 // ---------- footprints, from rules ----------
 export const pad = (pin, x, y, hole, outer) => ({ pin, x, y, hole, outer }); // plated, round, relative to the part
@@ -30,19 +42,19 @@ const shown = (x) =>
 /**
  * A board's mounting hole, named by its screw's thread and sized from the thread's rule set (@rulecad/fixings reads
  * it): { x, y, d, keepout?, thread, fit } as a board's `holes` take them. The fab drills it, so the hole is the figure
- * as it stands, with nothing added for a printer: mount('M2', x, y) is m2.clearance, 2.4 mm.
+ * as it stands, with nothing added for a printer: mountHole('M2', x, y) is m2.clearance, 2.4 mm.
  * @param {string} thread the screw's thread: 'M2', 'M2.5', 'M3', '4-40'
  * @param {number} x @param {number} y where, in mm, in the board's frame
  * @param {{ fit?: 'clearance' | 'close' | 'loose', d?: number, keepout?: number, set?: object, sets?: object }} [o]
  *   fit: the clearance hole's fit (default the normal one); d: a hole the board's maker gives instead (a Pico's 2.1 mm),
  *   held to pass the thread; keepout: a radius from the hole's centre the router keeps tracks out of (a screw head's
  *   room); set: the thread's figures as a design reads them (v.m2), used first; sets: a workspace's rule sets by name,
- *   whose set for this thread is read before the kit's (cad binds them for v.pcb.mount)
+ *   whose set for this thread is read before the kit's (cad binds them for v.pcb.mountHole)
  * @returns {{ x: number, y: number, d: number, keepout?: number, thread: string, fit: string }}
  */
-export function mount(thread, x, y, o = {}) {
-  const what = 'mount',
-    example = "mount('M2', 10, 5) or mount('M2', 10, 5, { fit: 'close' })";
+export function mountHole(thread, x, y, o = {}) {
+  const what = 'mountHole',
+    example = "mountHole('M2', 10, 5) or mountHole('M2', 10, 5, { fit: 'close' })";
   if (o == null || typeof o !== 'object' || Array.isArray(o))
     throw new Error(`${what}: the options are an object ({ fit, d, keepout }), not ${shown(o)}: ${example}`);
   const known = ['fit', 'd', 'keepout', 'set', 'sets'],
@@ -68,7 +80,7 @@ export function mount(thread, x, y, o = {}) {
   try {
     m = fixingModel(thread, {}, { sets: o.sets });
   } catch (e) {
-    throw new Error(`${what}: ${String(e.message).replace(/^fixingModel: /, '')}`);
+    passOn(e, `${what}: ${reason(e, 'fixingModel')}`);
   } // (a name that is no thread, a thread with no rule set)
   if (m.item !== 'thread')
     throw new Error(
@@ -100,6 +112,13 @@ export function mount(thread, x, y, o = {}) {
     fit: o.d != null ? 'given' : fit,
   };
 }
+/**
+ * The old name of mountHole, kept for one release (#490): @rulecad/motors' mount cuts a motor's mount into a part,
+ * and means another thing, so this one is mountHole.
+ * @deprecated use mountHole
+ * @type {typeof mountHole}
+ */
+export const mount = mountHole;
 
 // An MX switch, PCB mount: two pins, the centre post and the two fixing pegs
 export function mx(name, x, y, m, sch = {}) {
@@ -121,7 +140,9 @@ export function mx(name, x, y, m, sch = {}) {
   }; // the housing's footprint on the board
 }
 
-// A Raspberry Pi Pico on header pins, USB at the back (+y): pins 1 to 20 down its left edge, 21 to 40 up its right
+/**
+ * A Raspberry Pi Pico on header pins, USB at the back (+y): pins 1 to 20 down its left edge, 21 to 40 up its right
+ */
 export function pico(name, x, y, p, sch = {}) {
   const pins = [];
   for (let n = 1; n <= 40; n++) {
@@ -143,12 +164,17 @@ export function pico(name, x, y, p, sch = {}) {
   };
 }
 // Where a Pico pin is, from its centre
+/**
+ * Where a Pico's pin is, from its centre: pins 1 to 20 down its left edge, 21 to 40 up its right.
+ */
 export const picoPin = (n, p) => {
   const left = n <= 20,
     i = left ? n - 1 : 40 - n;
   return { x: ((left ? -1 : 1) * p.pin_rows) / 2, y: (19 / 2 - i) * p.pin_pitch };
 };
-// The Pico's GPIO pins down one edge: [{ pin, gpio }]
+/**
+ * The Pico's GPIO pins down one edge: [{ pin, gpio }]
+ */
 export const picoGpio = (side) =>
   Object.entries(loadRuleSet('pico').rules[`gpio_${side}`].pins).map(([pin, gpio]) => ({ pin: Number(pin), gpio }));
 
@@ -213,9 +239,11 @@ export function hybridSwitch(name, x, y, m, c, sch = {}) {
     courtyard: { w: Math.max(m.pcb_body, c.pcb_body), h: Math.max(m.pcb_body, c.pcb_body) },
   };
 }
-// A DO-35 axial diode (a 1N4148: d, the do35 rules) lying flat between its two leads, bent down 0.3 in apart: cathode
-// on the left (a square pad, and the band on its body), anode on the right, turned by rotation. Its 3D model is the body
-// and the leads, through the board (thickness) and trimmed below it
+/**
+ * A DO-35 axial diode (a 1N4148: d, the do35 rules) lying flat between its two leads, bent down 0.3 in apart: cathode
+ * on the left (a square pad, and the band on its body), anode on the right, turned by rotation. Its 3D model is the
+ * body and the leads, through the board (thickness) and trimmed below it
+ */
 export function do35(name, x, y, d, { rotation = 0, thickness = 1.6, sch = {}, mpn = '1N4148', layer = 'top' } = {}) {
   const h = d.pitch / 2,
     bl = d.body_length / 2,
@@ -254,9 +282,11 @@ export function do35(name, x, y, d, { rotation = 0, thickness = 1.6, sch = {}, m
   }; // bent down through the board
 }
 
-// A single-row 0.1 in strip's 3D model, for header() parts (its pins along the part's y, as header() lays them):
-// kind 'socket', a female socket's body (height tall) on the board; 'pins', a male header's spacer on the board and its
-// pins above it (pin_above past the spacer) and through it
+/**
+ * A single-row 0.1 in strip's 3D model, for header() parts (its pins along the part's y, as header() lays them): kind
+ * 'socket', a female socket's body (height tall) on the board; 'pins', a male header's spacer on the board and its
+ * pins above it (pin_above past the spacer) and through it
+ */
 export function stripModel(
   n,
   {

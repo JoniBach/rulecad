@@ -32,8 +32,26 @@ import {
   bendT,
   PANEL_DEFAULTS,
 } from './panel.mjs';
-import { isNum, shown, mm2 as mm, r3, up, finding, ruleAt, passOn, reason } from '@rulecad/fixings/internal';
+import {
+  isNum,
+  shown,
+  mm2 as mm,
+  r3,
+  up,
+  finding,
+  ruleAt,
+  passOn,
+  reason,
+  rethrowUnloaded,
+} from '@rulecad/fixings/internal';
 import { refuse } from '@rulecad/fea';
+import { needThreads } from './catalogue.mjs';
+/**
+ * @typedef {import('./profile.mjs').FrameModel} FrameModel a part's model: its kind, name, figures and findings
+ */
+/**
+ * @typedef {import('./profile.mjs').Solid} Solid a JSCAD solid (geom3)
+ */
 
 const { polygon, cylinder } = jscad.primitives,
   { extrudeLinear } = jscad.extrusions,
@@ -50,7 +68,10 @@ const arc = (cx, cy, r, a0, a1, n = 16) =>
     return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
   });
 
-/** The working figures of the door's parts, each with what it rests on. */
+/**
+ * The working figures of the door's parts, each with what it rests on.
+ * @type {Record<string, import('@rulecad/fixings/internal').Rule>}
+ */
 export const DOOR_DEFAULTS = {
   pin: rule(
     'M4',
@@ -117,7 +138,7 @@ export const DOOR_DEFAULTS = {
   ),
   open: rule(
     120,
-    '°',
+    'deg',
     'How far a door opens where nothing else is said',
     'default',
     'A working figure of @rulecad/frames: past square, short of laying it back on the frame',
@@ -133,8 +154,8 @@ export const DOOR_DEFAULTS = {
  * the clearance from the axis. Sized from a named load across the pin by beam formulas to about twice the margin. The
  * frame's leaf prints as it lies, the door's leaf face down; the pin's hole lies as a teardrop.
  * @param {string | object} profile the hinge beam's @param {{ sheet: number, face?: string, thread?: string, nut?: string, pin?: string, screw?: string, load?: number, printer?: object, material?: string | object, given?: object }} o
- *   sheet: the door's thickness; pin: the pin's thread (default M3); screw: the thread through the door (default M3)
- * @returns {object} its model: standoff (the door's inner face over the beam's), axis [y, z], edge (the door's hinge-side edge, y), screws, hardware, grams, margin
+ *   sheet: the door's thickness; pin: the pin's thread (default M4, DOOR_DEFAULTS.pin); screw: the thread through the door (default M3, DOOR_DEFAULTS.door)
+ * @returns {FrameModel} its model: standoff (the door's inner face over the beam's), axis [y, z], edge (the door's hinge-side edge, y), screws, hardware, grams, margin
  */
 export function hingeModel(profile, o = {}) {
   const what = 'hingeModel';
@@ -154,6 +175,7 @@ export function hingeModel(profile, o = {}) {
     pfx = fixingModel(pin);
     dfx = screwOf(what, dsc, 'button', k.pr);
   } catch (e) {
+    rethrowUnloaded(e);
     passOn(e, `${what}: pin and screw are threads, as 'M3' (got ${shown(pin)}, ${shown(dsc)}): ${reason(e)}`);
   }
   const ph = screwOf(what, pin, 'cap', k.pr).hd,
@@ -334,7 +356,7 @@ export function hingeModel(profile, o = {}) {
 
 /**
  * A hinge's leaves: part 'frame' (as it prints, which is as it lies) or 'door' (face down to print); pose 'fit' puts
- * the door's leaf where it sits with the door closed. @param {object} m @param {{ part?: 'frame' | 'door', pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object}
+ * the door's leaf where it sits with the door closed. @param {object} m @param {{ part?: 'frame' | 'door', pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {Solid}
  */
 export function hinge(m, o = {}) {
   if (m?.fitting !== 'hinge')
@@ -426,7 +448,7 @@ export function hinge(m, o = {}) {
  * on its side, its outline the first layer, its pilots lying as teardrops.
  * @param {{ sheet: number, thread?: string, span?: number, load?: number, printer?: object, material?: string | object }} o
  *   sheet: the door's thickness, for the screws' length; span: between the screws (default 64)
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function handleModel(o = {}) {
   const what = 'handleModel';
@@ -536,7 +558,7 @@ export function handleModel(o = {}) {
   });
   return m;
 }
-/** A handle's solid: on its side to print, or fitted (pose 'fit', its feet on the door at z = 0). @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object} */
+/** A handle's solid: on its side to print, or fitted (pose 'fit', its feet on the door at z = 0). @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {Solid} */
 export function handle(m, o = {}) {
   if (m?.fitting !== 'handle')
     refuse('frames.kind', `handle: give a handle's model (handleModel), not ${shown(m)}`, { field: 'model', got: m });
@@ -564,7 +586,7 @@ export function handle(m, o = {}) {
  * on top that turns over the door's edge to hold it shut. Shown at rest, turned over the door. It prints tab down.
  * @param {string | object} profile @param {{ sheet: number, standoff: number, edge?: number, face?: string, thread?: string, nut?: string, load?: number, printer?: object, material?: string | object, given?: object }} o
  *   standoff: the door's inner face over the beam's (a hinge's); edge: the door's edge, from the slot's line (default a clip's)
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function latchModel(profile, o = {}) {
   const what = 'latchModel';
@@ -664,7 +686,7 @@ export function latchModel(profile, o = {}) {
   });
   return m;
 }
-/** A latch's solid: tab down to print, or fitted and turned over the door (pose 'fit'). @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {object} */
+/** A latch's solid: tab down to print, or fitted and turned over the door (pose 'fit'). @param {object} m @param {{ pose?: 'print' | 'fit', printer?: object, ops?: object }} [o] @returns {Solid} */
 export function latch(m, o = {}) {
   if (m?.fitting !== 'latch')
     refuse('frames.kind', `latch: give a latch's model (latchModel), not ${shown(m)}`, { field: 'model', got: m });
@@ -702,7 +724,7 @@ export function latch(m, o = {}) {
  * strike. The tower's top stops the washer's thickness and a half millimetre under the door. It prints on its side.
  * @param {string | object} profile @param {{ standoff: number, edge?: number, magnet?: number[], face?: string, thread?: string, nut?: string, printer?: object, material?: string | object, given?: object }} o
  *   standoff: the door's (a hinge's); edge: the door's edge from the slot's line (default the head's room); magnet: [diameter, thickness]
- * @returns {object} its model
+ * @returns {FrameModel} its model
  */
 export function magnetCatchModel(profile, o = {}) {
   const what = 'magnetCatchModel';
@@ -726,11 +748,14 @@ export function magnetCatchModel(profile, o = {}) {
     sc = screwOf(what, sd.thread, 'button', k.pr),
     w = sd.cell,
     wall = r3(up(3 * k.line, 0.1));
+  // (every thread it may try is loaded first, or all are named at once: issue #509)
+  needThreads(['M3', 'M4', 'M5', 'M6', 'M8', 'M10'], what);
   const washers = ['M3', 'M4', 'M5', 'M6', 'M8', 'M10']
       .map((t) => {
         try {
           return washerModel(t);
-        } catch {
+        } catch (failed) {
+          rethrowUnloaded(failed);
           return null;
         }
       })
@@ -750,6 +775,7 @@ export function magnetCatchModel(profile, o = {}) {
   try {
     seat = seatOf({});
   } catch (e) {
+    rethrowUnloaded(e);
     // (no seller's pull for that size, fixings.pull, is drawn with a pull of 1 N, and said so; anything else is refused)
     if (e?.code !== 'fixings.pull') passOn(e, `${what}: ${reason(e, 'magnetSeatModel', 'magnetModel')}`);
     seat = seatOf({ pull: 1 });
@@ -904,7 +930,7 @@ export function magnetCatchModel(profile, o = {}) {
   );
   return m;
 }
-/** A magnet catch's solid: on its side to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, printer?: object, ops?: object }} [o] @returns {object} */
+/** A magnet catch's solid: on its side to print, or fitted. @param {object} m @param {{ pose?: 'print' | 'fit', tongues?: boolean, printer?: object, ops?: object }} [o] @returns {Solid} */
 export function magnetCatch(m, o = {}) {
   if (m?.fitting !== 'magnet-catch')
     refuse('frames.kind', `magnetCatch: give a magnet catch's model (magnetCatchModel), not ${shown(m)}`, {

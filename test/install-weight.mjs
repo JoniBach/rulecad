@@ -5,7 +5,7 @@
 //   node test/install-weight.mjs <project folder>
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { startedDirectly } from '../scripts/started.mjs';
 
 // The limits, with room to spare over a fresh install of the version after 0.12.0, measured in December 2026: 90 packages, 109 MB on disk,
 // in 12 seconds (23 MB of it TypeScript, which several of tscircuit's libraries name as a peer). Before, with tscircuit
@@ -101,7 +101,7 @@ export function folderBytes(dir) {
   return total;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (startedDirectly(import.meta.url)) {
   const dir = process.argv[2];
   if (!dir) throw new Error('say which installed project to weigh: node test/install-weight.mjs <folder>');
   const lock = JSON.parse(fs.readFileSync(path.join(dir, 'package-lock.json'), 'utf8')),

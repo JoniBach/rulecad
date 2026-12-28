@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/smooth",
-  "version": "0.4.3",
+  "version": "0.4.5",
   "description": "Autorouted circuit-board tracks pulled tight: wiggles, detours and doubling-backs straightened wherever the straight run keeps its clearance. Only bend points are dropped, so ends, vias and every other track stay put. Works on Circuit JSON (tscircuit) or plain geometry.",
   "type": "module",
   "exports": {
@@ -33,7 +33,7 @@
     "url": "git+https://github.com/JoniBach/rulecad.git",
     "directory": "packages/smooth"
   },
-  "homepage": "https://github.com/JoniBach/rulecad/tree/main/packages/smooth#readme",
+  "homepage": "https://jonibach.github.io/rulecad/docs/smooth/",
   "bugs": {
     "url": "https://github.com/JoniBach/rulecad/issues"
   },
@@ -41,6 +41,6 @@
     "test": "node --test"
   },
   "dependencies": {
-    "@rulecad/fea": "^0.8.0"
+    "@rulecad/fea": "^0.10.0"
   }
 }

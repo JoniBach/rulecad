@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { workspace, object, remove } from './helpers.mjs';
+import { workspace, object, remove, testDesign } from './helpers.mjs';
 
 const WINDOWS = process.platform === 'win32';
 // A link to a folder: a junction on Windows (no extra rights needed), a symbolic link elsewhere
@@ -42,7 +42,7 @@ function released() {
     w.ws,
     'home/block',
     { name: 'block', title: 'Block', version: '0.1.0', variables: { side: { value: 10, unit: 'mm', rule: 'A side' } } },
-    "import jscad from '@jscad/modeling'\nconst { cuboid } = jscad.primitives\nexport function main (v) { return cuboid({ size: [v.side, v.side, v.side] }) }\n",
+    testDesign('cube-side'),
   );
   fs.writeFileSync(path.join(w.ws, 'projects/home/project.json'), JSON.stringify({ name: 'home', objects: ['block'] }));
   fs.writeFileSync(path.join(w.ws, '.gitignore'), 'node_modules\n.cache\n.versions\n.trusted.json\n');

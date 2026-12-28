@@ -19,7 +19,7 @@ async function answered(args) {
   const { row, pos } = parse(args);
   if (row.name !== 'help') return null;
   // (a cad.config.json that doesn't read is reported by every command but those above: cad help too)
-  if ((await import('../lib/workspace.mjs')).configError) return null;
+  if ((await import('../lib/workspace.mjs')).workspace().configError) return null;
   return pos[1] ? commandHelp(pos[1]) : helpText();
 }
 

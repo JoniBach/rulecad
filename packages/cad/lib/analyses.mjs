@@ -3,9 +3,10 @@
 // and volume as findings, and a report of each written next to the previews (Markdown, and the same as JSON). Moved
 // here from the cad command's own file (issue #498), so that a program other than the command gets the same findings.
 // It prints nothing: it gives findings, and writes only the reports and pictures it names in them.
-import path from 'node:path';
-import { fmt, evaluate } from './rules.mjs';
-import { WS, paths } from './workspace.mjs';
+import path from '#path';
+import { fmt } from './rules.mjs';
+import { evaluateNamed } from './expressions.mjs';
+import { wsRoot, paths } from './workspace.mjs';
 import { writeOutput } from './own-files.mjs';
 import { analysePart, readProblem, picture, settledFinding } from './optimise.mjs';
 
@@ -138,6 +139,7 @@ export async function analyses(b, d, tag = '') {
     if (typeof v !== 'number') throw new Error(`analysis: "${n}" isn't a number`);
     return v;
   };
+  const num = (x) => evaluateNamed(x, lookup, Object.keys(b.values));
   const all = [];
   for (const a of b.object.analysis || [])
     all.push(
@@ -146,17 +148,11 @@ export async function analyses(b, d, tag = '') {
         if (!part) return [{ level: 'fail', text: `analysis: no part "${a.part}"`, code: 'fea.part' }];
         // A part drawn in its print orientation, turned back into the problem's frame: rotated (degrees about x, then y,
         // then z, as JSCAD's rotate), then moved
-        const turn =
-          (a.rotate || []).map((x) => evaluate(x, lookup)).some(Boolean) ||
-          (a.move || []).map((x) => evaluate(x, lookup)).some(Boolean);
+        const turn = (a.rotate || []).map(num).some(Boolean) || (a.move || []).map(num).some(Boolean);
         const turned = turn
-          ? place(
-              part.triangles,
-              (a.rotate || [0, 0, 0]).map((x) => evaluate(x, lookup)),
-              (a.move || [0, 0, 0]).map((x) => evaluate(x, lookup)),
-            )
+          ? place(part.triangles, (a.rotate || [0, 0, 0]).map(num), (a.move || [0, 0, 0]).map(num))
           : part.triangles;
-        const cell = a.cell != null ? evaluate(a.cell, lookup) : undefined;
+        const cell = a.cell != null ? num(a.cell) : undefined;
         const r = await analysePart(turned, d.project, a.problem, { cell }),
           m = r.material;
         // A check of the check: with a cell given, the part is analysed again on cells a quarter bigger, and how much each
@@ -174,8 +170,8 @@ export async function analyses(b, d, tag = '') {
             };
           });
         }
-        const limit = a.max_deflection != null ? evaluate(a.max_deflection, lookup) : null;
-        const minSafety = a.min_safety != null ? evaluate(a.min_safety, lookup) : null;
+        const limit = a.max_deflection != null ? num(a.max_deflection) : null;
+        const minSafety = a.min_safety != null ? num(a.min_safety) : null;
         let out = null;
         if (r.dim !== 3) {
           // a flat part's picture: its cells as analysed, with the supports and loads
@@ -213,7 +209,11 @@ export async function analyses(b, d, tag = '') {
             stress: c.stress,
             ...(limit != null ? { limit } : {}),
           };
-          const refs = { problem: a.problem, part: part.name, ...(out ? { picture: path.relative(WS, out) } : {}) };
+          const refs = {
+            problem: a.problem,
+            part: part.name,
+            ...(out ? { picture: path.relative(wsRoot(), out) } : {}),
+          };
           const least = Math.min(safety ?? Infinity, fatigue ?? Infinity),
             judged = strengthJudged(least, minSafety, safety);
           // A peak beside a support or load is said, with the peak away from the cells beside them: there a hold on a few
@@ -268,7 +268,7 @@ export async function analyses(b, d, tag = '') {
           });
         const grams = m.density ? ` (${fmt((r.volume / 1000) * m.density)} g of ${m.name})` : '';
         if (a.volume != null) {
-          const want = evaluate(a.volume, lookup),
+          const want = num(a.volume),
             tol = a.tolerance ?? 0.01,
             off = (r.volume - want) / want;
           found.push({
@@ -349,9 +349,9 @@ export async function analyses(b, d, tag = '') {
         );
         found.push({
           level: 'info',
-          text: `report (${grid}): ${path.relative(WS, report)}`,
+          text: `report (${grid}): ${path.relative(wsRoot(), report)}`,
           code: 'fea.report',
-          refs: { report: path.relative(WS, report) },
+          refs: { report: path.relative(wsRoot(), report) },
         });
         return found;
       })()),

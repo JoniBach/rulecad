@@ -54,7 +54,7 @@ function history(problem) {
 
 const RECORDED = {
   compliance: '3b68de7aae5be0f46e5be3f606a52466efb9b56cbd6672535ebb7b48f211e03b',
-  mechanism: 'dd6d5cbfbcd2d5cc31efd146bad2439f97e8aed20e4320b47dd779001444b62f',
+  mechanism: 'c089b6f304e443585a8b055d525d16544f889a65ad1ca4db69679ab89f995f3d', // (again with issue #651: steps half as long)
   vent: '7136d8a4f65f2a3c02ab97b4c2a7bdbcfbad2e714583dd54133cd3c7bfc2d48f',
 };
 
@@ -64,7 +64,7 @@ const RECORDED = {
 // a part in ten thousand
 const LOOSE = {
   lightest: { steps: 40, compliance: [410.8317, 145.4204] },
-  worst: { steps: 10, compliance: [0.1523332, 0.09649987] },
+  worst: { steps: 10, compliance: [0.1523332, 0.1167145] }, // (the second again with issue #651: steps half as long)
 };
 
 const PROBLEMS = {

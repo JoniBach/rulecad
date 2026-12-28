@@ -2,15 +2,15 @@
 // plane, the margins' figures), a step file, the wires' routes, and the build page (shopping list with the beams' cut
 // list, each beam's cut-and-drill sheet, plates, wiring sheet, assembly steps, a frame's build from bars to square,
 // machine settings).
-import fs from 'node:fs';
-import path from 'node:path';
+import fs from '#fs';
+import path from '#path';
 import { sheetFrame } from '@rulecad/robots';
 import { compactSteps, placeItems, jointValues } from '@rulecad/model-link';
 import { paths } from './workspace.mjs';
 import { host } from './host.mjs';
 import { accuracyOf, sample, chainOf } from './task.mjs';
 import { machineOf } from './machine.mjs';
-import { shoppingList, materialOf } from './list.mjs';
+import { shoppingList } from './list.mjs';
 import { carriedMasses } from './motors.mjs';
 import { beltLoads, loadsOn } from './belts.mjs';
 import { cutListOf, sheetFile } from './beams.mjs';
@@ -105,7 +105,7 @@ export function taskData(s, findings) {
       ? placeItems(s.motion, s.jointValues ?? jointValues(s.motion, s.motion.pose ?? undefined))
       : null,
     loads = [
-      ...(worlds ? carriedMasses(s, worlds, materialOf(s.project)) : [])
+      ...(worlds ? carriedMasses(s, worlds) : [])
         .filter((m) => m.kg > 0)
         .map((m) => ({ item: m.item, at: m.point.map(r), mass: m.kg })),
       ...loadsOn(s)

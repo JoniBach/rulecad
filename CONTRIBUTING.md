@@ -12,13 +12,20 @@ your printer or your parts. If you measured something:
 - **Open an issue** with the "Correct a rule" form. Say what you measured, how (calipers, a test print), and what you
   got. That alone is enough.
 - **Or a pull request**: change the value in `packages/rules/<set>.json`, set `"kind": "measured"`, and say how in
-  `"rule"` and where in `"source"`. Set `"checked"` to the date.
+  `"rule"` and where in `"source"`. Set `"checked"` to the date. Then run `node scripts/trust-note.mjs`: it counts the
+  figures by kind into the README's "How far to trust the numbers", and `test/trust-note.test.mjs` fails until the
+  count is current (so does a rule added or removed, and a reading added to a bench ledger). Run
+  `node scripts/rule-modules.mjs` too and commit the `<set>.mjs` it writes: the libraries read each set from that
+  module, made from its `.json`, and `packages/rules/test/modules.test.mjs` fails until it matches. A new set (or a
+  set renamed) for fixings, frames or motors also needs `node scripts/rule-index.mjs`, which writes the index each of
+  those packages loads its sets by (`packages/<name>/rule-index.mjs`) and cad's import of them all
+  (`packages/cad/lib/kit-sets.mjs`): commit those too. `test/rule-index.test.mjs` fails until they match.
 
 Kinds, from most to least trusted: `measured` (you checked it), `spec` (the maker's or a standard body's own document,
 named in the source), `community` (a widely used figure from anyone else: a shop's listing, a wiki, KiCad's library, a
-layout convention), `default` (a setting that works), `derived` (read off someone else's model: check it against the
-real thing), `estimate`. The rules README ("How far to trust a value") gives each in full, and a test holds every
-published value to these.
+layout convention), `default` (a setting that works), `derived` (worked out from other figures, or read off someone
+else's model: check it against the real thing), `estimate`. The rules README ("How far to trust a value") gives each in
+full, and a test holds every published value to these.
 
 ## Reporting a fault or a print
 
@@ -28,6 +35,12 @@ published value to these.
   a part came out a different size, did not fit, or failed where the checks passed it. It asks for the design, the
   printer, the plastic, and what you measured against what the design says.
 
+Each form puts a label on its reports: `bug` for these two, `rules` for "Correct a rule". When a form names a label
+the repository does not have, GitHub leaves it off without a word and the report arrives unlabelled. So the labels the
+forms use are kept in one list, `.github/labels.yml`: a new label goes on the list and in the repository together (on
+GitHub: Issues, Labels, New label), and `test/community-labels.test.mjs` fails on a form that names a label the list
+lacks.
+
 ## Code
 
 ```sh
@@ -35,35 +48,83 @@ git clone https://github.com/JoniBach/rulecad && cd rulecad
 npm install
 npm test               # every package, with node:test (scripts/test.mjs; the slowest few are skipped, see below)
 npm run test:browser   # the model page, the docs site and every package's entries in headless Chrome (needs Chrome or Chromium)
-test/fresh-install.sh  # the packages installed as a stranger gets them: no lockfile
+test/fresh-install.sh  # the packages installed as a stranger gets them: no lockfile; create-rulecad run through npm
+npm run format         # lay the code out, before each commit
+npm run lint           # then the lint
 ```
 
 A pull request opens with a checklist of the rules below (`.github/pull_request_template.md`): tick each that applies,
 or say why it does not.
 
+### Running one test
+
+`npm test` runs every test file, which takes over an hour on a laptop, most of it `cad`'s. While you work, run the
+files your change bears on, and leave the whole of it to CI:
+
+- One file: `node --test packages/gears/test.mjs`. The test script takes file names too, as many as you give:
+  `npm test -- packages/gears/test.mjs` (or `node scripts/test.mjs packages/gears/test.mjs`) runs only those, with the
+  time limit CI gives each file, and refuses a name it cannot find. Until issue #492 it handed a file's name to
+  node --test ahead of every other file, so naming one ran them all: in an older checkout, use `node --test`.
+- One test in a file, by its name or a part of it:
+  `node --test --test-name-pattern="a yoke" packages/cad/test/fasten.test.mjs`.
+- A test marked SLOW (below) is skipped unless `RULECAD_SLOW_TESTS` is set:
+  `RULECAD_SLOW_TESTS=1 node --test packages/cad/test/examples.test.mjs`.
+- The browser tests one file at a time, the same way: `node --test test/exports.browser.mjs` (every small package in a
+  browser), `test/viewer.browser.mjs` (the model page), `test/viewer-faults.browser.mjs` (what the model page says
+  when its script fails partway or a download cannot be made), `test/docs.browser.mjs` (the docs site) and
+  `test/live.browser.mjs` (the live view), `test/cad-core.browser.mjs` (cad's core set in a page) and
+  `test/cdn.browser.mjs` (every small package from servers that behave as esm.sh and jsDelivr do) and
+  `test/worker.browser.mjs` (the `./worker` entries of printcheck, fit, fea and topopt, packed, with no import map). They need Chrome or Chromium, and skip without one; set `CAD_CHROME` to
+  its path where they do not find it.
+- On a machine with little memory, give `--test-concurrency=2`, so that no more than two files run at once.
+
+### How the code is written
+
+Plain JavaScript modules (`.mjs`), their types written in JSDoc, tested with `node:test`, and no build step: what is
+in the repository is what runs.
+
 - The layout of the code is the formatter's: run `npm run format` before you commit (Prettier, 120 columns, single
   quotes, set in `.prettierrc.json`). It formats every `.mjs` and `.js` under `packages`, `test`, `scripts` and `docs`,
-  and CI's quick job fails on any line it would write differently (`npm run format:check`). `npm run format` runs the
-  formatter twice, as on a long chain of calls its first layout is not yet its last; if the check still names a file,
-  run it again. It leaves alone the designs copied into people's workspaces (`packages/create-rulecad/template`,
-  `packages/create-rulecad/machines`, `packages/cad/templates`) and the examples, which keep the designs' own style,
-  and made files (`.prettierignore`).
+  and the first of CI's two quick jobs fails on any line it would write differently (`npm run format:check`).
+  `npm run format` runs the formatter twice, as on a long chain of calls its first layout is not yet its last; if the
+  check still names a file, run it again. It leaves alone the designs copied into people's workspaces
+  (`packages/create-rulecad/template`, `packages/create-rulecad/machines`, `packages/cad/templates`) and the examples,
+  which keep the designs' own style, and made files (`.prettierignore`).
   To leave the formatting commit out of `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
-- Then the lint: `npm run lint` (ESLint, rules in `eslint.config.mjs`), which CI's quick job runs after the format
+- Then the lint: `npm run lint` (ESLint, rules in `eslint.config.mjs`), which the same job runs after the format
   check. It reads the same files, and fails on a name declared and never used, an empty block (an empty `catch` hides a
   failure: say in a comment inside it why there is nothing to do), an object with the same key twice, a name that hides
-  one from an outer scope, and a function over complexity 30 (more than 30 paths through it: split it into named
-  functions). In `packages/cad/lib`, a function named as one of cad's shared helpers (`mm`, `mm2`, `top`, `isNamed`
-  and the vector sums, written once in `lib/helpers.mjs`) fails too: import it from there. Faults that were there
-  before the lint came in are listed per file and rule in `eslint-suppressions.json`, so only new code is held to the
-  rules (it lists only shadowed names and complexity: there
-  are no old unused names, empty blocks or repeated keys left, and none may be listed). Never add to that list by
-  hand; when you fix one of its faults the lint says so, and `npm run lint -- --prune-suppressions` takes it off. The
-  one exception: when you move or rename a listed file, rename its entry in the list to match, as its old faults are
-  not new. In `@rulecad/fixings` no line may run past 120 columns, comments and texts included: write a long finding
-  in pieces joined by `+` (a test's title may run on, as the formatter keeps it on its line).
+  one from an outer scope, a name used that nothing defines (an import removed or never written), and a function over
+  complexity 30 (more than 30 paths through it: split it into named functions). The examples (`examples/`), which the
+  formatter leaves in the designs' own style, are linted for two of these only, a name never used and an empty block:
+  makers copy them, and a figure worked out and never used there may be a step that was lost, so remove the name or put
+  the step back (`test/lint-examples.test.mjs`). The names Node or a browser gives without an import (`process`,
+  `document`) are listed in `eslint.config.mjs`, only those the code uses: one list for the pages and workers a browser
+  runs (the docs site's, the viewer's, the packages' Web Worker entries) and one for everything else, which Node runs. A
+  new one is added there with the code that first needs it. In `packages/cad/lib`, a function named as one of cad's
+  shared helpers (`mm`, `mm2`, `top`, `isNamed` and the vector sums, written once in `lib/helpers.mjs`) fails too:
+  import it from there. Faults that were there before the lint came in are listed per file and rule in
+  `eslint-suppressions.json`, so only new code is held to the rules (it lists only shadowed names and complexity: there
+  are no old unused names, empty blocks or repeated keys left, and none may be listed, nor may an undefined name). Never
+  add to that list by hand; when you fix one of its faults the lint says so, and `npm run lint -- --prune-suppressions`
+  takes it off. The one exception: when you move or rename a listed file, rename its entry in the list to match, as its
+  old faults are not new. In `@rulecad/fixings`, and in fea's `fea.mjs` and `layout.mjs`, no line may run past 120
+  columns, comments and texts included: write a long finding in pieces joined by `+` (a test's title may run on, as the
+  formatter keeps it on its line).
 - A small package is one `.mjs` file, or a few, each documented at the top and with JSDoc on what it exports (types
-  are made from that: `npm run types` fails on a module whose declarations wouldn't be published).
+  are made from that: `npm run types` fails on a module whose declarations wouldn't be published). After making
+  them, `npm run types` compiles a strict TypeScript project that imports every export of every typed package, with
+  the declarations themselves checked (no `--skipLibCheck`), and each ```` ```ts ```` block in their READMEs the same
+  way (`scripts/types-consumer.mjs`): an option a function reads that its `@param` leaves out, or a type that names
+  something that does not exist, fails it. Type a table of figures with an explicit `@type` (a `Record`), or it is
+  declared as a namespace. The main modules of frames, gears and printcheck start `// @ts-check`, so their JSDoc is
+  checked against the code as the declarations are made. cad's library subpaths and pcb are typed too (the packages
+  typed, in the order they are made, are `TYPED` in `scripts/types-guard.mjs`). No exported function may come out
+  with `any` as a whole parameter or return type, as one does when its JSDoc block is missing or cut off from it (a
+  comment or a `const` between the two): those there were in December 2026 are listed in
+  `scripts/types-any-allowed.json`, and `npm run types` fails on a new one, and on one put right that is still listed,
+  so the list only shrinks. Name what a function gives rather than `object`: frames' `FrameModel`, a `Solid` (a JSCAD
+  geom3, `import('@jscad/modeling').geometries.geom3.Geom3`), the kit's `Finding`.
 - A check gives findings in the kit's one shape, `{ level, text, code, values?, refs?, ... }`, its level `pass`, `info`
   (a note, neither a pass nor a fault), `warn` or `fail`. The type is written once, in `scripts/finding-type.mjs`, and
   `npm run types` copies it into each package that gives findings as `finding-type.mjs` (committed and shipped, so no
@@ -71,6 +132,32 @@ or say why it does not.
   the shape out; a package that comes to give findings is added to the list in `scripts/types.mjs`, and
   `test/findings-shape.test.mjs` fails when a copy differs from the source. A test or filter that looks for faults
   reads `warn` and `fail`, not "anything but `pass`", which would count the notes.
+- Input a library cannot take is refused in one way: `refuse(code, text, { field, got })`, written once in
+  `packages/fea/refuse.mjs` (issue #481). It throws an Error whose message is `text`, in plain words, and which
+  carries for programs the `code` (`'<package>.<what>'`, as `fea.grid`), the `field` refused and the value it `got`. A
+  program branches on the code and the field, never on the words. fea, flexures, topopt and frames throw through it
+  (the lint fails a plain `throw new Error(...)` in fea, flexures and topopt); fixings, which does not depend on fea,
+  keeps a copy in `packages/fixings/util.mjs`, held to the same shape by `test/refusal-shape.test.mjs`; `cad` throws
+  its `CadError` (`packages/cad/lib/errors.mjs`), which carries a code the same way. A package that still throws a
+  plain Error moves onto `refuse` when it is next changed.
+- Every code, a finding's or a refusal's, is listed in its package's `codes.mjs` with what it means and what to do
+  about it (issue #503). `node scripts/codes.mjs` fails on a code the source gives that the list lacks, or one the
+  list holds that nothing gives any more; `node scripts/codes.mjs --write` then writes the page of every code,
+  `docs/guides/finding-codes.md`. A new code goes in the list in the same pull request.
+- One statement to a line, and a step with a name rather than a long expression: where a condition or a sum runs past
+  a line, give its parts names (`const reach = ...`, `const clear = ...`). Comments say why, in plain words, and a
+  module starts with a few lines on what it is for.
+- Names that live long say what they are (`fastenOf`, `profileModel`, `printer`). A name of one letter is for a short
+  scope, and a few recur across the kit with one meaning each:
+  - `d`: a design as found in the workspace (`locate(ref)` in `packages/cad/lib/design.mjs`: its project, name,
+    source and JSON);
+  - `b`: what building it gave (`build(d)`: its parts and their models);
+  - `s`: a built assembly (`buildAssembly(ref)` in `packages/cad/lib/assembly.mjs`: its JSON as `s.a`, its parts,
+    objects and motion);
+  - `f`: a check's findings sink, called as `f(level, text, ...)`, which adds one finding to the list;
+  - `p`: the parameters a part's function is given, and `m` the model made from them;
+  - `e`: an error caught; `o`: an object of options; `i`, `j`, `k`: counters; `lo` and `hi`: a box's two corners.
+  Any other one-letter name is set a line or two above where it is used; one used further away than that gets a word.
 - The small packages depend on nothing but each other, and run in browsers as well as Node. Two tests hold that
   promise. `test/zero-deps.test.mjs` (in `npm test`) reads every module they ship, subpaths included, for anything of
   Node's (`node:` imports, `require`, `process`, `Buffer`, `__dirname`, `__filename`, `import.meta.resolve`), and for
@@ -80,14 +167,59 @@ or say why it does not.
   line before it: `<!-- not run in a browser: needs a routed board's Circuit JSON -->`. A Node-only extra, offered
   under a path of its own and never imported by its package's main entry, is named in `NODE_ONLY` in
   `test/browser-promise.mjs` (today only `@rulecad/fea/threads`).
+- Every JavaScript block of every package's README runs with node as written, as a reader who copies it into a file
+  of their own runs it: `packages/<name>/test/readme.test.mjs` hands the README to `scripts/readme-blocks.mjs`, which
+  runs each block in a folder of its own and, where a ```` ```text ```` block follows it, holds it to printing exactly
+  that. So a block imports what it uses and sets up what it reads (the kit's rule sets as plain values, through
+  `@rulecad/variables`' `resolve`, as the shapes README shows). A block that cannot run says why on a line just above
+  it, `<!-- no-run: the file's shape, not code to run -->`; one that takes minutes says so,
+  `<!-- slow: about seven minutes -->`, and runs with the slowest tests (its package's readme test passes `SLOW`).
+  `node scripts/readme-blocks.mjs packages/<name>/README.md` gives each block's verdict, slow ones included.
 - Every package, and the root, states one lowest Node in its `engines`: `>=22.13`, which CI tests exactly (Node
   22.13.0) beside the newest 24. Below 22.13 the sandbox that `cad` runs designs in cannot start, so no `cad` command
   works there: `cad` says so in one line and stops (`packages/cad/lib/node-version.mjs` reads the floor from cad's
-  `engines`). `@rulecad/pcb` states `>=24`, because two libraries it draws with, `circuit-to-svg` and
-  `jscad-electronics`, state Node 24. `test/engines.test.mjs` holds every package to that, and fails when anything a
+  `engines`). `@rulecad/pcb` states `>=24`, because a library it draws with, `circuit-to-svg`, states Node 24
+  (`test/pcb-leftovers.test.mjs` fails once it no longer does: name what else needs it, or lower pcb's floor).
+  `test/engines.test.mjs` holds every package to that, and fails when anything a
   package installs (its dependency closure in `package-lock.json`) needs a newer Node than the package states: raise
   the floor everywhere, or list the package there as an exception with its reason, and say the new number in the
   READMEs.
+- A script in `scripts/` that is both run as a command and loaded by tests asks `startedDirectly(import.meta.url)`,
+  from `scripts/started.mjs`, before it does its work, and never compares `process.argv[1]` with its own path itself.
+  Started through a linked folder (macOS's `/tmp` is one) the two paths differ as written, and a script that compared
+  them ended at once, reporting success having done nothing (issue #877); the helper follows both to the file they
+  name. `test/scripts-started.test.mjs` fails on a script that reads the path itself.
+- Plain words in messages and docs: say what happened and what to do, for people who aren't programmers too.
+- Designs are code: rulecad never runs code from a link, a rule file or a layout, and nothing may change that.
+- **Code written from someone else's.** Write from papers, standards and datasheets, not from someone else's code.
+  Code translated from another program stays under that program's licence, whatever this repository's licence says:
+  only translate code whose licence lets you, and then give it an entry in the package's `THIRD-PARTY.md` (naming the
+  file, the original, its copyright and its licence text) and list that file in the package's `files`. Say so at the
+  place in the code too, in words such as "ported from". `test/notices.test.mjs` fails on any source that mentions a
+  port, or a translation, with no such entry, and on any package installed with cad or pcb whose licence is not one
+  of the usual permissive ones (MIT, ISC, BSD, Apache-2.0, CC0, 0BSD, MPL-2.0) until it is named, with the reason
+  it is accepted, in `test/licence-exceptions.mjs` (take its entry out again when the package is no longer installed:
+  `test/pcb-leftovers.test.mjs` fails on one left behind). Never commit a copy of code whose authors reserve its
+  rights, even as a test aid: keep it outside the repository and say in the test where its numbers came from.
+
+### Pull requests
+
+- One concern to a pull request: one fault put right, or one thing added, with its tests, its documents and its change
+  notes. Something else you noticed on the way is an issue of its own, or a pull request of its own.
+- Small enough to review in one sitting: aim for a few hundred changed lines at most, not counting files a script
+  writes (`docs/guides/finding-codes.md`, the copies of `finding-type.mjs`) or a test's fixture. A larger piece
+  of work goes in as a series of pull requests, each of which leaves `main` working, rather than as one; say in the
+  first what the rest will do.
+- Each one is based on `main` and goes into `main`, never into another pull request's branch: when that branch merges
+  first, a pull request aimed at it never reaches `main`.
+- It merges only when the `tests` check has passed on top of the current `main` (below, "Protecting `main`"). Two pull
+  requests that each pass alone can break `main` together, as #601 and #604 did. So when `main` has moved since the
+  check ran, bring the branch up to date (the "Update branch" button, or `git fetch origin && git merge origin/main`
+  and a push), let the check run again, then merge. Each merge costs the next pull request one more run: bring up to
+  date the one that merges next, not every open one.
+
+### Tests
+
 - New behaviour comes with a test. Fix a bug with a test that failed before the fix. New tests go in a file of their
   own (`packages/<name>/test/<topic>.test.mjs`, or `test/<topic>.test.mjs` across packages) rather than at the end of a
   package's `test.mjs`, so two pull requests don't add at the same place.
@@ -95,7 +227,9 @@ or say why it does not.
   start, `cad new`, the command line), `commands` (the table of commands in `lib/commands.mjs`: help, and the
   options each command takes), `check`, `edit` (`cad set`, `add`, `move`, `remove`), `links`, `clone`, `fasten`,
   `measure`, `sandbox`, `assembly`, `mechanisms`, `holds`, `optimise`, `motors`, `gears`, `machine`, `build` (`cad
-  order`, `plates`, `kit`), `examples` (TUTORIAL.md and EXAMPLES.md replayed), `versions`, `frame`, `fittings`,
+  order`, `plates`, `kit`), `examples` (TUTORIAL.md and EXAMPLES.md replayed), `docs-guides` (the
+  guides on frames, machines and pilots in `docs/guides` replayed through `guide-replay.mjs`: a guide's command or figure
+  that changes changes there too), `versions`, `frame`, `fittings`,
   `guides`, `frame-checks`, `frame-sizing` and `printed-beams`, each `<name>.test.mjs`. Add a test to the file of its
   command, or start a new file for a new one. A new command is a row in the table of commands
   (`packages/cad/lib/commands.mjs`: its usage, its help, the options it takes) and its run function in `RUN` in
@@ -115,14 +249,30 @@ or say why it does not.
   `workspace()` of its own, nor start `bin/cad.mjs` itself, nor remove a folder with an `fs.rmSync` of its own:
   `split.test.mjs` and `runner.test.mjs` in `packages/cad/test/` fail if one does. To find every
   run that fails at once, run the tests with `CAD_TEST_AUDIT=<file>`: each is listed in the file, with its test's line.
+- **Codes first, one golden message per command, designs as files** (issue #462). A test reads a finding by its
+  `code`, `values` and `refs`, and a refusal by its `code` and `field`, and matches only the key phrase of the words
+  (`/4 mm of plastic round its middle/`), never the whole sentence: the code says what was found and the values what
+  was measured, while the words stay free to be improved. A test that pins a sentence whole breaks when it is reworded
+  or a rule set is added, far from the change. The one exception is each command's golden message: one assert per
+  command matches the full wording of its main message, so that a change to it is seen and reviewed, and the line
+  before that assert says `// golden message: <command>` (for `cad check`, one per check: `check frame.tip`).
+  `test/long-matches.test.mjs` fails on an `assert.match`
+  whose written-out pattern is over 120 characters anywhere else, and on two golden messages for one command in a
+  package. Figures are compared with `relClose(got, want, share, what)` (within a share of the hand sum) or
+  `absClose(got, want, tol, what)` (within a tolerance in the figure's units), and findings picked with
+  `byCode(findings, code)` and `firstByCode(findings, code)`, from `test/assert.mjs`, rather than a copy of one's own.
+  A design a cad test builds is a real JSCAD file in `packages/cad/test/fixtures/` (written in the designs' own style,
+  as `packages/cad/templates` are), given to `object()` or `write()` as `testDesign('<name>')` from
+  `packages/cad/test/helpers.mjs`; only a design made from the test's own figures stays in the test, in a template
+  literal. A file is written into a workspace with helpers' `write(ws, file, x)` and a script run with node through
+  its `runNode(step, args, { cwd, env })`, rather than an `fs.mkdirSync` and `fs.writeFileSync` or an `execFileSync`
+  of the test's own: `runNode` fails the test with the step and all the script printed, and stops it if it hangs.
 - A test never writes into the kit's own folders. To run cad on one of the kit's designs (the bench in
   `examples/bench`, say), copy its workspace, or the parts of it the test needs, into the `workspace()` first: cad
   copies each kit rule set a design reads into the workspace's `rules/` folder, so a run in `examples/bench` itself
   leaves files there that later tests and commits pick up (issue #839). After each part of the tests CI runs
   `node scripts/stray-files.mjs`, which fails the part and names each file under `examples/` or `packages/` that is
   new, changed or deleted and not in a `.gitignore`; run it yourself after a test you are writing.
-- Run one file's tests alone: `node --test packages/cad/test/fasten.test.mjs`; one test in it:
-  `node --test --test-name-pattern="a yoke" packages/cad/test/fasten.test.mjs`.
 - A check is tested on what it should fail as well as on what it should pass. A new check, or a fix to one, adds a
   seeded defect to `test/defects/`: a small mesh or design wrong in exactly one way, the finding it must give, and a
   good twin (the same shape made right) that must pass. `test/defects/README.md` shows how. A seeded defect for a
@@ -135,47 +285,94 @@ or say why it does not.
   gives only as a note or a pass (`mesh.ratio`, `poses`) has no fault to build: those are the `notes` in
   `test/check-codes.json`. A new one goes there only with a test that holds it at pass or info (the guard checks),
   and a code there that a test comes to expect at fail or warn is taken off it (`--prune`).
-- **How CI runs the tests.** Each platform's test files are shared out over three jobs that run side by side
-  (`npm test -- --shard 2/3` runs the second part on your machine), and a quick job runs the files that take under 18
-  seconds (`npm test -- --quick`) for a first verdict in a few minutes. `scripts/test.mjs` shares the files out by how
-  long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick one. Every run
-  lists, in its summary on GitHub (each job's "The slower test files"), the minutes each file of 0.3 minutes or more
-  took beside its time in the table. When the quick job warns that a quick file has grown slow, add that file to the
-  table with its time; when one part runs much longer than the others, refresh the table from three recent runs on
+- **How CI runs the tests.** The test files are shared out over three jobs that run side by side
+  (`npm test -- --shard 2/3` runs the second part on your machine): on Linux, on both Nodes, for every pull request and
+  every push to `main`, and on macOS and Windows for a push to `main`. Two quick jobs, side by side, run the files
+  that take under 18 seconds for a first verdict in a few minutes: half of them each
+  (`npm test -- --quick --shard 1/2` and `2/2`; `npm test -- --quick` runs them all on your machine). The first of the
+  two runs the format check, the lint and the guard on finding codes before its tests. `scripts/test.mjs` shares the
+  files out by how long each took on CI, from the table at its top (`MINUTES`), and a file not in the table is a quick
+  one. Every run lists, in its summary on GitHub (each job's "The slower test files"), the minutes each file of 0.3
+  minutes or more took beside its time in the table. When a quick job warns that a quick file has grown slow, add that
+  file to the table with its time. Any run warns of a file that took more than twice its time in the table (three
+  times on Windows, which is slower at starting processes). One slow runner can do that, so act when run after run says
+  it: find what made the file slow, or give it its new time.
+  As one job the quick files took five to ten minutes by 26 December 2026, with about 470 of them, which is why they
+  run in two: each half takes about three to five minutes and is stopped at twelve, about twice its time on a slow
+  runner (`timeout-minutes` in `.github/workflows/test.yml`). A quick file that hangs is stopped there after five
+  minutes (`--file-minutes 5`), so that the job fails naming it before its own limit, which names no file.
+  When one part runs much longer than the others, refresh the table from three recent runs on
   `main` (the Linux, Node 24 parts: the median of the three for each file) and say in the comment above it which runs
   they were. A file's tests run one after another, and node --test starts a part's files in the order of their names, so
   a part takes at least as long as its slowest file, and longer when that file's name comes late: keep a slow command's
   tests apart from its quick ones, in a file of their own, and split a file that takes more than about ten minutes on CI
   into files of their own that share their fixture through a helper module (as
-  `packages/flexures/test/lamina-catapult-fixture.mjs` does). The three macOS parts are a job of their own that starts
-  once the quick job has passed (GitHub has few macOS runners, and a pull request that fails the quick job need not hold
-  three). When GitHub has no macOS runner for a part, it cancels the part after about 25 minutes in the queue; the
+  `packages/flexures/test/lamina-catapult-fixture.mjs` does). The macOS tests are a job of their own that starts
+  once both quick jobs have passed (GitHub has few macOS runners, and a pull request that fails a quick job need not
+  hold one). When GitHub has no macOS runner for a part, it cancels the part after about 25 minutes in the queue; the
   `tests` check then passes if everything else passed, and says "macOS did not run: GitHub had no runner" in its log and
   in the run's summary (`scripts/ci-verdict.mjs` reads the run's jobs to tell such a part from one that ran and failed,
   which still fails the check). Rerun the cancelled parts (`gh run rerun <run id> --failed`) when your change could
   behave differently on macOS; the nightly slow tests are the backstop.
+- **macOS and Windows on a pull request.** A pull request runs only the quick files there, in one job each: GitHub runs
+  20 of this account's jobs at once, five of them on macOS, and with several pull requests open the full spread kept
+  every one waiting. What is lost: a fault that shows only on macOS or Windows, in a file of the table (`MINUTES`), is
+  found by `main`'s run after the merge, not before it. Publishing waits for that run to pass, so such a fault never
+  reaches npm, but it is the next thing to put right. When your change could behave differently there (how a process is
+  started, a path, a file's line ends) and a slower test covers it, or it mends such a fault, label the pull request
+  `every platform` and push again: the run then tests every file on both, as `main`'s does. A quick file can take
+  longer on these machines: only the Linux quick jobs warn of one grown slow, and a file slow only on them stays out of
+  the table, or it would no longer run there on a pull request. (The other warning, of a file that took more than
+  twice its time in the table, is given there too: it names only files the table already holds.)
 - **Time limits on test files and the processes they start.** `scripts/test.mjs` stops a test file that runs past its
   limit, with every process it started, and the run fails, naming the file in the log and in the job's summary (issue
   #798: a file that hung held its part until CI cancelled the job, 50 minutes in, and the log never said which).
-  A file's limit is five times its minutes in `MINUTES`, ten minutes at least, and 160 minutes in the nightly run of
-  the slowest tests; a file stopped while it waited on a process it had started says which command and from which line
-  of the test. On a slower machine, or to follow a file in a debugger, give one limit for every file instead:
+  A file's limit is five times its minutes in `MINUTES`, ten minutes at least (five in the quick jobs), and 160
+  minutes in the nightly run of the slowest tests (twice the slowest time seen on macOS, whose runners differ the
+  most: read the times above `SLOW_LIMIT` in the script before you lower a limit); a file stopped while it waited on a
+  process it had started says which command and from which line of the test. On a slower machine, or to follow a file in a debugger, give one limit for every file instead:
   `npm test -- --file-minutes 30` (or `RULECAD_TEST_FILE_MINUTES=30`; 0 for none). Within a file, every process a
   cad test starts through `packages/cad/test/helpers.mjs` (`runCad`, the `cad()` of `workspace()`, and `runNode` for
   a script run with node) is stopped past eight minutes unless the test gives its own `timeout`, and the test then
   fails with the step and everything the process printed (`RULECAD_TEST_PROCESS_MINUTES` changes it; 150 minutes in
   the nightly run). A test that starts a process another way gives it a `timeout` and `killSignal: 'SIGKILL'`.
+  Stop a run with Ctrl+C, or end the script's process, and it ends the tests it started and removes its temporary
+  folders before it stops (not on Windows when the process is ended from outside, which gives it no chance to).
+- **Count the work, not the clock.** A test that something is quick holds it to the work it did, counted (layers
+  measured, cells looked at, a refusal made before anything was built, told by its message), not to a time: a time
+  budget, or a ratio of two times, fails on a busy runner or under coverage for no fault of the change (issue #453:
+  printcheck's 80 mm cube took 29 s of its 20 s budget under coverage). Times go in `scripts/bench.mjs`, which
+  `npm test` does not run: `node scripts/bench.mjs` on a quiet machine, before and after a change that could make one
+  of its cases slow. Some older tests still hold a generous time as a guard against a hang; do not add more.
+- **Coverage and KiCad, weekly.** Once a week `.github/workflows/coverage.yml` measures how much of each quick
+  package's code its tests run (`node scripts/coverage.mjs`, `--only fit` for one package) and fails when a package's
+  branch coverage falls under its floor in that script. pcb's tests of what it hands to KiCad skip where KiCad is not
+  installed, as on the test workflow's runners; `.github/workflows/kicad.yml` installs KiCad on Linux and runs pcb's
+  tests with it, on each pull request that changes pcb and once a week.
 - **Tests that run nightly.** The slowest end-to-end tests are skipped on pull requests: the EXAMPLES.md walk-through
   (`packages/cad/test/examples.test.mjs`, about half an hour alone), the bench's quadruped checked whole as
   `leg/crawl` and `leg/quadruped` (`packages/cad/test/bench-leg-crawl.test.mjs` and `bench-leg-quadruped.test.mjs`,
-  about half an hour each) and the fresh `--machine arm`, `leg` and `frame` workspaces checked from end to end
+  about half an hour each), the frames and machines guides replayed (`packages/cad/test/docs-guides.test.mjs`, a few
+  minutes each) and the fresh `--machine arm`, `leg` and `frame` workspaces checked from end to end
   (`packages/create-rulecad/test.mjs`, three to five minutes each). They run every night on `main` on every platform,
-  and on any pull request that changes a CHANGELOG (a release pull request), EXAMPLES.md, those test files or the
+  and on any pull request that changes a CHANGELOG (a release pull request), EXAMPLES.md, those guides, those test files or the
   bench's leg project (`.github/workflows/slow-tests.yml`). To run them on your machine, set `RULECAD_SLOW_TESTS=1`
   (`RULECAD_SLOW_TESTS=1 node --test packages/cad/test/examples.test.mjs`), or run `npm test -- --slow`, which runs the
   files that hold them, with it set. A test that takes several minutes and checks the same as quicker ones can be marked
   the same way: give it the option `SLOW` (from `packages/cad/test/helpers.mjs` in cad's tests), as in
   `test('...', SLOW, () => { ... })`. A fault only these tests catch shows in the nightly run, not on the pull request.
+- **create-rulecad's checks: each push and nightly.** On each push: the initializer's options and refusals
+  (`packages/create-rulecad/test/options.test.mjs` and `packages/create-rulecad/test.mjs`), every printed part of the
+  arm and the leg checked with no failure and no warning at every size offered that changes it
+  (`packages/create-rulecad/test/stranger.test.mjs`, with `packages/create-rulecad/test/arm-sizes.test.mjs` for the
+  parts the arm's sheet changes), the frame's sizes standing (`packages/create-rulecad/test/sizes-stand.test.mjs`), and
+  the `fresh-install` job (`test/fresh-install.sh`, on Node 22.13.0 and 24), which runs the packed create-rulecad
+  through `npm exec` as `npm create rulecad` would, refuses the form without `--`, installs an arm's and a leg's
+  workspace from their own `package.json` with no link to this repository's modules, and checks a part of each.
+  Nightly (`.github/workflows/slow-tests.yml`, the tests marked SLOW): the whole assemblies, `arm/arm` with its plot,
+  `leg/stand` with its step of a gait, and each `frame/box` offered, every printed part of the arm at every sheet
+  (`packages/create-rulecad/test/arm-sizes.test.mjs`), and `arm/arm` from cold under a 1 GB heap with the cad process's
+  peak memory under 1 GB (`packages/cad/test/assembly-memory.test.mjs`).
 - **The examples sweep.** Every night, `cad check` runs on every object and assembly in `examples/` and what each says
   at warn or fail (its codes, not its words or figures) is compared with `examples/expected-findings.json`, which gives
   the reason for each one (`scripts/examples-sweep.mjs`, run by `test/examples-sweep.test.mjs` among the slow tests; the
@@ -196,17 +393,6 @@ or say why it does not.
   temporary folder, about 20 s and 900 MB), or the summary says it was not. It keeps a copy of each commit it builds in
   the system's temporary folder: copies unused for a day go at its next run, and `--clean` removes them all. A
   pull request labelled "no size change" fails when the table has a row. Its tests are `test/dimension-diff*.test.mjs`.
-- Plain words in messages and docs: say what happened and what to do, for people who aren't programmers too.
-- Designs are code: rulecad never runs code from a link, a rule file or a layout, and nothing may change that.
-- **Code written from someone else's.** Write from papers, standards and datasheets, not from someone else's code.
-  Code translated from another program stays under that program's licence, whatever this repository's licence says:
-  only translate code whose licence lets you, and then give it an entry in the package's `THIRD-PARTY.md` (naming the
-  file, the original, its copyright and its licence text) and list that file in the package's `files`. Say so at the
-  place in the code too, in words such as "ported from". `test/notices.test.mjs` fails on any source that mentions a
-  port, or a translation, with no such entry, and on any package installed with cad or pcb whose licence is not one
-  of the usual permissive ones (MIT, ISC, BSD, Apache-2.0, CC0, 0BSD, MPL-2.0) until it is named there with the reason
-  it is accepted. Never commit a copy of code whose authors reserve its rights, even as a test aid: keep it outside the
-  repository and say in the test where its numbers came from.
 
 ## Releasing
 
@@ -224,9 +410,31 @@ bump: minor
 - What changed, for someone upgrading a workspace. Say whether any printed size moved, and why.
 ```
 
-`bump` is `patch` (the default) for fixes and `minor` for anything new; in the design format, a change that breaks an
-existing design or an earlier print's fit is major, and is a version change made by hand. `title` is a few words for
-the release's heading.
+`bump` is `patch` (the default) for fixes and `minor` for anything new, and for any change that newly fails a design
+that passed or refuses input that was taken, even when it is the fix for a fault: a patch never stops a design
+building ([STABILITY.md](STABILITY.md) gives the whole policy, and which packages are stable). In the design format, a
+change that breaks an existing design or an earlier print's fit is major, and is a version change made by hand.
+`title` is a few words for the release's heading.
+
+The headings a note's entries go under are `### Added` (something new), `### Changed` (something that works
+differently), `### Deprecated` (something that still works but will go: say what to use instead, and keep it working
+for at least one minor), `### Removed` (something deprecated in an earlier minor, now gone) and `### Fixed`, with
+`### Printed sizes that moved` where a size moved. The release groups every note's entries under these headings in
+the package's CHANGELOG, and the version's GitHub Release opens with that section.
+
+**The upgrading line.** What someone upgrading has to do, or that there is nothing to do, is a paragraph of its own that
+begins `Upgrading:`. It belongs to the entries above it under the same heading, so write it as one paragraph, after the
+last of them. A note with entries under two headings writes one under each heading that needs it. The release keeps each
+note's entries and their upgrading paragraph together, and under each heading it puts first the notes that have one: an
+entry with none would read as covered by the next note's "nothing to change".
+
+- Where a note has several headings and only one upgrading paragraph, at its very end, the release takes it to speak of
+  what changed, and moves it to the end of the note's `### Changed` entries (or `### Deprecated`, or `### Removed`,
+  whichever the note has). If you mean what is under the last heading, write one under `### Changed` too.
+- It stays where you wrote it under `### Printed sizes that moved`, and in a note with none of those three headings.
+- The release cannot place one that closes a note with two of those three headings, one with no entry above it, or one
+  with entries below it under the same heading. It refuses to run, and the change-note check (below) fails first, on
+  the pull request, naming the note and the paragraph.
 
 Each `changes` folder keeps a `README.md`, which is not a note: the release leaves it, and the folder, in place. (When a
 release emptied the folder, git forgot it, and a pull request rebased across that release had its note moved beside
@@ -241,7 +449,8 @@ of the tests, and with it the `tests` check: without a note no release carries t
 unpublished. Tests, the `changes` folder's README and files outside `packages/` need no note, and neither does a release
 pull request or a new package (their versions change). For a change nobody installing the package would notice (a
 comment, a typo in a README), label the pull request `no change note` and re-run the failed jobs: the job reads the
-labels when it runs. `node scripts/notes-check.mjs --base origin/main` runs the same check on your branch. When a
+labels when it runs. The job also fails on a note the release would refuse: one it cannot read, or one whose upgrading
+line it cannot place (above); the label does not excuse that. `node scripts/notes-check.mjs --base origin/main` runs the same check on your branch. When a
 release goes out with notes still waiting (a pull request merged after the release branch was made), the publish run
 warns and names them: their changes went out in the release's files, and the next release's CHANGELOG names them.
 
@@ -253,7 +462,15 @@ node scripts/release.mjs             # versions, CHANGELOG sections, the notes r
 node scripts/release.mjs --help      # the options; it refuses any other and changes nothing
 ```
 
-and opens it as the release pull request. A package whose dependency's new version its range no longer allows is
+and opens it as the release pull request. A release is made under Node 24, whose npm 11 is the one the workflows use:
+npm 10 writes `package-lock.json` another way, so under any other npm the script stops before it writes anything, and
+says so (`--no-install` leaves the lockfile alone). The `lockfile` job of the tests holds every pull request to the same:
+it fails when `npm install` under Node 24 would change `package-lock.json`, or when it has lost any of its `libc` fields,
+which npm 10 leaves out and npm 11 does not put back. `node scripts/lockfile-check.mjs` under Node 24 looks. To put the
+file right, take `main`'s (`git checkout origin/main -- package-lock.json`), then run
+`npm install --package-lock-only --ignore-scripts` under Node 24.
+
+A package whose dependency's new version its range no longer allows is
 released too, as following it, and so is a package that bundles a released one: the viewer copies printcheck, robots
 and model-link into its site when it is packed, so its `package.json` lists them under `bundles`, and it is released
 with every release of theirs. The release reads ranges as npm does (`^1.2.3`, `^0.2.3` for 0.2 only, `^0.0.3` for
@@ -261,7 +478,10 @@ with every release of theirs. The release reads ranges as npm does (`^1.2.3`, `^
 any other form rather than guess. It raises a released package's caret, tilde and exact ranges on another released
 package to the new version, keeps any other range that allows it, and refuses, writing nothing, one that does not.
 `create-rulecad` keeps cad's range in its code (`const CAD` in `index.mjs`, the cad a new workspace gets): the release
-raises it as it raises a range in `package.json` (the list is `PINS` in `scripts/release.mjs`). Before it plans
+raises it as it raises a range in `package.json` (the list is `PINS` in `scripts/release.mjs`). The example
+workspaces (`examples/bench/package.json`, `examples/thin-picro/package.json`) are not packages and are never released,
+but they name the kit's packages a copy of them installs: the release raises their ranges on a released package the
+same way, and checks their lowest versions against npm with the rest (`EXAMPLES` in `scripts/release.mjs`). Before it plans
 anything, a dry run or a real one asks npm for the versions of every package an internal range names, and refuses
 while a range's lowest version (`0.3.0` in `^0.3.0`) is one npm does not have: such a range promises a version nobody
 can install. Ranges are not raised on every release, only those of packages released together, since raising one
@@ -278,18 +498,29 @@ order (`.github/workflows/publish.yml`):
    was set by an earlier commit: when it is still not on npm, it goes out from this commit only if the package's files
    are the same as at the commit that set it; otherwise it is left out, and the publish job fails once it has
    published the rest (below). A run never publishes a version below the one npm gives as latest, so a late run of an
-   older release can't set npm back.
+   older release can't set npm back. Each question the plan asks npm is given 60 seconds (`RULECAD_NPM_SECONDS`
+   changes it): when npm does not answer, the plan stops and names the package it asked about, and nothing is
+   published, rather than the job waiting until GitHub cancels it with no word on why. Run it again when npm answers.
+   The releases job below asks npm the same way, and stops the same way, naming the package.
 3. **Publishing.** Only then does the publish job run, in the GitHub environment `npm-publish`. It is the only job
    that can publish to npm; it installs with `npm ci --ignore-scripts` (no dependency's install script runs there) and
    runs no tests, since they have passed already. Each version goes out with provenance. It fails, after publishing
    what it can, for a package new to npm (below) and for a version left out because its files have changed since its
    release: a red run, not a warning in a green one, so no release is lost unnoticed.
 4. **The GitHub Releases.** A last job, which can write to the repository but cannot publish, makes a release for each
-   version that went out, tagged at the tested commit: the one that was published. npm can take several minutes to
+   version that went out, tagged at the tested commit: the one that was published. Its notes are the version's section
+   of the package's CHANGELOG at that commit, with the commits that changed the package since its last release below
+   it (a version with no section gets the commits alone, and its notes say so). npm can take several minutes to
    list a version it has just accepted, so the job asks again every half minute, for up to ten minutes over the whole
    run, and says in its log how long each version took to appear. A version still not listed by then gets no release
    and the job fails, naming it; once npm lists it, choose "Re-run failed jobs" on the run to make the missing
    releases (only those are made).
+
+**A version that never reached npm** (a release whose publish run failed, then was overtaken by the next) leaves a
+CHANGELOG section nobody can install. `node scripts/changelog.mjs --fold --dry-run` names each one, from npm's list
+of the package's versions, and without `--dry-run` moves it into the section of the next version npm has, under the
+same headings, with a line saying so; open the result as a pull request. The docs site's "What's new" page
+(`docs/whats-new/`) shows the newest section of every CHANGELOG.
 
 **While a release is being published** (from its merge until its publish run has finished, about an hour), other
 pull requests may merge as usual: the release's run publishes the release commit's own files, so nothing merged after
@@ -321,6 +552,11 @@ A **blocked release** starts again in one of these ways:
 - To see what a run would publish without publishing anything, start it on another branch:
   `gh workflow run publish.yml --ref <branch>`. It runs the plan, and stops there.
 
+The package table on the front page (README.md) is written from each package's `package.json`: after adding a
+package, or changing one's description or dependencies, run `node scripts/readme-table.mjs` (`test/readme-table.test.mjs`
+fails until you do). A description is 300 characters at most, and a package's `homepage` is its page on the
+documentation site, `https://jonibach.github.io/rulecad/docs/<folder>/`.
+
 A **new package** has to be published once by hand first: npm only lets the workflow publish packages that already
 exist. The workflow notices one before publishing anything and prints the commands (publish it, run `npm trust` for
 it, then re-run the same publish run). Run them one at a time: each asks for two-factor in the browser. `scripts/trust.sh`
@@ -343,11 +579,41 @@ README on GitHub may describe functions the installed version lacks. Re-run that
 publish a new package by hand. When npm cannot be reached it fails saying so, having checked nothing: run it again later.
 
 **Protecting `main`.** A ruleset in the repository's settings (Settings, Rules, Rulesets) lets a pull request merge
-only when the `tests` check has passed: a job of `test.yml` that passes only when the quick job and every part of the
-tests on every platform (Linux on Node 22.13.0 and 24, macOS, Windows) passed, or a macOS part found no runner and
-the check says so (above), so the ruleset names one check, whatever the parts are called. A failed or cancelled `tests`
-check blocks the merge. Where the ruleset isn't set up yet, keep to the same rule by hand: never merge with a `tests`
-check that failed or was cancelled.
+only when the `tests` check has passed: a job of `test.yml` that passes only when both quick jobs, the `change-notes` and
+`lockfile` jobs and every part of the tests that ran on each platform (Linux on Node 22.13.0 and 24, macOS, Windows)
+passed, or a macOS part found no runner and the check says so (above), so the ruleset names one check, whatever the parts are called. A failed or cancelled
+`tests` check blocks the merge. The same rule has a box, "Require branches to be up to date before merging": ticked, it
+blocks a pull request whose check ran before `main` last moved. (GitHub's merge queue, which would bring each one up to
+date by itself, is offered only to repositories an organization owns, and this one is a person's.) Where the ruleset
+isn't set up yet, keep to the same rules by hand: never merge with a `tests` check that failed or was cancelled, or
+that ran on an older `main`.
+
+## The wiki
+
+The wiki's pages (the reviews and the progress reports, at https://github.com/JoniBach/rulecad/wiki) are edited in
+`wiki/`: one `.md` file to a page, named as the wiki names it. `Home.md` is the front page, and a link to another page
+is that page's file name without `.md`. A change to a page goes through a pull request like any other change. Once it
+is on `main`, the workflow `.github/workflows/wiki.yml` copies the folder to the wiki with `scripts/wiki-publish.mjs`,
+in a commit that names `main`'s commit. To start it by hand: `gh workflow run wiki.yml`.
+
+- An edit made on the wiki itself to a page the folder holds is overwritten by the next publish. Make the edit in
+  `wiki/` instead.
+- A page that is only on the wiki is left alone, and the publish names it in its log: a page is never deleted by a
+  publish. To bring such a page under review, add its file to `wiki/`. To remove a page, take its file out of `wiki/`,
+  then delete the page on the wiki.
+- `wiki/` holds pages and nothing else. A sub-folder, a link or a file that is not `.md` stops the publish before it
+  writes anything, and `test/wiki-publish.test.mjs` fails on the pull request that adds one.
+- Two names that differ only in the case of their letters (`Home.md`, `home.md`) stop the publish too, whether both
+  are in `wiki/` or one is on the wiki. Windows and macOS keep one file for the two, and Linux keeps two.
+- Git changes no line end in `wiki/` on any machine (`.gitattributes`), so a page is published as it was written. A
+  `.gitattributes` on the wiki itself can have git change a page as it is stored there: the publish then stops, names
+  the page and publishes nothing.
+- Publishes wait for each other. GitHub keeps only one waiting and cancels it when another arrives, so a cancelled
+  `wiki` run is no fault: the later run publishes `main` as it is then.
+- The publish never runs for a pull request, and only on `main` of this repository.
+- The pages are dated reviews and reports, kept as they were written. So the tests that hold the other documents to
+  today's file names, Node versions and commands leave `wiki/` out (`test/docs-relative-links.test.mjs`,
+  `test/engines.test.mjs`, `test/create-commands.test.mjs`).
 
 ## Security problems
 

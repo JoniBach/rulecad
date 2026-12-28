@@ -11,6 +11,9 @@ import * as internal from '@rulecad/fixings/internal';
 import { holeModel, engagement, fixingModel } from '../fixings.mjs';
 import { ENGAGEMENT } from '../model.mjs';
 import { threadedHoleModel } from '../threads.mjs';
+import { load as loadFixings } from '@rulecad/fixings';
+// (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
+await loadFixings();
 
 // What each of the kit's material sets is, by what it is made of: its class, said here once by hand
 const MADE_OF = {
@@ -97,4 +100,32 @@ test("a workspace's own set is read before another name for a material", () => {
   assert.equal(materialClass('t', 'stainless', sets).cls, 'plastic');
   assert.equal(materialClass('t', 'stainless').cls, 'steel');
   assert.equal(engagement('M5', { depth: 6, material: 'stainless', sets }).class, 'plastic');
+});
+
+test("a part's material as a person writes it is read one way: the whole name, then a word of it (issue #995)", () => {
+  const { readMaterial } = internal,
+    read = (said, sets) => {
+      const got = readMaterial(said, sets);
+      return got && [got.name, got.cls];
+    };
+  assert.deepEqual(read('PLA'), ['pla', 'plastic']);
+  assert.deepEqual(read('PLA Tough'), ['pla', 'plastic']);
+  assert.deepEqual(
+    read('aluminium 6061'),
+    ['al6061', 'aluminium'],
+    "a word that names a set is taken before a class's",
+  );
+  assert.deepEqual(read('aluminium'), ['aluminium', 'aluminium'], 'a class alone names no set');
+  assert.equal(read('aluminium on steel'), null, 'two classes are not guessed between');
+  for (const nothing of ['unobtainium', '', ' ', null, undefined]) assert.equal(read(nothing), null);
+  const sets = { resin: { rules: { strength: { value: 40 }, modulus: { value: 2500 } } } };
+  assert.deepEqual(read('Resin, grey', sets), ['resin', 'plastic'], "a workspace's own set");
+  // a hyphen or a space for the underscore of a set's name, and what is left unread is told
+  for (const said of ['PA-CF', 'pa cf', 'PA_CF', 'PA-CF black'])
+    assert.deepEqual(read(said), ['pa_cf', 'plastic'], said);
+  const partly = (said) => readMaterial(said).partly;
+  for (const said of ['PETG', 'PA-CF', '6061-T6', 'aluminium 6061', 'aluminium-6061', 'stainless steel 304'])
+    assert.equal(partly(said), false, said);
+  for (const said of ['PETG-CF', 'PLA+', 'PLA Tough', 'PLA and PETG', 'PLA PETG'])
+    assert.equal(partly(said), true, said);
 });

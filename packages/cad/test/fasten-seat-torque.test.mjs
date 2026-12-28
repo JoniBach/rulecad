@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { execFileSync } from 'node:child_process';
 import { seating } from '@rulecad/fixings';
-import { workspace, fastened, BIN } from './helpers.mjs';
+import { workspace, fastened, BIN, runNode } from './helpers.mjs';
+import { relClose } from '../../../test/assert.mjs';
 
 test('fasten.seat: a cap screw on PLA given 0.45, 0.6, 0.9 and 1.1 times what its seat takes passes, warns, warns and fails', () => {
   const { ws, done } = workspace();
@@ -57,9 +57,13 @@ test('fasten.seat: a cap screw on PLA given 0.45, 0.6, 0.9 and 1.1 times what it
       ['warn'],
       seat.map((x) => x.text).join('\n'),
     );
+    assert.deepEqual([seat[0].code, seat[0].level, seat[0].values.limit], ['fasten.seat', 'warn', 35]);
+    relClose(seat[0].values.pressure, 31.4, 0.02, 'the pressure under the head');
+    assert.match(seat[0].text, /at 0\.2 N m the screw clamps with 333\.3 N, 31\.\d MPa under the head on pla/);
+    assert.match(seat[0].text, /so the head may crush the plastic under it as it is done up\./);
     assert.match(
       seat[0].text,
-      /at 0\.2 N m the screw clamps with 333\.3 N, 31\.\d MPa under the head on pla, whose strength is 35 MPa: more than half of it, and a torque's clamp scatters by a quarter to a third \(fixings\.load_margin\), so the head may crush the plastic under it as it is done up\. The seat takes 3[67]\d N, a tightening of 0\.22 N m, so tighten to 0\.11 N m at most, half that/,
+      /The seat takes 3[67]\d N, a tightening of 0\.22 N m, so tighten to 0\.11 N m at most, half that/,
     );
     assert.equal(seat[0].values.most, 0.11);
     // the washer brings it under half its strength, and is named
@@ -112,8 +116,8 @@ test("fasten.seat: a torque given for a join's button head on a beam slot's lips
     // A join gives its screw no torque: one is put on the join's fasten as built, and the fasten checked again
     const seatAt = (torque) =>
       JSON.parse(
-        execFileSync(
-          process.execPath,
+        runNode(
+          'the seatAt script',
           [
             '--input-type=module',
             '-e',
@@ -125,7 +129,7 @@ test("fasten.seat: a torque given for a join's button head on a beam slot's lips
       console.log(JSON.stringify(checkAssembly(s).filter((f) => f.code === 'fasten.seat').map(({ level, text, values }) => ({ level, text, values }))));
     `,
           ],
-          { cwd: ws, encoding: 'utf8', env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+          { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
         ),
       );
     const free = seatAt(null);

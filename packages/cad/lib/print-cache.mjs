@@ -5,28 +5,32 @@
 // values, and printcheck itself (its version and its code: an upgrade, or a change to it here, checks again).
 // CAD_NO_CACHE=1 checks afresh (and keeps what it found), as it builds afresh. Only printcheck's own check() is kept: the checks of parts printed in
 // place (lib/inplace.mjs) are run every time.
-import fs from 'node:fs';
-import path from 'node:path';
-import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { env } from './env.mjs';
+import path from '#path';
+import crypto from '#crypto';
 import { check } from '@rulecad/printcheck';
 import { paths } from './workspace.mjs';
+import { host, kitFile } from './host.mjs';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 
 // printcheck as it is here: its version and its code, read once a run
-const printcheckId = (() => {
-  const entry = fileURLToPath(import.meta.resolve('@rulecad/printcheck'));
+// (worked out the first time a check is kept or looked up, through the host: never as this module loads)
+let printcheckKept = null;
+const printcheckId = () => {
+  if (printcheckKept) return printcheckKept;
+  const entry = kitFile('@rulecad/printcheck');
   let version = '';
   try {
-    version = JSON.parse(fs.readFileSync(path.join(path.dirname(entry), 'package.json'), 'utf8')).version;
+    version = JSON.parse(host.readText(path.join(path.dirname(entry), 'package.json'))).version;
   } catch {
     // (no package.json beside it: its code alone tells one printcheck from another)
   }
-  return crypto
+  printcheckKept = crypto
     .createHash('sha256')
-    .update(`${version}\n${fs.readFileSync(entry, 'utf8')}`)
+    .update(`${version}\n${host.readText(entry)}`)
     .digest('hex');
-})();
+  return printcheckKept;
+};
 
 /**
  * printcheck's findings for a build `b` against `printer`, from .cache/print/ when the same build was checked with the
@@ -46,7 +50,7 @@ export function printFindings(b, printer, { slicer = check } = {}) {
             .createHash('sha256')
             .update(
               JSON.stringify([
-                printcheckId,
+                printcheckId(),
                 b.hash,
                 b.parts.map((p) => [p.name, p.role || 'part', p.triangles.length]),
                 b.triangles.length,
@@ -56,7 +60,7 @@ export function printFindings(b, printer, { slicer = check } = {}) {
             .digest('hex')}.json`,
         )
       : null;
-  const kept = file && !process.env.CAD_NO_CACHE ? readCacheJson(file) : undefined;
+  const kept = file && !env.CAD_NO_CACHE ? readCacheJson(file) : undefined;
   // (a kept file whose findings are not findings, each with its level and its words, is a miss: checked again)
   if (
     kept &&

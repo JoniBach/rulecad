@@ -1,5 +1,53 @@
 # Changelog: @rulecad/versions
 
+What changed in each release, for someone upgrading a workspace. This file was started after the first releases: those
+are described in their pull requests on GitHub.
+
+Where it stands: the versions of your designs, by what an earlier print still fits (`cad release` reads them through
+this package). That rule is for printed parts; the package's own version follows the kit's rule. It is experimental, as
+every rulecad package is for now ([STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md)): a patch
+only fixes faults, and a minor may change what it offers.
+
+## 0.5.0: homepage on the docs site; compare names what a snapshot lacks; the package ships its CHANGELOG.md; a written stability policy
+
+### Changed
+
+- The package's homepage, which npm links to, is now its page on the documentation site
+  (https://jonibach.github.io/rulecad/docs/versions/) instead of its folder on GitHub (#441).
+
+Upgrading: nothing to change; no printed size moves and no finding changes.
+
+- The README ends on a Stability section, linking to the kit's new stability policy (STABILITY.md): until the
+  owner names the stable parts, everything this package offers is experimental. A patch only fixes faults; anything
+  that newly fails a design or refuses input that was taken now comes in a minor, so a caret range takes fixes only.
+- The CHANGELOG opens with where the package stands.
+
+Upgrading: nothing to change; the code is as it was, and no printed size moves.
+
+### Added
+
+- Refusals carry the code `versions.input` for programs, with the field refused and what it got; it is listed in
+  `@rulecad/versions/codes`.
+
+### Fixed
+
+- `compare` given a snapshot without its `object`, `entries` or `js` says which snapshot and what it lacks (#547), not a
+  TypeError.
+
+Upgrading: nothing to change. The same snapshots compare as before, and no printed size moves.
+
+- The package now ships its `CHANGELOG.md`. Its `"files"` list left the file out, so the package on npm came without
+  it, and someone who installed it could not read what changed between versions. Each release still wrote to it, so
+  the whole record is there from this version on.
+
+Upgrading: nothing to change. No code changes, no check passes or fails differently, and no printed size moves.
+
+## 0.4.5: follows @rulecad/variables 0.9.0
+
+### Changed
+
+- Takes @rulecad/variables 0.9.0.
+
 ## 0.4.4: The README's first example runs as written, in a browser or in Node
 
 ### Changed

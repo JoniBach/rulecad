@@ -21,15 +21,15 @@
 // Its holes are read from the parts as drawn, its screws placed as reference parts, and it holds as a fit that fastens does.
 // Beams are held to each other by joins (lib/joins.mjs): { "kind": "blind", "a": "y1.a", "b": "x1.back@120" }. Each puts
 // its operations on both beams and its screws into fasten before anything is built, and is checked once it is.
-import { host, readJson } from './host.mjs';
+import { host, readJson, kitFile } from './host.mjs';
+import { env } from './env.mjs';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
-import fs from 'node:fs';
-import crypto from 'node:crypto';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { evaluate, loadRuleSet } from './rules.mjs';
+import crypto from '#crypto';
+import path from '#path';
+import { loadRuleSet } from './rules.mjs';
+import { evaluateNamed } from './expressions.mjs';
 import { estimatesFinding } from './estimates.mjs';
-import { WS, paths, printerOf, ruleSetOf } from './workspace.mjs';
+import { wsRoot, workspace, withWorkspace, paths, printerOf, ruleSetOf } from './workspace.mjs';
 import { plainName, isPlainName } from './names.mjs';
 import { refuseMalformed } from './schema.mjs';
 import { locateIn, build, readObject, jscad } from './design.mjs';
@@ -38,7 +38,10 @@ import { satisfies } from '@rulecad/versions';
 import { bounds } from '@rulecad/printcheck';
 import { closest, closestAt, inside, distanceToFace, overlapAt } from '@rulecad/fit';
 import { keys as keyCentres, readLayout } from './layout.mjs';
-import { DOFS, frame, turn, mul, inv, pathLength, jointValues, placeItems, jointMatrix } from '@rulecad/model-link';
+import { jointDriven, jointMoves, jointSlides, jointTurns } from './joint-kinds.mjs';
+import { ITEM_CARRIES, OBJECT_CARRIES, builderOf, carried, kindsOf, oneKind } from './items.mjs';
+import { JOINTS, jointType, frameMatrix as frame, jointValues, placeItems, jointMatrix } from '@rulecad/model-link';
+import { turn, mul, inv } from '@rulecad/model-link/matrix';
 import {
   gearModel,
   internalModel,
@@ -54,28 +57,29 @@ import {
   compoundEfficiency,
 } from '@rulecad/gears';
 import { ops as booleans } from '@rulecad/shapes';
-import { motorBuilt, motorDrives, shaftFits, loadsOf, motorChecks, shaftFit, axisOf } from './motors.mjs';
+import { motorDrives, shaftFits, loadsOf, motorChecks, shaftFit, axisOf } from './motors.mjs';
 import { runningChecks, seatFit, printerRules } from './seats.mjs';
 import { seatSize } from '@rulecad/shapes';
 import { wiresOf, wireChecks } from './wires.mjs';
-import { printedParts } from './list.mjs';
+import { madeParts } from './list.mjs';
+import { assumedAmong } from './materials.mjs';
 import { taskOf, taskChecks } from './task.mjs';
 import { powerChecks } from './power.mjs';
 import { loadChecks, beyond, plannedAccel } from './loads.mjs';
 import { gripChecks } from './grip.mjs';
 import { gaitOf, gaitChecks, gaitSequence } from './gait.mjs';
-import { boughtBuilt, boughtFindings, boughtSets } from './bought.mjs';
+import { boughtFindings } from './bought.mjs';
 import { orderChecks } from './order.mjs';
-import { beamBuilt, beamPlace, beamAddress, beamFindings, marksOf, framesContext } from './beams.mjs';
-import { fittingBuilt, fittingFindings, footFindings, plasticOf } from './fittings.mjs';
+import { beamPlace, beamAddress, beamFindings, marksOf, framesContext } from './beams.mjs';
+import { fittingFindings, footFindings, plasticOf } from './fittings.mjs';
 import { expandJoins, joinChecks, joinDropChecks } from './joins.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
 import { frameChecks } from './framecheck.mjs';
 import { sizeChecks } from './framesize.mjs';
 import { frameHeatChecks } from './frameheat.mjs';
-import { expandPanels, panelBuilt, panelFindings, PANEL_CHECK } from './panels.mjs';
+import { expandPanels, panelFindings, PANEL_CHECK } from './panels.mjs';
 import { expandServices, serviceFindings } from './services.mjs';
-import { expandGuides, guideBuilt, guideFindings, guideBudgetFindings } from './guides.mjs';
+import { expandGuides, guideFindings, guideBudgetFindings } from './guides.mjs';
 import { beltLoads } from './belts.mjs';
 import { slotNutChecks } from './slotnuts.mjs';
 import { frameSquareChecks, frameBuild } from './framebuild.mjs';
@@ -92,10 +96,17 @@ let fastening = null; // lib/fasten.mjs, loaded with the first assembly that has
  */
 export const REPEAT_NAMES = { items: { copy: '#', grid: '#-#' } };
 
+/**
+ * The file an assembly is kept in, from its project/name: projects/<project>/assemblies/<name>.json.
+ */
 export const assemblyPath = (ref) => {
   const [project, name] = String(ref).split('/');
   return path.join(paths.project(project), 'assemblies', `${plainName(name, 'assembly name')}.json`);
 };
+/**
+ * Whether project/name (with or without @version) names an assembly the workspace has; a path or a name that climbs
+ * out is not one.
+ */
 export const isAssembly = (ref) => {
   const [project, name] = String(ref).split('@')[0].split('/');
   return isPlainName(project) && isPlainName(name) && host.exists(assemblyPath(`${project}/${name}`));
@@ -113,7 +124,7 @@ export function assemblyOverrides(ref, set) {
   const names = Object.keys(set);
   if (!names.length) return {};
   const [project] = ref.split('/'),
-    file = path.relative(WS, assemblyPath(ref)),
+    file = path.relative(wsRoot(), assemblyPath(ref)),
     a = readJson(assemblyPath(ref));
   // (the file against its schema first, as the build reads it: a malformed list is refused by file and field)
   refuseMalformed(a, 'assembly', file, duplicateIds(a, file));
@@ -174,11 +185,38 @@ export function duplicateIds(a, file) {
   return out;
 }
 
+// A part's faces moved to where it stands, made when first read: a pose that only some checks look at (a gait's
+// frames, a sweep's steps) moves only the faces they read, and none it never reads
+function pushMoved(out, p, move, part) {
+  facesWhenRead(part, (key) => move(p[key]));
+  out.push(part);
+}
+// An object's polygons and triangles, made by make(key) when first read and kept; set, they keep what is set, as a
+// plain field would
+function facesWhenRead(o, make) {
+  const keep = (key, value) =>
+    Object.defineProperty(o, key, { value, writable: true, enumerable: true, configurable: true });
+  for (const key of ['polygons', 'triangles'])
+    Object.defineProperty(o, key, {
+      get() {
+        const v = make(key);
+        keep(key, v);
+        return v;
+      },
+      set(v) {
+        keep(key, v);
+      },
+      enumerable: true,
+      configurable: true,
+    });
+}
+
 // buildAssembly('keyboard/keycap-on-switch') -> { a, project, name, items, parts, objects, fits, requires, values, num }
 //   parts: [{ name: 'cap.cap', item, leaf, role, label, geometry, polygons, triangles, shape, m }], placed. item: the
 //   top-level item it belongs to; leaf: the object instance (key-0-0.cap), for overlap checks inside components too;
-//   shape: which built object part it is (the same for every copy), with its faces unmoved in local and localTriangles,
-//   and m its placement (a JSCAD mat4), so repeated shapes can be sent once and placed (shapes()).
+//   shape: which built object part it is (the same for every copy), with its faces unmoved in local and localTriangles
+//   (snapped, for pictures and prints) and its solid in localGeometry (as built, which overlaps are measured on), and m
+//   its placement (a JSCAD mat4), so repeated shapes can be sent once and placed (shapes()).
 //   objects: every object instance, nested ones included; fits and requires: this assembly's and its components'.
 // An item is an object ("object": "keycap") or another assembly ("assembly": "keycap-on-switch"), placed by at and
 // rotate. "repeat": { "x": { "count": "plate.cols", "step": "mx.pitch" }, "y": { … } } makes a grid of copies, with
@@ -195,7 +233,11 @@ export function duplicateIds(a, file) {
 // overrides: { itemId: { variable: value } }, set on this assembly's items by the assembly that uses it.
 // opts: { mirror: true } builds each object with its mirror settings (cad show); { assembly } builds that assembly, as
 // read, in place of the file's (cad frame --size --write checks what it would write before writing it).
-export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) {
+// opts.workspace: the workspace to build in (workspace.mjs openWorkspace), else the one the call runs in.
+export function buildAssembly(ref, stack = [], overrides = {}, opts = {}) {
+  return withWorkspace(opts.workspace, () => buildAssemblyHere(ref, stack, overrides, opts));
+}
+async function buildAssemblyHere(ref, stack, overrides, opts) {
   await measurer();
   const outer = overrides;
   const [project, name] = ref.split('/');
@@ -203,7 +245,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
   let a = opts.assembly ? structuredClone(opts.assembly) : readJson(assemblyPath(ref));
   // The file against its schema first, and each id in it once: a mistake is named by its file and field, never met later
   // as a JavaScript error naming neither (issue #523)
-  const file = `${path.relative(WS, assemblyPath(ref))}${opts.assembly ? ' (as it would be written)' : ''}`;
+  const file = `${path.relative(wsRoot(), assemblyPath(ref))}${opts.assembly ? ' (as it would be written)' : ''}`;
   refuseMalformed(a, 'assembly', file, duplicateIds(a, file));
   // A pose may set items' variables as well as joints ("cocked": { "run": -30, "action.travel": 25 }): a flexure bent
   // as the pose bends it, while the part itself is printed as drawn. The pose being built sets them on its items.
@@ -232,6 +274,10 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
   // Rule values may still be expressions (rules referring to rules): resolved on demand.
   const seen = new Set(),
     ids = [];
+  // What a name in an expression may start with: a rule set, an item, built already or not yet, or a repeated one's copy
+  const names = () => [
+    ...new Set([...Object.keys(values), ...(a.items || []).map((it) => it?.id).filter((id) => typeof id === 'string')]),
+  ];
   const lookup = (n) => {
     const path = n.split('.');
     if ((a.uses || []).includes(path[0])) seen.add(n);
@@ -242,14 +288,14 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
     let v = values;
     for (const k of path) v = v?.[k];
     if (typeof v === 'string')
-      v = evaluate(v, (k) => lookup(k.includes('.') ? k : `${path.slice(0, -1).join('.')}.${k}`));
+      v = evaluateNamed(v, (k) => lookup(k.includes('.') ? k : `${path.slice(0, -1).join('.')}.${k}`), names());
     if (typeof v !== 'number') throw new Error(`"${n}" isn't a number`);
     return v;
   };
   // An expression's value; where it fails, the field it was read from (at) is named, or else the expression itself
   const num = (x, at) => {
     try {
-      return evaluate(x, lookup);
+      return evaluateNamed(x, lookup, typeof x === 'string' ? names() : []);
     } catch (e) {
       e.message = at ? `${at}: ${e.message}` : /^is not/.test(e.message) ? `"${x}" ${e.message}` : e.message;
       throw e;
@@ -286,41 +332,17 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
   for (const [k, r] of Object.entries(a.requires || {})) requires.push({ object: k, range: r, from: ref });
   const built = new Map(); // each object or component is built once per set of values, however many copies are placed
   const source = async (it, extra) => {
-    if (it.motor) {
-      const key = JSON.stringify(['motor', it.id, it.motor]);
-      if (!built.has(key)) built.set(key, motorBuilt(it.motor, num, it.id));
+    // a motor, a bought part, a beam, a fitting, a panel or a guide's part: built as its kind says (lib/items.mjs)
+    const kind = builderOf(it);
+    if (kind?.key) {
+      const key = kind.key(it);
+      if (!built.has(key)) built.set(key, kind.build(it, { num, project }));
       return built.get(key);
     }
-    if (it.beam) {
-      const b = beamBuilt(it, num, it.id);
+    if (kind) {
+      const b = await kind.build(it, { num, project });
       if (!built.has(b.key)) built.set(b.key, b);
       return built.get(b.key);
-    } // (lib/beams.mjs)
-    if (it.fitting) {
-      const b = await fittingBuilt(it, it.id, framesContext(), plasticOf(project));
-      if (!built.has(b.key)) built.set(b.key, b);
-      return built.get(b.key);
-    } // (lib/fittings.mjs)
-    if (it.panel) {
-      const b = await panelBuilt(it, it.id);
-      if (!built.has(b.key)) built.set(b.key, b);
-      return built.get(b.key);
-    } // (lib/panels.mjs)
-    if (it._guide) {
-      const b = guideBuilt(it, it.id);
-      if (!built.has(b.key)) built.set(b.key, b);
-      return built.get(b.key);
-    } // (lib/guides.mjs)
-    if (it.bought) {
-      const key = JSON.stringify(['bought', it.id, it.bought, it.variant, it.set]);
-      if (!built.has(key))
-        built.set(
-          key,
-          boughtSets().get(it.bought) === 'motor'
-            ? motorBuilt({ model: it.bought }, num, it.id)
-            : boughtBuilt(it.bought, it, num, it.id),
-        );
-      return built.get(key);
     }
     // from: inputs worked out from items built before this one ({ "usb_y": "board.pcb.pico_y" }): numbers, in this
     // assembly's names, so a part can take a value only another part knows once it's built
@@ -351,13 +373,14 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
           )
         ).values;
       }
-      return evaluate(x, (n) => {
+      const ownFirst = (n) => {
         if (n.startsWith(`${it.id}.`)) {
           const v = own[n.slice(it.id.length + 1)];
           if (typeof v === 'number') return v;
         }
         return lookup(n);
-      });
+      };
+      return evaluateNamed(x, ownFirst, names());
     };
     const posed = {};
     for (const [k, x] of Object.entries(ownSets[it.id] || {})) posed[k] = await ownValue(x);
@@ -411,10 +434,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
   for (const it of a.items || []) {
     if (!/^[a-z][\w-]*$/.test(it.id || ''))
       throw new Error(`each item needs an id (letters, digits, - or _): got ${JSON.stringify(it.id)}`);
-    if ([it.object, it.assembly, it.motor, it.bought, it.beam, it.fitting, it.panel].filter(Boolean).length !== 1)
-      throw new Error(
-        `item ${it.id}: give one of "object", "assembly", "motor", "bought", "beam", "fitting" or "panel"`,
-      );
+    if (kindsOf(it).length !== 1) throw new Error(oneKind(it.id));
     if (!it.beam && (it.to != null || it.roll != null))
       throw new Error(
         `item ${it.id}: to and roll place a beam by its ends: place ${it.object || it.assembly || it.motor?.model || it.bought} with at and rotate`,
@@ -575,13 +595,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
         version: src.version,
         built: src.b,
         role: src.role,
-        ...(src.set ? { set: src.set } : {}),
-        ...(src.variant ? { variant: src.variant } : {}),
-        ...(src.bought ? { bought: src.bought } : {}),
-        ...(src.motor ? { motor: src.motor } : {}),
-        ...(src.beam ? { beam: src.beam } : {}),
-        ...(src.fitting ? { fitting: src.fitting } : {}),
-        ...(src.panel ? { panel: src.panel } : {}),
+        ...carried(src, OBJECT_CARRIES),
         ...(it.have === true ? { have: true } : {}),
       }); // ("have" on the object: a repeat's copies and a component's parts keep it)
       items.push({
@@ -591,7 +605,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
         built: src.b,
         version: src.version,
         role: src.role,
-        ...(src.beam ? { beam: src.beam } : {}),
+        ...carried(src, ITEM_CARRIES),
       });
     }
   }
@@ -611,20 +625,21 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
       if (src.sub) {
         for (const p of src.sub.parts) {
           if (p.role === 'support' && a.kind !== 'plate') continue;
-          out.push({
+          pushMoved(out, p, move, {
             ...p,
             name: `${id}.${p.name}`,
             item: id,
             leaf: `${id}.${p.leaf}`,
             label: `${id} ${p.label}`,
             geometry: transform(m, p.geometry),
-            polygons: move(p.polygons),
-            triangles: move(p.triangles),
             ...(p.collide ? { collide: transform(m, p.collide) } : {}),
             m: jscad.maths.mat4.multiply(jscad.maths.mat4.create(), m, p.m),
             ...(p.hardware
               ? {
                   moves: id,
+                  ...(p.hardware.castorPlate
+                    ? { hardware: { ...p.hardware, castorPlate: `${id}.${p.hardware.castorPlate}` } }
+                    : {}),
                   allow: p.allow.map((l) => `${id}.${l}`),
                   lift: jscad.maths.vec3.transform([0, 0, 0], p.lift, [...m.slice(0, 12), 0, 0, 0, 1]),
                 }
@@ -634,7 +649,7 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
       } else {
         for (const p of src.b.parts) {
           if (p.role === 'support' && a.kind !== 'plate') continue; // supports are snipped off before parts go together
-          out.push({
+          pushMoved(out, p, move, {
             name: `${id}.${p.name}`,
             item: id,
             leaf: id,
@@ -647,12 +662,11 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
             part: p.name,
             geometry: transform(m, p.geometry),
             ...(p.collide ? { collide: transform(m, p.collide) } : {}),
-            polygons: move(p.polygons),
-            triangles: move(p.triangles),
             shape: `${key}:${p.name}`,
             hash: `${src.b.hash}:${p.name}`,
             local: p.polygons,
             localTriangles: p.triangles,
+            localGeometry: p.geometry,
             m,
           });
         }
@@ -735,15 +749,10 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
     if (typeof p === 'string' && others[p]) return others[p];
     const v = jointValues(motion, p),
       moved = partsAt(placeItems(motion, v));
-    return {
-      ...s,
-      parts: moved,
-      fastened: null,
-      pose: typeof p === 'string' ? p : null,
-      jointValues: v,
-      polygons: moved.flatMap((x) => x.polygons),
-      triangles: moved.flatMap((x) => x.triangles),
-    };
+    const posed = { ...s, parts: moved, fastened: null, pose: typeof p === 'string' ? p : null, jointValues: v };
+    // (the whole assembly's faces in that pose, gathered when first read: a gait's frame reads its parts alone)
+    facesWhenRead(posed, (key) => moved.flatMap((x) => x[key]));
+    return posed;
   };
   // A stepper's torque at speed follows its driver's supply: the bought supply's volts, where the assembly has one
   // (power.mjs holds the same supply against the draw); with none, @rulecad/motors' default
@@ -806,6 +815,9 @@ export async function buildAssembly(ref, stack = [], overrides = {}, opts = {}) 
 // every pose, and --sweep moves each joint through its range, looking for parts that collide.
 const rows = (m) => [m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14]]; // JSCAD's mat4 is column-major
 const toMat4 = (r) => [r[0], r[4], r[8], 0, r[1], r[5], r[9], 0, r[2], r[6], r[10], 0, r[3], r[7], r[11], 1];
+/**
+ * The range a joint's angle takes when its type gives none, in degrees: -180 to 180.
+ */
 export const LIMITS = { angle: [-180, 180] };
 function motionOf(a, placed, num, ref, file) {
   const { translate, rotate } = jscad.transforms,
@@ -815,13 +827,15 @@ function motionOf(a, placed, num, ref, file) {
     if (!index.has(n)) throw new Error(`${what}: no item "${n}" (items: ${[...index.keys()].join(', ')})`);
     return index.get(n);
   };
-  const evalIn = (values, label) => (x) =>
-    evaluate(x, (n) => {
+  const evalIn = (values, label) => {
+    const lookup = (n) => {
       let v = values;
       for (const k of n.split('.')) v = v?.[k];
       if (typeof v !== 'number') throw new Error(`${label}: "${n}" isn't one of its numbers`);
       return v;
-    });
+    };
+    return (x) => evaluateNamed(x, lookup, Object.keys(values));
+  };
   const frameOf = (spec, ev) => {
     const at = (spec.at || [0, 0, 0]).map(ev);
     if (spec.rotate) {
@@ -903,8 +917,9 @@ function motionOf(a, placed, num, ref, file) {
     const what = `joint ${j.id}`;
     if (!j.at && !/^[a-z][\w-]*$/.test(j.id || ''))
       throw new Error(`each joint needs an id (letters, digits, - or _): got ${JSON.stringify(j.id)}`);
-    if (!Object.hasOwn(DOFS, j.type))
-      throw new Error(`${what}: type is one of ${Object.keys(DOFS).join(', ')} (got ${JSON.stringify(j.type)})`);
+    const type = jointType(j.type); // (the joint types' table, @rulecad/model-link's JOINTS: an own entry, by name)
+    if (!type)
+      throw new Error(`${what}: type is one of ${Object.keys(JOINTS).join(', ')} (got ${JSON.stringify(j.type)})`);
     const p =
         j.parent == null
           ? { item: -1, frame: frame([0, 0, 0]) }
@@ -923,15 +938,15 @@ function motionOf(a, placed, num, ref, file) {
         `${what}: ${it.id} is placed by the joint, so it can't have at, rotate, repeat${it.beam ? ', or from and to' : ''}`,
       );
     children.add(c.item);
-    const path = j.type === 'path' ? (j.path || []).map((pt) => pt.map(num)) : undefined;
-    if (path && path.length < 2) throw new Error(`${what}: a path joint needs "path": two points or more`);
-    const kinds = DOFS[j.type],
+    const path = type.needs?.includes('path') ? (j.path || []).map((pt) => pt.map(num)) : undefined;
+    if (path && path.length < 2) throw new Error(`${what}: a ${j.type} joint needs "path": two points or more`);
+    const kinds = type.dofs,
       list = (x) => (x == null ? [] : [].concat(x));
     const lo = list(j.min),
       hi = list(j.max),
       val = list(j.value);
     const dofs = kinds.map((kind, i) => {
-      const range = j.type === 'path' ? [0, pathLength(path)] : kind === 'angle' ? LIMITS.angle : null;
+      const range = type.range ? type.range({ path }) : kind === 'angle' ? LIMITS.angle : null;
       const mn = lo[i] != null ? num(lo[i], `${what}: min`) : range?.[0],
         mx = hi[i] != null ? num(hi[i], `${what}: max`) : range?.[1];
       if (mn == null || mx == null) throw new Error(`${what}: give its ${kind} a min and max`);
@@ -1067,12 +1082,13 @@ function gravityOf(a, num, file) {
 let gearsCode = null;
 function measured(a, b, centre) {
   gearsCode ||= (() => {
-    const dir = path.dirname(fileURLToPath(import.meta.resolve('@rulecad/gears')));
-    return fs
-      .readdirSync(dir)
+    // (where the host finds the kit's gears, and read through it, as design.mjs reads the helper packages' sources)
+    const dir = path.dirname(kitFile('@rulecad/gears'));
+    return host
+      .list(dir)
       .filter((f) => f.endsWith('.mjs') && f !== 'test.mjs' && !f.startsWith('.'))
       .sort()
-      .map((f) => fs.readFileSync(path.join(dir, f), 'utf8'))
+      .map((f) => host.readText(path.join(dir, f)))
       .join('');
   })();
   const file = paths.cache(
@@ -1082,7 +1098,7 @@ function measured(a, b, centre) {
       .update(JSON.stringify([gearsCode, a, b, +centre.toFixed(6)]))
       .digest('hex')}.json`,
   );
-  const kept = !process.env.CAD_NO_CACHE && readCacheJson(file);
+  const kept = !env.CAD_NO_CACHE && readCacheJson(file);
   if (kept) return kept;
   const r = contact(a, b, { centre, steps: 12 }),
     keep = { findings: r.findings, backlash: r.backlash, error: r.error };
@@ -1119,7 +1135,7 @@ function planetaries(list, joints, items, num) {
     const jointOf = (k) => joints.find((j) => j.child === k),
       moving = (k) => {
         const j = jointOf(k);
-        return j && j.type !== 'fixed' ? j : null;
+        return j && jointMoves(j) ? j : null;
       };
     const held = ['sun', 'carrier', 'ring'].filter((m) => !moving(idx[m]));
     if (held.length !== 1)
@@ -1136,15 +1152,14 @@ function planetaries(list, joints, items, num) {
       [drive, lead],
       [third, follower],
     ])
-      if (j.type !== 'revolute')
-        throw new Error(`${what}: the ${m} turns on a revolute (its joint ${j.id} is a ${j.type})`);
+      if (!jointTurns(j)) throw new Error(`${what}: the ${m} turns on a revolute (its joint ${j.id} is a ${j.type})`);
     if (follower.follow || follower.meshSpec)
       throw new Error(
         `${what}: ${follower.id} turns the ${third}, which follows the ${drive} here: give it no follow or mesh of its own`,
       );
     const planetJoints = planets.map((k) => {
       const j = jointOf(k);
-      if (!j || j.type !== 'revolute' || j.parent !== idx.carrier)
+      if (!j || !jointTurns(j) || j.parent !== idx.carrier)
         throw new Error(`${what}: planet ${items[k][0]} turns on a revolute on the carrier (${items[idx.carrier][0]})`);
       return j;
     });
@@ -1284,8 +1299,7 @@ function planetaries(list, joints, items, num) {
         P2 = num(g.output.planet),
         R2 = num(g.output.teeth),
         oc = { ...common };
-      if (!j2 || j2.type !== 'revolute')
-        throw new Error(`${what}: the output ring ${g.output.ring} turns on a revolute`);
+      if (!j2 || !jointTurns(j2)) throw new Error(`${what}: the output ring ${g.output.ring} turns on a revolute`);
       if (j2.follow || j2.meshSpec)
         throw new Error(`${what}: ${j2.id} follows the planets here: give it no follow or mesh of its own`);
       if (R2 - P2 !== R - P)
@@ -1617,9 +1631,26 @@ function wormDrive(j, lead, spec, teeth, common, joints, items, num) {
   };
 }
 
-// Gears that mesh: "mesh": { "with": <the driving joint>, "module", "teeth": [its, this one's], "shift"?, "ring"? } on
-// a revolute (a gear, or a ring with "ring": true) or a prismatic (a rack). It becomes a follow: the ratio from the
-// teeth, and the offset that puts a tooth in a gap, read from where the two gears are with their joints at 0. Each
+// A mesh's own tip heights: "addendum": [the driver's, this one's], in modules, as gearModel takes them (issue #591:
+// mesh.tipClearance advises shorter tips for a shifted pair). null where none is given, so each gear keeps the usual
+// one; what range a gear takes is @rulecad/gears' to say. Worms and bevels are drawn with tips of their own.
+function addendaOf(spec, kind, what, num) {
+  if (spec.addendum == null) return [null, null];
+  if (kind === 'worm' || kind === 'bevel')
+    throw new Error(
+      `${what}: addendum is for spur gears, a ring and its pinion, or a rack: leave it out of a ${kind}'s`,
+    );
+  const addendum = [].concat(spec.addendum).map(num);
+  if (addendum.length !== 2)
+    throw new Error(
+      `${what}: addendum is [the driver's, this one's], in modules (got ${JSON.stringify(spec.addendum)})`,
+    );
+  return addendum;
+}
+
+// Gears that mesh: "mesh": { "with": <the driving joint>, "module", "teeth": [its, this one's], "shift"?, "addendum"?,
+// "ring"? } on a revolute (a gear, or a ring with "ring": true) or a prismatic (a rack). It becomes a follow: the ratio
+// from the teeth, and the offset that puts a tooth in a gap, read from where the two gears are with their joints at 0. Each
 // gear is drawn as @rulecad/gears draws it (its axis up its own z, its first tooth on +x; a rack along its x, teeth up
 // +y, its first space at x = 0), and its joint turns it about its own axis. The centre distance is checked here, the
 // rest of the meshing by --sweep. Each spur, internal and rack mesh also keeps its gears' items and tip circles (a rack's
@@ -1641,7 +1672,7 @@ function gearMeshes(joints, items, num) {
     for (let k = i, n = 0; k >= 0 && n < 99; n++) {
       const j = byChild.get(k);
       if (!j) return true;
-      if (j.type !== 'fixed') return false;
+      if (jointMoves(j)) return false;
       k = j.parent;
     }
     return true;
@@ -1660,15 +1691,15 @@ function gearMeshes(joints, items, num) {
           .map((x) => x.id)
           .join(', ')}; got ${JSON.stringify(spec.with)})`,
       );
-    if (lead.type !== 'revolute')
+    if (!jointTurns(lead))
       throw new Error(`${what}: ${lead.id} is a ${lead.type}; the driver is a gear turning on a revolute`);
-    if (j.type !== 'revolute' && j.type !== 'prismatic')
+    if (!jointDriven(j))
       throw new Error(`${what}: a gear turns on a revolute, a rack slides on a prismatic (this is a ${j.type})`);
     const kind = spec.bevel
       ? 'bevel'
       : spec.worm
         ? 'worm'
-        : j.type === 'prismatic'
+        : jointSlides(j)
           ? 'rack'
           : spec.ring
             ? 'internal'
@@ -1686,6 +1717,7 @@ function gearMeshes(joints, items, num) {
       ...(spec.pressureAngle != null ? { pressureAngle: num(spec.pressureAngle) } : {}),
       ...(spec.backlash != null ? { backlash: num(spec.backlash) } : {}),
     };
+    const addendum = addendaOf(spec, kind, what, num);
     if (kind === 'worm') {
       out.push(wormDrive(j, lead, spec, teeth, common, joints, items, num));
       continue;
@@ -1694,13 +1726,14 @@ function gearMeshes(joints, items, num) {
       out.push(bevelDrive(j, lead, spec, teeth, common, joints, items));
       continue;
     }
+    // each gear as its model and the measured check take it
+    const tips = addendum.map((x) => (x == null ? {} : { addendum: x })),
+      driver = { ...common, teeth: teeth[0], shift: shift[0], ...tips[0] },
+      driven = { ...common, teeth: teeth[1], ...(kind === 'rack' ? {} : { shift: shift[1] ?? 0 }), ...tips[1] };
     let A, B;
     try {
-      A = gearModel({ ...common, teeth: teeth[0], shift: shift[0] });
-      B =
-        kind === 'rack'
-          ? rackModel({ ...common, teeth: teeth[1] })
-          : (kind === 'internal' ? internalModel : gearModel)({ ...common, teeth: teeth[1], shift: shift[1] ?? 0 });
+      A = gearModel(driver);
+      B = (kind === 'rack' ? rackModel : kind === 'internal' ? internalModel : gearModel)(driven);
     } catch (e) {
       throw new Error(`${what}: ${e.message}`);
     }
@@ -1747,14 +1780,7 @@ function gearMeshes(joints, items, num) {
         g1 = angleIn(along(X1, Zr), U, Zr);
       j.follow = [lead.id, sTravel * s1 * k, sTravel * (k * g1 + rackPhase(A, at))];
       const m = meshOf(A, B, { centre: height });
-      result.findings = [
-        ...m.findings,
-        ...measured(
-          { ...common, teeth: teeth[0], shift: shift[0] },
-          { ...common, teeth: teeth[1], kind: 'rack' },
-          height,
-        ).findings,
-      ];
+      result.findings = [...m.findings, ...measured(driver, { ...driven, kind: 'rack' }, height).findings];
       result.between = [O1, [R0[0] + at * U[0], R0[1] + at * U[1], R0[2] + at * U[2]]];
       result.text = m.text;
       result.faces = {
@@ -1780,13 +1806,7 @@ function gearMeshes(joints, items, num) {
         beta = angleIn(d, X1, Z1),
         g2 = angleIn(along(X2, Z1), X1, Z1);
       const m = meshOf(A, B, { centre: norm(d) });
-      m.findings.push(
-        ...measured(
-          { ...common, teeth: teeth[0], shift: shift[0] },
-          { ...common, teeth: teeth[1], shift: shift[1] ?? 0, kind },
-          norm(d),
-        ).findings,
-      );
+      m.findings.push(...measured(driver, { ...driven, kind }, norm(d)).findings);
       // b's angle in the driver's frame is ratio × a's + phase; its joint measures about its own z (the other way when flipped)
       j.follow = [lead.id, s * m.ratio, s * (phase(A, B, beta) - g2)];
       result.findings = m.findings;
@@ -1846,9 +1866,10 @@ export function meshFaces({ module, along, a, b }) {
   };
 }
 
-// Where each item's anchors are in a pose: [{ id: 'keyboard@pivot', item, at: [x, y, z] }]
-// Where an address is in the world, at these joint values: { id (its item), at, frame }, or null where it is not an
-// address on a beam (x1.top@120, x1.a.1). A beam's address it does not have is refused by name.
+/**
+ * Where an address is in the world, at these joint values: { id (its item), at, frame }, or null where it is not an
+ * address on a beam (x1.top@120, x1.a.1). A beam's address it does not have is refused by name.
+ */
 export function addressAt(s, n, values = s.jointValues) {
   const id = String(n).split('.')[0],
     it = s.items.find((x) => x.id === id);
@@ -1857,6 +1878,9 @@ export function addressAt(s, n, values = s.jointValues) {
     W = mul(placeItems(s.motion, values)[r.item], r.frame);
   return { id, at: [W[3], W[7], W[11]], frame: W };
 }
+/**
+ * Where each item's anchors are in a pose: [{ id: 'keyboard@pivot', item, at: [x, y, z] }].
+ */
 export function anchorsAt(s, values = s.jointValues) {
   const worlds = placeItems(s.motion, values);
   return (s.motion.marks || []).map((m) => {
@@ -1885,15 +1909,35 @@ const seamAdvice = () =>
   solid
     ? 'Manifold couldn\'t read one part of each such pair as a closed solid (JSCAD\'s unions and cuts leave seams): "engine": "manifold" in that part\'s .json, or in cad.config.json, builds it with Manifold'
     : 'To measure exactly, install Manifold (npm install manifold-3d) and set "engine": "manifold" in cad.config.json';
-// measureOverlap(ga, gb) -> { volume, seam, rough? }. Where JSCAD measured it (no Manifold, or a shape Manifold
+// Where an overlap is: the box round the solid two parts share, { lo, hi } in mm (rounded to the µm), or null where
+// it has no faces. The box comes from the shared solid itself (Manifold's, or JSCAD's), so it is the overlap's, not the
+// parts'; fit's overlapAt says only that, and at one point where, the surfaces cross (issue #526)
+function boxOf(common) {
+  const polys = jscad.geometries.geom3.toPolygons(common);
+  if (!polys.length) return null;
+  const lo = [Infinity, Infinity, Infinity],
+    hi = [-Infinity, -Infinity, -Infinity];
+  for (const q of polys)
+    for (const v of q.vertices)
+      for (let k = 0; k < 3; k++) {
+        lo[k] = Math.min(lo[k], v[k]);
+        hi[k] = Math.max(hi[k], v[k]);
+      }
+  const um = (x) => Math.round(x * 1000) / 1000;
+  return { lo: lo.map(um), hi: hi.map(um) };
+}
+// measureOverlap(ga, gb) -> { volume, seam, rough?, box? }. Where JSCAD measured it (no Manifold, or a shape Manifold
 // couldn't read): seam is 'small' for an overlap under SEAM_SMALL, which is in doubt (a warning, not a failure), else
-// false; rough is set where what JSCAD found doesn't close into a solid, so its volume is about right at best.
+// false; rough is set where what JSCAD found doesn't close into a solid, so its volume is about right at best. box is
+// where the overlap is (boxOf), wherever there is one.
 function measureOverlap(ga, gb) {
   const fell = solid?.stats.fallbacks ?? 0;
   const common = (solid ? solid.intersect : jscad.booleans.intersect)(ga, gb);
   if (solid && solid.stats.fallbacks === fell) {
     const v = Math.abs(jscad.measurements.measureVolume(common)); // (Manifold's: a closed solid)
-    return { volume: v < 1e-6 ? 0 : v, seam: false };
+    if (v < 1e-6) return { volume: 0, seam: false };
+    const box = boxOf(common);
+    return { volume: v, seam: false, ...(box ? { box } : {}) };
   }
   // JSCAD's answer. A union in JSCAD can leave a seam open: a face of no thickness across a bore where two solids met
   // (a gear's top and the drum on it). Its intersection with a shaft in the bore is that face clipped to the shaft, and
@@ -1907,7 +1951,8 @@ function measureOverlap(ga, gb) {
   // volume beside a face plane they share: slower, so only here)
   const faces = (g) => jscad.geometries.geom3.toPolygons(g).map((q) => q.vertices);
   if (!overlapAt(faces(ga), faces(gb))) return { volume: 0, seam: false };
-  return { volume, seam: volume < SEAM_SMALL ? 'small' : false, ...(rough ? { rough } : {}) };
+  const box = boxOf(common);
+  return { volume, seam: volume < SEAM_SMALL ? 'small' : false, ...(rough ? { rough } : {}), ...(box ? { box } : {}) };
 }
 // The volume a mesh encloses (mm³), with flat faces of no thickness that lie in it left out: { volume, rough }.
 // Each face counts by where it is and the way it looks. Summed over a closed solid, (where a face is) × (its area,
@@ -2030,17 +2075,22 @@ async function measurer() {
 
 // Overlaps between placed parts, remembered across runs (.cache/overlaps.json): a part is its build (the build cache's
 // hash: everything it's made from) and where it's placed, so after an edit only the pairs it touches are measured again
-const OVERLAPS = paths.cache('overlaps.json');
-let remembered = null,
-  fresh = 0;
+// (each workspace's own, kept on it while it is open: workspace.mjs Workspace kept)
+const OVERLAPS = () => paths.cache('overlaps.json');
+const memo = () => {
+  const k = workspace().kept;
+  if (!k.has('overlaps')) k.set('overlaps', { remembered: null, fresh: 0 });
+  return k.get('overlaps');
+};
 const solidOf = (p) => p.collide ?? p.geometry; // (a beam by its envelope: lib/beams.mjs)
 // What was measured of two placed parts, remembered under the measure's words: measured again where nothing good is kept
 function recalled(pa, pb, words, good, measure) {
   if (!pa.hash || !pb.hash) return measure(solidOf(pa), solidOf(pb));
-  remembered ||= (() => {
-    const kept = readCacheJson(OVERLAPS); // (one cut short or spoiled: nothing remembered)
+  const m = memo();
+  const remembered = (m.remembered ||= (() => {
+    const kept = readCacheJson(OVERLAPS()); // (one cut short or spoiled: nothing remembered)
     return kept && typeof kept === 'object' && !Array.isArray(kept) ? kept : {};
-  })();
+  })());
   const at = (p) =>
     `${p.hash}@${Array.from(p.m || [])
       .map((x) => Math.round(x * 1e6) / 1e6)
@@ -2052,31 +2102,36 @@ function recalled(pa, pb, words, good, measure) {
       .digest('hex');
   if (!good(remembered[k])) {
     remembered[k] = measure(solidOf(pa), solidOf(pb));
-    fresh++;
+    m.fresh++;
   }
   return remembered[k];
 }
 // (the words in front change whenever the measure does, so an answer remembered from before is measured again: flush
 // overlaps, which fit once read as touching and were remembered as 0, came with #371; a JSCAD answer in doubt or
 // rough, and its volume as what the faces found enclose, films left out, with #411; a corner lying on the other part's
-// surface, which fit once read as inside, with #516)
-const MEASURED = 'flush+crossing+tracks+films+on-surface';
-// pairOverlap(pa, pb) -> { volume, seam, rough? } (measureOverlap)
+// surface, which fit once read as inside, with #516; where the overlap is, its box beside its volume, with #526)
+const MEASURED = 'flush+crossing+tracks+films+on-surface+box';
+// pairOverlap(pa, pb) -> { volume, seam, rough?, box? } (measureOverlap). A kept answer is used only where it has a
+// volume, and a box wherever it is an overlap: one kept before boxes were (under other words, so never read) would be
+// measured again all the same
 function pairOverlap(pa, pb) {
-  const { volume, seam, rough } = recalled(
+  const { volume, seam, rough, box } = recalled(
     pa,
     pb,
     MEASURED,
-    (kept) => typeof kept?.volume === 'number',
+    (kept) => typeof kept?.volume === 'number' && (!(kept.volume > 0) || !!kept.box),
     measureOverlap,
   );
-  return { volume, seam: seam || false, ...(rough ? { rough: true } : {}) };
+  return { volume, seam: seam || false, ...(rough ? { rough: true } : {}), ...(box ? { box } : {}) };
 }
 // How deep two placed parts run into each other (mm: overlapDepth), remembered as their overlap is
-const pairDepth = (pa, pb) => recalled(pa, pb, `${MEASURED}+depth`, (kept) => typeof kept === 'number', overlapDepth);
+// (under the words it had before boxes came in, #526: a depth is measured as it was, so one kept stays good)
+const pairDepth = (pa, pb) =>
+  recalled(pa, pb, 'flush+crossing+tracks+films+on-surface+depth', (kept) => typeof kept === 'number', overlapDepth);
 function saveOverlaps() {
-  if (!fresh) return;
-  if (writeCacheFile(OVERLAPS, JSON.stringify(remembered))) fresh = 0; // (one that can't be written is only slower)
+  const m = memo();
+  if (!m.fresh) return;
+  if (writeCacheFile(OVERLAPS(), JSON.stringify(m.remembered))) m.fresh = 0; // (one that can't be written is only slower)
 }
 
 // A screw and what it is threaded into (its part, its nut, its insert) share space by design: fasten's hardware says which
@@ -2137,34 +2192,53 @@ function overlapBeyond(pa, pb, may) {
 }
 
 // checkAssembly(built) -> findings, as @rulecad/printcheck: { level, text, card? } (card: a short line for the mirror)
-// What a project prints in, for the motors' heat and press-fit checks
-const materialOf = (project) => {
-  try {
-    return readJson(path.join(paths.project(project), 'project.json')).material;
-  } catch {
-    return null;
-  }
-};
-
-// What's printed and how much it weighs, so "design small" is seen on every change
+// What's printed and how much it weighs, so "design small" is seen on every change; and what a metal part weighs beside
+// them, each part in its own material, saying any density that had to be assumed
 function massFinding(s, f) {
   if (!s.parts.some((p) => p.role === 'reference') && !s.motion?.joints.length) return; // a machine, not a keyboard plate
-  const parts = printedParts(s);
-  if (!parts.length) return;
-  const sorted = [...parts].sort((a, b) => b.grams - a.grams),
-    total = sorted.reduce((t, p) => t + p.grams, 0);
+  const made = madeParts(s),
+    sorted = made.filter((p) => p.printed).sort((a, b) => b.grams - a.grams),
+    others = made.filter((p) => !p.printed),
+    assumed = assumedAmong(made);
+  if (!made.length) return;
+  const total = sorted.reduce((t, p) => t + p.grams, 0),
+    more = [
+      ...(others.length
+        ? [`not printed: ${others.map((p) => `${p.id} ${p.grams} g of ${p.material}`).join(', ')}`]
+        : []),
+      ...assumed,
+    ];
   f(
     'info',
-    `${Number(total.toFixed(1))} g printed in ${sorted.length} parts; heaviest ${sorted
-      .slice(0, 3)
-      .map((p) => `${p.id} ${p.grams} g`)
-      .join(', ')}`,
+    `${Number(total.toFixed(1))} g printed in ${sorted.length} parts${
+      sorted.length
+        ? `; heaviest ${sorted
+            .slice(0, 3)
+            .map((p) => `${p.id} ${p.grams} g`)
+            .join(', ')}`
+        : ''
+    }${more.map((x) => `; ${x}`).join('')}`,
     null,
-    { code: 'mass.parts', values: { grams: total, parts: Object.fromEntries(sorted.map((p) => [p.id, p.grams])) } },
+    {
+      code: 'mass.parts',
+      values: {
+        grams: total,
+        parts: Object.fromEntries(sorted.map((p) => [p.id, p.grams])),
+        ...(others.length ? { unprinted: Object.fromEntries(others.map((p) => [p.id, p.grams])) } : {}),
+      },
+    },
   );
 }
 
-export function checkAssembly(s) {
+/**
+ * An assembly's own checks in the pose it stands in: versions, overlaps, fits, joints, fasteners, loads, motors, the
+ * frame, the gait, the task and the order of assembly.
+ * @param {any} s the assembly built (buildAssembly), or one pose of it (s.at)
+ * @param {{ progress?: (e: any) => void }} [options] `progress`: told how far the checks have got, for a progress
+ *   line (lib/progress.mjs): each part's overlaps, each fit, each group of checks begun
+ * @returns {any[]} its findings
+ */
+export function checkAssembly(s, { progress } = {}) {
   // the screws found in this pose (at(pose) leaves them to be found again): the fasten and slot nut checks read the same
   if (!s.fastened && s.a.fasten?.length && fastening)
     s = { ...s, fastened: fastening.fastenOf(s, placeItems(s.motion, s.jointValues)) };
@@ -2203,7 +2277,8 @@ export function checkAssembly(s) {
     [0, 1, 2].every((k) => bx(a).lo[k] <= bx(b).hi[k] + 1e-6 && bx(b).lo[k] <= bx(a).hi[k] + 1e-6);
   const clashes = [],
     doubts = []; // (JSCAD's measure, in doubt: measureOverlap)
-  for (let i = 0; i < s.parts.length; i++)
+  for (let i = 0; i < s.parts.length; i++) {
+    progress?.({ stage: 'overlaps', done: i + 1, of: s.parts.length });
     for (let j = i + 1; j < s.parts.length; j++) {
       const pa = s.parts[i],
         pb = s.parts[j];
@@ -2211,27 +2286,41 @@ export function checkAssembly(s) {
       const may = allowance(pa, pb),
         o = overlapBeyond(pa, pb, may);
       if (!o) continue;
-      const { volume: v, seam, rough, depth } = o,
+      const { volume: v, seam, rough, depth, box: b } = o,
         // (a pair whose fit lets it press some, and which runs deeper)
-        deep = depth != null ? `, ${mm(depth)} mm deep where their fit allows ${mm(may)} mm` : '';
+        deep = depth != null ? `, ${mm(depth)} mm deep where their fit allows ${mm(may)} mm` : '',
+        // where: the middle of the overlap's box, and the box's size (issue #526)
+        centre = b ? [0, 1, 2].map((k) => Math.round(((b.lo[k] + b.hi[k]) / 2) * 1000) / 1000) : null,
+        where = b
+          ? `, centred at [${centre.map(mm).join(', ')}] in a space ${[0, 1, 2].map((k) => mm(b.hi[k] - b.lo[k])).join(' × ')} mm`
+          : '',
+        place = b ? { box: b, centre } : {};
       if (seam)
         doubts.push({
-          text: `${pa.name} and ${pb.name} may overlap by ${mm(v)} mm³${deep}`,
+          text: `${pa.name} and ${pb.name} may overlap by ${mm(v)} mm³${deep}${where}`,
           a: pa.name,
           b: pb.name,
           volume: v,
           seam,
+          ...place,
         });
       else
         clashes.push({
-          text: `${pa.name} and ${pb.name} overlap by ${rough ? 'about ' : ''}${mm(v)} mm³${deep}`,
+          text: `${pa.name} and ${pb.name} overlap by ${rough ? 'about ' : ''}${mm(v)} mm³${deep}${where}`,
           a: pa.name,
           b: pb.name,
           volume: v,
           ...(rough ? { rough } : {}),
           ...(depth != null ? { depth } : {}),
+          ...place,
         });
     }
+  }
+  // A finding of overlaps is where the largest of them is: its centre (at) and its box (issue #526)
+  const largest = (xs) => {
+    const most = xs.filter((c) => c.box).sort((x, y) => y.volume - x.volume)[0];
+    return most ? { at: most.centre, box: most.box } : {};
+  };
   const listed = (xs) =>
     xs
       .slice(0, 5)
@@ -2249,14 +2338,16 @@ export function checkAssembly(s) {
       `${clashes.length} overlaps`,
       {
         code: 'overlap',
+        ...largest(clashes),
         values: { count: clashes.length },
         refs: {
-          overlaps: clashes.map(({ a, b, volume, rough, depth }) => ({
+          overlaps: clashes.map(({ a, b, volume, rough, depth, box: space, centre }) => ({
             a,
             b,
             volume,
             ...(rough ? { rough } : {}),
             ...(depth != null ? { depth } : {}),
+            ...(space ? { box: space, centre } : {}),
           })),
         },
       },
@@ -2275,8 +2366,17 @@ export function checkAssembly(s) {
       `${doubts.length} possible overlaps`,
       {
         code: 'overlap',
+        ...largest(doubts),
         values: { count: doubts.length },
-        refs: { overlaps: doubts.map(({ a, b, volume, seam }) => ({ a, b, volume, seam })) },
+        refs: {
+          overlaps: doubts.map(({ a, b, volume, seam, box: space, centre }) => ({
+            a,
+            b,
+            volume,
+            seam,
+            ...(space ? { box: space, centre } : {}),
+          })),
+        },
       },
     );
   // Fits: the closest gap between two named things, against a range. Copies of one fit are reported together, worst first.
@@ -2328,7 +2428,9 @@ export function checkAssembly(s) {
     return true;
   };
   const groups = new Map();
+  let fitsDone = 0;
   for (const x of s.fits) {
+    progress?.({ stage: 'fits', done: ++fitsDone, of: s.fits.length });
     if (x.poses && !x.poses.includes(s.pose)) continue; // a fit for some poses only: the folded screen over the keys
     if (x.holes) {
       holesFit(x);
@@ -2356,7 +2458,6 @@ export function checkAssembly(s) {
       shaftFit(x, s, f, {
         placeItems,
         jointValues,
-        materialName: materialOf(s.project),
         holeComp: printerRules(s).hole_comp ?? 0.1,
       });
       continue;
@@ -2460,7 +2561,7 @@ export function checkAssembly(s) {
           ...(doubted ? { seam: 'small' } : {}),
           ...where,
         },
-        ...(worst.at ? { at: { lo: worst.at, hi: worst.at } } : {}),
+        ...(worst.at ? { at: worst.at } : {}), // (a point, where the gap is closest: the kit's one shape, issue #504)
       },
     );
   }
@@ -2602,14 +2703,14 @@ export function checkAssembly(s) {
       const ring = x.ring != null ? x.num(x.ring) : h.hole_diameter,
         where = `hole at ${mm(h.x)}, ${mm(h.y)} mm`;
       const blocked = Array.from({ length: steps }, (_, i) => (depth * (i + 0.5)) / steps).find((t) =>
-        inside(at(h, 0, 0, t), faces),
+        inside(faces, at(h, 0, 0, t)),
       );
       if (blocked != null) {
         misses.push(`${where}: solid ${mm(blocked)} mm along the screw's path`);
         continue;
       }
       const round = Array.from({ length: steps }, (_, i) => (2 * Math.PI * i) / steps).filter(
-        (a) => !inside(at(h, ring * Math.cos(a), ring * Math.sin(a), depth / 2), faces),
+        (a) => !inside(faces, at(h, ring * Math.cos(a), ring * Math.sin(a), depth / 2)),
       );
       if (round.length)
         misses.push(`${where}: no material ${mm(ring)} mm from the screw on ${round.length} of ${steps} sides`);
@@ -2624,6 +2725,7 @@ export function checkAssembly(s) {
     );
   }
   // Joints: every value in its range (a ball's tip within its cone), and every loop closed
+  progress?.({ stage: 'check', what: 'the joints' });
   if (s.motion?.joints.length) {
     const outside = [];
     for (const j of s.motion.joints) {
@@ -2651,7 +2753,7 @@ export function checkAssembly(s) {
     // Held by something: in a mechanism, every part but the first either turns or slides on a joint, or is fastened,
     // through a chain of fits with "fastens", to the first. A part only placed somewhere stays there in the model and
     // nowhere else: a ring gear resting on its case turns with the planets; a pawl resting on its post walks off it.
-    if (s.motion.joints.some((j) => j.type !== 'fixed')) {
+    if (s.motion.joints.some(jointMoves)) {
       const ids = s.motion.items.map((x) => x[0]);
       // (a beam placed by its ends is the frame, held where it is drawn: what is screwed to it is held by it)
       const held = new Set([
@@ -2694,7 +2796,7 @@ export function checkAssembly(s) {
       // A fit that fastens holds two items as one, but only a joint or an anchor moves them: one fastened to a part a
       // joint moves, and placed where it stands, stays behind in every pose and is left out of what that joint carries
       // (one also fastened to what stays, as a servo to its stand with its arm fastened to the horn, is held there)
-      const moving = s.motion.joints.filter((j) => !j.at && j.type !== 'fixed'),
+      const moving = s.motion.joints.filter((j) => !j.at && jointMoves(j)),
         across = (a, b) =>
           moving.find((jj) => beyond(s.motion, jj, ids.indexOf(a)) !== beyond(s.motion, jj, ids.indexOf(b)));
       const still = new Set([
@@ -2757,6 +2859,7 @@ export function checkAssembly(s) {
       }
     }
   }
+  progress?.({ stage: 'check', what: 'the screws and what they hold' });
   if (s.a.fasten?.length && fastening) fastening.fastenChecks(s, f, { placeItems });
   // A holes fit and a fit that fastens the same two items: one fasten says both, and knows the screw
   if (fastening)
@@ -2796,12 +2899,16 @@ export function checkAssembly(s) {
   frameSquareChecks(s, f);
   frameHeatChecks(s, f);
   massFinding(s, f);
+  progress?.({ stage: 'check', what: 'the running gear and wiring' });
   runningChecks(s, f, { axisOf, placeItems, jointValues, mul });
   if (s.wires?.length) wireChecks(s, f, { placeItems, jointValues, mul });
-  motorChecks(s, f, { placeItems, jointValues, mul }, materialOf(s.project), belts);
+  progress?.({ stage: 'check', what: 'the motors and their mounts (finite elements)' });
+  motorChecks(s, f, { placeItems, jointValues, mul }, undefined, belts);
   powerChecks(s, f);
+  progress?.({ stage: 'check', what: 'the loads on the parts (finite elements)' });
   const worked = loadChecks(s, f, { placeItems, jointValues, mul });
   // (join.drop after the frame's checks: a beam's drop is taken from the frame's own solve where it has one)
+  progress?.({ stage: 'check', what: 'the frame' });
   const solved = frameChecks(s, f, { placeItems, jointValues, mul });
   // (each rail guide's error budget after the frame's checks: its beam's sag is the frame's own where it is solved)
   guideBudgetFindings(s, f, solved);
@@ -2810,12 +2917,21 @@ export function checkAssembly(s) {
   footFindings(s, f, solved);
   sizeChecks(s, f, { placeItems, jointValues, mul });
   gripChecks(s, f, { accel: plannedAccel(s).accel });
-  gaitChecks(s, f, { jointValues, sweepOne: (v) => clashesOf(s.at(v), named), seamAdvice });
+  let gaitPoses = 0;
+  gaitChecks(s, f, {
+    jointValues,
+    sweepOne: (v) => {
+      progress?.({ stage: 'gait', done: ++gaitPoses });
+      return clashesOf(s.at(v), named);
+    },
+    seamAdvice,
+  });
   taskChecks(s, f, {
     deflection: worked?.deflection ?? null,
     stretch: belts.stretch,
     guideSag: solved?.guideSag ?? null,
   });
+  progress?.({ stage: 'check', what: 'the order of assembly' });
   orderChecks(s, f, { frame: frameBuild });
   // Plates print everything: no references
   if (s.a.kind === 'plate') {
@@ -2845,7 +2961,10 @@ export function checkAssembly(s) {
   return out;
 }
 
-// Each loop at the assembly's pose: how far apart its two anchors are (mm), and their axes (degrees, either way round)
+/**
+ * Each loop at the assembly's pose: how far apart its two anchors are (mm), and their axes (degrees, either way
+ * round)
+ */
 export function loopGaps(s) {
   const worlds = placeItems(s.motion, s.jointValues),
     I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
@@ -2882,6 +3001,15 @@ function clashesOf(s, named) {
 
 // sweep(s, { joint, steps }) -> findings: each free joint (or the one named) moved through its range, the others held
 // at the assembly's pose, looking for parts that collide and loops that come apart on the way
+/**
+ * Each free joint (or the one named) moved through its range, the others held where the assembly has them: a finding
+ * for each, saying whether parts collide or a loop comes apart on the way.
+ * @param {any} s the assembly, read
+ * @param {{ joint?: string, steps?: number, progress?: (e: { stage: string, joint: string, step: number, steps: number }) => void }} [options]
+ *   joint: the one to move (all, when not given); steps: how many steps across each range (24); progress: told each
+ *   step, for a progress line
+ * @returns {import('../finding-type.mjs').Finding[]}
+ */
 export function sweep(s, { joint, steps = 24, progress } = {}) {
   const out = [],
     f = (level, text, card, extra) => out.push({ level, text, ...(card && { card }), ...extra });
@@ -2898,11 +3026,12 @@ export function sweep(s, { joint, steps = 24, progress } = {}) {
   const base = s.jointValues;
   for (const j of free)
     j.dofs.forEach(([lo, hi], d) => {
-      const suffix = DOFS[j.type][d] === 'angle' ? '°' : ' mm',
-        name = `${j.id}${j.dofs.length > 1 ? ` ${'xyz'[d] && j.type === 'ball' ? 'xyz'[d] : DOFS[j.type][d]}` : ''}`;
+      const type = jointType(j.type),
+        suffix = type.dofs[d] === 'angle' ? '°' : ' mm',
+        name = `${j.id}${j.dofs.length > 1 ? ` ${type.axes?.[d] ?? type.dofs[d]}` : ''}`;
       const bad = []; // [value, what, sure]
       // a door with its latch shut: also tried just off shut, finer than a step, so a hit within the first degree is seen
-      const held = (s.panels ?? []).find((p) => p.latch && p.joint === j.id && DOFS[j.type][d] === 'angle'),
+      const held = (s.panels ?? []).find((p) => p.latch && p.joint === j.id && type.dofs[d] === 'angle'),
         probe = held ? Math.min(PANEL_CHECK.latch_probe.value, (hi - lo) / steps) : 0;
       const values = [...Array(steps + 1).keys()].map((i) => lo + ((hi - lo) * i) / steps);
       if (probe > 0 && probe < (hi - lo) / steps) values.splice(1, 0, lo + probe);
@@ -2984,6 +3113,21 @@ export function shapes(parts) {
   return { shapes: list, place };
 }
 
+/**
+ * A joint's fields a link carries beyond the ones every joint has (@rulecad/model-link's joint: label, follow, path,
+ * cone, step), each copied by motionData where it is given (set, unless given says), through copy where its numbers
+ * are rounded. The fields cad keeps to itself (at, brake, slide: how a motor drives it) stay out of the link.
+ * test/items.test.mjs holds this table to model-link's.
+ * @type {Record<string, { given?: (x: any) => boolean, copy?: (x: any, round: (n: number) => number) => any }>}
+ */
+const LINK_JOINT = {
+  label: {},
+  follow: {},
+  path: { copy: (path, r) => path.map((p) => p.map(r)) },
+  cone: { given: (x) => x != null },
+  step: {},
+};
+
 // An assembly's joints, for the page's sliders: each part moves with its item (motion in @rulecad/model-link).
 // Without joints there is nothing to move, so no motion, unless `poses` is set: an assembly whose poses only redraw
 // parts (a tray folded by its own variable, no hinge) still needs the motion's poses for the page's pose buttons and
@@ -3015,7 +3159,7 @@ export function motionData(s, { poses = false } = {}) {
   return {
     motion: {
       items: mo.items.map(([n, ...m]) => [n, ...m.map(r)]),
-      joints: mo.joints.map(({ id, type, parent, child, a, b, dofs, label, follow, path, cone, step }) => ({
+      joints: mo.joints.map(({ id, type, parent, child, a, b, dofs, ...more }) => ({
         id,
         type,
         parent,
@@ -3023,11 +3167,11 @@ export function motionData(s, { poses = false } = {}) {
         a: a.map(r),
         b: b.map(r),
         dofs: dofs.map((d) => d.map(r)),
-        ...(label ? { label } : {}),
-        ...(follow ? { follow } : {}),
-        ...(path ? { path: path.map((p) => p.map(r)) } : {}),
-        ...(cone != null ? { cone } : {}),
-        ...(step ? { step } : {}),
+        ...Object.fromEntries(
+          Object.entries(LINK_JOINT)
+            .filter(([k, f]) => (f.given ?? Boolean)(more[k]))
+            .map(([k, f]) => [k, f.copy ? f.copy(more[k], r) : more[k]]),
+        ),
       })),
       poses: mo.poses,
       ...(s.pose ? { pose: s.pose } : {}),
