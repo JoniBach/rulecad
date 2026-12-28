@@ -233,7 +233,7 @@ const MACHINES = [
     run: 'npx cad list arm/arm',
     says: [
       ...armFixings().map(([n, name]) => [`| ${n} | ${name} |`, ` ${n} × ${name} `]),
-      ['30.4 g of fixings', '30.4 g of fixings'],
+      ['30.1 g of fixings', '30.1 g of fixings'],
     ],
   },
   {

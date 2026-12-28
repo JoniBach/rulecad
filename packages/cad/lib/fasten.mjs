@@ -33,7 +33,7 @@ import { placeItems, jointValues } from '@rulecad/model-link';
 import { massesOf } from './loads.mjs';
 import { mountTorque } from './motors.mjs';
 import { jscad, fixingsContext } from './design.mjs';
-import { named } from './parts.mjs';
+import { named, unsnapped } from './parts.mjs';
 import { paths } from './workspace.mjs';
 import { readMaterial, anyPlastic } from './materials.mjs';
 import { peekRuleSet } from './rules.mjs';
@@ -87,6 +87,24 @@ export function fixingsOf(project, own = null) {
     });
   return bound.get(key);
 }
+// A part as the screw check measures it: its faces where its solid has them, which the overlap check reads too, so a head
+// or a nut placed on a face stands on it and not a hair inside (issue #1001). Worked out when first read, once for each
+// built solid; its hash says so, as the screw check keeps what it measured by it. A part with no solid is as it is
+const solidFaces = new WeakMap();
+function onItsSolid(p) {
+  const g = p.localGeometry;
+  if (!g || !p.m || !p.localTriangles) return p;
+  return Object.create(p, {
+    localTriangles: {
+      get: () => {
+        if (!solidFaces.has(g)) solidFaces.set(g, unsnapped(g, p.localTriangles));
+        return solidFaces.get(g);
+      },
+    },
+    hash: { value: `${p.hash ?? p.shape}:solid` },
+  });
+}
+
 // A piece of hardware as a part's shape, made once for each name: the light solid of @rulecad/fixings, its faces, a hash.
 // m is a model (a screw) or a thread's name (a nut, a washer, an insert), so a thread's name is the key as it is
 const shapes = new Map();
@@ -222,7 +240,7 @@ export function fastenOf(s, worlds, opts = {}) {
   const list = s.a.fasten || [];
   if (!list.length) return { relations: [], hardware: [], fits: [] };
   const { F, material, printer, sets } = fixingsOf(s.project),
-    parts = s.parts.filter((p) => !p.hardware),
+    parts = s.parts.filter((p) => !p.hardware).map(onItsSolid),
     ids = s.motion.items.map((x) => x[0]);
   const ctx = { s, worlds, opts, F, material, printer, sets, parts, ids, ...aroundOf(s) };
   const relations = [],
