@@ -22,6 +22,8 @@ import { rawNumbers, rawFindings } from './raw-numbers.mjs';
 import { problemFile } from './optimise.mjs';
 import { checkAssembly as assemblyChecks, sweep } from './assembly.mjs';
 import { analyses } from './analyses.mjs';
+import { readMaterial, projectMaterial } from './materials.mjs';
+import { MATERIALS, MATERIAL_CLASSES } from '@rulecad/fixings';
 
 /** @typedef {import('../finding-type.mjs').Finding} Finding */
 
@@ -218,6 +220,25 @@ export function openFails(x) {
   };
 }
 
+// object.material: an object that names a material nobody can read is judged and drawn for in the project's plastic, and
+// weighed at a density assumed, so it is said rather than taken for either without a word (issue #995)
+function materialUnread(project, said) {
+  if (typeof said !== 'string' || !said.trim()) return [];
+  const mat = readMaterial(said),
+    stands = projectMaterial(project);
+  if (mat.known) return [];
+  return [
+    {
+      level: 'warn',
+      code: 'object.material',
+      text: `its "material" is "${said.trim()}", which is no material the kit knows: what is judged in it is judged as ${stands.name}, the project's, and it is weighed at ${mat.density} g/cm³, assumed. Name a rule set of the kit's or the workspace's (${MATERIALS.join(', ')}) or a class (${MATERIAL_CLASSES.join(', ')})`,
+      card: `material "${said.trim()}" not known`,
+      values: { density: mat.density },
+      refs: { material: stands.name },
+    },
+  ];
+}
+
 // What only an object that is printed (not a board) is checked for: how it prints, what its mechanism, fixings, seats
 // and pins drew, its analyses, and what rests on estimates
 async function madeFindings(d, b, tag, how) {
@@ -234,9 +255,13 @@ async function madeFindings(d, b, tag, how) {
     ...(b.mechanism?.findings || []), // a lamina mechanism's own: it prints free, stops, holds, clears in every state
     ...(b.fixings || []), // what v.fixings drew: each hole and seat, what it was drawn to and the rule it rests on
     ...(b.seats || []), // what v.shapes' seat helpers drew (a shaft's bore, a bearing's pocket), as v.fixings's
-    // each snap pin the design drew itself, held to the strain a named pin is (issue #752)
+    ...(b.object.role === 'reference' ? [] : materialUnread(d.project, b.object.material)),
+    // each snap pin the design drew itself, held to the strain a named pin is, in the object's own material (issue #752)
     ...(b.pins
-      ? (await import('./drawn-pins.mjs')).drawnPins(b.pins, (await import('./fasten.mjs')).fixingsOf(d.project))
+      ? (await import('./drawn-pins.mjs')).drawnPins(
+          b.pins,
+          (await import('./fasten.mjs')).fixingsOf(d.project, b.object.material),
+        )
       : []),
     ...(await analyses(b, d, tag)),
     // what rests on estimates, as an assembly's check says it (an object's check is where one looks first)

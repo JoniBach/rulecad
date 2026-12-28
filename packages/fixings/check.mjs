@@ -16,7 +16,7 @@
 // imports no Node built-in, so it runs in a browser.
 import jscad from '@jscad/modeling';
 import { fixingsFor, DEFAULTS, threads, MATERIALS, MATERIAL_CLASSES } from './fixings.mjs';
-import { classOfStock, mm, mm2, shown, rethrowUnloaded, refuse, reason, passOn } from './util.mjs';
+import { classOfStock, mm, mm2, shown, rethrowUnloaded, refuse, reason, passOn, readMaterialName } from './util.mjs';
 import hexkeySet from '@rulecad/rules/hexkey.mjs';
 
 const { mat4, vec3 } = jscad.maths;
@@ -1306,30 +1306,20 @@ function printedEnd(beams, B, O, D) {
   return null;
 }
 
-// What a part's material name is read as by the screw check, or null where nothing in it is known (issue #857). The
-// whole name first ('mild steel', '6061-T6'), as fixings reads it; then each word in it on its own ('aluminium 6061',
-// 'PLA+', and each side of a hyphen: 'aluminium-6061'), a word that names a material's set ahead of one that names
-// only a class. Words that read as different classes ('aluminium on steel') are not guessed between: null. Gives
+// What a part's material name is read as by the screw check, or null where nothing in it is known (issue #857): the
+// one way the kit reads such a name (util.mjs readMaterialName), with the sets this fixings is bound to. Gives
 // { name, cls }: name is what fixings is handed for it after (the whole name, or the set or class a word read as)
 const materialRead = (F, fx, said) => {
-  const read = (m) => {
+  const got = readMaterialName(said, (m) => {
     try {
       const e = F.engagement(fx, { depth: 1, material: m });
-      return { name: e.material ?? m, cls: e.class, set: e.material != null };
+      return { name: e.material, cls: e.class };
     } catch (failed) {
       rethrowUnloaded(failed);
       return null;
     }
-  };
-  const whole = read(said);
-  if (whole) return { name: said, cls: whole.cls };
-  const words = [
-      ...new Set(said.split(/[\s,;/()]+/).flatMap((w) => [w, w.replace(/[^a-z0-9]/g, ''), ...w.split('-')])),
-    ].filter(Boolean),
-    got = words.map(read).filter(Boolean);
-  if (!got.length || new Set(got.map((g) => g.cls)).size > 1) return null;
-  const best = got.find((g) => g.set) ?? got[0];
-  return { name: best.name, cls: best.cls };
+  });
+  return got && { name: got.whole ? said : got.name, cls: got.cls };
 };
 
 // ---------- the screw check, stage by stage ----------

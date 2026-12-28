@@ -267,6 +267,50 @@ export function materialClass(what, material, sets) {
   return read(material);
 }
 /**
+ * What a part's material, as a person wrote it, is read as: the one way the kit reads such a name (issues #857, #995).
+ * The whole name first ('mild steel', '6061-T6'); then each word in it on its own ('aluminium 6061', 'PLA+', and each
+ * side of a hyphen: 'aluminium-6061'), a word that names a material's set ahead of one that names only a class. Words
+ * that read as different classes ('aluminium on steel') are not guessed between: null, as for a name with nothing in it
+ * known.
+ * @param {string} said the name as written
+ * @param {(name: string) => ({ name: string | null, cls: string } | null)} read reads one name: its set's name (null
+ *   for a class) and its class, or null where it is neither (materialClass, for the caller's sets)
+ * @returns {{ name: string, cls: string, set: boolean, whole: boolean } | null} name: the set or class read; set:
+ *   whether it is a set's; whole: whether the whole name was read, rather than a word in it
+ */
+export function readMaterialName(said, read) {
+  const text = String(said ?? '')
+      .trim()
+      .toLowerCase(),
+    one = (/** @type {string} */ m) => {
+      const got = read(m);
+      return got && { name: got.name ?? got.cls, cls: got.cls, set: got.name != null };
+    };
+  if (!text) return null;
+  const whole = one(text);
+  if (whole) return { ...whole, whole: true };
+  const words = [
+      ...new Set(text.split(/[\s,;/()]+/).flatMap((w) => [w, w.replace(/[^a-z0-9]/g, ''), ...w.split('-')])),
+    ].filter(Boolean),
+    got = words.map(one).filter((g) => g != null);
+  if (!got.length || new Set(got.map((g) => g.cls)).size > 1) return null;
+  return { ...(got.find((g) => g.set) ?? got[0]), whole: false };
+}
+/**
+ * readMaterialName among the kit's materials and a workspace's sets: what fixings bound to those sets reads the name
+ * as.
+ * @param {string} said @param {object[] | Record<string, object>} [sets] the workspace's own sets, by name or as a list
+ */
+export const readMaterial = (said, sets) =>
+  readMaterialName(said, (m) => {
+    try {
+      return materialClass('material', m, sets);
+    } catch (e) {
+      rethrowUnloaded(e);
+      return null;
+    }
+  });
+/**
  * @typedef {{ value: number, name: string, kind?: string, source?: string }} MaterialFigure
  * @typedef {{ name: string, cls: string | null, strength: MaterialFigure, across: MaterialFigure | null,
  *   modulus: MaterialFigure | null, density: MaterialFigure | null, poisson: MaterialFigure | null,

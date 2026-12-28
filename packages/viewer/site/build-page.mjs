@@ -102,19 +102,29 @@ export function buildPage(model, { apply, view, foot, narrow, panel, spin }) {
             L.wires.map((x) => [x.length, x.gauge ?? 'not given', x.runs.join(', ')]),
           ),
         );
-      if (L.printed?.length)
+      // (each plastic under its own heading; a part that names none, or a list from before parts did, in the project's)
+      const plasticOf = (x) => x.material ?? L.totals.material;
+      for (const plastic of new Set((L.printed ?? []).map(plasticOf)))
         kids.push(
-          el('h3', null, `Printed (${L.totals.material})`),
+          el('h3', null, `Printed (${plastic})`),
           table(
             ['Grams', 'Minutes', 'Part'],
-            L.printed.map((x) => [x.grams, x.minutes, x.id]),
+            L.printed.filter((x) => plasticOf(x) === plastic).map((x) => [x.grams, x.minutes, x.id]),
+          ),
+        );
+      if (L.unprinted?.length)
+        kids.push(
+          el('h3', null, 'Not printed'),
+          table(
+            ['Grams', 'Material', 'Part'],
+            L.unprinted.map((x) => [x.grams, x.material, x.id]),
           ),
         );
       kids.push(
         el(
           'p',
           null,
-          `${L.totals.printedGrams} g printed, about ${L.totals.minutes} min of printing, ${L.totals.fixingsGrams ? `${L.totals.fixingsGrams} g of fixings, ` : ''}${L.totals.machineGrams} g as a machine${L.totals.noMassFor ? ` (no mass for ${L.totals.noMassFor.join(', ')})` : ''}.`,
+          `${L.totals.printedGrams} g printed, about ${L.totals.minutes} min of printing, ${L.totals.unprintedGrams ? `${L.totals.unprintedGrams} g not printed, ` : ''}${L.totals.fixingsGrams ? `${L.totals.fixingsGrams} g of fixings, ` : ''}${L.totals.machineGrams} g as a machine${L.totals.noMassFor ? ` (no mass for ${L.totals.noMassFor.join(', ')})` : ''}.`,
         ),
       );
       parts.push(section('What to buy', ...kids));

@@ -61,7 +61,8 @@ import { motorDrives, shaftFits, loadsOf, motorChecks, shaftFit, axisOf } from '
 import { runningChecks, seatFit, printerRules } from './seats.mjs';
 import { seatSize } from '@rulecad/shapes';
 import { wiresOf, wireChecks } from './wires.mjs';
-import { printedParts } from './list.mjs';
+import { madeParts } from './list.mjs';
+import { assumedAmong } from './materials.mjs';
 import { taskOf, taskChecks } from './task.mjs';
 import { powerChecks } from './power.mjs';
 import { loadChecks, beyond, plannedAccel } from './loads.mjs';
@@ -2189,30 +2190,41 @@ function overlapBeyond(pa, pb, may) {
 }
 
 // checkAssembly(built) -> findings, as @rulecad/printcheck: { level, text, card? } (card: a short line for the mirror)
-// What a project prints in, for the motors' heat and press-fit checks
-const materialOf = (project) => {
-  try {
-    return readJson(path.join(paths.project(project), 'project.json')).material;
-  } catch {
-    return null;
-  }
-};
-
-// What's printed and how much it weighs, so "design small" is seen on every change
+// What's printed and how much it weighs, so "design small" is seen on every change; and what a metal part weighs beside
+// them, each part in its own material, saying any density that had to be assumed
 function massFinding(s, f) {
   if (!s.parts.some((p) => p.role === 'reference') && !s.motion?.joints.length) return; // a machine, not a keyboard plate
-  const parts = printedParts(s);
-  if (!parts.length) return;
-  const sorted = [...parts].sort((a, b) => b.grams - a.grams),
-    total = sorted.reduce((t, p) => t + p.grams, 0);
+  const made = madeParts(s),
+    sorted = made.filter((p) => p.printed).sort((a, b) => b.grams - a.grams),
+    others = made.filter((p) => !p.printed),
+    assumed = assumedAmong(made);
+  if (!made.length) return;
+  const total = sorted.reduce((t, p) => t + p.grams, 0),
+    more = [
+      ...(others.length
+        ? [`not printed: ${others.map((p) => `${p.id} ${p.grams} g of ${p.material}`).join(', ')}`]
+        : []),
+      ...assumed,
+    ];
   f(
     'info',
-    `${Number(total.toFixed(1))} g printed in ${sorted.length} parts; heaviest ${sorted
-      .slice(0, 3)
-      .map((p) => `${p.id} ${p.grams} g`)
-      .join(', ')}`,
+    `${Number(total.toFixed(1))} g printed in ${sorted.length} parts${
+      sorted.length
+        ? `; heaviest ${sorted
+            .slice(0, 3)
+            .map((p) => `${p.id} ${p.grams} g`)
+            .join(', ')}`
+        : ''
+    }${more.map((x) => `; ${x}`).join('')}`,
     null,
-    { code: 'mass.parts', values: { grams: total, parts: Object.fromEntries(sorted.map((p) => [p.id, p.grams])) } },
+    {
+      code: 'mass.parts',
+      values: {
+        grams: total,
+        parts: Object.fromEntries(sorted.map((p) => [p.id, p.grams])),
+        ...(others.length ? { unprinted: Object.fromEntries(others.map((p) => [p.id, p.grams])) } : {}),
+      },
+    },
   );
 }
 
@@ -2444,7 +2456,6 @@ export function checkAssembly(s, { progress } = {}) {
       shaftFit(x, s, f, {
         placeItems,
         jointValues,
-        materialName: materialOf(s.project),
         holeComp: printerRules(s).hole_comp ?? 0.1,
       });
       continue;
@@ -2890,7 +2901,7 @@ export function checkAssembly(s, { progress } = {}) {
   runningChecks(s, f, { axisOf, placeItems, jointValues, mul });
   if (s.wires?.length) wireChecks(s, f, { placeItems, jointValues, mul });
   progress?.({ stage: 'check', what: 'the motors and their mounts (finite elements)' });
-  motorChecks(s, f, { placeItems, jointValues, mul }, materialOf(s.project), belts);
+  motorChecks(s, f, { placeItems, jointValues, mul }, undefined, belts);
   powerChecks(s, f);
   progress?.({ stage: 'check', what: 'the loads on the parts (finite elements)' });
   const worked = loadChecks(s, f, { placeItems, jointValues, mul });

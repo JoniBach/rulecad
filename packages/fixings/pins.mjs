@@ -613,7 +613,7 @@ export function pinModel(p, o = {}) {
         head: o.head ?? d / 2,
       };
     snapShape(what, sp); // refuses a slot into the foot or inside the barb, by pinModel's name
-    const sm = snapPinModel(sp, { E: mat.modulus.value, ...(o.friction != null ? { friction: o.friction } : {}) }),
+    const sm = snapPinModel(sp, { E: pinMat.modulus.value, ...(o.friction != null ? { friction: o.friction } : {}) }),
       strain = sm.strain(lip);
     sp.slot = sm.slot;
     snap = {
@@ -626,7 +626,7 @@ export function pinModel(p, o = {}) {
       strain: +strain.toFixed(4),
       holds: sm.holds,
     };
-    rests.push(rest(mat.modulus.name, mat.modulus));
+    rests.push(rest(pinMat.modulus.name, pinMat.modulus));
     out.push(
       finding(
         'info',
@@ -634,7 +634,7 @@ export function pinModel(p, o = {}) {
           (sm.holds ? 'it holds for good (a square back)' : `${mm(snap.removal)} N to pull out`) +
           `, its halves bending ${mm(n2(strain * 100))}% at their roots as the ${mm(lip)} mm barb closes them ` +
           `(two snap hooks, 3ty / 2L², each an arm L of ${mm(n2(sm.arm))} mm from the slot's end to the barb, on ` +
-          `${mat.modulus.name} ${mm(mat.modulus.value)} MPa, μ ` +
+          `${pinMat.modulus.name} ${mm(pinMat.modulus.value)} MPa, μ ` +
           `${mm(o.friction ?? 0.3)})`,
         'pin.snap',
         { values: { insertion: snap.insertion, removal: snap.removal, strain: snap.strain } },

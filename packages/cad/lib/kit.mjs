@@ -23,6 +23,13 @@ import { companions } from './fittings.mjs';
 import { writeOutput, copyOutput, removeOutputFolder } from './own-files.mjs';
 import { mm2 as mm } from './helpers.mjs';
 
+// What there is to print, each plastic's grams: "120 g of PLA and 14 g of PETG"
+const printedSays = ({ totals }) => {
+  const each = Object.entries(totals.materials);
+  return each.length
+    ? each.map(([name, g]) => `${mm(g)} g of ${name.toUpperCase()}`).join(' and ')
+    : `${mm(totals.printedGrams)} g of ${totals.material.toUpperCase()}`;
+};
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const cell = (x) =>
   String(x ?? '')
@@ -175,7 +182,7 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
   const list = shoppingList(s),
     frame = s.joins?.length ? frameBuild(s) : null,
     order = !frame && isBuilt(s) ? withPreload(s, orderOf(s)) : null;
-  if (!cut && !plates.length && !list.bought.length && !list.fasteners.length)
+  if (!cut && !plates.length && !list.bought.length && !list.fasteners.length && !list.unprinted?.length)
     throw new CadError(
       'kit.empty',
       `${ref} has nothing to build a kit from: no beams, nothing printed and nothing bought`,
@@ -405,7 +412,7 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
           '',
         );
       out.push(
-        `About ${mm(list.totals.printedGrams)} g of ${list.totals.material.toUpperCase()} and ${list.totals.minutes} min of printing (an estimate from each part's volume and ${flowText(list.totals)}).`,
+        `About ${printedSays(list)} and ${list.totals.minutes} min of printing (an estimate from each part's volume and ${flowText(list.totals)}).`,
         '',
       );
     }
@@ -436,6 +443,19 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
       for (const f of jigs.findings) out.push(`- ${f.level === 'warn' ? 'Warning: ' : ''}${f.text}`);
       if (jigs.findings.length) out.push('');
     }
+  }
+  // (a part of a metal: on no plate, so said, or it would be missing from the kit without a word)
+  if (list.unprinted?.length) {
+    out.push('## Made another way', '', 'Parts of the design that are not prints, by the material each names.', '');
+    out.push(
+      ...table(
+        ['Part', 'Material', 'Grams'],
+        list.unprinted.map((x) => [x.id, x.material, mm(x.grams)]),
+      ),
+      '',
+    );
+    const assumed = [...new Set(list.unprinted.map((x) => x.assumed).filter(Boolean))];
+    if (assumed.length) out.push(`${assumed.join('; ')} for the grams.`, '');
   }
 
   // the cut list and the drilling

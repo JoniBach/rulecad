@@ -9,7 +9,6 @@ import { stageEfficiency } from '@rulecad/gears';
 import { screwGroup } from '@rulecad/fixings';
 import { screwBuckling, screwWhip } from '@rulecad/frames';
 import { named } from './parts.mjs';
-import { readKitJson } from './host.mjs';
 import { referenceBuilt } from './bought.mjs';
 import { grid as makeGrid, analyse, positions } from '@rulecad/fea';
 import { backendFor } from '#fea-threads';
@@ -18,7 +17,7 @@ import { feKey } from './fe-key.mjs';
 import { slowSolve } from './fe-note.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { peekRuleSet, resolve } from './rules.mjs';
-import { isPlainName } from './names.mjs';
+import { partMaterials, judgedIn } from './materials.mjs';
 import { positive, within } from './ranges.mjs';
 import { solidFill } from './optimise.mjs';
 import { axisOf, partMasses, pointMasses, driveLoadAt, countedFor } from './carried.mjs';
@@ -558,48 +557,16 @@ function screwChecks(s, d, j, f, at) {
   }
 }
 
-const material = (name) => {
-  const n = String(name || 'pla')
-    .toLowerCase()
-    .split(/\s/)[0];
-  if (!isPlainName(n)) return null;
-  try {
-    // (a name from project.json: never a path out of the kit's rules)
-    return {
-      name: n,
-      ...Object.fromEntries(
-        Object.entries(readKitJson(`@rulecad/rules/${n}.json`).rules).map(([k, r]) => [k, r.value]),
-      ),
-    };
-  } catch {
-    return null;
-  }
-};
-
-// g/cm³ of what the project prints in: given (lib/list.mjs materialOf), or from its rule set by name; PLA's 1.25 when
-// neither says, as materialOf assumes
-function densityOf(printed) {
-  if (typeof printed === 'object' && printed?.density > 0) return printed.density;
-  const n = String((typeof printed === 'object' ? printed?.name : printed) || 'pla')
-    .toLowerCase()
-    .split(/\s/)[0];
-  try {
-    const d = isPlainName(n) ? peekRuleSet(n).rules.density?.value : null;
-    return d > 0 ? d : 1.25;
-  } catch {
-    return 1.25;
-  }
-}
-
 /**
  * Everything an assembly's motors lift, as points on its items: the parts as drawn and the bought parts (their centres
  * read against the frames the parts were built at), the declared masses and the task's payload. motorChecks and
  * motor.accel (lib/loads.mjs) both read this, so they count the same weight.
  * @param {object} s a built assembly @param {number[][]} worlds each item's world matrix as the parts were built
- * @param {{ density?: number } | string} [printed] the project's material (lib/list.mjs materialOf, or its name)
+ * @param {import('./materials.mjs').PartMaterial | string} [project] the project's material, or its name (read from the
+ *   project unless given): each part is weighed in its own where it names one (lib/materials.mjs)
  */
-export function carriedMasses(s, worlds, printed) {
-  return pointMasses(s, partMasses(s, worlds, densityOf(printed)));
+export function carriedMasses(s, worlds, project) {
+  return pointMasses(s, partMasses(s, worlds, partMaterials(s, project)));
 }
 
 /**
@@ -608,10 +575,11 @@ export function carriedMasses(s, worlds, printed) {
  * assembly, so the findings are the same whichever check runs first).
  * @param {object} s a built assembly @param {Function} f the findings' sink
  * @param {{ placeItems: Function, jointValues: Function, mul: Function }} helpers
- * @param {{ density?: number } | string} materialName the project's material (lib/list.mjs materialOf, or its name)
+ * @param {import('./materials.mjs').PartMaterial | string} [project] the project's material, or its name (read from the
+ *   project unless given)
  * @param {{ loads: object[] }} [belts] beltLoads(s): needed when the assembly has a belt guide
  */
-export function motorChecks(s, f, helpers, materialName, belts) {
+export function motorChecks(s, f, helpers, project, belts) {
   if (!belts && s.guides?.some((r) => r.kind === 'belt'))
     throw new Error("motorChecks: a belt guide's push is a load on its motor: give beltLoads(s) from lib/belts.mjs");
   const motion = s.motion,
@@ -631,7 +599,8 @@ export function motorChecks(s, f, helpers, materialName, belts) {
   const worlds = placeItems(motion, s.jointValues ?? jointValues(motion, motion.pose ?? undefined));
   // everything the motors lift: the parts as drawn (their frames as built), the bought parts, the declared masses and the
   // task's payload, under gravity (down, -Z, when the assembly gives none). motor.accel reads the same (lib/loads.mjs)
-  const masses = carriedMasses(s, worlds, materialName);
+  const masses = carriedMasses(s, worlds, project),
+    materials = partMaterials(s, project);
   for (const d of drives) {
     const m = d.model,
       grams = n3(m.mass * 1000, 1),
@@ -798,7 +767,7 @@ export function motorChecks(s, f, helpers, materialName, belts) {
         { code: 'motor.speed', at: at(main.x), values: { rpm: speedOut, time } },
       );
     }
-    mountCheck(s, d, f, W, avail, materialName, { worlds, mul });
+    mountCheck(s, d, f, W, avail, materials, { worlds, mul });
     // Does it hold?
     const fig = (k) => m.figures[k]?.value,
       kt = m.type === 'brushless' ? 60 / (2 * Math.PI * fig('kv')) : 0;
@@ -864,8 +833,8 @@ export function motorChecks(s, f, helpers, materialName, belts) {
         at: at(main.x),
         values: { margin: pmargin, counted: counted.values },
       });
-    // The case, against what it's bolted to
-    const mat = material(materialName),
+    // The case, against what it's bolted to (the part's own material; the project's where no fit names the part)
+    const mat = judgedIn(mountPlate(s, d, W)?.parts ?? [{}], materials).figures,
       rise = fig('temperature_rise');
     if (mat?.softening != null && rise != null) {
       // (the rise is the maker's at rated current; the heat goes as the current squared, so a driver set lower runs cooler)
@@ -1016,7 +985,7 @@ export function motorScrews(s, { placeItems, jointValues }) {
   return out;
 }
 
-function mountCheck(s, d, f, W, avail, materialName, frame) {
+function mountCheck(s, d, f, W, avail, materials, frame) {
   const m = d.model,
     at = mountPlate(s, d, W);
   if (!at) return;
@@ -1032,11 +1001,10 @@ function mountCheck(s, d, f, W, avail, materialName, frame) {
       ...(sunk ? { counterbore: true } : {}),
       screw: screwsFor(d, +plate.toFixed(2), +t.toFixed(2)).name,
     }),
-    mat = material(materialName) || material('pla'),
+    { figures: mat, unknown } = judgedIn(parts, materials),
     // (avail is in N m; @rulecad/fixings takes a moment in N·mm, issue #493)
     each = Math.max(...screwGroup(m.mount.holes, { moment: [0, 0, avail * 1000] }).screws.map((x) => x.shear)),
-    bearing = each / (hd * t),
-    margin = mat.strength / bearing;
+    bearing = each / (hd * t);
   // mount.printable is left out: it is about the solid mount() cuts for a pose, and neither is known here (the part
   // may be drawn for the other pose, or by hand), so it would say what is not true of this part. How the part prints
   // is read from its own mesh, by the print checks
@@ -1046,7 +1014,14 @@ function mountCheck(s, d, f, W, avail, materialName, frame) {
       ...(x.values ? { values: x.values } : {}),
       ...(x.refs ? { refs: { item: d.id, ...x.refs } } : {}),
     });
-  const pulls = margin < MOTOR_CHECK.mount.value;
+  if (!mat)
+    return f('info', `${d.id} on ${other}: the plate is not judged under the motor's torque: ${unknown}`, null, {
+      code: 'motor.mount',
+      refs: { item: d.id, part: other },
+      values: { plate, bearing },
+    });
+  const margin = mat.strength / bearing,
+    pulls = margin < MOTOR_CHECK.mount.value;
   f(
     pulls ? 'fail' : 'pass',
     `${d.id} on ${other}: ${n3(plate, 2)} mm of plate at the screws, each taking ${n3(each, 1)} N against the torque (bearing ${n3(bearing, 1)} MPa, ${n3(margin, 0)} times under ${mat.name.toUpperCase()}'s ${mat.strength} MPa)`,
@@ -1579,12 +1554,19 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeC
       null,
       gripRefs,
     );
-  if (press && minWall < Infinity) {
+  const { figures: mat, unknown } = judgedIn(parts, partMaterials(s, materialName));
+  if (press && minWall < Infinity && !mat)
+    f(
+      'info',
+      `${label}: pressing it on stretches the wall, and that is not judged: ${unknown}`,
+      null,
+      code('shaft.hoop'),
+    );
+  else if (press && minWall < Infinity) {
     const a = r,
       u = Math.max(0, holeComp / 2 - gap),
       b = a + minWall,
       Kf = (b * b + a * a) / (b * b - a * a),
-      mat = material(materialName) || material('pla'),
       E = mat.modulus,
       nu = mat.poisson ?? 0.36,
       sigma = (E * (u / a) * Kf) / (Kf + nu),

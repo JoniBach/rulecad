@@ -10,7 +10,8 @@ import { readJson } from './host.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { CadError } from './errors.mjs';
 import { assemblyPath, buildAssembly, checkAssembly } from './assembly.mjs';
-import { printedParts, materialOf } from './list.mjs';
+import { printedParts } from './list.mjs';
+import { partMaterials, projectMaterial } from './materials.mjs';
 import { fittingBuilt, plasticOf, companions } from './fittings.mjs';
 import { framesContext, beamBuilt, laidSpec } from './beams.mjs';
 import { checkDesign, writeDesign, removeDesign } from './own-files.mjs';
@@ -35,13 +36,16 @@ function rulesOf(project, gap) {
 
 // Every printed thing to go on a plate: built as printed, its filaments, how big
 // (a printed fitting, a join's, a guide's or an item's own, goes on as its item's fitting laid as it prints: "pose": "print")
-// (each with its material: the project's, or a printed beam's own "material", so a plate is one plastic)
+// (each with its material, lib/materials.mjs: its own where it names one, else the project's, so a plate is one plastic;
+// a part of a metal is no print, and goes on none)
 async function plateParts(s) {
   const out = [],
     items = new Map((s.items ?? []).map((it) => [it.id, it])),
-    own = materialOf(s.project).name;
+    materials = partMaterials(s);
   for (const o of s.objects) {
     if (o.unplaced || o.role !== 'part' || !o.objName) continue;
+    const mat = materials(o.id);
+    if (!mat.printed) continue;
     if (o.beam?.printed) {
       // a printed beam, laid as it prints (lib/beams.mjs)
       const bi = (s.a.items || []).find((x) => x.id === o.id); // (the item as written: the built one holds the beam's model)
@@ -57,7 +61,7 @@ async function plateParts(s) {
         beam: beamSpec,
         set: {},
         filament: 'base',
-        material: String(bi.beam.material ?? own).toLowerCase(),
+        material: mat.name,
         hash: b.hash,
         lo,
         size: [hi[0] - lo[0], hi[1] - lo[1]],
@@ -84,7 +88,7 @@ async function plateParts(s) {
       variant: o.variant,
       set: o.set || {},
       filament: fil,
-      material: own,
+      material: mat.name,
       hash: b.hash,
       lo,
       size: [hi[0] - lo[0], hi[1] - lo[1]],
@@ -104,7 +108,7 @@ async function plateParts(s) {
       fitting,
       set: {},
       filament: 'base',
-      material: own,
+      material: materials(c.of).name,
       hash: b.hash,
       lo,
       size: [hi[0] - lo[0], hi[1] - lo[1]],
@@ -202,7 +206,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     plates = [],
     touched = [],
     removed = [],
-    own = materialOf(s.project).name;
+    own = projectMaterial(s.project).name;
   if (!parts.length) throw new CadError('plates.empty', `${s.project}/${s.name} has nothing printed to put on a plate`);
   const big = parts.filter((p) => p.size[0] > bed - 2 * gap || p.size[1] > bed - 2 * gap);
   for (const p of big)
@@ -225,14 +229,17 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
   // A plate stands if everything on it is still there and unchanged, and no object has taken its name
   for (const e of had) {
     const on = Object.entries(e.a.packed.parts || {}),
-      ok = on.length && on.every(([id, h]) => by.get(id)?.hash === h) && e.a.packed.gap === gap && !objectHas(e.name);
+      // (its material too: a part whose json names another keeps its shape, and so its hash)
+      plastic = e.a.packed.material ?? own,
+      same = ([id, h]) => by.get(id)?.hash === h && by.get(id)?.material === plastic,
+      ok = on.length && on.every(same) && e.a.packed.gap === gap && !objectHas(e.name);
     if (!ok) continue;
     kept.add(e.name);
     on.forEach(([id]) => used.add(id));
     plates.push({
       name: e.name,
       filament: e.a.packed.filament,
-      material: e.a.packed.material ?? own,
+      material: plastic,
       a: e.a,
       items: e.a.items.map((it) => {
         const p = by.get(it.id),

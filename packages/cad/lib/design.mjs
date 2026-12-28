@@ -61,6 +61,7 @@ import { framesContext } from './frames-context.mjs';
 import { resolve as resolveWith } from '@rulecad/variables';
 import { engineId, packageVersion, materialise, files as filesOf, inRelease } from './versions.mjs';
 import { importsIn, projectDigest, designCode } from './design-reads.mjs';
+import { readMaterial, MATERIAL_SETS } from '@rulecad/fixings/internal';
 import { satisfies } from '@rulecad/versions';
 import { plainName, variantName, isObjectRefName, isWorkspacePath } from './names.mjs';
 import { programLimit } from './programs.mjs';
@@ -846,13 +847,18 @@ let kitRules = null;
 /**
  * What v.fixings is bound to (lib/fixings.mjs): the workspace's own rule sets by name (a release's own, where it is
  * one: its threads and materials are used before the kit's), the project's printer as a rule set with its values
- * worked out, and the project's material (a release's, as it was then). With a hash of all of it and of the kit's
+ * worked out, and the material its parts are drawn for (a release's, as it was then). With a hash of all of it and of the kit's
  * sets: a build that called v.fixings is made from these too, so its cache holds only while they stand. And the files
  * it read them from: a release records those of the workspace, so a changed thread set counts as a change.
  * @param {{ project: string, dir: string, rulesDir?: string, tree?: string }} d the design (a release's, materialised)
- * @returns {{ context: { sets: object, printer: object | null, material: string | null }, hash: string, files: string[] }}
+ * @param {string | null} [itsOwn] the material the object names for itself ("material" in its json), as written: what
+ *   v.fixings draws in it is drawn for that, not for the project's (issue #995)
+ * @returns {{ context: { sets: object, printer: object | null, material: string | null }, hash: string,
+ *   files: string[], unread: string | null }} material: the object's own where it names one, else the project's, by the
+ *   name the kit's reader reads it as (@rulecad/fixings readMaterial); unread: the object's own name where nothing in it
+ *   is known, and the project's stands in for it
  */
-export function fixingsContext(d) {
+export function fixingsContext(d, itsOwn = null) {
   const dir = d.rulesDir || RULE_DIRS[0],
     sets = {},
     text = [],
@@ -917,41 +923,60 @@ export function fixingsContext(d) {
       ),
     };
   }
-  let material = null;
-  try {
-    const f = path.join(projectDir, 'project.json');
-    if (host.exists(f))
-      material =
-        String(readJson(f).material || '')
-          .trim()
-          .toLowerCase()
-          .split(/\s/)[0] || null;
-  } catch {
-    // (a project.json that can't be read is cad check's to name: no material here)
-  }
-  kitRules ||= (() => {
-    const k = RULE_DIRS.at(-1);
-    return crypto
-      .createHash('sha256')
-      .update(
-        host
-          .list(k)
-          .filter((f) => f.endsWith('.json'))
-          .sort()
-          .map((f) => host.readText(path.join(k, f)))
-          .join(''),
-      )
-      .digest('hex');
-  })();
+  kitRules ||= readKitRules();
+  // (the kit's materials fixings holds no set of itself, TPU among them, are handed to it with the workspace's sets, so
+  // it knows every material the kit has figures for; a workspace's own set of a name comes before the kit's)
+  for (const [n, s] of Object.entries(kitRules.materials)) if (!Object.hasOwn(sets, n)) sets[n] = s;
+  const { material, unread } = materialFor(projectDir, itsOwn, sets);
   const context = { sets, printer, material };
   return {
     context,
     files: [...new Set(files)].sort(),
     hash: crypto
       .createHash('sha256')
-      .update(JSON.stringify([text, printer, material, kitRules]))
+      .update(JSON.stringify([text, printer, material, kitRules.hash]))
       .digest('hex')
       .slice(0, 24),
+    unread,
+  };
+}
+// The material v.fixings draws for: the object's own name for it (itsOwn, as written) where the kit's reader reads it
+// among the sets, else the project's (project.json's, as it is written there where nothing in it is known). And the
+// object's own name where it was not read
+function materialFor(projectDir, itsOwn, sets) {
+  const nameIn = (said) => (said ? (readMaterial(said, sets)?.name ?? null) : null),
+    said = typeof itsOwn === 'string' && itsOwn.trim() ? itsOwn.trim() : null,
+    read = nameIn(said);
+  let project = null;
+  try {
+    const f = path.join(projectDir, 'project.json');
+    if (host.exists(f)) project = String(readJson(f).material || '').trim() || null;
+  } catch {
+    // (a project.json that can't be read is cad check's to name: no material here)
+  }
+  return { material: read ?? nameIn(project) ?? project?.toLowerCase() ?? null, unread: read ? null : said };
+}
+// The kit's own rule sets, read once: the hash of them all, and the materials among them (a strength, a modulus and a
+// density) that @rulecad/fixings holds no set of its own for
+function readKitRules() {
+  const k = RULE_DIRS.at(-1),
+    texts = host
+      .list(k)
+      .filter((f) => f.endsWith('.json'))
+      .sort()
+      .map((f) => [f.slice(0, -5), host.readText(path.join(k, f))]);
+  const materials = {};
+  for (const [n, t] of texts) {
+    if (Object.hasOwn(MATERIAL_SETS, n) || !/"modulus"/.test(t)) continue;
+    const s = JSON.parse(t);
+    if (['strength', 'modulus', 'density'].every((r) => typeof s.rules?.[r]?.value === 'number')) materials[n] = s;
+  }
+  return {
+    hash: crypto
+      .createHash('sha256')
+      .update(texts.map(([, t]) => t).join(''))
+      .digest('hex'),
+    materials,
   };
 }
 
@@ -1215,6 +1240,16 @@ function readsOf(d, { imports, fixings, frames, also, framed, fixed }) {
   };
 }
 
+// The material a design's own json names, as written, or null where it names none (or can't be read, said elsewhere)
+const ownMaterialOf = (d) => {
+  try {
+    const m = readObject(d).material;
+    return typeof m === 'string' ? m : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
  * The text of each file a design read besides its own, as a release's record names them (lib/versions.mjs: the files
  * its design imported, and, where it called v.fixings or v.frames, the rule sets those read and the project's material),
@@ -1235,14 +1270,20 @@ export function readTexts(d, reads) {
     }
   };
   for (const f of reads.files) out[f] = text(f);
-  const fx = reads.fixings ? fixingsContext(d) : null;
+  const itsOwn = reads.fixings ? ownMaterialOf(d) : null,
+    fx = reads.fixings ? fixingsContext(d, itsOwn) : null;
   const sets = [...(fx ? fx.files : []), ...(reads.frames ? framesContext(d.rulesDir || RULE_DIRS[0]).files : [])]
     .map((f) => inside(d, f))
     .filter(Boolean);
   for (const f of sets.sort()) out[f] = text(f);
   if (fx) {
-    // (the project's material and printer, which v.fixings draws for: a project.json with another printer is a change)
-    out[`projects/${d.project}/project.json: material`] = fx.context.material;
+    // (the material and the printer v.fixings draws for: the object's own material where it names one the kit reads,
+    // else the project's. A project.json with another printer is a change)
+    out[
+      itsOwn && !fx.unread
+        ? `projects/${d.project}/objects/${d.name}.json: material`
+        : `projects/${d.project}/project.json: material`
+    ] = fx.context.material;
     out[`projects/${d.project}/project.json: printer`] = fx.context.printer?.name ?? null;
   }
   return out;
@@ -1356,7 +1397,7 @@ async function buildHere(d, set = {}, { mirror = false, trusted = false } = {}) 
   // while those stand, and is known by them too, so what is kept by a build's hash, an overlap, follows a changed pilot.
   // Likewise the files the design imported: a kept build holds while they read the same, and is known by them)
   let fx = null;
-  const fixed = () => (fx ||= fixingsContext(d)),
+  const fixed = () => (fx ||= fixingsContext(d, object.material)),
     // (v.fixings as this object has it: a reference is not printed)
     bound = () => ({ ...fixed().context, ...(reference ? { printed: false } : {}) }),
     known = (f, imported, project) => {

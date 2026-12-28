@@ -5,7 +5,6 @@ import { jointValues, placeItems } from '@rulecad/model-link';
 import { mul } from '@rulecad/model-link/matrix';
 import { torqueCurve as curve } from '@rulecad/motors/diagram';
 import { motorChecks, trainFrom, axisOf } from './motors.mjs';
-import { materialOf } from './list.mjs';
 import { beltLoads } from './belts.mjs';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -27,7 +26,7 @@ export function motorWork(s) {
     s,
     (level, text, card, extra = {}) => found.push({ level, text, ...extra }),
     helpers,
-    materialOf(s.project),
+    undefined, // (the project's material, read from it)
     beltLoads(s, helpers), // (a belt's push on its joint, as the check counts it)
   );
   const out = [];

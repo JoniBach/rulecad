@@ -8,33 +8,17 @@ import { placeItems, jointValues } from '@rulecad/model-link';
 import { screwModel, pinModel, magnetModel } from '@rulecad/fixings';
 import { peekRuleSet as loadRuleSet } from './rules.mjs';
 import { motorScrews } from './motors.mjs';
-import { paths, printerOf } from './workspace.mjs';
-import { readJson } from './host.mjs';
-import path from '#path';
+import { printerOf } from './workspace.mjs';
 import { volume } from './mesh.mjs';
 import { wiresFor } from './wires.mjs';
 import { companions } from './fittings.mjs';
 import { cutListOf, cutListData } from './beams.mjs';
 import { cutListText, printedCost } from '@rulecad/frames';
+import { projectMaterial, partMaterials, assumedAmong } from './materials.mjs';
+
+export { projectMaterial as materialOf } from './materials.mjs'; // (the project's, where cad's own modules and tests look for it)
 
 const n = (x, d = 1) => Number(x.toFixed(d));
-
-export function materialOf(project) {
-  let name = 'pla';
-  try {
-    name = String(readJson(path.join(paths.project(project), 'project.json')).material || 'pla')
-      .toLowerCase()
-      .split(/\s/)[0];
-  } catch {
-    // (no project.json to read: PLA)
-  }
-  try {
-    const set = loadRuleSet(name);
-    return { name, density: set.rules.density.value, ...(set.rules.cost ? { cost: set.rules.cost } : {}) };
-  } catch {
-    return { name, density: 1.25, assumed: true };
-  }
-}
 
 // How fast the project's printer lays plastic, for the minutes: its rule set's print_flow (mm³/s), the printer named by
 // project.json or cad.config.json (workspace.mjs printerOf), as cad check reads it. Where that rule set gives none (or
@@ -51,9 +35,16 @@ export function flowOf(project) {
   return { printer, flow: 12, assumed: true };
 }
 
-// Every printed thing in the assembly, once for each copy: its volume, grams and minutes
-export function printedParts(s) {
-  const mat = materialOf(s.project);
+/**
+ * Every part of the assembly that is not bought, once for each copy, weighed in its own material (lib/materials.mjs: its
+ * own where it names one, else the project's). A plastic part is a print, with an estimate of its minutes; a part of a
+ * metal is made some other way, so it has a weight and no minutes.
+ * @param {object} s a built assembly
+ * @returns {{ id: string, object: string | null, volume: number, grams: number, material: string, printed: boolean,
+ *   minutes?: number, assumed?: string, with?: string }[]} assumed: the density taken where the material gives none
+ */
+export function madeParts(s) {
+  const of = partMaterials(s);
   const { flow } = flowOf(s.project);
   const by = new Map();
   for (const p of s.parts) {
@@ -61,20 +52,33 @@ export function printedParts(s) {
     // (a printed beam's part is drawn solid and printed with walls and infill: its fill is the share of plastic laid)
     const key = p.leaf ?? p.item,
       mm3 = p.triangles.length ? volume(p.triangles) * (p.fill ?? 1) : 0, // (a part drawn empty weighs nothing)
-      o = by.get(key) ?? { id: key, object: p.object ?? null, volume: 0 };
+      o = by.get(key) ?? { id: key, object: p.object ?? null, volume: 0, mat: of(key) };
     o.volume += mm3;
     by.set(key, o);
   }
   // and what comes with a placed part, printed beside it (a levelling foot's pad), by its model's grams
   for (const c of companions(s))
-    if (c.grams > 0) by.set(c.id, { id: c.id, object: null, volume: (c.grams / mat.density) * 1000, with: c.of });
-  return [...by.values()].map((o) => ({
+    if (c.grams > 0) {
+      const mat = of(c.of);
+      by.set(c.id, { id: c.id, object: null, volume: (c.grams / mat.density) * 1000, with: c.of, mat });
+    }
+  return [...by.values()].map(({ mat, ...o }) => ({
     ...o,
     volume: n(o.volume, 0),
     grams: n((o.volume / 1000) * mat.density),
-    minutes: n(o.volume / flow / 60, 0),
+    ...(mat.printed ? { minutes: n(o.volume / flow / 60, 0) } : {}),
+    material: mat.name,
+    ...(mat.assumed ? { assumed: mat.assumed } : {}),
+    printed: mat.printed,
   }));
 }
+const withoutPrinted = ({ printed: _, ...row }) => row;
+
+// Every printed thing in the assembly, once for each copy: its volume, grams, minutes and plastic
+export const printedParts = (s) =>
+  madeParts(s)
+    .filter((p) => p.printed)
+    .map(withoutPrinted);
 
 // The items printed together in place (the assembly's printInPlace) as the one print they are: one row, their grams and
 // the minutes of the whole, in the place of the first of them
@@ -82,25 +86,55 @@ function inPlaceRow(s, printed) {
   const ids = Array.isArray(s.a?.printInPlace) ? s.a.printInPlace : [],
     members = printed.filter((p) => ids.includes(p.id));
   if (members.length < 2) return printed;
-  const mat = materialOf(s.project);
-  const { flow } = flowOf(s.project);
+  const { flow } = flowOf(s.project),
+    of = partMaterials(s);
   const volume = members.reduce((t, p) => t + p.volume, 0),
+    assumed = assumedAmong(members),
     row = {
       id: members.map((p) => p.id).join(', '),
       object: null,
       volume: n(volume, 0),
-      grams: n((volume / 1000) * mat.density),
+      grams: n(members.reduce((t, p) => t + p.volume * of(p.id).density, 0) / 1000),
       minutes: n(volume / flow / 60, 0),
+      material: [...new Set(members.map((p) => p.material))].join(' and '),
+      ...(assumed.length ? { assumed: assumed.join('; ') } : {}),
       inPlace: members.map((p) => p.id),
     };
   const at = printed.indexOf(members[0]);
   return [...printed.slice(0, at), row, ...printed.slice(at).filter((p) => !members.includes(p))];
 }
 
-/** The whole list. @returns {{ bought: object[], fasteners: object[], wires: object[], printed: object[], cut: object | null, totals: object }} */
+// What the plastic of the printed parts costs, each plastic by its own set's price a kilogram: the sum where they are
+// priced in one currency, and the plastics no price is given for
+function plasticCost(grams, materials) {
+  const got = [...grams].map(([name, g]) => {
+      const { cost } = materials.get(name);
+      return { name, cost: g > 0 ? printedCost(g, { name, rules: cost ? { cost } : {} }) : null };
+    }),
+    priced = got.filter((x) => x.cost),
+    units = [...new Set(priced.map((x) => x.cost.unit))];
+  return {
+    value: units.length === 1 ? priced.reduce((t, x) => t + x.cost.value, 0) : null,
+    unit: units.length === 1 ? units[0] : null,
+    rule: priced.map((x) => x.cost.rule).join(', '),
+    units,
+    priced: priced.map((x) => x.name),
+    unpriced: got.filter((x) => !x.cost && grams.get(x.name) > 0).map((x) => x.name),
+  };
+}
+
+/**
+ * The whole list. A printed part is under `printed`, in its own plastic; a part of a metal is under `unprinted`, weighed
+ * and not timed, priced or counted with the prints.
+ * @returns {{ bought: object[], fasteners: object[], wires: object[], printed: object[], unprinted?: object[],
+ *   cut: object | null, totals: object }}
+ */
 export function shoppingList(s) {
-  const mat = materialOf(s.project),
-    printed = inPlaceRow(s, printedParts(s)),
+  const mat = projectMaterial(s.project),
+    made = madeParts(s),
+    prints = made.filter((p) => p.printed).map(withoutPrinted),
+    unprinted = made.filter((p) => !p.printed).map(withoutPrinted),
+    printed = inPlaceRow(s, prints),
     bought = new Map(),
     fasteners = new Map();
   for (const o of s.objects)
@@ -146,6 +180,7 @@ export function shoppingList(s) {
       if (!b.from.includes(h.from)) b.from.push(h.from);
       bolts.set(h.name, b);
     }
+  // (a printed bolt names no plastic of its own: it is printed in the project's, as lib/fasten.mjs weighs it)
   const printer = flowOf(s.project),
     { flow } = printer;
   for (const b of bolts.values()) {
@@ -156,6 +191,8 @@ export function shoppingList(s) {
       volume: n(mm3, 0),
       grams: n(b.grams),
       minutes: n(mm3 / flow / 60, 0),
+      material: mat.name,
+      ...(mat.assumed ? { assumed: mat.assumed } : {}),
       count: b.count,
       bolt: true,
       from: b.from,
@@ -271,6 +308,7 @@ export function shoppingList(s) {
     .map((b) => ({ ...b, grams: b.grams != null ? n(b.grams) : null }))
     .sort((a, b) => a.part.localeCompare(b.part) || a.set.localeCompare(b.set) || (b.length ?? 0) - (a.length ?? 0));
   const printedGrams = printed.reduce((t, p) => t + p.grams, 0),
+    unprintedGrams = unprinted.reduce((t, p) => t + p.grams, 0),
     boughtGrams = boughtList.reduce((t, b) => t + (b.grams ?? 0) * b.qty, 0),
     unknown = boughtList.filter((b) => b.grams == null).map((b) => b.set);
   const cut = cutListData(cutListOf(s));
@@ -279,10 +317,15 @@ export function shoppingList(s) {
   // price a kilogram; fixings and bars are not priced, and the list says which lines have no price
   const priced = boughtList.filter((b) => b.cost != null && !b.have),
     currencies = [...new Set(priced.map((b) => b.currency))];
-  const plastic =
-    printedGrams > 0 ? printedCost(printedGrams, { name: mat.name, rules: mat.cost ? { cost: mat.cost } : {} }) : null;
+  const of = partMaterials(s),
+    materials = new Map([mat, ...s.objects.map((o) => of(o.id))].map((m) => [m.name, m])),
+    byPlastic = new Map();
+  for (const p of [...prints, ...printed.filter((x) => x.bolt)])
+    byPlastic.set(p.material, (byPlastic.get(p.material) ?? 0) + p.grams);
+  const plastic = plasticCost(byPlastic, materials),
+    anyPlastic = plastic.priced.length > 0;
   const cost =
-    priced.length || plastic
+    priced.length || anyPlastic
       ? {
           bought:
             priced.length && currencies.length === 1
@@ -291,32 +334,40 @@ export function shoppingList(s) {
                   2,
                 )
               : null,
-          currency: currencies.length === 1 ? currencies[0] : (plastic?.unit ?? null),
+          currency: currencies.length === 1 ? currencies[0] : plastic.unit,
           ...(currencies.length > 1 ? { currencies } : {}),
           unpriced: [...new Set(boughtList.filter((b) => b.cost == null && !b.have).map((b) => b.set))],
-          printed: plastic ? n(plastic.value, 2) : null,
-          ...(plastic ? { printedUnit: plastic.unit, printedRule: plastic.rule } : {}),
+          printed: plastic.value != null ? n(plastic.value, 2) : null,
+          ...(anyPlastic ? { printedUnit: plastic.unit, printedRule: plastic.rule, plastics: plastic.priced } : {}),
+          ...(plastic.units.length > 1 ? { plasticUnits: plastic.units } : {}),
+          ...(plastic.unpriced.length ? { unpricedPlastics: plastic.unpriced } : {}),
         }
       : null;
+  const assumed = assumedAmong([...made, ...printed, ...(mat.assumed ? [mat] : [])]);
   return {
     bought: boughtList,
     fasteners: fixings,
     wires: [...wires.values()],
     printed,
+    ...(unprinted.length ? { unprinted } : {}),
     cut,
     ...(cost ? { cost } : {}),
     totals: {
       printedGrams: n(printedGrams),
       boughtGrams: n(boughtGrams),
       fixingsGrams: n(fixingsGrams),
-      machineGrams: n(printedGrams + boughtGrams + fixingsGrams),
+      ...(unprinted.length ? { unprintedGrams: n(unprintedGrams) } : {}),
+      machineGrams: n(printedGrams + unprintedGrams + boughtGrams + fixingsGrams),
       ...(pack && fixings.some((f) => f.packs) ? { pack } : {}),
       minutes: n(
         printed.reduce((t, p) => t + p.minutes, 0),
         0,
       ),
       material: mat.name,
+      // (each plastic's grams; material is the project's, which a part with none of its own prints in)
+      materials: Object.fromEntries([...byPlastic].map(([k, g]) => [k, n(g)])),
       ...(mat.assumed ? { densityAssumed: true, density: mat.density } : {}),
+      ...(assumed.length ? { assumed } : {}),
       printer: printer.printer,
       flow,
       ...(printer.assumed ? { flowAssumed: true } : {}),
@@ -325,9 +376,9 @@ export function shoppingList(s) {
   };
 }
 
-/** Whose flow a list's minutes are from, and what was assumed (a printer without a print_flow, a material without a density). @param {object} t a list's totals @returns {string} */
+/** Whose flow a list's minutes are from, and what was assumed (a printer without a print_flow, a material without a density, whichever part names it). @param {object} t a list's totals @returns {string} */
 export const flowText = (t) =>
-  `${t.flowAssumed ? `the usual flow (${t.printer ? `${t.printer} gives no print_flow` : 'no printer named'}: ${t.flow} mm³/s assumed)` : `${t.printer ?? 'the printer'}'s flow, ${t.flow} mm³/s`}${t.densityAssumed ? `; no density known for ${t.material}: ${t.density} g/cm³ assumed for the grams` : ''}`;
+  `${t.flowAssumed ? `the usual flow (${t.printer ? `${t.printer} gives no print_flow` : 'no printer named'}: ${t.flow} mm³/s assumed)` : `${t.printer ?? 'the printer'}'s flow, ${t.flow} mm³/s`}${t.assumed?.length ? `; ${t.assumed.join('; ')} for the grams` : ''}`;
 
 export function listText(ref, l) {
   const out = [`${ref}: what it takes to build`];
@@ -379,18 +430,31 @@ export function listText(ref, l) {
     out.push('', 'Wire');
     for (const w of l.wires) row([`  ${w.length} mm of`, w.gauge ?? 'gauge not given', `in ${w.runs.join(', ')}`]);
   }
-  if (l.printed.length) {
-    out.push('', `Printed (${l.totals.material})`);
-    for (const p of l.printed)
+  // (each plastic under its own heading, the project's first)
+  const plastics = [...new Set(l.printed.map((p) => p.material))].sort(
+    (a, b) => (b === l.totals.material ? 1 : 0) - (a === l.totals.material ? 1 : 0),
+  );
+  for (const plastic of plastics) {
+    out.push('', `Printed (${plastic})`);
+    for (const p of l.printed.filter((x) => x.material === plastic))
       row([
         `  ${String(p.grams).padStart(7)} g`,
         `about ${p.minutes} min`,
         `${p.id}${p.object && p.object !== p.id ? ` (${p.object})` : ''}${p.inPlace ? ' (printed together in place: one print)' : ''}${p.with ? ` (comes with ${p.with}: printed beside it, screwed into it by hand)` : ''}${p.bolt ? ` (${p.count} printed bolt${p.count > 1 ? 's' : ''}, standing on ${p.count > 1 ? 'their heads' : 'its head'}: ${p.from.join('; ')})` : ''}`,
       ]);
   }
+  if (l.unprinted?.length) {
+    out.push('', 'Not printed (made some other way: weighed, and no print time or price)');
+    for (const p of l.unprinted)
+      row([
+        `  ${String(p.grams).padStart(7)} g`,
+        p.material,
+        `${p.id}${p.object && p.object !== p.id ? ` (${p.object})` : ''}`,
+      ]);
+  }
   out.push(
     '',
-    `Total: ${l.totals.printedGrams} g printed, about ${l.totals.minutes} min of printing (an estimate from volume and ${flowText(l.totals)}), ${l.totals.fixingsGrams ? `${l.totals.fixingsGrams} g of fixings, ` : ''}${l.totals.machineGrams} g as a machine${l.totals.noMassFor ? ` (no mass given for ${l.totals.noMassFor.join(', ')})` : ''}`,
+    `Total: ${l.totals.printedGrams} g printed, about ${l.totals.minutes} min of printing (an estimate from volume and ${flowText(l.totals)}), ${l.totals.unprintedGrams ? `${l.totals.unprintedGrams} g not printed, ` : ''}${l.totals.fixingsGrams ? `${l.totals.fixingsGrams} g of fixings, ` : ''}${l.totals.machineGrams} g as a machine${l.totals.noMassFor ? ` (no mass given for ${l.totals.noMassFor.join(', ')})` : ''}`,
   );
   if (l.cost) {
     const c = l.cost,
@@ -401,7 +465,10 @@ export function listText(ref, l) {
       );
     else if (c.currencies) parts.push(`bought items priced in ${c.currencies.join(' and ')}, not added together`);
     if (c.printed != null)
-      parts.push(`${c.printed} ${c.printedUnit} of ${l.totals.material} printed (the plastic alone)`);
+      parts.push(
+        `${c.printed} ${c.printedUnit} of ${c.plastics.join(' and ')} printed (the plastic alone${c.unpricedPlastics ? `; no price given for ${c.unpricedPlastics.join(', ')}` : ''})`,
+      );
+    else if (c.plasticUnits) parts.push(`plastics priced in ${c.plasticUnits.join(' and ')}, not added together`);
     out.push(
       `Cost: ${parts.join(', ')}; fixings and bars are not priced. Prices are each set's, on the date it was checked`,
     );

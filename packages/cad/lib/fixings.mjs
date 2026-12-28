@@ -1,7 +1,8 @@
 // v.fixings: @rulecad/fixings as a design gets it, bound to its project. Every function is fixingsFor's, so it reads
 // the workspace's own thread sets before the kit's, the project's printer, and the design's booleans (v.ops); where a
-// call names no material, the project's is taken for what a thread is in or a head sits on (a hole, engagement,
-// stripping, seating: never a screw's own steel). What each call found is kept, so cad check says what every hole
+// call names no material, the part's is taken (the object's own where it names one, else the project's: design.mjs
+// fixingsContext) for what a thread is in or a head sits on (a hole, engagement, stripping, seating: never a screw's
+// own steel), and for what a pin, a magnet, a printed bolt or a snapped lid is held in or printed in. What each call found is kept, so cad check says what every hole
 // and seat was drawn to. In an object that is not printed (a reference: a bought circuit board, drilled by its maker),
 // a hole is drawn to its rule's figure as it stands, with no hole compensation. Each snap pin the design draws itself
 // (v.fixings.snapPin, or v.flexures.snapPin, the same function) is recorded by its figures, so cad check holds it to
@@ -9,9 +10,24 @@
 // sandbox's runner uses it as the build does, and hands the pins back in its reply.
 import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { fixingsFor } from '@rulecad/fixings';
+import { readMaterial } from '@rulecad/fixings/internal';
 
 // The functions whose material is the part's (the plastic a pilot is formed in, what a thread or a head bears on)
 const IN_PART = ['hole', 'holeModel', 'engagement', 'stripping', 'seating'];
+// And those whose material is a plastic, the part's too, with sums that need its strength: handed it where the part is
+// of a plastic (a metal part's pin or magnet is drawn from its own figures, and these know none for a metal's class)
+const IN_PLASTIC = [
+  'pinModel',
+  'pinHole',
+  'pin',
+  'magnetSeatModel',
+  'magnetSeat',
+  'printedBoltModel',
+  'printedBolt',
+  'annularSnapModel',
+  'annularBead',
+  'annularGroove',
+];
 // The functions that draw a hole to a figure and add the printer's hole compensation to it, which take printed: false
 const HOLES = ['hole', 'holeModel'];
 // fixings' load step (issue #509): every thread set is loaded before a design runs (kit-sets.mjs), so these are no-ops
@@ -29,7 +45,7 @@ const figure = (x) => (x == null ? null : Number.isFinite(Number(x)) ? Number(x)
  * @rulecad/fixings bound to a design's project, with what its calls found.
  * @param {{ sets?: object, printer?: object, material?: string | null, ops?: object, printed?: boolean }} context sets:
  *   the workspace's rule sets by name (threads, materials); printer: the printer's rule set ({ name, rules }); material:
- *   the project's; ops: v.ops; printed: false for an object that is not printed (a reference), whose holes then get no
+ *   the part's (its object's own, else the project's); ops: v.ops; printed: false for an object that is not printed (a reference), whose holes then get no
  *   hole compensation unless a call says printed itself
  * @param {{ snapPin?: Function }} [flexures] @rulecad/flexures, whose snapPin is recorded as v.fixings' is
  * @returns {{ fixings: Record<string, Function>, flexures: object | undefined, found: () => object[],
@@ -44,6 +60,7 @@ export function designFixings({ sets, printer, material, ops, printed = true } =
     ...(printer ? { printer } : {}),
     ...(ops ? { ops } : {}),
   });
+  const plastic = material && readMaterial(material, sets)?.cls === 'plastic' ? material : null;
   const found = new Map();
   let calls = 0;
   const keep = (r) => {
@@ -68,8 +85,9 @@ export function designFixings({ sets, printer, material, ops, printed = true } =
     const lead = k === 'lengthFor' ? 2 : 1; // (lengthFor takes the stack first: its options come third)
     fixings[k] = (...a) => {
       calls++;
-      if (material && IN_PART.includes(k) && (a[lead] === undefined || isOptions(a[lead])) && a[lead]?.material == null)
-        a[lead] = { material, ...a[lead] };
+      const drawnIn = IN_PART.includes(k) ? material : IN_PLASTIC.includes(k) ? plastic : null;
+      if (drawnIn && (a[lead] === undefined || isOptions(a[lead])) && a[lead]?.material == null)
+        a[lead] = { material: drawnIn, ...a[lead] };
       if (
         printed === false &&
         HOLES.includes(k) &&
