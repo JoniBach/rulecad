@@ -218,6 +218,7 @@ export const BUILD_SECTIONS = {
     'fasteners?': [{ from: cells }],
     'wires?': [{ runs: cells }],
     'printed?': ['obj'],
+    'unprinted?': ['obj'],
     totals: { 'pack?': 'obj', 'noMassFor?': cells },
     'cut?': {
       marks: [{ ops: cells, items: cells }],

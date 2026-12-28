@@ -19,8 +19,17 @@ it.
   project names (`project.json`'s `printer`, else `cad.config.json`'s), as `cad check` reads it.
 
   The total says whose flow it used, and says so where it assumed one (a printer whose rule set gives no `print_flow`:
-  12 mm³/s) or the material's density (a material with no rule set: PLA's 1.25 g/cm³). `--json` gives the same as
-  `totals.printer`, `totals.flow`, `flowAssumed` and `densityAssumed`.
+  12 mm³/s) or a material's density. `--json` gives the same as `totals.printer`, `totals.flow`, `flowAssumed`,
+  `densityAssumed` and `assumed`.
+
+  Each part is listed in its own material: the one its object names, else the project's. Each plastic has its own
+  heading, grams (`totals.materials`) and price. A material with no density known is weighed at 1.25 g/cm³, and the
+  list says so.
+
+  A part of a metal is not printed. It is listed under "Not printed" (`unprinted`), weighed at its own density and
+  counted in the machine's grams, with no print time, no price and no place on a plate. Name the alloy where you can
+  (`al6061`, `s275`): `aluminium` alone is weighed as al6061 and `steel` alone as s275, which the list says, and no
+  strength is taken for either, so a check that needs one says the part is not judged.
 
 - `cad order <project>/<assembly>`: the order it goes together in, each step with the part and what fastens it.
 
@@ -99,10 +108,10 @@ it.
   screw: whatever stands on that line goes on after the screw, and if it has to go on first the screw can't be reached
   at all. Works on an assembly's own items; a component (an assembly used as an item) goes on as one step.
 - `cad plates <project>/<assembly>`: every printed part laid out on beds, in its print orientation (as it's drawn),
-  grouped by material and filament so each plate is one plastic and one colour change (a printed beam in its own
+  grouped by material and filament so each plate is one plastic and one colour change (a part in its own
   `"material"`, PETG in a PLA project, goes on a plate named `<assembly>-petg-<filament>-<n>`; `packed.material` in
   its file), spaced by the first layer's rule (the printer's `print_gap` plus twice its `foot`, up to whole lines;
-  `--gap` for your own).
+  `--gap` for your own). A part of a metal goes on no plate.
 
   They're written as `kind: "plate"` assemblies called `<assembly>-<filament>-<n>` and checked as prints; `cad export`
   makes each one's 3MF. Each plate remembers what's on it by its build's hash (`"packed"` in its file): a changed part

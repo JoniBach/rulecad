@@ -556,9 +556,13 @@ test("a motor's mount is judged by the plate's own material: its strength, its s
 test("a hub pressed on a motor's shaft is held to its own material's strength", () => {
   const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
     { cylinder } = jscad.primitives;
-  const ring = jscad.booleans.subtract(
-    cylinder({ radius: 8, height: 4, center: [0, 0, 15], segments: 72 }),
-    cylinder({ radius: 2.3, height: 6, center: [0, 0, 15], segments: 72 }),
+  // (turned a little, so that no ray of the check's, one every 5°, runs through a corner of it)
+  const ring = jscad.transforms.rotateZ(
+    0.02,
+    jscad.booleans.subtract(
+      cylinder({ radius: 8, height: 4, center: [0, 0, 15], segments: 50 }),
+      cylinder({ radius: 2.38, height: 6, center: [0, 0, 15], segments: 50 }),
+    ),
   );
   const press = (material) =>
     firstByCode(
@@ -587,7 +591,12 @@ test("a hub pressed on a motor's shaft is held to its own material's strength", 
       ),
       'shaft.hoop',
     );
-  assert.match(press().text, /PLA('s| takes) 39 MPa/);
-  assert.match(press('PETG').text, /PETG('s| takes) 34 MPa/);
+  // (the wall is stretched to much the same share of its length, so to a stress as the plastic is stiff)
+  const pla = press(),
+    petg = press('PETG'),
+    stress = (x) => Number(/to ([\d.]+) MPa/.exec(x.text)[1]);
+  assert.match(pla.text, /PLA('s| takes) 39 MPa/);
+  assert.match(petg.text, /PETG('s| takes) 34 MPa/);
+  relClose(stress(petg) / stress(pla), 1810 / 2680, 0.03);
   assert.match(press('steel').text, /not judged: no strength is known for steel/);
 });

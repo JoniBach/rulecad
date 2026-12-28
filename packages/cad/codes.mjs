@@ -406,8 +406,9 @@ export const codes = {
     fix: 'Read the error, and give the fit what it asks.',
   },
   'fit.pin.load': {
-    levels: ['pass', 'info'],
-    meaning: "A pin fit's strength under the load given.",
+    levels: ['pass', 'info', 'warn', 'fail'],
+    meaning:
+      "A pin fit's strength under the load given: the pin's own, and that of the weaker of the two parts it is in.",
     fix: 'Nothing to do; a thicker pin or less load where it is short.',
   },
   'fit.range': {
@@ -751,8 +752,9 @@ export const codes = {
     fix: 'Nothing to do: a note.',
   },
   'motor.mount': {
-    levels: ['pass', 'warn', 'fail'],
-    meaning: "A motor's mount: its plate found at its screw holes, and the mount's own check.",
+    levels: ['pass', 'info', 'warn', 'fail'],
+    meaning:
+      "A motor's mount: its plate found at its screw holes, and the mount's own check in the plate's own material.",
     fix: "Draw the plate where the motor's screws go, or read the mount's finding.",
   },
   'motor.speed': {
@@ -780,6 +782,12 @@ export const codes = {
     levels: ['warn'],
     meaning: 'The object has no "name".',
     fix: "Give it the file's name, so links and releases say what it is.",
+  },
+  'object.material': {
+    levels: ['warn'],
+    meaning:
+      'The object\'s own "material" is a name the kit does not know, so the part is judged as the project\'s plastic.',
+    fix: 'Name a material the kit has a rule set for (cad rules list names them), or add its set to rules/.',
   },
   'option.not-taken': {
     levels: ['refused'],

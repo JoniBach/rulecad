@@ -75,6 +75,9 @@ as they are squashed onto the bed (elephant's foot), and a chamfer there keeps t
 }
 ```
 
+`"material": "PETG"` is what this part is made of. A part that names its own material is judged, weighed and listed in
+that one; a part that names none is in the project's (`project.json`).
+
 `"uses": ["home/dowel"]` lets the holder read the dowel's numbers as `dowel.diameter`: step 4 sizes the socket from it.
 
 `v.shapes.slab` draws a block on a rectangle with `round` corners, its bottom edge sloped in by `bottom` at 45° (and

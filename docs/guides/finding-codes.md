@@ -92,7 +92,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `fit.magnet.load` | pass, info | A magnet fit's pull, and its hold against the load given. | Give load to have it checked. |
 | `fit.missing` | fail | A fit names an item or a part that is not there. | Use one of the items or parts the message lists. |
 | `fit.pin` | fail | A pin fit could not be checked: the error it gave. | Read the error, and give the fit what it asks. |
-| `fit.pin.load` | pass, info | A pin fit's strength under the load given. | Nothing to do; a thicker pin or less load where it is short. |
+| `fit.pin.load` | pass, info, warn, fail | A pin fit's strength under the load given: the pin's own, and that of the weaker of the two parts it is in. | Nothing to do; a thicker pin or less load where it is short. |
 | `fit.range` | fail | A fit's figure lies outside the range its rule allows. | Give a figure within the range the message names. |
 | `fit.seat` | pass, warn, fail | A bearing's seat: how much of its race the pocket holds, and its press. | Deepen the pocket, or draw it with bearingSeat. |
 | `fitting.margin` | pass, info, warn, fail | A frame's fitting against the load the frame puts on it, with the margin asked. | A larger or stronger fitting, or more of them. |
@@ -161,11 +161,12 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `motor.holds` | pass, warn, fail | Whether a joint holds its load with the power off: a brake, a lead screw that locks, or nothing. | Add a brake, a lead screw that locks, or a counterweight. |
 | `motor.loads` | warn | A motor's loads are not all known, so its torque is not fully checked. | Give the masses and loads the finding names. |
 | `motor.model` | info | A motor of the assembly: its model, mass and what it drives. | Nothing to do: a note. |
-| `motor.mount` | pass, warn, fail | A motor's mount: its plate found at its screw holes, and the mount's own check. | Draw the plate where the motor's screws go, or read the mount's finding. |
+| `motor.mount` | pass, info, warn, fail | A motor's mount: its plate found at its screw holes, and the mount's own check in the plate's own material. | Draw the plate where the motor's screws go, or read the mount's finding. |
 | `motor.speed` | info, fail | The speed a motor is asked for, against what it does. | Lower the speed or change the ratio, or use a faster motor. |
 | `motor.torque` | pass, info, warn, fail | The torque a joint needs (through a gait, a task or its load), against what its motor gives, with the margin asked. | A stronger motor, more ratio, or less load. |
 | `name.clash` | refused | A project has an assembly and an object of the same name, so cad cannot tell which is meant. | Rename one of them. |
 | `object.exists` | refused | cad new was asked for an object that is already there. | Change its variables with cad set <project>/<name> name=value. |
+| `object.material` | warn | The object's own "material" is a name the kit does not know, so the part is judged as the project's plastic. | Name a material the kit has a rule set for (cad rules list names them), or add its set to rules/. |
 | `object.no-name` | warn | The object has no "name". | Give it the file's name, so links and releases say what it is. |
 | `optimise.memory` | refused | An optimisation would hold more memory than building a design may use, so it was not run during the build. Or CAD_OPTIMISE_MEMORY is not a number of megabytes. | Run it on its own first with cad optimise <project>/<object>: builds and checks then read the result it keeps. Or set CAD_OPTIMISE_MEMORY to a number of megabytes, 16 or more. |
 | `option.not-taken` | refused | An option was given that this command does not take. | Run cad help <command> for the options it takes. |
