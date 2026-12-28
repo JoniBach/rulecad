@@ -5,22 +5,17 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { evaluate, unitsOf } from '../variables.mjs';
 
-const LONG = [
-  ['1+'.repeat(4999) + '1', 5000],
-  ['1-'.repeat(4999) + '1', -4998],
-  ['1*'.repeat(4999) + '1', 1],
-  [`min(${'1+'.repeat(2000)}1, 9)`, 9],
-];
-
 test('a sum or product of thousands of parts is worked out with a quarter of the usual stack, its units too', () => {
+  // (the sums are made in the child: written out they are longer than a command may be on Windows)
   const src = `import { evaluate, unitsOf } from ${JSON.stringify(new URL('../variables.mjs', import.meta.url).href)};
-    const said = ${JSON.stringify(LONG.map(([x]) => x))}.map((x) => evaluate(x));
-    console.log(JSON.stringify([said, unitsOf('w+'.repeat(4999) + 'w', () => 'mm').unit]));`;
+    const long = (step, n) => step.repeat(n) + step[0];
+    const said = [long('1+', 4999), long('1-', 4999), long('1*', 4999), 'min(' + long('1+', 2000) + ', 9)'];
+    console.log(JSON.stringify([said.map((x) => evaluate(x)), unitsOf(long('w+', 4999), () => 'mm').unit]));`;
   // (node's own stack is 984 KB)
   const out = execFileSync(process.execPath, ['--stack-size=246', '--input-type=module', '-e', src], {
     encoding: 'utf8',
   });
-  assert.deepEqual(JSON.parse(out), [LONG.map(([, want]) => want), 'mm']);
+  assert.deepEqual(JSON.parse(out), [[5000, -4998, 1, 9], 'mm']);
 });
 
 test('the parts of a sum are taken from the left, each worked out once and in turn', () => {
