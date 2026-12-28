@@ -307,6 +307,7 @@ const source = (f) => host.readText(fileURLToPath(new URL(f, import.meta.url)));
 export const BUILD_MODULES = Object.freeze([
   'designshapes.mjs', // v.shapes: the printer-aware helpers, and what their seats are drawn to
   'fixings.mjs', // v.fixings, bound to the workspace's thread sets, printer and material
+  'printer.mjs', // which printer that is, and its figures
   'frames.mjs', // v.frames, bound to the profile sets
   'parts.mjs', // how a build's parts are named and handed over (v's binding, the parts' faces and back)
   'packed.mjs', // how a kept build's meshes are written and read back

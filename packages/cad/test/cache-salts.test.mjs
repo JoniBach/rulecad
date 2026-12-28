@@ -435,6 +435,8 @@ const LEFT_OUT = {
   'kept.mjs': 'how much of the stages and routes a run hands back is kept: what is kept, not what is made',
   'cache-file.mjs': 'where and how a kept file is written and read',
   'rules.mjs': 'works out the values a design is given, which are in the key by value',
+  'expressions.mjs':
+    "works out one figure of a printer's set whose others do not all work out, for an assembly's checks to name (printer.mjs's figure); a build is refused such a set, and reads the values @rulecad/variables worked out",
   'workspace.mjs': "the workspace's folders and settings",
   'frames-context.mjs': "reads the workspace's own frame sets, whose files are in the key by their text",
   'layout.mjs': 'reads the layouts a design is given, which are in the key by value (v.layouts)',
