@@ -1070,8 +1070,8 @@ const unjudged = (frame, at, R) =>
 // The largest downward force the frame puts on the support a foot stands on (fm.feet: its beam end, or the support
 // nearest a foot placed by a point), over its cases, each alone and with the side push each way (frameChecks's
 // pushes): with the joins' springs, or with them rigid where that is more than a hundredth larger.
-// { force, where, label (the pose), said (with the joints' loads in it), joints, cases, rigid, push, by, distance }; { miss } where a foot placed by a point is matched to no
-// support; null where the solve holds nothing there
+// { force, where, label (the pose), said (with the joints' loads in it), joints, cases, rigid, push, by, distance };
+// { miss } where a foot placed by a point is matched to no support; null where the solve holds nothing there
 function reactionAt({ model: fm, results, pushes = [] }, id) {
   const ft = fm.feet?.get(id);
   if (!ft) return null;

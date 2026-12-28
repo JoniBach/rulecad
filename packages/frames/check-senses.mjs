@@ -377,9 +377,10 @@ export function mixSaid(pose, joints, does) {
 
 /**
  * The largest of a figure that is a sum (a movement, a reaction) in a solved case: with loads on joints, in their worst
- * mix; without, as solved. @param {any} r one of the check's `results` @param {(res: any) => number} read the figure in
- * one solve, linear in the loads @param {{ rigid?: boolean, does?: string }} [o] rigid: with the joins rigid; does: what
- * the worst way does, in words
+ * mix; without, as solved.
+ * @param {{ case: { label: string }, spring: any, rigid: any, senses?: any }} r one of the check's `results`
+ * @param {(res: any) => number} read the figure in one solve, linear in the loads
+ * @param {{ rigid?: boolean, does?: string }} [o] rigid: with the joins rigid; does: what the worst way does, in words
  * @returns {{ value: number, pose: string, said: string, joints: string[], mix: Mix }}
  */
 export function worstOf(r, read, { rigid = false, does = 'makes it largest' } = {}) {

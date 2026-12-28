@@ -408,8 +408,8 @@ const sameSaid = (got, want) => {
   });
 };
 const WRITTEN = [
-  [1, 1],
   [1, -1],
+  [1, 1],
   [-1, 1],
   [-1, -1],
 ];
