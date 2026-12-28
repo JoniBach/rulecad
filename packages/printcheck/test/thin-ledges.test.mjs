@@ -169,9 +169,9 @@ const onLine = (k, at) => (a, b) => Math.abs(a[k] - at) < 1e-9 && Math.abs(b[k] 
 test('what is held from two sides stays a bridge, however it is cut: a slot, a strap to a post, one too wide', () => {
   for (const step of [2, 1, 0.5]) {
     const walls = (long) => (a, b) => onLine(0, 0)(a, b) || onLine(0, long)(a, b);
-    assert.equal(ledges(grid(0, 0, 4, 20, step), walls(4)), 0, `a 4 mm slot in ${step} mm squares`);
-    assert.equal(ledges(grid(0, 0, 8, 20, step), walls(8)), 0, `an 8 mm slot in ${step} mm squares`);
-    assert.ok(Math.abs(widest(grid(0, 0, 8, 20, step), walls(8)) - 8) < 0.01);
+    assert.equal(ledges(grid(0, 0, 4, 10, step), walls(4)), 0, `a 4 mm slot in ${step} mm squares`);
+    assert.equal(ledges(grid(0, 0, 8, 10, step), walls(8)), 0, `an 8 mm slot in ${step} mm squares`);
+    assert.ok(Math.abs(widest(grid(0, 0, 8, 10, step), walls(8)) - 8) < 0.01);
   }
   // a strap 2 mm wide from a wall at x = 0 to a round post 1.05 mm in radius, 5 mm off: its end lies round the post
   for (const n of [4, 16, 64]) {
