@@ -253,3 +253,42 @@ test("frame sizing says the feet are not weighed by it, and that cad check judge
     "the feet (foot-z1, foot-z2) are not weighed by the sizing: cad check judges each at the frame's reaction, its side push included (fitting.margin), once the profiles are written in",
   );
 });
+
+test("two loads on slides written opposite ways press on a printed foot together, as two written alike do, and the foot's finding names them", () => {
+  const { ws, done } = workspace();
+  try {
+    const { at, box } = pushedBox(ws);
+    // two slides up and down at the middle of the bottom ring's front beam, x1, 300 N each: a load on a joint may act
+    // either way (issue #1094). Written opposite ways they cancelled in both cases solved. By hand, both down are
+    // halved by the two feet at the front: 300 N more on each than its share of the weight, and none on the back two
+    const slid = (way) => ({
+      ...box,
+      items: ['p', 'q'].map((id) => ({ id, beam: { profile: '2020-misumi-hfs5', length: 20 } })),
+      joints: ['p', 'q'].map((item, i) => ({
+        id: `slide-${item}`,
+        type: 'prismatic',
+        parent: { item: 'x1', at: [0, 0, 150], axis: [0, i ? way : 1, 0] },
+        child: { item, at: [0, 0, 10], axis: [0, 0, 1] },
+        min: 0,
+        max: 10,
+      })),
+      loads: [...box.loads, ...['p', 'q'].map((item) => ({ joint: `slide-${item}`, force: 300 }))],
+    });
+    const names = { alike: slid(1), turned: slid(-1), bare: { ...slid(1), loads: box.loads } };
+    for (const [n, x] of Object.entries(names)) fs.writeFileSync(at(`assemblies/${n}.json`), JSON.stringify(x));
+    const r = judged(ws, Object.keys(names)),
+      loads = (n) => Object.fromEntries(feetOf(r[n]).map((x) => [x.refs.item, x.values.load]));
+    const front = Object.entries(loads('turned')).filter(([id, N]) => N > loads('bare')[id] + 200);
+    assert.equal(front.length, 2, JSON.stringify([loads('turned'), loads('bare')]));
+    for (const [id, N] of front) absClose(N - loads('bare')[id], 300, 6, `${id}, both down on it`);
+    for (const [id, N] of Object.entries(loads('alike'))) absClose(loads('turned')[id], N, 0.11, `${id}, either way`);
+    const [one] = feetOf(r.turned).filter((x) => x.refs.item === front[0][0]);
+    assert.match(
+      one.text,
+      /with the loads on slide-p and slide-q each the way that presses on it most, the worst of its/,
+    );
+    assert.deepEqual(one.refs.joints, ['slide-p', 'slide-q']);
+  } finally {
+    done();
+  }
+});

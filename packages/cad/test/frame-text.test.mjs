@@ -59,17 +59,17 @@ test('itemsClause and loadsClause: items counted once however many places carry 
   assert.equal(loadsClause(3), ' and 3 loads');
 });
 
-test("jointLoadsClause: each joint's load and the beams it is carried into, one way and then the other", () => {
+test("jointLoadsClause: each joint's load and the beams it is carried into, either way", () => {
   assert.equal(jointLoadsClause([]), '');
   const slide = { value: 12.3456, unit: 'N', joint: { id: 'g1' }, note: 'a belt', belt: {}, mount: { ...beam('x1') } };
   assert.equal(
     jointLoadsClause([slide]),
-    ', with 12.346 N on g1 (a belt) carried into x1 through its joint, one way and then the other',
+    ', with 12.346 N on g1 (a belt) carried into x1 through its joint, either way, whichever is worse for each figure',
   );
   const hinge = { value: 2, unit: 'N m', joint: { id: 'h1' }, note: 'unsaid', belt: null, mount: beam('x1') };
   assert.equal(
     jointLoadsClause([slide, hinge]),
-    ', with 12.346 N on g1 (a belt), 2 N m on h1 carried into x1 through their joints, each one way and then the other',
+    ', with 12.346 N on g1 (a belt), 2 N m on h1 carried into x1 through their joints, each either way, whichever is worse for each figure',
   );
 });
 
@@ -83,12 +83,12 @@ test('stallsClause: each motor stalled against its joint, said once for both end
   );
 });
 
-test('posesClause: the poses, the joints swept together, and the cases where joint loads make them', () => {
+test('posesClause: the poses, and the joints swept together', () => {
   const none = { joints: [], how: null };
-  assert.equal(posesClause({ poses: 1, cases: 1, together: none, both: false }), ', in 1 pose');
+  assert.equal(posesClause({ poses: 1, together: none }), ', in 1 pose');
   assert.equal(
-    posesClause({ poses: 9, cases: 18, together: { joints: ['g1', 'g2'], how: 'every way' }, both: true }),
-    ', in 9 poses (g1, g2 each swept and then together: every way) (18 cases)',
+    posesClause({ poses: 9, together: { joints: ['g1', 'g2'], how: 'every way' } }),
+    ', in 9 poses (g1, g2 each swept and then together: every way)',
   );
 });
 
