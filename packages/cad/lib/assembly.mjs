@@ -1908,7 +1908,7 @@ const SEAM_SMALL = 0.5;
 const seamAdvice = () =>
   solid
     ? 'Manifold couldn\'t read one part of each such pair as a closed solid (JSCAD\'s unions and cuts leave seams): "engine": "manifold" in that part\'s .json, or in cad.config.json, builds it with Manifold'
-    : 'To measure exactly, install Manifold (npm install manifold-3d) and set "engine": "manifold" in cad.config.json';
+    : 'To measure exactly, install Manifold (npm install manifold-3d@4) and set "engine": "manifold" in cad.config.json';
 // Where an overlap is: the box round the solid two parts share, { lo, hi } in mm (rounded to the µm), or null where
 // it has no faces. The box comes from the shared solid itself (Manifold's, or JSCAD's), so it is the overlap's, not the
 // parts'; fit's overlapAt says only that, and at one point where, the surfaces cross (issue #526)

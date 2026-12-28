@@ -115,7 +115,7 @@ export async function inPlaceChecks(b, printer, printed = [], o = {}) {
   if (!ops) {
     f(
       'warn',
-      'the gaps between the parts are not measured: they need manifold-3d (npm install manifold-3d in the workspace)',
+      'the gaps between the parts are not measured: they need manifold-3d (npm install manifold-3d@4 in the workspace)',
       'inplace.gap',
     );
   } else {

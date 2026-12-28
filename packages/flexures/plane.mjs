@@ -75,7 +75,7 @@ export async function ready() {
       (e) => {
         refuse(
           'lamina.manifold',
-          'lamina mechanisms need manifold-3d (npm install manifold-3d): its 2D geometry is what the checks trust',
+          'lamina mechanisms need manifold-3d (npm install manifold-3d@4): its 2D geometry is what the checks trust',
           { field: 'manifold-3d', got: undefined, cause: e },
         );
       },
