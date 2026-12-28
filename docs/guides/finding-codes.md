@@ -211,11 +211,11 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `set.range` | refused | A value set (cad set, or cad check --set) is outside its variable's tweak range, or is not a number. | Give a number within the range the message names, or change the range first if it should go there. |
 | `shaft.bore` | fail | A part on a motor's shaft does not go round it at some place along it. | Draw the part's bore round the shaft there. |
 | `shaft.flat` | pass, fail | A part on a D-shaft: whether its bore meets the shaft's flat. | Draw the bore's flat where the shaft's is. |
-| `shaft.hoop` | pass, fail | The hoop stress a pressed part's bore takes on a shaft, against its plastic. | A thicker wall round the bore, or a looser press. |
+| `shaft.hoop` | pass, info, warn, fail | The hoop stress a pressed part's bore takes on a shaft, against its plastic, or why it was not judged: no strength is known for its metal, or the stress could not be worked out. | A thicker wall round the bore, or a looser press; where it was not judged, name the metal's alloy, or put right the figure the message names. |
 | `shaft.motor` | fail | A shaft fit names two items, neither a motor. | Name the motor as one of the two. |
 | `shaft.part` | fail | A shaft fit names a part that is not there. | Name one of the item's parts. |
 | `shaft.seat` | fail | The part is not on the shaft. | Move the part on to the shaft. |
-| `shaft.slide` | pass, fail | Whether a part held on a shaft by its press slides under its load. | A tighter press, a flat, or a set screw. |
+| `shaft.slide` | pass, warn, fail | Whether a part held on a shaft by its press slides under its load. | A tighter press, a flat, or a set screw. |
 | `stream.axes` | warn | The machine has more axes than the streamer steps on its board, so send.mjs refuses the file. | Use a board with more driver slots, or fewer axes. |
 | `stream.wiring` | info, fail | A motor's wiring against the slot the streamer steps it on. | Wire the motor to the slot the finding names. |
 | `sweep` | pass, warn, fail | A joint swept through its range: whether anything collides on the way. | Move the parts that collide, or narrow the range. |
@@ -360,6 +360,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `nutTrap.drawn` | info | How a nut slot is drawn: across the flats, along the screw and in from the face. | Nothing to do: the sizes to check on a test print. |
 | `nutTrap.printable` | pass | How a nut slot prints: open above, or a roof that rises from its flat. | Nothing to do. |
 | `nutTrap.side` | info | The slot's floor is flat and its roof is not: bring the screw in through the floor. | Bring the screw in through the floor, so it pulls the nut on to the flat. |
+| `pin.friction` | warn | The friction given for a snap pin is past the 0.6 printed plastic reaches on itself, so its forces may read high. | Measure the friction on the print, or give 0.6 at most. |
 | `pin.hole` | info | How a pin's hole or socket is drawn, and the clearance it rests on. | Nothing to do: the sizes to check on a test print. |
 | `pin.length` | pass | A pin's length against the parts it passes. | Nothing to do. |
 | `pin.mass` | info | A pin's mass. | Nothing to do: a figure to read. |
@@ -367,7 +368,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `pin.printed` | info | A printed pin's size is as close as the printer's. | Try the fit before relying on it. |
 | `pin.snap` | info | A snap pin's forces to push in and pull out, and the strain in its halves. | Nothing to do: figures to read. |
 | `pin.strain` | pass, info, fail | A snap pin's strain as it goes in, against its material's limit where that is known: over it the pin breaks. | A smaller barb, a longer slot, or a more flexible plastic, as the finding says. |
-| `pin.strength` | info, pass, warn, fail | What a pin carries across and along, against the load given and the margin asked. | A thicker pin, a stronger plastic, or less load; give load to have it checked. |
+| `pin.strength` | info, pass, warn, fail | What a pin carries across and along, against the load given and the margin asked. A warning too where a pull is not judged, as friction alone holds the barb. | A thicker pin, a stronger plastic, or less load; give load to have it checked. For a pull not judged, a friction measured on the print, or a square back. |
 | `pin.tolerance` | info | Filament is sold within a tolerance coarser than the fit asked. | Measure the reel the pin is cut from. |
 | `preload.force` | info | The clamp force a torque gives a screw, by its nut factor K. | Nothing to do: a figure to read. |
 | `preload.proof` | pass, warn, fail | A screw's preload against its proof load. | Tighten to less, or use a stronger class of screw. |

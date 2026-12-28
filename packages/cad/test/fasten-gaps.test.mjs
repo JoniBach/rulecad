@@ -78,9 +78,11 @@ test('fasten.wall: a pilot with 0.15 mm walls and an insert with 0.5 mm walls wa
     put({ base: { depth: 3.2 } });
     let r = check();
     let w = r.of('fasten.wall');
+    // (each screw is as thin on both its sides, so the two say the same, once, and both are named: read off faces snapped
+    // to a grid, one was a hair thinner on -y and the other on +y, and each was said apart)
     assert.deepEqual(
-      w.map((x) => x.level),
-      ['warn', 'warn'],
+      w.map((x) => [x.level, x.refs.screws]),
+      [['warn', ['bracket.h1', 'bracket.h2']]],
     );
     assert.match(w[0].text, /base has only 0\.15 mm of plastic round its pilot on its [+-]y side/);
     assert.match(
@@ -91,8 +93,8 @@ test('fasten.wall: a pilot with 0.15 mm walls and an insert with 0.5 mm walls wa
     put({ base: { depth: 5, end: 'insert' } });
     w = check().of('fasten.wall');
     assert.deepEqual(
-      w.map((x) => x.level),
-      ['warn', 'warn'],
+      w.map((x) => [x.level, x.refs.screws]),
+      [['warn', ['bracket.h1', 'bracket.h2']]],
     );
     assert.match(
       w[0].text,
