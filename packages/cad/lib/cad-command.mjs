@@ -402,7 +402,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     );
   if (r.stress && r.mechanism)
     console.log(
-      `  peak stress ${sig(r.stress.peak)} MPa at its input force${r.stress.strain != null ? ` (strain ${sig(r.stress.strain * 100)}%)` : ''}, the limit ${sig(r.stress.limit)} MPa${r.stress.strainLimit != null ? ` (${sig(r.stress.strainLimit * 100)}%)` : ''}: ${r.stress.force == null ? 'the push that reaches the limit is not known, as the part as drawn comes apart' : `it reaches the limit at ${sig(r.stress.force)} N of push, its output then ${sig(r.stress.travel)} mm along${r.stress.drawn.judged > r.stress.peak ? `, by its surface as drawn (${sig(r.stress.drawn.judged)} MPa at its input force)` : ''}`}`,
+      `  peak stress ${sig(r.stress.peak)} MPa at its input force${r.stress.strain != null ? ` (strain ${sig(r.stress.strain * 100)}%)` : ''}, the limit ${sig(r.stress.limit)} MPa${r.stress.strainLimit != null ? ` (${sig(r.stress.strainLimit * 100)}%)` : ''}: ${r.stress.force == null ? (r.stress.drawn.apart === 'support' ? 'no push is given for the limit, as only its springs hold the part as drawn' : 'the push that reaches the limit is not known, as the part as drawn comes apart') : `it reaches the limit at ${sig(r.stress.force)} N of push, its output then ${sig(r.stress.travel)} mm along${r.stress.drawn.judged > r.stress.peak ? `, by its surface as drawn (${sig(r.stress.drawn.judged)} MPa at its input force)` : ''}`}`,
     );
   else if (r.stress)
     console.log(
@@ -419,6 +419,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     );
     if (r.mechanism) {
       if (r.stress.within === false) console.log(`  warning: ${strengthLine(r)}`);
+      if (!d.apart && (d.corners || d.outline)) console.log(`  warning: ${hingeLine(d)}`);
     } else if (r.stress.within === false && d.judged > r.stress.limit * 1.02)
       console.log(
         `  warning: as drawn, the part reads ${sig(d.judged)} MPa at its surface${d.beside && d.away ? ' away from supports and loads' : ''}, ${sig((d.judged / r.stress.limit - 1) * 100)}% over the limit of ${sig(r.stress.limit)} MPa${r.stress.runs > 1 ? `, after ${r.stress.runs} runs holding the cells' centres lower` : ''}: give a lower limit or a smaller cell, and check the part with cad check (min_safety) before making it`,
@@ -466,17 +467,34 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
 }
 // How a result over its stress or strain limit is said in a line's brackets: a mechanism is judged at its input force
 const overLimit = (r) =>
-  !r.mechanism ? ', over it at its surface' : r.stress.force == null ? ', in pieces as drawn' : ', over it at its push';
+  !r.mechanism
+    ? ', over it at its surface'
+    : r.stress.force == null
+      ? r.stress.drawn.apart === 'support'
+        ? ', held by its springs alone'
+        : ', in pieces as drawn'
+      : ', over it at its push';
 // A mechanism over its limit at its input force (topopt's stress.within false): by which reading, by how much, and the
 // push it may be given; or in pieces as drawn, so that no push can be given
 function strengthLine(r) {
   const { peak, limit, force, travel, drawn } = r.stress;
-  if (force == null)
-    return `as drawn, the part comes apart: ${{ push: 'nothing is solid where it is pushed', output: 'its push is not joined to its output', support: 'its push is not joined to a support' }[drawn.apart] ?? 'no stress can be read in it'}, so its surface stress says nothing and no safe push can be given. Give it more steps, a larger volume or a smaller cell`;
+  if (force == null) {
+    const loose = {
+      push: 'the part comes apart: nothing is solid where it is pushed, so its surface stress says nothing',
+      output: 'the part comes apart: its push is not joined to its output, so its surface stress says nothing',
+      support: 'the push is not joined to a support, so only the springs hold the part',
+    }[drawn.apart];
+    return `as drawn, ${loose ?? 'no stress can be read in the part'}. No safe push is given: give it more steps, a larger volume or a smaller cell`;
+  }
   const surface = drawn.judged > limit * 1.02,
     figure = surface ? drawn.judged : peak;
   return `at its input force it is over its limit: ${surface ? `as drawn, the part reads ${sig(figure)} MPa at its surface${drawn.beside && drawn.away ? ' away from supports and loads' : ''}` : `the part reads ${sig(figure)} MPa at its cells' centres`}, ${sig((figure / limit - 1) * 100)}% over the limit of ${sig(limit)} MPa. Push it with no more than ${sig(force)} N, its output then ${sig(travel)} mm along, and check the part with cad check (min_safety) before making it`;
 }
+// A mechanism whose cells hold together where the part made from them may not (topopt's drawn.corners and drawn.outline)
+const hingeLine = ({ corners, outline }) =>
+  outline
+    ? `the shape drawn from it comes apart: ${corners ? 'it is joined only where cells meet at a corner, a hinge of no width' : 'a bar one cell thick joins it, drawn thinner than its cells or not at all'}. The push above is read on the cells, held together there, and not on that shape: give it a smaller cell, look for loose pieces, and do not trust the push for a part made from it`
+    : 'it is joined only where cells meet at a corner, a hinge of no width, where the stress grows as the cells shrink: it may take much less than the push above, so check the part on finer cells before making it';
 // How a milled or cast result is made, and its undercuts (none, unless an avoid region or the space's own shape sits
 // behind material: the optimiser keeps every cell as solid as those on its way out, but can't fill a cell it mustn't)
 function processLine(r) {

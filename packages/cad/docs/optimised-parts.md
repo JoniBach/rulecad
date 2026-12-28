@@ -97,11 +97,18 @@ with numbers as expressions like an object's (schema: `schemas/problem.schema.js
   space still stays sharp; topopt's README has the figures.
 - **A mechanism's strength:** with a stress or strain limit, `cad optimise` prints the push that takes the mechanism to
   the limit and how far its output moves then. Keep the push under it. It rests on the larger of two peaks: at the
-  cells' centres, and at the surface of the part as drawn, which is the higher in a thin bar that bends.
+  cells' centres, and at the surface of the part as drawn, which is the higher in a thin bar that bends. Leave room: on
+  finer cells the same shape reads higher (topopt's README has the figures).
 
   A mechanism over its limit at its input force is warned of, with the push it may be given, and is not optimised again.
-  One that comes apart as drawn (stopped early, or its hinges still grey) is given no push, and the warning says what is
-  not joined. In `--json` these are `stress.within`, `stress.force` and `stress.travel` (null for one in pieces).
+  One whose push is not joined to its output (stopped early, or its hinges still grey), or to a support, is given no
+  push, and the warning says what is not joined. In `--json` these are `stress.within`, `stress.force` and
+  `stress.travel` (null where no push is given).
+
+  A mechanism on coarse cells is often joined only where cells meet at a corner, a hinge of no width. It is still given
+  a push, read on the cells, but the outline drawn from it may come apart there. A warning says so, even when it keeps
+  to its limit. Then give it a smaller `cell`, and do not trust the push for a part made from that outline: `cad check`
+  refuses one in pieces as not held still. In `--json`: `stress.drawn.corners` and `stress.drawn.outline`.
 - **A robust mechanism's steps:** up to 700 where `"steps"` gives none (another mechanism 300, or 500 for a solid). Its
   run ends only once its worst copy's travel has held still, which takes longer.
 - **Variants**, picked as `name:variant`, set variables that have a tweak range, as an object's do.

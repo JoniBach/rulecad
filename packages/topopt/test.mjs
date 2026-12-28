@@ -1091,12 +1091,15 @@ test('a mechanism under a strain limit: optimised as without it, then checked at
   assert.equal(r.stress.limit, limit);
   assert.ok(Math.abs(strain - peak / 2680) < 1e-12 && strainLimit === 0.003);
   // The part is linear, so the force that takes it to the limit is 10 N times limit over the larger of its two peaks
-  // (its cells' centres and its surface as drawn: test/stress-surface.test.mjs has why), and the output's travel scales
-  // with it: at 10 N the centres peak at about 17.9 MPa, the surface at 15.0, and the output travels about 1.54 mm, so
-  // 10 × 8.04 / 17.9 = about 4.5 N and 1.54 × 8.04 / 17.9 = about 0.69 mm (the relation is checked, not the figures)
-  const most = Math.max(peak, r.stress.drawn.judged);
+  // (its cells' centres and its surface as drawn: test/stress-surface.test.mjs has why), and the output's travel, the
+  // lesser of the design's and the part as drawn's, scales with it: at 10 N the centres peak at about 17.9 MPa, the
+  // surface at 15.0, and the output travels about 1.54 mm (1.63 as drawn), so 10 × 8.04 / 17.9 = about 4.5 N and
+  // 1.54 × 8.04 / 17.9 = about 0.69 mm (the relation is checked, not the figures)
+  const { drawn } = r.stress,
+    most = Math.max(peak, drawn.judged),
+    least = Math.min(r.mechanism.travel, drawn.travel);
   assert.ok(
-    Math.abs(force - (10 * limit) / most) < 1e-9 && Math.abs(travel - (r.mechanism.travel * limit) / most) < 1e-9,
+    Math.abs(force - (10 * limit) / most) < 1e-9 && Math.abs(travel - (least * limit) / most) < 1e-9,
     JSON.stringify(r.stress),
   );
   assert.throws(() => plaInverter({ strain: 0.005, stress: 10 }), /not both/);

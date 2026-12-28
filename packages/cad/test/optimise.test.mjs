@@ -465,6 +465,13 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
         ),
         text,
       );
+      // (joined only at corners, or in pieces in the shape drawn from it, as this one is on Linux, it says so whether it
+      // is over its limit or not)
+      assert.equal(
+        /warning: (the shape drawn from it comes apart|it is joined only where cells meet at a corner)/.test(text),
+        !!(s.drawn.corners || s.drawn.outline),
+        `${text}\n${JSON.stringify(s.drawn)}`,
+      );
       if (within) assert.doesNotMatch(text, /warning: at its input force/);
       else {
         const line = text.split('\n').find((l) => l.includes('warning: at its input force it is over its limit: '));
@@ -478,10 +485,7 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
     assert.equal(apart.json.force, null, JSON.stringify(apart.json));
     assert.doesNotMatch(apart.text, /it reaches the limit at/);
     assert.match(apart.text, /: the push that reaches the limit is not known, as the part as drawn comes apart/);
-    assert.match(
-      apart.text,
-      /warning: as drawn, the part comes apart: its push is not joined to (its output|a support)/,
-    );
+    assert.match(apart.text, /warning: as drawn, the part comes apart: its push is not joined to its output/);
     // Stopped after one step, still near the even block it started from (whose output moves the way it is pushed),
     // it barely moves, and cad optimise says so
     fs.writeFileSync(
