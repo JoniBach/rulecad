@@ -105,12 +105,22 @@ with numbers as expressions like an object's (schema: `schemas/problem.schema.js
   push, and the warning says what is not joined. In `--json` these are `stress.within`, `stress.force` and
   `stress.travel` (null where no push is given).
 
-  A mechanism on coarse cells is often joined only where cells meet at a corner, a hinge of no width. It is still given
-  a push, read on the cells, but the outline drawn from it may come apart there. A warning says so, even when it keeps
-  to its limit. Then give it a smaller `cell`, and do not trust the push for a part made from that outline: `cad check`
-  refuses one in pieces as not held still. In `--json`: `stress.drawn.corners` and `stress.drawn.outline`.
+  **A mechanism in one piece.** On coarse cells a mechanism is often joined only where cells meet at a corner, a hinge of
+  no width, and the outline drawn from it may come apart there. A warning says so, with a limit or without, and gives
+  the `"cell"` to try. A hinge needs three cells or more across the filter's radius: `"cell": 0.5` for a 1.5 mm filter.
+
+  A mechanism in pieces is never within its limit, and the push it is given is for its cells, not for a part made from
+  it. `cad check` refuses such a part as not held still. In `--json`: `mechanism.joined` (false when the part would not
+  hold together), `mechanism.finer` (the cell to try, in mm) and `stress.within`.
+
+  A flat robust mechanism that its limit leaves in pieces on such fine cells is optimised again without holding the
+  limit, which then only decides the push. `cad optimise` says when it did. The two runs of a 40 × 20 mm part on 0.5 mm
+  cells take two to four minutes.
+- **A mechanism that barely moves:** one whose output moves less than 4 times as far as the optimiser's first step moved
+  it is warned of (`mechanism.barelyMoves`).
 - **A robust mechanism's steps:** up to 700 where `"steps"` gives none (another mechanism 300, or 500 for a solid). Its
-  run ends only once its worst copy's travel has held still, which takes longer.
+  run ends only once its worst copy's travel has held still, which takes longer. Under a stress or strain limit it may
+  not settle at any number of steps: raise them once, and if it runs out again take its figures as one run's.
 - **Variants**, picked as `name:variant`, set variables that have a tweak range, as an object's do.
 
 `cad optimise <project>/<problem>` runs it, reports how far each load case moves its load and the stiffness that

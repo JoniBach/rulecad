@@ -63,7 +63,7 @@
     "stress": {
       "$ref": "#/$defs/expr",
       "exclusiveMinimum": 0,
-      "description": "A limit on von Mises stress (MPa), such as \"pla.strength / 3\": the lightest layout that keeps every cell under it (Senhora et al. 2020). Give this or a volume. A mechanism (with output) fills its volume as before and is checked against the limit at its input force: its peak, and the input force and output travel that reach the limit, by the larger of its peaks at the cells' centres and at the surface of the part as drawn; a mechanism over the limit at its input force is warned of"
+      "description": "A limit on von Mises stress (MPa), such as \"pla.strength / 3\": the lightest layout that keeps every cell under it (Senhora et al. 2020). Give this or a volume. A mechanism (with output) fills its volume as before and is checked against the limit at its input force: its peak, and the input force and output travel that reach the limit, by the larger of its peaks at the cells' centres and at the surface of the part as drawn; a mechanism over the limit at its input force is warned of, and one in pieces as drawn is never within it"
     },
     "strain": {
       "$ref": "#/$defs/expr",
@@ -72,7 +72,7 @@
     },
     "robust": {
       "type": "boolean",
-      "description": "Optimise the design as made a little thin and a little thick too (its eroded and dilated copies, Wang, Lazarov and Sigmund 2011). With a stress or strain limit: the lightest layout that keeps the limit on all three. A mechanism: the one whose worst copy moves its output furthest, and with a limit, kept to it on all three (da Silva, Beck and Sigmund 2019); its supports, input and output stay solid. About three times the solves. Refused with a volume alone"
+      "description": "Optimise the design as made a little thin and a little thick too (its eroded and dilated copies, Wang, Lazarov and Sigmund 2011). With a stress or strain limit: the lightest layout that keeps the limit on all three. A mechanism: the one whose worst copy moves its output furthest, and with a limit, kept to it on all three (da Silva, Beck and Sigmund 2019), or where that leaves a flat one in pieces, optimised again without it; its supports, input and output stay solid. Give it cells of a third of the filter or less, or its hinges have no width. About three times the solves. Refused with a volume alone"
     },
     "filter": {
       "$ref": "#/$defs/expr",

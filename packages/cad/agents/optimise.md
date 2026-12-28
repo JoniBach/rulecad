@@ -26,8 +26,10 @@ Notes for AI agents on optimised parts (a part whose layout a solver finds from 
   over a safety factor) instead of a `"volume"`: the lightest layout under it. Then verify it on finer cells.
   Add `"robust": true` so it holds made a little thin and a little thick too (`cad optimise` prints both copies'
   peaks); a mechanism with `"robust": true` and a `"strain"` limit is optimised under the limit, but can still end
-  over it at its surface: keep its push under the one `cad optimise` prints, and mind its warnings. One says that the
-  shape is joined only at corners or comes apart: give it a smaller cell, and do not trust the push until it is gone.
+  over it at its surface: keep its push under the one `cad optimise` prints, and mind its warnings.
+- A mechanism must come out in one piece: `mechanism.joined` in `cad optimise --json`. When it is false, set the
+  problem's `"cell"` to `mechanism.finer` and run it again. Do not build from it or report its push until it is true.
+  When `mechanism.barelyMoves` is true it does not do its job: say so, and do not report it as working.
 - Mark a problem `"critical": true` if the part could hurt someone if it broke. Say plainly that the analysis is a
   design aid and the material values are data-sheet figures: such a part needs testing, recorded under
   `"verification"`, not just a check.
