@@ -186,9 +186,9 @@ test('a run that lacks only macOS machines is run again, five times at most, and
 });
 
 test('a run is not run again where anything ran and failed, was stopped or was skipped, or a person cancelled it', () => {
-  const run = release(1);
+  const whole = release(1);
   const lost = [ran('macos', 1), ran('macos', 2), noRunner('macos', 3)];
-  assert.equal(again(run, [...rest(), ...lost], rest().length + 3).act, true, 'as it stands it would be');
+  assert.equal(again(whole, [...rest(), ...lost], rest().length + 3).act, true, 'as it stands it would be');
   for (const [what, jobs] of [
     ['a macOS part that failed', [...rest(), ran('macos', 1, 'failure'), noRunner('macos', 2), noRunner('macos', 3)]],
     ['a macOS part stopped part way', [...rest(), ran('macos', 1, 'cancelled'), noRunner('macos', 3)]],
@@ -202,12 +202,12 @@ test('a run is not run again where anything ran and failed, was stopped or was s
     ['every job passed', rest()],
     ['no jobs', []],
   ])
-    assert.equal(again(run, jobs, jobs.length).act, false, what);
+    assert.equal(again(whole, jobs, jobs.length).act, false, what);
   const jobs = [...rest(), ...lost];
-  assert.equal(again(run, jobs, jobs.length + 1).act, false, 'a list cut short could hide a failure');
+  assert.equal(again(whole, jobs, jobs.length + 1).act, false, 'a list cut short could hide a failure');
   // A run someone cancelled while its macOS parts waited has the same jobs: GitHub's word for the run tells it apart
-  assert.equal(again({ ...run, conclusion: 'cancelled' }, jobs, jobs.length).act, false, 'cancelled by a person');
-  assert.equal(again({ ...run, status: 'in_progress', conclusion: null }, jobs, jobs.length).act, false, 'running');
+  assert.equal(again({ ...whole, conclusion: 'cancelled' }, jobs, jobs.length).act, false, 'cancelled by a person');
+  assert.equal(again({ ...whole, status: 'in_progress', conclusion: null }, jobs, jobs.length).act, false, 'running');
 });
 
 const publishRun = (created_at, more = {}) => ({
@@ -217,27 +217,31 @@ const publishRun = (created_at, more = {}) => ({
 });
 
 test('publishing is started for a later attempt that passed only when no publish run came by itself', () => {
-  const run = release(6),
+  const passed = release(6),
     after = Date.parse('2026-12-28T09:13:00Z');
-  assert.equal(publishOwed(run, [], after).act, true);
+  assert.equal(publishOwed(passed, [], after).act, true);
   // the runs that followed the attempts before it: skipped, one of them written down a moment late
   const skipped = ATTEMPTS.slice(0, 5).map(([, end]) => publishRun(end, { conclusion: 'skipped' }));
   const late = publishRun('2026-12-28T08:41:20Z', { conclusion: 'skipped' });
-  assert.equal(publishOwed(run, [...skipped, late], after).act, true, 'a skipped run published nothing');
+  assert.equal(publishOwed(passed, [...skipped, late], after).act, true, 'a skipped run published nothing');
   assert.equal(
-    publishOwed(run, [publishRun('2026-12-28T06:00:00Z')], after).act,
+    publishOwed(passed, [publishRun('2026-12-28T06:00:00Z')], after).act,
     true,
     'one from before does not count',
   );
   const other = publishRun('2026-12-28T09:02:54Z', { display_title: `publish ${'a'.repeat(40)}` });
-  assert.equal(publishOwed(run, [other], after).act, true, "another commit's run does not count");
+  assert.equal(publishOwed(passed, [other], after).act, true, "another commit's run does not count");
   for (const conclusion of ['success', 'failure', 'cancelled', null])
     assert.equal(
-      publishOwed(run, [publishRun('2026-12-28T09:02:54Z', { conclusion })], after).act,
+      publishOwed(passed, [publishRun('2026-12-28T09:02:54Z', { conclusion })], after).act,
       false,
       `one that came (${conclusion}) is left to itself, so this never starts a second`,
     );
-  assert.equal(publishOwed(run, [], Date.parse('2026-12-28T09:03:30Z')).act, false, 'its own may still be on its way');
+  assert.equal(
+    publishOwed(passed, [], Date.parse('2026-12-28T09:03:30Z')).act,
+    false,
+    'its own may still be on its way',
+  );
   assert.equal(publishOwed(release(5), [], after).act, false, 'it has not passed');
   assert.equal(publishOwed(release(6, { run_attempt: 1 }), [], after).act, false, 'a first attempt starts its own');
 });
