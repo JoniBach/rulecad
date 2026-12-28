@@ -10,7 +10,8 @@ bump: minor
   MPa (PLA takes 39 MPa)". A corner is now met once, and the stress is worked out. If yours now fails, give the hub a
   thicker wall or draw a slide fit (#1080).
 - The same hub gives the same finding however it is turned on the shaft. A D-shaped bore drawn 2.5° round from one of the
-  check's directions read 0.06 mm tighter than it is, and a hub that holds could fail as splitting. Now it does not.
+  check's directions read 0.06 mm tighter than it is, and a hub that holds could fail as splitting. Now it does not. The
+  play `shaft.grip` gives is now the play drawn: on the bench's leg it read 0.05 to 0.09 mm, and is 0.1 mm.
 - A stress that still cannot be worked out is a warning that says why, never a pass.
 - A printer's rule written as a sum (`"hole_comp": { "value": "fit / 2" }` in your own `rules/x1c.json`) is worked out in
   the checks of a shaft's fit, a bearing's seat and a joint's running gap. It was read as text: a press passed at NaN MPa,
@@ -23,13 +24,11 @@ bump: minor
   mm. The hardware was placed from a copy of the part rounded to a grid that grows with the part, and the overlap
   check reads the part as it was drawn. Both now read the part as drawn. Nothing is let pass that was not before: a
   nut drawn 0.02 mm into its part still fails. The hardware's place moves by about a thousandth of a millimetre at
-  most on a plate of 400 mm
-  (#1001).
+  most on a plate of 400 mm (#1001).
 - **The screw chosen for a joint no longer depends on how large the part is.** An M5 screw through a 20 mm beam into
   another's end is an M5x30. On a beam 300 or 500 mm long the same rounding read 20.002 mm and chose an M5x35, and on
   one 200 or 400 mm long an M5x30. Look at your order list if a screw is chosen for you: a length may move by one step
-  sold, a figure such as a hole's size by 0.001 mm, and the play of a motor's shaft in its bore by a few
-  hundredths (it is now the play drawn).
+  sold, and a figure such as a hole's size by 0.001 mm.
 - `shaft.hoop` gives its stress, the strength and the wall in `values` when it passes too.
 
 ### Printed sizes that moved
