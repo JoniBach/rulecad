@@ -20,9 +20,16 @@ bump: minor
 ### Printed sizes that moved
 
 - The rounds where a flexure meets its bodies, by at most 0.03 mm on a round of 1 mm: the same arc, its flat steps at
-  other places along it. A mechanism's volume moves by less than one part in ten thousand, and its size not at all. No
-  check of the kit's own designs changes its verdict. A strain peak read at such a round can move a few hundredths: the
-  peak in one of the package's tests is 0.81%, and was 0.83% (it is 0.80% when the steps are made very fine).
+  other places along it. A mechanism's volume moves by less than one part in ten thousand, and its size not at all.
+
+### Figures that moved
+
+- A strain peak read at such a round can move a few hundredths. In one of the package's tests it is 0.81%, and was 0.83%;
+  it is 0.80% when the steps are made very fine.
+- A mechanism that snaps, or one that fails its checks badly, can move further, as a small change in a round decides
+  which step it lets go at. Two of the kit's own unfinished designs do. The push-push latch loses a warning that the
+  solver did not settle, because it now does. The in-line launcher has one more such warning, and other figures for its
+  shot. With rounds of very fine steps, versions 3 and 4 give each of the two the same findings at the same levels.
 
 Upgrading: in a workspace that lists manifold-3d, install the new version in the same command as the kit's, `npm install
 @rulecad/cad@latest manifold-3d@4`. A plain `npm install manifold-3d` stays on version 3 where package.json says `^3`. Do
