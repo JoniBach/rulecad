@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "at half the support gap the pad is a breakaway support, and the slab one piece",
+  "code": "print.breakaway",
+  "level": "pass",
+  "must_not": ["print.breakaway", "print.pieces"]
+}

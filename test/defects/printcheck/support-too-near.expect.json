@@ -1,0 +1,8 @@
+{
+  "check": "printcheck",
+  "about": "a support drawn 0.05 mm under a part, less than half the printer's 0.2 mm gap, prints joined to it",
+  "code": "print.breakaway",
+  "level": "warn",
+  "text": "0.05 mm",
+  "must_not": [{ "code": "print.breakaway", "level": "pass" }, "print.pieces", "print.bridge", "print.ledge", "print.mid-air"]
+}

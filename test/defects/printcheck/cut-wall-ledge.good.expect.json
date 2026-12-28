@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "the roof of a half-moon 4 mm across is a bridge: lines run across it from side to side",
+  "code": "print.bridge",
+  "level": "pass",
+  "must_not": ["print.ledge", "print.mid-air"]
+}

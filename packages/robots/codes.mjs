@@ -50,8 +50,9 @@ export const codes = {
   },
   'chain.limits': {
     levels: ['refused'],
-    meaning: "A joint's limits are missing (a prismatic joint needs them), not [lo, hi], or the wrong way round.",
-    fix: 'Give limits as [lo, hi], lo below hi (degrees for a turn, mm for a slide).',
+    meaning:
+      "A joint's limits are missing (a prismatic joint needs them), not [lo, hi], or the wrong way round, or those of a joint that follows another allow none of the poses its leader can take.",
+    fix: 'Give limits as [lo, hi], lo below hi (degrees for a turn, mm for a slide). For a following joint, give limits that meet what its leader turns it through.',
   },
   'chain.link': {
     levels: ['refused'],
