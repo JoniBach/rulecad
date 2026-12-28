@@ -12,13 +12,13 @@ const G = 9.80665,
 function leafIn(s, g) {
   const tool = String(s.a.task.tool ?? ''),
     part = s.objects?.find((o) => tool === o.id || tool.startsWith(`${o.id}.`)),
-    said = g.material != null ? readMaterial(g.material) : null,
-    leaf = said ? { name: said.name, ...said.figures } : judgedIn([{ leaf: part?.id }], partMaterials(s)).figures;
+    said = g.material != null ? readMaterial(g.material) : partMaterials(s)(part?.id),
+    leaf = g.material != null ? said.figures : judgedIn([{ leaf: part?.id }], partMaterials(s)).figures;
   if (!(leaf?.modulus > 0 && leaf.strength > 0))
     throw new Error(
-      `task.grip: the leaves bend, and no strength is known for ${said?.name ?? `what ${part?.id} is made of`}: give the grip a "material" the kit has a rule set for, such as petg`,
+      `task.grip: the leaves bend, and no strength is known for ${said.name}: give the grip a "material" the kit has a rule set for, such as petg`,
     );
-  return { name: leaf.name, E: leaf.modulus, strength: leaf.strength };
+  return { name: leaf.name ?? said.name, E: leaf.modulus, strength: leaf.strength };
 }
 
 /**

@@ -15,6 +15,7 @@ import { mul } from '@rulecad/model-link/matrix';
 import { workspace, object, write, testDesign } from './helpers.mjs';
 import { motorChecks, shaftFit } from '../lib/motors.mjs';
 import { linkFE } from '../lib/loads.mjs';
+import { gripChecks } from '../lib/grip.mjs';
 
 const num = (value, rule = 'A figure of this test') => ({ value, unit: 'mm', rule });
 // A block w by d by h mm, of `material` where one is given, else of the project's
@@ -191,6 +192,10 @@ test('an aluminium part is listed apart: weighed as aluminium, saying whose dens
       plates.map((p) => [p.material, p.parts.map((x) => x.id)]),
       [['pla', ['foot']]],
     );
+    // (the kit: a part on no plate is not left out of it without a word)
+    cad('kit', 'demo/all');
+    const kit = fs.readFileSync(path.join(ws, 'exports/demo/all-kit/README.md'), 'utf8');
+    assert.match(kit, /## Made another way[^#]*\| plate \| aluminium \| 81 \|/);
   } finally {
     done();
   }
@@ -490,6 +495,33 @@ test('a link bolted up of two materials bends as stiffly, along its length, as w
 
 const helpers = { placeItems, jointValues, mul };
 const own = (id, material) => ({ id, role: 'part', built: { object: { material } } });
+test("a gripper's leaves are bent in the material its part names", () => {
+  const strain = (material) => {
+    const found = gather((f) =>
+      gripChecks(
+        {
+          a: {
+            task: {
+              tool: 'jaws.tip',
+              grip: { servo: 's', horn: 12, leaf: { length: 30, thickness: 1, width: 8 }, travel: 5, friction: 0.4 },
+            },
+          },
+          motion: { drives: [{ id: 's', model: { type: 'servo', figures: { stall_torque: { value: 0.1765 } } } }] },
+          objects: [own('jaws', material)],
+          task: { payload: 0.05, accel: 500 },
+          num: (x) => x,
+          project: null,
+        },
+        f,
+      ),
+    );
+    return firstByCode(found, 'tool.strain').text;
+  };
+  assert.notEqual(strain('PETG'), strain(), 'PETG takes another strain than PLA');
+  assert.match(strain('PETG'), /petg/i);
+  assert.throws(() => strain('aluminium'), /no strength is known for aluminium/);
+});
+
 const gather = (run) => {
   const found = [];
   run((level, text, card, extra = {}) => found.push({ level, text, ...extra }));

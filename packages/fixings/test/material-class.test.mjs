@@ -101,3 +101,23 @@ test("a workspace's own set is read before another name for a material", () => {
   assert.equal(materialClass('t', 'stainless').cls, 'steel');
   assert.equal(engagement('M5', { depth: 6, material: 'stainless', sets }).class, 'plastic');
 });
+
+test("a part's material as a person writes it is read one way: the whole name, then a word of it (issue #995)", () => {
+  const { readMaterial } = internal,
+    read = (said, sets) => {
+      const got = readMaterial(said, sets);
+      return got && [got.name, got.cls];
+    };
+  assert.deepEqual(read('PLA'), ['pla', 'plastic']);
+  assert.deepEqual(read('PLA Tough'), ['pla', 'plastic']);
+  assert.deepEqual(
+    read('aluminium 6061'),
+    ['al6061', 'aluminium'],
+    "a word that names a set is taken before a class's",
+  );
+  assert.deepEqual(read('aluminium'), ['aluminium', 'aluminium'], 'a class alone names no set');
+  assert.equal(read('aluminium on steel'), null, 'two classes are not guessed between');
+  for (const nothing of ['unobtainium', '', ' ', null, undefined]) assert.equal(read(nothing), null);
+  const sets = { resin: { rules: { strength: { value: 40 }, modulus: { value: 2500 } } } };
+  assert.deepEqual(read('Resin, grey', sets), ['resin', 'plastic'], "a workspace's own set");
+});
