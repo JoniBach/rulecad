@@ -2500,7 +2500,10 @@ test('a bracket is sized from its load, a brace makes it stiffer, and its finite
   assert.ok(heavy.sized > light.sized && heavy.thickness > light.thickness, 'a heavier load, a thicker leg');
   assert.ok(heavy.margin >= 2, `margin ${heavy.margin}`);
   assert.match(byCode(heavy, 'fitting.size')[0].text, /sized from the load/);
-  assert.match(byCode(light, 'fitting.size')[0].text, /sized from the load, 5\.4 mm, then thickened so a length sold fits/);
+  assert.match(
+    byCode(light, 'fitting.size')[0].text,
+    /sized from the load, 5\.4 mm, then thickened so a length sold fits/,
+  );
   const braced = bracketModel('2020-misumi-hfs5', { brace: true });
   assert.equal(braced.screwAt, light.screwAt, 'the brace keeps the screws where they were');
   assert.ok(braced.pocket > 0);
