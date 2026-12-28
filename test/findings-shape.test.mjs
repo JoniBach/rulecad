@@ -20,27 +20,27 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE = path.join(root, 'scripts', 'finding-type.mjs');
 const LEVELS = ['pass', 'info', 'warn', 'fail'];
 
-// The packages whose code names finding-type.mjs in a type, read from the code itself
-const packagesNaming = () =>
-  fs
-    .readdirSync(path.join(root, 'packages'))
-    .filter((name) => {
-      const dir = path.join(root, 'packages', name);
-      const walk = (d) =>
-        fs.readdirSync(d, { withFileTypes: true }).some((e) => {
-          if (['node_modules', 'test', 'templates', 'vendor'].includes(e.name)) return false;
-          const p = path.join(d, e.name);
-          if (e.isDirectory()) return walk(p);
-          return (
-            e.name.endsWith('.mjs') &&
-            e.name !== 'finding-type.mjs' &&
-            e.name !== 'test.mjs' &&
-            fs.readFileSync(p, 'utf8').includes('finding-type.mjs')
-          );
-        });
-      return fs.statSync(dir).isDirectory() && walk(dir);
-    })
-    .sort();
+// The packages whose code names finding-type.mjs in a type, read from the code itself: every module git keeps or would
+// take, and none it ignores. The viewer's build leaves copies of printcheck, robots and model-link in its site folder,
+// and the packages' workers are built too: those are not the package's own code (#997).
+const packagesNaming = (at = root) => {
+  const files = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', 'packages'], {
+    cwd: at,
+    encoding: 'utf8',
+    maxBuffer: 64 << 20,
+  })
+    .split('\0')
+    .filter((f) => f.endsWith('.mjs'));
+  const naming = files.filter((f) => {
+    const [, , ...rest] = f.split('/');
+    if (rest.some((part) => ['node_modules', 'test', 'templates', 'vendor'].includes(part))) return false;
+    if (['finding-type.mjs', 'test.mjs'].includes(rest.at(-1))) return false;
+    const p = path.join(at, f);
+    // (a file deleted and not yet committed is still listed)
+    return rest.length && fs.existsSync(p) && fs.readFileSync(p, 'utf8').includes('finding-type.mjs');
+  });
+  return [...new Set(naming.map((f) => f.split('/')[1]))].sort();
+};
 
 test('the Finding type is written once: each package holds an exact copy of scripts/finding-type.mjs', () => {
   const source = fs.readFileSync(SOURCE, 'utf8');
@@ -65,6 +65,32 @@ test('every package whose types name finding-type.mjs holds the copy and ships i
     assert.ok(fs.existsSync(path.join(dir, 'finding-type.mjs')), `packages/${name} has no finding-type.mjs`);
     const ships = shippedMatcher(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')));
     assert.ok(ships('finding-type.mjs'), `packages/${name}/package.json's files leave finding-type.mjs out`);
+  }
+});
+
+test("a built copy git ignores is not read as the package's own code (#997), and every other module is", () => {
+  const at = fs.mkdtempSync(path.join(os.tmpdir(), 'finding-type-built-'));
+  try {
+    const names = "/** @returns {import('./finding-type.mjs').Finding[]} */\nexport const check = () => [];\n";
+    for (const [file, text] of [
+      ['.gitignore', 'packages/viewer/site/*.mjs\npackages/fea/worker.mjs\n'],
+      ['packages/viewer/build.mjs', 'export {};\n'],
+      ['packages/viewer/site/printcheck.mjs', names],
+      ['packages/fea/worker.mjs', names],
+      ['packages/printcheck/lib/islands.mjs', names],
+      ['packages/robots/robots.mjs', names],
+      ['packages/gears/test/gears.test.mjs', names],
+    ]) {
+      fs.mkdirSync(path.dirname(path.join(at, file)), { recursive: true });
+      fs.writeFileSync(path.join(at, file), text);
+    }
+    const git = (...args) => execFileSync('git', args, { cwd: at, stdio: 'pipe' });
+    git('init', '-q');
+    // robots.mjs is new and not added yet: it is still the package's own
+    git('add', '.gitignore', 'packages/printcheck');
+    assert.deepEqual(packagesNaming(at), ['printcheck', 'robots']);
+  } finally {
+    fs.rmSync(at, { recursive: true, force: true });
   }
 });
 
