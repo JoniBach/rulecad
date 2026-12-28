@@ -650,7 +650,7 @@ test('cad plates: a plate from an earlier cad stands on the first run, edited or
     both(ws, (a) => ({ ...a, items: a.items.map((x) => ({ ...x, set: { h: 7 } })) }));
     assert.deepEqual(
       run(cad).kept.map((k) => k.why),
-      ['block has changed'],
+      ['block is not as box has it now'],
     );
     olden(ws, 'box-base-1', (p) => p.items.forEach((x, n) => (x.at = [n * 35, 0, 0])));
     cad('set', 'home/block', 'w=60', 'd=60');

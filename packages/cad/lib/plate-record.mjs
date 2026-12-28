@@ -58,7 +58,10 @@ export const shapeOf = (part, bodies) =>
       bodies.map((b) => [b.role ?? 'part', b.filament ?? 'base', digest(facesText(b.triangles))]),
     ]),
   );
-/** Whether a plate's record of a part is one shapeOf made (not the build's hash an earlier cad wrote). @param {any} h */
+/**
+ * Whether a plate's record of a part is one shapeOf made (not the build's hash an earlier cad wrote).
+ * @param {unknown} h @returns {boolean}
+ */
 export const isShape = (h) => typeof h === 'string' && h.startsWith(SHAPE);
 
 /**

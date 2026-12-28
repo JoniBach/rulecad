@@ -255,7 +255,8 @@ function changedOn(e, { s, by, big, shapes, own }) {
     if (p.material !== (e.packed.material ?? own)) return `${it.id} is now in ${p.material}`;
     if (p.filament !== e.packed.filament) return `${it.id} is now in the filament ${p.filament}`;
     // (a plate from an earlier cad has no record of the shape: there, only what the item itself names can be held)
-    if (e.old ? namedAs(it) !== namedAs(p) : known.length && !known.includes(p.shape)) return `${it.id} has changed`;
+    if (e.old && namedAs(it) !== namedAs(p)) return `${it.id} is not as ${s.name} has it now`;
+    if (!e.old && known.length && !known.includes(p.shape)) return `${it.id} has changed`;
   }
   return null;
 }
@@ -374,6 +375,70 @@ function keptNames(s, taken) {
   };
 }
 
+const tooBig = (p, bed) => ({
+  level: 'fail',
+  text: `${p.id} (${p.object}) is ${Number(p.size[0].toFixed(1))} × ${Number(p.size[1].toFixed(1))} mm: bigger than the ${bed} mm bed, so it has no plate: split it or turn it`,
+  code: 'plate.bed',
+  refs: { item: p.id },
+  values: { size: p.size, bed },
+});
+
+// The parts taken off a plate that stands by hand, and put on no other: [{ part, plate }]
+function takenOff(standing, had, by) {
+  const somewhere = new Set(had.flatMap((e) => e.on.map((it) => it.id))),
+    off = new Map();
+  for (const e of standing)
+    for (const id of Object.keys(e.packed.parts))
+      if (by.has(id) && !somewhere.has(id) && !off.has(id)) off.set(id, e.name);
+  return [...off].map(([part, plate]) => ({ part, plate }));
+}
+
+// A plate that stands, under the name it has or the one it is moved to
+function stoodPlate(e, name, material, by, laid) {
+  const { packed, recheck, edited } = e.judged,
+    origin = originOf(laid);
+  return {
+    name,
+    filament: e.packed.filament,
+    material,
+    // (an item added to the plate by hand is none of the assembly's parts: it stays in the file, and is not counted)
+    items: e.on.map((it) => {
+      const p = by.get(it.id),
+        at = (k) => (typeof it.at?.[k] === 'number' ? it.at[k] : 0);
+      return { p, x: at(0) + p.lo[0] + origin, y: at(1) + p.lo[1] + origin };
+    }),
+    // (a plate is given what its record lacks, and nothing else of its file is touched)
+    text: packed ? setAt(e.text, ['packed'], packed) : name !== e.name ? e.text : null,
+    edited: edited === true,
+    stood: name === e.name,
+    recheck,
+  };
+}
+
+// The plates as platesOf answers them: each part's place on the bed, and what the plate weighs and takes to print
+function shownPlates(s, plates, gap) {
+  const made = new Map(printedParts(s).map((x) => [x.id.replace(/\./g, '_'), x])),
+    sum = (p, what) => p.items.reduce((t, { p: q }) => t + (made.get(q.id)?.[what] ?? 0), 0);
+  return plates.map((p) => ({
+    name: p.name,
+    filament: p.filament,
+    material: p.material,
+    parts: p.items.map(({ p: q, x, y }) => ({
+      id: q.id,
+      object: q.object,
+      x: n3(x + gap),
+      y: n3(y + gap),
+      w: n3(q.size[0]),
+      d: n3(q.size[1]),
+    })),
+    grams: n3(sum(p, 'grams')),
+    minutes: sum(p, 'minutes'),
+    stood: !!p.stood,
+    ...(p.edited ? { edited: true } : {}),
+    ...(p.recheck ? { recheck: true } : {}),
+  }));
+}
+
 /**
  * The plates of an assembly: a stale plate (a part on it changed or gone) and any new part packed again, every other
  * plate left alone. A plate edited by hand stands while the parts on it are the same and it fits the bed; one that has
@@ -387,24 +452,15 @@ function keptNames(s, taken) {
 export async function platesOf(s, { write = false, gap: asked } = {}) {
   const parts = await plateParts(s),
     { bed, gap } = rulesOf(s.project, asked),
-    findings = [],
     plates = [],
     touched = [],
     removed = [],
     renamed = [],
     kept = [],
-    off = [],
     own = projectMaterial(s.project).name;
   if (!parts.length) throw new CadError('plates.empty', `${s.project}/${s.name} has nothing printed to put on a plate`);
-  const big = parts.filter((p) => p.size[0] > bed - 2 * gap || p.size[1] > bed - 2 * gap);
-  for (const p of big)
-    findings.push({
-      level: 'fail',
-      text: `${p.id} (${p.object}) is ${Number(p.size[0].toFixed(1))} × ${Number(p.size[1].toFixed(1))} mm: bigger than the ${bed} mm bed, so it has no plate: split it or turn it`,
-      code: 'plate.bed',
-      refs: { item: p.id },
-      values: { size: p.size, bed },
-    });
+  const big = parts.filter((p) => p.size[0] > bed - 2 * gap || p.size[1] > bed - 2 * gap),
+    findings = big.map((p) => tooBig(p, bed));
   const by = new Map(parts.filter((p) => !big.includes(p)).map((p) => [p.id, p])),
     { had, taken } = existing(s, { write }),
     shapes = readPlates(had, by);
@@ -425,17 +481,10 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
   const isTaken = (name) =>
     plates.some((x) => x.name === name) || objectHas(name) || (taken.has(sameName(name)) && !goingNames.includes(name));
   // The parts on a plate that stands are not packed again; nor is one taken off it by hand, and on no plate since
-  const used = new Set(standing.flatMap((e) => e.on.map((it) => it.id))),
-    somewhere = new Set(had.flatMap((e) => e.on.map((it) => it.id)));
-  for (const e of standing)
-    for (const id of Object.keys(e.packed.parts))
-      if (by.has(id) && !somewhere.has(id) && !used.has(id)) {
-        used.add(id);
-        off.push({ part: id, plate: e.name });
-      }
+  const off = takenOff(standing, had, by),
+    used = new Set([...standing.flatMap((e) => e.on.map((it) => it.id)), ...off.map((x) => x.part)]);
   for (const e of standing) {
-    const { packed, recheck } = e.judged,
-      material = e.packed.material ?? own;
+    const material = e.packed.material ?? own;
     let name = e.name;
     // (one that is moved takes no name a file has, a plate's that is going among them)
     for (let k = 1; objectHas(name) || (name !== e.name && (isTaken(name) || taken.has(sameName(name)))); k++)
@@ -444,22 +493,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
       renamed.push({ from: e.name, to: name });
       removed.push(e.name);
     }
-    plates.push({
-      name,
-      filament: e.packed.filament,
-      material,
-      // (an item added to the plate by hand is none of the assembly's parts: it stays in the file, and is not counted)
-      items: e.on.map((it) => {
-        const p = by.get(it.id),
-          at = (k) => (typeof it.at?.[k] === 'number' ? it.at[k] : 0);
-        return { p, x: at(0) + p.lo[0] + originOf({ bed, gap }), y: at(1) + p.lo[1] + originOf({ bed, gap }) };
-      }),
-      // (a plate is given what its record lacks, and nothing else of its file is touched)
-      text: packed ? setAt(e.text, ['packed'], packed) : name !== e.name ? e.text : null,
-      edited: e.judged.edited === true,
-      stood: name === e.name,
-      recheck,
-    });
+    plates.push(stoodPlate(e, name, material, by, { bed, gap }));
   }
   // Everything else, packed by material and filament; names reused from the plates that are going, so a changed part keeps its name
   const free = [...by.values()].filter((p) => !used.has(p.id)),
@@ -513,7 +547,6 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     for (const p of fresh) writeDesign(plateFile(s.project, p.name), p.text);
     for (const n of removed) removeDesign(plateFile(s.project, n));
   }
-  const grams = new Map(printedParts(s).map((x) => [x.id.replace(/\./g, '_'), x]));
   return {
     bed,
     gap,
@@ -523,24 +556,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     kept,
     off,
     findings,
-    plates: plates.map((p) => ({
-      name: p.name,
-      filament: p.filament,
-      material: p.material,
-      parts: p.items.map(({ p: q, x, y }) => ({
-        id: q.id,
-        object: q.object,
-        x: n3(x + gap),
-        y: n3(y + gap),
-        w: n3(q.size[0]),
-        d: n3(q.size[1]),
-      })),
-      grams: n3(p.items.reduce((t, { p: q }) => t + (grams.get(q.id)?.grams ?? 0), 0)),
-      minutes: p.items.reduce((t, { p: q }) => t + (grams.get(q.id)?.minutes ?? 0), 0),
-      stood: !!p.stood,
-      ...(p.edited ? { edited: true } : {}),
-      ...(p.recheck ? { recheck: true } : {}),
-    })),
+    plates: shownPlates(s, plates, gap),
   };
 }
 
