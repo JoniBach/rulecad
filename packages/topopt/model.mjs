@@ -487,8 +487,8 @@ export function model(spec, options = {}) {
     for (let n = 0; n < g.nodes; n++) if (at[n].length && acts(spec.loads[0].force, n)) reach(n);
     if (!stack.length) return 'push';
     while (stack.length) nodes(stack.pop()).forEach(reach);
-    const got = (f) => reached.some((r, n) => r && acts(f, n));
-    return !got(spec.output.force) ? 'output' : !got(spec.fixed) ? 'support' : null;
+    const joins = (f) => reached.some((hit, n) => hit && acts(f, n));
+    return !joins(spec.output.force) ? 'output' : !joins(spec.fixed) ? 'support' : null;
   };
   return { physical, evaluate, volumeGradient, drawn, cells, passive, limits: Ss ? cells * Ss.length : 0 };
 }

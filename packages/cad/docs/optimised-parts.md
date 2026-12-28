@@ -4,13 +4,11 @@ Part of [the `cad` reference](../README.md): `cad optimise`, the stiffest layout
 analysis of a part you drew.
 
 <!-- contents -->
-
 **Contents**
 
 - [Flat parts](#flat-parts)
 - [Solid parts (3D)](#solid-parts-3d)
 - [Analysis](#analysis)
-
 <!-- /contents -->
 
 ## Flat parts
@@ -52,7 +50,6 @@ with numbers as expressions like an object's (schema: `schemas/problem.schema.js
   The problem then follows the design: move the plate's pivot and the support, the boss round it and the result move
   with it. A design built from this problem can't be named (it would need the result to be built): name the part it is
   fixed to.
-
 - **In an assembly:** `"in": { "assembly": "bench", "item": "plate" }` places the problem in an assembly of the
   project. Its coordinates are then the item's own, as that item's design draws the result, and two more kinds of
   region open up:
@@ -93,7 +90,6 @@ with numbers as expressions like an object's (schema: `schemas/problem.schema.js
   out heavier, and take two or three times as long); if it is still over, `cad optimise` warns with the figure and by
   how much. Check the final part with an `analysis` on a finer `cell`: a sharp corner that's within the limit on the
   optimiser's cells can still be over it on finer ones.
-
 - **Robust:** `"robust": true` optimises the design as made, a little thin and a little thick (eroded and dilated
   copies) together. With a stress or strain limit, the lightest layout that keeps it on all three; a mechanism, the
   layout whose worst copy moves its output furthest, and with a limit, optimised under it. `cad optimise` prints
@@ -106,7 +102,6 @@ with numbers as expressions like an object's (schema: `schemas/problem.schema.js
   A mechanism over its limit at its input force is warned of, with the push it may be given, and is not optimised again.
   One that comes apart as drawn (stopped early, or its hinges still grey) is given no push, and the warning says what is
   not joined. In `--json` these are `stress.within`, `stress.force` and `stress.travel` (null for one in pieces).
-
 - **A robust mechanism's steps:** up to 700 where `"steps"` gives none (another mechanism 300, or 500 for a solid). Its
   run ends only once its worst copy's travel has held still, which takes longer.
 - **Variants**, picked as `name:variant`, set variables that have a tweak range, as an object's do.
@@ -208,7 +203,6 @@ holes come out true.
 ## Solid parts (3D)
 
 A problem whose regions have a z is solid. It has no thickness, and takes more kinds of region:
-
 - **A box:** `size`.
 - **A cylinder:** `r`, `length` and `axis`. It can be a teardrop: `"teardrop": "down"` for a boss, `"up"` for a
   hole. It gets a 45° point that way, so it prints. Up is the problem's `overhang` (+z when it's free), so the same
@@ -220,7 +214,6 @@ Supports and loads can be any region; a force has x, y and z. `"overhang": "+z"`
 without supports standing that way up (a variable holding `"+z"` or `"none"` works too, so a variant can switch it).
 
 A part made another way says so in place of `overhang` (one process to a problem; two are refused by name):
-
 - **Milled:** `"mill": "+z"` (the tool cuts down from above). No undercuts: a cell is as solid as every cell between
   it and the tool. `cad optimise` says `milled from +z: no undercuts`, or counts the cells an avoid region or the
   space's own edge hides behind material. The `mill-3axis` rule set holds the walls, corners and pockets a 3-axis
@@ -233,7 +226,6 @@ A part made another way says so in place of `overhang` (one process to a problem
   `"mill": ["+z", "-z"]` mills from several sides, a setup each: a cell stays only where no side's tool reaches it.
   `"mill"` can also name a variable holding `"+z"`, `"+z -z"` or `"none"`, so a variant switches it: the bench's
   `bench/lever:milled` is the lever cut from a 6 mm plate by a 4 mm end mill.
-
 - **Cast or moulded:** `"cast": "+z"` for a mould drawn off one way, or `"cast": { "draw": "z", "parting": 6 }` for
   two halves drawn off both ways from a parting plane (mm along the axis; the space's middle when left out).
   `"draft": 15` (degrees) narrows the part towards the side it is drawn off: a wall steps a cell out every whole
@@ -242,7 +234,6 @@ A part made another way says so in place of `overhang` (one process to a problem
 
   A draft too shallow for the grid (3° needs 19 layers) is refused by name: draw it on the finished part instead
   (`mould-injection`: a degree or so).
-
 - **Printed in a metal powder bed:** `"overhang": "+z"` with `"voids": "refused"`. Powder left in an enclosed void
   can't be got out, so `cad optimise` fails with each void's volume and centre: open it with an avoid region (an
   escape hole, `dmls.escape_hole` wide) or allow voids. The `dmls` rule set holds the process's limits.
@@ -322,7 +313,6 @@ they bend. To check a final shape, give the analysis a smaller `cell`:
 
 The part is then analysed on those cells and again on cells a quarter bigger. For each load case, `cad check`
 reports:
-
 - **Stiffness and its change (`fea.settled`):** under 5% from the bigger cells and it has settled; more, and the cells
   are too big. With `min_safety`, the peak stress must move under 5% too, as cells can be fine enough for the
   stiffness while the stress is still some percent out.
@@ -347,7 +337,6 @@ reports:
 
   The peak beside the hold is still the one judged, against `min_safety` and for the warning without it, as the
   cautious figure.
-
 - **Peaks in thin members (`fea.coarse-stress`):** a warning, with the problem and load case named, when a case's
   peak stress is in a member under eight cells through, where even the surface stress can be some percent out:
   check it on cells half the size.

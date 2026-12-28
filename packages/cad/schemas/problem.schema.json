@@ -4,7 +4,13 @@
   "title": "rulecad optimisation problem",
   "description": "A part to optimise, flat (2D) or solid (3D), in projects/<project>/problems/<name>.json: where material may go, what must stay solid or empty, where it's held and loaded, and what it's made of. Numbers are expressions, as in objects: of its variables and the rule sets it uses. cad optimise runs it; a design reads the result through a variable of type problem.",
   "type": "object",
-  "required": ["material", "cell", "space", "supports", "loads"],
+  "required": [
+    "material",
+    "cell",
+    "space",
+    "supports",
+    "loads"
+  ],
   "additionalProperties": false,
   "properties": {
     "$schema": {
@@ -133,15 +139,9 @@
       "description": "The assembly the problem is placed in: its coordinates are the item's own there, as that item's design draws the result. Regions can then sit at the assembly's joints (joint) and keep clear of its moving parts (sweep). While the assembly is read, the item, and any other built from this problem, is drawn without a result (its problem variables set to none)",
       "properties": {
         "assembly": { "type": "string", "description": "The assembly's name, in projects/<project>/assemblies" },
-        "item": {
-          "type": "string",
-          "description": "The item whose frame the problem is drawn in: the part being optimised"
-        },
+        "item": { "type": "string", "description": "The item whose frame the problem is drawn in: the part being optimised" },
         "pose": { "type": "string", "description": "The pose it is read in (default the one the assembly shows)" },
-        "z": {
-          "$ref": "#/$defs/expr",
-          "description": "A flat problem: the plate's middle plane, mm along the item's z (default half its thickness, a plate drawn up from z 0)"
-        }
+        "z": { "$ref": "#/$defs/expr", "description": "A flat problem: the plate's middle plane, mm along the item's z (default half its thickness, a plate drawn up from z 0)" }
       }
     },
     "cases": {
@@ -190,15 +190,8 @@
       "additionalProperties": false,
       "description": "The same either side of the grid's middle planes, and each half or quarter turn about its middle. The grid is centred on the space and keep regions (in 3D, except along an overhang's build direction). Keep and avoid regions stay as given. A mirror or turn that would swap the side a part is milled from, the way a mould is drawn off or the build direction for its opposite (or a quarter turn that moves it onto another axis) is refused by name; a mould in two halves parted at the grid's middle can be mirrored or half turned across its draw.",
       "properties": {
-        "mirror": {
-          "type": "string",
-          "pattern": "^[xyz]{1,3}$",
-          "description": "The axes mirrored across: 'x', 'xy', 'xyz' (2D: x and y)"
-        },
-        "turns": {
-          "enum": [2, 4],
-          "description": "The same each half turn (2) or quarter turn (4) about the middle; a quarter turn needs the grid as wide both ways across its axis"
-        },
+        "mirror": { "type": "string", "pattern": "^[xyz]{1,3}$", "description": "The axes mirrored across: 'x', 'xy', 'xyz' (2D: x and y)" },
+        "turns": { "enum": [2, 4], "description": "The same each half turn (2) or quarter turn (4) about the middle; a quarter turn needs the grid as wide both ways across its axis" },
         "axis": { "enum": ["x", "y", "z"], "description": "3D: the axis turns are about (default z)" }
       }
     },
@@ -228,21 +221,14 @@
     "cast": {
       "description": "Cast or moulded: in a mould drawn off one way ('+z'), or in two halves drawn off both ways along an axis from a parting plane. No undercuts from the draw, and with draft the walls taper. Not with overhang or mill. Rules: mould-injection",
       "oneOf": [
-        {
-          "type": "string",
-          "pattern": "^([+-][xyz]|[A-Za-z_][A-Za-z0-9_]*)$",
-          "description": "The way it is drawn off, or a variable holding it (or 'none': not cast)"
-        },
+        { "type": "string", "pattern": "^([+-][xyz]|[A-Za-z_][A-Za-z0-9_]*)$", "description": "The way it is drawn off, or a variable holding it (or 'none': not cast)" },
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["draw"],
           "properties": {
             "draw": { "enum": ["x", "y", "z"], "description": "The axis the halves are drawn off along" },
-            "parting": {
-              "$ref": "#/$defs/expr",
-              "description": "The parting plane, mm along draw (default the space's middle)"
-            }
+            "parting": { "$ref": "#/$defs/expr", "description": "The parting plane, mm along draw (default the space's middle)" }
           }
         }
       ]
@@ -254,7 +240,9 @@
     "output": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["direction"],
+      "required": [
+        "direction"
+      ],
       "description": "A mechanism's output: where it should move, along one axis, against a spring. The first load is then the input.",
       "properties": {
         "at": {
@@ -286,7 +274,11 @@
           "$ref": "#/$defs/expr"
         },
         "axis": {
-          "enum": ["x", "y", "z"]
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ]
         },
         "direction": {
           "type": "array",
@@ -307,13 +299,19 @@
       },
       "anyOf": [
         {
-          "required": ["at"]
+          "required": [
+            "at"
+          ]
         },
         {
-          "required": ["anchor"]
+          "required": [
+            "anchor"
+          ]
         },
         {
-          "required": ["joint"]
+          "required": [
+            "joint"
+          ]
         }
       ]
     },
@@ -324,7 +322,10 @@
   },
   "$defs": {
     "expr": {
-      "type": ["number", "string"]
+      "type": [
+        "number",
+        "string"
+      ]
     },
     "point": {
       "type": "array",
@@ -370,7 +371,11 @@
           "description": "3D: a cylinder's length (with r)"
         },
         "axis": {
-          "enum": ["x", "y", "z"],
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ],
           "description": "3D: the cylinder's axis (default z)"
         },
         "points": {
@@ -402,7 +407,16 @@
           "type": "string"
         },
         "teardrop": {
-          "enum": ["up", "down", "+z", "-z", "+y", "-y", "+x", "-x"],
+          "enum": [
+            "up",
+            "down",
+            "+z",
+            "-z",
+            "+y",
+            "-y",
+            "+x",
+            "-x"
+          ],
           "description": "3D: a 45° point on the cylinder that way, so it prints without support: down for a boss (its underside), up for a hole (its roof). up and down follow the problem's overhang (+z when it's free); along the cylinder's axis it has none"
         }
       }
@@ -444,7 +458,11 @@
           "description": "3D: a cylinder's length (with r)"
         },
         "axis": {
-          "enum": ["x", "y", "z"],
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ],
           "description": "3D: the cylinder's axis (default z)"
         },
         "points": {
@@ -468,14 +486,25 @@
           "description": "Which ways it's held: x, y, z (default all)"
         },
         "teardrop": {
-          "enum": ["up", "down", "+z", "-z", "+y", "-y", "+x", "-x"],
+          "enum": [
+            "up",
+            "down",
+            "+z",
+            "-z",
+            "+y",
+            "-y",
+            "+x",
+            "-x"
+          ],
           "description": "3D: a 45° point on the cylinder that way, so it prints without support: down for a boss (its underside), up for a hole (its roof). up and down follow the problem's overhang (+z when it's free); along the cylinder's axis it has none"
         }
       }
     },
     "load": {
       "type": "object",
-      "required": ["force"],
+      "required": [
+        "force"
+      ],
       "additionalProperties": false,
       "properties": {
         "at": {
@@ -510,7 +539,11 @@
           "description": "3D: a cylinder's length (with r)"
         },
         "axis": {
-          "enum": ["x", "y", "z"],
+          "enum": [
+            "x",
+            "y",
+            "z"
+          ],
           "description": "3D: the cylinder's axis (default z)"
         },
         "points": {
@@ -537,7 +570,16 @@
           "description": "Its load case (default load)"
         },
         "teardrop": {
-          "enum": ["up", "down", "+z", "-z", "+y", "-y", "+x", "-x"],
+          "enum": [
+            "up",
+            "down",
+            "+z",
+            "-z",
+            "+y",
+            "-y",
+            "+x",
+            "-x"
+          ],
           "description": "3D: a 45° point on the cylinder that way, so it prints without support: down for a boss (its underside), up for a hole (its roof). up and down follow the problem's overhang (+z when it's free); along the cylinder's axis it has none"
         }
       }
@@ -545,13 +587,19 @@
   },
   "anyOf": [
     {
-      "required": ["volume"]
+      "required": [
+        "volume"
+      ]
     },
     {
-      "required": ["stress"]
+      "required": [
+        "stress"
+      ]
     },
     {
-      "required": ["strain"]
+      "required": [
+        "strain"
+      ]
     }
   ]
 }

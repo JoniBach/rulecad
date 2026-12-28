@@ -15,7 +15,10 @@ export function anObject(what, v, field, wanted) {
 export const fmt = (n) => String(Number(n.toFixed(2)));
 // (a travel to two significant figures: a mechanism that barely moves may move a hundredth of a millimetre)
 export const fmtTravel = (n) => String(Number(n.toPrecision(2)));
-// (a force to three, as cad optimise prints it: a small part's may be a hundredth of a newton)
+/**
+ * A force to three significant figures, as cad optimise prints it: a small part's may be a hundredth of a newton.
+ * @param {number} n newtons @returns {string}
+ */
 export const fmtForce = (n) => String(Number(n.toPrecision(3)));
 // To the hundredth, up or down: a size a refusal asks for, which must pass the check it failed once written to two places
 export const up2 = (n) => Math.ceil(n * 100 - 1e-9) / 100,
