@@ -12,7 +12,8 @@ import { placeItems, jointValues } from '@rulecad/model-link';
 import { mul } from '@rulecad/model-link/matrix';
 import { motorChecks, shaftFit } from '../lib/motors.mjs';
 import { momentChecks } from '../lib/loads.mjs';
-import { printerRules, runningChecks } from '../lib/seats.mjs';
+import { runningChecks } from '../lib/seats.mjs';
+import { kitPrinter } from '../lib/printer.mjs';
 import { firstByCode, relClose } from '../../../test/assert.mjs';
 
 const helpers = { placeItems, jointValues, mul };
@@ -29,6 +30,12 @@ const gather = () => {
   const found = [];
   return { found, f: (level, text, card, extra = {}) => found.push({ level, text, ...extra }) };
 };
+// A project's printer as an assembly carries it, giving these figures and the X1C's for the rest (its name: mine)
+const printerWith = (figures) => ({
+  ...kitPrinter(),
+  name: 'mine',
+  figure: (k) => (k in figures ? { value: figures[k], rule: `mine.${k}` } : kitPrinter().figure(k)),
+});
 const levelsOf = (found, code) => found.filter((x) => x.code === code).map((x) => x.level);
 
 // A motor (its model by name) on a horizontal axis turning a PLA arm 100 × 20 × 10 mm; spec: the motor item's own
@@ -118,7 +125,7 @@ function hub(
   const s = onShaft([{ item: 'hub', triangles: trianglesOf(ring) }], motor);
   const x = { a: 'hub', b: 'm', shaft: 'slide', note: 'The hub on the shaft', ...fit },
     g = gather();
-  shaftFit(x, s, g.f, { ...helpers, materialName: 'pla', holeComp });
+  shaftFit(x, { ...s, printer: printerWith({ hole_comp: holeComp }) }, g.f, { ...helpers, materialName: 'pla' });
   return g.found;
 }
 
@@ -164,7 +171,7 @@ test('a hub off the shaft, a bore too slack, and a hub with nothing round the sh
       fits: [],
     };
     const g = gather();
-    shaftFit({ a: 'hub', b: 'm', shaft: 'slide' }, s, g.f, { ...helpers, materialName: 'pla', holeComp: 0.1 });
+    shaftFit({ a: 'hub', b: 'm', shaft: 'slide' }, s, g.f, { ...helpers, materialName: 'pla' });
     assert.deepEqual(levelsOf(g.found, 'shaft.bore'), ['fail'], JSON.stringify(g.found));
     assert.match(g.found.find((x) => x.code === 'shaft.bore').text, /doesn't go round it/);
   }
@@ -256,7 +263,7 @@ test('a gap between two walls of a hub is still a gap: the wall held is the one 
   relClose(found.values.wall, 0.6, 0.02, found.text);
 });
 
-test("a press, a slide and a running gap are not passed on a hole_comp that is not a number, and a rule's sum is worked out", () => {
+test('a press and a slide are not passed on a hole_comp that is not a number', () => {
   // (a name the printer's rules do not have is left as it is written)
   for (const holeComp of [NaN, 'lines / 4']) {
     const press = firstByCode(
@@ -269,11 +276,6 @@ test("a press, a slide and a running gap are not passed on a hole_comp that is n
       assert.match(found.text, /hole_comp/);
     }
   }
-  const s = {
-    values: { x1c: { line: 0.4, hole_comp: 'line / 4', fit: 'hole_comp * 2' } },
-    num: (x) => ({ 'x1c.hole_comp': 0.1, 'x1c.fit': 0.2 })[x],
-  };
-  assert.deepEqual([printerRules(s).hole_comp, printerRules(s).fit], [0.1, 0.2]);
 });
 
 // A pin 5 mm across on the ground, and a ring round it that turns on it with 0.02 mm each side: too tight to turn
@@ -284,7 +286,7 @@ test('a joint is not passed as running freely where the printer gives no number 
       cylinder({ radius: 8, height: 6, segments: 72 }),
       cylinder({ radius: 2.52, height: 8, segments: 72 }),
     ),
-    running = (x1c) => {
+    running = (figures) => {
       const g = gather();
       runningChecks(
         {
@@ -295,10 +297,7 @@ test('a joint is not passed as running freely where the printer gives no number 
             ],
             joints: [{ id: 'j', type: 'revolute', parent: 0, child: 1, a: I, b: I, dofs: [[-180, 180, 0]] }],
           },
-          values: { x1c },
-          num: () => {
-            throw new Error('no such rule');
-          },
+          printer: printerWith(figures),
           objects: [],
           parts: [
             { item: 'pin', triangles: trianglesOf(pin) },
@@ -311,8 +310,8 @@ test('a joint is not passed as running freely where the printer gives no number 
       return firstByCode(g.found, 'joint.running');
     };
   assert.equal(running({}).level, 'fail');
-  for (const x1c of [{ hole_comp: 'lines / 4' }, { fit: 'lines / 2' }]) {
-    const found = running(x1c);
+  for (const figures of [{ hole_comp: 'lines / 4' }, { fit: 'lines / 2' }]) {
+    const found = running(figures);
     assert.notEqual(found.level, 'pass', found.text);
   }
   assert.match(running({ hole_comp: 'lines / 4' }).text, /hole_comp/);

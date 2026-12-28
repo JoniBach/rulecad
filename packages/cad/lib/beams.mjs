@@ -57,6 +57,10 @@ export function onItem(e, id) {
 // This workspace's frames sets: lib/frames-context.mjs's framesContext, passed on for the modules that read beams from here
 export { framesContext };
 
+// How a beam prints, as beamModel takes it, on the project's printer where the caller hands it in (context.printer, its
+// rule set: items.mjs, frameprint.mjs); with none, frames reads the kit's X1C
+const printedFor = (printed, printer) => (printer ? { printer, ...(printed === true ? {} : printed) } : printed);
+
 /**
  * The beam an item names, its length worked out: { model, length }. A length may be an expression; left out, it is the
  * distance from from to to. Refused by name: an unknown key, no profile, printed neither true, false nor its options, a
@@ -133,7 +137,7 @@ export function beamOf(it, num, context = framesContext()) {
       length,
       ...(b.material ? { material: b.material } : {}),
       ...(ops.length ? { ops } : {}),
-      ...(b.printed ? { printed: b.printed } : {}),
+      ...(b.printed ? { printed: printedFor(b.printed, context.printer) } : {}),
       given,
     });
   } catch (e) {

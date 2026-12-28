@@ -13,8 +13,9 @@ import { guideBuilt } from './guides.mjs';
  * (a motor, a bought part); else build gives what is cached by its own key. A kind without build (object, assembly)
  * is built by buildAssembly itself, from the object's or the assembly's file with the item's values and the pose's.
  * guided: an item of this kind marked _guide is a guide's own part, drawn by the guide (GUIDE_ITEM), not by build.
- * @typedef {{ key?: (it: any) => string, build?: (it: any, cx: { num: Function, project: string }) => any,
- *   guided?: boolean }} ItemKind
+ * @typedef {{ key?: (it: any) => string, build?: (it: any, cx: { num: Function, project: string,
+ *   printer: import('./printer.mjs').ProjectPrinter }) => any, guided?: boolean }} ItemKind
+ *   printer: the project's, which a printed beam's checks read
  */
 /**
  * The kinds, by the field that names each, in the order the refusal names them: an item gives exactly one.
@@ -35,7 +36,11 @@ export const ITEMS = {
         ? motorBuilt({ model: it.bought }, num, it.id)
         : boughtBuilt(it.bought, it, num, it.id),
   },
-  beam: { build: (it, { num }) => beamBuilt(it, num, it.id) }, // (lib/beams.mjs)
+  // (lib/beams.mjs; a printed one is held to the project's printer)
+  beam: {
+    build: (it, { num, printer }) =>
+      beamBuilt(it, num, it.id, it.beam?.printed ? { ...framesContext(), printer: printer.whole() } : undefined),
+  },
   fitting: { build: (it, { project }) => fittingBuilt(it, it.id, framesContext(), plasticOf(project)) }, // (lib/fittings.mjs)
   panel: { build: (it) => panelBuilt(it, it.id) }, // (lib/panels.mjs)
 };

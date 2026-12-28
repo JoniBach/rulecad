@@ -282,7 +282,7 @@ test("a figure the project's printer leaves out is the X1C's and cited so; one t
   }
 });
 
-test("a printed beam is held to the bed of the printer the project names", () => {
+test('a printed beam is held to the bed of the printer the project names', () => {
   const { ws, cad, done } = workspace();
   try {
     // 230 mm: on the X1C's 256 mm bed, off the MK4's 210 mm

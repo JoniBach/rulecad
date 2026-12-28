@@ -58,7 +58,8 @@ import {
 } from '@rulecad/gears';
 import { ops as booleans } from '@rulecad/shapes';
 import { motorDrives, shaftFits, loadsOf, motorChecks, shaftFit, axisOf } from './motors.mjs';
-import { runningChecks, seatFit, printerRules } from './seats.mjs';
+import { runningChecks, seatFit } from './seats.mjs';
+import { projectPrinter } from './printer.mjs';
 import { seatSize } from '@rulecad/shapes';
 import { wiresOf, wireChecks } from './wires.mjs';
 import { madeParts } from './list.mjs';
@@ -261,7 +262,8 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
   const builtPose = opts.pose ?? a.pose ?? Object.keys(a.poses || {})[0];
   const ownSets = typeof builtPose === 'string' ? itemSets(builtPose) : {};
   overrides = { ...overrides };
-  const printer = printerOf(project);
+  const printer = printerOf(project),
+    prints = projectPrinter(project); // (its figures, for the checks: every item is of this project, so one printer)
   if (a.kind === 'plate' && !(a.uses || []).includes(printer)) a.uses = [...(a.uses || []), printer]; // a plate is checked as a print
   const values = Object.fromEntries(
     (a.uses || []).map((u) => {
@@ -336,11 +338,11 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
     const kind = builderOf(it);
     if (kind?.key) {
       const key = kind.key(it);
-      if (!built.has(key)) built.set(key, kind.build(it, { num, project }));
+      if (!built.has(key)) built.set(key, kind.build(it, { num, project, printer: prints }));
       return built.get(key);
     }
     if (kind) {
-      const b = await kind.build(it, { num, project });
+      const b = await kind.build(it, { num, project, printer: prints });
       if (!built.has(b.key)) built.set(b.key, b);
       return built.get(b.key);
     }
@@ -761,6 +763,7 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
   const s = {
     a,
     project,
+    printer: prints,
     name,
     file,
     items,
@@ -2455,11 +2458,7 @@ export function checkAssembly(s, { progress } = {}) {
     if (x.pin && pinning) pinFit(x); // (and its gap, as any fit's)
     if (x.magnet && pinning) magnetFit(x);
     if (x.shaft != null) {
-      shaftFit(x, s, f, {
-        placeItems,
-        jointValues,
-        holeComp: printerRules(s).hole_comp ?? 0.1,
-      });
+      shaftFit(x, s, f, { placeItems, jointValues });
       continue;
     }
     if (!sound) continue;
