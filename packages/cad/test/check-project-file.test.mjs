@@ -38,9 +38,11 @@ test('cad check fails a misspelt key of project.json for an object and an assemb
       for (const ref of ['home/block', 'home/box']) {
         const found = check(ref);
         assert.deepEqual(faults(found), [['schema', key]], ref);
-        assert.match(found[0].text, /^projects\/home\/project\.json: /);
+        // (the file's path as the system writes it, with \ on Windows)
+        const file = path.join('projects', 'home', 'project.json');
+        assert.ok(found[0].text.startsWith(`${file}: `), found[0].text);
         assert.match(found[0].text, meant);
-        assert.equal(found[0].refs.file, path.join('projects', 'home', 'project.json'));
+        assert.equal(found[0].refs.file, file);
       }
       // cad set refuses the same file for the same key: the two commands agree
       const r = cad.run('set', 'home', 'title=Box', '--json');
