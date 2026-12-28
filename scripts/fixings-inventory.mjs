@@ -526,6 +526,13 @@ export const DELIBERATE = [
     "The radius of the solid boss round the load bolt's hole, in the bench's rule set: the plastic round the hole, not the hole, which comes from v.fixings",
     'examples/bench/rules/bench.json',
   ),
+  ...keep(
+    'clamp_pilot',
+    "The hole for the pen's clamp screw in the PETG holder. v.fixings has an M3 pilot measured in PLA and none in PETG, so it warns of one asked for in PETG (hole.material). The arm's rule set holds the figure as an estimate instead, which cad check says and cad measured settles (#995)",
+    'examples/bench/rules/arm.json',
+    'packages/create-rulecad/machines/arm/rules/arm.json',
+    [EXAMPLES, 'rules/arm.json'],
+  ),
   // figures in a package's code, by the figure as written
   ...keep(
     'radius: 3',

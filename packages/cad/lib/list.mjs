@@ -323,6 +323,8 @@ export function shoppingList(s) {
     byPlastic = new Map();
   for (const p of [...prints, ...printed.filter((x) => x.bolt)])
     byPlastic.set(p.material, (byPlastic.get(p.material) ?? 0) + p.grams);
+  // (one plastic: the total itself, which counts a print made in one piece as one row, rounded once)
+  if (byPlastic.size === 1) byPlastic.set([...byPlastic.keys()][0], printedGrams);
   const plastic = plasticCost(byPlastic, materials),
     anyPlastic = plastic.priced.length > 0;
   const cost =

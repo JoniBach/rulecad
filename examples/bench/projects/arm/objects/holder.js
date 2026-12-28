@@ -1,12 +1,12 @@
 // All in one flat print: a fixed frame with the servo, two tapered leaves, the shuttle with the pen's bore and a lug for the horn.
-// The screws' holes are v.fixings': M3 clearance through the block for the forearm's two screws, and an M3 pilot down
-// through the shuttle's wall for the screw that clamps the pen.
+// The holes for the forearm's two screws are v.fixings' M3 clearance, through the block. The one down through the
+// shuttle's wall, for the screw that clamps the pen, is arm.clamp_pilot: v.fixings' M3 pilot is measured in PLA only.
 import jscad from '@jscad/modeling'
 const { cuboid, cylinder } = jscad.primitives
 const { translate } = jscad.transforms
 
 export function main (v) {
-  const bolt = v.fixings.holeModel('M3').diameter, clampPilot = v.fixings.holeModel('M3', { kind: 'pilot' }).diameter
+  const bolt = v.fixings.holeModel('M3').diameter, clampPilot = v.arm.clamp_pilot
   const f = v.flexures, material = f.flexureMaterial({ modulus: v.petg.modulus, strength: v.petg.strength, name: 'PETG' })
   const leaf = { length: v.leaf_l, thickness: v.leaf_t, width: v.thick, gap: v.gap, taper: v.taper, fillet: v.fillet, shuttle: v.pen_x - v.block_x - v.leaf_l + v.pen_wall, base: v.block_x * 2 }
   const model = f.parallelGuideModel(leaf, { E: v.petg.modulus })

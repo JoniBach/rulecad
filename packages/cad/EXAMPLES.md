@@ -1779,6 +1779,7 @@ The rules: the reach, the stack of parts from the bench up, and what the budget 
     "twist_elbow": {"value": 0.01, "unit": "°", "rule": "The elbow's gear train twisting, the same", "kind": "estimate", "source": "A guess: bench test 15", "checked": "2026-11-09"},
     "deflection": {"value": 0.02, "unit": "mm", "rule": "The links bending sideways at the pen under its drag, from beam formulas", "kind": "estimate", "source": "0.3 N of drag on the forearm and holder as cantilevers: bench test 17 measures the whole budget at once", "checked": "2026-11-09"},
     "drag": {"value": 0.3, "unit": "N", "rule": "A pen's drag on paper, about, pulled sideways at the tip", "kind": "estimate", "source": "A hand guess from a pen on a spring scale: measure yours", "checked": "2026-11-09"},
+    "clamp_pilot": {"value": 2.9, "unit": "mm", "rule": "The hole the pen's clamp screw, an M3, cuts its thread in, in the holder's PETG: the size measured in PLA (x1c.pilot_m3), to start from", "kind": "estimate", "source": "No M3 hole has been tried in PETG yet: row 22 of projects/benchmarks/MEASURE.md, printed in PETG, settles it", "checked": "2026-12-28"},
     "shoulder_torque": {"value": 0.22, "unit": "N m", "rule": "What the shoulder must do at the task's speed and accel: the pen's drag at 242 mm, the arm's inertia and the bias", "kind": "estimate", "source": "Drag 0.3 N x 0.242 m = 0.073 N m + inertia 0.024 kg m2 (motor.accel's, with the 17HS4401 at the elbow) x 2.07 rad/s2 (500 mm/s2 at 242 mm) = 0.05 N m + the rubber band's bias 0.1 N m", "checked": "2026-11-22"},
     "elbow_torque": {"value": 0.08, "unit": "N m", "rule": "What the elbow must do: the pen's drag at 115 mm, the forearm's inertia and the bias", "kind": "estimate", "source": "Drag 0.3 N x 0.115 m = 0.035 N m + inertia 0.0006 kg m2 (motor.accel's forearm) x 4.35 rad/s2 (500 mm/s2 at 115 mm) = 0.003 N m + the rubber band's bias 0.04 N m, 0.077 N m: the elbow's motor rides on the upper arm, so the change of motor leaves it", "checked": "2026-11-22"},
     "foot": {"value": 6, "unit": "mm", "rule": "The base plate's thickness", "kind": "default", "source": "Stiff enough for four M5 screws", "checked": "2026-11-09"},
@@ -2551,14 +2552,14 @@ come out of the build: the holder's `.js` computes them and refuses to build if 
 
 ```js projects/arm/objects/holder.js
 // All in one flat print: a fixed frame with the servo, two tapered leaves, the shuttle with the pen's bore and a lug for the horn.
-// The screws' holes are v.fixings': M3 clearance through the block for the forearm's two screws, and an M3 pilot down
-// through the shuttle's wall for the screw that clamps the pen.
+// The holes for the forearm's two screws are v.fixings' M3 clearance, through the block. The one down through the
+// shuttle's wall, for the screw that clamps the pen, is arm.clamp_pilot: v.fixings' M3 pilot is measured in PLA only.
 import jscad from '@jscad/modeling'
 const { cuboid, cylinder } = jscad.primitives
 const { translate } = jscad.transforms
 
 export function main (v) {
-  const bolt = v.fixings.holeModel('M3').diameter, clampPilot = v.fixings.holeModel('M3', { kind: 'pilot' }).diameter
+  const bolt = v.fixings.holeModel('M3').diameter, clampPilot = v.arm.clamp_pilot
   const f = v.flexures, material = f.flexureMaterial({ modulus: v.petg.modulus, strength: v.petg.strength, name: 'PETG' })
   const leaf = { length: v.leaf_l, thickness: v.leaf_t, width: v.thick, gap: v.gap, taper: v.taper, fillet: v.fillet, shuttle: v.pen_x - v.block_x - v.leaf_l + v.pen_wall, base: v.block_x * 2 }
   const model = f.parallelGuideModel(leaf, { E: v.petg.modulus })
