@@ -405,6 +405,9 @@ export async function writeKit(s, findings, { pictures = false, preview = null }
         ),
         '',
       );
+      // (a part a person took off a plate by hand is in no file of the kit: said, or it is missed as the thing is built)
+      for (const x of pl?.off ?? [])
+        out.push(`${x.part} is on none of these plates: it was taken off ${x.plate} by hand. Print it on its own.`, '');
       const companions = list.printed.filter((x) => x.with);
       if (companions.length)
         out.push(

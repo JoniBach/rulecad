@@ -19,7 +19,9 @@ import { checkDesign, writeDesign, removeDesign } from './own-files.mjs';
 import { openFails } from './check.mjs';
 import { newNameClash } from './name-clash.mjs';
 import { setAt } from './jsonedit.mjs';
-import { shapeOf, isShape, namedAs, madeOf } from './plate-record.mjs';
+import { mm2 as mm } from './helpers.mjs';
+import { shapeOf, isShape, namedAs, madeOf, OFF } from './plate-record.mjs';
+import { nearParts } from './plate-near.mjs';
 
 const n3 = (x) => +x.toFixed(3);
 
@@ -212,6 +214,7 @@ function plateJson(s, plate, { bed, gap }) {
       material: plate.material,
       gap,
       bed,
+      printer: printerOf(s.project),
       parts: Object.fromEntries(plate.items.map(({ p }) => [p.id, p.shape])),
     },
     items: itemsOf(plate.items, { bed, gap }),
@@ -231,16 +234,20 @@ const NEAR = 0.01;
 const isPart = (it, p) => (p.fitting ? !!it.fitting : p.beam ? !!it.beam : it.object === p.object);
 
 // What a plate's parts are, read from its file: every plate's record of each (`shapes`, by id: a part moved by hand
-// from one plate to another is known by the plate it came from), and the items of this one that are parts
+// from one plate to another is known by the plate it came from), the items of this one that are parts, and the parts
+// it has a record of that are on another plate now (`moved`)
 function readPlates(had, by) {
   const shapes = new Map();
   for (const e of had) {
     e.packed = { ...e.a.packed, parts: Object(e.a.packed.parts) };
     e.items = Array.isArray(e.a.items) ? e.a.items.filter((it) => it && typeof it === 'object') : [];
-    e.old = !Object.values(e.packed.parts).every(isShape);
+    e.old = !Object.values(e.packed.parts).every((h) => isShape(h) || h === OFF);
     for (const [id, h] of Object.entries(e.packed.parts)) shapes.set(id, [...(shapes.get(id) ?? []), h]);
   }
   for (const e of had) e.on = e.items.filter((it) => shapes.has(it.id) || (by.has(it.id) && isPart(it, by.get(it.id))));
+  const on = (e, id) => e.on.some((it) => it.id === id);
+  for (const e of had)
+    e.moved = Object.keys(e.packed.parts).filter((id) => !on(e, id) && had.some((other) => on(other, id)));
   return shapes;
 }
 
@@ -248,14 +255,18 @@ function readPlates(had, by) {
 // assembly's parts is the person's own, and is not asked about
 function changedOn(e, s, { by, big, shapes, own }) {
   for (const it of e.on) {
+    // (the plate's own record of the part, where it has one: another plate may hold an older one of it)
     const p = by.get(it.id),
-      known = (shapes.get(it.id) ?? []).filter(isShape);
+      noted = e.packed.parts[it.id],
+      mine = noted !== OFF ? noted : null,
+      known = (mine != null ? [mine] : (shapes.get(it.id) ?? [])).filter(isShape);
     if (big.some((x) => x.id === it.id)) return `${it.id} is now bigger than the bed`;
     if (!p) return `${it.id} is no longer a printed part of ${s.name}`;
     if (p.material !== (e.packed.material ?? own)) return `${it.id} is now in ${p.material}`;
     if (p.filament !== e.packed.filament) return `${it.id} is now in the filament ${p.filament}`;
-    // (a plate from an earlier cad has no record of the shape: there, only what the item itself names can be held)
-    if (e.old && namedAs(it) !== namedAs(p)) return `${it.id} is not as ${s.name} has it now`;
+    // (a part a person put there, and one on a plate from an earlier cad, has no record of its shape there: what the
+    // item itself names is held to the assembly)
+    if ((e.old || mine == null) && namedAs(it) !== namedAs(p)) return `${it.id} is not as ${s.name} has it now`;
     if (!e.old && known.length && !known.includes(p.shape)) return `${it.id} has changed`;
   }
   return null;
@@ -274,6 +285,13 @@ function asPacked(s, e, by, { bed }) {
   );
 }
 
+// The faces printed on a plate, by the item they are of, or by the copy (`leaf`: a repeated item is one for each)
+function facesBy(s, by) {
+  const tris = new Map();
+  for (const p of s.parts) if (p.role !== 'reference') tris.set(p[by], [...(tris.get(p[by]) ?? []), ...p.triangles]);
+  return tris;
+}
+
 // Why a plate cannot be printed as it is laid out, in words; null where it can: something on it past the bed's edge.
 // With `whole`, also a part that does not lie on the bed, or parts that overlap or stand too near each other: asked of
 // a plate that has no record of what its parts were
@@ -284,17 +302,16 @@ async function misfit(ref, bed, { whole = false } = {}) {
   } catch (e) {
     return `it can no longer be built (${e.message})`;
   }
-  const tris = new Map();
-  for (const p of s.parts) if (p.role !== 'reference') tris.set(p.item, [...(tris.get(p.item) ?? []), ...p.triangles]);
+  const tris = facesBy(s, 'item');
   for (const [id, t] of tris) {
     const { lo, hi } = bounds(t);
     if (Math.max(-lo[0], -lo[1], hi[0], hi[1]) > bed / 2 + NEAR) return `${id} is off the ${bed} mm bed`;
     if (whole && Math.abs(lo[2]) > NEAR) return `${id} no longer lies on the bed`;
   }
   if (!whole) return null;
-  const near = (await checkPlate(ref)).find(
-    (f) => (f.code === 'overlap' && f.level === 'fail') || (f.code === 'print.first-layer' && f.level === 'warn'),
-  );
+  const near =
+    nearParts(facesBy(s, 'leaf'), rulesFor(s), { all: true }).length > 0 ||
+    checkAssembly(s).some((f) => f.code === 'overlap' && f.level === 'fail');
   return near ? 'its parts are now too near each other' : null;
 }
 
@@ -302,8 +319,8 @@ async function misfit(ref, bed, { whole = false } = {}) {
  * Whether a plate already there stands, and if not why, in words.
  *
  * - A plate as cad wrote it stands while cad would write it so again: its parts, the gap and the bed are the same.
- * - An edited one stands while the parts on it are the same and it can still be printed: another printer, or another
- *   gap that nobody asked for, does not undo the edit, and the plate is checked again for the printer there is now.
+ * - An edited one stands while the parts on it are the same and the bed takes it: another printer, or another gap that
+ *   nobody asked for, does not undo the edit, and the plate is checked again for the printer there is now.
  * - One from before this record: cad can tell it was not edited where it is as cad would pack it today. Else it stands
  *   while its parts are named as the assembly names them and it can be printed.
  *
@@ -313,6 +330,7 @@ async function misfit(ref, bed, { whole = false } = {}) {
  */
 async function judge(s, e, known) {
   const { by, bed, gap, asked, own } = known,
+    printer = printerOf(s.project),
     changed = changedOn(e, s, known),
     otherGap = e.packed.gap !== gap;
   const edited = e.old
@@ -332,46 +350,70 @@ async function judge(s, e, known) {
     const why = await misfit(`${s.project}/${e.name}`, bed, { whole: unsure });
     if (why) return { why, edited };
   }
-  const now = (ids) => Object.fromEntries(ids.filter((id) => by.has(id)).map((id) => [id, by.get(id).shape])),
-    on = now(e.on.map((it) => it.id));
+  // (a part put on it by hand, moved from another plate or new to the assembly, is noted with the rest; one that is on
+  // another plate now is that plate's to know; and one taken off is noted as that, not by the shape it had: put back,
+  // it is held to the assembly as it is then)
+  const parts = Object.fromEntries([
+    ...Object.keys(e.packed.parts)
+      .filter((id) => !e.moved.includes(id))
+      .map((id) => [id, OFF]),
+    ...e.on.map((it) => [it.id, by.get(it.id).shape]),
+  ]);
   if (!e.old) {
-    // (a part put on it by hand, moved from another plate or new to the assembly, is noted with the rest)
-    const lacks = Object.entries(on).some(([id, h]) => e.packed.parts[id] !== h);
+    const ids = Object.keys(parts),
+      same = ids.length === Object.keys(e.packed.parts).length && ids.every((id) => parts[id] === e.packed.parts[id]);
     return {
       why: null,
       edited,
-      recheck: otherBed || otherGap,
-      ...(lacks ? { packed: { ...e.packed, parts: { ...e.packed.parts, ...on } } } : {}),
+      recheck: otherBed || otherGap || e.packed.printer !== printer,
+      ...(same ? {} : { packed: { ...e.packed, parts } }),
     };
   }
   return {
     why: null,
     edited,
-    recheck: unsure,
+    recheck: true, // (which printer it was last checked for, an earlier cad did not note)
     packed: {
       ...e.packed,
       material: e.packed.material ?? own,
-      gap,
+      gap: e.packed.gap ?? gap, // (the one it was laid out with, as it stands)
       bed,
-      parts: { ...now(Object.keys(e.packed.parts)), ...on },
+      printer,
+      parts,
       ...(edited === false ? { made: madeOf(e.a) } : {}),
     },
   };
 }
 
 // The name an edited plate is kept under: <plate>-edited-<n>, the first no file has, there or in assemblies/ itself (so
-// it can be moved back as it is), capitals aside as sameName has it
+// it can be moved back as it is), capitals aside as sameName has it. A file there that already holds the same plate is
+// used as it is: a run that could not write the new plate has kept the old one
 function keptNames(s, taken) {
-  const dir = path.join(paths.project(s.project), 'assemblies', KEPT),
-    used = new Set([
-      ...taken,
-      ...(fs.existsSync(dir) ? fs.readdirSync(dir) : []).map((f) => sameName(f.replace(/\.json$/i, ''))),
-    ]);
-  return (plate) => {
-    let n = 1;
-    while (used.has(sameName(`${plate}-edited-${n}`))) n++;
-    used.add(sameName(`${plate}-edited-${n}`));
-    return path.join(dir, `${plate}-edited-${n}.json`);
+  const dir = path.join(paths.project(s.project), 'assemblies', KEPT);
+  let used = null;
+  const holds = (file, text) => {
+    try {
+      return readOwnText(file) === text;
+    } catch {
+      return false;
+    }
+  };
+  return (plate, text) => {
+    // (looked at only once there is a plate to keep, and refused by name where it is a link or a file: own-files.mjs)
+    if (!used) {
+      checkDesign(dir, { folder: true });
+      used = new Set([
+        ...taken,
+        ...(fs.existsSync(dir) ? fs.readdirSync(dir) : []).map((f) => sameName(f.replace(/\.json$/i, ''))),
+      ]);
+    }
+    for (let n = 1; ; n++) {
+      const name = `${plate}-edited-${n}`,
+        file = path.join(dir, `${name}.json`);
+      if (used.has(sameName(name)) && !holds(file, text)) continue;
+      used.add(sameName(name));
+      return file;
+    }
   };
 }
 
@@ -412,6 +454,7 @@ function stoodPlate(e, name, material, by, laid) {
     edited: edited === true,
     stood: name === e.name,
     recheck,
+    ...(e.packed.gap !== laid.gap ? { gap: e.packed.gap } : {}),
   };
 }
 
@@ -436,6 +479,8 @@ function shownPlates(s, plates, gap) {
     stood: !!p.stood,
     ...(p.edited ? { edited: true } : {}),
     ...(p.recheck ? { recheck: true } : {}),
+    // (the gap it was laid out with, where that is not this run's)
+    ...(p.gap != null ? { gap: p.gap } : {}),
   }));
 }
 
@@ -507,7 +552,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     keeping = new Map();
   for (const e of had)
     if (goingNames.includes(e.name) && e.judged.edited !== false) {
-      const file = keptAs(e.name);
+      const file = keptAs(e.name, e.text);
       keeping.set(file, e.text);
       kept.push({ plate: e.name, file, why: e.judged.why, edited: e.judged.edited });
     }
@@ -560,21 +605,39 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
   };
 }
 
+// The printer's rules, as numbers
+function rulesFor(s) {
+  const printer = printerOf(s.project);
+  return Object.fromEntries(Object.keys(peekRuleSet(printer).rules).map((k) => [k, s.num(`${printer}.${k}`)]));
+}
+
 /**
  * Each plate's checks: what check says of a plate, the print check over the whole bed included (a surface with holes
- * failing, as cad check fails it: check.mjs openFails, issue #526).
+ * failing, as cad check fails it: check.mjs openFails, issue #526), and where two of its parts stand too near each other
+ * on the first layer (the print check looks at each part apart, so it can't see that).
  */
 export async function checkPlate(ref) {
   const s = await buildAssembly(ref),
-    printer = printerOf(s.project),
-    rules = Object.fromEntries(Object.keys(peekRuleSet(printer).rules).map((k) => [k, s.num(`${printer}.${k}`)])),
-    printed = s.parts.filter((p) => p.role !== 'reference');
+    rules = rulesFor(s),
+    printed = s.parts.filter((p) => p.role !== 'reference'),
+    near = nearParts(facesBy(s, 'leaf'), rules);
   return [
     ...checkAssembly(s),
     ...printCheck(
       printed.flatMap((p) => p.triangles),
       rules,
       { parts: printed },
-    ).map(openFails),
+    )
+      .map(openFails)
+      // (its word that nothing stands too near is of each part alone)
+      .filter((f) => !(near.length && f.code === 'print.first-layer' && f.level === 'pass')),
+    ...near.map(({ a, b, gap, need, at }) => ({
+      level: 'warn',
+      text: `on the first layer, ${a} and ${b} are ${mm(gap)} mm apart at (${mm(at[0])}, ${mm(at[1])}), and this printer needs ${mm(need)} mm: nearer than that they print as one. Move them apart on the plate`,
+      code: 'print.first-layer',
+      refs: { items: [a, b] },
+      at,
+      values: { gap, need },
+    })),
   ];
 }

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { shapeOf } from '../lib/plate-record.mjs';
+import { nearParts } from '../lib/plate-near.mjs';
 import { workspace, object, write, BOX } from './helpers.mjs';
 
 // A project, home, with a block, an assembly of it (box) and two filaments
@@ -495,6 +496,12 @@ test('cad plates: a part taken off a plate by hand, or moved to another, is pack
     let r = run(cad);
     assert.deepEqual([on(r), r.off], [[['box-base-1', ['block']]], [{ part: 'lid', plate: 'box-base-1' }]]);
     assert.match(cad('plates', 'home/box'), /lid is on no plate: it was taken off box-base-1 by hand/);
+    // the kit's own page says it too: that is what the builder reads
+    cad('kit', 'home/box');
+    assert.match(
+      fs.readFileSync(path.join(ws, 'exports/home/box-kit/README.md'), 'utf8'),
+      /^lid is on none of these plates: it was taken off box-base-1 by hand\./m,
+    );
     // nor does a change to the lid itself, which is not on the plate; one to the block packs the plate again, whole
     cad('set', 'home/lid', 'h=12');
     const without = read(ws, 'box-base-1');
@@ -580,6 +587,132 @@ test('cad plates: a part moved by hand from one plate to the other stays there, 
   }
 });
 
+test('cad plates: a part put back on a plate by hand after it changed is no change to the plate', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws);
+    run(cad);
+    let lid;
+    edit(ws, 'box-base-1', (p) => {
+      lid = item(p, 'lid');
+      p.items = p.items.filter((x) => x !== lid);
+    });
+    assert.deepEqual(run(cad).off, [{ part: 'lid', plate: 'box-base-1' }]);
+    cad('set', 'home/lid', 'h=12');
+    assert.deepEqual(run(cad).off, [{ part: 'lid', plate: 'box-base-1' }]);
+    edit(ws, 'box-base-1', (p) => p.items.push({ ...lid, at: [60, 60, 0] }));
+    let r = run(cad);
+    assert.deepEqual([r.repacked, r.kept, r.off], [[], [], []]);
+    // it is known by what it is now
+    cad('set', 'home/lid', 'h=14');
+    r = run(cad);
+    assert.deepEqual(
+      r.kept.map((k) => k.why),
+      ['lid has changed'],
+    );
+  } finally {
+    done();
+  }
+});
+
+test('cad plates: a part moved to another plate is held to that one alone, whatever the plate it left knew of it', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws, { side: 120 });
+    const ids = ['a', 'b', 'c', 'd', 'e'],
+      place = (h) =>
+        both(ws, (a) => ({
+          ...a,
+          items: ids.map((id, n) => ({
+            id,
+            object: 'block',
+            at: [n * 200, 0, 0],
+            ...(h && id === 'd' ? { set: { h } } : {}),
+          })),
+        })),
+      move = () => {
+        edit(ws, 'box-base-1', (p) => (p.items = p.items.filter((x) => x.id !== 'd')));
+        edit(ws, 'box-base-2', (p) => p.items.push({ id: 'd', object: 'block', at: [60, 60, 0] }));
+      };
+    place();
+    run(cad);
+    move();
+    assert.deepEqual(run(cad).repacked, []);
+    // d changes, and changes back: the plate it is on is packed again both times
+    place(5);
+    assert.deepEqual(run(cad).repacked, ['box-base-2']);
+    assert.deepEqual(item(JSON.parse(read(ws, 'box-base-2')), 'd').set, { h: 5 });
+    place();
+    assert.deepEqual(run(cad).repacked, ['box-base-2']);
+    assert.equal(item(JSON.parse(read(ws, 'box-base-2')), 'd').set, undefined);
+    // the plate it went to deleted: it is packed anew, not called taken off the first
+    fs.rmSync(at(ws, 'box-base-2'));
+    const r = run(cad);
+    assert.deepEqual(
+      [r.off, r.plates.map((p) => [p.name, p.parts.map((x) => x.id)])],
+      [
+        [],
+        [
+          ['box-base-1', ['a', 'b', 'c']],
+          ['box-base-2', ['d', 'e']],
+        ],
+      ],
+    );
+  } finally {
+    done();
+  }
+});
+
+test('cad plates: a part put on a plate by hand with other values than the assembly gives it is not taken as the part', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws);
+    run(cad);
+    object(ws, 'home/peg', block, BOX);
+    both(ws, (a) => ({
+      ...a,
+      items: [...a.items, { id: 'peg', object: 'peg', set: { h: 60 }, at: [0, 300, 0] }],
+    }));
+    edit(ws, 'box-base-1', (p) => p.items.push({ id: 'peg', object: 'peg', at: [80, 80, 0] }));
+    assert.deepEqual(
+      run(cad).kept.map((k) => k.why),
+      ['peg is not as box has it now'],
+    );
+    assert.deepEqual(item(JSON.parse(read(ws, 'box-base-1')), 'peg').set, { h: 60 });
+    // named as the assembly names it, it is
+    const mine = edit(ws, 'box-base-1', (p) => (item(p, 'peg').at = [80, 80, 0]));
+    assert.deepEqual(run(cad).kept, []);
+    assert.equal(read(ws, 'box-base-1'), mine);
+  } finally {
+    done();
+  }
+});
+
+test('cad plates: a plate that could not be written is kept once, and a file where the kept ones go is refused by name', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws);
+    run(cad);
+    const folder = path.join(ws, 'projects/home/assemblies/edited'),
+      mine = edit(ws, 'box-base-1', (p) => (item(p, 'lid').at = [60, 60, 0]));
+    fs.writeFileSync(folder, 'a file');
+    // (nothing to keep: it is not looked at)
+    assert.deepEqual(run(cad).kept, []);
+    cad('set', 'home/block', 'h=12');
+    const r = cad.run('plates', 'home/box', '--json');
+    assert.deepEqual([r.status, r.json.error.code], [1, 'design.link'], r.out);
+    assert.equal(read(ws, 'box-base-1'), mine);
+    // kept by a run that was cut short before it wrote the new plate
+    fs.rmSync(folder);
+    fs.mkdirSync(folder);
+    fs.writeFileSync(path.join(folder, 'box-base-1-edited-1.json'), mine);
+    assert.equal(path.basename(run(cad).kept[0].file), 'box-base-1-edited-1.json');
+    assert.deepEqual(fs.readdirSync(folder), ['box-base-1-edited-1.json']);
+  } finally {
+    done();
+  }
+});
+
 test('cad plates: with another printer or another gap, an edited plate stands while it fits the bed, and is checked again', () => {
   const { ws, cad, done } = workspace();
   try {
@@ -606,6 +739,28 @@ test('cad plates: with another printer or another gap, an edited plate stands wh
     r = run(cad);
     assert.ok(r.gap > 2);
     assert.equal(read(ws, 'box-base-1'), mine);
+    const near = (x) => x.checks[0].findings.filter((f) => f.code === 'print.first-layer' && f.level === 'warn');
+    assert.deepEqual(near(r), [], 'its parts are far apart');
+    // where its parts stand nearer than that printer needs, it stands, and that is said with both gaps
+    const tight = edit(ws, 'box-base-1', (p) => {
+      item(p, 'block').at = [-10, 0, 0];
+      item(p, 'lid').at = [11, 0, 0];
+    });
+    r = run(cad);
+    assert.equal(read(ws, 'box-base-1'), tight);
+    assert.deepEqual(
+      near(r).map((f) => [f.refs.items, f.values.need, +f.values.gap.toFixed(3)]),
+      [[['block', 'lid'], 2.3, 1]],
+    );
+    assert.equal(r.plates[0].gap, 0.84);
+    const said = cad('plates', 'home/box');
+    assert.match(said, /^home\/box: 1 plate$/m, "the new gap is not said to be the plate's");
+    assert.match(said, /box-base-1 \(as edited by hand, laid out 0\.84 mm apart\)/);
+    assert.match(said, /block and lid are 1 mm apart .* needs 2\.3 mm/);
+    edit(ws, 'box-base-1', (p) => {
+      item(p, 'block').at = [-50, -50, 0];
+      item(p, 'lid').at = [80, 80, 0];
+    });
     // on a bed it does not fit, it is packed again and kept
     rule(ws, 'bed', 170);
     r = run(cad);
@@ -626,6 +781,17 @@ test('cad plates: with another printer or another gap, an edited plate stands wh
     r = run(cad);
     assert.equal(r.bed, 210);
     assert.deepEqual([r.repacked, r.kept], [[], []]);
+    // one of the same bed and gap: its other rules may differ, so the plate is checked for it, edited or not
+    fs.copyFileSync(path.join(ws, 'rules/mk4.json'), path.join(ws, 'rules/mine.json'));
+    fs.rmSync(at(ws, 'box-base-1'));
+    for (const how of [() => run(cad), () => edit(ws, 'box-base-1', (p) => (p.note = 'mine'))]) {
+      how();
+      cad('set', 'home', 'printer=mk4');
+      assert.deepEqual([run(cad)].map((x) => [x.repacked, x.checks.length])[0], [[], 0]);
+      cad('set', 'home', 'printer=mine');
+      r = run(cad);
+      assert.deepEqual([r.repacked, r.checks.map((c) => c.name)], [[], ['box-base-1']]);
+    }
   } finally {
     done();
   }
@@ -650,7 +816,7 @@ test('cad plates: an edited plate whose name an object takes is moved to a free 
   }
 });
 
-// A plate as cad 0.30 and earlier left it: each part by its build's hash, and no word of the bed or of what was written
+// A plate as cad 0.23 and earlier left it: each part by its build's hash, and no word of the bed or of what was written
 function olden(ws, name, change = () => {}) {
   return edit(ws, name, (p) => {
     const { of, filament, material, gap, parts } = p.packed;
@@ -711,9 +877,58 @@ test('cad plates: a plate from an earlier cad stands on the first run, edited or
       run(cad).kept.map((k) => k.why),
       ['its parts are now too near each other'],
     );
+    // also where they do not overlap, but stand nearer than prints apart (0.6 mm: print_gap, and the spread each side)
+    const apart = (gap) => {
+      const wide = Object.fromEntries(run(cad).plates[0].parts.map((x) => [x.id, x.w]));
+      olden(ws, 'box-base-1', (p) => {
+        item(p, 'block').at = [0, 0, 0];
+        item(p, 'lid').at = [(wide.block + wide.lid) / 2 + gap, 0, 0];
+      });
+      const r = run(cad);
+      // (the first run checks it: which printer it was last checked for, that cad did not note)
+      return [r.kept.map((k) => k.why), r.checks.length];
+    };
+    assert.deepEqual(apart(0.7), [[], 1]);
+    assert.deepEqual(apart(0.3), [['its parts are now too near each other'], 1]);
   } finally {
     done();
   }
+});
+
+test('two parts of a plate too near to print apart: measured between their outlines, on the first layer and further up', () => {
+  // a box from x0 to x1, 10 mm deep, from z0 to z1, as triangles
+  const box = (x0, x1, z0 = 0, z1 = 4, y0 = 0, y1 = 10) => {
+      const v = (n) => [n & 1 ? x1 : x0, n & 2 ? y1 : y0, n & 4 ? z1 : z0];
+      return [
+        [0, 2, 3, 1],
+        [4, 5, 7, 6],
+        [0, 1, 5, 4],
+        [2, 6, 7, 3],
+        [0, 4, 6, 2],
+        [1, 3, 7, 5],
+      ].flatMap(([a, b, c, d]) => [
+        [v(a), v(b), v(c)],
+        [v(a), v(c), v(d)],
+      ]);
+    },
+    printer = { print_gap: 0.3, foot: 0.15, layer: 0.2 },
+    near = (a, b, options) =>
+      nearParts(new Map(Object.entries({ a, b })), printer, options).map((x) => [
+        +x.gap.toFixed(3),
+        x.need,
+        +x.at[2].toFixed(3),
+      ]);
+  const one = box(0, 10);
+  assert.deepEqual(near(one, box(10.6, 20)), [], 'as far apart as it needs');
+  assert.deepEqual(near(one, box(10.5, 20)), [[0.5, 0.6, 0.1]]);
+  assert.deepEqual(near(one, box(5, 20, 0, 4, 5, 15)), [[0, 0.6, 0.1]], 'one through the other');
+  // corner to corner, where the boxes round them are nearer than the parts
+  assert.deepEqual(near(one, box(10.4, 20, 0, 4, 10.5, 20)), [], '0.64 mm apart, 0.4 and 0.5 each way');
+  // a rim further up needs the print gap alone, and is looked at only where that is asked
+  const rim = (x) => [...box(12, 20), ...box(x, 20, 2, 4)];
+  assert.deepEqual(near(one, rim(10.1)), []);
+  assert.deepEqual(near(one, rim(10.1), { all: true }), [[0.1, 0.3, 2.1]]);
+  assert.deepEqual(near(one, rim(10.4), { all: true }), []);
 });
 
 test('what a plate remembers a part by: its shape, whatever order it is built in, and how the plate names it', () => {

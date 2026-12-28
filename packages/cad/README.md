@@ -1100,8 +1100,8 @@ that project's sandboxed designs again, not only those that import it.
 What cad writes there itself, the assembly and plate files directly in `assemblies/` (`assemblies/<name>.json`, plain
 files only: a folder or a link with such a name is counted by what is in it or where it leads), is counted by its name
 alone, not what it holds, so a plate packed again or an assembly edited does not build every part again; a new one, or
-one taken away, does, once (about 20 seconds for a project of six gears on this kind of laptop, and every plate is
-packed again on that run).
+one taken away, does, once (about 20 seconds for a project of six gears on this kind of laptop). So does an edited
+plate that `cad plates` keeps in `assemblies/edited/`: that is a folder, counted by what is in it.
 
 That is sound only while a design can't read those files. The sandbox takes away `process.setSourceMapsEnabled` and
 `process.chdir`, which make Node read a file (as a source map) or tell whether one is there without an import, and a

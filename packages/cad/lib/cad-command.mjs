@@ -2331,7 +2331,7 @@ async function platesCommand(what, ref) {
     r = { bed: null, gap: null, plates: [], touched: [], removed: [], renamed: [], kept: [], off: [], findings: [] };
   } // (bought fittings only: the jigs are what it prints)
   const results = [];
-  // (one edited by hand that stood though the printer changed is checked again, for the printer there is now)
+  // (one that stood though the printer changed is checked again, for the printer there is now)
   for (const p of r.plates.filter((x) => !x.stood || x.recheck))
     results.push({ name: p.name, findings: await checkPlate(`${s.project}/${p.name}`) });
   const jigRows = jigs
@@ -2371,13 +2371,14 @@ async function platesCommand(what, ref) {
     return;
   }
   report(r.findings);
+  // (one that stood as it was laid out with another gap has its own said, on its line)
   if (r.plates.length)
     say(
-      `${ref}: ${r.plates.length} plate${r.plates.length === 1 ? '' : 's'}, parts ${r.gap} mm apart (the first layer's rule)`,
+      `${ref}: ${r.plates.length} plate${r.plates.length === 1 ? '' : 's'}${r.plates.some((p) => p.gap == null) ? `, parts ${r.gap} mm apart (the first layer's rule)` : ''}`,
     );
   for (const p of r.plates)
     say(
-      `  ${p.name}${p.edited ? ' (as edited by hand)' : p.stood ? ' (unchanged)' : ''}: ${p.material}, ${p.filament}, ${p.parts.length} part${p.parts.length === 1 ? '' : 's'}, ${p.grams} g, about ${p.minutes} min: ${p.parts.map((x) => x.id).join(', ')}`,
+      `  ${p.name}${p.edited ? ` (as edited by hand${p.gap != null ? `, laid out ${p.gap} mm apart` : ''})` : p.stood ? ' (unchanged)' : ''}: ${p.material}, ${p.filament}, ${p.parts.length} part${p.parts.length === 1 ? '' : 's'}, ${p.grams} g, about ${p.minutes} min: ${p.parts.map((x) => x.id).join(', ')}`,
     );
   const gone = r.removed.filter((n) => !r.renamed.some((x) => x.from === n));
   if (gone.length) say(`  removed ${gone.join(', ')} (nothing is on them now)`);

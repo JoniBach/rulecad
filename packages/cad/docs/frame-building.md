@@ -131,8 +131,10 @@ it.
 
   You can edit a plate by hand: move or turn a part, add a copy, or take one off (`cad plates` then says it is on no
   plate). An edited plate stands until a part on it changes, or the printer's bed no longer takes it, or you ask for
-  another `--gap`. With another printer whose bed does take it, it is checked again. A plate left with nothing on it
-  goes, and a part that is then on no plate is packed anew.
+  another `--gap`. With another printer whose bed does take it, it is checked again, and a warning names any two parts
+  nearer each other than that printer needs. A plate left with nothing on it goes, and a part that is then on no plate
+  is packed anew. A part of the assembly you put on a plate yourself has to name the same variant and values as the
+  assembly does. A kit's README names each part you took off, as no file of the kit has it.
 
   An edited plate that does have to be packed again is kept first, as it was, in `assemblies/edited/`, under a name
   nothing has yet (`<plate>-edited-<n>.json`). The output names both, and so does `--json`: `kept`, with the plate, the

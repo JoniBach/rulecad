@@ -64,6 +64,9 @@ export const shapeOf = (part, bodies) =>
  */
 export const isShape = (h) => typeof h === 'string' && h.startsWith(SHAPE);
 
+/** What a plate notes of a part a person took off it, in place of its shape: it is on no plate, and stays so. */
+export const OFF = 'off';
+
 /**
  * All a plate's file says but its "packed", as one hash: what "packed.made" holds as cad writes the plate, so that a
  * plate that reads otherwise has been edited since.
