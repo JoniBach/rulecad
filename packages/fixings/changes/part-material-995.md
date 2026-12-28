@@ -2,6 +2,11 @@
 title: a snap pin pushes in as its own plastic bends
 bump: patch
 ---
+### Added
+
+- `@rulecad/fixings/internal`, the kit's own entry, gives `readMaterial` and `readMaterialName`: the screw check's way
+  of reading a part's material name, so that `@rulecad/cad` reads it the same way.
+
 ### Fixed
 
 - `pinModel` of a snap pin works out its push and its pull from the pin's own plastic (`pinMaterial`), as it already did
