@@ -839,42 +839,9 @@
       "count": 1
     }
   },
-  "packages/shapes/enclosure.mjs": {
-    "no-restricted-syntax": {
-      "count": 10
-    }
-  },
-  "packages/shapes/features.mjs": {
-    "no-restricted-syntax": {
-      "count": 11
-    }
-  },
-  "packages/shapes/ops.mjs": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "packages/shapes/seal.mjs": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "packages/shapes/seats.mjs": {
-    "no-restricted-syntax": {
-      "count": 23
-    }
-  },
   "packages/shapes/shapes.mjs": {
-    "no-restricted-syntax": {
-      "count": 5
-    },
     "no-shadow": {
       "count": 1
-    }
-  },
-  "packages/shapes/sizes.mjs": {
-    "no-restricted-syntax": {
-      "count": 4
     }
   },
   "packages/smooth/core.mjs": {

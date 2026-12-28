@@ -625,6 +625,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `miura.web` | refused | The web is not thinner than the panels. | Give a thinner web. |
 | `pivot.mass` | pass | The pivot's printed mass. | Nothing to do: a figure to read. |
 | `pivot.stiffness` | info | The pivot's stiffness at its output. | Nothing to do: a figure to read. |
+| `shapes.input` | refused | seal() was given something that is not a JSCAD solid, or a distance to join corners within that is not above 0. | Give it a JSCAD solid (a geom3), and the distance in mm. |
 | `stage.mass` | pass | The stage's printed mass. | Nothing to do: a figure to read. |
 | `stage.stiffness` | info | The stage's stiffness along x, y and in turn. | Nothing to do: figures to read. |
 | `stage.travel` | info | How far the stage travels and turns at the strain limit. | Nothing to do: figures to read. |
@@ -1007,6 +1008,8 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 |---|---|---|---|
 | `engine.gap` | refused | gap() was asked of the JSCAD engine: it needs the manifold engine's offsets. | Use ops('manifold'), with manifold-3d installed in the workspace. |
 | `engine.missing` | refused | The manifold engine was asked for, and manifold-3d is not installed. | Run npm install manifold-3d in the workspace, or use the JSCAD engine. |
+| `shapes.fit` | refused | The sizes are sound one by one and do not go together: walls that leave no room, a head no wider than its hole. | Change the size the refusal names, or the one the message sets it against. |
+| `shapes.input` | refused | A size, name or option is missing, not a number, out of its range or not one of its names, or the wrong kind of thing was given. | Give what the message asks, in the field it names. |
 
 ## @rulecad/topopt
 

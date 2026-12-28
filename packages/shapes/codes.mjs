@@ -20,4 +20,16 @@ export const codes = {
     meaning: 'The manifold engine was asked for, and manifold-3d is not installed.',
     fix: 'Run npm install manifold-3d in the workspace, or use the JSCAD engine.',
   },
+  'shapes.fit': {
+    levels: ['refused'],
+    meaning:
+      'The sizes are sound one by one and do not go together: walls that leave no room, a head no wider than its hole.',
+    fix: 'Change the size the refusal names, or the one the message sets it against.',
+  },
+  'shapes.input': {
+    levels: ['refused'],
+    meaning:
+      'A size, name or option is missing, not a number, out of its range or not one of its names, or the wrong kind of thing was given.',
+    fix: 'Give what the message asks, in the field it names.',
+  },
 };

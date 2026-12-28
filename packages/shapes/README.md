@@ -293,6 +293,32 @@ Name each set in `uses` as its file is named (`bearing-608` for `bearing-608.jso
 `npx cad rules list` lists every set in the kit; the [rules README](https://github.com/JoniBach/rulecad/tree/main/packages/rules#readme)
 lists them too, with what each holds.
 
+## Refusals
+
+Every refusal is an `Error` whose message says, in words, what is wrong and what to give instead. For a program it
+carries a `code`, the `field` refused and the value it `got`. Branch on `code` and `field`, never on the words, which
+may change between releases.
+
+```js
+import { shell } from '@rulecad/shapes';
+
+for (const wall of ['2', 11])
+  try {
+    shell({ width: 20, height: 20, depth: 10, floor: 1, wall });
+  } catch (e) {
+    console.log(e.code, e.field, e.got);
+  }
+```
+
+```text
+shapes.input wall 2
+shapes.fit wall 11
+```
+
+`shapes.input` is one thing given wrong: a size missing, below 0 or not a number, or a name that is not one.
+`shapes.fit` is sound sizes that do not go together, as walls that leave no room. `engine.missing` and `engine.gap` are
+about the boolean engine. `codes`, from `@rulecad/shapes/codes`, lists them all with what to do about each.
+
 ## Stability
 
 Experimental: what this package offers may change in any minor version (0.8 to 0.9), and never in a patch (0.8.1 to

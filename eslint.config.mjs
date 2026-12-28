@@ -248,7 +248,6 @@ export default [
       'packages/*/refuse.mjs',
       'packages/fea/backend-suite.mjs',
       'packages/fea/*-cases.mjs',
-      'packages/flexures/seal.mjs',
     ],
     rules: { 'no-restricted-syntax': ['error', ...uncodedThrows(helper)] },
   })),

@@ -22,9 +22,10 @@
 //     centre of the socket's mouth, into the way the plug goes in: its metal shell runs on into the socket, its
 //     overmould (the moulded grip) back out from the mouth, `length` long
 import jscad from '@jscad/modeling';
+import { refuse } from '@rulecad/variables';
 import { lathe, teardrop } from './profiles.mjs';
 import { seal } from './seal.mjs';
-import { sizes, range } from './sizes.mjs';
+import { sizes, range, optionsOf } from './sizes.mjs';
 /**
  * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
  */
@@ -47,7 +48,8 @@ function along(g, into, at = [0, 0, 0]) {
     '+y': (x) => rotateX(Math.PI / 2, x),
     '-y': (x) => rotateX(-Math.PI / 2, x),
   }[into];
-  if (!turn) throw new Error(`into must be +x, -x, +y, -y, +z or -z (got ${into})`);
+  if (!turn)
+    refuse('shapes.input', `into must be +x, -x, +y, -y, +z or -z (got ${into})`, { field: 'into', got: into });
   return translate(at, turn(g));
 }
 // Which way is up (+z in the part) in a cutter's own drawing, for one going across: where its roof points
@@ -75,10 +77,25 @@ function tear(r0, r1, z0, z1, up) {
 // Sizes are lengths above 0 (sizes.mjs): a feature given 0 or less (or nothing) says so by name, rather than drawing
 // garbage; sizes that contradict each other (a head inside its hole) are refused the same way
 
-/** A flat-head screw's hole and 90° countersink, the head flush with the face at `at`, to subtract. */
-export function countersinkCut({ hole, head, length, at = [0, 0, 0], into = '-z', teardrop: tear_ = across(into) }) {
+/**
+ * A flat-head screw's hole and 90° countersink, the head flush with the face at `at`, to subtract.
+ * @param {{ hole: number, head: number, length: number, at?: number[], into?: string, teardrop?: boolean }} options
+ */
+export function countersinkCut(options) {
+  const {
+    hole,
+    head,
+    length,
+    at = [0, 0, 0],
+    into = '-z',
+    teardrop: tear_ = across(into),
+  } = optionsOf('countersinkCut', options);
   sizes('countersinkCut', { hole, head, length });
-  if (head <= hole) throw new Error(`countersinkCut: a head ${head} mm across is no wider than its ${hole} mm hole`);
+  if (head <= hole)
+    refuse('shapes.fit', `countersinkCut: a head ${head} mm across is no wider than its ${hole} mm hole`, {
+      field: 'head',
+      got: head,
+    });
   const up = tear_ ? UP[into] : null,
     cone = (head - hole) / 2,
     rings = [
@@ -94,22 +111,36 @@ export function countersinkCut({ hole, head, length, at = [0, 0, 0], into = '-z'
   return along(up ? teardrop(rings, up, 36) : lathe(rings, 48), into, at);
 }
 
-/** A round hole across a part, with a 45° roof so it prints without support. */
-export function teardropHole({ d, length, at = [0, 0, 0], into = '+x', through = false }) {
+/**
+ * A round hole across a part, with a 45° roof so it prints without support.
+ * @param {{ d: number, length: number, at?: number[], into?: string, through?: boolean }} options
+ */
+export function teardropHole(options) {
+  const { d, length, at = [0, 0, 0], into = '+x', through = false } = optionsOf('teardropHole', options);
   sizes('teardropHole', { d, length });
   if (!across(into))
-    throw new Error('teardropHole goes across a part: into ±x or ±y (a hole up or down is a plain cylinder)');
+    refuse('shapes.input', 'teardropHole goes across a part: into ±x or ±y (a hole up or down is a plain cylinder)', {
+      field: 'into',
+      got: into,
+    });
   // through: out past the far face as it starts out past the near one, so a hole exactly as long as its wall leaves no
   // skin of faces lying on each other
   return along(tear(d / 2, d / 2, OUT, -length - (through ? OUT : 0), UP[into]), into, at);
 }
 
-/** A hex pocket for a captive nut, open at the face at `at`, with its roof drawn to print. Across a part, given the
- * printer's bridge, a top flat wider than that rises at 45° from each end to a flat that wide. */
-export function nutPocketCut({ flats, height, hole, at = [0, 0, 0], into = '-z', bridge }) {
+/**
+ * A hex pocket for a captive nut, open at the face at `at`, with its roof drawn to print. Across a part, given the
+ * printer's bridge, a top flat wider than that rises at 45° from each end to a flat that wide.
+ * @param {{ flats: number, height: number, hole: number, at?: number[], into?: string, bridge?: number }} options
+ */
+export function nutPocketCut(options) {
+  const { flats, height, hole, at = [0, 0, 0], into = '-z', bridge } = optionsOf('nutPocketCut', options);
   sizes('nutPocketCut', { flats, height, hole, ...(bridge != null ? { bridge } : {}) });
   if (hole >= flats)
-    throw new Error(`nutPocketCut: a hole ${hole} mm across is no narrower than the nut's ${flats} mm flats`);
+    refuse('shapes.fit', `nutPocketCut: a hole ${hole} mm across is no narrower than the nut's ${flats} mm flats`, {
+      field: 'hole',
+      got: hole,
+    });
   const corner = flats / 2 / Math.cos(Math.PI / 6);
   // Across, a flat on top (a bridge as long as a side, which is the corner's radius); going up, a corner along x
   const hex = (g) => (across(into) && UP[into][0] !== 0 ? rotateZ(Math.PI / 6, g) : g);
@@ -134,21 +165,32 @@ export function nutPocketCut({ flats, height, hole, at = [0, 0, 0], into = '-z',
   return along(union(pocket, roof), into, at);
 }
 
-/** Half-round crush ribs on a pocket's wall, for a press fit that takes a range of sizes. To add to the part. */
-export function crushRibs({ at, into, z, radius, protrude }) {
+/**
+ * Half-round crush ribs on a pocket's wall, for a press fit that takes a range of sizes. To add to the part.
+ * @param {{ at: number[][], into: number[][], z: number[], radius: number, protrude: number }} options
+ */
+export function crushRibs(options) {
+  const { at, into, z, radius, protrude } = optionsOf('crushRibs', options);
   sizes('crushRibs', { radius, protrude });
   // (a rib's centre sits radius - protrude behind the wall: standing out further, it floats clear of the wall)
   if (protrude > radius)
-    throw new Error(
+    refuse(
+      'shapes.fit',
       `crushRibs: ribs ${radius} mm in radius stand at most ${radius} mm out of the wall, or they float clear of it ` +
         `(got protrude ${protrude})`,
+      { field: 'protrude', got: protrude },
     );
   range('crushRibs', 'z', z);
   if (!Array.isArray(at) || !at.length)
-    throw new Error(`crushRibs: at is a list of points on the wall, [[x, y], …] (got ${JSON.stringify(at)})`);
+    refuse('shapes.input', `crushRibs: at is a list of points on the wall, [[x, y], …] (got ${JSON.stringify(at)})`, {
+      field: 'at',
+      got: at,
+    });
   if (!Array.isArray(into) || !into.length)
-    throw new Error(
+    refuse(
+      'shapes.input',
       `crushRibs: into is a list of directions into the pocket, [[nx, ny], …] (got ${JSON.stringify(into)})`,
+      { field: 'into', got: into },
     );
   // (ribs close enough to cross: their seams joined, so the ribs are one closed solid)
   return seal(
@@ -169,10 +211,13 @@ export function crushRibs({ at, into, z, radius, protrude }) {
  * A square-cornered opening through an upright wall (a cable's plug, a switch), centred on at: at is the middle of the
  * opening's square part on the face it enters by, so its bottom is height / 2 below at. Wider than the printer's bridge,
  * its roof rises a further (width - bridge) / 2 above height / 2.
+ * @param {{ width: number, height: number, depth: number, at?: number[], into?: string, bridge?: number }} options
  */
-export function wallOpening({ width, height, depth, at = [0, 0, 0], into = '-y', bridge }) {
+export function wallOpening(options) {
+  const { width, height, depth, at = [0, 0, 0], into = '-y', bridge } = optionsOf('wallOpening', options);
   sizes('wallOpening', { width, height, depth, ...(bridge != null ? { bridge } : {}) });
-  if (!across(into)) throw new Error('wallOpening goes through an upright wall: into ±x or ±y');
+  if (!across(into))
+    refuse('shapes.input', 'wallOpening goes through an upright wall: into ±x or ±y', { field: 'into', got: into });
   const long = depth + OUT,
     w = into.endsWith('x') ? [long, width, height] : [width, long, height],
     dir = into[0] === '+' ? 1 : -1;
@@ -212,10 +257,15 @@ export function wallOpening({ width, height, depth, at = [0, 0, 0], into = '-y',
  * @returns {Solid & { overmould: number[], shell: number[] }} a JSCAD geom3, the plug and its overmould as one closed solid, with .overmould [width, height] and
  *   .shell [width, height] as drawn
  */
-export function plug(set, { at = [0, 0, 0], into = '+y', length } = {}) {
+export function plug(set, o = {}) {
+  const { at = [0, 0, 0], into = '+y', length } = optionsOf('plug', o);
   const what = 'plug';
   if (!set || typeof set !== 'object')
-    throw new Error(`plug: give it a connector's rule set as the design reads it (v['usb-c']), not ${String(set)}`);
+    refuse(
+      'shapes.input',
+      `plug: give it a connector's rule set as the design reads it (v['usb-c']), not ${String(set)}`,
+      { field: 'set', got: set },
+    );
   const round = set.plug_diameter != null,
     roundGrip = set.overmould_diameter != null;
   const shell = round ? [set.plug_diameter, set.plug_diameter] : [set.plug_width, set.plug_height],
@@ -228,11 +278,16 @@ export function plug(set, { at = [0, 0, 0], into = '+y', length } = {}) {
     [length != null ? 'length' : 'overmould_length']: reach,
   });
   if (shell[0] > grip[0] || shell[1] > grip[1])
-    throw new Error(
+    refuse(
+      'shapes.fit',
       `plug: a ${shell[0]} x ${shell[1]} mm plug is bigger than its ${grip[0]} x ${grip[1]} mm overmould: check the rule set`,
+      {
+        field: shell[0] > grip[0] ? (round ? 'plug_diameter' : 'plug_width') : 'plug_height',
+        got: shell[0] > grip[0] ? shell[0] : shell[1],
+      },
     );
   if (!['+x', '-x', '+y', '-y', '+z', '-z'].includes(into))
-    throw new Error(`plug: into must be +x, -x, +y, -y, +z or -z (got ${into})`);
+    refuse('shapes.input', `plug: into must be +x, -x, +y, -y, +z or -z (got ${into})`, { field: 'into', got: into });
   // Drawn going down from z = 0 (into the socket) and turned by along(): turned to ±x, the drawing's x is up, so a flat
   // plug's height is drawn along x there; else along y
   const flip = into.endsWith('x'),
