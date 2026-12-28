@@ -251,6 +251,9 @@ test('publishing is started for a later attempt that passed only when no publish
   assert.equal(publishOwed(release(6, { run_attempt: 1 }), [], after).act, false, 'a first attempt starts its own');
 });
 
+/** What a commit has yet to publish when npm has all of it. */
+const NONE = { own: [], carried: [], stuck: [] };
+
 /** GitHub stood in for: it answers the lists asked of it and keeps what it was asked to do. */
 function github({ tests = [], publish = [], jobs = {}, refuse = () => false }) {
   const asked = [],
@@ -295,7 +298,7 @@ test("a look at main's runs acts on those that need it and no others, and one re
   };
   const said = [];
   const say = (line) => said.push(line);
-  const due = () => ({ own: ['@rulecad/model-link@0.9.0'], carried: [] }); // every run is the release's, not out yet
+  const due = () => ({ ...NONE, own: ['@rulecad/model-link@0.9.0'] }); // every run is the release's, not out yet
   const hub = github(world);
   assert.equal(look({ repo: REPO, now, gh: hub.gh, due, say }), true, said.join('\n'));
   assert.deepEqual(hub.did, [
@@ -338,7 +341,7 @@ test('a look starts one publish run at most, the oldest commit first, and none w
   const publish = [];
   const next = () => {
     const hub = github({ tests, publish });
-    const due = (sha) => ({ own: [`@rulecad/${sha[0]}@1.0.0`], carried: [] });
+    const due = (sha) => ({ ...NONE, own: [`@rulecad/${sha[0]}@1.0.0`] });
     assert.equal(look({ repo: REPO, now, gh: hub.gh, due, say: () => {} }), true);
     return hub.did;
   };
@@ -358,7 +361,6 @@ test('a look starts one publish run at most, the oldest commit first, and none w
 // ---------- which of main's runs are worth the machines (issue #1110) ----------
 
 const LOOK = JSON.parse(fs.readFileSync(new URL('./ci-rerun-look.json', import.meta.url), 'utf8'));
-const NONE = { own: [], carried: [] };
 const NEWEST = 52305486710,
   BEFORE_IT = 52299349355,
   RELEASE_16 = 52208704990,
@@ -370,7 +372,7 @@ function lookAgain({ missing = [], change = {}, drop = [], jobs = {} } = {}) {
     .filter((r) => !drop.includes(r.id))
     .map((r) => ({ ...r, head_repository: { full_name: REPO }, ...change[r.id] }));
   const hub = github({ tests, publish: LOOK.publish, jobs: { ...LOOK.jobs, ...jobs } });
-  const due = (sha) => ({ own: (LOOK.sets[sha] || []).filter((v) => missing.includes(v)), carried: [] });
+  const due = (sha) => ({ ...NONE, own: (LOOK.sets[sha] || []).filter((v) => missing.includes(v)) });
   const said = [];
   const ok = look({ repo: REPO, now: Date.parse(LOOK.now), gh: hub.gh, due, say: (line) => said.push(line) });
   assert.equal(ok, true, said.join('\n'));
@@ -434,6 +436,22 @@ test('no publish run is started for a commit whose versions are all on npm, and 
   assert.deepEqual(lookAgain({ missing: ['@rulecad/cad@0.22.0', '@rulecad/cad@0.23.0'] }).did, [start(RELEASE_16)]);
 });
 
+test('a version lost on the way gets its publish run, which fails and says so, but no macOS machines', () => {
+  // An earlier commit set it, npm lacks it, and the package has changed since: publish.yml fails and names it
+  const now = Date.parse('2026-12-28T09:13:00Z');
+  const due = () => ({ ...NONE, stuck: ['@rulecad/gears@0.3.5'] });
+  const said = [];
+  const did = (first) => {
+    const tests = [release(1, { id: 1, ...first }), release(1, { id: 2, status: 'in_progress', conclusion: null })];
+    const hub = github({ tests, jobs: { 1: jobsOf(1) } });
+    assert.equal(look({ repo: REPO, now, gh: hub.gh, due, say: (line) => said.push(line) }), true);
+    return hub.did;
+  };
+  assert.deepEqual(did(release(6)), [`workflows/publish.yml/dispatches -f ref=main -f inputs[sha]=${SHA}`]);
+  assert.ok(!said.some((l) => l.includes('npm has every version')), said.join('\n'));
+  assert.deepEqual(did({}), [], 'no pass of this commit can put that version on npm');
+});
+
 test('when it cannot be told what a commit has yet to publish, it is treated as a release', () => {
   const now = Date.parse('2026-12-28T09:13:00Z');
   const tests = [
@@ -465,7 +483,7 @@ test('a release whose own run can never pass is left to the oldest later commit 
       created_at: `2026-12-28T06:${minute}:00Z`,
       ...more,
     });
-  const due = (sha) => ({ r: { own: [V], carried: [] }, x: NONE })[sha[0]] || { own: [], carried: [V] };
+  const due = (sha) => ({ r: { ...NONE, own: [V] }, x: { ...NONE, stuck: [V] } })[sha[0]] || { ...NONE, carried: [V] };
   const lost = jobsOf(1);
   const broken = [...rest(), ran('macos', 1, 'failure')];
   const passed = { conclusion: 'success' };
@@ -473,16 +491,34 @@ test('a release whose own run can never pass is left to the oldest later commit 
   const publishOf = (sha, more) =>
     publishRun('2026-12-28T09:02:54Z', { display_title: `publish ${sha.repeat(40)}`, ...more });
   // r (run 1) the release; x changed the package since; b (run 3) and c (run 4) did not; n the newest, under way
-  const did = (r, { jobs = lost, publish = [], b = {} } = {}) => {
-    const tests = [at('n', 50, going), at('c', 48), at('b', 47, b), at('x', 46), at('r', 45, r)];
-    const hub = github({ tests, publish, jobs: { 1: jobs, 2: lost, 3: lost, 4: lost } });
-    assert.equal(look({ repo: REPO, now, gh: hub.gh, due, say: () => {} }), true);
+  const did = (r, { jobs = lost, publish = [], b = {}, x = {}, refuse = undefined, ok = true } = {}) => {
+    const tests = [at('n', 50, going), at('c', 48), at('b', 47, b), at('x', 46, x), at('r', 45, r)];
+    const hub = github({ tests, publish, jobs: { 1: jobs, 2: lost, 3: lost, 4: lost }, refuse });
+    assert.equal(look({ repo: REPO, now, gh: hub.gh, due, say: () => {} }), ok);
     return hub.did;
   };
   assert.deepEqual(did({}), [rerunOf(1)], 'the release lacks machines: it alone');
   assert.deepEqual(did(going), [], 'its run is under way');
   assert.deepEqual(did(passed, { publish: [publishOf('r', going)] }), [], 'it is being published');
+  // It passed two minutes ago, and its publish run is not listed yet: it is on its way, whichever attempt passed
+  const justNow = { ...passed, updated_at: '2026-12-28T09:11:00Z' };
+  for (const run_attempt of [1, 2])
+    assert.deepEqual(did({ ...justNow, run_attempt }), [], `it has only just passed, on attempt ${run_attempt}`);
+  const stopped = publishRun('2026-12-28T09:12:00Z', {
+    display_title: `publish ${'r'.repeat(40)}`,
+    conclusion: 'failure',
+  });
+  assert.deepEqual(did(justNow, { publish: [stopped] }), [rerunOf(3)], 'its publish run came, and failed at once');
+  // Someone chose "Re-run failed jobs" on it a moment earlier: it is under way. Refused for another reason, it is not
+  const refused = (stderr) => (url) => {
+    if (/runs\/1\//.test(url)) throw Object.assign(new Error('gh failed'), { stderr });
+    return false;
+  };
+  const already = refused('gh: This workflow is already running (HTTP 403)');
+  assert.deepEqual(did({}, { refuse: already, ok: false }), []);
+  assert.deepEqual(did({}, { refuse: refused('gh: Server Error (HTTP 502)'), ok: false }), [rerunOf(3)]);
   assert.deepEqual(did({}, { jobs: broken }), [rerunOf(3)], 'something failed in it');
+  assert.deepEqual(did({}, { jobs: broken, x: going }), [rerunOf(3)], 'nor can x publish it, though under way');
   assert.deepEqual(did({ run_attempt: 6 }), [rerunOf(3)], 'its tries are used');
   assert.deepEqual(did({ conclusion: 'cancelled' }), [rerunOf(3)], 'a person cancelled it');
   for (const conclusion of ['failure', 'cancelled'])
@@ -525,6 +561,8 @@ test('what a commit has yet to publish is read from its own files and its parent
   const mended = commit('a fix to gears');
   pkg('fresh', '0.1.0');
   const added = commit('a new package');
+  write('notes.md', 'two');
+  const later = commit('nothing in a package again');
 
   const asked = [];
   const npm = (has) => {
@@ -547,17 +585,23 @@ test('what a commit has yet to publish is read from its own files and its parent
   const gears = '@rulecad/gears@1.1.0',
     rules = '@rulecad/rules@1.1.0';
   const due = dueFrom(dir, npm(old));
-  assert.deepEqual(due(released), { own: [gears, rules], carried: [] });
-  assert.deepEqual(due(after), { own: [], carried: [gears, rules] });
+  assert.deepEqual(due(released), { ...NONE, own: [gears, rules] });
+  assert.deepEqual(due(after), { ...NONE, carried: [gears, rules] });
   assert.deepEqual(
     due(mended),
-    { own: [], carried: [rules] },
+    { own: [], carried: [rules], stuck: [gears] },
     'gears would go out with files its release did not have',
   );
-  assert.deepEqual(due(added), { own: ['@rulecad/fresh@0.1.0'], carried: [rules] });
+  assert.deepEqual(due(added), { own: ['@rulecad/fresh@0.1.0'], carried: [rules], stuck: [gears] });
+  const fresh = '@rulecad/fresh@0.1.0';
+  assert.deepEqual(
+    due(later),
+    { own: [], carried: [rules], stuck: [gears, fresh] },
+    'new to npm, set by the one before',
+  );
   assert.equal(new Set(asked).size, asked.length, `npm is asked once about each version: ${asked.join(', ')}`);
 
-  assert.deepEqual(dueFrom(dir, npm([...old, gears]))(released), { own: [rules], carried: [] }, 'published in part');
+  assert.deepEqual(dueFrom(dir, npm([...old, gears]))(released), { ...NONE, own: [rules] }, 'published in part');
   const all = dueFrom(dir, npm([...old, gears, rules]));
   for (const sha of [released, after, mended]) assert.deepEqual(all(sha), NONE, 'all on npm');
   // overtaken by a later release: it can never go out

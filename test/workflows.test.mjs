@@ -71,14 +71,13 @@ test("main's runs that lack only macOS machines are looked at with the least rig
   const yml = read('ci-rerun.yml');
   const on = block(yml, 'on');
   const follows = block(on, 'workflow_run', 2);
-  assert.match(follows, /workflows:\s*\[test\]/);
+  assert.match(follows, /workflows:\s*\[test, publish\]/);
   assert.match(follows, /types:\s*\[completed\]/);
   assert.match(follows, /branches:\s*\[main\]/);
   // The end of a re-run asked for with the workflow's own token may start no workflow: the schedule is what follows it
   assert.match(block(on, 'schedule', 2), /cron: '\d+,\d+ \* \* \* \*'/, 'and every half hour');
   assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]).sort(), ['schedule', 'workflow_run']);
   assert.match(yml, /^permissions: \{\}/m, 'nothing by default');
-  assert.match(yml, /^concurrency: ci-rerun$/m, 'one look at a time');
   const jobs = block(yml, 'jobs');
   assert.equal((jobs.match(/^ {2}\S/gm) || []).length, 1, 'one job');
   const job = block(jobs, 'look', 2);
@@ -87,8 +86,34 @@ test("main's runs that lack only macOS machines are looked at with the least rig
     .slice(1)
     .map((l) => l.trim().replace(/\s+#.*/, ''));
   assert.deepEqual(rights.sort(), ['actions: write', 'contents: read'], 'the right to re-run, and to read the script');
-  assert.match(job, /github\.event\.workflow_run\.event == 'push'/, 'never for a pull request');
-  assert.match(job, /github\.event\.workflow_run\.conclusion == 'failure'/);
+  // When it looks: its two expressions, worked out as GitHub does (their operators mean the same in JavaScript)
+  const worked = (/** @type {string} */ expression, github) =>
+    new Function('github', 'contains', 'fromJSON', `return ${expression}`)(github, (l, x) => l.includes(x), JSON.parse);
+  const looks = job.match(/^ {4}if: (.+)$/m)[1];
+  const queue = yml.match(/^concurrency: \$\{\{ (.+) \}\}$/m)[1];
+  const at = (event, conclusion) => ({
+    event_name: 'workflow_run',
+    run_id: 7,
+    event: { workflow_run: { event, conclusion } },
+  });
+  const schedule = { event_name: 'schedule', run_id: 7, event: { workflow_run: {} } };
+  assert.equal(worked(looks, schedule), true);
+  assert.equal(worked(queue, schedule), 'ci-rerun', 'one look at a time');
+  // (a test run of a push; a publish run, which a test run's end or a hand started)
+  for (const event of ['push', 'workflow_run', 'workflow_dispatch']) {
+    for (const conclusion of ['failure', 'cancelled', 'timed_out']) {
+      const what = `the end of a run started by ${event}: ${conclusion}`;
+      assert.equal(worked(looks, at(event, conclusion)), true, `${what}: a later commit may have to publish`);
+      assert.equal(worked(queue, at(event, conclusion)), 'ci-rerun', `${what}: one look at a time`);
+    }
+    for (const conclusion of ['success', 'skipped']) {
+      assert.equal(worked(looks, at(event, conclusion)), false, `${event}, ${conclusion}: nothing is lost`);
+      // GitHub keeps one run waiting in a queue and cancels it for the next: one that looks at nothing stays out of it
+      assert.equal(worked(queue, at(event, conclusion)), 7, `${event}, ${conclusion}: it pushes no look out`);
+    }
+  }
+  assert.equal(worked(looks, at('pull_request', 'failure')), false, "never for a pull request, a fork's main included");
+  assert.equal(worked(queue, at('pull_request', 'failure')), 7);
   // It holds a right to write, so it runs main's own script and nothing from the run it looks at
   assert.equal((job.match(/uses: actions\/checkout@/g) || []).length, 1);
   assert.match(job, /ref: main\n/);
