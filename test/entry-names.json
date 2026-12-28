@@ -994,7 +994,8 @@
     "tipCheck",
     "tipOf",
     "tipsWay",
-    "websClause"
+    "websClause",
+    "worstOf"
   ],
   "@rulecad/frames/guides": [
     "BELT_DEFAULTS",

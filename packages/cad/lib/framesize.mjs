@@ -525,7 +525,7 @@ export function frameSizing(s, helpers, given) {
       });
     }
     // the sag limits hold in the poses, not under the push
-    if (rackCases.length) for (const d of deflection) if (!d.cases) d.cases = fm.cases.map((c) => c.label);
+    if (rackCases.length) for (const d of deflection) if (!d.cases) d.cases = fm.mixes.map((c) => c.label);
   }
   const limits = {
     ...(deflection.length ? { deflection } : {}),
@@ -544,7 +544,7 @@ export function frameSizing(s, helpers, given) {
     ),
   });
   const cases = [
-    ...fm.cases.map((c) => ({
+    ...fm.mixes.map((c) => ({
       label: c.label,
       loads: fm.nodeLoads(c.values, null, c.push, c.stall),
       inertia: fm.nodeMasses(c.values),
@@ -708,6 +708,7 @@ export function frameSizing(s, helpers, given) {
     worst: sized.worst,
     unchecked: sized.unchecked,
     feet: [...(fm.feet?.keys() ?? [])],
+    mixesLeftOut: fm.mixesLeftOut,
     sized,
     places,
     opt,
@@ -815,6 +816,9 @@ export function feetText(feet) {
   if (!feet?.length) return null;
   return `the feet (${feet.join(', ')}) are not weighed by the sizing: cad check judges each at the frame's reaction, its side push included (fitting.margin), once the profiles are written in`;
 }
+
+// where the joints' loads are too many to size every mix of them (fm.mixesLeftOut), in words
+const mixesText = (left) => `every mix of the joints' loads, as ${left}. cad check judges the worst of them all`;
 
 // one limit the sizing holds to, in words: a racking case, a sag at a place, a lowest mode, or a margin on strength
 const limitSaid = (l) => {
@@ -925,6 +929,7 @@ export function sizingText(r) {
   if (passed) lines.push(`not checked: ${passed}`);
   const feet = feetText(r.feet);
   if (feet) lines.push(`not checked: ${feet}`);
+  if (r.mixesLeftOut) lines.push(`not checked: ${mixesText(r.mixesLeftOut)}`);
   return lines;
 }
 
@@ -957,12 +962,19 @@ export function sizeChecks(s, f, helpers) {
       `: ${text}. ${n3(r.total, 3)} kg of grouped beams against ${n3(r.drawn, 3)} kg drawn` +
       `${changes ? ' (solved on the lines as drawn: cad frame --size gives the figures as written, and says whether --write would write the profiles in)' : ''}` +
       `${down ? `. ${down.replace(/^t/, 'T')}` : ''}` +
-      `${r.feet?.length ? `. ${feetText(r.feet).replace(/^t/, 'T')}` : ''}`,
+      `${r.feet?.length ? `. ${feetText(r.feet).replace(/^t/, 'T')}` : ''}` +
+      `${r.mixesLeftOut ? `. Not checked: ${mixesText(r.mixesLeftOut)}` : ''}`,
     r.ok ? null : 'frame.size: not met',
     {
       code: 'frame.size',
       values: { kg: r.total, drawn: r.drawn, tried: r.tried },
-      refs: { groups: r.rows, limits: r.limits, search: r.search, turnedDown: r.turnedDown },
+      refs: {
+        groups: r.rows,
+        limits: r.limits,
+        search: r.search,
+        turnedDown: r.turnedDown,
+        ...(r.mixesLeftOut ? { mixesLeftOut: true } : {}),
+      },
     },
   );
   // what the stress limit passed over (a join's rigid link, a panel: no strength, no section modulus), said once, so
