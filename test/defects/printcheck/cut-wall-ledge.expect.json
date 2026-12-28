@@ -1,0 +1,8 @@
+{
+  "check": "printcheck",
+  "about": "a ledge 1 mm wide over a long wall droops however many pieces the wall's edge is drawn in: held on one side",
+  "code": "print.ledge",
+  "level": "warn",
+  "text": "reaches 1 mm",
+  "must_not": [{ "code": "print.bridge", "level": "pass" }]
+}

@@ -1,0 +1,8 @@
+{
+  "check": "printcheck",
+  "about": "two pieces of one mesh drawn 0.05 mm apart, less than half the support gap, print joined",
+  "code": "print.pieces",
+  "level": "warn",
+  "text": "print joined",
+  "must_not": [{ "code": "print.breakaway" }, { "code": "print.pieces", "text": "loose from the main one" }]
+}

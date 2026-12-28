@@ -2,7 +2,8 @@
 // the same report passed the support and warned that a piece was loose: a warning nobody could clear.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { check, meshPieces } from '@rulecad/printcheck';
+import jscad from '@jscad/modeling';
+import { check, meshPieces, triangles } from '@rulecad/printcheck';
 import { box } from '../../../test/box.mjs';
 import { firstByCode } from '../../../test/assert.mjs';
 
@@ -111,4 +112,153 @@ test('meshPieces still counts every piece, a support too', () => {
   const got = meshPieces([...slab, ...pad]);
   assert.equal(got.pieces.length, 2);
   assert.deepEqual(Object.keys(got), ['pieces', 'tips']);
+});
+
+// A support drawn nearer than half a support gap prints joined to what it holds: no printer can leave that gap. It was
+// passed as a support to snip off, with the printer's gap in the words and not the one drawn (#1009).
+const under = (gap) => box([-20, -20, 0], [20, 20, 10 - gap]);
+const FORMS = {
+  'in one mesh': (gap) => look([...slab, ...under(gap)]),
+  'as a part of its own': (gap) =>
+    look([...slab, ...under(gap)], {
+      parts: [{ triangles: slab }, { triangles: under(gap), role: 'support' }],
+    }),
+};
+for (const [how, given] of Object.entries(FORMS)) {
+  test(`a support ${how}, nearer than half a gap, is no breakaway: one warning, with the gap drawn`, () => {
+    for (const gap of [0.01, 0.02, 0.05, 0.09]) {
+      const found = given(gap),
+        what = `${gap} mm apart\n${said(found)}`,
+        warned = found.filter((x) => x.level === 'warn' || x.level === 'fail');
+      assert.ok(!found.some((x) => x.code === 'print.breakaway' && x.level === 'pass'), what);
+      assert.equal(warned.length, 1, what);
+      assert.ok(Math.abs(warned[0].values.drawn[0] - gap) < 1e-6, what);
+      assert.ok(Math.abs(warned[0].values.drawn[1] - gap) < 1e-6, what);
+      assert.ok(Math.abs(warned[0].values.area - 1600) < 0.5, what);
+      assert.match(warned[0].text, new RegExp(`${gap} mm .*half the printer's 0\\.2 mm support gap \\(0\\.1 mm\\)`));
+      assert.match(warned[0].text, /print joined/);
+      for (const code of ['print.bridge', 'print.ledge', 'print.mid-air'])
+        assert.equal(firstByCode(found, code), undefined, what);
+    }
+  });
+
+  test(`a support ${how}, from half a gap to the limit, passes, and says the gap drawn and the printer's`, () => {
+    for (const gap of [0.1, 0.2, 0.3, 0.4]) {
+      const found = given(gap),
+        held = firstByCode(found, 'print.breakaway');
+      assert.deepEqual(
+        found.filter((x) => x.level !== 'pass' && x.code !== 'print.unsliced').map((x) => x.text),
+        [],
+        `${gap} mm apart`,
+      );
+      assert.ok(Math.abs(held.values.drawn[0] - gap) < 1e-6 && Math.abs(held.values.drawn[1] - gap) < 1e-6);
+      assert.equal(held.values.gap, 0.2);
+      assert.match(held.text, new RegExp(`drawn ${gap} mm under it \\(the printer's gap is 0\\.2 mm\\)`));
+    }
+  });
+}
+
+test('the words give a figure, 0.05 mm, and the layers cut find nothing more to say', () => {
+  for (const parts of [null, [{ triangles: slab }, { triangles: under(0.05), role: 'support' }]]) {
+    const found = check([...slab, ...under(0.05)], printer, { parts });
+    assert.equal(found.filter((x) => x.level === 'warn' || x.level === 'fail').length, 1, said(found));
+  }
+});
+
+test('a support built into the part, joined to it lower down, is warned of the same way', () => {
+  // (one block with a slit sawn into it 38 mm deep: what is over the slit rests on what is under it)
+  const { primitives, booleans } = jscad,
+    block = primitives.cuboid({ size: [40, 40, 12], center: [0, 0, 6] }),
+    slit = primitives.cuboid({ size: [40, 42, 0.05], center: [-2, 0, 9.975] });
+  const found = look(triangles(booleans.subtract(block, slit)));
+  const warned = found.filter((x) => x.code === 'print.breakaway');
+  assert.deepEqual(
+    warned.map((x) => x.level),
+    ['warn'],
+    said(found),
+  );
+  assert.ok(Math.abs(warned[0].values.area - 38 * 40) < 0.5 && Math.abs(warned[0].values.drawn[0] - 0.05) < 1e-6);
+  assert.match(firstByCode(found, 'print.pieces').text, /^one piece$/);
+});
+
+test('one support a full gap under the slab and one too near: a pass for the one and a warning for the other', () => {
+  const found = look([...slab, ...box([-20, -20, 0], [-1, 20, 9.8]), ...box([1, -20, 0], [20, 20, 9.95])]);
+  const held = firstByCode(found, 'print.breakaway');
+  assert.equal(held.level, 'pass', said(found));
+  assert.ok(Math.abs(held.values.area - 19 * 40) < 0.5, said(found));
+  const pieces = found.filter((x) => x.code === 'print.pieces');
+  assert.deepEqual(
+    pieces.map((x) => [x.level, x.values.pieces, x.values.supports]),
+    [['warn', 1, 1]],
+  );
+  assert.ok(Math.abs(pieces[0].values.area - 19 * 40) < 0.5, said(found));
+});
+
+test('a loose bit beside a support too near is still called loose, and only the bit', () => {
+  const pieces = look([...slab, ...under(0.05), ...bit]).filter((x) => x.code === 'print.pieces');
+  assert.deepEqual(
+    pieces.map((x) => x.level),
+    ['warn', 'warn'],
+  );
+  assert.match(pieces[0].text, /print joined/);
+  assert.match(pieces[1].text, /^2 pieces: 1 loose from the main one \(8 mm³\)/);
+});
+
+test('supports too near that lie over each other are counted once in the area given', () => {
+  const [left, right] = [box([-20, -20, 0], [10, 20, 9.95]), box([-10, -20, 0], [20, 20, 9.95])];
+  const near = (supports, apart) => {
+    const mesh = [slab, ...supports].flat(),
+      found = look(
+        mesh,
+        apart && { parts: [slab, ...supports].map((t, i) => ({ triangles: t, role: i ? 'support' : 'part' })) },
+      ),
+      warned = found.filter((x) => x.level === 'warn');
+    assert.equal(warned.length, 1, said(found));
+    return [warned[0].values.area, firstByCode(found, 'print.breakaway')?.values.area];
+  };
+  const is = (got, expected) => assert.ok(Math.abs(got - expected) < 0.5, `${got} mm², not ${expected}`);
+  is(near([left, right], false)[0], 1600);
+  is(near([left, right], true)[0], 1600);
+  // two over the same half, and a third a full gap under the other half: half is joined, and half is snipped off
+  const half = box([-20, -20, 0], [0, 20, 9.95]),
+    [joined, held] = near([half, half, box([0, -20, 0], [20, 20, 9.8])], true);
+  is(joined, 800);
+  is(held, 800);
+});
+
+test('what the warning says to do clears it: one solid, or the support a full gap away', () => {
+  const { primitives, booleans } = jscad,
+    block = (z0, z1) => primitives.cuboid({ size: [40, 40, z1 - z0], center: [0, 0, (z0 + z1) / 2] });
+  for (const given of Object.values(FORMS)) {
+    const [warned] = given(0.05).filter((x) => x.level === 'warn');
+    assert.match(warned.text, /Join them into one solid .*, or draw .* a full gap/);
+    assert.doesNotMatch(warned.text, /touching/);
+    assert.deepEqual(
+      given(0.2).filter((x) => x.level === 'warn'),
+      [],
+    );
+  }
+  const one = look(triangles(booleans.union(block(10, 12), block(0, 10))));
+  assert.deepEqual(
+    one.filter((x) => x.level === 'warn' || x.level === 'fail').map((x) => x.text),
+    [],
+  );
+});
+
+test('two parts that are no support, touching or nearly, stay without a warning', () => {
+  // (a legend let into a keycap)
+  for (const gap of [0, 0.01, 0.02, 0.07]) {
+    const found = look([...slab, ...under(gap)], {
+      parts: [{ triangles: slab }, { triangles: under(gap), role: 'part' }],
+    });
+    assert.deepEqual(
+      found.filter((x) => x.level === 'warn' || x.level === 'fail').map((x) => x.text),
+      [],
+      `${gap} mm apart`,
+    );
+    assert.ok(
+      !found.some((x) => x.code === 'print.breakaway' && x.level === 'pass'),
+      `${gap} mm apart\n${said(found)}`,
+    );
+  }
 });
