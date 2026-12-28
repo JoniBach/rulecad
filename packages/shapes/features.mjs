@@ -25,7 +25,7 @@ import jscad from '@jscad/modeling';
 import { refuse } from '@rulecad/variables';
 import { lathe, teardrop } from './profiles.mjs';
 import { seal } from './seal.mjs';
-import { sizes, range, optionsOf } from './sizes.mjs';
+import { sizes, range, optionsOf, placed, point, shown } from './sizes.mjs';
 /**
  * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
  */
@@ -50,7 +50,7 @@ function along(g, into, at = [0, 0, 0]) {
   }[into];
   if (!turn)
     refuse('shapes.input', `into must be +x, -x, +y, -y, +z or -z (got ${into})`, { field: 'into', got: into });
-  return translate(at, turn(g));
+  return placed(at, turn(g));
 }
 // Which way is up (+z in the part) in a cutter's own drawing, for one going across: where its roof points
 const UP = { '+x': [1, 0], '-x': [-1, 0], '+y': [0, 1], '-y': [0, -1] };
@@ -165,6 +165,10 @@ export function nutPocketCut(options) {
   return along(union(pocket, roof), into, at);
 }
 
+// Two numbers, [x, y], as a list or anything else a loop goes through
+const isPair = (p) =>
+  typeof p?.[Symbol.iterator] === 'function' && [...p].slice(0, 2).filter(Number.isFinite).length === 2;
+
 /**
  * Half-round crush ribs on a pocket's wall, for a press fit that takes a range of sizes. To add to the part.
  * @param {{ at: number[][], into: number[][], z: number[], radius: number, protrude: number }} options
@@ -181,15 +185,16 @@ export function crushRibs(options) {
       { field: 'protrude', got: protrude },
     );
   range('crushRibs', 'z', z);
-  if (!Array.isArray(at) || !at.length)
-    refuse('shapes.input', `crushRibs: at is a list of points on the wall, [[x, y], …] (got ${JSON.stringify(at)})`, {
+  if (!Array.isArray(at) || !at.length || !at.every(isPair))
+    refuse('shapes.input', `crushRibs: at is a list of points on the wall, [[x, y], …] (got ${shown(at)})`, {
       field: 'at',
       got: at,
     });
-  if (!Array.isArray(into) || !into.length)
+  // (a direction left out of the list is the first one's)
+  if (!Array.isArray(into) || !isPair(into[0]) || !into.every((d) => !d || isPair(d)))
     refuse(
       'shapes.input',
-      `crushRibs: into is a list of directions into the pocket, [[nx, ny], …] (got ${JSON.stringify(into)})`,
+      `crushRibs: into is a list of directions into the pocket, [[nx, ny], …] (got ${shown(into)})`,
       { field: 'into', got: into },
     );
   // (ribs close enough to cross: their seams joined, so the ribs are one closed solid)
@@ -218,6 +223,7 @@ export function wallOpening(options) {
   sizes('wallOpening', { width, height, depth, ...(bridge != null ? { bridge } : {}) });
   if (!across(into))
     refuse('shapes.input', 'wallOpening goes through an upright wall: into ±x or ±y', { field: 'into', got: into });
+  point('wallOpening', at);
   const long = depth + OUT,
     w = into.endsWith('x') ? [long, width, height] : [width, long, height],
     dir = into[0] === '+' ? 1 : -1;

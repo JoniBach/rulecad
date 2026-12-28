@@ -317,7 +317,8 @@ shapes.fit wall 11
 
 `shapes.input` is one thing given wrong: a size missing, below 0 or not a number, or a name that is not one.
 `shapes.fit` is sound sizes that do not go together, as walls that leave no room. `engine.missing` and `engine.gap` are
-about the boolean engine (`engine.missing` names no field). `codes`, from `@rulecad/shapes/codes`, lists them all with what to do about each.
+about the boolean engine (`engine.missing` names no field). `codes`, from `@rulecad/shapes/codes`, lists them all with
+what to do about each.
 
 ## Stability
 

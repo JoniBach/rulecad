@@ -15,7 +15,7 @@ import jscad from '@jscad/modeling';
 import { refuse } from '@rulecad/variables';
 import { lathe, teardrop } from './profiles.mjs';
 import { seal } from './seal.mjs';
-import { optionsOf } from './sizes.mjs';
+import { optionsOf, placed, point, shown } from './sizes.mjs';
 /**
  * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
  */
@@ -43,7 +43,7 @@ function along(g, into, at = [0, 0, 0]) {
   }[into];
   if (!turn)
     refuse('shapes.input', `into must be +x, -x, +y, -y, +z or -z (got ${into})`, { field: 'into', got: into });
-  return translate(at, turn(g));
+  return placed(at, turn(g));
 }
 function size(what, name, v, { zero = false } = {}) {
   if (!(typeof v === 'number' && Number.isFinite(v) && (zero ? v >= 0 : v > 0)))
@@ -417,7 +417,7 @@ export function plainBearing(shaft, o = {}) {
       ],
     }),
   );
-  return Object.assign(translate(at, g), { bore, clearance: gap, fit: b.fit, kind: b.kind });
+  return Object.assign(placed(at, g), { bore, clearance: gap, fit: b.fit, kind: b.kind });
 }
 
 /**
@@ -445,7 +445,7 @@ export function shaftShoulder(shaft, o = {}) {
       { field: 'height', got: height },
     );
   // the solid runs in to the axis, so it joins the shaft whatever the shaft is drawn as
-  return translate(
+  return placed(
     at,
     extrudeRotate(
       { segments: SEGMENTS },
@@ -497,7 +497,7 @@ export function clipGroove(shaft, o = {}) {
       ],
     }),
   );
-  return Object.assign(translate(at, g), { root: 2 * r });
+  return Object.assign(placed(at, g), { root: 2 * r });
 }
 
 /**
@@ -597,6 +597,16 @@ function screwHole(what, given, part, comp) {
   return size(what, 'hole_diameter', own) + comp;
 }
 
+// A clearance given in mm (below 0, a press), or none given
+function clearanceOf(what, fit) {
+  if (fit != null && !Number.isFinite(fit))
+    refuse('shapes.input', `${what}: fit is the clearance across the flange, a number of mm (got ${shown(fit)})`, {
+      field: 'fit',
+      got: fit,
+    });
+  return fit;
+}
+
 /**
  * A pocket for a lead-screw nut, to subtract: its flange let in from a face, its body on through, and holes for the
  * screws that hold it, on their circle. Goes down from a top face; the flange sits flush. The screws' holes come in as
@@ -615,15 +625,16 @@ export function nutTrapCut(nut, o = {}) {
   const what = 'nutTrapCut',
     p = printerOf(what, printer),
     comp = size(what, 'printer.hole_comp', p.hole_comp, { zero: true }),
-    gap = fit ?? 2 * size(what, 'printer.fit', p.fit),
+    gap = clearanceOf(what, fit) ?? 2 * size(what, 'printer.fit', p.fit),
     flange = size(what, 'flange_diameter', nut?.flange_diameter),
     body = size(what, 'body_diameter', nut.body_diameter),
     length = size(what, 'length', nut.length),
     circle = size(what, 'hole_circle', nut.hole_circle),
     n = size(what, 'hole_count', nut.hole_count);
   const hole = screwHole(what, hole_, nut, comp);
-  const t = nut.flange_thickness ?? nut.flange_width ?? 3.5,
-    D = depth ?? length,
+  const flat = nut.flange_thickness != null ? 'flange_thickness' : 'flange_width',
+    t = size(what, flat, nut[flat] ?? 3.5, { zero: true }),
+    D = size(what, 'depth', depth ?? length, { zero: true }),
     r = (body + comp + gap) / 2,
     R = (flange + comp + gap) / 2;
   if (circle / 2 + (hole - comp) / 2 > R + 0.01 || circle / 2 - (hole - comp) / 2 < r)
@@ -642,7 +653,7 @@ export function nutTrapCut(nut, o = {}) {
     });
   // (the screws' holes cross the flange's floor and may graze the body: the seams the union leaves there are joined, so
   // the trap is one closed solid)
-  return Object.assign(translate(at, seal(union(...cuts, ...holes))), { flange: 2 * R, body: 2 * r, hole });
+  return Object.assign(placed(at, seal(union(...cuts, ...holes))), { flange: 2 * R, body: 2 * r, hole });
 }
 
 /**
@@ -680,6 +691,7 @@ export function beltComb(belt, o = {}) {
   size(what, 'length', length);
   size(what, 'height', height);
   size(what, 'wall', wall);
+  point(what, at);
   // The comb's side view, the block and its teeth, as one outline pushed out across the belt: one closed solid, with
   // no seams where a union of blocks would leave them
   const count = Math.floor(length / pitch),

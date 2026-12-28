@@ -80,6 +80,14 @@ const CASES = [
     'left',
     'anchor: one of tl, tc, tr, ml, mc, mr, bl, bc, br (got "left")',
   ],
+  [
+    () => S.anchor(box, NaN),
+    'shapes.input',
+    'size',
+    NaN,
+    'anchor: size is what goes on the face, [width, depth] in mm (got NaN)',
+  ],
+  [() => S.rectOutline('20', 10), 'shapes.input', 'w', '20', 'rectOutline: w is a size above 0 mm (got "20")'],
   [() => S.seal(5), 'shapes.input', 'solid', 5, 'seal: give a JSCAD solid (a geom3)'],
   [() => S.ops('cork'), 'shapes.input', 'engine', 'cork', 'no boolean engine "cork" (jscad or manifold)'],
   // sound sizes that do not go together
@@ -89,6 +97,34 @@ const CASES = [
     'bottom',
     3,
     'slab: slopes of 3 and 2 mm need more than 5 mm of depth',
+  ],
+  [
+    () => S.slab({ ...box, bottom: 1, top: 40 }),
+    'shapes.fit',
+    'top',
+    40,
+    'slab: slopes of 1 and 40 mm need more than 5 mm of depth',
+  ],
+  [
+    () => S.slab({ width: 3, height: 20, depth: 5, bottom: 2 }),
+    'shapes.fit',
+    'bottom',
+    2,
+    'slab: bottom is a slope of 2 mm, which leaves no face on 3 × 20 mm',
+  ],
+  [
+    () => S.lid({ width: 20, height: 20, thick: 2, edge: 5 }),
+    'shapes.fit',
+    'edge',
+    5,
+    'lid: slopes of 5 and 0 mm need more than 2 mm of depth',
+  ],
+  [
+    () => S.lid({ width: 6, height: 20, thick: 5, edge: 4 }),
+    'shapes.fit',
+    'edge',
+    4,
+    'lid: edge is a slope of 4 mm, which leaves no face on 6 × 20 mm',
   ],
   [
     () => S.shell({ ...box, wall: 11, floor: 1 }),
@@ -190,4 +226,73 @@ test('everything shapes exports refuses wrong input with a listed code, null inc
   }
   assert.ok(refusals > 400, `the wrong inputs are refused (${refusals})`);
   assert.deepEqual(uncoded, []);
+});
+
+// A sound call of each helper that takes options: [the helper, its arguments, which argument is varied]
+const at = [0, 0, 0],
+  rounded = { ...box, round: 2, bevel: 0, bottom: 1, top: 1, segments: 16 },
+  flat = {
+    plug_width: 8,
+    plug_height: 3,
+    plug_length: 6,
+    overmould_width: 12,
+    overmould_height: 6,
+    overmould_length: 9,
+  },
+  linear = { outer_diameter: 15, length: 24, bore: 8 },
+  nut = { ...rail, flange_thickness: 3.5, hole_circle: 16 },
+  belt = { pitch: 2, width: 6 };
+const SOUND = [
+  ['rectOutline', [20, 10, { round: 2, bevel: 0, segments: 16 }], 2],
+  ['slab', [rounded], 0],
+  ['shell', [{ ...rounded, wall: 2, floor: 2 }], 0],
+  ['lid', [{ ...rounded, thick: 3, edge: 1, wall: 2, fit: 0.2, lip: 2, ring: 2 }], 0],
+  ['dovetail', [{ base: 5, height: 3, gap: 0.2 }], 0],
+  ['vents', [{ count: 3, width: 2, pitch: 4, length: 10, depth: 3 }], 0],
+  ['text', [{ text: 'A.', height: 5, stroke: 1, segments: 8 }], 0],
+  ['text', [{ text: '↑', height: 5, stroke: 1, segments: 8 }], 0],
+  ['countersinkCut', [{ hole: 3, head: 6, length: 8, at, into: '-z', teardrop: false }], 0],
+  ['teardropHole', [{ d: 3, length: 5, at, into: '+x', through: true }], 0],
+  ['nutPocketCut', [{ flats: 5.5, height: 3, hole: 3, at, into: '+x', bridge: 2 }], 0],
+  ['crushRibs', [{ at: [[5, 0]], into: [[1, 0]], z: [0, 5], radius: 1, protrude: 0.5 }], 0],
+  ['wallOpening', [{ width: 9, height: 4, depth: 3, at, into: '-y', bridge: 4 }], 0],
+  ['plug', [flat, { at, into: '+y', length: 10 }], 1],
+  ['plug', [flat], 0],
+  ['seatSize', [bearing, { fit: 'press', lip: 0.5, printer }], 1],
+  [
+    'bearingSeat',
+    [bearing, { fit: 'slip', lip: 0.5, relief: 1, through: true, thickness: 8, lead: 0.4, printer, at, into: '-z' }],
+    1,
+  ],
+  ['shaftBore', [5, { fit: 'slide', across: 4.5, printer }], 1],
+  ['plainBearing', [5, { fit: 'run', length: 8, wall: 2, through: false, printer, at, into: '-z' }], 1],
+  ['plainBearing', [5, { clearance: 0.2, length: 8, printer, at, into: '+x' }], 1],
+  ['shaftShoulder', [5, { shoulder: 8, height: 4, at }], 1],
+  ['clipGroove', [5, { width: 1, depth: 0.5, at }], 1],
+  ['lm8uuPocket', [linear, { clearance: 1, through: true, thickness: 40, printer, at, into: '-z' }], 1],
+  ['nutTrapCut', [nut, { fit: 0.4, hole: 3.6, printer, at, depth: 20 }], 1],
+  ['nutTrapCut', [nut, { printer }], 0],
+  ['pulleyBore', [{ bore: 5 }, { length: 8, fit: 'slide', printer, at, into: '-z', through: true }], 1],
+  ['beltComb', [belt, { length: 20, height: 3, wall: 1, at }], 1],
+];
+
+test('one option given wrong in a sound call is refused with a code and a name the call has, or drawn', () => {
+  const wrong = [];
+  let refusals = 0;
+  for (const [name, args, i] of SOUND) {
+    S[name](...args); // (sound: it draws)
+    for (const k of Object.keys(args[i]))
+      for (const bad of [null, NaN, 5, 'x', [5, 0], 2])
+        try {
+          S[name](...args.map((a, j) => (j === i ? { ...a, [k]: bad } : a)));
+        } catch (e) {
+          refusals++;
+          // (or by the name of the other size it does not go with: a thickness needs through, a nut's hole one of two)
+          const given = [k, ...args.flatMap((a) => Object.keys(a))],
+            named = given.some((g) => e.field?.startsWith(g) || g.startsWith(e.field));
+          if (!codes[e.code] || !named) wrong.push(`${name}, ${k} ${String(bad)}: ${e.code} ${e.field}: ${e.message}`);
+        }
+  }
+  assert.ok(refusals > 400, `the wrong options are refused (${refusals})`);
+  assert.deepEqual(wrong, []);
 });

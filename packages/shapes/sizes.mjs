@@ -3,10 +3,14 @@
 // there in its own words ("size values must be positive"), or drawing something that is not what was meant. Every
 // refusal carries a code, the field refused and the value it got: shapes.input for one thing given wrong, shapes.fit
 // for sound sizes that do not go together.
+import jscad from '@jscad/modeling';
 import { refuse } from '@rulecad/variables';
 
 // a value as it was given: a word in quotes, so "2" does not read as the number 2
 const given = (v) => (typeof v === 'string' ? JSON.stringify(v) : String(v));
+/** A list, or what came where one goes, as a message shows it: a number as itself (JSON writes NaN as null). @param {unknown} v */
+export const shown = (v) =>
+  typeof v === 'number' || typeof v === 'bigint' ? String(v) : (JSON.stringify(v) ?? String(v));
 
 /**
  * A helper's options, or its sizes given as one object: `o` as it is, or refused where it is nothing.
@@ -37,6 +41,14 @@ export function byJscad(field, got, draw) {
   }
 }
 
+/**
+ * A piece moved to `at`, the point a helper was given: refused as `at` where JSCAD cannot move by it.
+ * @template T
+ * @param {number[]} at @param {T} g
+ * @returns {T}
+ */
+export const placed = (at, g) => byJscad('at', at, () => jscad.transforms.translate(/** @type {any} */ (at), g));
+
 /** Each of o's fields is a length above 0 mm, and finite; `what` names the helper in the message. */
 export function sizes(what, o) {
   for (const [k, v] of Object.entries(o))
@@ -51,10 +63,16 @@ export function atLeast0(what, o) {
       refuse('shapes.input', `${what}: ${k} is 0 mm or more (got ${given(v)})`, { field: k, got: v });
 }
 
+/** at is a point, a list of numbers: for a helper that adds to it before JSCAD sees it. */
+export function point(what, at) {
+  if (!Array.isArray(at))
+    refuse('shapes.input', `${what}: at is a point, [x, y, z] in mm (got ${shown(at)})`, { field: 'at', got: at });
+}
+
 /** r is a range [from, to] of two numbers, from below to. */
 export function range(what, k, r) {
   if (!Array.isArray(r) || r.length !== 2 || !r.every((v) => typeof v === 'number' && Number.isFinite(v)))
-    refuse('shapes.input', `${what}: ${k} is a range, [from, to] in mm (got ${JSON.stringify(r)})`, {
+    refuse('shapes.input', `${what}: ${k} is a range, [from, to] in mm (got ${shown(r)})`, {
       field: k,
       got: r,
     });

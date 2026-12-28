@@ -15,7 +15,7 @@
 import jscad from '@jscad/modeling';
 import { refuse } from '@rulecad/variables';
 import { seal } from './seal.mjs';
-import { sizes, atLeast0, range, optionsOf } from './sizes.mjs';
+import { sizes, atLeast0, range, optionsOf, byJscad } from './sizes.mjs';
 /**
  * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
  */
@@ -45,8 +45,11 @@ export function rectOutline(w, h, options = {}) {
       `rectOutline: ${w} × ${h} mm is not a shape`,
       w > 0 ? { field: 'h', got: h } : { field: 'w', got: w },
     );
-  if (round > 0)
-    return roundedRectangle({ size: [w, h], roundRadius: Math.min(round, w / 2 - THIN, h / 2 - THIN), segments });
+  sizes('rectOutline', { w, h }); // (a text or Infinity, which are above 0 and no size)
+  if (round > 0) {
+    const roundRadius = Math.min(round, w / 2 - THIN, h / 2 - THIN);
+    return byJscad('segments', segments, () => roundedRectangle({ size: [w, h], roundRadius, segments }));
+  }
   if (bevel > 0) {
     const b = Math.min(bevel, w / 2, h / 2);
     return polygon({
@@ -79,16 +82,35 @@ const slice = (o, d, z0, z1 = z0 + THIN) =>
     extrudeLinear({ height: z1 - z0 }, rectOutline(o.width - d * 2, o.height - d * 2, inset(o, d))),
   );
 
-// A slab's sizes, checked in the name of the helper that was called (slab, shell or lid)
-function slabSizes(what, { width, height, depth, round = 0, bevel = 0, bottom = 0, top = 0 }) {
+// A slab's sizes, checked in the name of the helper that was called (slab, shell or lid); lower: what that helper calls
+// the slope of the lower edges
+function slabSizes(what, { width, height, depth, round = 0, bevel = 0, bottom = 0, top = 0 }, lower = 'bottom') {
   sizes(what, { width, height, depth });
   atLeast0(what, { round, bevel, bottom, top });
+  // (the larger of the two is the one to change)
   if (bottom + top >= depth)
     refuse(
       'shapes.fit',
       `${what}: slopes of ${bottom} and ${top} mm need more than ${depth} mm of depth`,
-      bottom ? { field: 'bottom', got: bottom } : { field: 'top', got: top },
+      top > bottom ? { field: 'top', got: top } : { field: lower, got: bottom },
     );
+}
+
+// Slopes that come in from both sides leave a face between them
+function slabFaces(what, { width, height, bottom = 0, top = 0 }, lower = 'bottom') {
+  for (const [field, got] of [
+    [lower, bottom],
+    ['top', top],
+  ])
+    if (!(width - got * 2 > 0 && height - got * 2 > 0))
+      refuse(
+        'shapes.fit',
+        `${what}: ${field} is a slope of ${got} mm, which leaves no face on ${width} × ${height} mm`,
+        {
+          field,
+          got,
+        },
+      );
 }
 
 /**
@@ -99,6 +121,7 @@ function slabSizes(what, { width, height, depth, round = 0, bevel = 0, bottom = 
 export function slab(options) {
   const { width, height, depth, round = 0, bevel = 0, bottom = 0, top = 0, segments = 32 } = optionsOf('slab', options);
   slabSizes('slab', { width, height, depth, round, bevel, bottom, top });
+  slabFaces('slab', { width, height, bottom, top });
   const o = { width, height, round, bevel, segments };
   if (!bottom && !top) return slice(o, 0, 0, depth);
   return hull(slice(o, bottom, 0), slice(o, 0, bottom, depth - top), slice(o, top, depth - THIN));
@@ -138,6 +161,7 @@ export function shell(options) {
       `shell: a top slope of ${top} mm cuts through walls ${wall} mm thick: make it less than the wall`,
       { field: 'top', got: top },
     );
+  slabFaces('shell', o);
   const room = inset({ ...o, round: o.round || 0, bevel: o.bevel || 0 }, wall);
   // (the room's walls meet the slab's top face part way along its edges: those seams joined, a closed solid)
   return seal(
@@ -171,7 +195,7 @@ export function lid(options) {
   const o = { width, height, round, bevel, segments };
   sizes('lid', { thick }); // (the plate's depth and slope, by the names the lid was given them)
   atLeast0('lid', { edge });
-  slabSizes('lid', { ...o, depth: thick, bottom: edge });
+  slabSizes('lid', { ...o, depth: thick, bottom: edge }, 'edge');
   if (lip != null) atLeast0('lid', { lip });
   if (lip) {
     sizes('lid', { wall, ring });
@@ -183,13 +207,16 @@ export function lid(options) {
         { field: 'ring', got: ring },
       );
   }
+  slabFaces('lid', { ...o, bottom: edge }, 'edge');
   const plate = slab({ ...o, depth: thick, bottom: edge });
   if (!lip) return plate;
   const out = inset(o, wall + fit),
     hole = inset(o, wall + fit + ring);
   const band = subtract(rectOutline(out.width, out.height, out), rectOutline(hole.width, hole.height, hole));
+  // (a ring too thin to draw leaves nothing to raise)
+  const raised = byJscad('ring', ring, () => extrudeLinear({ height: lip }, band));
   // (the lip stands on the plate's back face: the seams round its foot joined, so plate and lip are one closed solid)
-  return seal(union(plate, translate([0, 0, thick], extrudeLinear({ height: lip }, band))));
+  return seal(union(plate, translate([0, 0, thick], raised)));
 }
 
 /**
