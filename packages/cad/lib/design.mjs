@@ -853,10 +853,11 @@ let kitRules = null;
  * @param {{ project: string, dir: string, rulesDir?: string, tree?: string }} d the design (a release's, materialised)
  * @param {string | null} [itsOwn] the material the object names for itself ("material" in its json), as written: what
  *   v.fixings draws in it is drawn for that, not for the project's (issue #995)
- * @returns {{ context: { sets: object, printer: object | null, material: string | null }, hash: string,
- *   files: string[], unread: string | null }} material: the object's own where it names one, else the project's, by the
- *   name the kit's reader reads it as (@rulecad/fixings readMaterial); unread: the object's own name where nothing in it
- *   is known, and the project's stands in for it
+ * @returns {{ context: { sets: object, printer: object | null, material: string | null, plastic?: string },
+ *   hash: string, files: string[], unread: string | null }} material: the object's own where it names one, else the
+ *   project's, by the name the kit's reader reads it as (@rulecad/fixings readMaterial); plastic: the project's, where
+ *   material is a metal; unread: the object's own name where nothing in it is known, or it says only "plastic", and the
+ *   project's stands in for it
  */
 export function fixingsContext(d, itsOwn = null) {
   const dir = d.rulesDir || RULE_DIRS[0],
@@ -927,26 +928,29 @@ export function fixingsContext(d, itsOwn = null) {
   // (the kit's materials fixings holds no set of itself, TPU among them, are handed to it with the workspace's sets, so
   // it knows every material the kit has figures for; a workspace's own set of a name comes before the kit's)
   for (const [n, s] of Object.entries(kitRules.materials)) if (!Object.hasOwn(sets, n)) sets[n] = s;
-  const { material, unread } = materialFor(projectDir, itsOwn, sets);
-  const context = { sets, printer, material };
+  const { material, plastic, unread } = materialFor(projectDir, itsOwn, sets);
+  const context = { sets, printer, material, ...(plastic ? { plastic } : {}) };
   return {
     context,
     files: [...new Set(files)].sort(),
     hash: crypto
       .createHash('sha256')
-      .update(JSON.stringify([text, printer, material, kitRules.hash]))
+      .update(JSON.stringify([text, printer, material, kitRules.hash, ...(plastic ? [plastic] : [])]))
       .digest('hex')
       .slice(0, 24),
     unread,
   };
 }
 // The material v.fixings draws for: the object's own name for it (itsOwn, as written) where the kit's reader reads it
-// among the sets, else the project's (project.json's, as it is written there where nothing in it is known). And the
-// object's own name where it was not read
+// among the sets, else the project's (project.json's, as it is written there where nothing in it is known; "plastic"
+// alone names none, so a part's is the project's and a project's is PLA). For a metal, the project's plastic too, which
+// a bolt printed for the part is in. And the object's own name where it was not read
 function materialFor(projectDir, itsOwn, sets) {
-  const nameIn = (said) => (said ? (readMaterial(said, sets)?.name ?? null) : null),
+  const readIn = (said) => (said ? readMaterial(said, sets) : null),
+    bare = (r) => r?.cls === 'plastic' && !r.set,
     said = typeof itsOwn === 'string' && itsOwn.trim() ? itsOwn.trim() : null,
-    read = nameIn(said);
+    its = readIn(said),
+    read = its && !bare(its) ? its : null;
   let project = null;
   try {
     const f = path.join(projectDir, 'project.json');
@@ -954,7 +958,14 @@ function materialFor(projectDir, itsOwn, sets) {
   } catch {
     // (a project.json that can't be read is cad check's to name: no material here)
   }
-  return { material: read ?? nameIn(project) ?? project?.toLowerCase() ?? null, unread: read ? null : said };
+  const stands = readIn(project),
+    whole = bare(stands) ? 'pla' : (stands?.name ?? project?.toLowerCase() ?? null),
+    metal = read && read.cls !== 'plastic';
+  return {
+    material: read?.name ?? whole,
+    ...(metal && stands?.cls === 'plastic' ? { plastic: whole } : {}),
+    unread: read ? null : said,
+  };
 }
 // The kit's own rule sets, read once: the hash of them all, and the materials among them (a strength, a modulus and a
 // density) that @rulecad/fixings holds no set of its own for
@@ -1284,6 +1295,7 @@ export function readTexts(d, reads) {
         ? `projects/${d.project}/objects/${d.name}.json: material`
         : `projects/${d.project}/project.json: material`
     ] = fx.context.material;
+    if (fx.context.plastic) out[`projects/${d.project}/project.json: material`] = fx.context.plastic;
     out[`projects/${d.project}/project.json: printer`] = fx.context.printer?.name ?? null;
   }
   return out;

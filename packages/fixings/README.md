@@ -13,6 +13,7 @@ one rule set per thread, and this package holds no screw's numbers of its own. N
 [rulecad](https://github.com/JoniBach/rulecad).
 
 <!-- contents -->
+
 **Contents**
 
 - [Where each thing lives](#where-each-thing-lives)
@@ -43,6 +44,7 @@ one rule set per thread, and this package holds no screw's numbers of its own. N
 - [Sources](#sources)
 - [Licence](#licence)
 - [Stability](#stability)
+
 <!-- /contents -->
 
 ```js
@@ -104,22 +106,22 @@ millimetres (N·mm, as in every design library of the kit: a torque wrench's 0.5
 findings say a torque in N·mm with N·m beside it. A tightening torque under a hundredth of what tightens the screw
 fully is refused as a figure in N·m given by mistake.
 
-| Section | Functions |
-|---|---|
-| [Loading the thread sets](#loading-the-thread-sets) | `load`, `isLoaded`, `ruleSets` |
-| [Start here](#start-here-a-plate-with-four-counterbored-holes-and-an-insert-boss) | A whole part from four calls |
-| [Naming a fixing](#naming-a-fixing) | `fixingModel`, `parseName`, `threads`, `fixingsFor` |
-| [Holes by purpose](#holes-by-purpose) | `hole`, `holeModel` |
-| [Seats](#seats) | `counterbore`, `countersink`, `nutPocket`, `nutTrap`, `squareNutSlot`, `captiveNut`, `insertBoss` |
-| [Reference hardware](#reference-hardware) | `screw`, `nut`, `washer`, `insert` |
-| [Threads cut for printing](#threads-cut-for-printing) | `thread`, `threadModel` |
-| [Strength and length](#strength-and-length) | `engagement`, `stripping`, `preload`, `torqueFor`, `seating`, `lengthFor`, `screwGroup`, `screwLoad` |
-| [Pins](#pins) | `pinModel`, `pinHole`, `pin`, `snapPin`, `snapSocket`, `snapPinModel`, `parsePin`, `isPinName` |
-| [Printed bolts](#printed-bolts) | `printedBoltModel`, `printedBolt` |
-| [Magnets](#magnets) | `magnetModel`, `magnetSeatModel`, `magnetSeat`, `magnet`, `parseMagnet`, `isMagnetName`, `fieldShare` |
-| [Annular snaps](#annular-snaps) | `annularSnapModel`, `annularBead`, `annularGroove`, `snapSlots`, `skirtFinger`, `hubFactor`, `shaftFactor`, `tubeRing` |
-| [Measuring the printer's fits](#measuring-the-printers-fits) | the fixings coupon and the holds coupon |
-| [Refusals and printability](#refusals-and-printability) | `printable` |
+| Section                                                                           | Functions                                                                                                              |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [Loading the thread sets](#loading-the-thread-sets)                               | `load`, `isLoaded`, `ruleSets`                                                                                         |
+| [Start here](#start-here-a-plate-with-four-counterbored-holes-and-an-insert-boss) | A whole part from four calls                                                                                           |
+| [Naming a fixing](#naming-a-fixing)                                               | `fixingModel`, `parseName`, `threads`, `fixingsFor`                                                                    |
+| [Holes by purpose](#holes-by-purpose)                                             | `hole`, `holeModel`                                                                                                    |
+| [Seats](#seats)                                                                   | `counterbore`, `countersink`, `nutPocket`, `nutTrap`, `squareNutSlot`, `captiveNut`, `insertBoss`                      |
+| [Reference hardware](#reference-hardware)                                         | `screw`, `nut`, `washer`, `insert`                                                                                     |
+| [Threads cut for printing](#threads-cut-for-printing)                             | `thread`, `threadModel`                                                                                                |
+| [Strength and length](#strength-and-length)                                       | `engagement`, `stripping`, `preload`, `torqueFor`, `seating`, `lengthFor`, `screwGroup`, `screwLoad`                   |
+| [Pins](#pins)                                                                     | `pinModel`, `pinHole`, `pin`, `snapPin`, `snapSocket`, `snapPinModel`, `parsePin`, `isPinName`                         |
+| [Printed bolts](#printed-bolts)                                                   | `printedBoltModel`, `printedBolt`                                                                                      |
+| [Magnets](#magnets)                                                               | `magnetModel`, `magnetSeatModel`, `magnetSeat`, `magnet`, `parseMagnet`, `isMagnetName`, `fieldShare`                  |
+| [Annular snaps](#annular-snaps)                                                   | `annularSnapModel`, `annularBead`, `annularGroove`, `snapSlots`, `skirtFinger`, `hubFactor`, `shaftFactor`, `tubeRing` |
+| [Measuring the printer's fits](#measuring-the-printers-fits)                      | the fixings coupon and the holds coupon                                                                                |
+| [Refusals and printability](#refusals-and-printability)                           | `printable`                                                                                                            |
 
 ## Where each thing lives
 
@@ -127,16 +129,16 @@ Anything whose job is to hold two parts together is here, where it is sized, its
 printer's rules, it goes on the shopping list and the build steps, and a coupon measures it. Some near neighbours
 live elsewhere, each for a reason:
 
-| Thing | Where | Why |
-|---|---|---|
-| Screws, nuts, washers, inserts, their holes and seats | here | they are the fixings |
-| Snap pins (`snapPin`, `snapSocket`, `snapPinModel`), plain pins | here | moved from `@rulecad/flexures`, which passes the three snap pin functions on unchanged |
-| Magnets and their pockets | here | `@rulecad/frames`' magnet catch takes its pocket and pull from `magnetSeatModel` |
-| Printed bolts | here | a screw named with the word printed |
-| Annular snaps, a lid that clicks on (`annularSnapModel`, `annularBead`, `annularGroove`) | here | their job is to hold a lid on its box; issue 76 listed them with the flexures, which keep the snap hook |
-| Snap hooks, ratchets, pin joints printed in place, travel and angle stops | `@rulecad/flexures` | their bending is their job |
-| A countersink, a nut pocket and a nut trap from plain figures, crush ribs, a teardrop hole | `@rulecad/shapes` | shapes draws from plain numbers and reads no rule sets; this package calls the same shapes with a thread's figures, so moving them would make a cycle |
-| Slot nuts, carriers, brackets, hinges, latches, cable clips | `@rulecad/frames` | each is shaped to a beam's slot |
+| Thing                                                                                      | Where               | Why                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Screws, nuts, washers, inserts, their holes and seats                                      | here                | they are the fixings                                                                                                                                  |
+| Snap pins (`snapPin`, `snapSocket`, `snapPinModel`), plain pins                            | here                | moved from `@rulecad/flexures`, which passes the three snap pin functions on unchanged                                                                |
+| Magnets and their pockets                                                                  | here                | `@rulecad/frames`' magnet catch takes its pocket and pull from `magnetSeatModel`                                                                      |
+| Printed bolts                                                                              | here                | a screw named with the word printed                                                                                                                   |
+| Annular snaps, a lid that clicks on (`annularSnapModel`, `annularBead`, `annularGroove`)   | here                | their job is to hold a lid on its box; issue 76 listed them with the flexures, which keep the snap hook                                               |
+| Snap hooks, ratchets, pin joints printed in place, travel and angle stops                  | `@rulecad/flexures` | their bending is their job                                                                                                                            |
+| A countersink, a nut pocket and a nut trap from plain figures, crush ribs, a teardrop hole | `@rulecad/shapes`   | shapes draws from plain numbers and reads no rule sets; this package calls the same shapes with a thread's figures, so moving them would make a cycle |
+| Slot nuts, carriers, brackets, hinges, latches, cable clips                                | `@rulecad/frames`   | each is shaped to a beam's slot                                                                                                                       |
 
 ## Loading the thread sets
 
@@ -220,14 +222,14 @@ word    = "cap" | "button" | "countersunk" | "hex" | "set" | "pan"      a screw'
         | "printed"                                                     a screw or nut printed with its thread, not bought
 ```
 
-| You write | You get |
-|---|---|
-| `M3`, `M2.5`, `1/4-20`, `6-32`, `K30` | The thread alone: every figure, no length and no head |
+| You write                                                                | You get                                                                                        |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `M3`, `M2.5`, `1/4-20`, `6-32`, `K30`                                    | The thread alone: every figure, no length and no head                                          |
 | `M3x12 cap`, `M5x10 button`, `M4x8 countersunk`, `M6x20 hex`, `M3x4 set` | A screw: its length is from under the head, or overall for a countersunk screw and a set screw |
-| `1/4-20 x 1/2 cap`, `6-32 x 1 1/2 button` | An inch screw, its length in inches (`x 12.7 mm` is read too) |
-| `K30x10`, `K30x10 torx` | A thread-forming screw for plastic with a pan head, and its Torx variant |
-| `M3 nut`, `M4 square nut`, `M5 lock nut` | A hexagon nut, a thin square nut, a nylon-insert lock nut |
-| `M3 washer`, `M3 insert`, `M3x3 insert` | A plain washer; a heat-set insert, the usual one or a shorter one by its length in mm |
+| `1/4-20 x 1/2 cap`, `6-32 x 1 1/2 button`                                | An inch screw, its length in inches (`x 12.7 mm` is read too)                                  |
+| `K30x10`, `K30x10 torx`                                                  | A thread-forming screw for plastic with a pan head, and its Torx variant                       |
+| `M3 nut`, `M4 square nut`, `M5 lock nut`                                 | A hexagon nut, a thin square nut, a nylon-insert lock nut                                      |
+| `M3 washer`, `M3 insert`, `M3x3 insert`                                  | A plain washer; a heat-set insert, the usual one or a shorter one by its length in mm          |
 
 A screw with a length and no head form is a socket cap screw (`M3x12`), or a pan head on a screw for plastic. Case
 and spaces are free, and a few everyday words are read as well: `socket`, `csk`, `flat`, `grub`, `nyloc`, and
@@ -261,17 +263,17 @@ length is not held to the list, and the screws for plastic list no lengths.
 
 `fixingModel(name, change, { sets, anyLength, variant })` returns:
 
-| Field | What it is |
-|---|---|
-| `kind`, `item` | `'fixing'`, and `'thread'`, `'screw'`, `'nut'`, `'washer'` or `'insert'` |
-| `name`, `said` | The name in its one spelling, and as you wrote it |
-| `set`, `thread`, `form` | The rule set (`m3`), the thread as written (`M3`), and `'metric'`, `'unified'` or `'plastic'` |
-| `major`, `pitch` | The thread, in mm |
-| `length`, `sold` | A screw's or an insert's length, and whether the thread's list has it (`null` where there is no list) |
-| `head` | A screw's head: `form`, `diameter`, `height`, `across` (the widest it is), and `key`, `flats`, `angle` or `drive` where the form has them |
-| `nut` | A nut: `kind`, `flats`, `height`, `across` (over its corners) |
-| `made` | What this size has figures for: `heads`, `nuts`, `washer`, `insert` |
-| `figures` | Every rule of the thread's set by name, each `{ value, unit, kind, source, rule, checked }` |
+| Field                   | What it is                                                                                                                                |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`, `item`          | `'fixing'`, and `'thread'`, `'screw'`, `'nut'`, `'washer'` or `'insert'`                                                                  |
+| `name`, `said`          | The name in its one spelling, and as you wrote it                                                                                         |
+| `set`, `thread`, `form` | The rule set (`m3`), the thread as written (`M3`), and `'metric'`, `'unified'` or `'plastic'`                                             |
+| `major`, `pitch`        | The thread, in mm                                                                                                                         |
+| `length`, `sold`        | A screw's or an insert's length, and whether the thread's list has it (`null` where there is no list)                                     |
+| `head`                  | A screw's head: `form`, `diameter`, `height`, `across` (the widest it is), and `key`, `flats`, `angle` or `drive` where the form has them |
+| `nut`                   | A nut: `kind`, `flats`, `height`, `across` (over its corners)                                                                             |
+| `made`                  | What this size has figures for: `heads`, `nuts`, `washer`, `insert`                                                                       |
+| `figures`               | Every rule of the thread's set by name, each `{ value, unit, kind, source, rule, checked }`                                               |
 
 `kind` on a figure is how far to trust it: `spec` (a standard, as tabulated on the page its source names),
 `measured`, `community` (as commonly quoted), `estimate`, or `given` (you passed it in).
@@ -302,14 +304,14 @@ console.log(fixings.holeModel('M3', { kind: 'pilot' }).basis.rule); // m3.pilot:
 `holeModel(fixing, { kind, depth, through, printer, material, axis, into, lead, printed })` and `hole(…, { at })`. The first
 argument is a model or a name.
 
-| `kind` | What it is for | Drawn to | Compensation |
-|---|---|---|---|
-| `clearance` | A screw passes through (the default) | `clearance`, the normal fit of ISO 273 or ASME B18.2.8 | Added |
-| `close`, `loose` | A tighter or a freer fit | `clearance_close`, `clearance_loose` | Added |
-| `tap` | A hole to tap | `tap_drill` | Added |
-| `pilot` | The screw forms its own thread in the plastic | The printer's `pilot_<set>`, else the thread's `pilot` | None: as drawn |
-| `insert` | A heat-set insert melts in | `insert_hole` | None: as drawn |
-| `thread` | A thread modelled to print, for a screw of about M6 or more | The thread's major diameter and the printer's `thread_gap` (see [Threads cut for printing](#threads-cut-for-printing)) | Added |
+| `kind`           | What it is for                                              | Drawn to                                                                                                               | Compensation   |
+| ---------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `clearance`      | A screw passes through (the default)                        | `clearance`, the normal fit of ISO 273 or ASME B18.2.8                                                                 | Added          |
+| `close`, `loose` | A tighter or a freer fit                                    | `clearance_close`, `clearance_loose`                                                                                   | Added          |
+| `tap`            | A hole to tap                                               | `tap_drill`                                                                                                            | Added          |
+| `pilot`          | The screw forms its own thread in the plastic               | The printer's `pilot_<set>`, else the thread's `pilot`                                                                 | None: as drawn |
+| `insert`         | A heat-set insert melts in                                  | `insert_hole`                                                                                                          | None: as drawn |
+| `thread`         | A thread modelled to print, for a screw of about M6 or more | The thread's major diameter and the printer's `thread_gap` (see [Threads cut for printing](#threads-cut-for-printing)) | Added          |
 
 **Compensation is applied once, and only where it belongs.** Printed holes come out small, so the printer's
 `hole_comp` is added across the diameter where the rule's figure is the size the hole must come out. A pilot and an
@@ -372,15 +374,15 @@ A flat roof a seat draws is no wider than 0.8 of the printer's `bridge` (`DEFAUL
 fixings coupon measures it): where the seat is wider, its roof rises at 45° to a flat that wide, so a roof that sags a
 little, or a slicer that measures it a little wide, still prints. On the X1C, whose bridge is 5 mm, that flat is 4 mm.
 
-| Function | What it cuts | Sized from |
-|---|---|---|
+| Function                                                 | What it cuts                                                                                       | Sized from                                                                                        |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `counterbore(fixing, { head, depth, diameter, length })` | A round seat for a cap, button, hexagon or pan head, and with `length` the screw's hole on through | The head, the printer's `fit` each side and `hole_comp`; as deep as the head, up to a whole layer |
-| `countersink(fixing, { length })` | A cone for a flat head, flush with the face | The head's sharp-edge diameter and its angle: 90° metric, 82° inch |
-| `nutPocket(fixing, { kind, depth, fit })` | A pocket for a hex, square or lock nut, in from a face along the screw | The nut's flats and `hole_comp`; the nut's height and two layers |
-| `nutTrap(fixing, { kind, axis, into, depth, fit })` | A slot a nut slides into from the side, across the screw | The nut's flats, `hole_comp` and the printer's `slip` |
-| `squareNutSlot(fixing, { depth })` | The same for a thin square nut, dropped in from the top | DIN 562's nut |
-| `captiveNut(fixing, { kind, at })` | A pocket closed inside the part for a nut put in mid-print | The nut and one layer over it, with the pause height |
-| `insertBoss(fixing, { height, outer, wall, through })` | A boss to add and the hole to cut in it | The insert's hole, depth and least wall |
+| `countersink(fixing, { length })`                        | A cone for a flat head, flush with the face                                                        | The head's sharp-edge diameter and its angle: 90° metric, 82° inch                                |
+| `nutPocket(fixing, { kind, depth, fit })`                | A pocket for a hex, square or lock nut, in from a face along the screw                             | The nut's flats and `hole_comp`; the nut's height and two layers                                  |
+| `nutTrap(fixing, { kind, axis, into, depth, fit })`      | A slot a nut slides into from the side, across the screw                                           | The nut's flats, `hole_comp` and the printer's `slip`                                             |
+| `squareNutSlot(fixing, { depth })`                       | The same for a thin square nut, dropped in from the top                                            | DIN 562's nut                                                                                     |
+| `captiveNut(fixing, { kind, at })`                       | A pocket closed inside the part for a nut put in mid-print                                         | The nut and one layer over it, with the pause height                                              |
+| `insertBoss(fixing, { height, outer, wall, through })`   | A boss to add and the hole to cut in it                                                            | The insert's hole, depth and least wall                                                           |
 
 Each has a twin with `Model` on its name (`counterboreModel`) that gives the numbers and the findings. Each takes
 `thickness`, the part's thickness where the seat is cut, and is refused by name where it would be deeper than the part.
@@ -434,12 +436,12 @@ diameter, a head is its outline with no socket, and a bore is drawn just clear o
 never reads as an overlap. An M3x12 cap screw is 96 triangles. Each twin (`screwModel`) gives the mass and the
 anchors an assembly places the part by, in the form a motor's are: `{ origin: [x, y, z], axis: [x, y, z] }`.
 
-| Solid | How it stands | Anchors |
-|---|---|---|
+| Solid                                       | How it stands                                                                                                                                   | Anchors                                            |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | `screw(fixing, { length, head, material })` | On z, head up, the face its head seats on at z = 0, the thread down to z = -length. A countersunk screw and a set screw have their top at z = 0 | `seat`, `tip`, `axis`, `top` (where a key goes in) |
-| `nut(fixing, { kind, material })` | On z, from z = 0 to its height, a hexagon's corner on x | `seat`, `top`, `axis` |
-| `washer(fixing, { material })` | Flat on z = 0 | `seat`, `top`, `axis` |
-| `insert(fixing)` | Hanging from z = 0, flush with the mouth of its hole, down to z = -length | `seat`, `bottom`, `axis` |
+| `nut(fixing, { kind, material })`           | On z, from z = 0 to its height, a hexagon's corner on x                                                                                         | `seat`, `top`, `axis`                              |
+| `washer(fixing, { material })`              | Flat on z = 0                                                                                                                                   | `seat`, `top`, `axis`                              |
+| `insert(fixing)`                            | Hanging from z = 0, flush with the mouth of its hole, down to z = -length                                                                       | `seat`, `bottom`, `axis`                           |
 
 ```js
 import jscad from '@jscad/modeling';
@@ -460,25 +462,25 @@ lead-screw nuts, a real thread is worth drawing. `threadModel(spec, options)` gi
 the solid: an external thread to add, standing on z from 0 to its length, or with `internal: true` the cutter of an
 internal thread to subtract, which runs a little past both faces of a part as thick as the thread is long.
 
-| `spec` | The thread |
-|---|---|
-| `'M10'`, `'1/4-20'`, a fixing's model | An ISO metric or a unified inch thread: the basic profile of ISO 68-1, from the major diameter and the pitch in the thread's rule set (`pitch: 1.25` for a fine one) |
-| `'Tr8x2'`, `'Tr8x8(P2)'`, `'Tr8x4(P2)LH'` | A metric trapezoidal thread (ISO 2904), written diameter x lead (P pitch): 8 mm lead on a 2 mm pitch is four starts |
-| `'T8'`, or a lead screw's or its nut's rule set | The catalogue's T8 lead screw (`t8-screw` in the rules package: four starts, 8 mm lead), or `variant: 'lead-2'` |
-| `{ form, diameter, pitch, starts }` | Any other, by its numbers (`form`: `metric`, `unified` or `trapezoidal`) |
+| `spec`                                          | The thread                                                                                                                                                           |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'M10'`, `'1/4-20'`, a fixing's model           | An ISO metric or a unified inch thread: the basic profile of ISO 68-1, from the major diameter and the pitch in the thread's rule set (`pitch: 1.25` for a fine one) |
+| `'Tr8x2'`, `'Tr8x8(P2)'`, `'Tr8x4(P2)LH'`       | A metric trapezoidal thread (ISO 2904), written diameter x lead (P pitch): 8 mm lead on a 2 mm pitch is four starts                                                  |
+| `'T8'`, or a lead screw's or its nut's rule set | The catalogue's T8 lead screw (`t8-screw` in the rules package: four starts, 8 mm lead), or `variant: 'lead-2'`                                                      |
+| `{ form, diameter, pitch, starts }`             | Any other, by its numbers (`form`: `metric`, `unified` or `trapezoidal`)                                                                                             |
 
-| Option | What it does |
-|---|---|
-| `length` | The thread's length along its axis (needed) |
-| `internal` | `true` for a nut's thread or a threaded hole |
-| `starts`, `hand` | How many threads run side by side, and `'right'` or `'left'` |
-| `mate` | What it screws into: `'printed'` (the default: each of the pair takes half the gap) or `'bought'` (this one takes all of it) |
-| `gap` | The gap to its mate on the radius, in place of the printer's `thread_gap` |
-| `flanks` | `'printed'` (the default, below) or `'standard'` (the standard's own form) |
-| `leadIn` | The size of the lead-in at each end, on the radius (default a tooth's height) |
-| `segments`, `display` | Faces round, a multiple of 4 from 12 to 144 (default 48), and `'thread'` or `'plain'` |
-| `top` | Which end is up when it prints: `'+z'` (as drawn) or `'-z'` |
-| `axis`, `flat` | `'z'` standing up (the default), or `'x'` or `'y'` lying on its side, which needs `flat: true` |
+| Option                | What it does                                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `length`              | The thread's length along its axis (needed)                                                                                  |
+| `internal`            | `true` for a nut's thread or a threaded hole                                                                                 |
+| `starts`, `hand`      | How many threads run side by side, and `'right'` or `'left'`                                                                 |
+| `mate`                | What it screws into: `'printed'` (the default: each of the pair takes half the gap) or `'bought'` (this one takes all of it) |
+| `gap`                 | The gap to its mate on the radius, in place of the printer's `thread_gap`                                                    |
+| `flanks`              | `'printed'` (the default, below) or `'standard'` (the standard's own form)                                                   |
+| `leadIn`              | The size of the lead-in at each end, on the radius (default a tooth's height)                                                |
+| `segments`, `display` | Faces round, a multiple of 4 from 12 to 144 (default 48), and `'thread'` or `'plain'`                                        |
+| `top`                 | Which end is up when it prints: `'+z'` (as drawn) or `'-z'`                                                                  |
+| `axis`, `flat`        | `'z'` standing up (the default), or `'x'` or `'y'` lying on its side, which needs `flat: true`                               |
 
 What a printed thread gets that a machined one does not:
 
@@ -569,15 +571,15 @@ hole) it may be given by name (`'aluminium'`), and a few other names are read as
 `stainless`, `stainless steel`, `mild steel`, `6061`, `6061-T6`, `7075`, `7075-T6`, `304`, `S275JR`. Any other name is
 refused, never taken for a plastic.
 
-| Function | Gives |
-|---|---|
-| `engagement(m, { depth, material })` | Threads engaged, against the rule for that class of material, and the depth that would do. `material` may be a class by name |
-| `stripping(m, { depth, material, hole, load })` | The load that strips the internal thread, against the screw's proof load, and the depth at which the two match. With `hole`, the hole the thread is in (below); with `load`, whether it is held twice over |
-| `preload(m, { torque })`, `preload(m, { force })`, `torqueFor(m, { force })` | The clamp force a tightening torque gives, and the torque for a force. `K` for another nut factor |
-| `seating(m, { head, material, force })` | The pressure under the head, the plain washer that would bring it under half the strength, and the most the seat takes. `torque` in place of `force`; with neither, a screw tightened fully. The head bears on the flat face under it (below). It passes at or under half the strength of what the head sits on (`fixings.load_margin`), warns between half and all of it, and fails over it; `limit` and `most` are the full strength and what the seat takes at it, so tighten to half of `most` |
-| `lengthFor(stack, m, { into })` | The shortest sold length that passes the stack and engages enough at the far end without bottoming out or standing proud |
-| `screwGroup(places, { force, moment, at, pivot })` | A load on a joint shared between its screws: each one's shear across the joint and pull along it. `places` are the screws' `[x, y]` across the joint; `force` (N) and `moment` (N·mm) are on the part they hold, `z` along the screws and positive pulling it off |
-| `screwLoad(m, { tension, shear, depth, material, hole, torque })` | One screw under its share: how many times that load it holds before the screw yields, how many times the preload and the pull together the thread takes before it strips, and whether the parts slip. With no `torque`, the preload that leaves the thread `fixings.load_margin` (twice) the preload and the pull, within half of `most` (what the seat takes) and three quarters of the proof load, and the torque for it, rounded down: never more than half the thread's estimated stripping load, since that load is an estimate and a torque's clamp scatters by a quarter to a third |
+| Function                                                                     | Gives                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `engagement(m, { depth, material })`                                         | Threads engaged, against the rule for that class of material, and the depth that would do. `material` may be a class by name                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `stripping(m, { depth, material, hole, load })`                              | The load that strips the internal thread, against the screw's proof load, and the depth at which the two match. With `hole`, the hole the thread is in (below); with `load`, whether it is held twice over                                                                                                                                                                                                                                                                                                                                                                                 |
+| `preload(m, { torque })`, `preload(m, { force })`, `torqueFor(m, { force })` | The clamp force a tightening torque gives, and the torque for a force. `K` for another nut factor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `seating(m, { head, material, force })`                                      | The pressure under the head, the plain washer that would bring it under half the strength, and the most the seat takes. `torque` in place of `force`; with neither, a screw tightened fully. The head bears on the flat face under it (below). It passes at or under half the strength of what the head sits on (`fixings.load_margin`), warns between half and all of it, and fails over it; `limit` and `most` are the full strength and what the seat takes at it, so tighten to half of `most`                                                                                         |
+| `lengthFor(stack, m, { into })`                                              | The shortest sold length that passes the stack and engages enough at the far end without bottoming out or standing proud                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `screwGroup(places, { force, moment, at, pivot })`                           | A load on a joint shared between its screws: each one's shear across the joint and pull along it. `places` are the screws' `[x, y]` across the joint; `force` (N) and `moment` (N·mm) are on the part they hold, `z` along the screws and positive pulling it off                                                                                                                                                                                                                                                                                                                          |
+| `screwLoad(m, { tension, shear, depth, material, hole, torque })`            | One screw under its share: how many times that load it holds before the screw yields, how many times the preload and the pull together the thread takes before it strips, and whether the parts slip. With no `torque`, the preload that leaves the thread `fixings.load_margin` (twice) the preload and the pull, within half of `most` (what the seat takes) and three quarters of the proof load, and the torque for it, rounded down: never more than half the thread's estimated stripping load, since that load is an estimate and a torque's clamp scatters by a quarter to a third |
 
 The screw is class 8.8 steel as its rule set gives it. `screw: 'stainless'` takes the A2-70 figure, and
 `proof: 830` any other class by its proof stress in MPa (830 is class 10.9). A fixing's name carries no property
@@ -586,12 +588,12 @@ class.
 `lengthFor` takes the thicknesses the screw passes under its head (`6`, or `[3, 6]`), with `washer: true` for a plain
 washer and `sunk` for a counterbore's depth. `into` says what it ends in:
 
-| `into` | Thread asked | Room before it bottoms out |
-|---|---|---|
-| `'insert'`, `{ kind: 'insert', length: 3 }` | A diameter, or the whole insert where it is shorter | The insert's length: the millimetre of hole under an insert is left for the plastic it pushes ahead |
-| `'pilot'`, `{ kind: 'pilot', depth }` | The thread's `pilot_depth`, else 2.5 diameters | The hole's depth less 1 mm at the tip. With no depth, the result says how deep to draw it |
-| `'tap'`, `'thread'`, `{ kind: 'tap', material, depth }` | The engagement rule for the material | As a pilot's |
-| `'nut'`, `{ kind: 'nut', nut: 'lock', room }` | The nut's whole height | `room` where the nut sits in a pocket, else no limit |
+| `into`                                                  | Thread asked                                        | Room before it bottoms out                                                                          |
+| ------------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `'insert'`, `{ kind: 'insert', length: 3 }`             | A diameter, or the whole insert where it is shorter | The insert's length: the millimetre of hole under an insert is left for the plastic it pushes ahead |
+| `'pilot'`, `{ kind: 'pilot', depth }`                   | The thread's `pilot_depth`, else 2.5 diameters      | The hole's depth less 1 mm at the tip. With no depth, the result says how deep to draw it           |
+| `'tap'`, `'thread'`, `{ kind: 'tap', material, depth }` | The engagement rule for the material                | As a pilot's                                                                                        |
+| `'nut'`, `{ kind: 'nut', nut: 'lock', room }`           | The nut's whole height                              | `room` where the nut sits in a pocket, else no limit                                                |
 
 Where no sold length fits it is refused by name, with the nearest length and by how much it misses.
 
@@ -713,16 +715,16 @@ console.log(relation.screws[0].length); // the length chosen, mm
 
 What it takes:
 
-| Field | What |
-|---|---|
-| `screw` | The screw by its thread and head (`'M3 cap'`); with a length (`'M3x10 cap'`) it is checked, without one it is chosen |
-| `through` | The parts the screw passes through, in order from under its head (none for a set screw) |
-| `into` | The part it ends in |
-| `parts` | Each part by name: a JSCAD solid, `{ triangles }` (its faces, each a list of points in mm), or a list of them, placed as they stand |
-| `axes` | Each screw: `O` a point on its axis, `D` its way from the head into the parts |
-| `materials` | What a part is made of where it is not the printed plastic (`{ base: 'al6061' }`) |
-| `material` | The plastic printed parts are made of (`'pla'`) |
-| `fixings` | `{ sets, printer }` to bind the thread sets and printer to, as `fixingsFor` takes them (the kit's and the X1C by default) |
+| Field                                       | What                                                                                                                                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `screw`                                     | The screw by its thread and head (`'M3 cap'`); with a length (`'M3x10 cap'`) it is checked, without one it is chosen                                                            |
+| `through`                                   | The parts the screw passes through, in order from under its head (none for a set screw)                                                                                         |
+| `into`                                      | The part it ends in                                                                                                                                                             |
+| `parts`                                     | Each part by name: a JSCAD solid, `{ triangles }` (its faces, each a list of points in mm), or a list of them, placed as they stand                                             |
+| `axes`                                      | Each screw: `O` a point on its axis, `D` its way from the head into the parts                                                                                                   |
+| `materials`                                 | What a part is made of where it is not the printed plastic (`{ base: 'al6061' }`)                                                                                               |
+| `material`                                  | The plastic printed parts are made of (`'pla'`)                                                                                                                                 |
+| `fixings`                                   | `{ sets, printer }` to bind the thread sets and printer to, as `fixingsFor` takes them (the kit's and the X1C by default)                                                       |
 | `length`, `torque`, `washer`, `nut`, `note` | The screw's length in mm, the tightening torque in N m, a washer under the head, a nut on the far side (`true` or `'hex'`, `'square'`, `'lock'`), the joint's name in the words |
 
 It gives `findings`, in the kit's finding shape (`level`, `text`, `code`, `values`, `at` under the head, `between`
@@ -845,7 +847,9 @@ It breaks at the least of three loads:
   along them when it lies on a flat (`axis: 'x'` or `'y'`, its section less the flat);
 - **its teeth sheared off in the nut**, over the teeth as drawn: the bolt's on the cylinder through the nut's tips,
   π D Le w / P with w the width a tooth has there, and, in a printed nut, the nut's own on the cylinder through the
-  bolt's tips, whichever is less, at the plastic's shear strength (its strength over √3). A printed pair overlaps
+  bolt's tips, whichever is less, at the plastic's shear strength (its strength over √3). Where the nut, or the part
+  the thread is printed in, is of another material, name it (`nutMaterial: 'petg'`): each side's teeth then shear at
+  their own strength, and a metal's outlast the bolt's. A printed pair overlaps
   well under the standard's full tooth (its flanks are laid back to print, and each takes half the gap), so this is
   far less than the handbook's 0.75 π D1 Le: about a third of it for M6 and a half for M8;
 - **its head sheared off its shank**, over π d k, k the head's height.
@@ -1158,18 +1162,18 @@ uses it. `cad measured` refuses a figure no fit of its kind can be (a press of 3
 
 Bad input is refused by name before any geometry is made, with what would be accepted:
 
-| Asked for | Refused with |
-|---|---|
-| A thread there is no rule set for (`'M7'`) | The threads there are, and how to hand in a rule set of your own |
-| A head or a nut that size is not made with (`'M2.5x6 button'`) | The forms it comes in |
-| A length that is not sold (`'M3x14 cap'`) | The nearest sold lengths, and `anyLength` |
-| A seat, a pocket or a blind hole deeper than the part (`thickness`) | How deep it goes and how thick the part is |
-| A depth, a length or a thickness of nothing or less | The name of the option and what it must be, in mm |
-| A load, a pull or a torque of nothing or less | The name of the option and its own unit (N, N·mm, MPa), never mm |
-| A material with no rule set (`'nylon'`) | The materials there are |
-| A printed thread too fine for the printer, or on its side with no flat | The smallest thread that would print; the flat |
-| A stack no sold screw fits | The nearest length and by how much it misses |
-| A pin too long or too short for its part (`thickness`), a dowel size not sold, a pin thinner than `pin_least` | How long the pin is against the parts, the nearest sizes |
+| Asked for                                                                                                     | Refused with                                                     |
+| ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| A thread there is no rule set for (`'M7'`)                                                                    | The threads there are, and how to hand in a rule set of your own |
+| A head or a nut that size is not made with (`'M2.5x6 button'`)                                                | The forms it comes in                                            |
+| A length that is not sold (`'M3x14 cap'`)                                                                     | The nearest sold lengths, and `anyLength`                        |
+| A seat, a pocket or a blind hole deeper than the part (`thickness`)                                           | How deep it goes and how thick the part is                       |
+| A depth, a length or a thickness of nothing or less                                                           | The name of the option and what it must be, in mm                |
+| A load, a pull or a torque of nothing or less                                                                 | The name of the option and its own unit (N, N·mm, MPa), never mm |
+| A material with no rule set (`'nylon'`)                                                                       | The materials there are                                          |
+| A printed thread too fine for the printer, or on its side with no flat                                        | The smallest thread that would print; the flat                   |
+| A stack no sold screw fits                                                                                    | The nearest length and by how much it misses                     |
+| A pin too long or too short for its part (`thickness`), a dowel size not sold, a pin thinner than `pin_least` | How long the pin is against the parts, the nearest sizes         |
 
 ### Refusal codes
 
@@ -1180,16 +1184,16 @@ carries, for a program, a `code` (what kind of fault), the `field` refused (the 
 `frames.` for `fixings.`, are `@rulecad/frames`' (its README), and the error has the shape `@rulecad/fea`'s refusals
 have.
 
-| Code | The fault | An example |
-|---|---|---|
-| `fixings.input` | An input given wrongly: the wrong type, a number out of its range, an option it does not take, two that cannot go together, or one left out that is needed | `holeModel('M3', { depth: -2 })` |
-| `fixings.name` | A name it cannot read, or a size or kind none of its rule sets has: a thread, a head, a length that is not sold, a material, a magnet or pin size | `fixingModel('M7')`, `fixingModel('M3x14 cap')` |
-| `fixings.kind` | The wrong kind of thing for the function: a nut handed to a screw's, a set screw to a seat | `screwModel('M3 hex nut')` |
-| `fixings.rule` | A rule set without the figure the sums need, or with one written wrongly | `counterboreModel('K30')` (a screw for plastic has no clearance hole) |
-| `fixings.fit` | Each input is sound, but what they make does not fit, hold or print: deeper than the part, too thin a wall, a thread too fine for the printer, no sold length that fits | `nutPocketModel('M4', { thickness: 3 })` |
-| `fixings.pull` | A magnet whose maker's pull the kit does not hold: give it as `{ pull }`, in N | `magnetModel('disc magnet 7x3')` |
-| `rules.not-loaded` | A rule set the call reads is not loaded yet: run the load the message names first (`await load(['m4'])`). `@rulecad/frames` and `@rulecad/motors` give it too | `holeModel('M4')` before `load(['m4'])` |
-| `rules.unknown` | `load` was given a name the package reads no rule set by: a set of another package, a path, an address, or no name at all. Nothing is fetched | `load(['../m3'])` |
+| Code               | The fault                                                                                                                                                               | An example                                                            |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `fixings.input`    | An input given wrongly: the wrong type, a number out of its range, an option it does not take, two that cannot go together, or one left out that is needed              | `holeModel('M3', { depth: -2 })`                                      |
+| `fixings.name`     | A name it cannot read, or a size or kind none of its rule sets has: a thread, a head, a length that is not sold, a material, a magnet or pin size                       | `fixingModel('M7')`, `fixingModel('M3x14 cap')`                       |
+| `fixings.kind`     | The wrong kind of thing for the function: a nut handed to a screw's, a set screw to a seat                                                                              | `screwModel('M3 hex nut')`                                            |
+| `fixings.rule`     | A rule set without the figure the sums need, or with one written wrongly                                                                                                | `counterboreModel('K30')` (a screw for plastic has no clearance hole) |
+| `fixings.fit`      | Each input is sound, but what they make does not fit, hold or print: deeper than the part, too thin a wall, a thread too fine for the printer, no sold length that fits | `nutPocketModel('M4', { thickness: 3 })`                              |
+| `fixings.pull`     | A magnet whose maker's pull the kit does not hold: give it as `{ pull }`, in N                                                                                          | `magnetModel('disc magnet 7x3')`                                      |
+| `rules.not-loaded` | A rule set the call reads is not loaded yet: run the load the message names first (`await load(['m4'])`). `@rulecad/frames` and `@rulecad/motors` give it too           | `holeModel('M4')` before `load(['m4'])`                               |
+| `rules.unknown`    | `load` was given a name the package reads no rule set by: a set of another package, a path, an address, or no name at all. Nothing is fetched                           | `load(['../m3'])`                                                     |
 
 A refusal one function passes on from another (a material read for a seat, say) keeps the first refusal's code, field
 and value: only its words are the caller's. The screwed-joint check (`checkJoint`, on `@rulecad/fixings/check`) refuses
@@ -1232,7 +1236,7 @@ for (const refused of [() => fixingModel('M7'), () => fixingModel('M2.5x6 button
 ```text
 lying along x, the hole is a teardrop: a 45° roof, so it prints with no support
 fail
-fixingModel: no thread "M7". There are: M1.6, M2, M2.5, M3, M4, M5, M6, M8, M10, M12, 4-40 UNC, 
+fixingModel: no thread "M7". There are: M1.6, M2, M2.5, M3, M4, M5, M6, M8, M10, M12, 4-40 UNC,
 fixingModel: M2.5 is not made with a button head, by its rule set (m2_5): it comes as cap, count
 fixingModel: an M3 screw is not sold 14 mm long: the nearest are 12 mm and 16 mm (m3.lengths: 5,
 nutPocket: a pocket 3.6 mm deep for an M4 nut goes 3.6 mm into a part 3 mm thick there: it is de
@@ -1287,61 +1291,61 @@ with its `rule`, `kind` and `source`.
 
 ## Formulas
 
-| What | Formula | Source |
-|---|---|---|
-| A hole as drawn | d = figure + hole_comp, where the figure is the size wanted; d = figure, where it is as drawn | The rule's own text, and the vocabulary in `@rulecad/rules` |
-| Counterbore | D = head + 2 fit + hole_comp; depth = head height, up to a whole layer | As `@rulecad/motors` sinks a screw's head |
-| Countersink | D = sharp-edge head + hole_comp; depth = (D - d) / (2 tan(angle / 2)) | ISO 10642 (90°), ASME B18.3 (82°), in the thread's rule set |
-| Nut pocket | flats = nut flats + hole_comp + fit; depth = nut height + 2 layers | The kit's lever bench (`examples/bench`) |
-| A hexagon's corners | across corners = flats / cos 30° | Geometry |
-| Nut slot | reach = depth + flats / (2 cos 30°) for a hexagon, depth + flats / 2 for a square | Geometry |
-| Roof too wide to bridge | rise = (span - flat) / 2, at 45°, where flat = 0.8 bridge | `@rulecad/shapes` `wallOpening` and `nutPocket`; the share is this package's margin (#393) |
-| Thread engaged | depth = engagement × major diameter: 1 in steel, 2 in aluminium, 2.5 in plastic | `engagement` in `@rulecad/rules` (Nord-Lock and Bossard for metal, Bambu Lab for plastic) |
-| Pitch diameter | d2 = d - 0.6495 P, for a 60° thread | ISO 68-1 basic profile |
-| A screw's mass | m = ρ (π/4 d2² L + head volume), with ρ = 7.85 g/cm³ for steel, 8.0 for stainless | EN 1991-1-1 table A.4; ASM, AISI 304 (in `@rulecad/rules`) |
-| A nut's mass | m = ρ (√3/2 s² - π/4 d2²) h, s across the flats | Geometry |
-| An insert's mass | m = ρ (π/4 D² - π/4 d2²) L, with ρ = 8.47 g/cm³ for brass | Aalco, CW614N datasheet; the alloy is assumed |
-| Metric and unified thread | H = (√3/2) P; tooth height 5H/8 = 0.5413 P; d1 = d - 1.0825 P; d2 = d - 0.6495 P; crest flat P/8 on a screw, P/4 in a nut | ISO 68-1 basic profile, as worked at Wikipedia, ISO metric screw thread |
-| Trapezoidal thread | H1 = 0.5 P; h3 = H4 = H1 + ac; d2 = d - 0.5 P; d3 = d - 2 h3; D1 = d - P; D4 = d + 2 ac; ac = 0.15 (P 1.5), 0.25 (P 2 to 5), 0.5 (P 6 to 12); flanks 15° | ISO 2904, as given at Roymech, Trapezoidal threads; ac as DIN 103 tabulates it at Wikipedia, Trapezoidal thread form |
-| Lead of a multi-start thread | lead = starts × pitch | ISO 2904's designation: Tr 8x8(P2) is lead 8, pitch 2 |
-| A flank's overhang | overhang from upright = 90° - the flank's angle from the axis's normal; laid back to β = 90° - the printer's overhang | Geometry, with `overhang` in the printer's rule set |
-| A printed tooth | height = min(standard, (root width - P/8) / (tan α + tan β)), turning about the root | Geometry: the tooth kept inside the standard's outline |
-| Smallest pitch that prints | P ≥ 5 layers, and P ≥ line × P / tooth height (a tooth a line deep) | Working figures of this package (`DEFAULTS`), estimates |
-| Thread engaged | need = engagement × d; threads = depth / P | `engagement` in `@rulecad/rules` |
-| Shear area of an internal thread | A = π n Le Ds [1/(2n) + 0.57735 (Ds - En)], which at basic sizes (Ds = d, En = d2, n = 1/P) is 0.875 π d Le | Machinery's Handbook and FED-STD-H28/2B, as given at Engineers Edge (thread shear area) and Roymech (Thread calcs). Applied at basic sizes, with no tolerances |
-| Shear strength | τ = strength / √3 | The von Mises criterion (Wikipedia). An estimate for a printed plastic |
-| Load that strips the thread | F = τ A | The two rows above |
-| The tooth a hole leaves | A × min(1, e / (5H/8)), e = (d - D) / 2 for a hole D across, D a threaded hole's drawn minor diameter; 5H/8 = 0.5413 P, the standard's tooth | ISO 68-1 basic profile; scaling the area by the tooth's depth is an estimate of this package |
-| A printed pair's overlap | warns under `fixings.thread_overlap` (0.5) of the standard's (5H/8, or 0.5 P trapezoidal); fails under half the printer's `hole_comp` | Working lines of this package, estimates, to be checked on the fixings coupon |
-| A screw's stress area and proof load | At = (π/4) (d - 0.9382 P)², or (d - 0.9743 P)² for an inch thread; Fp = At × proof stress | ISO 898-1's stress area as Machinery's Handbook gives it (SolidWorks help, Tensile stress area of bolt); proof stress in the thread's rule set |
-| Clamp force from torque | T = K d F, with K = 0.2 | The short form of the torque relation, as at Wikipedia, Bolted joint. VDI 2230 splits K into thread friction, head friction and pitch: that fuller form is not applied here |
-| A screw tightened fully | F = 0.75 × proof load | Wikipedia, Bolted joint |
-| Pressure under a head | p = F / (π/4 (D² - dh²)), D the head (a hexagon's flats) or the washer, dh the hole as drawn | Geometry; the limit is the material's strength, an estimate |
-| Shear on each screw of a group | S = F / n + M d / Σd², the second across the line from the centroid, the two added as vectors | The elastic method for eccentrically loaded bolt groups, as at steelcalculator.pages.dev (Bolt group capacity) |
-| Pull on each screw of a group | P = Fz / n + b x + c y, with Σ P y = Mx and Σ P x = -My about the centroid; screws in a line tip about the clamped face's edge, P = M / (n × pivot) | An estimate of this package: the plane through the centroid holds while the parts stay pressed together. No source was read for it |
-| A screw under its load | the screw: (Fp + k P)² + 3 (k S)² = proof load²; the thread: Fp + k P = strip load; the clamp: μ (Fp - k P) = k S; the margin is the least k of the first two | Von Mises on the stress area; the screw takes the whole pull and the clamp loses the whole pull, each the safe side for a part far softer than the screw. μ is `fixings.clamp_friction`, an estimate |
-| A screw's length | grip = stack + washer - sunk; engaged = length - grip; fits where need ≤ engaged ≤ room | Geometry, with the rules for need and room in the table under `lengthFor` |
-| A snap pin's half | k = E w t³ / 4L³, with L the arm from the slot's end to the barb's widest point (the slot less the barb's lead), t = (d - gap) / 2, w = 0.8 d; strain at the root 3 t y / 2 L² for the barb y | The cantilever snap-fit (BASF and Bayer snap-fit design guides), as `@rulecad/flexures` models a snap hook |
-| Push in and pull out | W = 2 k y (μ + tan α) / (1 - μ tan α), α the lead or back angle; holds where α is 90° or μ tan α ≥ 1 | The same guides |
-| A pin's shear | F = τ π d² / 4 × planes, a snap pin's area less its slot (gap × d); τ = strength / √3, or `pins.dowel_shear` for steel | Von Mises; the dowel's figure is an estimate that understates a hardened pin |
-| The hole's bearing | F = strength × d × grip, the grip half the parts' thickness unless given | Projected area, as a screw's seat is taken; an estimate |
-| A pin's mass | m = ρ π d² / 4 L, a snap pin's from its drawn solid | Geometry, with the plastic's or steel's density |
-| A printed bolt in tension | F = strength × (π/4) dr², dr the root as drawn (the basic d - 1.0825 P less the bolt's share of thread_gap each side); strength across the layers standing (strength_z), along them lying; lying, the section less the segment past its flat | ISO 68-1 basic profile; the plastic's rule set. An estimate |
-| Its teeth sheared in the nut | the bolt's A = π D Le w / P, D the cylinder through the nut's tips as drawn and w = c + e (tan α + tan β) the bolt's tooth there (c its crest flat, e the flanks' overlap on the radius, α and β its flanks' angles); a printed nut's the same on the cylinder through the bolt's tips; F = (strength / √3) × the lesser | The same derivation as the internal thread's shear area above, on the drawn teeth in place of the basic ones; an estimate |
-| Its head sheared off | F = (strength / √3) × π d k, k the head's height | Geometry; an estimate |
-| A magnet's pull at another grade | F = F_sold × (Br / Br_sold)², each Br the middle of its grade's range | The force on an iron face, F = B² A / 2μ0 (Wikipedia, Force between magnets), with B in proportion to Br; remanence from supermagnete's physical magnet data. An estimate |
-| A magnet's pull across a gap | F(z) = F(0) × (B(z) / B(0))²; a disc's B(z) = Br/2 [(D + z) / √(R² + (D + z)²) - z / √(R² + z²)], a block's Br/π [atan(LW / (2z √(4z² + L² + W²))) - atan(LW / (2(D + z) √(4(D + z)² + L² + W²)))] | supermagnete, How do you calculate the magnetic flux density? (the formulas); the square as above. An estimate |
-| A magnet's pocket | press: d + hole_comp - magnet_press; glue: d + hole_comp + magnet_glue; ribs: the glue pocket, three ribs' tips at d + hole_comp - magnet_crush | The printer's rules, estimates until the coupon measures them |
-| A press's grip on a magnet | p = E i / d / (1 + ν), i = magnet_press; hold = μ p π d h; the pocket's wall stretched round its hoop at p | A rigid disc pressed into a hole in a wide plate (Lamé's thick cylinder with an infinite outer radius); μ is clamp_friction. An estimate, which creep lowers |
-| Crush ribs' grip | hold = μ × strength × n w h, n ribs a line w wide, crushed to the plastic's strength | An estimate of this package |
-| A magnet's mass | m = 7.5 g/cm³ × its volume | magnets.density, worked from sellers' weights |
-| An annular snap's geometric factor | X_N = 0.62 √((k - 1)/(k + 1)) / ((k² + 1)/(k² - 1) + ν), k = d0 / d, for the skirt; X_W the same with - ν and k = d / di, for the wall | Bayer, Snap-Fit Joints for Plastics, the annular snap joint (pages 21 and 22) |
-| Its transverse force | P = y d Es X for each part alone, y on the diameter; the two in series, k = 1 / (1/k_box + 1/k_lid) with k = factor × d E X; factor 1 at a free end, 3 from 1.8 √(d t) in, a straight line between | The same guide (pages 21 and 22, and page 24 for two flexible parts); Es taken as the modulus, and the line an estimate |
-| Its hoop strain | ε = (P / k_part) / d_part, held to 0.7 × strength / modulus, × 0.6 for a joint opened often | The same guide (page 11, and the note to Table 2 on page 12); yield strain as strength over modulus, an estimate on the safe side |
-| Its forces along the push | W = P (μ + tan α) / (1 - μ tan α), α the lead going on and the return face coming off; refused where μ tan α ≥ 1 on the lead | The same guide (page 14) |
-| A closed end near the joint | w'''' + 4 w = 0 in ξ = βx, β⁴ = 3 (1 - ν²) / (R² t²); a ring load q steps w''' by q / (D β³), D = E t³ / 12 (1 - ν²); a free end has w'' = w''' = 0, a closed one w = w' = 0; the part is stiffer by w(open) / w(closed) | Hetényi, Beams on Elastic Foundation (1946): a long tube gives w = Pβ / 2k, a free end 2Pβ / k; the end taken as fully closed, an estimate on the stiff side |
-| The bending at a closed end | M = w''(ξ) q / β, q = P / (π d); ε = 6 M (1 - ν²) / (E t²) | Plate bending, with the same beam |
-| A slotted skirt's finger | φ = π / n - w / (2 rm); A = φ (ro² - ri²), A x̄ = 2 (ro³ - ri³) sin φ / 3, I = (ro⁴ - ri⁴)(φ + sin φ cos φ) / 4 - A x̄²; k = 3 E I / L³; root strain 3 c y / L²; the lid n k / 2 per mm of diameter | The area moments of a ring's sector, and the cantilever with an end load (deflection P L³ / 3 E I, root stress P L c / I) from Euler-Bernoulli beam theory; the root taken as clamped, an estimate on the stiff side |
+| What                                 | Formula                                                                                                                                                                                                                                                                                                                  | Source                                                                                                                                                                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A hole as drawn                      | d = figure + hole_comp, where the figure is the size wanted; d = figure, where it is as drawn                                                                                                                                                                                                                            | The rule's own text, and the vocabulary in `@rulecad/rules`                                                                                                                                                          |
+| Counterbore                          | D = head + 2 fit + hole_comp; depth = head height, up to a whole layer                                                                                                                                                                                                                                                   | As `@rulecad/motors` sinks a screw's head                                                                                                                                                                            |
+| Countersink                          | D = sharp-edge head + hole_comp; depth = (D - d) / (2 tan(angle / 2))                                                                                                                                                                                                                                                    | ISO 10642 (90°), ASME B18.3 (82°), in the thread's rule set                                                                                                                                                          |
+| Nut pocket                           | flats = nut flats + hole_comp + fit; depth = nut height + 2 layers                                                                                                                                                                                                                                                       | The kit's lever bench (`examples/bench`)                                                                                                                                                                             |
+| A hexagon's corners                  | across corners = flats / cos 30°                                                                                                                                                                                                                                                                                         | Geometry                                                                                                                                                                                                             |
+| Nut slot                             | reach = depth + flats / (2 cos 30°) for a hexagon, depth + flats / 2 for a square                                                                                                                                                                                                                                        | Geometry                                                                                                                                                                                                             |
+| Roof too wide to bridge              | rise = (span - flat) / 2, at 45°, where flat = 0.8 bridge                                                                                                                                                                                                                                                                | `@rulecad/shapes` `wallOpening` and `nutPocket`; the share is this package's margin (#393)                                                                                                                           |
+| Thread engaged                       | depth = engagement × major diameter: 1 in steel, 2 in aluminium, 2.5 in plastic                                                                                                                                                                                                                                          | `engagement` in `@rulecad/rules` (Nord-Lock and Bossard for metal, Bambu Lab for plastic)                                                                                                                            |
+| Pitch diameter                       | d2 = d - 0.6495 P, for a 60° thread                                                                                                                                                                                                                                                                                      | ISO 68-1 basic profile                                                                                                                                                                                               |
+| A screw's mass                       | m = ρ (π/4 d2² L + head volume), with ρ = 7.85 g/cm³ for steel, 8.0 for stainless                                                                                                                                                                                                                                        | EN 1991-1-1 table A.4; ASM, AISI 304 (in `@rulecad/rules`)                                                                                                                                                           |
+| A nut's mass                         | m = ρ (√3/2 s² - π/4 d2²) h, s across the flats                                                                                                                                                                                                                                                                          | Geometry                                                                                                                                                                                                             |
+| An insert's mass                     | m = ρ (π/4 D² - π/4 d2²) L, with ρ = 8.47 g/cm³ for brass                                                                                                                                                                                                                                                                | Aalco, CW614N datasheet; the alloy is assumed                                                                                                                                                                        |
+| Metric and unified thread            | H = (√3/2) P; tooth height 5H/8 = 0.5413 P; d1 = d - 1.0825 P; d2 = d - 0.6495 P; crest flat P/8 on a screw, P/4 in a nut                                                                                                                                                                                                | ISO 68-1 basic profile, as worked at Wikipedia, ISO metric screw thread                                                                                                                                              |
+| Trapezoidal thread                   | H1 = 0.5 P; h3 = H4 = H1 + ac; d2 = d - 0.5 P; d3 = d - 2 h3; D1 = d - P; D4 = d + 2 ac; ac = 0.15 (P 1.5), 0.25 (P 2 to 5), 0.5 (P 6 to 12); flanks 15°                                                                                                                                                                 | ISO 2904, as given at Roymech, Trapezoidal threads; ac as DIN 103 tabulates it at Wikipedia, Trapezoidal thread form                                                                                                 |
+| Lead of a multi-start thread         | lead = starts × pitch                                                                                                                                                                                                                                                                                                    | ISO 2904's designation: Tr 8x8(P2) is lead 8, pitch 2                                                                                                                                                                |
+| A flank's overhang                   | overhang from upright = 90° - the flank's angle from the axis's normal; laid back to β = 90° - the printer's overhang                                                                                                                                                                                                    | Geometry, with `overhang` in the printer's rule set                                                                                                                                                                  |
+| A printed tooth                      | height = min(standard, (root width - P/8) / (tan α + tan β)), turning about the root                                                                                                                                                                                                                                     | Geometry: the tooth kept inside the standard's outline                                                                                                                                                               |
+| Smallest pitch that prints           | P ≥ 5 layers, and P ≥ line × P / tooth height (a tooth a line deep)                                                                                                                                                                                                                                                      | Working figures of this package (`DEFAULTS`), estimates                                                                                                                                                              |
+| Thread engaged                       | need = engagement × d; threads = depth / P                                                                                                                                                                                                                                                                               | `engagement` in `@rulecad/rules`                                                                                                                                                                                     |
+| Shear area of an internal thread     | A = π n Le Ds [1/(2n) + 0.57735 (Ds - En)], which at basic sizes (Ds = d, En = d2, n = 1/P) is 0.875 π d Le                                                                                                                                                                                                              | Machinery's Handbook and FED-STD-H28/2B, as given at Engineers Edge (thread shear area) and Roymech (Thread calcs). Applied at basic sizes, with no tolerances                                                       |
+| Shear strength                       | τ = strength / √3                                                                                                                                                                                                                                                                                                        | The von Mises criterion (Wikipedia). An estimate for a printed plastic                                                                                                                                               |
+| Load that strips the thread          | F = τ A                                                                                                                                                                                                                                                                                                                  | The two rows above                                                                                                                                                                                                   |
+| The tooth a hole leaves              | A × min(1, e / (5H/8)), e = (d - D) / 2 for a hole D across, D a threaded hole's drawn minor diameter; 5H/8 = 0.5413 P, the standard's tooth                                                                                                                                                                             | ISO 68-1 basic profile; scaling the area by the tooth's depth is an estimate of this package                                                                                                                         |
+| A printed pair's overlap             | warns under `fixings.thread_overlap` (0.5) of the standard's (5H/8, or 0.5 P trapezoidal); fails under half the printer's `hole_comp`                                                                                                                                                                                    | Working lines of this package, estimates, to be checked on the fixings coupon                                                                                                                                        |
+| A screw's stress area and proof load | At = (π/4) (d - 0.9382 P)², or (d - 0.9743 P)² for an inch thread; Fp = At × proof stress                                                                                                                                                                                                                                | ISO 898-1's stress area as Machinery's Handbook gives it (SolidWorks help, Tensile stress area of bolt); proof stress in the thread's rule set                                                                       |
+| Clamp force from torque              | T = K d F, with K = 0.2                                                                                                                                                                                                                                                                                                  | The short form of the torque relation, as at Wikipedia, Bolted joint. VDI 2230 splits K into thread friction, head friction and pitch: that fuller form is not applied here                                          |
+| A screw tightened fully              | F = 0.75 × proof load                                                                                                                                                                                                                                                                                                    | Wikipedia, Bolted joint                                                                                                                                                                                              |
+| Pressure under a head                | p = F / (π/4 (D² - dh²)), D the head (a hexagon's flats) or the washer, dh the hole as drawn                                                                                                                                                                                                                             | Geometry; the limit is the material's strength, an estimate                                                                                                                                                          |
+| Shear on each screw of a group       | S = F / n + M d / Σd², the second across the line from the centroid, the two added as vectors                                                                                                                                                                                                                            | The elastic method for eccentrically loaded bolt groups, as at steelcalculator.pages.dev (Bolt group capacity)                                                                                                       |
+| Pull on each screw of a group        | P = Fz / n + b x + c y, with Σ P y = Mx and Σ P x = -My about the centroid; screws in a line tip about the clamped face's edge, P = M / (n × pivot)                                                                                                                                                                      | An estimate of this package: the plane through the centroid holds while the parts stay pressed together. No source was read for it                                                                                   |
+| A screw under its load               | the screw: (Fp + k P)² + 3 (k S)² = proof load²; the thread: Fp + k P = strip load; the clamp: μ (Fp - k P) = k S; the margin is the least k of the first two                                                                                                                                                            | Von Mises on the stress area; the screw takes the whole pull and the clamp loses the whole pull, each the safe side for a part far softer than the screw. μ is `fixings.clamp_friction`, an estimate                 |
+| A screw's length                     | grip = stack + washer - sunk; engaged = length - grip; fits where need ≤ engaged ≤ room                                                                                                                                                                                                                                  | Geometry, with the rules for need and room in the table under `lengthFor`                                                                                                                                            |
+| A snap pin's half                    | k = E w t³ / 4L³, with L the arm from the slot's end to the barb's widest point (the slot less the barb's lead), t = (d - gap) / 2, w = 0.8 d; strain at the root 3 t y / 2 L² for the barb y                                                                                                                            | The cantilever snap-fit (BASF and Bayer snap-fit design guides), as `@rulecad/flexures` models a snap hook                                                                                                           |
+| Push in and pull out                 | W = 2 k y (μ + tan α) / (1 - μ tan α), α the lead or back angle; holds where α is 90° or μ tan α ≥ 1                                                                                                                                                                                                                     | The same guides                                                                                                                                                                                                      |
+| A pin's shear                        | F = τ π d² / 4 × planes, a snap pin's area less its slot (gap × d); τ = strength / √3, or `pins.dowel_shear` for steel                                                                                                                                                                                                   | Von Mises; the dowel's figure is an estimate that understates a hardened pin                                                                                                                                         |
+| The hole's bearing                   | F = strength × d × grip, the grip half the parts' thickness unless given                                                                                                                                                                                                                                                 | Projected area, as a screw's seat is taken; an estimate                                                                                                                                                              |
+| A pin's mass                         | m = ρ π d² / 4 L, a snap pin's from its drawn solid                                                                                                                                                                                                                                                                      | Geometry, with the plastic's or steel's density                                                                                                                                                                      |
+| A printed bolt in tension            | F = strength × (π/4) dr², dr the root as drawn (the basic d - 1.0825 P less the bolt's share of thread_gap each side); strength across the layers standing (strength_z), along them lying; lying, the section less the segment past its flat                                                                             | ISO 68-1 basic profile; the plastic's rule set. An estimate                                                                                                                                                          |
+| Its teeth sheared in the nut         | the bolt's A = π D Le w / P, D the cylinder through the nut's tips as drawn and w = c + e (tan α + tan β) the bolt's tooth there (c its crest flat, e the flanks' overlap on the radius, α and β its flanks' angles); a printed nut's the same on the cylinder through the bolt's tips; F = (strength / √3) × the lesser | The same derivation as the internal thread's shear area above, on the drawn teeth in place of the basic ones; an estimate                                                                                            |
+| Its head sheared off                 | F = (strength / √3) × π d k, k the head's height                                                                                                                                                                                                                                                                         | Geometry; an estimate                                                                                                                                                                                                |
+| A magnet's pull at another grade     | F = F_sold × (Br / Br_sold)², each Br the middle of its grade's range                                                                                                                                                                                                                                                    | The force on an iron face, F = B² A / 2μ0 (Wikipedia, Force between magnets), with B in proportion to Br; remanence from supermagnete's physical magnet data. An estimate                                            |
+| A magnet's pull across a gap         | F(z) = F(0) × (B(z) / B(0))²; a disc's B(z) = Br/2 [(D + z) / √(R² + (D + z)²) - z / √(R² + z²)], a block's Br/π [atan(LW / (2z √(4z² + L² + W²))) - atan(LW / (2(D + z) √(4(D + z)² + L² + W²)))]                                                                                                                       | supermagnete, How do you calculate the magnetic flux density? (the formulas); the square as above. An estimate                                                                                                       |
+| A magnet's pocket                    | press: d + hole_comp - magnet_press; glue: d + hole_comp + magnet_glue; ribs: the glue pocket, three ribs' tips at d + hole_comp - magnet_crush                                                                                                                                                                          | The printer's rules, estimates until the coupon measures them                                                                                                                                                        |
+| A press's grip on a magnet           | p = E i / d / (1 + ν), i = magnet_press; hold = μ p π d h; the pocket's wall stretched round its hoop at p                                                                                                                                                                                                               | A rigid disc pressed into a hole in a wide plate (Lamé's thick cylinder with an infinite outer radius); μ is clamp_friction. An estimate, which creep lowers                                                         |
+| Crush ribs' grip                     | hold = μ × strength × n w h, n ribs a line w wide, crushed to the plastic's strength                                                                                                                                                                                                                                     | An estimate of this package                                                                                                                                                                                          |
+| A magnet's mass                      | m = 7.5 g/cm³ × its volume                                                                                                                                                                                                                                                                                               | magnets.density, worked from sellers' weights                                                                                                                                                                        |
+| An annular snap's geometric factor   | X_N = 0.62 √((k - 1)/(k + 1)) / ((k² + 1)/(k² - 1) + ν), k = d0 / d, for the skirt; X_W the same with - ν and k = d / di, for the wall                                                                                                                                                                                   | Bayer, Snap-Fit Joints for Plastics, the annular snap joint (pages 21 and 22)                                                                                                                                        |
+| Its transverse force                 | P = y d Es X for each part alone, y on the diameter; the two in series, k = 1 / (1/k_box + 1/k_lid) with k = factor × d E X; factor 1 at a free end, 3 from 1.8 √(d t) in, a straight line between                                                                                                                       | The same guide (pages 21 and 22, and page 24 for two flexible parts); Es taken as the modulus, and the line an estimate                                                                                              |
+| Its hoop strain                      | ε = (P / k_part) / d_part, held to 0.7 × strength / modulus, × 0.6 for a joint opened often                                                                                                                                                                                                                              | The same guide (page 11, and the note to Table 2 on page 12); yield strain as strength over modulus, an estimate on the safe side                                                                                    |
+| Its forces along the push            | W = P (μ + tan α) / (1 - μ tan α), α the lead going on and the return face coming off; refused where μ tan α ≥ 1 on the lead                                                                                                                                                                                             | The same guide (page 14)                                                                                                                                                                                             |
+| A closed end near the joint          | w'''' + 4 w = 0 in ξ = βx, β⁴ = 3 (1 - ν²) / (R² t²); a ring load q steps w''' by q / (D β³), D = E t³ / 12 (1 - ν²); a free end has w'' = w''' = 0, a closed one w = w' = 0; the part is stiffer by w(open) / w(closed)                                                                                                 | Hetényi, Beams on Elastic Foundation (1946): a long tube gives w = Pβ / 2k, a free end 2Pβ / k; the end taken as fully closed, an estimate on the stiff side                                                         |
+| The bending at a closed end          | M = w''(ξ) q / β, q = P / (π d); ε = 6 M (1 - ν²) / (E t²)                                                                                                                                                                                                                                                               | Plate bending, with the same beam                                                                                                                                                                                    |
+| A slotted skirt's finger             | φ = π / n - w / (2 rm); A = φ (ro² - ri²), A x̄ = 2 (ro³ - ri³) sin φ / 3, I = (ro⁴ - ri⁴)(φ + sin φ cos φ) / 4 - A x̄²; k = 3 E I / L³; root strain 3 c y / L²; the lid n k / 2 per mm of diameter                                                                                                                        | The area moments of a ring's sector, and the cantilever with an end load (deflection P L³ / 3 E I, root stress P L c / I) from Euler-Bernoulli beam theory; the root taken as clamped, an estimate on the stiff side |
 
 VDI 2230 and Machinery's Handbook are named because the plan asked for them. Neither was read at first hand for
 this package: the handbook's thread shear area and stress area are applied as the pages above give them, and VDI

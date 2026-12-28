@@ -732,9 +732,10 @@ export const codes = {
     fix: 'Name a bought driver item, and set the current within its rating.',
   },
   'motor.heat': {
-    levels: ['pass', 'warn'],
-    meaning: "A motor's case temperature against the softening point of the printed part it is mounted on.",
-    fix: 'Lower the current, cool the motor, or mount it on a plastic that softens higher.',
+    levels: ['pass', 'info', 'warn'],
+    meaning:
+      "A motor's case temperature against the softening point of the printed part it is mounted on; not checked where that plastic's rule set gives none.",
+    fix: 'Lower the current, cool the motor, or mount it on a plastic that softens higher; give a set with none a softening rule.',
   },
   'motor.holds': {
     levels: ['pass', 'warn', 'fail'],
@@ -784,9 +785,9 @@ export const codes = {
     fix: "Give it the file's name, so links and releases say what it is.",
   },
   'object.material': {
-    levels: ['warn'],
+    levels: ['info', 'warn'],
     meaning:
-      'The object\'s own "material" is a name the kit does not know, so the part is judged as the project\'s plastic.',
+      'What the object\'s own "material" is read as, where that is not plain: a name the kit does not know (a warning: it is judged as the project\'s plastic), one read in part, "plastic" alone, or a metal, whose part is still drawn and checked as a print.',
     fix: 'Name a material the kit has a rule set for (cad rules list names them), or add its set to rules/.',
   },
   'option.not-taken': {

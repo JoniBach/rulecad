@@ -26,6 +26,8 @@ import {
   holesIn,
   partsOnAxis,
   boltMate,
+  boltNut,
+  governsSays,
 } from '@rulecad/fixings/check';
 import { placeItems, jointValues } from '@rulecad/model-link';
 import { massesOf } from './loads.mjs';
@@ -33,7 +35,7 @@ import { mountTorque } from './motors.mjs';
 import { jscad, fixingsContext } from './design.mjs';
 import { named } from './parts.mjs';
 import { paths } from './workspace.mjs';
-import { readMaterial } from './materials.mjs';
+import { readMaterial, anyPlastic } from './materials.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { orderOf, isBuilt } from './order.mjs';
 import { frameBuild, frameStepOf } from './framebuild.mjs';
@@ -347,10 +349,11 @@ function entryRead({ s, ids, parts }, x, what, fx, form) {
     const ps = pickParts(parts, slotAt && j === through.length ? slotAt.item : n);
     if (!ps.length) throw new Error(`${what}: no part "${n}" (items: ${ids.join(', ')})`);
     // (what it says it is made of, and whether its holes are drilled as drawn, not printed)
+    const said = s.objects.find((o) => o.id === ps[0].leaf)?.built?.object?.material;
     return {
       name: n,
       parts: ps,
-      material: s.objects.find((o) => o.id === ps[0].leaf)?.built?.object?.material,
+      material: typeof said === 'string' && anyPlastic(readMaterial(said)) ? undefined : said, // (the project's)
       board: !!isBoard(s, { parts: ps }),
     };
   });
@@ -809,28 +812,6 @@ function loadOf(s, worlds, rel, list, { F, fx, ids, material }) {
   };
 }
 
-// Where a printed bolt turns in a thread printed in the part itself, the part's teeth are in the part's own material and
-// the bolt's in the bolt's (the project's plastic, as a bolt names none): each strips at its own shear strength, and the
-// weaker goes first. Alike, or in a thread that is no part's (a nut, an insert), the model's own figures stand.
-// { breaking, governs, strip: { load, by } }: by is the part's material where it is the part's teeth that go
-function boltInPart(F, fx, sc, b) {
-  const asIs = { breaking: b.breaking, governs: b.governs, strip: { load: b.strip.load, by: null } };
-  if (boltMate(sc) !== 'printed' || b.strip.nutArea == null || !sc.intoMaterial) return asIs;
-  const part = readMaterial(sc.intoMaterial);
-  if (!part.known || part.name === b.material || part.name === 'plastic') return asIs;
-  // (a metal's thread outlasts any plastic's: the bolt's own teeth go)
-  const shear = part.printed
-      ? F.printedBoltModel(fx, { length: sc.length, head: sc.model?.head, material: part.name, nut: 'printed' }).strip
-          .shear
-      : Infinity,
-    bolt = b.strip.boltArea * b.strip.shear,
-    nut = b.strip.nutArea * shear,
-    load = +Math.min(bolt, nut).toFixed(1),
-    caps = { tension: b.tension.load, strip: load, ...(b.headShear != null ? { head: b.headShear } : {}) },
-    [governs, breaking] = Object.entries(caps).sort((p, q) => p[1] - q[1])[0];
-  return { breaking, governs, strip: { load, by: nut < bolt ? part.name : null } };
-}
-
 // screwLoad's answer with its preload's torque in cad's N m, as cad says every torque (@rulecad/fixings gives N·mm)
 const inNm = (r) => ({ ...r, preload: { ...r.preload, torque: r.preload.torque / 1000 } });
 // A printed bolt under its share of a load, in screwLoad's shape: its breaking load along it (printedBoltModel: the
@@ -843,11 +824,11 @@ function printedLoad(F, fx, sc, pick, material) {
       length: sc.length,
       head: sc.model?.head,
       material,
-      nut: boltMate(sc),
+      ...boltNut(sc),
       ...(sc.engaged > 0 ? { depth: sc.engaged } : {}),
     }),
-    { breaking, governs: along, strip } = boltInPart(F, fx, sc, b);
-  const across = b.rootArea * b.strip.shear,
+    { breaking, governs: along, strip } = b;
+  const across = b.rootArea * strip.boltShear,
     kT = T > 0 ? breaking / T : Infinity,
     kS = S > 0 ? across / S : Infinity,
     margin = Math.min(kT, kS),
@@ -862,7 +843,7 @@ function printedLoad(F, fx, sc, pick, material) {
           : along === 'strip'
             ? 'its teeth in the nut'
             : 'its head';
-  const text = `${b.name} in ${b.material}, done up by hand, with ${mm(+T.toFixed(1))} N of pull and ${mm(+S.toFixed(1))} N of shear: it breaks along at about ${mm(breaking)} N (${along}${strip.by ? `, the part's teeth in ${strip.by}` : ''}) and across at ${mm(+across.toFixed(1))} N (its ${mm(b.rootArea)} mm² root at ${mm(b.strip.shear)} MPa), estimates. ${margin === Infinity ? 'Nothing pulls on it' : `It holds ${k2(margin)} times the load, ${governs} first`}${level === 'pass' ? '' : `, where the kit asks ${want} times`}`;
+  const text = `${b.name} in ${b.material}, done up by hand, with ${mm(+T.toFixed(1))} N of pull and ${mm(+S.toFixed(1))} N of shear: it breaks along at about ${mm(breaking)} N (${governsSays(b)}) and across at ${mm(+across.toFixed(1))} N (its ${mm(b.rootArea)} mm² root at ${mm(strip.boltShear)} MPa), estimates. ${margin === Infinity ? 'Nothing pulls on it' : `It holds ${k2(margin)} times the load, ${governs} first`}${level === 'pass' ? '' : `, where the kit asks ${want} times`}`;
   const r2 = (x) => (x === Infinity ? Infinity : +x.toFixed(2));
   return {
     thread: fx.thread,

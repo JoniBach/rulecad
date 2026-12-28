@@ -2,6 +2,8 @@
 // its build, checked as cad check checks them. A module of its own, read by cad check alone: what it says is not what a
 // build makes, so it is not in a build's key (design.mjs BUILD_MODULES), and changing its wording makes nothing again.
 import { mm, reason } from './helpers.mjs';
+import { alloyWanted } from './fixings.mjs';
+import { readMaterial, anyMetal } from './materials.mjs';
 
 /**
  * pin.strain for each snap pin a design drew itself (v.flexures.snapPin, v.fixings.snapPin: build's pins, recorded by
@@ -11,11 +13,13 @@ import { mm, reason } from './helpers.mjs';
  * @param {object[] | null | undefined} pins the build's pins: each { diameter, length, lip, slot, gap, lead, back, head,
  *   count }, null where snapPin's default was taken
  * @param {{ F: { pinModel: Function }, material?: string }} bound @rulecad/fixings bound to the project's printer and
- *   rule sets (fasten.mjs fixingsOf), and the object's material (its own, else the project's)
+ *   rule sets (fasten.mjs fixingsOf), and the object's material (its own, else the project's). In a metal that names no
+ *   alloy a pin is not judged, as no strength is known for it
  * @returns {object[]} findings
  */
 export function drawnPins(pins, { F, material }) {
   if (!Array.isArray(pins) || !pins.length) return [];
+  const metal = material != null && anyMetal(readMaterial(material));
   return pins.map((p) => {
     const count = Number.isInteger(p?.count) && p.count > 1 ? p.count : 1,
       many = count > 1 ? `, ${count} of them alike` : '',
@@ -40,6 +44,14 @@ export function drawnPins(pins, { F, material }) {
         .map(([k, x]) => ` ${k} ${mm(x)}`)
         .join(''),
       said = `a snap pin the design draws (snapPin, ${name}${more}${many})`;
+    if (metal)
+      return {
+        level: 'info',
+        code,
+        text: `${said} is not judged: ${alloyWanted([material])}`,
+        values: { count },
+        refs: { drawn: 'snapPin' },
+      };
     try {
       const m = F.pinModel(name, {
         material,

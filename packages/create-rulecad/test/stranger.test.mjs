@@ -71,14 +71,19 @@ function cad(dir, ...a) {
   }
 }
 
+// And one warning more, of one part: the pen holder prints in PETG in a PLA project, and the kit has measured an M3 pilot
+// in PLA only, so the check says to try the clamp's screw before trusting its hole (issue #995). It asks to be measured
+// too: cad measured x1c.pilot_m3_petg settles it
+const pilotInPetg = (id, x) =>
+  id === 'arm/holder' && x.code === 'hole.material' && /^x1c\.pilot_m3 does not name petg/.test(x.text);
 // What a part's check says that is not a pass. A fresh machine's figures are estimates until its bench measures them, so
 // rules.estimate warns on every part that reads one: that is the machine asking to be measured, not a fault in the
-// part, and it is the only warning let through (as in test/arm-sizes.test.mjs).
+// part, and it is the only warning let through but the holder's own, above (as in test/arm-sizes.test.mjs).
 function faults(dir, id) {
   const r = cad(dir, 'check', id);
   assert.ok(r.findings, JSON.stringify(r.error ?? r));
   return r.findings
-    .filter((x) => (x.level === 'fail' || x.level === 'warn') && x.code !== 'rules.estimate')
+    .filter((x) => (x.level === 'fail' || x.level === 'warn') && x.code !== 'rules.estimate' && !pilotInPetg(id, x))
     .map((x) => `${id}: ${x.level} ${x.code}: ${x.text}`);
 }
 

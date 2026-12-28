@@ -215,9 +215,9 @@
     "bench/arm/holder": {
       "findings": [
         {
-          "code": "rules.estimate",
+          "code": "hole.material",
           "level": "warn",
-          "reason": "it reads one rule value that is still an estimate, arm.clamp_pilot: the holder prints in PETG, and the kit has measured an M3 pilot in PLA only; clears when a clamp screw has been tried in PETG and settled with cad measured"
+          "reason": "the holder prints in PETG, and the kit has measured an M3 pilot in PLA only, so its clamp screw's hole is the size sized in PLA; clears when an M3 has been tried in PETG and written with cad measured (x1c.pilot_m3_petg)"
         }
       ]
     },

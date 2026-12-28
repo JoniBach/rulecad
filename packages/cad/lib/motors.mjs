@@ -7,6 +7,7 @@ import { motorModel, motorParts, mountModel, performance } from '@rulecad/motors
 import { env } from './env.mjs';
 import { stageEfficiency } from '@rulecad/gears';
 import { screwGroup } from '@rulecad/fixings';
+import { classOfModulus } from '@rulecad/fixings/internal';
 import { screwBuckling, screwWhip } from '@rulecad/frames';
 import { named } from './parts.mjs';
 import { referenceBuilt } from './bought.mjs';
@@ -836,7 +837,8 @@ export function motorChecks(s, f, helpers, project, belts) {
     // The case, against what it's bolted to (the part's own material; the project's where no fit names the part)
     const mat = judgedIn(mountPlate(s, d, W)?.parts ?? [{}], materials).figures,
       rise = fig('temperature_rise');
-    if (mat?.softening != null && rise != null) {
+    // (a metal does not soften at a motor's heat; a plastic whose set does not say where it does is not passed over)
+    if (rise != null && mat && classOfModulus(mat.modulus) === 'plastic') {
       // (the rise is the maker's at rated current; the heat goes as the current squared, so a driver set lower runs cooler)
       const I = fig('rated_current'),
         set = d.spec.current != null && I ? Math.min(1, (d.spec.current / I) ** 2) : 1;
@@ -845,6 +847,20 @@ export function motorChecks(s, f, helpers, project, belts) {
         caseT = room + rise * duty * set,
         ok = caseT <= mat.softening,
         name = mat.name.toUpperCase();
+      if (mat.softening == null) {
+        f(
+          'info',
+          `${d.id}'s case can reach ${n3(caseT, 1)} °C, and ${name} gives no softening point to check that against: give its set a softening rule`,
+          null,
+          {
+            code: 'motor.heat',
+            at: S,
+            refs: { item: d.id, material: mat.name },
+            values: { case: caseT, rise, room, scale: set * duty },
+          },
+        );
+        continue;
+      }
       const how =
         [set < 1 ? `at ${n3(d.spec.current, 2)} A` : null, duty < 1 ? `at ${n3(duty * 100, 0)}% duty` : null]
           .filter(Boolean)

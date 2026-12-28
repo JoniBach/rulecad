@@ -13,6 +13,7 @@ from rules and checked as it turns. [The worked examples](EXAMPLES.md) build it 
 [the gallery](https://github.com/JoniBach/rulecad/blob/main/docs/guides/gallery.md) shows the rest.
 
 <!-- contents -->
+
 **Contents**
 
 - [Commands](#commands)
@@ -53,6 +54,7 @@ from rules and checked as it turns. [The worked examples](EXAMPLES.md) build it 
 - [Parts printed in place](#parts-printed-in-place)
 - [Checks](#checks)
 - [Stability](#stability)
+
 <!-- /contents -->
 
 ```sh
@@ -790,11 +792,15 @@ check` fails a file that holds one). A keycap's inlaid legend is the piece cut f
 - What a part is made of: the `"material"` its object names, else the project's. One reading of the name serves
   everything that judges, weighs, times, prices or lists the part: what `v.fixings` draws in it, its pins and screws,
   the loads on motors and joints, `cad list` and `cad plates`. A name is read whole, then word by word (`"PLA Tough"`
-  is `pla`), among the kit's sets and the workspace's.
+  is `pla`), among the kit's sets and the workspace's; `"PA-CF"` is `pa_cf`. `"plastic"` alone is the project's.
 
-  A name nothing reads is judged as the project's plastic, weighed at 1.25 g/cm³, and warned of (`object.material`).
+  `object.material` says what was read where that is not plain. A name read in part (`"PETG-CF"` as `petg`) is noted. A
+  name nothing reads is judged as the project's plastic, weighed at 1.25 g/cm³, listed as a print, and warned of.
   A metal named by its class alone (`aluminium`, `steel`) has no strength taken for it, so a check that needs one says
   the part is not judged and asks for the alloy. A bolt or pin an assembly names is printed in the project's plastic.
+
+  A metal part is still drawn and checked as a print: its holes take the printer's hole compensation, and its overhangs
+  and its fit on the bed are the printer's. The check notes it: set such sizes for how the part will be made.
 
 - The print check treats parts that print together as one print: an underside resting on another part (a legend on its
   cap) isn't an overhang, and each part must be a closed solid on its own.
@@ -960,6 +966,7 @@ network. What it can do on each version of Node: [How designs run, Sandbox](docs
 
 It may import the files of its own project and these packages:
 <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`, `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`,
+
 `@rulecad/frames`, `@rulecad/fixings`, `@rulecad/fea`, `@rulecad/topopt`, `@rulecad/robots`, `@rulecad/printcheck`,
 `@rulecad/fit`, `@rulecad/variables`, `@rulecad/keyboard-layout`, `@rulecad/versions`<!-- /ALLOWED -->.
 

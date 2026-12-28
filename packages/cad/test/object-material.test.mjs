@@ -12,10 +12,11 @@ import jscad from '@jscad/modeling';
 import { motorModel } from '@rulecad/motors';
 import { placeItems, jointValues } from '@rulecad/model-link';
 import { mul } from '@rulecad/model-link/matrix';
-import { workspace, object, write, testDesign } from './helpers.mjs';
+import { workspace, object, write, testDesign, fastened } from './helpers.mjs';
 import { motorChecks, shaftFit } from '../lib/motors.mjs';
 import { linkFE } from '../lib/loads.mjs';
 import { gripChecks } from '../lib/grip.mjs';
+import { designFixings } from '../lib/fixings.mjs';
 
 const num = (value, rule = 'A figure of this test') => ({ value, unit: 'mm', rule });
 // A block w by d by h mm, of `material` where one is given, else of the project's
@@ -129,8 +130,116 @@ test("a material v.fixings cannot read is said, and the project's plastic stands
     assert.match(firstByCode(f, 'pin.strain').text, /petg may take/);
     // (a name is read one way, as the screw check reads it: its words, where the whole of it is no name)
     const plus = cad.findings('check', 'demo/read', '--json');
-    assert.equal(firstByCode(plus, 'object.material'), undefined);
+    assert.equal(firstByCode(plus, 'object.material').level, 'info');
+    assert.match(firstByCode(plus, 'object.material').text, /"PLA\+ \(black\)", read as pla: the rest of the name/);
     assert.match(firstByCode(plus, 'pin.strain').text, /pla may take 3\.2%/);
+  } finally {
+    done();
+  }
+});
+
+// A block with a dowel's hole and a magnet pressed in, a printed bolt worked out and a snap pin beside it: each function
+// of v.fixings that is handed the part's material for its strength
+const drawnIn = (ws, ref, material) =>
+  object(
+    ws,
+    ref,
+    { ...(material ? { material } : {}), uses: ['x1c'], variables: { h: num(12) } },
+    `import jscad from '@jscad/modeling'
+export function main (v) {
+  const block = jscad.primitives.cuboid({ size: [40, 40, v.h], center: [0, 0, v.h / 2] })
+  v.fixings.printedBoltModel('M8x20 hex printed')
+  return v.ops.union(
+    v.ops.subtract(block, v.fixings.pinHole('dowel 3x6', { fit: 'press', depth: 6, at: [-12, -12, v.h] }), v.fixings.magnetSeat('disc magnet 8x3', { fit: 'press', at: [10, 10, v.h] })),
+    jscad.transforms.translate([60, 0, 0], v.flexures.snapPin({ diameter: 4, length: 6, lip: 0.5 })),
+  )
+}
+`,
+  );
+
+test('a part of "plastic" is of the project\'s plastic, and a project of "plastic" prints PLA: both build and are judged', () => {
+  const { ws, cad, done } = workspace();
+  const checked = (material) => {
+    drawnIn(ws, 'demo/a', material);
+    const f = cad.findings('check', 'demo/a', '--json');
+    return (code) => firstByCode(f, code) ?? assert.fail(`${code}: ${JSON.stringify(f)}`);
+  };
+  try {
+    project(ws, 'demo', 'PETG', ['a']);
+    for (const said of ['plastic', 'Plastic (any)']) {
+      const of = checked(said);
+      assert.match(of('object.material').text, /names no plastic: it is judged and weighed as petg, the project's/);
+      assert.equal(of('object.material').level, 'info');
+      assert.match(of('pin.strength').text, /petg\.strength_z/);
+      assert.match(of('magnet.wall').text, /petg\.strength 34 MPa/);
+      assert.match(of('bolt.strength').text, /printed bolt in petg/);
+      assert.equal(of('pin.strain').level, 'pass', of('pin.strain').text);
+      assert.match(of('pin.strain').text, /petg may take 4\.13%/);
+    }
+    laid(ws, 'demo', ['a']);
+    assert.equal(printed(cad.json('list', 'demo/all', '--json')).a.material, 'petg');
+    project(ws, 'demo', 'plastic', ['a']);
+    const of = checked();
+    assert.match(of('pin.strength').text, /pla\.strength_z/);
+    assert.match(of('pin.strain').text, /pla may take 3\.2%/);
+  } finally {
+    done();
+  }
+});
+
+test('what is drawn in a metal part is judged in that metal, never in PLA, and where no alloy is named it is said not to be', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    project(ws, 'demo', 'PETG', ['a']);
+    drawnIn(ws, 'demo/a', 'al6061');
+    const alloy = cad.findings('check', 'demo/a', '--json');
+    assert.match(firstByCode(alloy, 'pin.strength').text, /al6061\.strength 276 MPa/);
+    assert.equal(firstByCode(alloy, 'magnet.wall').level, 'fail', 'a press sized for a plastic splits aluminium');
+    assert.match(firstByCode(alloy, 'pin.strain').text, /al6061 may take/);
+    // (a bolt is printed whatever part it is drawn for: in the project's plastic)
+    assert.match(firstByCode(alloy, 'bolt.strength').text, /printed bolt in petg/);
+    // (and what the kit does not do for a metal is said: it draws the part as a print)
+    assert.match(
+      firstByCode(alloy, 'object.material').text,
+      /al6061 is a metal, and the part is still drawn and checked/,
+    );
+    for (const said of ['aluminium', 'stainless steel']) {
+      drawnIn(ws, 'demo/a', said);
+      const f = cad.findings('check', 'demo/a', '--json');
+      for (const code of ['pin.strength', 'magnet.wall', 'magnet.pullout', 'pin.strain']) {
+        const x = firstByCode(f, code);
+        assert.equal(x?.level, 'info', `${said} ${code}: ${x?.text}`);
+        assert.match(x.text, /is not judged: no strength is known for (aluminium|steel): name the alloy/);
+      }
+      assert.ok(!f.some((x) => /\bpla\b|no material "/.test(x.text)), 'no word of PLA, and no lookup error');
+    }
+  } finally {
+    done();
+  }
+});
+
+test('a snap joint round a lid is refused in a metal part by name, not sized for PLA', () => {
+  const lid = { diameter: 40, wall: 2, skirt: 2, lidEnd: 1.5, boxEnd: 3 },
+    drawn = (material) => designFixings({ material }).fixings.annularSnapModel(lid);
+  assert.equal(drawn('petg').material, 'petg');
+  assert.throws(() => drawn('al6061'), /two printed plastic parts; al6061 is a aluminium/);
+  assert.throws(() => drawn('aluminium'), /two printed plastic parts; aluminium is a aluminium/);
+});
+
+test("a filled plastic is not passed off as the plain one, and PA-CF is the kit's pa_cf", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    project(ws, 'demo', 'PLA', ['a']);
+    pinned(ws, 'demo/a', 'PETG-CF');
+    const petg = cad.findings('check', 'demo/a', '--json');
+    assert.equal(firstByCode(petg, 'object.material')?.level, 'info');
+    assert.match(firstByCode(petg, 'object.material').text, /"PETG-CF", read as petg: the rest of the name is not/);
+    for (const said of ['PA-CF', 'pa cf', 'pa_cf']) {
+      pinned(ws, 'demo/a', said);
+      const f = cad.findings('check', 'demo/a', '--json');
+      assert.equal(firstByCode(f, 'object.material'), undefined, said);
+      assert.match(firstByCode(f, 'pin.strain').text, /pa_cf may take/, said);
+    }
   } finally {
     done();
   }
@@ -309,6 +418,38 @@ test('a pin a fit names bears on the weaker of the two parts it is in, each in i
   }
 });
 
+test("a pilot measured for one plastic is drawn in a part of it, and the screw check knows it for that part's pilot", () => {
+  const { ws, done } = workspace();
+  try {
+    const { write: joint, check } = fastened(ws),
+      end = () => check().of('fasten.end')[0],
+      set = path.join(ws, 'rules/x1c.json');
+    joint();
+    check(); // (the printer's set is copied into the workspace's rules by the first check)
+    const x1c = JSON.parse(fs.readFileSync(set, 'utf8'));
+    x1c.rules.pilot_m3_petg = { ...x1c.rules.pilot_m3, value: 2.7, rule: 'An M3 pilot in PETG, of this test' };
+    fs.writeFileSync(set, JSON.stringify(x1c));
+    const base = path.join(ws, 'projects/demo/objects/base.json'),
+      plain = JSON.parse(fs.readFileSync(base, 'utf8'));
+    assert.match(end().text, /2\.9 mm as drawn \(x1c\.pilot_m3, measured\)/);
+    // a PETG part of a PLA project, and then the whole project in PETG
+    write(ws, 'projects/demo/objects/base.json', { ...plain, material: 'PETG' });
+    assert.equal(end().level, 'pass', end().text);
+    assert.match(end().text, /2\.7 mm as drawn \(x1c\.pilot_m3_petg, measured\)/);
+    write(ws, 'projects/demo/objects/base.json', plain);
+    write(ws, 'projects/demo/project.json', { name: 'demo', material: 'PETG', objects: ['base', 'bracket'] });
+    assert.equal(end().level, 'pass', end().text);
+    assert.match(end().text, /x1c\.pilot_m3_petg/);
+    // and a pilot the design asks for in PLA by name is still a pilot
+    const js = path.join(ws, 'projects/demo/objects/base.js');
+    fs.writeFileSync(js, fs.readFileSync(js, 'utf8').replace("kind: 'pilot',", "kind: 'pilot', material: 'pla',"));
+    assert.equal(end().level, 'pass', end().text);
+    assert.match(end().text, /2\.9 mm as drawn \(x1c\.pilot_m3, measured\)/);
+  } finally {
+    done();
+  }
+});
+
 test("a printed bolt in a thread printed in the part strips at the weaker of the two: its own plastic and the part's", () => {
   const { ws, cad, done } = workspace();
   try {
@@ -333,18 +474,19 @@ export function main (v) {
 export function main (v) { return v.ops.subtract(jscad.primitives.cuboid({ size: [30, 30, v.h], center: [0, 0, v.h / 2] }), v.fixings.hole('M8', { depth: v.h, at: [0, 0, v.h] })) }
 `,
     );
-    write(ws, 'projects/demo/assemblies/all.json', {
-      title: 'A bracket on a printed bolt',
-      kind: 'fit',
-      gravity: [0, 0, 1],
-      loads: [{ mass: 5, at: 'bracket.h1' }],
-      items: [
-        { id: 'base', object: 'base' },
-        { id: 'bracket', object: 'bracket', at: [0, 0, 24] },
-      ],
-      fits: [{ a: 'bracket', b: 'base', min: 0, max: 0.05 }],
-      fasten: [{ screw: 'M8x10 hex printed', through: ['bracket'], into: 'base', at: ['bracket.h1'] }],
-    });
+    const bolted = (more, torque) =>
+      write(ws, 'projects/demo/assemblies/all.json', {
+        title: 'A bracket on a printed bolt',
+        kind: 'fit',
+        items: [
+          { id: 'base', object: 'base' },
+          { id: 'bracket', object: 'bracket', at: [0, 0, 24] },
+        ],
+        fits: [{ a: 'bracket', b: 'base', min: 0, max: 0.05 }],
+        fasten: [{ screw: 'M8x10 hex printed', through: ['bracket'], into: 'base', at: ['bracket.h1'], ...torque }],
+        ...more,
+      });
+    bolted({ gravity: [0, 0, 1], loads: [{ mass: 5, at: 'bracket.h1' }] });
     const load = () => {
       const f = cad.findings('check', 'demo/all', '--json');
       return (
@@ -362,6 +504,23 @@ export function main (v) { return v.ops.subtract(jscad.primitives.cuboid({ size:
     // (a metal's thread outlasts the bolt's own)
     draw('al6061');
     assert.ok(load().values.margin >= pla.values.margin);
+    // and turned to a torque, the same teeth hold its clamp: in a bolt of PA-CF, a base of PETG strips where one of the
+    // bolt's own plastic does not
+    project(ws, 'demo', 'PA_CF', ['base', 'bracket']);
+    bolted({}, { torque: 1.2 });
+    const turned = () => firstByCode(cad.findings('check', 'demo/all', '--json'), 'fasten.torque');
+    draw();
+    const own = turned();
+    assert.equal(own.level, 'pass', own.text);
+    draw('PETG');
+    const weak = turned();
+    assert.equal(weak.level, 'fail', weak.text);
+    assert.match(weak.text, /\(strip, the part's teeth in petg\)/);
+    // (by the two shear strengths, 23 MPa across PETG's layers and 64 across PA-CF's, over the nut's teeth and the bolt's)
+    relClose(weak.values.breaking / own.values.breaking, (23 / 64) * (52.49 / 50.19), 0.002);
+    assert.ok(weak.values.most < own.values.most);
+    draw('al6061');
+    assert.equal(turned().values.breaking, own.values.breaking);
   } finally {
     done();
   }
@@ -583,6 +742,15 @@ test("a motor's mount is judged by the plate's own material: its strength, its s
   assert.equal(said(metal, /PLA's/).length, 0);
   // one that names it is judged by it
   assert.equal(said(checks('aluminium 6061'), /under AL6061's 276 MPa/).length, 2);
+  // "plastic" is the project's, and judged by it whole
+  assert.deepEqual(
+    checks('plastic').map((x) => x.text),
+    pla.map((x) => x.text),
+  );
+  // a plastic with no softening point known: the heat is said not to be checked, not passed over
+  const soft = firstByCode(checks('TPU'), 'motor.heat');
+  assert.equal(soft?.level, 'info');
+  assert.match(soft.text, /TPU gives no softening point to check that against/);
 });
 
 test("a hub pressed on a motor's shaft is held to its own material's strength", () => {

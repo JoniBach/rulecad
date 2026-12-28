@@ -60,6 +60,31 @@ test("a printed M8 bolt's teeth strip before its root parts, by a hand sum from 
   assert.equal(steel.strip.nutArea, null);
 });
 
+test("a printed bolt in a thread printed in another plastic strips at the weaker side's own strength (issue #995)", () => {
+  // The teeth's areas are the drawn ones, whatever each side is made of; each side shears at its own strength over √3
+  const alike = printedBoltModel('M8x20 hex printed', { material: 'pa_cf' }),
+    inPetg = printedBoltModel('M8x20 hex printed', { material: 'pa_cf', nutMaterial: 'PETG' }),
+    { boltArea, nutArea } = alike.strip;
+  relClose(inPetg.strip.load, (nutArea * 23) / Math.sqrt(3), 0.001, "the nut's teeth at petg.strength_z, 23 MPa");
+  assert.equal(inPetg.strip.teeth, 'nut');
+  assert.equal(inPetg.strip.nutMaterial, 'petg');
+  assert.equal(inPetg.breaking, inPetg.strip.load);
+  assert.ok(inPetg.rests.some((r) => r.name === 'petg.strength_z'));
+  const said = inPetg.findings.find((f) => f.code === 'bolt.strength').text;
+  assert.match(said, /the nut's teeth sheared off: .*in a printed nut of petg shears/);
+  // the other way round, and in a metal, the bolt's own teeth go, as in a nut of its own plastic
+  const petg = printedBoltModel('M8x20 hex printed', { material: 'petg' });
+  relClose(petg.strip.load, (boltArea * 23) / Math.sqrt(3), 0.001);
+  for (const nutMaterial of ['pa_cf', 'al6061', 'aluminium', 'petg', 'plastic'])
+    assert.equal(printedBoltModel('M8x20 hex printed', { material: 'petg', nutMaterial }).breaking, petg.breaking);
+  assert.equal(petg.strip.nutMaterial, null);
+  assert.throws(
+    () => printedBoltModel('M8', { nut: 'steel', nutMaterial: 'pla' }),
+    /nutMaterial is what a printed nut/,
+  );
+  assert.throws(() => printedBoltModel('M8', { nutMaterial: 'brass' }), /no material "brass"/);
+});
+
 test("printedBoltModel keeps the thread's overlap finding, and a shallow one warns", () => {
   const b = printedBoltModel('M8x20 hex printed'),
     o = overlapOf(b);

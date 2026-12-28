@@ -8,7 +8,7 @@ import jscad from '@jscad/modeling';
 import { DEFAULTS, fixingOf, nutOf, cite, rest, finding, positive, oneOf, mm, r3, a } from './model.mjs';
 import { optionsOf } from './holes.mjs';
 import { materialOf, weakest } from './strength.mjs';
-import { n1, n2, refuse } from './util.mjs';
+import { n1, n2, refuse, shown, materialClass } from './util.mjs';
 import { threadModel } from './threads.mjs';
 import { screwModel, screw } from './hardware.mjs';
 /**
@@ -32,14 +32,16 @@ const segmentless = (r, f) =>
  * @typedef {{ kind: 'printed-bolt', name: string, thread: string, head: string, length: number,
  * nut: 'printed' | 'steel', axis: 'x' | 'y' | 'z', material: string,
  *   root: number, rootArea: number, engaged: number, tension: { strength: number, load: number, rule: string }, strip:
- *   { area: number, shear: number, load: number, boltArea: number, nutArea: number | null, teeth: 'bolt' | 'nut' },
+ *   { area: number, shear: number, load: number, boltArea: number, nutArea: number | null, teeth: 'bolt' | 'nut',
+ *   boltShear: number, nutMaterial: string | null },
  *   headShear: number | null, breaking: number,
  *   governs: 'tension' | 'strip' | 'head', load: number | null, margin: number | null, grams: number, threaded: object,
  *   rests: object[], findings: object[] }} PrintedBolt root: the bolt's root diameter as drawn, mm; rootArea: its
  *   section there (less its flat, lying), mm²; engaged: thread in the nut, mm; tension: the plastic's strength the root
  *   is pulled at (across its layers standing, along them lying) and the load it breaks at, N; strip: the shear area of
  *   the weaker teeth (area: the bolt's, boltArea, or a printed nut's own, nutArea, each from the teeth as drawn and
- *   how far they overlap; teeth: which), the shear strength and the load they shear at; headShear:
+ *   how far they overlap; teeth: which), the shear strength and the load they shear at; boltShear: the bolt's own shear
+ *   strength; nutMaterial: what a printed nut's teeth are in where it is not the bolt's plastic, else null; headShear:
  *   the load that shears the head off the shank; breaking: the least of the three, N, governs: which
  */
 
@@ -49,11 +51,14 @@ const segmentless = (r, f) =>
  * across its layers; lying on a flat (axis x or y), along them.
  * @param {string | object} m a screw's name or model ('M8x20 hex printed', or 'M8x20 hex'), or a thread with
  * { length, head }
- * @param {{ material?: string | object, printer?: object, nut?: 'printed' | 'steel', depth?: number,
+ * @param {{ material?: string | object, printer?: object, nut?: 'printed' | 'steel', nutMaterial?: string | object,
+ * depth?: number,
  * axis?: 'x' | 'y' | 'z', load?: number, length?: number, head?: string,
  *   gap?: number, sets?: object }} [o]
  *   material: the plastic (default PLA); nut: printed (a printed nut or a thread printed in the part, the default) or
- *   steel (a standard thread: a bought nut, a heat-set insert or a tapped hole); depth: thread engaged in the nut, mm
+ *   steel (a standard thread: a bought nut, a heat-set insert or a tapped hole); nutMaterial: what a printed nut, or
+ *   the part its thread is printed in, is made of (default the bolt's plastic): each side's teeth shear at their own
+ *   strength, and a metal's outlast the bolt's; depth: thread engaged in the nut, mm
  *   (default the thread's hex nut height); axis: how it prints, z standing on its head (the default), or x or y lying
  *   on a flat; load: the pull along it, N, held to fixings.load_margin; gap: in place of the printer's thread_gap
  * @returns {PrintedBolt}
@@ -78,6 +83,19 @@ export function printedBoltModel(m, o = {}) {
         `petg, or a plastic's rule set)`,
       { field: 'input' },
     );
+  if (o.nutMaterial != null && nut !== 'printed')
+    refuse(
+      'fixings.input',
+      `${what}: nutMaterial is what a printed nut's teeth are in: a standard thread (nut 'steel') outlasts the bolt's`,
+      { field: 'nutMaterial', got: shown(o.nutMaterial) },
+    );
+  // (the class alone, plastic, names no other plastic than the bolt's)
+  const nutRead = o.nutMaterial == null ? null : materialClass(what, o.nutMaterial, o.sets),
+    nutPlastic =
+      nutRead?.cls === 'plastic' && nutRead.name
+        ? materialOf(what, typeof o.nutMaterial === 'string' ? nutRead.name : o.nutMaterial, o.sets)
+        : null,
+    nutMetal = nutRead != null && nutRead.cls !== 'plastic';
   const form = o.head ?? fx.head?.form ?? (fx.made.heads.includes('hex') ? 'hex' : fx.made.heads[0]),
     sc = screwModel(fx, {
       length: o.length ?? fx.length ?? undefined,
@@ -124,9 +142,14 @@ export function printedBoltModel(m, o = {}) {
     sh = t.shear ?? { plane: 0, width: 0, matePlane: 0, mateWidth: 0 };
   const boltArea = (Math.PI * sh.plane * depth * sh.width) / P,
     nutArea = nut === 'printed' ? (Math.PI * sh.matePlane * depth * sh.mateWidth) / P : null,
-    stripArea = Math.min(boltArea, nutArea ?? Infinity),
-    stripLoad = tau * stripArea,
-    teeth = nutArea != null && nutArea < boltArea ? 'nut' : 'bolt';
+    // (each side at its own shear strength; a metal's teeth outlast any plastic's)
+    nutWeak = nutPlastic ? weakest(nutPlastic).f : null,
+    nutTau = nutMetal ? Infinity : nutWeak ? nutWeak.value * ratio : tau,
+    teeth = nutArea != null && nutTau * nutArea < tau * boltArea ? 'nut' : 'bolt',
+    stripArea = teeth === 'nut' ? /** @type {number} */ (nutArea) : boltArea,
+    stripTau = teeth === 'nut' ? nutTau : tau,
+    stripLoad = stripTau * stripArea;
+  if (nutWeak) rests.push(rest(nutWeak.name, nutWeak));
   rests.push(rest(w.f.name, w.f), rest('fixings.shear_ratio', DEFAULTS.shear_ratio));
   // The head off its shank: a cylinder the bolt's diameter, the head's height tall, across the layers
   const headShear = form === 'set' ? null : tau * Math.PI * d * Math.max(sc.headHeight, 1e-9);
@@ -134,8 +157,26 @@ export function printedBoltModel(m, o = {}) {
   const governs = /** @type {'tension' | 'strip' | 'head'} */ (Object.entries(caps).sort((x, y) => x[1] - y[1])[0][0]),
     breaking = caps[governs];
   // (the numbers the sentence reads: the verdict, governs, is chosen above)
-  const sums = { fx, mat, axis, w, root, rootArea, sTension, tensionLoad, depth, nut, sh, t, teeth, stripArea, tau };
-  Object.assign(sums, { stripLoad, headShear, headHeight: sc.headHeight, governs, breaking });
+  const nutMaterial =
+      nutRead && (nutPlastic ? nutPlastic.name !== mat.name : nutMetal) ? (nutRead.name ?? nutRead.cls) : null,
+    sums = {
+      fx,
+      mat,
+      axis,
+      w,
+      root,
+      rootArea,
+      sTension,
+      tensionLoad,
+      depth,
+      nut,
+      nutMaterial,
+      sh,
+      t,
+      teeth,
+      stripArea,
+    };
+  Object.assign(sums, { tau: stripTau, stripLoad, headShear, headHeight: sc.headHeight, governs, breaking });
   out.push(
     finding('info', boltStrengthSays(sums), 'bolt.strength', {
       values: {
@@ -152,7 +193,14 @@ export function printedBoltModel(m, o = {}) {
         plane: sh.plane,
         area: 'π D Le w / P on the drawn teeth',
       },
-      refs: { thread: fx.thread, material: mat.name, nut, axis, kind: 'estimate' },
+      refs: {
+        thread: fx.thread,
+        material: mat.name,
+        nut,
+        ...(nutMaterial ? { nutMaterial } : {}),
+        axis,
+        kind: 'estimate',
+      },
     }),
   );
   const load = o.load != null ? positive(what, 'load (the pull along the bolt, in N)', o.load) : null,
@@ -208,11 +256,13 @@ export function printedBoltModel(m, o = {}) {
     tension: { strength: sTension.value, load: n1(tensionLoad), rule: sTension.name },
     strip: {
       area: n2(stripArea),
-      shear: n2(tau),
+      shear: n2(stripTau),
       load: n1(stripLoad),
       boltArea: n2(boltArea),
       nutArea: nutArea != null ? n2(nutArea) : null,
       teeth,
+      boltShear: n2(tau),
+      nutMaterial,
     },
     headShear: headShear != null ? n1(headShear) : null,
     breaking: n1(breaking),
@@ -266,13 +316,15 @@ export function printedBolt(m, o = {}, ops) {
 // What breaks the bolt first, and the three loads it is the least of: its root pulled apart, its teeth sheared off in
 // the nut, its head sheared off
 function boltStrengthSays(sums) {
-  const { fx, mat, axis, w, root, rootArea, sTension, tensionLoad, depth, nut, sh, t, teeth } = sums,
+  const { fx, mat, axis, w, root, rootArea, sTension, tensionLoad, depth, nut, nutMaterial, sh, t, teeth } = sums,
     { stripArea, tau, stripLoad, headShear, headHeight, governs, breaking } = sums;
   const first =
     governs === 'tension'
       ? 'pulled apart across its root'
       : governs === 'strip'
-        ? 'its teeth sheared off in the nut'
+        ? teeth === 'nut' && nutMaterial
+          ? "the nut's teeth sheared off"
+          : 'its teeth sheared off in the nut'
         : 'its head sheared off';
   const across =
     axis === 'z'
@@ -285,7 +337,9 @@ function boltStrengthSays(sums) {
   return (
     `${a(fx.thread)} printed bolt in ${mat.name} breaks at about ${mm(n1(breaking))} N, ${first}: ` +
     `its ${mm(root)} mm root, ${mm(n2(rootArea))} mm², pulled ${across} at ${sTension.name} ` +
-    `${mm(sTension.value)} MPa, ${mm(n1(tensionLoad))} N; ${mm(depth)} mm of thread in a ${nut} nut shears ` +
+    `${mm(sTension.value)} MPa, ${mm(n1(tensionLoad))} N; ${mm(depth)} mm of thread in a ${nut} nut` +
+    (nutMaterial ? ` of ${nutMaterial}` : '') +
+    ` shears ` +
     `its ${nut === 'printed' ? 'weaker teeth' : 'teeth'} over ${mm(n2(stripArea))} mm² (π D Le w / P, the teeth ` +
     `as drawn: ${tooth}, where the flanks overlap ${mm(t.overlap)} mm) at ${mm(n2(tau))} MPa, ` +
     `${mm(n1(stripLoad))} N` +

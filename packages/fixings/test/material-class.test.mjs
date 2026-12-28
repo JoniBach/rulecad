@@ -120,4 +120,12 @@ test("a part's material as a person writes it is read one way: the whole name, t
   for (const nothing of ['unobtainium', '', ' ', null, undefined]) assert.equal(read(nothing), null);
   const sets = { resin: { rules: { strength: { value: 40 }, modulus: { value: 2500 } } } };
   assert.deepEqual(read('Resin, grey', sets), ['resin', 'plastic'], "a workspace's own set");
+  // a hyphen or a space for the underscore of a set's name, and what is left unread is told
+  for (const said of ['PA-CF', 'pa cf', 'PA_CF', 'PA-CF black'])
+    assert.deepEqual(read(said), ['pa_cf', 'plastic'], said);
+  const partly = (said) => readMaterial(said).partly;
+  for (const said of ['PETG', 'PA-CF', '6061-T6', 'aluminium 6061', 'aluminium-6061', 'stainless steel 304'])
+    assert.equal(partly(said), false, said);
+  for (const said of ['PETG-CF', 'PLA+', 'PLA Tough', 'PLA and PETG', 'PLA PETG'])
+    assert.equal(partly(said), true, said);
 });

@@ -11,24 +11,41 @@
 // sandbox's runner uses it as the build does, and hands the pins back in its reply.
 import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { fixingsFor } from '@rulecad/fixings';
-import { readMaterial } from '@rulecad/fixings/internal';
+import { readMaterial, MATERIAL_SETS } from '@rulecad/fixings/internal';
 
 // The functions whose material is the part's (the plastic a pilot is formed in, what a thread or a head bears on)
 const IN_PART = ['hole', 'holeModel', 'engagement', 'stripping', 'seating'];
-// And those whose material is a plastic, the part's too, with sums that need its strength: handed it where the part is
-// of a plastic (a metal part's pin or magnet is drawn from its own figures, and these know none for a metal's class)
-const IN_PLASTIC = [
+// And those whose sums need its strength: the part's own too, a metal's as a plastic's. "plastic" alone names none, so
+// they take their own default, PLA
+const BY_STRENGTH = [
   'pinModel',
   'pinHole',
   'pin',
   'magnetSeatModel',
   'magnetSeat',
-  'printedBoltModel',
-  'printedBolt',
   'annularSnapModel',
   'annularBead',
   'annularGroove',
 ];
+// A printed bolt is a print whatever it is drawn in: in a metal part, the project's plastic, as a bolt an assembly names
+const PRINTS = ['printedBoltModel', 'printedBolt'];
+/**
+ * The set whose density, stiffness and Poisson's ratio stand in for a metal named only by its class: aluminium alloys
+ * differ in these by a few parts in a hundred (rules/al*.json), as steels do. Their strengths differ several times over,
+ * so none is taken: what needs one says that the alloy has to be named.
+ */
+export const STANDS_FOR = Object.freeze({ aluminium: 'al6061', steel: 's275' });
+// What a finding rests on a strength for, in a metal that names no alloy: said not to be judged, in place of a verdict on
+// the figures of the set that stands in (a magnet held by glue or by the floor under it rests on none)
+const RESTS_ON_STRENGTH = {
+  'pin.strain': () => "the snap pin's strain",
+  'pin.strength': () => 'what the pin and its hole carry',
+  'magnet.wall': () => "the pocket's wall under the press",
+  'magnet.pullout': (x) => (x.values?.margin != null ? "the pocket's hold on the magnet" : null),
+};
+/** What a check says of a part whose metal names no alloy, so has no strength known. @param {string[]} names */
+export const alloyWanted = (names) =>
+  `no strength is known for ${names.join(' or ')}: name the alloy, one the kit has a rule set for (al6061, al7075, s275, ss304) or a rule set of the workspace's`;
 // The functions that draw a hole to a figure and add the printer's hole compensation to it, which take printed: false
 const HOLES = ['hole', 'holeModel'];
 // fixings' load step (issue #509): every thread set is loaded before a design runs (kit-sets.mjs), so these are no-ops
@@ -44,9 +61,10 @@ const figure = (x) => (x == null ? null : Number.isFinite(Number(x)) ? Number(x)
 
 /**
  * @rulecad/fixings bound to a design's project, with what its calls found.
- * @param {{ sets?: object, printer?: object, material?: string | null, ops?: object, printed?: boolean }} context sets:
- *   the workspace's rule sets by name (threads, materials); printer: the printer's rule set ({ name, rules }); material:
- *   the part's (its object's own, else the project's); ops: v.ops; printed: false for an object that is not printed (a
+ * @param {{ sets?: object, printer?: object, material?: string | null, plastic?: string | null, ops?: object,
+ *   printed?: boolean }} context sets: the workspace's rule sets by name (threads, materials); printer: the printer's
+ *   rule set ({ name, rules }); material: the part's (its object's own, else the project's); plastic: the project's,
+ *   where the part is of a metal, for a bolt printed for it; ops: v.ops; printed: false for an object that is not printed (a
  *   reference), whose holes then get no hole compensation unless a call says printed itself
  * @param {{ snapPin?: Function }} [flexures] @rulecad/flexures, whose snapPin is recorded as v.fixings' is
  * @returns {{ fixings: Record<string, Function>, flexures: object | undefined, found: () => object[],
@@ -55,13 +73,31 @@ const figure = (x) => (x == null ? null : Number.isFinite(Number(x)) ? Number(x)
  *   drawn, by its figures (PIN_FIGURES, null where left to snapPin) and how many alike; used: whether the design called
  *   any of v.fixings
  */
-export function designFixings({ sets, printer, material, ops, printed = true } = {}, flexures = undefined) {
+export function designFixings({ sets, printer, material, plastic, ops, printed = true } = {}, flexures = undefined) {
   const bound = fixingsFor({
     ...(sets && Object.keys(sets).length ? { sets } : {}),
     ...(printer ? { printer } : {}),
     ...(ops ? { ops } : {}),
   });
-  const plastic = material && readMaterial(material, sets)?.cls === 'plastic' ? material : null;
+  // What each function is handed as the part's material where a call names none
+  const read = material ? readMaterial(material, sets) : null,
+    metal = !!read && read.cls !== 'plastic',
+    stand = metal && !read.set ? MATERIAL_SETS[STANDS_FOR[read.cls]] : null,
+    byStrength = !read ? null : stand ? { ...stand, name: read.name } : read.set ? material : null,
+    handed = (k) =>
+      IN_PART.includes(k)
+        ? material
+        : BY_STRENGTH.includes(k)
+          ? byStrength
+          : PRINTS.includes(k)
+            ? metal
+              ? plastic
+              : byStrength
+            : null;
+  const notJudged = (x) => {
+    const what = RESTS_ON_STRENGTH[x?.code]?.(x);
+    return what ? { level: 'info', code: x.code, text: `${what} is not judged: ${alloyWanted([read.name])}` } : x;
+  };
   const found = new Map();
   let calls = 0;
   const keep = (r) => {
@@ -86,9 +122,9 @@ export function designFixings({ sets, printer, material, ops, printed = true } =
     const lead = k === 'lengthFor' ? 2 : 1; // (lengthFor takes the stack first: its options come third)
     fixings[k] = (...a) => {
       calls++;
-      const drawnIn = IN_PART.includes(k) ? material : IN_PLASTIC.includes(k) ? plastic : null;
-      if (drawnIn && (a[lead] === undefined || isOptions(a[lead])) && a[lead]?.material == null)
-        a[lead] = { material: drawnIn, ...a[lead] };
+      const drawnIn = handed(k),
+        ours = drawnIn && (a[lead] === undefined || isOptions(a[lead])) && a[lead]?.material == null;
+      if (ours) a[lead] = { ...a[lead], material: drawnIn };
       if (
         printed === false &&
         HOLES.includes(k) &&
@@ -96,7 +132,11 @@ export function designFixings({ sets, printer, material, ops, printed = true } =
         a[lead]?.printed == null
       )
         a[lead] = { printed: false, ...a[lead] };
-      return keep(f(...a));
+      const r = f(...a),
+        model = Array.isArray(r) ? null : (r?.model ?? r);
+      if (ours && drawnIn === byStrength && stand && Array.isArray(model?.findings))
+        model.findings = model.findings.map(notJudged);
+      return keep(r);
     };
   }
   // Each snap pin drawn, by its figures: recorded once it is drawn (one snapPin refuses is no pin), alike ones counted.

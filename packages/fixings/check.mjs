@@ -1331,10 +1331,11 @@ const materialRead = (F, fx, said) => {
 const HOLE_TOL = 1e-3; // mm: a hole's width read off a mesh, held against a head's or a thread's
 const NUTS = ['hex', 'square', 'lock'];
 
-// The hole @rulecad/fixings draws for the screw's thread, of a kind, or null where its rule set has none
-function holeDrawn(F, fx, kind) {
+// The hole @rulecad/fixings draws for the screw's thread, of a kind, or null where its rule set has none; in a plastic
+// where one is named, as a pilot or an insert's hole may be measured for one (x1c.pilot_m3_petg)
+function holeDrawn(F, fx, kind, plastic = null) {
   try {
-    return F.holeModel(fx, { kind });
+    return F.holeModel(fx, { kind, ...(plastic ? { material: plastic } : {}) });
   } catch (failed) {
     rethrowUnloaded(failed);
     return null;
@@ -1540,6 +1541,16 @@ function materialOf(J, m) {
     });
   }
   return { name, cls: p.role === 'reference' ? null : 'plastic', known: false };
+}
+
+// The plastic v.fixings draws a pilot or an insert's hole in a member for: its own where that was read as one, else the
+// joint's (a name nobody can read, or only the class); null for a metal, a beam or a part not printed
+function plasticOf(J, m) {
+  const p = m.parts[0];
+  if (J.beams[p.leaf] || p.role === 'reference') return null;
+  const got = materialOf(J, m);
+  if (got.cls !== 'plastic') return null;
+  return got.known && got.name !== 'plastic' ? got.name : (J.material ?? null);
 }
 
 /**
@@ -2014,7 +2025,7 @@ function endStage(J, S, say) {
     return STOP;
   }
   if (!end) return STOP;
-  const kinds = endKinds(J),
+  const kinds = endKinds(J, S),
     isClearance = isClearanceHole(J, end.d),
     endValues = { diameter: r3(end.d), depth: r3(end.depth) };
   const seatNut = end.pocket && !end.blind ? seatNutOf(J, end) : null;
@@ -2034,15 +2045,21 @@ function endStage(J, S, say) {
   } else if (J.wantNut || seatNut) endOnNut(J, S, say, { seatNut, isClearance, endValues });
   else return endInHole(J, S, say, { kinds, isClearance, endValues });
 }
-// The holes fixings draws for a screw to end in, each with the words for it
-function endKinds({ F, fx }) {
+// The holes fixings draws for a screw to end in, each with the words for it: a pilot and an insert's hole as v.fixings
+// draws them in the far part's own plastic, and, where the printer has a figure for that plastic, as it draws them for
+// a part that names none too (a design may ask for that one: material 'pla')
+function endKinds(J, { B }) {
+  const { F, fx } = J,
+    plastic = plasticOf(J, B);
   return [
     ['pilot', 'a pilot the screw forms its own thread in'],
     ['tap', 'a hole to tap'],
     ['insert', "a heat-set insert's hole"],
-  ]
-    .map(([kind, says]) => ({ kind, says, hole: holeDrawn(F, fx, kind) }))
-    .filter((c) => c.hole);
+  ].flatMap(([kind, says]) => {
+    const own = holeDrawn(F, fx, kind, kind === 'tap' ? null : plastic),
+      any = plastic && kind !== 'tap' ? holeDrawn(F, fx, kind) : null;
+    return [own, any?.diameter !== own?.diameter ? any : null].filter(Boolean).map((hole) => ({ kind, says, hole }));
+  });
 }
 // Whether a hole d mm across is the thread's clearance hole, as drawn
 const isClearanceHole = ({ clr, sizeTol }, d) =>
@@ -3140,7 +3157,8 @@ function seatTorqueSays(J, S, say, seat) {
 }
 // a printed bolt turned to a torque: its clamp held to what the bolt breaks at, fixings.load_margin times over
 function printedTorqueSays({ F, fx, form, material, torque }, { L, sc }, say, { st, want, torqueOf, turned }) {
-  const bolt = F.printedBoltModel(fx, { length: L, head: form, material, nut: boltMate(sc) }),
+  const bolt = F.printedBoltModel(fx, { length: L, head: form, material, ...boltNut(sc) }),
+    first = governsSays(bolt),
     ok = st.force * want <= bolt.breaking + 1e-9,
     // (down to the hundredth: rounded up, the most named would fail its own check)
     safe = Math.floor(torqueOf(bolt.breaking / want) * 100 + 1e-9) / 100;
@@ -3150,12 +3168,12 @@ function printedTorqueSays({ F, fx, form, material, torque }, { L, sc }, say, { 
     `${turned}: ` +
       (ok
         ? `${mm(+(bolt.breaking / st.force).toFixed(2))} times under the ${mm(bolt.breaking)} ` +
-          `N it breaks at (${bolt.governs})`
+          `N it breaks at (${first})`
         : (st.force <= bolt.breaking
-            ? `under the ${mm(bolt.breaking)} N it breaks at (${bolt.governs}), but not ${mm(want)} ` +
+            ? `under the ${mm(bolt.breaking)} N it breaks at (${first}), but not ${mm(want)} ` +
               `times (fixings.load_margin)`
-            : `more than the ${mm(bolt.breaking)} N it breaks at (${bolt.governs}): turning it ` +
-              `that far breaks it`) + `. Turn it to ${mm(safe)} N m at most, or snug by hand with no torque given`),
+            : `more than the ${mm(bolt.breaking)} N it breaks at (${first}): turning it ` + `that far breaks it`) +
+          `. Turn it to ${mm(safe)} N m at most, or snug by hand with no torque given`),
     {
       torque,
       force: st.force,
@@ -3368,6 +3386,29 @@ export const CODES = [...new Set(SCREW_STAGES.flatMap((st) => st.codes))];
  * @returns {'printed' | 'steel'}
  */
 export const boltMate = (sc) => (sc.endKind == null || sc.endKind === 'thread' ? 'printed' : 'steel');
+/**
+ * What a printed bolt turns in, as printedBoltModel takes it: boltMate's nut, and, where that is a thread printed in
+ * the part, what the part is made of, so its teeth and the bolt's each strip at their own strength (issue #995).
+ * @param {{ endKind?: string | null, intoMaterial?: string | null }} sc a screw followed (screwOf)
+ * @returns {{ nut: 'printed' | 'steel', nutMaterial?: string }}
+ */
+export function boltNut(sc) {
+  const nut = boltMate(sc);
+  return {
+    nut,
+    ...(nut === 'printed' && sc.endKind === 'thread' && sc.intoMaterial ? { nutMaterial: sc.intoMaterial } : {}),
+  };
+}
+/**
+ * What a printed bolt breaks by first, in a word: printedBoltModel's governs, and whose teeth strip where they are the
+ * part's.
+ * @param {{ governs: string, strip: { teeth: string, nutMaterial: string | null } }} bolt printedBoltModel's
+ * @returns {string}
+ */
+export const governsSays = (bolt) =>
+  bolt.governs === 'strip' && bolt.strip.teeth === 'nut' && bolt.strip.nutMaterial
+    ? `strip, the part's teeth in ${bolt.strip.nutMaterial}`
+    : bolt.governs;
 
 // ---------- a joint from plain data ----------
 /**

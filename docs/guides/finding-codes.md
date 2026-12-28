@@ -157,7 +157,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `motor.accel` | info, warn, fail | Whether a motor gives the torque the load takes at the acceleration and speed asked: short of it, the motor stalls. | Lower the acceleration or the speed, change the ratio, or use a stronger motor. |
 | `motor.axis` | pass, fail | A motor's shaft against the joint it drives: square to a belt's travel, or along a lead screw. | Turn the motor so its shaft lies as the finding says. |
 | `motor.driver` | pass, warn, fail | A motor's driver against the current it is set to; nothing is checked where no driver is named. | Name a bought driver item, and set the current within its rating. |
-| `motor.heat` | pass, warn | A motor's case temperature against the softening point of the printed part it is mounted on. | Lower the current, cool the motor, or mount it on a plastic that softens higher. |
+| `motor.heat` | pass, info, warn | A motor's case temperature against the softening point of the printed part it is mounted on; not checked where that plastic's rule set gives none. | Lower the current, cool the motor, or mount it on a plastic that softens higher; give a set with none a softening rule. |
 | `motor.holds` | pass, warn, fail | Whether a joint holds its load with the power off: a brake, a lead screw that locks, or nothing. | Add a brake, a lead screw that locks, or a counterweight. |
 | `motor.loads` | warn | A motor's loads are not all known, so its torque is not fully checked. | Give the masses and loads the finding names. |
 | `motor.model` | info | A motor of the assembly: its model, mass and what it drives. | Nothing to do: a note. |
@@ -166,7 +166,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `motor.torque` | pass, info, warn, fail | The torque a joint needs (through a gait, a task or its load), against what its motor gives, with the margin asked. | A stronger motor, more ratio, or less load. |
 | `name.clash` | refused | A project has an assembly and an object of the same name, so cad cannot tell which is meant. | Rename one of them. |
 | `object.exists` | refused | cad new was asked for an object that is already there. | Change its variables with cad set <project>/<name> name=value. |
-| `object.material` | warn | The object's own "material" is a name the kit does not know, so the part is judged as the project's plastic. | Name a material the kit has a rule set for (cad rules list names them), or add its set to rules/. |
+| `object.material` | info, warn | What the object's own "material" is read as, where that is not plain: a name the kit does not know (a warning: it is judged as the project's plastic), one read in part, "plastic" alone, or a metal, whose part is still drawn and checked as a print. | Name a material the kit has a rule set for (cad rules list names them), or add its set to rules/. |
 | `object.no-name` | warn | The object has no "name". | Give it the file's name, so links and releases say what it is. |
 | `optimise.memory` | refused | An optimisation would hold more memory than building a design may use, so it was not run during the build. Or CAD_OPTIMISE_MEMORY is not a number of megabytes. | Run it on its own first with cad optimise <project>/<object>: builds and checks then read the result it keeps. Or set CAD_OPTIMISE_MEMORY to a number of megabytes, 16 or more. |
 | `option.not-taken` | refused | An option was given that this command does not take. | Run cad help <command> for the options it takes. |
@@ -353,7 +353,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `magnet.pull` | info | A magnet's pull touching steel, and across the gap given (an estimate). | Nothing to do: a figure to read. |
 | `magnet.pullout` | pass, info, warn, fail | Whether a magnet pulls out of its pocket under its own pull: held by the floor, its press, or its glue. | A tighter press, crush ribs, glue, or the steel on the far side of the floor. |
 | `magnet.tolerance` | info | Magnets are sold within a tolerance as large as the press: a small one may drop in loose, a large one split it. | Use crush ribs (fit 'ribs') to take up the tolerance. |
-| `magnet.wall` | pass, warn, fail | The hoop stress a pressed magnet puts in its pocket's wall, against the plastic's strength. | A thicker wall, a looser press, or crush ribs. |
+| `magnet.wall` | pass, info, warn, fail | The hoop stress a pressed magnet puts in its pocket's wall, against the strength of a part whose material has one. | A thicker wall, a looser press, or crush ribs. |
 | `nutPocket.drawn` | info | How a nut pocket is drawn: across the flats and deep, from the nut's figures. | Nothing to do: the sizes to check on a test print. |
 | `nutPocket.printable` | pass | How a nut pocket prints in its direction: open above, or a roof that rises at 45°. | Nothing to do. |
 | `nutPocket.proud` | warn | The nut stands proud of a pocket shallower than the nut. | Deepen the pocket to the nut's height, or leave it if proud is wanted. |
@@ -366,7 +366,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `pin.printable` | pass | How a pin's hole prints in its direction. | Nothing to do. |
 | `pin.printed` | info | A printed pin's size is as close as the printer's. | Try the fit before relying on it. |
 | `pin.snap` | info | A snap pin's forces to push in and pull out, and the strain in its halves. | Nothing to do: figures to read. |
-| `pin.strain` | pass, fail | A snap pin's strain as it goes in, against its plastic's limit: over it the pin breaks. | A smaller barb, a longer slot, or a more flexible plastic, as the finding says. |
+| `pin.strain` | pass, info, fail | A snap pin's strain as it goes in, against its material's limit where that is known: over it the pin breaks. | A smaller barb, a longer slot, or a more flexible plastic, as the finding says. |
 | `pin.strength` | info, pass, warn, fail | What a pin carries across and along, against the load given and the margin asked. | A thicker pin, a stronger plastic, or less load; give load to have it checked. |
 | `pin.tolerance` | info | Filament is sold within a tolerance coarser than the fit asked. | Measure the reel the pin is cut from. |
 | `preload.force` | info | The clamp force a torque gives a screw, by its nut factor K. | Nothing to do: a figure to read. |

@@ -318,8 +318,9 @@ export const codes = {
     fix: "Use crush ribs (fit 'ribs') to take up the tolerance.",
   },
   'magnet.wall': {
-    levels: ['pass', 'warn', 'fail'],
-    meaning: "The hoop stress a pressed magnet puts in its pocket's wall, against the plastic's strength.",
+    levels: ['pass', 'info', 'warn', 'fail'],
+    meaning:
+      "The hoop stress a pressed magnet puts in its pocket's wall, against the strength of a part whose material has one.",
     fix: 'A thicker wall, a looser press, or crush ribs.',
   },
   'nutPocket.drawn': {
@@ -383,8 +384,9 @@ export const codes = {
     fix: 'Nothing to do: figures to read.',
   },
   'pin.strain': {
-    levels: ['pass', 'fail'],
-    meaning: "A snap pin's strain as it goes in, against its plastic's limit: over it the pin breaks.",
+    levels: ['pass', 'info', 'fail'],
+    meaning:
+      "A snap pin's strain as it goes in, against its material's limit where that is known: over it the pin breaks.",
     fix: 'A smaller barb, a longer slot, or a more flexible plastic, as the finding says.',
   },
   'pin.strength': {

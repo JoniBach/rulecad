@@ -22,7 +22,7 @@ import { rawNumbers, rawFindings } from './raw-numbers.mjs';
 import { problemFile } from './optimise.mjs';
 import { checkAssembly as assemblyChecks, sweep } from './assembly.mjs';
 import { analyses } from './analyses.mjs';
-import { readMaterial, projectMaterial } from './materials.mjs';
+import { readMaterial, projectMaterial, anyPlastic } from './materials.mjs';
 import { MATERIALS, MATERIAL_CLASSES } from '@rulecad/fixings';
 
 /** @typedef {import('../finding-type.mjs').Finding} Finding */
@@ -220,19 +220,46 @@ export function openFails(x) {
   };
 }
 
-// object.material: an object that names a material nobody can read is judged and drawn for in the project's plastic, and
-// weighed at a density assumed, so it is said rather than taken for either without a word (issue #995)
-function materialUnread(project, said) {
-  if (typeof said !== 'string' || !said.trim()) return [];
-  const mat = readMaterial(said),
-    stands = projectMaterial(project);
-  if (mat.known) return [];
+// object.material: what an object's own material was read as, where that is not plain (issue #995). A name nobody can
+// read is judged and drawn for in the project's plastic, and weighed at a density assumed, so it is warned of; a name
+// read in part, "plastic" alone, and a metal, whose part the kit still draws and checks as a print, are said
+function materialSays(project, named) {
+  const said = typeof named === 'string' ? named.trim() : '',
+    stands = projectMaterial(project),
+    mat = said ? readMaterial(said) : stands,
+    its = `its "material" is "${said}"`,
+    note = (text) => ({ level: 'info', code: 'object.material', text, refs: { material: mat.name } });
+  if (!said && mat.printed) return [];
+  if (anyPlastic(mat))
+    return [
+      {
+        ...note(`${its}, which names no plastic: it is judged and weighed as ${stands.name}, the project's`),
+        refs: { material: stands.name },
+      },
+    ];
+  if (mat.known)
+    return [
+      ...(said && mat.partly
+        ? [
+            note(
+              `${its}, read as ${mat.name}: the rest of the name is not judged, so if it differs give it a rule set of its own in rules/`,
+            ),
+          ]
+        : []),
+      ...(mat.printed
+        ? []
+        : [
+            note(
+              `${mat.name} is a metal, and the part is still drawn and checked as a print: its holes take the printer's hole compensation, a press fit is sized for a plastic, and overhangs and the bed are the printer's. Set those sizes for how it will be made${mat.assumed ? `. ${mat.assumed}` : ''}`,
+            ),
+          ]),
+    ];
   return [
     {
       level: 'warn',
       code: 'object.material',
-      text: `its "material" is "${said.trim()}", which is no material the kit knows: what is judged in it is judged as ${stands.name}, the project's, and it is weighed at ${mat.density} g/cm³, assumed. Name a rule set of the kit's or the workspace's (${MATERIALS.join(', ')}) or a class (${MATERIAL_CLASSES.join(', ')})`,
-      card: `material "${said.trim()}" not known`,
+      text: `${its}, which is no material the kit knows: what is judged in it is judged as ${stands.name}, the project's, and it is weighed at ${mat.density} g/cm³, assumed. Name a rule set of the kit's or the workspace's (cad rules list names them: ${MATERIALS.join(', ')} and others), or a metal's class (${MATERIAL_CLASSES.filter((c) => c !== 'plastic').join(', ')})`,
+      card: `material "${said}" not known`,
       values: { density: mat.density },
       refs: { material: stands.name },
     },
@@ -255,7 +282,7 @@ async function madeFindings(d, b, tag, how) {
     ...(b.mechanism?.findings || []), // a lamina mechanism's own: it prints free, stops, holds, clears in every state
     ...(b.fixings || []), // what v.fixings drew: each hole and seat, what it was drawn to and the rule it rests on
     ...(b.seats || []), // what v.shapes' seat helpers drew (a shaft's bore, a bearing's pocket), as v.fixings's
-    ...(b.object.role === 'reference' ? [] : materialUnread(d.project, b.object.material)),
+    ...(b.object.role === 'reference' ? [] : materialSays(d.project, b.object.material)),
     // each snap pin the design drew itself, held to the strain a named pin is, in the object's own material (issue #752)
     ...(b.pins
       ? (await import('./drawn-pins.mjs')).drawnPins(
