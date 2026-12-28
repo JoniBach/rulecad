@@ -31,7 +31,7 @@ and touches nothing else in the file. If you turn back to an earlier cad, that o
 - `cad plates --json` and `cad kit --json` give `kept`, `renamed` (an edited plate moved to a free name, as an object
   now has its own) and `off` (parts on no plate). A plate has `edited` where you edited it, `recheck` where it stood and
   was checked again, and `gap` where it was laid out with another gap than this run's.
-- **Two parts of a plate too near each other are warned of** (`print.first-layer`), by `cad kit`, and by `cad plates`
+- **Two parts of a plate too near each other are warned of** (`plate.near`), by `cad kit`, and by `cad plates`
   where it packs or checks a plate. The warning names both parts, how far apart they are and what the printer needs.
   Each part was looked at alone before, so two parts 0.04 mm apart passed. `cad check` of a plate still does that.
 

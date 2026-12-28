@@ -634,7 +634,7 @@ export async function checkPlate(ref) {
     ...near.map(({ a, b, gap, need, at }) => ({
       level: 'warn',
       text: `on the first layer, ${a} and ${b} are ${mm(gap)} mm apart at (${mm(at[0])}, ${mm(at[1])}), and this printer needs ${mm(need)} mm: nearer than that they print as one. Move them apart on the plate`,
-      code: 'print.first-layer',
+      code: 'plate.near',
       refs: { items: [a, b] },
       at,
       values: { gap, need },

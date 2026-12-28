@@ -739,7 +739,7 @@ test('cad plates: with another printer or another gap, an edited plate stands wh
     r = run(cad);
     assert.ok(r.gap > 2);
     assert.equal(read(ws, 'box-base-1'), mine);
-    const near = (x) => x.checks[0].findings.filter((f) => f.code === 'print.first-layer' && f.level === 'warn');
+    const near = (x) => x.checks[0].findings.filter((f) => f.code === 'plate.near');
     assert.deepEqual(near(r), [], 'its parts are far apart');
     // where its parts stand nearer than that printer needs, it stands, and that is said with both gaps
     const tight = edit(ws, 'box-base-1', (p) => {
@@ -884,9 +884,9 @@ test('cad plates: a plate from an earlier cad stands on the first run, edited or
         item(p, 'block').at = [0, 0, 0];
         item(p, 'lid').at = [(wide.block + wide.lid) / 2 + gap, 0, 0];
       });
-      const r = run(cad);
+      const now = run(cad);
       // (the first run checks it: which printer it was last checked for, that cad did not note)
-      return [r.kept.map((k) => k.why), r.checks.length];
+      return [now.kept.map((k) => k.why), now.checks.length];
     };
     assert.deepEqual(apart(0.7), [[], 1]);
     assert.deepEqual(apart(0.3), [['its parts are now too near each other'], 1]);
