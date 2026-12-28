@@ -58,8 +58,11 @@ const plainFile = (f) => {
     return e.code === 'ENOENT' && host.exists(f) && !host.list(f).length;
   }
 };
-// A path where it really is, or as it is where that can't be told (a workspace kept in memory has no links)
-const realOf = (f) => {
+/**
+ * A path where it really is, or as it is where that can't be told (a workspace kept in memory has no links).
+ * @param {string} f @returns {string}
+ */
+export const realOf = (f) => {
   try {
     return fs.realpathSync(f);
   } catch {
