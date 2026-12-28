@@ -97,7 +97,7 @@ export async function ready() {
  * Loops as a CrossSection, read by the nonzero rule: a loop encloses solid whichever way round it runs, as a design may
  * draw it. Never `new CrossSection(loops)`: that reads them by the positive rule, which leaves out a clockwise outline
  * without a word. The caller deletes it.
- * @param {number[][][]} loops
+ * @param {number[][][]} loops @returns {{ delete: () => void, extrude: (height: number) => object, area: () => number }}
  */
 export const section = (loops) => W.CrossSection.nonZero(loops);
 export const empty = (a) => !a || !a.length;
