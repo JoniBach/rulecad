@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { verdict, readJobs } from '../scripts/ci-verdict.mjs';
@@ -493,7 +493,7 @@ test('a release whose own run can never pass is left to the oldest later commit 
 });
 
 test('what a commit has yet to publish is read from its own files and its parent, whatever is checked out', (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-rerun-'));
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'ci-rerun-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const git = (...a) =>
     execFileSync('git', a, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
