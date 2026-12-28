@@ -1,10 +1,13 @@
 // cad remove of an object's variable is refused while an assembly's expression or pose, or another object, still reads
 // it, naming each place (issue #866). Before, only the object itself and the items that set the variable were looked
-// at, so the edit went through and the next cad check failed.
+// at, so the edit went through and the next cad check failed. In code only `v.<name>` in the object's own .js was seen, not
+// a variable read in a file it imports, unpacked into a name of its own, or read from a copy (issue #1000; the forms of
+// code one by one are in variable-reads.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { workspace, object, write, testDesign } from './helpers.mjs';
 
 const mm = (value, rule) => ({ value, unit: 'mm', rule }),
@@ -161,4 +164,101 @@ test("a repeat that gives each copy the variable, and a motor's or a bought part
   } finally {
     done();
   }
+});
+
+// ---------- what code reads (issue #1000) ----------
+// The far post's .js written another way: `code` is its text after the import of JSCAD. `lift` is read or not by it.
+const JSCAD = "import jscad from '@jscad/modeling'\n",
+  SOLID = 'jscad.primitives.cuboid({ size: [w, w, h], center: [0, 0, h / 2] })';
+const js = (ws, name, text) => fs.writeFileSync(path.join(ws, 'projects/home', name), text);
+
+test('a variable read in a file the design imports stays, the file and the line named; one read nowhere still goes', () => {
+  const { ws, cad, readers, done } = posts();
+  try {
+    js(
+      ws,
+      'objects/far-post.js',
+      `${JSCAD}import { layout } from '../layout.mjs'\nexport function main (v) { return layout(v) }\n`,
+    );
+    js(ws, 'layout.mjs', `import { tall } from './tall.mjs'\nexport function layout (p) {\n  return tall(p.w, p)\n}\n`);
+    js(
+      ws,
+      'tall.mjs',
+      `${JSCAD}export const tall = (w, all) => {\n  const h = all.h + all.lift\n  return ${SOLID}\n}\n`,
+    );
+    assert.deepEqual(readers(), ['projects/home/tall.mjs, which far-post.js imports, reads v.lift on line 3']);
+    // --dry-run says the same
+    const dry = cad.run('remove', 'home/far-post', 'lift', '--dry-run', '--json');
+    assert.equal(dry.json.error.code, 'var.referenced', dry.out);
+    // nothing reads it: it goes, and the check still passes
+    js(
+      ws,
+      'tall.mjs',
+      `${JSCAD}export const tall = (w, all) => {\n  const h = all.h // (not all.lift)\n  return ${SOLID}\n}\n`,
+    );
+    cad('remove', 'home/far-post', 'lift');
+    assert.deepEqual(
+      cad.findings('check', 'home/far-post', '--json').filter((x) => x.level === 'fail'),
+      [],
+    );
+  } finally {
+    done();
+  }
+});
+
+test('a variable another object reads from a copy of the values, in its own code or a file it imports, stays', () => {
+  const { ws, readers, goes, done } = posts();
+  try {
+    const user = (name, code) =>
+      object(ws, `home/${name}`, { uses: ['home/far-post'], variables: { t: mm(3, 'Thick') } }, `${JSCAD}${code}`);
+    // no guard on a copy: with no lift, its p.lift > v.t is false, and the part comes out another shape with nothing said
+    user(
+      'lid',
+      `export function main (v) {\n  const p = { ...v['far-post'] }, w = p.w, h = p.lift > v.t ? p.w : p.h\n  return ${SOLID}\n}\n`,
+    );
+    assert.deepEqual(readers(), ['home/lid.js reads v.far-post.lift on line 3']);
+    js(
+      ws,
+      'objects/parts.js',
+      `${JSCAD}export function parts (v) {\n  const { w, h } = v\n  return { cap: () => ${SOLID}, low: v.lift }\n}\n`,
+    );
+    user(
+      'lid',
+      `import { parts } from './parts.js'\nexport function main (v) { return parts({ ...v['far-post'], ops: v.ops }).cap() }\n`,
+    );
+    assert.deepEqual(readers(), [
+      'projects/home/objects/parts.js, which home/lid.js imports, reads v.far-post.lift on line 4',
+    ]);
+    // handed whole to a package, it may be read there: refused, and the line said
+    user('lid', `export function main (v) { return v.shapes.box({ ...v['far-post'] }) }\n`);
+    assert.deepEqual(readers(), [
+      'cad cannot follow v.far-post past line 2 of home/lid.js, so v.far-post.lift may be read there',
+    ]);
+    // read only for other variables, it goes
+    user('lid', `export function main (v) {\n  const { w, h } = { ...v['far-post'] }\n  return ${SOLID}\n}\n`);
+    goes();
+  } finally {
+    done();
+  }
+});
+
+test("the kit's own designs that read a variable in a file they share: the shoulder-pips from a copy of pip's, pip and the sampler from their own", async () => {
+  const { variableReads } = await import('../lib/variable-reads.mjs'),
+    bench = fileURLToPath(new URL('../../../examples/bench/projects/', import.meta.url)),
+    at = (project, name, ...steps) =>
+      variableReads(path.join(bench, project, 'objects', `${name}.js`), path.join(bench, project), steps).map(
+        (x) => `${path.basename(x.file)}:${x.lost ? 'lost' : 'read'}`,
+      );
+  assert.deepEqual(new Set(at('benchmarks', 'pip', 'plate')), new Set(['shoulder-pip-parts.js:read']));
+  // (pip hands its variables to pipScrews alone, which reads no half_turn; the five designs' pipParts does)
+  assert.deepEqual(at('benchmarks', 'pip', 'half_turn'), []);
+  for (const name of ['', '-housing', '-sun', '-planet', '-output'].map((x) => `shoulder-pip${x}`))
+    assert.deepEqual(
+      new Set(at('benchmarks', name, 'pip', 'half_turn')),
+      new Set(['shoulder-pip-parts.js:read']),
+      name,
+    );
+  assert.deepEqual(new Set(at('gears', 'sampler', 'rack_teeth')), new Set(['sampler-layout.mjs:read']));
+  assert.deepEqual(at('gears', 'sampler', 'not_a_variable'), []);
+  assert.deepEqual(at('benchmarks', 'shoulder-pip', 'pip', 'not_a_variable'), []);
 });

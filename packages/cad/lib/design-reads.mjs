@@ -59,7 +59,7 @@ const plainFile = (f) => {
   }
 };
 // A path where it really is, or as it is where that can't be told (a workspace kept in memory has no links)
-const realOf = (f) => {
+export const realOf = (f) => {
   try {
     return fs.realpathSync(f);
   } catch {
