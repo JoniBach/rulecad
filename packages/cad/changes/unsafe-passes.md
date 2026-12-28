@@ -19,11 +19,16 @@ bump: minor
 - `joint.moment` holds two bearings named at one place to their rating where nothing tips them. It passed them at "NaN
   times over", whatever they were rated for.
 - **A screw's head, a washer or a nut seated on a large part no longer overlaps it by a hair.** With Manifold, a nut on
-  the face of a plate 150 mm wide failed "no parts overlap" by 0.017 mm³, over a depth of about a ten-thousandth of a
-  millimetre. The hardware was placed from a copy of the part rounded to a grid that grows with the part, and the overlap
+  the face of a plate 150 mm wide failed "no parts overlap" by 0.017 mm³, over a depth of about 0.0002
+  mm. The hardware was placed from a copy of the part rounded to a grid that grows with the part, and the overlap
   check reads the part as it was drawn. Both now read the part as drawn. Nothing is let pass that was not before: a
-  nut drawn 0.02 mm into its part still fails. The hardware's place moves by up to a few thousandths of a millimetre
+  nut drawn 0.02 mm into its part still fails. The hardware's place moves by about a thousandth of a millimetre at
+  most on a plate of 400 mm
   (#1001).
+- **The screw chosen for a joint no longer depends on how large the part is.** An M5 screw through a 20 mm beam into
+  another's end is an M5x30. On a beam 300 or 500 mm long the same rounding read 20.002 mm and chose an M5x35, and on
+  one 200 or 400 mm long an M5x30. Look at your order list if a screw is chosen for you: a length may move by one step
+  sold, and a figure such as a hole's size by 0.001 mm.
 - `shaft.hoop` gives its stress, the strength and the wall in `values` when it passes too.
 
 ### Printed sizes that moved
