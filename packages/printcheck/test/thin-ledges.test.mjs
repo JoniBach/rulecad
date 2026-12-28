@@ -185,6 +185,28 @@ test('what is held from two sides stays a bridge, however it is cut: a slot, a s
   }
 });
 
+test('a strap too long to bridge, to a post narrower than itself, is a bridge too wide, and not a ledge at its sides', () => {
+  for (const [half, step] of [2, 1.5, 1].flatMap((h) => [1, 0.5].map((s) => [h, s]))) {
+    const strap = grid(0, -3, 20, 3, step),
+      held = (a, b) => onLine(0, 0)(a, b) || (onLine(0, 20)(a, b) && Math.max(Math.abs(a[1]), Math.abs(b[1])) <= half);
+    assert.equal(ledges(strap, held), 0, `a post ${2 * half} mm wide, ${step} mm squares`);
+    assert.ok(Math.abs(widest(strap, held) - 20) < 0.5);
+  }
+  // (held at the wall alone it is a ledge, and says so)
+  assert.equal(ledges(grid(0, -3, 20, 3, 1), onLine(0, 0)), 20);
+});
+
+test('a ring held at its outside is a ledge round its hole, wider or narrower than half a bridge', () => {
+  const round = (r) =>
+    Array.from({ length: 48 }, (_, i) => [r * Math.cos((i * Math.PI) / 24), r * Math.sin((i * Math.PI) / 24), 0]);
+  for (const wide of [1, 2, 3, 6]) {
+    const [out, hole] = [round(6 + wide), round(6)],
+      ring = out.map((a, i) => [a, hole[i], hole[(i + 1) % 48], out[(i + 1) % 48]]),
+      reach = ledges(ring, (a, b) => Math.min(Math.hypot(a[0], a[1]), Math.hypot(b[0], b[1])) > 6 + wide - 1e-6);
+    assert.ok(Math.abs(reach - wide) < 0.05, `a ring ${wide} mm wide: ${reach}`);
+  }
+});
+
 test('a recess 2 mm deep and 60 mm long is a ledge: its two ends are too far apart to lay a line between', () => {
   const held = (long) => (a, b) => onLine(1, 0)(a, b) || onLine(0, 0)(a, b) || onLine(0, long)(a, b);
   for (const step of [1, 0.5]) {

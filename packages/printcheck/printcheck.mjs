@@ -1306,10 +1306,10 @@ function outside(p, tops, budget) {
 const hairOf = (area) => Math.max(1e-3, 1e-3 * area);
 
 // Each flat underside against the flat tops a support gap below it (no more than `near` mm), seen from above. Sets on
-// each: covered, the area of it that lies over a top (mm²); tops, those tops' faces; close, those nearer than `half` a
-// gap, each { top, area, gap }, joined, how much of what is covered lies over them, and gaps, how far off the others
-// are; whole, whether all of it is over a top (but for a hairline); and, where it is held in part, rest: what is left of it outside every top, as convex pieces,
-// for the bridge and ledge checks to measure. The tops' shares of it are summed first, which is right while they lie
+// each: covered, the area of it that lies over a top (mm²); tops, those tops' faces; close, those nearer than `half`
+// a gap, each { top, area, gap }; joined, how much of what is covered lies over those; gaps, how far off the others
+// are; whole, whether all of it is over a top (but for a hairline); and, where it is held in part, rest: what is left
+// of it outside every top, as convex pieces, for the bridge and ledge checks to measure. The tops' shares of it are summed first, which is right while they lie
 // side by side, as one solid's faces do. Where the sum leaves some of it bare, or comes to more than all of it (tops
 // lying over each other, as two solids not joined into one have, would be counted twice over), the underside is cut by
 // each top in turn instead, and what is left is measured. That work is counted, the cutting and then the measuring of
@@ -1514,12 +1514,14 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null,
     // another, so a point is part of a bridge when a straight line through it meets a support on each side (heldAcross).
     // Where none does it hangs out past the last of them, a ledge reaching `first`; so it does where the only lines
     // are longer than the printer can bridge (far: a long shallow lip held at its two ends), unless the whole
-    // underside is too wide a bridge, which the span says. Both are read from where the supports are, never from how
+    // underside is too wide a bridge, which the span says: so it does where an edge no line crosses, as the
+    // sides of a strap from a wall to a round post, hangs no more than a print line further out than the rest. Both are read from where the supports are, never from how
     // many pieces their edges are drawn in (#1011). (Only a point further out than the longest ledge so far can be the
     // next longest: the lines are looked for from those alone)
-    if (first <= 1e-9 || first <= least || first <= reach) return;
+    if (first <= 1e-9 || first <= least) return;
+    if (first <= reach && !(2 * first > bridge && first > far && first > reach - line)) return;
     const lines = heldAcross(pt, ends, first, bridge + 1e-3);
-    if (lines === 'no') [reach, where] = [first, pt];
+    if (lines === 'no' && first > reach) [reach, where] = [first, pt];
     if (lines === 'too far' && first > far) [far, farAt] = [first, pt];
   };
   // Points spread over a face, n steps along each side of each of its triangles
@@ -1550,6 +1552,7 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null,
   // hole), measured by its own width, or it is not, and then the line round the hole hangs out from the nearest
   // support: a ledge reaching as far (as wide as the ring, round a counterbore).
   const holes = freeHoles(polys, edges, count, held, line);
+  let round = 0;
   if (holes.length) {
     const reachOf = (pt) => (onTop(pt) ? 0 : Math.min(...supports.map((s) => nearest(pt, s).d)));
     // The widest circle in the seat with its holes filled in: measured at the middle of the hole straight across from
@@ -1565,15 +1568,17 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null,
         for (let t = 0; t <= n; t++) {
           const pt = [a[0] + ((b[0] - a[0]) * t) / n, a[1] + ((b[1] - a[1]) * t) / n],
             d = reachOf(pt);
-          if (d > reach) {
-            reach = d;
-            where = pt;
-          }
+          if (d > round) round = d;
+          if (d > reach) [reach, where] = [d, pt];
         }
       }
   }
+  if (2 * best > bridge + 1e-3)
+    return far > Math.max(reach - line, round + 0.01)
+      ? { span: 2 * best, reach: 0, where: null, ends: false }
+      : { span: 2 * best, reach, where, ends: false };
   // (no further by a hair is the same ledge, held on one side: the line round a hole, above)
-  return far > reach + 0.01 && 2 * best <= bridge + 1e-3
+  return far > reach + 0.01
     ? { span: 2 * best, reach: far, where: farAt, ends: true }
     : { span: 2 * best, reach, where, ends: false };
 }
