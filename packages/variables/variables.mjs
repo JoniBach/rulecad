@@ -36,7 +36,10 @@ const fail = (code, message, path) => Object.assign(new Error(message), { code, 
  * @returns {never}
  */
 export function refuse(code, text, { field, got, ...more }) {
-  throw Object.assign(new Error(text), { code, field, got, ...more });
+  const e = Object.assign(new Error(text), { code, field, got, ...more });
+  // (a stack keeps ten calls: this one is left out, so there is room for the line of the design that asked)
+  Error.captureStackTrace?.(e, refuse);
+  throw e;
 }
 // An expression refused: `src` as it was given
 const unread = (src, text, more = {}) => refuse('var.expression', text, { field: 'src', got: src, ...more });
@@ -48,7 +51,8 @@ const wants = (ok, what, field, want, got) => {
   if (!ok) refuse('var.input', `${what}: ${want} (got ${kindOf(got)})`, { field, got });
 };
 const DEFINITION = 'give the variable as its JSON has it, { value, choice, type }',
-  OPTIONS = 'its options are an object, or left out';
+  OPTIONS = 'its options are an object, or left out',
+  SETS = "sets is a list of rule sets' names, or left out";
 
 /**
  * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
@@ -83,7 +87,13 @@ export function checkName(name, d, v) {
   wants(d != null, 'checkName', 'd', DEFINITION, d);
   const s = String(v),
     opts = options(d),
-    match = opts?.find((o) => String(o) === s);
+    listed = opts == null || Array.isArray(opts);
+  if (!listed)
+    refuse('var.input', `checkName: ${name}'s choice is a list of the names it may hold (got ${kindOf(opts)})`, {
+      field: 'd.choice',
+      got: opts,
+    });
+  const match = opts?.find((o) => String(o) === s);
   const at = { field: String(name), got: v };
   if (opts && match === undefined) refuse('var.choice', `${name} is one of ${opts.join(', ')} (got "${s}")`, at);
   if (!opts && s.length > (d.max ?? 16)) refuse('var.choice', `${name} is at most ${d.max ?? 16} characters`, at);
@@ -114,7 +124,7 @@ const LONGEST = 10000,
 // An expression as an error message shows it: whole when short, else its start
 const shortly = (src) => {
   if (typeof src === 'string') return JSON.stringify(src.length > 60 ? `${src.slice(0, 60)}…` : src);
-  const j = JSON.stringify(src); // (a list)
+  const j = JSON.stringify(src) ?? String(src); // (a list, or what is no value at all)
   return j.length > 60 ? `${j.slice(0, 60)}…` : j;
 };
 const tooLong = (src, text) => refuse('var.too-long', text, { field: 'src', got: src });
@@ -246,6 +256,8 @@ function alongSum(x, walk, step) {
   return v;
 }
 
+// With no lookup, no name has a value
+const noValue = (name) => refuse('var.unknown', `no value for "${name}"`, { field: name });
 // evaluate("line * 3", lookup) -> number. lookup(name) gives a name's value.
 /**
  * One expression: + - * / and brackets, min, max, round, sind, cosd, tand, over numbers and names. Never runs code.
@@ -258,17 +270,15 @@ function alongSum(x, walk, step) {
  * (pla-prusament, 28byj48), so "pla-prusament.strength_z" is one name
  * @returns {number}
  */
-export function evaluate(
-  src,
-  lookup = (name) => refuse('var.unknown', `no value for "${name}"`, { field: name }),
-  opts = {},
-) {
+export function evaluate(src, lookup = noValue, opts = {}) {
   wants(opts !== null, 'evaluate', 'opts', OPTIONS, opts);
   const { sets = [] } = opts;
+  wants(Array.isArray(sets), 'evaluate', 'opts.sets', SETS, sets);
   if (typeof src === 'number') {
     if (!Number.isFinite(src)) unread(src, 'is not a finite number');
     return src;
   }
+  let asking = false; // (while the caller's lookup runs: an error out of it is the caller's own)
   const walk = (x, list = false) => {
     // list: inside min() or max(), where a name may be a list rule
     if (x.n != null) return x.n;
@@ -280,8 +290,10 @@ export function evaluate(
         'give a function of a name that gives its value',
         lookup,
       );
+      asking = lookup !== noValue;
       const v = lookup(x.id),
         at = { field: x.id, got: v };
+      asking = false;
       if (Array.isArray(v) && !list)
         refuse('var.list', `"${x.id}" is a list: take min(${x.id}) or max(${x.id}), or read it in the design`, at);
       if (typeof v === 'string')
@@ -297,13 +309,17 @@ export function evaluate(
         unread(src, `round(${args[0]}, 0): the step to round to is 0: give a step above 0, such as 0.5`);
       return FNS[x.fn](...args);
     }
-    return alongSum(
-      x,
-      (y) => walk(y),
-      (a, b, op) => (op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : a / b),
-    );
+    return alongSum(x, walk, (a, b, op) => (op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : a / b));
   };
-  const v = walk(parse(src, setNames(sets)));
+  let v;
+  try {
+    v = walk(parse(src, setNames(sets)));
+  } catch (e) {
+    // Reading an expression goes many calls deep, and a stack keeps ten: what is refused here is told as from the line
+    // that called evaluate, so cad check can name that line of a design
+    if (!asking) Error.captureStackTrace?.(e, evaluate);
+    throw e;
+  }
   if (!Number.isFinite(v)) unread(src, 'is not a finite number');
   return v;
 }
@@ -412,6 +428,7 @@ const combine = (a, b, sign) => {
 export function unitsOf(src, unitOf, opts = {}) {
   wants(opts !== null, 'unitsOf', 'opts', OPTIONS, opts);
   const { sets = [] } = opts;
+  wants(Array.isArray(sets), 'unitsOf', 'opts.sets', SETS, sets);
   if (typeof src === 'number') return { unit: null, problems: [] };
   let tree;
   try {
@@ -582,6 +599,15 @@ export function resolve(object, opts = {}) {
   wants(object != null, 'resolve', 'object', "give the design's JSON, { uses, variables }", object);
   wants(opts !== null, 'resolve', 'opts', OPTIONS, opts);
   const { sets = {}, set = {}, display = {}, load, printer } = opts;
+  wants(
+    !object.uses || Array.isArray(object.uses),
+    'resolve',
+    'uses',
+    "uses is a list of rule sets' names",
+    object.uses,
+  );
+  wants(set !== null, 'resolve', 'opts.set', 'set is an object, { name: value }, or left out', set);
+  wants(display !== null, 'resolve', 'opts.display', 'display is an object, { name: value }, or left out', display);
   // Names are looked up as an object's own, never inherited: a name nobody defined (toString) is unknown, not
   // whatever every object happens to carry (and __proto__, constructor and prototype are refused as names: sameNames)
   const own = (o, k) => (o != null && Object.hasOwn(o, k) ? o[k] : undefined);
@@ -625,6 +651,17 @@ export function resolve(object, opts = {}) {
         `"${name}" is a rule set in uses and a variable too: rename the variable, so each name means one thing`,
         `variables.${own(vars, name) ? name : name.replace(/-/g, '_')}`,
       );
+  // A name's value held to the names it may be. Where the fault is in the object's own JSON (the variable's value, or a
+  // choice that is no list) the refusal says where; a wrong name handed in (set, display) has no place there
+  const named = (name, d, v) => {
+    try {
+      return checkName(name, d, v);
+    } catch (e) {
+      if (e.code !== 'var.choice') e.path = `variables.${name}.choice`;
+      else if (v === d.value) e.path = `variables.${name}.value`;
+      throw e;
+    }
+  };
   // A tweak range's ends are plain numbers. An end written as an expression ("wall * 2") would be compared as text
   // below, and a number is never smaller or larger than text, so every value set would pass: refuse it by name, set or
   // not, as the object schema does (issue #756)
@@ -649,7 +686,7 @@ export function resolve(object, opts = {}) {
         `variables.${k}`,
       );
     if (isName(d)) {
-      checkName(k, d, v);
+      named(k, d, v);
       continue;
     }
     if (!d.tweak)
@@ -726,7 +763,7 @@ export function resolve(object, opts = {}) {
         given = Object.hasOwn(set, name);
       if (isName(d)) {
         busy.delete(name);
-        const c = checkName(name, d, shown ? display[name] : given ? set[name] : d.value);
+        const c = named(name, d, shown ? display[name] : given ? set[name] : d.value);
         done.set(name, c);
         return c;
       }
@@ -913,7 +950,34 @@ export function checkRuleSet(set, vocabulary) {
     f('rules.shape', 'it has no rules');
     return out;
   }
+  const given = (ok, field, want) =>
+    wants(
+      ok(vocabulary[field]),
+      'checkRuleSet',
+      `vocabulary.${field}`,
+      `vocabulary.${field} is ${want}`,
+      vocabulary[field],
+    );
+  given(Array.isArray, 'units', 'a list of units');
+  if (set.part) {
+    const object = (x) => x != null && typeof x === 'object';
+    given(Array.isArray, 'prefixes', 'a list of what names start with');
+    given(object, 'fields', 'an object, { name: { unit, choice, list } }');
+    given(object, 'parts', 'an object, { part: [names] }');
+    const names = parts[set.part];
+    wants(
+      !names || Array.isArray(names),
+      'checkRuleSet',
+      `vocabulary.parts.${set.part}`,
+      `vocabulary.parts.${set.part} is a list of the rules it needs`,
+      names,
+    );
+  }
   for (const [name, r] of Object.entries(rules)) {
+    if (r == null) {
+      f('rules.value', `${name} has no value`, name);
+      continue;
+    }
     const list = Array.isArray(r.value);
     if (!(list ? r.value.length && r.value.every(finite) : finite(r.value) || (typeof r.value === 'string' && r.value)))
       f(

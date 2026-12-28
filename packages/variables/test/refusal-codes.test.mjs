@@ -117,6 +117,72 @@ const WRONG = [
   ['fit', { choice: ['press'] }, null],
 ];
 
+// A sound call with one thing inside an argument wrong: [the call, the field refused, the value got]
+const WITHIN = [
+  [() => evaluate('a*2', () => 1, { sets: 'x1c' }), 'opts.sets', 'x1c'],
+  [() => variables.unitsOf('a*2', () => 'mm', { sets: 'x1c' }), 'opts.sets', 'x1c'],
+  [() => checkName('fit', { choice: 'press' }, 'press'), 'd.choice', 'press'],
+  [() => resolve({ uses: 'm3', variables: {} }), 'uses', 'm3'],
+  [() => resolve({ variables: {} }, { set: null }), 'opts.set', null],
+  [() => resolve({ variables: { w: { value: 1 } } }, { display: null }), 'opts.display', null],
+  [() => variables.checkRuleSet({ rules: { a: { value: 1 } } }, {}), 'vocabulary.units', undefined],
+  [
+    () => variables.checkRuleSet({ part: 'motor', rules: { a: { value: 1 } } }, { units: ['mm'] }),
+    'vocabulary.prefixes',
+    undefined,
+  ],
+  [
+    () =>
+      variables.checkRuleSet(
+        { part: 'motor', rules: { a: { value: 1 } } },
+        { units: ['mm'], prefixes: [], fields: {}, parts: { motor: 5 } },
+      ),
+    'vocabulary.parts.motor',
+    5,
+  ],
+];
+
+test('one thing wrong inside an argument is refused by its name, never a raw TypeError', () => {
+  for (const [f, field, got] of WITHIN) {
+    const e = caught(f);
+    assert.deepEqual([e.code, e.field, e.got], ['var.input', field, got], e.message);
+  }
+  // a rule that is nothing is a finding, as a rule with no value is
+  const found = variables.checkRuleSet({ rules: { a: null } }, { units: ['mm'] });
+  assert.deepEqual(
+    found.map((f) => [f.code, f.rule]),
+    [['rules.value', 'a']],
+  );
+});
+
+test('the stack of a refusal starts at the line that called evaluate, however deep the expression nests', () => {
+  const lookup = (n) => ({ list: [1, 2], word: 'radial' })[n] ?? 1;
+  for (const src of ['w +', '(w + 2', '-(1 + (2 * (3 - (4 +', '1+(2+(3+(4+(5+list))))', '1+(2+(3+(4+(5+word))))'])
+    assert.match(caught(() => evaluate(src, lookup)).stack.split('\n    at ')[1], /refusal-codes\.test\.mjs/, src);
+  assert.match(caught(() => evaluate('1+(2+(3+(4+(5+b))))')).stack.split('\n    at ')[1], /refusal-codes\.test\.mjs/);
+  // an error out of the caller's own lookup is the caller's, and keeps its stack
+  const broken = new Error('no such figure'),
+    { stack } = broken;
+  assert.equal(
+    caught(() =>
+      evaluate('1 + b', () => {
+        throw broken;
+      }),
+    ).stack,
+    stack,
+  );
+});
+
+test("resolve says where a variable's own wrong choice is, and not where one handed in is", () => {
+  const fit = { value: 'press', choice: ['press', 'slip'] };
+  const own = caught(() => resolve({ variables: { fit: { ...fit, value: 'loose' } } }));
+  assert.deepEqual([own.code, own.path], ['var.choice', 'variables.fit.value']);
+  const handed = caught(() => resolve({ variables: { fit } }, { set: { fit: 'loose' } }));
+  assert.deepEqual([handed.code, handed.path], ['var.choice', undefined]);
+  const choice = caught(() => resolve({ variables: { fit: { ...fit, choice: 'press' } } }));
+  assert.deepEqual([choice.code, choice.path], ['var.input', 'variables.fit.choice']);
+});
+
 test('everything variables exports refuses wrong input with a listed code, null included, never a raw TypeError', () => {
   const uncoded = [];
   let refusals = 0;
