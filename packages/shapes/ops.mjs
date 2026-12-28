@@ -86,8 +86,8 @@ export async function ops(engine = 'jscad') {
       for (let i = 1; i < ids.length - 1; i++) tris.push(ids[0], ids[i], ids[i + 1]);
     }
     const mesh = new Mesh({ numProp: 3, vertProperties: new Float32Array(verts), triVerts: new Uint32Array(tris) });
-    mesh.merge();
-    const m = new Manifold(mesh);
+    // (merge gives back a mesh with the corners joined, and leaves the one it was asked of as it was)
+    const m = new Manifold(mesh.merge());
     if (m.status() !== 'NoError') {
       m.delete();
       throw new Error(`not a closed solid (${m.status()})`);

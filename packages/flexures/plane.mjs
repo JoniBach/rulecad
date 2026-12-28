@@ -1,5 +1,5 @@
 // The plane's geometry for lamina mechanisms: shapes as plain data (lists of closed loops, [[x, y], …]), the
-// booleans, offsets and areas on manifold-3d's CrossSection (Clipper2: robust where JSCAD's 2D booleans aren't), the
+// booleans, offsets and areas on manifold-3d's CrossSection (robust where JSCAD's 2D booleans aren't), the
 // 2D transforms, and the print in 3D (the shapes extruded, cut and added to). The constants the mechanism's checks
 // share live here too. Split from lamina.mjs, which keeps the mechanism itself; bent.mjs draws flexures bent and
 // finds their peak strain; flooded.mjs floods a frame.
@@ -41,8 +41,8 @@ export const turn = (a, [cx, cy] = [0, 0]) => {
 };
 
 // ---------- the plane's geometry ----------
-// Shapes are plain data: lists of closed loops ([[x, y], …]). Booleans, offsets and areas are Clipper2's, through
-// manifold-3d's CrossSection: robust where JSCAD's 2D booleans aren't (a near miss, a sliver, a corner a hair off),
+// Shapes are plain data: lists of closed loops ([[x, y], …]). Booleans, offsets and areas are
+// manifold-3d's CrossSection's: robust where JSCAD's 2D booleans aren't (a near miss, a sliver, a corner a hair off),
 // which is what clearance checks live on. Each operation makes its WASM objects and frees them before it returns.
 // manifold-3d's loader (made by Emscripten) asks the object it is given for its options: where its .wasm file is
 // (locateFile), the file's bytes (wasmBinary), how to start it (instantiateWasm), what to print with, and more. Called
@@ -61,33 +61,6 @@ function manifoldOptions() {
   };
   return o;
 }
-// manifold-3d hands its WASM the loops it is given, and gives back the loops it makes, through lists of points in the
-// WASM's own memory, and its JavaScript never frees some of them (version 3.5.4: each loop's list as a CrossSection is
-// made and as toPolygons reads it, and the whole list extrude makes). Nothing else can: they are not freed with the
-// object, nor when JavaScript drops them, and WASM memory never shrinks, so a long mechanism's thousands of booleans
-// held over a gigabyte (issue #809). So this module's own copy of manifold notes each such list as it is made (LISTS),
-// and they are freed once the operation is over (freeLists)
-const LISTS = [];
-function noteLists(w) {
-  const note = (x) => (LISTS.push(x), x),
-    Points = w.Vector_vec2,
-    noted = (made, name) => {
-      const real = made?.[name];
-      if (typeof real !== 'function') return; // (a version that has no such list: nothing to free)
-      made[name] = function (...a) {
-        return note(real.apply(this, a));
-      };
-    };
-  if (typeof Points === 'function')
-    w.Vector_vec2 = function () {
-      return note(new Points());
-    };
-  noted(w.Vector2_vec2?.prototype, 'get');
-  noted(w.CrossSection?.prototype, '_ToPolygons');
-}
-const freeLists = () => {
-  for (const x of LISTS.splice(0)) if (!x.isDeleted()) x.delete();
-};
 let W = null,
   loading = null;
 /** manifold-3d, loaded the first time it is asked for and kept: what the plane's geometry is made with. */
@@ -105,21 +78,33 @@ export async function ready() {
     )
     .then((w) => {
       w.setup();
-      noteLists(w);
+      // (version 4's way of making a section, which version 3 lacks: version 3 is refused here, by name, and never runs)
+      if (typeof w.CrossSection?.nonZero !== 'function')
+        refuse(
+          'lamina.manifold',
+          'lamina mechanisms need manifold-3d 4, and an older version is installed: npm install manifold-3d@4',
+          { field: 'manifold-3d', got: undefined },
+        );
       return (W = w);
     });
   return loading;
 }
+/**
+ * Loops as a CrossSection, read by the nonzero rule: a loop encloses solid whichever way round it runs. So it is made
+ * with CrossSection.nonZero and never with `new CrossSection(loops)`, which reads them by the positive rule and drops
+ * a clockwise outline without a word (version 4; it takes no rule to read them by, and ignores one it is given). The
+ * caller deletes it.
+ */
+export const section = (loops) => W.CrossSection.nonZero(loops);
 export const empty = (a) => !a || !a.length;
 export function run(fn) {
   const made = [],
     keep = (c) => (made.push(c), c),
-    cs = (loops) => keep(new W.CrossSection(loops, 'NonZero'));
+    cs = (loops) => keep(section(loops));
   try {
     return fn(cs, keep);
   } finally {
     for (const c of made) c.delete();
-    freeLists();
   }
 }
 export const loopsOf = (c) => c.toPolygons().map((l) => l.map((p) => [p[0], p[1]]));
@@ -241,7 +226,6 @@ export function solidWith(a, height, cuts, adds, arches = [], layers = [], pins 
     tmp = (x) => (scratch.push(x), x),
     flush = () => {
       for (const x of scratch.splice(0)) x.delete();
-      freeLists();
     };
   const next = (x) => {
     if (m) m.delete();
@@ -249,13 +233,13 @@ export function solidWith(a, height, cuts, adds, arches = [], layers = [], pins 
     flush();
   };
   const slab = (shape, from, to) => {
-    const c = tmp(new W.CrossSection(shape, 'NonZero')),
+    const c = tmp(section(shape)),
       e = tmp(c.extrude(to - from));
     return tmp(e.translate([0, 0, from]));
   };
   const real = (shape, from, to) => !empty(shape) && to - from > 1e-6; // (manifold falls over on a slab with no thickness)
   try {
-    const base = tmp(new W.CrossSection(a, 'NonZero'));
+    const base = tmp(section(a));
     next(base.extrude(height));
     for (const c of cuts) if (real(c.shape, c.from, c.to)) next(m.subtract(slab(c.shape, c.from, c.to)));
     // An arch: its profile (a triangle, 45° flanks, along u from lo to hi) stood up and swept across, cut out of the
@@ -266,21 +250,18 @@ export function solidWith(a, height, cuts, adds, arches = [], layers = [], pins 
         half = (r.hi - r.lo) / 2,
         big = 1e3;
       const tri = tmp(
-        new W.CrossSection(
+        section([
           [
-            [
-              [r.lo, 0],
-              [r.hi, 0],
-              [mid, half],
-            ],
+            [r.lo, 0],
+            [r.hi, 0],
+            [mid, half],
           ],
-          'NonZero',
-        ),
+        ]),
       ); // (s, z), apex at r.apex since half = apex
       const across = tmp(tmp(tri.extrude(2 * big)).translate([0, 0, -big])); // swept along the third axis
       const stood = tmp(across.rotate([90, 0, 0])); // (s, z, w) to (s, w, z): the profile now stands in x–z, swept along y
       const placed = tmp(stood.rotate([0, 0, (Math.atan2(r.u[1], r.u[0]) * 180) / Math.PI])); // s along u
-      const foot = tmp(tmp(new W.CrossSection(r.shape, 'NonZero')).extrude(height));
+      const foot = tmp(tmp(section(r.shape)).extrude(height));
       next(m.subtract(tmp(placed.intersect(foot))));
     }
     for (const c of adds) if (real(c.shape, c.from, c.to)) next(m.add(slab(c.shape, c.from, c.to)));
