@@ -496,7 +496,7 @@ test('a link bolted up of two materials bends as stiffly, along its length, as w
 const helpers = { placeItems, jointValues, mul };
 const own = (id, material) => ({ id, role: 'part', built: { object: { material } } });
 test("a gripper's leaves are bent in the material its part names", () => {
-  const strain = (material) => {
+  const leaves = (material) => {
     const found = gather((f) =>
       gripChecks(
         {
@@ -517,9 +517,9 @@ test("a gripper's leaves are bent in the material its part names", () => {
     );
     return firstByCode(found, 'tool.strain').text;
   };
-  assert.notEqual(strain('PETG'), strain(), 'PETG takes another strain than PLA');
-  assert.match(strain('PETG'), /petg/i);
-  assert.throws(() => strain('aluminium'), /no strength is known for aluminium/);
+  assert.notEqual(leaves('PETG'), leaves(), 'PETG takes another strain than PLA');
+  assert.match(leaves('PETG'), /petg/i);
+  assert.throws(() => leaves('aluminium'), /no strength is known for aluminium/);
 });
 
 const gather = (run) => {

@@ -464,7 +464,7 @@ export function deflectionChecks(s, f, helpers, masses) {
         local = each.flat(),
         stiffness = parts.map(stiffnessOf),
         most = stiffness.reduce((a, b) => (b.modulus > a.modulus ? b : a)),
-        mixed = stiffness.some((m) => m.modulus !== most.modulus),
+        mixed = stiffness.some((part) => part.modulus !== most.modulus),
         Lo = invAt(Wc, O),
         Le = invAt(Wc, end),
         F = [
