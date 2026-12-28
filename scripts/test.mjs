@@ -61,12 +61,13 @@ export const MINUTES = {
   'packages/cad/test/build.test.mjs': 3.7,
   'packages/cad/test/machine.test.mjs': 3.7,
   'packages/cad/test/frame.test.mjs': 3.6,
+  'packages/cad/test/optimise.test.mjs': 3.1, // (an estimate, grown with issue #1082: seven more mechanism runs)
   'packages/cad/test/fasten.test.mjs': 2.8,
   'packages/flexures/test.mjs': 2.7,
   'packages/topopt/test/mechanism-same.test.mjs': 2.5, // (an estimate, new with issue #651: ten whole mechanism runs)
-  'packages/cad/test/optimise.test.mjs': 2.4,
   'packages/cad/test/guides.test.mjs': 2.3,
   'packages/cad/test/frame-checks.test.mjs': 2.2,
+  'packages/topopt/test/stress-surface.test.mjs': 2.2, // (an estimate, grown with issue #1082: 130 s here beside other work)
   'test/defects-slow.test.mjs': 2.1,
   'packages/cad/test/edit.test.mjs': 2,
   'packages/cad/test/fittings.test.mjs': 2,
@@ -149,7 +150,6 @@ export const MINUTES = {
   'packages/flexures/test/lamina-frame-push-loads.test.mjs': 0.4,
   'packages/flexures/test/lamina-stages.test.mjs': 0.4,
   'packages/gears/test.mjs': 0.4,
-  'packages/topopt/test/stress-surface.test.mjs': 0.4, // (an estimate, grown with issue #996: 24 s here)
   'packages/cad/test/check-output.test.mjs': 0.3,
   'packages/cad/test/commands-lib.test.mjs': 0.3,
   'packages/cad/test/fasten-gaps.test.mjs': 0.3,
