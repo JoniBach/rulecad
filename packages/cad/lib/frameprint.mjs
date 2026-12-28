@@ -30,7 +30,7 @@
 import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { frame as solveFrame, subdivide } from '@rulecad/fea/frame';
 import { PRINTED_SERIES, PRINTED_DEFAULTS, JOINS, beamCreep, printerFigures } from '@rulecad/frames';
-import { beamOf } from './beams.mjs';
+import { beamOf, framesContext } from './beams.mjs';
 import { dot, sub, add, scale } from './helpers.mjs';
 
 const n3 = (x, d = 3) => String(+Number(x).toFixed(d)),
@@ -106,11 +106,14 @@ function candidate(b, opts, pose, cache) {
     if (!cache.has(key))
       cache.set(
         key,
-        beamOf({ id: b.id, beam: { profile, length: b.L, material: opts.material, printed } }, (x) => x).model,
+        beamOf({ id: b.id, beam: { profile, length: b.L, material: opts.material, printed } }, (x) => x, {
+          ...framesContext(),
+          printer: opts.printer,
+        }).model,
       );
     pm = cache.get(key);
   }
-  const P = printerFigures('frame.printed', null),
+  const P = printerFigures('frame.printed', opts.printer ?? null),
     bed = pm.printed.bed,
     height = P.n('bed');
   if (pose === 'standing' && b.L > height + 1e-9) return null;
@@ -408,7 +411,7 @@ function sayMargin(r, k) {
  * @param {object} s a built assembly @param {object} fm frameModelOf's @param {Function} f the findings' sink @param {object} ctx frameChecks' helpers
  */
 export function printableCheck(s, fm, f, ctx) {
-  const opts = printedOption(s.a.frame.printed);
+  const opts = { ...printedOption(s.a.frame.printed), printer: s.printer?.whole() ?? null }; // (the project's)
   const targets = [
     ...fm.loads.map((l) => {
       const b = l.beam ?? l.mount.beam;

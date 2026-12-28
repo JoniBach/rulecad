@@ -50,7 +50,8 @@ An item can be a beam, a length of an aluminium extrusion, a tube or a bar from 
   The printable profiles (`2020-printed` and its sizes) print lying down; another profile prints standing up, and its
   findings say so where it cannot lie down. Standing up, a metal profile's tapped end takes its screw in its bore's
   place (an insert, or with `"end": "nut"` a captive nut: MISUMI's 2020 takes an M3 nut), and a printed beam in its
-  place is drawn with its ends' fixings cut in, so a screw into its end is followed into them.
+  place is drawn with its ends' fixings cut in, so a screw into its end is followed into them. The nut leaves a line of
+  your printer's round its corners, so a wider line can mean a smaller nut: `beam.end` names it.
 
   A foot under it names that thread (`"fitting": { "kind": "foot", "profile": "2020-misumi-hfs5", "thread": "M3" }`);
   a screw of another thread into a printed end fails `fasten.end` and names the thread to use. [EXAMPLES](../EXAMPLES.md) chapter 17
