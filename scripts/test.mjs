@@ -67,6 +67,7 @@ export const MINUTES = {
   'packages/topopt/test/mechanism-same.test.mjs': 2.5, // (an estimate, new with issue #651: ten whole mechanism runs)
   'packages/cad/test/guides.test.mjs': 2.3,
   'packages/cad/test/frame-checks.test.mjs': 2.2,
+  'packages/topopt/test/stress-surface.test.mjs': 2.2, // (an estimate, grown with issue #1082: 130 s here beside other work)
   'test/defects-slow.test.mjs': 2.1,
   'packages/cad/test/edit.test.mjs': 2,
   'packages/cad/test/fittings.test.mjs': 2,
@@ -74,7 +75,6 @@ export const MINUTES = {
   'packages/create-rulecad/test/stranger.test.mjs': 1.8,
   'packages/flexures/test/lamina-frame-sag.test.mjs': 1.8,
   'packages/flexures/test/lamina-body-stress.test.mjs': 1.7,
-  'packages/topopt/test/stress-surface.test.mjs': 1.7, // (an estimate, grown with issue #1082: 100 s here beside other work)
   'packages/cad/test/frame-size-write.test.mjs': 1.6,
   'packages/cad/test/output-writes-kit.test.mjs': 1.6,
   'packages/cad/test/frame-size-as-written.test.mjs': 1.5, // (an estimate, new with issue #647: 91 s here beside other work)

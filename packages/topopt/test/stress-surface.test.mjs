@@ -356,6 +356,31 @@ test('a mechanism with an arm loose on a support of its own is in pieces, though
     );
 });
 
+test('of two layouts in pieces, the one whose push reaches its output is given, so that there is a force to go by', (t) => {
+  // The inverter held at four places again, under 0.15%. On Linux the first layout does not join its push to its output,
+  // so it has no force. The second, made without the limit, does, though an arm of it is loose
+  const inFour = {
+      robust: true,
+      filter: 3,
+      supports: [0.5, 20].flatMap((x) => [0.5, 19.5].map((y) => ({ at: [x, y], size: [2, 1] }))),
+    },
+    spec = inverter({ ...inFour, strain: 0.0015 }),
+    r = optimise(spec),
+    { joined, apart } = r.mechanism;
+  t.diagnostic(JSON.stringify({ runs: r.stress.runs, held: r.stress.held, ...r.mechanism, warnings: r.warnings }));
+  mechanismHolds(spec, r);
+  if (joined) return;
+  assert.equal(r.stress.runs, 2);
+  // Given the first, with no force, the second must have had none either (elsewhere the runs may end otherwise)
+  if (r.stress.held !== null) {
+    if (apart) assert.ok(optimise(inverter(inFour)).mechanism.apart, 'the layout without the limit reaches its output');
+    return;
+  }
+  assert.equal(apart, undefined, JSON.stringify(r.mechanism));
+  assert.ok(r.stress.force > 0);
+  assert.match(r.warnings[0], /in pieces too, so a looser limit will not join it, but its push reaches its output/);
+});
+
 test('a mechanism with a loose chip beside it is joined, but not within its limit until the chip is taken out, and names it', () => {
   // The inverter with a 2 mm square kept solid at (30, 10), where avoided cells all round it keep it apart: far under
   // its limit by both readings, and drawn in two pieces
