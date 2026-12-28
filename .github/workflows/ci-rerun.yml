@@ -4,11 +4,15 @@
 # runs again a run in which any job ran and failed, was stopped or was skipped, or one a person cancelled, and it runs
 # one run again five times at most (RERUNS there, with what that was measured from). Pull requests are left alone:
 # their tests check passes without macOS.
+# GitHub has few macOS machines, and an old commit's re-run keeps others waiting (issue #1110). So it asks again only for
+# main's newest commit with a test run, and for a commit that has a version to publish that npm lacks, however old: one
+# that set the version, or one that can still publish it when no earlier run can. All other old commits are left alone.
 # It looks when a test run on main ends failed, and every half hour. The half-hourly look is what follows the later
 # attempts: GitHub's documentation says that what a workflow does with its own token starts no other workflow, bar a
 # start by hand, so the end of a re-run asked for here may start neither this workflow nor publish.yml. For the same
 # reason a look starts publish.yml, for the tested commit, when a later attempt has passed and no publish run came: one
-# a look, and none while a publish run is under way, as GitHub cancels a waiting publish run when another arrives.
+# a look, and none while a publish run is under way, as GitHub cancels a waiting publish run when another arrives. It
+# starts none for a commit whose versions are all on npm.
 # A look starts no other look: it asks GitHub for main's runs of the last day, acts on what it finds and ends, holding
 # no runner while it waits.
 name: run main's tests again
@@ -31,14 +35,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read # to check out the script
+      contents: read # to check out the script and the history
       actions: write # to run the failed jobs again, and to start publish.yml; it can change no code and no release
     steps:
       # main as it is, never the commit of the run looked at: this job holds a right to write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          sparse-checkout: scripts
+          # the history, whole: which versions each commit set is read from it (scripts/publish-plan.mjs). No
+          # sparse-checkout: with it the files of older commits are left out and fetched one at a time
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

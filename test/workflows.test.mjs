@@ -92,6 +92,10 @@ test("main's runs that lack only macOS machines are looked at with the least rig
   // It holds a right to write, so it runs main's own script and nothing from the run it looks at
   assert.equal((job.match(/uses: actions\/checkout@/g) || []).length, 1);
   assert.match(job, /ref: main\n/);
+  // Which versions a commit set is read from the history (issue #1110). actions/checkout leaves the files of other
+  // commits out when it is given a sparse checkout, and git would then fetch each one as it is read
+  assert.match(job, /fetch-depth: 0\b/, 'the whole history');
+  assert.doesNotMatch(job, /sparse-checkout|filter:/);
   assert.doesNotMatch(job, /head_sha|head_branch|npm (ci|install)|secrets\./);
   assert.deepEqual(
     [...job.matchAll(/^ +(?:- )?run: (.+)$/gm)].map((m) => m[1]),
@@ -103,6 +107,7 @@ test("main's runs that lack only macOS machines are looked at with the least rig
   const page = fs.readFileSync(path.join(DIR, '..', '..', 'CONTRIBUTING.md'), 'utf8').replace(/\s+/g, ' ');
   assert.equal(RERUNS, 5);
   assert.match(page, /runs those parts again, up to five times/);
+  assert.match(page, /only `main`'s newest commit is run again, and a commit with a version to publish/);
   assert.ok(page.includes(`runs of the last ${HOURS} hours only`));
 });
 

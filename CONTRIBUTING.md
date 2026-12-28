@@ -114,7 +114,7 @@ in the repository is what runs.
 - A small package is one `.mjs` file, or a few, each documented at the top and with JSDoc on what it exports (types
   are made from that: `npm run types` fails on a module whose declarations wouldn't be published). After making
   them, `npm run types` compiles a strict TypeScript project that imports every export of every typed package, with
-  the declarations themselves checked (no `--skipLibCheck`), and each ```` ```ts ```` block in their READMEs the same
+  the declarations themselves checked (no `--skipLibCheck`), and each ` ```ts ` block in their READMEs the same
   way (`scripts/types-consumer.mjs`): an option a function reads that its `@param` leaves out, or a type that names
   something that does not exist, fails it. Type a table of figures with an explicit `@type` (a `Record`), or it is
   declared as a namespace. The main modules of frames, gears and printcheck start `// @ts-check`, so their JSDoc is
@@ -157,7 +157,7 @@ in the repository is what runs.
   - `f`: a check's findings sink, called as `f(level, text, ...)`, which adds one finding to the list;
   - `p`: the parameters a part's function is given, and `m` the model made from them;
   - `e`: an error caught; `o`: an object of options; `i`, `j`, `k`: counters; `lo` and `hi`: a box's two corners.
-  Any other one-letter name is set a line or two above where it is used; one used further away than that gets a word.
+    Any other one-letter name is set a line or two above where it is used; one used further away than that gets a word.
 - The small packages depend on nothing but each other, and run in browsers as well as Node. Two tests hold that
   promise. `test/zero-deps.test.mjs` (in `npm test`) reads every module they ship, subpaths included, for anything of
   Node's (`node:` imports, `require`, `process`, `Buffer`, `__dirname`, `__filename`, `import.meta.resolve`), and for
@@ -169,7 +169,7 @@ in the repository is what runs.
   `test/browser-promise.mjs` (today only `@rulecad/fea/threads`).
 - Every JavaScript block of every package's README runs with node as written, as a reader who copies it into a file
   of their own runs it: `packages/<name>/test/readme.test.mjs` hands the README to `scripts/readme-blocks.mjs`, which
-  runs each block in a folder of its own and, where a ```` ```text ```` block follows it, holds it to printing exactly
+  runs each block in a folder of its own and, where a ` ```text ` block follows it, holds it to printing exactly
   that. So a block imports what it uses and sets up what it reads (the kit's rule sets as plain values, through
   `@rulecad/variables`' `resolve`, as the shapes README shows). A block that cannot run says why on a line just above
   it, `<!-- no-run: the file's shape, not code to run -->`; one that takes minutes says so,
@@ -227,7 +227,7 @@ in the repository is what runs.
   start, `cad new`, the command line), `commands` (the table of commands in `lib/commands.mjs`: help, and the
   options each command takes), `check`, `edit` (`cad set`, `add`, `move`, `remove`), `links`, `clone`, `fasten`,
   `measure`, `sandbox`, `assembly`, `mechanisms`, `holds`, `optimise`, `motors`, `gears`, `machine`, `build` (`cad
-  order`, `plates`, `kit`), `examples` (TUTORIAL.md and EXAMPLES.md replayed), `docs-guides` (the
+order`, `plates`, `kit`), `examples` (TUTORIAL.md and EXAMPLES.md replayed), `docs-guides` (the
   guides on frames, machines and pilots in `docs/guides` replayed through `guide-replay.mjs`: a guide's command or figure
   that changes changes there too), `versions`, `frame`, `fittings`,
   `guides`, `frame-checks`, `frame-sizing` and `printed-beams`, each `<name>.test.mjs`. Add a test to the file of its
@@ -316,7 +316,9 @@ in the repository is what runs.
   check). On a pull request, rerun the cancelled parts (`gh run rerun <run id> --failed`) when your change could behave
   differently on macOS; the nightly slow tests are the backstop. On `main` they are run again for you
   (`.github/workflows/ci-rerun.yml`): when every job that did not pass is a macOS part no runner took, up to five times.
-  A run in which any job ran and failed, or one that a person cancelled, is never run again by itself.
+  A run in which any job ran and failed, or one that a person cancelled, is never run again by itself. Nor is an old
+  commit's: only `main`'s newest commit is run again, and a commit with a version to publish that npm does not have
+  yet, so that the few macOS machines go to those. For any other, choose "Re-run failed jobs" yourself.
 - **macOS and Windows on a pull request.** A pull request runs only the quick files there, in one job each: GitHub runs
   20 of this account's jobs at once, five of them on macOS, and with several pull requests open the full spread kept
   every one waiting. What is lost: a fault that shows only on macOS or Windows, in a file of the table (`MINUTES`), is
@@ -547,7 +549,9 @@ A **blocked release** starts again in one of these ways:
   publishing follows on its own.
 - The tests passed but GitHub had no macOS machine for some parts, so the run shows as failed: there is nothing to do at
   first. `ci-rerun.yml` runs those parts again, up to five times, and when they pass it makes sure that a publish run
-  follows. It looks every half hour (GitHub can start a schedule late), at runs of the last 24 hours only. One look
+  follows. It does so for a release commit until its versions are on npm, whatever has merged since. If the release's
+  own run can no longer publish a version, it runs a later commit that still can (the package's files unchanged since).
+  It looks every half hour (GitHub can start a schedule late), at runs of the last 24 hours only. One look
   starts one publish run at most, the oldest commit's first, and none while another is under way, so that none is
   cancelled in the queue. When it gives up, it leaves a warning on its own run ("macOS not tested", in the Actions tab
   under "run main's tests again"): choose "Re-run failed jobs" on the test run yourself, when GitHub has machines again.

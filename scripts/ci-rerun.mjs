@@ -12,16 +12,25 @@
 //      no machine and no step run, as scripts/ci-verdict.mjs reads one. One job that ran and failed, was stopped or was
 //      skipped, and the run is left alone. So is a run that a person cancelled: GitHub's word for that run is
 //      "cancelled", not "failure". A run is run again RERUNS times at most, those by hand counted.
+//      Not every such run is worth the machines (issue #1110): on 28 December 2026 one look asked for 16 macOS jobs, for
+//      nine old commits, and kept a pull request waiting 29 minutes for its one. So only these are run again:
+//        - the newest commit of main that has a test run: once a newer one is tested, an old one's result says little
+//        - a commit that set a package's version that is not on npm yet, however old: publish.yml follows only its pass
+//        - a commit that can publish a version set before it (the package's files unchanged since), when no earlier run
+//          still can: the release's own run failed for good, say. The oldest such commit, one for each version.
+//      When it cannot be told what a commit would publish (npm does not answer, say), it counts as a release.
 //   2. A run that passed on a later attempt has a publish run started for its commit when none came by itself.
 //      GitHub's documentation says that what a workflow does with its own token starts no other workflow, bar a start
 //      by hand (workflow_dispatch), and does not say whether the end of a re-run asked for with that token counts. So
 //      nothing here rests on it: either publish.yml has started by itself, and nothing is done, or it is started here.
+//      None is started for a commit with nothing left to publish: its versions are all on npm.
 //      One look starts one publish run at most, for the oldest commit owed one, and none while any publish run is under
 //      way: publish.yml has one queue, in which GitHub keeps one run waiting and cancels it when another arrives, and
 //      the one cancelled could be the release's. The next look starts the next.
 // Pull requests are left alone: their `tests` check passes without macOS.
 import { execFileSync } from 'node:child_process';
 import { noRunner } from './ci-verdict.mjs';
+import { planAt, registry } from './publish-plan.mjs';
 import { startedDirectly } from './started.mjs';
 
 /**
@@ -41,6 +50,8 @@ export const PUBLISH_MINUTES = 5;
  *   display_title: string, head_repository?: { full_name: string } | null }} Run  one run as GitHub's API lists it
  * @typedef {import('./ci-verdict.mjs').Job} Job
  * @typedef {{ act: boolean, why: string, gaveUp?: boolean }} Decision
+ * @typedef {{ own: string[], carried: string[] }} Due  what a publish run for a commit would still put on npm, each as
+ *   name@version: own, the versions the commit set; carried, those an earlier commit set
  */
 
 /** A push to this repository's main: a fork's pull request may come from a branch called main too. */
@@ -70,6 +81,70 @@ export function again(run, jobs, total) {
 }
 
 /**
+ * What a commit has yet to publish, by the plan its publish run would make (scripts/publish-plan.mjs). It needs the
+ * history. npm is asked once about each version, however many commits have it, and no more once it has not answered.
+ * @param {string} [root]  the repository
+ * @param {typeof registry} [npm]
+ * @returns {(sha: string) => Due}  throws when it cannot tell
+ */
+export function dueFrom(root = '.', npm = registry) {
+  /** @type {Map<string, any>} */
+  const answers = new Map();
+  /** @type {unknown} */
+  let silent = null;
+  const once = (/** @type {string} */ key, /** @type {() => any} */ ask) => {
+    if (silent) throw silent;
+    if (!answers.has(key)) {
+      try {
+        answers.set(key, ask());
+      } catch (e) {
+        silent = e;
+        throw e;
+      }
+    }
+    return answers.get(key);
+  };
+  /** @type {typeof registry} */
+  const asked = {
+    onNpm: (name, version) => once(`${name}@${version}`, () => npm.onNpm(name, version)),
+    exists: (name) => once(`${name} exists`, () => npm.exists(name)),
+    latest: (name) => once(`${name} latest`, () => npm.latest(name)),
+  };
+  return (sha) => {
+    const plan = planAt(root, asked, sha);
+    // (npm says "not there" too when it cannot be reached at all)
+    if (plan.packages.length && plan.new.length === plan.packages.length)
+      throw new Error('npm knows none of the packages: it is not answering as it should');
+    const set = (/** @type {{ name: string, version: string }} */ p) => plan.before.get(p.name) !== p.version;
+    const names = (/** @type {{ name: string, version: string }[]} */ list) =>
+      list.map((p) => `${p.name}@${p.version}`);
+    // A version below npm's latest is in neither: it can never go out. One new to npm, or waiting for one that is, does
+    // go out once someone has published the new one by hand, and the run that says so must pass first.
+    return {
+      own: names([...plan.publish, ...plan.new, ...plan.held].filter(set)),
+      carried: names(plan.publish.filter((p) => !set(p))),
+    };
+  };
+}
+
+/**
+ * Whether a run that lacks only macOS machines is worth asking for them again (the rule is at the top of this file).
+ * @param {boolean} newest  whether no newer commit of main has a test run
+ * @param {() => Due | null} due  what its commit has yet to publish; null when that cannot be told
+ * @param {(version: string) => boolean} inHand  whether an earlier commit's run may still publish a version
+ * @returns {Decision}
+ */
+export function worthMachines(newest, due, inHand) {
+  if (newest) return { act: true, why: "main's newest commit" };
+  const d = due();
+  if (!d) return { act: true, why: 'what it has yet to publish cannot be told' };
+  if (d.own.length) return { act: true, why: `it set ${d.own.join(', ')}, not on npm yet` };
+  const left = d.carried.filter((v) => !inHand(v));
+  if (left.length) return { act: true, why: `no earlier run can still publish ${left.join(', ')}, and this one can` };
+  return { act: false, why: 'left alone: main has a newer commit, and no release waits for this one' };
+}
+
+/**
  * Whether to start publish.yml for a test run that passed on a later attempt.
  * @param {Run} run
  * @param {Run[]} published  the publish workflow's runs (each names the commit it is for in its title, its run-name)
@@ -94,11 +169,12 @@ export function publishOwed(run, published, now) {
 
 /**
  * One look at main's test runs of the last day.
- * @param {{ repo: string, now?: number, dryRun?: boolean, gh: (args: string[]) => string, say?: (line: string) => void }} o
- *   gh: runs `gh` with these arguments and gives back what it printed
+ * @param {{ repo: string, now?: number, dryRun?: boolean, gh: (args: string[]) => string,
+ *   due: (sha: string) => Due, say?: (line: string) => void }} o
+ *   gh: runs `gh` with these arguments and gives back what it printed; due: what a commit has yet to publish (dueFrom)
  * @returns {boolean}  whether every request to GitHub was answered
  */
-export function look({ repo, now = Date.now(), dryRun = false, gh, say = console.log }) {
+export function look({ repo, now = Date.now(), dryRun = false, gh, due, say = console.log }) {
   let ok = true;
   const api = `repos/${repo}/actions`;
   const lines = (/** @type {string} */ path, /** @type {string} */ jq) =>
@@ -117,9 +193,32 @@ export function look({ repo, now = Date.now(), dryRun = false, gh, say = console
   // Oldest first, as main took them: a release is published before the commits merged after it
   const tests = runs('test.yml', 'event=push&branch=main&')
     .filter((r) => onMain(r, repo))
-    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id);
+  const newest = tests.at(-1);
   const published = runs('publish.yml', '');
   let publishing = published.some((p) => p.status !== 'completed');
+  /** @type {Map<string, Due | null>} */
+  const known = new Map();
+  /** What a run's commit has yet to publish, asked only when it matters; null when it cannot be told. */
+  const dueOf = (/** @type {Run} */ run) => {
+    if (!known.has(run.head_sha)) {
+      known.set(run.head_sha, null);
+      try {
+        known.set(run.head_sha, due(run.head_sha));
+      } catch (e) {
+        const why = String(/** @type {any} */ (e).stderr || /** @type {Error} */ (e).message).trim();
+        say(`::warning::what ${run.head_sha.slice(0, 8)} has yet to publish cannot be told: ${why}`);
+      }
+    }
+    return known.get(run.head_sha) ?? null;
+  };
+  /** @type {Run[]} the runs gone through that may still publish: under way, run again now, or passed and being published */
+  const live = [];
+  const inHand = (/** @type {string} */ version) =>
+    live.some((r) => {
+      const d = dueOf(r);
+      return d !== null && [...d.own, ...d.carried].includes(version);
+    });
   say(`${tests.length} test runs on main since ${since}`);
   for (const run of tests) {
     const name = `test run ${run.id} (${run.head_sha.slice(0, 8)}, attempt ${run.run_attempt})`;
@@ -131,17 +230,27 @@ export function look({ repo, now = Date.now(), dryRun = false, gh, say = console
           pages.flatMap((p) => p.jobs),
           pages[0]?.total_count ?? 0,
         );
-        say(`${name}: ${d.why}`);
-        if (d.act) act('run its failed jobs again', [`${api}/runs/${run.id}/rerun-failed-jobs`]);
-        else if (d.gaveUp)
+        const worth = d.act || d.gaveUp ? worthMachines(run === newest, () => dueOf(run), inHand) : d;
+        say(`${name}: ${d.why}${worth === d ? '' : `; ${worth.why}`}`);
+        if (d.act && worth.act) {
+          act('run its failed jobs again', [`${api}/runs/${run.id}/rerun-failed-jobs`]);
+          live.push(run);
+        } else if (d.gaveUp && worth.act)
           say(
             `::warning title=macOS not tested::${name}: ${d.why}. It is not run again by itself: choose "Re-run failed jobs" on it when GitHub has machines.`,
           );
-      } else if (run.conclusion === 'success' && run.run_attempt > 1) {
+      } else if (run.status !== 'completed') live.push(run);
+      else if (run.conclusion === 'success') {
         const d = publishOwed(run, published, now);
-        say(`${name}: ${d.why}`);
-        if (d.act && publishing) say('  another publish run comes first: a later look starts this one');
-        else if (d.act) {
+        if (d.act || published.some((p) => p.status !== 'completed' && p.display_title.includes(run.head_sha)))
+          live.push(run);
+        if (run.run_attempt > 1) say(`${name}: ${d.why}`);
+        if (!d.act) continue;
+        const left = dueOf(run);
+        if (left && !left.own.length && !left.carried.length)
+          say('  nothing to publish: npm has every version it could publish');
+        else if (publishing) say('  another publish run comes first: a later look starts this one');
+        else {
           publishing = true; // (before asking: a request that seems to fail may still have started one)
           act('start the publish workflow for its commit', [
             `${api}/workflows/publish.yml/dispatches`,
@@ -174,5 +283,5 @@ if (startedDirectly(import.meta.url)) {
       timeout: 60_000,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-  process.exit(look({ repo, gh, dryRun: args.includes('--dry-run') }) ? 0 : 1);
+  process.exit(look({ repo, gh, due: dueFrom(), dryRun: args.includes('--dry-run') }) ? 0 : 1);
 }

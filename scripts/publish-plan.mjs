@@ -132,6 +132,23 @@ export function readPackages(root = '.') {
 }
 
 /**
+ * The same packages as a commit has them, read with git and not from the files checked out.
+ * @param {string} root the repository
+ * @param {string} rev the commit
+ * @returns {ReturnType<typeof readPackages>}
+ */
+export function packagesAt(root, rev) {
+  const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const files = git('ls-tree', '-r', '--name-only', rev, '--', 'packages/').split('\n');
+  return files
+    .map((f) => /^packages\/([^/]+)\/package\.json$/.exec(f)?.[1])
+    .filter((dir) => dir !== undefined)
+    .sort()
+    .map((dir) => ({ dir, ...JSON.parse(git('show', `${rev}:packages/${dir}/package.json`)) }))
+    .filter((p) => !p.private);
+}
+
+/**
  * Each published package's version at a commit before the one checked out, by name (a package that wasn't there then
  * is left out). Read with git, so the checkout needs that commit (in GitHub Actions, fetch-depth: 0, the whole history, which the earlier versions' check needs too).
  * @param {{ dir: string, name: string }[]} packages
@@ -224,13 +241,13 @@ export function unchangedSinceSet(p, root = '.', rev = 'HEAD') {
  * The plan for the repository as checked out at root: its packages, the versions its commit's parent had, and npm.
  * @param {string} [root]
  * @param {typeof registry} [npm]
+ * @param {string} [rev] plan for this commit of its history instead, whatever is checked out (scripts/ci-rerun.mjs)
  */
-export function planAt(root = '.', npm = registry) {
-  const packages = readPackages(root);
-  return {
-    packages,
-    ...plan(packages, npm, { before: versionsAt(packages, root), unchanged: (p) => unchangedSinceSet(p, root) }),
-  };
+export function planAt(root = '.', npm = registry, rev) {
+  const packages = rev ? packagesAt(root, rev) : readPackages(root);
+  const at = rev || 'HEAD';
+  const before = versionsAt(packages, root, `${at}^1`);
+  return { packages, before, ...plan(packages, npm, { before, unchanged: (p) => unchangedSinceSet(p, root, at) }) };
 }
 
 /** What the plan says of a version set by an earlier commit and left out (a GitHub Actions error: the run fails). */
