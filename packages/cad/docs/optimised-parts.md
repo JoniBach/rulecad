@@ -95,6 +95,8 @@ with numbers as expressions like an object's (schema: `schemas/problem.schema.js
   layout whose worst copy moves its output furthest, and with a limit, optimised under it. `cad optimise` prints
   the copies' peaks (and a mechanism's copies' travels). About three times the solves. A sharp inside corner of the
   space still stays sharp; topopt's README has the figures.
+- **A robust mechanism's steps:** up to 700 where `"steps"` gives none (another mechanism 300, or 500 for a solid). Its
+  run ends only once its worst copy's travel has held still, which takes longer.
 - **Variants**, picked as `name:variant`, set variables that have a tweak range, as an object's do.
 
 `cad optimise <project>/<problem>` runs it, reports how far each load case moves its load and the stiffness that

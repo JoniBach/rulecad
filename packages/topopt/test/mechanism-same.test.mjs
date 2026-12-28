@@ -7,11 +7,14 @@
 // part way up the climb that follows the last sharpening (on Windows, solved by multigrid, with its thin copy at
 // 1.55 mm where the other runs brought it to 1.73 to 1.75 mm; on Linux at a volume of 0.300011, at 1.57 mm).
 // What a robust run improves, the copy that moves least, agrees: this file holds it within a tenth from run to run, and
-// of the figure recorded on Linux, on every machine CI runs (it has passed on Linux and Windows; on macOS it had not
-// yet run when this was written). Its travel as made is at least that, and most often the
-// same, but about one run in seventeen ends in a layout whose copy as made moves 2.7 to 3.1 mm (the README's "The same
-// run on every machine"), so nothing more is held of it. The plain run improves its eroded copy alone, so that copy's
-// travel is what agrees; its travel as made still varies, from 0.94 to 1.80 mm, and is held to a floor
+// of the figure recorded on Linux, on every machine CI runs (it has passed on Linux, macOS and Windows). Its travel as
+// made is at least that, and most often the same, but about one run in seventeen ends in a layout whose copy as made
+// moves 2.7 to 3.1 mm (the README's "The same run on every machine"), so nothing more is held of it. The plain run
+// improves its eroded copy alone, so that copy's travel is what agrees; its travel as made still varies, from 0.94 to
+// 1.80 mm, and is held to a floor.
+// A robust run that ends by that rule takes more steps than it did, 241 to 303 over 121 volumes a hair apart on Linux
+// and up to 304 on macOS, so a robust mechanism is given 700 where none are asked for, in place of a flat part's 300:
+// the last two tests here
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { discretise, optimise } from '@rulecad/topopt';
@@ -192,4 +195,54 @@ test('the plain PLA inverter, for a hair more or less volume: the copy it improv
     said,
   );
   for (const r of runs) assert.ok(r.mechanism.travel >= 0.8, `as made it moves less than 0.8 mm: ${said}`);
+});
+
+// The steps a problem is given where it asks for none
+const given = (problem) => discretise({ ...problem, steps: undefined }).steps;
+// The inverter as a slab three cells deep, for a solid's steps (never optimised here: the one run of it took 469 steps)
+const slab = {
+  space: { at: [20, 10, 3], size: [40, 20, 6] },
+  cell: 2,
+  volume: 0.3,
+  filter: 3,
+  material: { E: 2680, nu: 0.36 },
+  supports: [
+    { at: [1, 1, 3], size: [2, 2, 6] },
+    { at: [1, 19, 3], size: [2, 2, 6] },
+  ],
+  loads: [{ at: [1, 10, 3], size: [2, 4, 6], force: [10, 0, 0] }],
+  input_spring: 0.268,
+  output: { at: [39, 10, 3], size: [2, 4, 6], direction: [-1, 0, 0], spring: 0.268 },
+};
+
+test('a robust mechanism is given 700 steps where none are asked for; every other problem keeps what it had', () => {
+  const flat = (extra = {}) => plaInverter({ steps: undefined, ...extra }).steps,
+    stiffest = { output: undefined, input_spring: undefined };
+  // A robust mechanism: flat or solid, with a stress or strain limit or without (300, and 500 for the solid, before)
+  assert.equal(flat({ robust: true }), 700);
+  assert.equal(flat({ robust: true, strain: 0.0015 }), 700);
+  assert.equal(flat({ robust: true, stress: 4 }), 700);
+  assert.equal(given({ ...slab, robust: true }), 700);
+  // A mechanism that is not robust, checked against a limit or not, and the stiffest part: as before
+  assert.equal(flat(), 300);
+  assert.equal(flat({ strain: 0.003 }), 300);
+  assert.equal(given(slab), 500);
+  assert.equal(flat(stiffest), 300);
+  assert.equal(given({ ...slab, ...stiffest }), 500);
+  // The lightest layout under a stress limit, robust or not: as before
+  assert.equal(flat({ ...stiffest, volume: undefined, stress: 20 }), 1000);
+  assert.equal(flat({ ...stiffest, volume: undefined, stress: 20, robust: true }), 1000);
+  // Steps asked for are kept, fewer or more
+  assert.equal(plaInverter({ robust: true, steps: 250 }).steps, 250);
+  assert.equal(plaInverter({ robust: true, steps: 1200 }).steps, 1200);
+});
+
+test('a robust mechanism that takes more than 300 steps to settle settles, with no steps asked for', (t) => {
+  // The robust inverter at a volume of 0.2: 374 steps on Linux with Node 24, 329 with Node 22, 311 on macOS and 500 on
+  // Windows (where its design stopped moving first). Given a flat part's 300 its steps ran out, with `converged` false
+  const {
+    runs: [r],
+    said,
+  } = optimised(t, { robust: true, steps: undefined }, [{ volume: 0.2 }]);
+  assert.ok(r.converged, `its steps ran out: ${said}`);
 });

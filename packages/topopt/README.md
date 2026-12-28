@@ -51,7 +51,7 @@ Every length is in mm, every force in N. A problem is in 2D when its space is (a
 | `filter` | The density filter's radius: about the thinnest member | 1.5 cells |
 | `penal` | The penalty: stiffness grows as density to this power | 3 |
 | `projection` | Sharpen the result towards solid and empty (Heaviside projection) | true |
-| `steps` | At most this many steps | 300 in 2D, 500 in 3D, 1000 under a stress limit |
+| `steps` | At most this many steps | 300 in 2D, 500 in 3D; 700 for a mechanism with `robust` ([why](#the-same-run-on-every-machine)); 1000 for the lightest layout under a stress limit |
 | `overhang`, `bridge` | Printed this way up (`'+z'`, `'-y'`, …), with nothing past 45°; `bridge`, the widest gap the printer spans | none |
 | `output`, `input_spring` | A mechanism's output (`at`, a `size` or `r`, a `direction`, a `spring` in N/mm) and the spring its input pushes against ([Mechanisms](#mechanisms)) | none |
 | `mill`, `tool`, `cast`, `draft` | Process filters: milled from a side, with a tool's radius; cast in a mould, with a draft in degrees | none |
@@ -547,10 +547,52 @@ Linux a volume of 0.300011 stopped the inverter above so, its figure 0.85% apart
 runs there gave 1.73 to 1.75 mm. Now the figure must hold within 0.1% at every one of the 10 steps, and the Linux run
 ends at 1.75 mm. The other kinds of run still compare the first step with the last, as they always have.
 
-That takes more steps: 238 to 298 at the 121 volumes below, where it took 226 to 290, and at 73 of them the old run
-had ended with its figure still changing (by up to 3.2% over those 10 steps). Every run here was given `steps: 400`.
-The default for a flat part is 300, which the longest of them only just fits, so give a robust mechanism 400; a run
-whose steps ran out says so (`converged` false), and may have stopped part way up the same climb.
+That takes more steps: 238 to 298 at the 121 volumes below with Node 22, where it took 226 to 290, and at 73 of them the
+old run had ended with its figure still changing (by up to 3.2% over those 10 steps). Every run here was given
+`steps: 400`.
+
+**So a robust mechanism is given 700 steps where none are asked for**, flat or solid, with a stress or strain limit or
+without. A flat part's 300 left no room: the longest run above used 298 (303 with Node 24), one of the tests' runs took
+304 on macOS, and other robust mechanisms take more. A mechanism without `robust`, and every part that is not a
+mechanism, is given what it was. What robust mechanisms took to settle, each allowed 2,000 steps (Linux, Node 24):
+
+| Robust mechanisms, no limit | Runs | Steps to settle |
+|---|---|---|
+| This README's and the tests': the PLA inverter above (at 0.29999, 0.3, 0.300001 and 0.300011, and at 0.3 by `mg`), the force inverter, and the PLA inverter on 2 mm cells (which does not move on cells that coarse) | 7 | 246 to 295 |
+| The PLA inverter above at the 121 volumes below | 121 | 241 to 303 |
+| `reference/inverter.mjs`'s inverter (0.5 mm cells, a 1.5 mm filter) with `robust` added | 1 | 342 |
+| Others like them: the two inverters at other volumes (0.15 to 0.5), with other springs, filters, cells, block sizes and outputs, a penalty of 4, a mirror, no projection, the equations solved other ways, and a slab three cells deep | 47 | 39 to 520, and one 960 |
+
+Of the 47 others, 19 took more than 300 steps, and 2 of them more than 500: 520 (a 2.5 mm filter on 1 mm cells) and 960
+(the reference script's inverter on 1 mm cells with a 3 mm filter), whose worst copies ended moving 0.02 and 0.03 mm.
+The slab, the one solid tried, took 469 of the 500 a solid is given. So 700: twice the reference script's 342, and a
+third above the 520 (and more than twice the 304 seen on macOS). The same inverter's count varies by a quarter for a
+hair's difference in volume (241 to 303), so less room than that above the slowest seen would not hold. Of these, only
+the run of 960 does not fit. With Node 22, whose sums differ in their last digits, the first row's six not solved by
+`mg` took 243 to 288, the reference script's 330, and the PLA inverter with a 2 and a 2.5 mm filter 448 and 469 (493 and
+520 with Node 24).
+
+**A wide filter on coarse cells can take more, or never settle.** The two inverters on 1 mm cells were run again with
+filters of 2, 2.5, 3 and 4 mm, at seven volumes from 0.2 to 0.5: 56 runs, each allowed 2,000 steps. 40 settled within
+700 steps, 4 more at 734 to 960, and 12 had not settled at 2,000, so no figure near these would let every run finish.
+On 0.5 mm cells, at a volume of 0.3 with filters of 2, 2.5 and 3 mm, all six settled: five within 429 steps, one at
+828. The force inverter above with a 2 mm filter is one of the 12. The figure of such a run can swing up and down, so
+what it ends with rests on the step it stops at, and more steps need not make it better. That inverter's worst copy
+moved 1.50 mm at 300 steps and at 700, but at a volume of 0.35 it moved 1.51 mm at 300 and 1.18 mm at 700, and with a
+3 mm filter 0.28 and 0.18 mm. When `converged` is false, try finer cells or another volume before giving it more steps.
+
+On other systems only the tests' runs of the inverter have been counted, in CI. Five (at 0.29999, 0.3, 0.300001, 0.3 by
+`mg` and 0.300011) took 264 to 304 steps on macOS, 262 to 283 on Windows, and 246 to 295 on Linux. At a volume of 0.2
+the count differs far more from one machine to another: 311 steps on macOS, 329 and 374 on Linux (Node 22 and 24) and
+500 on Windows. So a run that takes over about 440 steps on one machine may run out of 700 on another.
+
+A run stops when it settles, so the steps it is allowed cost it nothing: the inverter above takes its 246 steps, about 5
+seconds, and comes out the same to the last digit given 300, 700 or 2,000. A run that never settles uses every step, as
+a robust mechanism under a stress or strain limit most often does ([A mechanism's strength](#a-mechanisms-strength)),
+and as some with a filter of two cells or more do with no limit: it now takes 700 steps where it took 300, 18 seconds
+where it took 7 for the inverter under a limit. A solid that never settles takes 700 where it took 500, and solids are
+slow: the slab's 469 steps took an hour and a half, beside other work on four processors. A run whose steps ran out says
+so (`converged` false), and may have stopped part way up the same climb.
 
 **With `robust: true` the copy that moves least holds.** That copy is what the run improves, and what a maker can
 count on: `Math.min(travel, copies.eroded, copies.dilated)` of `result.mechanism`. On Linux, at each of the 121
@@ -559,8 +601,8 @@ them (1.57 to 1.75 mm before the rule changed). With the equations solved two ot
 another machine's do (`method: 'mg'` at 0.29999, 0.3 and 0.300001, and `'cg'` at the last two; at 0.29999 `'cg'` gives
 up on a step, as it did before), it moved 1.73 to 1.78 mm. topopt's tests hold it within a tenth, from run to run and of
 1.74 mm, at five runs on each kind of machine they run on, and print what each gave: 1.70 to 1.75 mm on Linux (Node 22
-and 24) and 1.72 to 1.75 mm on Windows. It has not been measured on macOS. A tenth is not far off: the least and the
-most of all the Linux runs above, 1.64 and 1.78 mm, are 8.9% apart.
+and 24), 1.72 to 1.75 mm on Windows and 1.74 to 1.75 mm on macOS. A tenth is not far off: the least and the most of
+all the Linux runs above, 1.64 and 1.78 mm, are 8.9% apart.
 
 **Its travel as made holds less well.** As made the output moves at least as far as that copy, and most often the
 same: 1.69 to 1.76 mm at 114 of the 121 volumes. At the other 7 (0.300003 is the nearest to 0.3) it moved 2.68 to
@@ -630,6 +672,11 @@ output moves 0.55 or 0.12 mm (0.57 and 0.93 mm with the longer steps).
 More steps do not settle it: given 1,200 it ran them all, the travel of its copy that moves least never within 1.4%
 over 10 steps (0.1% would end the run), and `converged` was false as it is at 400. Before, it ended at step 369 and
 said it had settled, on a step that happened to match the one 10 before it.
+With no steps asked for it is given 700 (300 before), and its figures move again: 1.47 MPa and 0.081 mm as made, on the
+machine the table's are from (Linux, Node 22). With Node 24 there, 300 steps gave 3.29 MPa and 0.88 mm, inside the limit
+of 4.02 MPa as made; 400 gave 4.08 MPa and 0.72 mm, and 700 give 4.13 MPa and 0.26 mm, both just over it. None of these
+runs settled, so more steps are not a better result here: read `converged` and the peak before using one. Of nine robust
+mechanisms tried under a limit, three settled within 300 steps, one took 443, and five had not settled at 1,000.
 It cuts the checked-only layout's peak, but check the result as drawn (`cad check` finds loose pieces) before printing
 it, read its peak in `result.stress` and its travel in `result.mechanism`, and try a volume a hair either side when it
 hardly moves. Making it hold the same on every machine is left: topopt's own test that this inverter still moves is kept
