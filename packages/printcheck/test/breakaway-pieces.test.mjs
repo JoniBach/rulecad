@@ -204,6 +204,47 @@ test('a loose bit beside a support too near is still called loose, and only the 
   assert.match(pieces[1].text, /^2 pieces: 1 loose from the main one \(8 mm³\)/);
 });
 
+test('supports too near that lie over each other are counted once in the area given', () => {
+  const [left, right] = [box([-20, -20, 0], [10, 20, 9.95]), box([-10, -20, 0], [20, 20, 9.95])];
+  const near = (supports, apart) => {
+    const mesh = [slab, ...supports].flat(),
+      found = look(
+        mesh,
+        apart && { parts: [slab, ...supports].map((t, i) => ({ triangles: t, role: i ? 'support' : 'part' })) },
+      ),
+      warned = found.filter((x) => x.level === 'warn');
+    assert.equal(warned.length, 1, said(found));
+    return [warned[0].values.area, firstByCode(found, 'print.breakaway')?.values.area];
+  };
+  const is = (got, expected) => assert.ok(Math.abs(got - expected) < 0.5, `${got} mm², not ${expected}`);
+  is(near([left, right], false)[0], 1600);
+  is(near([left, right], true)[0], 1600);
+  // two over the same half, and a third a full gap under the other half: half is joined, and half is snipped off
+  const half = box([-20, -20, 0], [0, 20, 9.95]),
+    [joined, held] = near([half, half, box([0, -20, 0], [20, 20, 9.8])], true);
+  is(joined, 800);
+  is(held, 800);
+});
+
+test('what the warning says to do clears it: one solid, or the support a full gap away', () => {
+  const { primitives, booleans } = jscad,
+    block = (z0, z1) => primitives.cuboid({ size: [40, 40, z1 - z0], center: [0, 0, (z0 + z1) / 2] });
+  for (const given of Object.values(FORMS)) {
+    const [warned] = given(0.05).filter((x) => x.level === 'warn');
+    assert.match(warned.text, /Join them into one solid .*, or draw .* a full gap/);
+    assert.doesNotMatch(warned.text, /touching/);
+    assert.deepEqual(
+      given(0.2).filter((x) => x.level === 'warn'),
+      [],
+    );
+  }
+  const one = look(triangles(booleans.union(block(10, 12), block(0, 10))));
+  assert.deepEqual(
+    one.filter((x) => x.level === 'warn' || x.level === 'fail').map((x) => x.text),
+    [],
+  );
+});
+
 test('two parts that are no support, touching or nearly, stay without a warning', () => {
   // (a legend let into a keycap)
   for (const gap of [0, 0.01, 0.02, 0.07]) {

@@ -31,7 +31,7 @@ export const codes = {
     levels: ['pass', 'info', 'warn'],
     meaning:
       'Undersides held by a breakaway support drawn into the model, with the gap drawn and the gap the printer needs to snap it off. It warns when the two are drawn nearer than half that gap: they print joined. A note says the same of two parts printed together, neither a support.',
-    fix: "Snip the support off after printing. If it warns, draw the support the printer's full gap (printer.support_gap) under the part, or touching it if the two should be one.",
+    fix: "Snip the support off after printing. If it warns, join the two into one solid if they should be one, or draw the support the printer's full gap (printer.support_gap) under the part.",
   },
   'print.bridge': {
     levels: ['pass', 'warn'],
@@ -107,7 +107,7 @@ export const codes = {
     levels: ['pass', 'warn'],
     meaning:
       'How many separate pieces the model is, its breakaway supports left out: pieces loose from the main one print as loose parts, and pieces drawn nearer than half a support gap, one over the other, print joined.',
-    fix: "Join the loose pieces to the part if they should be one, or print them as parts of their own. Draw pieces that print joined touching, or the printer's full gap (printer.support_gap) apart.",
+    fix: "Join the loose pieces to the part if they should be one, or print them as parts of their own. Join pieces that print joined into one solid, or draw them the printer's full gap (printer.support_gap) apart.",
   },
   'print.unsliced': {
     levels: ['info'],

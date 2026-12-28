@@ -103,16 +103,20 @@ What it checks:
   the printer's own; supports that lie over each other (two solids not joined into one) hold their footprint once. A
   support drawn nearer than half a `support_gap` under the part gets no tick: no printer leaves a gap that small, so
   the two print joined, and a warning says so with the gap drawn. It is `print.breakaway` for a support that is a part
-  of its own or is built into the part, and `print.pieces` for one that is a separate piece of the part's mesh. Draw
-  the two touching, or a full gap apart. Between two parts neither of which is a support, it is a note. A rim left bare all round that is
-  nowhere half a print line from the support is not spoken of. A support drawn in the same mesh is not joined to what
+  of its own or is built into the part, and `print.pieces` for one that is a separate piece of the part's mesh. Join
+  the two into one solid if they should be one, or draw the support a full gap away. Between two parts neither of
+  which is a support, it is a note. A rim left bare all round that is nowhere half a print line from the support is
+  not spoken of. A support drawn in the same mesh is not joined to what
   it holds, and is not called a loose piece for that (**One piece**, below). The bridge is the widest circle that
   fits in the underside, measured to the edges held up by material below. An underside held by nothing starts in
   mid-air. One held on one side only, further out than a print line, is a **ledge**: nothing bridges it, each line is
   laid past the last in the air, and it droops (slant its underside in at 45° to the wall instead). A point of the
   underside is held on both sides when a straight line through it, no longer than `bridge`, runs from one support to
-  another; a support counts for half a print line past its own ends, as a line laid there still lands on it. A
-  point in the corner of two walls, as near to both, is held by the two. A shallow lip held only at its two far ends is
+  another; a support counts for half a print line past its own ends, as a line laid there still lands on it. In the
+  corner of two walls, where the lines across run long, a point is held by the two when its distances to them come to
+  no more than `bridge` together. It is not when it lies on a free edge longer than `bridge`: a shelf across a square
+  corner is a bridge at 3.5 mm along each wall (its free edge is 4.9 mm) and a ledge at 4 mm (5.7 mm). A free edge
+  longer than that by less than a print line is let pass within two lines of a wall. A shallow lip held only at its two far ends is
   a ledge. It makes no difference how many pieces the edge of the
   wall is drawn in: a curved ledge over a long wall reads the same from a mesh of a few large triangles or of many
   small ones. A hole in an underside whose edge nothing holds, such as the ring round

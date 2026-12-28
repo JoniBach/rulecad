@@ -6,7 +6,8 @@
 // the wall under it (test/defects/printcheck/_ledge.mjs), the widest circle in it 0.4987 mm across.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { check, ledges, widest } from '@rulecad/printcheck';
+import jscad from '@jscad/modeling';
+import { check, ledges, triangles, widest } from '@rulecad/printcheck';
 import { ledgeBlock, ledgeCut, circleIn, LEDGE } from '../../../test/defects/printcheck/_ledge.mjs';
 import { curvedLedge } from '../../../test/defects/printcheck/_curved-ledge.mjs';
 
@@ -217,6 +218,83 @@ test('an underside held all round, a post in its middle, is a bridge into its co
       held = (a, b) => (out(a) === 6 && out(b) === 6) || (out(a) === 2 && out(b) === 2);
     assert.equal(ledges(square, held), 0, `${step} mm squares`);
   }
+});
+
+// A shelf across the corner of two walls, seen from above: held along both, its long edge free. `pieces` of that edge
+const shelf = (x, y, pieces) =>
+  Array.from({ length: pieces }, (_, i) => {
+    const at = (t) => [x * (1 - t), y * t, 0];
+    return [[0, 0, 0], at((i + 1) / pieces), at(i / pieces)];
+  });
+const inCorner = (a, b) => onLine(0, 0)(a, b) || onLine(1, 0)(a, b);
+
+test('a shelf across a corner is a bridge while its free edge is short enough to span, and a ledge past that', () => {
+  for (const pieces of [1, 2, 7, 24]) {
+    // (each with the free edge's length: 4.24, 4.95, 4.92, and then 5.66, 6.93, 6.08 and 10.05 mm)
+    for (const [x, y] of [
+      [3, 3],
+      [3.5, 3.5],
+      [2, 4.5],
+    ])
+      assert.equal(ledges(shelf(x, y, pieces), inCorner), 0, `${x} by ${y} mm, the edge in ${pieces}`);
+    for (const [x, y] of [
+      [4, 4],
+      [4.9, 4.9],
+      [6, 1],
+      [10, 1],
+    ]) {
+      const reach = ledges(shelf(x, y, pieces), inCorner);
+      assert.ok(reach > 0.42 && reach <= (x * y) / (x + y) + 1e-6, `${x} by ${y} mm, the edge in ${pieces}: ${reach}`);
+    }
+  }
+  assert.ok(Math.abs(ledges(shelf(4.9, 4.9, 2), inCorner) - 2.45) < 1e-6);
+});
+
+test('the shelf in the corner of two walls, as a print: a pass at 3.5 mm along each wall, a warning at 4 and 4.9', () => {
+  const { primitives, booleans, extrusions, transforms } = jscad,
+    wall = (size) => primitives.cuboid({ size, center: size.map((x, k) => x / 2 - (k < 2 ? 2 : 0)) });
+  for (const [leg, expected] of [
+    [3.5, 'pass print.bridge'],
+    [4, 'warn print.ledge'],
+    [4.9, 'warn print.ledge'],
+  ]) {
+    const outline = [
+        [-1, -1],
+        [leg + 1, -1],
+        [0 - 1, leg + 1],
+      ],
+      plate = extrusions.extrudeLinear({ height: 4 }, primitives.polygon({ points: outline })),
+      solid = booleans.union(wall([22, 2, 14]), wall([2, 22, 14]), transforms.translate([0, 0, 10], plate)),
+      found = check(triangles(solid), printer, { slice: false }),
+      judges = found.filter((x) => ['print.ledge', 'print.bridge', 'print.mid-air'].includes(x.code));
+    assert.deepEqual(
+      judges.map((x) => `${x.level} ${x.code}`),
+      [expected],
+      `${leg} mm\n${said(found)}`,
+    );
+  }
+});
+
+test('a seam, a crack or a hole in a roof held all round is no free edge: the bend of a corridor stays a bridge', () => {
+  // (a corridor 4 mm wide that turns a corner; at the bend, 2 mm from both walls, no line of 5 mm or less crosses. The
+  // seam along y = 2 has squares of 2 mm on one side and 1 mm on the other: their edges there match none across it)
+  const seen = (x) => (y) => (f) => f.every((v) => v[0] <= x || v[1] <= y),
+    bend = seen(4)(4),
+    onWall = (a, b) =>
+      inCorner(a, b) ||
+      (Math.min(a[0], b[0]) >= 4 && onLine(1, 4)(a, b)) ||
+      (Math.min(a[1], b[1]) >= 4 && onLine(0, 4)(a, b)),
+    low = grid(0, 0, 20, 2, 2),
+    high = (up) =>
+      grid(0, 2, 20, 20, 1)
+        .filter(bend)
+        .map((f) => f.map(([x, y, z]) => [x, y === 2 ? 2 + up : y, z]));
+  assert.equal(ledges([...low, ...high(0)], onWall), 0, 'a seam');
+  assert.equal(ledges([...low, ...high(0.1)], onWall), 0, 'a crack 0.1 mm wide');
+  const fine = grid(0, 0, 20, 20, 0.5).filter(bend),
+    holed = fine.filter((f) => !f.every((v) => v[0] >= 1 && v[0] <= 3 && v[1] >= 1 && v[1] <= 3));
+  assert.equal(ledges(fine, onWall), 0, 'whole');
+  assert.equal(ledges(holed, onWall), 0, 'a hole 2 mm square at the bend');
 });
 
 test('a recess 2 mm deep and 60 mm long is a ledge: its two ends are too far apart to lay a line between', () => {

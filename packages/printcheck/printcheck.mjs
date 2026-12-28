@@ -433,7 +433,9 @@ function joinedOf(ctx) {
     return pieceOf.get(print).get(key(p));
   };
   return close.flatMap(({ d, top, area, gap }) => {
-    const found = { whole: d.whole && area > hairOf(d.area), area, gap, box: sharedBox(d.p, top) },
+    // (its share of what is covered: supports that lie over each other hold it once, not once each)
+    const share = area * (d.joined / d.close.reduce((s, c) => s + c.area, 0)),
+      found = { whole: d.whole && area > hairOf(d.area), area: share, gap, box: sharedBox(d.p, top) },
       [over, under] = [d.p, top].map((p) => partOf.get(key(p)));
     if (several && over !== under) {
       const supports = [over, under].filter((x) => x?.role === 'support').length;
@@ -756,7 +758,7 @@ function onBreakaway({ gap, undersides: { held, resting, heldArea }, joined }) {
     out.push(
       finding(
         'warn',
-        `${mm(tooNear.area)} mm² is drawn ${gapWords(tooNear.drawn)} over a support, closer than half the printer's ${mm(gap)} mm support gap (${gapWords([gap / 2, gap / 2])}): the two print joined. Draw them touching, or a full gap apart for a support to snip off`,
+        `${mm(tooNear.area)} mm² is drawn ${gapWords(tooNear.drawn)} over a support, closer than half the printer's ${mm(gap)} mm support gap (${gapWords([gap / 2, gap / 2])}): the two print joined. Join them into one solid if they should be one, or draw the support a full gap away to snip it off`,
         'print.breakaway',
         { area: tooNear.area, gap, drawn: tooNear.drawn },
         tooNear.box,
@@ -971,7 +973,7 @@ function onePiece(ctx, part) {
     ? [
         finding(
           'warn',
-          `${new Set(joins.flatMap((x) => [x.above, x.below])).size} pieces are drawn ${gapWords(tooNear.drawn)} apart, one over the other, closer than half the printer's ${mm(ctx.gap)} mm support gap (${gapWords([ctx.gap / 2, ctx.gap / 2])}): they print joined. Draw them touching, or a full gap apart for a support to snip off`,
+          `${new Set(joins.flatMap((x) => [x.above, x.below])).size} pieces are drawn ${gapWords(tooNear.drawn)} apart, one over the other, closer than half the printer's ${mm(ctx.gap)} mm support gap (${gapWords([ctx.gap / 2, ctx.gap / 2])}): they print joined. Join them into one solid if they should be one, or draw them a full gap apart for a support to snip off`,
           'print.pieces',
           {
             pieces: pieces.length,
@@ -1355,11 +1357,13 @@ function rested(downs, ups, near, eps, half) {
     d.covered = Math.max(0, d.area - rest.reduce((s, x) => s + flatArea(x), 0));
     d.whole = d.area - d.covered <= hair;
   }
-  for (const d of downs)
-    d.joined = Math.min(
-      d.covered,
-      d.close.reduce((s, c) => s + c.area, 0),
-    );
+  for (const d of downs) {
+    const sum = d.close.reduce((s, c) => s + c.area, 0),
+      tops = d.close.map((c) => c.top);
+    // (cut by those alone, as above, where there are several: they may lie over each other)
+    const bare = tops.length > 1 ? outside(d.p, tops, budget) : null;
+    d.joined = Math.min(d.covered, bare ? Math.max(0, d.area - bare.reduce((s, x) => s + flatArea(x), 0)) : sum);
+  }
 }
 
 // The findings that say part of a print hangs on nothing: an overhang tick beside one of them is no tick
@@ -1430,7 +1434,8 @@ function finer(polys, best, farFrom, onTop, { enough = Infinity }) {
 }
 /**
  * How far an underside reaches out past its last support, where no straight line within `bridge` mm runs from one
- * support to another across it (a ledge in the air): mm, 0 if it is held on both sides everywhere (a bridge, one too
+ * support to another across it (a ledge in the air; the corner of two walls, as near to both, is held by them while
+ * the free edge across it is no longer than `bridge`): mm, 0 if it is held on both sides everywhere (a bridge, one too
  * wide for the printer among them: widest() says how wide), null if nothing holds it. However many pieces the held
  * edges are drawn in, it reads the same.
  * @param {Face[]} polys the underside's faces
@@ -1449,7 +1454,7 @@ export function ledges(polys, held = () => true, under = [], bridge = 5) {
 // than this is of no interest to the caller (check() reports one past a print line), so it is not looked for.
 // fit ({ enough }, optional): the widest circle read to within WIDEST_TOLERANCE of the truth (finer, above), or until
 // it is found to be at least `enough` mm across; without it, the points spread over the faces are all it is read at.
-// line: the print line's width, which tells a hole in the underside from a crack (freeHoles).
+// line: the print line's width, which tells a hole in the underside from a crack (freeEdges).
 function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null, line = LINE) {
   const key = (v) => `${v[0].toFixed(3)},${v[1].toFixed(3)}`,
     count = new Map(),
@@ -1501,6 +1506,20 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null,
   };
   // (each support given half a line more at both its ends: a line whose middle lands on a wall's end is held by it)
   const ends = supports.map(([a, b]) => reachedOut(a, b, line / 2));
+  const free = freeEdges(polys, edges, count, held, line);
+  // Whether a point, `first` from the nearest support, lies on an edge that nothing holds and that is too long to bridge
+  // from end to end, its pieces taken together. An edge longer than that by less than a print line is let pass within
+  // two lines of a support: so end the sides of a strap to a round post, which curves away from them. (The holes' edges
+  // are left out: they are judged below.) The edges are joined the first time this is asked.
+  /** @type {{ ends: [number[], number[]], long: number }[] | undefined} */
+  let tooLong;
+  const alongFree = (pt, first) => {
+    tooLong ??= runsOf(free.filter((e) => !e.across)).flatMap((run) => {
+      const long = run.reduce((sum, e) => sum + e.len, 0);
+      return long > bridge + 1e-3 ? run.map((e) => ({ ends: [e.a, e.b], long })) : [];
+    });
+    return tooLong.some((e) => (first > 2 * line || e.long > bridge + line) && nearest(pt, e.ends).d < 1e-6);
+  };
   let best = 0,
     reach = 0,
     where = null,
@@ -1513,16 +1532,18 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null,
     // Held on both sides of it, or on one side only? A line of plastic is held where it runs from one support to
     // another, so a point is part of a bridge when a straight line through it meets a support on each side (heldAcross).
     // Where none does it hangs out past the last of them, a ledge reaching `first`; so it does where the only lines
-    // are longer than the printer can bridge (far: a long shallow lip held at its two ends), unless the whole
-    // underside is too wide a bridge, which the span says: so it does where an edge no line crosses, as the
-    // sides of a strap from a wall to a round post, hangs no more than a print line further out than the rest. Both are read from where the supports are, never from how
-    // many pieces their edges are drawn in (#1011). (Only a point further out than the longest ledge so far can be the
-    // next longest: the lines are looked for from those alone)
+    // are longer than the printer can bridge (far: a long shallow lip held at its two ends), or where it lies on a free
+    // edge longer than that across the corner of two walls (alongFree), unless the whole underside is too wide a
+    // bridge, which the span says: so it does where an edge no line crosses, as the sides of a strap from a wall to a
+    // round post, hangs no more than a print line further out than the rest. All are read from where the supports and
+    // the free edges are, never from how many pieces they are drawn in (#1011). (Only a point further out than the
+    // longest ledge so far can be the next longest: the lines are looked for from those alone)
     if (first <= 1e-9 || first <= least) return;
     if (first <= reach && !(2 * first > bridge && first > far && first > reach - line)) return;
     const lines = heldAcross(pt, ends, first, bridge + 1e-3);
     if (lines === 'no' && first > reach) [reach, where] = [first, pt];
-    if (lines === 'too far' && first > far) [far, farAt] = [first, pt];
+    if (first > far && (lines === 'too far' || (lines === 'corner' && alongFree(pt, first))))
+      [far, farAt] = [first, pt];
   };
   // Points spread over a face, n steps along each side of each of its triangles
   const across = (p, steps) => {
@@ -1551,7 +1572,7 @@ function spans(polys, held, under, bridge = 5, bare = [], least = 0, fit = null,
   // either a bridge (a nut slot's roof with the screw's hole up through it: lines run wall to wall across it, past the
   // hole), measured by its own width, or it is not, and then the line round the hole hangs out from the nearest
   // support: a ledge reaching as far (as wide as the ring, round a counterbore).
-  const holes = freeHoles(polys, edges, count, held, line);
+  const holes = free.filter((e) => e.across);
   let round = 0;
   if (holes.length) {
     const reachOf = (pt) => (onTop(pt) ? 0 : Math.min(...supports.map((s) => nearest(pt, s).d)));
@@ -1596,7 +1617,8 @@ const TURN = 2 * Math.PI,
 const wayOf = (angle) => Math.floor((((angle / TURN) % 1) + 1) * WAYS) % WAYS;
 
 // Whether a straight line through a point meets a support on each side of it, `most` mm or less from the one to the
-// other: 'yes' (so too in a corner no further from its two walls than that), 'too far' (only longer lines do) or 'no'. segments: the supports, [x0, y0, x1, y1]; first: how far the
+// other: 'yes', 'corner' (only longer lines do, but it is in the corner of two walls, no further from the two together
+// than that), 'too far' (only longer lines do) or 'no'. segments: the supports, [x0, y0, x1, y1]; first: how far the
 // nearest of them is.
 function heldAcross(pt, segments, first, most) {
   // (first the line straight through from the nearest support, which settles most points of a bridge)
@@ -1615,9 +1637,9 @@ function heldAcross(pt, segments, first, most) {
   )
     return 'yes';
   if (!(straight < Infinity || onBothSides(seen))) return 'no';
-  // (in the corner of two walls the lines across it run long, and it is held by both all the same: by the nearest, and
-  // by what lies square to that or beyond, as near)
-  return seen.some((s) => first + awayFrom(nearest, s) <= most) ? 'yes' : 'too far';
+  // (in the corner of two walls the lines across it run long, and it is held by both all the same, unless it is on a
+  // free edge too long to bridge: by the nearest, and by what lies square to that or beyond, as near)
+  return seen.some((s) => first + awayFrom(nearest, s) <= most) ? 'corner' : 'too far';
 }
 
 // How far a segment is from the origin, of what of it lies on the side away from a point (or square to it): mm,
@@ -1731,12 +1753,13 @@ function shortLine(segments, most) {
   });
 }
 
-// The edges of holes in an underside that nothing holds: each { a, b, m, across }, its ends, its middle, and the middle
-// of the hole straight across from it. An edge with the underside on one side of it only is on the outline (one with it
-// on both is a T-junction inside it, which booleans leave); the other side is in a hole when every way out from there
-// runs into the underside again (eight ways, an eighth of a turn apart), and outside it when one gets away. A gap
-// narrower than a print line (line, mm) across is one the slicer closes over (a crack), not a hole.
-function freeHoles(polys, edges, count, held, line) {
+// The edges of an underside that nothing holds: each { a, b, m, len, across }, its ends, its middle, its length and,
+// where it is the edge of a hole, the middle of the hole straight across from it (null elsewhere). An edge with the
+// underside on one side of it only is on the outline (one with it on both is a T-junction inside it, which booleans
+// leave); the other side is in a hole when every way out from there runs into the underside again (eight ways, an
+// eighth of a turn apart), and outside it when one gets away. A gap narrower than a print line (line, mm) across is one
+// the slicer closes over (a crack), and its edges are left out.
+function freeEdges(polys, edges, count, held, line) {
   const candidates = edges.filter(([k]) => count.get(k) === 1).map(([, a, b]) => [a, b]);
   if (candidates.length < 3 || candidates.every(([a, b]) => held(a, b))) return [];
   const inFace = (pt) =>
@@ -1796,10 +1819,34 @@ function freeHoles(polys, edges, count, held, line) {
         s = Math.sin(t);
       if (hit(q, [o[0] * c - o[1] * s, o[0] * s + o[1] * c]) === Infinity) enclosed = false;
     }
-    if (enclosed)
-      free.push({ a: e.a, b: e.b, m: e.m, across: [q[0] + (o[0] * across) / 2, q[1] + (o[1] * across) / 2] });
+    free.push({
+      a: e.a,
+      b: e.b,
+      m: e.m,
+      len: e.len,
+      across: enclosed ? [q[0] + (o[0] * across) / 2, q[1] + (o[1] * across) / 2] : null,
+    });
   }
   return free;
+}
+
+// Edges ({ a, b }) joined into runs: those that follow on from one another end to end, but for a hairline
+function runsOf(edges) {
+  const meet = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= HAIRLINE,
+    left = new Set(edges),
+    runs = [];
+  for (const first of left) {
+    left.delete(first);
+    const run = [first];
+    for (const e of run)
+      for (const f of left)
+        if ([e.a, e.b].some((v) => meet(v, f.a) || meet(v, f.b))) {
+          left.delete(f);
+          run.push(f);
+        }
+    runs.push(run);
+  }
+  return runs;
 }
 
 // seams(polys) -> { gaps, tjunctions, hairlines, flipped }: edges not matched by a reverse edge, split into T-junctions
