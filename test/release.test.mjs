@@ -69,6 +69,65 @@ test('a note may say what is deprecated and what is removed, and the release kee
     assert.ok(contributing.includes(`\`### ${h}\``), `CONTRIBUTING.md names ### ${h}`);
 });
 
+test('an upgrading paragraph stays with its change: a note with two headings and one, and two notes under one heading (#1007)', () => {
+  const a =
+    '### Changed\n\n- A now refuses x.\n\n### Fixed\n\n- A fault in A is mended.\n\nUpgrading: give A a y.\nThen build it again.';
+  const b = '### Changed\n\n- B is quicker.\n\nUpgrading: nothing to change.';
+  assert.equal(
+    groupEntries([a, b]),
+    '### Changed\n\n- A now refuses x.\n\nUpgrading: give A a y.\nThen build it again.\n\n- B is quicker.\n\nUpgrading: nothing to change.\n\n### Fixed\n\n- A fault in A is mended.',
+  );
+  // an entry with no upgrading paragraph goes below those that have one, or it would read as covered by the next one's
+  assert.equal(
+    groupEntries(['### Changed\n\n- C draws a pocket higher.', b, '- D']),
+    '### Changed\n\n- B is quicker.\n\nUpgrading: nothing to change.\n\n- C draws a pocket higher.\n\n- D',
+  );
+  // what stays where it was written: one under each heading; one not at the note's end; one about the sizes; and one
+  // that closes a note with nothing under Changed, Deprecated or Removed. In bold, or as the list's last item, too
+  for (const kept of [
+    '### Changed\n\n- a\n\nUpgrading: b\n\n### Fixed\n\n- c\n\nUpgrading: d',
+    '### Changed\n\n- a\n\nUpgrading: b\n\n### Fixed\n\n- c',
+    '### Changed\n\n- a\n\n### Printed sizes that moved\n\n- b\n\nUpgrading: give `base: 10`',
+    '### Added\n\n- a\n\n### Fixed\n\n- c\n\n**Upgrading:** d',
+    '### Added\n\n- a\n\n### Changed\n\n- c\n- Upgrading: d',
+  ])
+    assert.equal(groupEntries([kept]), kept);
+  for (const said of ['For someone upgrading: d', '**Upgrading:** d', '- Upgrading: d'])
+    assert.equal(
+      groupEntries([`### Removed\n\n- a\n\n### Added\n\n- c\n\n${said}`]),
+      `### Removed\n\n- a\n\n${said}\n\n### Added\n\n- c`,
+    );
+  // an entry that speaks of upgrading, or a line that only wraps there, is no upgrading paragraph
+  const words = '### Fixed\n\n- Upgrading a workspace keeps its notes.\n\nIt did not when\nUpgrading twice.\n\n- b';
+  assert.equal(groupEntries([words]), words);
+});
+
+test('an upgrading paragraph the release cannot place stops it, naming the note and the paragraph, and nothing is written', () => {
+  for (const [body, why] of [
+    ['### Changed\n\n- a\n\n### Removed\n\n- b\n\nUpgrading: use c', /"### Changed" and "### Removed"/],
+    ['### Changed\n\n- a\n\n### Fixed\n\nUpgrading: use c', /has no entry of its note above it under "### Fixed"/],
+    ['Upgrading: use c\n\n- a', /has no entry of its note above it under "### Changed"/],
+    ['### Fixed\n\n- a\n\nUpgrading: use c\n\n- b', /has entries below it under "### Fixed"/],
+  ]) {
+    const root = repo({ a: { version: '0.2.4', notes: { 'x.md': `---\ntitle: x\n---\n${body}\n` } } });
+    try {
+      const before = snapshot(root);
+      for (const write of [false, true])
+        assert.throws(
+          () => release(root, { write }),
+          (e) =>
+            /nothing was changed/.test(e.message) &&
+            e.message.includes('packages/a/changes/x.md: "Upgrading: use c"') &&
+            why.test(e.message),
+          body,
+        );
+      assert.deepEqual(snapshot(root), before);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
 test('a release: each package with notes gets its next version and one CHANGELOG section, the notes are removed, released dependents take the new ranges, and the order to publish is dependencies first', () => {
   const root = repo({
     a: {
