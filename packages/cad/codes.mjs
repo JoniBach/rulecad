@@ -1011,9 +1011,10 @@ export const codes = {
     fix: "Draw the bore's flat where the shaft's is.",
   },
   'shaft.hoop': {
-    levels: ['pass', 'fail'],
-    meaning: "The hoop stress a pressed part's bore takes on a shaft, against its plastic.",
-    fix: 'A thicker wall round the bore, or a looser press.',
+    levels: ['pass', 'info', 'warn', 'fail'],
+    meaning:
+      "The hoop stress a pressed part's bore takes on a shaft, against its plastic, or why it was not judged: no strength is known for its metal, or the stress could not be worked out.",
+    fix: "A thicker wall round the bore, or a looser press; where it was not judged, name the metal's alloy, or put right the figure the message names.",
   },
   'shaft.motor': {
     levels: ['fail'],
@@ -1031,7 +1032,7 @@ export const codes = {
     fix: 'Move the part on to the shaft.',
   },
   'shaft.slide': {
-    levels: ['pass', 'fail'],
+    levels: ['pass', 'warn', 'fail'],
     meaning: 'Whether a part held on a shaft by its press slides under its load.',
     fix: 'A tighter press, a flat, or a set screw.',
   },
