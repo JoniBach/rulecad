@@ -207,6 +207,18 @@ test('a ring held at its outside is a ledge round its hole, wider or narrower th
   }
 });
 
+test('an underside held all round, a post in its middle, is a bridge into its corners', () => {
+  // (a keycap's: 12 mm square, the post 4 mm. The lines across a corner, 2 mm from both its walls, are over 5 mm long)
+  for (const step of [2, 1, 0.5]) {
+    const square = grid(-6, -6, 6, 6, step).filter(
+        (f) => !f.every((v) => Math.max(Math.abs(v[0]), Math.abs(v[1])) <= 2),
+      ),
+      out = (v) => Math.max(Math.abs(v[0]), Math.abs(v[1])),
+      held = (a, b) => (out(a) === 6 && out(b) === 6) || (out(a) === 2 && out(b) === 2);
+    assert.equal(ledges(square, held), 0, `${step} mm squares`);
+  }
+});
+
 test('a recess 2 mm deep and 60 mm long is a ledge: its two ends are too far apart to lay a line between', () => {
   const held = (long) => (a, b) => onLine(1, 0)(a, b) || onLine(0, 0)(a, b) || onLine(0, long)(a, b);
   for (const step of [1, 0.5]) {

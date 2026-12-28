@@ -111,8 +111,9 @@ What it checks:
   mid-air. One held on one side only, further out than a print line, is a **ledge**: nothing bridges it, each line is
   laid past the last in the air, and it droops (slant its underside in at 45° to the wall instead). A point of the
   underside is held on both sides when a straight line through it, no longer than `bridge`, runs from one support to
-  another; a support counts for half a print line past its own ends, as a line laid there still lands on it. So a
-  shallow lip held only at its two far ends is a ledge too. It makes no difference how many pieces the edge of the
+  another; a support counts for half a print line past its own ends, as a line laid there still lands on it. A
+  point in the corner of two walls, as near to both, is held by the two. A shallow lip held only at its two far ends is
+  a ledge. It makes no difference how many pieces the edge of the
   wall is drawn in: a curved ledge over a long wall reads the same from a mesh of a few large triangles or of many
   small ones. A hole in an underside whose edge nothing holds, such as the ring round
   the screw's hole in a counterbore opening on the bed, is a ledge too: no line is laid across the hole, and the line

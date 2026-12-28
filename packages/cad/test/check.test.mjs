@@ -166,6 +166,24 @@ test("a support drawn nearer than half the printer's support gap is warned of, a
         `${gap} mm apart`,
       );
     }
+    // and the same slab and pad as one part's two pieces, beside another part
+    fs.writeFileSync(
+      path.join(ws, 'projects/demo/objects/slab.js'),
+      testDesign('slab-on-pad').replace(
+        /return .*/,
+        `return {
+    slab: jscad.booleans.union(block(v.high, v.thick), block(0, v.high - v.gap)),
+    pad: jscad.transforms.translateX(v.wide + v.wide, block(0, v.thick))
+  }`,
+      ),
+    );
+    cad('set', 'demo/slab', 'gap=0.07');
+    assert.deepEqual(
+      said()
+        .filter((x) => x.code === 'inplace.support')
+        .map((x) => [x.level, x.values.was]),
+      [['fail', 'print.pieces']],
+    );
   } finally {
     done();
   }

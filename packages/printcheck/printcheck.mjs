@@ -437,7 +437,7 @@ function joinedOf(ctx) {
       [over, under] = [d.p, top].map((p) => partOf.get(key(p)));
     if (several && over !== under) {
       const supports = [over, under].filter((x) => x?.role === 'support').length;
-      return [{ ...found, kind: /** @type {const} */ (supports === 1 ? 'support' : 'parts') }];
+      return [{ ...found, kind: /** @type {'support' | 'parts'} */ (supports === 1 ? 'support' : 'parts') }];
     }
     const part = several ? ctx.prints.find((x) => x.tris === over?.triangles) : ctx.prints[0];
     if (!part) return []; // (within a support: it is all snipped off together)
@@ -719,7 +719,7 @@ function slopedOverhang({ printer, faces: { support, zs, overBox } }) {
 const RESTS = 0.5; // mm²: how much of an underside has to lie over a support for it to count, unless all of it does
 
 // The gaps drawn, least and most, as words: "0.2 mm", "0.1 to 0.3 mm"
-const gapWords = ([least, most]) => {
+const gapWords = (/** @type {number[]} */ [least, most]) => {
   const [a, b] = [least, most].map((x) => Number(x.toFixed(3)));
   return a === b ? `${a} mm` : `${a} to ${b} mm`;
 };
@@ -1596,7 +1596,7 @@ const TURN = 2 * Math.PI,
 const wayOf = (angle) => Math.floor((((angle / TURN) % 1) + 1) * WAYS) % WAYS;
 
 // Whether a straight line through a point meets a support on each side of it, `most` mm or less from the one to the
-// other: 'yes', 'too far' (only longer lines do) or 'no'. segments: the supports, [x0, y0, x1, y1]; first: how far the
+// other: 'yes' (so too in a corner no further from its two walls than that), 'too far' (only longer lines do) or 'no'. segments: the supports, [x0, y0, x1, y1]; first: how far the
 // nearest of them is.
 function heldAcross(pt, segments, first, most) {
   // (first the line straight through from the nearest support, which settles most points of a bridge)
@@ -1614,11 +1614,25 @@ function heldAcross(pt, segments, first, most) {
     )
   )
     return 'yes';
-  return straight < Infinity || onBothSides(seen) ? 'too far' : 'no';
+  if (!(straight < Infinity || onBothSides(seen))) return 'no';
+  // (in the corner of two walls the lines across it run long, and it is held by both all the same: by the nearest, and
+  // by what lies square to that or beyond, as near)
+  return seen.some((s) => first + awayFrom(nearest, s) <= most) ? 'yes' : 'too far';
+}
+
+// How far a segment is from the origin, of what of it lies on the side away from a point (or square to it): mm,
+// Infinity if none of it does
+function awayFrom(/** @type {number[]} */ [nx, ny], /** @type {number[]} */ [x0, y0, x1, y1]) {
+  const [a, b] = [x0 * nx + y0 * ny, x1 * nx + y1 * ny],
+    most = 1e-6 * (nx * nx + ny * ny);
+  if (Math.min(a, b) > most) return Infinity;
+  const cut = (most - a) / (b - a), // (where it passes from the one side to the other)
+    at = [x0 + cut * (x1 - x0), y0 + cut * (y1 - y0)];
+  return nearestOf([...(a > most ? at : [x0, y0]), ...(b > most ? at : [x1, y1])]);
 }
 
 // The point of a segment nearest to the origin
-function footOf([x0, y0, x1, y1]) {
+function footOf(/** @type {number[]} */ [x0, y0, x1, y1]) {
   const dx = x1 - x0,
     dy = y1 - y0,
     l = dx * dx + dy * dy,
