@@ -617,17 +617,17 @@ console.log(fit.name, '|', fit.findings[1].text);
 
 ```text
 7.5
-999.9 2917.9 0.34 17.5
+885.6 2917.9 0.3 19.8
 833.3 300
-78.9 35 28.9 222
+78.9 31 28.9 197
 M3x10 cap | M3x12 cap would bottom out: 6 mm into 5.7 mm of room (the insert's 5.7 mm: the hole's extra millimetre under it is left for the plastic the insert pushes ahead)
 ```
 
-So an M3 screw 6 mm into PLA strips its thread at about 1,000 N, 0.34 of the 2,918 N the screw itself holds, and
-17.5 mm of thread would match the screw: PLA is read at its strength across its layers, 35 MPa, the weaker way of the
+So an M3 screw 6 mm into PLA strips its thread at about 890 N, 0.3 of the 2,918 N the screw itself holds, and
+19.8 mm of thread would match the screw: PLA is read at its strength across its layers, 31 MPa, the weaker way of the
 print. Tightened to 500 N·mm (0.5 N·m) it clamps with about 833 N, which is 78.9 MPa under a bare cap head, past
-PLA's 35 MPa, and it fails: an M3 washer brings it to 28.9 MPa, within 35 but more than half of it. The seat takes
-222 N·mm (0.222 N·m) bare, so tighten to 110 N·mm at most, half that: a strength is an estimate and a torque's clamp scatters by a quarter to a
+PLA's 31 MPa, and it fails: an M3 washer brings it to 28.9 MPa, within 31 but more than half of it. The seat takes
+197 N·mm (0.197 N·m) bare, so tighten to 98 N·mm at most, half that: a strength is an estimate and a torque's clamp scatters by a quarter to a
 third, so a seat is held to half its strength (`fixings.load_margin`), as cad's seat check holds it. Through a 6 mm
 plate into the 5.7 mm insert,
 M3x10 is the screw: M3x12 would bottom out.
@@ -657,12 +657,12 @@ for (const hole of [2.5, 2.9]) console.log(hole, stripping('M3', { depth: 6, mat
 ```
 
 ```text
-2.5 922.4
-2.9 184.5
+2.5 817
+2.9 163.4
 ```
 
-A 2.5 mm hole leaves 0.25 mm of the M3's 0.271 mm tooth, so the thread strips at about 922 N; the X1C's measured
-2.9 mm pilot leaves 0.05 mm, 18%, and the sum gives 185 N with a warning. A screw forming its thread may push plastic into
+A 2.5 mm hole leaves 0.25 mm of the M3's 0.271 mm tooth, so the thread strips at about 817 N; the X1C's measured
+2.9 mm pilot leaves 0.05 mm, 18%, and the sum gives 163 N with a warning. A screw forming its thread may push plastic into
 its roots and hold more than that geometric share says: take the figure as the cautious end, and test a joint that
 matters.
 
@@ -777,13 +777,13 @@ only by the foot's rim, is refused). The halves bend inward as the barb goes thr
 root to the barb's widest point, where the hole's edge pushes it in: the arm is the slot less the barb's lead (for
 `snap pin 4x6`, from 3 mm up to 8.4 mm, 5.4 mm), and `pin.snap` and `pin.strain` say how long it is. The strain at
 the root is 3 t y / 2L² (t each half's thickness, y the barb, L the arm). It is held to the strain the kit's printed
-pins have taken: `fixings.snap_pin_brief`, 2.2 times the plastic's yield strain taken as strength over modulus (3.2%
+pins have taken: `fixings.snap_pin_brief`, 2.3 times the plastic's yield strain taken as strength over modulus (3.12%
 for PLA). That is past the 70% an annular snap is held to (`fixings.snap_brief`), because the launcher's fit test pins,
 4 mm across with 0.4 and 0.6 mm barbs, bent 1.95% and 3.10% by this sum and clicked through their sockets whole; it
 stays an estimate until the holds coupon's six loose snap pins (row 40) show which barbs break. Over it the pin breaks
 as it goes in, so `pin.strain` fails and names the longest barb that passes on that slot and the shortest slot that
 keeps the barb, or says that no slot on that shaft does. The default `snap pin 4x6` bends 3.09% and passes; a short
-pin with the default barb does not (`snap pin 3x4` bends 5.19%, and passes with `barb 0.22`), nor does a tall barb
+pin with the default barb does not (`snap pin 3x4` bends 5.19%, and passes with `barb 0.21`), nor does a tall barb
 (`snap pin 4x6 barb 0.8` bends 5.35%).
 
 A pin's name is read by this grammar:
@@ -811,10 +811,10 @@ try { pinModel('dowel 3x20', { thickness: 12 }); } catch (e) { console.log(e.mes
 ```
 
 ```text
-4.1 68.27 68.27 0.21
+4.1 65.73 65.73 0.21
 press 3.05
 slip 3.3
-1122.5 630 21 bearing
+1122.5 558 18.6 bearing
 true snap pin 4x6
 pinModel: dowel 3x20 is 20 mm long, and the parts it goes in hold 12 mm of it: it is too long fo
 ```
@@ -876,27 +876,28 @@ try { printedBoltModel('M5x20 hex printed'); } catch (e) { console.log(e.message
 ```
 
 ```text
-6.446 32.63 1142.2 1014.2 1014.2 strip 5.07
-6.246 1072.4 29.67 pla.strength
+6.446 32.63 1011.7 898.3 898.3 strip 4.49
+6.246 949.9 29.67 pla.strength
 M10x30 hex printed 4.14
 The smallest metric thread that would print is M6 (1 mm pitch)
 ```
 
 The first line reads: an M8 printed bolt in PLA, in a printed nut, has a 6.446 mm root drawn (the basic 6.646 mm less
 its half of the 0.2 mm gap each side), 32.63 mm² of section. Standing on its head it is pulled across its layers, so
-it would break at PLA's strength across them, 35 MPa × 32.63 mm² = 1142.2 N; but its teeth shear first, at 1014.2 N:
-5.07 times a 200 N pull. Lying on its flat it is pulled along its layers and reads `pla.strength`, 39 MPa. The printed pair's flanks overlap only 0.163 mm on the
+it would break at PLA's strength across them, 31 MPa × 32.63 mm² = 1011.7 N; but its teeth shear first, at 898.3 N:
+4.49 times a 200 N pull. Lying on its flat it is pulled along its layers and reads `pla.strength`, 35 MPa. The printed pair's flanks overlap only 0.163 mm on the
 radius, 24% of the standard's 0.677 mm, so the bolt's teeth are cut where they are 0.413 mm wide, not the standard's
 0.94 mm, and its findings warn of the shallow overlap (`thread.overlap`). In a steel nut it takes the whole gap and
-overlaps more, so its teeth hold 1427.8 N and its smaller root, 1072.4 N, goes first. Do a printed bolt up by hand: its
+overlaps more, so its teeth hold 1264.6 N and its smaller root, 949.9 N, goes first. Do a printed bolt up by hand: its
 thread takes no wrench's torque.
 In an assembly, a fasten's `screw` can name one (`"M8x20 hex printed"`): `cad check` holds it to its load with these
 sums, and `cad list` lists it as a printed part, not a bought screw. `screwLoad`, `preload`, `torqueFor`, `stripping` and
 `seating` with no force given refuse a printed bolt by name and point here: each reads a steel screw's proof load,
 which a printed bolt does not have. A printed nut is read by them as usual, since the screw in it is a bought one.
 
-A bolt standing on its head is taken at the plastic's strength across its layers, `strength_z`: PLA's 35 MPa is its
-maker's data sheet figure, from test bars printed at 100% infill, so a real print may hold less. The holds coupon's
+A bolt standing on its head is taken at the plastic's strength across its layers, `strength_z`: PLA's 31 MPa is its
+maker's data sheet figure (edition V3.0), from test bars printed at 100% infill, then annealed and dried at 55 °C for
+8 hours, so a part straight off the printer may hold less. The holds coupon's
 pull bolt measures it on your printer: written back with `cad measured`, it becomes the plastic's `strength_z`, and
 every printed bolt standing in that plastic is worked out from it. A plastic of your own with no `strength_z` is taken
 at its strength along the layers, and the finding says so.
@@ -921,7 +922,7 @@ them: a press (`fit: 'press'`) is the magnet plus `hole_comp` less `magnet_press
 `magnet_crush` inside the magnet, so a magnet anywhere in its ±0.1 mm goes in and grips. With no fit given, a disc
 standing in its pocket gets crush ribs, and a disc lying on its side (where ribs would hang from the roof) or a block
 is glued: each of those passes for every size the set holds, in PLA and PETG. A press grips hardest, but it stretches
-the wall: an 8 x 3 disc in PLA at 24.6 MPa round the hoop, past half of PLA's 39 MPa, and a 10 x 5 x 2 block at 39.4
+the wall: an 8 x 3 disc in PLA at 23.7 MPa round the hoop, past half of PLA's 35 MPa, and a 10 x 5 x 2 block at 37.9
 MPa, which splits it. A block's pocket
 has its corners relieved by round cuts, so no inside corner is square. Given the part's `thickness`, the floor left
 under the pocket is held to `magnet_floor` (three layers). The magnet's own pull draws it out of a pocket that faces its
@@ -957,9 +958,9 @@ try { magnetSeatModel('disc magnet 8x3', { thickness: 3.4 }); } catch (e) { cons
 
 ```text
 disc magnet 8x3 N35 11.51 23.01 2.3 1.131
-press 8 2 557.2
+press 8 2 536.4
 glue 8.2 2 null
-ribs 8.2 2 44.2
+ribs 8.2 2 39.7
 0.6 12.77
 [ 10.2, 5.2 ] 3
 magnetSeatModel: a pocket 3 mm deep in a part 3.4 mm thick there leaves a floor of 0.4 mm under th
@@ -1046,16 +1047,16 @@ try { annularSnapModel({ ...joint, lead: 60 }, { friction: 0.6 }); } catch (e) {
 ```
 
 ```text
-0.4 0.2 0.0023 0.0043 0.0032 0.0061
-231.8 351.1 695.4 69.54 1.3 4.9
+0.4 0.2 0.0023 0.0043 0.0032 0.0057
+223.2 338 669.5 66.95 1.3 4.9
 1.493 { inner: 30.2, outer: 30.6, depth: 0.4 }
-45.93 0.0061 0.19 [ 'snap.least' ]
+45.93 0.0057 0.177 [ 'snap.least' ]
 [
   'snap.strain box',
   'snap.strain lid',
   'snap.root lid',
   'snap.skirt '
-] 0.284
+] 0.264
 0.125 0.5
 annularSnapModel: a bead of 0.2 mm is no taller than the x1c.fit clearance of 0.2 mm round th
 annularSnapModel: a 60° lead at friction 0.6 locks: μ tan α is 1.04, 1 or more, so no push sl
@@ -1064,19 +1065,19 @@ annularSnapModel: a 60° lead at friction 0.6 locks: μ tan α is 1.04, 1 or mor
 The first line reads: a pot 60 mm across with a wall of four lines and a skirt of three, its lid to stay on against
 10 N, the bead 6 mm under the rim and so the groove 5.8 mm under the lid's top. That needs far less than the least the
 print holds, so the bead is 0.4 mm: 0.2 mm of undercut past the 0.2 mm fit. The wall takes 0.23% hoop strain, the
-skirt 0.43% and the skirt's root 0.32%, under PLA's 0.61% (0.7 × 0.6 × 39 / 2680). Pushed on square it takes 351.1 N
-and pulled off square 695.4 N, 69.54 times the pull. The top makes the skirt 1.3 times as stiff. Those are the guide's forces for the whole bead
+skirt 0.43% and the skirt's root 0.32%, under PLA's 0.57% (0.7 × 0.6 × 35 / 2580). Pushed on square it takes 338 N
+and pulled off square 669.5 N, 66.95 times the pull. The top makes the skirt 1.3 times as stiff. Those are the guide's forces for the whole bead
 at once: a lid put on by hand goes on at a tilt, a part of the bead at a time, and takes much less, which is why it
 has a tab to lift it by. With the groove 1.3 mm under the top instead, the skirt is 46 times as stiff, the wall takes
-almost all of the snap, and the strain holds the undercut to 0.19 mm, under the least the print holds. A 0.9 mm bead
-strains both parts past the limit and leaves the skirt thinner than a line behind its groove; 0.284 mm of undercut is
+almost all of the snap, and the strain holds the undercut to 0.177 mm, under the least the print holds. A 0.9 mm bead
+strains both parts past the limit and leaves the skirt thinner than a line behind its groove; 0.264 mm of undercut is
 the most. The beam's own checks: a long tube deflects 1/8 under a ring load, and 1/2 with the load at a free end. The
 example project `enclosures` in the repository's bench draws this pot and lid (`snap-pot`) and puts the lid on
 (`snap-pot-closed`).
 
 ### A slotted skirt
 
-A whole skirt on a stiff box takes a hard push: 351.1 N square for the pot above. Slots cut up from the skirt's mouth
+A whole skirt on a stiff box takes a hard push: 338 N square for the pot above. Slots cut up from the skirt's mouth
 part it into fingers, and each finger bends as a cantilever, far more easily than a ring stretches, so the push falls
 several times over. Give `slots: { count, reach, width }`: `count` fingers (3 or more), `reach` from the slots' closed
 end to the groove's top edge, and `width` the slots' (default `fixings.snap_slot`,
@@ -1099,7 +1100,7 @@ round: each finger is clamped at its root already. The finding `snap.fingers` sa
 the same bead.
 
 **Reach.** A short finger strains more than the ring it was cut from, so a slotted skirt wants a deeper lid: reaching
-5.8 mm (borne on at 7.411 mm), eight fingers on the pot above hold the bead to 0.097 mm of undercut, under the least the print holds. Refused
+5.8 mm (borne on at 7.392 mm), eight fingers on the pot above hold the bead to 0.09 mm of undercut, under the least the print holds. Refused
 by name: under 3 fingers, a slot narrower than `print_gap`, a reach under twice the skirt (too short to bend as a beam)
 or past the lid's top (`lidTop`), and fingers narrower than the skirt is thick.
 
@@ -1110,7 +1111,7 @@ const joint = { diameter: 60, wall: 1.68, skirt: 1.26, boxEnd: 14, lidEnd: 1.5, 
 const slotted = annularSnapModel({ ...joint, slots: { count: 16, reach: 11.8 } }, { pull: 10 });
 console.log(slotted.bead, slotted.force, slotted.insertion, slotted.removal, slotted.margin, slotted.lid.strain, slotted.slots.whole);
 console.log(slotted.slots.finger);
-const one = skirtFinger({ count: 16, width: 1, reach: 11.8, inside: 30.2, outside: 31.46 }, 2680);
+const one = skirtFinger({ count: 16, width: 1, reach: 11.8, inside: 30.2, outside: 31.46 }, 2580);
 console.log(+one.stiffness.toFixed(2), +(one.strainPerY * 100).toFixed(3));
 const slots = snapSlots(slotted, { at: 20, mouth: 18.3 });
 console.log(slots.model === slotted);
@@ -1118,15 +1119,15 @@ try { annularSnapModel({ ...joint, slots: { count: 16, reach: 14 } }); } catch (
 ```
 
 ```text
-0.4 21 31.8 63 6.3 0.003 217.8
+0.4 20.2 30.6 60.7 6.07 0.003 209.6
 {
   angle: 20.64,
   width: 11.11,
   inertia: 2.1412,
   fibre: 0.9564,
-  stiffness: 6.7
+  stiffness: 6.5
 }
-10.48 2.061
+10.09 2.061
 true
 annularSnapModel: slots.reach of 14 mm runs past the lid's top, 13.8 mm from the groove (
 ```
@@ -1134,10 +1135,10 @@ annularSnapModel: slots.reach of 14 mm runs past the lid's top, 13.8 mm from the
 The first line reads: the same pot with its bead 14 mm under the rim, the lid's skirt in 16 fingers by 1 mm slots,
 each 11.8 mm from its root to the groove's top edge. The bead is the least the print holds, 0.4 mm, and bears on the
 fingers 13.693 mm from their root (11.8 mm, the bead's 1.493 mm length and 0.2 mm clearance at each end). Its
-transverse force is 21 N, where a whole skirt there would take 217.8 N: it goes on square with 31.8 N and comes off
-with 63 N, 6.3 times the 10 N pull. The fingers' roots strain 0.30%, under PLA's 0.61%. Each finger is 20.64° round,
-11.11 mm wide at its middle, and takes 6.7 N per mm it is pushed out where the bead bears. `skirtFinger` alone takes
-the arm it is given: at 11.8 mm it takes 10.48 N per mm, and each millimetre strains its root 2.061%. The bench's `snap-pot`
+transverse force is 20.2 N, where a whole skirt there would take 209.6 N: it goes on square with 30.6 N and comes off
+with 60.7 N, 6.07 times the 10 N pull. The fingers' roots strain 0.30%, under PLA's 0.57%. Each finger is 20.64° round,
+11.11 mm wide at its middle, and takes 6.5 N per mm it is pushed out where the bead bears. `skirtFinger` alone takes
+the arm it is given: at 11.8 mm it takes 10.09 N per mm, and each millimetre strains its root 2.061%. The bench's `snap-pot`
 has this lid as its `slotted` variant, and `snap-pot-slotted-closed` puts it on.
 
 ## Measuring the printer's fits
@@ -1281,7 +1282,7 @@ hole: depth is a number above 0, in mm (got -2)
   or of crush ribs on a magnet, the three layers under a magnet's pocket, and every strength of a printed bolt; the layers and line a printed thread needs; the layer left over a nut put in mid-print;
   an annular snap's friction (`snap_friction`, 0.5), least undercut (`snap_least`) and slot width (`snap_slot`, 1 mm), a slotted skirt's fingers clamped at their roots with radial sides, its stiffness between a free end
   and a remote joint, a closed end taken as fully closed, the skirt's full thickness at its groove, and its plastic's yield strain (strength over modulus) and modulus in place of the guide's secant modulus;
-  the strain a snap pin's halves may take (`snap_pin_brief`, 2.2 times the yield strain, from the launcher's fit
+  the strain a snap pin's halves may take (`snap_pin_brief`, 2.3 times the yield strain, from the launcher's fit
   test pins until the holds coupon measures it);
   a material's shear strength (its tensile strength over √3) and what it bears under a head (its strength); the nut
   factor K (0.2); the diameter of thread asked in an insert; the millimetre kept at a screw's tip; and every mass.

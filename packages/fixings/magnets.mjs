@@ -377,7 +377,7 @@ export function magnetSeatModel(p, o = {}) {
     n = model ? p : parseMagnet(p);
   // The fit by default: crush ribs for a disc standing in its pocket, glue for one lying on its side (ribs would hang
   // from its roof) and for a block. A press grips well, but its hoop stress splits a thin wall: an 8x3 disc in PLA at
-  // x1c.magnet_press is stretched 24.6 MPa round its hoop against 39 / 2, a 10x5x2 block 39.4 MPa against 39
+  // x1c.magnet_press is stretched 23.7 MPa round its hoop against 35 / 2, a 10x5x2 block 37.9 MPa against 35
   const fit = oneOf(what, 'fit', o.fit ?? (n.shape === 'disc' && !dir.across ? 'ribs' : 'glue'), MAGNET_FITS),
     facing = oneOf(what, 'facing', o.facing ?? 'open', ['open', 'floor']);
   const recess = o.recess ?? 0;

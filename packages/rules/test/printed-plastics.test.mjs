@@ -1,6 +1,6 @@
 // Every printed plastic carries its strength across the layers (strength_z) as well as along them. A part pulled across
 // its layers, and a printed bolt standing on its head, break at the weaker figure; a set without it would leave
-// `cad analyse` and @rulecad/fixings reading the stronger one (issue #386: PLA did, 39 MPa where its sheet gives 35).
+// `cad analyse` and @rulecad/fixings reading the stronger one (issue #386: PLA did, 39 MPa where its sheet then gave 35).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -36,10 +36,27 @@ test('every printed plastic gives its strength across the layers, with a range, 
   }
 });
 
-test("PLA from its maker's sheet: 39 ± 2 MPa along the layers, 35 ± 3 across them, 1.24 g/cm³", () => {
-  const r = sets.find((s) => s.name === 'pla').rules;
-  assert.deepEqual([r.strength.low, r.strength.value, r.strength.high, r.strength.kind], [37, 39, 41, 'spec']);
-  assert.deepEqual([r.strength_z.low, r.strength_z.value, r.strength_z.high, r.strength_z.kind], [32, 35, 38, 'spec']);
-  assert.match(r.strength_z.source, /Bambu Lab PLA Basic technical data sheet V2\.0.*https:\/\//);
-  assert.equal(r.density.value, 1.24);
+test("PLA from its maker's sheet, one edition: 35 ± 4 MPa along the layers, 31 ± 3 across them, 2580 and 2060 MPa stiff", () => {
+  const { _doc, rules: r } = sets.find((s) => s.name === 'pla');
+  const range = (k) => [r[k].low, r[k].value, r[k].high];
+  // edition V3.0, page 2, read 2026-12-28: tensile strength 35 ± 4 (X-Y) and 31 ± 3 MPa (Z), Young's modulus
+  // 2580 ± 220 and 2060 ± 170 MPa, density 1.24 g/cm³, heat deflection 57 °C at 0.45 MPa
+  assert.deepEqual(range('strength'), [35 - 4, 35, 35 + 4]);
+  assert.deepEqual(range('strength_z'), [31 - 3, 31, 31 + 3]);
+  assert.deepEqual(range('modulus'), [2580 - 220, 2580, 2580 + 220]);
+  assert.deepEqual(range('modulus_z'), [2060 - 170, 2060, 2060 + 170]);
+  assert.deepEqual([r.density.value, r.softening.value], [1.24, 57]);
+  // every figure the sheet gives names the same edition, page and address: two editions' ranges are never pooled
+  const cited = (k) => r[k].source.replace(/ \([^)]*\)/, '');
+  for (const k of ['strength', 'strength_z', 'modulus', 'modulus_z', 'density', 'softening']) {
+    assert.equal(r[k].kind, 'spec', k);
+    assert.match(
+      cited(k),
+      /^Bambu Lab PLA Basic technical data sheet V3\.0, page 2, https:\/\/store\.bblcdn\.com\//,
+      k,
+    );
+    assert.equal(cited(k), cited('strength'), `${k} is from the same sheet as the strength`);
+  }
+  // and the set says what the sheet's specimens were, since a part straight off the printer is not
+  assert.match(_doc, /annealed and dried at 55 °C for 8 hours before testing/);
 });
