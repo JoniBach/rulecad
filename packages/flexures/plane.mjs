@@ -108,7 +108,14 @@ export function run(fn) {
     for (const c of made) c.delete();
   }
 }
-export const loopsOf = (c) => c.toPolygons().map((l) => l.map((p) => [p[0], p[1]]));
+export function loopsOf(c) {
+  const s = c.simplify(STRAIGHT);
+  try {
+    return s.toPolygons();
+  } finally {
+    s.delete();
+  }
+}
 export const union = (list) => {
   const l = list.filter((a) => !empty(a));
   return !l.length ? [] : run((cs, keep) => loopsOf(keep(W.CrossSection.union(l.map(cs)))));
@@ -122,11 +129,11 @@ export const subtract = (a, b) =>
 export const grow = (a, d) =>
   empty(a) || !(d > 0)
     ? a
-    : run((cs, keep) => loopsOf(keep(keep(cs(a).offset(d, 'Round', 2, ROUND)).simplify(STRAIGHT))));
+    : run((cs, keep) => loopsOf(keep(cs(a).offset(d, 'Round', 2, ROUND))));
 export const shrink = (a, d, join = 'Miter') =>
   empty(a) || !(d > 0)
     ? a
-    : run((cs, keep) => loopsOf(keep(keep(cs(a).offset(-d, join, 2, ROUND)).simplify(STRAIGHT))));
+    : run((cs, keep) => loopsOf(keep(cs(a).offset(-d, join, 2, ROUND))));
 export const area = (a) => (empty(a) ? 0 : run((cs) => cs(a).area()));
 export const pieces = (a) =>
   empty(a)
