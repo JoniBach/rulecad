@@ -1338,7 +1338,7 @@ export function structuralModel(input) {
     supportMap = supportsMap(supports, keep, mesh.nodeAt),
     guess = guessSupports({ supports, keep, mesh, supportMap, down });
   const fr = { ...fl, down, beams, mesh, keep, placed: placesBy(poses, fl.stalls) },
-    jointPushes = jointPushesOf(fr);
+    pushesOf = jointPushesOf(fr);
   const kept = new Set(fl.carried.filter(keep).map((c) => c.id)),
     onJoints = fl.onJoints.filter(keep),
     stalls = fl.stalls.filter((x) => keep(x) && keep({ mount: x.motorMount }));
@@ -1384,8 +1384,8 @@ export function structuralModel(input) {
     rigid: solveModel(mesh, supportMap, down, true),
     springs: mesh.springs, // (each join's spring: the join, the element at a's end and which end of it; cad's frame sizing rebuilds them)
     nodeLoads: nodeLoadsOf(fr),
-    jointPushes, // (c) => each joint's load of case c alone, as { on, load }: frame.tip reads them, each either way
-    briefPushes: (c) => jointPushes(c).filter((x) => x.on.brief), // (those of them that last a moment)
+    jointPushes: pushesOf, // (c) => each joint's load of case c alone, as { on, load }: frame.tip reads them, each either way
+    briefPushes: (c) => pushesOf(c).filter((x) => x.on.brief), // (those of them that last a moment)
     nodeMasses: nodeMassesOf(fr),
     bays: mesh.bays,
     webs: mesh.webs,

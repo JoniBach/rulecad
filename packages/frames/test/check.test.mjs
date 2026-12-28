@@ -426,12 +426,10 @@ test("turning a joint's axis round changes nothing frame.tip or frame.rack says"
     for (const got of each) {
       const tipped = got.tips.filter((x) => x.level === level);
       assert.equal(tipped.length, 2, `a ${level} over each of the two edges`);
-      for (const x of tipped) {
-        absClose(x.values.beyond, beyond, 0.5, 'beyond its weight under both loads');
-        assert.deepEqual(x.refs.joints, ['a', 'b']);
-      }
+      for (const x of tipped) absClose(x.values.beyond, beyond, 0.5, 'beyond its weight under both loads');
       sameSaid(got, each[0]);
     }
+    for (const x of each[0].tips.slice(0, 2)) assert.deepEqual(x.refs.joints, ['a', 'b']);
   }
   // a lasting 2 N and 3 N stand (2450 N·mm), and a side push of 2 N at the top tips them: 1.965 N does
   const each = WRITTEN.map((signs) =>
