@@ -28,7 +28,8 @@ bump: minor
 - **The screw chosen for a joint no longer depends on how large the part is.** An M5 screw through a 20 mm beam into
   another's end is an M5x30. On a beam 300 or 500 mm long the same rounding read 20.002 mm and chose an M5x35, and on
   one 200 or 400 mm long an M5x30. Look at your order list if a screw is chosen for you: a length may move by one step
-  sold, and a figure such as a hole's size by 0.001 mm.
+  sold, a figure such as a hole's size by 0.001 mm, and the play of a motor's shaft in its bore by a few
+  hundredths (it is now the play drawn).
 - `shaft.hoop` gives its stress, the strength and the wall in `values` when it passes too.
 
 ### Printed sizes that moved
