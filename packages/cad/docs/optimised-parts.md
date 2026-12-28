@@ -105,17 +105,24 @@ with numbers as expressions like an object's (schema: `schemas/problem.schema.js
   push, and the warning says what is not joined. In `--json` these are `stress.within`, `stress.force` and
   `stress.travel` (null where no push is given).
 
-  **A mechanism in one piece.** On coarse cells a mechanism is often joined only where cells meet at a corner, a hinge of
-  no width, and the outline drawn from it may come apart there. A warning says so, with a limit or without, and gives
-  the `"cell"` to try. A hinge needs three cells or more across the filter's radius: `"cell": 0.5` for a 1.5 mm filter.
+  **A mechanism in one piece.** On coarse cells a mechanism is often joined only where cells meet at a corner, a hinge
+  of no width, and the outline drawn from it may come apart there. A warning says so, with a limit or without, and gives
+  the `"cell"` to try: a third of the filter's radius or less, such as `"cell": 0.5` for a 1.5 mm filter. A wider filter
+  on the same cells is no way round it, as its hinges are stiff: a 3 mm filter on 1 mm cells mostly came out in pieces
+  too.
 
   A mechanism in pieces is never within its limit, and the push it is given is for its cells, not for a part made from
   it. `cad check` refuses such a part as not held still. In `--json`: `mechanism.joined` (false when the part would not
   hold together), `mechanism.finer` (the cell to try, in mm) and `stress.within`.
 
+  Small loose chips can be drawn beside a mechanism that is joined. A warning gives the size and place of each
+  (`mechanism.loose`). Cut them out of the part: they carry nothing, and `cad check` finds any that are left. Until then
+  `stress.within` is false. A loose piece that holds a support, or is as large as a square of the filter's radius,
+  counts as an arm of the part, and `joined` is false.
+
   A flat robust mechanism that its limit leaves in pieces on such fine cells is optimised again without holding the
-  limit, which then only decides the push. `cad optimise` says when it did. The two runs of a 40 × 20 mm part on 0.5 mm
-  cells take two to four minutes.
+  limit, which then only decides the push. `cad optimise` says when it did, and when that layout is in pieces too, so
+  that a looser limit will not help. The two runs of a 40 × 20 mm part on 0.5 mm cells take two to four minutes.
 - **A mechanism that barely moves:** one whose output moves less than 4 times as far as the optimiser's first step moved
   it is warned of (`mechanism.barelyMoves`).
 - **A robust mechanism's steps:** up to 700 where `"steps"` gives none (another mechanism 300, or 500 for a solid). Its

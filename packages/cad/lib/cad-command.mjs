@@ -398,7 +398,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     );
   if (r.mechanism?.barelyMoves)
     console.log(
-      `  warning: this mechanism barely moves: its output ${r.mechanism.travel < 0 ? 'goes the wrong way' : `travels only ${sig(r.mechanism.travel / r.mechanism.firstTravel)} times the ${sig(r.mechanism.firstTravel)} mm the even block the optimiser started from moved it`}, so it does not do the job asked. Run it again with the volume a hair either side (a ten-thousandth more or less)${r.stress ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
+      `  warning: this mechanism barely moves: its output ${r.mechanism.travel < 0 ? 'goes the wrong way' : `travels only ${sig(r.mechanism.travel / r.mechanism.firstTravel)} times the ${sig(r.mechanism.firstTravel)} mm the even block the optimiser started from moved it`}, so it does not do the job asked. Run it again with the volume a hair either side (a ten-thousandth more or less)${r.stress && !(r.stress.runs > 1) ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
     );
   if (r.stress && r.mechanism)
     console.log(
@@ -419,17 +419,19 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     );
     if (r.mechanism) {
       if (r.stress.force == null || Math.max(r.stress.peak, d.judged) > r.stress.limit * 1.02)
-        console.log(`  warning: ${strengthLine(r)}`);
+        console.log(`  warning: ${strengthLine(r, p.problem)}`);
     } else if (r.stress.within === false && d.judged > r.stress.limit * 1.02)
       console.log(
         `  warning: as drawn, the part reads ${sig(d.judged)} MPa at its surface${d.beside && d.away ? ' away from supports and loads' : ''}, ${sig((d.judged / r.stress.limit - 1) * 100)}% over the limit of ${sig(r.stress.limit)} MPa${r.stress.runs > 1 ? `, after ${r.stress.runs} runs holding the cells' centres lower` : ''}: give a lower limit or a smaller cell, and check the part with cad check (min_safety) before making it`,
       );
   }
   // How a mechanism is joined, with a limit or without (one apart under a limit has just been said to be, above)
-  if (r.mechanism?.joined === false && !(r.stress && r.mechanism.apart)) console.log(`  warning: ${hingeLine(r)}`);
-  if (r.mechanism && r.stress?.held === null)
+  if (r.mechanism?.joined === false && !(r.stress && r.mechanism.apart))
+    console.log(`  warning: ${hingeLine(r, p.problem)}`);
+  if (r.mechanism?.loose && !r.mechanism.outline) console.log(`  warning: ${chipLine(r)}`);
+  if (r.mechanism && r.stress?.runs > 1)
     console.log(
-      `  optimised twice: held to the limit it came out in pieces, so this layout was optimised without it, and the limit only decides the push it may be given`,
+      `  optimised twice: held to the limit it came out in pieces, ${r.stress.held === null ? 'so this layout was optimised without it, and the limit only decides the push it may be given' : 'and so did the layout optimised without it, so a looser limit will not join it (this is the first of the two)'}`,
     );
   if (r.stress?.copies)
     console.log(
@@ -486,15 +488,17 @@ const overLimit = (r) =>
         : ', in pieces as drawn'
       : r.stress.drawn.outline
         ? ', in pieces as drawn'
-        : ', over it at its push';
+        : Math.max(r.stress.peak, r.stress.drawn.judged) > r.stress.limit * 1.02
+          ? ', over it at its push'
+          : ', with a loose chip as drawn';
 // A mechanism over its limit at its input force (topopt's stress.within false): by which reading, by how much, and the
 // push it may be given; or in pieces as drawn, so that no push can be given
-function strengthLine(r) {
+function strengthLine(r, problem) {
   const { peak, limit, force, travel, drawn } = r.stress;
   if (force == null) {
     const loose =
       drawn.apart && LOOSE[drawn.apart] + (drawn.apart === 'support' ? '' : ', so its surface stress says nothing');
-    return `as drawn, ${loose ?? 'no stress can be read in the part'}. No safe push is given: give it more steps, a larger volume or a smaller cell${smallerCell(r)}`;
+    return `as drawn, ${loose ?? 'no stress can be read in the part'}. No safe push is given: give it more steps, a larger volume or a smaller cell${smallerCell(r)}${wideFilter(r, problem) ? ' with a smaller filter' : ''}`;
   }
   const surface = drawn.judged > limit * 1.02,
     figure = surface ? drawn.judged : peak;
@@ -507,15 +511,30 @@ const LOOSE = {
 };
 // The cell size topopt says to try where a mechanism is not joined
 const smallerCell = (r) => (r.mechanism.finer ? ` ("cell": ${r.mechanism.finer})` : '');
+// Whether a problem's filter already spans the three cells a hinge needs, so that finer cells alone may not join it
+const wideFilter = (r, problem) => (problem?.filter ?? 0) / r.grid.h >= 3 - 1e-9;
+// A loose piece of a mechanism as drawn: its size, where it is, and that it holds a support when it does
+const pieceOf = ({ size, at, support }) =>
+  `about ${sig(size)} ${at.length === 3 ? 'mm³' : 'mm²'} at (${at.map(fmt).join(', ')})${support ? ', which holds a support' : ''}`;
 // A mechanism whose cells hold together where the part made from them may not, or that comes apart (topopt's
 // mechanism.joined false, with apart, corners or outline)
-function hingeLine(r) {
-  const { apart, corners, outline } = r.mechanism,
-    give = `give it a smaller cell${smallerCell(r)}, so that a hinge is three or more across`;
-  if (apart) return `as drawn, ${LOOSE[apart]}: give it more steps, a larger volume or a smaller cell${smallerCell(r)}`;
+function hingeLine(r, problem) {
+  const { apart, corners, outline, loose } = r.mechanism,
+    wide = wideFilter(r, problem),
+    give = wide
+      ? `its filter's radius is already ${sig(problem.filter / r.grid.h)} cells, so its hinges may be too wide for a part this size: give it a smaller filter and a smaller cell with it${smallerCell(r)}, or a larger volume`
+      : `give it a smaller cell${smallerCell(r)}, so that a hinge is three or more across`;
+  if (apart)
+    return `as drawn, ${LOOSE[apart]}: give it more steps, a larger volume or a smaller cell${smallerCell(r)}${wide ? ' with a smaller filter' : ''}`;
   if (!outline)
     return `it is joined only where cells meet at a corner, a hinge of no width, where the stress grows as the cells shrink${r.stress ? ', so it may take much less than the push above' : ''}: ${give}`;
-  return `the shape drawn from it comes apart: ${corners ? 'it is joined only where cells meet at a corner, a hinge of no width' : 'a bar one cell thick joins it, drawn thinner than its cells or not at all'}. ${r.stress ? 'It does not count as within its limit, and the push above is read on the cells, held together there, not on that shape: do not trust it for a part made from it. ' : ''}${give[0].toUpperCase()}${give.slice(1)}`;
+  return `the shape drawn from it comes apart: ${corners ? 'it is joined only where cells meet at a corner, a hinge of no width' : `${loose ? `its largest loose piece is ${pieceOf(loose[0])}, joined` : 'it is joined'} to the rest by a bar one cell thick, drawn thinner than its cells or not at all, or by nothing`}. ${r.stress ? 'It does not count as within its limit, and the push above is read on the cells, not on that shape: do not trust it for a part made from it. ' : ''}${give[0].toUpperCase()}${give.slice(1)}`;
+}
+// Loose chips drawn beside a mechanism that is otherwise joined
+function chipLine(r) {
+  const { loose } = r.mechanism,
+    one = loose.length === 1;
+  return `${one ? 'a loose chip is' : `${loose.length} loose chips are`} drawn beside it: ${loose.slice(0, 3).map(pieceOf).join('; ')}${loose.length > 3 ? `; and ${loose.length - 3} smaller` : ''}. Take ${one ? 'it' : 'them'} out of the part before making it (cad check finds loose pieces)${r.stress ? `: it does not count as within its limit with ${one ? 'it' : 'them'} there` : ''}`;
 }
 // How a milled or cast result is made, and its undercuts (none, unless an avoid region or the space's own shape sits
 // behind material: the optimiser keeps every cell as solid as those on its way out, but can't fill a cell it mustn't)

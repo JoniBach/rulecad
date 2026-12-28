@@ -56,10 +56,10 @@ function history(problem) {
 
 // A mechanism's history as it was recorded, before issues #1004 and #1082, and what its result now says beside it
 function parted({ steps, result: { warnings, ...result } }) {
-  const { joined, apart, corners, outline, finer, barelyMoves, ...mechanism } = result.mechanism;
+  const { joined, apart, corners, outline, loose, finer, barelyMoves, ...mechanism } = result.mechanism;
   return {
     recorded: { steps, result: { ...result, mechanism: { ...mechanism, barelyMoves: false } } },
-    said: { joined, apart, corners, outline, finer, barelyMoves, warnings },
+    said: { joined, apart, corners, outline, loose, finer, barelyMoves, warnings },
   };
 }
 
@@ -195,6 +195,11 @@ for (const [name, problem] of Object.entries(PROBLEMS))
         apart: undefined,
         corners: true,
         outline: 'apart',
+        loose: [
+          { size: 52, at: [32.15, 10] },
+          { size: 16, at: [21, 4] },
+          { size: 16, at: [21, 16] },
+        ],
         finer: 1,
         barelyMoves: true,
       });

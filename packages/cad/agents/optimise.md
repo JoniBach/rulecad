@@ -28,7 +28,9 @@ Notes for AI agents on optimised parts (a part whose layout a solver finds from 
   peaks); a mechanism with `"robust": true` and a `"strain"` limit is optimised under the limit, but can still end
   over it at its surface: keep its push under the one `cad optimise` prints, and mind its warnings.
 - A mechanism must come out in one piece: `mechanism.joined` in `cad optimise --json`. When it is false, set the
-  problem's `"cell"` to `mechanism.finer` and run it again. Do not build from it or report its push until it is true.
+  problem's `"cell"` to `mechanism.finer` and run it again, with a smaller `"filter"` too where the warning says so. Do
+  not build from it or report its push until it is true. `mechanism.loose` lists loose pieces, with their places: when
+  `joined` is true they are chips, so cut them out of the part and check it with `cad check`.
   When `mechanism.barelyMoves` is true it does not do its job: say so, and do not report it as working.
 - Mark a problem `"critical": true` if the part could hurt someone if it broke. Say plainly that the analysis is a
   design aid and the material values are data-sheet figures: such a part needs testing, recorded under

@@ -61,10 +61,10 @@ export const MINUTES = {
   'packages/cad/test/build.test.mjs': 3.7,
   'packages/cad/test/machine.test.mjs': 3.7,
   'packages/cad/test/frame.test.mjs': 3.6,
+  'packages/cad/test/optimise.test.mjs': 3.1, // (an estimate, grown with issue #1082: seven more mechanism runs)
   'packages/cad/test/fasten.test.mjs': 2.8,
   'packages/flexures/test.mjs': 2.7,
   'packages/topopt/test/mechanism-same.test.mjs': 2.5, // (an estimate, new with issue #651: ten whole mechanism runs)
-  'packages/cad/test/optimise.test.mjs': 2.8, // (an estimate, grown with issue #1082: four more mechanism runs)
   'packages/cad/test/guides.test.mjs': 2.3,
   'packages/cad/test/frame-checks.test.mjs': 2.2,
   'test/defects-slow.test.mjs': 2.1,
@@ -74,6 +74,7 @@ export const MINUTES = {
   'packages/create-rulecad/test/stranger.test.mjs': 1.8,
   'packages/flexures/test/lamina-frame-sag.test.mjs': 1.8,
   'packages/flexures/test/lamina-body-stress.test.mjs': 1.7,
+  'packages/topopt/test/stress-surface.test.mjs': 1.7, // (an estimate, grown with issue #1082: 100 s here beside other work)
   'packages/cad/test/frame-size-write.test.mjs': 1.6,
   'packages/cad/test/output-writes-kit.test.mjs': 1.6,
   'packages/cad/test/frame-size-as-written.test.mjs': 1.5, // (an estimate, new with issue #647: 91 s here beside other work)
@@ -94,7 +95,6 @@ export const MINUTES = {
   'packages/cad/test/frame-generator-limits.test.mjs': 0.9,
   'packages/cad/test/printed-beams.test.mjs': 0.9,
   'packages/cad/test/rules.test.mjs': 0.9,
-  'packages/topopt/test/stress-surface.test.mjs': 0.9, // (an estimate, grown with issue #1082: 55 s here beside other work)
   'packages/cad/test/board-sandbox.test.mjs': 0.8,
   'packages/cad/test/braces-rack.test.mjs': 0.8,
   'packages/cad/test/machine-defects.test.mjs': 0.8,

@@ -164,9 +164,11 @@ const inverter = (more) =>
 const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-6 * Math.abs(b), `${what}: ${a} against ${b}`);
 const strengthWarnings = (r) => (r.warnings || []).filter((w) => /over its limit|cannot be given/.test(w));
 const hingeWarnings = (r) => (r.warnings || []).filter((w) => /a hinge of no width|a bar one cell thick/.test(w));
+const chipWarnings = (r) => (r.warnings || []).filter((w) => /loose chips? beside it/.test(w));
 
 // Whether the outline drawn from a flat mechanism joins its push to its output and to a support: of the loops round
-// material, which come within a cell of the solid cells each of the three acts on, and is one loop at all three
+// material, which come within a cell of the solid cells each of the three acts on, and is one loop at all three. And what
+// is loose beside the loop the push is in: each other loop round material, its area, and whether it is at a support
 function outlineJoins(spec, density) {
   const g = makeGrid(spec.grid),
     loops = outlines(spec.grid, density, spec.origin).filter((l) => area(l) > 0),
@@ -188,9 +190,11 @@ function outlineJoins(spec, density) {
         }
       return met;
     },
-    push = at(spec.loads[0].force);
+    push = at(spec.loads[0].force),
+    held = at(spec.fixed);
   return {
     loops: loops.length,
+    loose: loops.map((l, k) => ({ size: area(l), support: held.has(k), main: push.has(k) })).filter((p) => !p.main),
     joined: [spec.output.force, spec.fixed].every((f) => [...at(f)].some((k) => push.has(k))),
   };
 }
@@ -233,12 +237,20 @@ function mechanismHolds(spec, r) {
   );
   // Joined only at corners, or in pieces in the outline drawn from it, it says so whether it keeps to its limit or not
   const shape = outlineJoins(spec, r.density);
-  assert.equal(drawn.outline, shape.joined ? undefined : 'apart', `the outline, ${shape.loops} loops: ${figures}`);
+  const arms = shape.loose.filter((p) => p.support || p.size > 1.3 * spec.filter ** 2),
+    chips = shape.loose.filter((p) => !p.support && p.size < 0.7 * spec.filter ** 2);
+  // (between the two sizes the result's own count of it, by its grid's nodes, may fall either way)
+  if (!shape.joined || arms.length)
+    assert.equal(drawn.outline, 'apart', `the outline, ${shape.loops} loops: ${figures}`);
+  else if (chips.length === shape.loose.length) assert.equal(drawn.outline, undefined, figures);
+  assert.equal(drawn.loose?.length ?? 0, shape.loose.length, `every loose piece is listed: ${figures}`);
+  assert.deepEqual(r.mechanism.loose, drawn.loose);
+  assert.equal(chipWarnings(r).length, drawn.loose && !drawn.outline ? 1 : 0, JSON.stringify(r.warnings));
   assert.equal(hingeWarnings(r).length, drawn.corners || drawn.outline ? 1 : 0, JSON.stringify(r.warnings));
   const over = Math.max(peak, here.away) > limit * 1.02,
     said = strengthWarnings(r);
   // (in pieces in that outline, it is never within its limit, whatever its cells read: issue #1082)
-  assert.equal(within, !over && shape.joined, `within ${within}: ${figures}`);
+  assert.equal(within, !over && shape.joined && !shape.loose.length, `within ${within}: ${figures}`);
   assert.equal(r.mechanism.joined, !drawn.corners && !drawn.outline, JSON.stringify(r.mechanism));
   assert.equal(said.length, over ? 1 : 0, `warned once when over, else not: ${JSON.stringify(r.warnings)}`);
   if (!over) return;
@@ -284,7 +296,7 @@ test("a mechanism's force rests on its cells' centres where they read higher, an
   }
   const loose = inverter({ stress: high * 1.5 }),
     kept = optimise(loose);
-  assert.equal(kept.stress.within, !kept.stress.drawn.outline, 'under its limit by both');
+  assert.equal(kept.stress.within, !kept.stress.drawn.outline && !kept.stress.drawn.loose, 'under its limit by both');
   assert.ok(kept.stress.force > 10, `so it may be pushed harder: ${kept.stress.force} N`);
   mechanismHolds(loose, kept);
 });
@@ -308,6 +320,65 @@ test('a mechanism in pieces as drawn is not within its limit, however low it rea
     assert.equal(said.length, m.joined ? 0 : 1, JSON.stringify(one.warnings));
     if (!m.joined) assert.match(said[0], /Give it smaller cells, .*: 0\.5 mm$/);
   }
+});
+
+test('a mechanism with an arm loose on a support of its own is in pieces, though its push, its output and another support are joined', (t) => {
+  // The robust inverter under 1%, held at four places, two of them midway along its edges, with a filter of 3 cells. On
+  // Linux both its layouts have an arm of 60 to 70 mm² that stands on one corner and ends in mid-air. The push reaches
+  // the output and a support, so it was joined, and within its limit
+  const spec = inverter({
+      robust: true,
+      strain: 0.01,
+      filter: 3,
+      supports: [0.5, 20].flatMap((x) => [0.5, 19.5].map((y) => ({ at: [x, y], size: [2, 1] }))),
+    }),
+    r = optimise(spec),
+    { joined, apart, corners, loose } = r.mechanism,
+    arms = outlineJoins(spec, r.density).loose.filter((p) => p.support || p.size > 1.3 * 9);
+  t.diagnostic(JSON.stringify({ within: r.stress.within, runs: r.stress.runs, ...r.mechanism, warnings: r.warnings }));
+  mechanismHolds(spec, r);
+  if (arms.length) assert.deepEqual([joined, r.stress.within], [false, false], JSON.stringify(r.mechanism));
+  if (joined) return;
+  // It says that a second run was made and did not help, so that a looser limit is no way out
+  const second = r.warnings.filter((w) => /optimised again without/.test(w));
+  assert.deepEqual([r.stress.runs, r.stress.held], [2, r.stress.limit]);
+  assert.equal(second.length, 1, JSON.stringify(r.warnings));
+  assert.match(second[0], /that layout is in pieces too, so a looser limit will not join it/);
+  assert.ok(!r.warnings.some((w) => /or with a looser stress or strain limit/.test(w)), JSON.stringify(r.warnings));
+  if (apart) return;
+  // Its filter already spans the cells a hinge needs, so finer cells alone are not what it is told to try
+  const said = hingeWarnings(r)[0];
+  assert.match(said, /radius is already 3 cells, .* a smaller filter and smaller cells with it \(0\.5 mm\)/);
+  if (!corners)
+    assert.ok(
+      said.includes(`its largest loose piece is about ${loose[0].size} mm² at (${loose[0].at.join(', ')})`),
+      said,
+    );
+});
+
+test('a mechanism with a loose chip beside it is joined, but not within its limit until the chip is taken out, and names it', () => {
+  // The inverter with a 2 mm square kept solid at (30, 10), where avoided cells all round it keep it apart: far under
+  // its limit by both readings, and drawn in two pieces
+  const box = (x, y, w, h) => ({ at: [x, y], size: [w, h] }),
+    spec = inverter({
+      strain: 0.1,
+      filter: 2.5,
+      volume: 0.35,
+      keep: [box(30, 10, 2, 2)],
+      avoid: [box(28.5, 10, 1, 4), box(31.5, 10, 1, 4), box(30, 8.5, 2, 1), box(30, 11.5, 2, 1)],
+    }),
+    r = optimise(spec);
+  mechanismHolds(spec, r);
+  const { joined, loose } = r.mechanism;
+  assert.ok(Math.max(r.stress.peak, r.stress.drawn.judged) < r.stress.limit, 'under its limit by both readings');
+  assert.equal(r.stress.within, false);
+  assert.ok(
+    loose.some(({ at, support }) => at[0] === 30 && at[1] === 10 && !support),
+    JSON.stringify(loose),
+  );
+  // (elsewhere its run may end otherwise; here the chip is all that is wrong with it)
+  if (joined && loose.length === 1)
+    assert.match(chipWarnings(r)[0], /has a loose chip beside it: about 5 mm² at \(30, 10\)\./);
 });
 
 test('a robust mechanism that its limit breaks into pieces is optimised again without holding it, on cells fine enough', (t) => {
@@ -372,15 +443,16 @@ test('a mechanism that comes apart as drawn gives no force or travel, and says w
 });
 
 // A part as drawn made by hand, 12 × 8 cells held at its bottom left corner, pushed at the middle of its left end and
-// moving its output at the middle of its right; solid cells at 0.95 and empty ones at 0.02 unless given
-function byHand(cells, { solid = 0.95, empty = 0.02, deep } = {}) {
+// moving its output at the middle of its right; solid cells at 0.95 and empty ones at 0.02 unless given. The filter has no
+// reach, so that the part is the densities given, unless one is given; also, more supports
+function byHand(cells, { solid = 0.95, empty = 0.02, deep, filter = 0.01, also = [] } = {}) {
   const spec = discretise({
     space: deep ? { at: [6, 4, 2], size: [12, 8, 4] } : { at: [6, 4], size: [12, 8] },
     cell: 1,
     volume: 0.5,
     filter: 1.5,
     ...(deep ? {} : { thickness: 4 }),
-    supports: [{ at: deep ? [0.5, 0.5, 2] : [0.5, 0.5], size: deep ? [1, 1, 4] : [1, 1] }],
+    supports: [{ at: deep ? [0.5, 0.5, 2] : [0.5, 0.5], size: deep ? [1, 1, 4] : [1, 1] }, ...also],
     loads: [{ at: deep ? [0.5, 4, 2] : [0.5, 4], size: deep ? [1, 2, 4] : [1, 2], force: deep ? [10, 0, 0] : [10, 0] }],
     input_spring: 1,
     output: {
@@ -394,12 +466,12 @@ function byHand(cells, { solid = 0.95, empty = 0.02, deep } = {}) {
     stress: 10,
   });
   const { nx, ny, nz } = spec.grid,
-    density = Float64Array.from({ length: nx * ny * (nz || 1) }, (_, e) =>
+    m = model({ ...spec, filter }),
+    design = Float64Array.from({ length: nx * ny * (nz || 1) }, (_, e) =>
       cells(e % nx, Math.floor(e / nx) % ny, Math.floor(e / (nx * ny))) ? solid : empty,
     );
-  // (a filter of no reach, so that the part is the densities given)
-  const { apart, corners, outline } = model({ ...spec, filter: 0.01 }).drawn(density, 1);
-  return { spec, density, joints: { apart, corners, outline } };
+  const { apart, corners, outline, loose } = m.drawn(design, 1);
+  return { spec, density: m.physical(design, 1), loose, joints: { apart, corners, outline } };
 }
 
 test('how a mechanism as drawn is joined is read as its cells and the shape drawn from them join it', () => {
@@ -441,5 +513,43 @@ test('how a mechanism as drawn is joined is read as its cells and the shape draw
     }
     assert.deepEqual(solid.joints, joints, `a solid, ${what}`);
     assert.equal(new Set(faces.map(([a]) => root(a))).size, pieces, `a solid, ${what}: its surface`);
+  }
+});
+
+test('a loose piece of the shape drawn puts a mechanism in pieces when it can be an arm, and is named as a chip when it cannot', () => {
+  // A sound part along the bottom, held at its corner, and beside it in the top two rows of cells a block of its own,
+  // under a filter of 1.5 mm. A second support is at the middle of the top edge
+  const part = (i, j) => (i < 2 && j < 4) || j === 2 || j === 3,
+    also = [{ at: [6.5, 7.5], size: [1, 1] }],
+    sound = { apart: undefined, corners: undefined, outline: undefined };
+  for (const [what, block, joints, loose] of [
+    ['nothing beside it', () => false, sound, []],
+    ['a chip of two cells by two', (i) => i > 1 && i < 4, sound, [{ support: false }]],
+    ['a chip that holds the other support', (i) => i > 5 && i < 8, { ...sound, outline: 'apart' }, [{ support: true }]],
+    ['a block of five cells by two', (i) => i < 5, { ...sound, outline: 'apart' }, [{ support: false }]],
+    [
+      'both a chip and an arm on the other support',
+      (i) => (i > 0 && i < 3) || (i > 5 && i < 11),
+      { ...sound, outline: 'apart' },
+      [{ support: true }, { support: false }],
+    ],
+  ]) {
+    const one = byHand((i, j) => part(i, j) || (j > 5 && block(i)), { filter: 1.5, also }),
+      drawn = outlines(one.spec.grid, one.density).filter((l) => area(l) > 0);
+    assert.deepEqual(one.joints, joints, what);
+    assert.equal(drawn.length, 1 + loose.length, `${what}: its outline`);
+    assert.deepEqual(
+      (one.loose ?? []).map((p) => ({ support: !!p.support })),
+      loose,
+      `${what}: ${JSON.stringify(one.loose)}`,
+    );
+    // Each is placed where a loop of the outline is
+    for (const { at } of one.loose ?? [])
+      assert.ok(
+        drawn.some((l) =>
+          [0, 1].every((q) => Math.min(...l.map((v) => v[q])) < at[q] && at[q] < Math.max(...l.map((v) => v[q]))),
+        ),
+        `${what}: ${at}`,
+      );
   }
 });
