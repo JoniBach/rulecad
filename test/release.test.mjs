@@ -294,6 +294,13 @@ test("a release under another npm than the workflows' stops before it writes any
   assert.throws(() => needsReleaseNpm(() => '10.9.9'), /npm 10\.9\.9 .*nothing was changed.*Node 24.*--no-install/);
   assert.throws(() => needsReleaseNpm(() => '12.0.0'), /npm 12\.0\.0/, 'a newer one may write it another way too');
   assert.doesNotThrow(() => needsReleaseNpm(() => '11.21.3'));
+  const none = () => {
+    throw new Error('spawnSync npm ENOENT');
+  };
+  assert.throws(
+    () => needsReleaseNpm(none),
+    /could not run npm \(.*ENOENT\): nothing was changed.*Node 24.*--no-install/,
+  );
   const cases = [
     { npm: '10.9.9', args: [], status: 1, calls: ['--version'] },
     { npm: '11.21.3', args: [], status: 0, calls: ['--version', 'install --no-audit --no-fund'] },
@@ -380,21 +387,24 @@ test("a lockfile that is not as the workflows' npm writes it is found, entry by 
   assert.deepEqual(other, { moved: ['packages/pcb (devDependencies)'], carets: [] });
 });
 
-test('a lockfile that lost its libc fields to npm 10 is found, though npm 11 would leave it as it is', () => {
+test('a lockfile that lost any of its libc fields to npm 10 is found, though npm 11 would leave it as it is', () => {
   const linux = (libc) => ({ os: ['linux'], ...(libc && { libc: [libc] }) });
   const lost = (packages) => lostLibc(JSON.stringify({ packages }));
-  const names = ['node_modules/@img/sharp-linux-x64', 'node_modules/@img/sharp-linuxmusl-x64'];
-  assert.equal(lost({ [names[0]]: linux('glibc'), [names[1]]: linux('musl') }), false);
-  assert.equal(lost({ [names[0]]: linux(), [names[1]]: linux() }), true);
-  assert.equal(lost({ 'node_modules/@esbuild/linux-x64': linux() }), false, 'one built for no C library says none');
+  const [gnu, musl] = ['node_modules/@img/sharp-linux-x64', 'node_modules/@img/sharp-linuxmusl-x64'];
+  assert.deepEqual(lost({ [gnu]: linux('glibc'), [musl]: linux('musl') }), []);
+  assert.deepEqual(lost({ [gnu]: linux(), [musl]: linux() }), [musl]);
+  // npm 10 wrote the file, then npm 11 updated sharp: sharp's entries have the field again, and the others do not
+  const resvg = 'node_modules/@resvg/resvg-js-linux-x64-musl';
+  assert.deepEqual(lost({ [gnu]: linux('glibc'), [musl]: linux('musl'), [resvg]: linux() }), [resvg]);
+  assert.deepEqual(lost({ 'node_modules/@esbuild/linux-x64': linux() }), [], 'one built for no C library says none');
   // and this repository's own has them
-  assert.equal(lostLibc(fs.readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8')), false);
+  assert.deepEqual(lostLibc(fs.readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8')), []);
 });
 
 test('the lockfile check has npm write the file, fails when it moves, and puts it back; it asks for the right npm', () => {
   const check = fileURLToPath(new URL('../scripts/lockfile-check.mjs', import.meta.url));
   const adds = "fs.writeFileSync('package-lock.json', JSON.stringify({ packages: { a: { libc: 1 } } }));";
-  for (const { npm, install = '', status, says } of [
+  for (const { npm, install = '', lock = { a: {} }, status, says } of [
     { npm: '11.21.3', status: 0, says: /package-lock\.json is as npm 11\.21\.3 writes it/ },
     {
       npm: '11.21.3',
@@ -403,12 +413,18 @@ test('the lockfile check has npm write the file, fails when it moves, and puts i
       says: /a \(libc\)\. Under Node 24, take main's file/,
     },
     { npm: '11.21.3', install: 'process.exit(1);', status: 1, says: /npm could not write package-lock\.json/ },
+    {
+      npm: '11.21.3',
+      lock: { 'x-linux-musl': { os: ['linux'], libc: ['musl'] }, 'y-linux-musl': { os: ['linux'] } },
+      status: 1,
+      says: /has lost the "libc" fields of some entries, y-linux-musl:.* take main's file/,
+    },
     { npm: '10.9.9', status: 1, says: /needs npm 11, which comes with Node 24, and found npm 10\.9\.9/ },
   ]) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-lock-'));
     const fake = fakeNpm(npm, install);
     try {
-      const before = JSON.stringify({ packages: { a: {} } });
+      const before = JSON.stringify({ packages: lock });
       fs.writeFileSync(path.join(root, 'package-lock.json'), before);
       const r = fake.run(check, ['--root', root]);
       assert.equal(r.status, status, `${r.stdout}${r.stderr}`);

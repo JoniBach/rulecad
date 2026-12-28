@@ -88,10 +88,18 @@ export const npmVersion = () => runNpm(['--version'], { encoding: 'utf8' }).trim
  * @param {() => string} version reads npm's version
  */
 export function needsReleaseNpm(version) {
-  const v = version();
+  const instead = `Put Node ${RELEASE_NODE} first on PATH (npm ${RELEASE_NPM} comes with it) and run the release again, or give --no-install to leave the lockfile alone.`;
+  let v;
+  try {
+    v = version();
+  } catch (e) {
+    throw new Error(
+      `a release writes package-lock.json, and could not run npm (${e.message}): nothing was changed. ${instead}`,
+    );
+  }
   if (Number.parseInt(v, 10) !== RELEASE_NPM)
     throw new Error(
-      `a release writes package-lock.json, and npm ${v} writes it another way than npm ${RELEASE_NPM}, which the workflows use: nothing was changed. Put Node ${RELEASE_NODE} first on PATH (npm ${RELEASE_NPM} comes with it) and run the release again, or give --no-install to leave the lockfile alone.`,
+      `a release writes package-lock.json, and npm ${v} writes it another way than npm ${RELEASE_NPM}, which the workflows use: nothing was changed. ${instead}`,
     );
 }
 

@@ -9,8 +9,9 @@
 // on every pull request, under the Node the workflows use. It has npm write the file again, as npm install would, and
 // fails, naming the entries, when anything in it moves. The file is then put back as it was: the check changes nothing.
 //
-// npm 11 does not put lost "libc" fields back: given a file without them it writes one without them. So the check also
-// fails when none of the entries built for musl says so. The way back is main's own file, then npm install on that.
+// npm 11 does not put lost "libc" fields back: given a file without them it writes one without them, and when it
+// then updates one package it gives them to that package's entries alone. So the check also fails when any entry built
+// for musl does not say so. The way back is main's own file, then npm install on that.
 //
 // One difference is passed over, and said. Dependabot writes the lockfile with npm 11 too, but where a package names a
 // dependency by its exact version, both as a peer and for its own tests, it may record ^1.2.3 for 1.2.3 (its update of
@@ -59,14 +60,16 @@ export function lockfileDiffs(before, after) {
 }
 
 /**
- * Whether a lockfile has lost its "libc" fields, as npm 10 leaves it: it lists programs built for Linux's musl, by
- * their names, and none of them says which C library it is for. @param {string} text
+ * The entries that show a lockfile has lost "libc" fields, all of them or some: programs built for Linux's musl, by
+ * their names, that do not say which C library they are for. Entries built for glibc are not looked at: their names do
+ * not always say so, and the packages here that have them have musl ones too, which lose the field with them.
+ * @param {string} text the lockfile
+ * @returns {string[]}
  */
 export function lostLibc(text) {
-  const musl = Object.entries(JSON.parse(text).packages ?? {}).filter(
-    ([key, p]) => /musl/.test(key) && p.os?.includes('linux'),
-  );
-  return musl.length > 0 && musl.every(([, p]) => !p.libc);
+  return Object.entries(JSON.parse(text).packages ?? {})
+    .filter(([key, p]) => /musl/.test(key) && p.os?.includes('linux') && !p.libc)
+    .map(([key]) => key);
 }
 
 if (startedDirectly(import.meta.url)) {
@@ -100,9 +103,10 @@ if (startedDirectly(import.meta.url)) {
     fs.writeFileSync(file, before);
   }
   const right = `Under Node ${RELEASE_NODE}, take main's file (git checkout origin/main -- package-lock.json), run ${command}, and commit it.`;
-  if (lostLibc(before))
+  const lost = lostLibc(before);
+  if (lost.length)
     say(
-      `package-lock.json has lost its "libc" fields, which say which of sharp's binaries a machine takes: npm 10 leaves them out, and npm ${RELEASE_NPM} does not put them back. ${right}`,
+      `package-lock.json has lost the "libc" fields of some entries, ${lost.join(', ')}: they say which binaries a machine takes. npm 10 leaves them out, and npm ${RELEASE_NPM} does not put them back. ${right}`,
     );
   const { moved, carets } = lockfileDiffs(before, after);
   if (carets.length)
