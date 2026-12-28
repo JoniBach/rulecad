@@ -3,6 +3,12 @@
 What changed in each release, for someone upgrading a workspace. A **drilled size** here is a dimension the fab
 makes (a hole's diameter in the drill file). Each release says whether any drilled or printed size moved, and why.
 
+## 0.15.1: follows @rulecad/fixings 0.10.0
+
+### Changed
+
+- Takes @rulecad/fixings 0.10.0.
+
 ## 0.15.0: a board with its routes kept builds without the router; every export described; homepage on the docs site; a KiCad board read in named steps; thread sets handed to fixings; A mounting hole's unknown thread keeps @rulecad/fixings' refusal code; a part given no schematic place is placed automatically; a written stability policy; a via in a pad is held to the fab's via sizes whatever its shape
 
 ### Fixed

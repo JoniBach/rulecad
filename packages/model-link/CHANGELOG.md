@@ -9,6 +9,13 @@ around it are experimental, as every rulecad package is for now
 ([STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md)): a patch only fixes faults, and a minor may
 change what it offers.
 
+## 0.9.0: parts that are not printed, on a link's build page
+
+### Added
+
+- A link's build page may hold `list.unprinted`, the parts of a design that are not prints. `decode` and `encode` check
+  that it is a list of objects, as they do `list.printed`. A link without one is read as before. No printed size moves.
+
 ## 0.8.0: a cut list in a link must give its kerf and trim; every export described; homepage on the docs site; a model made from mid.stl is saved as mid.stl; one sentence for a fastening, shared by cad and the model page; bad input named, readers documented; the package ships its CHANGELOG.md; a written stability policy; transform sums on /matrix
 
 ### Changed
