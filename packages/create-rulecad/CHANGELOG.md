@@ -5,6 +5,13 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 it makes, with its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the
 screw by thread and head, the parts it passes through and the part it ends in.
 
+## 0.11.1: the notes list every package a design may import
+
+### Changed
+
+- A new workspace's `AGENTS.md` lists the packages a sandboxed design may import as cad now allows them: fea, topopt,
+  robots, printcheck, fit, variables, keyboard-layout and versions beside the seven there were. No printed size moves.
+
 ## 0.11.0: the agent guide in a new workspace describes cad check's tally; AGENTS.md says which cad commands answer --json; the workspace's README names the guide after the tutorial; homepage on the docs site; the machines' ring gears print with a rounder rim; a new workspace's README suggests a name of your own; the arm's and the leg's shared figures are in their rule sets; a written stability policy; when the firmware is tested, said truly
 
 ### Changed
