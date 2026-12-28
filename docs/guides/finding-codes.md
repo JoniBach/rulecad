@@ -904,7 +904,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `chain.follow` | refused | A joint's follow is wrong: it names a joint that is not in the chain, joints follow each other round, or it is not { joint, ratio?, offset? }. | Make each following joint follow a driven joint of the chain, with no loop. |
 | `chain.input` | refused, fail | The chain is not given as the function takes it: links or joints (not both), and a tool. As a finding, the refusal that made the chain fail. | Give { joints: [...], tool } or { links: [...] }. |
 | `chain.joint` | refused | A joint is not an object. | Give each joint as { name, type, origin, axis, limits }. |
-| `chain.limits` | refused | A joint's limits are missing (a prismatic joint needs them), not [lo, hi], or the wrong way round. | Give limits as [lo, hi], lo below hi (degrees for a turn, mm for a slide). |
+| `chain.limits` | refused | A joint's limits are missing (a prismatic joint needs them), not [lo, hi], or the wrong way round, or those of a joint that follows another allow none of the poses its leader can take. | Give limits as [lo, hi], lo below hi (degrees for a turn, mm for a slide). For a following joint, give limits that meet what its leader turns it through. |
 | `chain.link` | refused | A link has no length in mm, or a negative one. | Give each link a length in mm, 0 or more (above 0 for a planar two-link arm). |
 | `chain.locked` | warn | A joint cannot move: its limits are equal. | Give the joint a range, or make it a fixed joint. |
 | `chain.motion` | refused | A chain made from an assembly's motion: the motion is missing, names no such item, or its joints go round in a loop. | Give the assembly's motion, { items, joints }, and the name of an item that is in it. |
