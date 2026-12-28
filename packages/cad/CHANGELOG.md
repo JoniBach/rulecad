@@ -5,6 +5,79 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.22.0: designs may import more of the kit; frame.tip warns on a brief push; a robust mechanism is given 700 steps
+
+### Added
+
+- A sandboxed design may import more of the kit: eight packages that use none of Node's own modules. Beside JSCAD,
+  shapes, flexures, gears, motors, frames and fixings, it may now import `@rulecad/fea`, `@rulecad/topopt`,
+  `@rulecad/robots`, `@rulecad/printcheck`, `@rulecad/fit`, `@rulecad/variables`, `@rulecad/keyboard-layout` and
+  `@rulecad/versions`. A design that imported one of these was refused with `designs can't import`, and the only way
+  to use one was to turn the sandbox off. The list is in one place, `lib/sandbox-allowed.mjs`, and a test walks
+  everything each name on it imports: it fails if any of it reaches one of Node's modules, the network, an import made
+  as it runs or a package from outside the kit, and if a module of the kit that passes is neither on the list nor left
+  out with its reason. No printed size moves.
+
+### Changed
+
+- One of the kit's packages is imported by its own name or by a subpath it offers (`@rulecad/fea/frame`,
+  `@rulecad/gears/diagram`). A subpath that needs Node or starts a thread stays refused: `@rulecad/fea/threads`, and
+  the `/worker` subpath of fea, fit, printcheck and topopt. So does any other name inside one of these packages, which
+  Node itself refused before with its own error (`ERR_PACKAGE_PATH_NOT_EXPORTED`) unless the project kept a copy of
+  the package that offered it; the refusal is now cad's, `design.sandbox`, and names what the package may be imported
+  by.
+- A package from outside the kit is still refused, and no setting allows one. `@rulecad/cad`, `@rulecad/pcb`,
+  `@rulecad/rules`, `@rulecad/model-link` and `@rulecad/smooth` are left out too, and the refusal says why for each.
+- A kept build is keyed by the code of every package of the kit a design may import, where it was keyed by seven of
+  them. So every kept build is made again once after this upgrade, and again when one of those packages changes. No
+  printed size moves.
+
+- `cad check`: `frame.tip` gives a warning, not a failure, where a frame standing free tips only while a brief push
+  acts: a belt's push, or a motor's reaction, while it accelerates (issue #646). Such a push may only rock the frame
+  on its feet. The warning names the push and says what holds the frame once it is over. A warning does not stop
+  `cad check` passing, so a machine that failed on a brief push alone now passes with a warning.
+- `frame.rack` gives both pushes that tip the frame, in its words and in `--json`: `values.tips` while a brief push
+  acts, and `values.lastingTips` under the loads that last. Its `values.tips` can be lower than before, down to 0,
+  where a brief push steadied the frame against another push.
+- A frame its weights tip still fails, and so does one a load said on a joint in `"loads"` tips: that load gives no
+  time and cannot be marked brief, so it is taken to last.
+- **A design can newly fail.** The loads that last are now read by themselves too. A frame they tip once a brief push
+  is over fails, even where that push steadied it in every case solved. That is why this is a minor.
+- A frame that one brief push tips and another steadied in every case solved used to pass in silence. It now gets the
+  warning: nothing says the two act at one time.
+- `docs/frame-checks.md` and the agent notes on frames say how `frame.tip` reads a brief push.
+
+Upgrading: a frame standing free that stood only because a brief push steadied it against a load that lasts may now
+fail `frame.tip`, and one that a second brief push steadied may now be warned. Widen its base, carry the weight lower,
+or bolt it down and say so with `"frame": { "supports" }`. A frame with no belt and no motor on a joint gives every
+finding as before. No printed size moves.
+
+- With `@rulecad/topopt`'s change of the same name, `cad optimise` gives a mechanism with `"robust": true` up to 700
+  steps where its problem gives no `"steps"`; it gave 300, and a solid 500. The line it prints before it starts says so
+  ("up to 700 steps"), and expects more time to match. A run that settles stops as soon as it did before. One that never
+  settles, most often under a stress or strain limit or with a filter of two cells or more, runs all 700, and takes more
+  than twice as long as it did (a solid, nearly half as long again). Every other problem is given the steps it was. To
+  have a run as it was, give the problem `"steps": 300` (`500` for a solid) (#651).
+- The problem schema's text for `steps` names each default (300 for a flat part, 500 for a solid, 700 for a mechanism
+  with `robust`, 1000 for the lightest layout under a stress limit), where it named 300 alone, and
+  `docs/optimised-parts.md` says what a robust mechanism is given.
+
+### Fixed
+
+- A sandboxed design that changed functions it shares with the check of its imports (such as `Array.prototype.find`)
+  could be handed `manifold-3d`, a package from outside the list that reads files. The sandbox now also checks the file
+  each import leads to, with nothing a design can change, so such a design is refused. This was so on Node 22.15 and
+  above, where the check runs in the design's own thread.
+
+### Printed sizes that moved
+
+- None in the examples or templates: none of them has a robust mechanism.
+- A part drawn from a robust mechanism of your own whose problem gives no `"steps"` changes shape when it is next
+  optimised, if its run used to run out of steps (`cad optimise` printed "stopped before it settled"): it now goes on
+  until it settles, or to 700 steps. Check its travel and its peak stress before printing it again: a run that never
+  settles can come out worse at 700 steps than at 300, and past its limit (topopt's note has figures). A run that
+  settled comes out the same.
+
 ## 0.21.0: an unknown bought part is told the few nearest names; cad's core loads in a browser, reading its files through the host, and Node's host is a module of its own; cad check ends with a tally, says its failures again at the end, takes --fails, and says where each overlap is; --json answers with data on every command that has data, and is refused on the rest; small slips at the command line end in the right result or one plain line; cad stops with a plain message when git, gh or a syntax check it starts does not finish; The workspace is an object a program opens, so one process can hold two, and the library prints nothing; the machine description holds numbers, and drawings with mm lengths plot at their size; a castor's bolts are checked as every other screw is; builds keyed by the rule sets as modules; compare, match, import-kle, kit and animate refuse a slip on the command line, or say what they did; a printed beam is not failed after creep on a push that lasts a moment; the reference split into topic pages; pictures in the README, tutorial and worked examples; every export described; homepage on the docs site; cad order's fastening sentence is shared with the model page; fewer slow finite-element checks, and fewer notes that say so; frame sizing's figures are those of the frame as written; a beam's holes can say they are meant to cross; kit rule sets loaded before a design runs; a gear mesh takes the addendum its tip check advises; a padded STL is read; assembly expressions read names with hyphens; cad plates never takes an object's name for a plate, and a filament's AMS slot is held to 1 to 16; cad's own tests give Chrome longer to make a preview; what print.pieces means, now that breakaway supports are left out of it; printer.<rule> is shown with the printer's name; A refusal from the kit's hardware packages keeps its code; cad remove sees every reader of a variable; a written stability policy; model-link's transform sums from their subpath; fasten.access says when a key's reach is a near key's, and cad's own figures are in degC and deg; cad check says how many of a design's variables are bare numbers
 
 ### Fixed
