@@ -2022,7 +2022,7 @@ export function frameChecks(fm, f, options = {}) {
       T = 0,
       at = null;
     // (what the join carries in one solve: a's end six, where the join is)
-    const endOf = (res) => {
+    const sixOf = (res) => {
       const mine = res.elements.filter((q) => q.of === x.A.id),
         e = x.e === 'a' ? mine[0] : mine[mine.length - 1];
       return e && (x.e === 'a' ? e.ends.a : e.ends.b);
@@ -2030,9 +2030,9 @@ export function frameChecks(fm, f, options = {}) {
     for (const r of posed)
       for (const model of ['spring', 'rigid']) {
         const s = r.senses?.[model],
-          end = endOf(s ? s.base : r[model]);
+          end = sixOf(s ? s.base : r[model]);
         if (!end) continue;
-        const ends = s ? s.each.map(endOf) : [],
+        const ends = s ? s.each.map(sixOf) : [],
           w = worstLength(
             [end[4], end[5]],
             ends.map((q) => [q[4], q[5]]),
@@ -2179,7 +2179,7 @@ export function frameChecks(fm, f, options = {}) {
     );
   }
   try {
-    const { bk, mix, joints, least } = drawnBuckling(fm, results[0]),
+    const { fine, bk, mix, joints, least } = drawnBuckling(fm, results[0]),
       factor = bk.factors[0];
     const shape = bk.modes[0].shape,
       lead = Object.entries(shape).reduce((p, q) =>
@@ -2267,11 +2267,12 @@ export function frameChecks(fm, f, options = {}) {
 }
 
 // The whole frame's first buckling factor under its load as drawn (each element in four, for the bow), each load on a
-// joint the way that buckles it soonest: the solve (`bk`), the mix in words and its joints, and `least`, where the search
-// ran out of solves before it could rule every other mix out, the least factor any of them may have (worstMix)
+// joint the way that buckles it soonest: the frame cut so (`fine`), the solve (`bk`), the mix in words and its joints,
+// and `least`, where the search ran out of solves before it could rule every other mix out, the least factor any of
+// them may have (worstMix)
 function drawnBuckling(fm, drawn) {
   const fine = solveFrame(subdivide(fm.model, 4));
-  if (!drawn.senses) return { bk: fine.buckling({ loads: drawn.loads, count: 1 }), mix: '', joints: [] };
+  if (!drawn.senses) return { fine, bk: fine.buckling({ loads: drawn.loads, count: 1 }), mix: '', joints: [] };
   const { ons, groups, loads, spring } = drawn.senses;
   const turned = ({ i, k }) => ({
     ...loads.each[i],
@@ -2299,6 +2300,7 @@ function drawnBuckling(fm, drawn) {
   const push = (res) => Math.max(...res.elements.map((e) => Math.abs(e.axial))),
     joints = jointsIn(ons, w.mix, spring.each.map(push), push(spring.base));
   return {
+    fine,
     bk: w.bk,
     mix: mixSaid('', joints, 'buckles it soonest'),
     joints,

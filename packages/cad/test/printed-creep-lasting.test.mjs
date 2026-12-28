@@ -107,3 +107,70 @@ test('beams tried printed: one that holds its weight after creep is not failed o
     done();
   }
 });
+
+// Two slides at the arm's free end, each up and down, one written up and one down or both up (`way`). A load on a joint
+// may act either way (issue #1094), so what each check says is the same for both
+const slides = (way, { force, printed = false, frame = {} }) => ({
+  title: 'Slides',
+  kind: 'fit',
+  items: [
+    {
+      id: 'x1',
+      beam: printed ? { profile: '2020-printed', printed: true } : { profile: '2020-misumi-hfs5' },
+      from: [0, 0, 300],
+      to: [300, 0, 300],
+    },
+    ...['p', 'q'].map((id) => ({ id, beam: { profile: '2020-misumi-hfs5', length: 50 } })),
+  ],
+  joints: ['p', 'q'].map((item, i) => ({
+    id: `slide-${item}`,
+    type: 'prismatic',
+    parent: { item: 'x1', at: [0, 0, 300], axis: [0, i ? way : 1, 0] },
+    child: { item, at: [0, 0, 25], axis: [0, 0, 1] },
+    min: 0,
+    max: 10,
+  })),
+  loads: ['p', 'q'].map((item) => ({ joint: `slide-${item}`, force })),
+  frame: { supports: { 'x1.a': 'fixed' }, points: ['x1.top@300'], ...frame },
+});
+
+test('two loads on slides written opposite ways creep a beam, rule out printing it and size it as two written alike do', () => {
+  const { ws, done } = workspace();
+  try {
+    const size = { profiles: ['2020-misumi-hfs5', '2040-misumi-hfs5', '2060-misumi-hfs5'] },
+      each = (way) => ({
+        printed: slides(way, { force: 20, printed: true }),
+        metal: slides(way, { force: 20, frame: { limit: 3, printed: 'petg' } }),
+        sized: slides(way, { force: 100, frame: { size } }),
+      });
+    const { printed, metal, sized } = each(1),
+      turned = each(-1);
+    const r = probed(ws, {
+      printed,
+      metal,
+      sized,
+      'printed-turned': turned.printed,
+      'metal-turned': turned.metal,
+      'sized-turned': turned.sized,
+    });
+    for (const [name, code] of [
+      ['printed', 'beam.creep'],
+      ['metal', 'beam.printable'],
+      ['sized', 'frame.size'],
+    ]) {
+      // (the sizing names the mix that set a profile by each axis as it is written, so its case is left out)
+      const figures = (x) => JSON.parse(JSON.stringify(x, (k, v) => (k === 'case' ? undefined : v))),
+        said = (n) => byCode(r[n], code).map((x) => figures([x.level, x.values, x.refs]));
+      assert.ok(said(name).length, `${name} says ${code}`);
+      assert.deepEqual(said(`${name}-turned`), said(name), `${code}, one axis turned round`);
+    }
+    assert.match(
+      byCode(r['printed-turned'], 'beam.creep')[0].text,
+      /worst .*, with the loads on slide-p and slide-q each/,
+    );
+    // (by hand, 200 N at 300 mm sags a 2020 of 5.19e8 N·mm² by 3.47 mm, over its span / 360: a 2020 is too light)
+    assert.match(JSON.stringify(byCode(r['sized-turned'], 'frame.size')[0].refs), /"lighter":"2020-misumi-hfs5"/);
+  } finally {
+    done();
+  }
+});

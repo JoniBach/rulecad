@@ -1197,7 +1197,9 @@ test('frame checks: a force on a slide and a torque on a hinge are carried into 
       /with 10 N m on hinge carried into x1 through its joint, one way and then the other/,
     );
     assert.deepEqual(force.solve.refs.onJoints, [{ joint: 'press', value: 100, unit: 'N', beam: 'x1', note: null }]);
-    assert.match(force.sag.refs.pose, /joint loads -$/);
+    assert.match(force.sag.text, /, with the load on press the way that sags it most, with the joins' springs/);
+    assert.deepEqual(force.sag.refs.joints, ['press']);
+    assert.doesNotMatch(force.sag.refs.pose, /joint loads/);
     // 2. A frame stood on its lowest ends, guessed and left pinned (four legs and a ring of rails, which pinned feet
     // hold), warns that nothing says where it stands; given supports, nothing of the guess is said
     const leg = (id, x, y) => ({ id, beam: { profile: P }, from: [x, y, 0], to: [x, y, 400] }),

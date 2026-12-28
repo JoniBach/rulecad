@@ -66,8 +66,16 @@ racking, tipping, vibration.
   Each `"loads"` entry on a joint (a force on a slide, a torque on a hinge) and a belt guide's push at its carriage's
   acceleration is carried through the joint, held by its motor, into the beam the joint's chain is mounted on: a
   slide's force along its axis through the joint's place, as a force and its moment at that node, a hinge's torque as
-  a moment. Nothing says which way such a load acts, so each pose is solved with them one way and then the other
-  (`as drawn, joint loads +`, `... joint loads -`), and `frame.solve` names them (`refs.onJoints`).
+  a moment. `frame.solve` names them (`refs.onJoints`).
+
+  Nothing says which way such a load acts, and which way its joint's axis is written says nothing of it. So each figure
+  (a sag, a stress, a buckling factor, a foot's load) takes every such load the way that makes that figure worst,
+  several acting at one time. The finding names those joints ("with the loads on a and b each the way that sags it
+  most", `refs.joints`) and the pose (`refs.pose`). Turning a joint's axis round changes no figure.
+
+  Each load is solved once by itself in each pose and the parts are added up, so no mix of the loads is missed. What
+  acts one way only is never turned: a weight, or a motor's push on its stop and its reaction, a pair in a case of its
+  own. Of one motor's reactions on several joints only the largest is taken, as they share its torque.
 
   A belt's share of its carriage's own weight along the travel is that weight, already on the frame, and is not
   counted again. A motor that drives a joint mounted on the frame, the motor itself mounted on a still beam, adds two
@@ -78,7 +86,7 @@ racking, tipping, vibration.
     only the frame between them is loaded (cases `<joint> at <end>, <motor> stalled against its stop`,
     `refs.stalls`). A NEMA 17's 0.59 N m through an 8 mm lead screw at 57% pushes 266 N.
   - Turning a hinge, the torque it turns the arm with (its most at its working speed, through its gearing) is held
-    at its own mount, one way and then the other, as a joint load there.
+    at its own mount, either way, as a joint load there.
   A motor that rides on what it drives, or is on no beam, is named as not weighed on the frame.
 - `frame.deflection`: the sag at each load's point, at each place in `"frame": { "points": ["x2.top@50%"] }` and along
   every guide's travel, with the joins' springs and with the joins rigid, and the load's own share. The first rests on
@@ -119,6 +127,11 @@ racking, tipping, vibration.
   buckling factor with the joins' springs (each beam cut in four). The first rests on the beam's ends being held from
   moving sideways (a braced bay, fixed feet); a post of a frame free to sway on pinned feet buckles sooner, and the
   second, the whole frame's factor, is the figure that takes that in (`frame.euler`).
+
+  The whole frame's factor is no sum of the loads' parts, so with loads on joints it is searched for: up to 8 mixes are
+  each solved, and past that a mix is ruled out only where a bound shows it cannot buckle the frame sooner than one
+  already solved. After 150 solves the search stops, and the finding then gives the least factor any mix left could
+  have (`values.least`). Under the margin, that warns.
 - `frame.rack`: each way across the frame (named by the world axis it is nearest), a side push at its top, shared
   among the top corners of its bays, and the sway it causes, with the joins' springs and rigid, as a stiffness in
   N/mm. The push is `"frame": { "rack": { "load": 100 } }` in N, else 20 N (`frame.push`, an estimate: a hand
@@ -199,7 +212,8 @@ racking, tipping, vibration.
   have, and `frame.tip` says so (info).
 - Each foot under the frame (printed or bought) is judged at the load the frame puts on it: the largest downward
   reaction at the support it stands on, over the load cases, each alone and with `frame.rack`'s push at the top each
-  way and both senses (the push `frame.tip` tips it with), with the joins' springs or rigid, the larger.
+  way and both senses (the push `frame.tip` tips it with), with the joins' springs or rigid, the larger. Each load on
+  a joint is taken the way that presses on that foot most (`refs.joints`).
 
   Its `fitting.margin` names the support, the case and the push that governs (`refs.support`, `refs.case`,
   `refs.push`) and its built `load` and `margin` follow it. A foot placed by a point stands on the support nearest it

@@ -311,7 +311,7 @@ middle, and a belt on x3 speeds up 1.06 kg at 10 m/s². The hand's 20 N alone wo
 
 A load you give on a joint (`"loads"`) says nothing of how long it lasts, so it is taken to last, and one that tips the
 frame fails. Either kind may push either way, so each is taken the way that tips the frame, whichever way its joint's
-axis is written.
+axis is written. The sag, the stress, the buckling and the load on each foot take it the way that is worst for them too.
 
 Fix a failure in the design, never in the check: move a beam to fix `join.geometry`, change a nut's kind for
 `frame.nut`, choose a bigger profile or a brace for a sag or a sway. A figure that rests on an estimate (a join's
