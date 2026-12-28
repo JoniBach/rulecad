@@ -350,16 +350,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let r, lines, st;
   try { st = streamerOf(machine); lines = jobLines(file, machine, { home: !has('no-home') }); } catch (e) { console.error(`${has('dry-run') ? 'dry run' : 'not sent'}: ${e.message}`); process.exit(1); }
   try { r = dryRun(lines, { machine }); } catch (e) { console.error(`${has('dry-run') ? 'dry run' : 'not sent'}: ${e.message}`); process.exit(1); }
+  // a dry run ends by itself: process.exit would drop the lines a pipe has not taken yet, the last one first
   if (has('dry-run')) {
     if (!has('quiet')) for (const s of r.said) console.log(s);
     console.log(`dry run: ${r.lines} lines, ${r.m} blocks, ${r.p} pen moves, ${r.h} homes, peak ${r.peakRate} steps/s (the streamer on ${st.name === 'uno' ? 'an' : 'a'} ${st.board} takes ${MAX_RATE})${machine ? `, axes at most ${r.axisPeaks.slice(0, machine.axes.length).map((x, k) => `${Math.round(x)} of ${machine.axes[k].maxRate}`).join(', ')} steps/s` : ''}${gait(file)}`);
-    process.exit(0);
+  } else {
+    if (!opt('port')) { console.error('--port <device>, or --dry-run'); process.exit(2); }
+    // a gait has no home: the streamer counts from where the motors stand when it starts, so the leg must be in its pose
+    if (file.kind === 'gait') console.log(`a gait${gait(file)}: the streamer counts from where the motors stand now, so the leg must be in ${file.pose ? `its pose "${file.pose}"` : "the cycle's first frame"}`);
+    // Ctrl-C ends the job as an error does: ! and d written to the board before the sender exits
+    const ctrlC = new AbortController();
+    process.on('SIGINT', () => ctrlC.abort());
+    send(opt('port'), lines, console.log, st.axes, ctrlC.signal).then(() => { console.log('done'); process.exit(0); }).catch((e) => { console.error(e.message); process.exit(1); });
   }
-  if (!opt('port')) { console.error('--port <device>, or --dry-run'); process.exit(2); }
-  // a gait has no home: the streamer counts from where the motors stand when it starts, so the leg must be in its pose
-  if (file.kind === 'gait') console.log(`a gait${gait(file)}: the streamer counts from where the motors stand now, so the leg must be in ${file.pose ? `its pose "${file.pose}"` : "the cycle's first frame"}`);
-  // Ctrl-C ends the job as an error does: ! and d written to the board before the sender exits
-  const ctrlC = new AbortController();
-  process.on('SIGINT', () => ctrlC.abort());
-  send(opt('port'), lines, console.log, st.axes, ctrlC.signal).then(() => { console.log('done'); process.exit(0); }).catch((e) => { console.error(e.message); process.exit(1); });
 }
