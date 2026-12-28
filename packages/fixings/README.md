@@ -826,7 +826,11 @@ pin whose halves would bend past what the plastic takes is drawn all the same. C
 `strain(lip)` against the plastic's) or name it with `pinModel`, which holds it to `fixings.snap_pin_brief` (finding
 `pin.strain`). In a rulecad design, `cad check` does that for you: each snap pin drawn with `v.fixings.snapPin` or
 `v.flexures.snapPin` is held to the same limit as a pin named in a fit. `snapPinModel` takes the shaft's `length` or the
-`slot`, since the halves bend from where the slot ends. `parsePin` reads a name and `isPinName`
+`slot`, since the halves bend from where the slot ends. The `friction` between barb and hole is 0.3 unless you give one:
+a number of 0 or more, or it is refused, and past the 0.6 printed plastic reaches on itself `pinModel` warns
+(`pin.friction`). Where friction alone would hold the barb (the friction times the tangent of the back's angle is 1 or
+more), a `pull` is not judged and `pin.strength` warns: friction wears, creeps and goes with a drop of grease. A square
+back (`back: 90`) holds by its shape. `parsePin` reads a name and `isPinName`
 says whether a text is one. In an assembly, a fit's `fastener` can name pins (`{ "pin": "snap pin 4x6", "count": 2 }`):
 `cad check` finds their holes, checks them against these figures and the pins' length against the parts, and `cad
 list` and `cad order` name them.

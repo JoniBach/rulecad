@@ -12,7 +12,7 @@ const { bracketModel, bracket, plateModel, plate } = frames;
 import { host, readJson, kitFile, resolveFrom } from './host.mjs';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { paths, RULE_DIRS } from './workspace.mjs';
-import { named, faces as facesOf } from './parts.mjs';
+import { named } from './parts.mjs';
 import { codeOnly } from './code-text.mjs';
 import { givenFor } from './frames.mjs';
 import { peekRuleSet } from './rules.mjs';
@@ -429,13 +429,6 @@ export async function fittingBuilt(it, id, context, material = 'pla') {
   return { key: `fitting:${id}:${hash}`, objName: `fitting:${m.name}`, b, version: '0.0.0', role: 'part', fitting: m };
 }
 
-// A bought part's faces as they are drawn: named's snap them to JSCAD's grid, a few ten-thousandths of a millimetre off
-// the solid the overlap check reads, and a nut placed on a face so read would stand that far into the metal
-function asDrawn(p) {
-  p.polygons = facesOf(p.geometry);
-  p.triangles = p.polygons.flatMap((q) => q.slice(2).map((v, k) => [q[0], q[k + 1], v]));
-}
-
 // The anchors on a fitting's screws' axes, each at its head: b1, b2 .. into a slot or a bore, d1, d2 .. a hinge's door
 // leaf's, c1 .. c4 a castor's bolts. A castor (bought) has its bolts' alone, where each comes out of its top plate
 function screwAnchors(m, kind, part, bought) {
@@ -484,7 +477,6 @@ function moreBuilt(it, id, m, ops, pose = 'fit') {
     { body: draw({}) },
     { body: { label: bought ? title : `${m.title}${ending ? `, ${part}` : ''}` } },
   );
-  if (bought) asDrawn(parts[0]);
   if (TONGUED.includes(m.fitting) && pose === 'fit')
     parts[0].collide = named({ body: draw({ tongues: false }) }, {})[0].geometry;
   if (IN_SLOT.includes(m.fitting) && pose === 'fit') {
