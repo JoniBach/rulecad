@@ -173,7 +173,8 @@ test('an overlap is placed and sized by what the two parts share, not by the fac
         const o = overlaps[i];
         // the pad runs 3.7 to 5.7 mm out and 6 mm wide, and the nut's flat stands at 5 mm: 1.3 x 6 mm of it is shared
         const size = [0, 1, 2].map((k) => o.box.hi[k] - o.box.lo[k]);
-        for (const [k, want] of [1.3, 6, proud].entries()) absClose(size[k], want, 0.0015, `${i}: ${JSON.stringify(o)}`);
+        for (const [k, want] of [1.3, 6, proud].entries())
+          absClose(size[k], want, 0.0015, `${i}: ${JSON.stringify(o)}`);
         absClose(o.centre[0], 4.35, 0.0015, `${i}: ${JSON.stringify(o)}`);
         absClose(o.centre[1], 0, 0.0015, `${i}: ${JSON.stringify(o)}`);
         absClose(o.centre[2], 60 * i + 3.33347 - proud / 2, 0.0015, `${i}: ${JSON.stringify(o)}`);

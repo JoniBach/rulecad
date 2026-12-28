@@ -97,6 +97,7 @@ export const MINUTES = {
   'packages/cad/test/board-sandbox.test.mjs': 0.8,
   'packages/cad/test/braces-rack.test.mjs': 0.8,
   'packages/cad/test/machine-defects.test.mjs': 0.8,
+  'packages/cad/test/printer-named.test.mjs': 0.8, // (an estimate, its gap checks new with issue #1095: 80 s here beside other work)
   'packages/cad/test/sandbox-limits.test.mjs': 0.8,
   'packages/pcb/test.mjs': 0.8,
   'packages/cad/test/holds.test.mjs': 0.7,

@@ -319,11 +319,16 @@ test("an assembly's parts all come from its own project, so it has one printer: 
   const { ws, cad, done } = rig({ project: 'mk4' });
   try {
     write(ws, 'projects/other/project.json', { name: 'other', material: 'PLA', objects: [], printer: 'mine' });
-    for (const item of [{ object: 'demo/ring' }, { assembly: 'demo/rig' }, { assembly: '../demo/rig' }]) {
+    // (an assembly's name is looked for in its own project only: "demo/rig" is no assembly there)
+    for (const [item, why] of [
+      [{ object: 'demo/ring' }, /is not a plain name/],
+      [{ assembly: 'demo/rig' }, /other.assemblies.demo\.json/],
+      [{ assembly: '../demo/rig' }, /is not a plain name/],
+    ]) {
       write(ws, 'projects/other/assemblies/mixed.json', { title: 'Mixed', kind: 'fit', items: [{ id: 'a', ...item }] });
       const r = cad.run('check', 'other/mixed', '--json');
       assert.equal(r.json.findings, undefined, r.out);
-      assert.match(r.json.error.message, /is not a plain name/);
+      assert.match(r.json.error.message, why);
     }
   } finally {
     done();

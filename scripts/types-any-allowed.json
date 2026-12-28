@@ -793,8 +793,6 @@
   "packages/cad/lib/seats.d.mts: rayHits(ang)",
   "packages/cad/lib/seats.d.mts: runningGap(aTris)",
   "packages/cad/lib/seats.d.mts: runningGap(bTris)",
-  "packages/cad/lib/seats.d.mts: printerRules(s)",
-  "packages/cad/lib/seats.d.mts: printerRules() returns",
   "packages/cad/lib/seats.d.mts: runningChecks(s)",
   "packages/cad/lib/seats.d.mts: runningChecks(f)",
   "packages/cad/lib/seats.d.mts: seatFit(x)",
