@@ -4,6 +4,12 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.16.1: follows @rulecad/fixings 0.10.0
+
+### Changed
+
+- Takes @rulecad/fixings 0.10.0.
+
 ## 0.16.0: loads from CDNs; a lamina's physics is solved in a fraction of the time; every export described; homepage on the docs site; the frame finding names each face a part pushes on; a friction past printed plastic's warns; two impossible shapes are refused; a lamina with many booleans no longer holds gigabytes of memory; the split-tooth gear drawn to the print tolerance; A material or a gear refused is said again without a regular expression; the package ships its CHANGELOG.md; a written stability policy; the buckled switch's default frame is deep enough to pass its own check; imports by topic; need moves to /inputs
 
 ### Fixed

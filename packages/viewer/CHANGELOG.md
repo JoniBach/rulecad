@@ -2,6 +2,13 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.9.0: the build page lists each plastic apart, and what is not printed
+
+### Added
+
+- The build page's list of prints has a heading for each plastic, and a part of a metal is under "Not printed" with its
+  grams and material. A link made before this shows as it did. No printed size moves.
+
 ## 0.8.0: homepage on the docs site; a dropped file's download is named rightly, and a failed download says truly why; the build page says of a printed bolt what cad order says; the grid of a large model's downloads; a page whose script fails partway says so; a written stability policy; model-link's transform sums from their subpath; a dropped STL is checked through printcheck's own worker entry
 
 ### Changed

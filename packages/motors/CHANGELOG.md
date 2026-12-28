@@ -4,6 +4,12 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.7.1: follows @rulecad/fixings 0.10.0
+
+### Changed
+
+- Takes @rulecad/fixings 0.10.0.
+
 ## 0.7.0: loads from CDNs; every export described; homepage on the docs site; a motor's model and its mount in named steps; rule sets load on demand; a written stability policy
 
 ### Fixed

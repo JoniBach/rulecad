@@ -5,6 +5,77 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.23.0: a mechanism's push to its limit rests on its surface stress, and one over it is warned of; a part is judged and weighed in its own material
+
+### Fixed
+
+- **`cad optimise` prints a lower push for most mechanisms with a stress or strain limit.** "It reaches the limit at ...
+  N of push" and the output's travel then rest on the larger of the peak at the cells' centres and the peak at the
+  surface of the part as drawn. They rested on the centres alone, and could be several times what the part can take: up
+  to 10.8 times on the inverters tried. Where the surface decides, the line says so. If you push a printed mechanism by
+  the figure an earlier release printed, run `cad optimise` again and keep under the new one: the old one can break it
+  (#996).
+- A mechanism over its limit at its input force is warned of, with the figure, by how much, and the push it may be
+  given. The command still ends with exit 0, as for a layout over its limit.
+- A mechanism whose push is not joined to its output or to a support as drawn (stopped early, or its hinges still grey)
+  is given no push, and a warning says what is not joined. It was given a push worked out from the grey design.
+
+- A build kept for one material is not used for another: the material a design's fixings are drawn for is part of what
+  a kept build is known by. Changing a part's `"material"` also packs its plate again.
+
+### Added
+
+- A warning when a mechanism with a limit is joined only where cells meet at a corner, a hinge of no width, or when the
+  outline drawn from it comes apart. It is given whether the mechanism keeps to its limit or not. Most mechanisms on
+  coarse cells are so: give yours a smaller cell, and do not trust the push for a part drawn in pieces.
+- In `--json`, for a mechanism: `stress.within`, `stress.drawn.travel`, `stress.drawn.apart`, `stress.drawn.corners` and
+  `stress.drawn.outline`.
+
+- `cad list` lists each plastic apart, with its own grams (`totals.materials` in `--json`), minutes and price, and a
+  part of a metal under "Not printed" (`unprinted`): weighed at its own density and counted in the machine's grams,
+  with no print time, no price and no place on a plate. `cad kit` names such a part under "Made another way".
+- `object.material` warns of a part whose `"material"` is a name the kit cannot read. The part is judged as the
+  project's plastic and weighed at 1.25 g/cm³, and the finding, the list and `mass.parts` say so. At info it says what
+  a name was read as where that is not plain: `"PETG-CF"`, read as `petg`; `"plastic"`, which is the project's; and a
+  metal, whose part is still drawn and checked as a print, its holes with the printer's hole compensation.
+
+### Changed
+
+- In `--json`, a mechanism's `stress.force` and `stress.travel` are null when it is given no push. They were always
+  numbers, so a program that reads them must take a null.
+- `docs/optimised-parts.md` has an entry on a mechanism's strength, and the notes from `cad agents optimise` and the
+  problem schema's text for `stress` say which reading the push rests on.
+
+- **A part that names its own `"material"` is judged and weighed in it, not in the project's plastic.** So a part
+  that passed may now fail: a snap pin drawn in a PLA part of a PETG project is held to the 3.2% strain PLA takes, no
+  longer to PETG's 4.13%. A part that names none is judged in the project's plastic, as before. The rule holds for
+  what `v.fixings` draws in the part, its snap pins, the holes a fit's pins bear on, the thread a printed bolt goes in (by
+  its load and by its torque), a motor's mount and its heat, a hub on a shaft, a joint's printed clips, how far a
+  link bends, a gripper's leaves, every weight (so the loads on motors, joints, belts and frames), the minutes, the
+  price and the plates.
+- The name is read one way everywhere, whole and then word by word: `"PLA Tough"` is `pla` and `"aluminium 6061"` is
+  `al6061`, and `"PA-CF"` is `pa_cf`.
+- A metal named by its class alone (`aluminium`, `steel`) is weighed as al6061 or s275, and the output says so. No
+  strength is taken for it, so a check that needs one says at info that the part is not judged, and asks for the alloy.
+- An annular snap joint drawn in a metal part is refused (`fixings.kind`): it was sized for PLA.
+- `motor.heat` says at info where the mount's plastic has no softening point in its rule set (TPU), so its heat is not
+  checked.
+- A printed beam is weighed and plated in the plastic it is judged in, where its item names none.
+- The motor checks read the workspace's own copy of a material's rule set before the kit's.
+
+### Printed sizes that moved
+
+- None: every part is drawn as it was. `cad optimise` works each optimisation out once more, as after any change to the
+  solver's code.
+
+- None in the kit's examples and templates. In a project whose plastic is not PLA, or a part that names another
+  plastic, an annular snap joint drawn with `v.fixings` (`annularBead`, `annularGroove`) is now sized for that plastic,
+  where it was sized for PLA: a 40 mm lid's bead stands off 0.391 mm in PETG, where it stood off 0.348 mm. Give the
+  call `material: 'pla'` to keep the old size.
+- A pilot or an insert's hole drawn with `v.fixings`, in a part that names a plastic of its own, now takes the printer's
+  figure measured for that plastic, where the workspace has one (`x1c.pilot_m3_petg`). It took the figure for the
+  project's. Give the call `material: 'pla'` to keep the old size.
+
 ## 0.22.0: designs may import more of the kit; frame.tip warns on a brief push; a robust mechanism is given 700 steps
 
 ### Added
