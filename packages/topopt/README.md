@@ -639,17 +639,73 @@ const inverter = {                                                  // the force
   output: { at: [39.5, 10], size: [1, 2], direction: [-1, 0], spring: 0.268 },
 };
 const result = optimise(discretise({ ...inverter, material: { E: 2680, nu: 0.36 }, strain: 0.003 })); // PLA, 0.3%
-result.stress; // { peak, limit, strain, strainLimit, force, travel }
+result.stress; // { peak, limit, strain, strainLimit, within, force, travel, copies, drawn: { peak, surface, at, beside, away, judged, travel, apart, corners, outline } }
 ```
 
 **Time and memory.** The inverter above with its strength checked: about 220 steps, 8 seconds, 75 MB.
 
-`peak` is the largest von Mises stress in the design as made (cells at least half solid) under the input force;
-`force` is the input force that takes the peak to the limit, and `travel` how far the output moves then. The part is
-linear, so both are the input force and the output's travel times limit over peak. For the PLA inverter above (40 by
-20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), the peak is 17.9 MPa and the output moves 1.54 mm,
-so at 0.3% (8.04 MPa) it may be pushed with only 10 × 8.04 / 17.9 = 4.5 N, its output then 0.69 mm along. (These are one
-run's figures: without `robust`, a hair's difference in the volume or the sums peaked it at 11 to 30 MPa.)
+`peak` is the largest von Mises stress at the cells' centres in the design as made (cells at least half solid) under the
+input force. A bar that bends has its stress at its surface and almost none at its middle, and a mechanism's bars are one
+to three cells thick, so the centres can read several times too low. So the result also reads the part as drawn at its
+surface, as `cad check` does: `drawn.judged`, away from supports and loads ([Stress limits](#stress-limits) says how).
+
+`force` is the input force that takes the part to the limit, and `travel` how far the output moves then. **They rest on
+the larger of the two readings.** The part is linear, so both scale with it: `force` is the input force times the limit
+over that reading. `travel` is scaled the same way from the lesser of two travels, the design's
+(`result.mechanism.travel`) and the part as drawn's (`drawn.travel`), so a part pushed until its output has moved that
+far is not over its limit either. A result that ends partly grey can move much further as designed: 0.26 mm against
+0.049 mm for the robust run at 0.15% below, with Node 24.
+
+`within` is true when both readings are no more than 2% over the limit at the input force. When it is false,
+`result.warnings` says by how much, where on the surface when it is the surface that is over, and the force it may be
+pushed with.
+
+For the PLA inverter above (40 by 20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), `peak` is 17.9
+MPa, the surface reads 15.0 MPa and the output moves 1.54 mm. So at 0.3% (8.04 MPa) it may be pushed with only 10 × 8.04
+/ 17.9 = 4.5 N, its output then 0.69 mm along. These are one run's figures. Without `robust`, a hair's difference in the
+volume (nine from 0.2999 to 0.3001) peaked it at 9 to 21 MPa at the centres and 14 to 41 MPa at the surface, and in some
+of those runs the surface reads higher and decides the force.
+
+With `robust: true` added to that call, `peak` is 8.32 MPa, 3.5% over the limit, but the surface reads 43.5 MPa, at
+(5.5, 19.5), on the top edge 5 mm from the held corner. The output moves 2.51 mm at 10 N, and 2.42 mm as drawn. So it
+may be pushed with only 10 × 8.04 / 43.5 = 1.85 N, its output then 0.45 mm along. By the centres alone, as it was worked
+out before, it was given 9.66 N and 2.42 mm: 5.2 times too much. (Linux, Node 24. With Node 22 the run ends in another
+layout, whose surface reads 48.1 MPa: 1.67 N and 0.27 mm.)
+
+**The force can still be too high, so leave room.** It is read on the run's own cells, and the same shape reads higher
+on finer ones:
+
+| Surface as drawn at 10 N, on cells of | 1 mm | 0.5 mm | 0.25 mm | 0.125 mm |
+|---|---|---|---|---|
+| The inverter above | 15.0 MPa | 31.6 MPa | 42.9 MPa | 57.9 MPa |
+| The same, `robust` | 43.5 MPa | 53.4 MPa | 56.3 MPa | 56.8 MPa |
+
+The robust one settles. The other does not: its peak is at a sharp corner of the stepped shape, where stress grows as
+the cells shrink. So its 4.5 N, which rests on 17.9 MPa, is 1.8 times too high by cells half the size and 3.2 times by
+the finest. Over nine shapes tried, the force was 1.1 to 1.8 times too high by cells half the size, and 1.3 to 3.2 times
+by the finest. Check the part on finer cells before making it.
+
+A hinge within 3 mm of a support, the input or the output is not counted, and a mechanism often bends most there. So
+read `drawn.surface` as well: beside its held corner the inverter above reads 43 MPa at 10 N, and nothing in `within`
+says so.
+
+**A part can be joined only at corners.** `drawn` takes each cell as solid at half density or more, else empty, and
+cells that meet only at a corner carry a force through that one point. It is a hinge of no width. `drawn.corners` is
+true when nothing better joins the push to the output and a support. `drawn.outline` is `'apart'` when the shape drawn
+at half density (`outlines`, or `surface` for a solid) comes apart between them. The force is then of the cells, not of
+the part made from that shape, and a warning says so even when `within` is true.
+
+Both hold for the robust inverter above: its 1.85 N is for cells that meet at corners, and `outlines` draws it in ten
+pieces. The plain one is joined at corners too, but its outline just holds together. Of the robust inverters tried on
+1 mm cells, all 13 that were given a force have an outline in pieces. On 0.5 mm cells, two of five were joined by whole
+cells, and the other three were given no force. So give a mechanism you mean to make smaller cells, and look at its
+outline.
+
+**When the solid cells do not join the push to the output, there is no force.** A run stopped early, or one whose hinges
+are still grey, can end so. Its surface then reads next to nothing at any push, so `force` and `travel` are null,
+`within` is false, and a warning says so. `drawn.apart` names what the push is not joined to: `'output'`, or `'push'`
+when nothing solid takes it. It is `'support'` when the push reaches the output but no support: then only the springs
+hold the part, and no force is given either.
 
 Without `robust`, the limit checks the layout and does not shape it. With `robust: true` the mechanism is optimised
 under it, as in da Silva, Beck and Sigmund (2019): every cell's limit on each of the three copies, kept by the
@@ -659,10 +715,16 @@ is a stress there, whatever the layout, as the paper also sets it), and each lim
 cubed rather than its density. With density alone the empty cells between moving parts, which stretch far and as if
 solid carry huge stresses, held the output still: the travel went to 0 at every limit tried, 2% included.
 
-| PLA inverter, 10 N, limit 0.15% (4.02 MPa) | Peak as made | Made thin | Made thick | Travel as made | Worst copy |
-|---|---|---|---|---|---|
-| Checked only (default) | 17.9 MPa | | | 1.54 mm | 0.014 mm |
-| Optimised under it (`robust`) | 1.30 MPa | 0.09 MPa | 4.78 MPa | 0.071 mm | 0.067 mm |
+| PLA inverter, 10 N, limit 0.15% (4.02 MPa) | Peak as made (centres) | Surface as drawn | Made thin | Made thick | Travel as made | Worst copy |
+|---|---|---|---|---|---|---|
+| Checked only (default) | 17.9 MPa | 15.0 MPa | | | 1.54 mm | 0.014 mm |
+| Optimised under it (`robust`) | 1.30 MPa | none: in pieces | 0.09 MPa | 4.78 MPa | 0.071 mm | 0.067 mm |
+
+**The limit is held at the cells' centres, not at the surface.** So a mechanism optimised under a limit can end well over
+it at its surface, as the robust inverter at 0.3% above does. Nothing in the run corrects that: the `force` reported
+does. Running it again under a lower limit, as is done for a lightest layout, was tried on six such inverters. It did not
+help. Five read over at their surface at first. Within two more runs, four of them moved their output less than the run's
+first step did, and the fifth moved a tenth as far as it had and did not settle.
 
 **Experimental: the figures above are one machine's.** A mechanism optimised under a limit is still sensitive to a
 hair's difference, in the volume or in the sums of the machine it runs on: shorter steps settle a mechanism without a
@@ -674,13 +736,14 @@ over 10 steps (0.1% would end the run), and `converged` was false as it is at 40
 said it had settled, on a step that happened to match the one 10 before it.
 With no steps asked for it is given 700 (300 before), and its figures move again: 1.47 MPa and 0.081 mm as made, on the
 machine the table's are from (Linux, Node 22). With Node 24 there, 300 steps gave 3.29 MPa and 0.88 mm, inside the limit
-of 4.02 MPa as made; 400 gave 4.08 MPa and 0.72 mm, and 700 give 4.13 MPa and 0.26 mm, both just over it. None of these
-runs settled, so more steps are not a better result here: read `converged` and the peak before using one. Of nine robust
+of 4.02 MPa as made; 400 gave 4.08 MPa and 0.72 mm, and 700 give 4.13 MPa and 0.26 mm, both just over it. The surface of
+all three reads 2.6 MPa. (With Node 22 the runs of 300, 400 and 700 steps all come apart as drawn.) None of these runs
+settled, so more steps are not a better result here: read `converged` and `within` before using one. Of nine robust
 mechanisms tried under a limit, three settled within 300 steps, one took 443, and five had not settled at 1,000.
 It cuts the checked-only layout's peak, but check the result as drawn (`cad check` finds loose pieces) before printing
-it, read its peak in `result.stress` and its travel in `result.mechanism`, and try a volume a hair either side when it
-hardly moves. Making it hold the same on every machine is left: topopt's own test that this inverter still moves is kept
-as a known failure (marked to do) until it does.
+it, read `within`, `force` and `drawn` in `result.stress` and its travel in `result.mechanism`, and try a volume a hair
+either side when it hardly moves. Making it hold the same on every machine is left: topopt's own test that this inverter
+still moves is kept as a known failure (marked to do) until it does.
 
 Before the method of moving asymptotes was rewritten (0.4.0), on one machine, the design as made kept to the limit (4.03
 MPa) and still moved its output 1.9 mm. Made a little thick, its peak was 66% over: the dilated copy's limits are in the
