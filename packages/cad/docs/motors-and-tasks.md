@@ -126,8 +126,8 @@ into a nonsense finding.
   flat faces doesn't matter), how much of the flat it grips (`shaft.grip`), and, pressed on, the hoop stress in the
   hub (`shaft.hoop`).
 
-  `"slide"` holds the bore to a slide fit as printed (`shaft.slide`): the drawn gap less half the printer's
-  `hole_comp` must leave the shaft clear, as a part printed in place needs, since it can't be pressed on.
+  `"slide"` holds the bore to a slide fit as printed (`shaft.slide`): the drawn gap less half the `hole_comp` of the
+  printer the project names must leave the shaft clear, as a part printed in place needs, since it can't be pressed on.
 - `cad preview --check` of an assembly with a motor writes `<assembly>-check.png`: the same six views, with a label at
   each joint the motor's torque passes through (what reaches it, and at the loaded joint the margin and whether it
   holds unpowered). The rest view never carries them.

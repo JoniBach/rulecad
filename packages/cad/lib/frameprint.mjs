@@ -30,7 +30,7 @@
 import './kit-sets.mjs'; // (the rule sets the kit's helpers read, loaded before this module runs: issue #509)
 import { frame as solveFrame, subdivide } from '@rulecad/fea/frame';
 import { PRINTED_SERIES, PRINTED_DEFAULTS, JOINS, beamCreep, printerFigures } from '@rulecad/frames';
-import { beamOf } from './beams.mjs';
+import { beamOf, framesContext } from './beams.mjs';
 import { dot, sub, add, scale } from './helpers.mjs';
 
 const n3 = (x, d = 3) => String(+Number(x).toFixed(d)),
@@ -106,11 +106,14 @@ function candidate(b, opts, pose, cache) {
     if (!cache.has(key))
       cache.set(
         key,
-        beamOf({ id: b.id, beam: { profile, length: b.L, material: opts.material, printed } }, (x) => x).model,
+        beamOf({ id: b.id, beam: { profile, length: b.L, material: opts.material, printed } }, (x) => x, {
+          ...framesContext(),
+          printer: opts.printer,
+        }).model,
       );
     pm = cache.get(key);
   }
-  const P = printerFigures('frame.printed', null),
+  const P = printerFigures('frame.printed', opts.printer ?? null),
     bed = pm.printed.bed,
     height = P.n('bed');
   if (pose === 'standing' && b.L > height + 1e-9) return null;
@@ -171,7 +174,7 @@ function drawnSags(fm, ctx, targets) {
   const solver = solveFrame(fm.model),
     out = new Map(),
     all = [...targets, ...[...fm.beams.values()].map((b) => alongOf(b, ctx))];
-  for (const cs of [...fm.cases, ...fm.lasting]) {
+  for (const cs of [...fm.mixes, ...fm.lastingMixes]) {
     const res = stamp(fm, fm.model, solver.statics({ loads: loadsIn(fm, cs) }));
     for (const t of all)
       out.set(
@@ -182,7 +185,7 @@ function drawnSags(fm, ctx, targets) {
   const missed = [];
   for (const t of all) {
     let worst = 0;
-    for (const cs of fm.cases) worst = Math.max(worst, out.get(sagKey(t, cs)));
+    for (const cs of fm.mixes) worst = Math.max(worst, out.get(sagKey(t, cs)));
     if (worst > t.limit.value + 1e-12) missed.push({ what: t.what, sag: worst, limit: t.limit, along: !!t.along });
   }
   return { sags: out, missed };
@@ -242,7 +245,7 @@ function evaluate(s, fm, ctx, cands, targets, drawn, bk) {
     };
   };
   // its sag after creep, under the loads that last alone: a push of a moment is no part of months
-  for (const cs of fm.lasting) {
+  for (const cs of fm.lastingMixes) {
     const cr = stamp(fm, creep, creeper.statics({ loads: loadsIn(fm, cs) }));
     for (const t of all) {
       const x = sagAgainst(t, cr, cs);
@@ -250,7 +253,7 @@ function evaluate(s, fm, ctx, cands, targets, drawn, bk) {
     }
   }
   const per = new Map(cands.map((c) => [c.b.id, { stress: 0, compression: 0, case: null, squeezed: null }]));
-  for (const cs of fm.cases) {
+  for (const cs of fm.mixes) {
     const res = stamp(fm, model, solver.statics({ loads: loadsIn(fm, cs) }));
     for (const t of all) {
       const x = sagAgainst(t, res, cs);
@@ -408,7 +411,7 @@ function sayMargin(r, k) {
  * @param {object} s a built assembly @param {object} fm frameModelOf's @param {Function} f the findings' sink @param {object} ctx frameChecks' helpers
  */
 export function printableCheck(s, fm, f, ctx) {
-  const opts = printedOption(s.a.frame.printed);
+  const opts = { ...printedOption(s.a.frame.printed), printer: s.printer?.whole() ?? null }; // (the project's)
   const targets = [
     ...fm.loads.map((l) => {
       const b = l.beam ?? l.mount.beam;
@@ -433,6 +436,10 @@ export function printableCheck(s, fm, f, ctx) {
     `the printed section's walls and infill, its plastic's figures and the creep shares ` +
     `(estimates until the beam coupon is measured)` +
     `${fm.joins.length ? `, and ${ctx.restsJoins} as they are, made for metal beams` : ''}`;
+  // (with too many loads on joints to try every mix, no beam is shown to hold: said, and never a pass)
+  const untried = fm.mixesLeftOut ? `. Not every case is tried: ${fm.mixesLeftOut}` : '',
+    untriedRefs = untried ? { mixesLeftOut: true } : {},
+    holds = untried ? 'info' : 'pass';
   const best = new Map(),
     none = [],
     cache = new Map(),
@@ -506,7 +513,7 @@ export function printableCheck(s, fm, f, ctx) {
         : `${b.id} needs ${b.alloy ?? 'its own material'}: printed in ${plastic}, ${poseSaid(c)} (` +
           `${c.profile}), it misses by ${n3(1 / r.least, 2)} times on ${said[r.governs]}. ${margins}` +
           `. It rests on ${rests}`;
-    f(ok ? 'pass' : 'info', text, null, {
+    f(ok ? holds : 'info', `${text}${untried}`, null, {
       code: 'beam.printable',
       at: r4(add(b.A, scale(b.u, b.L / 2))),
       between: [r4(b.A), r4(add(b.A, scale(b.u, b.L)))],
@@ -532,6 +539,7 @@ export function printableCheck(s, fm, f, ctx) {
         governs: r.governs,
         alloy: b.alloy,
         joins: change.map((x) => x.join),
+        ...untriedRefs,
         restsOn: 'estimate',
       },
     });
@@ -584,26 +592,32 @@ export function printableCheck(s, fm, f, ctx) {
       `: there a printed beam is held to the frame as drawn, within ${DRAWN_SLACK * 100}%, and ` +
       `blamed only where printing it makes that sag worse`
     : '';
-  f(together.length === all ? 'pass' : 'info', `${text}${changeSaid}${missedSaid}. It rests on ${rests}`, null, {
-    code: 'beam.printable',
-    values: {
-      printable: together.length,
-      beams: all,
-      margin: r3(least?.least),
-      grams: r3(together.reduce((t, c) => t + c.grams, 0)),
+  f(
+    together.length === all ? holds : 'info',
+    `${text}${changeSaid}${missedSaid}. It rests on ${rests}${untried}`,
+    null,
+    {
+      code: 'beam.printable',
+      values: {
+        printable: together.length,
+        beams: all,
+        margin: r3(least?.least),
+        grams: r3(together.reduce((t, c) => t + c.grams, 0)),
+      },
+      refs: {
+        material: opts.material,
+        printable: together.map((c) => c.b.id),
+        metal,
+        back,
+        governs: least?.governs ?? null,
+        joins: changes,
+        missed: drawn.missed.map((x) => x.what),
+        poses: Object.fromEntries(together.map((c) => [c.b.id, c.pose])),
+        ...untriedRefs,
+        restsOn: 'estimate',
+      },
     },
-    refs: {
-      material: opts.material,
-      printable: together.map((c) => c.b.id),
-      metal,
-      back,
-      governs: least?.governs ?? null,
-      joins: changes,
-      missed: drawn.missed.map((x) => x.what),
-      poses: Object.fromEntries(together.map((c) => [c.b.id, c.pose])),
-      restsOn: 'estimate',
-    },
-  });
+  );
 }
 
 /**
@@ -617,15 +631,11 @@ export function couponChecks(s, fm, f, ctx) {
   for (const b of fm.beams.values()) {
     const p = b.m.printed;
     if (!p) continue;
-    // beam.creep: its peak stress as drawn and in every pose, held for months
-    let stress = 0,
-      where = null;
-    for (const r of ctx.results)
-      for (const e of r.spring.elements)
-        if (e.of === b.id && e.stress && e.stress.peak > stress) {
-          stress = e.stress.peak;
-          where = r.case.label;
-        }
+    // beam.creep: its peak stress as drawn and in every pose, held for months, each load on a joint the way that
+    // stresses it most
+    const most = ctx.stressIn(b),
+      stress = most?.peak ?? 0,
+      where = most?.case.said;
     const c = beamCreep(b.m, { stress: r3(stress) });
     f(
       c.level,

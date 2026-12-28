@@ -58,6 +58,24 @@ export function onItem(e, id) {
 export { framesContext };
 
 /**
+ * framesContext's sets with the printer a printed beam is worked out for: its size, its bed, its line width and the nut
+ * its end takes (issue #1095). The printer's set is read only for a beam that is printed, so one that cannot be read
+ * stops no assembly of bought beams.
+ * @param {import('./printer.mjs').ProjectPrinter} printer the project's
+ * @returns {ReturnType<typeof framesContext> & { printer: object | null }}
+ */
+export const beamContext = (printer) => ({
+  ...framesContext(),
+  get printer() {
+    return printer.whole();
+  },
+});
+
+// How a beam prints, as beamModel takes it, on the printer the context has (beamContext); with none, frames reads the
+// kit's X1C
+const printedFor = (printed, printer) => (printer ? { printer, ...(printed === true ? {} : printed) } : printed);
+
+/**
  * The beam an item names, its length worked out: { model, length }. A length may be an expression; left out, it is the
  * distance from from to to. Refused by name: an unknown key, no profile, printed neither true, false nor its options, a
  * length that disagrees with its ends, ends and at both given.
@@ -133,7 +151,7 @@ export function beamOf(it, num, context = framesContext()) {
       length,
       ...(b.material ? { material: b.material } : {}),
       ...(ops.length ? { ops } : {}),
-      ...(b.printed ? { printed: b.printed } : {}),
+      ...(b.printed ? { printed: printedFor(b.printed, context.printer) } : {}),
       given,
     });
   } catch (e) {

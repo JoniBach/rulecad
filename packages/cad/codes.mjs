@@ -418,8 +418,9 @@ export const codes = {
   },
   'fit.seat': {
     levels: ['pass', 'warn', 'fail'],
-    meaning: "A bearing's seat: how much of its race the pocket holds, and its press.",
-    fix: 'Deepen the pocket, or draw it with bearingSeat.',
+    meaning:
+      "A bearing's seat: how much of its race the pocket holds, and its press on the project's printer, or that a figure of the printer's is no number, so it was not judged.",
+    fix: 'Deepen the pocket, or draw it with bearingSeat; where it was not judged, put right the figure the message names.',
   },
   'fitting.margin': {
     levels: ['pass', 'info', 'warn', 'fail'],

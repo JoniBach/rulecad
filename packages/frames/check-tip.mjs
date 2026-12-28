@@ -34,6 +34,7 @@
 // Units: mm, N, N·mm.
 
 import { dot, sub, add, scale, cross, unit } from './check-vectors.mjs';
+import { oneAtATime } from './check-senses.mjs';
 
 const n3 = (x, d = 3) => String(+Number(x).toFixed(d)),
   r3 = (x) => +Number(x).toFixed(3),
@@ -79,14 +80,16 @@ const further = (x, y, key) => past(x[key], y[key], Math.max(x.slack, y.slack));
  * @param {{ on: object, turn: number[] }[]} loads @param {number} i @param {number} none a turn that is only rounding
  */
 function tipping(loads, i, none) {
-  const by = new Map();
-  for (const b of loads) {
-    const turn = Math.abs(b.turn[i]),
-      key = b.on.motor ?? b;
-    if (turn > none && !(by.has(key) && !past(turn, by.get(key).turn, none)))
-      by.set(key, { b, k: Math.sign(b.turn[i]), turn });
+  const out = [];
+  for (const group of oneAtATime(loads.map((b) => b.on))) {
+    let most = null;
+    for (const b of group.map((n) => loads[n])) {
+      const turn = Math.abs(b.turn[i]);
+      if (turn > none && !(most && !past(turn, most.turn, none))) most = { b, k: Math.sign(b.turn[i]), turn };
+    }
+    if (most) out.push(most);
   }
-  return [...by.values()];
+  return out;
 }
 
 /**
@@ -101,8 +104,8 @@ function tipping(loads, i, none) {
  * is held where "frame": { "supports" } says (`held` then names them) or stands on fewer than two places.
  * @param {object} fm frameModelOf's model (its jointPushes gives a case's loads on joints; with only briefPushes, those
  *   alone are taken either way and every other load as solved; with neither, every load is taken as solved, and lasts)
- * @param {{ case: { label: string, pose?: string }, spring: { reactions: Record<string, number[]> } }[]} results each
- *   case's solve
+ * @param {{ case: { label: string, pose?: string }, spring: { reactions: Record<string, number[]> }, senses?: any }[]}
+ *   results each case's solve, and `senses` where its pose was solved load by load (solveAll's)
  * @param {{ F: number, top: string[], loadFrom: string } | null} rk rackOf's push, or null where it has no height
  * @param {{ dir: number[], name: string }[]} ways the two ways across the frame it is racked (sideways(down))
  */
@@ -154,11 +157,12 @@ export function tipOf(fm, results, rk, ways) {
   // about each edge: the moment of loads (their force A, their moment M about the origin) turning the frame over it;
   // above 0 tips it, so the weight's hold is the negative
   const turns = (A, M) => edges.map((e) => dot(sub(M, cross(e.q, A)), e.t));
-  // each case: what the feet give, summed, is the weight and loads the other way round
+  // each case: what the feet give, summed, is the weight and loads the other way round. Where the pose was solved load
+  // by load (`senses`), that is the weights alone, and the joints' loads are added; else they are taken off
   const cases = results.map((r) => {
     let A = [0, 0, 0],
       M = [0, 0, 0];
-    for (const [n, six] of Object.entries(r.spring.reactions)) {
+    for (const [n, six] of Object.entries((r.senses?.spring.base ?? r.spring).reactions)) {
       const F = six.slice(0, 3),
         p = fm.nodes[n];
       A = sub(A, F);
@@ -171,10 +175,13 @@ export function tipOf(fm, results, rk, ways) {
         moment = [m[0] + c[0], m[1] + c[1], m[2] + c[2]];
       return { on, A: load.force, turn: turns(load.force, moment) };
     });
-    const as = turns(A, M),
-      // the case with every one of them taken off: the weights, and what cancels in the whole
-      base = loads.reduce((t, b) => sub(t, b.A), A),
-      turned = as.map((t, i) => loads.reduce((u, b) => u - b.turn[i], t)),
+    const summed = turns(A, M),
+      // the case with none of them on: the weights, and what cancels in the whole
+      base = r.senses ? A : loads.reduce((t, b) => sub(t, b.A), A),
+      turned = r.senses ? summed : summed.map((t, i) => loads.reduce((u, b) => u - b.turn[i], t)),
+      // and as solved, with them all on
+      all = r.senses ? loads.reduce((t, b) => add(t, b.A), A) : A,
+      as = r.senses ? summed.map((t, i) => loads.reduce((u, b) => u + b.turn[i], t)) : summed,
       // (a turn or a force this small beside the largest in the case is none: a push along an edge turns the frame over
       // it with nothing but the sums' rounding)
       none = ROUNDING * Math.max(0, ...turned.map(Math.abs), ...loads.flatMap((b) => b.turn.map(Math.abs))),
@@ -219,7 +226,7 @@ export function tipOf(fm, results, rk, ways) {
     });
     // (its pose names a case whose loads on joints are read either way: which way they were solved says nothing here)
     const label = (loads.length ? r.case.pose : null) ?? r.case.label;
-    return { label, W: Math.max(0, dot(A, fm.down)), hold: as.map((t) => -t), over };
+    return { label, W: Math.max(0, dot(all, fm.down)), hold: as.map((t) => -t), over };
   });
   // under its loads alone, with no push at the top: the cases the loads that last turn it over an edge in, and those
   // only a brief push does (the pushes that turn it that way named)
