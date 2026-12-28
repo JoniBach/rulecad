@@ -236,3 +236,54 @@ test("frame.tip warns where a motor's brief reaction tips a frame that stands on
     done();
   }
 });
+
+test("frame.tip gives the same failure whichever way round a second hinge's axis is written (issue #1081)", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    // the beam above lying free on its two ends, two stubs on hinges about its side, near its end b, each with 0.15 N m
+    // said on it: neither tips the beam by itself, and the two together do. A stub turns about its own middle, so the
+    // second hinge's axis turned round moves nothing
+    const P = '2020-misumi-hfs5',
+      hinge = (id, item, z, axis) => ({
+        id,
+        type: 'revolute',
+        parent: { item: 'x1', at: [0, 10, z], axis },
+        child: { item, at: [0, 0, 25], axis: [0, 0, 1] },
+        min: 0,
+        max: 90,
+      }),
+      beam = (axis, second = 0.15) => ({
+        title: 'Two hinges',
+        kind: 'fit',
+        items: [
+          { id: 'x1', beam: { profile: P }, from: [0, 0, 300], to: [300, 0, 300] },
+          { id: 'h1', beam: { profile: P, length: 50 } },
+          { id: 'h2', beam: { profile: P, length: 50 } },
+        ],
+        joints: [hinge('one', 'h1', 290, [1, 0, 0]), hinge('two', 'h2', 230, axis)],
+        loads: [{ joint: 'one', torque: 0.15 }, ...(second ? [{ joint: 'two', torque: second }] : [])],
+        frame: { points: ['x1.top@300'] },
+      });
+    write(ws, 'projects/frame/project.json', { name: 'frame', material: 'PLA', objects: [] });
+    write(ws, 'projects/frame/assemblies/alike.json', beam([1, 0, 0]));
+    write(ws, 'projects/frame/assemblies/opposed.json', beam([-1, 0, 0]));
+    write(ws, 'projects/frame/assemblies/alone.json', beam([1, 0, 0], 0));
+    const fails = (name) =>
+      cad.findings('check', `frame/${name}`, '--json').filter((x) => x.code === 'frame.tip' && x.level === 'fail');
+    assert.deepEqual(fails('alone'), [], 'one of them does not tip it');
+    const alike = fails('alike'),
+      opposed = fails('opposed');
+    assert.deepEqual(
+      alike.map((x) => x.refs.on),
+      [['x1.b']],
+    );
+    assert.deepEqual(
+      opposed.map((x) => [x.text, x.refs]),
+      alike.map((x) => [x.text, x.refs]),
+    );
+    assert.deepEqual(opposed[0].refs.joints, ['one', 'two']);
+    absClose(opposed[0].values.beyond, alike[0].values.beyond, 0.01, 'beyond its weight, either way round');
+  } finally {
+    done();
+  }
+});
