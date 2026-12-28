@@ -1809,8 +1809,9 @@ places, axes }`), a mount a joint moves (`{ beam, joint, sign?, shift? }`), an i
 `places`, and `onJoints` and `stalls` (a joint's load, and a motor stalled at a stop). A joint's load that lasts a
 moment, as a belt's push while its carriage speeds up, says `brief: true`: a printed beam's sag after creep is solved
 without it, and without a stall, as creep takes months, and `frame.tip` warns, and does not fail, where the frame tips
-only while it acts (it reads the frame with and without each brief push that turns it over its feet, and never counts
-on one to steady it). A program of its own can leave them out: the frame is then solved as drawn.
+only while it acts. A joint's load may act either way: `frame.tip` takes each the way that tips the frame, whichever way
+its axis is written, and never counts on one to steady it. A load that is a motor's reaction gives the motor's name as
+`motor`: of one motor's reactions on several joints only the largest is taken, as they share its torque. A program of its own can leave them out: the frame is then solved as drawn.
 
 The options: `limit` (the sag allowed at every load, point and beam, mm, in place of a beam's span over `frame.sag`),
 `accuracy` (the sag and sway allowed where no limit is given, as a task's accuracy), `rack: { load, limit }` (the side
@@ -1826,7 +1827,7 @@ the name of the card a fault goes on), the `model` and each case's solve (`resul
 | `frame.deflection` | The sag at each load, named point and guide, and every beam's own sag along its length, against its limit |
 | `frame.stress` | The worst stress in each beam against its strength, and the moment at each join against its printed fitting |
 | `frame.buckling` | Each beam in compression against Euler's load, and the whole frame's first buckling factor |
-| `frame.tip` | Whether, standing free on its feet, it tips over under its weight or the side push: a fail under the loads that last, a warning where only a `brief` push tips it (`refs.brief` names it, `values.lastingHold` or `values.lastingTips` says what holds it once the push is over) |
+| `frame.tip` | Whether, standing free on its feet, it tips over under its weight or the side push: a fail under the loads that last, a warning where only a `brief` push tips it (`refs.brief` names it, `values.lastingHold` or `values.lastingTips` says what holds it once the push is over); each load on a joint is taken the way that tips it (`refs.joints`) |
 | `frame.rack` | The sway under a side push at the top each way across, and what a gusset, a brace or a panel in an open bay would make of it |
 | `frame.frequency` | Its lowest modes against what shakes it |
 
