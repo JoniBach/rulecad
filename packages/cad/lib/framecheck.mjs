@@ -366,7 +366,7 @@ function togetherPoses(set, movers, poses, together) {
 
 // What a joint must push or turn against ("loads" on joints: a force on a slide, a torque on a hinge, and a belt's
 // push at its carriage's acceleration), carried through the joint, held by its motor, into the beam its chain is
-// mounted on: each in every pose, one way and then the other (none says which way it acts). A belt's share of its
+// mounted on: each in every pose, either way (none says which way it acts). A belt's share of its
 // carriage's own weight along the travel is that weight, already on the frame, so it is not counted again
 function jointLoads(set, beams, onJoints, loose) {
   const { motion } = set;

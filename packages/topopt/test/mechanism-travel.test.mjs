@@ -1,7 +1,8 @@
 // A compliant mechanism made by topopt can end barely moving: a run that leaves the output all but still keeps any
 // stress limit, so neither its result nor a test that reads only the stress said so. A mechanism's result now says how
-// far its first step moved the output (firstTravel) and whether it ends moving less than that (barelyMoves, with a
-// warning). The plain mechanism mode also divides its objective by the first step's travel, as the worst-of-three
+// far its first step moved the output (firstTravel) and whether it ends moving under 4 times as far (barelyMoves, with
+// a warning). At first it said so only of one that ended moving less than the first step, so the tests' robust PLA
+// inverter under a 0.15% strain limit moved 0.071 mm for the first step's 0.051 and nothing was said (issue #1004). The plain mechanism mode also divides its objective by the first step's travel, as the worst-of-three
 // mode does, so the same part in other units or under another force is optimised the same way.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,6 +57,28 @@ test("a mechanism that barely moves says so: a field and a warning, against the 
   assert.ok(done.mechanism.travel > 5 * done.mechanism.firstTravel, JSON.stringify(done.mechanism));
   assert.equal(done.mechanism.barelyMoves, false);
   assert.equal(done.warnings, undefined);
+});
+
+test("a mechanism that moves little more than the even block it started from says so too: under 4 times the first step's travel", (t) => {
+  // Runs ended by their step count, early enough that their figures do not rest on the machine: at 5, 7, 12 and 60
+  // steps the output moves 1.5, 3.8, 6.4 and 7.1 times as far as the first step moved it (the same to 2% on Linux
+  // by either solver, and at a volume of 0.300001)
+  const share = (r) => r.mechanism.travel / r.mechanism.firstTravel,
+    runs = [5, 7, 12, 60].map((steps) => ({ steps, r: optimise(inverter({ steps })) }));
+  t.diagnostic(runs.map(({ steps, r }) => `${steps} steps: ${share(r)} times`).join(', '));
+  for (const { steps, r } of runs) {
+    const said = (r.warnings || []).filter((w) => /barely moves/.test(w)),
+      little = steps < 10;
+    assert.ok(little ? share(r) > 1 && share(r) < 4 : share(r) > 5, `${steps} steps: ${share(r)} times`);
+    assert.equal(r.mechanism.barelyMoves, little, `${steps} steps: ${share(r)} times the first step's travel`);
+    assert.equal(said.length, little ? 1 : 0, `${steps} steps: ${JSON.stringify(r.warnings)}`);
+    if (!little) continue;
+    // It gives both travels, to two figures, and how many times the one is the other
+    const [, travel, times, first] = said[0].match(/travels ([\d.e-]+) mm, only ([\d.]+) times the ([\d.e-]+) mm/);
+    assert.equal(+travel, +r.mechanism.travel.toPrecision(2));
+    assert.equal(+times, +share(r).toPrecision(2));
+    assert.equal(+first, +r.mechanism.firstTravel.toPrecision(2));
+  }
 });
 
 test("the plain mechanism mode is optimised the same under any force: its objective is over the first step's travel", () => {

@@ -61,12 +61,13 @@ export const MINUTES = {
   'packages/cad/test/build.test.mjs': 3.7,
   'packages/cad/test/machine.test.mjs': 3.7,
   'packages/cad/test/frame.test.mjs': 3.6,
+  'packages/cad/test/optimise.test.mjs': 3.1, // (an estimate, grown with issue #1082: seven more mechanism runs)
   'packages/cad/test/fasten.test.mjs': 2.8,
   'packages/flexures/test.mjs': 2.7,
   'packages/topopt/test/mechanism-same.test.mjs': 2.5, // (an estimate, new with issue #651: ten whole mechanism runs)
-  'packages/cad/test/optimise.test.mjs': 2.4,
   'packages/cad/test/guides.test.mjs': 2.3,
   'packages/cad/test/frame-checks.test.mjs': 2.2,
+  'packages/topopt/test/stress-surface.test.mjs': 2.2, // (an estimate, grown with issue #1082: 130 s here beside other work)
   'test/defects-slow.test.mjs': 2.1,
   'packages/cad/test/edit.test.mjs': 2,
   'packages/cad/test/fittings.test.mjs': 2,
@@ -89,6 +90,7 @@ export const MINUTES = {
   'packages/cad/test/measure.test.mjs': 1.1,
   'packages/cad/test/release-reads.test.mjs': 1.1,
   'packages/cad/test/json-everywhere.test.mjs': 1,
+  'packages/frames/test/check.test.mjs': 1, // (60 s here beside other work, its brute force new with issue #1094)
   'packages/cad/test/motors.test.mjs': 1,
   'packages/cad/test/sandbox-assemblies.test.mjs': 1,
   'packages/cad/test/frame-generator-limits.test.mjs': 0.9,
@@ -107,6 +109,7 @@ export const MINUTES = {
   'packages/cad/test/cache-trust.test.mjs': 0.6,
   'packages/cad/test/command-inputs.test.mjs': 0.6, // (an estimate, new with issue #542: 40 s here, beside other work)
   'packages/cad/test/fasten-thread-match.test.mjs': 0.6,
+  'packages/cad/test/printed-creep-lasting.test.mjs': 0.6, // (38 s here beside other work, two tests more with issue #1094)
   'packages/cad/test/sandbox-imports.test.mjs': 0.6,
   'packages/cad/test/assembly.test.mjs': 0.5,
   'packages/cad/test/castor-bolts.test.mjs': 0.5, // (an estimate, new with issue #648: 36 s on a laptop)
@@ -148,7 +151,6 @@ export const MINUTES = {
   'packages/flexures/test/lamina-stages.test.mjs': 0.4,
   'packages/flexures/test/plane-memory.test.mjs': 0.4,
   'packages/gears/test.mjs': 0.4,
-  'packages/topopt/test/stress-surface.test.mjs': 0.4, // (an estimate, grown with issue #996: 24 s here)
   'packages/cad/test/check-output.test.mjs': 0.3,
   'packages/cad/test/commands-lib.test.mjs': 0.3,
   'packages/cad/test/fasten-gaps.test.mjs': 0.3,

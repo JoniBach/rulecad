@@ -392,7 +392,7 @@ export function model(spec, options = {}) {
   // (null if there are none): stress at a support or load acting on a few cells reads higher the smaller the cells.
   // judged is the figure the limit is judged by: the surface peak, or away from them when it is beside one. For
   // a mechanism, travel is how far the output of the part as drawn moves (mm), which a grey design's own does not say,
-  // and apart, corners and outline say how it is joined (joints, below)
+  // and apart, corners, outline and loose say how it is joined (joints, below)
   const drawn = (x, beta) => {
     const phys = physical(x, beta);
     const solid = Float64Array.from(phys, (v) => (v >= 0.5 ? 1 : 0)),
@@ -463,25 +463,47 @@ export function model(spec, options = {}) {
       ...(spec.output ? joints(g, solid, phys, spec) : {}),
     };
   };
-  return { physical, evaluate, volumeGradient, drawn, cells, passive, limits: Ss ? cells * Ss.length : 0 };
+  // How a mechanism's part as drawn is joined (joints, below), with no analysis of it: for one with no limit to read
+  const joined = (x, beta) => {
+    const phys = physical(x, beta);
+    return joints(
+      g,
+      Float64Array.from(phys, (v) => (v >= 0.5 ? 1 : 0)),
+      phys,
+      spec,
+    );
+  };
+  return { physical, evaluate, volumeGradient, drawn, joined, cells, passive, limits: Ss ? cells * Ss.length : 0 };
 }
 
+// The least loose piece that counts as an arm of a mechanism, in squares (cubes, for a solid) of the filter's radius: a
+// member is about that radius wide, and this one four times as long. Measured on the 40 × 20 mm PLA inverter, robust, on
+// 0.5 mm cells with a filter of 1.5 mm. The chips beside whole layouts were 0.25 to 6 mm² (up to 2.7 squares), and one
+// problem's was 1.5 mm² with Node 24 and 3.25 with Node 22, so one square would part the two. The loose pieces of the
+// layouts that lack a member were 9.5 mm² (4.2 squares) and more
+const ARM = 4;
 /**
- * How a mechanism's part as drawn is joined where it does its work, from the solid cells that take its push to those at
- * its output and at a support. Nothing when it is joined every way; else
+ * How a mechanism's part as drawn is joined: from the solid cells that take its push to those at its output and at a
+ * support (one is enough here: spec.fixed holds them all as one), and what of the shape drawn is loose from them. Nothing
+ * when it is joined every way, in one piece; else
  * - apart: what the push is not joined to through solid cells that share even one node: 'push' (nothing solid takes it),
  *   'output' or 'support'. In pieces between push and output, a part is hardly loaded, so its stress reads next to
  *   nothing at any force; joined to no support, nothing holds it but its springs;
  * - corners: true when it is joined that way, but not by cells that share a side (a face, in a solid). Cells that meet at
  *   a corner carry a force through that one node, a hinge of no width, and the stress there grows as the cells shrink;
  * - outline: 'apart' when the shape drawn at half density (outlines, or surface for a solid) comes apart between them,
- *   whatever the cells do: it is narrower than the cells where they meet at a corner or make a bar one cell thick.
+ *   whatever the cells do: it is narrower than the cells where they meet at a corner or make a bar one cell thick. And
+ *   when a loose piece of it is more than a chip: it holds a support, or is as large as an arm (ARM, below), so the part
+ *   lacks a member it was to have (issue #1082's review: an inverter with four supports, one arm of it hanging loose on
+ *   its own support, was joined by the other three tests);
+ * - loose: the pieces of that shape the pushed one is not joined to, the largest first: size (mm², or mm³ for a solid,
+ *   by its grid nodes, each a cell's worth), at (its middle, mm) and support, true when it holds one.
  * The drawn shape is followed over the grid's nodes, as draw.mjs draws it (which no module here may import, as cad keeps
  * densities by their code): a node is inside where the cells round it average half or more, and two are joined along a
  * cell's side, across a flat cell whose four nodes average half or more, and along the diagonals surface cuts a cube by.
  * @param {ReturnType<typeof makeGrid>} g @param {Float64Array} solid each cell, 1 or 0 @param {Float64Array} phys
  * @param {import('./regions.mjs').Spec} spec
- * @returns {{ apart?: 'push' | 'output' | 'support', corners?: true, outline?: 'apart' }}
+ * @returns {{ apart?: 'push' | 'output' | 'support', corners?: true, outline?: 'apart', loose?: { size: number, at: number[], support?: true }[] }}
  */
 function joints(g, solid, phys, spec) {
   const dim = g.dim,
@@ -513,11 +535,11 @@ function joints(g, solid, phys, spec) {
         (e) => solid[e] && g.edof.subarray(e * g.cellDofs, (e + 1) * g.cellDofs).some((d) => f[d]),
       ),
     pads = [spec.loads[0].force, spec.output.force, spec.fixed].map(pad);
-  // What the push is not joined to, going from place to place (cells, or the grid's nodes) wherever open says a place
-  // may be entered and link that two are joined
-  const lost = ([push, output, support], size, open, link) => {
-    const seen = new Set(push),
-      stack = [...push];
+  // Every place reached from some, going from place to place (cells, or the grid's nodes) wherever open says a place may
+  // be entered and link that two are joined
+  const reach = (from, size, open, link) => {
+    const seen = new Set(from),
+      stack = [...from];
     while (stack.length) {
       const at = place(stack.pop(), size);
       for (const by of around) {
@@ -527,19 +549,49 @@ function joints(g, solid, phys, spec) {
         stack.push(to);
       }
     }
+    return seen;
+  };
+  // What the push is not joined to, of the output and the supports, given what is reached from it
+  const lost = ([push, output, support], seen) => {
     const joins = (list) => list.some((k) => seen.has(k));
     return !push.length ? 'push' : !joins(output) ? 'output' : !joins(support) ? 'support' : null;
   };
   const full = (e) => solid[e] > 0,
-    apart = lost(pads, cells, full, () => true);
+    apart = lost(
+      pads,
+      reach(pads[0], cells, full, () => true),
+    );
   if (apart) return { apart };
   const drawn = (k) => level[k] >= 0.5,
     drawnPads = pads.map((list) =>
       list.flatMap((e) => ways([0, 1]).map((by) => index(plus(place(e, cells), by), nodes))).filter(drawn),
-    );
+    ),
+    main = reach(drawnPads[0], nodes, drawn, drawnTo),
+    held = new Set(drawnPads[2]),
+    met = new Set(main),
+    loose = [];
+  for (let k = 0; k < level.length; k++) {
+    if (!drawn(k) || met.has(k)) continue;
+    const piece = [...reach([k], nodes, drawn, drawnTo)];
+    for (const n of piece) met.add(n);
+    const middle = cells.map((_, q) => piece.reduce((t, n) => t + place(n, nodes)[q], 0) / piece.length);
+    loose.push({
+      size: piece.length * g.h ** dim,
+      at: middle.map((c, q) => Math.round(((spec.origin?.[q] ?? 0) + c * g.h) * 100) / 100),
+      ...(piece.some((n) => held.has(n)) ? { support: /** @type {const} */ (true) } : {}),
+    });
+  }
+  loose.sort((a, b) => b.size - a.size);
+  const arm = loose.some(({ size, support }) => support || size >= ARM * spec.filter ** dim * (1 - 1e-9));
   return {
-    ...(lost(pads, cells, full, (at, by) => side(by)) ? { corners: true } : {}),
-    ...(lost(drawnPads, nodes, drawn, drawnTo) ? { outline: 'apart' } : {}),
+    ...(lost(
+      pads,
+      reach(pads[0], cells, full, (at, by) => side(by)),
+    )
+      ? { corners: true }
+      : {}),
+    ...(arm || lost(drawnPads, main) ? { outline: 'apart' } : {}),
+    ...(loose.length ? { loose } : {}),
   };
 }
 

@@ -1162,7 +1162,7 @@ test('frame checks: a force on a slide and a torque on a hinge are carried into 
     // Hand, a cantilever L = 600 mm, E = 69972 MPa, I = 7420 mm^4 (2020 HFS5's figures), so E I = 5.192e8 N mm^2:
     //   100 N along the slide at the tip:   F L^3 / 3 E I = 100 x 600^3 / (3 x 5.192e8) = 13.868 mm
     //   10 N m about the hinge at the tip:  T L^2 / 2 E I = 10 000 x 600^2 / (2 x 5.192e8) = 3.467 mm
-    // Each is solved one way and then the other, and the worse (down, with the weight) is the figure: the sag with the
+    // Each may act either way, and the worse (down, with the weight) is the figure: the sag with the
     // load less the sag without it is the load's own share. A torque on a hinge about the beam's own axis would twist
     // it and move no node on its axis, so the hinge turns about the side.
     const EI = 69972 * 7420,
@@ -1186,18 +1186,20 @@ test('frame checks: a force on a slide and a torque on a hinge are carried into 
     assert.deepEqual(force.solve.refs.together.joints, ['press', 'hinge']);
     assert.match(
       force.solve.text,
-      /with 100 N on press carried into x1 through its joint, one way and then the other, in 27 poses/,
+      /with 100 N on press carried into x1 through its joint, either way, whichever is worse for each figure, in 27 poses/,
     );
     assert.match(
       force.solve.text,
-      /\(press, hinge each swept and then together: every combination of their 5 places each\) \(54 cases\)/,
+      /\(press, hinge each swept and then together: every combination of their 5 places each\);/,
     );
     assert.match(
       torque.solve.text,
-      /with 10 N m on hinge carried into x1 through its joint, one way and then the other/,
+      /with 10 N m on hinge carried into x1 through its joint, either way, whichever is worse for each figure/,
     );
     assert.deepEqual(force.solve.refs.onJoints, [{ joint: 'press', value: 100, unit: 'N', beam: 'x1', note: null }]);
-    assert.match(force.sag.refs.pose, /joint loads -$/);
+    assert.match(force.sag.text, /, with the load on press the way that sags it most, with the joins' springs/);
+    assert.deepEqual(force.sag.refs.joints, ['press']);
+    assert.doesNotMatch(force.sag.refs.pose, /joint loads/);
     // 2. A frame stood on its lowest ends, guessed and left pinned (four legs and a ring of rails, which pinned feet
     // hold), warns that nothing says where it stands; given supports, nothing of the guess is said
     const leg = (id, x, y) => ({ id, beam: { profile: P }, from: [x, y, 0], to: [x, y, 400] }),

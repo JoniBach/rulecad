@@ -14,6 +14,8 @@
 // (its mass at its centre, as a force and a moment at the node where it is mounted), and the loads that are masses. A
 // mass carried by a moving joint (a carriage on a guide, a door on its hinge) is solved at each pose the input gives:
 // the cad command gives the joint at each end of its travel, every named pose, and as drawn; the worst is named.
+// A load on a joint may act either way: each figure is given with every such load the way that makes that figure worst
+// (check-senses.mjs says how), whichever way the joint's axis is written.
 //
 // Every figure is worked out twice: with the joins' springs, and with the joins rigid. The springs are the honest
 // estimate; rigid joins bound it from the stiff side. Each finding gives both and says which joins it rests on.
@@ -27,8 +29,22 @@ import { baysOf as findBays } from './check-bays.mjs';
 import { tipOf, tipCheck, tipsWay } from './check-tip.mjs';
 import { n3, andList, solveText } from './check-text.mjs';
 import { dot, sub, add, scale, cross } from './check-vectors.mjs';
+import {
+  oneAtATime,
+  mixCount,
+  everyMix,
+  inMix,
+  worstSagAlong,
+  worstStress,
+  worstLength,
+  worstMix,
+  worstOf,
+  jointsIn,
+  mixSaid,
+} from './check-senses.mjs';
 
 export { baysOf } from './check-bays.mjs';
+export { worstOf } from './check-senses.mjs';
 export { tipOf, tipCheck, tipsWay } from './check-tip.mjs';
 export * from './check-text.mjs';
 
@@ -608,6 +624,31 @@ function frameCases(poses, onJoints, stalls) {
   ];
 }
 
+// The cases with every mix of the joints' loads, each acting one way or the other, for what solves a frame anew for each
+// design it tries (cad's sizing, and its beams tried printed), where the parts of one solve cannot be summed: in place
+// of a pose's two cases, one for each mix, its push a map of each load's way. Of one motor's reactions one acts at a
+// time (oneAtATime). Where a pose would take more than MOST_MIXES, it keeps its two, all one way and all the other
+const MOST_MIXES = 16;
+const tooMany = (ons) => mixCount(oneAtATime(ons)) > MOST_MIXES;
+function mixCases(cases, ons) {
+  const groups = oneAtATime(ons);
+  if (tooMany(ons)) return cases;
+  const mixes = everyMix(groups).map((mix) => ({
+    push: new Map(mix.map(({ i, k }) => [ons[i], k])),
+    label:
+      ons.length === groups.length && mix.every((x) => x.k === mix[0].k)
+        ? (mix[0]?.k ?? 1) > 0
+          ? '+'
+          : '-'
+        : `${mix.map(({ i, k }) => `${ons[i].joint.id} ${k > 0 ? '+' : '-'}`).join(', ')}`,
+  }));
+  return cases.flatMap((c) => {
+    if (!c.push) return [c];
+    // (the pose's case one way, `as drawn, joint loads +`, stands for them all, its + made each mix's own)
+    return c.push > 0 ? mixes.map((m) => ({ ...c, push: m.push, label: c.label.replace(/\+$/, () => m.label) })) : [];
+  });
+}
+
 // the cases of the loads that last, for what takes months (creep): the held cases, and in place of each brief one its
 // pose with the brief loads left out (`lasting`, as nodeLoads takes it)
 function lastingCases(poses, onJoints) {
@@ -1120,8 +1161,8 @@ export function guessSupports({ supports, keep, mesh, supportMap, down }) {
 }
 
 // The loads at a pose: every carried item's and load's weight as a force and a moment at its node, each panel's at
-// its bay's corners or along its beams, each joint's load one way (push 1) or the other (-1; with lasting, only those
-// not brief), and a motor's stall
+// its bay's corners or along its beams, each joint's load one way (push 1) or the other (-1; or a map of the loads that
+// act, each to its way; with lasting, only those not brief), and a motor's stall
 function nodeLoadsOf(fr) {
   const { mesh, keep } = fr,
     { nodes, nodeAt, elements } = mesh;
@@ -1184,7 +1225,10 @@ function jointPush(fr, at, values, push, x) {
 }
 // every joint's load of a case (with lasting, only those not brief)
 function jointPushes(fr, at, values, push, lasting, out) {
-  for (const x of fr.onJoints.filter(fr.keep)) if (!(lasting && x.brief)) out.push(jointPush(fr, at, values, push, x));
+  for (const x of fr.onJoints.filter(fr.keep)) {
+    const k = typeof push === 'number' ? push : push.get(x);
+    if (k && !(lasting && x.brief)) out.push(jointPush(fr, at, values, k, x));
+  }
 }
 // each joint's load of a load case, alone: the load and what it puts on its node. frame.tip takes them off the case, to
 // put each back the way that tips the frame. A stall is not among them: it pushes on its stop and back on its motor's
@@ -1366,7 +1410,12 @@ export function structuralModel(input) {
     feet, // (each foot's id and the place it stands under: { where, beam, z, by, distance? }, or { miss })
     joins: joins.filter((x) => beams.has(x.A.id)),
     cases: fl.cases,
+    mixes: mixCases(fl.cases, onJoints), // (the cases, each pose in every mix of its joints' loads: what solves many designs takes)
     lasting: fl.lasting,
+    lastingMixes: mixCases(
+      fl.lasting,
+      onJoints.filter((x) => !x.brief),
+    ),
     poses,
     onJoints,
     stalls,
@@ -1375,6 +1424,11 @@ export function structuralModel(input) {
       stalls.length || onJoints.some((x) => x.brief)
         ? ' (a brief push, of a belt or a motor while it accelerates or stalls, is left out)'
         : '',
+    // (what `mixes` leaves out, in words, where a pose would take too many: what is worked out from them says so)
+    mixesLeftOut: tooMany(onJoints)
+      ? 'its joints carry too many loads to try every mix of the ways they can act: it is tried with them all one way ' +
+        'and all the other only, so another mix may be worse'
+      : '',
     together: input.together ?? { joints: [], how: null },
     down,
     nodes: mesh.nodes,
@@ -1490,19 +1544,9 @@ export function heldAlong(fm, beam) {
 // last (or, held at one place, less that place's movement), so that a short beam hanging from a long rail is not
 // failed for the rail's sag, and a cantilever is still held to its tip's drop. Held nowhere: its movement as it is.
 function ownSagAlong(r, beam, held, down) {
-  const pts = [];
-  for (const e of r.elements)
-    if (e.of === beam.id) e.along.x.forEach((x, i) => pts.push({ z: (e._from ?? 0) + x, d: e.along.d[i] }));
+  const pts = pointsAlong(r, beam);
   if (!pts.length) return { sag: -Infinity, z: 0 };
-  const near = (z) => pts.reduce((p, q) => (Math.abs(q.z - z) < Math.abs(p.z - z) ? q : p));
-  const h0 = held.length ? near(held[0]) : null,
-    h1 = held.length > 1 ? near(held.at(-1)) : h0;
-  const base = (z) => {
-    if (!h0) return [0, 0, 0];
-    if (h1 === h0 || Math.abs(h1.z - h0.z) < 1e-9) return h0.d.slice(0, 3);
-    const t = (z - h0.z) / (h1.z - h0.z);
-    return [0, 1, 2].map((c) => h0.d[c] + (h1.d[c] - h0.d[c]) * t);
-  };
+  const base = heldLine(pts, held);
   let most = -Infinity,
     where = 0;
   for (const p of pts) {
@@ -1514,6 +1558,53 @@ function ownSagAlong(r, beam, held, down) {
   }
   return { sag: most, z: where };
 }
+// a beam's movement at each station along it, and the line through it where the beam is held first and last
+function pointsAlong(r, beam) {
+  const pts = [];
+  for (const e of r.elements)
+    if (e.of === beam.id) e.along.x.forEach((x, i) => pts.push({ z: (e._from ?? 0) + x, d: e.along.d[i] }));
+  return pts;
+}
+function heldLine(pts, held) {
+  const near = (z) => pts.reduce((p, q) => (Math.abs(q.z - z) < Math.abs(p.z - z) ? q : p));
+  const h0 = held.length ? near(held[0]) : null,
+    h1 = held.length > 1 ? near(held.at(-1)) : h0;
+  return (z) => {
+    if (!h0) return [0, 0, 0];
+    if (h1 === h0 || Math.abs(h1.z - h0.z) < 1e-9) return h0.d.slice(0, 3);
+    const t = (z - h0.z) / (h1.z - h0.z);
+    return [0, 1, 2].map((c) => h0.d[c] + (h1.d[c] - h0.d[c]) * t);
+  };
+}
+
+// The frame check's readings of a sag, each two ways: `solved`, in one solve (a pose with no load on a joint, a stall),
+// and `mixed`, the worst of every mix of the loads on joints in a pose solved load by load (check-senses.mjs), or that
+// of the mix given
+const nodeSag = (nodeOf, down) => ({
+  solved: (res, values) => ({ sag: sagAt(res, nodeOf(values), down) }),
+  mixed: (r, which, mix) => {
+    const read = (res) => sagAt(res, nodeOf(r.values), down);
+    if (mix) return { sag: inMix(read(r.senses[which].base), r.senses[which].each.map(read), mix) };
+    const w = worstOf(r, read, { rigid: which === 'rigid', does: SAGS });
+    return { sag: w.value, mix: w.mix, joints: w.joints };
+  },
+});
+const alongSag = (beam, { from, to, line }, solved, down) => ({
+  solved,
+  mixed: (r, which, mix) => {
+    const { ons, groups } = r.senses,
+      w = worstSagAlong(r.senses[which], groups, { beam, from, to, down, line, mix });
+    return { sag: w.sag, z: w.z, mix: w.mix, joints: jointsIn(ons, w.mix, w.parts, w.base) };
+  },
+});
+const SAGS = 'sags it most';
+// where a figure was found: the case, and for a pose with loads on joints its pose by name, the mix in words (`said`)
+// and the joints whose loads make the figure
+const foundIn = (r, joints = [], does = '') => {
+  const pose = r.senses?.pose ?? r.case.label;
+  return { ...r.case, label: pose, said: mixSaid(pose, joints, does), joints, values: r.values, alone: r.alone };
+};
+const jointRefs = (c) => (c?.joints?.length ? { joints: c.joints } : {});
 
 /**
  * What the frame's checks are held to, beyond the frame itself (each optional):
@@ -1537,8 +1628,8 @@ function ownSagAlong(r, beam, held, down) {
  * @returns {{ model: object, results: object[], pushes: object[], guideSag: Map<string, { sag: number, rigid: number,
  *   pose: string, restsOn: string, beam: string }>, said: object } | null} the solve, the side push's reactions at the
  *   supports, each rail guide's beam sag (by the guide's id) for a guide's error budget, and what the checks rest on
- *   (`said`: results, limitFor, sagAt, sagAlong, restsJoins, restsOn, margin, for checks of one's own on the same
- *   solve); null where the frame is not solved
+ *   (`said`: results, limitFor, sagAt, sagAlong, stressIn, restsJoins, restsOn, margin, for checks of one's own on the
+ *   same solve); null where the frame is not solved
  */
 export function frameChecks(fm, f, options = {}) {
   if (!fm) return null;
@@ -1566,6 +1657,8 @@ export function frameChecks(fm, f, options = {}) {
     return null;
   }
   const { results } = solved,
+    // (a pose with loads on joints is two of the results, all one way and all the other: it is read once, in any mix)
+    posed = results.filter((r) => !(r.senses && r.case.push < 0)),
     down = fm.down,
     margin = FRAME_CHECK.margin.value,
     held = solved.loose ?? [];
@@ -1693,17 +1786,20 @@ export function frameChecks(fm, f, options = {}) {
   // printed beams bending as if at their creep share of their modulus (PRINTED_DEFAULTS.creep_modulus, an estimate),
   // under the loads that last: a push of a moment (a belt's or a motor's while it accelerates, a stall) creeps nothing
   const crept = creptOf(fm);
-  const worst = (fn) => {
+  // the worst of a reading (nodeSag, alongSag) over every pose, each load on a joint the way that sags it most, and the
+  // stalls; with the joins rigid, the figure in the same case
+  const worst = (read) => {
     let w = null,
       long = null;
-    for (const r of results) {
-      const v = fn(r.spring, r),
-        v0 = fn(r.rigid, r);
-      if (!w || v.sag > w.sag) w = { ...v, rigid: v0.sag, case: { ...r.case, alone: r.alone } };
+    for (const r of posed) {
+      const v = r.senses ? read.mixed(r, 'spring') : read.solved(r.spring, r.values);
+      if (w && !(v.sag > w.sag)) continue;
+      const v0 = r.senses ? read.mixed(r, 'rigid', v.mix) : read.solved(r.rigid, r.values);
+      w = { sag: v.sag, z: v.z, rigid: v0.sag, case: foundIn(r, v.joints, SAGS) };
     }
     for (const r of crept?.results ?? []) {
-      const v = fn(r.spring, r);
-      if (!long || v.sag > long.sag) long = { sag: v.sag, z: v.z, case: r.case };
+      const v = r.senses ? read.mixed(r, 'spring') : read.solved(r.spring, r.values);
+      if (!long || v.sag > long.sag) long = { sag: v.sag, z: v.z, case: foundIn(r, v.joints, SAGS) };
     }
     if (w && long) w.creep = long;
     return w;
@@ -1726,12 +1822,12 @@ export function frameChecks(fm, f, options = {}) {
       soft = estimates && w.sag > w.rigid * 1.001;
     const creepSaid = long
       ? `; after creep (estimate): ${sagN(long.sag)} mm` +
-        `${fm.cases.length > 1 && long.case.label !== w.case.label ? `, worst ${long.case.label}` : ''}` +
+        `${fm.cases.length > 1 && long.case.said !== w.case.said ? `, worst ${long.case.said}` : ''}` +
         `, ${crept.said} under a load held for months (PRINTED_DEFAULTS.creep_modulus, a working ` +
         `figure with no long test behind it), held to the limit as the worse`
       : '';
     const text =
-      `${what} sags ${sagN(w.sag)} mm${fm.cases.length > 1 ? `, worst ${w.case.label}` : ''}, ` +
+      `${what} sags ${sagN(w.sag)} mm${fm.cases.length > 1 ? `, worst ${w.case.said}` : ''}, ` +
       `with the joins' springs; ${sagN(w.rigid)} mm with the joins rigid` +
       `${alone ? ` (of these, ${sagN(alone.sag)} and ${sagN(alone.rigid)} mm from ${alone.what} alone)` : ''}` +
       `${creepSaid}. ` +
@@ -1752,6 +1848,7 @@ export function frameChecks(fm, f, options = {}) {
         beam: b.id,
         where,
         pose: w.case.label,
+        ...jointRefs(w.case),
         limit: lim.from,
         rests,
         restsOn,
@@ -1762,7 +1859,7 @@ export function frameChecks(fm, f, options = {}) {
   for (const l of fm.loads) {
     const b = l.beam ?? l.mount.beam,
       zOf = (values) => (l.beam ? l.z : fm.mountStation(l.mount, values));
-    const w = worst((res, r) => ({ sag: sagAt(res, fm.nodeAt(b, zOf(r.values)), down) }));
+    const w = worst(nodeSag((values) => fm.nodeAt(b, zOf(values)), down));
     const one = w.case.alone?.get(l);
     report(
       `${b.id} at ${l.where}`,
@@ -1776,14 +1873,14 @@ export function frameChecks(fm, f, options = {}) {
   }
   for (const p of fm.points) {
     const n = fm.nodeAt(p.beam, p.z),
-      w = worst((r) => ({ sag: sagAt(r, n, down) }));
+      w = worst(nodeSag(() => n, down));
     report(`${p.beam.id} at ${p.where}`, p.where, p.beam, w, null, null, fm.nodes[n]);
   }
   // each rail guide's beam sag, kept for the error budget (guide.budget and the task's terms, lib/task.mjs frameTerms):
   // returned, not written on the assembly, so the checks that read it are handed it (#471)
   const guideSag = new Map();
   for (const g of fm.guides) {
-    const w = worst((r) => sagAlong(r, g.beam, g.from, g.to, down)),
+    const w = worst(alongSag(g.beam, g, (res) => sagAlong(res, g.beam, g.from, g.to, down), down)),
       own = g.tolerance
         ? {
             value: g.tolerance.value,
@@ -1815,7 +1912,11 @@ export function frameChecks(fm, f, options = {}) {
   const spans = [];
   for (const b of fm.beams.values()) {
     const holds = heldAlong(fm, b),
-      w = worst((r) => ownSagAlong(r, b, holds, down));
+      line = (res) => {
+        const at = heldLine(pointsAlong(res, b), holds);
+        return (z) => dot(at(z), down);
+      },
+      w = worst(alongSag(b, { from: 0, to: b.L, line }, (res) => ownSagAlong(res, b, holds, down), down));
     if (!w || !Number.isFinite(w.sag)) continue;
     const own =
         options.limit != null
@@ -1845,16 +1946,25 @@ export function frameChecks(fm, f, options = {}) {
     );
 
   // ---- frame.stress: the worst in each beam against its alloy; the moment at each join against its fitting ----
+  // the largest stress in a beam over every pose, each load on a joint the way that stresses it most, and the stalls,
+  // with the joins' springs and (rigid: true) with them rigid
+  const stressIn = (b, { rigid = false } = {}) => {
+    let w = null;
+    for (const r of posed)
+      for (const model of rigid ? ['spring', 'rigid'] : ['spring']) {
+        const found = (joints) => ({ case: foundIn(r, joints, 'stresses it most'), model });
+        if (r.senses) {
+          const x = worstStress(r.senses[model], r.senses.groups, b);
+          if (x && (!w || x.peak > w.peak)) w = { ...x, ...found(jointsIn(r.senses.ons, x.mix, x.parts, x.base)) };
+        } else
+          for (const e of r[model].elements)
+            if (e.of === b.id && e.stress && (!w || e.stress.peak > w.peak)) w = { ...e.stress, ...found([]), e };
+      }
+    return w;
+  };
   const beamRows = [];
   for (const b of fm.beams.values()) {
-    let w = null;
-    for (const r of results)
-      for (const [model, res] of [
-        ['springs', r.spring],
-        ['rigid', r.rigid],
-      ])
-        for (const e of res.elements)
-          if (e.of === b.id && e.stress && (!w || e.stress.peak > w.peak)) w = { ...e.stress, case: r.case, model, e };
+    const w = stressIn(b, { rigid: true });
     if (!w) continue;
     const m = b.strength ? b.strength / w.peak : Infinity;
     beamRows.push({ b, w, margin: m });
@@ -1876,7 +1986,7 @@ export function frameChecks(fm, f, options = {}) {
       level,
       `${b.id}: ${n3(w.peak, 2)} MPa at worst (${n3(w.bending, 2)} of it bending), ` +
         `${w.model === 'rigid' ? 'with the joins rigid' : "with the joins' springs"}` +
-        `${fm.cases.length > 1 ? `, ${w.case.label}` : ''}, against ${b.alloy}'s ${b.strength} ` +
+        `${fm.cases.length > 1 ? `, ${w.case.said}` : ''}, against ${b.alloy}'s ${b.strength} ` +
         `MPa: ${n3(m, 1)} times under it` +
         `${level !== 'pass' ? `, where about ${margin} is wanted. A deeper profile or a shorter span` : ''}`,
       level === 'pass' ? null : `${b.id}: stress ${n3(m, 1)}×`,
@@ -1885,7 +1995,12 @@ export function frameChecks(fm, f, options = {}) {
         at: r4(P),
         between: [r4(b.A), r4(add(b.A, scale(b.u, b.L)))],
         values: { stress: r3(w.peak), bending: r3(w.bending), strength: b.strength, margin: r3(m) },
-        refs: { beam: b.id, pose: w.case.label, joins: w.model },
+        refs: {
+          beam: b.id,
+          pose: w.case.label,
+          ...jointRefs(w.case),
+          joins: w.model === 'rigid' ? 'rigid' : 'springs',
+        },
       },
     );
   }
@@ -1902,7 +2017,7 @@ export function frameChecks(fm, f, options = {}) {
         code: 'frame.stress',
         at: r4(add(low.b.A, scale(low.b.u, low.b.L / 2))),
         values: { stress: r3(low.w.peak), strength: low.b.strength, margin: r3(low.margin), beams: passing.length },
-        refs: { beam: low.b.id, beams: passing.map((x) => x.b.id) },
+        refs: { beam: low.b.id, beams: passing.map((x) => x.b.id), ...jointRefs(low.w.case) },
       },
     );
   }
@@ -1912,20 +2027,35 @@ export function frameChecks(fm, f, options = {}) {
     let M = 0,
       T = 0,
       at = null;
-    for (const r of results)
-      for (const [model, res] of [
-        ['springs', r.spring],
-        ['rigid', r.rigid],
-      ]) {
-        const mine = res.elements.filter((q) => q.of === x.A.id),
-          e = x.e === 'a' ? mine[0] : mine[mine.length - 1];
-        if (!e) continue;
-        const end = x.e === 'a' ? e.ends.a : e.ends.b,
-          m = Math.hypot(end[4], end[5]);
-        if (!at || m > M) {
-          M = m;
-          T = Math.abs(end[3]);
-          at = { case: r.case, model };
+    // (what the join carries in one solve: a's end six, where the join is)
+    const sixOf = (res) => {
+      const mine = res.elements.filter((q) => q.of === x.A.id),
+        e = x.e === 'a' ? mine[0] : mine[mine.length - 1];
+      return e && (x.e === 'a' ? e.ends.a : e.ends.b);
+    };
+    for (const r of posed)
+      for (const model of ['spring', 'rigid']) {
+        const s = r.senses?.[model],
+          end = sixOf(s ? s.base : r[model]);
+        if (!end) continue;
+        const ends = s ? s.each.map(sixOf) : [],
+          w = worstLength(
+            [end[4], end[5]],
+            ends.map((q) => [q[4], q[5]]),
+            r.senses?.groups ?? [],
+          );
+        if (!at || w.value > M) {
+          M = w.value;
+          T = Math.abs(
+            inMix(
+              end[3],
+              ends.map((q) => q[3]),
+              w.mix,
+            ),
+          );
+          const sizes = ends.map((q) => Math.hypot(q[4], q[5])),
+            joints = s ? jointsIn(r.senses.ons, w.mix, sizes, Math.hypot(end[4], end[5])) : [];
+          at = { case: foundIn(r, joints, 'bends it most'), model };
         }
       }
     const fit = x.j.fitted?.model,
@@ -1942,7 +2072,7 @@ export function frameChecks(fm, f, options = {}) {
       cap,
       margin: cap ? cap / (M || 1e-9) : null,
       P: fm.nodes[fm.nodeAt(x.A, x.za)],
-      refs: { join: x.j.index, kind: x.j.kind, a: x.j.a, b: x.j.b },
+      refs: { join: x.j.index, kind: x.j.kind, a: x.j.a, b: x.j.b, ...jointRefs(at?.case) },
     });
   }
   for (const q of rated) {
@@ -1952,7 +2082,7 @@ export function frameChecks(fm, f, options = {}) {
       level,
       `${q.x.j.label}: ${n3(q.M / 1000, 3)} N·m bending at ${q.x.A.id}'s end ${q.x.e} (` +
         `${q.at.model === 'rigid' ? 'joins rigid' : "joins' springs"}` +
-        `${fm.cases.length > 1 ? `, ${q.at.case.label}` : ''}), against about ` +
+        `${fm.cases.length > 1 ? `, ${q.at.case.said}` : ''}), against about ` +
         `${n3(q.cap / 1000, 2)} N·m ${q.x.j.fitted.item} takes: its ${q.fit.load.force} N at ` +
         `${n3(Math.hypot(...q.fit.load.at), 1)} mm from the corner, ${n3(q.fit.margin, 1)} times ` +
         `under its plastic's strength by finite elements, scaled as the load grows: ` +
@@ -1992,7 +2122,7 @@ export function frameChecks(fm, f, options = {}) {
       `${unrated.length} join${unrated.length > 1 ? 's' : ''} (${kindsOf.join(', ')}) ha` +
         `${unrated.length > 1 ? 've' : 's'} no strength in the kit to check against: the largest ` +
         `moment is ${n3(most.M / 1000, 3)} N·m bending and ${n3(most.T / 1000, 3)} N·m twist at ` +
-        `${most.x.j.label}`,
+        `${most.x.j.label}${most.at?.case.joints.length ? `, ${most.at.case.said}` : ''}`,
       null,
       {
         code: 'frame.stress',
@@ -2007,13 +2137,15 @@ export function frameChecks(fm, f, options = {}) {
   for (const b of fm.beams.values()) {
     let N = 0,
       w = null;
-    for (const r of results)
-      for (const res of [r.spring, r.rigid])
-        for (const e of res.elements)
-          if (e.of === b.id && e.axial < N) {
-            N = e.axial;
-            w = r.case;
-          }
+    for (const r of posed)
+      for (const rigid of [false, true])
+        r.spring.elements.forEach((e, i) => {
+          if (e.of !== b.id) return;
+          const x = worstOf(r, (res) => -res.elements[i].axial, { rigid });
+          if (!(-x.value < N)) return;
+          N = -x.value;
+          w = foundIn(r, x.joints, 'squeezes it most');
+        });
     if (N >= 0) continue;
     const I = Math.min(b.section.Iy, b.section.Iz),
       Pcr = (Math.PI ** 2 * b.E * I) / (FRAME_CHECK.euler.value * b.L) ** 2;
@@ -2024,14 +2156,14 @@ export function frameChecks(fm, f, options = {}) {
     if (level === 'pass' && squeezed.length > 1) continue;
     f(
       level,
-      `${q.b.id}: ${n3(q.N, 2)} N along it in compression, against ${n3(q.Pcr, 0)} N it buckles at with both ends pinned (Euler, ${n3(q.b.L, 1)} mm): ${n3(q.margin, 1)} times under it`,
+      `${q.b.id}: ${n3(q.N, 2)} N along it in compression, against ${n3(q.Pcr, 0)} N it buckles at with both ends pinned (Euler, ${n3(q.b.L, 1)} mm): ${n3(q.margin, 1)} times under it${q.case?.joints.length ? ` (${q.case.said})` : ''}`,
       level === 'pass' ? null : `${q.b.id}: buckles ${n3(q.margin, 1)}×`,
       {
         code: 'frame.buckling',
         at: r4(add(q.b.A, scale(q.b.u, q.b.L / 2))),
         between: [r4(q.b.A), r4(add(q.b.A, scale(q.b.u, q.b.L)))],
         values: { compression: r3(q.N), euler: r3(q.Pcr), margin: r3(q.margin) },
-        refs: { beam: q.b.id, pose: q.case?.label },
+        refs: { beam: q.b.id, pose: q.case?.label, ...jointRefs(q.case) },
       },
     );
   }
@@ -2048,14 +2180,12 @@ export function frameChecks(fm, f, options = {}) {
         code: 'frame.buckling',
         at: r4(add(low.b.A, scale(low.b.u, low.b.L / 2))),
         values: { compression: r3(low.N), euler: r3(low.Pcr), margin: r3(low.margin), beams: okSq.length },
-        refs: { beam: low.b.id },
+        refs: { beam: low.b.id, ...jointRefs(low.case) },
       },
     );
   }
   try {
-    const drawn = results[0],
-      fine = solveFrame(subdivide(fm.model, 4)),
-      bk = fine.buckling({ loads: drawn.loads, count: 1 }),
+    const { fine, bk, mix, joints, least } = drawnBuckling(fm, results[0]),
       factor = bk.factors[0];
     const shape = bk.modes[0].shape,
       lead = Object.entries(shape).reduce((p, q) =>
@@ -2071,7 +2201,7 @@ export function frameChecks(fm, f, options = {}) {
       const how = howFree(fm, waysAt(fine, bk.tipped));
       f(
         'fail',
-        `the whole frame tips over under its load as drawn before anything buckles: nothing holds ` +
+        `the whole frame tips over under its load as drawn${mix} before anything buckles: nothing holds ` +
           `it one way, ${how.length ? howSaid(how) : `free at ${listed(bk.tipped)}`}, and its ` +
           `squeezed beams lean it further that way, ${beam} moving most. Its buckling factor is 0. ` +
           `Hold it with "frame": { "supports" } fixed, brace it out of its plane, or join it into a box`,
@@ -2080,25 +2210,34 @@ export function frameChecks(fm, f, options = {}) {
           code: 'frame.buckling',
           at: r4(fm.nodes[lead[0]] ?? fm.nodes[Object.keys(fm.nodes)[0]]),
           values: { factor: 0 },
-          refs: { beam, restsOn, tipped: bk.tipped, how: how.map((h) => h.says) },
+          refs: { beam, restsOn, ...jointRefs({ joints }), tipped: bk.tipped, how: how.map((h) => h.says) },
         },
       );
     } else {
-      const level = factor < 1 ? 'fail' : factor < margin ? 'warn' : 'pass',
+      // (`least`: where not every mix of the joints' loads could be ruled out, the least any may come to. Where nothing
+      // bounds them the frame is not shown to hold, nor to be near it: said for information)
+      const near = factor < margin,
+        maybe = least != null && least < margin,
+        level = factor < 1 ? 'fail' : near || maybe ? 'warn' : least === null ? 'info' : 'pass',
         rests = bk.rests ?? [];
+      const others =
+        least === null
+          ? ', and the others could not be bounded, so one of them may be worse'
+          : `, and none comes to less than ${n3(least ?? factor, 1)} times${maybe && !near ? `, where about ${margin} is wanted` : ''}`;
       f(
         level,
         `the whole frame, with the joins' springs, buckles first at ` +
-          `${rests.length ? 'no more than ' : ''}${n3(factor, 1)} times its load as drawn, ${beam} moving most: ` +
-          `${level === 'pass' ? 'far from it' : 'too near it: brace it, or a stiffer profile'} ` +
+          `${rests.length ? 'no more than ' : ''}${n3(factor, 1)} times its load as drawn${mix}, ${beam} moving most: ` +
+          `${near ? 'too near it: brace it, or a stiffer profile' : 'far from it'} ` +
           `(rests on ${restsJoins})` +
+          `${least === undefined ? '' : `. Its joints have too many loads to try every mix of ways they can act: this is the worst found${others}`}` +
           `${rests.length ? `. Nothing holds it at ${listed(rests)}, where its loads pull it back as a hanging frame's do: the figure is with it held there, so the true one may be lower` : ''}`,
-        level === 'pass' ? null : `frame buckles at ${n3(factor, 1)}×`,
+        near ? `frame buckles at ${n3(factor, 1)}×` : maybe ? `frame may buckle at ${n3(least, 1)}×` : null,
         {
           code: 'frame.buckling',
           at: r4(fm.nodes[lead[0]] ?? fm.nodes[Object.keys(fm.nodes)[0]]),
-          values: { factor: r3(factor) },
-          refs: { beam, restsOn, ...(rests.length ? { rests } : {}) },
+          values: { factor: r3(factor), ...(least == null ? {} : { least: r3(least) }) },
+          refs: { beam, restsOn, ...jointRefs({ joints }), ...(rests.length ? { rests } : {}) },
         },
       );
     }
@@ -2136,8 +2275,50 @@ export function frameChecks(fm, f, options = {}) {
     rethrowUnloaded(e);
     f('info', `the frame's modes are not found: ${e.message}`, null, { code: 'frame.frequency' });
   }
-  const said = { results, limitFor, sagAt, sagAlong, restsJoins, restsOn, margin };
+  const said = { results, limitFor, sagAt, sagAlong, stressIn, restsJoins, restsOn, margin };
   return { model: fm, results, pushes, guideSag, said };
+}
+
+// The whole frame's first buckling factor under its load as drawn (each element in four, for the bow), each load on a
+// joint the way that buckles it soonest: the frame cut so (`fine`), the solve (`bk`), the mix in words and its joints,
+// and `least`, where the search ran out of solves before it could rule every other mix out, the least factor any of
+// them may have (worstMix), or null where nothing bounds them
+function drawnBuckling(fm, drawn) {
+  const fine = solveFrame(subdivide(fm.model, 4));
+  if (!drawn.senses) return { fine, bk: fine.buckling({ loads: drawn.loads, count: 1 }), mix: '', joints: [] };
+  const { ons, groups, loads, spring } = drawn.senses;
+  const turned = ({ i, k }) => ({
+    ...loads.each[i],
+    force: scale(loads.each[i].force, k),
+    moment: scale(loads.each[i].moment, k),
+  });
+  let unsqueezed = null;
+  const closeness = (o) => {
+    try {
+      const bk = fine.buckling({ ...o, count: 1 });
+      return { bk, closeness: bk.tipped ? Infinity : 1 / bk.factors[0] };
+    } catch (e) {
+      if (e.code !== 'fea.frame.compression') throw e;
+      unsqueezed = e; // (nothing is squeezed: it never buckles)
+      return { bk: null, closeness: 0 };
+    }
+  };
+  const w = worstMix(
+    groups,
+    (mix) => closeness({ loads: [...loads.base, ...mix.map(turned)] }),
+    (i, k) => closeness({ loads: [turned({ i, k })], gravity: [0, 0, 0] }).closeness,
+  );
+  if (!w.bk) throw unsqueezed;
+  // (a load squeezes or pulls beams, or it has no part in this)
+  const push = (res) => Math.max(...res.elements.map((e) => Math.abs(e.axial))),
+    joints = jointsIn(ons, w.mix, spring.each.map(push), push(spring.base));
+  return {
+    fine,
+    bk: w.bk,
+    mix: mixSaid('', joints, 'buckles it soonest'),
+    joints,
+    ...(w.bound > w.closeness * (1 + 1e-9) ? { least: w.bound === Infinity ? null : 1 / w.bound } : {}),
+  };
 }
 
 /**
@@ -2688,14 +2869,13 @@ function creptOf(fm) {
   }
   const out = [];
   for (const c of fm.lasting) {
-    const res = solver.statics({ loads: fm.nodeLoads(c.values, null, c.push, null, true) });
-    for (const e of res.elements)
-      if (e.of != null) {
-        const b = fm.beams.get(e.of),
-          el = model.elements.find((q) => q.id === e.id);
-        e._from = dot(sub(fm.nodes[el.a], b.A), b.u);
-      }
-    out.push({ case: c, values: c.values, spring: res });
+    if (c.push < 0) continue; // (a pose with loads on joints is solved load by load, once for either way)
+    const senses = c.push ? sensesOf(fm, c, { spring: solver }) : null;
+    out.push({
+      case: c,
+      values: c.values,
+      ...(senses ? { senses } : { spring: started(fm, solver.statics({ loads: fm.nodeLoads(c.values) })) }),
+    });
   }
   const shares = [...new Set(printed.map(share))],
     ids = printed.map((b) => b.id);
@@ -2716,7 +2896,9 @@ function creptOf(fm) {
 /**
  * The frame solved in every case, with the joins' springs and with them rigid, and as drawn each load alone (its sag
  * with nothing else on the frame); or why it is not solved. @param {object} fm structuralModel's
- * @returns {{ results: { case: object, loads: object[], spring: object, rigid: object, values: object, alone: Map<object, { sag: number, rigid: number }> }[], loose: object[], mechanisms: object[] } | { error: string, code?: string }}
+ * A pose with loads on its joints is two results, those loads all one way and all the other as the axes are written;
+ * the figures of any mix of them are read from `senses`, its solve under the weights alone and each load alone (worstOf).
+ * @returns {{ results: { case: object, loads: object[], spring: object, rigid: object, values: object, alone: Map<object, { sag: number, rigid: number }>, senses?: object }[], loose: object[], mechanisms: object[] } | { error: string, code?: string }}
  */
 export function solveAll(fm) {
   let fs, fr, results;
@@ -2734,38 +2916,69 @@ export function solveAll(fm) {
     if (e.code !== 'fea.frame.mechanism') throw e;
     return { error: e.message, code: e.code };
   }
-  // each element's start along its beam, for sagAlong
-  for (const r of results)
-    for (const res of [r.spring, r.rigid])
-      for (const e of res.elements)
-        if (e.of != null) {
-          const b = fm.beams.get(e.of),
-            el = fm.model.elements.find((q) => q.id === e.id);
-          e._from = dot(sub(fm.nodes[el.a], b.A), b.u);
-        }
   return { results, loose: fs.loose, mechanisms: fs.mechanisms };
 }
-function solveCases(fm, fs, fr) {
-  const results = fm.cases.map((c) => {
-    const loads = fm.nodeLoads(c.values, null, c.push, c.stall),
-      spring = fs.statics({ loads }),
-      rigid = fr.statics({ loads }),
-      out = { case: c, loads, spring, rigid, values: c.values };
-    {
-      out.alone = new Map();
-      for (const l of fm.loads) {
-        const ll = fm.nodeLoads(c.values, l),
-          n = ll[0]?.node;
-        if (!n) continue;
-        out.alone.set(l, {
-          sag: sagAt(fs.statics({ loads: ll, gravity: [0, 0, 0] }), n, fm.down),
-          rigid: sagAt(fr.statics({ loads: ll, gravity: [0, 0, 0] }), n, fm.down),
-        });
-      }
+// a solve with each element's start along its beam marked, for sagAlong and its like
+function started(fm, res) {
+  for (const e of res.elements)
+    if (e.of != null) {
+      const b = fm.beams.get(e.of),
+        el = fm.model.elements.find((q) => q.id === e.id);
+      e._from = dot(sub(fm.nodes[el.a], b.A), b.u);
     }
-    return out;
+  return res;
+}
+// A case's pose solved under its weights (`base`) and under each load on a joint by itself (`each`, in the order of
+// `ons`), with each of the solvers given: what every mix of the loads' senses is summed from (check-senses.mjs). Of a
+// case of the loads that last, only those
+function sensesOf(fm, c, solvers) {
+  const pushed = fm.jointPushes({ ...c, push: 1 }).filter((x) => !(c.lasting && x.on.brief)),
+    ons = pushed.map((x) => x.on),
+    loads = { base: fm.nodeLoads(c.values), each: pushed.map((x) => x.load) },
+    solve = (s) => ({
+      base: started(fm, s.statics({ loads: loads.base })),
+      each: loads.each.map((l) => started(fm, s.statics({ loads: [l], gravity: [0, 0, 0] }))),
+    });
+  return {
+    pose: c.pose,
+    ons,
+    groups: oneAtATime(ons),
+    loads,
+    ...Object.fromEntries(Object.entries(solvers).map(([k, s]) => [k, solve(s)])),
+  };
+}
+// each case solved. A pose's two cases, its joints' loads all one way and all the other, share its solve load by load
+// (`senses`) and each mass by itself (`alone`), kept by the pose's own values, as placesBy finds its places: two poses may
+// have one label
+function solveCases(fm, fs, fr) {
+  const poses = new Map();
+  const poseOf = (c) => {
+    if (c.push && poses.has(c.values)) return poses.get(c.values);
+    const alone = new Map();
+    for (const l of fm.loads) {
+      const ll = fm.nodeLoads(c.values, l),
+        n = ll[0]?.node;
+      if (!n) continue;
+      alone.set(l, {
+        sag: sagAt(fs.statics({ loads: ll, gravity: [0, 0, 0] }), n, fm.down),
+        rigid: sagAt(fr.statics({ loads: ll, gravity: [0, 0, 0] }), n, fm.down),
+      });
+    }
+    const pose = { alone, ...(c.push ? { senses: sensesOf(fm, c, { spring: fs, rigid: fr }) } : {}) };
+    if (c.push) poses.set(c.values, pose);
+    return pose;
+  };
+  return fm.cases.map((c) => {
+    const loads = fm.nodeLoads(c.values, null, c.push, c.stall);
+    return {
+      case: c,
+      loads,
+      spring: started(fm, fs.statics({ loads })),
+      rigid: started(fm, fr.statics({ loads })),
+      values: c.values,
+      ...poseOf(c),
+    };
   });
-  return results;
 }
 
 /**
