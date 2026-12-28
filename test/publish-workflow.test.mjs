@@ -5,8 +5,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { outputs } from '../scripts/publish-plan.mjs';
 
@@ -114,6 +115,75 @@ test("a merge after the release doesn't stop its run: the tested commit is publi
       /fetch-depth:\s*0\b/,
       `${name}: the plan reads the versions at the tested commit's parent, and the commit that set each earlier one`,
     );
+});
+
+test('each publish run is titled with the commit it is for, by which ci-rerun.yml knows that one came', () => {
+  // GitHub's list gives main's latest commit as the head_sha of a run that another workflow started
+  assert.match(
+    publishYml,
+    /^run-name: publish \$\{\{ github\.event\.workflow_run\.head_sha \|\| inputs\.sha \|\| github\.sha \}\}$/m,
+  );
+});
+
+test('started by hand, a run publishes the commit named to it, held to the same rules as any other', (t) => {
+  if (process.platform === 'win32') return t.skip('a bash step of a Linux job: run on Linux and macOS');
+  const plan = job('plan');
+  assert.match(block(block(publishYml, 'on'), 'workflow_dispatch', 2), /sha:/, 'it takes a commit');
+  assert.match(plan, /ASKED_SHA: \$\{\{ inputs\.sha \}\}/, 'handed over as a variable, never written into the script');
+  assert.equal(publishYml.split('inputs.sha').length - 1, 2, 'and used nowhere else but the title');
+  // The step itself, as the workflow has it, with GitHub's answers stood in for by a function named gh
+  const text = publishYml.slice(publishYml.indexOf('      - id: commit\n'));
+  const step = text
+    .slice(text.indexOf('        run: |\n') + '        run: |\n'.length, text.indexOf('      - uses: actions/checkout'))
+    .replace(/^ {10}/gm, '');
+  const MAIN = 'b'.repeat(40),
+    OLD = 'a'.repeat(40);
+  const run = ({ asked = '', event = 'workflow_dispatch', history = 'ahead', passed = 1 }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'publish-step-'));
+    try {
+      const gh = `gh() { case "$2" in
+        */commits/main) echo ${MAIN};;
+        */compare/*) [ "$2" = "repos/o/r/compare/$WANT...${MAIN}" ] && echo ${history};;
+        */test.yml/runs*head_sha=$WANT*) echo ${passed};;
+        *) echo "not asked for: $2" >&2; return 1;;
+      esac; }\n`;
+      const r = spawnSync('bash', ['-e', '-c', gh + step], {
+        encoding: 'utf8',
+        timeout: 60_000,
+        env: {
+          PATH: process.env.PATH,
+          GITHUB_EVENT_NAME: event,
+          GITHUB_REPOSITORY: 'o/r',
+          GITHUB_REF: 'refs/heads/main',
+          GITHUB_SHA: MAIN,
+          GITHUB_OUTPUT: path.join(dir, 'out'),
+          TESTED_SHA: event === 'workflow_run' ? OLD : '',
+          ASKED_SHA: asked,
+          WANT: event === 'workflow_run' ? OLD : asked || MAIN,
+        },
+      });
+      const out = fs.existsSync(path.join(dir, 'out')) ? fs.readFileSync(path.join(dir, 'out'), 'utf8') : '';
+      return { status: r.status, out, said: r.stdout + r.stderr };
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const gives = (o, sha, allowed) => {
+    const r = run(o);
+    assert.equal(r.status, 0, r.said);
+    assert.equal(r.out, `sha=${sha}\nallowed=${allowed}\n`, r.said);
+  };
+  gives({ asked: OLD }, OLD, true);
+  gives({}, MAIN, true); // nothing named: main's latest, as before
+  gives({ event: 'workflow_run' }, OLD, true);
+  gives({ asked: OLD, history: 'diverged' }, OLD, false); // not in main's history
+  gives({ asked: OLD, passed: 0 }, OLD, false); // its test run did not pass
+  for (const asked of ['main', OLD.slice(0, 12), `${OLD}\nallowed=true`, `$(echo ${OLD})`]) {
+    const r = run({ asked });
+    assert.equal(r.status, 1, `${asked}: ${r.said}`);
+    assert.equal(r.out, '', 'nothing is handed on');
+    assert.match(r.said, /sha must be a commit's whole id/);
+  }
 });
 
 test('the publish job holds the right to publish alone, installs without install scripts and runs no tests', () => {
