@@ -36,8 +36,8 @@ printer, or the X1C, and has not changed its figures gets the verdicts it had.
 ### Printed sizes that moved
 
 - A beam printed standing up with a captive nut in its bore's place (`"end": "nut"`) takes the largest nut that leaves a
-  line of plastic round its corners, and that line is now your printer's. On a printer whose `line` is wider than about
-  0.46 mm, a `2020-generic` beam that was drawn for an M4 nut is drawn for an M3 one (at 0.62 mm). 13 of the kit's 75
-  profiles take another nut at some width from 0.42 to 1.2 mm. The `beam.end` finding names the nut: check it before you
-  print, and buy the screw it names. At the widths of the kit's printers (0.42 and 0.45 mm) no beam changes.
+  line of plastic round its corners, and that line is now your printer's. On a printer whose `line` is 0.46 mm or wider
+  (a 0.6 mm nozzle's 0.62 mm, say), a `2020-generic` beam that was drawn for an M4 nut is drawn for an M3 one. 13 of the
+  kit's 75 profiles take another nut at some width from 0.42 to 1.2 mm. The `beam.end` finding names the nut: check it
+  before you print, and buy the screw it names. At the widths of the kit's printers (0.42 and 0.45 mm) no beam changes.
 - Nothing else. Brackets, gussets and the kit's other printed frame fittings are still drawn for the X1C's figures.
