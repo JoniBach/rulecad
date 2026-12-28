@@ -144,6 +144,7 @@ export const MINUTES = {
   'packages/flexures/test/lamina-frame-push-loads.test.mjs': 0.4,
   'packages/flexures/test/lamina-stages.test.mjs': 0.4,
   'packages/gears/test.mjs': 0.4,
+  'packages/topopt/test/stress-surface.test.mjs': 0.4, // (an estimate, grown with issue #996: 24 s here)
   'packages/cad/test/check-output.test.mjs': 0.3,
   'packages/cad/test/commands-lib.test.mjs': 0.3,
   'packages/cad/test/fasten-gaps.test.mjs': 0.3,
