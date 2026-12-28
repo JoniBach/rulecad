@@ -30,9 +30,9 @@ const MOVES = 4;
 const CORRECT = 2;
 // A robust mechanism under a limit is optimised again without holding it, where it came out in pieces on cells this many
 // times smaller than its filter's radius (the thinnest hinge the three copies leave is about that radius). Measured on
-// the 40 × 20 mm PLA inverter (issue #1082): on 1 mm cells (1.5 to the filter) every run of 13 was in pieces, whatever
-// was tried on those cells; without the limit it was still in pieces on 0.8 mm (1.9), and in one piece on 0.5 mm (3 to 5)
-// each time, over eight problems
+// the 40 × 20 mm PLA inverter (issue #1082): on 1 mm cells (1.5 to the filter) every run of 13 was in pieces, and what was
+// tried on those cells joined one at most; without the limit it was still in pieces on 0.8 mm (1.9), and on 0.625 mm (2.4) five times of
+// six, and in one piece on 0.5 mm (3 to 5) each time, over eight problems
 const HINGE_CELLS = 3;
 const INNER = 5; // the stress limits' multipliers are raised every INNER steps
 // How far a step may move a cell's density (MOVE), and the change in a step under which the design counts as still

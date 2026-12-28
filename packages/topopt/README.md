@@ -522,7 +522,38 @@ pieces. So on cells this coarse it is a layout to read, not a part to print, and
 
 ### A mechanism in one piece
 
-@@PIECE@@
+**Give it three cells or more across the filter's radius.** A hinge comes out about as wide as the filter's radius. On
+1 mm cells a 1.5 mm hinge cannot be drawn, so the optimiser joins the bars at the corners of cells, where they turn
+freely. On 0.5 mm cells it is a real hinge. The robust inverter above on 0.5 mm cells is one piece: its output moves
+0.57 mm as made, and 0.087 mm made a little thin or a little thick (342 steps, about a minute). It moves less than on
+1 mm cells because its hinges have width and are stiff, as a print's are.
+
+This was measured on 18 robust runs of that inverter under a stress or strain limit, 13 on 1 mm cells and 5 on 0.5 mm:
+limits from 0.15% to 5%, volumes from 0.25 to 0.45, filters of 1.5, 2 and 2.5 mm, and stiffer springs (Linux, Node 24,
+processor time a run). As they were, 2 of the 18 were in one piece.
+
+| Tried on the 13 runs with 1 mm cells | In one piece | Time |
+|---|---|---|
+| Nothing | 0 of 13 | 7 s |
+| A limit on cells that meet at a corner, in the copy made thin | 0 of 13 | 7 s |
+| The same, in the copy made thin and as made | 0 of 13 (6 come apart altogether) | 16 s |
+| The same, in a second run from the finished layout | 0 of 13 (8 come apart altogether) | 12 s |
+| A filter of 2 cells | 1 of 13, and it barely moves | 14 s |
+| A second run on 0.5 mm cells, from the coarse layout | 2 of 13 | 41 s |
+| **0.5 mm cells from the start, as now** | **13 of 13** | **65 to 230 s** |
+
+With no limit held, cells of 0.8 mm gave none of six in one piece, 0.625 mm one of six, and 0.5 mm eight of eight.
+
+**Where the limit breaks it, it is optimised again without the limit.** On cells this fine a tight limit can still leave a
+mechanism in pieces: the cheapest way to keep the stress in the cells down is to leave the hinges grey, and then nothing
+solid joins the part. So a flat robust mechanism under a limit that comes out so is run once more without holding the
+limit, and that layout is given if it is in one piece. The limit then only decides the force. `result.stress.runs` is 2,
+`result.stress.held` is null, and a warning says so. Of the 18 runs on 0.5 mm cells, 8 were in one piece at the first
+run and the other 10 at the second. A solid is not run twice, as that would take hours: it says that it is in pieces.
+
+On coarser cells nothing is run again, as nothing tried there helps. The result says it is not joined and which cells to
+try. The grid is yours to choose: it sets the time and memory a run takes, and the densities are given on it. Without
+`robust`, finer cells join the inverter too, but on 0.5 mm it barely moves (0.072 mm), so use `robust`.
 
 ### The same run on every machine
 
