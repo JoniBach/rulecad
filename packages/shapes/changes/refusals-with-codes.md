@@ -7,8 +7,8 @@ bump: minor
 
 - **Every refusal carries a code.** What a helper refuses now carries a `code`, the `field` refused and the value it
   `got`. `shapes.input` is one thing given wrong: a size missing, below 0 or not a number, or a name that is not one.
-  `shapes.fit` is sound sizes that do not go together. `engine.gap` and `engine.missing` carry a field and a value too.
-  The words are the same (#1002).
+  `shapes.fit` is sound sizes that do not go together. `engine.gap` carries a field and a value too. The words are
+  the same (#1002).
 
 ### Changed
 

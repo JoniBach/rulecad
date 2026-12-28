@@ -40,7 +40,7 @@ const loadManifold = () =>
     (e) => {
       throw Object.assign(
         new Error('the manifold engine needs manifold-3d: npm install manifold-3d (in the workspace)'),
-        { code: 'engine.missing', field: 'engine', got: 'manifold', cause: e },
+        { code: 'engine.missing', cause: e },
       );
     },
   ));
