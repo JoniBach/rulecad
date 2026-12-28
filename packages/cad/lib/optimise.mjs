@@ -1181,8 +1181,10 @@ const backendFor = (grid) => {
 const mb = (b) => (b >= 1073741824 ? `${round(b / 1073741824, 1)} GB` : `${Math.round(b / 1048576)} MB`);
 /**
  * What an optimisation on this grid will take, for a line before it starts: its cells, steps, the time expected
- * (from RATE) and the memory (memoryFor, on the backend backendFor picks).
- * @param {{ grid: { nx: number, ny: number, nz?: number, h: number }, steps?: number }} spec discretise's spec
+ * (from RATE) and the memory (memoryFor, on the backend backendFor picks). steps and seconds are one run's: a flat
+ * robust mechanism under a limit, on cells of a third of its filter or less, may be optimised twice (topopt's
+ * optimise), and the line gives the steps and the time of both.
+ * @param {{ grid: { nx: number, ny: number, nz?: number, h: number }, steps?: number, filter?: number, stress?: number, robust?: boolean, output?: object }} spec discretise's spec
  * @returns {{ cells: number, steps: number, seconds: number, bytes: number, line: string }}
  */
 export function optimiseEstimate(spec) {
@@ -1192,19 +1194,21 @@ export function optimiseEstimate(spec) {
     steps = spec.steps ?? (dim === 3 ? 500 : 300),
     seconds = (cells * steps) / RATE[dim],
     bytes = memoryFor(grid, backendFor(grid) === jsBackend ? 'js' : 'threads');
-  const time =
-    seconds < 60
-      ? 'under a minute'
-      : seconds < 5400
-        ? `about ${Math.round(seconds / 60) === 1 ? 'a minute' : `${Math.round(seconds / 60)} minutes`}`
-        : `about ${round(seconds / 3600, 1)} hours`;
+  const time = (took) =>
+      took < 60
+        ? 'under a minute'
+        : took < 5400
+          ? `about ${Math.round(took / 60) === 1 ? 'a minute' : `${Math.round(took / 60)} minutes`}`
+          : `about ${round(took / 3600, 1)} hours`,
+    twice = dim === 2 && spec.output && spec.robust && spec.stress > 0 && spec.filter / grid.h >= 3 - 1e-9,
+    both = time(twice ? 2 * seconds : seconds);
   const across = dim === 3 ? `${grid.nx} × ${grid.ny} × ${grid.nz}` : `${grid.nx} × ${grid.ny}`;
   return {
     cells,
     steps,
     seconds,
     bytes,
-    line: `${across} cells (${cells.toLocaleString('en-GB')}), up to ${steps} steps: expect ${time} and ${mb(bytes)} of memory (on a laptop's eight cores; it stops sooner once it settles)`,
+    line: `${across} cells (${cells.toLocaleString('en-GB')}), up to ${steps} steps${twice ? ', and as many again if its limit leaves it in pieces' : ''}: expect ${time(seconds)}${both === time(seconds) ? '' : ` (${both} for both)`} and ${mb(bytes)} of memory (on a laptop's eight cores; it stops sooner once it settles)`,
   };
 }
 
