@@ -237,7 +237,9 @@ function mechanismHolds(spec, r) {
   assert.equal(hingeWarnings(r).length, drawn.corners || drawn.outline ? 1 : 0, JSON.stringify(r.warnings));
   const over = Math.max(peak, here.away) > limit * 1.02,
     said = strengthWarnings(r);
-  assert.equal(within, !over, `within ${within}: ${figures}`);
+  // (in pieces in that outline, it is never within its limit, whatever its cells read: issue #1082)
+  assert.equal(within, !over && shape.joined, `within ${within}: ${figures}`);
+  assert.equal(r.mechanism.joined, !drawn.corners && !drawn.outline, JSON.stringify(r.mechanism));
   assert.equal(said.length, over ? 1 : 0, `warned once when over, else not: ${JSON.stringify(r.warnings)}`);
   if (!over) return;
   const worst = here.away > limit * 1.02 ? here.away : peak,
@@ -282,9 +284,66 @@ test("a mechanism's force rests on its cells' centres where they read higher, an
   }
   const loose = inverter({ stress: high * 1.5 }),
     kept = optimise(loose);
-  assert.equal(kept.stress.within, true, 'under its limit by both');
+  assert.equal(kept.stress.within, !kept.stress.drawn.outline, 'under its limit by both');
   assert.ok(kept.stress.force > 10, `so it may be pushed harder: ${kept.stress.force} N`);
   mechanismHolds(loose, kept);
+});
+
+test('a mechanism in pieces as drawn is not within its limit, however low it reads, and says which cells to try', (t) => {
+  // The robust inverter on 1 mm cells against 5% (134 MPa): 2.9 MPa at its centres and 8.1 at its surface, but on Linux
+  // its cells meet only at corners and its outline is in pieces, and it said it was within its limit. Each of 13 such runs
+  // is in pieces, so the finer cells it names are the way out (3 cells across the filter's radius, or more)
+  const spec = inverter({ robust: true, strain: 0.05 }),
+    r = optimise(spec),
+    { joined, corners, outline, finer } = r.mechanism;
+  t.diagnostic(JSON.stringify({ joined, corners, outline, finer, within: r.stress.within }));
+  assert.ok(Math.max(r.stress.peak, r.stress.drawn.judged) < r.stress.limit, 'well under its limit by both readings');
+  mechanismHolds(spec, r);
+  // The same layout with no limit to read (or as good a one: such a loose limit hardly shapes it): it says so too
+  for (const one of [r, optimise(inverter({ robust: true }))]) {
+    const m = one.mechanism,
+      said = hingeWarnings(one);
+    assert.equal(m.joined, !(m.apart || m.corners || m.outline), JSON.stringify(m));
+    assert.equal(m.finer, m.joined ? undefined : 0.5);
+    assert.equal(said.length, m.joined ? 0 : 1, JSON.stringify(one.warnings));
+    if (!m.joined) assert.match(said[0], /Give it smaller cells, .*: 0\.5 mm$/);
+  }
+});
+
+test('a robust mechanism that its limit breaks into pieces is optimised again without holding it, on cells fine enough', (t) => {
+  // A filter of 3 cells, against springs of 5 N/mm. Held to 0.3%, on Linux its hinges stay grey and nothing solid joins
+  // the push to the output, so no force could be given. Without the limit it is one piece
+  const seen = [],
+    spec = inverter({
+      robust: true,
+      strain: 0.003,
+      filter: 3,
+      volume: 0.4,
+      steps: 330,
+      input_spring: 5,
+      output: { at: [39.5, 10], size: [1, 2], direction: [-1, 0], spring: 5 },
+    }),
+    r = optimise(spec, { onStep: (s) => seen.push([s.step, s.steps]) }),
+    { runs, held, force, limit } = r.stress;
+  t.diagnostic(JSON.stringify({ steps: r.steps, runs, held, force, ...r.mechanism }));
+  assert.ok(force > 0, `a force can be given: ${JSON.stringify(r.stress)}`);
+  assert.equal(r.mechanism.joined, true);
+  near(limit, 0.003 * 2680, 'reported against the limit asked');
+  mechanismHolds(spec, r);
+  assert.equal(r.steps, seen.length);
+  // (where another machine's first run is in one piece, it is kept, and there is no second)
+  if (!runs) return assert.ok(r.steps <= 330);
+  assert.deepEqual([runs, held], [2, null], 'the layout kept is the second, which held no limit');
+  assert.match(
+    r.warnings[0],
+    /^Held to its limit this mechanism came out in pieces, so it was optimised again without it/,
+  );
+  // The steps are told as one run's: the second's follow the first's
+  assert.deepEqual(
+    seen.map(([step]) => step),
+    seen.map((_, i) => i + 1),
+  );
+  assert.ok(seen.every(([step, steps]) => step <= steps) && r.steps > 330 / 2, JSON.stringify(seen.at(-1)));
 });
 
 test('a mechanism that comes apart as drawn gives no force or travel, and says why', () => {
@@ -304,6 +363,11 @@ test('a mechanism that comes apart as drawn gives no force or travel, and says w
     const r = optimise(inverter({ strain: 0.003, ...more }));
     assert.match(givesNone(r), why);
     assert.match(r.stress.drawn.apart, apart);
+    assert.deepEqual([r.mechanism.joined, r.mechanism.apart], [false, r.stress.drawn.apart]);
+    // With no limit it says so as well, in the words for that
+    const said = optimise(inverter(more)).warnings.filter((w) => /cannot be made as drawn/.test(w));
+    assert.equal(said.length, 1);
+    assert.match(said[0], /smaller cells \(0\.5 mm\)$/);
   }
 });
 

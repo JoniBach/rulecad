@@ -418,13 +418,19 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
       `  as drawn, peak stress ${sig(d.peak)} MPa at the cells' centres, ${sig(d.surface)} MPa at its surface${at(d.at)} (what cad check's min_safety reads)${d.beside ? `, beside ${d.beside === 'support' ? 'a support' : 'the load'}, where stress at a support or load acting on a few points reads higher the smaller the cells (away from supports and loads: ${d.away ? `${sig(d.away.stress)} MPa${at(d.away.at)}` : 'every cell is beside one'})` : ''}`,
     );
     if (r.mechanism) {
-      if (r.stress.within === false) console.log(`  warning: ${strengthLine(r)}`);
-      if (!d.apart && (d.corners || d.outline)) console.log(`  warning: ${hingeLine(d)}`);
+      if (r.stress.force == null || Math.max(r.stress.peak, d.judged) > r.stress.limit * 1.02)
+        console.log(`  warning: ${strengthLine(r)}`);
     } else if (r.stress.within === false && d.judged > r.stress.limit * 1.02)
       console.log(
         `  warning: as drawn, the part reads ${sig(d.judged)} MPa at its surface${d.beside && d.away ? ' away from supports and loads' : ''}, ${sig((d.judged / r.stress.limit - 1) * 100)}% over the limit of ${sig(r.stress.limit)} MPa${r.stress.runs > 1 ? `, after ${r.stress.runs} runs holding the cells' centres lower` : ''}: give a lower limit or a smaller cell, and check the part with cad check (min_safety) before making it`,
       );
   }
+  // How a mechanism is joined, with a limit or without (one apart under a limit has just been said to be, above)
+  if (r.mechanism?.joined === false && !(r.stress && r.mechanism.apart)) console.log(`  warning: ${hingeLine(r)}`);
+  if (r.mechanism && r.stress?.held === null)
+    console.log(
+      `  optimised twice: held to the limit it came out in pieces, so this layout was optimised without it, and the limit only decides the push it may be given`,
+    );
   if (r.stress?.copies)
     console.log(
       `  made a little thin, peak stress ${sig(r.stress.copies.eroded)} MPa; a little thick, ${sig(r.stress.copies.dilated)} MPa${Math.max(r.stress.copies.eroded, r.stress.copies.dilated) > r.stress.limit * 1.02 ? ` (over the limit: ${p.problem?.robust ? 'a smaller cell or a looser limit' : 'give the problem robust: true'})` : ''}`,
@@ -478,28 +484,39 @@ const overLimit = (r) =>
       ? r.stress.drawn.apart === 'support'
         ? ', held by its springs alone'
         : ', in pieces as drawn'
-      : ', over it at its push';
+      : r.stress.drawn.outline
+        ? ', in pieces as drawn'
+        : ', over it at its push';
 // A mechanism over its limit at its input force (topopt's stress.within false): by which reading, by how much, and the
 // push it may be given; or in pieces as drawn, so that no push can be given
 function strengthLine(r) {
   const { peak, limit, force, travel, drawn } = r.stress;
   if (force == null) {
-    const loose = {
-      push: 'the part comes apart: nothing is solid where it is pushed, so its surface stress says nothing',
-      output: 'the part comes apart: its push is not joined to its output, so its surface stress says nothing',
-      support: 'the push is not joined to a support, so only the springs hold the part',
-    }[drawn.apart];
-    return `as drawn, ${loose ?? 'no stress can be read in the part'}. No safe push is given: give it more steps, a larger volume or a smaller cell`;
+    const loose =
+      drawn.apart && LOOSE[drawn.apart] + (drawn.apart === 'support' ? '' : ', so its surface stress says nothing');
+    return `as drawn, ${loose ?? 'no stress can be read in the part'}. No safe push is given: give it more steps, a larger volume or a smaller cell${smallerCell(r)}`;
   }
   const surface = drawn.judged > limit * 1.02,
     figure = surface ? drawn.judged : peak;
   return `at its input force it is over its limit: ${surface ? `as drawn, the part reads ${sig(figure)} MPa at its surface${drawn.beside && drawn.away ? ' away from supports and loads' : ''}` : `the part reads ${sig(figure)} MPa at its cells' centres`}, ${sig((figure / limit - 1) * 100)}% over the limit of ${sig(limit)} MPa. Push it with no more than ${sig(force)} N, its output then ${sig(travel)} mm along, and check the part with cad check (min_safety) before making it`;
 }
-// A mechanism whose cells hold together where the part made from them may not (topopt's drawn.corners and drawn.outline)
-const hingeLine = ({ corners, outline }) =>
-  outline
-    ? `the shape drawn from it comes apart: ${corners ? 'it is joined only where cells meet at a corner, a hinge of no width' : 'a bar one cell thick joins it, drawn thinner than its cells or not at all'}. The push above is read on the cells, held together there, and not on that shape: give it a smaller cell, look for loose pieces, and do not trust the push for a part made from it`
-    : 'it is joined only where cells meet at a corner, a hinge of no width, where the stress grows as the cells shrink: it may take much less than the push above, so check the part on finer cells before making it';
+const LOOSE = {
+  push: 'the part comes apart: nothing is solid where it is pushed',
+  output: 'the part comes apart: its push is not joined to its output',
+  support: 'the push is not joined to a support, so only the springs hold the part',
+};
+// The cell size topopt says to try where a mechanism is not joined
+const smallerCell = (r) => (r.mechanism.finer ? ` ("cell": ${r.mechanism.finer})` : '');
+// A mechanism whose cells hold together where the part made from them may not, or that comes apart (topopt's
+// mechanism.joined false, with apart, corners or outline)
+function hingeLine(r) {
+  const { apart, corners, outline } = r.mechanism,
+    give = `give it a smaller cell${smallerCell(r)}, so that a hinge is three or more across`;
+  if (apart) return `as drawn, ${LOOSE[apart]}: give it more steps, a larger volume or a smaller cell${smallerCell(r)}`;
+  if (!outline)
+    return `it is joined only where cells meet at a corner, a hinge of no width, where the stress grows as the cells shrink${r.stress ? ', so it may take much less than the push above' : ''}: ${give}`;
+  return `the shape drawn from it comes apart: ${corners ? 'it is joined only where cells meet at a corner, a hinge of no width' : 'a bar one cell thick joins it, drawn thinner than its cells or not at all'}. ${r.stress ? 'It does not count as within its limit, and the push above is read on the cells, held together there, not on that shape: do not trust it for a part made from it. ' : ''}${give[0].toUpperCase()}${give.slice(1)}`;
+}
 // How a milled or cast result is made, and its undercuts (none, unless an avoid region or the space's own shape sits
 // behind material: the optimiser keeps every cell as solid as those on its way out, but can't fill a cell it mustn't)
 function processLine(r) {

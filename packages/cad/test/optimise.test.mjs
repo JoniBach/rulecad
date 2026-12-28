@@ -454,9 +454,11 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
       ['kept', { stress: 1000 }, true],
       ['over', { stress: 1 }, false],
     ]) {
-      const { text, json: s } = says(name, { steps: 300, ...more }),
+      const { text, json: s, mechanism } = says(name, { steps: 300, ...more }),
         most = Math.max(s.peak, s.drawn.judged);
-      assert.equal(s.within, within, JSON.stringify(s));
+      // (in pieces as drawn it is never within its limit: issue #1082)
+      assert.equal(s.within, within && !s.drawn.outline, JSON.stringify(s));
+      assert.equal(mechanism.joined, !(s.drawn.corners || s.drawn.outline), JSON.stringify(mechanism));
       assert.ok(Math.abs(s.force - (10 * s.limit) / most) < 1e-9 * s.force, JSON.stringify(s));
       assert.ok(
         text.includes(
@@ -503,7 +505,9 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
       { travel, firstTravel, barelyMoves } = little.mechanism;
     assert.ok(travel > firstTravel && travel < 4 * firstTravel, JSON.stringify(little.mechanism));
     assert.equal(barelyMoves, true);
-    const [, times, first] = little.text.match(/barely moves: its output travels only ([\d.]+) times the ([\d.e-]+) mm/);
+    const [, times, first] = little.text.match(
+      /barely moves: its output travels only ([\d.]+) times the ([\d.e-]+) mm/,
+    );
     assert.deepEqual([times, first], [travel / firstTravel, firstTravel].map(three));
   } finally {
     done();
@@ -1093,6 +1097,36 @@ test('a robust problem: cad optimise reports the design made a little thin and a
     const out = cad('optimise', 'mech/robust');
     assert.match(out, /made a little thin, its output moves [\d.e-]+ mm; a little thick, [\d.e-]+ mm/);
     assert.match(out, /made a little thin, peak stress [\d.e-]+ MPa; a little thick, [\d.e-]+ MPa/);
+    // A mechanism says how it is joined with a limit or without, and which cells to try: --json gives joined and finer. One
+    // whose drawn shape is in pieces is never within its limit, however far under it its cells read (issue #1082: the
+    // robust inverter on 1 mm cells was within a limit of 5%, and in pieces)
+    const joining = (name, more) => {
+      fs.writeFileSync(
+        path.join(project, 'problems', `${name}.json`),
+        JSON.stringify({ ...inverter, steps: 400, robust: true, ...more }),
+      );
+      const text = cad('optimise', `mech/${name}`),
+        { mechanism, stress } = JSON.parse(cad('optimise', `mech/${name}`, '--json')),
+        said = text
+          .split('\n')
+          .filter((l) => /warning: (the shape drawn from it|it is joined only|as drawn, the)/.test(l));
+      assert.equal(said.length, mechanism.joined ? 0 : 1, text);
+      if (!mechanism.joined) {
+        assert.equal(mechanism.finer, 0.5);
+        assert.match(said[0], /smaller cell \("cell": 0\.5\)/);
+      }
+      return { text, mechanism, stress };
+    };
+    const loose = joining('loose', { strain: 0.05 });
+    assert.ok(
+      Math.max(loose.stress.peak, loose.stress.drawn.judged) < loose.stress.limit,
+      JSON.stringify(loose.stress),
+    );
+    assert.equal(loose.stress.within, !loose.mechanism.outline, JSON.stringify(loose.stress));
+    assert.doesNotMatch(loose.text, /over its limit/);
+    const { text: unlimitedText, stress: none } = joining('settled', {});
+    assert.equal(none, undefined);
+    assert.doesNotMatch(unlimitedText, /within its limit|the push above/);
     // Its steps ran out. For a robust mechanism under a limit more steps may not settle it, and it says so (issue #1031:
     // the README's example did not settle at any number up to 1500, and its travel mostly fell as they rose); a robust
     // mechanism with no limit, and one under a limit without robust, are told to raise them as every other run is
