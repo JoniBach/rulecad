@@ -20,8 +20,8 @@
 // "bundles"). Before any of that, a dry run or a real one asks npm for the versions of every package an internal range
 // names, and refuses a range whose lowest version npm does not have. The example workspaces (examples/<name>/
 // package.json) are not packages and are never released, but each names the kit's packages it installs when copied out
-// of the repository: their ranges on a released package are raised too (EXAMPLES), and their floors checked with the
-// rest. Then the lockfile (npm install), unless --no-install: that takes the npm the workflows use, so a release under
+// of the repository: their ranges on a released package, and on what it needs beside it, are raised too (EXAMPLES), and
+// their floors checked with the rest. Then the lockfile (npm install), unless --no-install: that takes the npm the workflows use, so a release under
 // another stops before it writes anything (issue #1006). --dry-run writes nothing and says what it would do.
 // Any other option is refused before anything is read or written, and --help only prints the usage (an agent once ran
 // it with --help to read the usage, and it made a real release).
@@ -390,7 +390,10 @@ export const PINS = [
 
 // The folder of the example workspaces, each with a package.json that installs the kit (examples/bench, say). They are
 // not workspaces of the repository, so npm never raises their ranges: without the release doing it, a copied example
-// installed the kit as it was when its range was last written by hand (issue #442).
+// installed the kit as it was when its range was last written by hand (issue #442). An example also lists what the kit's
+// packages leave to the workspace, their peers (manifold-3d): where a released package's peer range no longer takes the
+// example's, the example takes the package's, with the release and not before it, as npm refuses the two together, and
+// a copied example installs the released packages (issue #1049).
 export const EXAMPLES = 'examples';
 
 /**
@@ -621,6 +624,13 @@ export function release(root, { write = false, pins = PINS } = {}) {
           `${where} (${r.section}) gives ${r.name} the range ${r.range}, which does not allow its new version ${to.get(dd)}, and the release script raises only ^x.y.z, ~x.y.z and exact ranges: nothing was changed. Write the range as one of those, or widen it by hand, then run the release again.`,
         );
       list.push({ ...r, to: range });
+      for (const [peer, wanted] of Object.entries(pkgs.get(dd).json.peerDependencies ?? {})) {
+        const section = SECTIONS.find((x) => e.json[x]?.[peer]),
+          has = section && e.json[section][peer];
+        if (names.has(peer) || !has || list.some((x) => x.name === peer)) continue;
+        if (!rangeFloors(has).every((floor) => floor && satisfies(floor, wanted)))
+          list.push({ section, name: peer, range: has, to: wanted });
+      }
     }
     return { ...e, where, raises: list };
   });
