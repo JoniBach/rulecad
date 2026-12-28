@@ -1,11 +1,12 @@
 // cad's tests of two small edits that wrote what the next cad check refuses, or what a printer cannot use (issue
 // #868): cad plates named a plate without looking for an object of that name, and a filament could be given AMS slot
-// 99 or 0. And cad plates wrote over, or removed, an assembly it had not made (issue #998). The shared helpers are in
-// ./helpers.mjs.
+// 99 or 0. And cad plates wrote over, or removed, an assembly it had not made (issue #998), and packed a plate edited
+// by hand again whenever any file of the project changed (issue #1106). The shared helpers are in ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { shapeOf } from '../lib/plate-record.mjs';
 import { workspace, object, write, BOX } from './helpers.mjs';
 
 // A project, home, with a block, an assembly of it (box) and two filaments
@@ -104,7 +105,7 @@ test('cad plates: a plate nothing on which has changed is written under a free n
     const names = () => cad.json('plates', 'home/box', '--json').plates.map((p) => p.name);
     assert.deepEqual(names(), ['box-base-1']);
     const file = path.join(ws, 'projects/home/assemblies/box-base-1.json');
-    names(); // (the first run copies the printer's rule set in, so the plate is packed again once more)
+    names();
     const was = fs.statSync(file).mtimeMs;
     names();
     assert.equal(fs.statSync(file).mtimeMs, was, 'the plate stands: nothing on it has changed');
@@ -248,7 +249,6 @@ test('cad plates: a plate with an item added by hand stands, as edited, until a 
   try {
     home(ws);
     names(cad);
-    names(cad); // (the first run copies the printer's rule set in: the plate is settled from here)
     const plate = JSON.parse(held(ws)['box-base-1.json']);
     plate.items.push({ id: 'extra', object: 'block', at: [60, 60, 0] });
     write(ws, 'projects/home/assemblies/box-base-1.json', plate);
@@ -258,6 +258,442 @@ test('cad plates: a plate with an item added by hand stands, as edited, until a 
   } finally {
     done();
   }
+});
+
+// ---------- plates edited by hand (issue #1106) ----------
+// The project home with a second part, a lid as big as asked, both in the assembly box; and its plates' files read and edited
+function pair(ws, { side = 20, second = true } = {}) {
+  home(ws);
+  object(ws, 'home/lid', { variables: { ...block.variables, w: mm(side, 'Width'), d: mm(side, 'Depth') } }, BOX);
+  if (side > 100)
+    object(ws, 'home/block', { variables: { ...block.variables, w: mm(side, 'Width'), d: mm(side, 'Depth') } }, BOX);
+  if (second) both(ws);
+}
+const both = (ws, change = (a) => a) =>
+  write(
+    ws,
+    'projects/home/assemblies/box.json',
+    change({
+      title: 'Box',
+      kind: 'fit',
+      items: [
+        { id: 'block', object: 'block' },
+        { id: 'lid', object: 'lid', at: [300, 0, 0] },
+      ],
+    }),
+  );
+const at = (ws, name) => path.join(ws, `projects/home/assemblies/${name}.json`);
+// (written as a person's editor might, not as cad writes it, so a file that is written again shows)
+function edit(ws, name, change) {
+  const plate = JSON.parse(fs.readFileSync(at(ws, name), 'utf8'));
+  change(plate);
+  const text = `${JSON.stringify(plate, null, 4)}\n\n`;
+  fs.writeFileSync(at(ws, name), text);
+  return text;
+}
+const read = (ws, name) => fs.readFileSync(at(ws, name), 'utf8');
+const item = (plate, id) => plate.items.find((x) => x.id === id);
+const rule = (ws, name, value) => {
+  const file = path.join(ws, 'rules/x1c.json'),
+    set = JSON.parse(fs.readFileSync(file, 'utf8'));
+  set.rules[name].value = value;
+  fs.writeFileSync(file, JSON.stringify(set, null, 2));
+};
+const run = (cad, ...more) => cad.json('plates', 'home/box', ...more, '--json');
+
+test('cad plates: a plate edited by hand stands as edited while anything else in the project comes, changes or goes', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws);
+    run(cad);
+    // moved, turned, and a copy added
+    const mine = edit(ws, 'box-base-1', (p) => {
+      item(p, 'block').at = [-60, -60, 0];
+      item(p, 'lid').rotate = [0, 0, 90];
+      p.items.push({ id: 'spare', object: 'block', at: [60, 60, 0] });
+    });
+    const other = (name) => at(ws, name),
+      project = path.join(ws, 'projects/home');
+    const steps = {
+      'an assembly is added': () => write(ws, 'projects/home/assemblies/other.json', { title: 'Other', items: [] }),
+      'it is renamed': () => fs.renameSync(other('other'), other('another')),
+      'it is removed': () => fs.rmSync(other('another')),
+      'an object is added': () => object(ws, 'home/peg', block, BOX),
+      'it is renamed ': () => {
+        for (const end of ['js', 'json'])
+          fs.renameSync(path.join(project, `objects/peg.${end}`), path.join(project, `objects/pin.${end}`));
+      },
+      'it is removed ': () => {
+        for (const end of ['js', 'json']) fs.rmSync(path.join(project, `objects/pin.${end}`));
+      },
+      'a note is written, and the part has a new title': () => {
+        fs.writeFileSync(path.join(project, 'NOTES.md'), 'Printed on Tuesday.\n');
+        const file = path.join(project, 'objects/block.json');
+        fs.writeFileSync(
+          file,
+          JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), title: 'Another title' }),
+        );
+      },
+      'the assembly places its parts elsewhere': () =>
+        both(ws, (a) => ({ ...a, items: a.items.map((x) => ({ ...x, at: [0, 90, 5] })).reverse() })),
+    };
+    for (const [what, change] of Object.entries(steps)) {
+      change();
+      const r = run(cad);
+      assert.equal(read(ws, 'box-base-1'), mine, `${what}: the edit is there, byte for byte`);
+      assert.deepEqual([r.repacked, r.removed, r.kept, r.off], [[], [], [], []], what);
+      assert.deepEqual(
+        r.plates.map((p) => [p.name, p.stood, p.edited, p.parts.map((x) => x.id)]),
+        [['box-base-1', true, true, ['block', 'lid']]],
+        what,
+      );
+    }
+    assert.match(cad('plates', 'home/box'), /box-base-1 \(as edited by hand\)/);
+  } finally {
+    done();
+  }
+});
+
+test('cad plates and cad kit: an edited plate on which a part changes is packed again, and kept under a name of its own', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws);
+    run(cad);
+    const kept = (n) => path.join(ws, `projects/home/assemblies/edited/box-base-1-edited-${n}.json`),
+      move = (x) => edit(ws, 'box-base-1', (p) => (item(p, 'lid').at = [x, 60, 0]));
+    // a plate as cad wrote it is packed again with nothing kept
+    cad('set', 'home/block', 'h=12');
+    assert.deepEqual([run(cad)].map((r) => [r.repacked, r.kept])[0], [['box-base-1'], []]);
+    assert.ok(!fs.existsSync(path.dirname(kept(1))));
+    // the name taken by a file of the person's own is passed over, and that file left
+    write(ws, 'projects/home/assemblies/edited/Box-Base-1-Edited-1.json', 'mine');
+    const first = move(60);
+    cad('set', 'home/block', 'h=14');
+    const said = cad('plates', 'home/box');
+    assert.match(said, /box-base-1 was edited by hand, and could not stand: block has changed/);
+    assert.match(said, /kept as it was in projects.home.assemblies.edited.box-base-1-edited-2\.json/);
+    assert.equal(fs.readFileSync(kept(2), 'utf8'), first, 'the edited plate, byte for byte');
+    assert.notDeepEqual(item(JSON.parse(read(ws, 'box-base-1')), 'lid').at, [60, 60, 0]);
+    // the next time, another name; --json names both. And the assembly's own values for the part count as the part
+    const second = move(50);
+    both(ws, (a) => ({ ...a, items: a.items.map((x) => (x.id === 'lid' ? { ...x, set: { h: 7 } } : x)) }));
+    const r = run(cad);
+    assert.deepEqual(
+      r.kept.map((k) => ({ ...k, file: k.file.replaceAll('\\', '/') })),
+      [
+        {
+          plate: 'box-base-1',
+          file: 'projects/home/assemblies/edited/box-base-1-edited-3.json',
+          why: 'lid has changed',
+          edited: true,
+        },
+      ],
+    );
+    assert.deepEqual([r.repacked, r.removed], [['box-base-1'], []]);
+    // cad kit keeps one the same way, here with every part of the plate gone to another plastic
+    const third = move(40);
+    cad('set', 'home', 'material=PETG');
+    const kit = cad.json('kit', 'home/box', '--json');
+    assert.deepEqual(
+      kit.kept.map((k) => [k.plate, k.why]),
+      [['box-base-1', 'block is now in petg']],
+    );
+    assert.deepEqual(
+      [2, 3, 4].map((n) => fs.readFileSync(kept(n), 'utf8')),
+      [first, second, third],
+      'none is written over',
+    );
+    assert.equal(fs.readFileSync(path.join(path.dirname(kept(1)), 'Box-Base-1-Edited-1.json'), 'utf8').trim(), 'mine');
+    // the kept ones are no assemblies of the project, so nothing on them is counted beside the plate in their place
+    assert.deepEqual(
+      assemblies(ws).filter((f) => f.endsWith('.json')),
+      ['box-base-1.json', 'box.json'],
+    );
+    assert.equal(cad.run('check', 'home/box-base-1-edited-2').status, 1, 'a kept plate is not one cad check knows');
+    // moved back into assemblies/, one is the person's own, and is left alone
+    fs.renameSync(kept(4), at(ws, 'box-base-1-edited-4'));
+    cad('set', 'home/block', 'h=16');
+    run(cad);
+    assert.equal(read(ws, 'box-base-1-edited-4'), third);
+  } finally {
+    done();
+  }
+});
+
+test('cad plates: a part taken off a plate by hand, or moved to another, is packed on no plate twice, and is followed where it went', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws, { side: 150 }); // (a plate each)
+    assert.deepEqual(
+      run(cad).plates.map((p) => [p.name, p.parts.map((x) => x.id)]),
+      [
+        ['box-base-1', ['block']],
+        ['box-base-2', ['lid']],
+      ],
+    );
+    const on = (r) => r.plates.map((p) => [p.name, p.parts.map((x) => x.id)]);
+    // smaller now, so both fit on one
+    for (const name of ['block', 'lid']) cad('set', `home/${name}`, 'w=40', 'd=40');
+    run(cad);
+    assert.deepEqual(on(run(cad)), [['box-base-1', ['block', 'lid']]]);
+    // the lid taken off: it is on no plate, which is said, and another change does not bring it back
+    edit(ws, 'box-base-1', (p) => p.items.splice(p.items.indexOf(item(p, 'lid')), 1));
+    write(ws, 'projects/home/assemblies/other.json', { title: 'Other', items: [] });
+    let r = run(cad);
+    assert.deepEqual([on(r), r.off], [[['box-base-1', ['block']]], [{ part: 'lid', plate: 'box-base-1' }]]);
+    assert.match(cad('plates', 'home/box'), /lid is on no plate: it was taken off box-base-1 by hand/);
+    // nor does a change to the lid itself, which is not on the plate; one to the block packs the plate again, whole
+    cad('set', 'home/lid', 'h=12');
+    const without = read(ws, 'box-base-1');
+    r = run(cad);
+    assert.deepEqual([on(r), r.repacked, read(ws, 'box-base-1')], [[['box-base-1', ['block']]], [], without]);
+    cad('set', 'home/block', 'h=12');
+    r = run(cad);
+    assert.deepEqual([on(r), r.off, r.kept.length], [[['box-base-1', ['block', 'lid']]], [], 1]);
+    // a part new to the assembly that a person puts on the plate themselves is not packed on a second one
+    object(ws, 'home/peg', block, BOX);
+    const three = (a) => ({ ...a, items: [...a.items, { id: 'peg', object: 'peg', at: [0, 300, 0] }] });
+    both(ws, three);
+    const placed = edit(ws, 'box-base-1', (p) => p.items.push({ id: 'peg', object: 'peg', at: [80, 80, 0] }));
+    r = run(cad);
+    assert.deepEqual(on(r), [['box-base-1', ['block', 'lid', 'peg']]]);
+    assert.deepEqual(JSON.parse(read(ws, 'box-base-1')).items, JSON.parse(placed).items);
+    // and is followed from then on
+    cad('set', 'home/peg', 'h=12');
+    assert.deepEqual(
+      run(cad).kept.map((k) => k.why),
+      ['peg has changed'],
+    );
+  } finally {
+    done();
+  }
+});
+
+test('cad plates: a part moved by hand from one plate to the other stays there, and the emptied plate goes', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws, { side: 120 });
+    // (two of 120 mm go two to a bed's width with none to spare for a third: here, one more part makes a second plate)
+    const items = ['a', 'b', 'c', 'd', 'e'].map((id, n) => ({ id, object: 'block', at: [n * 200, 0, 0] }));
+    both(ws, (a) => ({ ...a, items }));
+    const on = (r) => r.plates.map((p) => [p.name, p.parts.map((x) => x.id).join('')]);
+    assert.deepEqual(on(run(cad)), [
+      ['box-base-1', 'abcd'],
+      ['box-base-2', 'e'],
+    ]);
+    // d and e change places: neither plate is packed again
+    const swap = (from, to) => (p) => {
+      const i = p.items.findIndex((x) => x.id === from);
+      p.items[i] = { ...p.items[i], id: to };
+    };
+    edit(ws, 'box-base-1', swap('d', 'e'));
+    edit(ws, 'box-base-2', swap('e', 'd'));
+    let r = run(cad);
+    assert.deepEqual(
+      [on(r), r.repacked, r.kept, r.off],
+      [
+        [
+          ['box-base-1', 'abce'],
+          ['box-base-2', 'd'],
+        ],
+        [],
+        [],
+        [],
+      ],
+    );
+    // d goes back beside e, off the bed's edge by its own size, and box-base-2 is left with nothing: it goes
+    edit(ws, 'box-base-2', (p) => (p.items = []));
+    edit(ws, 'box-base-1', (p) => p.items.push({ id: 'd', object: 'block', at: [0, 0, 20] }));
+    r = run(cad);
+    assert.deepEqual([on(r), r.removed, r.kept], [[['box-base-1', 'abced']], ['box-base-2'], []]);
+    // a change to d alone is now a change to box-base-1
+    both(ws, (a) => ({ ...a, items: items.map((x) => (x.id === 'd' ? { ...x, set: { h: 5 } } : x)) }));
+    r = run(cad);
+    assert.deepEqual(
+      r.kept.map((k) => [k.plate, k.why]),
+      [['box-base-1', 'd has changed']],
+    );
+    assert.deepEqual(
+      on(r)
+        .map(([, ids]) => [...ids].sort().join(''))
+        .join('')
+        .split('')
+        .sort()
+        .join(''),
+      'abcde',
+    );
+  } finally {
+    done();
+  }
+});
+
+test('cad plates: with another printer or another gap, an edited plate stands while it fits the bed, and is checked again', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws);
+    const first = JSON.parse((run(cad), read(ws, 'box-base-1')));
+    // a plate as cad wrote it is laid out again for the bed there is now
+    rule(ws, 'bed', 240);
+    let r = run(cad);
+    assert.deepEqual([r.repacked, r.kept], [['box-base-1'], []]);
+    assert.notDeepEqual(JSON.parse(read(ws, 'box-base-1')).items, first.items);
+    assert.deepEqual(run(cad).repacked, []);
+    // an edited one stands on a bed it fits, and its checks are run for that printer; with none changed they are not
+    const mine = edit(ws, 'box-base-1', (p) => {
+      item(p, 'block').at = [-50, -50, 0];
+      item(p, 'lid').at = [80, 80, 0];
+    });
+    assert.deepEqual(run(cad).checks, []);
+    rule(ws, 'bed', 200);
+    r = run(cad);
+    assert.equal(read(ws, 'box-base-1'), mine);
+    assert.deepEqual([r.repacked, r.kept, r.checks.map((c) => c.name)], [[], [], ['box-base-1']]);
+    // a wider gap the printer asks for: the same
+    rule(ws, 'print_gap', 2);
+    r = run(cad);
+    assert.ok(r.gap > 2);
+    assert.equal(read(ws, 'box-base-1'), mine);
+    // on a bed it does not fit, it is packed again and kept
+    rule(ws, 'bed', 170);
+    r = run(cad);
+    assert.deepEqual(
+      r.kept.map((k) => k.why),
+      ['lid is off the 170 mm bed'],
+    );
+    // and a gap asked for on the command line is given: that is what was asked
+    edit(ws, 'box-base-1', (p) => (item(p, 'lid').at = [50, 50, 0]));
+    r = run(cad, '--gap', '7');
+    assert.deepEqual(
+      r.kept.map((k) => k.why),
+      ['the gap is now 7 mm'],
+    );
+    // another printer that draws the parts the same, and whose bed takes the plate
+    edit(ws, 'box-base-1', (p) => p.items.forEach((x, n) => (x.at = [n * 50, 0, 0])));
+    cad('set', 'home', 'printer=mk4');
+    r = run(cad);
+    assert.equal(r.bed, 210);
+    assert.deepEqual([r.repacked, r.kept], [[], []]);
+  } finally {
+    done();
+  }
+});
+
+test('cad plates: an edited plate whose name an object takes is moved to a free name as it is', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws);
+    run(cad);
+    const mine = edit(ws, 'box-base-1', (p) => (item(p, 'lid').at = [60, 60, 0]));
+    object(ws, 'home/box-base-1', block, BOX);
+    const r = run(cad);
+    assert.deepEqual(
+      [r.plates.map((p) => p.name), r.renamed, r.removed, r.kept],
+      [['box-base-2'], [{ from: 'box-base-1', to: 'box-base-2' }], ['box-base-1'], []],
+    );
+    assert.deepEqual(assemblies(ws), ['box-base-2.json', 'box.json']);
+    assert.equal(read(ws, 'box-base-2'), mine);
+  } finally {
+    done();
+  }
+});
+
+// A plate as cad 0.30 and earlier left it: each part by its build's hash, and no word of the bed or of what was written
+function olden(ws, name, change = () => {}) {
+  return edit(ws, name, (p) => {
+    const { of, filament, material, gap, parts } = p.packed;
+    p.note = `Generated by cad plates from ${of}. Hand edits are replaced when a part on it changes.`;
+    p.packed = {
+      of,
+      filament,
+      material,
+      gap,
+      parts: Object.fromEntries(Object.keys(parts).map((id) => [id, 'a1'.repeat(32)])),
+    };
+    change(p);
+  });
+}
+const but = (text) => {
+  const { packed: _, ...rest } = JSON.parse(text);
+  return rest;
+};
+
+test('cad plates: a plate from an earlier cad stands on the first run, edited or not, and is given the record it lacks', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws);
+    run(cad);
+    // as that cad packed it: nothing but "packed" is touched, and once a part changes nothing is kept
+    let was = olden(ws, 'box-base-1');
+    let r = run(cad);
+    assert.deepEqual([r.repacked, r.kept, r.plates[0].stood], [[], [], true]);
+    assert.deepEqual(but(read(ws, 'box-base-1')), but(was));
+    assert.ok(read(ws, 'box-base-1').startsWith(was.slice(0, was.indexOf('"packed"'))), 'as it was written');
+    const settled = read(ws, 'box-base-1');
+    run(cad);
+    assert.equal(read(ws, 'box-base-1'), settled, 'once');
+    cad('set', 'home/block', 'h=12');
+    r = run(cad);
+    assert.deepEqual([r.repacked, r.kept], [['box-base-1'], []]);
+    // edited, it stands too; cad cannot tell that it was, so once a part changes it is kept, and that is said
+    was = olden(ws, 'box-base-1', (p) => (item(p, 'lid').at = [60, 60, 0]));
+    r = run(cad);
+    assert.deepEqual([r.repacked, r.kept], [[], []]);
+    assert.deepEqual(but(read(ws, 'box-base-1')), but(was));
+    cad('set', 'home/block', 'h=14');
+    r = run(cad);
+    assert.deepEqual(
+      r.kept.map((k) => [k.plate, k.why, k.edited]),
+      [['box-base-1', 'block has changed', null]],
+    );
+    // where the assembly has given the part other values since, or a part no longer has its room, it is packed again
+    olden(ws, 'box-base-1');
+    both(ws, (a) => ({ ...a, items: a.items.map((x) => ({ ...x, set: { h: 7 } })) }));
+    assert.deepEqual(
+      run(cad).kept.map((k) => k.why),
+      ['block has changed'],
+    );
+    olden(ws, 'box-base-1', (p) => p.items.forEach((x, n) => (x.at = [n * 35, 0, 0])));
+    cad('set', 'home/block', 'w=60', 'd=60');
+    assert.deepEqual(
+      run(cad).kept.map((k) => k.why),
+      ['its parts are now too near each other'],
+    );
+  } finally {
+    done();
+  }
+});
+
+test('what a plate remembers a part by: its shape, whatever order it is built in, and how the plate names it', () => {
+  const faces = [
+      [
+        [0, 0, 0],
+        [1, 0, 0],
+        [0, 1, 0],
+      ],
+      [
+        [0, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+    ],
+    part = { object: 'block', set: { w: 1, h: 2 }, filament: 'base' },
+    was = shapeOf(part, [{ triangles: faces }]);
+  assert.equal(
+    shapeOf({ ...part, set: { h: 2, w: 1 }, variant: undefined }, [{ role: 'part', triangles: [...faces].reverse() }]),
+    was,
+  );
+  const nudged = (by) => faces.map((t) => t.map((v) => v.map((x) => x + by)));
+  assert.equal(shapeOf(part, [{ triangles: nudged(-1e-9) }]), was, 'a last figure rounded otherwise');
+  for (const [what, p, body] of [
+    ['a corner', part, { triangles: nudged(0.001) }],
+    ['a support', part, { triangles: faces, role: 'support' }],
+    ["a body's filament", part, { triangles: faces, filament: 'legend' }],
+    ['the filament', { ...part, filament: 'legend' }, { triangles: faces }],
+    ['a value', { ...part, set: { w: 1, h: 3 } }, { triangles: faces }],
+    ['the object', { ...part, object: 'lid' }, { triangles: faces }],
+    ['the variant', { ...part, variant: 'tall' }, { triangles: faces }],
+  ])
+    assert.notEqual(shapeOf(p, [body]), was, what);
 });
 
 test("a filament's AMS slot is a whole number from 1 to 16: cad set refuses 99 and 0, and cad check fails a file that holds one", () => {
