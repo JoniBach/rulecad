@@ -8,7 +8,8 @@ bump: minor
 - **`cad check` fails a `project.json` that does not match its schema.** It read the filaments alone, so a misspelt
   `"materal"` or `"printr"` was passed over, and every part was judged for the default plastic or printer. What newly
   fails, in the check of any object or assembly of the project: a key the schema does not list, a value of the wrong
-  kind (`"objects"` as text), a `version` that is no version, and a file with no `name`. `cad release` and `cad kit`,
+  kind (`"objects"` as text), a `version` that is no version, a file with no `name`, and an object listed
+  under a name `cad new` refuses (`nestedCase`: it takes lower case, digits and hyphens). `cad release` and `cad kit`,
   which need a passing check, are refused with it, and so is the check of an old release that holds such a file
   (#999).
 - **`cad remove <project>/<object> <variable>` refuses a variable the code reads in more ways than `v.<name>`.** It now
@@ -20,7 +21,8 @@ bump: minor
   function's own name.
 
 Upgrading: where `cad check` newly fails your `project.json`, correct the key it names. Move a note of your own to
-`"description"`, or to a file beside it. Nothing else has to change.
+`"description"`, or to a file beside it. To put an object's name right, rename its folder, its entry in
+`project.json`, and the `"object"` that names it in each assembly. Nothing else has to change.
 
 ### Fixed
 

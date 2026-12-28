@@ -56,11 +56,11 @@ test('sandbox imports: a bare import that climbs out of an allowed package is re
       dot: '@jscad/modeling/./src/index.js',
       // another package kept in the allowed one's own node_modules is not that package's file (refused before Node looks)
       nested: '@jscad/modeling/node_modules/graceful-fs/graceful-fs.js',
-      nestedCase: '@jscad/modeling/Node_Modules/graceful-fs/graceful-fs.js',
+      'nested-case': '@jscad/modeling/Node_Modules/graceful-fs/graceful-fs.js',
       // Windows drops a folder's trailing dots and spaces, and knows node_modules by a short name too: refused everywhere
-      trailingDot: '@jscad/modeling/node_modules./graceful-fs/graceful-fs.js',
-      trailingSpace: '@jscad/modeling/.. /.. /graceful-fs/graceful-fs.js',
-      shortName: '@jscad/modeling/NODE_M~1/graceful-fs/graceful-fs.js',
+      'trailing-dot': '@jscad/modeling/node_modules./graceful-fs/graceful-fs.js',
+      'trailing-space': '@jscad/modeling/.. /.. /graceful-fs/graceful-fs.js',
+      'short-name': '@jscad/modeling/NODE_M~1/graceful-fs/graceful-fs.js',
       empty: '@jscad/modeling//../graceful-fs/graceful-fs.js',
     };
     const said = Object.fromEntries(
