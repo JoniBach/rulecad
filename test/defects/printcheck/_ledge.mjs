@@ -86,8 +86,7 @@ export function ledgeCut(how, { apex = LEDGE.C, pieces = 8, times = 2 } = {}) {
 
 /**
  * The stepped block as triangles, its ledge cut `whole` or as a `fan` of `pieces` along each slanting edge (the cuts
- * that leave the held edge one edge, as the top of the wall under it is: #856 found that a ledge over a wall whose top
- * is cut in many pieces reads as a bridge, a fault of its own). The faces over the slanting edges share the cut's
+ * that leave the held edge one edge, as the top of the wall under it is: _curved-ledge.mjs cuts the wall too, #1011). The faces over the slanting edges share the cut's
  * points there, so the mesh stays closed.
  * @param {{ apex?: number[], fine?: boolean, pieces?: number }} [o]
  * @returns {P[][]}

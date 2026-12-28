@@ -47,6 +47,7 @@ const SUPPORTS = {
   'print.island': 'a point starting in mid-air',
   'print.overhang.sliced': 'layers out past the overhang limit',
   'print.breakaway': 'an underside printed onto the part below it',
+  'print.pieces': 'an underside printed onto the piece below it',
 };
 
 /**
@@ -227,7 +228,12 @@ export async function inPlaceChecks(b, printer, printed = [], o = {}) {
   const needs = printed.filter(
     (x) =>
       SUPPORTS[x.code] &&
-      (x.code === 'print.breakaway' ? x.level === 'pass' && x.values?.area > 0 : x.level === 'warn'),
+      // (however near the part below is: a gap too small to snip a support from is printcheck's warning, or a note)
+      (x.code === 'print.breakaway'
+        ? x.values?.area > 0
+        : x.code === 'print.pieces'
+          ? x.values?.drawn
+          : x.level === 'warn'),
   );
   for (const x of needs)
     f(
