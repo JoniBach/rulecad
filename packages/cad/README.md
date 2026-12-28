@@ -283,12 +283,20 @@ npx cad remove bench/rig x1 --with-refs                                      # a
 | `cad set <project>/<assembly> <address>=<value> …`                                                                                                         | A field. An address is an entry's id and a field (`x1.at`, `hinge.max`), an entry by its place (`joins.3.kind`, `fits.0.min`), or a field of the assembly's own (`title`, `frame.join`, `task.speed`); a key with a dot in it goes in brackets and quotes (`frame.supports["z1.a"]`)                                                                                                                    |
 | `cad move <project>/<assembly> <id> --at x,y,z \| --to <address> [--rotate x,y,z]`                                                                         | An item to a point or an address (a beam placed by its ends moves both ends, as one), or a guide to another face (`--to x4.top`) or along its own (`--at 40`)                                                                                                                                                                                                                                           |
 | `cad remove <project>/<assembly> <id \| list.n \| id.field> [--with-refs]`                                                                                 | An entry or a field; refused while other entries name it, listing them, unless `--with-refs` removes them too                                                                                                                                                                                                                                                                                           |
-| `cad remove <project>/<object> <variable>`                                                                                                                 | A variable of an object; refused while anything reads it (another variable, a variant, an anchor, its analysis, the shape's `v.<name>`, an assembly's item, expression or pose, another object that uses this one), listing each                                                                                                                                                                        |
+| `cad remove <project>/<object> <variable>`                                                                                                                 | A variable of an object; refused while anything reads it (another variable, a variant, an anchor, its analysis, the shape's code, an assembly's item, expression or pose, another object that uses this one), listing each (What reads a variable in code, below)                                                                                                                                                                        |
 
 A value is JSON where it is JSON (`8`, `true`, `[300, 300, 400]`, `{"kind": "bracket"}`), a list in brackets
 without quotes (`[1515-openbeam, 2020-misumi-hfs5]`), and otherwise text; quote one with brackets or spaces for the
 shell. A text standing where an object is asked for is its kind: `"join": "blind"` is `{ "kind": "blind" }`, so
 `"frame.join.screw=M5 button"` keeps the blind.
+
+**What reads a variable in code.** `cad remove` follows what `main(v)` is given through the design's `.js` and the files
+of its project it imports: `v.h`, `const { h } = v`, `main ({ h })`, a copy (`{ ...v.tray }`) and a function they are
+handed to. It names the file and line of each reader.
+
+Where it cannot follow them (all of `v` handed to a package's function, a key worked out as the design runs), it
+refuses too and says which line, as the variable may be read there. Where you can see that nothing there reads it, take
+the variable out of the `.json` by hand and run `cad check`.
 
 Each command keeps the file's layout, and checks the edit three ways before it writes anything:
 
@@ -1273,6 +1281,10 @@ What the check says before it builds anything:
   needs left out) is refused with its file and field before anything is built from it, and an assembly with two
   items, joints or wires of one id is refused naming both (`assembly.ids`). A key the schema does not list (a
   misspelling) fails `cad check` beside its other findings.
+- **`project.json` is held to its schema too:** `cad check` of an object or an assembly fails a fault anywhere in its
+  project's file, as `cad set <project>` refuses it. A misspelt `"materal"` would otherwise have every part judged for
+  the default plastic. cad reads nothing from a key of your own there: keep words in `"description"`, and anything else
+  in a file beside it.
 
 ## Stability
 

@@ -137,7 +137,7 @@ export const MINUTES = {
   'packages/cad/test/join-drop.test.mjs': 0.4,
   'packages/cad/test/machine-accel.test.mjs': 0.4,
   'packages/cad/test/own-part-guide.test.mjs': 0.4,
-  'packages/cad/test/plates-names.test.mjs': 0.4, // (an estimate, new with issue #868: 25 s here, beside other work)
+  'packages/cad/test/plates-names.test.mjs': 0.8, // (an estimate, longer with issue #998: 65 s here, beside other work)
   'packages/cad/test/rules-draft-printer.test.mjs': 0.4,
   'packages/cad/test/sandbox-linked-design.test.mjs': 0.4,
   'packages/cad/test/sandbox-reply.test.mjs': 0.4,
@@ -155,6 +155,7 @@ export const MINUTES = {
   'packages/cad/test/gear-mesh-addendum.test.mjs': 0.3, // (an estimate, new with issue #591: 16 s on a laptop)
   'packages/cad/test/links.test.mjs': 0.3,
   'packages/cad/test/names.test.mjs': 0.3,
+  'packages/cad/test/check-project-file.test.mjs': 0.3, // (an estimate, new with issue #999: 22 s here, beside other work)
   'packages/cad/test/overlap-seams.test.mjs': 0.3,
   'packages/cad/test/panel-clip-nut.test.mjs': 0.3,
   'packages/cad/test/program-limits.test.mjs': 0.3, // (an estimate, new with issue #812: 20 s on a laptop)
