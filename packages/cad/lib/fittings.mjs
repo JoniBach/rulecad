@@ -8,6 +8,7 @@ import path from '#path';
 import { env } from './env.mjs';
 import crypto from '#crypto';
 import * as frames from '@rulecad/frames';
+import { worstOf } from '@rulecad/frames/check';
 const { bracketModel, bracket, plateModel, plate } = frames;
 import { host, readJson, kitFile, resolveFrom } from './host.mjs';
 import { writeCacheFile, readCacheJson } from './cache-file.mjs';
@@ -1042,7 +1043,7 @@ function boughtFoot(o, f, frame, it) {
 // Where a foot's load comes from, in words: the support and the case that governs it, with the push where it is one
 function reactionSaid(R) {
   const where = `the frame's largest reaction at ${R.where}${R.by === 'point' ? `, the support nearest the point it is placed at${R.distance >= 0.05 ? `, ${mm(R.distance)} mm off` : ''}` : ''}`;
-  const kase = R.cases > 1 ? `${R.label}, the worst of its ${R.cases} load cases` : null;
+  const kase = R.cases > 1 ? `${R.said}, the worst of its ${R.cases} load cases` : null;
   const push = R.push
     ? `with frame.rack's push at the top, ${mm(R.push.F)} N ${R.push.name}, from ${R.push.loadFrom}${R.push.tips ? `, which tips the frame over (frame.tip): what it carries as it goes over` : ''}`
     : null;
@@ -1052,6 +1053,7 @@ const reactionRefs = (R, F) => ({
   support: R.where,
   reaction: F,
   case: R.label,
+  ...(R.joints?.length ? { joints: R.joints } : {}),
   ...(R.push ? { push: R.push.name } : {}),
   ...(R.by === 'point' ? { matched: R.distance } : {}),
 });
@@ -1068,7 +1070,7 @@ const unjudged = (frame, at, R) =>
 // The largest downward force the frame puts on the support a foot stands on (fm.feet: its beam end, or the support
 // nearest a foot placed by a point), over its cases, each alone and with the side push each way (frameChecks's
 // pushes): with the joins' springs, or with them rigid where that is more than a hundredth larger.
-// { force, where, label, cases, rigid, push, by, distance }; { miss } where a foot placed by a point is matched to no
+// { force, where, label (the pose), said (with the joints' loads in it), joints, cases, rigid, push, by, distance }; { miss } where a foot placed by a point is matched to no
 // support; null where the solve holds nothing there
 function reactionAt({ model: fm, results, pushes = [] }, id) {
   const ft = fm.feet?.get(id);
@@ -1080,18 +1082,20 @@ function reactionAt({ model: fm, results, pushes = [] }, id) {
   const down = (six) => -dot(six.slice(0, 3), fm.down), // (the support pushes up on the frame: the foot carries its opposite)
     most = (rigid) => {
       let best = null;
-      const take = (force, label, push) => {
-        if (!best || force > best.force) best = { force, where: ft.where, label, rigid, push };
+      const take = (force, x, push) => {
+        if (!best || force > best.force)
+          best = { force, where: ft.where, label: x.pose, said: x.said, joints: x.joints, rigid, push };
       };
       for (const r of results ?? []) {
-        const six = (rigid ? r.rigid : r.spring)?.reactions?.[node];
-        if (!six) continue;
-        take(down(six), r.case.label, null);
+        if (!(rigid ? r.rigid : r.spring)?.reactions?.[node]) continue;
+        // (each load on a joint the way that presses on this foot most)
+        const x = worstOf(r, (res) => down(res.reactions[node]), { rigid, does: 'presses on it most' });
+        take(x.value, x, null);
         for (const p of pushes) {
           const q = (rigid ? p.rigid : p.spring)?.reactions?.[node];
           if (!q) continue;
           // (the push either way: the reactions turn their signs with it, so the larger is the case's plus its size)
-          take(down(six) + Math.abs(down(q)), r.case.label, p);
+          take(x.value + Math.abs(down(q)), x, p);
         }
       }
       return best;

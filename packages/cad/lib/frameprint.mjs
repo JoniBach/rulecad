@@ -171,7 +171,7 @@ function drawnSags(fm, ctx, targets) {
   const solver = solveFrame(fm.model),
     out = new Map(),
     all = [...targets, ...[...fm.beams.values()].map((b) => alongOf(b, ctx))];
-  for (const cs of [...fm.cases, ...fm.lasting]) {
+  for (const cs of [...fm.mixes, ...fm.lastingMixes]) {
     const res = stamp(fm, fm.model, solver.statics({ loads: loadsIn(fm, cs) }));
     for (const t of all)
       out.set(
@@ -182,7 +182,7 @@ function drawnSags(fm, ctx, targets) {
   const missed = [];
   for (const t of all) {
     let worst = 0;
-    for (const cs of fm.cases) worst = Math.max(worst, out.get(sagKey(t, cs)));
+    for (const cs of fm.mixes) worst = Math.max(worst, out.get(sagKey(t, cs)));
     if (worst > t.limit.value + 1e-12) missed.push({ what: t.what, sag: worst, limit: t.limit, along: !!t.along });
   }
   return { sags: out, missed };
@@ -242,7 +242,7 @@ function evaluate(s, fm, ctx, cands, targets, drawn, bk) {
     };
   };
   // its sag after creep, under the loads that last alone: a push of a moment is no part of months
-  for (const cs of fm.lasting) {
+  for (const cs of fm.lastingMixes) {
     const cr = stamp(fm, creep, creeper.statics({ loads: loadsIn(fm, cs) }));
     for (const t of all) {
       const x = sagAgainst(t, cr, cs);
@@ -250,7 +250,7 @@ function evaluate(s, fm, ctx, cands, targets, drawn, bk) {
     }
   }
   const per = new Map(cands.map((c) => [c.b.id, { stress: 0, compression: 0, case: null, squeezed: null }]));
-  for (const cs of fm.cases) {
+  for (const cs of fm.mixes) {
     const res = stamp(fm, model, solver.statics({ loads: loadsIn(fm, cs) }));
     for (const t of all) {
       const x = sagAgainst(t, res, cs);
@@ -617,15 +617,11 @@ export function couponChecks(s, fm, f, ctx) {
   for (const b of fm.beams.values()) {
     const p = b.m.printed;
     if (!p) continue;
-    // beam.creep: its peak stress as drawn and in every pose, held for months
-    let stress = 0,
-      where = null;
-    for (const r of ctx.results)
-      for (const e of r.spring.elements)
-        if (e.of === b.id && e.stress && e.stress.peak > stress) {
-          stress = e.stress.peak;
-          where = r.case.label;
-        }
+    // beam.creep: its peak stress as drawn and in every pose, held for months, each load on a joint the way that
+    // stresses it most
+    const most = ctx.stressIn(b),
+      stress = most?.peak ?? 0,
+      where = most?.case.said;
     const c = beamCreep(b.m, { stress: r3(stress) });
     f(
       c.level,

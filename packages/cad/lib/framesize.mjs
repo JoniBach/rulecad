@@ -525,7 +525,7 @@ export function frameSizing(s, helpers, given) {
       });
     }
     // the sag limits hold in the poses, not under the push
-    if (rackCases.length) for (const d of deflection) if (!d.cases) d.cases = fm.cases.map((c) => c.label);
+    if (rackCases.length) for (const d of deflection) if (!d.cases) d.cases = fm.mixes.map((c) => c.label);
   }
   const limits = {
     ...(deflection.length ? { deflection } : {}),
@@ -544,7 +544,7 @@ export function frameSizing(s, helpers, given) {
     ),
   });
   const cases = [
-    ...fm.cases.map((c) => ({
+    ...fm.mixes.map((c) => ({
       label: c.label,
       loads: fm.nodeLoads(c.values, null, c.push, c.stall),
       inertia: fm.nodeMasses(c.values),
