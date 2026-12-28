@@ -32,6 +32,9 @@ bump: minor
 
 - A strain peak read at such a round can move a few hundredths. In one of the package's tests it is 0.81%, and was 0.83%;
   it is 0.80% when the steps are made very fine.
+- `lamina.across` pushes a body at its corner farthest from what holds it. Where two corners are as far, the order of the
+  outline's points decides which is pushed, and that order can change, so the figure can move to the other corner's: on
+  the kit's key, one of them gives 0.56 mm and the other 0.70 mm.
 - A mechanism that snaps, or one that fails its checks badly, can move further, as a small change in a round decides
   which step it lets go at. Two of the kit's own unfinished designs do. The push-push latch loses a warning that the
   solver did not settle, because it now does. The in-line launcher has one more such warning, and other figures for its
