@@ -246,7 +246,7 @@ function readPlates(had, by) {
 
 // Why the parts on a plate are not as it has them, in words; null where they all are. An added item that is none of the
 // assembly's parts is the person's own, and is not asked about
-function changedOn(e, { s, by, big, shapes, own }) {
+function changedOn(e, s, { by, big, shapes, own }) {
   for (const it of e.on) {
     const p = by.get(it.id),
       known = (shapes.get(it.id) ?? []).filter(isShape);
@@ -313,7 +313,7 @@ async function misfit(ref, bed, { whole = false } = {}) {
  */
 async function judge(s, e, known) {
   const { by, bed, gap, asked, own } = known,
-    changed = changedOn(e, known),
+    changed = changedOn(e, s, known),
     otherGap = e.packed.gap !== gap;
   const edited = e.old
     ? asPacked(s, e, by, known)

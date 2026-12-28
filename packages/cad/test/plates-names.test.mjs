@@ -420,6 +420,59 @@ test('cad plates and cad kit: an edited plate on which a part changes is packed 
   }
 });
 
+test('cad plates: an edited plate is kept, with the reason, when a part on it leaves the assembly, outgrows the bed or changes its filament', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws);
+    run(cad);
+    const again = (change, status = 0) => {
+      const mine = edit(ws, 'box-base-1', (p) => (item(p, 'block').at = [40, 40, 0]));
+      change();
+      const r = cad.run('plates', 'home/box', '--json');
+      assert.equal(r.status, status, r.out);
+      assert.equal(r.json.kept.length, 1, r.out);
+      assert.equal(fs.readFileSync(path.join(ws, r.json.kept[0].file), 'utf8'), mine);
+      return [r.json.kept[0].why, r.json.plates.map((p) => [p.name, p.parts.map((x) => x.id).sort()])];
+    };
+    const left = [['box-base-1', ['block']]],
+      whole = [['box-base-1', ['block', 'lid']]];
+    assert.deepEqual(
+      again(() => both(ws, (a) => ({ ...a, items: a.items.slice(0, 1) }))),
+      ['lid is no longer a printed part of box', left],
+    );
+    both(ws);
+    // (the lid is new to the assembly again: it goes on a plate of its own, and both are one once those are gone)
+    assert.equal(run(cad).plates.length, 2);
+    for (const f of ['box-base-1', 'box-base-2']) fs.rmSync(at(ws, f));
+    assert.deepEqual(
+      run(cad).plates.map((p) => [p.name, p.parts.map((x) => x.id)]),
+      whole,
+    );
+    assert.deepEqual(
+      again(() =>
+        both(ws, (a) => ({
+          ...a,
+          items: a.items.map((x) => (x.id === 'lid' ? { ...x, set: { w: 190, d: 190 } } : x)),
+        })),
+      ),
+      ['lid has changed', whole],
+    );
+    rule(ws, 'bed', 180);
+    assert.deepEqual(
+      again(() => {}, 1),
+      ['lid is now bigger than the bed', left],
+    );
+    // the last part of the plate in the other filament: the plate goes, and the edited one is kept all the same
+    assert.deepEqual(
+      again(() => object(ws, 'home/block', { ...block, parts: { body: { filament: 'legend' } } }, BOX), 1),
+      ['block is now in the filament legend', [['box-legend-1', ['block']]]],
+    );
+    assert.ok(!fs.existsSync(at(ws, 'box-base-1')));
+  } finally {
+    done();
+  }
+});
+
 test('cad plates: a part taken off a plate by hand, or moved to another, is packed on no plate twice, and is followed where it went', () => {
   const { ws, cad, done } = workspace();
   try {
