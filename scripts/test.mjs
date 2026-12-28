@@ -114,6 +114,8 @@ export const MINUTES = {
   'packages/cad/test/design-writes.test.mjs': 0.5,
   'packages/cad/test/frame-sag.test.mjs': 0.5,
   'packages/cad/test/frame-size-joins.test.mjs': 0.5,
+  'packages/cad/test/printed-creep-lasting.test.mjs': 0.5, // (29 s here beside other work, a test more with issue #1094)
+  'packages/frames/test/check.test.mjs': 0.6, // (39 s here beside other work, its brute force new with issue #1094)
   'packages/cad/test/measured.test.mjs': 0.5,
   'packages/cad/test/release-cases.test.mjs': 0.5,
   'packages/cad/test/release-faults.test.mjs': 0.5,
