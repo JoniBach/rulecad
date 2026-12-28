@@ -406,8 +406,9 @@ export const codes = {
     fix: 'Read the error, and give the fit what it asks.',
   },
   'fit.pin.load': {
-    levels: ['pass', 'info'],
-    meaning: "A pin fit's strength under the load given.",
+    levels: ['pass', 'info', 'warn', 'fail'],
+    meaning:
+      "A pin fit's strength under the load given: the pin's own, and that of the weaker of the two parts it is in.",
     fix: 'Nothing to do; a thicker pin or less load where it is short.',
   },
   'fit.range': {
@@ -731,9 +732,10 @@ export const codes = {
     fix: 'Name a bought driver item, and set the current within its rating.',
   },
   'motor.heat': {
-    levels: ['pass', 'warn'],
-    meaning: "A motor's case temperature against the softening point of the printed part it is mounted on.",
-    fix: 'Lower the current, cool the motor, or mount it on a plastic that softens higher.',
+    levels: ['pass', 'info', 'warn'],
+    meaning:
+      "A motor's case temperature against the softening point of the printed part it is mounted on; not checked where that plastic's rule set gives none.",
+    fix: 'Lower the current, cool the motor, or mount it on a plastic that softens higher; give a set with none a softening rule.',
   },
   'motor.holds': {
     levels: ['pass', 'warn', 'fail'],
@@ -751,8 +753,9 @@ export const codes = {
     fix: 'Nothing to do: a note.',
   },
   'motor.mount': {
-    levels: ['pass', 'warn', 'fail'],
-    meaning: "A motor's mount: its plate found at its screw holes, and the mount's own check.",
+    levels: ['pass', 'info', 'warn', 'fail'],
+    meaning:
+      "A motor's mount: its plate found at its screw holes, and the mount's own check in the plate's own material.",
     fix: "Draw the plate where the motor's screws go, or read the mount's finding.",
   },
   'motor.speed': {
@@ -780,6 +783,12 @@ export const codes = {
     levels: ['warn'],
     meaning: 'The object has no "name".',
     fix: "Give it the file's name, so links and releases say what it is.",
+  },
+  'object.material': {
+    levels: ['info', 'warn'],
+    meaning:
+      'What the object\'s own "material" is read as, where that is not plain: a name the kit does not know (a warning: it is judged as the project\'s plastic), one read in part, "plastic" alone, or a metal, whose part is still drawn and checked as a print.',
+    fix: 'Name a material the kit has a rule set for (cad rules list names them), or add its set to rules/.',
   },
   'option.not-taken': {
     levels: ['refused'],

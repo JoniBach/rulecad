@@ -577,8 +577,8 @@ another site unseen.
   solids, `thread` for one cut to print, and `engagement`, `seating` and `lengthFor` for first sums.
 
   Each reads the workspace's own thread set (`rules/m3.json`) before the kit's, the project's printer and (for what a
-  thread is in) its material, so a design types no diameter and passes none. `cad check` lists what each call drew and
-  the rule it rests on (`hole.drawn`, `counterbore.drawn`, ...).
+  thread is in) the material the design names, else the project's, so a design types no diameter and passes none.
+  `cad check` lists what each call drew and the rule it rests on (`hole.drawn`, `counterbore.drawn`, ...).
 
   In an object that is not printed (`"role": "reference"` or `"board"`: a bought circuit board, drilled by its maker),
   a hole is drawn to its rule's figure as it stands, with no hole compensation. A design may also import
@@ -648,7 +648,8 @@ one of those files asks for a new release. Its commit holds, and its tag names:
 - the object's `.js` and `.json`, the rule sets in its `"uses"` and the layout files it can pick;
 - the files of its project that its code imports (the starter template's `lid.js` imports `./box.js`);
 - where it draws with `v.fixings` or `v.frames`, the workspace's own rule sets those read (thread, material and
-  profile sets, the printer's, and measured outlines in `rules/outlines/`), and the project's material and printer;
+  profile sets, the printer's, and measured outlines in `rules/outlines/`), the project's printer, and
+  the material the design names, else the project's;
 - the files of the objects it reads through `"uses"` (each one's own files, and what it reads), unless it names a
   release of theirs (`"home/box@1.0.0"`), which is rebuilt from its own tag.
 
@@ -785,6 +786,19 @@ check` fails a file that holds one). A keycap's inlaid legend is the piece cut f
   printer, process and other filament settings are left alone. Other slicers open the 3MF too, as plain objects made
   of parts. `cad export --stl` writes an STL instead (`exports/<project>/<name>@<version>.stl`): every part as one
   mesh, where the design draws it, in one filament (the slicer places it on its bed).
+
+- What a part is made of: the `"material"` its object names, else the project's. One reading of the name serves
+  everything that judges, weighs, times, prices or lists the part: what `v.fixings` draws in it, its pins and screws,
+  the loads on motors and joints, `cad list` and `cad plates`. A name is read whole, then word by word (`"PLA Tough"`
+  is `pla`), among the kit's sets and the workspace's; `"PA-CF"` is `pa_cf`. `"plastic"` alone is the project's.
+
+  `object.material` says what was read where that is not plain. A name read in part (`"PETG-CF"` as `petg`) is noted. A
+  name nothing reads is judged as the project's plastic, weighed at 1.25 g/cm³, listed as a print, and warned of.
+  A metal named by its class alone (`aluminium`, `steel`) has no strength taken for it, so a check that needs one says
+  the part is not judged and asks for the alloy. A bolt or pin an assembly names is printed in the project's plastic.
+
+  A metal part is still drawn and checked as a print: its holes take the printer's hole compensation, and its overhangs
+  and its fit on the bed are the printer's. The check notes it: set such sizes for how the part will be made.
 
 - The print check treats parts that print together as one print: an underside resting on another part (a legend on its
   cap) isn't an overhang, and each part must be a closed solid on its own.

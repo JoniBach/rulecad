@@ -57,13 +57,14 @@ function solidOf(tris) {
 }
 
 /**
- * Each moving thing's mass in kg and its centre in its item's frame: a printed part by its volume and the material's
- * density, a bought part (a motor, a bearing) by the mass its rules give, or none (known: false).
+ * Each moving thing's mass in kg and its centre in its item's frame: a part drawn by its volume and the density of what
+ * it is made of, a bought part (a motor, a bearing) by the mass its rules give, or none (known: false).
  * @param {object} s a built assembly @param {number[][]} W each item's world matrix as the parts were built
- * @param {number} density g/cm³ of the printed parts
+ * @param {(id: string) => { density: number }} materialOf each drawn part's material by its id (lib/materials.mjs
+ *   partMaterials), its density in g/cm³
  * @returns {{ item: number, id: string, kg: number, centre: number[], known: boolean }[]}
  */
-export function partMasses(s, W, density) {
+export function partMasses(s, W, materialOf) {
   const out = [];
   s.motion.items.forEach(([id], k) => {
     const parts = s.parts.filter((p) => p.item === id && p.role !== 'support');
@@ -74,7 +75,7 @@ export function partMasses(s, W, density) {
       c = [0, 0, 0];
     for (const p of parts) {
       const q = solidOf(p.triangles);
-      const kg = reference ? 0 : ((q.volume / 1000) * density) / 1000;
+      const kg = reference ? 0 : ((q.volume / 1000) * materialOf(p.leaf ?? p.item).density) / 1000;
       total += kg;
       c = add(c, scale(q.centroid, kg || q.volume));
     }

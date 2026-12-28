@@ -32,11 +32,16 @@ const FULL = {
       { length: 420, gauge: 'AWG 22', runs: ['x-motor to board'] },
       { length: 180, runs: ['endstop to board'] },
     ],
-    printed: [{ grams: 31.5, minutes: 96, id: 'plate' }],
+    printed: [
+      { grams: 31.5, minutes: 96, id: 'plate' },
+      { grams: 8, minutes: 25, id: 'foot', material: 'TPU' },
+    ],
+    unprinted: [{ grams: 2644, material: 'al6061', id: 'base' }],
     totals: {
       material: 'PETG',
       printedGrams: 31.5,
       minutes: 96,
+      unprintedGrams: 2644,
       fixingsGrams: 12.4,
       machineGrams: 870,
       noMassFor: ['x-belt'],
@@ -326,6 +331,15 @@ test('the build page here is one the link checker takes, and the page shows ever
     'Building the frame',
     'Machine settings',
   ]);
+  // each plastic's parts under its own heading (issue #995), and what is not printed apart from them
+  assert.deepEqual(
+    box
+      .querySelectorAll('section h3')
+      .map((h) => h.textContent)
+      .filter((t) => /print/i.test(t)),
+    ['Printed (PETG)', 'Printed (TPU)', 'Not printed'],
+  );
+  assert.match(box.textContent, /2644 g not printed, 12\.4 g of fixings/);
   const stuck = await walk(STUCK);
   assert.match(stuck.box.textContent, /x1 is in its way/);
   assert.match(stuck.box.textContent, /no side of this frame can be built flat/);

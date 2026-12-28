@@ -133,3 +133,13 @@ test("a pin whose given slot ends at the foot's top is checked, not refused, whe
   const named = strainOf(pinModel('snap pin 4x6 barb 0.62', { slot: 9.24 }));
   assert.equal(named.level, 'pass', named.text);
 });
+
+test("a snap pin's push and pull rest on the pin's own plastic, not the part's (issue #995)", () => {
+  const forces = (o) => {
+      const { insertion, removal } = pinModel('snap pin 4x6 barb 0.5', o).snap;
+      return [insertion, removal];
+    },
+    [push, pull] = forces({ material: 'PETG', pinMaterial: 'PLA' });
+  assert.deepEqual([push, pull], forces({ material: 'PLA' }), 'a PLA pin is as stiff in a PETG part as in a PLA one');
+  relClose(push / forces({ material: 'PETG' })[0], 2680 / 1810, 0.005, 'and stiffer than a PETG pin, as PLA is');
+});

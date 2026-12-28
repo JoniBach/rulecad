@@ -29,8 +29,8 @@ into a nonsense finding.
 - `"drives"`: the joint it turns, a revolute. The viewer's slider moves in a stepper's steps; a servo brings its
   range. Whatever follows that joint through a `mesh` or a `planetary` moves with it. `motor.axis` fails if its shaft
   isn't on the joint's axis.
-- What a motor lifts is counted for you: the weight of every part it moves, as drawn (the printed parts by their
-  volume and the project's material, the bought parts, a motor among them, by the mass their rules give), under
+- What a motor lifts is counted for you: the weight of every part it moves, as drawn (each part by its
+  volume and its own material, else the project's, the bought parts, a motor among them, by the mass their rules give), under
   gravity, which is down (`-z`) unless `"gravity": [0, -1, 0]` says otherwise (a direction: all three naught is
   refused), and the task's `payload` at its tool.
 
@@ -106,7 +106,7 @@ into a nonsense finding.
 
   It reports how far the shaft's tip moves (against the driven joint's seat, where that is on the same part, since the
   two move together), against the printer's `fit` clearance (or the motor's `"deflection"` in mm), and the peak stress
-  against the material's `strength`; under 2 times either fails, and says what fixes it: the plate thickness that
+  against the plate's own `strength`; under 2 times either fails, and says what fixes it: the plate thickness that
   would do (bending goes with its cube), ribs, or how much stiffer a material would have to be.
 
   Cells this coarse read a plate 10 to 20% stiff, and the stress is read at the plate's surface (`@rulecad/fea`'s
@@ -118,7 +118,7 @@ into a nonsense finding.
 
   The note names the part, the grid the solver stopped at, and what sets the cells: the joint support's `"cell"` for
   clips, `"linkCell"` for a link.
-- `motor.heat`: the motor's case against the softening point of the material the project prints in. Too hot says the
+- `motor.heat`: the motor's case against the softening point of the material the mount prints in. Too hot says the
   current to set the driver to; the motor item's `current` set to it is read (the maker's rise at rated current,
   scaled by the current squared, as the heat is), so the check then passes.
 - A `"shaft": true` fit (or `"press"`) between a motor and what it drives reads the bore from the part as drawn: that

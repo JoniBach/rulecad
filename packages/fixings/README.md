@@ -845,7 +845,9 @@ It breaks at the least of three loads:
   along them when it lies on a flat (`axis: 'x'` or `'y'`, its section less the flat);
 - **its teeth sheared off in the nut**, over the teeth as drawn: the bolt's on the cylinder through the nut's tips,
   π D Le w / P with w the width a tooth has there, and, in a printed nut, the nut's own on the cylinder through the
-  bolt's tips, whichever is less, at the plastic's shear strength (its strength over √3). A printed pair overlaps
+  bolt's tips, whichever is less, at the plastic's shear strength (its strength over √3). Where the nut, or the part
+  the thread is printed in, is of another material, name it (`nutMaterial: 'petg'`): each side's teeth then shear at
+  their own strength, and a metal's outlast the bolt's. A printed pair overlaps
   well under the standard's full tooth (its flanks are laid back to print, and each takes half the gap), so this is
   far less than the handbook's 0.75 π D1 Le: about a third of it for M6 and a half for M8;
 - **its head sheared off its shank**, over π d k, k the head's height.

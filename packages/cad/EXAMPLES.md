@@ -2839,7 +2839,7 @@ it without `--json` and read them. What it says:
   the bridge's and the spindle's before the parts above them go on.
 - `motor.driver` gives 0.25 V on each trimmer for 0.5 A at 1/8 step. `power.supply`: the machine draws 0.5 A at 12 V
   (6 W), and the bench supply, its limit at 1.5 A, gives three times that.
-- `cad list` is the shopping list: 439 g of printing in 20 parts, about 8 hours, and everything bought, the screws
+- `cad list` is the shopping list: 435 g of printing in 20 parts, about 8 hours, and everything bought, the screws
   included: 33 of them and the yoke's two nuts, 30 g, each length the one the check chose. What is to buy comes first
   (the 6800 and the two 10T85 switches, the screws, the wire), then what is in hand (the two 17HS4401s, the drivers,
   the shield, the supply, the SG90). `cad wires` is the wiring sheet: each wire's length through the arm's whole range,

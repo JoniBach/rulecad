@@ -2,11 +2,24 @@
 // bending the leaves takes, is the grip; the payload is held by friction against gravity and the arm's acceleration.
 //   "grip": { "servo": "gripper_servo", "horn": 12, "leaf": { "length": 30, "thickness": 1.2, "width": 8 }, "travel": 6, "friction": 0.4 }
 import { leafModel } from '@rulecad/flexures';
-import { peekRuleSet } from './rules.mjs';
-import { materialOf } from './list.mjs';
+import { partMaterials, readMaterial, judgedIn } from './materials.mjs';
 
 const G = 9.80665,
   n3 = (x, d = 2) => String(Number(x.toFixed(d)));
+
+// What the leaves are printed in: as the grip says, else as the tool's part is judged (lib/materials.mjs: its own
+// material where it names one, else the project's). Its name, stiffness and strength
+function leafIn(s, g) {
+  const tool = String(s.a.task.tool ?? ''),
+    part = s.objects?.find((o) => tool === o.id || tool.startsWith(`${o.id}.`)),
+    said = g.material != null ? readMaterial(g.material) : partMaterials(s)(part?.id),
+    leaf = g.material != null ? said.figures : judgedIn([{ leaf: part?.id }], partMaterials(s)).figures;
+  if (!(leaf?.modulus > 0 && leaf.strength > 0))
+    throw new Error(
+      `task.grip: the leaves bend, and no strength is known for ${said.name}: give the grip a "material" the kit has a rule set for, such as petg`,
+    );
+  return { name: leaf.name ?? said.name, E: leaf.modulus, strength: leaf.strength };
+}
 
 /**
  * tool.grip and tool.strain: the grip against the payload's weight and the arm's acceleration.
@@ -26,10 +39,7 @@ export function gripChecks(s, f, { accel: planned } = {}) {
     );
   if (d.model.type !== 'servo')
     throw new Error(`task.grip: ${g.servo} is a ${d.model.type}: the grip is worked out for a servo through its horn`);
-  const name = String(g.material ?? materialOf(s.project).name).toLowerCase(),
-    rules = peekRuleSet(name).rules,
-    E = rules.modulus.value,
-    strength = rules.strength.value;
+  const { name, E, strength } = leafIn(s, g);
   const horn = s.num(g.horn),
     travel = s.num(g.travel),
     lever = g.lever != null ? s.num(g.lever) : 1,

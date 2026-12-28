@@ -14,7 +14,7 @@ import { BELT_DEFAULTS, beltRub } from '@rulecad/frames';
 import { placeItems, jointValues } from '@rulecad/model-link';
 import { mul } from '@rulecad/model-link/matrix';
 import { axisOf, beyond, partMasses, pointMasses } from './carried.mjs';
-import { materialOf } from './list.mjs';
+import { partMaterials } from './materials.mjs';
 
 const G = 9.80665;
 const invAt = (W, p) => {
@@ -74,7 +74,7 @@ function workOut(s, helpers) {
   if (!motion || !belts.length) return out;
   const ids = motion.items.map((x) => x[0]),
     worlds = helpers.placeItems(motion, helpers.jointValues(motion, motion.pose ?? undefined)),
-    masses = pointMasses(s, partMasses(s, worlds, materialOf(s.project).density));
+    masses = pointMasses(s, partMasses(s, worlds, partMaterials(s)));
   const g = motion.gravity || [0, 0, -1],
     gn = Math.hypot(...g);
   for (const r of belts) {

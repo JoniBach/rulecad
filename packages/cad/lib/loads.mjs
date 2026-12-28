@@ -12,9 +12,8 @@ import { writeCacheFile, readCacheJson } from './cache-file.mjs';
 import { feKey } from './fe-key.mjs';
 import { slowSolve } from './fe-note.mjs';
 import { paths } from './workspace.mjs';
-import { peekRuleSet } from './rules.mjs';
 import { solidFill } from './optimise.mjs';
-import { materialOf } from './list.mjs';
+import { partMaterials, judgedIn } from './materials.mjs';
 import { trainFrom, workingSpeed, atCurrent } from './motors.mjs';
 import { axisOf, beyond, partMasses, pointMasses, loadAt, driveLoadAt, countedFor, massesCounted } from './carried.mjs';
 import { sample, chainOf } from './task.mjs';
@@ -26,6 +25,8 @@ import { sub, dot, scale, cross, norm } from './helpers.mjs';
 import { jointDriven, jointMoves, jointSlides } from './joint-kinds.mjs';
 
 const G = 9.80665;
+/** What a part is judged by where neither its material nor the project's gives a strength: a weak plastic's figures. */
+const NO_FIGURES = { name: 'plastic', strength: 30, modulus: 2500, poisson: 0.36 };
 const n3 = (x, d = 2) => String(Number(x.toFixed(d)));
 const rowsAt = (W, p) =>
   [0, 1, 2].map((k) => W[4 * k] * p[0] + W[4 * k + 1] * p[1] + W[4 * k + 2] * p[2] + W[4 * k + 3]);
@@ -81,7 +82,7 @@ export const LOAD_CHECK = {
 /** Each moving thing's mass in kg and its centre in its item's frame (lib/carried.mjs partMasses). */
 export function massesOf(s, { placeItems, jointValues }) {
   const W = placeItems(s.motion, jointValues(s.motion, s.motion.pose ?? undefined));
-  return partMasses(s, W, materialOf(s.project).density);
+  return partMasses(s, W, partMaterials(s));
 }
 
 // A joint's value set through its leader when it follows a motor off the chain (a gearbox's output): the model moves by its leader
@@ -210,14 +211,7 @@ export function momentChecks(s, f, helpers, masses) {
     specs = new Map((s.a.joints || []).map((j) => [j.id, j])),
     poses = posesOf(s, jointValues),
     out = {};
-  const mat = (() => {
-    const n = materialOf(s.project).name;
-    try {
-      return Object.fromEntries(Object.entries(peekRuleSet(n).rules).map(([k, r]) => [k, r.value]));
-    } catch {
-      return null;
-    }
-  })();
+  const materials = partMaterials(s);
   for (const j of motion.joints) {
     if (!jointDriven(j)) continue;
     if (specs.get(j.id)?._guide) continue; // (a guide's carriage: carriageChecks holds it to its ratings)
@@ -273,16 +267,28 @@ export function momentChecks(s, f, helpers, masses) {
       for (const id of clips) {
         const parts = s.parts.filter((x) => x.item === id || x.leaf === id);
         if (!parts.length) throw new Error(`joint ${j.id}: support names a clip "${id}", which isn't a part`);
+        // (each clip in its own material: the worst is the one nearest its own strength)
+        const { figures: mat, unknown } = judgedIn(parts, materials, NO_FIGURES);
+        if (!mat) {
+          f('info', `${j.id}: ${say}. The clip ${id} is not judged: ${unknown}`, null, {
+            code: 'joint.moment',
+            at,
+            refs: { ...refs, clip: id },
+            values,
+          });
+          continue;
+        }
         const tris = parts.flatMap((x) => x.triangles),
-          r = clipStress(tris, scale(L.Z, -share), mat?.modulus ?? 2500, mat?.poisson ?? 0.36, cell);
-        if (!worstClip || r.stress > worstClip.stress) worstClip = { id, ...r };
+          r = clipStress(tris, scale(L.Z, -share), mat.modulus, mat.poisson ?? 0.36, cell),
+          margin = mat.strength / r.stress;
+        if (!worstClip || margin < worstClip.margin) worstClip = { id, ...r, margin, strength: mat.strength };
         slowSolve(f, `${j.id}: clip ${id}`, r.slow, `"cell" on the joint's support (${cell} mm)`, {
           ...refs,
           clip: id,
         });
       }
-      const strength = mat?.strength ?? 30,
-        margin = strength / worstClip.stress,
+      if (!worstClip) continue; // (every clip a metal of no alloy named: said above)
+      const { strength, margin } = worstClip,
         level = margin < 1 ? 'fail' : margin < LOAD_CHECK.margin.value ? 'warn' : 'pass';
       f(
         level,
@@ -317,11 +323,14 @@ export function momentChecks(s, f, helpers, masses) {
  * @param {number} E its material's stiffness, MPa
  * @param {number} nu its material's Poisson's ratio
  * @param {number} cell the FE cells' size, mm
+ * @param {{ count: number, E: number }[]} [stiff] where the link is bolted up of parts of several materials: how many of
+ *   the triangles each part has, in order, and its stiffness; E is then the stiffest's, and each cell bends as stiffly
+ *   as what fills it
  * @returns {{ deflection: number, stress?: number, cell: number, missing?: boolean, slow?: string }} slow: the FE
  *   solver's warning, where it took the slow way
  */
-export function linkFE(tris, O, far, force, E, nu, cell) {
-  const file = paths.cache('link', feKey('link', [tris, O, far, force, E, nu, cell])),
+export function linkFE(tris, O, far, force, E, nu, cell, stiff) {
+  const file = paths.cache('link', feKey('link', [tris, O, far, force, E, nu, cell, ...(stiff ? [stiff] : [])])),
     kept = !env.CAD_NO_CACHE && readCacheJson(file);
   if (kept) return kept;
   const { lo, hi } = extent(tris),
@@ -348,8 +357,23 @@ export function linkFE(tris, O, far, force, E, nu, cell) {
   if (!held.length || !near.length) return { deflection: 0, cell, missing: true };
   for (const id of held) for (let k = 0; k < 3; k++) fixed[3 * id + k] = 1;
   for (const id of near) for (let k = 0; k < 3; k++) f[3 * id + k] = force[k] / near.length;
+  // (a cell's stiffness is its share of the stiffest material's: how full it is, times the mean of what fills it)
+  const bends = Float64Array.from(density);
+  if (stiff) {
+    const filled = new Float64Array(density.length),
+      stiffness = new Float64Array(density.length);
+    let from = 0;
+    for (const part of stiff) {
+      const own = solidFill(tris.slice(from, (from += part.count)), gr, lo);
+      for (let e = 0; e < own.length; e++) {
+        filled[e] += own[e];
+        stiffness[e] += own[e] * part.E;
+      }
+    }
+    for (let e = 0; e < bends.length; e++) if (filled[e] > 0) bends[e] *= Math.min(1, stiffness[e] / filled[e] / E);
+  }
   const size = norm(force),
-    a = analyse({ grid: g, density, material: { E, nu }, fixed, loads: [f] }),
+    a = analyse({ grid: g, density: bends, material: { E, nu }, fixed, loads: [f] }),
     out = {
       deflection: size ? a.compliance[0] / size : 0,
       // its peak stress at the surface (fea's analyse().surface), not at the cells' centres, which read it low
@@ -375,17 +399,12 @@ export function deflectionChecks(s, f, helpers, masses) {
     { placeItems, mul, jointValues } = helpers,
     { c, r } = sample(s),
     ids = motion.items.map((x) => x[0]),
-    mat = (() => {
-      try {
-        return Object.fromEntries(
-          Object.entries(peekRuleSet(materialOf(s.project).name).rules).map(([k, x]) => [k, x.value]),
-        );
-      } catch {
-        return {};
-      }
-    })(),
-    E = mat.modulus ?? 2500,
-    nu = mat.poisson ?? 0.36;
+    materials = partMaterials(s),
+    // (how stiff a part is: by its own material, a metal named only by its class included; else as it is judged)
+    stiffnessOf = (p) => {
+      const { figures } = materials(p.leaf ?? p.item);
+      return figures.modulus > 0 ? figures : judgedIn([p], materials, NO_FIGURES).figures;
+    };
   const reached = r.samples.filter((x) => x.reachable);
   if (!reached.length) return 0;
   const lever = (x) =>
@@ -436,12 +455,16 @@ export function deflectionChecks(s, f, helpers, masses) {
         nextJ = links[i + 1],
         end = nextJ ? axisOf(motion, W, nextJ, mul).O : tool,
         Wc = W[j.child];
-      const local = parts.flatMap((p) => {
+      const each = parts.map((p) => {
           const Wp = W[ids.indexOf(p.item)];
           return p.localTriangles && Wp
             ? p.localTriangles.map((t) => t.map((q) => invAt(Wc, rowsAt(Wp, q))))
             : p.triangles.map((t) => t.map((q) => invAt(Wc, q)));
         }),
+        local = each.flat(),
+        stiffness = parts.map(stiffnessOf),
+        most = stiffness.reduce((a, b) => (b.modulus > a.modulus ? b : a)),
+        mixed = stiffness.some((part) => part.modulus !== most.modulus),
         Lo = invAt(Wc, O),
         Le = invAt(Wc, end),
         F = [
@@ -454,7 +477,16 @@ export function deflectionChecks(s, f, helpers, masses) {
         box = [0, 1, 2].map((k) => e.hi[k] - e.lo[k]),
         sup = s.a.joints?.find((x) => x.id === j.id)?.support,
         cell = sup?.linkCell != null ? s.num(sup.linkCell) : Math.max(1, Math.min(4, Math.min(...box) / 3)),
-        fe = linkFE(local, Lo, Le, F, E, nu, cell),
+        fe = linkFE(
+          local,
+          Lo,
+          Le,
+          F,
+          most.modulus,
+          most.poisson ?? 0.36,
+          cell,
+          mixed ? each.map((tris, k) => ({ count: tris.length, E: stiffness[k].modulus })) : undefined,
+        ),
         L = norm(sub(Lo, Le)) || 1,
         beyondLength = norm(sub(tool, end)),
         drop = fe.deflection + (1.5 * fe.deflection * beyondLength) / L;
@@ -738,7 +770,7 @@ function planOf(s, helpers) {
   if (!motion?.drives?.length || !motion.joints?.length) return none;
   const { placeItems: place, jointValues: values } = helpers,
     base = place(motion, s.jointValues ?? values(motion, motion.pose ?? undefined)),
-    carried = pointMasses(s, partMasses(s, base, materialOf(s.project).density)),
+    carried = pointMasses(s, partMasses(s, base, partMaterials(s))),
     poses = posesOf(s, values).slice(0, 30),
     loads = loadsOn(s),
     names = namesOf(s, motion),
@@ -827,7 +859,7 @@ export function loadChecks(s, f, helpers) {
   if (!motion?.joints?.length) return;
   // (the masses' centres read against the frames of the pose the parts were built at, as the motor checks read them)
   const worlds = helpers.placeItems(motion, s.jointValues ?? helpers.jointValues(motion, motion.pose ?? undefined)),
-    parts = partMasses(s, worlds, materialOf(s.project).density),
+    parts = partMasses(s, worlds, partMaterials(s)),
     masses = pointMasses(s, parts);
   // a guide's carriages are held to their ratings whether or not the machine has a task: they carry what is on them
   if (s.guides?.length) carriageChecks(s, f, helpers, { masses, beyond, poses: posesOf(s, helpers.jointValues) });
