@@ -1057,10 +1057,12 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `set.fixed` | refused | A variable was set that its rule fixes: only variables with a tweak range can be set. | Give the variable a tweak range, or change the rule it reads. |
 | `set.range` | refused | A variable was set outside its tweak range, or to something that is not a number. | Give a number in figures within the range the message names. |
 | `set.unknown` | refused | A variable was set that the design does not have. | Use one of the variables the message lists. |
+| `var.choice` | refused | A name or text variable is given a value it may not hold: none of its names, or a text too long for it. | Give one of the names the message lists, or a shorter text. |
 | `var.clash` | refused | A name is both a rule set in uses and a variable. | Rename the variable, so each name means one thing. |
 | `var.cycle` | refused | A variable refers back to itself, through others or directly. | Break the loop: work one of them out from rules alone. |
-| `var.expression` | refused | A variable's expression cannot be read. | Correct the expression the message quotes. |
-| `var.list` | refused | A variable holds a list: only a rule in a rule set holds a list. | Put the list in a rule set, and read it in the design as v.<set>.<rule>. |
+| `var.expression` | refused | An expression cannot be read, or comes to no number (a division by 0). | Correct the expression the message quotes. |
+| `var.input` | refused | One of the package's functions was called with nothing, or the wrong kind of thing, where it reads one. | Give what the message asks. |
+| `var.list` | refused | A variable holds a list, which only a rule in a rule set may, or an expression uses a list as if it were a number. | Put the list in a rule set, and read it in the design as v.<set>.<rule>; in an expression, take its min or max. |
 | `var.name` | refused | A variable, rule or rule set has a name every object already carries, so its value would be lost. | Give it another name (or rename the rule set's file). |
 | `var.range` | refused | An expression reads a rule's low or high, and the rule gives no range. | Read the rule's value instead, or give the rule a range. |
 | `var.text` | refused | A variable is text, not a number, so it cannot be worked out with. | Give a number, or read the text where text is wanted. |

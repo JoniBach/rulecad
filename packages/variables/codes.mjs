@@ -127,6 +127,11 @@ export const codes = {
     meaning: 'A variable was set that the design does not have.',
     fix: 'Use one of the variables the message lists.',
   },
+  'var.choice': {
+    levels: ['refused'],
+    meaning: 'A name or text variable is given a value it may not hold: none of its names, or a text too long for it.',
+    fix: 'Give one of the names the message lists, or a shorter text.',
+  },
   'var.clash': {
     levels: ['refused'],
     meaning: 'A name is both a rule set in uses and a variable.',
@@ -139,13 +144,19 @@ export const codes = {
   },
   'var.expression': {
     levels: ['refused'],
-    meaning: "A variable's expression cannot be read.",
+    meaning: 'An expression cannot be read, or comes to no number (a division by 0).',
     fix: 'Correct the expression the message quotes.',
+  },
+  'var.input': {
+    levels: ['refused'],
+    meaning: "One of the package's functions was called with nothing, or the wrong kind of thing, where it reads one.",
+    fix: 'Give what the message asks.',
   },
   'var.list': {
     levels: ['refused'],
-    meaning: 'A variable holds a list: only a rule in a rule set holds a list.',
-    fix: 'Put the list in a rule set, and read it in the design as v.<set>.<rule>.',
+    meaning:
+      'A variable holds a list, which only a rule in a rule set may, or an expression uses a list as if it were a number.',
+    fix: 'Put the list in a rule set, and read it in the design as v.<set>.<rule>; in an expression, take its min or max.',
   },
   'var.name': {
     levels: ['refused'],

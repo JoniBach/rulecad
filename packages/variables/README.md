@@ -82,6 +82,33 @@ entries               // every variable and rule with its value, source and whet
   `// generated: <script> …`: the script's path, or null. `cad check` lets such a file's numbers through once it has
   seen the script is there and names the file.
 
+## Refusals
+
+Every refusal is an `Error` whose message says, in words, what is wrong and what to give instead. For a program it
+carries a `code`: branch on that, never on the words, which may change between releases. What `resolve` refuses carries
+the `path` of the figure to put right too, where there is one (`variables.wall.value`). What `evaluate` and `checkName`
+refuse carries the `field` refused and the value it `got`: `src` for the expression, or the name in it at fault.
+
+```js
+import { evaluate } from '@rulecad/variables';
+
+for (const src of ['1 +', 'wall * 2', 'kind + 1'])
+  try {
+    evaluate(src, (name) => ({ wall: [1.2, 1.6], kind: 'radial' })[name]);
+  } catch (e) {
+    console.log(e.code, e.field, JSON.stringify(e.got));
+  }
+```
+
+```text
+var.expression src "1 +"
+var.list wall [1.2,1.6]
+var.text kind "radial"
+```
+
+`codes`, from `@rulecad/variables/codes`, lists every code with what it means and what to do. `refuse(code, text,
+{ field, got })` is the helper that throws them, which `@rulecad/shapes` throws through too.
+
 ## In TypeScript
 
 The package's types (`variables.d.mts`) name a design, its variables and what `resolve` gives, units included:

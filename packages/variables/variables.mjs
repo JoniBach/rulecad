@@ -19,6 +19,38 @@
 const fail = (code, message, path) => Object.assign(new Error(message), { code, ...(path ? { path } : {}) });
 
 /**
+ * What a refusal carries for programs, beside its words: the same shape as @rulecad/fea's (its refuse.mjs).
+ * @typedef {{ field: string, got?: unknown, [more: string]: unknown }} Refused
+ *   field: the input refused, by name ('src', 'lookup'; a variable's own name where its value is at fault); got: the
+ *   value refused, as it was given (undefined where it was left out); more: anything else that helps
+ */
+/**
+ * Refuses input: throws an Error whose message is `text`, in plain words for people, and which carries for programs a
+ * `code` (what kind of fault: 'var.expression', 'shapes.input'), the `field` refused and the value it `got`. A program
+ * branches on `code` and `field`, never on the words, which may change. It gives the error @rulecad/fea's refuse()
+ * gives, and a test holds the two to the same shape. This package depends on nothing, so it keeps this copy, which
+ * @rulecad/shapes throws through too.
+ * @param {string} code what was refused: '<package>.<what>'
+ * @param {string} text what is wrong and what to give instead
+ * @param {Refused} refused the field refused and the value it got, and anything else worth carrying
+ * @returns {never}
+ */
+export function refuse(code, text, { field, got, ...more }) {
+  throw Object.assign(new Error(text), { code, field, got, ...more });
+}
+// An expression refused: `src` as it was given
+const unread = (src, text, more = {}) => refuse('var.expression', text, { field: 'src', got: src, ...more });
+// An argument that is nothing, or no kind of thing the function reads: refused by name, before it is read into. What it
+// got is said by its kind
+const kindOf = (v) =>
+  v === undefined ? 'nothing' : v === null ? 'null' : Array.isArray(v) ? 'a list' : `a value of type ${typeof v}`;
+const wants = (ok, what, field, want, got) => {
+  if (!ok) refuse('var.input', `${what}: ${want} (got ${kindOf(got)})`, { field, got });
+};
+const DEFINITION = 'give the variable as its JSON has it, { value, choice, type }',
+  OPTIONS = 'its options are an object, or left out';
+
+/**
  * A finding, in the kit's one shape (finding-type.mjs): its level and words, and for programs a code, the numbers
  * behind it and where it is.
  * @typedef {import('./finding-type.mjs').Finding} Finding
@@ -32,31 +64,36 @@ export const ANCHORS = ['tl', 'tc', 'tr', 'ml', 'mc', 'mr', 'bl', 'bc', 'br'];
 /**
  * Whether a variable holds a name or text (a choice, a text, an anchor, a layout or a problem) rather than a number.
  */
-export const isName = (d) => !!(d.choice || ['text', 'anchor', 'layout', 'problem'].includes(d.type));
+export const isName = (d) => {
+  wants(d != null, 'isName', 'd', DEFINITION, d);
+  return !!(d.choice || ['text', 'anchor', 'layout', 'problem'].includes(d.type));
+};
 /**
  * The names a variable may hold: its choice, the nine anchors for an anchor, or null for any text.
  */
-export const options = (d) => (d.type === 'anchor' ? ANCHORS : d.type === 'text' ? null : d.choice);
+export const options = (d) => {
+  wants(d != null, 'options', 'd', DEFINITION, d);
+  return d.type === 'anchor' ? ANCHORS : d.type === 'text' ? null : d.choice;
+};
 /**
  * A name or text variable's value held to the names it may hold: the value (a choice may be a number), or an Error,
- * thrown, that says which names it may be.
+ * thrown, that says which names it may be (code var.choice, its field the variable's name).
  */
 export function checkName(name, d, v) {
+  wants(d != null, 'checkName', 'd', DEFINITION, d);
   const s = String(v),
     opts = options(d),
     match = opts?.find((o) => String(o) === s);
-  if (opts && match === undefined) throw new Error(`${name} is one of ${opts.join(', ')} (got "${s}")`);
-  if (!opts && s.length > (d.max ?? 16)) throw new Error(`${name} is at most ${d.max ?? 16} characters`);
+  const at = { field: String(name), got: v };
+  if (opts && match === undefined) refuse('var.choice', `${name} is one of ${opts.join(', ')} (got "${s}")`, at);
+  if (!opts && s.length > (d.max ?? 16)) refuse('var.choice', `${name} is at most ${d.max ?? 16} characters`, at);
   return typeof match === 'number' ? match : s; // choices can be numbers too (a rotation: 0, 90, 180, 270)
 }
 const DEG = Math.PI / 180;
 const FNS = {
   min: Math.min,
   max: Math.max,
-  round: (x, step = 1) => {
-    if (step === 0) throw new Error(`round(${x}, 0): the step to round to is 0: give a step above 0, such as 0.5`);
-    return Math.round(x / step) * step;
-  },
+  round: (x, step = 1) => Math.round(x / step) * step, // (a step of 0 is refused by evaluate)
   sind: (d) => Math.sin(d * DEG),
   cosd: (d) => Math.cos(d * DEG),
   tand: (d) => Math.tan(d * DEG),
@@ -80,7 +117,7 @@ const shortly = (src) => {
   const j = JSON.stringify(src); // (a list)
   return j.length > 60 ? `${j.slice(0, 60)}…` : j;
 };
-const tooLong = (message) => fail('var.too-long', message);
+const tooLong = (src, text) => refuse('var.too-long', text, { field: 'src', got: src });
 
 // ---------- expressions ----------
 // A name is letters, digits and _, starting with a letter or _ (stem_arm, x1c.line), its parts joined by dots. A rule
@@ -109,7 +146,7 @@ function tokens(src, sets = []) {
     re.lastIndex = at;
     if (!(m = re.exec(src))) {
       if (/^\s*$/.test(src.slice(at))) break;
-      throw new Error(`can't read ${shortly(src.slice(at).trim())}`);
+      unread(src, `can't read ${shortly(src.slice(at).trim())}`);
     }
     out.push(m[1] ? { n: Number(m[1]) } : m[2] ? { id: m[2] } : { op: m[3] });
     at = re.lastIndex;
@@ -128,7 +165,8 @@ function parse(src, sets = []) {
     key = sets.length ? `${sets.join('\n')}\n\n${text}` : text;
   if (trees.has(key)) return trees.get(key);
   if (text.length > LONGEST)
-    throw tooLong(
+    tooLong(
+      src,
       `is ${text.length.toLocaleString('en-GB')} characters long: an expression is at most ${LONGEST.toLocaleString('en-GB')} (work it out in steps, a variable for each)`,
     );
   const t = tokens(text, sets);
@@ -137,7 +175,8 @@ function parse(src, sets = []) {
   // Each bracket, sign and function call goes a level deeper: past DEEPEST the expression is refused
   const deeper = (read) => {
     if (++depth > DEEPEST)
-      throw tooLong(
+      tooLong(
+        src,
         `nests brackets, signs or functions more than ${DEEPEST} deep: write it in steps, a variable for each`,
       );
     const v = read();
@@ -166,28 +205,28 @@ function parse(src, sets = []) {
   const unary = () => (take('-') ? { neg: deeper(unary) } : take('+') ? { pos: deeper(unary) } : atom());
   const atom = () => {
     const k = t[i++];
-    if (!k) throw new Error('ends too soon');
+    if (!k) unread(src, 'ends too soon');
     if (k.n != null) return { n: k.n };
     if (k.op === '(') {
       const v = expr();
-      if (!take(')')) throw new Error('missing )');
+      if (!take(')')) unread(src, 'missing )');
       return v;
     }
     if (k.id && Object.hasOwn(FNS, k.id) && take('(')) {
       const args = peek()?.op === ')' ? [] : [expr()]; // (none: refused below, by how many it takes)
       while (args.length && take(',')) args.push(expr());
-      if (!take(')')) throw new Error('missing )');
+      if (!take(')')) unread(src, 'missing )');
       const [fewest, most, says] = ARITY[k.id];
       // (marked, so a rule with no unit that calls a function wrongly is refused rather than kept as text)
       if (args.length < fewest || args.length > most)
-        throw Object.assign(new Error(`${k.id} takes ${says}, not ${args.length}`), { arity: true });
+        unread(src, `${k.id} takes ${says}, not ${args.length}`, { arity: true });
       return { fn: k.id, args };
     }
     if (k.id) return { id: k.id };
-    throw new Error(`unexpected "${k.op}"`);
+    return unread(src, `unexpected "${k.op}"`);
   };
   const tree = expr();
-  if (peek()) throw new Error(`unexpected "${peek().op ?? peek().id ?? peek().n}"`);
+  if (peek()) unread(src, `unexpected "${peek().op ?? peek().id ?? peek().n}"`);
   if (trees.size > 5000) trees.clear();
   trees.set(key, tree);
   return tree;
@@ -196,48 +235,60 @@ function parse(src, sets = []) {
 // evaluate("line * 3", lookup) -> number. lookup(name) gives a name's value.
 /**
  * One expression: + - * / and brackets, min, max, round, sind, cosd, tand, over numbers and names. Never runs code.
- * An expression over 10,000 characters, or nested more than 200 deep, is refused (code var.too-long); a name whose
- * value is text is refused by name (code var.text).
+ * An expression that cannot be read or worked out is refused (code var.expression), and one over 10,000 characters, or
+ * nested more than 200 deep (var.too-long); a name whose value is text, or a list outside min and max, is refused by
+ * name (var.text, var.list). Each refusal carries the field refused and the value it got.
  * @param {string | number} src
  * @param {(name: string) => number} lookup the value of a name
- * @param {{ sets?: string[] }} [options] sets: rule sets' names to read as written though they are not plain names
+ * @param {{ sets?: string[] }} [opts] sets: rule sets' names to read as written though they are not plain names
  * (pla-prusament, 28byj48), so "pla-prusament.strength_z" is one name
  * @returns {number}
  */
 export function evaluate(
   src,
-  lookup = (name) => {
-    throw new Error(`no value for "${name}"`);
-  },
-  { sets = [] } = {},
+  lookup = (name) => refuse('var.unknown', `no value for "${name}"`, { field: name }),
+  opts = {},
 ) {
+  wants(opts !== null, 'evaluate', 'opts', OPTIONS, opts);
+  const { sets = [] } = opts;
   if (typeof src === 'number') {
-    if (!Number.isFinite(src)) throw new Error('is not a finite number');
+    if (!Number.isFinite(src)) unread(src, 'is not a finite number');
     return src;
   }
   const walk = (x, list = false) => {
     // list: inside min() or max(), where a name may be a list rule
     if (x.n != null) return x.n;
     if (x.id != null) {
-      const v = lookup(x.id);
+      wants(
+        typeof lookup === 'function',
+        'evaluate',
+        'lookup',
+        'give a function of a name that gives its value',
+        lookup,
+      );
+      const v = lookup(x.id),
+        at = { field: x.id, got: v };
       if (Array.isArray(v) && !list)
-        throw new Error(`"${x.id}" is a list: take min(${x.id}) or max(${x.id}), or read it in the design`);
+        refuse('var.list', `"${x.id}" is a list: take min(${x.id}) or max(${x.id}), or read it in the design`, at);
       if (typeof v === 'string')
-        throw fail('var.text', `"${x.id}" is text (${shortly(v)}), not a number, so it can't be worked out with`);
+        refuse('var.text', `"${x.id}" is text (${shortly(v)}), not a number, so it can't be worked out with`, at);
       return v;
     }
     if (x.neg) return -walk(x.neg);
     if (x.pos) return walk(x.pos);
     if (x.fn) {
       const spread = x.fn === 'min' || x.fn === 'max';
-      return FNS[x.fn](...x.args.flatMap((a) => walk(a, spread)));
+      const args = x.args.flatMap((a) => walk(a, spread));
+      if (x.fn === 'round' && args[1] === 0)
+        unread(src, `round(${args[0]}, 0): the step to round to is 0: give a step above 0, such as 0.5`);
+      return FNS[x.fn](...args);
     }
     const a = walk(x.a),
       b = walk(x.b);
     return x.op === '+' ? a + b : x.op === '-' ? a - b : x.op === '*' ? a * b : a / b;
   };
   const v = walk(parse(src, setNames(sets)));
-  if (!Number.isFinite(v)) throw new Error('is not a finite number');
+  if (!Number.isFinite(v)) unread(src, 'is not a finite number');
   return v;
 }
 // The names of sets an expression must read as written (not plain names), longest first, so of pla-prusament-hf and
@@ -339,10 +390,12 @@ const combine = (a, b, sign) => {
  * Units of several parts are read part by part ("N m", "N/mm", "mm⁴"), and MPa is a newton per square millimetre;
  * Pa a newton per square metre, and GPa, kPa, psi and ksi each a unit of its own, so a sum mixing them with MPa is listed.
  * @param {string | number} src @param {(name: string) => string | undefined} unitOf a name's unit
- * @param {{ sets?: string[] }} [options] sets: rule sets' names read as written, as evaluate's
+ * @param {{ sets?: string[] }} [opts] sets: rule sets' names read as written, as evaluate's
  * @returns {{ unit: string | null, problems: string[] }}
  */
-export function unitsOf(src, unitOf, { sets = [] } = {}) {
+export function unitsOf(src, unitOf, opts = {}) {
+  wants(opts !== null, 'unitsOf', 'opts', OPTIONS, opts);
+  const { sets = [] } = opts;
   if (typeof src === 'number') return { unit: null, problems: [] };
   let tree;
   try {
@@ -358,7 +411,10 @@ export function unitsOf(src, unitOf, { sets = [] } = {}) {
   };
   const walk = (x) => {
     if (x.n != null) return null;
-    if (x.id != null) return parseUnit(unitOf(x.id));
+    if (x.id != null) {
+      wants(typeof unitOf === 'function', 'unitsOf', 'unitOf', 'give a function of a name that gives its unit', unitOf);
+      return parseUnit(unitOf(x.id));
+    }
     if (x.neg) return walk(x.neg);
     if (x.pos) return walk(x.pos);
     if (x.fn) {
@@ -501,12 +557,15 @@ export const PRINTER = 'printer';
  * @param {DesignObject} object
  * printer: the name of the rule set "printer" stands for, where uses names it (the project's printer, as x1c): its rules
  * are then read as printer.<rule>, and the design reads them as values.printer. A set handed in as sets.printer wins.
- * @param {{ sets?: Record<string, RuleSet>, set?: Record<string, number | string>, display?: Record<string, number | string>, load?: (name: string) => RuleSet, printer?: string }} [options]
+ * @param {{ sets?: Record<string, RuleSet>, set?: Record<string, number | string>, display?: Record<string, number | string>, load?: (name: string) => RuleSet, printer?: string }} [opts]
  * @returns {{ values: Record<string, any>, entries: Entry[], deps: Record<string, string[]>, units: { name: string, path: string, message: string }[] }}
  *   deps: each name with the names its own expression reads; units: each variable whose expression mixes units, or
  *   comes to a unit other than the one it says (empty when they all agree)
  */
-export function resolve(object, { sets = {}, set = {}, display = {}, load, printer } = {}) {
+export function resolve(object, opts = {}) {
+  wants(object != null, 'resolve', 'object', "give the design's JSON, { uses, variables }", object);
+  wants(opts !== null, 'resolve', 'opts', OPTIONS, opts);
+  const { sets = {}, set = {}, display = {}, load, printer } = opts;
   // Names are looked up as an object's own, never inherited: a name nobody defined (toString) is unknown, not
   // whatever every object happens to carry (and __proto__, constructor and prototype are refused as names: sameNames)
   const own = (o, k) => (o != null && Object.hasOwn(o, k) ? o[k] : undefined);
@@ -671,14 +730,14 @@ export function resolve(object, { sets = {}, set = {}, display = {}, load, print
     // A list rule: each entry through the same grammar, so the list is numbers by the time a design reads it
     const each = (x) => {
       if (typeof x !== 'number' && typeof x !== 'string')
-        throw new Error('each entry of a list is a number or an expression');
+        throw fail('var.expression', 'each entry of a list is a number or an expression');
       const n = evaluate(x, (k) => lookup(where(k)), { sets: names });
-      if (Array.isArray(n)) throw new Error('holds a list inside a list');
+      if (Array.isArray(n)) throw fail('var.expression', 'holds a list inside a list');
       return n;
     };
     try {
       v = Array.isArray(src) ? src.map(each) : evaluate(src, (n) => lookup(where(n)), { sets: names });
-      if (Array.isArray(v) && !v.length) throw new Error('is an empty list');
+      if (Array.isArray(v) && !v.length) throw fail('var.expression', 'is an empty list');
     } catch (e) {
       busy.delete(name);
       stack.pop();
@@ -697,10 +756,12 @@ export function resolve(object, { sets = {}, set = {}, display = {}, load, print
             pathOf(name),
           );
       }
+      // (another variable's wrong choice, met as this expression reads it, is this expression's fault to say)
+      const code = !e.code || e.code === 'var.choice' ? 'var.expression' : e.code;
       const out =
         e.message.startsWith('"') || e.message.startsWith('no ')
           ? e
-          : fail(e.code || 'var.expression', `"${name}" = ${shortly(src)}: ${e.message}`);
+          : fail(code, `"${name}" = ${shortly(src)}: ${e.message}`);
       if (!out.path) out.path = pathOf(name); // the first expression that reads the bad name: where to fix it
       throw out;
     }
@@ -826,6 +887,7 @@ function rangeFindings(name, r, range, units, f) {
  * @returns {import('./finding-type.mjs').Finding[]} what's wrong with it: nothing, if it passes
  */
 export function checkRuleSet(set, vocabulary) {
+  wants(vocabulary != null, 'checkRuleSet', 'vocabulary', 'give the vocabulary, { units, fields, parts }', vocabulary);
   const out = [],
     f = (code, text, rule, values) =>
       out.push({ level: 'fail', code, text, ...(rule ? { rule } : {}), ...(values ? { values } : {}) }),
@@ -925,11 +987,7 @@ export function checkRuleSet(set, vocabulary) {
     const num = (name) => (finite(rules[name]?.value) ? rules[name].value : undefined);
     const work = (src) => {
       try {
-        return evaluate(src, (n) => {
-          const v = num(n);
-          if (v === undefined) throw new Error('absent');
-          return v;
-        });
+        return evaluate(src, (n) => num(n) ?? NaN); // (a figure the set does not have: the sum comes to no number)
       } catch {
         return undefined;
       }
@@ -1287,6 +1345,7 @@ function percents(source, t) {
  * @returns {{ line: number, text: string }[]}
  */
 export function lint(source) {
+  wants(source != null, 'lint', 'source', "give the design's code, as text", source);
   const t = codeTokens(source),
     percent = percents(source, t),
     numbers = t
@@ -1304,6 +1363,7 @@ export function lint(source) {
  * @returns {string | null}
  */
 export function generatedBy(source) {
+  wants(typeof source === 'string', 'generatedBy', 'source', "give the file's text", source);
   const m = /^\/\/ generated: (\S+)/.exec(source.split('\n', 1)[0]);
   return m ? m[1] : null;
 }

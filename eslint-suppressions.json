@@ -929,9 +929,6 @@
   "packages/variables/variables.mjs": {
     "complexity": {
       "count": 3
-    },
-    "no-restricted-syntax": {
-      "count": 17
     }
   },
   "packages/versions/versions.mjs": {
