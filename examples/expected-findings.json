@@ -213,7 +213,13 @@
       "findings": []
     },
     "bench/arm/holder": {
-      "findings": []
+      "findings": [
+        {
+          "code": "rules.estimate",
+          "level": "warn",
+          "reason": "it reads one rule value that is still an estimate, arm.clamp_pilot: the holder prints in PETG, and the kit has measured an M3 pilot in PLA only; clears when a clamp screw has been tried in PETG and settled with cad measured"
+        }
+      ]
     },
     "bench/arm/horn": {
       "findings": [
