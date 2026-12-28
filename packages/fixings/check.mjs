@@ -252,10 +252,22 @@ function measure(all, R) {
   // Ends are joined on a 0.001 mm grid: a mesh snapped to a boolean's grid can leave one corner as two points a few
   // ten-thousandths apart (the snap rounds a corner that lies on a grid line's middle either way), which would open a
   // closed outline. A segment that starts and ends at one point (a sliver face, cut) is no wall: it would count its
-  // point twice
+  // point twice. Nor is one shorter than the grid, whose ends are one point though a grid line lies between them: a
+  // roof's point left as three corners half a thousandth apart would read as an outline that touches itself there
   const G = 1e3,
-    key = (p) => `${Math.round(p[0] * G)},${Math.round(p[1] * G)}`,
-    segs = all.filter(([p, q]) => key(p) !== key(q));
+    cell = (p) => `${Math.round(p[0] * G)},${Math.round(p[1] * G)}`,
+    into = new Map(), // a cell joined to another by so short a segment -> that one
+    key = (p) => {
+      let k = cell(p);
+      while (into.has(k)) k = into.get(k);
+      return k;
+    };
+  for (const [p, q] of all)
+    if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 1 / G) {
+      const [a, b] = [key(p), key(q)];
+      if (a !== b) into.set(a, b);
+    }
+  const segs = all.filter(([p, q]) => key(p) !== key(q));
   let best = -1,
     free = Infinity;
   segs.forEach(([p, q], i) => {
@@ -296,8 +308,7 @@ function measure(all, R) {
     // (a ray from the axis along +x, its ends read on the grid they are joined on: two faces' ends a hair either side
     // of
     // the ray at one corner, as a teardrop's point can be, are one point and cross it once)
-    const py = Math.round(p[1] * G),
-      qy = Math.round(q[1] * G);
+    const [py, qy] = [p, q].map((e) => +key(e).split(',')[1]);
     if (py > 0 !== qy > 0 && p[0] + ((0 - p[1]) / (q[1] - p[1])) * (q[0] - p[0]) > 0) inside = !inside;
   }
   // corners only: a point where the outline runs straight on is a seam between two faces, not a corner
