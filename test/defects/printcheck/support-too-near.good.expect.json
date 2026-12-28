@@ -1,0 +1,7 @@
+{
+  "check": "printcheck",
+  "about": "the same support drawn a full gap under the slab is a breakaway support, and passes",
+  "code": "print.breakaway",
+  "level": "pass",
+  "must_not": ["print.breakaway", "print.pieces", "print.bridge", "print.ledge", "print.mid-air"]
+}
