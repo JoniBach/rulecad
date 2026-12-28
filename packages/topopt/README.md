@@ -34,30 +34,30 @@ rule set itself, read through `@rulecad/fea`'s `material()`.
 
 Every length is in mm, every force in N. A problem is in 2D when its space is (a region with x and y only), else in 3D.
 
-| Option | What it is | Default |
-|---|---|---|
-| `space` | Where material may go: a region, or a list of them | needed |
-| `keep` | Regions that must stay solid (bosses round bolt holes) | none |
-| `avoid` | Regions that must stay empty (holes, clearances); avoid wins over keep | none |
-| `supports` | Regions held still: each holds the nodes in it, in the directions `fix` names (`'x'`, `'y'`, `'xy'`, `'xyz'`): `fix: 'y'` is a roller, free to slide along x | `fix`: every direction |
-| `loads` | Regions pushed: each `force` (N) is shared by the nodes in it, in its load `case` | `case`: `'load'` |
-| `cases` | Each load case's weight, `{ down: 1, side: 0.5 }`; a case weighted 0 is solved only at the end, for its figures | 1 each |
-| `material` | `{ E, nu }`: E in MPa, nu between -1 and 0.5; a rule set's `{ modulus, poisson }`, or the rule set itself | needed |
-| `thickness` | A 2D part's thickness | needed in 2D |
-| `cell` | The grid's cell size | needed |
-| `volume` | The share of the space to fill, 0 to 1 (keep regions count towards it) | needed, or `stress` |
-| `stress`, `strain` | A limit on von Mises stress (MPa), or a strain limit in its place: the lightest layout under it ([Stress limits](#stress-limits)); with an `output`, the mechanism checked against it | none |
-| `robust` | Optimise the design as made a little thin and a little thick too | false |
-| `filter` | The density filter's radius: about the thinnest member | 1.5 cells |
-| `penal` | The penalty: stiffness grows as density to this power | 3 |
-| `projection` | Sharpen the result towards solid and empty (Heaviside projection) | true |
-| `steps` | At most this many steps | 300 in 2D, 500 in 3D; 700 for a mechanism with `robust` ([why](#the-same-run-on-every-machine)); 1000 for the lightest layout under a stress limit |
-| `overhang`, `bridge` | Printed this way up (`'+z'`, `'-y'`, …), with nothing past 45°; `bridge`, the widest gap the printer spans | none |
-| `output`, `input_spring` | A mechanism's output (`at`, a `size` or `r`, a `direction`, a `spring` in N/mm) and the spring its input pushes against ([Mechanisms](#mechanisms)) | none |
-| `mill`, `tool`, `cast`, `draft` | Process filters: milled from a side, with a tool's radius; cast in a mould, with a draft in degrees | none |
-| `symmetry`, `extrude` | The same either side of the middle planes, or each half or quarter turn; one section all along an axis | none |
-| `voids` | `'prevented'`: no enclosed empty pockets | `'allowed'` |
-| `feature` | The thinnest member made (a printer's two lines) | none |
+| Option                          | What it is                                                                                                                                                                            | Default                                                                                                                                            |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `space`                         | Where material may go: a region, or a list of them                                                                                                                                    | needed                                                                                                                                             |
+| `keep`                          | Regions that must stay solid (bosses round bolt holes)                                                                                                                                | none                                                                                                                                               |
+| `avoid`                         | Regions that must stay empty (holes, clearances); avoid wins over keep                                                                                                                | none                                                                                                                                               |
+| `supports`                      | Regions held still: each holds the nodes in it, in the directions `fix` names (`'x'`, `'y'`, `'xy'`, `'xyz'`): `fix: 'y'` is a roller, free to slide along x                          | `fix`: every direction                                                                                                                             |
+| `loads`                         | Regions pushed: each `force` (N) is shared by the nodes in it, in its load `case`                                                                                                     | `case`: `'load'`                                                                                                                                   |
+| `cases`                         | Each load case's weight, `{ down: 1, side: 0.5 }`; a case weighted 0 is solved only at the end, for its figures                                                                       | 1 each                                                                                                                                             |
+| `material`                      | `{ E, nu }`: E in MPa, nu between -1 and 0.5; a rule set's `{ modulus, poisson }`, or the rule set itself                                                                             | needed                                                                                                                                             |
+| `thickness`                     | A 2D part's thickness                                                                                                                                                                 | needed in 2D                                                                                                                                       |
+| `cell`                          | The grid's cell size                                                                                                                                                                  | needed                                                                                                                                             |
+| `volume`                        | The share of the space to fill, 0 to 1 (keep regions count towards it)                                                                                                                | needed, or `stress`                                                                                                                                |
+| `stress`, `strain`              | A limit on von Mises stress (MPa), or a strain limit in its place: the lightest layout under it ([Stress limits](#stress-limits)); with an `output`, the mechanism checked against it | none                                                                                                                                               |
+| `robust`                        | Optimise the design as made a little thin and a little thick too                                                                                                                      | false                                                                                                                                              |
+| `filter`                        | The density filter's radius: about the thinnest member                                                                                                                                | 1.5 cells                                                                                                                                          |
+| `penal`                         | The penalty: stiffness grows as density to this power                                                                                                                                 | 3                                                                                                                                                  |
+| `projection`                    | Sharpen the result towards solid and empty (Heaviside projection)                                                                                                                     | true                                                                                                                                               |
+| `steps`                         | At most this many steps                                                                                                                                                               | 300 in 2D, 500 in 3D; 700 for a mechanism with `robust` ([why](#the-same-run-on-every-machine)); 1000 for the lightest layout under a stress limit |
+| `overhang`, `bridge`            | Printed this way up (`'+z'`, `'-y'`, …), with nothing past 45°; `bridge`, the widest gap the printer spans                                                                            | none                                                                                                                                               |
+| `output`, `input_spring`        | A mechanism's output (`at`, a `size` or `r`, a `direction`, a `spring` in N/mm) and the spring its input pushes against ([Mechanisms](#mechanisms))                                   | none                                                                                                                                               |
+| `mill`, `tool`, `cast`, `draft` | Process filters: milled from a side, with a tool's radius; cast in a mould, with a draft in degrees                                                                                   | none                                                                                                                                               |
+| `symmetry`, `extrude`           | The same either side of the middle planes, or each half or quarter turn; one section all along an axis                                                                                | none                                                                                                                                               |
+| `voids`                         | `'prevented'`: no enclosed empty pockets                                                                                                                                              | `'allowed'`                                                                                                                                        |
+| `feature`                       | The thinnest member made (a printer's two lines)                                                                                                                                      | none                                                                                                                                               |
 
 A region is a box (`at` its centre, `size`), a disc or ball (`at`, `r`), a cylinder (`at`, `r`, `length`, `axis`,
 `teardrop`), a polygon (`points`, 2D) or a closed mesh (`triangles`, 3D; with `flat: true`, a region of a 2D problem).
@@ -79,6 +79,7 @@ A part's mesh can be a region of a flat problem too: `{ triangles, flat: true }`
 outline, its holes open), so a flat part can be optimised within the blank it's cut from.
 
 <!-- slow: it takes about seven minutes (below) -->
+
 ```js
 import { discretise, optimise, surface, printableDensities } from '@rulecad/topopt';
 import { check } from '@rulecad/printcheck';
@@ -222,15 +223,15 @@ design has over 100 cells hidden under material from above. A 2D cantilever (30 
 its top edge has no undercuts either, but over 30% of it is grey. Mirrored across its middle, a cantilever loaded at one corner comes out the same both
 sides to the last digit.
 
-| Figure | Formula | Source |
-|---|---|---|
-| Smooth maximum over a disc or ball of N cells | (1/β) ln(Σ exp(β x) / N), β = 10 ln N + 10 | Sigmund (2007) |
-| Smooth minimum | 1 − smooth maximum of (1 − x) | Sigmund (2007) |
-| Tool (closing) | smooth minimum of the smooth maximum, over a disc of the tool's radius in each layer | Sigmund (2007); Langelaar (2019) |
-| Feature (opening) | smooth maximum of the smooth minimum, over a ball of r cells; r = ⌈(feature / h − 1) / 2⌉ | Sigmund (2007) |
-| Several sides | smooth minimum of two: ½(a + b − √((a − b)² + ε)) + ½√ε, ε = 10⁻⁶ | Langelaar (2019) |
-| Draft | a cell's step out every ⌊1 / tan(draft)⌋ layers | the draw after Gersborg and Andreassen (2011); the step is this package's choice |
-| Virtual temperature | k = kₛ + (1 − kₛ)(1 − ρ)³, heat 1 − ρ, faces at 0; p-mean of T, p = 8 | Liu and others (2015) |
+| Figure                                        | Formula                                                                                   | Source                                                                           |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Smooth maximum over a disc or ball of N cells | (1/β) ln(Σ exp(β x) / N), β = 10 ln N + 10                                                | Sigmund (2007)                                                                   |
+| Smooth minimum                                | 1 − smooth maximum of (1 − x)                                                             | Sigmund (2007)                                                                   |
+| Tool (closing)                                | smooth minimum of the smooth maximum, over a disc of the tool's radius in each layer      | Sigmund (2007); Langelaar (2019)                                                 |
+| Feature (opening)                             | smooth maximum of the smooth minimum, over a ball of r cells; r = ⌈(feature / h − 1) / 2⌉ | Sigmund (2007)                                                                   |
+| Several sides                                 | smooth minimum of two: ½(a + b − √((a − b)² + ε)) + ½√ε, ε = 10⁻⁶                         | Langelaar (2019)                                                                 |
+| Draft                                         | a cell's step out every ⌊1 / tan(draft)⌋ layers                                           | the draw after Gersborg and Andreassen (2011); the step is this package's choice |
+| Virtual temperature                           | k = kₛ + (1 − kₛ)(1 − ρ)³, heat 1 − ρ, faces at 0; p-mean of T, p = 8                     | Liu and others (2015)                                                            |
 
 Several load cases are optimised together by weight. A case weighted 0 is solved only at the end, for its figures.
 `model(spec)` exposes the analysis and its gradient, for other update methods: `evaluate(x, beta)` gives the
@@ -303,11 +304,11 @@ console.log(faces.length, 'triangles to', fewer.faces.length);
 
 On the 3D example's surface (17,820 triangles to 9,498) it takes about a second.
 
-| Figure | Formula | Source |
-|---|---|---|
-| A corner's error at p | Σ over its faces' planes (n · p + d)², n the unit normal | Garland and Heckbert (1997) |
-| Collapse allowed | error ≤ tolerance², ends share exactly two corners, no face turned over 70° | Garland and Heckbert (1997); Dey and others (1999) |
-| A face hangs | its normal points down more than sin(limit) from level, and it isn't on the bed | the printer's overhang limit, degrees from vertical |
+| Figure                | Formula                                                                         | Source                                              |
+| --------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------- |
+| A corner's error at p | Σ over its faces' planes (n · p + d)², n the unit normal                        | Garland and Heckbert (1997)                         |
+| Collapse allowed      | error ≤ tolerance², ends share exactly two corners, no face turned over 70°     | Garland and Heckbert (1997); Dey and others (1999)  |
+| A face hangs          | its normal points down more than sin(limit) from level, and it isn't on the bed | the printer's overhang limit, degrees from vertical |
 
 `printableDensities` (called `printable` until #490, a name kept for one more release: every other library's
 `printable(model, printer)` gives findings, and this rewrites densities) makes a result printable before it's drawn,
@@ -323,6 +324,7 @@ Stiffness alone puts material in sharp inside corners, where stress concentrates
 (MPa) instead of a volume, and `optimise` finds the lightest layout that keeps every cell's von Mises stress under it:
 
 <!-- slow: it takes three and a half minutes (below) -->
+
 ```js
 import { discretise, optimise } from '@rulecad/topopt';
 
@@ -379,10 +381,10 @@ The L-bracket ([`reference/lbracket.mjs`](https://github.com/JoniBach/rulecad/bl
 top of its upright arm and pushed down with 100 N at the end of its lower one, PLA 2 mm thick, on 1 mm cells. Each
 result is re-analysed as it would be made: its smoothed outline, on 0.5 mm cells.
 
-| | Space used | Grey | Compliance | Peak stress, on its cells | As drawn: centres, surface | As made |
-|---|---|---|---|---|---|---|
-| Stiffest at 40% | 40.0% | 0.3% | 373 N·mm | – | – | 67.2 MPa |
-| Lightest under 25 MPa | 37.5% | 9.2% | 433 N·mm | 26.2 MPa | 28.5, 34.8 MPa | 37.8 MPa |
+|                       | Space used | Grey | Compliance | Peak stress, on its cells | As drawn: centres, surface | As made  |
+| --------------------- | ---------- | ---- | ---------- | ------------------------- | -------------------------- | -------- |
+| Stiffest at 40%       | 40.0%      | 0.3% | 373 N·mm   | –                         | –                          | 67.2 MPa |
+| Lightest under 25 MPa | 37.5%      | 9.2% | 433 N·mm   | 26.2 MPa                  | 28.5, 34.8 MPa             | 37.8 MPa |
 
 ![The L-bracket, stiffest and stress-limited](https://raw.githubusercontent.com/JoniBach/rulecad/main/packages/topopt/reference/lbracket.svg)
 
@@ -421,19 +423,19 @@ limit and the layout is optimised as three copies at once: the design as made, a
 `result.stress.copies` gives the eroded and dilated copies' peaks for every lightest layout, robust or not.
 
 | The cantilever of the tests, 20 MPa, 2 mm cells | Space used | Peak as made | Made thin | Made thick |
-|---|---|---|---|---|
-| Plain | 73.3% | 20.2 MPa | 555 MPa | 19.9 MPa |
-| Robust | 92.1% | 19.8 MPa | 20.1 MPa | 19.8 MPa |
+| ----------------------------------------------- | ---------- | ------------ | --------- | ---------- |
+| Plain                                           | 73.3%      | 20.2 MPa     | 555 MPa   | 19.9 MPa   |
+| Robust                                          | 92.1%      | 19.8 MPa     | 20.1 MPa  | 19.8 MPa   |
 
 The plain layout keeps a member that is just thick enough as drawn; a little thinner, it comes apart (its peak is
 over 25 times the limit). On the L-bracket at 25 MPa, re-analysed as made on cells half the size:
 
-| L-bracket, 25 MPa | Space used | Grey | Peak as drawn (centres, surface) | Peak as made (half cells) | Settled |
-|---|---|---|---|---|---|
-| Plain, 2 mm cells | 45.1% | 8.0% | 25.7, 31.3 MPa | 32.6 MPa | yes, 930 steps |
-| Robust, 2 mm cells | 56.5% | 3.7% | 23.7, 27.3 MPa | 32.3 MPa | yes, 533 steps |
-| Plain, 1.6 mm cells | 41.3% | 6.1% | 25.5, 30.4 MPa | 719 MPa (a member left too thin to carry) | yes, 753 steps |
-| Robust, 1.6 mm cells | 53.1% | 2.7% | 24.5, 28.0 MPa | 27.9 MPa | yes, 564 steps |
+| L-bracket, 25 MPa    | Space used | Grey | Peak as drawn (centres, surface) | Peak as made (half cells)                 | Settled        |
+| -------------------- | ---------- | ---- | -------------------------------- | ----------------------------------------- | -------------- |
+| Plain, 2 mm cells    | 45.1%      | 8.0% | 25.7, 31.3 MPa                   | 32.6 MPa                                  | yes, 930 steps |
+| Robust, 2 mm cells   | 56.5%      | 3.7% | 23.7, 27.3 MPa                   | 32.3 MPa                                  | yes, 533 steps |
+| Plain, 1.6 mm cells  | 41.3%      | 6.1% | 25.5, 30.4 MPa                   | 719 MPa (a member left too thin to carry) | yes, 753 steps |
+| Robust, 1.6 mm cells | 53.1%      | 2.7% | 24.5, 28.0 MPa                   | 27.9 MPa                                  | yes, 564 steps |
 
 Robust costs three solves and three adjoints a step, and more material. What it buys is a result that is what it
 claims to be when made: on 1.6 mm cells the plain result came apart as made, the robust one stayed 12% over the limit,
@@ -503,9 +505,9 @@ counts the cells past the grid's edges as empty (Clausen and Andreassen 2017), e
 edge survives erosion and the copies cheat there; and so the cells at the supports, input and output are kept solid.
 
 | PLA inverter, 1 mm cells, 10 N | Travel as made | Made thin | Made thick | Space used |
-|---|---|---|---|---|
-| Eroded copy (default) | 1.54 mm | 16.5 mm | 0.014 mm | 29.8% |
-| Worst of three (`robust`) | 1.74 mm | 1.74 mm | 1.74 mm | 27.9% |
+| ------------------------------ | -------------- | --------- | ---------- | ---------- |
+| Eroded copy (default)          | 1.54 mm        | 16.5 mm   | 0.014 mm   | 29.8%      |
+| Worst of three (`robust`)      | 1.74 mm        | 1.74 mm   | 1.74 mm    | 27.9%      |
 
 The worst copy moves about 120 times as far. (Made a little thin, the default layout's hinges all but part, so it
 moves far and weakly.) The robust layout leaves some of its volume unused (more material would not move the worst copy
@@ -526,14 +528,14 @@ another one, as a volume of 0.300001 in place of 0.3 did. Two things were change
 yourself.) The inverters above, at three volumes a hair apart, with each setting tried (the output's travel as made
 in mm, on Linux; for the `robust` run its copy that moves least too, where it was measured):
 
-| Longest step, still at | PLA inverter at 0.29999, 0.3, 0.300001 | The same, `robust` | Its copy that moves least | Force inverter (E 1) |
-|---|---|---|---|---|
-| 0.2, 0.01 (before) | 0.12, 0.35, 0.70 | 2.54, 2.53, 4.84 | 1.44, 1.49, 1.72 | 1.53, 1.58, 1.55 |
-| 0.1, 0.01 | 1.40, 1.05, 1.28 | 3.06, 3.06, 3.07 | 1.78, 1.78, 1.78 | 1.55, 1.58, 1.58 |
-| **0.1, 0.005 (now)** | **1.61, 1.54, 1.63** | **1.73, 1.74, 1.74** | **1.70, 1.74, 1.74** | **1.49, 1.60, 1.56** |
-| 0.05, 0.0025 | 1.93, 1.23, 1.46 | 1.79, 1.78, 1.77 | 1.30, 1.28, 1.28 | 1.65, 1.66, 1.67 |
-| 0.2, 0.01, the penalty raised in stages (1, 2, 3) | 2.04, 0.11, 4.37 | 4.32, 4.99, 4.94 | not recorded | 0, 0, 0 |
-| 0.2, 0.01, the edges sharpened in stages half as big | 0.15, 0.34, 0.19 | 2.63, 2.17, 2.72 | not recorded | 1.54, 1.55, 1.56 |
+| Longest step, still at                               | PLA inverter at 0.29999, 0.3, 0.300001 | The same, `robust`   | Its copy that moves least | Force inverter (E 1) |
+| ---------------------------------------------------- | -------------------------------------- | -------------------- | ------------------------- | -------------------- |
+| 0.2, 0.01 (before)                                   | 0.12, 0.35, 0.70                       | 2.54, 2.53, 4.84     | 1.44, 1.49, 1.72          | 1.53, 1.58, 1.55     |
+| 0.1, 0.01                                            | 1.40, 1.05, 1.28                       | 3.06, 3.06, 3.07     | 1.78, 1.78, 1.78          | 1.55, 1.58, 1.58     |
+| **0.1, 0.005 (now)**                                 | **1.61, 1.54, 1.63**                   | **1.73, 1.74, 1.74** | **1.70, 1.74, 1.74**      | **1.49, 1.60, 1.56** |
+| 0.05, 0.0025                                         | 1.93, 1.23, 1.46                       | 1.79, 1.78, 1.77     | 1.30, 1.28, 1.28          | 1.65, 1.66, 1.67     |
+| 0.2, 0.01, the penalty raised in stages (1, 2, 3)    | 2.04, 0.11, 4.37                       | 4.32, 4.99, 4.94     | not recorded              | 0, 0, 0              |
+| 0.2, 0.01, the edges sharpened in stages half as big | 0.15, 0.34, 0.19                       | 2.63, 2.17, 2.72     | not recorded              | 1.54, 1.55, 1.56     |
 
 (The trials were run before the rule below changed. With it, the second and fourth rows' `robust` runs give the same
 figures as shown; the last two rows' cannot be run again, as `optimise` has no such settings.)
@@ -556,12 +558,12 @@ without. A flat part's 300 left no room: the longest run above used 298 (303 wit
 304 on macOS, and other robust mechanisms take more. A mechanism without `robust`, and every part that is not a
 mechanism, is given what it was. What robust mechanisms took to settle, each allowed 2,000 steps (Linux, Node 24):
 
-| Robust mechanisms, no limit | Runs | Steps to settle |
-|---|---|---|
-| This README's and the tests': the PLA inverter above (at 0.29999, 0.3, 0.300001 and 0.300011, and at 0.3 by `mg`), the force inverter, and the PLA inverter on 2 mm cells (which does not move on cells that coarse) | 7 | 246 to 295 |
-| The PLA inverter above at the 121 volumes below | 121 | 241 to 303 |
-| `reference/inverter.mjs`'s inverter (0.5 mm cells, a 1.5 mm filter) with `robust` added | 1 | 342 |
-| Others like them: the two inverters at other volumes (0.15 to 0.5), with other springs, filters, cells, block sizes and outputs, a penalty of 4, a mirror, no projection, the equations solved other ways, and a slab three cells deep | 47 | 39 to 520, and one 960 |
+| Robust mechanisms, no limit                                                                                                                                                                                                            | Runs | Steps to settle        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ---------------------- |
+| This README's and the tests': the PLA inverter above (at 0.29999, 0.3, 0.300001 and 0.300011, and at 0.3 by `mg`), the force inverter, and the PLA inverter on 2 mm cells (which does not move on cells that coarse)                   | 7    | 246 to 295             |
+| The PLA inverter above at the 121 volumes below                                                                                                                                                                                        | 121  | 241 to 303             |
+| `reference/inverter.mjs`'s inverter (0.5 mm cells, a 1.5 mm filter) with `robust` added                                                                                                                                                | 1    | 342                    |
+| Others like them: the two inverters at other volumes (0.15 to 0.5), with other springs, filters, cells, block sizes and outputs, a penalty of 4, a mirror, no projection, the equations solved other ways, and a slab three cells deep | 47   | 39 to 520, and one 960 |
 
 Of the 47 others, 19 took more than 300 steps, and 2 of them more than 500: 520 (a 2.5 mm filter on 1 mm cells) and 960
 (the reference script's inverter on 1 mm cells with a 3 mm filter), whose worst copies ended moving 0.02 and 0.03 mm.
@@ -575,8 +577,7 @@ the run of 960 does not fit. With Node 22, whose sums differ in their last digit
 **A wide filter on coarse cells can take more, or never settle.** The two inverters on 1 mm cells were run again with
 filters of 2, 2.5, 3 and 4 mm, at seven volumes from 0.2 to 0.5: 56 runs, each allowed 2,000 steps. 40 settled within
 700 steps, 4 more at 734 to 960, and 12 had not settled at 2,000, so no figure near these would let every run finish.
-On 0.5 mm cells, at a volume of 0.3 with filters of 2, 2.5 and 3 mm, all six settled: five within 429 steps, one at
-828. The force inverter above with a 2 mm filter is one of the 12. The figure of such a run can swing up and down, so
+On 0.5 mm cells, at a volume of 0.3 with filters of 2, 2.5 and 3 mm, all six settled: five within 429 steps, one at 828. The force inverter above with a 2 mm filter is one of the 12. The figure of such a run can swing up and down, so
 what it ends with rests on the step it stops at, and more steps need not make it better. That inverter's worst copy
 moved 1.50 mm at 300 steps and at 700, but at a volume of 0.35 it moved 1.51 mm at 300 and 1.18 mm at 700, and with a
 3 mm filter 0.28 and 0.18 mm. When `converged` is false, try finer cells or another volume before giving it more steps.
@@ -639,17 +640,37 @@ const inverter = {                                                  // the force
   output: { at: [39.5, 10], size: [1, 2], direction: [-1, 0], spring: 0.268 },
 };
 const result = optimise(discretise({ ...inverter, material: { E: 2680, nu: 0.36 }, strain: 0.003 })); // PLA, 0.3%
-result.stress; // { peak, limit, strain, strainLimit, force, travel }
+result.stress; // { peak, limit, strain, strainLimit, within, force, travel, copies, drawn: { peak, surface, at, beside, away, judged, apart } }
 ```
 
 **Time and memory.** The inverter above with its strength checked: about 220 steps, 8 seconds, 75 MB.
 
-`peak` is the largest von Mises stress in the design as made (cells at least half solid) under the input force;
-`force` is the input force that takes the peak to the limit, and `travel` how far the output moves then. The part is
-linear, so both are the input force and the output's travel times limit over peak. For the PLA inverter above (40 by
-20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), the peak is 17.9 MPa and the output moves 1.54 mm,
-so at 0.3% (8.04 MPa) it may be pushed with only 10 × 8.04 / 17.9 = 4.5 N, its output then 0.69 mm along. (These are one
-run's figures: without `robust`, a hair's difference in the volume or the sums peaked it at 11 to 30 MPa.)
+`peak` is the largest von Mises stress at the cells' centres in the design as made (cells at least half solid) under the
+input force. A bar that bends has its stress at its surface and almost none at its middle, and a mechanism's bars are one
+to three cells thick, so the centres can read several times too low. So the result also reads the part as drawn at its
+surface, as `cad check` does: `drawn.judged`, away from supports and loads ([Stress limits](#stress-limits) says how).
+
+`force` is the input force that takes the part to the limit, and `travel` how far the output moves then. **They rest on
+the larger of the two readings.** The part is linear, so both are the input force and the output's travel times the limit
+over that reading. `within` is true when both readings are no more than 2% over the limit at the input force. When it is
+false, `result.warnings` says by how much, where, and the force it may be pushed with.
+
+For the PLA inverter above (40 by 20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), `peak` is 17.9 MPa,
+the surface reads 15.0 MPa and the output moves 1.54 mm. So at 0.3% (8.04 MPa) it may be pushed with only
+10 × 8.04 / 17.9 = 4.5 N, its output then 0.69 mm along. (These are one run's figures: without `robust`, a hair's
+difference in the volume or the sums peaked it at 11 to 30 MPa.)
+
+With `robust: true` added to that call, `peak` is 8.32 MPa, 3.5% over the limit, but the surface reads 43.5 MPa, at
+(5.5, 19.5), on the top edge 5 mm from the held corner. The output moves 2.51 mm at 10 N. So it may be pushed with only
+10 × 8.04 / 43.5 = 1.85 N, its output then 0.46 mm along. By the centres alone, as it was worked out before, it was given
+9.66 N and 2.42 mm: 5.2 times too much. On finer cells the same shape's surface settles at about 57 MPa (1, 0.5, 0.25 and 0.125 mm cells read 43.5, 53.4,
+56.3 and 56.8 MPa), so leave room, and check the part on finer cells before making it. (Linux, Node 24. With Node 22 the
+run ends in another layout, whose surface reads 48.1 MPa: 1.67 N and 0.54 mm.)
+
+**When the part as drawn comes apart, there is no force.** `drawn` takes each cell as solid at half density or more, else
+empty. In a run stopped early, or one whose hinges are still grey, that can leave the push joined to nothing. Its surface
+then reads next to nothing at any push, so `force` and `travel` are null, `within` is false, and a warning says so.
+`drawn.apart` names what the push is not joined to: `'output'` or `'support'`, or `'push'` when nothing solid takes it.
 
 Without `robust`, the limit checks the layout and does not shape it. With `robust: true` the mechanism is optimised
 under it, as in da Silva, Beck and Sigmund (2019): every cell's limit on each of the three copies, kept by the
@@ -659,10 +680,16 @@ is a stress there, whatever the layout, as the paper also sets it), and each lim
 cubed rather than its density. With density alone the empty cells between moving parts, which stretch far and as if
 solid carry huge stresses, held the output still: the travel went to 0 at every limit tried, 2% included.
 
-| PLA inverter, 10 N, limit 0.15% (4.02 MPa) | Peak as made | Made thin | Made thick | Travel as made | Worst copy |
-|---|---|---|---|---|---|
-| Checked only (default) | 17.9 MPa | | | 1.54 mm | 0.014 mm |
-| Optimised under it (`robust`) | 1.30 MPa | 0.09 MPa | 4.78 MPa | 0.071 mm | 0.067 mm |
+| PLA inverter, 10 N, limit 0.15% (4.02 MPa) | Peak as made (centres) | Surface as drawn | Made thin | Made thick | Travel as made | Worst copy |
+| ------------------------------------------ | ---------------------- | ---------------- | --------- | ---------- | -------------- | ---------- |
+| Checked only (default)                     | 17.9 MPa               | 15.0 MPa         |           |            | 1.54 mm        | 0.014 mm   |
+| Optimised under it (`robust`)              | 1.30 MPa               | none: in pieces  | 0.09 MPa  | 4.78 MPa   | 0.071 mm       | 0.067 mm   |
+
+**The limit is held at the cells' centres, not at the surface.** So a mechanism optimised under a limit can end well over
+it at its surface, as the robust inverter at 0.3% above does. Nothing in the run corrects that: the `force` reported
+does. Running it again under a lower limit, as is done for a lightest layout, was tried on six such inverters. It did not
+help. Five read over at their surface at first. Within two more runs, four of them moved their output less than the run's
+first step did, and the fifth moved a tenth as far as it had and did not settle.
 
 **Experimental: the figures above are one machine's.** A mechanism optimised under a limit is still sensitive to a
 hair's difference, in the volume or in the sums of the machine it runs on: shorter steps settle a mechanism without a
@@ -674,12 +701,13 @@ over 10 steps (0.1% would end the run), and `converged` was false as it is at 40
 said it had settled, on a step that happened to match the one 10 before it.
 With no steps asked for it is given 700 (300 before), and its figures move again: 1.47 MPa and 0.081 mm as made, on the
 machine the table's are from (Linux, Node 22). With Node 24 there, 300 steps gave 3.29 MPa and 0.88 mm, inside the limit
-of 4.02 MPa as made; 400 gave 4.08 MPa and 0.72 mm, and 700 give 4.13 MPa and 0.26 mm, both just over it. None of these
-runs settled, so more steps are not a better result here: read `converged` and the peak before using one. Of nine robust
+of 4.02 MPa as made; 400 gave 4.08 MPa and 0.72 mm, and 700 give 4.13 MPa and 0.26 mm, both just over it. The surface of
+all three reads 2.6 MPa. (With Node 22 the runs of 300, 400 and 700 steps all come apart as drawn.) None of these runs
+settled, so more steps are not a better result here: read `converged` and `within` before using one. Of nine robust
 mechanisms tried under a limit, three settled within 300 steps, one took 443, and five had not settled at 1,000.
 It cuts the checked-only layout's peak, but check the result as drawn (`cad check` finds loose pieces) before printing
-it, read its peak in `result.stress` and its travel in `result.mechanism`, and try a volume a hair either side when it
-hardly moves. Making it hold the same on every machine is left: topopt's own test that this inverter still moves is kept
+it, read `within`, `force` and `drawn` in `result.stress` and its travel in `result.mechanism`, and try a volume a hair
+either side when it hardly moves. Making it hold the same on every machine is left: topopt's own test that this inverter still moves is kept
 as a known failure (marked to do) until it does.
 
 Before the method of moving asymptotes was rewritten (0.4.0), on one machine, the design as made kept to the limit (4.03
@@ -782,46 +810,46 @@ significant figures: a change that should not move any number must leave them al
 
 ## Sources
 
-- Sigmund, O., "On the design of compliant mechanisms using topology optimization", *Mechanics of Structures and Machines* 25(4), 1997: the output-travel objective and its adjoint.
-- Wang, F., Lazarov, B. S., and Sigmund, O., "On projection methods, convergence and robust formulations in topology optimization", *Structural and Multidisciplinary Optimization* 43, 2011: the eroded, intermediate and dilated designs.
+- Sigmund, O., "On the design of compliant mechanisms using topology optimization", _Mechanics of Structures and Machines_ 25(4), 1997: the output-travel objective and its adjoint.
+- Wang, F., Lazarov, B. S., and Sigmund, O., "On projection methods, convergence and robust formulations in topology optimization", _Structural and Multidisciplinary Optimization_ 43, 2011: the eroded, intermediate and dilated designs.
 
-- Bendsøe, Sigmund (2003). *Topology Optimization: Theory, Methods and Applications*. Springer.
+- Bendsøe, Sigmund (2003). _Topology Optimization: Theory, Methods and Applications_. Springer.
 - Andreassen, Clausen, Schevenels, Lazarov, Sigmund (2011). Efficient topology optimization in MATLAB using 88 lines
-  of code. *Structural and Multidisciplinary Optimization* 43, 1–16.
+  of code. _Structural and Multidisciplinary Optimization_ 43, 1–16.
 - Wang, Lazarov, Sigmund (2011). On projection methods, convergence and robust formulations in topology optimization.
-  *Structural and Multidisciplinary Optimization* 43, 767–784.
-- Liu, Tovar (2014). An efficient 3D topology optimization code written in Matlab. *Structural and Multidisciplinary
-  Optimization* 50, 1175–1196.
-- Langelaar (2017). An additive manufacturing filter for topology optimization of print-ready designs. *Structural and
-  Multidisciplinary Optimization* 55, 871–883.
-- Langelaar (2019). Topology optimization for multi-axis machining. *Computer Methods in Applied Mechanics and
-  Engineering* 351, 226–252.
-- Sigmund (2007). Morphology-based black and white filters for topology optimization. *Structural and
-  Multidisciplinary Optimization* 33, 401–424.
+  _Structural and Multidisciplinary Optimization_ 43, 767–784.
+- Liu, Tovar (2014). An efficient 3D topology optimization code written in Matlab. _Structural and Multidisciplinary
+  Optimization_ 50, 1175–1196.
+- Langelaar (2017). An additive manufacturing filter for topology optimization of print-ready designs. _Structural and
+  Multidisciplinary Optimization_ 55, 871–883.
+- Langelaar (2019). Topology optimization for multi-axis machining. _Computer Methods in Applied Mechanics and
+  Engineering_ 351, 226–252.
+- Sigmund (2007). Morphology-based black and white filters for topology optimization. _Structural and
+  Multidisciplinary Optimization_ 33, 401–424.
 - Liu, Li, Chen, Tong, Cheng (2015). An identification method for enclosed voids restriction in manufacturability
-  design for additive manufacturing structures. *Frontiers of Mechanical Engineering* 10, 126–137.
+  design for additive manufacturing structures. _Frontiers of Mechanical Engineering_ 10, 126–137.
 - Gersborg, Andreassen (2011). An explicit parameterization for casting constraints in gradient driven topology
-  optimization. *Structural and Multidisciplinary Optimization* 44, 875–881.
-- Taubin (1995). A signal processing approach to fair surface design. *SIGGRAPH '95*, 351–358.
-- Garland, Heckbert (1997). Surface simplification using quadric error metrics. *SIGGRAPH '97*, 209–216.
-- Dey, Edelsbrunner, Guha, Nekhayev (1999). Topology preserving edge contraction. *Publications de l'Institut
-  Mathématique (Beograd)* 66 (80), 23–45.
+  optimization. _Structural and Multidisciplinary Optimization_ 44, 875–881.
+- Taubin (1995). A signal processing approach to fair surface design. _SIGGRAPH '95_, 351–358.
+- Garland, Heckbert (1997). Surface simplification using quadric error metrics. _SIGGRAPH '97_, 209–216.
+- Dey, Edelsbrunner, Guha, Nekhayev (1999). Topology preserving edge contraction. _Publications de l'Institut
+  Mathématique (Beograd)_ 66 (80), 23–45.
 - Senhora, Giraldo-Londoño, Menezes, Paulino (2020). Topology optimization with local stress constraints: a stress
-  aggregation-free approach. *Structural and Multidisciplinary Optimization* 62, 1639–1668.
-- Le, Norato, Bruns, Ha, Tortorelli (2010). Stress-based topology optimization for continua. *Structural and
-  Multidisciplinary Optimization* 41, 605–620.
+  aggregation-free approach. _Structural and Multidisciplinary Optimization_ 62, 1639–1668.
+- Le, Norato, Bruns, Ha, Tortorelli (2010). Stress-based topology optimization for continua. _Structural and
+  Multidisciplinary Optimization_ 41, 605–620.
 - de Leon, Alexandersen, Fonseca, Sigmund (2015). Stress-constrained topology optimization for compliant mechanism
-  design. *Structural and Multidisciplinary Optimization* 52, 929–943.
+  design. _Structural and Multidisciplinary Optimization_ 52, 929–943.
 - da Silva, Beck, Sigmund (2019). Stress-constrained topology optimization considering uniform manufacturing
-  uncertainties. *Computer Methods in Applied Mechanics and Engineering* 344, 512–537.
+  uncertainties. _Computer Methods in Applied Mechanics and Engineering_ 344, 512–537.
 - da Silva, Beck, Sigmund (2019). Topology optimization of compliant mechanisms with stress constraints and
-  manufacturing error robustness. *Computer Methods in Applied Mechanics and Engineering* 354, 397–421.
-- Clausen, Andreassen (2017). On filter boundary conditions in topology optimization. *Structural and
-  Multidisciplinary Optimization* 56, 1147–1155.
-- Bendsøe, Olhoff, Taylor (1983). A variational formulation for multicriteria structural optimization. *Journal of
-  Structural Mechanics* 11, 523–544.
-- Svanberg (1987). The method of moving asymptotes: a new method for structural optimization. *International Journal
-  for Numerical Methods in Engineering* 24, 359–373.
+  manufacturing error robustness. _Computer Methods in Applied Mechanics and Engineering_ 354, 397–421.
+- Clausen, Andreassen (2017). On filter boundary conditions in topology optimization. _Structural and
+  Multidisciplinary Optimization_ 56, 1147–1155.
+- Bendsøe, Olhoff, Taylor (1983). A variational formulation for multicriteria structural optimization. _Journal of
+  Structural Mechanics_ 11, 523–544.
+- Svanberg (1987). The method of moving asymptotes: a new method for structural optimization. _International Journal
+  for Numerical Methods in Engineering_ 24, 359–373.
 - Svanberg (2007). MMA and GCMMA, two methods for nonlinear optimization. Notes, KTH Royal Institute of Technology,
   Stockholm.
 

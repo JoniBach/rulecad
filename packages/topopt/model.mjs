@@ -390,10 +390,12 @@ export function model(spec, options = {}) {
   // (at, the cell's centre in mm), and where it is beside a support or that case's load (fea's besideHolds, within
   // 3 mm, as cad's analysis says it), beside says which and away gives the surface peak in the cells beside neither
   // (null if there are none): stress at a support or load acting on a few cells reads higher the smaller the cells.
-  // judged is the figure the limit is judged by: the surface peak, or away from them when it is beside one
+  // judged is the figure the limit is judged by: the surface peak, or away from them when it is beside one. A
+  // mechanism's part as drawn may come apart, which apart then says (comesApart, below)
   const drawn = (x, beta) => {
     const phys = physical(x, beta);
     const solid = Float64Array.from(phys, (v) => (v >= 0.5 ? 1 : 0)),
+      apart = comesApart(solid),
       modulus = Float64Array.from(solid, (v) => (v ? E : Emin)),
       st = new Float64Array(rows),
       S = centreStress(g.h, spec.material.nu, dim);
@@ -457,7 +459,36 @@ export function model(spec, options = {}) {
       ...(beside ? { beside, away } : {}),
       // (every cell beside a support or load: judged on the surface peak, the cautious figure)
       judged: beside && away ? away.stress : outside,
+      ...(apart ? { apart } : {}),
     };
+  };
+  // Whether a mechanism's part as drawn is in pieces where it does its work: from the solid cells at the nodes its input
+  // pushes, through solid cells that share a node (a corner is a hinge a node wide, which carries a force), is its
+  // output reached, and a support? What is not: 'push' (no solid cell takes the push), 'output' or 'support', else null.
+  // A part in pieces hardly loads the piece it is read on, so its stress as drawn reads next to nothing at any force
+  const comesApart = (solid) => {
+    if (!spec.output) return null;
+    const at = Array.from({ length: g.nodes }, () => []),
+      nodes = (e) => Array.from({ length: m / dim }, (_, k) => g.edof[e * m + dim * k] / dim);
+    for (let e = 0; e < cells; e++) if (solid[e]) for (const n of nodes(e)) at[n].push(e);
+    const acts = (f, n) => Array.from({ length: dim }, (_, q) => f[n * dim + q]).some(Boolean),
+      seen = new Uint8Array(cells),
+      reached = new Uint8Array(g.nodes),
+      stack = [];
+    const reach = (n) => {
+      if (reached[n]) return;
+      reached[n] = 1;
+      for (const e of at[n])
+        if (!seen[e]) {
+          seen[e] = 1;
+          stack.push(e);
+        }
+    };
+    for (let n = 0; n < g.nodes; n++) if (at[n].length && acts(spec.loads[0].force, n)) reach(n);
+    if (!stack.length) return 'push';
+    while (stack.length) nodes(stack.pop()).forEach(reach);
+    const got = (f) => reached.some((r, n) => r && acts(f, n));
+    return !got(spec.output.force) ? 'output' : !got(spec.fixed) ? 'support' : null;
   };
   return { physical, evaluate, volumeGradient, drawn, cells, passive, limits: Ss ? cells * Ss.length : 0 };
 }

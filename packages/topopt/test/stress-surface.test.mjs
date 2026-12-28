@@ -4,7 +4,9 @@
 // what the limit is judged by, away from the cells beside a support or load (where stress on a few cells reads higher
 // the smaller they are, as cad's analysis says it); a part that reads over there is optimised again under a lower
 // centre limit, and a result still over says so, by how much. These tests check the verdict against an analysis of the
-// part as drawn made here, with fea alone.
+// part as drawn made here, with fea alone. A mechanism's force and travel to its limit were worked out from the cells'
+// centres alone (issue #996): the README's robust inverter was given 9.66 N where its surface can take 1.85 N. The
+// tests of it are at the end of this file.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { discretise, optimise } from '@rulecad/topopt';
@@ -35,10 +37,13 @@ function asDrawn(spec, density) {
     ke: cellStiffness(spec.material.nu, 2),
     fixed: spec.fixed,
     loads: spec.loads.map((l) => l.force),
+    ...(spec.springs ? { springs: spec.springs } : {}),
     method: 'direct',
   });
-  const s = surfaceStress(g, u[0], modulus, spec.material.nu, solid).cells,
-    mark = besideHolds(g, spec.fixed, spec.loads[0].force);
+  // (a mechanism's output is held on a pad as its load is, so its cells count as beside the load)
+  const acts = spec.output ? spec.loads[0].force.map((f, q) => f || spec.output.force[q]) : spec.loads[0].force,
+    s = surfaceStress(g, u[0], modulus, spec.material.nu, solid).cells,
+    mark = besideHolds(g, spec.fixed, acts);
   let surface = 0,
     away = 0;
   for (let e = 0; e < g.cells; e++)
@@ -135,4 +140,117 @@ test('a part every cell of which is beside a support or load is judged at its su
   const said = r.warnings.find((w) => /surface peaks at/.test(w));
   assert.match(said, /as every cell of the part is/);
   assert.doesNotMatch(said, /away from supports and loads/);
+});
+
+// The README's force inverter in PLA 4 mm thick, pushed with 10 N (its "A mechanism's strength")
+const inverter = (more) =>
+  discretise({
+    space: { at: [20, 10], size: [40, 20] },
+    cell: 1,
+    volume: 0.3,
+    filter: 1.5,
+    thickness: 4,
+    supports: [
+      { at: [0.5, 0.5], size: [1, 1] },
+      { at: [0.5, 19.5], size: [1, 1] },
+    ],
+    loads: [{ at: [0.5, 10], size: [1, 2], force: [10, 0] }],
+    input_spring: 0.268,
+    output: { at: [39.5, 10], size: [1, 2], direction: [-1, 0], spring: 0.268 },
+    material: { E: 2680, nu: 0.36 },
+    ...more,
+  });
+const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-6 * Math.abs(b), `${what}: ${a} against ${b}`);
+const strengthWarnings = (r) => (r.warnings || []).filter((w) => /over its limit|cannot be given/.test(w));
+
+// A part that comes apart as drawn: no force, no travel, not within its limit, and one warning that says why
+function givesNone(r) {
+  const { force, travel, within } = r.stress,
+    said = strengthWarnings(r);
+  assert.deepEqual({ force, travel, within }, { force: null, travel: null, within: false }, JSON.stringify(r.stress));
+  assert.equal(said.length, 1, JSON.stringify(r.warnings));
+  assert.match(said[0], /^The force this mechanism can take cannot be given/);
+  return said[0];
+}
+
+// What a mechanism says of its strength, held to what an analysis of its part as drawn reads: pushed with the force it
+// gives, neither its surface away from supports and loads nor its cells' centres pass the limit, its travel is that
+// force's, and at its input force it says whether it is over, by how much and what it may be pushed with
+function mechanismHolds(spec, r) {
+  const { peak, limit, within, force, travel, drawn } = r.stress,
+    push = spec.loads[0].size,
+    here = asDrawn(spec, r.density),
+    figures = JSON.stringify(r.stress);
+  // (what a robust run under a limit ends as differs from machine to machine: one that comes apart says so)
+  if (drawn.apart && spec.robust) return givesNone(r);
+  assert.equal(drawn.apart, undefined, `the part as drawn is joined, push to output and support: ${figures}`);
+  near(drawn.judged, here.away, 'judged, against the surface away from supports and loads');
+  assert.ok((here.away * force) / push <= limit * 1.02, `at ${force} N its surface passes ${limit} MPa: ${figures}`);
+  assert.ok((peak * force) / push <= limit * 1.02, `at ${force} N its centres pass ${limit} MPa: ${figures}`);
+  near(force, (push * limit) / Math.max(peak, here.away), 'the force, by the larger reading');
+  near(travel, (r.mechanism.travel * force) / push, 'the travel at that force');
+  const over = Math.max(peak, here.away) > limit * 1.02,
+    said = strengthWarnings(r);
+  assert.equal(within, !over, `within ${within}: ${figures}`);
+  assert.equal(said.length, over ? 1 : 0, `warned once when over, else not: ${JSON.stringify(r.warnings)}`);
+  if (!over) return;
+  const worst = here.away > limit * 1.02 ? here.away : peak,
+    [, figure] = said[0].match(/peaks? at ([\d.]+) MPa/),
+    [, share] = said[0].match(/([\d.]+)% over the limit of/),
+    [, most] = said[0].match(/Push it with no more than ([\d.]+) N/);
+  assert.ok(Math.abs(+figure - worst) < 0.01, `the warning gives the figure, ${worst}: ${said[0]}`);
+  assert.ok(Math.abs(+share - (worst / limit - 1) * 100) < 0.01, `and by how much: ${said[0]}`);
+  assert.ok(Math.abs(+most - force) <= 0.005 * force, `and the force it may be pushed with, ${force}: ${said[0]}`);
+  if (worst === here.away) {
+    const at = drawn.beside ? drawn.away.at : drawn.at;
+    assert.ok(said[0].includes(`(${at.join(', ')})`), `and where, ${at}: ${said[0]}`);
+  }
+}
+
+test("a robust mechanism's force to its limit keeps the surface of the part as drawn to it, and over it at its input force it says so", (t) => {
+  // On Linux, Node 24: 8.32 MPa at the cells' centres and 43.5 at the surface, for a limit of 8.04: 9.66 N by the
+  // centres alone, 1.85 N by the surface
+  const spec = inverter({ robust: true, strain: 0.003 }),
+    r = optimise(spec),
+    { force, peak, limit, drawn } = r.stress;
+  t.diagnostic(`centres ${peak} MPa, surface ${drawn.judged} MPa, limit ${limit} MPa, force ${force} N`);
+  assert.ok((force * drawn.judged) / 10 <= limit * 1.02, `${force} N takes the surface past ${limit} MPa`);
+  mechanismHolds(spec, r);
+});
+
+test("a mechanism's force rests on its cells' centres where they read higher, and it says whether it keeps to each limit", (t) => {
+  // Without robust the limit does not shape the layout, so one layout is judged here by three limits. On Linux it
+  // peaks at 17.9 MPa at its centres and 15.0 at its surface
+  const spec = inverter({ stress: 5 }),
+    r = optimise(spec),
+    readings = [r.stress.peak, r.stress.drawn.judged],
+    [low, high] = [Math.min(...readings), Math.max(...readings)];
+  t.diagnostic(`centres ${readings[0]} MPa, surface ${readings[1]} MPa`);
+  mechanismHolds(spec, r);
+  // Over by one reading alone, the higher of the two
+  if (high > low * 1.1) {
+    const between = inverter({ stress: (low + high) / 2 }),
+      one = optimise(between);
+    assert.equal(one.stress.within, false, 'over by one reading is over');
+    mechanismHolds(between, one);
+  }
+  const loose = inverter({ stress: high * 1.5 }),
+    kept = optimise(loose);
+  assert.equal(kept.stress.within, true, 'under its limit by both');
+  assert.ok(kept.stress.force > 10, `so it may be pushed harder: ${kept.stress.force} N`);
+  mechanismHolds(loose, kept);
+});
+
+test('a mechanism that comes apart as drawn gives no force or travel, and says why', () => {
+  // Stopped at 30 steps, the robust inverter is 40% grey: its solid cells do not join its push to its output, so the
+  // part as drawn is hardly loaded (0.0001 MPa), and by the grey design's centres it was given 40.5 N. After one step
+  // nothing is solid at all, and the force was Infinity
+  for (const [more, apart, why] of [
+    [{ robust: true, steps: 30 }, /^(output|support)$/, /no solid cells joining its push to/],
+    [{ steps: 1 }, /^push$/, /nothing solid where it is pushed/],
+  ]) {
+    const r = optimise(inverter({ strain: 0.003, ...more }));
+    assert.match(givesNone(r), why);
+    assert.match(r.stress.drawn.apart, apart);
+  }
 });

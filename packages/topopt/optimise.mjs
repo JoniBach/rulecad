@@ -3,7 +3,7 @@
 import { jsBackend, material as asMaterial, refuse } from '@rulecad/fea';
 import { mma } from './mma.mjs';
 import { model } from './model.mjs';
-import { anObject, fmt, fmtTravel } from './words.mjs';
+import { anObject, fmt, fmtForce, fmtTravel } from './words.mjs';
 
 // A stress-limited run's sharpening phase: the projection's sharpness at each level, the most steps at each, and the
 // grey share it stops under (the share of design cells between a tenth and nine tenths: see grey). 16 and 32 alone
@@ -54,11 +54,15 @@ const MOVE = { mechanism: 0.1, other: 0.2 },
  *   more, else empty) at the cells' centres and at its surface (MPa), where the surface peak is (mm), and when it is
  *   beside a support or load (within 3 mm, where stress on a few cells reads higher the smaller they are), which, and
  *   the surface peak away from them ({ stress, at }, null if every cell is beside one); judged, the figure the limit is
- *   judged by (the surface peak, or away from supports and loads when it is beside one), and, for the lightest
- *   layout, within (judged and the optimiser's own peak no more than 2% over the limit), runs (how many times it was
- *   optimised: more than once when a run's surface read over the limit) and held (the limit the kept run held at the
- *   cells' centres: lower than the limit when it is one of those later runs); steps counts every run's;
- *   warnings says when the result ends more than a tenth grey, or over its limit at its surface;
+ *   judged by (the surface peak, or away from supports and loads when it is beside one), and within (judged and the
+ *   optimiser's own peak no more than 2% over the limit; a mechanism's at its input force); for the lightest layout,
+ *   runs (how many times it was optimised: more than once when a run's surface read over the limit) and held (the limit
+ *   the kept run held at the cells' centres: lower than the limit when it is one of those later runs); steps counts
+ *   every run's; for a mechanism, force and travel, the input force that takes it to the limit (N) and how far its
+ *   output moves then (mm), worked out from the larger of peak and drawn.judged, whichever reaches the limit first.
+ *   Both are null, and within false, when the part as drawn comes apart, as its surface cannot be read: drawn.apart
+ *   says what its push is not joined to ('output' or 'support', or 'push' when nothing solid takes the push);
+ *   warnings says when the result ends more than a tenth grey, or over its limit, or in pieces as drawn;
  *   mechanism (a problem with an output): { travel, input, advantage, copies?, firstTravel, barelyMoves }, the output's
  *   travel along its direction and the input's along the push (mm), firstTravel how far the first step moved the output
  *   (mm, either way), and barelyMoves true when the output as made travels less than that, which warnings also says;
@@ -113,14 +117,11 @@ export function optimise(spec, options = {}) {
     }
   }
   const d = r.stress.drawn,
-    within = r.stress.peak <= limit * 1.02 && d.judged <= limit * 1.02,
-    place = (p) => `(${p.map(fmt).join(', ')})`,
-    // (judged away from supports and loads, unless every cell is beside one: then at the surface peak itself)
-    clear = d.beside && d.away;
+    within = keeps(r.stress.peak, d, limit);
   const warnings = [...(r.warnings || [])];
   if (d.judged > limit * 1.02)
     warnings.push(
-      `As drawn, the part's surface peaks at ${fmt(d.judged)} MPa at ${place(clear ? d.away.at : d.at)}${clear ? ` away from supports and loads (${fmt(d.surface)} MPa beside ${d.beside === 'support' ? 'a support' : 'the load'})` : d.beside ? ', beside a support or load, as every cell of the part is' : ''}, ${fmt((d.judged / limit - 1) * 100)}% over the limit of ${fmt(limit)} MPa: the optimiser holds the limit at the cells' centres, half a cell inside the surface, where a bending part reads lower${tried ? `, and ${tried === 1 ? 'a second run' : `${tried} more runs`} holding them lower (down to ${fmt(lastHeld)} MPa) did not bring the surface within it` : first.converged ? '' : ', and the run stopped before it settled'}. This is the figure cad check's min_safety reads: give a lower limit, or smaller cells, and check the part before making it`,
+      `As drawn, the part's surface peaks at ${surfacePeak(d)}, ${overBy(d.judged, limit)}: the optimiser holds the limit at the cells' centres, half a cell inside the surface, where a bending part reads lower${tried ? `, and ${tried === 1 ? 'a second run' : `${tried} more runs`} holding them lower (down to ${fmt(lastHeld)} MPa) did not bring the surface within it` : first.converged ? '' : ', and the run stopped before it settled'}. This is the figure cad check's min_safety reads: give a lower limit, or smaller cells, and check the part before making it`,
     );
   return {
     ...r,
@@ -129,6 +130,18 @@ export function optimise(spec, options = {}) {
     steps,
     seconds: (Date.now() - started) / 1000,
   };
+}
+
+// Whether a part keeps to its limit, to 2%: the optimiser's own peak at the cells' centres, and the part as drawn's at
+// its surface, away from supports and loads
+const keeps = (peak, drawn, limit) => peak <= limit * 1.02 && drawn.judged <= limit * 1.02;
+const overBy = (stress, limit) => `${fmt((stress / limit - 1) * 100)}% over the limit of ${fmt(limit)} MPa`;
+// The surface peak a part as drawn is judged by, as its warnings say it: the figure and where it is (judged away from
+// supports and loads, unless every cell is beside one: then at the surface peak itself)
+function surfacePeak(d) {
+  const clear = d.beside && d.away,
+    { at } = clear ? d.away : d;
+  return `${fmt(d.judged)} MPa at (${at.map(fmt).join(', ')})${clear ? ` away from supports and loads (${fmt(d.surface)} MPa beside ${d.beside === 'support' ? 'a support' : 'the load'})` : d.beside ? ', beside a support or load, as every cell of the part is' : ''}`;
 }
 
 // One run of the optimisation (optimise, above, may run a stress-limited one up to three times); asked, the limit the
@@ -266,7 +279,8 @@ function result({ spec, m, passive, inSpace, kind }, x, beta, { asked, start, st
   // How grey it is, and under a stress limit, the peak of the part as drawn; a grey stress-limited result is a blurred
   // part, whose peak the part drawn from it need not keep to
   const greyShare = grey(phys, passive),
-    drawn = final.stress ? m.drawn(x, beta) : null;
+    drawn = final.stress ? m.drawn(x, beta) : null,
+    report = final.stress ? { ...stressReport(spec, final, drawn), drawn } : null;
   const warnings =
     final.stress && greyShare > GREY
       ? [
@@ -282,6 +296,8 @@ function result({ spec, m, passive, inSpace, kind }, x, beta, { asked, start, st
     warnings.push(
       `This mechanism barely moves: its output ${final.mechanism.travel < 0 ? `goes ${fmtTravel(-final.mechanism.travel)} mm the wrong way` : `travels ${fmtTravel(final.mechanism.travel)} mm`}, less than the ${fmtTravel(start)} mm the even block the optimiser started from moved it, so it does not do the job asked. Where a mechanism's optimisation ends is that sensitive: run it again with the volume a hair either side (say ${hair.join(' or ')} in place of ${spec.volume})${spec.stress > 0 ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
     );
+  const over = final.mechanism && report ? overAtItsPush(spec, report) : null;
+  if (over) warnings.push(over);
   return {
     density: phys,
     compliance: final.compliance,
@@ -299,7 +315,7 @@ function result({ spec, m, passive, inSpace, kind }, x, beta, { asked, start, st
           },
         }
       : {}),
-    ...(final.stress ? { stress: { ...stressReport(spec, final), drawn } } : {}),
+    ...(report ? { stress: report } : {}),
     grey: greyShare,
     ...(warnings.length ? { warnings } : {}),
     volume: phys.reduce((s, v, e) => s + (passive[e] !== -2 ? v : 0), 0) / inSpace,
@@ -737,24 +753,50 @@ function lightestLayout(ctx) {
   };
 }
 
-// The peak stress against the limit. A mechanism's is at its input force, as made, so also the force that takes its
-// peak to the limit and how far its output travels then (the part is linear: both scale with the force)
-function stressReport(spec, final) {
+// The peak stress against the limit. A mechanism's is at its input force, as made, with whether it keeps to the limit
+// there, the force that takes it to the limit and how far its output travels then (the part is linear: both scale with
+// the force). A bar that bends has its stress at its surface and almost none at its middle, so the force rests on the
+// larger of two readings: the design's at its cells' centres (peak), and the part as drawn's at its surface
+// (drawn.judged, which cad check judges a part by). By the centres alone the README's robust inverter was given 5.2
+// times the force its surface can take (issue #996). Where the part as drawn comes apart its surface cannot be read, and
+// no force or travel is given: the centres' alone, of a design still grey, was 40 and 233 N on two runs stopped early
+function stressReport(spec, final, drawn) {
   const { peak } = final.stress,
     limit = spec.stress,
     strain = spec.strain != null ? { strain: peak / spec.material.E, strainLimit: spec.strain } : {};
   if (!final.mechanism)
     return { peak, limit, ...strain, ...(final.stress.copies ? { copies: final.stress.copies } : {}) };
-  const k = peak > 0 ? limit / peak : Infinity;
+  const read = !drawn.apart && drawn.judged > 0,
+    k = limit / Math.max(peak, drawn.judged);
   return {
     peak,
     limit,
     ...strain,
-    force: spec.loads[0].size * k,
-    travel: final.mechanism.travel * k,
+    within: read && keeps(peak, drawn, limit),
+    force: read ? spec.loads[0].size * k : null,
+    travel: read ? final.mechanism.travel * k : null,
     ...(final.stress.copies ? { copies: final.stress.copies } : {}),
   };
 }
+
+// What a mechanism's result warns of its strength at its input force: that its surface cannot be read, or that it is
+// over its limit there, by how much and where, and the force it may be pushed with (null when it keeps to the limit)
+function overAtItsPush(spec, { peak, limit, within, force, travel, drawn }) {
+  if (within) return null;
+  const push = fmtForce(spec.loads[0].size);
+  if (force == null)
+    return `The force this mechanism can take cannot be given: as drawn (each cell solid at half density or more, else empty) it comes apart, with ${APART[drawn.apart] ?? 'no stress to read in it'}, so its surface stress says nothing. Give it more steps, more volume or smaller cells, and do not judge its strength by the peak at its cells' centres`;
+  const surface = drawn.judged > limit * 1.02,
+    said = surface
+      ? `as drawn, its surface peaks at ${surfacePeak(drawn)}, ${overBy(drawn.judged, limit)}${peak > drawn.judged ? ` (and its cells' centres, as optimised, at ${fmt(peak)} MPa)` : ''}`
+      : `its cells' centres, as optimised, peak at ${fmt(peak)} MPa, ${overBy(peak, limit)}`;
+  return `At its input force of ${push} N this mechanism is over its limit: ${said}. Push it with no more than ${fmtForce(force)} N, its output then ${fmtTravel(travel)} mm along, and check the part (cad check's min_safety reads its surface) before making it`;
+}
+const APART = {
+  push: 'nothing solid where it is pushed',
+  output: 'no solid cells joining its push to its output',
+  support: 'no solid cells joining its push to a support',
+};
 
 /**
  * How grey a result is: the share of its design cells (free, inside the space) that are neither empty nor solid,
