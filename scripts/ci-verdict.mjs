@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // The verdict of the `tests` check (.github/workflows/test.yml) and of the nightly slow tests' summary
 // (slow-tests.yml): did every part of the tests pass? GitHub is sometimes short of macOS runners, and a job that finds
-// none in about 25 minutes is cancelled by GitHub itself ("The job was not acquired by Runner of type hosted even after
-// multiple attempts"). No test ran there, so none failed: such a macOS part does not fail the check, and the check says
-// plainly that macOS did not run, in its log and in the run's summary. Anything else that is not a pass fails it: a
-// part that ran and failed, a part cancelled after it had started (its time limit, say), and any part on Linux or
-// Windows that did not run.
+// none in a while (15 minutes at least, and at times hours) is cancelled by GitHub itself ("The job was not acquired by
+// Runner of type hosted even after multiple attempts"). No test ran there, so none failed: such a macOS part does not
+// fail the check, and the check says plainly that macOS did not run, in its log and in the run's summary. On main a run
+// that lacks only such parts is then run again (scripts/ci-rerun.mjs). Anything else that is not a pass fails the
+// check: a part that ran and failed, a part cancelled after it had started (its time limit, say), and any part on Linux
+// or Windows that did not run.
 //
 //   gh api --paginate repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs \
 //     --jq '.jobs[]' | node scripts/ci-verdict.mjs --prefix 'test (' --need quick=success --macos cancelled
@@ -39,7 +40,7 @@ const isMac = (/** @type {Job} */ job) =>
   (job.labels || []).some((l) => /^macos/i.test(l)) || /\bmacos/i.test(job.name);
 
 /** A macOS job that GitHub cancelled before any runner took it: no runner, no step started. */
-function noRunner(/** @type {Job} */ job) {
+export function noRunner(/** @type {Job} */ job) {
   return (
     isMac(job) && job.conclusion === 'cancelled' && !job.runner_id && !job.runner_name && !(job.steps || []).length
   );

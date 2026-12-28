@@ -45,6 +45,6 @@
     "@rulecad/printcheck": "^0.10.0",
     "@rulecad/robots": "^0.5.0",
     "esbuild": "^0.28.2",
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   }
 }

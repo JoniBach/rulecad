@@ -19,8 +19,24 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    # Minor and patch updates in two pull requests a week; a major version comes on its own, as it may need work.
+    # Dependabot puts a package in the first group that matches it, so the board libraries are listed first (#1010).
+    # Nothing is ignored: an ignore rule would hide a security fix for the library too.
     groups:
-      # Minor and patch updates in one pull request a week; a major version comes on its own, as it may need work
+      # The tscircuit libraries that draw circuit boards. Their updates change the copper of the released thin module, so
+      # this pull request fails and stays open until the next board release takes it in (#871)
+      board-libraries:
+        patterns:
+          - '@tscircuit/*'
+          - 'circuit-json*'
+          - 'circuit-to-svg'
+          - 'graphics-debug'
+          - 'kicadts'
+          - 'schematic-symbols'
+        update-types:
+          - minor
+          - patch
+      # Everything else, which can merge without them
       npm-minor-and-patch:
         patterns:
           - '*'
