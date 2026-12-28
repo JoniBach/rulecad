@@ -273,7 +273,7 @@ test('one check stands for every part, and a quick half that failed, was stopped
   const jobs = block(read('test.yml'), 'jobs');
   const all = block(jobs, 'tests', 2);
   assert.ok(all, 'test.yml has a tests job that stands for them all');
-  assert.match(all, /needs:\s*\[\s*quick,\s*test,\s*test-windows,\s*test-macos,\s*change-notes\s*\]/);
+  assert.match(all, /needs:\s*\[\s*quick,\s*test,\s*test-windows,\s*test-macos,\s*change-notes,\s*lockfile\s*\]/);
   assert.match(
     all,
     /if:\s*\$\{\{\s*!cancelled\(\)\s*\}\}/,
@@ -299,6 +299,9 @@ test('one check stands for every part, and a quick half that failed, was stopped
   // the change-note check (scripts/notes-check.mjs) fails the one check too
   assert.match(all, /--need "change notes=\$NOTES"/);
   assert.match(all, /NOTES:\s*\$\{\{\s*needs\.change-notes\.result\s*\}\}/);
+  // and so does the lockfile check (scripts/lockfile-check.mjs), on a pull request's own files
+  assert.match(all, /--need "the lockfile=\$LOCKFILE"/);
+  assert.match(all, /LOCKFILE:\s*\$\{\{\s*needs\.lockfile\.result\s*\}\}/);
   assert.doesNotMatch(all, /continue-on-error/, 'the verdict fails the check when it fails');
 
   // The verdict's own command, as the workflow writes it, run on a pull request's jobs as GitHub's API lists them: the
@@ -321,6 +324,7 @@ test('one check stands for every part, and a quick half that failed, was stopped
     job('test (windows-latest, 24, the quick files)'),
     job('test (macos-latest, 24, the quick files)'),
     job('change-notes'),
+    job('lockfile'),
     job('browser'),
   ];
   const verdict = (list, results = {}) => {
@@ -330,6 +334,7 @@ test('one check stands for every part, and a quick half that failed, was stopped
       WINDOWS: 'success',
       MACOS: 'success',
       NOTES: 'success',
+      LOCKFILE: 'success',
       ...results,
     };
     const args = [...line.matchAll(/'([^']*)'|"([^"]*)"|(\S+)/g)]
@@ -345,6 +350,10 @@ test('one check stands for every part, and a quick half that failed, was stopped
   const passed = verdict([...halves.map((i) => job(quickName(i))), ...others]);
   assert.equal(passed.status, 0, passed.out);
   for (const i of halves) assert.match(passed.out, new RegExp(`^quick \\(half ${i} of 2\\): success$`, 'm'));
+  const whole = [...halves.map((i) => job(quickName(i))), ...others];
+  for (const name of ['NOTES', 'LOCKFILE'])
+    for (const result of ['failure', 'skipped'])
+      assert.equal(verdict(whole, { [name]: result }).status, 1, `${name} ${result} fails the check`);
   // A half that failed, was stopped at its limit, or was skipped: GitHub's one word for the two is then not "success",
   // and the half's own record says the same. Either alone fails the check.
   for (const [conclusion, result] of [
