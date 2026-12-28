@@ -1,6 +1,9 @@
 // printer.<rule> is shown with the printer it stands for (issue #869): cad why, cad rules, the model page's rules sheet
 // and cad measured --table name the printer the design's project prints on, and a release of such a design is rebuilt
 // for, and names, the printer its project named then. Before, the first three said only "printer".
+// And the checks that hold a drawn gap against what the printer does to a hole (a motor's shaft in a hub, a bearing in
+// its seat, a joint that turns on a pin) read the printer the project names, as the screw checks do, whether or not the
+// assembly lists it in its "uses" (issue #1095). Before, they read the kit's X1C, or the workspace's x1c where listed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { decode } from '@rulecad/model-link';
 import { sheet } from '../lib/links.mjs';
 import { workspace, object, write, testDesign, CAD } from './helpers.mjs';
+import { firstByCode, byCode, absClose } from '../../../test/assert.mjs';
 
 const mm = (value, rule) => ({ value, unit: 'mm', rule }),
   LINE = 0.42; // x1c.line, mm (packages/rules/x1c.json)
@@ -126,4 +130,199 @@ test('a rules sheet of designs made for two printers lists the rule once for eac
       ['printer (wide)', 'line'],
     ],
   );
+});
+
+// ---------- the checks of a printed gap (issue #1095) ----------
+// A project with one of each: a hub pressed on an SG90's round shaft (4.72 mm drawn, on 4.7), one slid on, a 608 bearing
+// pressed in a pocket 22.05 mm across (the X1C's: 22 + hole_comp 0.1 - press 0.05), a ring turning on a 5 mm pin with
+// 0.25 mm a side, and a 3 mm dowel's hole, which @rulecad/fixings holds to the project's printer
+const RIG = {
+  title: 'Three printed gaps and a dowel',
+  kind: 'fit',
+  items: [
+    { id: 'm1', motor: { model: 'sg90' }, at: [0, 0, 0] },
+    { id: 'press', object: 'ring', at: [0, 0, 13], set: { bore: 4.72, outer: 5.8, tall: 4 } },
+    { id: 'm2', motor: { model: 'sg90' }, at: [60, 0, 0] },
+    { id: 'slide', object: 'ring', at: [60, 0, 13], set: { bore: 5, outer: 16, tall: 4 } },
+    { id: 'housing', object: 'ring', at: [120, 0, 0], set: { bore: 18, outer: 34, tall: 12, wide: 22.05, deep: 7 } },
+    { id: 'b1', bought: 'bearing-608', at: [120, 0, 5] },
+    { id: 'pin', object: 'pin', at: [180, 0, 0] },
+    { id: 'wheel', object: 'ring', set: { bore: 5.5, outer: 20, tall: 6 } },
+    { id: 'low', object: 'ring', at: [240, 0, 0], set: { bore: 3.05, outer: 20, tall: 6 } },
+    { id: 'high', object: 'ring', at: [240, 0, 6], set: { bore: 3.05, outer: 20, tall: 6 } },
+  ],
+  joints: [
+    {
+      id: 'turns',
+      type: 'revolute',
+      parent: { item: 'pin', at: [0, 0, 2], axis: [0, 0, 1] },
+      child: { item: 'wheel', at: [0, 0, 0], axis: [0, 0, 1] },
+    },
+  ],
+  fits: [
+    { a: 'press', b: 'm1', shaft: 'press', overlap: 'allowed' },
+    { a: 'slide', b: 'm2', shaft: 'slide' },
+    { a: 'b1', b: 'housing', seat: 'press', fastens: true },
+    { a: 'high', b: 'low', fastener: { pin: 'dowel 3x12', count: 1, fit: 'press' } },
+  ],
+};
+const KIT = JSON.parse(fs.readFileSync(new URL('../rules/x1c.json', CAD), 'utf8'));
+// A printer's rule set: the X1C's figures but those given (value: null leaves one out)
+const printerSet = (name, figures) => ({
+  ...KIT,
+  name,
+  rules: Object.fromEntries(
+    Object.entries({ ...KIT.rules })
+      .map(([k, r]) => [k, k in figures ? { ...r, value: figures[k] } : r])
+      .filter(([, r]) => r.value !== null),
+  ),
+});
+function rig({ project, config } = {}) {
+  const w = workspace(config ? { printer: config } : undefined);
+  const free = (value) => ({ ...mm(value, 'A figure of this test'), tweak: { min: 0, max: 100 } });
+  object(
+    w.ws,
+    'demo/ring',
+    { variables: { bore: free(5), outer: free(20), tall: free(6), wide: free(0), deep: free(0) } },
+    testDesign('stepped-ring'),
+  );
+  object(w.ws, 'demo/pin', { variables: { r: mm(2.5, 'Round'), h: mm(12, 'High') } }, testDesign('cylinder-on-bed'));
+  write(w.ws, 'projects/demo/project.json', {
+    name: 'demo',
+    material: 'PLA',
+    objects: ['ring', 'pin'],
+    ...(project ? { printer: project } : {}),
+  });
+  const check = (more = {}) => {
+    write(w.ws, 'projects/demo/assemblies/rig.json', { ...RIG, ...more });
+    return w.cad.findings('check', 'demo/rig', '--json');
+  };
+  return { ...w, check };
+}
+const GAPS = ['shaft.hoop', 'shaft.slide', 'fit.seat', 'joint.running'];
+const gapsOf = (found) => GAPS.map((c) => firstByCode(found, c) ?? assert.fail(`no ${c}: ${JSON.stringify(found)}`));
+
+test("a shaft's, a seat's and a running gap's check read the workspace's own figures with and without the printer in uses", () => {
+  const { ws, check, done } = rig();
+  try {
+    const kit = gapsOf(check());
+    write(ws, 'rules/x1c.json', printerSet('x1c', { hole_comp: 0.4, fit: 0.3 }));
+    const unsaid = gapsOf(check()),
+      said = gapsOf(check({ uses: ['x1c'] }));
+    assert.deepEqual(unsaid, said);
+    // the figures by hand: 5.5 mm round a 5 mm pin is 0.25 mm a side, less half of hole_comp
+    absClose(kit[3].values.printed, 0.2, 0.02, kit[3].text);
+    absClose(unsaid[3].values.printed, 0.05, 0.02, unsaid[3].text);
+    assert.deepEqual([kit[3].level, unsaid[3].level], ['pass', 'warn']);
+    // the pocket is drawn 22.05 mm: 22 + 0.4 - 0.05 is wanted of a printer whose holes come out 0.4 mm small
+    absClose(unsaid[2].values.wanted, 22.35, 1e-6, unsaid[2].text);
+    assert.deepEqual([kit[2].level, unsaid[2].level], ['pass', 'fail']);
+    // a hub 0.4 mm smaller across is stretched further than one 0.1 mm smaller
+    assert.ok(unsaid[0].values.stress > 3 * kit[0].values.stress, `${kit[0].text} | ${unsaid[0].text}`);
+    absClose(unsaid[1].values.holeComp, 0.4, 1e-9, unsaid[1].text);
+    assert.deepEqual([kit[1].level, unsaid[1].level], ['pass', 'fail']);
+  } finally {
+    done();
+  }
+});
+
+test("the three gap checks and a dowel's all read the one printer the project names, else cad.config.json's, and name it", () => {
+  for (const [named, want] of [
+    [{ project: 'mine' }, 'mine'],
+    [{ config: 'mine' }, 'mine'],
+    [{ project: 'mine', config: 'mk4' }, 'mine'],
+  ]) {
+    const { ws, check, done } = rig(named);
+    try {
+      // (an x1c of the workspace's own, listed in uses, is not the printer this project prints on)
+      write(ws, 'rules/x1c.json', printerSet('x1c', { hole_comp: 0 }));
+      write(ws, 'rules/mine.json', printerSet('mine', { hole_comp: 'line / 2', line: 0.6, fit: 0.3 }));
+      const found = check({ uses: ['x1c'] }),
+        gaps = gapsOf(found);
+      for (const x of gaps) {
+        assert.equal(x.refs.printer, want, x.text);
+        assert.match(x.text, /mine\.hole_comp/);
+      }
+      absClose(gaps[1].values.holeComp, 0.3, 1e-9);
+      assert.match(gaps[3].text, /mine\.fit/);
+      assert.match(gaps[2].text, /mine\.press/);
+      assert.ok(
+        byCode(found, 'fit.pin').some((x) => /mine\.hole_comp/.test(x.text)),
+        JSON.stringify(byCode(found, 'fit.pin')),
+      );
+    } finally {
+      done();
+    }
+  }
+});
+
+test("a figure the project's printer leaves out is the X1C's and cited so; one that is no number, or a set that is broken, is never passed", () => {
+  const { ws, cad, check, done } = rig({ project: 'mine' });
+  try {
+    // (no rule set of that name: the kit's X1C stands in, and the finding says so)
+    for (const x of gapsOf(check())) {
+      assert.equal(x.refs.printer, 'x1c', x.text);
+      assert.match(x.text, /x1c\.hole_comp.*no rule set "mine"/);
+    }
+    write(ws, 'rules/mine.json', printerSet('mine', { hole_comp: null, fit: 0.3 }));
+    const running = firstByCode(check(), 'joint.running');
+    assert.match(running.text, /x1c\.hole_comp/);
+    assert.match(running.text, /mine\.fit/);
+    write(ws, 'rules/mine.json', printerSet('mine', { hole_comp: 'lines / 4' }));
+    // (the dowel's own check refuses such a set, as v.fixings does: left out here)
+    for (const x of gapsOf(check({ fits: RIG.fits.slice(0, 3) }))) {
+      assert.equal(x.level, 'warn', x.text);
+      assert.match(x.text, /mine\.hole_comp/);
+    }
+    write(ws, 'rules/mine.json', '{ "name": "mine", ');
+    write(ws, 'projects/demo/assemblies/rig.json', { ...RIG, fits: RIG.fits.slice(0, 3) });
+    cad.refused(/the printer's rule set "mine" can't be read/, 'check', 'demo/rig');
+  } finally {
+    done();
+  }
+});
+
+test("a printed beam is held to the bed of the printer the project names", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    // 230 mm: on the X1C's 256 mm bed, off the MK4's 210 mm
+    write(ws, 'projects/demo/assemblies/beam.json', {
+      title: 'A printed beam',
+      kind: 'fit',
+      items: [
+        { id: 'x1', beam: { profile: '2020-printed', material: 'pla', length: 230, printed: true }, at: [0, 0, 0] },
+      ],
+    });
+    const printable = (printer) => {
+      write(ws, 'projects/demo/project.json', { name: 'demo', material: 'PLA', objects: [], printer });
+      return byCode(cad.findings('check', 'demo/beam', '--json'), 'beam.printable');
+    };
+    assert.deepEqual(
+      printable('x1c').map((x) => x.level),
+      ['pass'],
+    );
+    const short = printable('mk4');
+    assert.deepEqual(
+      short.map((x) => x.level),
+      ['fail'],
+    );
+    assert.match(short[0].text, /mk4's bed is 210 mm/);
+  } finally {
+    done();
+  }
+});
+
+test("an assembly's parts all come from its own project, so it has one printer: an object or an assembly of another is refused", () => {
+  const { ws, cad, done } = rig({ project: 'mk4' });
+  try {
+    write(ws, 'projects/other/project.json', { name: 'other', material: 'PLA', objects: [], printer: 'mine' });
+    for (const item of [{ object: 'demo/ring' }, { assembly: 'demo/rig' }, { assembly: '../demo/rig' }]) {
+      write(ws, 'projects/other/assemblies/mixed.json', { title: 'Mixed', kind: 'fit', items: [{ id: 'a', ...item }] });
+      const r = cad.run('check', 'other/mixed', '--json');
+      assert.notEqual(r.status, 0, r.out);
+      assert.equal(r.json.findings, undefined, r.out);
+    }
+  } finally {
+    done();
+  }
 });

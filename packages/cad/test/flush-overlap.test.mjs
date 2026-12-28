@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import jscad from '@jscad/modeling';
 import { workspace, object, write as put, testDesign } from './helpers.mjs';
 import { named, unsnapped } from '../lib/parts.mjs';
-import { byCode } from '../../../test/assert.mjs';
+import { byCode, absClose } from '../../../test/assert.mjs';
 
 test('without manifold-3d, two equal-height parts on one plane overlapping 250 mm³ fail "no parts overlap"; face to face they pass', () => {
   const { ws, cad, done } = workspace(),
@@ -150,6 +150,37 @@ test('a nut drawn a few hundredths of a millimetre into its large part still fai
     for (const i of [1, 2]) assert.match(found[0].text, new RegExp(`fasten-${i}-nut-1`));
   } finally {
     done();
+  }
+});
+
+// The nut stands on the plate's face all round and in the pad at one side: the two share the pad's block and, all over the
+// face, a sheet of no thickness, which was taken into the overlap's place and size (issue #1096)
+test('an overlap is placed and sized by what the two parts share, not by the face they also meet on', () => {
+  for (const config of [{ engine: 'manifold' }, undefined]) {
+    const { ws, cad, done } = workspace(config);
+    try {
+      const cases = [
+          { w: 30, d: 30, t: 10, seat: 3.33347, proud: 0.05 },
+          { w: 400, d: 300, t: 10, seat: 3.33347, proud: 0.05 },
+          { w: 30, d: 30, t: 10, seat: 3.33347, proud: 1 },
+        ],
+        [found] = bolted(ws, cad, cases),
+        { overlaps } = found.refs;
+      assert.equal(overlaps.length, cases.length, found.text);
+      for (const [i, { proud }] of cases.entries()) {
+        const o = overlaps[i];
+        // the pad runs 3.7 to 5.7 mm out and 6 mm wide, and the nut's flat stands at 5 mm: 1.3 x 6 mm of it is shared
+        const size = [0, 1, 2].map((k) => o.box.hi[k] - o.box.lo[k]);
+        for (const [k, want] of [1.3, 6, proud].entries()) absClose(size[k], want, 0.003, `${i}: ${JSON.stringify(o)}`);
+        absClose(o.centre[0], 4.35, 0.003, `${i}: ${JSON.stringify(o)}`);
+        absClose(o.centre[1], 0, 0.003, `${i}: ${JSON.stringify(o)}`);
+        absClose(o.centre[2], 60 * i + 3.33347 - proud / 2, 0.003, `${i}: ${JSON.stringify(o)}`);
+        // (the volume is what it was: the pad's block less the two corners the hexagon cuts off it)
+        absClose(o.volume, 1.3 * 6 * proud, 0.03 * proud, `${i}: ${JSON.stringify(o)}`);
+      }
+    } finally {
+      done();
+    }
   }
 });
 
