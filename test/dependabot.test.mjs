@@ -179,6 +179,21 @@ test('the strict reader refuses what GitHub would refuse or read differently', (
   assert.deepEqual(parse("a:\n  - b: 'x # y'\n    c: [] # z\n"), { a: [{ b: 'x # y', c: [] }] });
 });
 
+test('an override of a direct dependency takes its range from there, so an update moves one line (#1089)', () => {
+  // npm refuses an override that differs from the direct dependency's own range (EOVERRIDE). Dependabot moves the
+  // dependency's line only, so with the range written twice every update of sharp failed. "$sharp" means "the range
+  // the direct dependency has".
+  const {
+    dependencies = {},
+    devDependencies = {},
+    overrides = {},
+  } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const direct = { ...dependencies, ...devDependencies };
+  assert.ok(direct.sharp && overrides.sharp, 'sharp is installed here, and overridden for what depends on it');
+  for (const [name, range] of Object.entries(overrides))
+    if (name in direct) assert.equal(range, `$${name}`, `package.json gives ${name}'s range twice`);
+});
+
 test('the actions stay pinned to commits: every pin carries the version comment Dependabot rewrites with it', () => {
   // Dependabot moves a pinned action to the new release's commit and rewrites the version in the comment after it,
   // when that comment names the tag the commit is at (`@<40 hex> # v5.1.0`). A pin without one would be moved with
