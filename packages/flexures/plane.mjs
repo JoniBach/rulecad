@@ -16,6 +16,7 @@ export const REFINE = 10; // a step that pushes a follower, looked at again in t
 export const FRAMES = 12; // frames from one state to the next, for an animation
 export const GAMMA = 0.85; // the pseudo-rigid-body leaf's characteristic radius (Howell): its tip turns about 0.15 L from the root
 export const ROUND = 16; // segments to a full circle where an outline is grown
+export const STRAIGHT = 1e-6; // mm: a corner of a grown outline this near the line its neighbours make is on it, and goes
 export const FE_CELLS = 8; // finite-element cells across a flexure's thickness
 export const FE_MOST = 40000; // and no more cells than this in all (coarser, then)
 export const SHARP_TURN = 45; // degrees: an inside corner turning this much or more at once is sharp (a round turns a little at each of many corners)
@@ -116,10 +117,16 @@ export const intersect = (a, b) =>
   empty(a) || empty(b) ? [] : run((cs, keep) => loopsOf(keep(cs(a).intersect(cs(b)))));
 export const subtract = (a, b) =>
   empty(a) ? [] : empty(b) ? a : run((cs, keep) => loopsOf(keep(cs(a).subtract(cs(b)))));
+// (An offset keeps every corner it is given, those along a straight side too: a flexure drawn as a strip of short faces
+// has hundreds, which made its print several times the triangles for the same shape. simplify takes them out.)
 export const grow = (a, d) =>
-  empty(a) || !(d > 0) ? a : run((cs, keep) => loopsOf(keep(cs(a).offset(d, 'Round', 2, ROUND))));
+  empty(a) || !(d > 0)
+    ? a
+    : run((cs, keep) => loopsOf(keep(keep(cs(a).offset(d, 'Round', 2, ROUND)).simplify(STRAIGHT))));
 export const shrink = (a, d, join = 'Miter') =>
-  empty(a) || !(d > 0) ? a : run((cs, keep) => loopsOf(keep(cs(a).offset(-d, join, 2, ROUND))));
+  empty(a) || !(d > 0)
+    ? a
+    : run((cs, keep) => loopsOf(keep(keep(cs(a).offset(-d, join, 2, ROUND)).simplify(STRAIGHT))));
 export const area = (a) => (empty(a) ? 0 : run((cs) => cs(a).area()));
 export const pieces = (a) =>
   empty(a)
