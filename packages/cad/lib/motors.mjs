@@ -1397,6 +1397,85 @@ function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worl
   );
 }
 
+// How near a ray an edge's end lies to be on it (mm): past what a sum rounds off, and far under any real edge
+const ON_RAY = 1e-9;
+// How far to the side of a corner a ray passes it (mm, at the shaft's face). A gap of less than two of them is where two
+// parts meet, rounded apart, not a slit
+const HAIR = 0.0005;
+// The way from the axis to the nearest point of a slice's outline (segments [p, q]), an angle: 0 where there is no outline
+function nearestWall(segs) {
+  let least = Infinity,
+    way = 0;
+  for (const [p, q] of segs) {
+    const ex = q[0] - p[0],
+      ey = q[1] - p[1],
+      l2 = ex * ex + ey * ey,
+      u = l2 > 0 ? Math.min(1, Math.max(0, -(p[0] * ex + p[1] * ey) / l2)) : 0,
+      x = p[0] + u * ex,
+      y = p[1] + u * ey,
+      d = Math.hypot(x, y);
+    if (d < least - 1e-9) [least, way] = [d, Math.atan2(y, x)]; // (of facets as near as each other, the first)
+  }
+  return way;
+}
+// The ways to look out from the axis for a slice's thinnest wall and for a gap right through it: just each side of every
+// corner of its outline, `hair` (an angle) off it, and at most `step` apart between two corners. They are read from the
+// outline alone, so a narrow groove or slit is met however the part is turned (issue #1080)
+function outlineWays(segs, hair, step) {
+  const corners = segs
+      .flat()
+      .map(([x, y]) => Math.atan2(y, x))
+      .sort((a, b) => a - b),
+    ways = [];
+  corners.forEach((c, i) => {
+    const from = c + hair,
+      to = (corners[i + 1] ?? corners[0] + 2 * Math.PI) - hair;
+    if (to < from) return; // (the same corner, met by its other edge)
+    const n = Math.max(1, Math.ceil((to - from) / step));
+    for (let k = 0; k <= n; k++) ways.push(from + ((to - from) * k) / n);
+  });
+  return ways;
+}
+// Why a fit on a shaft is not judged where the printer's rule set gives no number for hole_comp
+const noHoleComp = (got) => `the printer's hole_comp, how much smaller across a hole prints, is no number (${got})`;
+
+// What pressing a hub on does to it, by its thinnest wall (Lamé's thick ring): the wall's stress against what the
+// plastic takes. A stress that is no number is over no limit and under none, so it is never a pass (issue #1080)
+function pressSays(f, label, extra, { figures: mat, unknown, radius: a, wall, gap, holeComp }) {
+  if (!mat)
+    return f('info', `${label}: pressing it on stretches the wall, and that is not judged: ${unknown}`, null, extra);
+  const u = Math.max(0, holeComp / 2 - gap),
+    b = a + wall,
+    Kf = (b * b + a * a) / (b * b - a * a),
+    E = mat.modulus,
+    nu = mat.poisson ?? 0.36,
+    sigma = (E * (u / a) * Kf) / (Kf + nu),
+    limit = mat.strength,
+    name = mat.name.toUpperCase();
+  if (!Number.isFinite(sigma) || !Number.isFinite(limit))
+    return f(
+      'warn',
+      `${label}: the stress in its wall as it is pressed on could not be worked out: ${
+        Number.isFinite(holeComp) ? `no thickness of wall was read round the shaft` : noHoleComp(holeComp)
+      }. Measure the hub, or try the press on a spare`,
+      `${label}: press not judged`,
+      extra,
+    );
+  const values = { stress: sigma, strength: limit, wall };
+  if (sigma > limit)
+    f(
+      'fail',
+      `${label}: pressing it on stretches a ${n3(wall, 2)} mm wall to ${n3(sigma, 1)} MPa, past ${name}'s ${limit} MPa: it splits. A thicker hub or a slide fit`,
+      `${label}: hub splits`,
+      { ...extra, values },
+    );
+  else
+    f('pass', `${label}: pressing it on stretches the wall to ${n3(sigma, 1)} MPa (${name} takes ${limit} MPa)`, null, {
+      ...extra,
+      values,
+    });
+}
+
 // A "shaft" fit: a motor's shaft in the bore of a part. Reads the bore from the part as drawn: a slice across the
 // shaft at the grip, a ray out from the axis every few degrees, the wall inside and outside.
 export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeComp = 0.1 }) {
@@ -1459,19 +1538,21 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeC
     }
     if (c.length === 2) segs.push(c);
   }
-  // Each ray: the nearest wall out from the axis, and the part's outside beyond it
+  // Each ray: the nearest wall out from the axis, and the part's outside beyond it. An edge is crossed where its two ends
+  // lie on different sides of the ray, and an end on the ray itself counts as on one side, always the same one: so a
+  // corner two edges share is crossed once, not twice, which read as a wall of no thickness (issue #1080)
   const hits = (ang) => {
     const dx = Math.cos(ang),
       dy = Math.sin(ang),
+      off = (p) => dx * p[1] - dy * p[0],
       out = [];
     for (const [p, q] of segs) {
-      const ex = q[0] - p[0],
-        ey = q[1] - p[1],
-        den = dx * ey - dy * ex;
-      if (Math.abs(den) < 1e-12) continue;
-      const t = (p[0] * ey - p[1] * ex) / den,
-        u = (p[0] * dy - p[1] * dx) / den;
-      if (t > 1e-6 && u >= 0 && u <= 1) out.push(t);
+      const a = off(p),
+        b = off(q);
+      if (a > -ON_RAY === b > -ON_RAY) continue;
+      const u = Math.min(1, Math.max(0, a / (a - b))),
+        t = dx * (p[0] + u * (q[0] - p[0])) + dy * (p[1] + u * (q[1] - p[1]));
+      if (t > 1e-6) out.push(t);
     }
     return out.sort((a, b) => a - b);
   };
@@ -1484,42 +1565,49 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeC
     if (S.flats === 1 && a > 0) return Math.min(r, flatY / a);
     return r;
   };
+  // (the rays, and the turns tried, are counted from where the bore comes nearest the axis: the middle of its flat, or of a
+  // facet. So they lie the same way on the hub however it is turned, and a flat between two of them is not read as tight)
   const N = 72,
-    inner = [];
+    first = nearestWall(segs),
+    even = Array.from({ length: N }, (_, k) => first + (2 * Math.PI * k) / N),
+    walls = [...even, ...outlineWays(segs, HAIR / r, (2 * Math.PI) / N)].map(hits),
+    inner = even.map((ang, k) => [ang, walls[k][0]]);
+  if (walls.some((h) => !h.length))
+    return f('fail', `${label}: at ${n3(z, 1)} mm along the shaft, the part doesn't go round it`, `${label}: no bore`, {
+      code: 'shaft.bore',
+    });
+  // (a ray that only grazes the tip of a corner goes in and out at one point: no wall is there)
   let minWall = Infinity;
-  for (let k = 0; k < N; k++) {
-    const ang = (2 * Math.PI * k) / N,
-      h = hits(ang);
-    if (!h.length)
-      return f(
-        'fail',
-        `${label}: at ${n3(z, 1)} mm along the shaft, the part doesn't go round it`,
-        `${label}: no bore`,
-        { code: 'shaft.bore' },
-      );
-    inner.push([ang, h[0]]);
-    if (h.length > 1) minWall = Math.min(minWall, h[1] - h[0]);
-  }
+  for (const h of walls) if (h.length > 1 && h[1] - h[0] > 1e-6) minWall = Math.min(minWall, h[1] - h[0]);
   const gapAt = (psi) => Math.min(...inner.map(([a, h]) => h - section(a, psi)));
-  let gap = S.flats ? -Infinity : gapAt(0);
-  if (S.flats) for (let k = 0; k < N; k++) gap = Math.max(gap, gapAt((2 * Math.PI * k) / N));
+  const turned = S.flats ? inner.map(([psi]) => gapAt(psi)) : [gapAt(0)],
+    gap = Math.max(...turned);
   const code = (c) => ({ code: c, refs: { item: d.id, part: other } }),
     press = x.shaft === 'press' || (x.shaft !== 'slide' && gap < 0);
-  if (S.flats) {
-    const radial = inner.map(([, h]) => h);
-    if (Math.max(...radial) - Math.min(...radial) < 0.2)
-      return f(
-        'fail',
-        `${label}: the bore is round and the shaft has a flat: nothing turns the part but friction. Cut the flat in the bore (bore() in @rulecad/motors), or add a grub screw`,
-        `${label}: round bore`,
-        { ...code('shaft.flat') },
-      );
+  // A bore that leaves as much room whichever way the shaft's flat faces does not hold it. (not judged by the bore's own
+  // widest and narrowest: a narrow slot in a round bore made it look flatted, on the turns where a ray met the slot)
+  if (S.flats && gap - Math.min(...turned) < 0.2) {
+    const radial = walls.map((h) => h[0]),
+      round = Math.max(...radial) - Math.min(...radial) < 0.2;
+    return f(
+      'fail',
+      `${label}: ${round ? 'the bore is round and the shaft has a flat' : "the shaft's flat meets no flat in the bore, whichever way it faces"}: nothing turns the part but friction. Cut the flat in the bore (bore() in @rulecad/motors), or add a grub screw`,
+      `${label}: round bore`,
+      { ...code('shaft.flat') },
+    );
   }
   // A slide fit, as a part printed in place needs (it can't be pressed on: the push would go through its teeth, or
   // whatever holds it in place): the bore as printed, hole_comp smaller across than drawn, still clear of the shaft
   if (x.shaft === 'slide') {
     const printed = gap - holeComp / 2;
-    if (printed < 0)
+    if (!Number.isFinite(printed))
+      f(
+        'warn',
+        `${label}: whether it slides on could not be worked out: ${noHoleComp(holeComp)}`,
+        `${label}: slide not judged`,
+        code('shaft.slide'),
+      );
+    else if (printed < 0)
       f(
         'fail',
         `${label}: a slide fit, but printed the bore comes out ${n3(holeComp, 2)} mm smaller across than drawn, ${n3(-printed, 3)} mm a side tighter than the shaft: it won't slide on, and it can't be pressed on. Draw the bore as bore() in @rulecad/motors does for a slide (the shaft, its fit each side and hole_comp)`,
@@ -1570,36 +1658,12 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeC
       null,
       gripRefs,
     );
-  const { figures: mat, unknown } = judgedIn(parts, partMaterials(s, materialName));
-  if (press && minWall < Infinity && !mat)
-    f(
-      'info',
-      `${label}: pressing it on stretches the wall, and that is not judged: ${unknown}`,
-      null,
-      code('shaft.hoop'),
-    );
-  else if (press && minWall < Infinity) {
-    const a = r,
-      u = Math.max(0, holeComp / 2 - gap),
-      b = a + minWall,
-      Kf = (b * b + a * a) / (b * b - a * a),
-      E = mat.modulus,
-      nu = mat.poisson ?? 0.36,
-      sigma = (E * (u / a) * Kf) / (Kf + nu),
-      limit = mat.strength;
-    if (sigma > limit)
-      f(
-        'fail',
-        `${label}: pressing it on stretches a ${n3(minWall, 2)} mm wall to ${n3(sigma, 1)} MPa, past ${mat.name.toUpperCase()}'s ${limit} MPa: it splits. A thicker hub or a slide fit`,
-        `${label}: hub splits`,
-        { ...code('shaft.hoop'), values: { stress: sigma, strength: limit } },
-      );
-    else
-      f(
-        'pass',
-        `${label}: pressing it on stretches the wall to ${n3(sigma, 1)} MPa (${mat.name.toUpperCase()} takes ${limit} MPa)`,
-        null,
-        { ...code('shaft.hoop') },
-      );
-  }
+  if (press)
+    pressSays(f, label, code('shaft.hoop'), {
+      ...judgedIn(parts, partMaterials(s, materialName)),
+      radius: r,
+      wall: minWall,
+      gap,
+      holeComp,
+    });
 }

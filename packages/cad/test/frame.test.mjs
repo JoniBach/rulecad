@@ -383,8 +383,18 @@ test('joins between beams: a blind join taps one end and drills an access hole a
     r = probe();
     assert.deepEqual(
       [r.ops.x1, r.hardware],
-      [[['drill', 'front.1@120', 120, 14, 5.5]], [['screw', 'M5x35 cap', 'cap']]],
+      [[['drill', 'front.1@120', 120, 14, 5.5]], [['screw', 'M5x30 cap', 'cap']]],
     );
+    // 20 mm of beam under its head and the 10 mm of thread aluminium asks, whatever the beam's length (its faces were
+    // read from a copy rounded by its length: 20.002 mm on a beam 300 or 500 mm long, which took an M5x35, issue #1001)
+    for (const long of [200, 500]) {
+      a.items[0].to = [long, 0, 0];
+      write();
+      assert.deepEqual(probe().hardware, [['screw', 'M5x30 cap', 'cap']], `on a beam ${long} mm long`);
+    }
+    a.items[0].to = [300, 0, 0];
+    write();
+    r = probe();
     assert.deepEqual(
       r.findings.filter((x) => /^(fasten|overlap|join\.geometry)/.test(x.code) && x.level !== 'pass'),
       [],
