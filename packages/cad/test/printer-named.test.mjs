@@ -315,6 +315,104 @@ test('a printed beam is held to the bed of the printer the project names', () =>
   }
 });
 
+test("a printed beam's nut, its plate and its join's stiffness are worked out for the line width of the printer the project names", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    write(ws, 'projects/demo/project.json', { name: 'demo', material: 'PLA', objects: [], printer: 'mine' });
+    const line = (value) => write(ws, 'rules/mine.json', printerSet('mine', { line: value }));
+    // a 2020 beam stood up with a captive nut in its bore's place: an M4 nut's corners and a line of 0.42 mm are in the
+    // plastic round it; with a line of 0.62 mm only an M3 nut's are, and that is the nut drawn (a printed size)
+    write(ws, 'projects/demo/assemblies/post.json', {
+      title: 'A printed post',
+      kind: 'fit',
+      items: [
+        {
+          id: 'p1',
+          beam: {
+            profile: '2020-generic',
+            material: 'pla',
+            length: 100,
+            printed: { pose: 'standing', end: 'nut' },
+            ops: [{ op: 'tap', at: 'b' }],
+          },
+          at: [0, 0, 0],
+        },
+      ],
+    });
+    // a 4040 beam printed thin, 230 mm of it held at one end: its join is no stiffer than the beam's own end, 4EI/L
+    write(ws, 'projects/demo/assemblies/tee.json', {
+      title: 'A printed tee',
+      kind: 'fit',
+      items: [
+        { id: 'x1', beam: { profile: '4040-generic', length: 200 }, from: [0, 0, 0], to: [200, 0, 0] },
+        {
+          id: 'y1',
+          beam: { profile: '4040-generic', material: 'pla', printed: { pose: 'standing', infill: 0.1, walls: 2 } },
+          from: [100, 20, 0],
+          to: [100, 250, 0],
+        },
+      ],
+      joins: [{ kind: 'end-tap', a: 'y1.a', b: 'x1.back@100' }],
+    });
+    const read = (value) => {
+      line(value);
+      cad('plates', 'demo/post');
+      const plate = JSON.parse(fs.readFileSync(path.join(ws, 'projects/demo/assemblies/post-base-1.json'), 'utf8'));
+      return {
+        thread: /takes (M\d+) in a captive nut/.exec(
+          firstByCode(cad.findings('check', 'demo/post', '--json'), 'beam.end').text,
+        )?.[1],
+        packed: plate.packed.parts.p1,
+        stiffness: firstByCode(cad.findings('check', 'demo/tee', '--json'), 'join.stiffness').values.bending,
+      };
+    };
+    const kit = read(LINE),
+      wide = read(0.62);
+    assert.deepEqual(
+      {
+        threads: [kit.thread, wide.thread],
+        plateSaysChanged: wide.packed !== kit.packed,
+        stiffer: wide.stiffness > 1.1 * kit.stiffness,
+      },
+      { threads: ['M4', 'M3'], plateSaysChanged: true, stiffer: true },
+      JSON.stringify({ kit, wide }),
+    );
+    // a set that cannot be read stops what is printed from it, and no assembly of bought beams with nothing screwed
+    write(ws, 'rules/mine.json', '{ "name": "mine", ');
+    cad.refused(/the printer's rule set "mine" can't be read/, 'check', 'demo/tee');
+    write(ws, 'projects/demo/assemblies/bars.json', {
+      title: 'Two bars',
+      kind: 'fit',
+      items: [
+        { id: 'x1', beam: { profile: '4040-generic', length: 200 }, from: [0, 0, 0], to: [200, 0, 0] },
+        { id: 'y1', beam: { profile: '4040-generic' }, from: [100, 20, 0], to: [100, 250, 0] },
+      ],
+    });
+    assert.equal(firstByCode(cad.findings('check', 'demo/bars', '--json'), 'overlap').level, 'pass');
+  } finally {
+    done();
+  }
+});
+
+test('a printer\'s set is named by its file, as the project names it, also where its "name" is still the set it was copied from', () => {
+  const { ws, check, done } = rig({ project: 'mine' });
+  try {
+    write(ws, 'rules/mine.json', { ...printerSet('mine', { hole_comp: 'line / 2', line: 0.6 }), name: 'x1c' });
+    const found = check();
+    for (const x of gapsOf(found)) {
+      assert.equal(x.refs.printer, 'mine', x.text);
+      assert.match(x.text, /mine\.hole_comp/);
+    }
+    absClose(firstByCode(found, 'shaft.slide').values.holeComp, 0.3, 1e-9);
+    assert.ok(
+      byCode(found, 'fit.pin').some((x) => /mine\.hole_comp/.test(x.text)),
+      JSON.stringify(byCode(found, 'fit.pin')),
+    );
+  } finally {
+    done();
+  }
+});
+
 test("an assembly's parts all come from its own project, so it has one printer: an object or an assembly of another is refused", () => {
   const { ws, cad, done } = rig({ project: 'mk4' });
   try {

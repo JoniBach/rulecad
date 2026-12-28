@@ -109,8 +109,9 @@ export function projectPrinter(project, { dir, rules = RULE_DIRS[0] } = {}) {
     unresolved = new Error(`the printer's rule set "${name}" (${where}) does not resolve (${e.message}): ${putRight}`);
   }
   const worked = (k) => (unresolved ? workedOut(read, known, k) : values?.[k]);
+  // (named by its file, as the project names it: a copy whose "name" still says x1c is not cited as the X1C's)
   const set = {
-    name: known,
+    name,
     rules: Object.fromEntries(
       Object.entries(read.rules || {}).map(([k, r]) => {
         const v = worked(k);

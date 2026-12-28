@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import jscad from '@jscad/modeling';
-import { workspace, object, write as put, testDesign } from './helpers.mjs';
+import { workspace, object, write as put, testDesign, BOX } from './helpers.mjs';
 import { named, unsnapped } from '../lib/parts.mjs';
 import { byCode, absClose } from '../../../test/assert.mjs';
 
@@ -184,6 +184,66 @@ test('an overlap is placed and sized by what the two parts share, not by the fac
     } finally {
       done();
     }
+  }
+});
+
+// The same on faces turned out of square with the axes: what tells a sheet from a solid is a small move, and a sheet that
+// lay nearly along the move was kept, so a pad on a part turned 39 degrees was given 20 mm (issue #1096)
+test('an overlap on a turned face is placed and sized by what the two parts share, whichever way the face looks', () => {
+  const { ws, cad, done } = workspace({ engine: 'manifold' });
+  try {
+    const n = (value) => ({ value, unit: 'mm', rule: 'A figure of this test' });
+    put(ws, 'projects/demo/project.json', { name: 'demo', material: 'PLA', objects: [] });
+    object(ws, 'demo/plate', { variables: { w: n(26), t: n(10), proud: n(0.05) } }, testDesign('plate-pad-on-top'));
+    object(ws, 'demo/block', { variables: { w: n(20), d: n(20), h: n(5) } }, BOX);
+    // each pair stood on its side and turned about z, or tipped about y or x, 60 mm along from the one before
+    const turns = [
+        ...[39, 40, 40.5, 45, -135, -140].map((a) => [90, 0, a]),
+        ...[40, 130, 135].map((a) => [0, a, 0]),
+        ...[35, 45].map((a) => [a, 0, 0]),
+      ],
+      turned = ([rx, ry, rz]) => {
+        const [x, y, z] = [rx, ry, rz].map((a) => (a * Math.PI) / 180);
+        return ([a, b, c]) => {
+          [b, c] = [b * Math.cos(x) - c * Math.sin(x), b * Math.sin(x) + c * Math.cos(x)];
+          [a, c] = [a * Math.cos(y) + c * Math.sin(y), c * Math.cos(y) - a * Math.sin(y)];
+          return [a * Math.cos(z) - b * Math.sin(z), a * Math.sin(z) + b * Math.cos(z), c];
+        };
+      };
+    put(ws, 'projects/demo/assemblies/a.json', {
+      title: 'Blocks pressed on plates',
+      kind: 'fit',
+      items: turns.flatMap((rotate, i) => {
+        const [x, y, z] = turned(rotate)([0, 0, 10]);
+        return [
+          { id: `plate${i}`, object: 'plate', at: [0, 60 * i, 0], rotate },
+          { id: `block${i}`, object: 'block', at: [x, y + 60 * i, z], rotate },
+        ];
+      }),
+    });
+    const overlaps = byCode(cad.findings('check', 'demo/a', '--json'), 'overlap')
+      .flatMap((x) => x.refs.overlaps)
+      .sort((a, b) => a.centre[1] - b.centre[1]);
+    assert.equal(overlaps.length, turns.length, JSON.stringify(overlaps));
+    for (const [i, turn] of turns.entries()) {
+      const o = overlaps[i],
+        said = `turned ${turn}: ${JSON.stringify(o)}`,
+        // the pad's corners: 1.35 to 2.65 mm along, 0 to 6 mm across, 0.05 mm into the block
+        corners = [1.35, 2.65].flatMap((x) =>
+          [0, 6].flatMap((y) =>
+            [10, 10.05].map((z) => turned(turn)([x, y, z]).map((v, k) => v + (k === 1 ? 60 * i : 0))),
+          ),
+        );
+      for (const k of [0, 1, 2]) {
+        const at = corners.map((p) => p[k]);
+        absClose(o.box.lo[k], Math.min(...at), 0.002, said);
+        absClose(o.box.hi[k], Math.max(...at), 0.002, said);
+      }
+      // (the volume is Manifold's of all they share, the sheet too, a thousandth of a millimetre or less over the face)
+      absClose(o.volume, 1.3 * 6 * 0.05, 0.01, said);
+    }
+  } finally {
+    done();
   }
 });
 

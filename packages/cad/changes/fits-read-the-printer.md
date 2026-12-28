@@ -15,7 +15,8 @@ bump: minor
   name the project gives, the finding says so and that the X1C's figures stand in.
 - **A printed beam is held to the project's printer too.** `beam.printable` and the frame's `printed` option read the
   X1C's bed (256 mm) for every project. A 230 mm beam in a project that prints on the `mk4` (210 mm) passed, and now
-  fails. The beam's stiffness is worked out with that printer's line width.
+  fails. The beam's stiffness, and that of a join that holds it, are worked out with that printer's line width, and a
+  standing beam with a captive nut in its end is drawn for it (below).
 - A printer's rule set that cannot be read, or one with a rule that does not work out for a printed beam, stops the check
   and says why, as the screw checks do.
 
@@ -25,9 +26,18 @@ printer, or the X1C, and has not changed its figures gets the verdicts it had.
 
 ### Fixed
 
+- A printer's set whose `name` is not its file's (`rules/mine.json` copied from the X1C's and still named `x1c` inside) is
+  cited by its file, `mine.hole_comp`, and a figure in it written as a sum (`line / 2`) is worked out. The screw and pin
+  checks said `x1c`, and refused the sum.
+- `cad plates` packs a plate again when a new line width changes a printed beam on it.
 - A bearing's seat whose printer gives no number for `hole_comp`, `press` or `slip` is a warning that names the rule. It
   stopped `cad check`.
 
 ### Printed sizes that moved
 
-- None. Brackets, gussets and the kit's other printed frame fittings are still drawn for the X1C's figures.
+- A beam printed standing up with a captive nut in its bore's place (`"end": "nut"`) takes the largest nut that leaves a
+  line of plastic round its corners, and that line is now your printer's. On a printer whose `line` is wider than about
+  0.46 mm, a `2020-generic` beam that was drawn for an M4 nut is drawn for an M3 one (at 0.62 mm). 13 of the kit's 75
+  profiles take another nut at some width from 0.42 to 1.2 mm. The `beam.end` finding names the nut: check it before you
+  print, and buy the screw it names. At the widths of the kit's printers (0.42 and 0.45 mm) no beam changes.
+- Nothing else. Brackets, gussets and the kit's other printed frame fittings are still drawn for the X1C's figures.

@@ -57,8 +57,22 @@ export function onItem(e, id) {
 // This workspace's frames sets: lib/frames-context.mjs's framesContext, passed on for the modules that read beams from here
 export { framesContext };
 
-// How a beam prints, as beamModel takes it, on the project's printer where the caller hands it in (context.printer, its
-// rule set: items.mjs, frameprint.mjs); with none, frames reads the kit's X1C
+/**
+ * framesContext's sets with the printer a printed beam is worked out for: its size, its bed, its line width and the nut
+ * its end takes (issue #1095). The printer's set is read only for a beam that is printed, so one that cannot be read
+ * stops no assembly of bought beams.
+ * @param {import('./printer.mjs').ProjectPrinter} printer the project's
+ * @returns {ReturnType<typeof framesContext> & { printer: object | null }}
+ */
+export const beamContext = (printer) => ({
+  ...framesContext(),
+  get printer() {
+    return printer.whole();
+  },
+});
+
+// How a beam prints, as beamModel takes it, on the printer the context has (beamContext); with none, frames reads the
+// kit's X1C
 const printedFor = (printed, printer) => (printer ? { printer, ...(printed === true ? {} : printed) } : printed);
 
 /**

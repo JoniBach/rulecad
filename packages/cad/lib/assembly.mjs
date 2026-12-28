@@ -71,7 +71,7 @@ import { gripChecks } from './grip.mjs';
 import { gaitOf, gaitChecks, gaitSequence } from './gait.mjs';
 import { boughtFindings } from './bought.mjs';
 import { orderChecks } from './order.mjs';
-import { beamPlace, beamAddress, beamFindings, marksOf, framesContext } from './beams.mjs';
+import { beamPlace, beamAddress, beamContext, beamFindings, marksOf, framesContext } from './beams.mjs';
 import { fittingFindings, footFindings, plasticOf } from './fittings.mjs';
 import { expandJoins, joinChecks, joinDropChecks } from './joins.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
@@ -307,12 +307,13 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
   let generated = null;
   if (a.frame && typeof a.frame === 'object' && !Array.isArray(a.frame))
     ({ a, frame: generated } = expandFrame(a, num, framesContext()));
+  const beside = beamContext(prints); // (the steps below work out the beams they join and hold as the build then does)
   // Joins between beams (lib/joins.mjs): their operations go on the beams and their screws into fasten before anything is built
   let joins = [];
-  if (a.joins != null) ({ a, joins } = expandJoins(a, num, undefined, plasticOf(project)));
+  if (a.joins != null) ({ a, joins } = expandJoins(a, num, beside, plasticOf(project)));
   // Panels (lib/panels.mjs): each placed on its bay, its clips or a door's hinges, handle and catch added with their fastens
   let panels = [];
-  if ((a.items || []).some((it) => it?.panel)) ({ a, panels } = expandPanels(a, num, undefined, plasticOf(project)));
+  if ((a.items || []).some((it) => it?.panel)) ({ a, panels } = expandPanels(a, num, beside, plasticOf(project)));
   // Services (lib/services.mjs): a bought board or supply on its printed mount, a wire's run along a slot held by clips
   let mounts = [],
     runs = [];
@@ -320,10 +321,10 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
     (a.items || []).some((it) => it?.mount != null) ||
     (a.wires || []).some((w) => (w?.via ?? []).some((v) => v && typeof v === 'object'))
   )
-    ({ a, mounts, runs } = expandServices(a, num, undefined, plasticOf(project)));
+    ({ a, mounts, runs } = expandServices(a, num, beside, plasticOf(project)));
   // Guides (lib/guides.mjs): a rail on a beam's face, its screws into the slot, each carriage on its own sliding joint
   let guides = [];
-  if (a.guides != null) ({ a, guides } = expandGuides(a, num, undefined, plasticOf(project)));
+  if (a.guides != null) ({ a, guides } = expandGuides(a, num, beside, plasticOf(project)));
   const { transform } = jscad.transforms;
 
   const items = [],
@@ -1915,9 +1916,9 @@ const seamAdvice = () =>
 // Where an overlap is: the box round the solid two parts share, { lo, hi } in mm (rounded to the µm), or null where
 // it has no faces. The box comes from the shared solid itself (Manifold's, or JSCAD's), so it is the overlap's, not the
 // parts'; fit's overlapAt says only that, and at one point where, the surfaces cross (issue #526).
-// moved: how far its low side was moved, taken off before the rounding, so nothing is rounded twice
+// moved: how far its low sides were moved, taken off before the rounding, so nothing is rounded twice
 const um = (x) => Math.round(x * 1000) / 1000;
-function boxOf(common, moved = [0, 0, 0]) {
+function boxOf(common, moved = 0) {
   const polys = jscad.geometries.geom3.toPolygons(common);
   if (!polys.length) return null;
   const lo = [Infinity, Infinity, Infinity],
@@ -1928,19 +1929,24 @@ function boxOf(common, moved = [0, 0, 0]) {
         lo[k] = Math.min(lo[k], v[k]);
         hi[k] = Math.max(hi[k], v[k]);
       }
-  return { lo: lo.map((x, k) => um(x - moved[k])), hi: hi.map(um) };
+  return { lo: lo.map((x) => um(x - moved)), hi: hi.map(um) };
 }
 // What two parts share, less what of it has next to no thickness: where a nut stands on a face and in a pad beside it,
 // they share the pad's block and, all over the face, a sheet as thin as rounding, in one piece with it (issue #1096).
-// The shared solid is cut by itself moved under a thousandth of a millimetre, the four solids at once: a sheet thinner
-// than the move, whichever way it lies, has nothing left of it, and what is thicker stays, short of itself by the move
-// on one side. Moved back by as much, that lies on the other side, and the two together reach as far as the solid did.
-// The move is along no plane a design is likely to have (a sheet along it would be left in). Only Manifold is asked:
-// JSCAD's intersection of the same parts has no such sheet
-const THIN = [0.0006, 0.0005, 0.0007]; // mm (rounding makes a sheet a tenth of this on a part 400 mm across)
+// The shared solid is cut by itself moved under a thousandth of a millimetre along x, along y and along z, all eight
+// solids at once. No sheet lies along all three moves, so one thinner than they are has nothing left of it whichever way
+// it faces: one move alone left in a sheet that lay nearly along it, as a face turned 40 degrees did. What is thicker
+// stays, short of itself by the move on its low sides, which boxOf puts back. Only Manifold is asked: JSCAD's
+// intersection of the same parts has no such sheet
+const THIN = 0.0006; // mm (rounding makes a sheet a tenth of this on a part 400 mm across)
+const MOVES = [
+  [THIN, 0, 0],
+  [0, THIN, 0],
+  [0, 0, THIN],
+];
 function thickBoxOf(ga, gb) {
-  const moved = (g) => jscad.transforms.translate(THIN, g);
-  return boxOf(solid.intersect(ga, gb, moved(ga), moved(gb)), THIN);
+  const moved = MOVES.flatMap((by) => [ga, gb].map((g) => jscad.transforms.translate(by, g)));
+  return boxOf(solid.intersect(ga, gb, ...moved), THIN);
 }
 // measureOverlap(ga, gb) -> { volume, seam, rough?, box? }. Where JSCAD measured it (no Manifold, or a shape Manifold
 // couldn't read): seam is 'small' for an overlap under SEAM_SMALL, which is in doubt (a warning, not a failure), else

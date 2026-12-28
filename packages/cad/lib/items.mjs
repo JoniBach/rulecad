@@ -3,7 +3,7 @@
 // (and its tests): buildAssembly (lib/assembly.mjs) reads its kinds, its refusal and its copies from this table.
 import { motorBuilt } from './motors.mjs';
 import { boughtBuilt, boughtSets } from './bought.mjs';
-import { beamBuilt, framesContext } from './beams.mjs';
+import { beamBuilt, beamContext, framesContext } from './beams.mjs';
 import { fittingBuilt, plasticOf } from './fittings.mjs';
 import { panelBuilt } from './panels.mjs';
 import { guideBuilt } from './guides.mjs';
@@ -15,7 +15,7 @@ import { guideBuilt } from './guides.mjs';
  * guided: an item of this kind marked _guide is a guide's own part, drawn by the guide (GUIDE_ITEM), not by build.
  * @typedef {{ key?: (it: any) => string, build?: (it: any, cx: { num: Function, project: string,
  *   printer: import('./printer.mjs').ProjectPrinter }) => any, guided?: boolean }} ItemKind
- *   printer: the project's, which a printed beam's checks read
+ *   printer: the project's, which a printed beam is drawn for and held to
  */
 /**
  * The kinds, by the field that names each, in the order the refusal names them: an item gives exactly one.
@@ -36,11 +36,8 @@ export const ITEMS = {
         ? motorBuilt({ model: it.bought }, num, it.id)
         : boughtBuilt(it.bought, it, num, it.id),
   },
-  // (lib/beams.mjs; a printed one is held to the project's printer)
-  beam: {
-    build: (it, { num, printer }) =>
-      beamBuilt(it, num, it.id, it.beam?.printed ? { ...framesContext(), printer: printer.whole() } : undefined),
-  },
+  // (lib/beams.mjs; a printed one is drawn for the project's printer and held to it)
+  beam: { build: (it, { num, printer }) => beamBuilt(it, num, it.id, beamContext(printer)) },
   fitting: { build: (it, { project }) => fittingBuilt(it, it.id, framesContext(), plasticOf(project)) }, // (lib/fittings.mjs)
   panel: { build: (it) => panelBuilt(it, it.id) }, // (lib/panels.mjs)
 };
