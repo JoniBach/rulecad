@@ -493,7 +493,7 @@
         {
           "code": "pin.strain",
           "level": "fail",
-          "reason": "on purpose: the 4 mm pin with the 0.5 mm barb bends 3.72%, past the 3.2% the kit holds a pin to; finding which pins click and which break is what the coupon is printed for (its design says so, MEASURE.md row 40)"
+          "reason": "on purpose: the 4 mm pin with the 0.5 mm barb bends 3.72%, past the 3.12% the kit holds a pin to; finding which pins click and which break is what the coupon is printed for (its design says so, MEASURE.md row 40)"
         },
         {
           "code": "hole.depth",

@@ -54,7 +54,7 @@ test('the cantilever held at three points says its peak stress is beside a suppo
     assert.equal(strength.values.beside, 'support', strength.text);
     assert.ok(strength.values.stress > BEAM * 1.3, `the peak beside the support, ${strength.values.stress} MPa`);
     assert.ok(
-      Math.abs(strength.values.safety - 35 / strength.values.stress) < 0.01,
+      Math.abs(strength.values.safety - 31 / strength.values.stress) < 0.01,
       `safety ${strength.values.safety}`,
     );
     assert.equal(strength.level, 'fail', strength.text);

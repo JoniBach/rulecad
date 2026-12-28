@@ -1,5 +1,5 @@
 // A snap pin a design draws itself (issue #752). A snap pin named as a fastener ('snap pin 4x6') is held by
-// @rulecad/fixings' pinModel to the strain the kit's printed pins have taken (fixings.snap_pin_brief, 3.2% in PLA): a
+// @rulecad/fixings' pinModel to the strain the kit's printed pins have taken (fixings.snap_pin_brief, 3.12% in PLA): a
 // 3 mm pin with the default 0.4 mm barb bends 5.19% and fails. Drawn by hand with v.flexures.snapPin or
 // v.fixings.snapPin, the same pin got its solid and nothing else, and passed cad check without a word. Now each pin a
 // design draws is recorded with its build (as v.fixings records holes), handed back by the sandbox's runner in its
@@ -59,7 +59,7 @@ for (const [how, env] of [
             'the barb that would pass',
           );
           assert.match(f.text, /slot: \d/, 'the slot that would pass');
-          assert.equal(f.values.permissible, 0.032);
+          assert.equal(f.values.permissible, 0.0312);
         }
       }
       const [stout] = strainOf(cad, 'demo/stout');

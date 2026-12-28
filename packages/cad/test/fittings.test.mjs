@@ -126,7 +126,7 @@ test('printed fittings: a bracket join with "fitting": "printed" adds a printed 
     assert.match(check, /y1-x1-bracket: under 100 N across beam a at the upright's screw, 18\.05 mm from the corner, /);
     assert.match(
       check,
-      /the stress peaks at [\d.]+ MPa away from the screws, [\d.]+ times under PLA's 39 MPa \(within the 2× asked\)/,
+      /the stress peaks at [\d.]+ MPa away from the screws, [\d.]+ times under PLA's 35 MPa \(within the 2× asked\)/,
     );
     assert.match(check, /y1-x1-bracket: it weighs [\d.]+ g of pla/);
     assert.match(check, /y1-x1-bracket: M5x12 cap: through 6\.4 mm of fitting/);

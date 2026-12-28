@@ -602,10 +602,10 @@ test("an arm's links bend and weigh in their own materials, and its clip is held
     clip('PETG');
     const petg = run();
     relClose(petg.lifts / pla.lifts, 1.27 / 1.24, 0.001);
-    // (the same link under a load 1.5% of its own weight more, on 1810 MPa in place of 2680)
-    relClose(petg.bends.fore / pla.bends.fore, 2680 / 1810, 0.02);
+    // (the same link under a load 1.5% of its own weight more, on 1810 MPa in place of 2580)
+    relClose(petg.bends.fore / pla.bends.fore, 2580 / 1810, 0.02);
     relClose(petg.bends.upper, pla.bends.upper, 0.02);
-    assert.equal(pla.clip.values.strength, 39);
+    assert.equal(pla.clip.values.strength, 35);
     assert.equal(petg.clip.values.strength, 34);
     // a clip of a metal that names no alloy: its strength is not known, and is not guessed
     clip('aluminium');
@@ -729,11 +729,11 @@ test("a motor's mount is judged by the plate's own material: its strength, its s
   const said = (found, re) => found.filter((x) => re.test(x.text)).map((x) => x.text);
   const pla = checks(),
     petg = checks('PETG');
-  assert.equal(said(pla, /under PLA's 39 MPa/).length, 2, pla.map((x) => x.text).join('\n'));
+  assert.equal(said(pla, /under PLA's 35 MPa/).length, 2, pla.map((x) => x.text).join('\n'));
   assert.equal(said(petg, /under PETG's 34 MPa/).length, 2, petg.map((x) => x.text).join('\n'));
   const bends = (found) =>
     found.find((x) => x.code === 'motor.mount' && x.values?.deflection != null).values.deflection;
-  relClose(bends(petg) / bends(pla), 2680 / 1810, 0.03);
+  relClose(bends(petg) / bends(pla), 2580 / 1810, 0.03);
   const heat = (found) => firstByCode(found, 'motor.heat').values.softening;
   assert.ok(heat(petg) > heat(pla), `${heat(petg)} °C over ${heat(pla)} °C`);
   // a plate of a metal that names no alloy: not judged by a plastic's strength, and that is said
@@ -795,8 +795,8 @@ test("a hub pressed on a motor's shaft is held to its own material's strength", 
   const pla = press(),
     petg = press('PETG'),
     stress = (x) => Number(/to ([\d.]+) MPa/.exec(x.text)[1]);
-  assert.match(pla.text, /PLA('s| takes) 39 MPa/);
+  assert.match(pla.text, /PLA('s| takes) 35 MPa/);
   assert.match(petg.text, /PETG('s| takes) 34 MPa/);
-  relClose(stress(petg) / stress(pla), 1810 / 2680, 0.03);
+  relClose(stress(petg) / stress(pla), 1810 / 2580, 0.03);
   assert.match(press('steel').text, /not judged: no strength is known for steel/);
 });

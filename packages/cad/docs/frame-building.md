@@ -42,7 +42,7 @@ it.
   A `fasten` names its screws on the step where its parts are both there, with the key that turns them and how tight:
   its `torque`, or half what the seat under the head takes. A screw in a thread in plastic is held to half what the
   thread is estimated to strip at (`2. bracket goes on: bracket fastened to base (2 × M3x10 cap) with a 2.5 mm hex
-  key, to 0.12 N m at most (half what the seat takes)`).
+  key, to 0.08 N m at most (half what the thread strips at)`).
 
   `--json` gives each as `{ fit, fastener, count, key, tighten: { torque, given } }` (with `thread: true` where the
   thread sets the torque, `load: true` where the joint's load does), and the build page shows the same.

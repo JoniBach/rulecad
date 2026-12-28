@@ -119,7 +119,7 @@ export function main (v) {
   // Snap pins standing on their feet, three barb depths for each socket row, the split ending a millimetre above the foot.
   // They are drawn from their plain figures (snapPin, the same solid f.pin draws), and cad check holds each to the
   // strain the kit holds a pin to (pin.strain), as it does any pin a design draws: the 4 mm pin with the 0.5 mm barb
-  // bends 3.72%, past the 3.2% the kit's printed pins have taken, and fails it on purpose. Finding which click and which
+  // bends 3.72%, past the 3.12% the kit's printed pins have taken, and fails it on purpose. Finding which click and which
   // break is what they are printed for (MEASURE.md row 40), so that one failing finding is the coupon's question, not a
   // fault to put right
   for (const d of [v.small_pin, v.large_pin]) {

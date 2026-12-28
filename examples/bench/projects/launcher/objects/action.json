@@ -91,7 +91,7 @@
       "rule": "The leaf's thickness, four lines: what the sizing picks for the draw at the travel (the build checks)"
     },
     "leaf_len": {
-      "value": 50.5,
+      "value": 49.9,
       "unit": "mm",
       "rule": "The leaf's length: what the sizing gives for the draw at the travel (the build checks it, within half a millimetre), so the grip's bottom is a plain number"
     },
