@@ -814,8 +814,8 @@ function onePiece(r, { nx, ny }, corners = false) {
 }
 
 // What a mechanism must do on any machine, however its run went: its output, as made, moves the right way (along the
-// output's direction), at least the stated amount (mm), and further than the first step moved it (else the result
-// says it barely moves); it is one piece; and under a stress or strain it was optimised to keep, within 10% of it.
+// output's direction), at least the stated amount (mm), and 4 times as far as the first step moved it or more (else the
+// result says it barely moves); it is one piece; and under a stress or strain it was optimised to keep, within 10% of it.
 // (how close a mechanism's figures are from one machine to another is held by test/mechanism-same.test.mjs)
 function works(r, s, { least, corners = false, limit = null }) {
   const m = r.mechanism,
