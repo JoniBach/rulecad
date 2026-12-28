@@ -463,7 +463,17 @@ export function model(spec, options = {}) {
       ...(spec.output ? joints(g, solid, phys, spec) : {}),
     };
   };
-  return { physical, evaluate, volumeGradient, drawn, cells, passive, limits: Ss ? cells * Ss.length : 0 };
+  // How a mechanism's part as drawn is joined (joints, below), with no analysis of it: for one with no limit to read
+  const joined = (x, beta) => {
+    const phys = physical(x, beta);
+    return joints(
+      g,
+      Float64Array.from(phys, (v) => (v >= 0.5 ? 1 : 0)),
+      phys,
+      spec,
+    );
+  };
+  return { physical, evaluate, volumeGradient, drawn, joined, cells, passive, limits: Ss ? cells * Ss.length : 0 };
 }
 
 /**
