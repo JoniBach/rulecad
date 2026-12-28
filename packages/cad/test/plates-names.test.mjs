@@ -166,7 +166,11 @@ test("cad plates and cad kit: another assembly's plate of the same name is left 
     assert.notEqual(two, BOX, 'the block is given a second part');
     object(ws, 'home/both', { ...block, parts: { body: {}, mark: { filament: 'legend' } } }, two);
     const assembly = (name, of) =>
-      write(ws, `projects/home/assemblies/${name}.json`, { title: name, kind: 'fit', items: [{ id: 'a', object: of }] });
+      write(ws, `projects/home/assemblies/${name}.json`, {
+        title: name,
+        kind: 'fit',
+        items: [{ id: 'a', object: of }],
+      });
     assembly('box', 'both');
     assembly('box-base', 'tag');
     assert.deepEqual(names(cad), ['box-base-legend-1']);
