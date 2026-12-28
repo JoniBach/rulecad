@@ -9,8 +9,9 @@
 // the values go somewhere the reading cannot follow (a function of a package, a list, a key worked out as it runs),
 // that place is `lost`: the variable may be read there, so the caller refuses and says where, rather than guess.
 //
-// Two things are not seen. Code kept in a text (eval) is not read. And where an object has an h of its own and the
-// values are put over it by a second object (`{ ...base, ...v }`), base's functions are taken to read base's own h.
+// Three rare things are not seen. Code kept in a text (eval) is not read. Where an object has an h of its own and the
+// values are put over it by a second object (`{ ...base, ...v }`), base's functions are taken to read base's own h. And
+// a function an object gets from another (`{ ...v, ...methods }`) is not followed where it hands on the whole of `this`.
 import path from '#path';
 import { pathToFileURL, fileURLToPath } from '#url';
 import { readOwnText } from './host.mjs';
