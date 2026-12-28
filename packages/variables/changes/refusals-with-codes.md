@@ -18,6 +18,11 @@ bump: minor
 - A function handed nothing, or no options object (`null`), refuses it by name with `var.input`. Each stopped with a
   JavaScript error, such as "Cannot read properties of null", which named nothing.
 
+### Fixed
+
+- A sum or product of thousands of parts could stop with "Maximum call stack size exceeded" where there is little stack,
+  as on macOS or in a browser. It is now worked out along its length. No value changes.
+
 Upgrading: nothing to do. If your code tells one of these errors by its words, use its `code`.
 
 ### Printed sizes that moved

@@ -232,6 +232,20 @@ function parse(src, sets = []) {
   return tree;
 }
 
+// A sum or product worked out from its left end, a step at a time: 1+1+1... is read as ((1+1)+1)..., thousands deep
+// on its left side, and a call for each would run out of stack (on macOS first). How deep its other parts nest, the
+// brackets, signs and functions, is held to DEEPEST.
+function alongSum(x, walk, step) {
+  const steps = [];
+  for (; x.op; x = x.a) steps.push(x);
+  let v = walk(x);
+  while (steps.length) {
+    const { b, op } = steps.pop();
+    v = step(v, walk(b), op);
+  }
+  return v;
+}
+
 // evaluate("line * 3", lookup) -> number. lookup(name) gives a name's value.
 /**
  * One expression: + - * / and brackets, min, max, round, sind, cosd, tand, over numbers and names. Never runs code.
@@ -283,9 +297,11 @@ export function evaluate(
         unread(src, `round(${args[0]}, 0): the step to round to is 0: give a step above 0, such as 0.5`);
       return FNS[x.fn](...args);
     }
-    const a = walk(x.a),
-      b = walk(x.b);
-    return x.op === '+' ? a + b : x.op === '-' ? a - b : x.op === '*' ? a * b : a / b;
+    return alongSum(
+      x,
+      (y) => walk(y),
+      (a, b, op) => (op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : a / b),
+    );
   };
   const v = walk(parse(src, setNames(sets)));
   if (!Number.isFinite(v)) unread(src, 'is not a finite number');
@@ -427,9 +443,9 @@ export function unitsOf(src, unitOf, opts = {}) {
       if (x.fn === 'round') return args[0];
       return args.reduce((a, b) => add(a, b, '+'));
     }
-    const a = walk(x.a),
-      b = walk(x.b);
-    return x.op === '+' || x.op === '-' ? add(a, b, x.op) : combine(a, b, x.op === '*' ? 1 : -1);
+    return alongSum(x, walk, (a, b, op) =>
+      op === '+' || op === '-' ? add(a, b, op) : combine(a, b, op === '*' ? 1 : -1),
+    );
   };
   const v = walk(tree);
   return { unit: v == null ? null : showUnit(v), problems, value: v };
