@@ -548,14 +548,57 @@
       "count": 1
     }
   },
+  "packages/gears/checks.mjs": {
+    "no-restricted-syntax": {
+      "count": 8
+    }
+  },
+  "packages/gears/core.mjs": {
+    "no-restricted-syntax": {
+      "count": 26
+    }
+  },
+  "packages/gears/kinds.mjs": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/gears/mesh.mjs": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
   "packages/gears/planetary.mjs": {
     "complexity": {
       "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 24
+    }
+  },
+  "packages/gears/printing.mjs": {
+    "no-restricted-syntax": {
+      "count": 3
     }
   },
   "packages/gears/test.mjs": {
     "no-shadow": {
       "count": 4
+    }
+  },
+  "packages/gears/tooth.mjs": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "packages/gears/torque.mjs": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/gears/worm.mjs": {
+    "no-restricted-syntax": {
+      "count": 8
     }
   },
   "packages/keyboard-layout/keyboard-layout.mjs": {
@@ -568,9 +611,24 @@
       "count": 1
     }
   },
+  "packages/model-link/bambu3mf.mjs": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "packages/model-link/codec.mjs": {
+    "no-restricted-syntax": {
+      "count": 14
+    }
+  },
   "packages/model-link/fab-zip.mjs": {
     "complexity": {
       "count": 1
+    }
+  },
+  "packages/model-link/files.mjs": {
+    "no-restricted-syntax": {
+      "count": 3
     }
   },
   "packages/model-link/mesh.mjs": {
@@ -578,14 +636,52 @@
       "count": 1
     }
   },
+  "packages/model-link/model.mjs": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/model-link/motion.mjs": {
+    "no-restricted-syntax": {
+      "count": 8
+    }
+  },
+  "packages/model-link/read.mjs": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
   "packages/model-link/test.mjs": {
     "no-shadow": {
       "count": 5
     }
   },
+  "packages/motors/drivers.mjs": {
+    "no-restricted-syntax": {
+      "count": 10
+    }
+  },
+  "packages/motors/motors.mjs": {
+    "no-restricted-syntax": {
+      "count": 29
+    }
+  },
+  "packages/pcb/board-basics.mjs": {
+    "no-restricted-syntax": {
+      "count": 11
+    }
+  },
+  "packages/pcb/board-shape.mjs": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
   "packages/pcb/circuit.mjs": {
     "complexity": {
       "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 5
     },
     "no-shadow": {
       "count": 1
@@ -596,7 +692,15 @@
       "count": 1
     }
   },
+  "packages/pcb/files.mjs": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
   "packages/pcb/footprints.mjs": {
+    "no-restricted-syntax": {
+      "count": 5
+    },
     "no-shadow": {
       "count": 2
     }
@@ -605,13 +709,24 @@
     "complexity": {
       "count": 1
     },
+    "no-restricted-syntax": {
+      "count": 5
+    },
     "no-shadow": {
       "count": 1
+    }
+  },
+  "packages/pcb/kicad-board.mjs": {
+    "no-restricted-syntax": {
+      "count": 7
     }
   },
   "packages/pcb/kicad.mjs": {
     "complexity": {
       "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 5
     }
   },
   "packages/pcb/models.mjs": {
@@ -623,13 +738,24 @@
     "complexity": {
       "count": 1
     },
+    "no-restricted-syntax": {
+      "count": 12
+    },
     "no-shadow": {
       "count": 2
+    }
+  },
+  "packages/pcb/placement.mjs": {
+    "no-restricted-syntax": {
+      "count": 10
     }
   },
   "packages/pcb/planes.mjs": {
     "complexity": {
       "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 5
     },
     "no-shadow": {
       "count": 1
@@ -641,16 +767,25 @@
     }
   },
   "packages/pcb/route-input.mjs": {
+    "no-restricted-syntax": {
+      "count": 1
+    },
     "no-shadow": {
       "count": 2
     }
   },
   "packages/pcb/router.mjs": {
+    "no-restricted-syntax": {
+      "count": 4
+    },
     "no-shadow": {
       "count": 1
     }
   },
   "packages/pcb/schematic.mjs": {
+    "no-restricted-syntax": {
+      "count": 5
+    },
     "no-shadow": {
       "count": 1
     }
@@ -661,6 +796,9 @@
     }
   },
   "packages/printcheck/printcheck.mjs": {
+    "no-restricted-syntax": {
+      "count": 5
+    },
     "no-shadow": {
       "count": 1
     }
@@ -701,9 +839,47 @@
       "count": 1
     }
   },
+  "packages/shapes/enclosure.mjs": {
+    "no-restricted-syntax": {
+      "count": 10
+    }
+  },
+  "packages/shapes/features.mjs": {
+    "no-restricted-syntax": {
+      "count": 11
+    }
+  },
+  "packages/shapes/ops.mjs": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "packages/shapes/seal.mjs": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/shapes/seats.mjs": {
+    "no-restricted-syntax": {
+      "count": 23
+    }
+  },
   "packages/shapes/shapes.mjs": {
+    "no-restricted-syntax": {
+      "count": 5
+    },
     "no-shadow": {
       "count": 1
+    }
+  },
+  "packages/shapes/sizes.mjs": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "packages/smooth/core.mjs": {
+    "no-restricted-syntax": {
+      "count": 2
     }
   },
   "packages/smooth/finish.mjs": {
@@ -753,6 +929,9 @@
   "packages/variables/variables.mjs": {
     "complexity": {
       "count": 3
+    },
+    "no-restricted-syntax": {
+      "count": 17
     }
   },
   "packages/versions/versions.mjs": {
