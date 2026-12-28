@@ -1,10 +1,11 @@
 // A refusal cad passes on from @rulecad/fixings or @rulecad/frames keeps its code (issue #482). cad says it again
 // under the item, the join or the guide it was asked for. It used to do that with a regular expression over the words
 // and a new error with no code, so `cad check --json` answered `cad.refused` whatever was wrong. Now the code is the
-// refusing package's, listed on the page of finding codes, and the words are the ones cad always said.
+// refusing package's, listed on the page of finding codes, and the words are the ones cad always said. A design that
+// calls gears, shapes or variables is answered in the same way (issue #1002): it was `design.run`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workspace, write } from './helpers.mjs';
+import { object, workspace, write } from './helpers.mjs';
 import { passOn, reason } from '../lib/helpers.mjs';
 
 const P = '2020-misumi-hfs5';
@@ -19,6 +20,12 @@ const CASES = [
     { items: [{ id: 'x1', beam: { profile: '2020-nobody', length: 300 } }] },
     'frames.name',
     /^item x1: no profile "2020-nobody"/,
+  ],
+  [
+    'a place that is no expression',
+    { items: [beam('x1', ['1 +', 0, 0])] },
+    'var.expression',
+    /^item x1: at\[0\]: ends too soon/,
   ],
   [
     'an address past the end of a beam, named by its item',
@@ -91,7 +98,7 @@ const CASES = [
   ],
 ];
 
-test("cad check --json gives a refusal @rulecad/fixings or @rulecad/frames made that package's code, in cad's words", () => {
+test("cad check --json gives a refusal fixings, frames or variables made that package's code, in cad's words", () => {
   const { ws, cad, done } = workspace();
   try {
     write(ws, 'projects/frame/project.json', { name: 'frame', material: 'PLA', objects: [] });
@@ -103,6 +110,73 @@ test("cad check --json gives a refusal @rulecad/fixings or @rulecad/frames made 
       assert.equal(e?.code, code, `${what}: ${e?.message}`);
       assert.match(e.message, words, what);
     }
+  } finally {
+    done();
+  }
+});
+
+// A design that calls `call`, from `from`, in its main
+const calling = (from, call) =>
+  `import { slab } from '@rulecad/shapes'\n` +
+  `import * as kit from '${from}'\nexport function main (v) { ${call}; return slab({ width: v.w, height: 5, depth: 5 }) }\n`;
+
+// what a design is refused for, the design, the code and the words of the answer
+const DESIGNS = [
+  [
+    'fixings, a thread nobody makes',
+    calling('@rulecad/fixings', "kit.holeModel('M99', {})"),
+    'fixings.name',
+    /no thread "M99"/,
+  ],
+  [
+    'gears, too few teeth',
+    calling('@rulecad/gears', 'kit.gearModel({ module: 1, teeth: 4 })'),
+    'gears.input',
+    /gearModel: teeth is a whole number of 6 or more \(got 4\)/,
+  ],
+  [
+    'gears, teeth undercut',
+    calling('@rulecad/gears', 'kit.gearModel({ module: 1, teeth: 8 })'),
+    'gears.fit',
+    /gearModel: 8 teeth at 20° are undercut/,
+  ],
+  [
+    'shapes, a size missing',
+    calling('@rulecad/shapes', 'kit.slab({ width: 5 })'),
+    'shapes.input',
+    /slab: height is a size above 0 mm \(got undefined\)/,
+  ],
+  [
+    'shapes, walls that meet',
+    calling('@rulecad/shapes', 'kit.shell({ width: 9, height: 9, depth: 9, wall: 5, floor: 1 })'),
+    'shapes.fit',
+    /shell: walls 5 mm thick leave no room/,
+  ],
+  [
+    'variables, an expression a design works out itself',
+    calling('@rulecad/variables', "kit.evaluate('w +', () => 1)"),
+    'var.expression',
+    /ends too soon/,
+  ],
+];
+
+test("cad check --json gives a design's refusal its package's own code, gears, shapes and variables as fixings", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    write(ws, 'projects/home/project.json', { name: 'home', material: 'PLA', objects: ['part'] });
+    const w = { value: 20, unit: 'mm', rule: 'width' };
+    const answers = (what, variables, js, code, words) => {
+      object(ws, 'home/part', { title: 'Part', material: 'PLA', variables }, js);
+      const r = cad.run('check', 'home/part', '--json'),
+        e = r.json?.error;
+      assert.equal(r.status, 1, `${what}: ${r.out}`);
+      assert.equal(e?.code, code, `${what}: ${e?.message}`);
+      assert.match(e.message, words, what);
+    };
+    for (const [what, js, code, words] of DESIGNS) answers(what, { w }, js, code, words);
+    // a variable refused before the design runs (it was `var`, which says only that the variables gave an error)
+    const fit = { value: 'loose', choice: ['press', 'slip'], rule: 'fit' };
+    answers('a choice there is none of', { w, fit }, DESIGNS[0][1], 'var.choice', /fit is one of press, slip/);
   } finally {
     done();
   }
@@ -125,7 +199,7 @@ test('passOn keeps the code, the field and the value; an error with no code is r
   const again = caught(first);
   assert.equal(again.message, 'item x1: length is above 0 (got -1)');
   assert.deepEqual([again.code, again.field, again.got, again.cause], ['frames.input', 'length', -1, first]);
-  // (an expression cad could not read, met inside the call: the item it was in is still named)
+  // (one of cad's own with no code yet, met inside the call: the item it was in is still named)
   const plain = new Error('"w * " is not an expression'),
     named = caught(plain);
   assert.equal(named.message, 'item x1: "w * " is not an expression');
