@@ -39,7 +39,7 @@ export function shown(x) {
 /** @typedef {number[]} Rigid a rigid transform: 12 numbers, three rows of four */
 /**
  * @typedef {{ name: string, type: 'revolute' | 'prismatic', origin: Vec3, axis: Vec3, limits: [number, number] | null, a: Rigid, b: Rigid, ratio?: number, follow?: { joint: string, ratio: number, offset: number } }} Joint
- * limits in degrees (revolute) or mm (prismatic); a and b the anchors on the parent and the child; ratio the drive's motor turns per joint turn (kinematics ignore it); follow makes it a slave of another joint
+ * limits in degrees (revolute) or mm (prismatic); a and b the anchors on the parent and the child; ratio the drive's motor turns per joint turn (kinematics ignore it); follow makes it a slave of another joint, and its limits are then null unless given
  */
 /** @typedef {{ joints: Joint[], tool: Vec3, base: Rigid, dof: number, names: string[] }} Chain a validated chain: plain data, JSON-able */
 /**
@@ -155,6 +155,39 @@ function resolveFollows(joints) {
 }
 
 /**
+ * How far each driven joint can move: its own limits, and no further than the joints that follow it can go in theirs.
+ * A chain whose followers' limits leave a driven joint nowhere to stand is refused by name.
+ * @param {Joint[]} joints @param {number[][]} rules resolveFollows' [root, ratio, offset] of each joint
+ * @param {number[]} free the driven joints, by their places
+ * @returns {{ lo: number, hi: number, loBy: string, hiBy: string }[]} one per driven joint: each end, and the joint
+ *   whose limits set it
+ */
+function workingRanges(joints, rules, free) {
+  return free.map((root) => {
+    const [own, { name }] = [/** @type {[number, number]} */ (joints[root].limits), joints[root]],
+      range = { lo: own[0], hi: own[1], loBy: name, hiBy: name };
+    joints.forEach((j, i) => {
+      const [leader, ratio, offset] = rules[i];
+      if (leader !== root || !j.follow || !j.limits) return;
+      // where the driven joint stands when this one is at each end of its limits (a ratio of 0: it never moves)
+      const [lo, hi] = ratio
+        ? j.limits.map((x) => (x - offset) / ratio).sort((a, b) => a - b)
+        : offset >= j.limits[0] - 1e-9 && offset <= j.limits[1] + 1e-9
+          ? [-Infinity, Infinity]
+          : [Infinity, -Infinity];
+      if (lo > range.hi + 1e-9 || hi < range.lo - 1e-9)
+        throw refusal(
+          'chain.limits',
+          `chain: joint "${j.name}" follows "${j.follow.joint}", and its limits [${j.limits}] allow none of the poses "${name}" can take: it would stand at ${[range.lo, range.hi].map((x) => +(x * ratio + offset).toFixed(3)).join(' to ')}`,
+        );
+      if (lo > range.lo) Object.assign(range, { lo: Math.min(lo, range.hi), loBy: j.name });
+      if (hi < range.hi) Object.assign(range, { hi: Math.max(hi, range.lo), hiBy: j.name });
+    });
+    return range;
+  });
+}
+
+/**
  * A validated chain from links ([150, 120]: revolute about z, each link along x) or joints in the parent link's frame,
  * in order from the base, with a tool point in the last link's frame. Refuses bad input by name. Calling it on a chain
  * (or on a chain that has been through JSON) is safe.
@@ -232,8 +265,9 @@ export function chain(spec) {
     }
     let limits = j.limits;
     if (limits === undefined || limits === null) {
-      if (j.type === 'revolute') limits = [-180, 180];
-      else if (j.follow) limits = null;
+      if (j.follow)
+        limits = null; // (it turns or slides as far as the joint it follows takes it)
+      else if (j.type === 'revolute') limits = [-180, 180];
       else throw refusal('chain.limits', `chain: ${who}: a prismatic joint needs limits: [lo, hi] in mm`);
     }
     if (limits) {
@@ -280,6 +314,7 @@ export function chain(spec) {
   META.set(c, {
     free,
     rule: rules.map(([root, r, o]) => [free.indexOf(root), r, o]),
+    range: workingRanges(joints, rules, free),
     scale: free.map((i) => (joints[i].type === 'revolute' ? D : 1)),
   });
   validated.add(c);
@@ -657,18 +692,10 @@ function wrapInto(deg, limits, near) {
   return best;
 }
 const inLimit = (j, x, s = 1e-9) => !j.limits || (x >= j.limits[0] - s && x <= j.limits[1] + s);
-const clampJoint = (j, x) => (j.limits ? Math.min(j.limits[1], Math.max(j.limits[0], x)) : x);
-
+// (to where the joints that follow it can go too, so that no pose the solver tries has one of them past its limits)
 function clampQ(c, q) {
-  const m = META.get(c);
-  return q.map((x, k) => clampJoint(c.joints[m.free[k]], x));
-}
-function limitBreach(c, q) {
-  const full = expand(c, q);
-  for (let i = 0; i < c.joints.length; i++)
-    if (!inLimit(c.joints[i], full[i], 1e-7))
-      return { joint: c.joints[i].name, value: full[i], limits: c.joints[i].limits };
-  return null;
+  const { range } = META.get(c);
+  return q.map((x, k) => Math.min(range[k].hi, Math.max(range[k].lo, x)));
 }
 
 function targetOf(c, target) {
@@ -819,8 +846,7 @@ function solve3(A, b) {
 // Damped least squares with an adaptive damping and an active set at the limits, from one start
 function dls(c, T, start, tol, maxIterations) {
   const m = META.get(c),
-    n = c.dof,
-    lim = (k) => c.joints[m.free[k]].limits;
+    n = c.dof;
   let q = clampQ(c, start),
     err = residual(c, q, T),
     lambda = 1e-3,
@@ -849,8 +875,8 @@ function dls(c, T, start, tol, maxIterations) {
       for (let k = 0; k < n; k++) if (free[k]) dq[k] = (J[0][k] * y[0] + J[1][k] * y[1] + J[2][k] * y[2]) / m.scale[k];
       let changed = false;
       for (let k = 0; k < n; k++) {
-        const L = lim(k);
-        if (free[k] && L && ((q[k] <= L[0] + 1e-9 && dq[k] < 0) || (q[k] >= L[1] - 1e-9 && dq[k] > 0))) {
+        const { lo, hi } = m.range[k];
+        if (free[k] && ((q[k] <= lo + 1e-9 && dq[k] < 0) || (q[k] >= hi - 1e-9 && dq[k] > 0))) {
           free[k] = false;
           dq[k] = 0;
           changed = true;
@@ -884,11 +910,9 @@ const seeds = (c, count) => {
     out = [];
   for (let s = 0; s < count; s++) {
     out.push(
-      m.free.map((i, k) => {
-        const j = c.joints[i],
-          f = ((s + 1) * 0.6180339887 * (k + 1.31)) % 1;
-        if (!j.limits) return (f - 0.5) * 20;
-        return j.limits[0] + f * (j.limits[1] - j.limits[0]);
+      m.range.map(({ lo, hi }, k) => {
+        const f = ((s + 1) * 0.6180339887 * (k + 1.31)) % 1;
+        return lo + f * (hi - lo);
       }),
     );
   }
@@ -914,13 +938,12 @@ const BENDS = [
 // after it bent four ways, a quarter in from one end of their limits or the other, and as they were. A stall is mostly
 // an arm against a joint's stop that has to turn its back on the target, or bend the other way, to reach it.
 function mirrored(c, q) {
-  const joints = META.get(c).free.map((i) => c.joints[i]);
-  const partWay = (j, share) => (j.limits ? j.limits[0] + share * (j.limits[1] - j.limits[0]) : 0);
-  const bent = BENDS.map((shares) => joints.map((j, k) => partWay(j, shares[k % 2])));
+  const { free, range } = META.get(c);
+  const bent = BENDS.map((shares) => range.map(({ lo, hi }, k) => lo + shares[k % 2] * (hi - lo)));
   const from = (first) => [...bent, q].map((rest) => [first, ...rest.slice(1)]);
-  if (joints[0].type !== 'revolute') return from(q[0]);
+  if (c.joints[free[0]].type !== 'revolute') return from(q[0]);
   const turned = [q[0] + 180, q[0] - 180],
-    within = turned.find((x) => inLimit(joints[0], x));
+    within = turned.find((x) => x >= range[0].lo - 1e-9 && x <= range[0].hi + 1e-9);
   return [...(within === undefined ? turned : [within]), q[0]].flatMap(from);
 }
 
@@ -948,35 +971,25 @@ function solveNumeric(c, T, opts) {
   tryFrom(start ? [start] : [clampQ(c, zeros(c)), ...seeds(c, 8)]);
   if (!start && best.error > tol) tryFrom(mirrored(c, best.q));
   const { q, error } = best;
-  if (error <= tol) {
-    const breach = limitBreach(c, q);
-    if (!breach) return { ok: true, q, error, miss: 0, iterations: used, reason: null, code: null, method: 'numeric' };
+  if (error <= tol)
+    return { ok: true, q, error, miss: 0, iterations: used, reason: null, code: null, method: 'numeric' };
+  // (the joint whose limits stopped it: a driven one's own, or those of a joint that follows it)
+  const stops = META.get(c).range.map(({ lo, hi, loBy, hiBy }, k) =>
+      q[k] <= lo + 1e-6 ? loBy : q[k] >= hi - 1e-6 ? hiBy : null,
+    ),
+    k = stops.findIndex((x) => x !== null);
+  if (k >= 0) {
+    const [blocked, driven] = [/** @type {string} */ (stops[k]), c.names[k]];
+    return fail(
+      'limits',
+      `stopped at the limit of joint "${blocked}"${blocked === driven ? '' : `, which follows "${driven}"`}, ${error.toFixed(3)} mm from the target`,
+      q,
+      error,
+      used,
+      'numeric',
+      { blocked },
+    );
   }
-  const breach = limitBreach(c, q);
-  if (breach)
-    return fail(
-      'limits',
-      `joint "${breach.joint}" follows past its limits [${breach.limits}]`,
-      q,
-      error,
-      used,
-      'numeric',
-      { blocked: breach.joint },
-    );
-  const m = META.get(c),
-    atLimit = m.free.find(
-      (i, k) => c.joints[i].limits && (q[k] <= c.joints[i].limits[0] + 1e-6 || q[k] >= c.joints[i].limits[1] - 1e-6),
-    );
-  if (atLimit !== undefined)
-    return fail(
-      'limits',
-      `stopped at the limit of joint "${c.joints[atLimit].name}", ${error.toFixed(3)} mm from the target`,
-      q,
-      error,
-      used,
-      'numeric',
-      { blocked: c.joints[atLimit].name },
-    );
   if (start)
     return fail(
       'stalled',
@@ -1066,10 +1079,10 @@ export function marginAt(c, q, point) {
     two = twoLink(c);
   let least = Infinity;
   m.free.forEach((i, k) => {
-    const L = c.joints[i].limits;
-    if (!L || (c.joints[i].type === 'revolute' && L[1] - L[0] >= 360)) return;
+    const { lo, hi } = m.range[k];
+    if (c.joints[i].type === 'revolute' && hi - lo >= 360) return;
     const lever = Math.hypot(J[0][k], J[1][k], J[2][k]);
-    if (lever > 1e-12) least = Math.min(least, Math.min(q[k] - L[0], L[1] - q[k]) * lever);
+    if (lever > 1e-12) least = Math.min(least, Math.min(q[k] - lo, hi - q[k]) * lever);
   });
   if (two) {
     const d = sub(point, two.p1),
@@ -1084,4 +1097,4 @@ export function marginAt(c, q, point) {
   return Math.min(least, span - norm(sub(point, p[0])));
 }
 
-export const internal = { planeOf, twoLink, limitBreach, expand, tip: (c, q) => pose(c, expand(c, q)).tip };
+export const internal = { planeOf, twoLink, expand, tip: (c, q) => pose(c, expand(c, q)).tip };

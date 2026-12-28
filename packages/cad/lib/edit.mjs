@@ -7,7 +7,7 @@ import path from '#path';
 import { setAt, appendAt, getAt, removeAt } from './jsonedit.mjs';
 import { validate, schema, unitFindings } from './schema.mjs';
 import { CadError, near } from './errors.mjs';
-import { paths, printerOf, ruleSetOf, RULE_DIRS } from './workspace.mjs';
+import { paths, printerOf, ruleSetOf, RULE_DIRS, wsRoot } from './workspace.mjs';
 // Every file is read and written through the host (host.mjs), so the edits run on a workspace in memory too; a file of
 // the workspace is read only where it really is inside it (readOwnText), and written only through own-files.mjs's
 // writeDesign, never through a link
@@ -16,6 +16,7 @@ import { plainName, isPlainName } from './names.mjs';
 import { locate, readObject, objectSets } from './design.mjs';
 import { resolve, peekRuleSet, isName, fmt, noRuleSet } from './rules.mjs';
 import { evaluateNamed, namesIn } from './expressions.mjs';
+import { variableReads } from './variable-reads.mjs';
 import { expandFrame, frameText } from './framegen.mjs';
 import { framesContext } from './beams.mjs';
 import { plasticNamed, plasticOf, FOOT_NAMES, JOIN_NAMES } from './fittings.mjs';
@@ -159,16 +160,27 @@ export async function setVariables(ref, changes, { create = false, dryRun = fals
 const escaped = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const readsName = (x, name) => typeof x === 'string' && new RegExp(`(^|[^\\w.$])${escaped(name)}(?![\\w$])`).test(x);
 
-// The lines of a design's .js that read v.<a>.<b>, or v['<a>']['<b>'], as words ("line 4", "lines 4, 9"); null: none
-function linesReading(js, names) {
-  const step = (n) => `\\s*(?:(?:\\?\\.|\\.)\\s*${escaped(n)}\\b|(?:\\?\\.)?\\[\\s*['"\`]${escaped(n)}['"\`]\\s*\\])`,
-    read = new RegExp(`\\bv${names.map(step).join('')}`),
-    lines = js.split('\n').flatMap((l, i) => (read.test(l) ? [i + 1] : []));
-  return lines.length ? `line${lines.length > 1 ? 's' : ''} ${lines.slice(0, 5).join(', ')}` : null;
+// What of a design's code reads a variable, in words: its own .js (`said`: its name) and each file of its project it
+// imports, by file and line (lib/variable-reads.mjs). `steps`: where the variable is in what main is given, ['far-post',
+// 'lift'] for v.far-post.lift. A line cad cannot follow the values past is said as that: it may be read there
+function readersInCode(js, project, said, steps) {
+  const what = `v.${steps.join('.')}`,
+    held = ['v', ...steps.slice(0, -1)].join('.'),
+    slashed = (file) => path.relative(wsRoot(), file).split(path.sep).join('/'),
+    places = Object.values(Object.groupBy(variableReads(js, project, steps), (x) => `${x.lost} ${x.file}`));
+  return places.map((at) => {
+    const [{ file, lost }] = at,
+      shown = at.slice(0, 5).map((x) => x.line),
+      more = at.length > shown.length ? ` and ${at.length - shown.length} more` : '',
+      lines = `line${at.length > 1 ? 's' : ''} ${shown.join(', ')}${more}`,
+      name = file === js ? said : slashed(file);
+    if (lost) return `cad cannot follow ${held} past ${lines} of ${name}, so ${what} may be read there`;
+    return `${name}${file === js ? '' : `, which ${said} imports,`} reads ${what} on ${lines}`;
+  });
 }
 
-// What in an object reads one of its variables: another variable's value, a variant, an anchor, its analysis, the shape's
-// v.<name> in the .js
+// What in an object reads one of its variables: another variable's value, a variant, an anchor, its analysis, the
+// shape's code
 function readersInObject(d, object, name) {
   const readers = [],
     vars = object.variables || {};
@@ -183,9 +195,7 @@ function readersInObject(d, object, name) {
     )
       readers.push(`its variant ${k} ${Object.hasOwn(set, name) ? 'sets' : 'reads'} ${name}`);
   for (const { at, x } of placedExprs(object)) if (readsName(x, name)) readers.push(`its ${at} reads ${name}`);
-  const lines = linesReading(readOwnText(d.js), [name]);
-  if (lines) readers.push(`${path.basename(d.js)} reads v.${name} on ${lines}`);
-  return readers;
+  return [...readers, ...readersInCode(d.js, paths.project(d.project), path.basename(d.js), [name])];
 }
 
 // The assemblies of a project as read, by name; one that doesn't read is left out (cad check names it)
@@ -278,7 +288,8 @@ function readersInAssemblies(d, name) {
 
 // The other objects, of any project, that read one of an object's variables: each names it in its uses
 // ("home/tray"), and reads <object>.<variable> in a variable, a variant, an anchor or its analysis, or
-// v.<object>.<variable> in its .js. One that names a release (home/tray@0.1.0) reads that release, so it is let be
+// v.<object>.<variable> in its code, from a copy of it too ({ ...v.tray }), which has no guard: a figure missing from
+// one would read as nothing, and the part come out another shape (issue #1000). One that names a release (home/tray@0.1.0) reads that release, so it is let be
 function readersInObjects(d, name) {
   const readers = [],
     ref = `${d.project}/${d.name}`,
@@ -287,10 +298,10 @@ function readersInObjects(d, name) {
   for (const project of host.list(paths.projects).filter(isPlainName).sort())
     for (const other of ownNames(project, 'objects')) {
       const file = path.join(paths.project(project), 'objects', other);
-      let o, js;
+      let o;
       try {
         o = JSON.parse(readOwnText(`${file}.json`));
-        js = readOwnText(`${file}.js`);
+        readOwnText(`${file}.js`);
       } catch {
         continue; // (an object that doesn't read: cad check names it)
       }
@@ -307,17 +318,16 @@ function readersInObjects(d, name) {
       for (const { at, x } of exprs)
         if (typeof x === 'string' && namesIn(x, sets).some(isIt))
           readers.push(`${at} of ${project}/${other} reads ${d.name}.${name}`);
-      const lines = linesReading(js, [d.name, name]);
-      if (lines) readers.push(`${project}/${other}.js reads v.${d.name}.${name} on ${lines}`);
+      readers.push(...readersInCode(`${file}.js`, paths.project(project), `${project}/${other}.js`, [d.name, name]));
     }
   return readers;
 }
 
 /**
  * Take a variable out of an object: refused by name while anything reads it (another variable's value, a variant, an
- * anchor, its analysis, the shape's v.<name> in the .js, an item, an expression or a pose of one of the project's
- * assemblies, or an object of any project that uses this one), listing each, and where the variables left no longer
- * resolve. dryRun checks it all and writes nothing.
+ * anchor, its analysis, the shape's code, the files of the project it imports included, an item, an expression or a
+ * pose of one of the project's assemblies, or an object of any project that uses this one), listing each, and where the
+ * code hands its values on past what cad can follow, or the variables left no longer resolve. dryRun checks it all and writes nothing.
  * @param {string} ref project/object @param {string} name @param {{ dryRun?: boolean }} [options]
  * @returns {Promise<{ file: string, written: boolean, dryRun?: true, changes: object[], findings: object[] }>}
  */
@@ -335,15 +345,19 @@ export async function removeVariable(ref, name, { dryRun = false } = {}) {
     );
   }
   const readers = [...readersInObject(d, object, name), ...readersInAssemblies(d, name), ...readersInObjects(d, name)];
-  if (readers.length)
+  if (readers.length) {
+    const unsure = readers.some((r) => r.startsWith('cad cannot follow'))
+      ? ` (where you can see nothing there reads it, take ${name} out of ${path.basename(d.json)} by hand, then run cad check)`
+      : '';
     throw Object.assign(
       new CadError(
         'var.referenced',
-        `not changed: ${readers.join('; ')}: change ${readers.length === 1 ? 'it' : 'them'} first, then remove ${name}`,
+        `not changed: ${readers.join('; ')}: change ${readers.length === 1 ? 'it' : 'them'} first, then remove ${name}${unsure}`,
         { file: d.json, path: `variables.${name}` },
       ),
       { refs: readers },
     );
+  }
   const text = removeAt(before, ['variables', name]),
     json = checked(d.json, text, 'object');
   try {
