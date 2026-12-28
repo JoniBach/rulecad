@@ -136,3 +136,14 @@ test('version 3 of manifold-3d is refused by name, not run', () => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 60_000 });
   assert.match(r.stdout, /^lamina\.manifold .*needs? manifold-3d 4.*npm install manifold-3d@4/, r.stdout + r.stderr);
 });
+
+test('every square corner grows round in the same steps, however the square is turned', async () => {
+  await ready();
+  const counts = new Set();
+  for (let d = 0; d < 90; d++) {
+    const c = Math.cos((d * Math.PI) / 180),
+      s = Math.sin((d * Math.PI) / 180);
+    counts.add(grow([square.map(([x, y]) => [c * x - s * y, s * x + c * y])], 1)[0].length);
+  }
+  assert.deepEqual([...counts], [20], 'five points round each of the four corners');
+});

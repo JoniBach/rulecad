@@ -15,7 +15,10 @@ export const FINE = 0.005; // mm: a give this small is the solver's precision, n
 export const REFINE = 10; // a step that pushes a follower, looked at again in this many parts
 export const FRAMES = 12; // frames from one state to the next, for an animation
 export const GAMMA = 0.85; // the pseudo-rigid-body leaf's characteristic radius (Howell): its tip turns about 0.15 L from the root
-export const ROUND = 16; // segments to a full circle where an outline is grown
+// Where an outline is grown, a round corner is cut into equal steps of at most a fifteenth of a turn (24°), as few as
+// that takes. Not a sixteenth: a square corner is four of those to the last bit of a float, so its rounding gave some
+// square corners four steps and others five, on one part. At 24° each has four, of 22.5°.
+export const ROUND = 15;
 export const STRAIGHT = 1e-6; // mm: a corner this near the line its neighbours make is on it, and is left out of an outline
 export const FE_CELLS = 8; // finite-element cells across a flexure's thickness
 export const FE_MOST = 40000; // and no more cells than this in all (coarser, then)
