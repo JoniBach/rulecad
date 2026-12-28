@@ -11,6 +11,10 @@
 // labelled "no change note" passes: for a change nobody who installs the package would notice (a comment, a typo in a
 // README). The labels are read when the job runs, so after adding the label, re-run the failed job.
 //
+// It also fails, whatever the labels, when a note the pull request adds or changes is one the release would refuse: one
+// it cannot read, or one with an upgrading paragraph it could not put beside its change (issue #1007). The message
+// names the note and the paragraph.
+//
 //   node scripts/notes-check.mjs --waiting
 // lists the notes waiting for the next release, as a warning in GitHub's run summary; it never fails. The publish
 // workflow runs it before a release goes out: a note still waiting then is a change that went out in the release's
@@ -20,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseNote, upgradingFaults } from './release.mjs';
 import { shippedMatcher } from './shipped.mjs';
 import { startedDirectly } from './started.mjs';
 
@@ -75,6 +80,30 @@ export function missingNotes(changes, atHead, atBase) {
     const shipped = shippedMatcher(json);
     const files = list.filter((c) => shipped(c.rel)).map((c) => c.rel);
     if (files.length) out.push({ dir, name: json.name, files: [...new Set(files)].sort() });
+  }
+  return out;
+}
+
+/**
+ * What the release would refuse in the change notes that were added or changed: a note it cannot read, and each
+ * upgrading paragraph it could not put beside its change.
+ * @param {{ status: string, file: string }[]} changes from parseNameStatus, paths from the repository's folder
+ * @param {(file: string) => string | null} atHead a file's text after the change (null if there is none)
+ * @returns {{ file: string, fault: string }[]}
+ */
+export function noteFaults(changes, atHead) {
+  const out = [];
+  for (const { status, file } of changes) {
+    const name = file.match(/^packages\/[^/]+\/changes\/([^/]+)$/)?.[1];
+    const text = status !== 'D' && name && isNote(name) ? atHead(file) : null;
+    if (text === null) continue;
+    try {
+      out.push(
+        ...upgradingFaults(parseNote(text, 'the release cannot read it').body).map((fault) => ({ file, fault })),
+      );
+    } catch (e) {
+      out.push({ file, fault: e.message });
+    }
   }
   return out;
 }
@@ -143,10 +172,6 @@ if (startedDirectly(import.meta.url)) {
     }
     process.exit(0);
   }
-  if (o.labels.includes(OPT_OUT)) {
-    console.log(`labelled "${OPT_OUT}": no change note is asked for`);
-    process.exit(0);
-  }
   const git = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
   const show = (rev) => (file) => {
     try {
@@ -158,8 +183,18 @@ if (startedDirectly(import.meta.url)) {
   // measured from where the branch left the base, so that commits made on the base since are not read as its changes
   const from = git(['merge-base', o.base, o.head]).trim();
   const changes = parseNameStatus(git(['diff', '--name-status', '-M', from, o.head, '--', 'packages']));
+  const faults = noteFaults(changes, show(o.head));
+  for (const { file, fault } of faults) {
+    const text = `${file}: ${fault}. How a note is written: CONTRIBUTING.md, Releasing.`;
+    console.error(actions ? `::error file=${file},title=A change note to put right::${text}` : text);
+  }
+  if (o.labels.includes(OPT_OUT)) {
+    console.log(`labelled "${OPT_OUT}": no change note is asked for`);
+    process.exit(faults.length ? 1 : 0);
+  }
   const missing = missingNotes(changes, show(o.head), show(from));
   if (!missing.length) {
+    if (faults.length) process.exit(1);
     console.log('every package whose shipped files changed has a change note');
     process.exit(0);
   }

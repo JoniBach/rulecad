@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { missingNotes, parseNameStatus, waitingNotes, OPT_OUT } from '../scripts/notes-check.mjs';
+import { missingNotes, noteFaults, parseNameStatus, waitingNotes, OPT_OUT } from '../scripts/notes-check.mjs';
 
 const script = fileURLToPath(new URL('../scripts/notes-check.mjs', import.meta.url));
 const FIT = { name: '@rulecad/fit', version: '0.5.2', files: ['fit.mjs', 'fit.d.mts', 'README.md', 'LICENSE'] };
@@ -164,6 +164,45 @@ test('--waiting lists the notes waiting for the next release, as a warning, and 
       out.stdout,
       /^::warning title=Change notes waiting::1 change note still waiting.*packages\/fit\/changes\/one\.md/,
     );
+  } finally {
+    fs.rmSync(r.root, { recursive: true, force: true });
+  }
+});
+
+test('a note whose upgrading paragraph the release could not place fails, naming the note and the paragraph (#1007)', () => {
+  const r = repo();
+  try {
+    r.write('packages/fit/fit.mjs', 'export const fit = 2;\n');
+    const note = (body) => r.write('packages/fit/changes/fit-2.md', `---\ntitle: fit is 2\n---\n${body}\n`);
+    note('### Changed\n\n- fit refuses 1\n\n### Removed\n\n- `loose`\n\nUpgrading: give fit a 2.');
+    r.commit();
+    const out = check(r.root);
+    assert.equal(out.status, 1, out.stdout);
+    assert.match(out.stderr, /packages\/fit\/changes\/fit-2\.md: "Upgrading: give fit a 2\." closes a note/);
+    assert.match(out.stderr, /"### Changed" and "### Removed"/);
+    assert.match(out.stderr, /CONTRIBUTING\.md, Releasing/);
+    assert.equal(check(r.root, '--labels', OPT_OUT).status, 1, 'the label excuses a missing note, not a faulty one');
+    // one under each, and it passes
+    note(
+      '### Changed\n\n- fit refuses 1\n\nUpgrading: give fit a 2.\n\n### Removed\n\n- `loose`\n\nUpgrading: use fit.',
+    );
+    r.commit();
+    const placed = check(r.root);
+    assert.equal(placed.status, 0, placed.stderr);
+    // a note the release cannot read at all is said here too, not first at the release
+    const at = (text) => noteFaults([{ status: 'A', file: 'packages/fit/changes/a.md' }], () => text);
+    assert.match(at('---\nbump: major\n---\n- x')[0].fault, /bump is patch or minor/);
+    assert.match(at('---\ntitle: x\n---\n')[0].fault, /no entries/);
+    // a note taken away, a README and a file outside the changes folder are not read
+    for (const [status, file] of [
+      ['D', 'packages/fit/changes/a.md'],
+      ['M', 'packages/fit/changes/README.md'],
+      ['M', 'packages/fit/README.md'],
+    ])
+      assert.deepEqual(
+        noteFaults([{ status, file }], () => 'Upgrading: x'),
+        [],
+      );
   } finally {
     fs.rmSync(r.root, { recursive: true, force: true });
   }

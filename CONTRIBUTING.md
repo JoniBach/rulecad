@@ -422,6 +422,20 @@ for at least one minor), `### Removed` (something deprecated in an earlier minor
 `### Printed sizes that moved` where a size moved. The release groups every note's entries under these headings in
 the package's CHANGELOG, and the version's GitHub Release opens with that section.
 
+**The upgrading line.** What someone upgrading has to do, or that there is nothing to do, is a paragraph of its own that
+begins `Upgrading:`. It belongs to the entries above it under the same heading, so write it as one paragraph, after the
+last of them. A note with entries under two headings writes one under each heading that needs it. The release keeps each
+note's entries and their upgrading paragraph together, and under each heading it puts first the notes that have one: an
+entry with none would read as covered by the next note's "nothing to change".
+
+- Where a note has several headings and only one upgrading paragraph, at its very end, the release takes it to speak of
+  what changed, and moves it to the end of the note's `### Changed` entries (or `### Deprecated`, or `### Removed`,
+  whichever the note has). If you mean what is under the last heading, write one under `### Changed` too.
+- It stays where you wrote it under `### Printed sizes that moved`, and in a note with none of those three headings.
+- The release cannot place one that closes a note with two of those three headings, one with no entry above it, or one
+  with entries below it under the same heading. It refuses to run, and the change-note check (below) fails first, on
+  the pull request, naming the note and the paragraph.
+
 Each `changes` folder keeps a `README.md`, which is not a note: the release leaves it, and the folder, in place. (When a
 release emptied the folder, git forgot it, and a pull request rebased across that release had its note moved beside
 the package's files, where no release reads it.) `test/change-notes.test.mjs` fails on a note anywhere in a package
@@ -435,7 +449,8 @@ of the tests, and with it the `tests` check: without a note no release carries t
 unpublished. Tests, the `changes` folder's README and files outside `packages/` need no note, and neither does a release
 pull request or a new package (their versions change). For a change nobody installing the package would notice (a
 comment, a typo in a README), label the pull request `no change note` and re-run the failed jobs: the job reads the
-labels when it runs. `node scripts/notes-check.mjs --base origin/main` runs the same check on your branch. When a
+labels when it runs. The job also fails on a note the release would refuse: one it cannot read, or one whose upgrading
+line it cannot place (above); the label does not excuse that. `node scripts/notes-check.mjs --base origin/main` runs the same check on your branch. When a
 release goes out with notes still waiting (a pull request merged after the release branch was made), the publish run
 warns and names them: their changes went out in the release's files, and the next release's CHANGELOG names them.
 
@@ -447,7 +462,15 @@ node scripts/release.mjs             # versions, CHANGELOG sections, the notes r
 node scripts/release.mjs --help      # the options; it refuses any other and changes nothing
 ```
 
-and opens it as the release pull request. A package whose dependency's new version its range no longer allows is
+and opens it as the release pull request. A release is made under Node 24, whose npm 11 is the one the workflows use:
+npm 10 writes `package-lock.json` another way, so under any other npm the script stops before it writes anything, and
+says so (`--no-install` leaves the lockfile alone). The `lockfile` job of the tests holds every pull request to the same:
+it fails when `npm install` under Node 24 would change `package-lock.json`, or when it has lost any of its `libc` fields,
+which npm 10 leaves out and npm 11 does not put back. `node scripts/lockfile-check.mjs` under Node 24 looks. To put the
+file right, take `main`'s (`git checkout origin/main -- package-lock.json`), then run
+`npm install --package-lock-only --ignore-scripts` under Node 24.
+
+A package whose dependency's new version its range no longer allows is
 released too, as following it, and so is a package that bundles a released one: the viewer copies printcheck, robots
 and model-link into its site when it is packed, so its `package.json` lists them under `bundles`, and it is released
 with every release of theirs. The release reads ranges as npm does (`^1.2.3`, `^0.2.3` for 0.2 only, `^0.0.3` for
@@ -556,9 +579,9 @@ README on GitHub may describe functions the installed version lacks. Re-run that
 publish a new package by hand. When npm cannot be reached it fails saying so, having checked nothing: run it again later.
 
 **Protecting `main`.** A ruleset in the repository's settings (Settings, Rules, Rulesets) lets a pull request merge
-only when the `tests` check has passed: a job of `test.yml` that passes only when both quick jobs and every part of the
-tests that ran on each platform (Linux on Node 22.13.0 and 24, macOS, Windows) passed, or a macOS part found no runner
-and the check says so (above), so the ruleset names one check, whatever the parts are called. A failed or cancelled
+only when the `tests` check has passed: a job of `test.yml` that passes only when both quick jobs, the `change-notes` and
+`lockfile` jobs and every part of the tests that ran on each platform (Linux on Node 22.13.0 and 24, macOS, Windows)
+passed, or a macOS part found no runner and the check says so (above), so the ruleset names one check, whatever the parts are called. A failed or cancelled
 `tests` check blocks the merge. The same rule has a box, "Require branches to be up to date before merging": ticked, it
 blocks a pull request whose check ran before `main` last moved. (GitHub's merge queue, which would bring each one up to
 date by itself, is offered only to repositories an organization owns, and this one is a person's.) Where the ruleset

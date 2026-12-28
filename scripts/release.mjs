@@ -21,7 +21,8 @@
 // names, and refuses a range whose lowest version npm does not have. The example workspaces (examples/<name>/
 // package.json) are not packages and are never released, but each names the kit's packages it installs when copied out
 // of the repository: their ranges on a released package are raised too (EXAMPLES), and their floors checked with the
-// rest. Then the lockfile (npm install), unless --no-install. --dry-run writes nothing and says what it would do.
+// rest. Then the lockfile (npm install), unless --no-install: that takes the npm the workflows use, so a release under
+// another stops before it writes anything (issue #1006). --dry-run writes nothing and says what it would do.
 // Any other option is refused before anything is read or written, and --help only prints the usage (an agent once ran
 // it with --help to read the usage, and it made a real release).
 //   node scripts/release.mjs [--dry-run] [--no-install] [--root <repo>]
@@ -41,7 +42,7 @@ import { startedDirectly } from './started.mjs';
 export const USAGE = `node scripts/release.mjs [--dry-run] [--no-install] [--root <repo>]
 
   --dry-run      say what it would release, and the order to publish in; write nothing
-  --no-install   leave the lockfile alone (no npm install afterwards)
+  --no-install   leave the lockfile alone (no npm install afterwards; a release that writes it needs Node 24's npm)
   --root <repo>  release the repository in that folder (this script's own, if not given)
   --help         print this and change nothing`;
 
@@ -68,6 +69,38 @@ export function parseArgs(args) {
       );
   }
   return o;
+}
+
+// The Node the workflows install with, and the npm that comes with it. A release's lockfile is written by that npm and no
+// other: npm 10 leaves out its "libc" fields and marks sharp's binaries as development packages. test/release.test.mjs
+// holds the Node to the workflows, and scripts/lockfile-check.mjs, in the test workflow, holds the npm to that Node.
+export const RELEASE_NODE = 24;
+export const RELEASE_NPM = 11;
+
+/** npm, run with these arguments (on Windows it is npm.cmd, which needs a shell). @param {string[]} args @param {any} o */
+export const runNpm = (args, o) => execFileSync('npm', args, { ...o, shell: process.platform === 'win32' });
+
+/** The version of the npm that is first on PATH. */
+export const npmVersion = () => runNpm(['--version'], { encoding: 'utf8' }).trim();
+
+/**
+ * Stops a release that would write the lockfile with another npm than the workflows'.
+ * @param {() => string} version reads npm's version
+ */
+export function needsReleaseNpm(version) {
+  const instead = `Put Node ${RELEASE_NODE} first on PATH (npm ${RELEASE_NPM} comes with it) and run the release again, or give --no-install to leave the lockfile alone.`;
+  let v;
+  try {
+    v = version();
+  } catch (e) {
+    throw new Error(
+      `a release writes package-lock.json, and could not run npm (${e.message}): nothing was changed. ${instead}`,
+    );
+  }
+  if (Number.parseInt(v, 10) !== RELEASE_NPM)
+    throw new Error(
+      `a release writes package-lock.json, and npm ${v} writes it another way than npm ${RELEASE_NPM}, which the workflows use: nothing was changed. ${instead}`,
+    );
 }
 
 // Front matter with only a note's keys (title, bump), at least one of them
@@ -152,26 +185,114 @@ export function parseNote(text, where = 'a note') {
   return { title: head.title || '', bump, body };
 }
 
-/** Notes' bodies grouped under their ### headings, in the order each heading first appears; lines before any heading go
- * under ### Changed. @param {string[]} bodies */
-export function groupEntries(bodies) {
-  const groups = new Map();
-  for (const b of bodies) {
-    let at = 'Changed';
-    for (const line of b.split('\n')) {
-      const h = line.match(/^###\s+(.+?)\s*$/);
-      if (h) {
-        at = h[1];
-        continue;
-      }
-      if (!groups.has(at)) groups.set(at, []);
-      groups.get(at).push(line);
+// An upgrading paragraph: "Upgrading: ..." or "For someone upgrading: ...", in bold or not, as a paragraph or as the last
+// item of a list. A paragraph starts after a blank line or a heading, so a wrapped line is not taken for one.
+const UPGRADING = /^(?:\*\*)?(?:Upgrading|For (?:someone|anyone) upgrading)\b/;
+const UPGRADING_ITEM = /^[-*] (?:\*\*)?(?:Upgrading|For (?:someone|anyone) upgrading[^:]*):/;
+const ENTRY = /^(?:[-*+]|\d+\.) /;
+// The headings whose entries can ask something of someone upgrading. One upgrading paragraph closing a note speaks of
+// these, not of what the note adds or mends
+const ASKING = ['changed', 'deprecated', 'removed'];
+// ... but one under this heading speaks of the sizes, and stays with them
+const SIZES = 'printed sizes that moved';
+
+/**
+ * A note's body by heading: under each, its entries and its upgrading paragraphs, in the order written (lines before
+ * any heading go under Changed; a heading written twice is one).
+ * @param {string} body
+ * @returns {Map<string, { upgrading: boolean, lines: string[] }[]>}
+ */
+function noteSections(body) {
+  const sections = new Map();
+  let at = 'Changed',
+    blank = true;
+  for (const line of body.split('\n')) {
+    const h = line.match(/^###\s+(.+?)\s*$/);
+    if (h) {
+      at = h[1];
+      blank = true;
+      continue;
+    }
+    if (!sections.has(at)) sections.set(at, []);
+    const parts = sections.get(at);
+    const upgrading = UPGRADING_ITEM.test(line) || (blank && UPGRADING.test(line));
+    if (!parts.length || upgrading || (parts.at(-1).upgrading && ENTRY.test(line)))
+      parts.push({ upgrading, lines: [] });
+    parts.at(-1).lines.push(line);
+    blank = !line.trim();
+  }
+  for (const [h, parts] of sections) {
+    const said = parts.filter((p) => p.lines.some((l) => l.trim()));
+    if (said.length) sections.set(h, said);
+    else sections.delete(h);
+  }
+  return sections;
+}
+
+/**
+ * A note's sections with its upgrading paragraphs where the release puts them, and what it cannot place. A paragraph
+ * belongs to the entries above it under the same heading. The one paragraph that closes a note with several headings
+ * goes to the end of its Changed (or Deprecated, or Removed) entries, unless it stands under the printed sizes.
+ * @param {string} body
+ */
+function placeUpgrading(body) {
+  const sections = noteSections(body),
+    faults = [];
+  const quote = (p) => {
+    const words = p.lines.join(' ').replace(/\s+/g, ' ').trim();
+    return JSON.stringify(words.length > 70 ? `${words.slice(0, 70)}...` : words);
+  };
+  for (const [h, parts] of sections) {
+    const last = parts.findLast((p) => p.upgrading);
+    if (parts[0].upgrading)
+      faults.push(`${quote(parts[0])} has no entry of its note above it under "### ${h}": write it below its change`);
+    else if (last && last !== parts.at(-1))
+      faults.push(
+        `${quote(last)} has entries below it under "### ${h}": write it as one paragraph after the last entry it speaks of`,
+      );
+  }
+  const [end, closing] = [...sections].at(-1) ?? ['', []];
+  const all = [...sections.values()].flat().filter((p) => p.upgrading);
+  if (!faults.length && sections.size > 1 && all.length === 1 && all[0] === closing.at(-1)) {
+    const asking = [...sections.keys()].filter((h) => ASKING.includes(h.toLowerCase()));
+    if (end.toLowerCase() !== SIZES && asking.length > 1)
+      faults.push(
+        `${quote(all[0])} closes a note with entries under ${asking.map((h) => `"### ${h}"`).join(' and ')}, and does not say which it speaks of: write one under each`,
+      );
+    else if (end.toLowerCase() !== SIZES && asking.length === 1 && asking[0] !== end) {
+      closing.pop();
+      sections.get(asking[0]).push({ ...all[0], lines: ['', ...all[0].lines] });
+      if (!closing.length) sections.delete(end);
     }
   }
-  return [...groups]
-    .map(([h, lines]) => `### ${h}\n\n${lines.join('\n').replace(/^\n+|\n+$/g, '')}`)
-    .filter((s) => !/^### .+\n\n$/.test(s))
-    .join('\n\n');
+  return { sections, faults };
+}
+
+/**
+ * The upgrading paragraphs of a note that the release cannot put beside their change: one plain sentence for each,
+ * quoting the paragraph's first words. @param {string} body the note's text under its front matter
+ * @returns {string[]}
+ */
+export const upgradingFaults = (body) => placeUpgrading(body).faults;
+
+/**
+ * Notes' bodies grouped under their ### headings, in the order each heading first appears; lines before any heading go
+ * under ### Changed. Under a heading, each note's entries and their upgrading paragraph stay together as one block.
+ * The blocks that end in an upgrading paragraph come first, then those with none, each in the notes' order: an entry
+ * with no upgrading paragraph above another note's would read as covered by it ("nothing to change").
+ * @param {string[]} bodies
+ */
+export function groupEntries(bodies) {
+  const groups = new Map();
+  for (const b of bodies)
+    for (const [h, parts] of placeUpgrading(b).sections) {
+      if (!groups.has(h)) groups.set(h, { closed: [], open: [] });
+      const text = parts.flatMap((p) => p.lines).join('\n');
+      groups
+        .get(h)
+        [parts.at(-1).upgrading ? 'closed' : 'open'].push(text.replace(/^\n+|\s+$/g, '').replace(/\n{3,}/g, '\n\n'));
+    }
+  return [...groups].map(([h, { closed, open }]) => `### ${h}\n\n${[...closed, ...open].join('\n\n')}`).join('\n\n');
 }
 
 /** The next version: 0.7.93 by patch is 0.7.94, by minor 0.8.0. @param {string} v @param {'patch'|'minor'} bump */
@@ -437,6 +558,16 @@ export function release(root, { write = false, pins = PINS } = {}) {
     const notes = waitingNotes(d, p.dir);
     if (notes.length) plan.set(d, { notes, bump: notes.some((n) => n.bump === 'minor') ? 'minor' : 'patch' });
   }
+  const unplaced = [...plan].flatMap(([d, q]) =>
+    q.notes.flatMap((n) => {
+      const where = n.file ? path.relative(root, n.file).replace(/\\/g, '/') : `packages/${d}/CHANGELOG.md, Unreleased`;
+      return upgradingFaults(n.body).map((f) => `  ${where}: ${f}`);
+    }),
+  );
+  if (unplaced.length)
+    throw new Error(
+      `the release cannot tell which change an upgrading paragraph speaks of: nothing was changed. Put it right in the note (CONTRIBUTING.md, Releasing), then run the release again.\n${unplaced.join('\n')}`,
+    );
   const next = (dd) => nextVersion(pkgs.get(dd).json.version, plan.get(dd).bump);
   // a dependent whose range no longer allows a dependency's new version, or that bundles a released package, is released
   // too, following it
@@ -588,6 +719,7 @@ if (startedDirectly(import.meta.url)) {
   };
   let r;
   try {
+    if (!dry && o.install) needsReleaseNpm(npmVersion);
     const floors = unpublishedFloors(root, published);
     if (floors.length)
       throw new Error(
@@ -609,5 +741,5 @@ if (startedDirectly(import.meta.url)) {
   console.log(`publish in this order: ${r.order.join(', ')}`);
   if (r.examples.length) console.log(`the kit's ranges raised in ${r.examples.join(', ')}`);
   if (dry) console.log('dry run: nothing written');
-  else if (o.install) execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
+  else if (o.install) runNpm(['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
 }
