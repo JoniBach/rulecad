@@ -1,6 +1,6 @@
 {
   "name": "@rulecad/motors",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Motors for printed machines: steppers, DC gear motors, servos and brushless motors from their datasheets, as models with sourced figures, solids to place in an assembly, the mounts and D-bores a part takes for them, and what torque and speed reach the output.",
   "type": "module",
   "exports": {
@@ -57,7 +57,7 @@
   },
   "dependencies": {
     "@rulecad/rules": "^0.9.0",
-    "@rulecad/fixings": "^0.9.0",
+    "@rulecad/fixings": "^0.10.0",
     "@rulecad/shapes": "^0.10.1"
   }
 }
