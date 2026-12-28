@@ -142,6 +142,54 @@ test('updates come grouped, so a week of them is a pull request or two, not doze
   }
 });
 
+/** The group Dependabot puts a package's minor and patch updates in: the first, in the file's order, that matches it. */
+function groupOf(name, groups) {
+  const matches = (pattern) =>
+    new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\/]/g, '\\$&').replace(/\*/g, '.*')}$`).test(name);
+  return Object.keys(groups).find((g) => groups[g].patterns.some(matches));
+}
+
+test('the board libraries are proposed apart from everything else, so the other updates can merge without them (#1010)', () => {
+  const { groups } = entries().npm;
+  const names = Object.keys(groups);
+  assert.equal(names.length, 2, `two npm groups: ${names.join(', ')}`);
+  const [board, rest] = names;
+  for (const g of names) {
+    assert.deepEqual(groups[g]['update-types'], ['minor', 'patch'], `${g}: a major version comes on its own`);
+    // By any of these a package could fall out of both groups, or a group could cover security updates alone
+    assert.deepEqual(Object.keys(groups[g]).sort(), ['patterns', 'update-types'], `${g}: patterns and types alone`);
+  }
+  // Every package the kit names in a package.json, with whether it is one of tscircuit's: by its scope, or by the
+  // repository the installed package gives (graphics-debug is theirs too, and gives none)
+  const manifests = [
+    'package.json',
+    ...fs.readdirSync(path.join(ROOT, 'packages')).map((d) => `packages/${d}/package.json`),
+  ];
+  const read = (file) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+  const named = (file) => {
+    const p = read(file);
+    return Object.keys({ ...p.dependencies, ...p.devDependencies, ...p.peerDependencies, ...p.optionalDependencies });
+  };
+  const theirs = (name) => {
+    if (name.startsWith('@tscircuit/') || name === 'graphics-debug') return true;
+    const file = `node_modules/${name}/package.json`;
+    if (!fs.existsSync(path.join(ROOT, file))) return false;
+    return /github\.com\/tscircuit\//.test(JSON.stringify(read(file).repository ?? ''));
+  };
+  const all = [...new Set(manifests.filter((f) => fs.existsSync(path.join(ROOT, f))).flatMap(named))].filter(
+    (n) => !n.startsWith('@rulecad/'),
+  );
+  for (const n of all) assert.equal(groupOf(n, groups), theirs(n) ? board : rest, `${n}'s group`);
+  // (that the sorting above found them, and found both kinds)
+  const boards = named('packages/pcb/package.json').filter(theirs);
+  assert.ok(boards.length >= 16, boards.join(', '));
+  for (const n of ['circuit-json-to-kicad', 'circuit-to-svg', 'kicadts', 'schematic-symbols'])
+    assert.ok(boards.includes(n), n);
+  for (const n of ['three', 'earcut']) assert.ok(all.includes(n) && !theirs(n), n);
+  // An ignore rule stops a library's security updates as well as its weekly ones, so none stands in for the split
+  assert.equal(entries().npm.ignore, undefined, 'no ignore rule');
+});
+
 test('nothing in the configuration stops the pull requests or sends them elsewhere', () => {
   const c = config();
   // Packages come from npm's own registry, as package-lock.json records them; another registry would let the

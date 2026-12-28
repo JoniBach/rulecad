@@ -1,14 +1,15 @@
 // The workflows' own guards, read from the YAML as text: each commit is tested once, a newer push stops the run it
 // replaces, publishing has a time limit, and the Pages deploy is a job of its own that tries twice. Then the test job
 // in parts (scripts/test.mjs shares the files out), macOS's parts in a job of their own so that a part GitHub had no
-// runner for does not fail the tests check (scripts/ci-verdict.mjs), two quick jobs that share the quick files, and the
-// slowest tests nightly and on release pull requests (slow-tests.yml).
+// runner for does not fail the tests check (scripts/ci-verdict.mjs) and is run again on main (ci-rerun.yml), two quick
+// jobs that share the quick files, and the slowest tests nightly and on release pull requests (slow-tests.yml).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { RERUNS, HOURS } from '../scripts/ci-rerun.mjs';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.github', 'workflows');
 const read = (name) => fs.readFileSync(path.join(DIR, name), 'utf8').replace(/\r\n/g, '\n');
@@ -64,6 +65,45 @@ test('publishing has a time limit', () => {
   const m = job.match(/^ {4}timeout-minutes:\s*(\d+)/m);
   assert.ok(m, 'the publish job has timeout-minutes');
   assert.ok(Number(m[1]) > 0 && Number(m[1]) <= 180, `a limit of at most three hours (${m[1]} minutes)`);
+});
+
+test("main's runs that lack only macOS machines are looked at with the least rights, and no look starts another", () => {
+  const yml = read('ci-rerun.yml');
+  const on = block(yml, 'on');
+  const follows = block(on, 'workflow_run', 2);
+  assert.match(follows, /workflows:\s*\[test\]/);
+  assert.match(follows, /types:\s*\[completed\]/);
+  assert.match(follows, /branches:\s*\[main\]/);
+  // The end of a re-run asked for with the workflow's own token may start no workflow: the schedule is what follows it
+  assert.match(block(on, 'schedule', 2), /cron: '\d+,\d+ \* \* \* \*'/, 'and every half hour');
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]).sort(), ['schedule', 'workflow_run']);
+  assert.match(yml, /^permissions: \{\}/m, 'nothing by default');
+  assert.match(yml, /^concurrency: ci-rerun$/m, 'one look at a time');
+  const jobs = block(yml, 'jobs');
+  assert.equal((jobs.match(/^ {2}\S/gm) || []).length, 1, 'one job');
+  const job = block(jobs, 'look', 2);
+  const rights = block(job, 'permissions', 4)
+    .split('\n')
+    .slice(1)
+    .map((l) => l.trim().replace(/\s+#.*/, ''));
+  assert.deepEqual(rights.sort(), ['actions: write', 'contents: read'], 'the right to re-run, and to read the script');
+  assert.match(job, /github\.event\.workflow_run\.event == 'push'/, 'never for a pull request');
+  assert.match(job, /github\.event\.workflow_run\.conclusion == 'failure'/);
+  // It holds a right to write, so it runs main's own script and nothing from the run it looks at
+  assert.equal((job.match(/uses: actions\/checkout@/g) || []).length, 1);
+  assert.match(job, /ref: main\n/);
+  assert.doesNotMatch(job, /head_sha|head_branch|npm (ci|install)|secrets\./);
+  assert.deepEqual(
+    [...job.matchAll(/^ +(?:- )?run: (.+)$/gm)].map((m) => m[1]),
+    ['node scripts/ci-rerun.mjs'],
+    'the script decides, and nothing is left to shell',
+  );
+  assert.ok(Number(job.match(/timeout-minutes: (\d+)/)[1]) <= 15, 'it waits for no re-run');
+  // The numbers the documents give are the script's
+  const page = fs.readFileSync(path.join(DIR, '..', '..', 'CONTRIBUTING.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.equal(RERUNS, 5);
+  assert.match(page, /runs those parts again, up to five times/);
+  assert.ok(page.includes(`runs of the last ${HOURS} hours only`));
 });
 
 test('Pages is built in one job and deployed in another that needs it, and the deploy is tried twice', () => {
