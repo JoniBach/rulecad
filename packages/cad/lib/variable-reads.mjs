@@ -8,11 +8,24 @@
 // handed to, in the design's own file and in those it imports. Each place that reads the variable is a `read`. Where
 // the values go somewhere the reading cannot follow (a function of a package, a list, a key worked out as it runs),
 // that place is `lost`: the variable may be read there, so the caller refuses and says where, rather than guess.
+//
+// Two things are not seen. Code kept in a text (eval) is not read. And where an object has an h of its own and the
+// values are put over it by a second object (`{ ...base, ...v }`), base's functions are taken to read base's own h.
 import path from '#path';
 import { pathToFileURL, fileURLToPath } from '#url';
 import { readOwnText } from './host.mjs';
 import { realOf, importsIn } from './design-reads.mjs';
-import { moduleOf, patternOf, is, isWord, isName, isKeyword, isAssignment, endsValue } from './code-tokens.mjs';
+import {
+  moduleOf,
+  patternOf,
+  is,
+  isWord,
+  isName,
+  isKeyword,
+  isAssignment,
+  endsValue,
+  opensObject,
+} from './code-tokens.mjs';
 
 /** @typedef {import('./code-tokens.mjs').Fn} Fn */
 /** @typedef {import('./code-tokens.mjs').Binding} Binding */
@@ -66,6 +79,7 @@ export function variableReads(js, project, steps) {
     const main = exportedFn(kit, own, 'main');
     if (main) intoFunction(kit, main.m, main.fn, 0, steps);
     else note(own.file, own.tokens.find((k) => k.v === 'main')?.line ?? 1, true); // (made by a call, say)
+    for (const m of kit.everyModule()) looseThis(kit, m, steps);
   }
   const order = [...files.values()];
   return [...found.values()].sort((a, b) => order.indexOf(a.file) - order.indexOf(b.file) || a.line - b.line);
@@ -87,7 +101,7 @@ const again = (kit, m, what, i, steps) => {
 function exportedFn(kit, m, name, depth = 0) {
   if (depth > 20) return null;
   const x = m.exports.get(name);
-  if (x?.fn) return { m, fn: x.fn };
+  if (x?.fn) return x.fn.binding && isChanged(m, x.fn.binding) ? null : { m, fn: x.fn };
   if (x?.spec) {
     const from = kit.importOf(m, x.spec);
     return from && exportedFn(kit, from, x.name, depth + 1);
@@ -111,7 +125,7 @@ function fnOf(kit, m, b, depth = 0) {
     const from = b.from_.name && kit.importOf(m, b.from_.spec);
     return from ? exportedFn(kit, from, b.from_.name, depth + 1) : null;
   }
-  if (usesOf(m, b).some((i) => isAssignment(m.tokens[i + 1]))) return null;
+  if (isChanged(m, b)) return null;
   if (b.fn) return { m, fn: b.fn };
   if (b.init && b.init[0] === b.init[1] && isName(m.tokens[b.init[0]])) {
     const other = m.bindingAt(b.init[0]);
@@ -127,9 +141,34 @@ function usesOf(m, b) {
   for (let i = b.from; i <= b.to; i++) {
     if (tokens[i].t !== 'id' || tokens[i].v !== b.name || declared.has(i)) continue;
     if (is(tokens[i - 1], '.', '?.') || (is(tokens[i + 1], ':') && m.isKeyColon(i + 1))) continue;
-    if (m.bindingAt(i) === b) out.push(i);
+    const used = m.bindingAt(i);
+    if (used && isSame(used, b)) out.push(i);
   }
   return out;
+}
+// Whether two declarations are of one name (var p = 1; var p = 2)
+const isSame = (a, b) => a.name === b.name && a.from === b.from && a.to === b.to;
+
+/** Whether a name may stand for something else than it is declared with: it is declared twice, or given a value. */
+function isChanged(m, b) {
+  const { tokens } = m;
+  if (m.bindings.some((x) => x !== b && isSame(x, b))) return true;
+  return usesOf(m, b).some(
+    (i) =>
+      isAssignment(tokens[i + 1]) || is(tokens[i + 1], '++', '--') || is(tokens[i - 1], '++', '--') || isGiven(m, i),
+  );
+}
+// Whether what starts at a word is given a value by a pattern, or by a for that declares nothing:
+// [k] = ['h'], ({ a: k } = all), for (k of ['h'])
+function isGiven(m, i) {
+  const { tokens, match, parent } = m,
+    end = match.get(i) ?? i,
+    o = parent[i];
+  if (isWord(tokens[end + 1], 'of', 'in') && is(tokens[i - 1], '(') && isWord(tokens[i - 2], 'for', 'await'))
+    return true;
+  if (!is(tokens[o], '{', '[') || !patternOf(m, o).some((e) => e.target === i)) return false;
+  if (is(tokens[o], '[') && endsValue(tokens[o - 1]) && !m.breaks(o)) return false; // (a[k] = 1 gives k nothing)
+  return is(tokens[match.get(o) + 1], '=') || isGiven(m, o);
 }
 
 // ---------- where the values go ----------
@@ -186,7 +225,8 @@ function outOf(kit, m, i, steps) {
   const fn = m.fns
     .filter((f) => f.body[0] <= i && i <= f.body[1])
     .sort((a, b) => a.end - a.start - (b.end - b.start))[0];
-  if (!fn?.binding) return lost(kit, m, i); // (one with no name: given to another function, say)
+  // (one with no name, given to another function, say; or a generator, whose values come by next())
+  if (!fn?.binding || fn.generator) return lost(kit, m, i);
   if (again(kit, m, 'returned', fn.start, steps)) return undefined;
   let called = false;
   for (const other of kit.everyModule())
@@ -205,11 +245,52 @@ function outOf(kit, m, i, steps) {
   return undefined;
 }
 
+/** The first word of the function whose `this` a word has, and the bracket that function is written in; null: none. */
+function thisAt(m, i) {
+  const fn = m.fns
+    .filter((f) => !f.arrow && f.start <= i && i <= f.end)
+    .sort((a, b) => a.end - a.start - (b.end - b.start))[0];
+  const inClass = [...m.classes].some((o) => o < i && i < m.match.get(o) && (!fn || o > fn.start));
+  return fn && !inClass ? { fn, o: m.parent[fn.start] } : null;
+}
+const isThis = (m, i) => isWord(m.tokens[i], 'this');
+
+/** The values are in an object written out: its own functions read them as `this.h`. */
+function intoThis(kit, m, o, steps) {
+  if (again(kit, m, 'this', o, steps)) return;
+  for (let i = o + 1; i < m.match.get(o); i++) if (isThis(m, i) && thisAt(m, i)?.o === o) follow(kit, m, i, i, steps);
+}
+
+/**
+ * A `this.h` in a function that may be made the values' own, though not where they are followed: one declared by
+ * itself and put in later (`p.tall = function () { return this.h }`), or one of an object that has no h of its own and
+ * so gets it from another (`{ ...v, ...methods }`). Each is `lost`. A class's functions read what `new` was given.
+ */
+function looseThis(kit, m, steps) {
+  const { tokens } = m,
+    last = steps.at(-1);
+  const loose = { ...kit, seen: new Set(), note: (file, line, isLost) => isLost || kit.note(file, line, true) };
+  for (let i = 0; i <= m.last; i++) {
+    const at = isThis(m, i) ? thisAt(m, i) : null;
+    if (!at || m.classes.has(at.o)) continue;
+    const inObject = is(tokens[at.o], '{') && opensObject(tokens, at.o);
+    if (inObject && m.entries(at.o).some(([a]) => tokens[a].v === last)) continue;
+    // (an object made by `new` of a function: this.h = 5)
+    const makes = (j) => isThis(m, j) && tokens[j + 2]?.v === last && is(tokens[j + 3], '=');
+    if (!inObject && tokens.some((_, j) => at.fn.start < j && j < at.fn.end && makes(j))) continue;
+    for (let end = i; ; end += 2) {
+      for (const n of steps.keys()) follow(loose, m, i, end, steps.slice(n));
+      if (!is(tokens[end + 1], '.', '?.') || !isName(tokens[end + 2])) break;
+    }
+  }
+}
+
 /** The value written from one word to another holds the variable, `steps` further in: what is done with it? */
 function follow(kit, m, from, to, steps) {
   const { tokens } = m,
     next = tokens[to + 1],
     prev = tokens[from - 1];
+  if (is(tokens[from], '{') && m.match.get(from) === to) intoThis(kit, m, from, steps);
   if (!m.breaks(to + 1)) {
     if (is(next, '.', '?.', '[')) return member(kit, m, from, to, steps);
     if (isWord(prev, 'in')) return inValues(kit, m, from, steps);
@@ -222,7 +303,7 @@ function follow(kit, m, from, to, steps) {
   if (isWord(prev, 'in')) return inValues(kit, m, from, steps); // (at the end of a line)
   // `{ v }`: a key of an object, called as the name is
   const o = m.parent[from];
-  if (from === to && is(tokens[o], '{') && is(prev, '{', ',') && is(next, '}', ',') && isObject(m, o))
+  if (from === to && is(tokens[o], '{') && is(prev, '{', ',') && is(next, '}', ',') && opensObject(tokens, o))
     return follow(kit, m, o, m.match.get(o), [tokens[from].v, ...steps]);
   const ternary = is(prev, ':') && !m.isKeyColon(from - 1);
   if (is(next, '||', '??') || ternary || (is(prev, ...EITHER) && !is(prev, ':')))
@@ -237,12 +318,8 @@ function inValues(kit, m, from, steps) {
   return left.v === steps[0] ? read(kit, m, from) : undefined;
 }
 
-// Whether a { opens an object, and not a block of code
-function isObject(m, o) {
-  const p = m.tokens[o - 1];
-  if (!p || m.breaks(o) || is(p, ';', '{', '}', ')', '=>')) return false;
-  return !isWord(p, 'else', 'do', 'try', 'finally') && !(isName(p) && !isWord(p, 'of'));
-}
+// What every object has that gives it back, or looks a key up in it
+const OF_ALL = ['hasOwnProperty', 'propertyIsEnumerable', 'valueOf'];
 
 /** `v.h`, `v['h']`, `v[k]`: one step further in. */
 function member(kit, m, from, to, steps) {
@@ -256,7 +333,7 @@ function member(kit, m, from, to, steps) {
   } else if (tokens[i + 1]?.t === 'id') {
     end = i + 1;
     keys = [tokens[end].v];
-    if (keys[0] === 'hasOwnProperty') return lost(kit, m, end);
+    if (OF_ALL.includes(keys[0])) return lost(kit, m, end);
   } else return lost(kit, m, i);
   const [step, ...left] = steps;
   if (keys.includes(step)) {
@@ -284,6 +361,7 @@ function keysAt(m, a, b, depth = 0) {
     const c = m.exprEnd(q + 1) + 1;
     return [...keysAt(m, q + 1, c - 1, depth + 1), ...keysAt(m, c + 1, b, depth + 1)];
   }
+  if (['||', '??', '&&', ','].some((v) => at(v) > 0)) return any;
   if (a === b && ['str', 'num'].includes(tokens[a].t)) return [tokens[a].v];
   if (is(tokens[a], '`{') && match.get(a) === b) {
     const texts = [];
@@ -295,7 +373,7 @@ function keysAt(m, a, b, depth = 0) {
   if (tokens[b].t === 'str' && is(tokens[b - 1], '+')) return [patternFrom(['', tokens[b].v])];
   if (a !== b || !isName(tokens[a])) return any;
   const k = m.bindingAt(a);
-  if (!k || usesOf(m, k).some((i) => isAssignment(tokens[i + 1]) || is(tokens[i + 1], '++', '--'))) return any;
+  if (!k || isChanged(m, k)) return any;
   if (k.init) return keysAt(m, k.init[0], k.init[1], depth + 1);
   const list = k.each ? k.each[0] : listGiven(m, k);
   if (list == null || !is(tokens[list], '[') || (k.each && match.get(list) !== k.each[1])) return any;
@@ -307,10 +385,12 @@ const patternFrom = (texts) =>
 // The list whose entries a function's first name takes one by one: ['w', 'd'].map((k) => ...)
 function listGiven(m, b) {
   const { tokens, match } = m;
-  if (!b.param || b.param[1] !== 0) return null;
+  if (!b.param || b.param[1] !== 0 || b.param[0].binding) return null; // (one with a name may be called again)
   const o = b.param[0].start - 1;
   const called = is(tokens[o], '(') && isWord(tokens[o - 1], ...EACH) && is(tokens[o - 2], '.');
-  return called && is(tokens[o - 3], ']') ? match.get(o - 3) : null;
+  if (!called || !is(tokens[o - 3], ']')) return null;
+  const list = match.get(o - 3);
+  return endsValue(tokens[list - 1]) && !m.breaks(list) ? null : list; // (rows[1].map: an entry of a list, not a list)
 }
 
 /** The values are the whole of an expression: what is it written as part of? */
@@ -320,7 +400,9 @@ function whole(kit, m, from, to, steps) {
     prev = tokens[p],
     o = parent[from],
     holder = tokens[o];
-  if (!prev || m.breaks(from) || is(prev, ';', '}', ')', '${') || isWord(prev, 'else', 'do', 'case')) return undefined;
+  if (!prev || m.breaks(from) || is(prev, ';', '}', ')') || isWord(prev, 'else', 'do', 'case')) return undefined;
+  // (put in a text, nothing is read; put in one that a function is given (draw`${v}`), it may be)
+  if (is(prev, '${')) return endsValue(tokens[parent[p] - 1]) ? lost(kit, m, from) : undefined;
   if (is(prev, '=>') || isWord(prev, 'return')) return outOf(kit, m, from, steps);
   if (is(prev, '...')) return is(holder, '{') ? spread(kit, m, from, o, steps) : lost(kit, m, from);
   if (is(prev, ':')) return keyed(kit, m, p, o, steps);
@@ -349,6 +431,7 @@ function spread(kit, m, from, o, steps) {
 function keyed(kit, m, colon, o, steps) {
   const { tokens } = m;
   if (!m.isKeyColon(colon)) return lost(kit, m, colon);
+  if (tokens[colon - 1].v === '__proto__') return lost(kit, m, colon); // (what the object has not, it reads from there)
   if (!is(tokens[colon - 1], ']')) return follow(kit, m, o, m.match.get(o), [tokens[colon - 1].v, ...steps]);
   const [key, ...more] = keysAt(m, m.match.get(colon - 1) + 1, colon - 2);
   if (more.length || typeof key !== 'string') return lost(kit, m, colon);
@@ -364,10 +447,18 @@ function assigned(kit, m, eq, to, steps) {
   intoTarget(kit, m, start, steps);
   // (as in `return p = v`, and `box(p = v)`, where p is not itself declared there, as a function's own names are)
   const before = tokens[start - 1],
-    handed = is(before, '(', ',') && is(tokens[m.parent[start]], '(') && !m.declared.has(start);
+    param = m.fns.some((f) => f.params.some(([a]) => a === start)),
+    handed = is(before, '(', ',') && is(tokens[m.parent[start]], '(') && !param;
   if (handed || is(before, '=', '=>', '?', ':', '||', '??', '&&') || isWord(before, 'return'))
     whole(kit, m, m.exprStart(start), to, steps);
   return undefined;
+}
+
+/** Whether a name stands for an object written out where it is declared, so that each name it has is one followed. */
+function isOwnObject(m, i) {
+  const b = m.bindingAt(i),
+    [a, end] = b?.init ?? [];
+  return !!b?.init && is(m.tokens[a], '{') && m.match.get(a) === end && !isChanged(m, b);
 }
 
 /** `box(v, 3)`: into the function called, where it is one of the project's. */
@@ -385,7 +476,8 @@ function argument(kit, m, from, o, steps) {
     if (holder === 'Object' && !held && ['assign', 'freeze'].includes(tokens[c].v)) {
       // (a copy, as { ...v } is, or the same: it goes into the first, and is what the call gives)
       const [a, b] = args[0];
-      if (n > 0 && a === b && isName(tokens[a])) intoTarget(kit, m, a, steps);
+      if (n > 0 && a === b && isName(tokens[a]) && isOwnObject(m, a)) intoTarget(kit, m, a, steps);
+      else if (n > 0 && !(is(tokens[a], '{') && match.get(a) === b)) lost(kit, m, a); // (another name may have it)
       return follow(kit, m, c - 2, match.get(o), steps);
     }
     const whose = held?.from_ && held.from_.name === null ? kit.importOf(m, held.from_.spec) : null,

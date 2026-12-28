@@ -213,6 +213,12 @@ test('a variable unpacked into a name of its own, or read through another name, 
       [`export function main (v) {\n  const { w, h, lift } = v\n  return ${SOLID}\n}\n`, 3],
       [`export function main ({ w, h, lift: up }) {\n  return ${SOLID}\n}\n`, 2],
       [`export function main (v) {\n  const p = v, { w } = p\n  const h = p.lift\n  return ${SOLID}\n}\n`, 4],
+      // (a / after n++ divides, and one after if (...) starts a regular expression: neither hides the rest of its line)
+      [`export function main (v) {\n  let w = v.w\n  const h = w++ / v.w + v.lift / v.w\n  return ${SOLID}\n}\n`, 4],
+      [
+        `export function main (v) {\n  const { w } = v\n  if (w) /'/.test('x'); const h = v.lift // the post's\n  return ${SOLID}\n}\n`,
+        4,
+      ],
     ]) {
       js(ws, 'objects/far-post.js', `${JSCAD}${code}`);
       assert.deepEqual(readers(), [`far-post.js reads v.lift on line ${line}`], code);
@@ -235,6 +241,19 @@ test('a variable another object reads from a copy of the values, in its own code
       `export function main (v) {\n  const p = { ...v['far-post'] }, w = p.w, h = p.lift > v.t ? p.w : p.h\n  return ${SOLID}\n}\n`,
     );
     assert.deepEqual(readers(), ['home/lid.js reads v.far-post.lift on line 3']);
+    // nor on one read by its own function, or put into an object that has another name
+    user(
+      'lid',
+      `export function main (v) {\n  const p = { ...v['far-post'], tall () { return this.lift > v.t ? this.w : this.h } }, { w } = p, h = p.tall()\n  return ${SOLID}\n}\n`,
+    );
+    assert.deepEqual(readers(), ['home/lid.js reads v.far-post.lift on line 3']);
+    user(
+      'lid',
+      `export function main (v) {\n  const L = { p: {} }\n  Object.assign(L.p, v['far-post'])\n  const { w } = L.p, h = L.p.lift > v.t ? w : L.p.h\n  return ${SOLID}\n}\n`,
+    );
+    assert.deepEqual(readers(), [
+      'cad cannot follow v.far-post past line 4 of home/lid.js, so v.far-post.lift may be read there',
+    ]);
     js(
       ws,
       'objects/parts.js',

@@ -132,7 +132,7 @@ function projectFindings(dir) {
   return schemaFindings(json, 'project', own(file)).map((x) => ({ ...x, text: projectFault(x, json, own(file)) }));
 }
 // A fault of a project's file, in words: a printer whose name could lead elsewhere as the build refuses it (names.mjs),
-// and a key like none of the project's, which is likely kept on purpose, with where a note of one's own can go
+// and a key the schema does not list, which may be misspelt or kept on purpose, with where a note of one's own can go
 function projectFault(x, json, file) {
   if (x.refs.path === 'printer' && typeof json.printer === 'string')
     try {
@@ -140,8 +140,8 @@ function projectFault(x, json, file) {
     } catch (e) {
       return e.message;
     }
-  return / not allowed here \(allowed: /.test(x.text)
-    ? `${x.text}. cad reads nothing from it: take it out, keeping words in "description" or in a file of your own beside project.json`
+  return / not allowed here \(/.test(x.text)
+    ? `${x.text}. If it is your own, cad reads nothing from it: take it out, keeping words in "description" or in a file of your own beside project.json`
     : x.text;
 }
 

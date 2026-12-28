@@ -64,6 +64,17 @@ test("cad check fails every other fault of project.json too, and says where a ke
     const [found, ...more] = check('home/block');
     assert.deepEqual([found.refs.path, more], ['shelf', []]);
     assert.match(found.text, /"description" or in a file of your own/);
+    // one near a key of the project's gets the same, after the one that may be meant: "note" is a field of an object
+    for (const [key, meant] of [
+      ['note', 'name'],
+      ['materal', 'material'],
+    ]) {
+      set({ ...GOOD, [key]: 'Shelf B4' });
+      const [near, ...others] = check('home/block');
+      assert.deepEqual([near.refs.path, others], [key, []]);
+      assert.ok(near.text.includes(`did you mean "${meant}"?`), near.text);
+      assert.match(near.text, /"description" or in a file of your own/, key);
+    }
     set({ ...GOOD, description: 'On shelf B4' });
     assert.deepEqual(check('home/block'), []);
     set([]);

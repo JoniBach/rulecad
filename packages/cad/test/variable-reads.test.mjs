@@ -77,6 +77,12 @@ test('h is read by a field, a key, a pattern, and by any other name the values a
       'const { h = v.w } = v': ['2'],
       'const box = (p, q) => q.h\n  let k\n  return box(k = v, k)': ['2'],
       'const box = (p) => p.h\n  let k\n  return box(k = v)': ['2'],
+      'const p = {}, q = p\n  Object.assign(p, v)\n  return box(q.h)': ['4'],
+      'var p = {}\n  var p = v\n  return box(p.h)': ['4'],
+      "return box(v['\\x68'])": ['2'],
+      'return box(v[`\\u{68}`])': ['2'],
+      'const box = (x) => x\n  box(v.w)\n  { const p = v; box(p.h) }': ['4'],
+      'const f = ({ h } = v) => h': ['2'],
     },
     inMain,
   );
@@ -98,6 +104,7 @@ test('h is read where a function is handed the values, or gives them back', () =
       'function and (v) { return v }\nexport function main (v) {\n  const { h } = and(v)\n}': ['3'],
       'const and = async (v) => v\nexport async function main (v) {\n  const p = await and(v)\n  return p.h\n}': ['4'],
       'const box = (p = {}) => p.h\nexport function main (v) { return box(v) }': ['1'],
+      'function box (p) { var p; return p.h }\nexport function main (v) { return box(v) }': ['1'],
     },
     lines,
   );
@@ -121,6 +128,17 @@ test('h is read in a file the design imports, by whatever name it is imported an
       ['box.mjs:2'],
       between,
     );
+  // one object two files have: what one puts in it, the other reads
+  assert.deepEqual(
+    reads(
+      "import { all } from './all.mjs'\nimport { tall } from './box.mjs'\nexport function main (v) {\n  Object.assign(all, v)\n  return tall()\n}\n",
+      {
+        'all.mjs': 'export const all = {}\n',
+        'box.mjs': "import { all } from './all.mjs'\nexport const tall = () => all.h\n",
+      },
+    ),
+    ['main.js:4?'],
+  );
   assert.deepEqual(reads("export { main } from './box.mjs'\n", { 'box.mjs': 'export const main = (v) => v.h\n' }), [
     'box.mjs:1',
   ]);
@@ -162,10 +180,47 @@ test('nothing reads h: a comment, a text, a field of something else, another var
       'console.log(v)': [],
       'const half = v.w / 2 // v.h / 2': [],
       'const re = /v.h/, t = v.w': [],
+      'const p = { h: 5, tall () { return this.h } }\n  return p.tall() + v.w': [],
+      'const p = { ...v, low: { h: 5, tall () { return this.h } } }\n  return p.low.tall()': [],
+      'const p = { sum: 0, add (x) { this.sum += x; return this } }\n  return p.add(v.w).sum': [],
+      'function Box (w) { this.h = w }\n  return new Box(v.w).h': [],
+      'class Box { constructor (w) { this.h = w } tall () { return this.h } }\n  return new Box(v.w).tall()': [],
+      "let i = 0\n  const a = {}, k = 'w'\n  a[k] = 1\n  return v[k]": [],
+      'const p = Object.assign({}, v)\n  return box(p.w)': [],
+      'const f = ({ w } = v) => w': [],
     },
     inMain,
   );
   assert.deepEqual(lines('export function main () { return v.h }\n'), []);
+});
+
+test("an object's own functions read the values it holds as this.h", () => {
+  each(
+    {
+      'const p = { ...v,\n    tall () { return this.h > v.t ? this.w : this.d } }\n  return p.tall()': ['3'],
+      'const p = { ...v,\n    tall: function () { return this.h } }\n  return p.tall()': ['3'],
+      'const p = { ...v,\n    get tall () { return this.h } }\n  return p.tall': ['3'],
+      'const p = { ...v,\n    tall () { return [1].map(() => this.h) } }\n  return p.tall()': ['3'],
+      'const p = { ...v,\n    tall () { const { h } = this; return h } }\n  return p.tall()': ['3'],
+      'const p = { p: v,\n    tall () { return this.p.h } }\n  return p.tall()': ['3'],
+    },
+    inMain,
+  );
+});
+
+test('a / divides after n++ and after a field called as a keyword is, and starts a regular expression after if (...) or a block', () => {
+  each(
+    {
+      'let n = v.w\n  const z = n++ / v.w + v.h / v.t': ['3'],
+      'let i = v.w\n  const z = i-- / v.w * v.h / v.d': ['3'],
+      'const z = q.case / v.w + v.h / v.t': ['2'],
+      'const z = { a: 4 }.a / v.w + [4][0] / v.h / (v.t) / 2': ['2'],
+      "if (v.t) /'/.test(name); const z = v.h // the block's height": ['2'],
+      "while (n--) /'/.test(name); const z = v.h // the block's height": ['2'],
+      "if (v.t) { }\n  /'/.test(name); const z = v.h // the block's height": ['3'],
+    },
+    inMain,
+  );
 });
 
 test('where the values go past what cad can follow, the line is said, and never passed over', () => {
@@ -193,6 +248,37 @@ test('where the values go past what cad can follow, the line is said, and never 
       'return (w, v).h': ['2?'],
       'return box(t)(v)': ['2?'],
       'return { get all () { return v } }': ['2?'],
+      // a copy put into an object that another name may have too
+      'const L = { p: {} }\n  Object.assign(L.p, v)\n  return L.p.h': ['3?'],
+      'const c = {}, fill = (o, p) => Object.assign(o, p)\n  fill(c, v)\n  return c.h': ['2?'],
+      'const p = {}, q = p\n  Object.assign(q, v)\n  return p.h': ['3?'],
+      'let p\n  Object.assign(p = {}, v)\n  return p.h': ['3?'],
+      // a list that is an entry of another
+      "const rows = [['w', 'd'], ['h']]\n  return rows[1].map((k) => v[k])": ['3?'],
+      "const sets = { a: ['h'] }\n  return sets['a'].map((k) => v[k])": ['3?'],
+      "return [['w'], ['h']][1].map((k) => v[k])": ['2?'],
+      "return ['w'].map(function f (k) { return k === 'w' ? f('h') : v[k] })": ['2?'],
+      // a key, or a function, that is given another value by a pattern or a for
+      "let k = 'w'\n  ;[k] = ['h']\n  return v[k]": ['4?'],
+      "let k = 'w'\n  ;({ k } = { k: 'h' })\n  return v[k]": ['4?'],
+      "let k = 'w'\n  ;({ a: [k] } = { a: ['h'] })\n  return v[k]": ['4?'],
+      "let k = 'w'\n  for (k of ['h']) box(v[k])": ['3?'],
+      "var k = 'w'\n  var k = 'h'\n  return v[k]": ['4?'],
+      "return v[k0 || 'w' + 1]": ['2?'],
+      'let f = (p) => p.w\n  ;[f] = [(p) => p.h]\n  return f(v)': ['4?'],
+      'let f = (p) => p.w\n  ;({ f } = { f: (p) => p.h })\n  return f(v)': ['4?'],
+      'let f = (p) => p.w\n  for (f of [(p) => p.h]) f(v)': ['3?'],
+      'function f (p) { return p.w }\n  function f (p) { return p.h }\n  return f(v)': ['4?'],
+      // the rarer ways out
+      'const t = (texts, p) => p.h\n  return t`${v}`': ['3?'],
+      'function * g () { return v }\n  return g().next().value.h': ['2?'],
+      "const o = { 'g' () { return v } }\n  return o.g().h": ['2?'],
+      'return { __proto__: v }.h': ['2?'],
+      'return v.valueOf().h': ['2?'],
+      // a function put into the object that has the values, which reads them as its own
+      'const p = { ...v }\n  p.tall = function () { return this.h }\n  return p.tall()': ['3?'],
+      'const m = { tall () { return this.h } }\n  return { ...v, ...m }.tall()': ['2?'],
+      'const p = { tall () { return this.h } }\n  Object.assign(p, v)\n  return p.tall()': ['2?'],
     },
     inMain,
   );
@@ -204,6 +290,8 @@ test('where the values go past what cad can follow, the line is said, and never 
       "import { box } from 'some-package'\nexport function main (v) { return box(v) }": ['2?'],
       "export async function main (v) {\n  const { box } = await import('./box.mjs')\n  return box(v)\n}": ['3?'],
       'export function main (v) { return v.w': ['1?'],
+      'export function main (v) { return v.\\u0068 }': ['1?'],
+      'function tall () { return this.h }\nexport function main (v) { return tall.call(v) }': ['1?', '2?'],
     },
     lines,
   );

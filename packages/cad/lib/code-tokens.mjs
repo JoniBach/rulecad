@@ -6,8 +6,8 @@
 /**
  * A word of the code. `t`: id (a name or a keyword), num, str (`v` its text), re, chunk (a stretch of a template
  * string) or p (punctuation; a template string opens as "`{" and closes as "`}", and a value put into it opens as
- * "${"). `nl`: it starts a line.
- * @typedef {{ t: string, v: string, line: number, nl: boolean }} Token
+ * "${"). `nl`: it starts a line. `field`: it is a field's name (`v.case`), so never a keyword.
+ * @typedef {{ t: string, v: string, line: number, nl: boolean, field?: boolean }} Token
  */
 
 // Words that are never a name of the design's own
@@ -18,13 +18,13 @@ const KEYWORDS = new Set(
   ).split(' '),
 );
 /** Whether a word is a keyword. @param {Token | undefined} k */
-export const isKeyword = (k) => k?.t === 'id' && KEYWORDS.has(k.v);
+export const isKeyword = (k) => k?.t === 'id' && !k.field && KEYWORDS.has(k.v);
 /** Whether a word is a name. @param {Token | undefined} k */
-export const isName = (k) => k?.t === 'id' && !KEYWORDS.has(k.v);
+export const isName = (k) => k?.t === 'id' && !isKeyword(k);
 /** Whether a word is this punctuation, or one of these. @param {Token | undefined} k @param {...string} vs */
 export const is = (k, ...vs) => k?.t === 'p' && vs.includes(k.v);
 /** Whether a word is this keyword, or one of these. @param {Token | undefined} k @param {...string} vs */
-export const isWord = (k, ...vs) => k?.t === 'id' && vs.includes(k.v);
+export const isWord = (k, ...vs) => k?.t === 'id' && vs.includes(k.v) && !(k.field && KEYWORDS.has(k.v));
 
 const VALUES = ['this', 'super', 'null', 'true', 'false'];
 /** Whether a value may end at a word (so that a / after it divides). @param {Token | undefined} k */
@@ -35,6 +35,13 @@ export const endsValue = (k) =>
 const startsValue = (k) =>
   k.t === 'p' ? ['{', '!', '~', '++', '--'].includes(k.v) : k.t !== 'chunk' && !isWord(k, 'in', 'instanceof', 'of');
 
+/** Whether a { opens an object, and not a block of code or a class. @param {Token[]} tokens @param {number} o */
+export function opensObject(tokens, o) {
+  const p = tokens[o - 1];
+  if (!p || (tokens[o].nl && endsValue(p)) || is(p, ';', '{', '}', ')', '=>')) return false;
+  return !isWord(p, 'else', 'do', 'try', 'finally') && !(isName(p) && !isWord(p, 'of'));
+}
+
 const UNARY = ['typeof', 'void', 'delete', 'await', 'new', 'in', 'instanceof'];
 const ASSIGNS = ['=', '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '>>>=', '&=', '|=', '^=', '&&=', '||=', '??='];
 /** Whether a word gives a value to what is before it (=, +=, ...). @param {Token | undefined} k */
@@ -44,21 +51,44 @@ const PUNCTUATION =
   '>>>= ... === !== **= <<= >>= >>> &&= ||= ??= => == != <= >= && || ?? ?. ++ -- += -= *= /= %= &= |= ^= << >> **'.split(
     ' ',
   );
+// Whether a / after the words so far divides, and does not start a regular expression. `opener`: where the bracket the
+// last word closes was opened
+function divides(out, opener) {
+  const k = out.at(-1);
+  if (is(k, '++', '--')) return !k.nl && endsValue(out.at(-2)); // (n++ / 2)
+  if (is(k, '}')) return opensObject(out, opener); // (after a block, a statement starts)
+  if (!is(k, ')')) return endsValue(k);
+  const before = out[opener - 1]; // (if (wide) /x/.test(name))
+  return !isWord(before, 'if', 'while', 'for', 'with') && !(isWord(before, 'await') && isWord(out[opener - 2], 'for'));
+}
+
+// What the escapes of a text stand for: '\x68' is h
+const ESCAPED = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', 0: '\0', '\n': '', '\r\n': '' };
+const unescaped = (text) =>
+  text.replace(/\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|u\{([\da-fA-F]{1,6})\}|(\r\n|[^]))/g, (_, x, u, point, one) =>
+    one === undefined ? String.fromCodePoint(Math.min(parseInt(x ?? u ?? point, 16), 0x10ffff)) : (ESCAPED[one] ?? one),
+  );
+
 const OPENS = { '(': ')', '[': ']', '{': '}', '${': '}', '`{': '`}' };
 
 /**
- * A module's words, comments left out, or null where it cannot be read as code (a string or a comment with no end).
+ * A module's words, comments left out, or null where it cannot be read as code (a string or a comment with no end, a
+ * name written with an escape).
  * @param {string} text @returns {Token[] | null}
  */
 export function tokensOf(text) {
   const out = [],
-    braces = []; // each { that is open: whether it holds a value put into a template string
+    braces = [], // each { that is open: whether it holds a value put into a template string
+    open = []; // each bracket that is open, by its word
   let i = text.startsWith('#!') ? text.indexOf('\n') : 0,
     line = 1,
-    nl = true;
+    nl = true,
+    opener = -1; // where the bracket closed last was opened
   if (i < 0) return out;
   const push = (t, v) => {
-    out.push({ t, v, line, nl });
+    if (t === 'p' && Object.hasOwn(OPENS, v)) open.push(out.length);
+    else if (t === 'p' && Object.values(OPENS).includes(v)) opener = open.pop() ?? -1;
+    out.push({ t, v, line, nl, ...(t === 'id' && is(out.at(-1), '.', '?.') ? { field: true } : {}) });
     nl = false;
   };
   // from after the ` or the } of a value put into it, to the end of the template string or its next value; false: no end
@@ -67,12 +97,12 @@ export function tokensOf(text) {
     for (; i < text.length; i++) {
       if (text[i] === '\\') i++;
       else if (text[i] === '`') {
-        push('chunk', text.slice(from, i));
+        push('chunk', unescaped(text.slice(from, i)));
         push('p', '`}');
         i++;
         return true;
       } else if (text[i] === '$' && text[i + 1] === '{') {
-        push('chunk', text.slice(from, i));
+        push('chunk', unescaped(text.slice(from, i)));
         push('p', '${');
         braces.push(true);
         i += 2;
@@ -104,7 +134,7 @@ export function tokensOf(text) {
     } else if (c === '"' || c === "'") {
       m = /^(['"])((?:\\[^]|(?!\1)[^\\\n])*)\1/.exec(text.slice(i));
       if (!m) return null;
-      push('str', m[2].replace(/\\([^])/g, '$1'));
+      push('str', unescaped(m[2]));
       line += m[0].split('\n').length - 1;
       i += m[0].length;
     } else if (c === '`') {
@@ -123,13 +153,13 @@ export function tokensOf(text) {
     ) {
       push('num', m[0]);
       i += m[0].length;
-    } else if (
-      c === '/' &&
-      !endsValue(out.at(-1)) &&
-      (m = /^\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/\w*/.exec(text.slice(i, i + 4000)))
-    ) {
+    } else if (c === '/' && !divides(out, opener)) {
+      m = /^\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/\w*/.exec(text.slice(i, i + 4000));
+      if (!m) return null;
       push('re', m[0]);
       i += m[0].length;
+    } else if (c === '\\') {
+      return null; // (a name written with an escape: v.\u0068)
     } else {
       const long = PUNCTUATION.find((x) => rest.startsWith(x) && !(x === '?.' && /\d/.test(rest[2] ?? '')));
       if (c === '{') braces.push(false);
@@ -142,7 +172,7 @@ export function tokensOf(text) {
 
 /**
  * @typedef {{ start: number, end: number, params: [number, number][], body: [number, number], block: boolean,
- *   arrow: boolean, async: boolean, binding: Binding | null }} Fn a function: its first and last
+ *   arrow: boolean, async: boolean, generator: boolean, binding: Binding | null }} Fn a function: its first and last
  *   word, each parameter's, its body's, and the name it is declared under
  * @typedef {{ name: string, at: number, from: number, to: number, fn: Fn | null, init: [number, number] | null,
  *   param: [Fn, number] | null, each: [number, number] | null, exported: boolean,
@@ -265,9 +295,14 @@ function namesOf(m, statementEnd) {
     fns = [],
     bindings = [],
     declared = new Set(), // the words that declare a name
+    classes = new Set(), // the { of each class's body
     exports = new Map(), // name → { local } | { spec, name }
     stars = []; // the modules it exports whole (export * from)
-  const bind = (name, at, from, to, more = {}) => {
+  const bind = (name, at, inner, to, more = {}) => {
+    // (a var of the name of the function's own parameter is that parameter)
+    const fn = fns.find((f) => f.block && f.body[0] === inner),
+      own = fn && bindings.find((b) => b.name === name && b.to === to && fn.start <= b.from && b.from < inner);
+    const from = own ? own.from : inner;
     const b = {
       name,
       at,
@@ -310,6 +345,7 @@ function namesOf(m, statementEnd) {
       block,
       arrow: false,
       async: isWord(tokens[start], 'async'),
+      generator: false,
       binding: null,
       ...more,
     };
@@ -326,13 +362,31 @@ function namesOf(m, statementEnd) {
   const addWritten = (i) => {
     const start = isWord(tokens[i - 1], 'async') ? i - 1 : i;
     let o = i + 1;
-    if (is(tokens[o], '*')) o++;
+    const generator = is(tokens[o], '*');
+    if (generator) o++;
     const named = isName(tokens[o]) ? o++ : null;
-    const fn = addFn(start, o, match.get(o) + 1, {});
+    const fn = addFn(start, o, match.get(o) + 1, { generator });
     if (named == null) return;
     const [from, to] = isStatement(start) ? reach(start) : [start, fn.end];
     fn.binding = bind(tokens[named].v, named, from, to, { fn });
   };
+  // draw (v) { ... } in an object or a class, by a name, a text or a key worked out; `o` its first (
+  const addMethod = (o) => {
+    const start = is(tokens[o - 1], ']') ? match.get(o - 1) : o - 1,
+      k = tokens[start],
+      holder = parent[start];
+    if (!is(tokens[holder], '{') || !(classes.has(holder) || opensObject(tokens, holder))) return; // (draw(v), then a block)
+    const star = is(tokens[start - 1], '*'),
+      written = isWord(k, 'function') || isWord(tokens[start - (star ? 2 : 1)], 'function');
+    if (written || (k.t === 'p' && !is(k, '[')) || isWord(k, 'if', 'for', 'while', 'switch', 'with')) return;
+    addFn(start, o, match.get(o) + 1, { generator: star });
+  };
+  for (let i = 0; i <= last; i++) {
+    if (!isWord(tokens[i], 'class') || is(tokens[i + 1], ':')) continue;
+    let o = i + 1;
+    while (o < last && !is(tokens[o], '{')) o = match.get(o) > o ? match.get(o) + 1 : o + 1;
+    classes.add(o);
+  }
   for (let i = 0; i <= last; i++) {
     const k = tokens[i];
     if (isWord(k, 'function') && !is(tokens[i - 1], '.', '?.')) addWritten(i);
@@ -342,8 +396,7 @@ function namesOf(m, statementEnd) {
     } else if (is(k, '(') && is(tokens[match.get(i) + 1], '{') && !is(tokens[i - 1], '=>')) {
       // a method, or a catch and what it caught
       if (isWord(tokens[i - 1], 'catch')) bindTarget(i + 1, i, match.get(match.get(i) + 1));
-      else if (isName(tokens[i - 1]) && !isWord(tokens[i - 2], 'function') && !is(tokens[i - 2], '*', '.'))
-        addFn(i - 1, i, match.get(i) + 1, {});
+      else if (i > 0) addMethod(i);
     } else if (isWord(k, 'class') && isName(tokens[i + 1])) {
       bind(tokens[i + 1].v, i + 1, ...reach(i));
     }
@@ -425,7 +478,7 @@ function namesOf(m, statementEnd) {
     (byName.get(tokens[i].v) ?? [])
       .filter((b) => b.from <= i && i <= b.to)
       .sort((a, b) => a.to - a.from - (b.to - b.from))[0] ?? null;
-  return { fns, bindings, declared, exports, stars, bindingAt };
+  return { fns, classes, bindings, declared, exports, stars, bindingAt };
 }
 
 // The names a module exports where it declares them (export const h = 5), and which of its names are exported
