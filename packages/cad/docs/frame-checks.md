@@ -132,6 +132,10 @@ racking, tipping, vibration.
   each solved, and past that a mix is ruled out only where a bound shows it cannot buckle the frame sooner than one
   already solved. After 150 solves the search stops, and the finding then gives the least factor any mix left could
   have (`values.least`). Under the margin, that warns.
+
+  A load that would tip the frame over with no weight on it (one up on a frame that hangs) gives no such bound: then
+  up to 256 mixes, those of eight loads, are each solved. Past that the finding gives the worst found, says that the
+  others could not be bounded, and is for information.
 - `frame.rack`: each way across the frame (named by the world axis it is nearest), a side push at its top, shared
   among the top corners of its bays, and the sway it causes, with the joins' springs and rigid, as a stiffness in
   N/mm. The push is `"frame": { "rack": { "load": 100 } }` in N, else 20 N (`frame.push`, an estimate: a hand
@@ -268,6 +272,10 @@ racking, tipping, vibration.
   Euler's load for the beam alone, with both ends pinned, is given in words only: a post fixed at its foot and free at
   its top buckles at a quarter of it, and the whole frame's solve takes that in. Where that solve is not found, the
   beam is taken free to sway at one end, at that quarter.
+
+  Loads on joints are tried in every mix of the ways they can act, up to 16 mixes a pose. Past that (five such loads or
+  more) they are tried all one way and all the other only. No beam is then passed: the finding is for information, and
+  says that another mix may be worse (`refs.mixesLeftOut`).
 
   The least is the beam's margin. Where the frame as drawn already misses a sag (`frame.deflection` fails there in the
   beams' own material), that is no fault of printing: there the printed beam is held to the drawn frame's own sag and

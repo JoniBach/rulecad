@@ -433,6 +433,10 @@ export function printableCheck(s, fm, f, ctx) {
     `the printed section's walls and infill, its plastic's figures and the creep shares ` +
     `(estimates until the beam coupon is measured)` +
     `${fm.joins.length ? `, and ${ctx.restsJoins} as they are, made for metal beams` : ''}`;
+  // (with too many loads on joints to try every mix, no beam is shown to hold: said, and never a pass)
+  const untried = fm.mixesLeftOut ? `. Not every case is tried: ${fm.mixesLeftOut}` : '',
+    untriedRefs = untried ? { mixesLeftOut: true } : {},
+    holds = untried ? 'info' : 'pass';
   const best = new Map(),
     none = [],
     cache = new Map(),
@@ -506,7 +510,7 @@ export function printableCheck(s, fm, f, ctx) {
         : `${b.id} needs ${b.alloy ?? 'its own material'}: printed in ${plastic}, ${poseSaid(c)} (` +
           `${c.profile}), it misses by ${n3(1 / r.least, 2)} times on ${said[r.governs]}. ${margins}` +
           `. It rests on ${rests}`;
-    f(ok ? 'pass' : 'info', text, null, {
+    f(ok ? holds : 'info', `${text}${untried}`, null, {
       code: 'beam.printable',
       at: r4(add(b.A, scale(b.u, b.L / 2))),
       between: [r4(b.A), r4(add(b.A, scale(b.u, b.L)))],
@@ -532,6 +536,7 @@ export function printableCheck(s, fm, f, ctx) {
         governs: r.governs,
         alloy: b.alloy,
         joins: change.map((x) => x.join),
+        ...untriedRefs,
         restsOn: 'estimate',
       },
     });
@@ -584,26 +589,32 @@ export function printableCheck(s, fm, f, ctx) {
       `: there a printed beam is held to the frame as drawn, within ${DRAWN_SLACK * 100}%, and ` +
       `blamed only where printing it makes that sag worse`
     : '';
-  f(together.length === all ? 'pass' : 'info', `${text}${changeSaid}${missedSaid}. It rests on ${rests}`, null, {
-    code: 'beam.printable',
-    values: {
-      printable: together.length,
-      beams: all,
-      margin: r3(least?.least),
-      grams: r3(together.reduce((t, c) => t + c.grams, 0)),
+  f(
+    together.length === all ? holds : 'info',
+    `${text}${changeSaid}${missedSaid}. It rests on ${rests}${untried}`,
+    null,
+    {
+      code: 'beam.printable',
+      values: {
+        printable: together.length,
+        beams: all,
+        margin: r3(least?.least),
+        grams: r3(together.reduce((t, c) => t + c.grams, 0)),
+      },
+      refs: {
+        material: opts.material,
+        printable: together.map((c) => c.b.id),
+        metal,
+        back,
+        governs: least?.governs ?? null,
+        joins: changes,
+        missed: drawn.missed.map((x) => x.what),
+        poses: Object.fromEntries(together.map((c) => [c.b.id, c.pose])),
+        ...untriedRefs,
+        restsOn: 'estimate',
+      },
     },
-    refs: {
-      material: opts.material,
-      printable: together.map((c) => c.b.id),
-      metal,
-      back,
-      governs: least?.governs ?? null,
-      joins: changes,
-      missed: drawn.missed.map((x) => x.what),
-      poses: Object.fromEntries(together.map((c) => [c.b.id, c.pose])),
-      restsOn: 'estimate',
-    },
-  });
+  );
 }
 
 /**

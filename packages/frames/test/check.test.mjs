@@ -741,6 +741,25 @@ test('two loads that buckle a post only when both press on it fail it, by itself
   assert.equal(buckles(one).at(-1).level, 'fail');
 });
 
+test('two poses of one label are each judged, whichever is worse', () => {
+  // 300 N up or down on a slide 50 mm from the wall, and at the arm's end: there 300 L³ / 3 E I and its own weight's sag
+  const at = (x, label) => ({ label, values: { a: [x] }, axes: { a: { O: [x, 0, 300], Z: [0, 0, 1] } } }),
+    along = { id: 'a', slides: true, a: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] },
+    sag = (300 * 600 ** 3) / (3 * EI) + (OWN * 600 ** 3) / (8 * EI);
+  for (const [first, second] of [
+    [50, 600],
+    [600, 50],
+  ]) {
+    const input = arm([1, 1], [{ ...jointLoad('a', 'x1', 0, 300), mount: { beam: 'x1', joint: along } }]);
+    input.poses = [at(first, 'drawn'), at(second, 'drawn')];
+    const got = checkFrame(input, { limit: 20 }),
+      end = sagAtEnd(got),
+      [stress] = byCode(got.findings, 'frame.stress');
+    absClose(end.values.sag, sag, 0.01, `the slide at ${first} and then ${second} mm`);
+    assert.deepEqual([end.level, stress.level], ['fail', 'fail'], `${end.text}\n${stress.text}`);
+  }
+});
+
 test('a load that lasts and a brief one of the other sense: the sag has both, the sag after creep the one that lasts', () => {
   // printed at half its modulus after creep: under the 40 N that lasts, twice its first sag; the brief 30 N creeps nothing
   const loads = [jointLoad('a', 'x1', 600, 40), jointLoad('b', 'x1', 600, 30, { brief: true })],
@@ -858,6 +877,17 @@ function seeded(seed) {
   };
 }
 
+// 1 over the frame's first buckling factor under these loads: 0 where they squeeze nothing, Infinity where it tips over
+function closenessOf(solver, loads) {
+  try {
+    const { tipped, factors } = solver.buckling({ loads, count: 1 });
+    return tipped ? Infinity : 1 / factors[0];
+  } catch (e) {
+    if (e.code !== 'fea.frame.compression') throw e;
+    return 0;
+  }
+}
+
 // The worst of each figure over every mix of the joints' loads, each mix solved by itself: what the check sums from one
 // solve a load is held against. Along a beam each solve is read at 101 places an element
 function everyMixSolved(input) {
@@ -907,8 +937,7 @@ function everyMixSolved(input) {
       }
     }
     for (const [n, six] of Object.entries(spring.reactions)) larger(worst.feet, n, six[2]);
-    const buckled = fine.buckling({ loads, count: 1 });
-    larger(worst, 'closeness', buckled.tipped ? Infinity : 1 / buckled.factors[0]);
+    larger(worst, 'closeness', closenessOf(fine, loads));
   }
   return { worst, mixes: mixes.length };
 }
@@ -949,6 +978,53 @@ test('on seeded frames of 1 to 6 joints every figure is the worst of all mixes o
   assert.equal(most, 64, 'six loads that act apart are among them');
 });
 
+// two posts hung from pinned supports, a rail between their feet with 20 kg on it, and this many slides along the rail,
+// each pushing up or down it aslant. One pushing up with no weight on the frame tips it over
+const hung = (count) => {
+  const [W, H] = [400, 400],
+    ids = Array.from({ length: count }, (_, i) => i);
+  return {
+    beams: [
+      { ...beam('z1', [0, 0, 0], [0, 0, H]), ...STRONG },
+      { ...beam('z2', [W, 0, 0], [W, 0, H]), ...STRONG },
+      { ...beam('x1', [10, 0, 10], [W - 10, 0, 10]), ...STRONG },
+    ],
+    joins: ['a', 'b'].map((end, i) => ({
+      beams: ['x1', `z${i + 1}`],
+      end,
+      at: 10,
+      stiffness: { bending: 1e7, twist: 1e6 },
+    })),
+    supports: ['z1', 'z2'].map((b) => ({ beam: b, z: H, how: 'pinned' })),
+    loads: [{ kg: 20, beam: 'x1', z: 190, where: 'a mass' }],
+    guides: [{ id: 'g', beam: 'x1', from: 40, length: 300 }],
+    onJoints: ids.map((i) => jointLoad(`j${i}`, 'x1', 50 + 40 * i, 10 + i)),
+    poses: [
+      {
+        label: 'as drawn',
+        values: {},
+        axes: Object.fromEntries(ids.map((i) => [`j${i}`, { O: [60 + 40 * i, 0, 10], Z: [0.8, 0, 0.6] }])),
+      },
+    ],
+  };
+};
+
+test('a hung frame, which each load by itself tips over, has the worst buckling of every mix, or is said not to be bounded', () => {
+  const whole = (input) => byCode(checkFrame(input).findings, 'frame.buckling').at(-1);
+  // seven loads: every mix is solved, and its factor is far from 1, so it passes with nothing left to say of others
+  const seven = whole(hung(7)),
+    { worst, mixes } = everyMixSolved(hung(7));
+  assert.equal(mixes, 128);
+  absClose(seven.values.factor, 1 / worst.closeness, 0.00051 + 1e-6 / worst.closeness, 'the worst of them');
+  assert.deepEqual([seven.level, seven.values.least], ['pass', undefined], seven.text);
+  assert.match(seven.text, /far from it/);
+  // nine loads are 512 mixes: the worst found is given, for information, as nothing bounds the rest
+  const nine = whole(hung(9));
+  assert.deepEqual([nine.level, 'least' in nine.values, nine.card ?? null], ['info', false, null], nine.text);
+  assert.match(nine.text, /far from it .*the worst found, and the others could not be bounded/);
+  assert.doesNotMatch(nine.text, /too near it|than 0 times/);
+});
+
 test('the search for the mix that buckles a frame soonest gives the worst of them all, or a bound no mix passes', async () => {
   const { worstMix, everyMix } = await import('../check-senses.mjs');
   // a frame's closeness to buckling is the largest, over its shapes, of a sum over its loads: here over 5 made-up shapes
@@ -979,6 +1055,11 @@ test('the search for the mix that buckles a frame soonest gives the worst of the
     const short = search(2 * count + 3);
     assert.equal(close(short.mix), short.closeness);
     assert.ok(short.closeness <= worst + 1e-12 && short.bound >= worst - 1e-12, `${short.bound} against ${worst}`);
+    // a load that alone tips the frame over bounds nothing: every mix is solved, however few solves the search may take
+    const alone = (i) => (i ? close([{ i, k: 1 }], 0) : Infinity),
+      every = worstMix(groups, (mix) => ({ closeness: close(mix) }), alone, 2 * count + 3);
+    absClose(every.closeness, worst, 1e-12, `${count} loads, one of them bounding nothing`);
+    assert.equal(every.bound, every.closeness);
   }
 });
 
@@ -1001,6 +1082,8 @@ test("the cases a design is sized in have every mix of the joints' loads, one of
   // past 16 mixes a pose keeps its two cases; and what a case puts on the frame is its own mix
   const five = Array.from({ length: 5 }, () => a);
   assert.equal(cases(five).length, 2);
+  assert.match(structuralModel(arm([1, 1], five)).mixesLeftOut, /too many loads to try every mix/);
+  assert.equal(structuralModel(arm([1, 1], five.slice(1))).mixesLeftOut, '');
   const fm = structuralModel(arm([1, 1], [a, b])),
     up = (c) => fm.nodeLoads(c.values, null, c.push).reduce((t, l) => t + l.force[2], 0);
   assert.deepEqual(fm.mixes.map(up), [150, 50, -50, -150]);

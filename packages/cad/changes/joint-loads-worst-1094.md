@@ -14,7 +14,9 @@ bump: minor
   their axes are written.
 - `cad frame --size` and `beam.printable` try each design under every mix of the loads on joints, up to 16 mixes a pose
   (four loads), so they may choose a deeper profile, or say that a beam cannot be printed. With more loads than that
-  they still solve them all one way and all the other.
+  they still solve them all one way and all the other. Both then say so (`refs.mixesLeftOut`), and `beam.printable`
+  is for information, never a pass.
+- Sizing a frame with several loads on its joints takes longer: three to six times as long with four.
 - The reactions of one motor that turns several hinges are not added up: the largest is taken.
 - The findings name the joints whose loads make the figure worst (`refs.joints`), and `refs.pose` is the pose, without
   the `, joint loads +` or `-` it had. The reference and the notes for agents say so.

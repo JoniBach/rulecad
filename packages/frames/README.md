@@ -1818,7 +1818,7 @@ joint's axis is written: the sag, the stress, the push along a beam, the whole f
 where one is never counted on to steady the frame. The finding names those joints in `refs.joints` and in words. Each
 load is solved once by itself in each pose and the parts are added up, so no mix is missed. Only the whole frame's
 buckling factor is searched for, as it is no sum. Where that search stops after 150 solves, `values.least` is the least
-factor any mix left could have.
+factor any mix left could have; where nothing bounds them, the finding says so and is for information.
 
 The options: `limit` (the sag allowed at every load, point and beam, mm, in place of a beam's span over `frame.sag`),
 `accuracy` (the sag and sway allowed where no limit is given, as a task's accuracy), `rack: { load, limit }` (the side

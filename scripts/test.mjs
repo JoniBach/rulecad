@@ -89,6 +89,7 @@ export const MINUTES = {
   'packages/cad/test/measure.test.mjs': 1.1,
   'packages/cad/test/release-reads.test.mjs': 1.1,
   'packages/cad/test/json-everywhere.test.mjs': 1,
+  'packages/frames/test/check.test.mjs': 1, // (60 s here beside other work, its brute force new with issue #1094)
   'packages/cad/test/motors.test.mjs': 1,
   'packages/cad/test/sandbox-assemblies.test.mjs': 1,
   'packages/cad/test/frame-generator-limits.test.mjs': 0.9,
@@ -106,6 +107,7 @@ export const MINUTES = {
   'packages/cad/test/cache-trust.test.mjs': 0.6,
   'packages/cad/test/command-inputs.test.mjs': 0.6, // (an estimate, new with issue #542: 40 s here, beside other work)
   'packages/cad/test/fasten-thread-match.test.mjs': 0.6,
+  'packages/cad/test/printed-creep-lasting.test.mjs': 0.6, // (38 s here beside other work, two tests more with issue #1094)
   'packages/cad/test/sandbox-imports.test.mjs': 0.6,
   'packages/cad/test/assembly.test.mjs': 0.5,
   'packages/cad/test/castor-bolts.test.mjs': 0.5, // (an estimate, new with issue #648: 36 s on a laptop)
@@ -114,8 +116,6 @@ export const MINUTES = {
   'packages/cad/test/design-writes.test.mjs': 0.5,
   'packages/cad/test/frame-sag.test.mjs': 0.5,
   'packages/cad/test/frame-size-joins.test.mjs': 0.5,
-  'packages/cad/test/printed-creep-lasting.test.mjs': 0.5, // (29 s here beside other work, a test more with issue #1094)
-  'packages/frames/test/check.test.mjs': 0.6, // (39 s here beside other work, its brute force new with issue #1094)
   'packages/cad/test/measured.test.mjs': 0.5,
   'packages/cad/test/release-cases.test.mjs': 0.5,
   'packages/cad/test/release-faults.test.mjs': 0.5,

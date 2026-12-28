@@ -629,9 +629,10 @@ function frameCases(poses, onJoints, stalls) {
 // of a pose's two cases, one for each mix, its push a map of each load's way. Of one motor's reactions one acts at a
 // time (oneAtATime). Where a pose would take more than MOST_MIXES, it keeps its two, all one way and all the other
 const MOST_MIXES = 16;
+const tooMany = (ons) => mixCount(oneAtATime(ons)) > MOST_MIXES;
 function mixCases(cases, ons) {
   const groups = oneAtATime(ons);
-  if (mixCount(groups) > MOST_MIXES) return cases;
+  if (tooMany(ons)) return cases;
   const mixes = everyMix(groups).map((mix) => ({
     push: new Map(mix.map(({ i, k }) => [ons[i], k])),
     label:
@@ -1423,6 +1424,11 @@ export function structuralModel(input) {
       stalls.length || onJoints.some((x) => x.brief)
         ? ' (a brief push, of a belt or a motor while it accelerates or stalls, is left out)'
         : '',
+    // (what `mixes` leaves out, in words, where a pose would take too many: what is worked out from them says so)
+    mixesLeftOut: tooMany(onJoints)
+      ? 'its joints carry too many loads to try every mix of the ways they can act: it is tried with them all one way ' +
+        'and all the other only, so another mix may be worse'
+      : '',
     together: input.together ?? { joints: [], how: null },
     down,
     nodes: mesh.nodes,
@@ -2208,18 +2214,25 @@ export function frameChecks(fm, f, options = {}) {
         },
       );
     } else {
-      // (`least`: where not every mix of the joints' loads could be ruled out, the least any may come to)
-      const level = factor < 1 ? 'fail' : Math.min(factor, least ?? factor) < margin ? 'warn' : 'pass',
+      // (`least`: where not every mix of the joints' loads could be ruled out, the least any may come to. Where nothing
+      // bounds them the frame is not shown to hold, nor to be near it: said for information)
+      const near = factor < margin,
+        maybe = least != null && least < margin,
+        level = factor < 1 ? 'fail' : near || maybe ? 'warn' : least === null ? 'info' : 'pass',
         rests = bk.rests ?? [];
+      const others =
+        least === null
+          ? ', and the others could not be bounded, so one of them may be worse'
+          : `, and none comes to less than ${n3(least ?? factor, 1)} times${maybe && !near ? `, where about ${margin} is wanted` : ''}`;
       f(
         level,
         `the whole frame, with the joins' springs, buckles first at ` +
           `${rests.length ? 'no more than ' : ''}${n3(factor, 1)} times its load as drawn${mix}, ${beam} moving most: ` +
-          `${level === 'pass' ? 'far from it' : 'too near it: brace it, or a stiffer profile'} ` +
+          `${near ? 'too near it: brace it, or a stiffer profile' : 'far from it'} ` +
           `(rests on ${restsJoins})` +
-          `${least == null ? '' : `. Its joints have too many loads to try every mix of ways they can act: this is the worst found, and none comes to less than ${n3(least, 1)} times`}` +
+          `${least === undefined ? '' : `. Its joints have too many loads to try every mix of ways they can act: this is the worst found${others}`}` +
           `${rests.length ? `. Nothing holds it at ${listed(rests)}, where its loads pull it back as a hanging frame's do: the figure is with it held there, so the true one may be lower` : ''}`,
-        level === 'pass' ? null : `frame buckles at ${n3(factor, 1)}×`,
+        near ? `frame buckles at ${n3(factor, 1)}×` : maybe ? `frame may buckle at ${n3(least, 1)}×` : null,
         {
           code: 'frame.buckling',
           at: r4(fm.nodes[lead[0]] ?? fm.nodes[Object.keys(fm.nodes)[0]]),
@@ -2269,7 +2282,7 @@ export function frameChecks(fm, f, options = {}) {
 // The whole frame's first buckling factor under its load as drawn (each element in four, for the bow), each load on a
 // joint the way that buckles it soonest: the frame cut so (`fine`), the solve (`bk`), the mix in words and its joints,
 // and `least`, where the search ran out of solves before it could rule every other mix out, the least factor any of
-// them may have (worstMix)
+// them may have (worstMix), or null where nothing bounds them
 function drawnBuckling(fm, drawn) {
   const fine = solveFrame(subdivide(fm.model, 4));
   if (!drawn.senses) return { fine, bk: fine.buckling({ loads: drawn.loads, count: 1 }), mix: '', joints: [] };
@@ -2304,7 +2317,7 @@ function drawnBuckling(fm, drawn) {
     bk: w.bk,
     mix: mixSaid('', joints, 'buckles it soonest'),
     joints,
-    ...(w.bound > w.closeness * (1 + 1e-9) ? { least: 1 / w.bound } : {}),
+    ...(w.bound > w.closeness * (1 + 1e-9) ? { least: w.bound === Infinity ? null : 1 / w.bound } : {}),
   };
 }
 
@@ -2935,11 +2948,12 @@ function sensesOf(fm, c, solvers) {
   };
 }
 // each case solved. A pose's two cases, its joints' loads all one way and all the other, share its solve load by load
-// (`senses`) and each mass by itself (`alone`)
+// (`senses`) and each mass by itself (`alone`), kept by the pose's own values, as placesBy finds its places: two poses may
+// have one label
 function solveCases(fm, fs, fr) {
   const poses = new Map();
   const poseOf = (c) => {
-    if (c.push && poses.has(c.pose)) return poses.get(c.pose);
+    if (c.push && poses.has(c.values)) return poses.get(c.values);
     const alone = new Map();
     for (const l of fm.loads) {
       const ll = fm.nodeLoads(c.values, l),
@@ -2951,7 +2965,7 @@ function solveCases(fm, fs, fr) {
       });
     }
     const pose = { alone, ...(c.push ? { senses: sensesOf(fm, c, { spring: fs, rigid: fr }) } : {}) };
-    if (c.push) poses.set(c.pose, pose);
+    if (c.push) poses.set(c.values, pose);
     return pose;
   };
   return fm.cases.map((c) => {

@@ -1186,15 +1186,15 @@ test('frame checks: a force on a slide and a torque on a hinge are carried into 
     assert.deepEqual(force.solve.refs.together.joints, ['press', 'hinge']);
     assert.match(
       force.solve.text,
-      /with 100 N on press carried into x1 through its joint, one way and then the other, in 27 poses/,
+      /with 100 N on press carried into x1 through its joint, either way, whichever is worse for each figure, in 27 poses/,
     );
     assert.match(
       force.solve.text,
-      /\(press, hinge each swept and then together: every combination of their 5 places each\) \(54 cases\)/,
+      /\(press, hinge each swept and then together: every combination of their 5 places each\);/,
     );
     assert.match(
       torque.solve.text,
-      /with 10 N m on hinge carried into x1 through its joint, one way and then the other/,
+      /with 10 N m on hinge carried into x1 through its joint, either way, whichever is worse for each figure/,
     );
     assert.deepEqual(force.solve.refs.onJoints, [{ joint: 'press', value: 100, unit: 'N', beam: 'x1', note: null }]);
     assert.match(force.sag.text, /, with the load on press the way that sags it most, with the joins' springs/);

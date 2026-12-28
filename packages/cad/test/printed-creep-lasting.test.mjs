@@ -108,9 +108,9 @@ test('beams tried printed: one that holds its weight after creep is not failed o
   }
 });
 
-// Two slides at the arm's free end, each up and down, one written up and one down or both up (`way`). A load on a joint
-// may act either way (issue #1094), so what each check says is the same for both
-const slides = (way, { force, printed = false, frame = {} }) => ({
+// Two slides (or those of these names) at the arm's free end, each up and down, written up and down by turns or all up
+// (`way`). A load on a joint may act either way (issue #1094), so what each check says is the same for both
+const slides = (way, { force, printed = false, frame = {}, names = ['p', 'q'] }) => ({
   title: 'Slides',
   kind: 'fit',
   items: [
@@ -120,17 +120,17 @@ const slides = (way, { force, printed = false, frame = {} }) => ({
       from: [0, 0, 300],
       to: [300, 0, 300],
     },
-    ...['p', 'q'].map((id) => ({ id, beam: { profile: '2020-misumi-hfs5', length: 50 } })),
+    ...names.map((id) => ({ id, beam: { profile: '2020-misumi-hfs5', length: 50 } })),
   ],
-  joints: ['p', 'q'].map((item, i) => ({
+  joints: names.map((item, i) => ({
     id: `slide-${item}`,
     type: 'prismatic',
-    parent: { item: 'x1', at: [0, 0, 300], axis: [0, i ? way : 1, 0] },
+    parent: { item: 'x1', at: [0, 0, 300], axis: [0, i % 2 ? way : 1, 0] },
     child: { item, at: [0, 0, 25], axis: [0, 0, 1] },
     min: 0,
     max: 10,
   })),
-  loads: ['p', 'q'].map((item) => ({ joint: `slide-${item}`, force })),
+  loads: names.map((item) => ({ joint: `slide-${item}`, force })),
   frame: { supports: { 'x1.a': 'fixed' }, points: ['x1.top@300'], ...frame },
 });
 
@@ -170,6 +170,41 @@ test('two loads on slides written opposite ways creep a beam, rule out printing 
     );
     // (by hand, 200 N at 300 mm sags a 2020 of 5.19e8 N·mm² by 3.47 mm, over its span / 360: a 2020 is too light)
     assert.match(JSON.stringify(byCode(r['sized-turned'], 'frame.size')[0].refs), /"lighter":"2020-misumi-hfs5"/);
+  } finally {
+    done();
+  }
+});
+
+test('with too many loads on joints to try every mix, no beam is passed as printable, and it and the sizing say so', () => {
+  const { ws, done } = workspace();
+  try {
+    // six slides written up and down by turns, 24 N in all: tried all one way and all the other they cancel, and all
+    // down they would sag a printed beam far past its 3 mm
+    const names = ['p', 'q', 'r', 's', 't', 'u'];
+    const r = probed(ws, {
+      six: slides(-1, {
+        force: 4,
+        names,
+        frame: { limit: 3, printed: 'petg', size: { profiles: ['2020-misumi-hfs5'] } },
+      }),
+      four: slides(-1, {
+        force: 6,
+        names: names.slice(2),
+        frame: { limit: 3, printed: 'petg', size: { profiles: ['2020-misumi-hfs5'] } },
+      }),
+    });
+    const printable = byCode(r.six, 'beam.printable'),
+      [size] = byCode(r.six, 'frame.size');
+    assert.equal(printable.length, 2, 'the beam, and the frame');
+    for (const x of [...printable, size]) {
+      assert.equal(x.level, 'info', x.text);
+      assert.match(x.text, /its joints carry too many loads to try every mix/);
+      assert.equal(x.refs.mixesLeftOut, true);
+    }
+    // four loads are few enough: every mix is tried, the beam does not hold, and nothing is said to be left out
+    const all = [...byCode(r.four, 'beam.printable'), ...byCode(r.four, 'frame.size')];
+    assert.equal(all[0].refs.printable, false, all[0].text);
+    for (const x of all) assert.ok(!('mixesLeftOut' in x.refs) && !/every mix/.test(x.text), x.text);
   } finally {
     done();
   }

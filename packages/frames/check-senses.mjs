@@ -292,6 +292,9 @@ export function worstLength(base, parts, groups) {
 
 // how many buckling solves the search below may take: enough for every mix of six loads in the worst case (138)
 const MOST_SOLVES = 150;
+// how many mixes are each solved where a load by itself tips the frame over, so that no bound can be had from it: every
+// mix of eight loads
+const MOST_EVERY = 256;
 
 /**
  * The worst mix of a figure that is not a sum: the whole frame's buckling, as `closeness`, 1 over its first buckling
@@ -301,26 +304,31 @@ const MOST_SOLVES = 150;
  * and a mix of which some loads are settled can come to no more than its closeness so far and the larger of each other
  * load's two, by itself. The search settles the loads one at a time, always going on with the mix that could still come
  * to the most, and stops at the first that is settled in full: no other can pass it. With few mixes each is just solved.
+ * So is each, up to MOST_EVERY, where a load by itself comes to Infinity: with no weight on the frame it tips it over (a
+ * load up on a frame that hangs), though with the weights no mix may, and it bounds nothing.
  * @param {number[][]} groups @param {(mix: Mix) => { closeness: number }} under the figure with the weights and these
  *   loads @param {(i: number, k: number) => number} alone the closeness under one load by itself, with no weight
  * @param {number} [most] how many solves it may take
  * @returns {{ mix: Mix, closeness: number, bound: number, solves: number }} what `under` gave for the worst mix, the
- *   mix, and `bound`: the most any mix comes to (the closeness itself, but where the solves ran out before it was shown)
+ *   mix, and `bound`: the most any mix comes to (the closeness itself, but where the solves ran out before it was shown;
+ *   Infinity where a load that bounds nothing was still unsettled then)
  */
 export function worstMix(groups, under, alone, most = MOST_SOLVES) {
   let solves = 0;
   const solve = (mix) => (solves++, { ...under(mix), mix });
   const larger = (p, q) => (q.closeness > p.closeness ? q : p);
-  if (mixCount(groups) <= 8) {
+  const every = () => {
     const worst = everyMix(groups).map(solve).reduce(larger);
     return { ...worst, bound: worst.closeness, solves };
-  }
+  };
+  if (mixCount(groups) <= 8) return every();
   const each = groups
     .map((g) => {
       const ways = [1, -1].flatMap((k) => g.map((i) => ({ i, k, c: (solves++, alone(i, k)) })));
       return { ways, most: Math.max(...ways.map((w) => w.c)) };
     })
-    .sort((p, q) => q.most - p.most);
+    .sort((p, q) => (q.most === p.most ? 0 : q.most - p.most));
+  if (each[0].most === Infinity && mixCount(groups) <= MOST_EVERY) return every();
   const rest = (n) => each.slice(n).reduce((t, g) => t + g.most, 0),
     next = (x) => each[x.mix.length].ways.map(({ i, k }) => solve([...x.mix, { i, k }])),
     could = (x) => x.closeness + rest(x.mix.length),
