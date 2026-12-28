@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+// Runs a test run on main again when nothing but GitHub's want of a macOS machine kept it from passing
+// (.github/workflows/ci-rerun.yml, issue #1008). GitHub cancels a macOS part it finds no machine for, and marks the
+// whole run failed, though no test failed. publish.yml follows only a run that passed, so a release waited until
+// someone chose "Re-run failed jobs": five times over for run 52241872173, on 28 December 2026.
+//
+//   node scripts/ci-rerun.mjs             one look at the last day's test runs on main (GITHUB_REPOSITORY, GH_TOKEN)
+//   node scripts/ci-rerun.mjs --dry-run   the same look, saying what it would do and doing nothing
+//
+// Each look does two things, and keeps nothing between looks:
+//   1. A run is run again (its failed jobs only) when every job of it that did not pass is a macOS part cancelled with
+//      no machine and no step run, as scripts/ci-verdict.mjs reads one. One job that ran and failed, was stopped or was
+//      skipped, and the run is left alone. So is a run that a person cancelled: GitHub's word for that run is
+//      "cancelled", not "failure". A run is run again RERUNS times at most, those by hand counted.
+//   2. A run that passed on a later attempt has a publish run started for its commit when none came by itself.
+//      GitHub's documentation says that what a workflow does with its own token starts no other workflow, bar a start
+//      by hand (workflow_dispatch), and does not say whether the end of a re-run asked for with that token counts. So
+//      nothing here rests on it: either publish.yml has started by itself, and nothing is done, or it is started here.
+// Pull requests are left alone: their `tests` check passes without macOS.
+import { execFileSync } from 'node:child_process';
+import { noRunner } from './ci-verdict.mjs';
+import { startedDirectly } from './started.mjs';
+
+/**
+ * How often one test run is run again. From 28 November to 28 December 2026, of the 39 runs on main whose first attempt
+ * lacked only macOS machines, 26 were run again by hand until they passed: 14 passed on the first re-run, 5 on the
+ * second, 1 on the third, 3 on the fourth and 3 on the fifth.
+ */
+export const RERUNS = 5;
+/** Runs started longer ago than this are left alone. */
+export const HOURS = 24;
+/** How long a run has had to start publish.yml by itself (it took 1 to 3 seconds) before it is started here. */
+export const PUBLISH_MINUTES = 5;
+
+/**
+ * @typedef {{ id: number, head_sha: string, head_branch: string | null, event: string, status: string | null,
+ *   conclusion: string | null, run_attempt: number, created_at: string, run_started_at: string, updated_at: string,
+ *   display_title: string, head_repository?: { full_name: string } | null }} Run  one run as GitHub's API lists it
+ * @typedef {import('./ci-verdict.mjs').Job} Job
+ * @typedef {{ act: boolean, why: string, gaveUp?: boolean }} Decision
+ */
+
+/** A push to this repository's main: a fork's pull request may come from a branch called main too. */
+const onMain = (/** @type {Run} */ run, /** @type {string} */ repo) =>
+  run.event === 'push' && run.head_branch === 'main' && run.head_repository?.full_name === repo;
+
+/**
+ * Whether to run a finished test run's failed jobs again.
+ * @param {Run} run
+ * @param {Job[]} jobs  every job of the run's latest attempt
+ * @param {number} total  how many jobs GitHub says that attempt has: a list cut short is not judged
+ * @returns {Decision}
+ */
+export function again(run, jobs, total) {
+  const no = (/** @type {string} */ why) => ({ act: false, why });
+  if (run.status !== 'completed') return no('not finished');
+  if (run.conclusion !== 'failure') return no(`its result is ${run.conclusion}, not failure`);
+  if (!jobs.length || jobs.length !== total) return no(`${jobs.length} of its ${total} jobs could be read`);
+  const unpassed = jobs.filter((j) => j.conclusion !== 'success');
+  if (!unpassed.length) return no('every job passed');
+  const other = unpassed.filter((j) => !noRunner(j));
+  if (other.length) return no(`not only for want of a macOS machine: ${other[0].name}: ${other[0].conclusion}`);
+  const parts = `GitHub had no macOS machine for ${unpassed.map((j) => j.name).join(', ')}`;
+  if (run.run_attempt > RERUNS)
+    return { act: false, gaveUp: true, why: `${parts}, and it has been run again ${run.run_attempt - 1} times` };
+  return { act: true, why: `${parts}; re-run ${run.run_attempt} of ${RERUNS}` };
+}
+
+/**
+ * Whether to start publish.yml for a test run that passed on a later attempt.
+ * @param {Run} run
+ * @param {Run[]} published  the publish workflow's runs (each names the commit it is for in its title, its run-name)
+ * @param {number} now  in milliseconds
+ * @returns {Decision}
+ */
+export function publishOwed(run, published, now) {
+  const no = (/** @type {string} */ why) => ({ act: false, why });
+  if (run.status !== 'completed' || run.conclusion !== 'success') return no('it has not passed');
+  if (run.run_attempt < 2) return no('it passed at the first attempt, which publish.yml follows');
+  // (a skipped publish run is the one that followed an earlier attempt, which had not passed)
+  const came = published.find(
+    (p) =>
+      p.display_title.includes(run.head_sha) &&
+      p.conclusion !== 'skipped' &&
+      Date.parse(p.created_at) >= Date.parse(run.run_started_at),
+  );
+  if (came) return no(`publish run ${came.id} followed it`);
+  if (now - Date.parse(run.updated_at) < PUBLISH_MINUTES * 60_000) return no('it has only just passed');
+  return { act: true, why: `it passed on attempt ${run.run_attempt}, and no publish run followed` };
+}
+
+/**
+ * One look at main's test runs of the last day.
+ * @param {{ repo: string, now?: number, dryRun?: boolean, gh: (args: string[]) => string, say?: (line: string) => void }} o
+ *   gh: runs `gh` with these arguments and gives back what it printed
+ * @returns {boolean}  whether every request to GitHub was answered
+ */
+export function look({ repo, now = Date.now(), dryRun = false, gh, say = console.log }) {
+  let ok = true;
+  const api = `repos/${repo}/actions`;
+  const lines = (/** @type {string} */ path, /** @type {string} */ jq) =>
+    gh(['api', '--paginate', `${api}/${path}`, '--jq', jq])
+      .split('\n')
+      .filter((l) => l.trim())
+      .map((l) => JSON.parse(l));
+  const since = `${new Date(now - HOURS * 3_600_000).toISOString().slice(0, 19)}Z`;
+  /** @returns {Run[]} */
+  const runs = (/** @type {string} */ workflow, /** @type {string} */ query) =>
+    lines(`workflows/${workflow}/runs?${query}created=%3E%3D${since}&per_page=100`, '.workflow_runs[]');
+  const act = (/** @type {string} */ what, /** @type {string[]} */ args) => {
+    say(dryRun ? `  would ${what}` : `  ${what}`);
+    if (!dryRun) gh(['api', '--method', 'POST', ...args]);
+  };
+  const tests = runs('test.yml', 'event=push&branch=main&').filter((r) => onMain(r, repo));
+  const published = runs('publish.yml', '');
+  say(`${tests.length} test runs on main since ${since}`);
+  for (const run of tests) {
+    const name = `test run ${run.id} (${run.head_sha.slice(0, 8)}, attempt ${run.run_attempt})`;
+    try {
+      if (run.status === 'completed' && run.conclusion === 'failure') {
+        const pages = lines(`runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`, '{total_count, jobs}');
+        const d = again(
+          run,
+          pages.flatMap((p) => p.jobs),
+          pages[0]?.total_count ?? 0,
+        );
+        say(`${name}: ${d.why}`);
+        if (d.act) act('run its failed jobs again', [`${api}/runs/${run.id}/rerun-failed-jobs`]);
+        else if (d.gaveUp)
+          say(
+            `::warning title=macOS not tested::${name}: ${d.why}. It is not run again by itself: choose "Re-run failed jobs" on it when GitHub has machines.`,
+          );
+      } else if (run.conclusion === 'success' && run.run_attempt > 1) {
+        const d = publishOwed(run, published, now);
+        say(`${name}: ${d.why}`);
+        if (d.act)
+          act('start the publish workflow for its commit', [
+            `${api}/workflows/publish.yml/dispatches`,
+            '-f',
+            'ref=main',
+            '-f',
+            `inputs[sha]=${run.head_sha}`,
+          ]);
+      }
+    } catch (e) {
+      // (someone chose "Re-run" a moment earlier, say: the other runs are still looked at)
+      ok = false;
+      say(`::error::${name}: ${String(/** @type {any} */ (e).stderr || /** @type {Error} */ (e).message).trim()}`);
+    }
+  }
+  return ok;
+}
+
+if (startedDirectly(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const unknown = args.find((a) => a !== '--dry-run');
+  if (unknown) throw new Error(`unknown option ${unknown}: give --dry-run or nothing`);
+  const repo = process.env.GITHUB_REPOSITORY;
+  if (!repo) throw new Error('GITHUB_REPOSITORY is not set: give the repository, as owner/name');
+  const gh = (/** @type {string[]} */ a) =>
+    execFileSync('gh', a, {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 60_000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  process.exit(look({ repo, gh, dryRun: args.includes('--dry-run') }) ? 0 : 1);
+}

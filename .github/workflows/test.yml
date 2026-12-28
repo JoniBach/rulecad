@@ -2,11 +2,12 @@
 # three parts side by side, and the quick files alone for a first verdict. On macOS and Windows a push to main runs
 # every file, in the same three parts; a pull request runs the quick files alone, in one job each (test-windows below
 # says why, what that loses, and the label that runs them all). GitHub is sometimes short of macOS runners: a macOS part
-# that finds none in about 25 minutes is cancelled by GitHub, and the `tests` check then passes if everything else did,
-# saying in its log and the run's summary that macOS did not run (a macOS part that ran and failed still fails it). The
-# nightly slow tests run on macOS too, as the backstop. GitHub does not count a run with cancelled parts as passed, so
-# publish.yml, which follows only a run that passed as a whole, waits until the macOS parts of a release's run are rerun
-# (gh run rerun <id> --failed) and pass. A branch is tested through its pull request, so each commit runs once (a push
+# that finds none is cancelled by GitHub (after 15 to 70 minutes as a rule, and up to four and a half hours: 280 parts
+# from 28 November to 28 December 2026, half of them within 21 minutes), and the `tests` check then passes if everything
+# else did, saying in its log and the run's summary that macOS did not run (a macOS part that ran and failed still fails
+# it). The nightly slow tests run on macOS too, as the backstop. GitHub does not count a run with cancelled parts as
+# passed, so publish.yml, which follows only a run that passed as a whole, waits until the macOS parts of a release's
+# run are run again and pass: ci-rerun.yml asks for that on main, up to five times. A branch is tested through its pull request, so each commit runs once (a push
 # to a branch with no pull request is not tested). A newer push to a pull request cancels the run it replaces, which
 # then shows as cancelled. On main each commit has a group of its own, so its run is neither cancelled nor queued behind
 # the last merge's (a shared group would hold one run waiting and drop any older one still waiting).

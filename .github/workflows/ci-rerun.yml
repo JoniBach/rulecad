@@ -1,0 +1,47 @@
+# Runs a test run on main again when all it lacks is macOS parts GitHub found no machine for (issue #1008). GitHub marks
+# such a run failed, though no test failed, and publish.yml follows only a run that passed: a release then waited for
+# someone to choose "Re-run failed jobs". scripts/ci-rerun.mjs decides, and says why for each run it looks at. It never
+# runs again a run in which any job ran and failed, was stopped or was skipped, or one a person cancelled, and it runs
+# one run again five times at most (RERUNS there, with what that was measured from). Pull requests are left alone:
+# their tests check passes without macOS.
+# It looks when a test run on main ends failed, and every half hour. The half-hourly look is what follows the later
+# attempts: GitHub's documentation says that what a workflow does with its own token starts no other workflow, bar a
+# start by hand, so the end of a re-run asked for here may start neither this workflow nor publish.yml. For the same
+# reason a look starts publish.yml, for the tested commit, when a later attempt has passed and no publish run came.
+# A look starts no other look: it asks GitHub for main's runs of the last day, acts on what it finds and ends, holding
+# no runner while it waits.
+name: run main's tests again
+on:
+  workflow_run:
+    workflows: [test]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '13,43 * * * *' # every half hour, away from the hour, when GitHub's schedules run late
+permissions: {} # nothing by default: the job asks for its own
+# One look at a time, so that two never ask for the same run. A look dropped from the queue is lost for nothing: the
+# next one sees the same runs.
+concurrency: ci-rerun
+jobs:
+  look:
+    # (a pull request from a fork whose branch is called main ends here too: the event rules it out, and the script asks
+    # GitHub for pushes to main alone)
+    if: github.event_name == 'schedule' || (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # to check out the script
+      actions: write # to run the failed jobs again, and to start publish.yml; it can change no code and no release
+    steps:
+      # main as it is, never the commit of the run looked at: this job holds a right to write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/ci-rerun.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
