@@ -17,7 +17,11 @@ import {
   rangeFloors,
   raiseRange,
   unpublishedFloors,
+  needsReleaseNpm,
+  RELEASE_NODE,
+  RELEASE_NPM,
 } from '../scripts/release.mjs';
+import { lockfileDiffs } from '../scripts/lockfile-check.mjs';
 
 const repo = (pkgs) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-release-'));
@@ -257,6 +261,154 @@ test('the release script: --help prints the usage and changes nothing; an option
     }
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// A folder with an npm of its own, first on PATH: it says it is `version`, notes each call in calls.txt beside it, and
+// on npm install runs `install` (a line of JavaScript) in the folder it was called in
+const fakeNpm = (version, install = '') => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-npm-'));
+  fs.writeFileSync(
+    path.join(dir, 'npm.mjs'),
+    `import fs from 'node:fs';
+const args = process.argv.slice(2);
+fs.appendFileSync(new URL('./calls.txt', import.meta.url), args.join(' ') + '\\n');
+if (args[0] === '--version') console.log(${JSON.stringify(version)});
+if (args[0] === 'install') { ${install} }
+`,
+  );
+  fs.writeFileSync(path.join(dir, 'npm'), `#!/bin/sh\nexec "${process.execPath}" "${dir}/npm.mjs" "$@"\n`, {
+    mode: 0o755,
+  });
+  fs.writeFileSync(path.join(dir, 'npm.cmd'), `@"${process.execPath}" "%~dp0npm.mjs" %*\r\n`);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(path|github_actions)$/i.test(k)));
+  env.PATH = `${dir}${path.delimiter}${process.env.PATH}`;
+  const calls = () => {
+    const f = path.join(dir, 'calls.txt');
+    return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n') : [];
+  };
+  return { dir, calls, run: (file, args) => spawnSync(process.execPath, [file, ...args], { encoding: 'utf8', env }) };
+};
+
+test("a release under another npm than the workflows' stops before it writes anything, and says which Node to use (#1006)", () => {
+  assert.throws(() => needsReleaseNpm(() => '10.9.9'), /npm 10\.9\.9 .*nothing was changed.*Node 24.*--no-install/);
+  assert.throws(() => needsReleaseNpm(() => '12.0.0'), /npm 12\.0\.0/, 'a newer one may write it another way too');
+  assert.doesNotThrow(() => needsReleaseNpm(() => '11.21.3'));
+  const cases = [
+    { npm: '10.9.9', args: [], status: 1, calls: ['--version'] },
+    { npm: '11.21.3', args: [], status: 0, calls: ['--version', 'install --no-audit --no-fund'] },
+    { npm: '10.9.9', args: ['--no-install'], status: 0, calls: [] },
+    { npm: '10.9.9', args: ['--dry-run'], status: 0, calls: [] },
+  ];
+  for (const c of cases) {
+    const root = repo({ a: { version: '0.2.4', notes: { 'x.md': '---\ntitle: nuts\n---\n### Added\n\n- nuts' } } });
+    const npm = fakeNpm(c.npm);
+    const said = `npm ${c.npm} ${c.args.join(' ')}`;
+    try {
+      const before = snapshot(root);
+      const r = npm.run(script, ['--root', root, ...c.args]);
+      assert.equal(r.status, c.status, `${said}: ${r.stderr}`);
+      assert.deepEqual(npm.calls(), c.calls, said);
+      const written = c.status === 0 && !c.args.includes('--dry-run');
+      if (!written) assert.deepEqual(snapshot(root), before, `${said} writes nothing`);
+      assert.equal(JSON.parse(read(root, 'packages/a/package.json')).version, written ? '0.2.5' : '0.2.4', said);
+      if (c.status) assert.match(r.stderr, /^a release writes package-lock\.json, and npm 10\.9\.9 /);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(npm.dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("the release's Node is the one the workflows install with, and CONTRIBUTING.md names it", () => {
+  const dir = new URL('../.github/workflows/', import.meta.url);
+  const nodes = (text) => [...text.matchAll(/^ +node-version: (\d\S*)/gm)].map((m) => m[1]);
+  const publish = nodes(fs.readFileSync(new URL('publish.yml', dir), 'utf8'));
+  assert.ok(publish.length >= 3, publish.join(', '));
+  assert.deepEqual([...new Set(publish)], [String(RELEASE_NODE)]);
+  // the lockfile job of the test workflow runs the check under it, on every pull request
+  const job = fs
+    .readFileSync(new URL('test.yml', dir), 'utf8')
+    .replace(/\r\n/g, '\n')
+    .match(/\n {2}lockfile:\n(?: {4}.*\n)+/)?.[0];
+  assert.ok(job, 'test.yml has a lockfile job');
+  assert.deepEqual(nodes(job), [String(RELEASE_NODE)]);
+  assert.match(job, /run: node scripts\/lockfile-check\.mjs$/m);
+  assert.doesNotMatch(job, /continue-on-error/);
+  const contributing = fs.readFileSync(new URL('../CONTRIBUTING.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.ok(contributing.includes(`A release is made under Node ${RELEASE_NODE}`));
+});
+
+test("a lockfile that is not as the workflows' npm writes it is found, entry by entry; Dependabot's one caret is passed over", () => {
+  const lock = () => ({
+    name: 'rulecad',
+    lockfileVersion: 3,
+    packages: {
+      '': { name: 'rulecad', devDependencies: { sharp: '^0.35.5' } },
+      'node_modules/@img/sharp-linux-x64': { version: '0.35.5', cpu: ['x64'], libc: ['glibc'], optional: true },
+      'packages/pcb': { devDependencies: { router: '0.0.982', three: '^0.187.0' } },
+    },
+  });
+  const text = (l) => `${JSON.stringify(l, null, 2)}\n`;
+  const diffs = (change) => {
+    const l = lock();
+    change(l.packages, l);
+    return lockfileDiffs(text(l), text(lock()));
+  };
+  assert.deepEqual(
+    diffs(() => {}),
+    { moved: [], carets: [] },
+  );
+  // as npm 10 writes it
+  const ten = diffs((p) => {
+    const sharp = p['node_modules/@img/sharp-linux-x64'];
+    delete sharp.libc;
+    sharp.dev = true;
+  });
+  assert.deepEqual(ten.moved, ['node_modules/@img/sharp-linux-x64 (dev, libc)']);
+  // a package.json changed and the lockfile not, an entry too many or too few, another version of the format, a layout
+  const three = diffs((p) => (p['packages/pcb'].devDependencies.three = '^0.186.0'));
+  assert.deepEqual(three.moved, ['packages/pcb (devDependencies)']);
+  assert.deepEqual(diffs((p) => (p['node_modules/x'] = {})).moved, ['node_modules/x (not needed)']);
+  assert.deepEqual(diffs((p) => delete p['packages/pcb']).moved, ['packages/pcb (missing)']);
+  assert.deepEqual(diffs((p, l) => (l.lockfileVersion = 2)).moved, ['lockfileVersion']);
+  assert.deepEqual(lockfileDiffs(JSON.stringify(lock()), text(lock())).moved, ['its layout']);
+  // Dependabot's caret on a version package.json gives exactly: passed over alone, and never for another version
+  const caret = diffs((p) => (p['packages/pcb'].devDependencies.router = '^0.0.982'));
+  assert.deepEqual(caret, { moved: [], carets: ['packages/pcb: router ^0.0.982, for 0.0.982'] });
+  const other = diffs((p) => (p['packages/pcb'].devDependencies.router = '^0.0.981'));
+  assert.deepEqual(other, { moved: ['packages/pcb (devDependencies)'], carets: [] });
+});
+
+test('the lockfile check has npm write the file, fails when it moves, and puts it back; it asks for the right npm', () => {
+  const check = fileURLToPath(new URL('../scripts/lockfile-check.mjs', import.meta.url));
+  const adds = "fs.writeFileSync('package-lock.json', JSON.stringify({ packages: { a: { libc: 1 } } }));";
+  for (const { npm, install = '', status, says } of [
+    { npm: '11.21.3', status: 0, says: /package-lock\.json is as npm 11\.21\.3 writes it/ },
+    {
+      npm: '11.21.3',
+      install: adds,
+      status: 1,
+      says: /a \(libc\)\. Under Node 24, run npm install --package-lock-only/,
+    },
+    { npm: '11.21.3', install: 'process.exit(1);', status: 1, says: /npm could not write package-lock\.json/ },
+    { npm: '10.9.9', status: 1, says: /needs npm 11, which comes with Node 24, and found npm 10\.9\.9/ },
+  ]) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-lock-'));
+    const fake = fakeNpm(npm, install);
+    try {
+      const before = JSON.stringify({ packages: { a: {} } });
+      fs.writeFileSync(path.join(root, 'package-lock.json'), before);
+      const r = fake.run(check, ['--root', root]);
+      assert.equal(r.status, status, `${r.stdout}${r.stderr}`);
+      assert.match(`${r.stdout}${r.stderr}`, says);
+      assert.equal(read(root, 'package-lock.json'), before, 'the file is as it was');
+      if (npm.startsWith(`${RELEASE_NPM}.`))
+        assert.equal(fake.calls()[1], 'install --package-lock-only --ignore-scripts --no-audit --no-fund');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(fake.dir, { recursive: true, force: true });
+    }
   }
 });
 

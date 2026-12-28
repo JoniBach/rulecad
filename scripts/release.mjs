@@ -21,7 +21,8 @@
 // names, and refuses a range whose lowest version npm does not have. The example workspaces (examples/<name>/
 // package.json) are not packages and are never released, but each names the kit's packages it installs when copied out
 // of the repository: their ranges on a released package are raised too (EXAMPLES), and their floors checked with the
-// rest. Then the lockfile (npm install), unless --no-install. --dry-run writes nothing and says what it would do.
+// rest. Then the lockfile (npm install), unless --no-install: that takes the npm the workflows use, so a release under
+// another stops before it writes anything (issue #1006). --dry-run writes nothing and says what it would do.
 // Any other option is refused before anything is read or written, and --help only prints the usage (an agent once ran
 // it with --help to read the usage, and it made a real release).
 //   node scripts/release.mjs [--dry-run] [--no-install] [--root <repo>]
@@ -41,7 +42,7 @@ import { startedDirectly } from './started.mjs';
 export const USAGE = `node scripts/release.mjs [--dry-run] [--no-install] [--root <repo>]
 
   --dry-run      say what it would release, and the order to publish in; write nothing
-  --no-install   leave the lockfile alone (no npm install afterwards)
+  --no-install   leave the lockfile alone (no npm install afterwards; a release that writes it needs Node 24's npm)
   --root <repo>  release the repository in that folder (this script's own, if not given)
   --help         print this and change nothing`;
 
@@ -68,6 +69,30 @@ export function parseArgs(args) {
       );
   }
   return o;
+}
+
+// The Node the workflows install with, and the npm that comes with it. A release's lockfile is written by that npm and no
+// other: npm 10 leaves out its "libc" fields and marks sharp's binaries as development packages. test/release.test.mjs
+// holds the Node to the workflows, and scripts/lockfile-check.mjs, in the test workflow, holds the npm to that Node.
+export const RELEASE_NODE = 24;
+export const RELEASE_NPM = 11;
+
+/** npm, run with these arguments (on Windows it is npm.cmd, which needs a shell). @param {string[]} args @param {any} o */
+export const runNpm = (args, o) => execFileSync('npm', args, { ...o, shell: process.platform === 'win32' });
+
+/** The version of the npm that is first on PATH. */
+export const npmVersion = () => runNpm(['--version'], { encoding: 'utf8' }).trim();
+
+/**
+ * Stops a release that would write the lockfile with another npm than the workflows'.
+ * @param {() => string} version reads npm's version
+ */
+export function needsReleaseNpm(version) {
+  const v = version();
+  if (Number.parseInt(v, 10) !== RELEASE_NPM)
+    throw new Error(
+      `a release writes package-lock.json, and npm ${v} writes it another way than npm ${RELEASE_NPM}, which the workflows use: nothing was changed. Put Node ${RELEASE_NODE} first on PATH (npm ${RELEASE_NPM} comes with it) and run the release again, or give --no-install to leave the lockfile alone.`,
+    );
 }
 
 // Front matter with only a note's keys (title, bump), at least one of them
@@ -686,6 +711,7 @@ if (startedDirectly(import.meta.url)) {
   };
   let r;
   try {
+    if (!dry && o.install) needsReleaseNpm(npmVersion);
     const floors = unpublishedFloors(root, published);
     if (floors.length)
       throw new Error(
@@ -707,5 +733,5 @@ if (startedDirectly(import.meta.url)) {
   console.log(`publish in this order: ${r.order.join(', ')}`);
   if (r.examples.length) console.log(`the kit's ranges raised in ${r.examples.join(', ')}`);
   if (dry) console.log('dry run: nothing written');
-  else if (o.install) execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
+  else if (o.install) runNpm(['install', '--no-audit', '--no-fund'], { cwd: root, stdio: 'inherit' });
 }
