@@ -36,16 +36,16 @@ test('a gasket strip strained past its limit fails and says how many times over;
 });
 
 test("a printed part's failing margin says times over where its stress is past the strength, and times under where it is not", () => {
-  // 10 kN across a hinge's pin: 147.23 MPa at the risers' roots against PLA's 39 MPa, 147.23 / 39 = 3.78 times over
+  // 10 kN across a hinge's pin: 147.23 MPa at the risers' roots against PLA's 35 MPa, 147.23 / 35 = 4.21 times over
   const broken = hingeModel(P, { sheet: 3, load: 1e4 });
   assert.equal(margin(broken).level, 'fail');
-  assert.match(margin(broken).text, /147\.23 MPa, 3\.78 times over PLA's 39 MPa \(short of the 2× asked\)/);
+  assert.match(margin(broken).text, /147\.23 MPa, 4\.21 times over PLA's 35 MPa \(short of the 2× asked\)/);
   assert.doesNotMatch(margin(broken).text, /times under/);
-  assert.equal(margin(broken).values.margin, 0.265);
+  assert.equal(margin(broken).values.margin, 0.238);
   // 1500 N: under the strength, short of twice: still a fail, and still "under"
   const short = hingeModel(P, { sheet: 3, load: 1500 });
   assert.equal(margin(short).level, 'fail');
-  assert.match(margin(short).text, /1\.77 times under PLA's 39 MPa \(short of the 2× asked\)/);
+  assert.match(margin(short).text, /1\.58 times under PLA's 35 MPa \(short of the 2× asked\)/);
 });
 
 // printcheck's figures from the kit's x1c rule set (a value written as another rule's name is that rule's)

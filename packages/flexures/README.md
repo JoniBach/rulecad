@@ -46,7 +46,7 @@ import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
 const r = plaRules.rules;                                           // the kit's PLA: its modulus, strength and density, each with its source
 const pla = flexureMaterial({ modulus: r.modulus.value, strength: r.strength.value, density: r.density.value, name: 'PLA' });
-// { E: 2680, strainLimit: 0.0097, ... }: MPa, and the strain it may see, its yield (39 / 2680, 1.46%) over 1.5
+// { E: 2580, strainLimit: 0.009, ... }: MPa, and the strain it may see, its yield (35 / 2580, 1.36%) over 1.5
 const spring = { length: 40, thickness: 1.26, width: 8 };          // mm: along x, bending along y, width up z
 const m = leafModel(spring, pla);
 m.stiffness;              // 0.17 N/mm
@@ -59,7 +59,7 @@ printable({ ...spring, travel: 5, material: pla, model: m }, { line: 0.42, layer
 ```
 
 Build the material with `flexureMaterial` from a rule set, as here, rather than by hand: a strain limit is a fraction
-(0.0097, not 0.97), and E is in MPa (2680, not 2.68). Every model that judges a strain refuses a material that gets
+(0.009, not 0.9), and E is in MPa (2580, not 2.58). Every model that judges a strain refuses a material that gets
 either wrong, by name. The limit is for a flexure bent and held: no fatigue over many cycles and no creep under a steady
 load are modelled, so a part that flexes thousands of times, or stays loaded, wants a lower one or a test print.
 
