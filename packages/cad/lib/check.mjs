@@ -13,7 +13,7 @@ import { check as printCheck } from '@rulecad/printcheck';
 import { host, readJson } from './host.mjs';
 import { wsRoot, withWorkspace, paths, ruleSetOf, printerOf } from './workspace.mjs';
 import { loadRuleSet, fmt, evaluate, isName } from './rules.mjs';
-import { isPlainName } from './names.mjs';
+import { isPlainName, plainName } from './names.mjs';
 import { printer, boardChecks } from './design.mjs';
 import { printFindings } from './print-cache.mjs';
 import { estimatesFinding } from './estimates.mjs';
@@ -129,16 +129,20 @@ function projectFindings(dir) {
   } catch {
     return []; // (said by what reads its printer and material: see above)
   }
-  // (a key like none of the project's is likely kept on purpose: say where a note or a figure of one's own can go)
-  const kept = / not allowed here \(allowed: /;
-  return schemaFindings(json, 'project', own(file)).map((x) =>
-    kept.test(x.text)
-      ? {
-          ...x,
-          text: `${x.text}. cad reads nothing from it: take it out, keeping words in "description" or in a file of your own beside project.json`,
-        }
-      : x,
-  );
+  return schemaFindings(json, 'project', own(file)).map((x) => ({ ...x, text: projectFault(x, json, own(file)) }));
+}
+// A fault of a project's file, in words: a printer whose name could lead elsewhere as the build refuses it (names.mjs),
+// and a key like none of the project's, which is likely kept on purpose, with where a note of one's own can go
+function projectFault(x, json, file) {
+  if (x.refs.path === 'printer' && typeof json.printer === 'string')
+    try {
+      plainName(json.printer, '"printer" field', file);
+    } catch (e) {
+      return e.message;
+    }
+  return / not allowed here \(allowed: /.test(x.text)
+    ? `${x.text}. cad reads nothing from it: take it out, keeping words in "description" or in a file of your own beside project.json`
+    : x.text;
 }
 
 /**
