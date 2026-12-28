@@ -13,7 +13,7 @@ import { assemblyPath, buildAssembly, checkAssembly } from './assembly.mjs';
 import { printedParts } from './list.mjs';
 import { partMaterials, projectMaterial } from './materials.mjs';
 import { fittingBuilt, plasticOf, companions } from './fittings.mjs';
-import { framesContext, beamBuilt, laidSpec } from './beams.mjs';
+import { framesContext, beamBuilt, beamContext, laidSpec } from './beams.mjs';
 import { checkDesign, writeDesign, removeDesign } from './own-files.mjs';
 import { openFails } from './check.mjs';
 import { newNameClash } from './name-clash.mjs';
@@ -51,7 +51,7 @@ async function plateParts(s) {
       const bi = (s.a.items || []).find((x) => x.id === o.id); // (the item as written: the built one holds the beam's model)
       if (!bi?.beam?.profile) continue;
       const beamSpec = laidSpec(bi, s.num, o.beam.length),
-        b = beamBuilt({ id: o.id, beam: beamSpec }, s.num, o.id).b,
+        b = beamBuilt({ id: o.id, beam: beamSpec }, s.num, o.id, beamContext(s.printer)).b,
         tris = b.parts.flatMap((p) => p.triangles),
         { lo, hi } = bounds(tris);
       out.push({

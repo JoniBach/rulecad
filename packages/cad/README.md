@@ -179,6 +179,12 @@ gives only those findings, and the `tally` still counts them all.
 - An overlap between two parts says where it is: the middle of the space they share and that space's size
   (`centred at [7.5, 6, 5] in a space 5 × 8 × 10 mm`). With `--json`, each pair in the finding's `refs.overlaps` has
   its `box` (`{ lo, hi }`, mm) and `centre`, and the finding's own `at` and `box` are the largest overlap's.
+- What a printer does to a hole is read from the one printer the project names (`project.json`, else
+  `cad.config.json`), whatever the assembly's `uses` lists: by the checks of screws, pins and magnets, of a motor's
+  shaft in a hub, of a bearing's seat and of a joint that turns on a pin. The last three name the
+  figure they read (`mk4.hole_comp`) and have the printer in `refs.printer`. A figure your set leaves out is the X1C's,
+  and named as that. A printed beam is drawn for that printer's line width and held to its bed. An assembly's parts all
+  come from its own project, so it has one printer.
 - A surface with holes in it (edges with nothing on their other side) fails `cad check` (`print.closed`): a slicer
   would have to guess where the missing faces go. `@rulecad/printcheck` on its own only warns of it.
 - A rule set, a design or a kind of hole one or two letters out of one there is gets a did-you-mean, and so does a
