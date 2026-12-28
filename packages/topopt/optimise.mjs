@@ -30,9 +30,9 @@ const MOVES = 4;
 const CORRECT = 2;
 // A robust mechanism under a limit is optimised again without holding it, where it came out in pieces on cells this many
 // times smaller than its filter's radius (the thinnest hinge the three copies leave is about that radius). Measured on
-// the 40 × 20 mm PLA inverter (issue #1082): on 1 mm cells (1.5 to the filter) every run of 13 was in pieces, and what was
-// tried on those cells joined one at most; without the limit it was still in pieces on 0.8 mm (1.9), and on 0.625 mm (2.4) five times of
-// six, and in one piece on 0.5 mm (3 to 5) each time, over eight problems
+// the 40 × 20 mm PLA inverter (issue #1082): on 1 mm cells (1.5 to the filter) every run of 13 was in pieces, and what
+// was tried on those cells joined one at most. Without the limit it was still in pieces on 0.8 mm (1.9), and on
+// 0.625 mm (2.4) five times of six, and in one piece on 0.5 mm (3 to 5) each time, over eight problems
 const HINGE_CELLS = 3;
 const INNER = 5; // the stress limits' multipliers are raised every INNER steps
 // How far a step may move a cell's density (MOVE), and the change in a step under which the design counts as still
@@ -65,11 +65,13 @@ const MOVE = { mechanism: 0.1, other: 0.2 },
  *   beside one); for a mechanism, travel, how far the output of the part as drawn moves (mm); judged, the figure the
  *   limit is judged by (the surface peak, or away from supports and loads when it is beside one), and within (judged
  *   and the optimiser's own peak no more than 2% over the limit; a mechanism's at its input force, and never when it is
- *   in pieces as drawn); for the lightest layout, runs (how many times it was optimised: more than once when a run's surface read over the limit) and held
+ *   in pieces as drawn); for the lightest layout, runs (how many times it was optimised: more than once
+ *   when a run's surface read over the limit) and held
  *   (the limit the kept run held at the cells' centres: lower than the limit when it is one of those later runs); steps
  *   counts every run's. A flat robust mechanism that came out in pieces under its limit, on cells of a third of its
  *   filter or less, was optimised again without holding it: runs is then 2, and held null when that second layout, in
- *   one piece, is the one given. For a mechanism, force and travel, the input force that takes it to the limit (N) and how far
+ *   one piece, is the one given. For a mechanism, force and travel, the input force that takes it
+ *   to the limit (N) and how far
  *   its output moves then (mm), worked out from the larger of peak and drawn.judged, whichever reaches the limit first,
  *   and from the lesser of mechanism.travel and drawn.travel. Both are null, and within false, when drawn.apart is
  *   there: the solid cells do not join the push to the output or to a support, as it says ('output' or 'support', or
@@ -80,7 +82,8 @@ const MOVE = { mechanism: 0.1, other: 0.2 },
  *   mechanism (a problem with an output): { travel, input, advantage, copies?, firstTravel, barelyMoves, joined, apart?,
  *   corners?, outline?, finer? }, the output's
  *   travel along its direction and the input's along the push (mm), firstTravel how far the first step moved the output
- *   (mm, either way), and barelyMoves true when the output as made travels less than 4 times that, which warnings also says;
+ *   (mm, either way), and barelyMoves true when the output as made travels less than 4 times that, which
+ *   warnings also says;
  *   joined, with a limit or without, true when whole cells join its push, output and supports, and so does the shape drawn
  *   from them; false when a part made from it would not hold together, with apart, corners and outline as drawn's above
  *   (what is wrong) and finer, the cells to try (mm);

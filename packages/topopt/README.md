@@ -529,8 +529,8 @@ freely. On 0.5 mm cells it is a real hinge. The robust inverter above on 0.5 mm 
 1 mm cells because its hinges have width and are stiff, as a print's are.
 
 This was measured on 18 robust runs of that inverter under a stress or strain limit, 13 on 1 mm cells and 5 on 0.5 mm:
-limits from 0.15% to 5%, volumes from 0.25 to 0.45, filters of 1.5, 2 and 2.5 mm, and stiffer springs (Linux, Node 24,
-processor time a run). As they were, 2 of the 18 were in one piece.
+limits from 0.15% to 5%, volumes from 0.25 to 0.45, filters of 1.5, 2 and 2.5 mm, and stiffer springs (Linux, Node 24;
+the time is the processor's for the middle run). As they were, 2 of the 18 were in one piece.
 
 | Tried on the 13 runs with 1 mm cells | In one piece | Time |
 |---|---|---|
