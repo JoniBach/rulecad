@@ -1,6 +1,7 @@
 // How a gear or a worm prints on a printer (printable): its teeth against the nozzle, the lines across them, how far
 // helical teeth lean and the width in layers. What differs from one kind of gear to the next (where its tips and roots
 // are) is read from its entry in GEAR_KINDS (kinds.mjs); a worm, which is no gear of a pair there, has its own checks.
+import { refuse } from '@rulecad/fea';
 import { isNum, shown, fmt } from './checks.mjs';
 import { kindOf } from './kinds.mjs';
 
@@ -26,15 +27,22 @@ const carriedWidth = (g) => (g?.kind === 'worm' ? g.length : g?.width);
 export function printable(g, printer, width = carriedWidth(g)) {
   const K = kindOf(g);
   if (!K && g?.kind !== 'worm')
-    throw new Error(
+    refuse(
+      'gears.kind',
       `printable: give a gear's model (gearModel, internalModel, rackModel or wormModel), not ${shown(g)}`,
+      { field: 'g', got: g },
     );
   if (!printer || !(printer.line > 0) || !(printer.layer > 0))
-    throw new Error(`printable: the printer needs a line and a layer above 0 mm (got ${shown(printer)})`);
+    refuse('gears.input', `printable: the printer needs a line and a layer above 0 mm (got ${shown(printer)})`, {
+      field: 'printer',
+      got: printer,
+    });
   const limit = printer.overhang ?? 45;
   if (!(isNum(limit) && limit > 0 && limit < 90))
-    throw new Error(
+    refuse(
+      'gears.input',
       `printable: the printer's overhang is degrees from upright, between 0 and 90 (got ${shown(limit)})`,
+      { field: 'printer.overhang', got: limit },
     );
   if (!K) return wormPrintable(g, printer, width, limit);
   const out = [],

@@ -60,13 +60,8 @@ function splitLayout(p, what) {
   try {
     g = gearModel(spec);
   } catch (e) {
-    const words = reason(e, 'gearModel');
-    // (@rulecad/gears gives no code or field of its own yet: the field is the first word of its message, which names it)
-    refuse(e.code ?? 'gear.input', `${what}: ${words}`, {
-      field: e.field ?? words.match(/^[A-Za-z]+/)?.[0] ?? 'gear',
-      got: e.got,
-      cause: e,
-    });
+    if (typeof e?.code !== 'string') throw e; // (no refusal, but a fault in the kit: its own words are the clue to it)
+    refuse(e.code, `${what}: ${reason(e, 'gearModel')}`, { field: e.field, got: e.got, cause: e });
   }
   const al = g.pressureAngle * rad,
     r = g.pitch / 2,

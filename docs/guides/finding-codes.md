@@ -779,6 +779,10 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `gear.strength` | info, pass, warn, fail | The stress at the teeth's roots at the torque given (Lewis), against the material's strength and the safety asked; or, with no torque, the torque the teeth carry. | A larger module, a wider face, a stronger material, or less torque. |
 | `gear.thrust` | info | A helical gear pushes along its axis as it drives: how much for each newton. | Hold the gear on its shaft against the push, or make it a herringbone. |
 | `gear.tip` | warn | The teeth's tips are narrower than a line: they print as one bead, rounded off. | Fine for meshing; use a larger module if the tip must carry load. |
+| `gears.fit` | refused | The parameters are sound one by one and make no gear, pair or gearbox together: teeth undercut or drawn to a point, a bore with no web left, no teeth for the ratio. | Change the parameter the refusal names, as its message says. |
+| `gears.grid` | refused | toothStress was given so few cells that none is near the load at the tooth's tip. | Give more cells across a module. |
+| `gears.input` | refused | A parameter is missing, not a number, out of its range or not one of its names, or the wrong kind of thing was given. | Give what the message asks, in the field it names. |
+| `gears.kind` | refused | What was given is not a gear's model, or is a gear of a kind the function does not take: two racks in mesh, a torque on a rack. | Give a gear of a kind the message names, as gearModel, internalModel or rackModel makes it. |
 | `mesh.backlash` | pass, warn | The play between two meshed gears at the pitch circle, as drawn: too little and teeth printed a little fat bind. | Give more backlash, or open the centre distance a little. |
 | `mesh.bevel` | fail | Two bevel gears' shaft angles differ, so they cannot mesh. | Draw both with the same shaft angle. |
 | `mesh.centre` | pass, warn, fail | The centre distance against the gears: too close and the teeth jam or bind; too far and they knock. | Set the centre distance to the one the gears give (their pitch radii and the backlash). |

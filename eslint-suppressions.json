@@ -548,57 +548,14 @@
       "count": 1
     }
   },
-  "packages/gears/checks.mjs": {
-    "no-restricted-syntax": {
-      "count": 8
-    }
-  },
-  "packages/gears/core.mjs": {
-    "no-restricted-syntax": {
-      "count": 26
-    }
-  },
-  "packages/gears/kinds.mjs": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "packages/gears/mesh.mjs": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
   "packages/gears/planetary.mjs": {
     "complexity": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 24
-    }
-  },
-  "packages/gears/printing.mjs": {
-    "no-restricted-syntax": {
-      "count": 3
     }
   },
   "packages/gears/test.mjs": {
     "no-shadow": {
       "count": 4
-    }
-  },
-  "packages/gears/tooth.mjs": {
-    "no-restricted-syntax": {
-      "count": 3
-    }
-  },
-  "packages/gears/torque.mjs": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "packages/gears/worm.mjs": {
-    "no-restricted-syntax": {
-      "count": 8
     }
   },
   "packages/keyboard-layout/keyboard-layout.mjs": {

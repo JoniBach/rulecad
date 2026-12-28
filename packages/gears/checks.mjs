@@ -2,32 +2,51 @@
 // parameter, what it should be and what came; and the two small sums the modules share (fmt, involute). Not part of the
 // package's public face (gears.mjs doesn't export it): core.mjs, planetary.mjs and worm.mjs share it, so a worm's
 // pressure angle is refused as a gear's is.
+import { refuse } from '@rulecad/fea';
 
 /** @param {unknown} x */
 export const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 /** What came, as a message shows it: NaN and Infinity as themselves (JSON writes them as null). @param {unknown} v */
 export const shown = (v) =>
   v === undefined ? 'nothing' : typeof v === 'number' && !Number.isFinite(v) ? String(v) : JSON.stringify(v);
+/**
+ * What a function is given as an object, a gear's model or its options: `o` as it is, or refused where it is nothing.
+ * @template T
+ * @param {string} what @param {string} field @param {T} o @param {string} [says] what to give
+ * @returns {NonNullable<T>}
+ */
+export function handed(what, field, o, says = 'its options are an object, or left out') {
+  if (o == null) refuse('gears.input', `${what}: ${says} (got ${shown(o)})`, { field, got: o });
+  return /** @type {NonNullable<T>} */ (o);
+}
 /** A size above 0, by name. @param {string} what @param {string} k @param {unknown} v @returns {number} */
 export function size(what, k, v) {
-  if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is a size above 0 (got ${shown(v)})`);
+  if (!(isNum(v) && v > 0))
+    refuse('gears.input', `${what}: ${k} is a size above 0 (got ${shown(v)})`, { field: k, got: v });
   return v;
 }
 /** A whole number of least or more. @param {string} what @param {string} k @param {unknown} v @param {number} least @returns {number} */
 export function whole(what, k, v, least) {
   if (!(Number.isInteger(v) && v >= least))
-    throw new Error(`${what}: ${k} is a whole number of ${least} or more (got ${shown(v)})`);
+    refuse('gears.input', `${what}: ${k} is a whole number of ${least} or more (got ${shown(v)})`, {
+      field: k,
+      got: v,
+    });
   return v;
 }
 /** A number from lo to hi. @param {string} what @param {string} k @param {unknown} v @param {number} lo @param {number} hi @param {string} [unit] @returns {number} */
 export function between(what, k, v, lo, hi, unit = '') {
   if (!(isNum(v) && v >= lo && v <= hi))
-    throw new Error(`${what}: ${k} is a number from ${lo} to ${hi}${unit} (got ${shown(v)})`);
+    refuse('gears.input', `${what}: ${k} is a number from ${lo} to ${hi}${unit} (got ${shown(v)})`, {
+      field: k,
+      got: v,
+    });
   return v;
 }
 /** 0 or more. @param {string} what @param {string} k @param {unknown} v @returns {number} */
 export function atLeast0(what, k, v) {
-  if (!(isNum(v) && v >= 0)) throw new Error(`${what}: ${k} is 0 or more (got ${shown(v)})`);
+  if (!(isNum(v) && v >= 0))
+    refuse('gears.input', `${what}: ${k} is 0 or more (got ${shown(v)})`, { field: k, got: v });
   return v;
 }
 
@@ -59,7 +78,10 @@ export const involute = (a) => Math.tan(a) - a;
 export function common(what, p, defaults) {
   const D = (/** @type {string} */ k) => defaults[k].value;
   if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the gear's parameters as an object ({ module, teeth, … }), not ${shown(p)}`);
+    refuse('gears.input', `${what}: give the gear's parameters as an object ({ module, teeth, … }), not ${shown(p)}`, {
+      field: 'p',
+      got: p,
+    });
   const module = size(what, 'module', p.module);
   const pressureAngle = between(what, 'pressureAngle', p.pressureAngle ?? D('pressureAngle'), 10, 35, '°');
   const shift = between(what, 'shift', p.shift ?? 0, -1, 1.5, ' (times the module)');
@@ -79,10 +101,17 @@ export function common(what, p, defaults) {
   // transverse ones, in the gear's own plane, so a helical gear's centre distance is a spur gear's)
   const helix = between(what, 'helix', p.helix ?? 0, 0, 45, '°');
   if (p.hand != null && p.hand !== 'right' && p.hand !== 'left')
-    throw new Error(`${what}: hand is "right" or "left" (got ${shown(p.hand)})`);
+    refuse('gears.input', `${what}: hand is "right" or "left" (got ${shown(p.hand)})`, { field: 'hand', got: p.hand });
   if (p.herringbone != null && typeof p.herringbone !== 'boolean')
-    throw new Error(`${what}: herringbone is true or false (got ${shown(p.herringbone)})`);
-  if (p.herringbone && !helix) throw new Error(`${what}: a herringbone needs a helix angle (say helix: 30)`);
+    refuse('gears.input', `${what}: herringbone is true or false (got ${shown(p.herringbone)})`, {
+      field: 'herringbone',
+      got: p.herringbone,
+    });
+  if (p.herringbone && !helix)
+    refuse('gears.input', `${what}: a herringbone needs a helix angle (say helix: 30)`, {
+      field: 'helix',
+      got: p.helix,
+    });
   return {
     module,
     pressureAngle,
