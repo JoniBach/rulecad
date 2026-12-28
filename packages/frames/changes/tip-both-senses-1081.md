@@ -24,8 +24,12 @@ bump: minor
   one of them or shares it, so the largest is taken. A frame that only their sum tipped is no longer warned.
 - A finding of `frame.tip` names its case by the pose, and says which joints' loads turn the frame ("as drawn, with the
   loads on a and b each the way that tips it"). `refs.case` is the pose alone, where it had `, joint loads +` or `-`.
-- `tipOf`'s cases give their readings in `over` alone, each with `joints`, and `up` where the net load is upward;
-  `last` and `brief` are gone from each case.
+- Where a brief push lifts the whole frame off its feet, that is the warning, and the side push over any other feet is
+  read under the loads that last. The warning's advice no longer says to widen the base, which would not help.
+- Two poses that differ only by the solve's rounding are a tie, and the first is named. Rounding is judged beside the
+  moments on the frame, not beside the small difference left near its balance.
+- `tipOf`'s cases give their readings in `over` alone, each with `joints`, `slack` (what is only rounding in its figure),
+  and `up` where the net load is upward; `last` and `brief` are gone from each case.
 
 ### Fixed
 

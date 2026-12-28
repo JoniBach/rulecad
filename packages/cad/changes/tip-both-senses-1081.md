@@ -19,7 +19,7 @@ bump: minor
 
 - A failure of `frame.tip` gives the worst case over each edge of the feet, not the first.
 - Where the loads pull a frame up with more than it weighs, `frame.tip` says by how much (`values.lift`), in place of
-  "0 N in all".
+  "0 N in all". Where only a brief push does so, that is the warning, and the side push is read without it.
 
 Upgrading: a frame standing free with loads on two or more joints may newly fail or be warned. Widen its base, carry the
 weight lower, or bolt it down and say so with `"frame": { "supports" }`. No printed size moves.

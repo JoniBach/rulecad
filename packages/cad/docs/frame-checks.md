@@ -180,7 +180,8 @@ racking, tipping, vibration.
   Under `frame.rack`'s push, the warning gives the push that tips it while the brief push acts (`values.tips`, and how
   many times `frame.rack`'s push that is) and the one that tips it under the loads that last (`values.lastingTips`).
   Over feet that a brief push tips it over with no push at the top, in any pose, that is the warning, and this push is
-  read without the brief pushes. A pass whose figures are read with a brief push acting names it in `refs.brief` too.
+  read without the brief pushes. So it is where a brief push lifts the whole frame: that tips it over other feet, and is
+  warned of there. A pass whose figures are read with a brief push acting names it in `refs.brief` too.
 
   `frame.rack` gives both pushes beside its sway wherever a brief push brings the figure down: `values.tips` while it
   acts (0 where it tips the frame by itself) and `values.lastingTips` under the loads that last. Where no brief push
@@ -189,7 +190,7 @@ racking, tipping, vibration.
   `values.weight` is what presses on the feet in N. Where the loads pull up with more than the frame weighs, nothing
   does: it is 0, and the finding says how much more they pull (`values.lift`). The check does not know how long a brief
   push lasts or how far the frame would lift: check that the frame settles back, or widen its base, add weight low
-  down, push less hard or bolt it down.
+  down, push less hard or bolt it down. A wider base does not help a frame that is pulled up off its feet.
 
   A 2020 box 200 x 200 x 940 weighs 24.8 N and tips at 24.8 x 90 / 930 = 2.4 N. `frame.rack` gives that push beside
   its sway (`values.tips`). A frame held where `"frame": { "supports" }` says is taken as bolted or clamped down, both
