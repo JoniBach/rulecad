@@ -35,5 +35,6 @@ bump: minor
 
 Upgrading: a frame standing free with loads on two or more joints may newly fail or be warned. Widen its base, carry the
 weight lower, or bolt it down and say so with its `supports`. A program that reads `refs.case` of a `frame.tip` finding
-gets the pose's label. A frame with no load on a joint gives every finding as before, but for a failure's figures where
-two poses tip it. No printed size moves.
+gets the pose's label. A frame with no load on a joint keeps every verdict. Its words differ only where two poses tip it
+(the worst is given), or where two edges tip at the same push, as in a symmetrical box (the first is named). No printed
+size moves.
