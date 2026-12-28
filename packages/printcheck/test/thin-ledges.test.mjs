@@ -6,8 +6,9 @@
 // the wall under it (test/defects/printcheck/_ledge.mjs), the widest circle in it 0.4987 mm across.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { check, widest } from '@rulecad/printcheck';
+import { check, ledges, widest } from '@rulecad/printcheck';
 import { ledgeBlock, ledgeCut, circleIn, LEDGE } from '../../../test/defects/printcheck/_ledge.mjs';
+import { curvedLedge } from '../../../test/defects/printcheck/_curved-ledge.mjs';
 
 const printer = { bed: 256, overhang: 45, layer: 0.2, support_gap: 0.2, bridge: 5, line: 0.42 };
 const said = (found) => found.map((x) => `${x.level} ${x.code}: ${x.text}`).join('\n');
@@ -71,4 +72,123 @@ test('an underside wholly over a support top reads at once, however many sides t
     [5, 15],
   ];
   assert.ok(Math.abs(widest([face], () => false, [top]) - 2 * Math.hypot(5, 5)) <= 0.01);
+});
+
+// A ledge is a ledge however many pieces the wall under it is drawn in (#1011). A point was taken to be held on both
+// sides by the directions to every piece of held edge near it, and the pieces at the two far ends of one long wall lie
+// nearly opposite each other: a ledge that tapers away at both ends read as a bridge once the wall's edge was in 24.
+const bow = (long, out) => (x) => (4 * out * x * (long - x)) / long ** 2;
+const judged = (o) => {
+  const found = check(curvedLedge(o), printer, { slice: false });
+  assert.equal(found.find((x) => x.code === 'print.closed')?.level, 'pass', said(found));
+  return found.filter((x) => ['print.ledge', 'print.bridge', 'print.mid-air'].includes(x.code));
+};
+const CUT_IN = [1, 2, 4, 24, 96];
+
+test('a curved ledge over a straight wall warns, reaching as far, however many pieces the wall is drawn in', () => {
+  for (const [long, out] of [
+    [40, 1],
+    [20, 0.6],
+    [60, 2.4],
+    [40, 2],
+  ])
+    for (const frontPieces of [24, 96])
+      for (const pieces of CUT_IN) {
+        const found = judged({ long, pieces, frontPieces, front: bow(long, out) }),
+          what = `${out} mm out on a ${long} mm wall in ${pieces} pieces:\n${said(found)}`;
+        assert.deepEqual(
+          found.map((x) => `${x.level} ${x.code}`),
+          ['warn print.ledge'],
+          what,
+        );
+        assert.ok(Math.abs(found[0].values.reach - out) <= 0.02, what);
+      }
+});
+
+test('the 0.5 mm ledge cut in quarters, four and five times over, reaches 0.5 mm', () => {
+  const alongWall = (a, b) => Math.abs(a[1]) < 1e-9 && Math.abs(b[1]) < 1e-9;
+  const whole = ledges(ledgeCut('whole'), alongWall);
+  assert.ok(Math.abs(whole - 0.5) < 1e-9);
+  for (const times of [1, 2, 3, 4, 5]) {
+    const cut = ledges(ledgeCut('quarters', { times }), alongWall);
+    assert.ok(Math.abs(cut - whole) <= 0.02, `${4 ** times} triangles: ${cut} mm`);
+  }
+});
+
+test('a ledge over a wall that curves gently warns, bowed out or in', () => {
+  for (const [what, wall] of [
+    ['bowed out by 2 mm', bow(60, 2)],
+    ['bowed out by half a millimetre', bow(60, 0.5)],
+    ['bowed in by half a millimetre', (x) => -bow(60, 0.5)(x)],
+  ])
+    for (const pieces of [24, 96]) {
+      const found = judged({ long: 60, pieces, frontPieces: 96, wall, front: (x) => wall(x) + bow(60, 1)(x) });
+      assert.deepEqual(
+        found.map((x) => `${x.level} ${x.code}`),
+        ['warn print.ledge'],
+        `a wall ${what}, in ${pieces} pieces:\n${said(found)}`,
+      );
+      assert.ok(Math.abs(found[0].values.reach - 1) <= 0.02, `a wall ${what}, in ${pieces} pieces:\n${said(found)}`);
+    }
+});
+
+test('a lip held at its two ends is a bridge when they are near enough, and a ledge when no line reaches', () => {
+  // (a half-moon cut into a wall, its roof's front edge straight from tip to tip: lines run across it from side to side)
+  for (const pieces of [4, 24, 96]) {
+    const roof = (long) => judged({ long, pieces, frontPieces: 1, wall: (x) => -bow(long, 1)(x), front: () => 0 });
+    assert.deepEqual(
+      roof(4).map((x) => `${x.level} ${x.code}`),
+      ['pass print.bridge'],
+      `4 mm across, in ${pieces} pieces`,
+    );
+    const wide = roof(60);
+    assert.deepEqual(
+      wide.map((x) => `${x.level} ${x.code}`),
+      ['warn print.ledge'],
+      `60 mm across, in ${pieces} pieces`,
+    );
+    assert.ok(Math.abs(wide[0].values.reach - 1) <= 0.02);
+  }
+});
+
+// A flat underside as a grid of squares, `held` where its edges lie on one of some lines
+const grid = (x0, y0, x1, y1, step) => {
+  const faces = [];
+  for (let x = x0; x < x1 - 1e-9; x += step)
+    for (let y = y0; y < y1 - 1e-9; y += step)
+      faces.push([
+        [x, y, 0],
+        [x, y + step, 0],
+        [x + step, y + step, 0],
+        [x + step, y, 0],
+      ]);
+  return faces;
+};
+const onLine = (k, at) => (a, b) => Math.abs(a[k] - at) < 1e-9 && Math.abs(b[k] - at) < 1e-9;
+
+test('what is held from two sides stays a bridge, however it is cut: a slot, a strap to a post, one too wide', () => {
+  for (const step of [2, 1, 0.5]) {
+    const walls = (long) => (a, b) => onLine(0, 0)(a, b) || onLine(0, long)(a, b);
+    assert.equal(ledges(grid(0, 0, 4, 20, step), walls(4)), 0, `a 4 mm slot in ${step} mm squares`);
+    assert.equal(ledges(grid(0, 0, 8, 20, step), walls(8)), 0, `an 8 mm slot in ${step} mm squares`);
+    assert.ok(Math.abs(widest(grid(0, 0, 8, 20, step), walls(8)) - 8) < 0.01);
+  }
+  // a strap 2 mm wide from a wall at x = 0 to a round post 1.05 mm in radius, 5 mm off: its end lies round the post
+  for (const n of [4, 16, 64]) {
+    const round = Array.from({ length: n + 1 }, (_, i) => {
+      const y = -1 + (2 * i) / n;
+      return [5 - Math.sqrt(1.05 ** 2 - y ** 2), y, 0];
+    });
+    const strap = round.slice(0, -1).map((a, i) => [[0, a[1], 0], a, round[i + 1], [0, round[i + 1][1], 0]]);
+    const reach = ledges(strap, (a, b) => onLine(0, 0)(a, b) || (a[0] > 3 && b[0] > 3 && a[0] !== b[0]));
+    assert.equal(reach, 0, `the strap's end in ${n} pieces`);
+  }
+});
+
+test('a recess 2 mm deep and 60 mm long is a ledge: its two ends are too far apart to lay a line between', () => {
+  const held = (long) => (a, b) => onLine(1, 0)(a, b) || onLine(0, 0)(a, b) || onLine(0, long)(a, b);
+  for (const step of [1, 0.5]) {
+    assert.ok(Math.abs(ledges(grid(0, 0, 60, 2, step), held(60)) - 2) < 1e-6, `${step} mm squares`);
+    assert.equal(ledges(grid(0, 0, 5, 2, step), held(5)), 0, `5 mm long, ${step} mm squares`);
+  }
 });

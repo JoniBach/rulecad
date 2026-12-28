@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace, object, BOX } from './helpers.mjs';
+import { workspace, object, testDesign, BOX } from './helpers.mjs';
 
 test('a raw number in a design fails the check', () => {
   const { ws, cad, done } = workspace();
@@ -116,6 +116,56 @@ test('a check reads the object against its schema first; a measurement with no r
       'check',
       'demo/plain',
     );
+  } finally {
+    done();
+  }
+});
+
+test("a support drawn nearer than half the printer's support gap is warned of, and in place it fails", () => {
+  const { ws, cad, done } = workspace();
+  try {
+    const size = (value, rule) => ({ value, unit: 'mm', rule });
+    const slab = (more) =>
+      object(
+        ws,
+        'demo/slab',
+        {
+          uses: ['x1c'],
+          variables: {
+            wide: size(40, 'Both ways'),
+            high: size(10, 'Where the slab starts'),
+            thick: size(2, 'The slab'),
+            gap: size(0.05, 'Between the pad and the slab'),
+          },
+          ...more,
+        },
+        testDesign('slab-on-pad'),
+      );
+    const said = () =>
+      cad
+        .findings('check', 'demo/slab', '--json')
+        .filter((x) => x.code === 'print.breakaway' || x.level === 'warn' || x.level === 'fail');
+    slab({ parts: { slab: {}, pad: { role: 'support' } } });
+    const near = said();
+    assert.deepEqual(
+      near.map((x) => [x.level, x.code]),
+      [['warn', 'print.breakaway']],
+    );
+    assert.ok(Math.abs(near[0].values.drawn[0] - 0.05) < 1e-3 && near[0].values.gap === 0.2);
+    cad('set', 'demo/slab', 'gap=0.2');
+    assert.deepEqual(
+      said().map((x) => [x.level, x.code]),
+      [['pass', 'print.breakaway']],
+    );
+    // two parts printed in place, 0.07 mm apart: no support comes out from between them, however near they are
+    slab({ parts: { slab: {}, pad: {} }, printInPlace: true });
+    for (const gap of [0.07, 0.2]) {
+      cad('set', 'demo/slab', `gap=${gap}`);
+      assert.ok(
+        said().some((x) => x.level === 'fail' && x.code === 'inplace.support' && x.values.was === 'print.breakaway'),
+        `${gap} mm apart`,
+      );
+    }
   } finally {
     done();
   }

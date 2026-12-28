@@ -28,10 +28,10 @@ export const codes = {
     fix: 'Nothing to do: a note of what is printed with the first layers.',
   },
   'print.breakaway': {
-    levels: ['pass'],
+    levels: ['pass', 'info', 'warn'],
     meaning:
-      'Undersides held by a breakaway support drawn into the model, with the gap the printer needs to snap it off.',
-    fix: 'Nothing to do: snip the support off after printing.',
+      'Undersides held by a breakaway support drawn into the model, with the gap drawn and the gap the printer needs to snap it off. It warns when the two are drawn nearer than half that gap: they print joined. A note says the same of two parts printed together, neither a support.',
+    fix: "Snip the support off after printing. If it warns, draw the support the printer's full gap (printer.support_gap) under the part, or touching it if the two should be one.",
   },
   'print.bridge': {
     levels: ['pass', 'warn'],
@@ -79,7 +79,7 @@ export const codes = {
   'print.ledge': {
     levels: ['warn'],
     meaning:
-      'A flat underside that reaches out past what holds it, held at one side only, further than the printer can lay a line on nothing.',
+      'A flat underside that reaches out past what holds it, held at one side only (or at ends too far apart to bridge), further than the printer can lay a line on nothing.',
     fix: 'Shorten the ledge, chamfer it to the printer.overhang angle, or support it.',
   },
   'print.mid-air': {
@@ -106,8 +106,8 @@ export const codes = {
   'print.pieces': {
     levels: ['pass', 'warn'],
     meaning:
-      'How many separate pieces the model is, its breakaway supports left out: pieces loose from the main one print as loose parts.',
-    fix: 'Join the loose pieces to the part if they should be one, or print them as parts of their own.',
+      'How many separate pieces the model is, its breakaway supports left out: pieces loose from the main one print as loose parts, and pieces drawn nearer than half a support gap, one over the other, print joined.',
+    fix: "Join the loose pieces to the part if they should be one, or print them as parts of their own. Draw pieces that print joined touching, or the printer's full gap (printer.support_gap) apart.",
   },
   'print.unsliced': {
     levels: ['info'],
