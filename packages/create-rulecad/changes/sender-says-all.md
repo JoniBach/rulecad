@@ -9,3 +9,7 @@ bump: patch
   the summary first: the sender left before the pipe had taken them. It now ends once they are written. The arm's and
   the leg's sender are the same file. A workspace made earlier keeps its own copy: replace `process.exit(0)` in the
   dry-run part of `send.mjs` with an `else` round what follows it, or copy the file from a new workspace.
+
+### Printed sizes that moved
+
+- None.
