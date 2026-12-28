@@ -4,11 +4,9 @@ Part of [the `cad` reference](../README.md): what to buy and print, the order it
 and services.
 
 <!-- contents -->
-
 **Contents**
 
 - [Building it](#building-it)
-
 <!-- /contents -->
 
 ## Building it
@@ -44,7 +42,7 @@ it.
   A `fasten` names its screws on the step where its parts are both there, with the key that turns them and how tight:
   its `torque`, or half what the seat under the head takes. A screw in a thread in plastic is held to half what the
   thread is estimated to strip at (`2. bracket goes on: bracket fastened to base (2 × M3x10 cap) with a 2.5 mm hex
-key, to 0.12 N m at most (half what the seat takes)`).
+  key, to 0.12 N m at most (half what the seat takes)`).
 
   `--json` gives each as `{ fit, fastener, count, key, tighten: { torque, given } }` (with `thread: true` where the
   thread sets the torque, `load: true` where the joint's load does), and the build page shows the same.
@@ -55,7 +53,6 @@ key, to 0.12 N m at most (half what the seat takes)`).
   what it's fastened into, a bearing before its shaft, and a nut trapped by a wall before the neighbour that traps it.
 
   A part goes on along a straight line that clears everything already there; which line comes from the part as drawn.
-
 - `cad order` on a **frame** (an assembly with `joins`) gives its build from bars to a square frame, in numbered steps:
   1. **Cut** the beams: each mark's count and length, the bars to buy and the cuts on each (the cut list).
   2. **Drill and tap** each mark as its cut-and-drill sheet shows (each mark's work and its sheet's file).
@@ -67,7 +64,6 @@ key, to 0.12 N m at most (half what the seat takes)`).
      Of two bays that share a post, the first found is a side and the other is squared once the frame is joined. A bay
      whose beams meet only through a post (the top and bottom rings of a corner-post box) is never a side, and is
      squared with the rest once every join is made, so the box is square in plan as well as on its upright faces.
-
   4. **Nuts to load, heads slid in**: every blind join's head and every slot nut needs a way into its slot at the step
      that puts it there: an end of the slot that nothing has closed yet (a join on that end, or an item placed there)
      and nothing already in the slot between it and that end (a head, a nut). A beam going on slides along the slots
@@ -76,18 +72,17 @@ key, to 0.12 N m at most (half what the seat takes)`).
      A slide-in nut that a join would close in is loaded on a step of its own just before the first join made of those
      on its way (`frame.preload`), where that leaves every head its way; else at the first later step where it has a
      way (`7. Load 2 × slot-nut-6-misumi-m4-slide-in into p1's back slot through its end b, for bracket, before cap1
-goes on`), else earlier.
+     goes on`), else earlier.
 
      A head with no way as its beam goes on (its slot closed at both ends by then, or running across the way the beam
      goes on) is slid into its slot on its own beforehand, and its join made with it in place (`Slide an M5x12 button
-screw into x3's back slot head first, through its end a, to 130 mm, for the blind join of m.a to x3.back@130,
-...`). Where no step gives one a way, the build is refused with the slot and what is in the way.
-
+     screw into x3's back slot head first, through its end a, to 130 mm, for the blind join of m.a to x3.back@130,
+     ...`). Where no step gives one a way, the build is refused with the slot and what is in the way.
   5. **Joins**: the beams in no side go on one at a time in the assembly's order, each joined to what is there. A
      side goes on as one only where it can: the heads of its blind joins to the frame slide along slots that all run
      one way, each with a way in from the end that leads. Where it can't, its beams go on one at a time on the frame
      instead, and the build says why (`The bay of p3, p4, x2 and x4 is built on the frame, not flat: the heads of its
-joins to the frame go into slots that run different ways (...)`).
+     joins to the frame go into slots that run different ways (...)`).
   6. **Square the frame**: the diagonals of each bay no side squared, then the joins tightened.
   7. **Mount** the rest in the assembly's order, with their fastenings; copies of one thing in a row are one step. A
      part that a beam would stand over the screws of goes on before that beam, once the beams it fastens to are
@@ -101,17 +96,16 @@ joins to the frame go into slots that run different ways (...)`).
   A slide-in nut in a stretch of slot that joins close at both ends (`frame.nut`) is shut in by whichever of the two
   joins is made second, in any order: the build is refused, naming the slot, the nuts, the two joins, and the nut that
   goes in through the opening (`frame/box: x1's top slot: 2 slide-in nuts (...) for plate would be shut in between the
-blind join of x1.a to p1.back@30 and the blind join of x1.b to p2.front@30: ...: give "nut": "drop-in"`), and
+  blind join of x1.a to p1.back@30 and the blind join of x1.b to p2.front@30: ...: give "nut": "drop-in"`), and
   `cad order` exits 1.
 
   `--json` adds `frame`: `{ steps: [{ n, kind, text, lines, items, joins, shown, now, dir }], sides, notFlat, bays,
-torques, stuck }`, kind one of `cut`, `drill`, `side`, `join`, `load`, `square`, `mount`; `shown` is what is in view
+  torques, stuck }`, kind one of `cut`, `drill`, `side`, `join`, `load`, `square`, `mount`; `shown` is what is in view
   at that step (the side on the bench, or the frame so far) and `now` what goes on in it. `--preview` draws each step
   that shows something, numbered as the build is.
 
   The build page shows the same as "Building the frame", its one sequence of steps (each a button that shows that step
   in the viewer), with the torques and the diagonals as tables.
-
 - `assembly.order` is `cad check`'s finding on it, with the count of `cad order`'s steps (a frame's build from bars to
   square where the assembly has joins, failing where that build is refused; `fasten.access` names the same steps, and
   none of a build that is refused): a part no order can reach fails by name, and a part sealed inside another too.
@@ -119,7 +113,6 @@ torques, stuck }`, kind one of `cut`, `drill`, `side`, `join`, `load`, `square`,
   A fit can say where a screw is driven from with `"access": "<item>.<anchor>"`, the anchor's z pointing out along the
   screw: whatever stands on that line goes on after the screw, and if it has to go on first the screw can't be reached
   at all. Works on an assembly's own items; a component (an assembly used as an item) goes on as one step.
-
 - `cad plates <project>/<assembly>`: every printed part laid out on beds, in its print orientation (as it's drawn),
   grouped by material and filament so each plate is one plastic and one colour change (a part in its own
   `"material"`, PETG in a PLA project, goes on a plate named `<assembly>-petg-<filament>-<n>`; `packed.material` in
@@ -135,7 +128,6 @@ torques, stuck }`, kind one of `cut`, `drill`, `side`, `join`, `load`, `square`,
   item's `fitting` with `"pose": "print"`, laid as each prints, and a levelling foot's pad beside its body. A frame's
   jigs (`cad beams --jigs`, below) are written beside them on plates of their own, in the project's plastic
   (`--no-jigs` leaves them).
-
 - `cad kit <project>/<assembly>`: one folder to build it from without opening the model,
   `exports/<project>/<assembly>-kit/`, to hand to someone else. It holds:
   - `README.md`: what the checks say, what to buy, what to print with each plate's material, grams and minutes, the
@@ -153,7 +145,6 @@ torques, stuck }`, kind one of `cut`, `drill`, `side`, `join`, `load`, `square`,
   rule set does: the workspace keeps every rule its designs depend on.
 
   `cad kit` says which sets it copied (`copied` in `--json`).
-
 - `cad list <project>/<assembly>` lists the beams' **cut list** after the bought parts: each mark (beams that are the
   same, one profile, length and set of operations, share a mark, A, B, C), its count, grams each and work, then each
   profile's lengths to cut, the bars to buy in the lengths it is sold in, and the cuts on each bar in order with its
@@ -168,7 +159,6 @@ torques, stuck }`, kind one of `cut`, `drill`, `side`, `join`, `load`, `square`,
   where the parts list groups the beams by it (`mark A: profile-2020-misumi-hfs5 x 300 mm`, x8). The link carries each
   mark's cut-and-drill sheet as a view of a **Beams** tab, and a beam picked in the model offers its own
   (`Sheet A ›`).
-
 - `cad frame <project>/<assembly>`: a generated frame (`"frame": { "kind" }`, [A frame from a size](frame-sizing.md#a-frame-from-a-size)): its inside
   and outside, its beams by length, its joins and its ends. `--expand` writes them into the assembly to edit by hand;
   `--json` gives the same as data.
@@ -200,7 +190,6 @@ torques, stuck }`, kind one of `cut`, `drill`, `side`, `join`, `load`, `square`,
   A tapped end no guide can be drawn for gives a `jig.tap` warning in place of its guide. `--json` gives the same,
   `--preview` a picture of the plate. The jigs are `@rulecad/frames`' (`drillGuideModel`, `tapGuideModel`,
   `lengthStopModel`, `squareCornerModel`).
-
 - `cad wires <project>/<assembly>`: the wiring sheet, printed and written to `exports/<project>/<assembly>.wiring.md`
   (`cad machine` writes it too): each wire's length through every pose with its service loop, gauge, colour,
   connectors and board pins. Wires also show faint along their routes in `cad preview` and in the link, moving with
@@ -211,7 +200,6 @@ torques, stuck }`, kind one of `cut`, `drill`, `side`, `join`, `load`, `square`,
 
   The Rules panel lists **predicted against measured**: the ledger `cad measured` writes, each with its ratio, and
   what the checks predict that nobody has measured yet.
-
 - A link for an assembly with a `task` lets the page move the machine: see "Things that move" in the viewer's README.
   It carries the newest step file `cad plot` wrote for this assembly (`--steps <file>` for another, `--no-steps` for
   none). A step file for other joints is refused by name.
@@ -237,7 +225,6 @@ torques, stuck }`, kind one of `cut`, `drill`, `side`, `join`, `load`, `square`,
   opening and is made for the slot in the clip's thread (drop-in, then roll-in, hammer, t-bolt; a 2020's M5 takes a
   roll-in), as a bay's beams are shut at both ends by the beams across them and a slide-in nut could not reach the
   clip (`frame.nut`). `"load"` (N) is the load each clip is sized for.
-
 - `cad check` says `panel.size` (its sheet, size, mass and how many clips hold it) and `panel.thickness` (a warning
   where the sheet is not commonly stocked in that thickness), with each clip's own findings.
 - With `"door": { "hinge": "z1" }` the panel is a door. It stands off the faces by the hinge's frame leaf, a head and
@@ -251,7 +238,6 @@ torques, stuck }`, kind one of `cut`, `drill`, `side`, `join`, `load`, `square`,
   The holes the screws pass are cut in the door. `cad check --sweep` turns the door through its range: on its own,
   nothing collides. With its latch shut, the door hits the latch within its first degree, so the sweep also tries the
   door 0.5° off shut (`latch_probe`), finer than its steps, and fails there by name.
-
 - In a mechanism, a beam placed by its ends is the frame: what is screwed to it is held (`assembly.loose`).
 
 **Services on a frame.** A bought board or supply with `"mount"` sits on a printed mount at an address on a beam's
@@ -272,11 +258,10 @@ slotted face, its holes read from its own rule set (@rulecad/frames' README, Ser
   A board's go down through its drilled holes (held to the drilled clearances) into pilots on the mount. Refused by
   name: a mount on what is not a bought board or supply, a set with no `mount_holes`, an address that is not on a
   slotted face, an item with both `at` and `mount`.
-
 - `cad check` says `service.mount` for each, with the mount's own findings (`fitting.device`, `fitting.head`, its
   grams and margin).
 - A wire's `via` may hold a run along a slot: `{ "along": "rail.front", "from": 300, "to": 60, "pitch": 100,
-"cable": 6 }`, its ends in mm from the beam's end a. Printed cable clips snap into the slot at each end and no more
+  "cable": 6 }`, its ends in mm from the beam's end a. Printed cable clips snap into the slot at each end and no more
   than `pitch` apart (`<wire>-clip`, `<wire>-clip-2`, ...), each held by a fit that fastens, and the wire is routed
   through them, so its length follows the beam. `wire.run` says the run's length and its clips, and `wire.length`
   the part of the wire along the slot and how many clips hold it. A run past the beam's end is refused by name.

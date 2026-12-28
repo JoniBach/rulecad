@@ -320,7 +320,7 @@ export const codes = {
   'magnet.wall': {
     levels: ['pass', 'info', 'warn', 'fail'],
     meaning:
-      "The hoop stress a pressed magnet puts in its pocket's wall, against the strength of a part whose material has one.",
+      "The hoop stress a pressed magnet puts in its pocket's wall, against the part's strength where one is known.",
     fix: 'A thicker wall, a looser press, or crush ribs.',
   },
   'nutPocket.drawn': {

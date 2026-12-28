@@ -353,7 +353,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `magnet.pull` | info | A magnet's pull touching steel, and across the gap given (an estimate). | Nothing to do: a figure to read. |
 | `magnet.pullout` | pass, info, warn, fail | Whether a magnet pulls out of its pocket under its own pull: held by the floor, its press, or its glue. | A tighter press, crush ribs, glue, or the steel on the far side of the floor. |
 | `magnet.tolerance` | info | Magnets are sold within a tolerance as large as the press: a small one may drop in loose, a large one split it. | Use crush ribs (fit 'ribs') to take up the tolerance. |
-| `magnet.wall` | pass, info, warn, fail | The hoop stress a pressed magnet puts in its pocket's wall, against the strength of a part whose material has one. | A thicker wall, a looser press, or crush ribs. |
+| `magnet.wall` | pass, info, warn, fail | The hoop stress a pressed magnet puts in its pocket's wall, against the part's strength where one is known. | A thicker wall, a looser press, or crush ribs. |
 | `nutPocket.drawn` | info | How a nut pocket is drawn: across the flats and deep, from the nut's figures. | Nothing to do: the sizes to check on a test print. |
 | `nutPocket.printable` | pass | How a nut pocket prints in its direction: open above, or a roof that rises at 45°. | Nothing to do. |
 | `nutPocket.proud` | warn | The nut stands proud of a pocket shallower than the nut. | Deepen the pocket to the nut's height, or leave it if proud is wanted. |

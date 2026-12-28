@@ -1721,22 +1721,22 @@ shoulder, and the elbow's home switch stops it at 160° of fold. At 160° of fol
 160 mm and 115 mm reach in to 65 mm, inside the near edge at 70. Shorter forearms leave the near edge out of reach:
 115 mm is the shortest that works. These are the `upper` and `fore` rules in the rule set below.
 
-| Links (mm) | Far corner          | Slowest speed (motor at 240 rpm)                        |
-| ---------- | ------------------- | ------------------------------------------------------- |
-| 150 + 110  | 93% of full stretch | 31 mm/s                                                 |
-| 155 + 115  | 90%                 | 39 mm/s                                                 |
-| 160 + 115  | 88%                 | 41 mm/s (51 at 300 rpm)                                 |
-| 170 + 120  | 83%                 | 38 mm/s (slower again: the shoulder's limit takes over) |
+| Links (mm) | Far corner | Slowest speed (motor at 240 rpm) |
+|---|---|---|
+| 150 + 110 | 93% of full stretch | 31 mm/s |
+| 155 + 115 | 90% | 39 mm/s |
+| 160 + 115 | 88% | 41 mm/s (51 at 300 rpm) |
+| 170 + 120 | 83% | 38 mm/s (slower again: the shoulder's limit takes over) |
 
 ### The elbow, from the numbers
 
 Three ways to turn the elbow:
 
-|                  | Elbow motor                              | Step at the pen                                         | What it adds                                                                                                   |                                      |
-| ---------------- | ---------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| Direct           | NEMA 17 on the joint, no gears           | 0.225° × 115 mm = 0.45 mm at 1/8 step                   | 280 g                                                                                                          | over the 0.3 mm budget from one term |
-| Belt to the base | Motor at the base, a belt up to a pulley | depends on the ratio: 3:1 at most from pulleys that fit | No belt in the catalogue yet; the elbow couples to the shoulder and the sag of the belt is an error of its own | later                                |
-| Geared           | 17HS4401 through the 38:1 gearbox        | 0.0059° × 115 mm = 0.012 mm at 1/8 step                 | 280 g; the gearbox's play and twist                                                                            | the choice                           |
+| | Elbow motor | Step at the pen | What it adds | |
+|---|---|---|---|---|
+| Direct | NEMA 17 on the joint, no gears | 0.225° × 115 mm = 0.45 mm at 1/8 step | 280 g | over the 0.3 mm budget from one term |
+| Belt to the base | Motor at the base, a belt up to a pulley | depends on the ratio: 3:1 at most from pulleys that fit | No belt in the catalogue yet; the elbow couples to the shoulder and the sag of the belt is an error of its own | later |
+| Geared | 17HS4401 through the 38:1 gearbox | 0.0059° × 115 mm = 0.012 mm at 1/8 step | 280 g; the gearbox's play and twist | the choice |
 
 The geared elbow uses the shoulder's gearbox unchanged, so the sun, the planets and the output ring are the same prints
 and the same bench test measures both. Its motor is the shoulder's too: a 17HS4401 on the same `v.motors` mount, so one
@@ -2868,14 +2868,14 @@ The base plate has four corner holes and bolts flat on a bench or against a wall
 
 The task is a box of points in front of the arm, 80 mm deep and 120 mm tall, with a payload of 100 g at the tool. The arm is planar, so the box is one plane thick. The assembly writes it as a volume with the plane's depth given, `"y": [-56.6, -56.6]`: the tool's plane is 56.6 mm out from the wall, the height of the forearm's middle above the base plate in chapter 12's stack.
 
-|                               | Drawing (chapter 12)                               | Lifting (this chapter)                                                                |
-| ----------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Load on the shoulder          | 0.22 N m of pen drag, inertia and bias, no gravity | 0.99 N m, the arm's own weight and 100 g, at the worst of its range                   |
-| Shoulder motor at 0.5 A, 12 V | 7.3 times over                                     | 1.6 times over: under the 2 times the check asks for                                  |
-| Current                       | 0.5 A a coil                                       | 0.8 A a coil for the shoulder, 2.6 times over; the elbow stays at 0.5 A               |
-| What the links do             | 0.3 N of drag sideways, about 0.02 mm              | 6.6 N of weight in their plane: the tool drops 2.1 mm, the biggest term in the budget |
-| What the 6800 sees            | The pen's drag                                     | 0.189 N m of tipping and 6.6 N across it: 33 N equivalent, against 925 N              |
-| The budget                    | 0.3 mm                                             | 2.5 mm: a gripper, not a pen                                                          |
+| | Drawing (chapter 12) | Lifting (this chapter) |
+|---|---|---|
+| Load on the shoulder | 0.22 N m of pen drag, inertia and bias, no gravity | 0.99 N m, the arm's own weight and 100 g, at the worst of its range |
+| Shoulder motor at 0.5 A, 12 V | 7.3 times over | 1.6 times over: under the 2 times the check asks for |
+| Current | 0.5 A a coil | 0.8 A a coil for the shoulder, 2.6 times over; the elbow stays at 0.5 A |
+| What the links do | 0.3 N of drag sideways, about 0.02 mm | 6.6 N of weight in their plane: the tool drops 2.1 mm, the biggest term in the budget |
+| What the 6800 sees | The pen's drag | 0.189 N m of tipping and 6.6 N across it: 33 N equivalent, against 925 N |
+| The budget | 0.3 mm | 2.5 mm: a gripper, not a pen |
 
 The shoulder has to hold the arm up, and the way to read that is the worst pose: the arm stretched forward with its elbow up, the tool at the box's far side, the masses all as far out as they get. `motor.torque` looks at each loaded joint with its motor run through its range, and at each pose of the assembly. The assembly is drawn in that far pose (named `reach`), so that sweep passes through it. The shoulder needs 0.993 N m and has 2.56 N m at 0.8 A on 12 V through the 38:1 gearbox: 2.58 times over. The kit's other torque figure, `motor.accel`, is worked out across all the box's sampled points: at the worst of them there is still 0.089 N m left at the motor to accelerate with.
 
@@ -2887,12 +2887,12 @@ The motor checks weigh the arm as it is drawn, so the assembly declares no masse
 
 `motor.holds` passes the shoulder and the elbow with the power off, for the same reason as chapter 11: the 38:1 compound planetary is about 47% efficient forwards, and a train under 50% can't be turned backwards from the output (efficiency backwards is 2 minus one over the forward efficiency). That 47% is an estimate of a printed gearbox, though, and printed gears run in. What matters is how far the real figure can move before the arm falls, and the numbers say by a long way:
 
-| Real efficiency    | Backward efficiency | Back at the motor          | Against the 0.025 N m detent         |
-| ------------------ | ------------------- | -------------------------- | ------------------------------------ |
-| 47% (the estimate) | under 0             | 0, it can't turn backwards | holds                                |
-| 60%                | 33%                 | 0.009 N m                  | holds, 2.9 times over                |
-| 75%                | 67%                 | 0.017 N m                  | holds, 1.4 times over                |
-| 85%                | 82%                 | 0.022 N m                  | holds, 1.2 times over: near the edge |
+| Real efficiency | Backward efficiency | Back at the motor | Against the 0.025 N m detent |
+|---|---|---|---|
+| 47% (the estimate) | under 0 | 0, it can't turn backwards | holds |
+| 60% | 33% | 0.009 N m | holds, 2.9 times over |
+| 75% | 67% | 0.017 N m | holds, 1.4 times over |
+| 85% | 82% | 0.022 N m | holds, 1.2 times over: near the edge |
 
 The back torque there is the shoulder's 0.993 N m worst load through 38:1, times the backward efficiency: the motor's own detent torque, 0.025 N m (the catalogue's figure, an `estimate`), carries it even if the gears run much freer than anything printed is likely to. The elbow, 0.196 N m through the same box against the 17HS4401's 0.025 N m detent, holds by the same arithmetic nearly six times over at 85%: the bigger motor's detent leaves more in hand there than the NEMA 14's 0.008 N m did.
 
@@ -2902,7 +2902,7 @@ Three things could hold the arm with the power off: the gears' friction, a count
 
 A compliant gripper holds what it's given by a servo's force and the friction at its jaws, with no hinge to wear or backlash to take up. The gripper replaces the pen holder in the forearm's yoke, on the same two M3 screws, printed flat in PETG with its 16 mm width (the yoke's slot) as the height of every wall.
 
-It has a palm and two fingers. Each finger is a long leaf with rounded ends and a tapered middle, carrying a stiff back that ends in a jaw reaching inward; the leaf's root grows from an arm off the palm. The servo stands on the palm with its shaft pointing down into the print, and its double-arm horn turns _in the plane of the leaves_, halfway up their width. That detail is the point of the design: a horn on top of the print, pushing on lugs that stand up from the fingers, twists each finger about its long leaf with a couple the leaf can't resist. A leaf 1 mm thick and 16 wide has almost no torsional stiffness (0.2 N m of twist at 5 N and 40 mm would turn it most of a radian). With the horn at the leaves' mid-plane there's no twist to resist.
+It has a palm and two fingers. Each finger is a long leaf with rounded ends and a tapered middle, carrying a stiff back that ends in a jaw reaching inward; the leaf's root grows from an arm off the palm. The servo stands on the palm with its shaft pointing down into the print, and its double-arm horn turns *in the plane of the leaves*, halfway up their width. That detail is the point of the design: a horn on top of the print, pushing on lugs that stand up from the fingers, twists each finger about its long leaf with a couple the leaf can't resist. A leaf 1 mm thick and 16 wide has almost no torsional stiffness (0.2 N m of twist at 5 N and 40 mm would turn it most of a radian). With the horn at the leaves' mid-plane there's no twist to resist.
 
 Each tip of the horn presses on a flat cut into the outer face of a finger, pushing it inward. Because the two arms of a double horn are diametrically opposed, one tip presses on the upper finger in front of the servo's axis and the other tip presses on the lower finger behind it. So the two fingers aren't mirror images: the upper leaf ends ahead of the axis and the lower leaf ends behind it, on different lengths along the palm. Both leaves are 50 mm long, and on the far side of their contact each finger is a rigid back carrying its jaw. A horn with its contact in the plane of the fingers, on its outer face, and no lugs or links: it's the simplest way found here to close two jaws with one rotating arm, and its cost is that the two fingers aren't equal.
 
@@ -3777,13 +3777,13 @@ The closing check moves the fingers as stiff pieces on slides because the kit mo
 
 Lifting wants a Z, the tool up and down, and on a flat arm a Z is the only way to pick something up: the arm of chapter 12 can only reach sideways. There are two places to put it, and the numbers choose between them. Say the tool end weighs 250 g and the arm all told 1.3 kg:
 
-|                          | Z at the wrist                                                              | Z at the base                                                                                                                                                                                      |
-| ------------------------ | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| What the screw lifts     | The gripper, the payload and the carriage: about 250 g, 2.5 N               | The whole arm: motors, gears, links and tool, 1.3 kg, 13 N                                                                                                                                         |
-| What it adds at the tool | About 300 g on the end of a 275 mm arm (steel rods and screw, frame, motor) | Nothing at the tool; the arm is unchanged                                                                                                                                                          |
-| What it costs            | 0.9 N m more on the shoulder of an upright arm, and sag at the wrist        | A column as tall as the travel, with the arm's whole tipping moment carried on two LM8UUs: the 1.3 kg at 150 mm is 2 N m, four times what the wrist's screw ever sees, and 8 mm rods flex under it |
-| What it leaves unchanged | The arm's links and joints, calibrated as they are                          | Nothing                                                                                                                                                                                            |
-| The choice               | Wrist: it lifts a fifth of the mass and needs no new structure              |                                                                                                                                                                                                    |
+| | Z at the wrist | Z at the base |
+|---|---|---|
+| What the screw lifts | The gripper, the payload and the carriage: about 250 g, 2.5 N | The whole arm: motors, gears, links and tool, 1.3 kg, 13 N |
+| What it adds at the tool | About 300 g on the end of a 275 mm arm (steel rods and screw, frame, motor) | Nothing at the tool; the arm is unchanged |
+| What it costs | 0.9 N m more on the shoulder of an upright arm, and sag at the wrist | A column as tall as the travel, with the arm's whole tipping moment carried on two LM8UUs: the 1.3 kg at 150 mm is 2 N m, four times what the wrist's screw ever sees, and 8 mm rods flex under it |
+| What it leaves unchanged | The arm's links and joints, calibrated as they are | Nothing |
+| The choice | Wrist: it lifts a fifth of the mass and needs no new structure | |
 
 So the Z goes at the wrist, bolted into the forearm's yoke where the gripper goes, and on the drawing arm only: on the upright arm a wrist Z runs level, in and out from the wall, and adds to the shoulder's load instead of lifting anything. The motor is the small geared stepper, the 28BYJ-48: 30 g rather than the 190 g NEMA 14, because a 250 g load on an 8 mm lead needs only 3.2 N, the carriage's own 76 g with it. Everything turns on the lead's torque, `F = T × 2π × η / lead`: with an 8 mm lead the 28BYJ-48's 0.034 N m gives 15.9 N at about 59% (μ 0.2 on the nut, an `estimate` in the rule set, on the T8's 15° flanks at its 7 mm pitch diameter), 4.98 times over.
 
@@ -4386,13 +4386,13 @@ a bench says otherwise.
 
 ### From arm to leg, in the numbers
 
-|                              | The arm (chapter 12)                                       | The leg                                                        |
-| ---------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------- |
-| Joint axis                   | Vertical: gravity never loads a motor                      | Horizontal: gravity is the load                                |
-| Task                         | A pen's drag on paper, 0.3 N                               | The weight on the foot, 9.9 N on the stand                     |
-| Worst torque                 | 0.22 N m at the shoulder                                   | 0.608 N m at the knee, 0.198 N m at the hip                    |
-| Margin at the motor          | 8 times (shoulder, at 0.5 A)                               | 2.4 times at the knee, 7.5 times at the hip, at the same 0.5 A |
-| What decides the link length | Reach across a sheet, and how far the elbow's error swings | The lever on the foot: the shorter, the less torque            |
+| | The arm (chapter 12) | The leg |
+|---|---|---|
+| Joint axis | Vertical: gravity never loads a motor | Horizontal: gravity is the load |
+| Task | A pen's drag on paper, 0.3 N | The weight on the foot, 9.9 N on the stand |
+| Worst torque | 0.22 N m at the shoulder | 0.608 N m at the knee, 0.198 N m at the hip |
+| Margin at the motor | 8 times (shoulder, at 0.5 A) | 2.4 times at the knee, 7.5 times at the hip, at the same 0.5 A |
+| What decides the link length | Reach across a sheet, and how far the elbow's error swings | The lever on the foot: the shorter, the less torque |
 
 The same gearbox with a 17HS4401 at the hip and another at the knee: the motor the arm uses at both its joints, and the one on the
 bench (chapter 12). A NEMA 14 at the knee would be 90 g lighter, but it is a part to buy, and the 17HS4401 is in hand. A 1.5 kg robot
@@ -6220,6 +6220,7 @@ Said plainly, because a gait that passes these checks is not a robot that walks:
 
 `npm create rulecad -- --machine leg` starts a project from the leg and its stand, with the streamer and its sender. The trot streams through the streamer on a simulated Mega 2560 in the kit's tests, every step counted; a measured leg is not done yet.
 
+
 ## 15. Fixings: a bracket screwed on
 
 ![A shelf bracket screwed to its wall plate](https://raw.githubusercontent.com/JoniBach/rulecad/main/docs/gallery/examples-15-shelf.png)
@@ -6453,12 +6454,12 @@ insert and the nuts named with them.
 The design rule is the smallest part that carries its load about twice over. By hand, PLA at 39 MPa along the layers
 (`pla.strength`, from its maker's data sheet), 2 kg is 19.6 N:
 
-| Part          | Where it is worst                                                                                                    | Load                                 | Stress   | Margin     |
-| ------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | -------- | ---------- |
-| Bracket's web | At the foot, 23.6 mm in from the shelf's weight, a section 44 mm deep and 3 mm thick                                 | 463 N mm                             | 0.48 MPa | 81 times   |
-| Plate         | At the lowest post, 19 mm above its bottom edge, which bears on the wall; the top wall screw pulls 780 / 64 = 12.2 N | 232 N mm                             | 7.7 MPa  | 5 times    |
-| Front screws  | `fasten.load`                                                                                                        | 16.3 N of pull and a 266.7 N preload |          | 4.3 times  |
-| Back screws   | `fasten.load`                                                                                                        | 65.2 N of pull                       |          | 32.6 times |
+| Part | Where it is worst | Load | Stress | Margin |
+|---|---|---|---|---|
+| Bracket's web | At the foot, 23.6 mm in from the shelf's weight, a section 44 mm deep and 3 mm thick | 463 N mm | 0.48 MPa | 81 times |
+| Plate | At the lowest post, 19 mm above its bottom edge, which bears on the wall; the top wall screw pulls 780 / 64 = 12.2 N | 232 N mm | 7.7 MPa | 5 times |
+| Front screws | `fasten.load` | 16.3 N of pull and a 266.7 N preload | | 4.3 times |
+| Back screws | `fasten.load` | 65.2 N of pull | | 32.6 times |
 
 The web's section modulus is 3 × 44² / 6 = 968 mm³ and the plate's 20 × 3² / 6 = 30 mm³; each stress is the moment
 over it. The web is stressed along its layers, since it lies flat as it prints. The plate is the part the load sizes:
@@ -6646,7 +6647,7 @@ An address names a place on a beam: `p1.back@30` is the face of `p1` that looks 
   inside the post's slot under its lips, and an access hole across the post lets a hex key reach it. Nothing shows
   from outside, and the rail stays as long as the gap.
 - **Printed brackets.** The two bottom rails along y, `y1` and `y2`, are held by `bracket` joins with `"fitting":
-"printed"`: a corner bracket from `@rulecad/frames`, drawn from the profile's slot, sized from a 100 N load, on two
+  "printed"`: a corner bracket from `@rulecad/frames`, drawn from the profile's slot, sized from a 100 N load, on two
   M4 screws into slot nuts. Their nuts are `drop-in`, since those slots are closed at both ends by the time the
   brackets go on.
 - **Feet and caps.** A printed `foot` on each post's end `a`, screwed into the end's bore, which the post's own `ops`
@@ -6772,15 +6773,15 @@ The sweep moves the carriage from one end of its travel to the other, 0 to 99.5 
 
 Each printed part is sized from a named load to about twice the margin, where its load sizes it at all:
 
-| Part                 | Grams | Load it is sized for                                 | Margin                   |
-| -------------------- | ----- | ---------------------------------------------------- | ------------------------ |
-| Corner bracket (× 4) | 4.1   | 100 N across the rail at its screw                   | 3.06, by finite elements |
-| Carriage             | 23.6  | 50 N on its middle, between its bearings             | 6.04                     |
-| Motor plate          | 10.5  | 50 N along the beam at the shaft's height            | 4.95                     |
-| Rod holder (× 2)     | 17.6  | 50 N along the beam at the rods' height              | 24.3                     |
-| Foot (× 4)           | 7.0   | 250 N down the post, on the beam's 182.5 mm² section | 28.5                     |
-| End cap (× 4)        | 1.3   | none: pushed on                                      |                          |
-| Board plate          | 5.1   | its screws' seat: 1124 N under each head             |                          |
+| Part | Grams | Load it is sized for | Margin |
+|---|---|---|---|
+| Corner bracket (× 4) | 4.1 | 100 N across the rail at its screw | 3.06, by finite elements |
+| Carriage | 23.6 | 50 N on its middle, between its bearings | 6.04 |
+| Motor plate | 10.5 | 50 N along the beam at the shaft's height | 4.95 |
+| Rod holder (× 2) | 17.6 | 50 N along the beam at the rods' height | 24.3 |
+| Foot (× 4) | 7.0 | 250 N down the post, on the beam's 182.5 mm² section | 28.5 |
+| End cap (× 4) | 1.3 | none: pushed on | |
+| Board plate | 5.1 | its screws' seat: 1124 N under each head | |
 
 The bracket is the part its load sizes: thinner, it would bend past its margin. The others are sized by what they hold
 rather than what they carry: the carriage by its two bearings' pockets and the nut's bore, the holder by the 608
@@ -7104,7 +7105,7 @@ X1C's 256 mm. The cross beam needs its top slot alone, for the gussets and the b
 - **The posts' ends.** A tapped end of a printed beam becomes a fixing of the print. MISUMI's section has a 4.2 mm
   bore and names no printed end of its own, so standing up the end takes its screw in the bore's place: an M4 heat-set
   insert needs 4.95 mm of plastic round its middle and the section has 4, so it takes an M3 captive nut (`"end":
-"nut"`), slid in from the side 4.5 mm in from the end, its screw up the bore. The foot is drawn for that thread
+  "nut"`), slid in from the side 4.5 mm in from the end, its screw up the bore. The foot is drawn for that thread
   (`"thread": "M3"`), and its screw is an M3.
 - **The rest** is as in aluminium: the same joins, fittings, panels and board.
 
@@ -7199,10 +7200,10 @@ It checks with nothing failing and nothing warning, 1102 checks passing:
 
 The sag under the board, both ways:
 
-| Frame                           | Sag at `m1.top@50%`, joins' springs | Joins rigid | Allowed  |
-| ------------------------------- | ----------------------------------- | ----------- | -------- |
-| Aluminium, `case/aluminium`     | 0.000352 mm                         | 0.000223 mm | 0.361 mm |
-| Printed in PETG, `case/printed` | 0.009 mm                            | 0.007 mm    | 0.361 mm |
+| Frame | Sag at `m1.top@50%`, joins' springs | Joins rigid | Allowed |
+|---|---|---|---|
+| Aluminium, `case/aluminium` | 0.000352 mm | 0.000223 mm | 0.361 mm |
+| Printed in PETG, `case/printed` | 0.009 mm | 0.007 mm | 0.361 mm |
 
 The printed case sags about 26 times as much as the aluminium one: PETG's 1810 MPa along its layers (1540 standing)
 against the aluminium's 69972 makes each beam 38 to 48 times as soft (with each section's second moment), and the printed brackets' springs, the same in both,
@@ -7215,18 +7216,18 @@ bending under its ends and the joins giving.
 
 Each printed part is sized from a named load to about twice the margin, where its load sizes it at all:
 
-| Part                  | Grams                      | Load it is sized for                                 | Margin                   |
-| --------------------- | -------------------------- | ---------------------------------------------------- | ------------------------ |
-| Post, standing (× 4)  | 26.8                       | 50 N pulling a nut out of a slot                     | 3.07                     |
-| Rail, standing (× 8)  | 31.3 along x, 29.1 along y | 50 N pulling a nut out of a slot                     | 3.07                     |
-| Cross beam, lying     | 33.8                       | 100 N pulling a nut out of its slot                  | 4.2                      |
-| Corner bracket (× 16) | 4.5                        | 100 N across the rail at its screw                   | 3.09, by finite elements |
-| T gusset (× 2)        | 9.4                        | 100 N in its plane at its farthest screw             | 5.97, by finite elements |
-| Board mount           | 27.1                       | 50 N on the board at its farthest hole               | 4.62                     |
-| Fan mount             | 17.5                       | 50 N on the fan at its farthest hole                 | 5.65                     |
-| Panel clip (× 32)     | 1.6                        | 30 N pushing the panel out                           | 2.12                     |
-| Foot (× 4)            | 4.6                        | 250 N down the post, on the beam's 182.5 mm² section | 24.8                     |
-| End cap (× 4)         | 1.3                        | none: pushed on                                      |                          |
+| Part | Grams | Load it is sized for | Margin |
+|---|---|---|---|
+| Post, standing (× 4) | 26.8 | 50 N pulling a nut out of a slot | 3.07 |
+| Rail, standing (× 8) | 31.3 along x, 29.1 along y | 50 N pulling a nut out of a slot | 3.07 |
+| Cross beam, lying | 33.8 | 100 N pulling a nut out of its slot | 4.2 |
+| Corner bracket (× 16) | 4.5 | 100 N across the rail at its screw | 3.09, by finite elements |
+| T gusset (× 2) | 9.4 | 100 N in its plane at its farthest screw | 5.97, by finite elements |
+| Board mount | 27.1 | 50 N on the board at its farthest hole | 4.62 |
+| Fan mount | 17.5 | 50 N on the fan at its farthest hole | 5.65 |
+| Panel clip (× 32) | 1.6 | 30 N pushing the panel out | 2.12 |
+| Foot (× 4) | 4.6 | 250 N down the post, on the beam's 182.5 mm² section | 24.8 |
+| End cap (× 4) | 1.3 | none: pushed on | |
 
 The beams are sized by their slots, not their bending: the frame's highest stress is 0.04 MPa, in `x1`, 633 times
 under PETG's 23 MPa across its layers. The bracket and the clip are the parts their loads size; the

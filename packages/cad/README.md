@@ -13,7 +13,6 @@ from rules and checked as it turns. [The worked examples](EXAMPLES.md) build it 
 [the gallery](https://github.com/JoniBach/rulecad/blob/main/docs/guides/gallery.md) shows the rest.
 
 <!-- contents -->
-
 **Contents**
 
 - [Commands](#commands)
@@ -54,7 +53,6 @@ from rules and checked as it turns. [The worked examples](EXAMPLES.md) build it 
 - [Parts printed in place](#parts-printed-in-place)
 - [Checks](#checks)
 - [Stability](#stability)
-
 <!-- /contents -->
 
 ```sh
@@ -966,7 +964,6 @@ network. What it can do on each version of Node: [How designs run, Sandbox](docs
 
 It may import the files of its own project and these packages:
 <!-- ALLOWED -->`@jscad/modeling`, `@rulecad/shapes`, `@rulecad/flexures`, `@rulecad/gears`, `@rulecad/motors`,
-
 `@rulecad/frames`, `@rulecad/fixings`, `@rulecad/fea`, `@rulecad/topopt`, `@rulecad/robots`, `@rulecad/printcheck`,
 `@rulecad/fit`, `@rulecad/variables`, `@rulecad/keyboard-layout`, `@rulecad/versions`<!-- /ALLOWED -->.
 

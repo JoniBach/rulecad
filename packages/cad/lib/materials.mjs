@@ -153,9 +153,9 @@ export const assumedAmong = (list) => [...new Set(list.map((m) => m.assumed).fil
  */
 /**
  * What some drawn parts are judged in, taken as one body: the figures of the weakest of the materials they are made of.
- * A name nobody can read, or a plastic whose set gives no strength, is judged as the project's plastic, as the screw check
- * judges it, and a project's own that has no strength as PLA (or as `otherwise`). A metal named only by its class has no strength anybody can say, so where no
- * part has one, figures is null and `unknown` says so in words.
+ * A name nobody can read, or a plastic whose set gives no strength, is judged as the project's plastic, as the screw
+ * check judges it, and a project's own that has no strength as PLA (or as `otherwise`). A metal named only by its class
+ * has no strength anybody can say, so where no part has one, figures is null and `unknown` says so in words.
  * @param {{ leaf?: string, item?: string }[]} parts @param {ReturnType<typeof partMaterials>} materials
  * @param {JudgedIn} [otherwise] the figures taken where neither the part's material nor the project's gives any
  * @returns {{ figures: JudgedIn | null, unknown: string | null }}
