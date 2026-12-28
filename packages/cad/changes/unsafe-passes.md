@@ -18,6 +18,12 @@ bump: minor
   `shaft.slide` and `joint.running` warn and name the rule.
 - `joint.moment` holds two bearings named at one place to their rating where nothing tips them. It passed them at "NaN
   times over", whatever they were rated for.
+- **A screw's head, a washer or a nut seated on a large part no longer overlaps it by a hair.** With Manifold, a nut on
+  the face of a plate 150 mm wide failed "no parts overlap" by 0.017 mm³, over a depth of about a ten-thousandth of a
+  millimetre. The hardware was placed from a copy of the part rounded to a grid that grows with the part, and the overlap
+  check reads the part as it was drawn. Both now read the part as drawn. Nothing is let pass that was not before: a
+  nut drawn 0.02 mm into its part still fails. The hardware's place moves by up to a few thousandths of a millimetre
+  (#1001).
 - `shaft.hoop` gives its stress, the strength and the wall in `values` when it passes too.
 
 ### Printed sizes that moved

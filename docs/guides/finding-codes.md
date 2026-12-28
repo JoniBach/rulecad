@@ -360,6 +360,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `nutTrap.drawn` | info | How a nut slot is drawn: across the flats, along the screw and in from the face. | Nothing to do: the sizes to check on a test print. |
 | `nutTrap.printable` | pass | How a nut slot prints: open above, or a roof that rises from its flat. | Nothing to do. |
 | `nutTrap.side` | info | The slot's floor is flat and its roof is not: bring the screw in through the floor. | Bring the screw in through the floor, so it pulls the nut on to the flat. |
+| `pin.friction` | warn | The friction given for a snap pin is past the 0.6 printed plastic reaches on itself, so its forces may read high. | Measure the friction on the print, or give 0.6 at most. |
 | `pin.hole` | info | How a pin's hole or socket is drawn, and the clearance it rests on. | Nothing to do: the sizes to check on a test print. |
 | `pin.length` | pass | A pin's length against the parts it passes. | Nothing to do. |
 | `pin.mass` | info | A pin's mass. | Nothing to do: a figure to read. |
@@ -367,7 +368,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `pin.printed` | info | A printed pin's size is as close as the printer's. | Try the fit before relying on it. |
 | `pin.snap` | info | A snap pin's forces to push in and pull out, and the strain in its halves. | Nothing to do: figures to read. |
 | `pin.strain` | pass, info, fail | A snap pin's strain as it goes in, against its material's limit where that is known: over it the pin breaks. | A smaller barb, a longer slot, or a more flexible plastic, as the finding says. |
-| `pin.strength` | info, pass, warn, fail | What a pin carries across and along, against the load given and the margin asked. | A thicker pin, a stronger plastic, or less load; give load to have it checked. |
+| `pin.strength` | info, pass, warn, fail | What a pin carries across and along, against the load given and the margin asked. A warning too where a pull is not judged, as friction alone holds the barb. | A thicker pin, a stronger plastic, or less load; give load to have it checked. For a pull not judged, a friction measured on the print, or a square back. |
 | `pin.tolerance` | info | Filament is sold within a tolerance coarser than the fit asked. | Measure the reel the pin is cut from. |
 | `preload.force` | info | The clamp force a torque gives a screw, by its nut factor K. | Nothing to do: a figure to read. |
 | `preload.proof` | pass, warn, fail | A screw's preload against its proof load. | Tighten to less, or use a stronger class of screw. |
