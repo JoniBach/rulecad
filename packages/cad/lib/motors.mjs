@@ -18,6 +18,7 @@ import { feKey } from './fe-key.mjs';
 import { slowSolve } from './fe-note.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { peekRuleSet, resolve } from './rules.mjs';
+import { figuresFor } from './printer.mjs';
 import { partMaterials, judgedIn } from './materials.mjs';
 import { positive, within } from './ranges.mjs';
 import { solidFill } from './optimise.mjs';
@@ -1437,49 +1438,53 @@ function outlineWays(segs, hair, step) {
   return ways;
 }
 // Why a fit on a shaft is not judged where the printer's rule set gives no number for hole_comp
-const noHoleComp = (got) => `the printer's hole_comp, how much smaller across a hole prints, is no number (${got})`;
+const noHoleComp = (P) => `${P.broken}: how much smaller across a hole prints`;
 
 // What pressing a hub on does to it, by its thinnest wall (Lamé's thick ring): the wall's stress against what the
 // plastic takes. A stress that is no number is over no limit and under none, so it is never a pass (issue #1080)
-function pressSays(f, label, extra, { figures: mat, unknown, radius: a, wall, gap, holeComp }) {
+function pressSays(f, label, extra, { figures: mat, unknown, radius: a, wall, gap, printer: P }) {
   if (!mat)
     return f('info', `${label}: pressing it on stretches the wall, and that is not judged: ${unknown}`, null, extra);
-  const u = Math.max(0, holeComp / 2 - gap),
+  const cannot = (why) =>
+    f(
+      'warn',
+      `${label}: the stress in its wall as it is pressed on could not be worked out: ${why}. Measure the hub, or try the press on a spare`,
+      `${label}: press not judged`,
+      extra,
+    );
+  if (P.broken) return cannot(noHoleComp(P));
+  const holeComp = P.hole_comp.value,
+    u = Math.max(0, holeComp / 2 - gap),
     b = a + wall,
     Kf = (b * b + a * a) / (b * b - a * a),
     E = mat.modulus,
     nu = mat.poisson ?? 0.36,
     sigma = (E * (u / a) * Kf) / (Kf + nu),
     limit = mat.strength,
-    name = mat.name.toUpperCase();
+    name = mat.name.toUpperCase(),
+    printed = `with the bore ${n3(holeComp, 3)} mm smaller across as printed (${P.hole_comp.rule})`;
   if (!Number.isFinite(sigma) || !Number.isFinite(limit))
-    return f(
-      'warn',
-      `${label}: the stress in its wall as it is pressed on could not be worked out: ${
-        Number.isFinite(holeComp) ? `no thickness of wall was read round the shaft` : noHoleComp(holeComp)
-      }. Measure the hub, or try the press on a spare`,
-      `${label}: press not judged`,
-      extra,
-    );
-  const values = { stress: sigma, strength: limit, wall };
+    return cannot('no thickness of wall was read round the shaft');
+  const values = { stress: sigma, strength: limit, wall, holeComp };
   if (sigma > limit)
     f(
       'fail',
-      `${label}: pressing it on stretches a ${n3(wall, 2)} mm wall to ${n3(sigma, 1)} MPa, past ${name}'s ${limit} MPa: it splits. A thicker hub or a slide fit`,
+      `${label}: pressing it on stretches a ${n3(wall, 2)} mm wall to ${n3(sigma, 1)} MPa, past ${name}'s ${limit} MPa, ${printed}: it splits. A thicker hub or a slide fit${P.instead}`,
       `${label}: hub splits`,
       { ...extra, values },
     );
   else
-    f('pass', `${label}: pressing it on stretches the wall to ${n3(sigma, 1)} MPa (${name} takes ${limit} MPa)`, null, {
-      ...extra,
-      values,
-    });
+    f(
+      'pass',
+      `${label}: pressing it on stretches the wall to ${n3(sigma, 1)} MPa (${name} takes ${limit} MPa), ${printed}${P.instead}`,
+      null,
+      { ...extra, values },
+    );
 }
 
 // A "shaft" fit: a motor's shaft in the bore of a part. Reads the bore from the part as drawn: a slice across the
 // shaft at the grip, a ray out from the axis every few degrees, the wall inside and outside.
-export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeComp = 0.1 }) {
-  // (a printed hole comes out holeComp smaller across, so a drawn bore is that much tighter on the real shaft)
+export function shaftFit(x, s, f, { placeItems, jointValues, materialName }) {
   const motion = s.motion,
     drives = motion?.drives || [],
     d = drives.find((y) => y.id === top(x.a) || y.id === top(x.b)),
@@ -1598,28 +1603,33 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeC
   }
   // A slide fit, as a part printed in place needs (it can't be pressed on: the push would go through its teeth, or
   // whatever holds it in place): the bore as printed, hole_comp smaller across than drawn, still clear of the shaft
+  // (hole_comp of the printer the project names: a printed hole comes out that much smaller across, so a drawn bore is
+  // that much tighter on the real shaft. Read once here, for the press below too)
+  const P = press || x.shaft === 'slide' ? figuresFor(s, 'hole_comp') : null,
+    printedCode = (c) => ({ code: c, refs: { item: d.id, part: other, ...P.refs } });
   if (x.shaft === 'slide') {
-    const printed = gap - holeComp / 2;
-    if (!Number.isFinite(printed))
+    const holeComp = P.hole_comp.value,
+      printed = gap - holeComp / 2;
+    if (P.broken)
       f(
         'warn',
-        `${label}: whether it slides on could not be worked out: ${noHoleComp(holeComp)}`,
+        `${label}: whether it slides on could not be worked out: ${noHoleComp(P)}`,
         `${label}: slide not judged`,
-        code('shaft.slide'),
+        printedCode('shaft.slide'),
       );
     else if (printed < 0)
       f(
         'fail',
-        `${label}: a slide fit, but printed the bore comes out ${n3(holeComp, 2)} mm smaller across than drawn, ${n3(-printed, 3)} mm a side tighter than the shaft: it won't slide on, and it can't be pressed on. Draw the bore as bore() in @rulecad/motors does for a slide (the shaft, its fit each side and hole_comp)`,
+        `${label}: a slide fit, but printed the bore comes out ${n3(holeComp, 2)} mm smaller across than drawn (${P.hole_comp.rule}), ${n3(-printed, 3)} mm a side tighter than the shaft: it won't slide on, and it can't be pressed on. Draw the bore as bore() in @rulecad/motors does for a slide (the shaft, its fit each side and hole_comp)${P.instead}`,
         `${label}: no slide`,
-        { ...code('shaft.slide'), values: { drawn: gap, printed, holeComp } },
+        { ...printedCode('shaft.slide'), values: { drawn: gap, printed, holeComp } },
       );
     else
       f(
         'pass',
-        `${label}: slides on by hand, ${n3(printed, 3)} mm a side as printed (${n3(gap, 3)} mm drawn, less half of hole_comp's ${n3(holeComp, 2)} mm)`,
+        `${label}: slides on by hand, ${n3(printed, 3)} mm a side as printed (${n3(gap, 3)} mm drawn, less half of ${P.hole_comp.rule}'s ${n3(holeComp, 2)} mm)${P.instead}`,
         null,
-        { ...code('shaft.slide'), values: { drawn: gap, printed, holeComp } },
+        { ...printedCode('shaft.slide'), values: { drawn: gap, printed, holeComp } },
       );
   }
   const resting = (c, ...k) => {
@@ -1659,11 +1669,11 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeC
       gripRefs,
     );
   if (press)
-    pressSays(f, label, code('shaft.hoop'), {
+    pressSays(f, label, printedCode('shaft.hoop'), {
       ...judgedIn(parts, partMaterials(s, materialName)),
       radius: r,
       wall: minWall,
       gap,
-      holeComp,
+      printer: P,
     });
 }

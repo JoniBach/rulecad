@@ -34,7 +34,7 @@ import fs from '#fs';
 import path from '#path';
 import { pathToFileURL, fileURLToPath } from '#url';
 import crypto from '#crypto';
-import { resolve, loadRuleSet, noRuleSet } from './rules.mjs';
+import { resolve, loadRuleSet } from './rules.mjs';
 import {
   wsRoot,
   config,
@@ -58,7 +58,7 @@ import * as gears from '@rulecad/gears';
 import * as motors from '@rulecad/motors';
 import { designFrames } from './frames.mjs';
 import { framesContext } from './frames-context.mjs';
-import { resolve as resolveWith } from '@rulecad/variables';
+import { projectPrinter } from './printer.mjs';
 import { engineId, packageVersion, materialise, files as filesOf, inRelease } from './versions.mjs';
 import { importsIn, projectDigest, designCode } from './design-reads.mjs';
 import { readMaterial, MATERIAL_SETS } from '@rulecad/fixings/internal';
@@ -307,6 +307,7 @@ const source = (f) => host.readText(fileURLToPath(new URL(f, import.meta.url)));
 export const BUILD_MODULES = Object.freeze([
   'designshapes.mjs', // v.shapes: the printer-aware helpers, and what their seats are drawn to
   'fixings.mjs', // v.fixings, bound to the workspace's thread sets, printer and material
+  'printer.mjs', // which printer that is, and its figures
   'frames.mjs', // v.frames, bound to the profile sets
   'parts.mjs', // how a build's parts are named and handed over (v's binding, the parts' faces and back)
   'packed.mjs', // how a kept build's meshes are written and read back
@@ -881,49 +882,9 @@ export function fixingsContext(d, itsOwn = null) {
     }
   }
   const projectDir = d.tree ? path.join(d.tree, 'projects', d.project) : d.dir; // (a release's: its project.json as it was)
-  const name = printerOf(d.project, projectDir),
-    peek = (n) => {
-      plainName(n, 'rule set name');
-      const f = [dir, ...RULE_DIRS].map((x) => path.join(x, `${n}.json`)).find((x) => host.exists(x));
-      if (!f) throw new Error(noRuleSet(n, [dir, ...RULE_DIRS]));
-      files.push(f);
-      return readJson(f);
-    };
-  let printer = null,
-    set = null;
-  let broken = null;
-  try {
-    set = peek(name);
-  } catch (e) {
-    // (a printer with no rule set is said where a print is checked; fixings then draws for the kit's)
-    if (!/^no rule set /.test(e.message)) broken = e;
-  }
-  if (broken)
-    throw new Error(
-      `the printer's rule set "${name}" can't be read (${broken.message}): put it right, or name another printer in project.json or cad.config.json`,
-    );
-  if (set) {
-    // A set that is there but does not resolve (a bad reference) is refused, saying why: dropped, the design was drawn
-    // for no printer, and the print check then said there was none rather than what is wrong with it (issue #524)
-    const where = path.relative(wsRoot(), files.at(-1)); // (peek's: the set's file)
-    let values;
-    try {
-      values = resolveWith({ uses: [name] }, { load: peek }).values[name];
-    } catch (e) {
-      throw new Error(
-        `the printer's rule set "${name}" (${where}) does not resolve (${e.message}): put it right, or name another printer in project.json or cad.config.json`,
-      );
-    }
-    printer = {
-      name: set.name ?? name,
-      rules: Object.fromEntries(
-        Object.entries(set.rules || {}).map(([k, r]) => [
-          k,
-          typeof values?.[k] === 'number' ? { ...r, value: values[k] } : r,
-        ]),
-      ),
-    };
-  }
+  const read = projectPrinter(d.project, { dir: projectDir, rules: dir }), // (the one every check reads: printer.mjs)
+    printer = read.whole();
+  files.push(...read.files);
   kitRules ||= readKitRules();
   // (the kit's materials fixings holds no set of itself, TPU among them, are handed to it with the workspace's sets, so
   // it knows every material the kit has figures for; a workspace's own set of a name comes before the kit's)
