@@ -847,8 +847,8 @@ let kitRules = null;
 /**
  * What v.fixings is bound to (lib/fixings.mjs): the workspace's own rule sets by name (a release's own, where it is
  * one: its threads and materials are used before the kit's), the project's printer as a rule set with its values
- * worked out, and the material its parts are drawn for (a release's, as it was then). With a hash of all of it and of the kit's
- * sets: a build that called v.fixings is made from these too, so its cache holds only while they stand. And the files
+ * worked out, and the material its parts are drawn for (a release's, as it was then). With a hash of all of it and of
+ * the kit's sets: a build that called v.fixings is made from these too, so its cache holds only while they stand. And the files
  * it read them from: a release records those of the workspace, so a changed thread set counts as a change.
  * @param {{ project: string, dir: string, rulesDir?: string, tree?: string }} d the design (a release's, materialised)
  * @param {string | null} [itsOwn] the material the object names for itself ("material" in its json), as written: what

@@ -6,8 +6,8 @@ import { mm, reason } from './helpers.mjs';
 /**
  * pin.strain for each snap pin a design drew itself (v.flexures.snapPin, v.fixings.snapPin: build's pins, recorded by
  * lib/fixings.mjs), held to the strain a pin named as a fastener is (@rulecad/fixings' pinModel, against the plastic
- * the object is printed in, its own where it names one, and the printer's socket clearance): a pin drawn by hand that would snap as it goes in fails as the same pin
- * named would (issue #752). Pins alike are said once, with their count.
+ * the object is printed in, its own where it names one, and the printer's socket clearance): a pin drawn by hand that
+ * would snap as it goes in fails as the same pin named would (issue #752). Pins alike are said once, with their count.
  * @param {object[] | null | undefined} pins the build's pins: each { diameter, length, lip, slot, gap, lead, back, head,
  *   count }, null where snapPin's default was taken
  * @param {{ F: { pinModel: Function }, material?: string }} bound @rulecad/fixings bound to the project's printer and

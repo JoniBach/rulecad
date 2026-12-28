@@ -16,7 +16,8 @@ import { cutListOf, cutListData } from './beams.mjs';
 import { cutListText, printedCost } from '@rulecad/frames';
 import { projectMaterial, partMaterials, assumedAmong } from './materials.mjs';
 
-export { projectMaterial as materialOf } from './materials.mjs'; // (the project's, where cad's own modules and tests look for it)
+// (the project's, where cad's own modules and tests look for it)
+export { projectMaterial as materialOf } from './materials.mjs';
 
 const n = (x, d = 1) => Number(x.toFixed(d));
 
@@ -376,7 +377,11 @@ export function shoppingList(s) {
   };
 }
 
-/** Whose flow a list's minutes are from, and what was assumed (a printer without a print_flow, a material without a density, whichever part names it). @param {object} t a list's totals @returns {string} */
+/**
+ * Whose flow a list's minutes are from, and what was assumed (a printer without a print_flow, a material without a
+ * density, whichever part names it).
+ * @param {object} t a list's totals @returns {string}
+ */
 export const flowText = (t) =>
   `${t.flowAssumed ? `the usual flow (${t.printer ? `${t.printer} gives no print_flow` : 'no printer named'}: ${t.flow} mm³/s assumed)` : `${t.printer ?? 'the printer'}'s flow, ${t.flow} mm³/s`}${t.assumed?.length ? `; ${t.assumed.join('; ')} for the grams` : ''}`;
 

@@ -2,9 +2,10 @@
 // the workspace's own thread sets before the kit's, the project's printer, and the design's booleans (v.ops); where a
 // call names no material, the part's is taken (the object's own where it names one, else the project's: design.mjs
 // fixingsContext) for what a thread is in or a head sits on (a hole, engagement, stripping, seating: never a screw's
-// own steel), and for what a pin, a magnet, a printed bolt or a snapped lid is held in or printed in. What each call found is kept, so cad check says what every hole
-// and seat was drawn to. In an object that is not printed (a reference: a bought circuit board, drilled by its maker),
-// a hole is drawn to its rule's figure as it stands, with no hole compensation. Each snap pin the design draws itself
+// own steel), and for what a pin, a magnet, a printed bolt or a snapped lid is held in or printed in. What each call
+// found is kept, so cad check says what every hole and seat was drawn to. In an object that is not printed (a
+// reference: a bought circuit board, drilled by its maker), a hole is drawn to its rule's figure as it stands, with no
+// hole compensation. Each snap pin the design draws itself
 // (v.fixings.snapPin, or v.flexures.snapPin, the same function) is recorded by its figures, so cad check holds it to
 // the strain a pin named as a fastener is held to (lib/drawn-pins.mjs; issue #752). No files are read here: the
 // sandbox's runner uses it as the build does, and hands the pins back in its reply.
@@ -45,8 +46,8 @@ const figure = (x) => (x == null ? null : Number.isFinite(Number(x)) ? Number(x)
  * @rulecad/fixings bound to a design's project, with what its calls found.
  * @param {{ sets?: object, printer?: object, material?: string | null, ops?: object, printed?: boolean }} context sets:
  *   the workspace's rule sets by name (threads, materials); printer: the printer's rule set ({ name, rules }); material:
- *   the part's (its object's own, else the project's); ops: v.ops; printed: false for an object that is not printed (a reference), whose holes then get no
- *   hole compensation unless a call says printed itself
+ *   the part's (its object's own, else the project's); ops: v.ops; printed: false for an object that is not printed (a
+ *   reference), whose holes then get no hole compensation unless a call says printed itself
  * @param {{ snapPin?: Function }} [flexures] @rulecad/flexures, whose snapPin is recorded as v.fixings' is
  * @returns {{ fixings: Record<string, Function>, flexures: object | undefined, found: () => object[],
  *   pins: () => object[], used: () => boolean }} fixings: v.fixings; flexures: v.flexures, its snapPin recorded;

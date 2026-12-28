@@ -81,6 +81,7 @@ export const MINUTES = {
   'packages/topopt/test.mjs': 1.4,
   'test/defects.test.mjs': 1.4,
   'packages/cad/test/gears.test.mjs': 1.3,
+  'packages/cad/test/object-material.test.mjs': 1.3, // (an estimate, new with issue #995: 60 s here beside other work)
   'packages/cad/test/feet-sideways.test.mjs': 1.2,
   'packages/cad/test/edit-agrees-with-check.test.mjs': 1.1,
   'packages/cad/test/figure-ranges.test.mjs': 1.1,

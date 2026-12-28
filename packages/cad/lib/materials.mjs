@@ -83,7 +83,10 @@ export function readMaterial(said) {
   };
 }
 
-/** The material a project names (project.json's "material"), PLA where it names none. @param {string} project @returns {PartMaterial} */
+/**
+ * The material a project names (project.json's "material"), PLA where it names none.
+ * @param {string} project @returns {PartMaterial}
+ */
 export function projectMaterial(project) {
   let said = null;
   try {
