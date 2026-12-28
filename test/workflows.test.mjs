@@ -350,6 +350,10 @@ test('one check stands for every part, and a quick half that failed, was stopped
   const passed = verdict([...halves.map((i) => job(quickName(i))), ...others]);
   assert.equal(passed.status, 0, passed.out);
   for (const i of halves) assert.match(passed.out, new RegExp(`^quick \\(half ${i} of 2\\): success$`, 'm'));
+  const whole = [...halves.map((i) => job(quickName(i))), ...others];
+  for (const name of ['NOTES', 'LOCKFILE'])
+    for (const result of ['failure', 'skipped'])
+      assert.equal(verdict(whole, { [name]: result }).status, 1, `${name} ${result} fails the check`);
   // A half that failed, was stopped at its limit, or was skipped: GitHub's one word for the two is then not "success",
   // and the half's own record says the same. Either alone fails the check.
   for (const [conclusion, result] of [
