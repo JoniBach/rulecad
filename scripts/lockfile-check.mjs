@@ -9,6 +9,9 @@
 // on every pull request, under the Node the workflows use. It has npm write the file again, as npm install would, and
 // fails, naming the entries, when anything in it moves. The file is then put back as it was: the check changes nothing.
 //
+// npm 11 does not put lost "libc" fields back: given a file without them it writes one without them. So the check also
+// fails when none of the entries built for musl says so. The way back is main's own file, then npm install on that.
+//
 // One difference is passed over, and said. Dependabot writes the lockfile with npm 11 too, but where a package names a
 // dependency by its exact version, both as a peer and for its own tests, it may record ^1.2.3 for 1.2.3 (its update of
 // @tscircuit/capacity-autorouter does so, #993). It installs the same, and the next release writes it right.
@@ -55,6 +58,17 @@ export function lockfileDiffs(before, after) {
   return { moved, carets };
 }
 
+/**
+ * Whether a lockfile has lost its "libc" fields, as npm 10 leaves it: it lists programs built for Linux's musl, by
+ * their names, and none of them says which C library it is for. @param {string} text
+ */
+export function lostLibc(text) {
+  const musl = Object.entries(JSON.parse(text).packages ?? {}).filter(
+    ([key, p]) => /musl/.test(key) && p.os?.includes('linux'),
+  );
+  return musl.length > 0 && musl.every(([, p]) => !p.libc);
+}
+
 if (startedDirectly(import.meta.url)) {
   const args = process.argv.slice(2);
   if (args.length && (args.length !== 2 || args[0] !== '--root')) {
@@ -85,12 +99,17 @@ if (startedDirectly(import.meta.url)) {
   } finally {
     fs.writeFileSync(file, before);
   }
+  const right = `Under Node ${RELEASE_NODE}, take main's file (git checkout origin/main -- package-lock.json), run ${command}, and commit it.`;
+  if (lostLibc(before))
+    say(
+      `package-lock.json has lost its "libc" fields, which say which of sharp's binaries a machine takes: npm 10 leaves them out, and npm ${RELEASE_NPM} does not put them back. ${right}`,
+    );
   const { moved, carets } = lockfileDiffs(before, after);
   if (carets.length)
     console.log(`passed over, as Dependabot writes it and the next release puts right: ${carets.join('; ')}`);
   if (moved.length)
     say(
-      `package-lock.json is not as npm ${npm} writes it: ${moved.length} of its entries would move, ${moved.slice(0, 8).join(', ')}${moved.length > 8 ? ' and more' : ''}. Under Node ${RELEASE_NODE}, run ${command}, and commit the file.`,
+      `package-lock.json is not as npm ${npm} writes it: ${moved.length} of its entries would move, ${moved.slice(0, 8).join(', ')}${moved.length > 8 ? ' and more' : ''}. ${right}`,
     );
   console.log(`package-lock.json is as npm ${npm} writes it`);
 }

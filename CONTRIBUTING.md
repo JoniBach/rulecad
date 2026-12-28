@@ -465,8 +465,10 @@ node scripts/release.mjs --help      # the options; it refuses any other and cha
 and opens it as the release pull request. A release is made under Node 24, whose npm 11 is the one the workflows use:
 npm 10 writes `package-lock.json` another way, so under any other npm the script stops before it writes anything, and
 says so (`--no-install` leaves the lockfile alone). The `lockfile` job of the tests holds every pull request to the same:
-it fails when `npm install` under Node 24 would change `package-lock.json`. To put the file right, or to look first, run
-`npm install --package-lock-only --ignore-scripts` or `node scripts/lockfile-check.mjs` under Node 24.
+it fails when `npm install` under Node 24 would change `package-lock.json`, or when the file has lost its `libc` fields,
+which npm 10 leaves out and npm 11 does not put back. `node scripts/lockfile-check.mjs` under Node 24 looks. To put the
+file right, take `main`'s (`git checkout origin/main -- package-lock.json`), then run
+`npm install --package-lock-only --ignore-scripts` under Node 24.
 
 A package whose dependency's new version its range no longer allows is
 released too, as following it, and so is a package that bundles a released one: the viewer copies printcheck, robots

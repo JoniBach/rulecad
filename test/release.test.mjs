@@ -21,7 +21,7 @@ import {
   RELEASE_NODE,
   RELEASE_NPM,
 } from '../scripts/release.mjs';
-import { lockfileDiffs } from '../scripts/lockfile-check.mjs';
+import { lockfileDiffs, lostLibc } from '../scripts/lockfile-check.mjs';
 
 const repo = (pkgs) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-release-'));
@@ -380,6 +380,17 @@ test("a lockfile that is not as the workflows' npm writes it is found, entry by 
   assert.deepEqual(other, { moved: ['packages/pcb (devDependencies)'], carets: [] });
 });
 
+test('a lockfile that lost its libc fields to npm 10 is found, though npm 11 would leave it as it is', () => {
+  const linux = (libc) => ({ os: ['linux'], ...(libc && { libc: [libc] }) });
+  const lost = (packages) => lostLibc(JSON.stringify({ packages }));
+  const names = ['node_modules/@img/sharp-linux-x64', 'node_modules/@img/sharp-linuxmusl-x64'];
+  assert.equal(lost({ [names[0]]: linux('glibc'), [names[1]]: linux('musl') }), false);
+  assert.equal(lost({ [names[0]]: linux(), [names[1]]: linux() }), true);
+  assert.equal(lost({ 'node_modules/@esbuild/linux-x64': linux() }), false, 'one built for no C library says none');
+  // and this repository's own has them
+  assert.equal(lostLibc(fs.readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8')), false);
+});
+
 test('the lockfile check has npm write the file, fails when it moves, and puts it back; it asks for the right npm', () => {
   const check = fileURLToPath(new URL('../scripts/lockfile-check.mjs', import.meta.url));
   const adds = "fs.writeFileSync('package-lock.json', JSON.stringify({ packages: { a: { libc: 1 } } }));";
@@ -389,7 +400,7 @@ test('the lockfile check has npm write the file, fails when it moves, and puts i
       npm: '11.21.3',
       install: adds,
       status: 1,
-      says: /a \(libc\)\. Under Node 24, run npm install --package-lock-only/,
+      says: /a \(libc\)\. Under Node 24, take main's file/,
     },
     { npm: '11.21.3', install: 'process.exit(1);', status: 1, says: /npm could not write package-lock\.json/ },
     { npm: '10.9.9', status: 1, says: /needs npm 11, which comes with Node 24, and found npm 10\.9\.9/ },
