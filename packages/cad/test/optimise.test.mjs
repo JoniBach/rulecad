@@ -445,19 +445,20 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
         path.join(project, 'problems', `${name}.json`),
         JSON.stringify({ ...spec, title: name, ...more }),
       );
-      return {
-        text: cad('optimise', `mech/${name}`),
-        json: JSON.parse(cad('optimise', `mech/${name}`, '--json')).stress,
-      };
+      const text = cad('optimise', `mech/${name}`),
+        { stress: json, mechanism } = JSON.parse(cad('optimise', `mech/${name}`, '--json'));
+      return { text, json, mechanism };
     };
     const three = (n) => String(Number(n.toPrecision(3)));
     for (const [name, more, within] of [
       ['kept', { stress: 1000 }, true],
       ['over', { stress: 1 }, false],
     ]) {
-      const { text, json: s } = says(name, { steps: 300, ...more }),
+      const { text, json: s, mechanism } = says(name, { steps: 300, ...more }),
         most = Math.max(s.peak, s.drawn.judged);
-      assert.equal(s.within, within, JSON.stringify(s));
+      // (in pieces as drawn it is never within its limit: issue #1082)
+      assert.equal(s.within, within && !s.drawn.outline && !s.drawn.loose, JSON.stringify(s));
+      assert.equal(mechanism.joined, !(s.drawn.corners || s.drawn.outline), JSON.stringify(mechanism));
       assert.ok(Math.abs(s.force - (10 * s.limit) / most) < 1e-9 * s.force, JSON.stringify(s));
       assert.ok(
         text.includes(
@@ -495,9 +496,19 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
     const stopped = cad('optimise', 'mech/stopped');
     assert.match(
       stopped,
-      /warning: this mechanism barely moves: its output (goes the wrong way|travels less than the)/,
+      /warning: this mechanism barely moves: its output (goes the wrong way|travels only [\d.e-]+ times the)/,
     );
     assert.match(stopped, /so it does not do the job asked\. Run it again with the volume a hair either side/);
+    // After four, its output moves further than the first step moved it, but under 4 times as far: that is said too
+    // (issue #1004: a mechanism that moved 1.4 times as far as the first step got no warning)
+    const little = says('little', { steps: 4 }),
+      { travel, firstTravel, barelyMoves } = little.mechanism;
+    assert.ok(travel > firstTravel && travel < 4 * firstTravel, JSON.stringify(little.mechanism));
+    assert.equal(barelyMoves, true);
+    const [, times, first] = little.text.match(
+      /barely moves: its output travels only ([\d.]+) times the ([\d.e-]+) mm/,
+    );
+    assert.deepEqual([times, first], [travel / firstTravel, firstTravel].map(three));
   } finally {
     done();
   }
@@ -1086,6 +1097,79 @@ test('a robust problem: cad optimise reports the design made a little thin and a
     const out = cad('optimise', 'mech/robust');
     assert.match(out, /made a little thin, its output moves [\d.e-]+ mm; a little thick, [\d.e-]+ mm/);
     assert.match(out, /made a little thin, peak stress [\d.e-]+ MPa; a little thick, [\d.e-]+ MPa/);
+    // A mechanism says how it is joined with a limit or without, and which cells to try: --json gives joined and finer. One
+    // whose drawn shape is in pieces is never within its limit, however far under it its cells read (issue #1082: the
+    // robust inverter on 1 mm cells was within a limit of 5%, and in pieces)
+    const joining = (name, more) => {
+      fs.writeFileSync(
+        path.join(project, 'problems', `${name}.json`),
+        JSON.stringify({ ...inverter, steps: 400, robust: true, ...more }),
+      );
+      const text = cad('optimise', `mech/${name}`),
+        { mechanism, stress } = JSON.parse(cad('optimise', `mech/${name}`, '--json')),
+        said = text
+          .split('\n')
+          .filter((l) => /warning: (the shape drawn from it|it is joined only|as drawn, the)/.test(l));
+      assert.equal(said.length, mechanism.joined ? 0 : 1, text);
+      if (!mechanism.joined) {
+        assert.equal(mechanism.finer, 0.5);
+        assert.match(said[0], /smaller cell \("cell": 0\.5\)/);
+      }
+      return { text, mechanism, stress };
+    };
+    const loose = joining('loose', { strain: 0.05 });
+    assert.ok(
+      Math.max(loose.stress.peak, loose.stress.drawn.judged) < loose.stress.limit,
+      JSON.stringify(loose.stress),
+    );
+    assert.equal(loose.stress.within, !loose.mechanism.outline && !loose.mechanism.loose, JSON.stringify(loose.stress));
+    assert.doesNotMatch(loose.text, /over its limit/);
+    const { text: unlimitedText, stress: none } = joining('settled', {});
+    assert.equal(none, undefined);
+    assert.doesNotMatch(unlimitedText, /within its limit|the push above/);
+    // On cells of a third of its filter it is optimised again without its limit. Stopped at 60 steps, both layouts are in
+    // pieces, and it says so: that a second run was made, and that neither a looser limit nor finer cells alone will do
+    const twice = joining('twice', { filter: 3, strain: 0.003, steps: 60 });
+    assert.deepEqual([twice.mechanism.joined, twice.stress.runs], [false, 2], twice.text);
+    assert.match(twice.text, /optimised twice: .* so a looser limit will not join it/);
+    assert.match(twice.text, /smaller filter/);
+    assert.doesNotMatch(twice.text, /or with a looser stress/);
+    // A chip kept apart from the rest is named, with its place, and it is not within its limit until that is taken out
+    const box = (x, y, w, h) => ({ at: [x, y], size: [w, h] }),
+      chip = joining('chip', {
+        robust: undefined,
+        strain: 0.1,
+        filter: 2.5,
+        volume: 0.35,
+        keep: [box(30, 10, 2, 2)],
+        avoid: [box(28.5, 10, 1, 4), box(31.5, 10, 1, 4), box(30, 8.5, 2, 1), box(30, 11.5, 2, 1)],
+      });
+    assert.equal(chip.stress.within, false);
+    assert.ok(chip.mechanism.loose.some(({ at }) => at[0] === 30 && at[1] === 10));
+    if (chip.mechanism.joined)
+      assert.match(
+        chip.text,
+        /warning: .*loose chips? .* drawn beside it: .*about 5 mm² at \(30, 10\).* out of the part/,
+      );
+    // Its steps ran out. For a robust mechanism under a limit more steps may not settle it, and it says so (issue #1031:
+    // the README's example did not settle at any number up to 1500, and its travel mostly fell as they rose); a robust
+    // mechanism with no limit, and one under a limit without robust, are told to raise them as every other run is
+    const maySettle = /stopped before it settled \(raise steps\)\n/,
+      mayNot = /stopped before it settled \(raise steps once: .* may not settle at any number of them/;
+    assert.match(out, mayNot);
+    assert.doesNotMatch(out, maySettle);
+    for (const [name, more] of [
+      ['unlimited', { robust: true }],
+      ['checked', { strain: 'pla.strength / pla.modulus / 10' }],
+    ]) {
+      fs.writeFileSync(
+        path.join(project, 'problems', `${name}.json`),
+        JSON.stringify({ ...inverter, steps: 12, ...more }),
+      );
+      const text = cad('optimise', `mech/${name}`);
+      assert.match(text, maySettle);
+      assert.doesNotMatch(text, /may not settle/);
+    }
     fs.writeFileSync(
       path.join(project, 'problems', 'stiff.json'),
       JSON.stringify({ ...inverter, output: undefined, input_spring: undefined, robust: true }),
@@ -1605,4 +1689,33 @@ test("cad's share of the densities key is pinned, so a change to holdEmpty or op
     crypto.createHash('sha256').update(densityCode().cad.replace(/\r\n/g, '\n')).digest('hex'),
     '9fd6bb08c800c0287809954187989c3f810700f1d8c7c14a7bff9001691cae01',
   );
+});
+
+test('what an optimisation will take: a mechanism that may be optimised twice is told the steps and the time of both runs', async () => {
+  const { optimiseEstimate } = await import('../lib/optimise.mjs');
+  // The README's robust inverter on 0.5 mm cells was told "up to 700 steps: expect about 2 minutes", and took 1,042
+  // steps in two runs, over 3 minutes
+  const line = (more) =>
+    optimiseEstimate({
+      grid: { nx: 80, ny: 40, h: 0.5 },
+      steps: 700,
+      filter: 1.5,
+      stress: 8,
+      robust: true,
+      output: {},
+      ...more,
+    }).line;
+  assert.match(line(), /up to 700 steps, and as many again if its limit leaves it in pieces: expect/);
+  assert.match(line(), /expect about 2 minutes \(about 4 minutes for both\) and \d+ MB/);
+  // (a small one's two times read the same, and are said once)
+  assert.match(line({ grid: { nx: 40, ny: 20, h: 0.5 } }), /leaves it in pieces: expect under a minute and \d+ MB/);
+  // One that is only ever run once: no limit, not robust, not a mechanism, a solid, or cells too coarse for a second run
+  for (const more of [
+    { stress: undefined },
+    { robust: undefined },
+    { output: undefined },
+    { grid: { nx: 80, ny: 40, nz: 4, h: 0.5 } },
+    { grid: { nx: 40, ny: 20, h: 1 } },
+  ])
+    assert.match(line(more), /up to 700 steps: expect /, JSON.stringify(more));
 });

@@ -8,7 +8,9 @@
 // digest of the bits failed on the first CI run. At the split itself the results were compared to the bit, before and
 // after, on the machine it was made on. They were recorded with the default backend, in one thread, before topopt.mjs
 // was split into modules; a change meant to move the numbers records them again (RECORD=1 prints the new digests) and
-// says why in its change note.
+// says why in its change note. What a mechanism's result says of its layout changed with issues #1004
+// (this one barely moves, by the rule there is now) and #1082 (how the part drawn from it is joined): that is held apart
+// from the digest, which still says that no step, density or figure has moved.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -50,6 +52,15 @@ function history(problem) {
     steps = [];
   const result = optimise(spec, { onStep: (s) => steps.push({ ...s, density: Float64Array.from(s.density) }) });
   return { steps, result };
+}
+
+// A mechanism's history as it was recorded, before issues #1004 and #1082, and what its result now says beside it
+function parted({ steps, result: { warnings, ...result } }) {
+  const { joined, apart, corners, outline, loose, finer, barelyMoves, ...mechanism } = result.mechanism;
+  return {
+    recorded: { steps, result: { ...result, mechanism: { ...mechanism, barelyMoves: false } } },
+    said: { joined, apart, corners, outline, loose, finer, barelyMoves, warnings },
+  };
 }
 
 const RECORDED = {
@@ -172,8 +183,27 @@ for (const [name, problem] of Object.entries(PROBLEMS))
   else
     test(`${name}: every step's figures and densities, and the result, are as recorded to the bit`, () => {
       const h = history(problem),
-        d = digest(h);
+        { recorded, said } = h.result.mechanism ? parted(h) : { recorded: h },
+        d = digest(recorded);
       if (process.env.RECORD) console.log(`${name}: '${d}', (${h.steps.length} steps)`);
       assert.ok(h.steps.length >= 10, `it ran: ${h.steps.length} steps`);
       assert.equal(d, RECORDED[name], `${name}'s history has moved`);
+      if (!said) return;
+      const { warnings, ...how } = said;
+      assert.deepEqual(how, {
+        joined: false,
+        apart: undefined,
+        corners: true,
+        outline: 'apart',
+        loose: [
+          { size: 52, at: [32.15, 10] },
+          { size: 16, at: [21, 4] },
+          { size: 16, at: [21, 16] },
+        ],
+        finer: 1,
+        barelyMoves: true,
+      });
+      assert.equal(warnings.length, 2);
+      assert.match(warnings[0], /barely moves: its output travels 0\.86 mm, only 3\.4 times the 0\.25 mm/);
+      assert.match(warnings[1], /comes apart: .* a hinge of no width\. Give it smaller cells, .*: 1 mm$/);
     });
