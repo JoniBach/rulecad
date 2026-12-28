@@ -1399,6 +1399,9 @@ function mountBends(s, d, f, W, avail, mat, { other, parts, inv, plate, hd, worl
 
 // How near a ray an edge's end lies to be on it (mm): past what a sum rounds off, and far under any real edge
 const ON_RAY = 1e-9;
+// How far to the side of a corner a ray passes it (mm, at the shaft's face). A gap of less than two of them is where two
+// parts meet, rounded apart, not a slit
+const HAIR = 0.0005;
 // The way from the axis to the nearest point of a slice's outline (segments [p, q]), an angle: 0 where there is no outline
 function nearestWall(segs) {
   let least = Infinity,
@@ -1414,6 +1417,24 @@ function nearestWall(segs) {
     if (d < least - 1e-9) [least, way] = [d, Math.atan2(y, x)]; // (of facets as near as each other, the first)
   }
   return way;
+}
+// The ways to look out from the axis for a slice's thinnest wall and for a gap right through it: just each side of every
+// corner of its outline, `hair` (an angle) off it, and at most `step` apart between two corners. They are read from the
+// outline alone, so a narrow groove or slit is met however the part is turned (issue #1080)
+function outlineWays(segs, hair, step) {
+  const corners = segs
+      .flat()
+      .map(([x, y]) => Math.atan2(y, x))
+      .sort((a, b) => a - b),
+    ways = [];
+  corners.forEach((c, i) => {
+    const from = c + hair,
+      to = (corners[i + 1] ?? corners[0] + 2 * Math.PI) - hair;
+    if (to < from) return; // (the same corner, met by its other edge)
+    const n = Math.max(1, Math.ceil((to - from) / step));
+    for (let k = 0; k <= n; k++) ways.push(from + ((to - from) * k) / n);
+  });
+  return ways;
 }
 // Why a fit on a shaft is not judged where the printer's rule set gives no number for hole_comp
 const noHoleComp = (got) => `the printer's hole_comp, how much smaller across a hole prints, is no number (${got})`;
@@ -1548,36 +1569,32 @@ export function shaftFit(x, s, f, { placeItems, jointValues, materialName, holeC
   // facet. So they lie the same way on the hub however it is turned, and a flat between two of them is not read as tight)
   const N = 72,
     first = nearestWall(segs),
-    inner = [];
+    even = Array.from({ length: N }, (_, k) => first + (2 * Math.PI * k) / N),
+    walls = [...even, ...outlineWays(segs, HAIR / r, (2 * Math.PI) / N)].map(hits),
+    inner = even.map((ang, k) => [ang, walls[k][0]]);
+  if (walls.some((h) => !h.length))
+    return f('fail', `${label}: at ${n3(z, 1)} mm along the shaft, the part doesn't go round it`, `${label}: no bore`, {
+      code: 'shaft.bore',
+    });
+  // (a ray that only grazes the tip of a corner goes in and out at one point: no wall is there)
   let minWall = Infinity;
-  for (let k = 0; k < N; k++) {
-    const ang = first + (2 * Math.PI * k) / N,
-      h = hits(ang);
-    if (!h.length)
-      return f(
-        'fail',
-        `${label}: at ${n3(z, 1)} mm along the shaft, the part doesn't go round it`,
-        `${label}: no bore`,
-        { code: 'shaft.bore' },
-      );
-    inner.push([ang, h[0]]);
-    // (a ray that only grazes the tip of a corner goes in and out at one point: no wall is there)
-    if (h.length > 1 && h[1] - h[0] > 1e-6) minWall = Math.min(minWall, h[1] - h[0]);
-  }
+  for (const h of walls) if (h.length > 1 && h[1] - h[0] > 1e-6) minWall = Math.min(minWall, h[1] - h[0]);
   const gapAt = (psi) => Math.min(...inner.map(([a, h]) => h - section(a, psi)));
-  let gap = S.flats ? -Infinity : gapAt(0);
-  if (S.flats) for (let k = 0; k < N; k++) gap = Math.max(gap, gapAt(first + (2 * Math.PI * k) / N));
+  const turned = S.flats ? inner.map(([psi]) => gapAt(psi)) : [gapAt(0)],
+    gap = Math.max(...turned);
   const code = (c) => ({ code: c, refs: { item: d.id, part: other } }),
     press = x.shaft === 'press' || (x.shaft !== 'slide' && gap < 0);
-  if (S.flats) {
-    const radial = inner.map(([, h]) => h);
-    if (Math.max(...radial) - Math.min(...radial) < 0.2)
-      return f(
-        'fail',
-        `${label}: the bore is round and the shaft has a flat: nothing turns the part but friction. Cut the flat in the bore (bore() in @rulecad/motors), or add a grub screw`,
-        `${label}: round bore`,
-        { ...code('shaft.flat') },
-      );
+  // A bore that leaves as much room whichever way the shaft's flat faces does not hold it. (not judged by the bore's own
+  // widest and narrowest: a narrow slot in a round bore made it look flatted, on the turns where a ray met the slot)
+  if (S.flats && gap - Math.min(...turned) < 0.2) {
+    const radial = walls.map((h) => h[0]),
+      round = Math.max(...radial) - Math.min(...radial) < 0.2;
+    return f(
+      'fail',
+      `${label}: ${round ? 'the bore is round and the shaft has a flat' : "the shaft's flat meets no flat in the bore, whichever way it faces"}: nothing turns the part but friction. Cut the flat in the bore (bore() in @rulecad/motors), or add a grub screw`,
+      `${label}: round bore`,
+      { ...code('shaft.flat') },
+    );
   }
   // A slide fit, as a part printed in place needs (it can't be pressed on: the push would go through its teeth, or
   // whatever holds it in place): the bore as printed, hole_comp smaller across than drawn, still clear of the shaft

@@ -85,21 +85,34 @@ const onShaft = (parts, motor = 'sg90') => ({
   fits: [],
 });
 
+const textsOf = (found, code) => found.filter((x) => x.code === code).map((x) => [x.level, x.text]);
+
 // A motor standing on the world's origin, its shaft up +z, and a hub on it: a ring outside 8 mm across, from z0 to z1,
 // around a bore of `bore` mm (a D where `flat` gives the flat's distance from the axis), or no bore at all (0). turn: the
 // hub turned about the shaft, degrees; outside: its radius; sides: how many facets it and its bore are drawn with;
-// holeComp: how much smaller across a printed hole comes out
-function hub(motor, { bore = 0, flat = null, z0, z1, fit = {}, turn = 0, outside = 8, sides = 72, holeComp = 0.1 }) {
+// holeComp: how much smaller across a printed hole comes out; square: the bore square, not round; cut: a slot [width, from,
+// to, way] along the whole hub, from and to in mm out from the axis, way the side it is on, degrees round
+function hub(
+  motor,
+  { bore = 0, flat, z0, z1, fit = {}, turn = 0, outside = 8, sides = 72, holeComp = 0.1, square = false, cut },
+) {
   const { cylinder, cuboid } = jscad.primitives,
     { subtract, intersect } = jscad.booleans,
     h = z1 - z0,
     mid = (z0 + z1) / 2;
   let ring = cylinder({ radius: outside, height: h, center: [0, 0, mid], segments: sides });
   if (bore) {
-    let hole = cylinder({ radius: bore / 2, height: h + 2, center: [0, 0, mid], segments: sides });
+    let hole = square
+      ? cuboid({ size: [bore, bore, h + 2], center: [0, 0, mid] })
+      : cylinder({ radius: bore / 2, height: h + 2, center: [0, 0, mid], segments: sides });
     if (flat != null)
       hole = intersect(hole, cuboid({ size: [20, 10 + flat, h + 2], center: [0, flat - (10 + flat) / 2, mid] }));
     ring = subtract(ring, hole);
+  }
+  if (cut) {
+    const [wide, from, to, way] = cut,
+      slot = cuboid({ size: [to - from, wide, h + 2], center: [(from + to) / 2, 0, mid] });
+    ring = subtract(ring, jscad.transforms.rotateZ((way * Math.PI) / 180, slot));
   }
   if (turn) ring = jscad.transforms.rotateZ((turn * Math.PI) / 180, ring);
   const s = onShaft([{ item: 'hub', triangles: trianglesOf(ring) }], motor);
@@ -191,6 +204,40 @@ test('a hub pressed on a shaft gives the same finding, wall and stress however i
       relClose(x.values.stress, found[0].values.stress, 1e-6, x.text);
     }
   }
+});
+
+// A bore of 32 sides has facets of 11.25 degrees, no multiple of the 5 degrees between the check's rays: so which facet
+// the rays were counted from moved them about on the hub, and a narrow cut was met on some turns and missed on others
+const TURNS = Array.from({ length: 24 }, (_, k) => k * 1.87);
+test('a narrow groove, slit or slot in a hub is found however it is turned', () => {
+  const press = { bore: 4.74, z0: 13, z1: 17, sides: 32, fit: { shaft: 'press' } },
+    each = (motor, drawn, code) =>
+      TURNS.map((turn) => {
+        const found = hub(motor, { ...drawn, turn });
+        return firstByCode(found, code) ?? assert.fail(`turned ${turn}: no ${code} in ${JSON.stringify(found)}`);
+      });
+  // a groove 0.15 mm wide from the outside in, to 0.3 mm from the bore
+  for (const x of each('sg90', { ...press, cut: [0.15, 2.67, 9, 33] }, 'shaft.hoop')) {
+    assert.equal(x.level, 'fail', x.text);
+    relClose(x.values.wall, 0.3, 0.02, x.text);
+  }
+  // the same groove right through the wall: nothing goes round the shaft to hold it
+  for (const wide of [0.1, 0.2])
+    for (const x of each('sg90', { ...press, cut: [wide, 1, 9, 33] }, 'shaft.bore'))
+      assert.match(x.text, /doesn't go round it/);
+  // a slot in a round bore on a shaft with a flat: the bore is still round to it
+  for (const way of [30, 35])
+    for (const x of each('nema17', { bore: 5, z0: 4, z1: 24, sides: 32, cut: [0.15, 0, 4, way] }, 'shaft.flat'))
+      assert.equal(x.level, 'fail', x.text);
+});
+
+test("a square bore a flatted shaft can spin in fails shaft.flat; the bore with the shaft's flat does not", () => {
+  const on = { z0: 4, z1: 24 },
+    [found, ...more] = textsOf(hub('nema17', { ...on, bore: 5.1, square: true }), 'shaft.flat');
+  assert.equal(found?.[0], 'fail');
+  assert.match(found[1], /meets no flat in the bore/);
+  assert.deepEqual(more, []);
+  assert.deepEqual(textsOf(hub('nema17', { ...on, bore: 5.1, flat: 2.05 }), 'shaft.flat'), []);
 });
 
 test('a gap between two walls of a hub is still a gap: the wall held is the one round the shaft', () => {
