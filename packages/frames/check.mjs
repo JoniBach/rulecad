@@ -587,12 +587,13 @@ function posesOf(list) {
   return poses;
 }
 
-// each pose, twice where joints carry loads (one way, then the other), each marked held or brief as said
+// each pose, twice where joints carry loads (one way, then the other), each marked held or brief as said, and with its
+// pose's own name (frame.tip reads the loads either way, whichever way a case was solved)
 const pushedBothWays = (poses, onJoints, what, marked) =>
   onJoints.length
     ? poses.flatMap((c) => [
-        { ...c, label: `${c.label}, ${what} +`, push: 1, ...marked },
-        { ...c, label: `${c.label}, ${what} -`, push: -1, ...marked },
+        { ...c, label: `${c.label}, ${what} +`, pose: c.label, push: 1, ...marked },
+        { ...c, label: `${c.label}, ${what} -`, pose: c.label, push: -1, ...marked },
       ])
     : poses.map((c) => ({ ...c, ...marked }));
 
@@ -1185,14 +1186,14 @@ function jointPush(fr, at, values, push, x) {
 function jointPushes(fr, at, values, push, lasting, out) {
   for (const x of fr.onJoints.filter(fr.keep)) if (!(lasting && x.brief)) out.push(jointPush(fr, at, values, push, x));
 }
-// each brief push of a load case, alone: the joint's load and what it puts on its node. frame.tip takes them off the
-// case to find what the loads that last do by themselves. A stall is not among them: it pushes on its stop and back on
-// its motor's mount, equal and opposite, so it turns the frame over nothing
-function briefPushesOf(fr) {
+// each joint's load of a load case, alone: the load and what it puts on its node. frame.tip takes them off the case, to
+// put each back the way that tips the frame. A stall is not among them: it pushes on its stop and back on its motor's
+// mount, equal and opposite, so it turns the frame over nothing
+function jointPushesOf(fr) {
   return (c) =>
     c.push
       ? fr.onJoints
-          .filter((x) => x.brief && fr.keep(x))
+          .filter(fr.keep)
           .map((x) => ({ on: x, load: jointPush(fr, fr.placed(c.values), c.values, c.push, x) }))
       : [];
 }
@@ -1336,7 +1337,8 @@ export function structuralModel(input) {
   const mesh = frameMesh(beams, joins, listOf(input.panels, 'panels')),
     supportMap = supportsMap(supports, keep, mesh.nodeAt),
     guess = guessSupports({ supports, keep, mesh, supportMap, down });
-  const fr = { ...fl, down, beams, mesh, keep, placed: placesBy(poses, fl.stalls) };
+  const fr = { ...fl, down, beams, mesh, keep, placed: placesBy(poses, fl.stalls) },
+    pushesOf = jointPushesOf(fr);
   const kept = new Set(fl.carried.filter(keep).map((c) => c.id)),
     onJoints = fl.onJoints.filter(keep),
     stalls = fl.stalls.filter((x) => keep(x) && keep({ mount: x.motorMount }));
@@ -1382,7 +1384,8 @@ export function structuralModel(input) {
     rigid: solveModel(mesh, supportMap, down, true),
     springs: mesh.springs, // (each join's spring: the join, the element at a's end and which end of it; cad's frame sizing rebuilds them)
     nodeLoads: nodeLoadsOf(fr),
-    briefPushes: briefPushesOf(fr), // (c) => each brief push of case c alone, as { on, load }: frame.tip reads them
+    jointPushes: pushesOf, // (c) => each joint's load of case c alone, as { on, load }: frame.tip reads them, each either way
+    briefPushes: (c) => pushesOf(c).filter((x) => x.on.brief), // (those of them that last a moment)
     nodeMasses: nodeMassesOf(fr),
     bays: mesh.bays,
     webs: mesh.webs,

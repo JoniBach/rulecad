@@ -294,6 +294,25 @@ mistake to fix). `--json` gives each as data with its code. For the box above:
 | `frame.cut` | Lengths against what is sold, the saw's kerf and the cut tolerance | 8 beams of 300 mm: cut them against one stop |
 | `frame.nut`, `frame.preload` | A slot nut that could never get into its slot, and nuts to load before a join closes the slot | None here |
 
+A frame standing free can also be tipped by what moves on it. A belt pushes back on the frame while its carriage speeds
+up, and so does a motor that turns an arm. Such a push lasts a moment and may only rock the frame on its feet, so where
+the frame tips only with it, `frame.tip` warns and does not fail. Say this box stands free with its load over the
+middle, and a belt on x3 speeds up 1.06 kg at 10 m/s². The hand's 20 N alone would not tip it:
+
+```text
+! pushed along x at the top with 20 N (frame.push, an estimate), the frame tips only while the brief push on g1-1
+  (10.6 N: g2: 1058 g pushed at 10000 mm/s²) acts: over z1.a and z3.a, the push turns it with 7970 N·mm (20 N at
+  398.5 mm above them) and its 85.1 N holds it down with 7700 N·mm (as drawn, with the load on g1-1 the way that tips
+  it), so 19.3 N there tips it, lifting z2.a and z4.a, 0.97 times the push. A push that brief may only rock it on its
+  feet, so this is a warning: under the loads that last alone 30.2 N tips it, 1.51 times the push. Check that it
+  settles back, or widen its base, add weight low down, push less hard, or bolt it down and say so with
+  "frame": { "supports" }
+```
+
+A load you give on a joint (`"loads"`) says nothing of how long it lasts, so it is taken to last, and one that tips the
+frame fails. Either kind may push either way, so each is taken the way that tips the frame, whichever way its joint's
+axis is written.
+
 Fix a failure in the design, never in the check: move a beam to fix `join.geometry`, change a nut's kind for
 `frame.nut`, choose a bigger profile or a brace for a sag or a sway. A figure that rests on an estimate (a join's
 spring, the 20 N push) is a prediction to measure, never one to tune.
