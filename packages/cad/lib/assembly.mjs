@@ -1915,6 +1915,7 @@ const seamAdvice = () =>
 // Where an overlap is: the box round the solid two parts share, { lo, hi } in mm (rounded to the µm), or null where
 // it has no faces. The box comes from the shared solid itself (Manifold's, or JSCAD's), so it is the overlap's, not the
 // parts'; fit's overlapAt says only that, and at one point where, the surfaces cross (issue #526)
+const um = (x) => Math.round(x * 1000) / 1000;
 function boxOf(common) {
   const polys = jscad.geometries.geom3.toPolygons(common);
   if (!polys.length) return null;
@@ -1926,8 +1927,20 @@ function boxOf(common) {
         lo[k] = Math.min(lo[k], v[k]);
         hi[k] = Math.max(hi[k], v[k]);
       }
-  const um = (x) => Math.round(x * 1000) / 1000;
   return { lo: lo.map(um), hi: hi.map(um) };
+}
+// What two parts share, less what of it has next to no thickness: where a nut stands on a face and in a pad beside it,
+// they share the pad's block and, all over the face, a sheet as thin as rounding, in one piece with it (issue #1096).
+// The shared solid is cut by itself moved under a thousandth of a millimetre, the four solids at once: a sheet thinner
+// than the move, whichever way it lies, has nothing left of it, and what is thicker stays, short of itself by the move
+// on one side. Moved back by as much, that lies on the other side, and the two together reach as far as the solid did.
+// The move is along no plane a design is likely to have (a sheet along it would be left in). Only Manifold is asked:
+// JSCAD's intersection of the same parts has no such sheet
+const THIN = [0.0006, 0.0005, 0.0007]; // mm (rounding makes a sheet a tenth of this on a part 400 mm across)
+function thickBoxOf(ga, gb) {
+  const moved = (g) => jscad.transforms.translate(THIN, g),
+    box = boxOf(solid.intersect(ga, gb, moved(ga), moved(gb)));
+  return box && { lo: box.lo.map((x, k) => um(x - THIN[k])), hi: box.hi };
 }
 // measureOverlap(ga, gb) -> { volume, seam, rough?, box? }. Where JSCAD measured it (no Manifold, or a shape Manifold
 // couldn't read): seam is 'small' for an overlap under SEAM_SMALL, which is in doubt (a warning, not a failure), else
@@ -1939,7 +1952,8 @@ function measureOverlap(ga, gb) {
   if (solid && solid.stats.fallbacks === fell) {
     const v = Math.abs(jscad.measurements.measureVolume(common)); // (Manifold's: a closed solid)
     if (v < 1e-6) return { volume: 0, seam: false };
-    const box = boxOf(common);
+    // (one thin all over, or too small to be said, by all of it)
+    const box = (v > 0.01 && thickBoxOf(ga, gb)) || boxOf(common);
     return { volume: v, seam: false, ...(box ? { box } : {}) };
   }
   // JSCAD's answer. A union in JSCAD can leave a seam open: a face of no thickness across a bore where two solids met
@@ -2112,8 +2126,9 @@ function recalled(pa, pb, words, good, measure) {
 // (the words in front change whenever the measure does, so an answer remembered from before is measured again: flush
 // overlaps, which fit once read as touching and were remembered as 0, came with #371; a JSCAD answer in doubt or
 // rough, and its volume as what the faces found enclose, films left out, with #411; a corner lying on the other part's
-// surface, which fit once read as inside, with #516; where the overlap is, its box beside its volume, with #526)
-const MEASURED = 'flush+crossing+tracks+films+on-surface+box';
+// surface, which fit once read as inside, with #516; where the overlap is, its box beside its volume, with #526, and
+// that box without what has next to no thickness with #1096)
+const MEASURED = 'flush+crossing+tracks+films+on-surface+thick-box';
 // pairOverlap(pa, pb) -> { volume, seam, rough?, box? } (measureOverlap). A kept answer is used only where it has a
 // volume, and a box wherever it is an overlap: one kept before boxes were (under other words, so never read) would be
 // measured again all the same

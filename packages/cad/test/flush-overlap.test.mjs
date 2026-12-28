@@ -164,17 +164,19 @@ test('an overlap is placed and sized by what the two parts share, not by the fac
           { w: 400, d: 300, t: 10, seat: 3.33347, proud: 0.05 },
           { w: 30, d: 30, t: 10, seat: 3.33347, proud: 1 },
         ],
-        [found] = bolted(ws, cad, cases),
-        { overlaps } = found.refs;
-      assert.equal(overlaps.length, cases.length, found.text);
+        // (JSCAD's own, under 0.5 mm³, are in doubt: a warning beside the failure)
+        overlaps = bolted(ws, cad, cases)
+          .flatMap((x) => x.refs.overlaps)
+          .sort((a, b) => a.centre[2] - b.centre[2]);
+      assert.equal(overlaps.length, cases.length, JSON.stringify(overlaps));
       for (const [i, { proud }] of cases.entries()) {
         const o = overlaps[i];
         // the pad runs 3.7 to 5.7 mm out and 6 mm wide, and the nut's flat stands at 5 mm: 1.3 x 6 mm of it is shared
         const size = [0, 1, 2].map((k) => o.box.hi[k] - o.box.lo[k]);
-        for (const [k, want] of [1.3, 6, proud].entries()) absClose(size[k], want, 0.003, `${i}: ${JSON.stringify(o)}`);
-        absClose(o.centre[0], 4.35, 0.003, `${i}: ${JSON.stringify(o)}`);
-        absClose(o.centre[1], 0, 0.003, `${i}: ${JSON.stringify(o)}`);
-        absClose(o.centre[2], 60 * i + 3.33347 - proud / 2, 0.003, `${i}: ${JSON.stringify(o)}`);
+        for (const [k, want] of [1.3, 6, proud].entries()) absClose(size[k], want, 0.0015, `${i}: ${JSON.stringify(o)}`);
+        absClose(o.centre[0], 4.35, 0.0015, `${i}: ${JSON.stringify(o)}`);
+        absClose(o.centre[1], 0, 0.0015, `${i}: ${JSON.stringify(o)}`);
+        absClose(o.centre[2], 60 * i + 3.33347 - proud / 2, 0.0015, `${i}: ${JSON.stringify(o)}`);
         // (the volume is what it was: the pad's block less the two corners the hexagon cuts off it)
         absClose(o.volume, 1.3 * 6 * proud, 0.03 * proud, `${i}: ${JSON.stringify(o)}`);
       }
