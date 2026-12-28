@@ -749,8 +749,8 @@ test('cad plates: with another printer or another gap, an edited plate stands wh
     r = run(cad);
     assert.equal(read(ws, 'box-base-1'), tight);
     assert.deepEqual(
-      near(r).map((f) => [f.refs.items, f.values.need, +f.values.gap.toFixed(3)]),
-      [[['block', 'lid'], 2.3, 1]],
+      near(r).map((f) => [f.code, f.level, f.refs.items, f.values.need, +f.values.gap.toFixed(3)]),
+      [['plate.near', 'warn', ['block', 'lid'], 2.3, 1]],
     );
     assert.equal(r.plates[0].gap, 0.84);
     const said = cad('plates', 'home/box');
