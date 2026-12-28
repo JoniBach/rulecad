@@ -11,6 +11,9 @@ import { motorModel } from '@rulecad/motors';
 import { placeItems, jointValues } from '@rulecad/model-link';
 import { mul } from '@rulecad/model-link/matrix';
 import { motorChecks, shaftFit } from '../lib/motors.mjs';
+import { momentChecks } from '../lib/loads.mjs';
+import { printerRules, runningChecks } from '../lib/seats.mjs';
+import { firstByCode, relClose } from '../../../test/assert.mjs';
 
 const helpers = { placeItems, jointValues, mul };
 // the axis along +y: a frame whose z is the world's y; and the identity
@@ -64,35 +67,58 @@ test('a motor asked to turn faster than it can fails motor.speed; at a speed it 
   assert.deepEqual(levelsOf(g.found, 'motor.speed'), ['info'], JSON.stringify(g.found));
 });
 
+// The hub's parts and a motor standing on the world's origin, its shaft up +z, as a built assembly
+const onShaft = (parts, motor = 'sg90') => ({
+  motion: {
+    items: [
+      ['m', ...I],
+      ['hub', ...I],
+    ],
+    joints: [],
+    drives: [{ item: 0, id: 'm', model: motorModel(motor), spec: { model: motor }, joint: null }],
+    loads: [],
+    meshes: [],
+  },
+  a: {},
+  parts,
+  objects: [],
+  fits: [],
+});
+
+const textsOf = (found, code) => found.filter((x) => x.code === code).map((x) => [x.level, x.text]);
+
 // A motor standing on the world's origin, its shaft up +z, and a hub on it: a ring outside 8 mm across, from z0 to z1,
-// around a bore of `bore` mm (a D where `flat` gives the flat's distance from the axis), or no bore at all (0)
-function hub(motor, { bore = 0, flat = null, z0, z1, fit = {} }) {
+// around a bore of `bore` mm (a D where `flat` gives the flat's distance from the axis), or no bore at all (0). turn: the
+// hub turned about the shaft, degrees; outside: its radius; sides: how many facets it and its bore are drawn with;
+// holeComp: how much smaller across a printed hole comes out; square: the bore square, not round; cut: a slot [width, from,
+// to, way] along the whole hub, from and to in mm out from the axis, way the side it is on, degrees round
+function hub(
+  motor,
+  { bore = 0, flat, z0, z1, fit = {}, turn = 0, outside = 8, sides = 72, holeComp = 0.1, square = false, cut },
+) {
   const { cylinder, cuboid } = jscad.primitives,
     { subtract, intersect } = jscad.booleans,
     h = z1 - z0,
     mid = (z0 + z1) / 2;
-  let ring = cylinder({ radius: 8, height: h, center: [0, 0, mid], segments: 72 });
+  let ring = cylinder({ radius: outside, height: h, center: [0, 0, mid], segments: sides });
   if (bore) {
-    let hole = cylinder({ radius: bore / 2, height: h + 2, center: [0, 0, mid], segments: 72 });
+    let hole = square
+      ? cuboid({ size: [bore, bore, h + 2], center: [0, 0, mid] })
+      : cylinder({ radius: bore / 2, height: h + 2, center: [0, 0, mid], segments: sides });
     if (flat != null)
       hole = intersect(hole, cuboid({ size: [20, 10 + flat, h + 2], center: [0, flat - (10 + flat) / 2, mid] }));
     ring = subtract(ring, hole);
   }
-  const model = motorModel(motor),
-    motion = {
-      items: [
-        ['m', ...I],
-        ['hub', ...I],
-      ],
-      joints: [],
-      drives: [{ item: 0, id: 'm', model, spec: { model: motor }, joint: null }],
-      loads: [],
-      meshes: [],
-    };
-  const s = { motion, a: {}, parts: [{ item: 'hub', triangles: trianglesOf(ring) }], objects: [], fits: [] };
+  if (cut) {
+    const [wide, from, to, way] = cut,
+      slot = cuboid({ size: [to - from, wide, h + 2], center: [(from + to) / 2, 0, mid] });
+    ring = subtract(ring, jscad.transforms.rotateZ((way * Math.PI) / 180, slot));
+  }
+  if (turn) ring = jscad.transforms.rotateZ((turn * Math.PI) / 180, ring);
+  const s = onShaft([{ item: 'hub', triangles: trianglesOf(ring) }], motor);
   const x = { a: 'hub', b: 'm', shaft: 'slide', note: 'The hub on the shaft', ...fit },
     g = gather();
-  shaftFit(x, s, g.f, { ...helpers, materialName: 'pla', holeComp: 0.1 });
+  shaftFit(x, s, g.f, { ...helpers, materialName: 'pla', holeComp });
   return g.found;
 }
 
@@ -153,4 +179,161 @@ test('too little shaft in the bore warns shaft.grip; a hub along the whole flat 
   // a NEMA 17's 5 mm D shaft, its flat 2 mm from the axis along its top 15 mm, in a D bore 5.2 mm across along 20 mm
   found = hub('nema17', { bore: 5.2, flat: 2.1, z0: 4, z1: 24 });
   assert.deepEqual(levelsOf(found, 'shaft.grip'), ['pass'], JSON.stringify(found));
+});
+
+// ---------- a figure that is not a number never passes (issue #1080) ----------
+// The check of a press looks along a ray every 5 degrees. A round hub here has a corner every 10 or every 5 degrees, so as
+// drawn rays run through corners of its bore, and turned by a degree none did. A flat in the bore faced one of the
+// check's own directions as drawn, and none turned by 2.5 degrees
+test('a hub pressed on a shaft gives the same finding, wall and stress however it is turned', () => {
+  const round = { motor: 'sg90', bore: 4.72, z0: 13, z1: 17 },
+    flatted = { motor: 'nema17', z0: 4, z1: 24 };
+  for (const [level, wall, { motor, ...drawn }] of [
+    ['fail', 0.54, { ...round, outside: 2.9 }],
+    ['fail', 0.54, { ...round, outside: 2.9, sides: 36, bore: 4.73 }],
+    ['pass', 5.64, round],
+    ['pass', 5.47, { ...flatted, bore: 5.06, flat: 2.03 }],
+    ['fail', 1.01, { ...flatted, bore: 4.98, flat: 1.99, outside: 3.5 }],
+  ]) {
+    const found = [1, 0, 5, 2.5, 47, 90].map((turn) =>
+      firstByCode(hub(motor, { ...drawn, turn, fit: { shaft: 'press' } }), 'shaft.hoop'),
+    );
+    for (const x of found) assert.equal(x.level, level, x.text);
+    for (const x of found) {
+      relClose(x.values.wall, wall, 0.02, x.text);
+      relClose(x.values.stress, found[0].values.stress, 1e-6, x.text);
+    }
+  }
+});
+
+// A bore of 32 sides has facets of 11.25 degrees, no multiple of the 5 degrees between the check's rays: so which facet
+// the rays were counted from moved them about on the hub, and a narrow cut was met on some turns and missed on others
+const TURNS = Array.from({ length: 24 }, (_, k) => k * 1.87);
+test('a narrow groove, slit or slot in a hub is found however it is turned', () => {
+  const press = { bore: 4.74, z0: 13, z1: 17, sides: 32, fit: { shaft: 'press' } },
+    each = (motor, drawn, code) =>
+      TURNS.map((turn) => {
+        const found = hub(motor, { ...drawn, turn });
+        return firstByCode(found, code) ?? assert.fail(`turned ${turn}: no ${code} in ${JSON.stringify(found)}`);
+      });
+  // a groove 0.15 mm wide from the outside in, to 0.3 mm from the bore
+  for (const x of each('sg90', { ...press, cut: [0.15, 2.67, 9, 33] }, 'shaft.hoop')) {
+    assert.equal(x.level, 'fail', x.text);
+    relClose(x.values.wall, 0.3, 0.02, x.text);
+  }
+  // the same groove right through the wall: nothing goes round the shaft to hold it
+  for (const wide of [0.1, 0.2])
+    for (const x of each('sg90', { ...press, cut: [wide, 1, 9, 33] }, 'shaft.bore'))
+      assert.match(x.text, /doesn't go round it/);
+  // a slot in a round bore on a shaft with a flat: the bore is still round to it
+  for (const way of [30, 35])
+    for (const x of each('nema17', { bore: 5, z0: 4, z1: 24, sides: 32, cut: [0.15, 0, 4, way] }, 'shaft.flat'))
+      assert.equal(x.level, 'fail', x.text);
+});
+
+test("a square bore a flatted shaft can spin in fails shaft.flat; the bore with the shaft's flat does not", () => {
+  const on = { z0: 4, z1: 24 },
+    [found, ...more] = textsOf(hub('nema17', { ...on, bore: 5.1, square: true }), 'shaft.flat');
+  assert.equal(found?.[0], 'fail');
+  assert.match(found[1], /meets no flat in the bore/);
+  assert.deepEqual(more, []);
+  assert.deepEqual(textsOf(hub('nema17', { ...on, bore: 5.1, flat: 2.05 }), 'shaft.flat'), []);
+});
+
+test('a gap between two walls of a hub is still a gap: the wall held is the one round the shaft', () => {
+  // a sleeve 0.6 mm thick, and 0.01 mm outside it a ring 5 mm thick that does nothing for it, both with corners on rays
+  const { cylinder } = jscad.primitives,
+    ring = (from, to) =>
+      jscad.booleans.subtract(
+        cylinder({ radius: to, height: 4, center: [0, 0, 15], segments: 36 }),
+        cylinder({ radius: from, height: 6, center: [0, 0, 15], segments: 36 }),
+      ),
+    parts = [ring(2.38, 2.98), ring(2.99, 8)].map((g) => ({ item: 'hub', triangles: trianglesOf(g) })),
+    g = gather();
+  shaftFit({ a: 'hub', b: 'm', shaft: 'press' }, onShaft(parts), g.f, { ...helpers, materialName: 'pla' });
+  const found = firstByCode(g.found, 'shaft.hoop');
+  assert.doesNotMatch(found.text, /NaN/);
+  relClose(found.values.wall, 0.6, 0.02, found.text);
+});
+
+test("a press, a slide and a running gap are not passed on a hole_comp that is not a number, and a rule's sum is worked out", () => {
+  // (a name the printer's rules do not have is left as it is written)
+  for (const holeComp of [NaN, 'lines / 4']) {
+    const press = firstByCode(
+        hub('sg90', { bore: 4.76, z0: 13, z1: 17, fit: { shaft: 'press' }, holeComp }),
+        'shaft.hoop',
+      ),
+      slide = firstByCode(hub('sg90', { bore: 4.9, z0: 13, z1: 17, holeComp }), 'shaft.slide');
+    for (const found of [press, slide]) {
+      assert.equal(found?.level, 'warn', JSON.stringify(found));
+      assert.match(found.text, /hole_comp/);
+    }
+  }
+  const s = {
+    values: { x1c: { line: 0.4, hole_comp: 'line / 4', fit: 'hole_comp * 2' } },
+    num: (x) => ({ 'x1c.hole_comp': 0.1, 'x1c.fit': 0.2 })[x],
+  };
+  assert.deepEqual([printerRules(s).hole_comp, printerRules(s).fit], [0.1, 0.2]);
+});
+
+// A pin 5 mm across on the ground, and a ring round it that turns on it with 0.02 mm each side: too tight to turn
+test('a joint is not passed as running freely where the printer gives no number to hold its gap against', () => {
+  const { cylinder } = jscad.primitives,
+    pin = cylinder({ radius: 2.5, height: 10, segments: 72 }),
+    ring = jscad.booleans.subtract(
+      cylinder({ radius: 8, height: 6, segments: 72 }),
+      cylinder({ radius: 2.52, height: 8, segments: 72 }),
+    ),
+    running = (x1c) => {
+      const g = gather();
+      runningChecks(
+        {
+          motion: {
+            items: [
+              ['pin', ...I],
+              ['ring', ...I],
+            ],
+            joints: [{ id: 'j', type: 'revolute', parent: 0, child: 1, a: I, b: I, dofs: [[-180, 180, 0]] }],
+          },
+          values: { x1c },
+          num: () => {
+            throw new Error('no such rule');
+          },
+          objects: [],
+          parts: [
+            { item: 'pin', triangles: trianglesOf(pin) },
+            { item: 'ring', triangles: trianglesOf(ring) },
+          ],
+        },
+        g.f,
+        { ...helpers, axisOf: () => ({ O: [0, 0, 0], Z: [0, 0, 1] }) },
+      );
+      return firstByCode(g.found, 'joint.running');
+    };
+  assert.equal(running({}).level, 'fail');
+  for (const x1c of [{ hole_comp: 'lines / 4' }, { fit: 'lines / 2' }]) {
+    const found = running(x1c);
+    assert.notEqual(found.level, 'pass', found.text);
+  }
+  assert.match(running({ hole_comp: 'lines / 4' }).text, /hole_comp/);
+});
+
+// A weight right over an upright joint tips nothing, and its two bearings are named at one place (issue #1080: 0 N m over
+// 0 mm of spacing is no number, and passed at any rating)
+test('two bearings at one place under a weight that tips nothing are held to their rating', () => {
+  const on = (rating) => {
+    const s = arm('nema17'),
+      g = gather();
+    s.motion.items = [['m', ...I], ['arm'], ['b1', ...I], ['b2', ...I]];
+    s.motion.joints = [{ id: 'j', type: 'revolute', parent: -1, child: 1, a: I, b: I, dofs: [[-180, 180, 0]] }];
+    s.a.joints = [{ id: 'j', support: { bearings: ['b1', 'b2'] } }];
+    const values = { bore: 5, outer_diameter: 16, static_rating: rating };
+    s.objects = ['b1', 'b2'].map((id) => ({ id, bought: { part: 'bearing' }, built: { values } }));
+    momentChecks(s, g.f, helpers, [{ item: 1, kg: 0.2, point: [0, 0, 40], kind: 'load' }]);
+    return firstByCode(g.found, 'joint.moment');
+  };
+  // 0.2 kg is 1.96 N down the axis: 0.5 of it, shared by two, is 0.49 N equivalent on each
+  assert.equal(on(0.2).level, 'fail', on(0.2).text);
+  assert.equal(on(1140).level, 'pass', on(1140).text);
+  relClose(on(1140).values.equivalent, 0.49, 0.01);
 });

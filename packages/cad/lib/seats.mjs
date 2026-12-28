@@ -108,7 +108,9 @@ export function runningGap(aTris, bTris) {
   return least && { ...least, length: along };
 }
 
-// What the project prints on, for the fits to hold a gap against: a rule set the assembly reads, or the kit's default
+// What the project prints on, for the fits to hold a gap against: a rule set the assembly reads, or the kit's default. A
+// rule written as a sum of others ("line / 4") is worked out as the assembly's own expressions are; one that cannot be is
+// left as it is written, for the checks to say
 export function printerRules(s) {
   const pick = (name) => {
     try {
@@ -119,7 +121,16 @@ export function printerRules(s) {
       return null;
     }
   };
-  return { ...pick('x1c'), ...(s.values?.x1c && typeof s.values.x1c === 'object' ? s.values.x1c : {}) };
+  const own = s.values?.x1c && typeof s.values.x1c === 'object' ? s.values.x1c : {},
+    worked = ([k, v]) => {
+      if (typeof v !== 'string' || !s.num) return [k, v];
+      try {
+        return [k, s.num(`x1c.${k}`)];
+      } catch {
+        return [k, v]; // (a word, or a sum that names no rule)
+      }
+    };
+  return { ...pick('x1c'), ...Object.fromEntries(Object.entries(own).map(worked)) };
 }
 
 // joint.running: for each revolute, the gap where its child turns on a pin or in a bore. A printed bore comes out
@@ -156,7 +167,15 @@ export function runningChecks(s, f, { axisOf, placeItems, jointValues, mul }) {
       refsOut = { joint: j.id, pin, bore };
     const values = { drawn: g.gap, printed, fit, length: g.length },
       words = `${bore} on ${pin}'s ${n3(g.pin * 2, 2)} mm pin: ${n3(g.gap)} mm each side as drawn, about ${n3(printed)} mm printed`;
-    if (printed <= 0)
+    if (!Number.isFinite(printed) || !Number.isFinite(fit)) {
+      const [k, v] = Number.isFinite(printed) ? ['fit', fit] : ['hole_comp', comp];
+      f(
+        'warn',
+        `${j.id}: ${bore} on ${pin}'s ${n3(g.pin * 2, 2)} mm pin, ${n3(g.gap)} mm each side as drawn: whether it turns could not be worked out, as the printer's ${k} is no number (${v})`,
+        `${j.id}: gap not judged`,
+        { code: 'joint.running', at, refs: refsOut, values: { drawn: g.gap, length: g.length } },
+      );
+    } else if (printed <= 0)
       f(
         'fail',
         `${j.id}: ${words} (a printed bore comes out ${comp} mm small across): it won't turn. The bore wants ${n3(2 * (g.pin + fit) + comp, 2)} mm`,

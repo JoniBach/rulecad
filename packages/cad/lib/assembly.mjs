@@ -214,8 +214,9 @@ function facesWhenRead(o, make) {
 // buildAssembly('keyboard/keycap-on-switch') -> { a, project, name, items, parts, objects, fits, requires, values, num }
 //   parts: [{ name: 'cap.cap', item, leaf, role, label, geometry, polygons, triangles, shape, m }], placed. item: the
 //   top-level item it belongs to; leaf: the object instance (key-0-0.cap), for overlap checks inside components too;
-//   shape: which built object part it is (the same for every copy), with its faces unmoved in local and localTriangles,
-//   and m its placement (a JSCAD mat4), so repeated shapes can be sent once and placed (shapes()).
+//   shape: which built object part it is (the same for every copy), with its faces unmoved in local and localTriangles
+//   (snapped, for pictures and prints) and its solid in localGeometry (as built, which overlaps are measured on), and m
+//   its placement (a JSCAD mat4), so repeated shapes can be sent once and placed (shapes()).
 //   objects: every object instance, nested ones included; fits and requires: this assembly's and its components'.
 // An item is an object ("object": "keycap") or another assembly ("assembly": "keycap-on-switch"), placed by at and
 // rotate. "repeat": { "x": { "count": "plate.cols", "step": "mx.pitch" }, "y": { … } } makes a grid of copies, with
@@ -665,6 +666,7 @@ async function buildAssemblyHere(ref, stack, overrides, opts) {
             hash: `${src.b.hash}:${p.name}`,
             local: p.polygons,
             localTriangles: p.triangles,
+            localGeometry: p.geometry,
             m,
           });
         }

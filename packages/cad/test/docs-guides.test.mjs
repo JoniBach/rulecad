@@ -36,6 +36,26 @@ const drawPlate = (ws) =>
     testDesign('guide-plate'),
   );
 
+// Section 6's box with a belt axis on its top front beam, its 5 kg shared between the front and the back
+const beltAxis = (ws) => {
+  const box = JSON.parse(fs.readFileSync(path.join(ws, 'projects/frame/assemblies/box.json'), 'utf8')),
+    { supports, ...frame } = box.frame;
+  write(ws, 'projects/frame/assemblies/belt.json', {
+    ...box,
+    title: 'Box frame with a belt axis',
+    frame,
+    guides: [
+      { kind: 'rail', rail: 'rail-mgn12', carriage: 'MGN12H', on: 'x3.top', from: 40, length: 200, nut: 'drop-in' },
+      { kind: 'belt', guide: 'g1', motor: { model: 'nema17', microsteps: 16, current: 1.2 }, accel: 10000 },
+    ],
+    loads: [
+      { mass: 1, at: 'g1-carriage-1.top' },
+      { mass: 2.5, at: 'x3.top@50%' },
+      { mass: 2.5, at: 'x4.top@50%' },
+    ],
+  });
+};
+
 const CHECK = 'npx cad check frame/box',
   PASSES = /^ +\d+ pass, \d+ notes$/m; // nothing failing and nothing to warn of
 const SET_TASK =
@@ -106,6 +126,21 @@ const FRAMES = [
       ['460.98 mm each, accept 0.95 mm', /each 460\.98 mm across.*up to 0\.95 mm/],
       ['the rings 424.26 mm each, accept 1.41 mm', /each 424\.26 mm across.*up to 1\.41 mm/],
       ['8 beams of 300 mm: cut them against one stop', /8 beams of 300 mm.*cut them against one stop/],
+    ],
+    // (the warning section 6 shows: the box standing free, its load over the middle, a belt on x3. The belt's motor has no
+    // room by the post there, so other checks fail)
+    also: [
+      {
+        run: 'npx cad check frame/belt',
+        first: beltAxis,
+        fails: true,
+        says: [
+          ['! pushed along x at the top with 20 N', /! g1-a: pushed along x at the top with 20 N .* tips only while/],
+          'the brief push on g1-1 (10.6 N: g2: 1058 g pushed at 10000 mm/s²) acts',
+          'its 85.1 N holds it down with 7700 N·mm (as drawn, with the load on g1-1 the way that tips it), so 19.3 N',
+          'under the loads that last alone 30.2 N tips it, 1.51 times the push',
+        ],
+      },
     ],
   },
   {
@@ -198,7 +233,7 @@ const MACHINES = [
     run: 'npx cad list arm/arm',
     says: [
       ...armFixings().map(([n, name]) => [`| ${n} | ${name} |`, ` ${n} × ${name} `]),
-      ['30.4 g of fixings', '30.4 g of fixings'],
+      ['30.1 g of fixings', '30.1 g of fixings'],
     ],
   },
   {

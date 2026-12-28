@@ -143,9 +143,9 @@ function bearingMargin(rows, loads) {
   const [first] = rows,
     pair = rows.length >= 2;
   const span = pair ? Math.abs(rows[1].along - rows[0].along) : (first.bore + first.outer) / 2; // mm: a pair's spacing, or the balls' pitch circle
-  const radial = pair
-    ? loads.radial / rows.length + (loads.tipping * 1000) / span
-    : loads.radial + (2 * loads.tipping * 1000) / span;
+  // (nothing tipping it puts nothing on them, also where the two stand at one place: 0 / 0 is no number, and passed)
+  const tipped = loads.tipping > 0 ? (loads.tipping * 1000) / span : 0,
+    radial = pair ? loads.radial / rows.length + tipped : loads.radial + 2 * tipped;
   const P0 = Math.max(radial, X0 * radial + Y0 * (loads.axial / (pair ? 2 : 1)));
   return { P0, C0: first.C0, margin: first.C0 / P0, span };
 }

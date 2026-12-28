@@ -149,15 +149,16 @@ export function snapSocket(p) {
 // One half of a snap pin as a snap hook: a cantilever of length L, thickness t and width w, deflected by the undercut
 // y on the way in. Stiffness E w t³ / 4L³ (3EI/L³); the strain at its root for a travel δ is 3tδ / 2L²; the force
 // along the push over a face at α from the beam W = P (μ + tan α) / (1 − μ tan α), Infinity where the face is square
-// or friction locks it (the BASF and Bayer snap-fit design guides).
-function snapHalf({ length: L, thickness: t, width: w, undercut: y, lead, back }, { E, friction: mu = 0.3 }) {
+// or friction locks it (the BASF and Bayer snap-fit design guides); a hair under 1 locks too, as tan 45° comes out
+// under 1
+function snapHalf({ length: L, thickness: t, width: w, undercut: y, lead, back }, E, mu) {
   const stiffness = (E * w * t ** 3) / (4 * L ** 3),
     strain = (dd) => (3 * t * dd) / (2 * L * L),
     travel = (e) => (2 * L * L * e) / (3 * t);
   const P = stiffness * y,
     push = (deg) => {
-      const tan = Math.tan((deg * Math.PI) / 180);
-      return deg >= 90 || mu * tan >= 1 ? Infinity : (P * (mu + tan)) / (1 - mu * tan);
+      const tan = tanOf(deg);
+      return deg >= 90 || mu * tan >= 1 - 1e-9 ? Infinity : (P * (mu + tan)) / (1 - mu * tan);
     };
   return {
     stiffness,
@@ -171,6 +172,51 @@ function snapHalf({ length: L, thickness: t, width: w, undercut: y, lead, back }
     undercut: (e) => travel(e),
   };
 }
+// The most friction printed plastic shows on itself (0.2 to 0.6), as FRICTION_MOST in @rulecad/flexures has it for a
+// snap hook: past it pinModel warns
+const FRICTION_MOST = 0.6;
+// The friction a snap pin is given: 0.3 where none is, and refused by name where it is not a number of 0 or more. NaN
+// is not past FRICTION_MOST either, and made every force NaN, which was read as a
+// barb that holds for good (issue #1003)
+const frictionOf = (what, friction) => {
+  const mu = friction ?? 0.3;
+  if (!(isNum(mu) && mu >= 0))
+    refuse('fixings.input', `${what}: friction is μ between barb and hole, a number of 0 or more (got ${shown(mu)})`, {
+      field: 'friction',
+      got: mu,
+    });
+  return mu;
+};
+// A snap pin's forces in words. A square face holds by its shape; a sloped one that no force slides over (μ tan α is 1
+// or more) is held by friction alone, which wears, creeps and comes off with grease
+const snapForces = (sm, sp, mu) => {
+  const locks = (end, deg) => `friction locks its ${end}: μ tan ${mm(deg)}° is ${mm(n2(mu * tanOf(deg)))}, 1 or more`;
+  const into = Number.isFinite(sm.insertion)
+    ? `${mm(n2(sm.insertion))} N to push in`
+    : `no push clicks it in (${sp.lead >= 90 ? 'a square lead' : locks('lead', sp.lead)})`;
+  if (!sm.holds) return `${into} and ${mm(n2(sm.removal))} N to pull out`;
+  return (
+    `${into} and ` +
+    (sp.back >= 90
+      ? 'it holds for good (a square back)'
+      : `no force to pull it out is worked out (${locks('barb', sp.back)})`)
+  );
+};
+const tanOf = (deg) => Math.tan((deg * Math.PI) / 180);
+// The warning where that friction is past what a print has, as a model's findings: none at or under it
+const frictionFindings = (mu) =>
+  mu > FRICTION_MOST
+    ? [
+        finding(
+          'warn',
+          `friction μ ${mm(mu)} is past the ${FRICTION_MOST} printed plastic reaches on itself (0.2 to 0.6): the ` +
+            `forces to push the pin in and pull it out are worked out at it, so they may read high. Measure it on ` +
+            `the print, or give ${FRICTION_MOST} at most`,
+          'pin.friction',
+          { values: { friction: mu, most: FRICTION_MOST } },
+        ),
+      ]
+    : [];
 // A snap pin's sizes are an object of numbers: anything else (null, a name) is refused by name, not read into a
 // TypeError
 const sized = (what, p, example) => {
@@ -206,14 +252,15 @@ const above = (what, k, v, unit = 'mm') => {
  * back?: number }} p
  *   length: the shaft's, as snapPin takes it, which places the default slot (1 mm above the foot) and refuses a slot
  *   into the foot; give it or the slot
- * @param {{ E: number, friction?: number }} m E: the plastic's modulus, MPa; friction: μ between barb and hole (default
- * 0.3)
+ * @param {{ E: number, friction?: number | null }} m E: the plastic's modulus, MPa; friction: μ between barb and
+ * hole, 0 or more (default 0.3)
  * @returns {{ stiffness: number, strain: (travel: number) => number, travel: (strain: number) => number,
  * stress: (travel: number) => number,
  *   force: number, insertion: number, removal: number, holds: boolean, undercut: (strain: number) => number,
  *   slot: number, arm: number }}
  *   force: to close the halves by the lip, N; insertion and removal: along the pin, N (removal Infinity where the
- *   barb's back is square: it holds); undercut: the most the halves may close at a strain; slot: the slot's length,
+ *   barb's back is square: it holds; each Infinity too where friction locks its face, μ tan of its
+ *   angle 1 or more); undercut: the most the halves may close at a strain; slot: the slot's length,
  *   as given or by default; arm: each half's, from the slot's end to the barb's widest point (the slot less the
  *   barb's lead)
  */
@@ -234,7 +281,11 @@ export function snapPinModel(p, m) {
       { field: 'gap', got: gap },
     );
   const shape = snapShape(what, { diameter: d, length, lip, slot, lead, back });
-  const half = snapHalf({ length: shape.arm, thickness: (d - gap) / 2, width: 0.8 * d, undercut: lip, lead, back }, m);
+  const half = snapHalf(
+    { length: shape.arm, thickness: (d - gap) / 2, width: 0.8 * d, undercut: lip, lead, back },
+    m.E,
+    frictionOf(what, m.friction),
+  );
   return {
     ...half,
     slot: shape.slot,
@@ -442,7 +493,8 @@ const nearest = (list, x) => {
  * @param {{ fit?: 'press' | 'slip', printer?: object, material?: string | object, pinMaterial?: string | object,
  * load?: number, pull?: number,
  *   thickness?: number, grip?: number, planes?: number, axis?: 'x' | 'y' | 'z', into?: string, anyLength?: boolean,
- *   sets?: object, slot?: number, gap?: number, lead?: number, back?: number, head?: number, friction?: number }} [o]
+ *   sets?: object, slot?: number, gap?: number, lead?: number, back?: number, head?: number,
+ *   friction?: number | null }} [o]
  *   fit: a plain pin's, press (the default) or slip; printer: the printer's rule set or values (default the X1C);
  *   material: the part's plastic (default PLA); pinMaterial: a printed or filament pin's (default the part's);
  *   load: across the pin, N, which its shear and the hole's bearing are held to with fixings.load_margin; pull: along a
@@ -450,6 +502,7 @@ const nearest = (list, x) => {
  *   part, which bears the load (default half the thickness, or of the length); planes: shear planes (default 1, two
  *   parts); axis or into: the hole's way (a hole lying on its side is a teardrop); anyLength: a dowel length the sold
  *   list does not have; slot, gap, lead, back, head, friction: a snap pin's, as snapPin and snapPinModel take them
+ *   (a pull is not judged where friction alone holds the barb)
  * @returns {Pin}
  */
 export function pinModel(p, o = {}) {
@@ -613,7 +666,8 @@ export function pinModel(p, o = {}) {
         head: o.head ?? d / 2,
       };
     snapShape(what, sp); // refuses a slot into the foot or inside the barb, by pinModel's name
-    const sm = snapPinModel(sp, { E: pinMat.modulus.value, ...(o.friction != null ? { friction: o.friction } : {}) }),
+    const mu = frictionOf(what, o.friction),
+      sm = snapPinModel(sp, { E: pinMat.modulus.value, friction: mu }),
       strain = sm.strain(lip);
     sp.slot = sm.slot;
     snap = {
@@ -630,16 +684,16 @@ export function pinModel(p, o = {}) {
     out.push(
       finding(
         'info',
-        `${pinName(n)}: ${mm(snap.insertion)} N to push in and ` +
-          (sm.holds ? 'it holds for good (a square back)' : `${mm(snap.removal)} N to pull out`) +
-          `, its halves bending ${mm(n2(strain * 100))}% at their roots as the ${mm(lip)} mm barb closes them ` +
+        `${pinName(n)}: ${snapForces(sm, sp, mu)}, its halves ` +
+          `bending ${mm(n2(strain * 100))}% at their roots as the ${mm(lip)} mm barb closes them ` +
           `(two snap hooks, 3ty / 2L², each an arm L of ${mm(n2(sm.arm))} mm from the slot's end to the barb, on ` +
           `${pinMat.modulus.name} ${mm(pinMat.modulus.value)} MPa, μ ` +
-          `${mm(o.friction ?? 0.3)})`,
+          `${mm(mu)})`,
         'pin.snap',
         { values: { insertion: snap.insertion, removal: snap.removal, strain: snap.strain } },
       ),
     );
+    out.push(...frictionFindings(mu));
     out.push(snapStrain(n, sp, sm, strain, pinMat, pr.n('snap_clearance'), o.slot != null));
     rests.push(
       rest(pinMat.strength.name, pinMat.strength),
@@ -745,8 +799,10 @@ export function pinModel(p, o = {}) {
     shear = n1(tau * shearArea * planes),
     bearing = n1(weak.value * d * grip);
   rests.push(rest(weak.name, weak));
+  // (a barb that friction alone holds: the sum has no answer, and a pull may not rest on it)
+  const locked = snap != null && snap.holds && snap.back < 90;
   let pull = null;
-  if (snap) {
+  if (snap && !locked) {
     const tensile = n1(weakest(pinMat).f.value * shearArea);
     pull = Number.isFinite(snap.removal) ? Math.min(snap.removal, tensile) : tensile;
   }
@@ -762,7 +818,7 @@ export function pinModel(p, o = {}) {
     );
   const margins = {
     ...(load != null ? { shear: n2(shear / load), bearing: n2(bearing / load) } : {}),
-    ...(pullLoad != null ? { pull: n2(pull / pullLoad) } : {}),
+    ...(pullLoad != null && pull != null ? { pull: n2(pull / pullLoad) } : {}),
   };
   const governs = Object.keys(margins).length ? Object.entries(margins).sort((x, y) => x[1] - y[1])[0][0] : null,
     margin = governs ? margins[governs] : null;
@@ -771,27 +827,11 @@ export function pinModel(p, o = {}) {
       `${pinName(n)} carries ${mm(shear)} N in shear (${planes} plane${planes > 1 ? 's' : ''}, ${tauSays}); ` +
       `the printed hole takes ${mm(bearing)} N in bearing on ${mm(grip)} mm of grip (${weak.name} ` +
       `${mm(weak.value)} MPa, taken as what it bears: an estimate)` +
-      (pull != null ? `; it holds ${mm(pull)} N along` : '');
-  if (margin == null)
+      (pull != null ? `; it holds ${mm(pull)} N along` : ''),
+    unjudged = locked && pullLoad != null;
+  if (margin == null && !unjudged)
     out.push(finding('info', `${says}: give load to have it checked`, 'pin.strength', { values: caps }));
-  else
-    out.push(
-      finding(
-        margin >= want ? 'pass' : margin >= 1 ? 'warn' : 'fail',
-        `${says}: ` +
-          (load != null ? `${mm(load)} N across` : '') +
-          (load != null && pullLoad != null ? ' and ' : '') +
-          (pullLoad != null ? `${mm(pullLoad)} N along` : '') +
-          ` leaves ${mm(margin)} times over in ${governs}` +
-          (margin >= want
-            ? ''
-            : margin >= 1
-              ? `, under the ${mm(want)} times fixings.load_margin asks`
-              : ': it gives way'),
-        'pin.strength',
-        { values: { ...caps, load, pull: pullLoad, margin, governs } },
-      ),
-    );
+  else out.push(strengthFinding(says, { caps, load, pull: pullLoad, margin, governs, want, unjudged }));
   rests.push(rest('fixings.load_margin', DEFAULTS.load_margin));
   out.push(finding('info', `${pinName(n)} weighs ${mm(grams)} g`, 'pin.mass', { values: { grams } }));
   return {
@@ -819,6 +859,38 @@ export function pinModel(p, o = {}) {
     rests,
     findings: out,
   };
+}
+// What a pin carries against the loads given: the least margin's verdict, and a warning at best where a pull along it
+// is not judged, as friction alone holds the barb
+function strengthFinding(says, { caps, load, pull, margin, governs, want, unjudged }) {
+  const level = margin == null || margin >= want ? 'pass' : margin >= 1 ? 'warn' : 'fail',
+    loads = [
+      ...(load != null ? [`${mm(load)} N across`] : []),
+      ...(pull != null && !unjudged ? [`${mm(pull)} N along`] : []),
+    ];
+  const judged =
+      margin == null
+        ? []
+        : [
+            `${loads.join(' and ')} leaves ${mm(margin)} times over in ${governs}` +
+              {
+                pass: '',
+                warn: `, under the ${mm(want)} times fixings.load_margin asks`,
+                fail: ': it gives way',
+              }[level],
+          ],
+    not = unjudged
+      ? [
+          `the ${mm(pull)} N along is not judged, as friction alone holds the barb: give a friction measured on the ` +
+            `print, or a square back (back: 90)`,
+        ]
+      : [];
+  return finding(
+    unjudged && level === 'pass' ? 'warn' : level,
+    `${says}: ${[...judged, ...not].join('; ')}`,
+    'pin.strength',
+    { values: { ...caps, load, pull, margin, governs } },
+  );
 }
 /**
  * The hole for a pin, to subtract: round standing up, a teardrop lying on its side, the diameter pinModel gives it.

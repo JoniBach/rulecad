@@ -353,6 +353,13 @@ export const codes = {
     meaning: "The slot's floor is flat and its roof is not: bring the screw in through the floor.",
     fix: 'Bring the screw in through the floor, so it pulls the nut on to the flat.',
   },
+  'pin.friction': {
+    levels: ['warn'],
+    meaning:
+      'The friction given for a snap pin is past the 0.6 printed plastic reaches on itself, so its forces may ' +
+      'read high.',
+    fix: 'Measure the friction on the print, or give 0.6 at most.',
+  },
   'pin.hole': {
     levels: ['info'],
     meaning: "How a pin's hole or socket is drawn, and the clearance it rests on.",
@@ -391,8 +398,12 @@ export const codes = {
   },
   'pin.strength': {
     levels: ['info', 'pass', 'warn', 'fail'],
-    meaning: 'What a pin carries across and along, against the load given and the margin asked.',
-    fix: 'A thicker pin, a stronger plastic, or less load; give load to have it checked.',
+    meaning:
+      'What a pin carries across and along, against the load given and the margin asked. A warning too where a pull ' +
+      'is not judged, as friction alone holds the barb.',
+    fix:
+      'A thicker pin, a stronger plastic, or less load; give load to have it checked. For a pull not judged, a ' +
+      'friction measured on the print, or a square back.',
   },
   'pin.tolerance': {
     levels: ['info'],
