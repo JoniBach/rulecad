@@ -16,7 +16,7 @@ export const REFINE = 10; // a step that pushes a follower, looked at again in t
 export const FRAMES = 12; // frames from one state to the next, for an animation
 export const GAMMA = 0.85; // the pseudo-rigid-body leaf's characteristic radius (Howell): its tip turns about 0.15 L from the root
 export const ROUND = 16; // segments to a full circle where an outline is grown
-export const STRAIGHT = 1e-6; // mm: a corner of a grown outline this near the line its neighbours make is on it, and goes
+export const STRAIGHT = 1e-6; // mm: a corner this near the line its neighbours make is on it, and is left out of an outline
 export const FE_CELLS = 8; // finite-element cells across a flexure's thickness
 export const FE_MOST = 40000; // and no more cells than this in all (coarser, then)
 export const SHARP_TURN = 45; // degrees: an inside corner turning this much or more at once is sharp (a round turns a little at each of many corners)
@@ -79,7 +79,7 @@ export async function ready() {
     )
     .then((w) => {
       w.setup();
-      // (version 4's way of making a section, which version 3 lacks: version 3 is refused here, by name, and never runs)
+      // (nonZero is version 4's, and section below is made with it: version 3 is refused here, by name)
       if (typeof w.CrossSection?.nonZero !== 'function')
         refuse(
           'lamina.manifold',
@@ -91,10 +91,10 @@ export async function ready() {
   return loading;
 }
 /**
- * Loops as a CrossSection, read by the nonzero rule: a loop encloses solid whichever way round it runs. So it is made
- * with CrossSection.nonZero and never with `new CrossSection(loops)`, which reads them by the positive rule and drops
- * a clockwise outline without a word (version 4; it takes no rule to read them by, and ignores one it is given). The
- * caller deletes it.
+ * Loops as a CrossSection, read by the nonzero rule: a loop encloses solid whichever way round it runs, as a design may
+ * draw it. Never `new CrossSection(loops)`: that reads them by the positive rule, which leaves out a clockwise outline
+ * without a word. The caller deletes it.
+ * @param {number[][][]} loops
  */
 export const section = (loops) => W.CrossSection.nonZero(loops);
 export const empty = (a) => !a || !a.length;
@@ -108,6 +108,11 @@ export function run(fn) {
     for (const c of made) c.delete();
   }
 }
+/**
+ * A CrossSection as loops, its true corners only. A boolean or an offset keeps every corner it is given, those along a
+ * straight side too (where two shapes met, or a flexure drawn as a strip of short faces), and each one kept is more
+ * triangles in the print, and moves the points along the side where the physics tests for a touch.
+ */
 export function loopsOf(c) {
   const s = c.simplify(STRAIGHT);
   try {
@@ -124,16 +129,10 @@ export const intersect = (a, b) =>
   empty(a) || empty(b) ? [] : run((cs, keep) => loopsOf(keep(cs(a).intersect(cs(b)))));
 export const subtract = (a, b) =>
   empty(a) ? [] : empty(b) ? a : run((cs, keep) => loopsOf(keep(cs(a).subtract(cs(b)))));
-// (An offset keeps every corner it is given, those along a straight side too: a flexure drawn as a strip of short faces
-// has hundreds, which made its print several times the triangles for the same shape. simplify takes them out.)
 export const grow = (a, d) =>
-  empty(a) || !(d > 0)
-    ? a
-    : run((cs, keep) => loopsOf(keep(cs(a).offset(d, 'Round', 2, ROUND))));
+  empty(a) || !(d > 0) ? a : run((cs, keep) => loopsOf(keep(cs(a).offset(d, 'Round', 2, ROUND))));
 export const shrink = (a, d, join = 'Miter') =>
-  empty(a) || !(d > 0)
-    ? a
-    : run((cs, keep) => loopsOf(keep(cs(a).offset(-d, join, 2, ROUND))));
+  empty(a) || !(d > 0) ? a : run((cs, keep) => loopsOf(keep(cs(a).offset(-d, join, 2, ROUND))));
 export const area = (a) => (empty(a) ? 0 : run((cs) => cs(a).area()));
 export const pieces = (a) =>
   empty(a)

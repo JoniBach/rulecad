@@ -567,7 +567,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `lamina.jam` | fail | A driver jams on a follower: it meets a face too steep to push aside. | A gentler face, or less friction. |
 | `lamina.joint` | refused | A joint is given wrong: a kind it does not know, a body that is not there. | Give the joint as the message says. |
 | `lamina.limit` | info | The strain limit is for a flexure bent and held: fatigue and creep are not modelled. | For many cycles or a steady load, keep the strain well under the limit. |
-| `lamina.manifold` | refused | Lamina mechanisms need manifold-3d: its 2D geometry is what the checks trust. | npm install manifold-3d in the workspace. |
+| `lamina.manifold` | refused | Lamina mechanisms need manifold-3d, version 4: its 2D geometry is what the checks trust. | npm install manifold-3d@4 in the workspace. |
 | `lamina.model` | info | A flexure whose strain is not from its own model: one that turns on a pin (its strain from the physics), or one of your own (not checked). | Nothing to do; give a kind the kit has to have it checked. |
 | `lamina.module` | refused | A module to place is not given as { ground, bodies, joints, ports }. | Give the module as the message says. |
 | `lamina.peak` | pass, info, fail | Each flexure's real peak strain, by finite elements: the flexure and a band of each body it meets, laid on a grid of squares, held beyond the band at its root and pushed at its tip to the travel it reaches. A peak at a square inside corner fails: the strain there has no bound, and it is where a print yields. A spiral spring's hub, or a body turning about its own middle, is not a push along a line: it says so (info), and its strain is the model's. | Round the inside corner, or thin the flexure. |
@@ -1005,7 +1005,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | Code | Levels | What it means | What to do |
 |---|---|---|---|
 | `engine.gap` | refused | gap() was asked of the JSCAD engine: it needs the manifold engine's offsets. | Use ops('manifold'), with manifold-3d installed in the workspace. |
-| `engine.missing` | refused | The manifold engine was asked for, and manifold-3d is not installed. | Run npm install manifold-3d in the workspace, or use the JSCAD engine. |
+| `engine.missing` | refused | The manifold engine was asked for, and manifold-3d is not installed, or is older than version 4. | Run npm install manifold-3d@4 in the workspace, or use the JSCAD engine. |
 
 ## @rulecad/topopt
 

@@ -34,6 +34,15 @@ const loadManifold = () =>
     async (mod) => {
       const w = await mod.default(manifoldOptions());
       w.setup();
+      // (nonZero is version 4's: on version 3 a mesh's corners are joined another way, and every op would fall back to
+      // JSCAD without a word, so version 3 is refused here, by name)
+      if (typeof w.CrossSection?.nonZero !== 'function')
+        throw Object.assign(
+          new Error(
+            'the manifold engine needs manifold-3d 4, and an older version is installed: npm install manifold-3d@4 (in the workspace)',
+          ),
+          { code: 'engine.missing' },
+        );
       return w;
     },
     (e) => {
