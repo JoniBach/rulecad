@@ -398,7 +398,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
     );
   if (r.mechanism?.barelyMoves)
     console.log(
-      `  warning: this mechanism barely moves: its output ${r.mechanism.travel < 0 ? 'goes the wrong way' : `travels less than the ${sig(r.mechanism.firstTravel)} mm the even block the optimiser started from moved it`}, so it does not do the job asked. Run it again with the volume a hair either side (a ten-thousandth more or less)${r.stress ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
+      `  warning: this mechanism barely moves: its output ${r.mechanism.travel < 0 ? 'goes the wrong way' : `travels only ${sig(r.mechanism.travel / r.mechanism.firstTravel)} times the ${sig(r.mechanism.firstTravel)} mm the even block the optimiser started from moved it`}, so it does not do the job asked. Run it again with the volume a hair either side (a ten-thousandth more or less)${r.stress ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
     );
   if (r.stress && r.mechanism)
     console.log(
@@ -446,7 +446,7 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
       `  ${r.reduced.before} triangles reduced to ${r.reduced.after} (${fmt((r.reduced.after / r.reduced.before) * 100)}%), the surface kept within ${fmt(r.reduced.tolerance)} mm`,
     );
   console.log(
-    `  ${cells} cells of ${fmt(r.grid.h)} mm, ${r.steps} steps${r.converged ? ', settled' : ': stopped before it settled (raise steps)'}`,
+    `  ${cells} cells of ${fmt(r.grid.h)} mm, ${r.steps} steps${r.converged ? ', settled' : `: stopped before it settled (${raiseSteps(r, p.problem)})`}`,
   );
   if (r.process) console.log(`  ${processLine(r)}`);
   if (r.symmetry || r.extrude)
@@ -465,6 +465,11 @@ async function optimiseProblem(ref, { preview: previewing = false } = {}) {
       `${run}\n  ${recorded ? `the run, step by step: open it to watch it again (${r.steps} steps)` : "the run's end only: its steps weren't recorded (cad preview --fresh runs it again and records them)"}`,
     );
 }
+// What to do about a run whose steps ran out: raise them, but a robust mechanism under a limit may never settle
+const raiseSteps = (r, problem) =>
+  r.mechanism && r.stress && problem?.robust
+    ? "raise steps once: a robust mechanism under a stress or strain limit may not settle at any number of them. If it runs out again, take its travel and peak as one run's figures, and read \"A mechanism's strength\" in @rulecad/topopt's README"
+    : 'raise steps';
 // How a result over its stress or strain limit is said in a line's brackets: a mechanism is judged at its input force
 const overLimit = (r) =>
   !r.mechanism

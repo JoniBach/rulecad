@@ -445,10 +445,9 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
         path.join(project, 'problems', `${name}.json`),
         JSON.stringify({ ...spec, title: name, ...more }),
       );
-      return {
-        text: cad('optimise', `mech/${name}`),
-        json: JSON.parse(cad('optimise', `mech/${name}`, '--json')).stress,
-      };
+      const text = cad('optimise', `mech/${name}`),
+        { stress: json, mechanism } = JSON.parse(cad('optimise', `mech/${name}`, '--json'));
+      return { text, json, mechanism };
     };
     const three = (n) => String(Number(n.toPrecision(3)));
     for (const [name, more, within] of [
@@ -495,9 +494,17 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
     const stopped = cad('optimise', 'mech/stopped');
     assert.match(
       stopped,
-      /warning: this mechanism barely moves: its output (goes the wrong way|travels less than the)/,
+      /warning: this mechanism barely moves: its output (goes the wrong way|travels only [\d.e-]+ times the)/,
     );
     assert.match(stopped, /so it does not do the job asked\. Run it again with the volume a hair either side/);
+    // After four, its output moves further than the first step moved it, but under 4 times as far: that is said too
+    // (issue #1004: a mechanism that moved 1.4 times as far as the first step got no warning)
+    const little = says('little', { steps: 4 }),
+      { travel, firstTravel, barelyMoves } = little.mechanism;
+    assert.ok(travel > firstTravel && travel < 4 * firstTravel, JSON.stringify(little.mechanism));
+    assert.equal(barelyMoves, true);
+    const [, times, first] = little.text.match(/barely moves: its output travels only ([\d.]+) times the ([\d.e-]+) mm/);
+    assert.deepEqual([times, first], [travel / firstTravel, firstTravel].map(three));
   } finally {
     done();
   }
@@ -1086,6 +1093,25 @@ test('a robust problem: cad optimise reports the design made a little thin and a
     const out = cad('optimise', 'mech/robust');
     assert.match(out, /made a little thin, its output moves [\d.e-]+ mm; a little thick, [\d.e-]+ mm/);
     assert.match(out, /made a little thin, peak stress [\d.e-]+ MPa; a little thick, [\d.e-]+ MPa/);
+    // Its steps ran out. For a robust mechanism under a limit more steps may not settle it, and it says so (issue #1031:
+    // the README's example did not settle at any number up to 1500, and its travel mostly fell as they rose); a robust
+    // mechanism with no limit, and one under a limit without robust, are told to raise them as every other run is
+    const maySettle = /stopped before it settled \(raise steps\)\n/,
+      mayNot = /stopped before it settled \(raise steps once: .* may not settle at any number of them/;
+    assert.match(out, mayNot);
+    assert.doesNotMatch(out, maySettle);
+    for (const [name, more] of [
+      ['unlimited', { robust: true }],
+      ['checked', { strain: 'pla.strength / pla.modulus / 10' }],
+    ]) {
+      fs.writeFileSync(
+        path.join(project, 'problems', `${name}.json`),
+        JSON.stringify({ ...inverter, steps: 12, ...more }),
+      );
+      const text = cad('optimise', `mech/${name}`);
+      assert.match(text, maySettle);
+      assert.doesNotMatch(text, /may not settle/);
+    }
     fs.writeFileSync(
       path.join(project, 'problems', 'stiff.json'),
       JSON.stringify({ ...inverter, output: undefined, input_spring: undefined, robust: true }),

@@ -17,11 +17,13 @@ const ERODE = 0.7,
   DILATE_EVERY = 10,
   ETA_MADE = 0.5; // the robust formulation: the eroded and dilated copies' thresholds (the design as made at 0.5), and how often a mechanism's dilated volume target follows
 const VENT = 10; // voids prevented: the virtual temperature's cap, in the even spread's
-// A mechanism that barely moves: its output, as made, travels less than this share of the first step's travel (either
-// way; the even block it starts from moves its output the way it is pushed). A choice: on the tests' inverters the
-// first step moves 0.05 to 0.2 mm, a working layout 7 to 34 times as far, and a robust PLA inverter that held still
-// under a strain limit (before a mechanism's steps were halved, below) 0.17 times as far
-const MOVES = 1;
+// A mechanism that barely moves: its output, as made, travels less than this many times the first step's travel (either
+// way; the even block it starts from moves its output the way it is pushed). A choice between the failures seen and the
+// working layouts. The failures, on Linux: the tests' robust PLA inverter under a 0.15% strain limit, 0.17 times as far
+// in one run and 1.4 in another (0.071 mm for 0.051, issue #1004), and a plain one held to its last step, 2.0 times.
+// The working layouts: the tests' inverters without a limit, 7 to 34 times (the first step moves 0.05 to 0.2 mm), one
+// against springs of 5 N/mm, 5.7 times, and the first one again, given 700 steps, 5.0 times
+const MOVES = 4;
 // How many more runs a stress-limited optimisation may take, its cells' centres held to a lower limit each time, while
 // its part as drawn reads over the limit at its surface (the tests' cantilever at 30 MPa on 2 mm cells: 3.9% over
 // after one more run, within after two)
@@ -69,7 +71,7 @@ const MOVE = { mechanism: 0.1, other: 0.2 },
  *   pieces as drawn, or joined only at corners;
  *   mechanism (a problem with an output): { travel, input, advantage, copies?, firstTravel, barelyMoves }, the output's
  *   travel along its direction and the input's along the push (mm), firstTravel how far the first step moved the output
- *   (mm, either way), and barelyMoves true when the output as made travels less than that, which warnings also says;
+ *   (mm, either way), and barelyMoves true when the output as made travels less than 4 times that, which warnings also says;
  *   unsupported: with a build direction, the share of the kept regions' material nothing holds up (0: all held up);
  *   each case's deflection is along its load (mm, compliance over the load's size), stiffness the load over that (N/mm);
  *   a twist (forces adding to nothing) has instead its moment (N·mm), the angle it turns (radians) and torsion (N·mm a radian)
@@ -291,14 +293,14 @@ function result({ spec, m, passive, inSpace, kind }, x, beta, { asked, start, st
           `${fmt(greyShare * 100)}% of the design is grey (neither empty nor solid), so its peak stress is a blurred part's: the part drawn from it peaks at ${fmt(drawn.peak)} MPa at the cells' centres and ${fmt(drawn.surface)} MPa at its surface, against the limit of ${fmt(asked)} MPa. Check it again on smaller cells${converged ? '' : ', with more steps'}`,
         ]
       : [];
-  // A mechanism that barely moves: its output, as made, travels less than MOVES times what the first step's did (the
-  // even block the run starts from). Such a layout keeps any stress limit, so it can look like a good result
+  // A mechanism that barely moves: its output, as made, travels less than MOVES times as far as the first step's did
+  // (the even block the run starts from). Such a layout keeps any stress limit, so it can look like a good result
   const still = !!final.mechanism && final.mechanism.travel < MOVES * start;
   // (the volume a hair either side, as the warning suggests: kept within 0 to 1)
   const hair = [spec.volume + 1e-4, spec.volume - 1e-4].filter((v) => v > 0 && v <= 1).map((v) => Number(v.toFixed(6)));
   if (still)
     warnings.push(
-      `This mechanism barely moves: its output ${final.mechanism.travel < 0 ? `goes ${fmtTravel(-final.mechanism.travel)} mm the wrong way` : `travels ${fmtTravel(final.mechanism.travel)} mm`}, less than the ${fmtTravel(start)} mm the even block the optimiser started from moved it, so it does not do the job asked. Where a mechanism's optimisation ends is that sensitive: run it again with the volume a hair either side (say ${hair.join(' or ')} in place of ${spec.volume})${spec.stress > 0 ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
+      `This mechanism barely moves: its output ${final.mechanism.travel < 0 ? `goes ${fmtTravel(-final.mechanism.travel)} mm the wrong way` : `travels ${fmtTravel(final.mechanism.travel)} mm, only ${fmtTravel(final.mechanism.travel / start)} times the ${fmtTravel(start)} mm the even block the optimiser started from moved it`}, so it does not do the job asked. Where a mechanism's optimisation ends is that sensitive: run it again with the volume a hair either side (say ${hair.join(' or ')} in place of ${spec.volume})${spec.stress > 0 ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
     );
   const over = final.mechanism && report ? overAtItsPush(spec, report) : null;
   if (over) warnings.push(over);
