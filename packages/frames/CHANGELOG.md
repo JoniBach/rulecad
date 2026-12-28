@@ -2,6 +2,12 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.11.1: follows @rulecad/fixings 0.10.0
+
+### Changed
+
+- Takes @rulecad/fixings 0.10.0.
+
 ## 0.11.0: frame.tip warns on a brief push
 
 ### Changed
