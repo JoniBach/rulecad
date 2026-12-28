@@ -206,6 +206,24 @@ test('a variable read in a file the design imports stays, the file and the line 
   }
 });
 
+test('a variable unpacked into a name of its own, or read through another name, stays, the line named; --dry-run says it too', () => {
+  const { ws, cad, readers, done } = posts();
+  try {
+    for (const [code, line] of [
+      [`export function main (v) {\n  const { w, h, lift } = v\n  return ${SOLID}\n}\n`, 3],
+      [`export function main ({ w, h, lift: up }) {\n  return ${SOLID}\n}\n`, 2],
+      [`export function main (v) {\n  const p = v, { w } = p\n  const h = p.lift\n  return ${SOLID}\n}\n`, 4],
+    ]) {
+      js(ws, 'objects/far-post.js', `${JSCAD}${code}`);
+      assert.deepEqual(readers(), [`far-post.js reads v.lift on line ${line}`], code);
+      const dry = cad.run('remove', 'home/far-post', 'lift', '--dry-run', '--json');
+      assert.equal(dry.json.error?.code, 'var.referenced', dry.out);
+    }
+  } finally {
+    done();
+  }
+});
+
 test('a variable another object reads from a copy of the values, in its own code or a file it imports, stays', () => {
   const { ws, readers, goes, done } = posts();
   try {
