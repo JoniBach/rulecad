@@ -424,11 +424,12 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
     assert.match(out, /40 × 20 cells of 1 mm/);
     assert.doesNotMatch(out, /barely moves/);
     // A strain limit: the mechanism is checked against it at its push, with the push and travel that reach it
-    // (PLA: 39 MPa over 2680 MPa is 1.46%, so half of it is 0.73%, 19.5 MPa)
+    // (PLA: 39 MPa over 2680 MPa is 1.46%, so half of it is 0.73%, 19.5 MPa), given the steps to settle: at 40 the
+    // part as drawn is still in pieces, below
     const spec = JSON.parse(fs.readFileSync(path.join(project, 'problems', 'inverter.json'), 'utf8'));
     fs.writeFileSync(
       path.join(project, 'problems', 'strained.json'),
-      JSON.stringify({ ...spec, title: 'A strained inverter', strain: 'pla.strength / pla.modulus / 2' }),
+      JSON.stringify({ ...spec, title: 'A strained inverter', strain: 'pla.strength / pla.modulus / 2', steps: 300 }),
     );
     const strained = cad('optimise', 'mech/strained');
     assert.match(
@@ -436,6 +437,55 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
       /peak stress [\d.]+ MPa at its input force \(strain [\d.]+%\), the limit 19\.5 MPa \(0\.728%\)/,
     );
     assert.match(strained, /: it reaches the limit at [\d.]+ N of push, its output then [\d.e-]+ mm along/);
+    // The push and the travel are topopt's, by the larger of the peaks at the cells' centres and at the part's surface
+    // as drawn, and a mechanism over its limit at its input force is warned of, with the push it may be given
+    // (issue #996: both rested on the centres alone, up to 10.8 times too high, and nothing warned)
+    const says = (name, more) => {
+      fs.writeFileSync(
+        path.join(project, 'problems', `${name}.json`),
+        JSON.stringify({ ...spec, title: name, ...more }),
+      );
+      return {
+        text: cad('optimise', `mech/${name}`),
+        json: JSON.parse(cad('optimise', `mech/${name}`, '--json')).stress,
+      };
+    };
+    const three = (n) => String(Number(n.toPrecision(3)));
+    for (const [name, more, within] of [
+      ['kept', { stress: 1000 }, true],
+      ['over', { stress: 1 }, false],
+    ]) {
+      const { text, json: s } = says(name, { steps: 300, ...more }),
+        most = Math.max(s.peak, s.drawn.judged);
+      assert.equal(s.within, within, JSON.stringify(s));
+      assert.ok(Math.abs(s.force - (10 * s.limit) / most) < 1e-9 * s.force, JSON.stringify(s));
+      assert.ok(
+        text.includes(
+          `: it reaches the limit at ${three(s.force)} N of push, its output then ${three(s.travel)} mm along`,
+        ),
+        text,
+      );
+      // (joined only at corners, or in pieces in the shape drawn from it, as this one is on Linux, it says so whether it
+      // is over its limit or not)
+      assert.equal(
+        /warning: (the shape drawn from it comes apart|it is joined only where cells meet at a corner)/.test(text),
+        !!(s.drawn.corners || s.drawn.outline),
+        `${text}\n${JSON.stringify(s.drawn)}`,
+      );
+      if (within) assert.doesNotMatch(text, /warning: at its input force/);
+      else {
+        const line = text.split('\n').find((l) => l.includes('warning: at its input force it is over its limit: '));
+        assert.ok(line, text);
+        assert.ok(line.includes(`as drawn, the part reads ${three(s.drawn.judged)} MPa at its surface`), line);
+        assert.ok(line.includes(`% over the limit of 1 MPa. Push it with no more than ${three(s.force)} N`), line);
+      }
+    }
+    // Stopped at 40 steps, it comes apart as drawn: no push is given, and it says why (it was given one before)
+    const apart = says('apart', { stress: 19.5 });
+    assert.equal(apart.json.force, null, JSON.stringify(apart.json));
+    assert.doesNotMatch(apart.text, /it reaches the limit at/);
+    assert.match(apart.text, /: the push that reaches the limit is not known, as the part as drawn comes apart/);
+    assert.match(apart.text, /warning: as drawn, the part comes apart: its push is not joined to its output/);
     // Stopped after one step, still near the even block it started from (whose output moves the way it is pushed),
     // it barely moves, and cad optimise says so
     fs.writeFileSync(

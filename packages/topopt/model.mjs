@@ -390,7 +390,9 @@ export function model(spec, options = {}) {
   // (at, the cell's centre in mm), and where it is beside a support or that case's load (fea's besideHolds, within
   // 3 mm, as cad's analysis says it), beside says which and away gives the surface peak in the cells beside neither
   // (null if there are none): stress at a support or load acting on a few cells reads higher the smaller the cells.
-  // judged is the figure the limit is judged by: the surface peak, or away from them when it is beside one
+  // judged is the figure the limit is judged by: the surface peak, or away from them when it is beside one. For
+  // a mechanism, travel is how far the output of the part as drawn moves (mm), which a grey design's own does not say,
+  // and apart, corners and outline say how it is joined (joints, below)
   const drawn = (x, beta) => {
     const phys = physical(x, beta);
     const solid = Float64Array.from(phys, (v) => (v >= 0.5 ? 1 : 0)),
@@ -457,9 +459,88 @@ export function model(spec, options = {}) {
       ...(beside ? { beside, away } : {}),
       // (every cell beside a support or load: judged on the surface peak, the cautious figure)
       judged: beside && away ? away.stress : outside,
+      ...(spec.output ? { travel: jsBackend.dot(spec.output.force, u[0]) } : {}),
+      ...(spec.output ? joints(g, solid, phys, spec) : {}),
     };
   };
   return { physical, evaluate, volumeGradient, drawn, cells, passive, limits: Ss ? cells * Ss.length : 0 };
+}
+
+/**
+ * How a mechanism's part as drawn is joined where it does its work, from the solid cells that take its push to those at
+ * its output and at a support. Nothing when it is joined every way; else
+ * - apart: what the push is not joined to through solid cells that share even one node: 'push' (nothing solid takes it),
+ *   'output' or 'support'. In pieces between push and output, a part is hardly loaded, so its stress reads next to
+ *   nothing at any force; joined to no support, nothing holds it but its springs;
+ * - corners: true when it is joined that way, but not by cells that share a side (a face, in a solid). Cells that meet at
+ *   a corner carry a force through that one node, a hinge of no width, and the stress there grows as the cells shrink;
+ * - outline: 'apart' when the shape drawn at half density (outlines, or surface for a solid) comes apart between them,
+ *   whatever the cells do: it is narrower than the cells where they meet at a corner or make a bar one cell thick.
+ * The drawn shape is followed over the grid's nodes, as draw.mjs draws it (which no module here may import, as cad keeps
+ * densities by their code): a node is inside where the cells round it average half or more, and two are joined along a
+ * cell's side, across a flat cell whose four nodes average half or more, and along the diagonals surface cuts a cube by.
+ * @param {ReturnType<typeof makeGrid>} g @param {Float64Array} solid each cell, 1 or 0 @param {Float64Array} phys
+ * @param {import('./regions.mjs').Spec} spec
+ * @returns {{ apart?: 'push' | 'output' | 'support', corners?: true, outline?: 'apart' }}
+ */
+function joints(g, solid, phys, spec) {
+  const dim = g.dim,
+    cells = [g.nx, g.ny, g.nz].slice(0, dim),
+    nodes = cells.map((c) => c + 1),
+    index = (at, size) =>
+      at.every((c, q) => c >= 0 && c < size[q]) ? at.reduceRight((t, c, q) => t * size[q] + c, 0) : -1,
+    place = (k, size) => size.map((c, q) => Math.floor(k / size.slice(0, q).reduce((t, v) => t * v, 1)) % c),
+    plus = (at, by) => at.map((c, q) => c + by[q]),
+    // every way of choosing one of the values along each axis, x fastest
+    ways = (values) => cells.reduce((list) => values.flatMap((v) => list.map((by) => [...by, v])), [[]]),
+    around = ways([-1, 0, 1]).filter((by) => by.some(Boolean)),
+    side = (by) => by.filter(Boolean).length === 1;
+  const level = Float64Array.from({ length: nodes.reduce((t, c) => t * c, 1) }, (_, k) => {
+      const round = ways([-1, 0])
+        .map((by) => index(plus(place(k, nodes), by), cells))
+        .filter((e) => e >= 0);
+      // (what is outside the grid counts as empty for an outline, and is left out for a surface)
+      return round.reduce((t, e) => t + phys[e], 0) / (dim === 3 ? round.length : 4);
+    }),
+    drawnTo = (at, by) =>
+      side(by) ||
+      (dim === 3
+        ? !(by.includes(1) && by.includes(-1))
+        : [[0, 0], [by[0], 0], [0, by[1]], by].reduce((t, d) => t + level[index(plus(at, d), nodes)], 0) >= 2);
+  // The solid cells a support or load acts on
+  const pad = (f) =>
+      Array.from(solid.keys()).filter(
+        (e) => solid[e] && g.edof.subarray(e * g.cellDofs, (e + 1) * g.cellDofs).some((d) => f[d]),
+      ),
+    pads = [spec.loads[0].force, spec.output.force, spec.fixed].map(pad);
+  // What the push is not joined to, going from place to place (cells, or the grid's nodes) wherever open says a place
+  // may be entered and link that two are joined
+  const lost = ([push, output, support], size, open, link) => {
+    const seen = new Set(push),
+      stack = [...push];
+    while (stack.length) {
+      const at = place(stack.pop(), size);
+      for (const by of around) {
+        const to = index(plus(at, by), size);
+        if (to < 0 || seen.has(to) || !open(to) || !link(at, by)) continue;
+        seen.add(to);
+        stack.push(to);
+      }
+    }
+    const joins = (list) => list.some((k) => seen.has(k));
+    return !push.length ? 'push' : !joins(output) ? 'output' : !joins(support) ? 'support' : null;
+  };
+  const full = (e) => solid[e] > 0,
+    apart = lost(pads, cells, full, () => true);
+  if (apart) return { apart };
+  const drawn = (k) => level[k] >= 0.5,
+    drawnPads = pads.map((list) =>
+      list.flatMap((e) => ways([0, 1]).map((by) => index(plus(place(e, cells), by), nodes))).filter(drawn),
+    );
+  return {
+    ...(lost(pads, cells, full, (at, by) => side(by)) ? { corners: true } : {}),
+    ...(lost(drawnPads, nodes, drawn, drawnTo) ? { outline: 'apart' } : {}),
+  };
 }
 
 /**

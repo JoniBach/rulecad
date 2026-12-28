@@ -4,10 +4,12 @@
 // what the limit is judged by, away from the cells beside a support or load (where stress on a few cells reads higher
 // the smaller they are, as cad's analysis says it); a part that reads over there is optimised again under a lower
 // centre limit, and a result still over says so, by how much. These tests check the verdict against an analysis of the
-// part as drawn made here, with fea alone.
+// part as drawn made here, with fea alone. A mechanism's force and travel to its limit were worked out from the cells'
+// centres alone (issue #996): the README's robust inverter was given 9.66 N where its surface can take 1.85 N. The
+// tests of it are at the end of this file.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { discretise, optimise } from '@rulecad/topopt';
+import { area, discretise, model, optimise, outlines, surface as surfaceOf } from '@rulecad/topopt';
 import { grid as makeGrid, solve, cellStiffness, surfaceStress, besideHolds } from '@rulecad/fea';
 
 // The tests' short cantilever: held along its left edge, loaded at the middle of its right, on 2 mm cells
@@ -35,10 +37,13 @@ function asDrawn(spec, density) {
     ke: cellStiffness(spec.material.nu, 2),
     fixed: spec.fixed,
     loads: spec.loads.map((l) => l.force),
+    ...(spec.springs ? { springs: spec.springs } : {}),
     method: 'direct',
   });
-  const s = surfaceStress(g, u[0], modulus, spec.material.nu, solid).cells,
-    mark = besideHolds(g, spec.fixed, spec.loads[0].force);
+  // (a mechanism's output is held on a pad as its load is, so its cells count as beside the load)
+  const acts = spec.output ? spec.loads[0].force.map((f, q) => f || spec.output.force[q]) : spec.loads[0].force,
+    s = surfaceStress(g, u[0], modulus, spec.material.nu, solid).cells,
+    mark = besideHolds(g, spec.fixed, acts);
   let surface = 0,
     away = 0;
   for (let e = 0; e < g.cells; e++)
@@ -46,7 +51,8 @@ function asDrawn(spec, density) {
       surface = Math.max(surface, s[e]);
       if (!mark[e]) away = Math.max(away, s[e]);
     }
-  return { surface, away };
+  const travel = spec.output ? spec.output.force.reduce((t, f, q) => t + f * u[0][q], 0) : 0;
+  return { surface, away, travel };
 }
 
 // The verdict the result gives, held to what an analysis of its part as drawn reads: never within the limit while the
@@ -135,4 +141,241 @@ test('a part every cell of which is beside a support or load is judged at its su
   const said = r.warnings.find((w) => /surface peaks at/.test(w));
   assert.match(said, /as every cell of the part is/);
   assert.doesNotMatch(said, /away from supports and loads/);
+});
+
+// The README's force inverter in PLA 4 mm thick, pushed with 10 N (its "A mechanism's strength")
+const inverter = (more) =>
+  discretise({
+    space: { at: [20, 10], size: [40, 20] },
+    cell: 1,
+    volume: 0.3,
+    filter: 1.5,
+    thickness: 4,
+    supports: [
+      { at: [0.5, 0.5], size: [1, 1] },
+      { at: [0.5, 19.5], size: [1, 1] },
+    ],
+    loads: [{ at: [0.5, 10], size: [1, 2], force: [10, 0] }],
+    input_spring: 0.268,
+    output: { at: [39.5, 10], size: [1, 2], direction: [-1, 0], spring: 0.268 },
+    material: { E: 2680, nu: 0.36 },
+    ...more,
+  });
+const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-6 * Math.abs(b), `${what}: ${a} against ${b}`);
+const strengthWarnings = (r) => (r.warnings || []).filter((w) => /over its limit|cannot be given/.test(w));
+const hingeWarnings = (r) => (r.warnings || []).filter((w) => /a hinge of no width|a bar one cell thick/.test(w));
+
+// Whether the outline drawn from a flat mechanism joins its push to its output and to a support: of the loops round
+// material, which come within a cell of the solid cells each of the three acts on, and is one loop at all three
+function outlineJoins(spec, density) {
+  const g = makeGrid(spec.grid),
+    loops = outlines(spec.grid, density, spec.origin).filter((l) => area(l) > 0),
+    from = (l, [x, y]) =>
+      Math.min(
+        ...l.map(([ax, ay], k) => {
+          const [bx, by] = l[(k + 1) % l.length],
+            t = ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1),
+            c = Math.min(1, Math.max(0, t));
+          return Math.hypot(ax + c * (bx - ax) - x, ay + c * (by - ay) - y);
+        }),
+      ),
+    at = (f) => {
+      const met = new Set();
+      for (let e = 0; e < g.cells; e++)
+        if (density[e] >= 0.5 && g.edof.slice(e * 8, e * 8 + 8).some((d) => f[d])) {
+          const centre = [(e % g.nx) + 0.5, Math.floor(e / g.nx) + 0.5].map((c, q) => spec.origin[q] + c * g.h);
+          loops.forEach((l, k) => from(l, centre) < 0.75 * g.h && met.add(k));
+        }
+      return met;
+    },
+    push = at(spec.loads[0].force);
+  return {
+    loops: loops.length,
+    joined: [spec.output.force, spec.fixed].every((f) => [...at(f)].some((k) => push.has(k))),
+  };
+}
+
+// A part that comes apart as drawn: no force, no travel, not within its limit, and one warning that says why
+function givesNone(r) {
+  const { force, travel, within } = r.stress,
+    said = strengthWarnings(r);
+  assert.deepEqual({ force, travel, within }, { force: null, travel: null, within: false }, JSON.stringify(r.stress));
+  assert.equal(said.length, 1, JSON.stringify(r.warnings));
+  assert.match(said[0], /^The force this mechanism can take cannot be given/);
+  return said[0];
+}
+
+// What a mechanism says of its strength, held to what an analysis of its part as drawn reads: pushed with the force it
+// gives, neither its surface away from supports and loads nor its cells' centres pass the limit, its travel is that
+// force's, and at its input force it says whether it is over, by how much and what it may be pushed with
+function mechanismHolds(spec, r) {
+  const { peak, limit, within, force, travel, drawn } = r.stress,
+    push = spec.loads[0].size,
+    here = asDrawn(spec, r.density),
+    figures = JSON.stringify(r.stress);
+  // (what a robust run under a limit ends as differs from machine to machine: one that comes apart says so)
+  if (drawn.apart && spec.robust) return givesNone(r);
+  assert.equal(drawn.apart, undefined, `the part as drawn is joined, push to output and support: ${figures}`);
+  near(drawn.judged, here.away, 'judged, against the surface away from supports and loads');
+  assert.ok((here.away * force) / push <= limit * 1.02, `at ${force} N its surface passes ${limit} MPa: ${figures}`);
+  assert.ok((peak * force) / push <= limit * 1.02, `at ${force} N its centres pass ${limit} MPa: ${figures}`);
+  near(force, (push * limit) / Math.max(peak, here.away), 'the force, by the larger reading');
+  // Its travel is the lesser of the design's and the part as drawn's, so that neither the force nor the travel, used as
+  // the most the part is driven to, takes its surface past the limit
+  near(drawn.travel, here.travel, "the part as drawn's travel");
+  // (the part as drawn's when the two do not even move the same way)
+  const made = r.mechanism.travel,
+    least = made * here.travel > 0 && Math.abs(made) < Math.abs(here.travel) ? made : here.travel;
+  near(travel, (least * force) / push, 'the travel at that force');
+  assert.ok(
+    (here.away * travel) / here.travel <= limit * 1.02,
+    `driven until its output has moved ${travel} mm its surface passes ${limit} MPa: ${figures}`,
+  );
+  // Joined only at corners, or in pieces in the outline drawn from it, it says so whether it keeps to its limit or not
+  const shape = outlineJoins(spec, r.density);
+  assert.equal(drawn.outline, shape.joined ? undefined : 'apart', `the outline, ${shape.loops} loops: ${figures}`);
+  assert.equal(hingeWarnings(r).length, drawn.corners || drawn.outline ? 1 : 0, JSON.stringify(r.warnings));
+  const over = Math.max(peak, here.away) > limit * 1.02,
+    said = strengthWarnings(r);
+  assert.equal(within, !over, `within ${within}: ${figures}`);
+  assert.equal(said.length, over ? 1 : 0, `warned once when over, else not: ${JSON.stringify(r.warnings)}`);
+  if (!over) return;
+  const worst = here.away > limit * 1.02 ? here.away : peak,
+    [, figure] = said[0].match(/peaks? at ([\d.]+) MPa/),
+    [, share] = said[0].match(/([\d.]+)% over the limit of/),
+    [, most] = said[0].match(/Push it with no more than ([\d.]+) N/);
+  assert.ok(Math.abs(+figure - worst) < 0.01, `the warning gives the figure, ${worst}: ${said[0]}`);
+  assert.ok(Math.abs(+share - (worst / limit - 1) * 100) < 0.01, `and by how much: ${said[0]}`);
+  assert.ok(Math.abs(+most - force) <= 0.005 * force, `and the force it may be pushed with, ${force}: ${said[0]}`);
+  if (worst === here.away) {
+    const at = drawn.beside ? drawn.away.at : drawn.at;
+    assert.ok(said[0].includes(`(${at.join(', ')})`), `and where, ${at}: ${said[0]}`);
+  }
+}
+
+test("a robust mechanism's force to its limit keeps the surface of the part as drawn to it, and over it at its input force it says so", (t) => {
+  // On Linux, Node 24: 8.32 MPa at the cells' centres and 43.5 at the surface, for a limit of 8.04: 9.66 N by the
+  // centres alone, 1.85 N by the surface
+  const spec = inverter({ robust: true, strain: 0.003 }),
+    r = optimise(spec),
+    { force, peak, limit, drawn } = r.stress;
+  t.diagnostic(`centres ${peak} MPa, surface ${drawn.judged} MPa, limit ${limit} MPa, force ${force} N`);
+  assert.ok((force * drawn.judged) / 10 <= limit * 1.02, `${force} N takes the surface past ${limit} MPa`);
+  mechanismHolds(spec, r);
+});
+
+test("a mechanism's force rests on its cells' centres where they read higher, and it says whether it keeps to each limit", (t) => {
+  // Without robust the limit does not shape the layout, so one layout is judged here by three limits. On Linux it
+  // peaks at 17.9 MPa at its centres and 15.0 at its surface
+  const spec = inverter({ stress: 5 }),
+    r = optimise(spec),
+    readings = [r.stress.peak, r.stress.drawn.judged],
+    [low, high] = [Math.min(...readings), Math.max(...readings)];
+  t.diagnostic(`centres ${readings[0]} MPa, surface ${readings[1]} MPa`);
+  mechanismHolds(spec, r);
+  // Over by one reading alone, the higher of the two
+  if (high > low * 1.1) {
+    const between = inverter({ stress: (low + high) / 2 }),
+      one = optimise(between);
+    assert.equal(one.stress.within, false, 'over by one reading is over');
+    mechanismHolds(between, one);
+  }
+  const loose = inverter({ stress: high * 1.5 }),
+    kept = optimise(loose);
+  assert.equal(kept.stress.within, true, 'under its limit by both');
+  assert.ok(kept.stress.force > 10, `so it may be pushed harder: ${kept.stress.force} N`);
+  mechanismHolds(loose, kept);
+});
+
+test('a mechanism that comes apart as drawn gives no force or travel, and says why', () => {
+  // Stopped at 30 steps, the robust inverter is 40% grey: its solid cells do not join its push to its output, so the
+  // part as drawn is hardly loaded (0.0001 MPa), and by the grey design's centres it was given 40.5 N. After one step
+  // nothing is solid at all, and the force was Infinity
+  for (const [more, apart, why] of [
+    [{ robust: true, steps: 30 }, /^(output|support)$/, /no solid cells joining its push to/],
+    [{ steps: 1 }, /^push$/, /nothing solid where it is pushed/],
+    // (asked to move its output the way it is pushed, it ends as a bar between its two springs: one sound piece)
+    [
+      { output: { at: [39.5, 10], size: [1, 2], direction: [1, 0], spring: 0.268 } },
+      /^support$/,
+      /only its springs hold it\. (?!.*(comes apart|says nothing))/,
+    ],
+  ]) {
+    const r = optimise(inverter({ strain: 0.003, ...more }));
+    assert.match(givesNone(r), why);
+    assert.match(r.stress.drawn.apart, apart);
+  }
+});
+
+// A part as drawn made by hand, 12 × 8 cells held at its bottom left corner, pushed at the middle of its left end and
+// moving its output at the middle of its right; solid cells at 0.95 and empty ones at 0.02 unless given
+function byHand(cells, { solid = 0.95, empty = 0.02, deep } = {}) {
+  const spec = discretise({
+    space: deep ? { at: [6, 4, 2], size: [12, 8, 4] } : { at: [6, 4], size: [12, 8] },
+    cell: 1,
+    volume: 0.5,
+    filter: 1.5,
+    ...(deep ? {} : { thickness: 4 }),
+    supports: [{ at: deep ? [0.5, 0.5, 2] : [0.5, 0.5], size: deep ? [1, 1, 4] : [1, 1] }],
+    loads: [{ at: deep ? [0.5, 4, 2] : [0.5, 4], size: deep ? [1, 2, 4] : [1, 2], force: deep ? [10, 0, 0] : [10, 0] }],
+    input_spring: 1,
+    output: {
+      at: deep ? [11.5, 4, 2] : [11.5, 4],
+      size: deep ? [1, 2, 4] : [1, 2],
+      direction: deep ? [-1, 0, 0] : [-1, 0],
+      spring: 1,
+    },
+    material: { E: 2680, nu: 0.36 },
+    projection: false,
+    stress: 10,
+  });
+  const { nx, ny, nz } = spec.grid,
+    density = Float64Array.from({ length: nx * ny * (nz || 1) }, (_, e) =>
+      cells(e % nx, Math.floor(e / nx) % ny, Math.floor(e / (nx * ny))) ? solid : empty,
+    );
+  // (a filter of no reach, so that the part is the densities given)
+  const { apart, corners, outline } = model({ ...spec, filter: 0.01 }).drawn(density, 1);
+  return { spec, density, joints: { apart, corners, outline } };
+}
+
+test('how a mechanism as drawn is joined is read as its cells and the shape drawn from them join it', () => {
+  const none = { apart: undefined, corners: undefined, outline: undefined },
+    ends = (i, j) => i < 6 === j < 4, // two blocks that meet at one corner, at the middle
+    bar = (i, j) => i < 4 || i > 7 || j === 4;
+  for (const [what, cells, densities, joints, loops] of [
+    ['one block', () => true, {}, none, 1],
+    ['two blocks that meet at a corner', ends, {}, { ...none, corners: true, outline: 'apart' }, 2],
+    // (at 1 and 0 the four cells round that corner average half, so the outline just closes on it)
+    ['the same, quite solid', ends, { solid: 1, empty: 0 }, { ...none, corners: true }, 1],
+    ['a bar one cell thick', bar, {}, { ...none, outline: 'apart' }, 2],
+    ['a bar one cell thick, quite solid', bar, { solid: 1, empty: 0 }, none, 1],
+    ['two blocks that do not meet', (i) => i < 4 || i > 7, {}, { ...none, apart: 'output' }, 2],
+    ['a bar that no support holds', (_, j) => j > 1 && j < 6, {}, { ...none, apart: 'support' }, 1],
+  ]) {
+    const flat = byHand(cells, densities);
+    assert.deepEqual(flat.joints, joints, what);
+    assert.equal(
+      outlines(flat.spec.grid, flat.density).filter((l) => area(l) > 0).length,
+      loops,
+      `${what}: its outline`,
+    );
+  }
+  // A solid: the same blocks meet along an edge, and the surface drawn from them is in two pieces
+  for (const [what, cells, joints, pieces] of [
+    ['one block', () => true, none, 1],
+    ['two blocks that meet at an edge', ends, { ...none, corners: true, outline: 'apart' }, 2],
+    ['a wall one cell thick', bar, { ...none, outline: 'apart' }, 2],
+    ['a wall two cells thick', (i, j) => i < 4 || i > 7 || j === 3 || j === 4, none, 1],
+  ]) {
+    const solid = byHand(cells, { deep: true }),
+      { vertices, faces } = surfaceOf(solid.spec.grid, solid.density),
+      piece = vertices.map((_, k) => k),
+      root = (k) => (piece[k] === k ? k : (piece[k] = root(piece[k])));
+    for (const [a, b, c] of faces) {
+      piece[root(a)] = root(b);
+      piece[root(b)] = root(c);
+    }
+    assert.deepEqual(solid.joints, joints, `a solid, ${what}`);
+    assert.equal(new Set(faces.map(([a]) => root(a))).size, pieces, `a solid, ${what}: its surface`);
+  }
 });

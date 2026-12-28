@@ -29,7 +29,8 @@ import { anObject, down2, fmt, got } from './words.mjs';
  * @property {number} [volume] the share of the space to fill, 0 to 1 (keep regions count towards it)
  * @property {number} [stress] a limit on von Mises stress, MPa. Without an output: the lightest layout that keeps every
  *   cell under it, in place of volume. With an output: the mechanism is optimised as before (it fills its volume) and
- *   then checked against it at its input force, with the force and the output's travel that take it to the limit
+ *   then checked against it at its input force, with the force and the output's travel that take it to the limit (by
+ *   the larger of its peaks at the cells' centres and at the surface of the part as drawn)
  * @property {number} [strain] a strain limit in place of stress (0.02 is 2%): the stress limit is it times the material's
  *   E. A printed plastic's strain at yield is about its strength over its modulus
  * @property {boolean} [robust] optimise the design as made a little thin and a little thick too (its eroded and dilated
