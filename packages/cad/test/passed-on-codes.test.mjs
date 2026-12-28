@@ -147,6 +147,12 @@ const DESIGNS = [
     /slab: height is a size above 0 mm \(got undefined\)/,
   ],
   [
+    'shapes, an option JSCAD refuses',
+    calling('@rulecad/shapes', 'kit.teardropHole({ d: 3, length: 5, at: null })'),
+    'shapes.input',
+    /offset must be an array/,
+  ],
+  [
     'shapes, walls that meet',
     calling('@rulecad/shapes', 'kit.shell({ width: 9, height: 9, depth: 9, wall: 5, floor: 1 })'),
     'shapes.fit',
@@ -157,6 +163,12 @@ const DESIGNS = [
     calling('@rulecad/variables', "kit.evaluate('w +', () => 1)"),
     'var.expression',
     /ends too soon/,
+  ],
+  [
+    'variables, an expression with brackets inside it',
+    calling('@rulecad/variables', "kit.evaluate('2 * (w + 2', () => 1)"),
+    'var.expression',
+    /missing \)/,
   ],
 ];
 
@@ -172,11 +184,20 @@ test("cad check --json gives a design's refusal its package's own code, gears, s
       assert.equal(r.status, 1, `${what}: ${r.out}`);
       assert.equal(e?.code, code, `${what}: ${e?.message}`);
       assert.match(e.message, words, what);
+      return e;
     };
-    for (const [what, js, code, words] of DESIGNS) answers(what, { w }, js, code, words);
+    // (the call is on the design's third line, and the answer says so)
+    for (const [what, js, code, words] of DESIGNS) assert.equal(answers(what, { w }, js, code, words).line, 3, what);
     // a variable refused before the design runs (it was `var`, which says only that the variables gave an error)
     const fit = { value: 'loose', choice: ['press', 'slip'], rule: 'fit' };
-    answers('a choice there is none of', { w, fit }, DESIGNS[0][1], 'var.choice', /fit is one of press, slip/);
+    const e = answers(
+      'a choice there is none of',
+      { w, fit },
+      DESIGNS[0][1],
+      'var.choice',
+      /fit is one of press, slip/,
+    );
+    assert.equal(e.path, 'variables.fit.value');
   } finally {
     done();
   }

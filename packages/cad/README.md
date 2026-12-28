@@ -224,8 +224,8 @@ finding `schemas/finding.schema.json`):
   `set.range` whether `cad set` or `cad check --set` met it.
 - What one of the kit's packages refused (a screw or a profile there is none of, a frame too small for its beams, a
   gear with too few teeth) keeps that package's code (`fixings.name`, `frames.fit`, `gears.input`), under cad's words
-  for the item, the join or the guide it was in. A design's own error is `design.run`. An edit refused because the assembly would no longer build is `edit.build` (`frame.refused` for a
-  generated frame), whichever package found it.
+  for the item, the join or the guide it was in. A design's own error is `design.run`. An edit refused because the
+  assembly would no longer build is `edit.build` (`frame.refused` for a generated frame), whichever package found it.
 
 Other commands' `--json` (`cad values`, `cad rules list`, `cad list`, ...) give their own data, said with each.
 

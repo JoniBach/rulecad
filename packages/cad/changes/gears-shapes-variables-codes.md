@@ -10,7 +10,8 @@ bump: minor
   `gears.fit`, `shapes.input`, `shapes.fit` or `var.expression`, where it gave `design.run`. The words are the same.
   An error of the design's own still gives `design.run` (#1002).
 - A variable given a value that is none of its names gives `var.choice`, and an expression that uses a list as a number
-  `var.list`. Both gave `var`.
+  `var.list`. Both gave `var` from `cad check`; `cad set` gave `cad.refused` for a wrong choice. Where the wrong choice is
+  in the design's own JSON, the answer's `path` says where (`variables.fit.value`).
 - An expression in an assembly that cannot be read or worked out (`"at": ["1 +", 0, 0]`) gives `var.expression`. It gave
   `cad.refused`.
 
