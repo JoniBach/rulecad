@@ -177,7 +177,7 @@
     6
    ]
   ],
-  "mesh": "8692199a470460fb014276f231c7115ce77791d25a3332138adf9a599cfe1c44",
+  "mesh": "1f60fa4dd0c8c71f1ae5c5e80355687aea00503a5d131a66525183767b11a153",
   "energy": {
    "rest": 0,
    "drawn": 0.00324,
@@ -185,8 +185,8 @@
    "released": 0.00326,
    "fired": 0.00055
   },
-  "frames": "c4a0a2de32ce0d8314d6de598c9361b42bb19c2bbd7dcbccd5997cfbfb27533b",
-  "planned": "c4a0a2de32ce0d8314d6de598c9361b42bb19c2bbd7dcbccd5997cfbfb27533b",
+  "frames": "ef5dc1f69c4b3b05b64d450c4a25541bbad5f01c2aebac716516ef0c6befbdaa",
+  "planned": "ef5dc1f69c4b3b05b64d450c4a25541bbad5f01c2aebac716516ef0c6befbdaa",
   "mechanism": "6637c7e8d2bf15536e5dcfee9ea19d3c02185905c06614e08c02d3e092d16fb2"
  },
  "pin": {
@@ -506,7 +506,7 @@
     "values": "b44984a8d36380bf51cfbb6ca36712433e374a54ac12ae14d723aeffdb4f79a6"
    }
   ],
-  "volume": 7241.60688,
+  "volume": 7241.60562,
   "box": [
    [
     -8,
@@ -519,13 +519,13 @@
     6
    ]
   ],
-  "mesh": "07c02d6e720a6d3b3b056293828668075d6053b574653b99d8144ad3fe507e75",
+  "mesh": "2b7bcabfebe2bb8fbe93783977f0043647dbe2ce48d7ac116c21ff634ba9416b",
   "energy": {
    "rest": 0,
    "bent": 0.00013
   },
-  "frames": "50d88d00fd892318aac82fd8d36cf5bfba9330b8399b440f546c12e267604d60",
-  "planned": "50d88d00fd892318aac82fd8d36cf5bfba9330b8399b440f546c12e267604d60",
+  "frames": "f3efd8ea3d4d370d260d18d1ffde7139f345f5c4779adf8b9465d47a3b21363b",
+  "planned": "f3efd8ea3d4d370d260d18d1ffde7139f345f5c4779adf8b9465d47a3b21363b",
   "mechanism": "8c020f716554dbee682f14bf24afea9cfa57254de07c31335ce1b66ad9ae07ad"
  },
  "moved": {
@@ -622,13 +622,13 @@
     6
    ]
   ],
-  "mesh": "a8afc5e81dd7f023f41fbb7beaebe6f0589d48ffa8966208d5c651018aa639dc",
+  "mesh": "e829554b49cbd4c013e40aa1274c5e39875272d30f7e614d1a167491c2c17b8a",
   "energy": {
    "rest": 0,
    "bent": 0.00013
   },
-  "frames": "83ca770e92da8ab00fe67e351da55c51a42a9288a0e7c5a5d221e5ab3c67d8cc",
-  "planned": "ca2fda6a29b05b05d3f7d94676b315428e506c0d7d85dc51413a64c663098ac2",
+  "frames": "fab18de110286c6ec1cfabfbd62f58c5277cc51b05a1a594b66627a12e234c2c",
+  "planned": "20bf67a6edf5d62dd5524b3c1f2aafeb0ea8e6272e3eab3082079c1d509e3b46",
   "mechanism": "be2052ee6d04449824d15bad9497f6aac8c7d9f42eee457b076cdabcc52f398d"
  }
 }

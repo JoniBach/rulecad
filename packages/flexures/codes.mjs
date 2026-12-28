@@ -914,7 +914,8 @@ export const codes = {
   },
   'lamina.shape': {
     levels: ['refused'],
-    meaning: 'A shape is not a 2D shape, a prism standing on the bed, or a loop of [x, y].',
+    meaning:
+      'A shape is not a 2D shape, a prism standing on the bed, or a loop of [x, y], or a corner of it is not a finite number.',
     fix: 'Give the shape as the message says.',
   },
   'lamina.solver': {

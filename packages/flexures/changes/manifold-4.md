@@ -11,6 +11,12 @@ bump: minor
   which made more triangles in the print and nothing else.
 - A round on an outline is cut into equal steps of at most 24°, each round from its own start. They were steps of 22.5°
   and what was left over. A square corner still has four steps of 22.5°.
+- **A shape with a corner that is not a finite number is refused** (`lamina.shape`). Infinity stopped the build with
+  the library's own error, and NaN was read as 0. Version 4 would leave the whole outline out of the checks and the
+  print, and say nothing.
+- Where inside corners are rounded (`round`, and a flexure's `fillet`), a crack or a film under 0.02 mm thick is closed
+  or taken off. Version 4 can leave one, some tenths of a mm long, where a round runs into a side or another round. A
+  film that thin drawn in a shape that is rounded goes too: it could not be printed.
 
 ### Fixed
 

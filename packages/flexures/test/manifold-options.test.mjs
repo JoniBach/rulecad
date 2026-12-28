@@ -4,11 +4,15 @@
 // shares the process) could make it read any file and see the bytes. Here every option the loader reads is a getter
 // on Object.prototype that notes it was asked: none is. And ready() loads the WASM once, however often it is called.
 // Then what the plane asks of version 4 of manifold-3d (issue #1049): loops read whichever way round they run, outlines
-// with their true corners only, and version 3 refused by name.
+// with their true corners only, version 3 refused by name, a corner that is not a finite number refused too, and
+// rounded inside corners with no crack or film left beside them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { ready, area, all, union, grow, solidOf } from '../plane.mjs';
+import jscad from '@jscad/modeling';
+import { ready, area, all, union, grow, shrink, rounded, solidOf } from '../plane.mjs';
+import { readSpec, layOut } from '../lamina.mjs';
+import { flexureMaterial } from '@rulecad/flexures';
 
 const OPTIONS = [
   'locateFile',
@@ -146,4 +150,88 @@ test('every square corner grows round in the same steps, however the square is t
     counts.add(grow([square.map(([x, y]) => [c * x - s * y, s * x + c * y])], 1)[0].length);
   }
   assert.deepEqual([...counts], [20], 'five points round each of the four corners');
+});
+
+test('a shape with a corner that is not a finite number is refused, not left out', async () => {
+  await ready();
+  const refused = (fn, what) => assert.throws(fn, { code: 'lamina.shape', message: /must be a finite number/ }, what);
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    const corners = [[bad, 0], ...square.slice(1)];
+    refused(() => all([[corners]]), `loops, ${bad}`);
+    refused(() => all([[square, corners]]), `loops beside a good one, ${bad}`);
+    refused(() => all(jscad.primitives.polygon({ points: corners })), `a JSCAD shape, ${bad}`);
+    refused(() => area([corners]), `an outline measured, ${bad}`);
+    refused(() => solidOf([corners], 3), `an outline printed, ${bad}`);
+  }
+  const { geom3, poly3 } = jscad.geometries,
+    top = (z, x) => poly3.create([...square.slice(1), [x, 10]].map(([px, py]) => [px, py, z]));
+  refused(() => all(geom3.create([top(3, 0), top(3, NaN)])), 'a prism, one face');
+});
+
+// Two leaves growing out of a block at any slant: where a round runs into a leaf's side, or the two rounds meet
+const seeded = (seed) => {
+  let s = seed;
+  const next = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const leaf = () => {
+    const y = next() * 8 - 4,
+      a = (next() - 0.5) * 2.4,
+      long = 12 + next() * 10,
+      t = 0.6 + next();
+    return [
+      [0, -t / 2],
+      [long, -t / 2],
+      [long, t / 2],
+      [0, t / 2],
+    ].map(([u, v]) => [Math.cos(a) * u - Math.sin(a) * v - 1, y + Math.sin(a) * u + Math.cos(a) * v]);
+  };
+  const block = [
+    [-10, -10],
+    [0, -10],
+    [0, 10],
+    [-10, 10],
+  ];
+  return () => {
+    const r = 0.3 + next() * 3.5;
+    return { r, loops: union([[block], [leaf()], [leaf()]]) };
+  };
+};
+// The sharpest an outline turns at a corner (degrees): near 180 where it doubles back on itself, at a crack's end
+const sharpest = (shape) =>
+  Math.max(
+    ...shape.flatMap((l) =>
+      l.map((q, i) => {
+        const p = l.at(i - 1),
+          n = l[(i + 1) % l.length],
+          [ax, ay, bx, by] = [q[0] - p[0], q[1] - p[1], n[0] - q[0], n[1] - q[1]];
+        return Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by) * 180) / Math.PI;
+      }),
+    ),
+  );
+
+test('rounding the inside corners leaves no crack and no film beside a round', async () => {
+  await ready();
+  const shape = seeded(11);
+  let r, loops;
+  for (let k = 0; k < 200; k++) {
+    ({ r, loops } = shape());
+    const got = rounded(loops, r),
+      turns = sharpest(got);
+    assert.ok(turns < 150, `shape ${k}, rounded to ${r.toFixed(2)} mm, turns ${turns.toFixed(1)} degrees at a corner`);
+    const by = Math.abs(area(got) - area(shrink(grow(loops, r), r, 'Round')));
+    assert.ok(by < 0.01, `shape ${k}: taking them out moves ${by} mm² of it`);
+  }
+  // and a mechanism's frame is rounded so
+  const other = seeded(11);
+  for (let k = 0; k < 40; k++) {
+    ({ r, loops } = other());
+    const mech = readSpec({
+      height: 6,
+      gap: 0.3,
+      round: r,
+      material: flexureMaterial({ modulus: 1810, strength: 34, name: 'PETG' }),
+      ground: [loops],
+    });
+    const turns = sharpest(layOut(mech).parts.ground.shape);
+    assert.ok(turns < 150, `frame ${k}, rounded to ${r.toFixed(2)} mm, turns ${turns.toFixed(1)} degrees at a corner`);
+  }
 });

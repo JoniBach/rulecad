@@ -19,6 +19,7 @@ export const GAMMA = 0.85; // the pseudo-rigid-body leaf's characteristic radius
 // that takes. Not a sixteenth: a square corner is four of those to the last bit of a float, so its rounding gave some
 // square corners four steps and others five, on one part. At 24° each has four, of 22.5°.
 export const ROUND = 15;
+export const HAIR = 0.01; // mm: a crack or a film twice this thick or less, left where an outline is rounded, is closed or taken off
 export const STRAIGHT = 1e-6; // mm: a corner this near the line its neighbours make is on it, and is left out of an outline
 export const FE_CELLS = 8; // finite-element cells across a flexure's thickness
 export const FE_MOST = 40000; // and no more cells than this in all (coarser, then)
@@ -96,10 +97,23 @@ export async function ready() {
 /**
  * Loops as a CrossSection, read by the nonzero rule: a loop encloses solid whichever way round it runs, as a design may
  * draw it. Never `new CrossSection(loops)`: that reads them by the positive rule, which leaves out a clockwise outline
- * without a word. The caller deletes it.
- * @param {number[][][]} loops @returns {{ delete: () => void, extrude: (height: number) => object, area: () => number }}
+ * without a word. Nor with a corner that is not a finite number: manifold-3d leaves the whole outline out, and says
+ * nothing. The caller deletes it.
+ * @param {number[][][] | number[][]} loops or one loop alone @returns {{ delete: () => void, extrude: (height: number) => object, area: () => number }}
  */
-export const section = (loops) => W.CrossSection.nonZero(loops);
+export function section(loops) {
+  for (const l of typeof loops[0]?.[0] === 'number' ? [loops] : loops) finite(l);
+  return W.CrossSection.nonZero(loops);
+}
+// A shape's corners, refused by name where one is not a finite number
+function finite(corners) {
+  for (const p of corners)
+    if (!(Number.isFinite(p[0]) && Number.isFinite(p[1])))
+      refuse('lamina.shape', `a shape has a corner at (${p[0]}, ${p[1]}): each must be a finite number of mm`, {
+        field: 'shape',
+        got: [p[0], p[1]],
+      });
+}
 export const empty = (a) => !a || !a.length;
 export function run(fn) {
   const made = [],
@@ -132,10 +146,23 @@ export const intersect = (a, b) =>
   empty(a) || empty(b) ? [] : run((cs, keep) => loopsOf(keep(cs(a).intersect(cs(b)))));
 export const subtract = (a, b) =>
   empty(a) ? [] : empty(b) ? a : run((cs, keep) => loopsOf(keep(cs(a).subtract(cs(b)))));
-export const grow = (a, d) =>
-  empty(a) || !(d > 0) ? a : run((cs, keep) => loopsOf(keep(cs(a).offset(d, 'Round', 2, ROUND))));
+export const grow = (a, d, join = 'Round') =>
+  empty(a) || !(d > 0) ? a : run((cs, keep) => loopsOf(keep(cs(a).offset(d, join, 2, ROUND))));
 export const shrink = (a, d, join = 'Miter') =>
   empty(a) || !(d > 0) ? a : run((cs, keep) => loopsOf(keep(cs(a).offset(-d, join, 2, ROUND))));
+/**
+ * A shape with its inside corners rounded to radius r: grown by it, then shrunk. Shrinking cuts a round of flat steps at
+ * each corner of the grown shape, and where a step runs beside a straight side, or beside the next corner's step, a
+ * crack or a film of a few thousandths of a mm can be left between them. So what is that thin is closed, or taken off:
+ * grown and shrunk by HAIR, then shrunk and grown, square corners kept square.
+ * @param {number[][][]} a the shape, as loops @param {number} r mm @returns {number[][][]}
+ */
+export function rounded(a, r) {
+  if (empty(a) || !(r > 0)) return a;
+  const round = shrink(grow(a, r), r, 'Round'),
+    closed = shrink(grow(round, HAIR, 'Miter'), HAIR);
+  return grow(shrink(closed, HAIR), HAIR, 'Miter');
+}
 export const area = (a) => (empty(a) ? 0 : run((cs) => cs(a).area()));
 export const pieces = (a) =>
   empty(a)
@@ -196,10 +223,15 @@ export function loopsFromSides(sides) {
 export function flat(g) {
   const { geom2, geom3 } = jscad.geometries;
   if (Array.isArray(g) && (g.length === 0 || Array.isArray(g[0]?.[0]))) return union([g]);
-  if (geom2.isA(g)) return union([loopsFromSides(geom2.toSides(g))]);
+  if (geom2.isA(g)) {
+    const sides = geom2.toSides(g);
+    for (const side of sides) finite(side);
+    return union([loopsFromSides(sides)]);
+  }
   if (geom3.isA(g)) {
-    const tops = geom3
-      .toPolygons(g)
+    const faces = geom3.toPolygons(g);
+    for (const p of faces) finite(p.vertices);
+    const tops = faces
       .filter((p) => {
         const [a, b, c] = p.vertices,
           n = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
