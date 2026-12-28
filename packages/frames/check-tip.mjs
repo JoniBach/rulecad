@@ -11,14 +11,22 @@
 // push's moment is the larger, the feet on the other side lift and the frame falls. The feet are taken at their beam
 // ends' axes, so the outline is the smallest it can be: a foot's pad standing wider only adds to what holds it.
 //
+// A load on a joint (a force on a slide, a torque on a hinge) may act either way: nothing says which, and which way the
+// joint's axis is written says nothing of it. So over each edge every such load is taken the way that turns the frame
+// over that edge, whichever way it was solved: the check takes them all off what the feet give (what a load adds to
+// that sum is its own force and moment, so no second solve is needed) and puts each back the way that tips. Several are
+// taken to act at one time, as the solve takes them. Three things are never turned round:
+// - a weight (the beams', an item's, a panel's, a payload's): it acts down, and stays in the sum as solved;
+// - a motor stalled against its stop: it pushes on the stop and back on its own mount, equal and opposite, so it turns
+//   the frame over nothing. Its case has no other joint's load in it, and is read on its weights, as one that lasts;
+// - a belt's two pulls: they too are inside the frame. The belt's load is the push of the mass it speeds up, one load.
+// And the reactions of one motor that turns several hinges are not added up: it gives its most torque to one of them or
+// shares it, so the most it turns the frame with is the largest of them alone.
+//
 // A push that lasts a moment (a joint's load marked brief: a belt's push, or a motor's reaction, while it accelerates)
-// may only rock a frame on its feet, so the check tells it from the loads that last. Over each edge, a case with a
-// brief push is read twice: with its brief pushes taken off (what they add to the feet is their own force and moment,
-// so no second solve is needed), and with those of them that turn the frame over that edge put back. A brief push that
-// steadies the frame there is in neither reading: nothing says it acts when another does, or that it is still acting
-// when the frame would fall. A frame the loads that last tip over fails; one that tips only while a brief push acts is
-// warned, the push named. A stalled motor pushes on its stop and back on its own mount, equal and opposite, and turns
-// the frame over nothing: its case is read on its weights, as one that lasts.
+// may only rock a frame on its feet, so the check tells it from the loads that last. Over each edge it reads a case
+// twice: under the loads that last alone, and with the brief pushes added. A frame the loads that last tip over fails;
+// one that tips only while a brief push acts is warned, the push named.
 //
 // Only a frame standing free is checked: on its feet, or on its lowest ends where nothing says where it is held.
 // Supports said in "frame": { "supports" } are where it is held (bolted to a bench, clamped to a wall), both ways,
@@ -55,16 +63,41 @@ function outline(pts) {
   return [...half(ix), ...half([...ix].reverse())];
 }
 
+// The share of a figure under which a difference is rounding: the solve gives the feet's sums to about a ten-millionth,
+// so one frame solved two ways gives one figure to that. `past`: a is past b by more than rounding
+const ROUNDING = 1e-6;
+const past = (a, b) => a > b + ROUNDING * Math.max(1, Math.abs(b));
+
+/**
+ * The loads on joints that turn the frame over edge i, each the way that does (`k`: 1 as it was solved, -1 the other
+ * way), and what they turn it with. Of the pushes one motor makes, the one that turns it the most: it gives its most
+ * torque to one of them, or shares it.
+ * @param {{ on: object, turn: number[] }[]} loads @param {number} i @param {number} none a turn that is only rounding
+ */
+function tipping(loads, i, none) {
+  const by = new Map();
+  for (const b of loads) {
+    const turn = Math.abs(b.turn[i]),
+      key = b.on.motor ?? b;
+    if (turn > none && !(by.has(key) && !past(turn, by.get(key).turn)))
+      by.set(key, { b, k: Math.sign(b.turn[i]), turn });
+  }
+  return [...by.values()];
+}
+
 /**
  * How a frame standing free on its feet tips over: for each case solved under weight, the moment its weight holds it
- * down with about each edge of its feet's outline, as solved (`hold`), with the case's brief pushes taken off (`last`:
- * the loads that last alone) and, edge by edge, with the brief pushes that turn it over that edge put back
- * (`over[i].with`); the cases the loads that last tip it in (`falls`) and those only a brief push tips it in
- * (`rocks`); and each way it is racked, the least side push at its top that tips it, over which feet, lifting which,
- * in any reading and under the loads that last alone (`last`). Null when the frame is held where
- * "frame": { "supports" } says (`held` then names them) or stands on fewer than two places.
- * @param {object} fm frameModelOf's model (its briefPushes gives a case's brief pushes; without it every case lasts)
- * @param {{ case: { label: string, held?: boolean }, spring: { reactions: Record<string, number[]> } }[]} results each
+ * down with about each edge of its feet's outline, as solved (`hold`), and edge by edge two readings (`over[i]`): under
+ * the loads that last alone (`last`), and with the brief pushes that turn it over that edge added (`with`), each load on
+ * a joint taken the way that tips it, whichever way it was solved; the cases the loads that last tip it in (`falls`) and
+ * those only a brief push tips it in (`rocks`); and each way it is racked, the least side push at its top that tips it,
+ * over which feet, lifting which, in any reading and under the loads that last alone (`last`). A reading gives what
+ * presses on the feet (`W`, in N; `up` where the loads pull up with more than the frame weighs) and the joints whose
+ * loads turn it (`joints`). Null when the frame is held where "frame": { "supports" } says (`held` then names them) or
+ * stands on fewer than two places.
+ * @param {object} fm frameModelOf's model (its jointPushes gives a case's loads on joints; with only briefPushes, those
+ *   alone are taken either way and every other load as solved; with neither, every load is taken as solved, and lasts)
+ * @param {{ case: { label: string, pose?: string }, spring: { reactions: Record<string, number[]> } }[]} results each
  *   case's solve
  * @param {{ F: number, top: string[], loadFrom: string } | null} rk rackOf's push, or null where it has no height
  * @param {{ dir: number[], name: string }[]} ways the two ways across the frame it is racked (sideways(down))
@@ -117,10 +150,6 @@ export function tipOf(fm, results, rk, ways) {
   // about each edge: the moment of loads (their force A, their moment M about the origin) turning the frame over it;
   // above 0 tips it, so the weight's hold is the negative
   const turns = (A, M) => edges.map((e) => dot(sub(M, cross(e.q, A)), e.t));
-  // the weight in loads summed to the force A, and whether a reading's loads turn the frame over its edge: beyond a
-  // hundredth of a mm of its weight's lever
-  const weight = (A) => Math.max(0, dot(A, fm.down)),
-    beyond = (x) => x.hold < -0.01 * Math.max(x.W, 1e-9);
   // each case: what the feet give, summed, is the weight and loads the other way round
   const cases = results.map((r) => {
     let A = [0, 0, 0],
@@ -131,42 +160,60 @@ export function tipOf(fm, results, rk, ways) {
       A = sub(A, F);
       M = sub(M, [six[3] + cross(p, F)[0], six[4] + cross(p, F)[1], six[5] + cross(p, F)[2]]);
     }
-    const W = weight(A),
-      hold = turns(A, M).map((t) => -t);
-    // the case's brief pushes, each with what it turns the frame over each edge with
-    const brief = (r.case.held === false ? (fm.briefPushes?.(r.case) ?? []) : []).map(({ on, load }) => {
+    // each load on a joint in the case, with what it turns the frame over each edge with
+    const loads = ((fm.jointPushes ?? fm.briefPushes)?.(r.case) ?? []).map(({ on, load }) => {
       const m = load.moment ?? [0, 0, 0],
-        c = cross(fm.nodes[load.node], load.force);
-      return { on, A: load.force, M: [m[0] + c[0], m[1] + c[1], m[2] + c[2]] };
+        c = cross(fm.nodes[load.node], load.force),
+        moment = [m[0] + c[0], m[1] + c[1], m[2] + c[2]];
+      return { on, A: load.force, turn: turns(load.force, moment) };
     });
-    for (const b of brief) b.turn = turns(b.A, b.M);
-    // the case with every brief push taken off: the loads that last alone
-    const Al = brief.reduce((t, b) => sub(t, b.A), A),
-      Wl = brief.length ? weight(Al) : W,
-      holdl = hold.map((h, i) => h + brief.reduce((t, b) => t + b.turn[i], 0));
-    // (a turn under a billionth of the largest in the case is none: a push along an edge turns the frame over it with
-    // nothing but the sums' rounding)
-    const none = 1e-9 * Math.max(0, ...holdl.map(Math.abs), ...brief.flatMap((b) => b.turn.map(Math.abs)));
-    // over each edge, two readings. `last`: the loads that last alone (it says `less` where a brief push it leaves out
-    // turns the frame about that edge either way). `with`: those and the brief pushes that turn the frame over that
-    // edge, the ones that steady it there left out (`alone` where there is one), since nothing says two brief pushes
-    // act at one time; null where no brief push turns it over that edge. Under the loads that last it `falls`; only
-    // while a brief push acts, it `rocks`
+    const as = turns(A, M),
+      // the case with every one of them taken off: the weights, and what cancels in the whole
+      base = loads.reduce((t, b) => sub(t, b.A), A),
+      turned = as.map((t, i) => loads.reduce((u, b) => u - b.turn[i], t)),
+      // (a turn or a force this small beside the largest in the case is none: a push along an edge turns the frame over
+      // it with nothing but the sums' rounding)
+      none = ROUNDING * Math.max(0, ...turned.map(Math.abs), ...loads.flatMap((b) => b.turn.map(Math.abs))),
+      nil = ROUNDING * Math.max(0, Math.hypot(...base), ...loads.map((b) => Math.hypot(...b.A)));
+    // the case under some of them, each its way: what presses on the feet (or `up`: the net pull up, where nothing
+    // does), what holds the frame down over edge i, and whether it tips: beyond a hundredth of a mm of its weight's lever
+    const read = (i, picked) => {
+      const press = dot(
+          picked.reduce((t, x) => add(t, scale(x.b.A, x.k)), base),
+          fm.down,
+        ),
+        W = press > nil ? press : 0,
+        hold = -picked.reduce((t, x) => t + x.turn, turned[i]),
+        joints = [...new Set(loads.filter((b) => picked.some((x) => x.b === b)).map((b) => b.on.joint.id))];
+      return {
+        W,
+        hold,
+        ...(press < -nil ? { up: -press } : {}),
+        ...(joints.length ? { joints } : {}),
+        tips: hold < -0.01 * W - none,
+      };
+    };
+    // over each edge, two readings. `last`: the loads that last alone (it says `less` where it leaves a brief push out
+    // that turns the frame about that edge). `with`: those and the brief pushes, null where none turns it. Under the
+    // loads that last it `falls`; only while a brief push acts, it `rocks`
+    const lasting = loads.filter((b) => !(b.on.brief || !fm.jointPushes)),
+      brief = loads.filter((b) => b.on.brief || !fm.jointPushes);
     const over = edges.map((_, i) => {
-      const tip = brief.filter((b) => b.turn[i] > none),
-        steady = brief.some((b) => b.turn[i] < -none);
-      const last = { W: Wl, hold: holdl[i], ...(tip.length || steady ? { less: true } : {}) },
-        put = tip.length
-          ? {
-              W: weight(tip.reduce((t, b) => add(t, b.A), Al)),
-              hold: holdl[i] - tip.reduce((t, b) => t + b.turn[i], 0),
-              brief: tip.map((b) => b.on),
-              ...(steady ? { alone: true } : {}),
-            }
-          : null;
-      return { last, with: put, falls: beyond(last), rocks: !beyond(last) && put != null && beyond(put) };
+      const lasts = tipping(lasting, i, none),
+        short = tipping(brief, i, none),
+        { tips: falls, ...last } = read(i, lasts);
+      if (!short.length) return { last, with: null, falls, rocks: false };
+      const { tips, ...put } = read(i, [...lasts, ...short]);
+      return {
+        last: { ...last, less: true },
+        with: { ...put, brief: short.map((x) => x.b.on) },
+        falls,
+        rocks: !falls && tips,
+      };
     });
-    return { label: r.case.label, W, hold, last: { W: Wl, hold: holdl }, brief, over };
+    // (its pose names a case whose loads on joints are read either way: which way they were solved says nothing here)
+    const label = (loads.length ? r.case.pose : null) ?? r.case.label;
+    return { label, W: Math.max(0, dot(A, fm.down)), hold: as.map((t) => -t), over };
   });
   // under its loads alone, with no push at the top: the cases the loads that last turn it over an edge in, and those
   // only a brief push does (the pushes that turn it that way named)
@@ -175,7 +222,7 @@ export function tipOf(fm, results, rk, ways) {
   for (const c of cases)
     c.over.forEach((o, i) => {
       const at = { case: c.label, edge: i };
-      if (o.falls) falls.push({ ...at, moment: -o.last.hold, W: o.last.W, ...(o.last.less ? { less: true } : {}) });
+      if (o.falls) falls.push({ ...at, ...o.last, moment: -o.last.hold });
       else if (o.rocks) rocks.push({ ...at, ...o.with, moment: -o.with.hold, hold: o.last.hold });
     });
   // each way it is racked, both senses: the least push at the top that turns it over an edge, in any reading of any
@@ -201,9 +248,9 @@ export function tipOf(fm, results, rk, ways) {
               lasting = read(o.last),
               full = o.with ? read(o.with) : lasting,
               stands = rocked.has(i) ? lasting : full;
-            if (!worst || full.tips < worst.tips) worst = full;
-            if (!pushed || stands.tips < pushed.tips) pushed = stands;
-            if (!last || lasting.tips < last.tips) last = lasting;
+            if (!worst || past(worst.tips, full.tips)) worst = full;
+            if (!pushed || past(pushed.tips, stands.tips)) pushed = stands;
+            if (!last || past(last.tips, lasting.tips)) last = lasting;
           }
         });
       }
@@ -215,8 +262,7 @@ export function tipOf(fm, results, rk, ways) {
         ...feetOf(worst),
         last: feetOf(last),
         pushed: feetOf(pushed),
-        // (only a brief push brings it this low: the two within a billionth are one figure)
-        briefly: worst.tips < last.tips - 1e-9 * Math.max(1, last.tips),
+        briefly: past(last.tips, worst.tips), // (only a brief push brings it this low)
       });
     }
   return { feet, edges, cases, falls, rocks, pushes, line, multi: results.length > 1 };
@@ -234,15 +280,41 @@ const briefActs = (xs) =>
 const briefRefs = (xs) =>
   xs.map((x) => ({ joint: x.joint.id, value: r3(x.value), unit: x.unit, note: x.note ?? null }));
 
-// a case in words: one read without its brief pushes, or without those that steady the frame, says so
+// a case in words: its pose, the joints whose loads turn the frame over, each its own way, and whether it leaves brief
+// pushes out
 const caseSaid = (x) =>
-  `${x.case}${x.less ? ', its brief pushes left out' : x.alone ? ', the brief pushes that steady it left out' : ''}`;
+  x.case +
+  (x.joints?.length
+    ? `, with the load${x.joints.length > 1 ? 's' : ''} on ${and(x.joints)}${x.joints.length > 1 ? ' each' : ''} the way that tips it`
+    : '') +
+  (x.less ? ', its brief pushes left out' : '');
+
+// what presses on the feet, in words, beside what its weight holds a frame down with: the weight in all, or that
+// nothing does, where the loads pull up with as much as the frame weighs or more
+const pressSaid = (x) =>
+  x.W > 0
+    ? `(${fig(x.W)} N in all)`
+    : x.up
+      ? `(the loads on it pull it up with ${fig(x.up)} N more than it weighs, so nothing presses on its feet)`
+      : '(nothing presses on its feet)';
+// the same in a finding's values and refs: what presses on the feet in N, the net pull up where there is one, and the
+// joints whose loads turn it
+const pressValues = (x) => ({ weight: r3(x.W), ...(x.up ? { lift: r3(x.up) } : {}) }),
+  jointRefs = (x) => (x.joints?.length ? { joints: x.joints } : {});
+
+// of falls or rocks, the one that turns the frame the furthest over each edge, in the edges' first order
+function worstEach(list) {
+  const by = new Map();
+  for (const x of list) if (!by.has(x.edge) || past(x.moment, by.get(x.edge).moment)) by.set(x.edge, x);
+  return [...by.values()];
+}
 
 /**
  * frame.tip's findings from tipOf: a fail where the frame tips under the loads that last alone, a warn where it tips
- * only while a brief push acts (the push named), and each way it is racked, a fail where a push less than frame.rack's
- * tips it over under the loads that last, a warn where it does so only with a brief push added (else a pass with the
- * push that would; refs.brief names the brief pushes a figure is read with). An info where it is held where
+ * only while a brief push acts (the push named), each once an edge, on the case that turns it the furthest, and each way
+ * it is racked, a fail where a push less than frame.rack's tips it over under the loads that last, a warn where it does
+ * so only with a brief push added (else a pass with the push that would; refs.brief names the brief pushes a figure is
+ * read with, refs.joints every joint whose load it is read with). An info where it is held where
  * "frame": { "supports" } says, or stands on its feet in one line.
  * @param {ReturnType<typeof tipOf>} tip @param {{ F: number, loadFrom: string } | null} rk @param {Function} f the check's finding writer
  */
@@ -259,21 +331,18 @@ export function tipCheck(tip, rk, f) {
   }
   const edgeSaid = (i) => and(tip.edges[i].on),
     liftSaid = (i) => (tip.edges[i].lift.length ? and(tip.edges[i].lift) : 'the rest of it');
-  const seen = new Set();
-  for (const x of tip.falls) {
-    if (seen.has(x.edge)) continue;
-    seen.add(x.edge);
+  const seen = new Set(tip.falls.map((x) => x.edge));
+  for (const x of worstEach(tip.falls))
     f(
       'fail',
-      `under its own weight and what it carries${tip.multi ? ` (${caseSaid(x)})` : ''}, the frame tips over ${edgeSaid(x.edge)}: what it carries and the loads on it turn it over them with ${fig(x.moment)} N·mm more than its weight holds it down with (${fig(x.W)} N in all), lifting ${liftSaid(x.edge)}. Move what it carries in over its feet, widen its base, or bolt it down and say so with "frame": { "supports" }`,
+      `under its own weight and what it carries${tip.multi ? ` (${caseSaid(x)})` : ''}, the frame tips over ${edgeSaid(x.edge)}: what it carries and the loads on it turn it over them with ${fig(x.moment)} N·mm more than its weight holds it down with ${pressSaid(x)}, lifting ${liftSaid(x.edge)}. ${x.up ? 'Add weight, push up less hard' : 'Move what it carries in over its feet, widen its base'}, or bolt it down and say so with "frame": { "supports" }`,
       `tips over ${edgeSaid(x.edge)}`,
       {
         code: 'frame.tip',
-        values: { weight: r3(x.W), beyond: r3(x.moment), tips: 0 },
-        refs: { case: x.case, on: tip.edges[x.edge].on, lifts: tip.edges[x.edge].lift },
+        values: { ...pressValues(x), beyond: r3(x.moment), tips: 0 },
+        refs: { case: x.case, on: tip.edges[x.edge].on, lifts: tip.edges[x.edge].lift, ...jointRefs(x) },
       },
     );
-  }
   rockFindings(tip, seen, f, edgeSaid, liftSaid);
   if (tip.line)
     f(
@@ -290,18 +359,21 @@ export function tipCheck(tip, rk, f) {
 // it over the furthest, the brief pushes named. Where the loads that last tip it over another edge, it does not say
 // the frame stands under them, only that they do not tip it over this one
 function rockFindings(tip, seen, f, edgeSaid, liftSaid) {
-  const rocked = new Map();
-  for (const x of tip.rocks ?? [])
-    if (!seen.has(x.edge) && !(rocked.get(x.edge)?.moment >= x.moment)) rocked.set(x.edge, x);
-  for (const x of rocked.values()) {
+  for (const x of worstEach((tip.rocks ?? []).filter((y) => !seen.has(y.edge)))) {
     f(
       'warn',
-      `while ${briefActs(x.brief)} (${caseSaid(x)}), the frame tips over ${edgeSaid(x.edge)}: its loads then turn it over them with ${fig(x.moment)} N·mm more than its weight holds it down with (${fig(x.W)} N in all), lifting ${liftSaid(x.edge)}. A push that brief may only rock it on its feet, so this is a warning: under the loads that last alone ${tip.falls.length ? 'it does not tip over them' : 'it stands'}, held down with ${fig(x.hold)} N·mm. ${BRIEF_FIX}`,
+      `while ${briefActs(x.brief)} (${caseSaid(x)}), the frame tips over ${edgeSaid(x.edge)}: its loads then turn it over them with ${fig(x.moment)} N·mm more than its weight holds it down with ${pressSaid(x)}, lifting ${liftSaid(x.edge)}. A push that brief may only rock it on its feet, so this is a warning: under the loads that last alone ${tip.falls.length ? 'it does not tip over them' : 'it stands'}, held down with ${fig(x.hold)} N·mm. ${BRIEF_FIX}`,
       `tips over ${edgeSaid(x.edge)} under a brief push`,
       {
         code: 'frame.tip',
-        values: { weight: r3(x.W), beyond: r3(x.moment), tips: 0, lastingHold: r3(x.hold) },
-        refs: { case: x.case, on: tip.edges[x.edge].on, lifts: tip.edges[x.edge].lift, brief: briefRefs(x.brief) },
+        values: { ...pressValues(x), beyond: r3(x.moment), tips: 0, lastingHold: r3(x.hold) },
+        refs: {
+          case: x.case,
+          on: tip.edges[x.edge].on,
+          lifts: tip.edges[x.edge].lift,
+          ...jointRefs(x),
+          brief: briefRefs(x.brief),
+        },
       },
     );
   }
@@ -318,7 +390,7 @@ function pushFinding(tip, rk, p, f) {
     over = level !== 'pass',
     turning = rk.F * x.arm;
   const pushed = `pushed ${p.name} at the top with ${n3(rk.F, 1)} N (${rk.loadFrom}), the frame`,
-    sums = `over ${and(x.on)}, the push turns it with ${fig(turning)} N·mm (${n3(rk.F, 1)} N at ${n3(x.arm, 1)} mm above them) and its ${fig(x.W)} N holds it down with ${fig(x.hold)} N·mm${tip.multi ? ` (${caseSaid(x)})` : ''}, so ${fig(x.tips)} N there tips it, lifting ${and(x.lift)}`;
+    sums = `over ${and(x.on)}, the push turns it with ${fig(turning)} N·mm (${n3(rk.F, 1)} N at ${n3(x.arm, 1)} mm above them) and its ${x.W > 0 ? `${fig(x.W)} N holds` : 'weight holds'} it down with ${fig(x.hold)} N·mm${x.W > 0 ? '' : ` ${pressSaid(x)}`}${tip.multi ? ` (${caseSaid(x)})` : ''}, so ${fig(x.tips)} N there tips it, lifting ${and(x.lift)}`;
   const text =
     level === 'warn'
       ? `${pushed} tips only while ${briefActs(x.brief ?? [])}: ${sums}, ${n3(x.tips / rk.F, 2)} times the push. A push that brief may only rock it on its feet, so this is a warning: under the loads that last alone ${fig(last.tips)} N tips it, ${n3(last.tips / rk.F, 2)} times the push. ${BRIEF_FIX}`
@@ -333,7 +405,7 @@ function pushFinding(tip, rk, p, f) {
       overturning: r3(turning),
       restoring: r3(x.hold),
       arm: r3(x.arm),
-      weight: r3(x.W),
+      ...pressValues(x),
       ...(level === 'warn' ? { lastingTips: r3(last.tips) } : {}),
     },
     refs: {
@@ -342,6 +414,7 @@ function pushFinding(tip, rk, p, f) {
       on: x.on,
       lifts: x.lift,
       case: x.case,
+      ...jointRefs(x),
       load: rk.loadFrom,
       ...(x.brief?.length ? { brief: briefRefs(x.brief) } : {}),
     },

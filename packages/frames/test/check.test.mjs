@@ -395,6 +395,16 @@ const written = (signs) => ({
   ...pose,
   axes: Object.fromEntries(['a', 'b'].map((id, i) => [id, { ...alongY, Z: [0, signs[i], 0] }])),
 });
+// (word for word, and every figure of frame.tip's to a hundredth: the solve's rounding is under that)
+const sameSaid = (got, want) => {
+  const words = (list) => list.map(({ values, ...x }) => x);
+  assert.deepEqual(words(got.tips), words(want.tips), 'as with both axes along +y');
+  assert.deepEqual(words(got.rack), words(want.rack), "frame.rack's, as with both axes along +y");
+  got.tips.forEach((x, i) => {
+    assert.deepEqual(Object.keys(x.values), Object.keys(want.tips[i].values));
+    for (const [k, v] of Object.entries(x.values)) absClose(v, want.tips[i].values[k], 0.01, k);
+  });
+};
 const WRITTEN = [
   [1, 1],
   [1, -1],
@@ -420,7 +430,7 @@ test("turning a joint's axis round changes nothing frame.tip or frame.rack says"
         absClose(x.values.beyond, beyond, 0.5, 'beyond its weight under both loads');
         assert.deepEqual(x.refs.joints, ['a', 'b']);
       }
-      assert.deepEqual(got, each[0], 'as with both axes along +y');
+      sameSaid(got, each[0]);
     }
   }
   // a lasting 2 N and 3 N stand (2450 N·mm), and a side push of 2 N at the top tips them: 1.965 N does
@@ -438,7 +448,7 @@ test("turning a joint's axis round changes nothing frame.tip or frame.rack says"
     assert.deepEqual(levels(got.tips), ['pass', 'fail']);
     absClose(way(got.tips, 'along y').values.tips, (HOLD - 5 * UP) / UP, 0.002, 'the push that tips it');
     absClose(way(got.rack, 'along y').values.tips, (HOLD - 5 * UP) / UP, 0.002, "frame.rack's");
-    assert.deepEqual(got, each[0], 'as with both axes along +y');
+    sameSaid(got, each[0]);
   }
 });
 
@@ -529,7 +539,7 @@ test('where the loads pull up with more than the frame weighs, frame.tip says wh
   const pressed = tipsOf([{ on: 'a', value: 10 }], 3, { poses: [lift] }).tips;
   assert.deepEqual(levels(pressed), ['pass', 'pass']);
   assert.equal('lift' in pressed[0].values, false);
-  assert.match(pressed[0].text, /its 12\.7 N holds it down/);
+  assert.match(pressed[0].text, /its 12\.8 N holds it down/);
 });
 
 test('frame.tip fails a frame the loads that last tip, though a brief push steadies it in every case solved', () => {
