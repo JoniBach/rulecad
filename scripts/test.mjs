@@ -142,12 +142,12 @@ export const MINUTES = {
   'packages/cad/test/sandbox-linked-design.test.mjs': 0.4,
   'packages/cad/test/sandbox-reply.test.mjs': 0.4,
   'packages/cad/test/sandbox.test.mjs': 0.4,
+  'packages/cad/test/passed-on-codes.test.mjs': 0.4, // (longer with issue #1002: 30 s here, beside other work)
   'packages/cad/test/set-printer-text.test.mjs': 0.4,
   'packages/fixings/test.mjs': 0.4,
   'packages/flexures/test/lamina-frame-push-loads.test.mjs': 0.4,
   'packages/flexures/test/lamina-stages.test.mjs': 0.4,
   'packages/gears/test.mjs': 0.4,
-  'packages/cad/test/passed-on-codes.test.mjs': 0.4, // (longer with issue #1002: 30 s here, beside other work)
   'packages/topopt/test/stress-surface.test.mjs': 0.4, // (an estimate, grown with issue #996: 24 s here)
   'packages/cad/test/check-output.test.mjs': 0.3,
   'packages/cad/test/commands-lib.test.mjs': 0.3,
