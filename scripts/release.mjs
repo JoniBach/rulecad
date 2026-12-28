@@ -397,6 +397,22 @@ export const PINS = [
 export const EXAMPLES = 'examples';
 
 /**
+ * The ranges an example's package.json gives a package's peers that the package no longer takes, and what each becomes.
+ * @param {Record<string, any>} example its package.json @param {Record<string, any>} pkg the package's
+ * @returns {{ section: string, name: string, range: string, to: string }[]}
+ */
+export function peerRaises(example, pkg) {
+  const list = [];
+  for (const [name, to] of Object.entries(pkg.peerDependencies ?? {})) {
+    const section = SECTIONS.find((x) => example[x]?.[name]),
+      range = section && example[section][name];
+    if (range && !rangeFloors(range).every((floor) => floor && satisfies(floor, to)))
+      list.push({ section, name, range, to });
+  }
+  return list;
+}
+
+/**
  * The example workspaces that name a package of the kit: each with its package.json (as text and read).
  * @param {string} root @param {Set<string>} names the kit's packages
  * @returns {{ dir: string, file: string, text: string, json: any }[]}
@@ -624,13 +640,8 @@ export function release(root, { write = false, pins = PINS } = {}) {
           `${where} (${r.section}) gives ${r.name} the range ${r.range}, which does not allow its new version ${to.get(dd)}, and the release script raises only ^x.y.z, ~x.y.z and exact ranges: nothing was changed. Write the range as one of those, or widen it by hand, then run the release again.`,
         );
       list.push({ ...r, to: range });
-      for (const [peer, wanted] of Object.entries(pkgs.get(dd).json.peerDependencies ?? {})) {
-        const section = SECTIONS.find((x) => e.json[x]?.[peer]),
-          has = section && e.json[section][peer];
-        if (names.has(peer) || !has || list.some((x) => x.name === peer)) continue;
-        if (!rangeFloors(has).every((floor) => floor && satisfies(floor, wanted)))
-          list.push({ section, name: peer, range: has, to: wanted });
-      }
+      for (const x of peerRaises(e.json, pkgs.get(dd).json))
+        if (!names.has(x.name) && !list.some((y) => y.name === x.name)) list.push(x);
     }
     return { ...e, where, raises: list };
   });
