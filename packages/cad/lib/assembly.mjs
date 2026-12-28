@@ -1914,9 +1914,10 @@ const seamAdvice = () =>
     : 'To measure exactly, install Manifold (npm install manifold-3d) and set "engine": "manifold" in cad.config.json';
 // Where an overlap is: the box round the solid two parts share, { lo, hi } in mm (rounded to the µm), or null where
 // it has no faces. The box comes from the shared solid itself (Manifold's, or JSCAD's), so it is the overlap's, not the
-// parts'; fit's overlapAt says only that, and at one point where, the surfaces cross (issue #526)
+// parts'; fit's overlapAt says only that, and at one point where, the surfaces cross (issue #526).
+// moved: how far its low side was moved, taken off before the rounding, so nothing is rounded twice
 const um = (x) => Math.round(x * 1000) / 1000;
-function boxOf(common) {
+function boxOf(common, moved = [0, 0, 0]) {
   const polys = jscad.geometries.geom3.toPolygons(common);
   if (!polys.length) return null;
   const lo = [Infinity, Infinity, Infinity],
@@ -1927,7 +1928,7 @@ function boxOf(common) {
         lo[k] = Math.min(lo[k], v[k]);
         hi[k] = Math.max(hi[k], v[k]);
       }
-  return { lo: lo.map(um), hi: hi.map(um) };
+  return { lo: lo.map((x, k) => um(x - moved[k])), hi: hi.map(um) };
 }
 // What two parts share, less what of it has next to no thickness: where a nut stands on a face and in a pad beside it,
 // they share the pad's block and, all over the face, a sheet as thin as rounding, in one piece with it (issue #1096).
@@ -1938,9 +1939,8 @@ function boxOf(common) {
 // JSCAD's intersection of the same parts has no such sheet
 const THIN = [0.0006, 0.0005, 0.0007]; // mm (rounding makes a sheet a tenth of this on a part 400 mm across)
 function thickBoxOf(ga, gb) {
-  const moved = (g) => jscad.transforms.translate(THIN, g),
-    box = boxOf(solid.intersect(ga, gb, moved(ga), moved(gb)));
-  return box && { lo: box.lo.map((x, k) => um(x - THIN[k])), hi: box.hi };
+  const moved = (g) => jscad.transforms.translate(THIN, g);
+  return boxOf(solid.intersect(ga, gb, moved(ga), moved(gb)), THIN);
 }
 // measureOverlap(ga, gb) -> { volume, seam, rough?, box? }. Where JSCAD measured it (no Manifold, or a shape Manifold
 // couldn't read): seam is 'small' for an overlap under SEAM_SMALL, which is in doubt (a warning, not a failure), else
