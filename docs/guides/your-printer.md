@@ -45,6 +45,9 @@ The designs that name `printer` follow at once: `npx cad check home/soap-tray` n
 bed and draws its walls from the MK4's line. The first check copies the set into `rules/mk4.json`: that copy is yours
 to correct.
 
+So do an assembly's checks of a hub on a motor's shaft, a bearing in its seat, a joint that turns on a pin and a printed
+beam: they read the printer the project names, and say which figure they read (`mk4.hole_comp 0.1 mm`).
+
 A design written for one printer by name (`"uses": ["x1c"]`, `x1c.line * 4`) keeps reading that printer whatever the
 project says. To make it follow the project's, write `"printer"` in its `uses` and `printer.` in place of `x1c.` in
 its expressions, and `v.printer` in place of `v.x1c` in its code.

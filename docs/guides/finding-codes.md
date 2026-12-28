@@ -94,7 +94,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `fit.pin` | fail | A pin fit could not be checked: the error it gave. | Read the error, and give the fit what it asks. |
 | `fit.pin.load` | pass, info, warn, fail | A pin fit's strength under the load given: the pin's own, and that of the weaker of the two parts it is in. | Nothing to do; a thicker pin or less load where it is short. |
 | `fit.range` | fail | A fit's figure lies outside the range its rule allows. | Give a figure within the range the message names. |
-| `fit.seat` | pass, warn, fail | A bearing's seat: how much of its race the pocket holds, and its press. | Deepen the pocket, or draw it with bearingSeat. |
+| `fit.seat` | pass, warn, fail | A bearing's seat: how much of its race the pocket holds, and its press on the project's printer, or that a figure of the printer's is no number, so it was not judged. | Deepen the pocket, or draw it with bearingSeat; where it was not judged, put right the figure the message names. |
 | `fitting.margin` | pass, info, warn, fail | A frame's fitting against the load the frame puts on it, with the margin asked. | A larger or stronger fitting, or more of them. |
 | `frame.generated` | pass, info | The assembly's frame expands: what it makes, and its size. | Nothing to do. |
 | `frame.heat` | pass, info, warn, fail | A frame's beams against the heat of what they carry (a motor, a heater) and their material's softening point. | Move the heat away from printed beams, or print them in a plastic that softens higher. |

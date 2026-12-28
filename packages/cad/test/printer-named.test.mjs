@@ -177,8 +177,8 @@ const printerSet = (name, figures) => ({
       .filter(([, r]) => r.value !== null),
   ),
 });
-function rig({ project, config } = {}) {
-  const w = workspace(config ? { printer: config } : undefined);
+function rig(named = {}) {
+  const w = workspace();
   const free = (value) => ({ ...mm(value, 'A figure of this test'), tweak: { min: 0, max: 100 } });
   object(
     w.ws,
@@ -187,17 +187,22 @@ function rig({ project, config } = {}) {
     testDesign('stepped-ring'),
   );
   object(w.ws, 'demo/pin', { variables: { r: mm(2.5, 'Round'), h: mm(12, 'High') } }, testDesign('cylinder-on-bed'));
-  write(w.ws, 'projects/demo/project.json', {
-    name: 'demo',
-    material: 'PLA',
-    objects: ['ring', 'pin'],
-    ...(project ? { printer: project } : {}),
-  });
+  const name = ({ project, config }) => {
+    const said = (printer) => (printer ? { printer } : {});
+    write(w.ws, 'cad.config.json', said(config));
+    write(w.ws, 'projects/demo/project.json', {
+      name: 'demo',
+      material: 'PLA',
+      objects: ['ring', 'pin'],
+      ...said(project),
+    });
+  };
+  name(named);
   const check = (more = {}) => {
     write(w.ws, 'projects/demo/assemblies/rig.json', { ...RIG, ...more });
     return w.cad.findings('check', 'demo/rig', '--json');
   };
-  return { ...w, check };
+  return { ...w, check, name };
 }
 const GAPS = ['shaft.hoop', 'shaft.slide', 'fit.seat', 'joint.running'];
 const gapsOf = (found) => GAPS.map((c) => firstByCode(found, c) ?? assert.fail(`no ${c}: ${JSON.stringify(found)}`));
@@ -227,32 +232,30 @@ test("a shaft's, a seat's and a running gap's check read the workspace's own fig
 });
 
 test("the three gap checks and a dowel's all read the one printer the project names, else cad.config.json's, and name it", () => {
-  for (const [named, want] of [
-    [{ project: 'mine' }, 'mine'],
-    [{ config: 'mine' }, 'mine'],
-    [{ project: 'mine', config: 'mk4' }, 'mine'],
-  ]) {
-    const { ws, check, done } = rig(named);
-    try {
-      // (an x1c of the workspace's own, listed in uses, is not the printer this project prints on)
-      write(ws, 'rules/x1c.json', printerSet('x1c', { hole_comp: 0 }));
-      write(ws, 'rules/mine.json', printerSet('mine', { hole_comp: 'line / 2', line: 0.6, fit: 0.3 }));
+  const { ws, check, name, done } = rig();
+  try {
+    // (an x1c of the workspace's own, listed in uses, is not the printer this project prints on)
+    write(ws, 'rules/x1c.json', printerSet('x1c', { hole_comp: 0 }));
+    write(ws, 'rules/mine.json', printerSet('mine', { hole_comp: 'line / 2', line: 0.6, fit: 0.3 }));
+    for (const named of [{ config: 'mine' }, { project: 'mine', config: 'mk4' }]) {
+      name(named);
       const found = check({ uses: ['x1c'] }),
         gaps = gapsOf(found);
       for (const x of gaps) {
-        assert.equal(x.refs.printer, want, x.text);
+        assert.equal(x.refs.printer, 'mine', x.text);
         assert.match(x.text, /mine\.hole_comp/);
       }
       absClose(gaps[1].values.holeComp, 0.3, 1e-9);
       assert.match(gaps[3].text, /mine\.fit/);
       assert.match(gaps[2].text, /mine\.press/);
+      const dowel = byCode(found, 'fit.pin');
       assert.ok(
-        byCode(found, 'fit.pin').some((x) => /mine\.hole_comp/.test(x.text)),
-        JSON.stringify(byCode(found, 'fit.pin')),
+        dowel.some((x) => /mine\.hole_comp/.test(x.text)),
+        JSON.stringify(dowel),
       );
-    } finally {
-      done();
     }
+  } finally {
+    done();
   }
 });
 
@@ -319,8 +322,8 @@ test("an assembly's parts all come from its own project, so it has one printer: 
     for (const item of [{ object: 'demo/ring' }, { assembly: 'demo/rig' }, { assembly: '../demo/rig' }]) {
       write(ws, 'projects/other/assemblies/mixed.json', { title: 'Mixed', kind: 'fit', items: [{ id: 'a', ...item }] });
       const r = cad.run('check', 'other/mixed', '--json');
-      assert.notEqual(r.status, 0, r.out);
       assert.equal(r.json.findings, undefined, r.out);
+      assert.match(r.json.error.message, /is not a plain name/);
     }
   } finally {
     done();
