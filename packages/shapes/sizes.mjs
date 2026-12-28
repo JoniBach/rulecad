@@ -63,7 +63,11 @@ export function atLeast0(what, o) {
       refuse('shapes.input', `${what}: ${k} is 0 mm or more (got ${given(v)})`, { field: k, got: v });
 }
 
-/** at is a point, a list of numbers: for a helper that adds to it before JSCAD sees it. */
+/**
+ * at is a point, a list of numbers: for a helper that adds to it before JSCAD sees it.
+ * @param {string} what @param {unknown} at
+ * @returns {void}
+ */
 export function point(what, at) {
   if (!Array.isArray(at))
     refuse('shapes.input', `${what}: at is a point, [x, y, z] in mm (got ${shown(at)})`, { field: 'at', got: at });
