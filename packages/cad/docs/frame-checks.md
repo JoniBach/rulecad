@@ -143,9 +143,9 @@ racking, tipping, vibration.
   too), which is its weight and what it carries whatever the joins' springs, and takes moments about each edge of the
   outline round its feet seen from above, each foot at its beam end's axis (a pad standing wider only holds it more).
 
-  Under its weight alone, in any pose or case, a load that lasts and turns it over an edge fails, naming the feet it
-  lifts and how much more its loads turn it than its weight holds it, in N·mm (`values.beyond`). A brief push warns
-  instead, as below.
+  Under its weight alone, in any pose, loads that last and turn it over an edge fail it. Each edge is failed once, on
+  the case that turns it the furthest: the finding names the feet it lifts and how much more its loads turn it than its
+  weight holds it, in N·mm (`values.beyond`). A brief push warns instead, as below.
 
   Then each way `frame.rack` pushes it, both senses, the least push at the top that tips it: under `frame.rack`'s push
   (`"rack": { "load" }`, else `frame.push`, 20 N) it fails (or warns, where it takes a brief push too), naming the feet
@@ -153,14 +153,24 @@ racking, tipping, vibration.
   (`values.overturning`, `values.restoring`), the push's height above the feet (`values.arm`) and the push that tips it
   (`values.tips`); else it passes with the same figures.
 
+  A load on a joint may act either way: one `"loads"` says, a belt's push, a motor's reaction. So over each edge every
+  such load is taken the way that tips the frame, whichever way the joint's axis is written, and several are taken to
+  act at one time. The finding names the joints whose loads turn it (`refs.joints`: "with the loads on a and b each the
+  way that tips it") and the pose (`refs.case`).
+
+  What acts one way only is never turned round: every weight, a payload's among them. Nor is a pair that cancels inside
+  the frame. A motor stalled against its stop pushes on the stop and back on its own mount, equal and opposite, and
+  turns the frame over nothing, so its case is read on its weights. A belt's two pulls cancel in the same way, and its
+  load is the push of what it speeds up. One motor that turns several hinges gives its most torque to one of them or
+  shares it, so its reactions are not added up: the largest is taken.
+
   A push that lasts a moment may only rock a frame on its feet, so `frame.tip` tells it from the loads that last. The
   brief pushes are the ones `frame.solve` marks `brief` in `refs.onJoints`: a belt's push, and a motor's reaction,
-  while it accelerates. Over each edge, a case with one is read twice: with its brief pushes taken off, and with those
-  that turn the frame over that edge put back.
+  while it accelerates. Over each edge, a pose with one is read twice: without its brief pushes, and with them.
 
-  Where the loads that last tip it, it fails as before, on the figures without the brief pushes, and names the case
-  with "its brief pushes left out". The loads that last are the weights and a load `"loads"` says on a joint, which
-  gives no time and cannot be marked brief in an assembly, so it is taken to last.
+  Where the loads that last tip it, it fails, on the figures without the brief pushes, and names the case with "its
+  brief pushes left out". The loads that last are the weights and a load `"loads"` says on a joint, which gives no time
+  and cannot be marked brief in an assembly, so it is taken to last.
 
   Where only a brief push tips it, `frame.tip` warns and does not fail. The warning names each brief push that turns
   it over those feet (`refs.brief`: the joint, the value, its unit and its note). With no push at the top, it says how
@@ -176,16 +186,10 @@ racking, tipping, vibration.
   acts (0 where it tips the frame by itself) and `values.lastingTips` under the loads that last. Where no brief push
   does, it gives `values.tips` alone.
 
-  A brief push that steadies the frame excuses nothing, as nothing says it acts when it is needed. Where the loads
-  that last tip the frame once the push is over, it fails. Where one brief push tips it and another would steady it,
-  it warns, on the first by itself, and names the case with "the brief pushes that steady it left out". The joints'
-  loads are still pushed all one way and then all the other, as the cases are solved: two joints' loads that tip the
-  frame only when they act in opposite senses are not found, whether both are brief, one is, or neither.
-
-  A motor stalled against its stop pushes on the stop and back on its own mount, equal and opposite, and turns the
-  frame over nothing, so its case is read on its weights. The check does not know how long a brief push lasts or how
-  far the frame would lift: check that the frame settles back, or widen its base, add weight low down, push less hard
-  or bolt it down.
+  `values.weight` is what presses on the feet in N. Where the loads pull up with more than the frame weighs, nothing
+  does: it is 0, and the finding says how much more they pull (`values.lift`). The check does not know how long a brief
+  push lasts or how far the frame would lift: check that the frame settles back, or widen its base, add weight low
+  down, push less hard or bolt it down.
 
   A 2020 box 200 x 200 x 940 weighs 24.8 N and tips at 24.8 x 90 / 930 = 2.4 N. `frame.rack` gives that push beside
   its sway (`values.tips`). A frame held where `"frame": { "supports" }` says is taken as bolted or clamped down, both
