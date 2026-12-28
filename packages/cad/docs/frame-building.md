@@ -124,6 +124,11 @@ it.
   re-packs only its plate, so the other plates keep their files untouched, and a part too big for the bed is said by
   name (`plate.bed`).
 
+  A name in use is passed over: where an object, an assembly of your own or another assembly's plate has it, the plate
+  takes the next free number, and that file is left as it is. `cad plates` and `cad kit` write over or remove only the
+  plates they made for this assembly: the files with such a name whose `"packed"` names it. To keep a plate as you
+  edited it, copy it to a name of your own.
+
   A frame's printed fittings (a join's bracket, a guide's holders and plate, a foot or an end cap) go on as their
   item's `fitting` with `"pose": "print"`, laid as each prints, and a levelling foot's pad beside its body. A frame's
   jigs (`cad beams --jigs`, below) are written beside them on plates of their own, in the project's plastic

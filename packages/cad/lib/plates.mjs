@@ -147,29 +147,44 @@ function pack(parts, { bed, gap }) {
 }
 
 const plateFile = (project, name) => assemblyPath(`${project}/${name}`);
-// The plates already written for the assembly. With `write` (cad plates, cad kit), a file of the assemblies folder that
+// A plate's name: <assembly>-<filament>-<n>; one in another material than the project's has it in its name too
+const nameOf = (s, filament, k, material, own) =>
+  `${s.name}-${material && material !== own ? `${material}-` : ''}${filament.replace(/\+/g, '-')}-${k}`;
+// Whether a file of the assemblies folder is a plate cad wrote for the assembly (issue #998): its "packed" says so, and
+// it has a name cad gives (with its material or without, as the project's material may have changed since; a plate from
+// before materials names none). A plate a person copied or moved to a name of their own is theirs: no run replaces it
+// or takes it away
+function isPlateOf(s, name, packed) {
+  if (packed?.of !== s.name || typeof packed.filament !== 'string') return false;
+  const n = /-(\d+)$/.exec(name)?.[1];
+  return [undefined, packed.material].some((m) => name === nameOf(s, packed.filament, n, m));
+}
+// How a name is told from another: a disc may hold Box.json and box.json as one file (macOS's and Windows's do), so
+// names that differ only in their capitals are taken as one
+const sameName = (name) => name.toLowerCase();
+// The plates already written for the assembly, and the names of every file there (`taken`), whoever made it. With `write` (cad plates, cad kit), a file of the assemblies folder that
 // is a link (or the folder itself) is refused aloud (own-files.mjs, issue #707): it can't be read, so it can't be told
 // whether it is one of this assembly's plates, and passing it over would have its name used again and written through
 function existing(s, { write = false } = {}) {
   const dir = path.join(paths.project(s.project), 'assemblies'),
-    out = [];
+    taken = new Set(),
+    had = [];
   if (write) checkDesign(dir, { folder: true });
   for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    if (/\.json$/i.test(f)) taken.add(sameName(f.slice(0, -5)));
     if (!f.endsWith('.json')) continue;
     if (write) checkDesign(path.join(dir, f));
     let a;
     try {
       a = readJson(path.join(dir, f));
     } catch {
-      continue;
+      continue; // (one that can't be read is no plate cad knows as its own: its name is taken, and it is left as it is)
     }
-    if (a.packed?.of === s.name) out.push({ name: f.slice(0, -5), a });
+    const name = f.slice(0, -5);
+    if (isPlateOf(s, name, a?.packed)) had.push({ name, a });
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return { had: had.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })), taken };
 }
-// <assembly>-<filament>-<n>; a plate in another material than the project's has it in its name too
-const nameOf = (s, filament, k, material, own) =>
-  `${s.name}-${material && material !== own ? `${material}-` : ''}${filament.replace(/\+/g, '-')}-${k}`;
 
 function plateJson(s, plate, { bed, gap }) {
   const origin = (bed - 2 * gap) / 2;
@@ -218,7 +233,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
       values: { size: p.size, bed },
     });
   const by = new Map(parts.filter((p) => !big.includes(p)).map((p) => [p.id, p])),
-    had = existing(s, { write }),
+    { had, taken } = existing(s, { write }),
     kept = new Set(),
     used = new Set();
   // A name an object of the project has is never a plate's: cad reads a name as an assembly first, so the plate would
@@ -241,11 +256,14 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
       filament: e.a.packed.filament,
       material: plastic,
       a: e.a,
-      items: e.a.items.map((it) => {
-        const p = by.get(it.id),
-          origin = (bed - 2 * gap) / 2;
-        return { p, x: it.at[0] + p.lo[0] + origin, y: it.at[1] + p.lo[1] + origin };
-      }),
+      // (an item added to the plate by hand is none of the assembly's parts: it stays in the file, and is not counted)
+      items: e.a.items
+        .filter((it) => by.has(it.id))
+        .map((it) => {
+          const p = by.get(it.id),
+            origin = (bed - 2 * gap) / 2;
+          return { p, x: it.at[0] + p.lo[0] + origin, y: it.at[1] + p.lo[1] + origin };
+        }),
       stood: true,
     });
   }
@@ -258,6 +276,10 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     byFilament.get(key).push(p);
   }
   const goingNames = had.filter((e) => !kept.has(e.name)).map((e) => e.name);
+  // Whether a new plate may not have a name: it is a plate's of this run, an object's, or that of any file in the
+  // assemblies folder but a plate of this assembly's own that is going (issue #998)
+  const isTaken = (name) =>
+    plates.some((x) => x.name === name) || objectHas(name) || (taken.has(sameName(name)) && !goingNames.includes(name));
   for (const [key, list] of byFilament) {
     const [material, filament] = [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)],
       beds = pack(list, { bed, gap });
@@ -267,13 +289,10 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
         const e = had.find((x) => x.name === n);
         return e?.a.packed.filament === filament && (e.a.packed.material ?? own) === material && !objectHas(n);
       });
-      if (reuse) {
-        goingNames.splice(goingNames.indexOf(reuse), 1);
-        return reuse;
-      }
-      let name;
-      do name = nameOf(s, filament, ++k, material, own);
-      while (kept.has(name) || plates.some((x) => x.name === name) || objectHas(name));
+      let name = reuse;
+      while (!name || isTaken(name)) name = nameOf(s, filament, ++k, material, own);
+      // (a going plate whose name is used again is written over, not removed)
+      if (goingNames.includes(name)) goingNames.splice(goingNames.indexOf(name), 1);
       return name;
     };
     for (const b of beds) {

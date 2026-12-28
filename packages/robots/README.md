@@ -56,12 +56,12 @@ const arm = chain({ joints: [
 | `type` | `'revolute'` or `'prismatic'` |
 | `origin` | The joint's point, in the parent link's frame (mm) |
 | `axis` | The direction it turns about or slides along, in the parent link's frame; it need not be a unit vector |
-| `limits` | `[lo, hi]`, degrees or mm. A revolute defaults to `[-180, 180]`; a prismatic must give them |
+| `limits` | `[lo, hi]`, degrees or mm. A revolute defaults to `[-180, 180]`; a prismatic must give them. A joint that follows another needs none, whichever kind it is, and has none unless you give them |
 | `ratio` | Optional: motor turns per joint turn. Kinematics ignore it; `stepBlocks` uses it |
 | `ref` | Optional: where the anchor's x axis points. Matters only with a `child` anchor |
 | `child` | Optional `{ at, axis, ref }`: the same anchor described on the child link, so its frame is offset or tilted from the parent's |
 | `a`, `b` | Optional, in place of the above: the parent and child anchors as 12 numbers, three rows of four |
-| `follow` | Optional `{ joint, ratio = 1, offset = 0 }`: not driven, this joint's value is the leader's × ratio + offset (a parallelogram, a pair of gears) |
+| `follow` | Optional `{ joint, ratio = 1, offset = 0 }`: not driven, this joint's value is the leader's × ratio + offset (a parallelogram, a pair of gears). Limits given with it hold the leader too: the solver bends the leader no further than its followers can go. A follower whose limits allow no pose of its leader is refused (`chain.limits`) |
 
 `joints` are in order from the base; `tool` is a point in the last link's frame, and `base` an optional point or
 12-number transform placing the first link in the world. `links: [150, 120]` is short for revolute joints about z with
@@ -109,8 +109,10 @@ forces the numeric solver, for a chain the closed form would also take.
 The numeric solver can still, rarely, call a reachable target unreachable. Measured with no `start` on targets made by
 `fk` from random poses inside the limits: on six arms of three and four joints it missed 2 of 360,000 (688 without
 the starts from the other side), and on 100 three-joint arms with sizes and limits drawn at random, 12 of 50,000 (623
-without). The closed form for two links missed none of 3,000. A target the numeric solver calls unreachable that you know
-is not: name a `start` near the pose you expect.
+without). On arms with a joint that follows another, 20,000 targets each: two three-link arms whose wrist follows the
+elbow within limits of its own missed none, one of them with its shoulder held to 170° either way missed 9, and one
+whose wrist is geared two to one with no limits missed 23. The closed form for two links missed none of 3,000. A target
+the numeric solver calls unreachable that you know is not: name a `start` near the pose you expect.
 
 `elbow` names a branch of a two-link arm: `'right'` puts the elbow to the right of the line from shoulder to target,
 seen from the axis's tip, so looking down on an arm whose axes point up. With none named the branch is the one inside
