@@ -6,6 +6,9 @@
 // refused, naming that form, on a fit of any kind. An overlap that puts a fit out of range but that only JSCAD
 // measured, under 0.5 mm³, is in doubt (JSCAD can read a seam as that much), so the fit warns that the two "may
 // overlap", as the overlap check does; measured by Manifold it fails. (Hardening 2.26, #383)
+// The depth is right where faces of the two lie flush too: a boolean can leave films along such faces, whose area made
+// the overlap read shallower (version 3 of manifold-3d, in nearly every pose) or many times deeper (version 4, in one
+// pose in twenty) (#1049).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -190,6 +193,62 @@ test('a fit holds an overlap to its depth and a gap to its range, and fails outs
       assert.equal(r.status, 1, r.out);
       assert.equal(r.fit[0].level, 'fail');
     }
+  } finally {
+    done();
+  }
+});
+
+// A tongue in a pocket: its two sides and its foot flush with the pocket's, its top flush with the block's, and 0.1 mm
+// too long, so it runs into the end wall. Both are drawn where they meet, so one turn and move of the two keeps them so
+const POCKET = `import jscad from '@jscad/modeling'
+const { cuboid } = jscad.primitives
+export function main (v) {
+  return v.ops.subtract(cuboid({ size: [30, 20, 10], center: [0, 0, 5] }), cuboid({ size: [25, v.w, 6], center: [-7.5, 0, 7] }))
+}
+`;
+const TONGUE = `import jscad from '@jscad/modeling'
+export function main (v) { return jscad.primitives.cuboid({ size: [v.l, v.w, 6], center: [5 - v.l / 2 + v.over, 0, 7] }) }
+`;
+
+test('an overlap is as deep where the faces beside it lie flush, however the two are turned', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    object(ws, 'home/pocket', { engine: 'manifold', variables: { w: mm(10) } }, POCKET);
+    object(ws, 'home/tongue', { variables: { w: mm(10), l: mm(20), over: mm(0.1) } }, TONGUE);
+    const run = ([rotate, at], min) => {
+      put(ws, 'projects/home/assemblies/flush.json', {
+        title: 'flush',
+        kind: 'fit',
+        items: [
+          { id: 'pocket', object: 'pocket', rotate, at },
+          { id: 'tongue', object: 'tongue', rotate, at },
+        ],
+        fits: [{ a: 'tongue', b: 'pocket', min, max: 0.1, note: 'The tongue pressed against the end' }],
+      });
+      const r = cad.run('check', 'home/flush', '--json');
+      return { fit: (r.json?.findings ?? []).filter((x) => x.code === 'fit'), out: r.out };
+    };
+    for (const pose of [
+      [
+        [0, 0, 0],
+        [0, 0, 0],
+      ],
+      [
+        [68, 34, 83],
+        [28, 4, 2],
+      ],
+      [
+        [84, 42, 26],
+        [54, 22, 46],
+      ],
+    ]) {
+      const { fit, out } = run(pose, -0.15);
+      assert.equal(fit.length, 1, out);
+      assert.ok(Math.abs(fit[0].values.depth - 0.1) < 0.005, `turned and moved by ${pose.join('; ')}: ${fit[0].text}`);
+      assert.equal(fit[0].level, 'pass', fit[0].text);
+    }
+    const still = [0, 0, 0];
+    assert.equal(run([still, still], -0.09).fit[0]?.level, 'fail', 'deeper than the fit allows');
   } finally {
     done();
   }

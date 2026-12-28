@@ -12,6 +12,9 @@ bump: minor
   curved face could read as a tip starting in mid-air (`print.island`, and `inplace.support` where parts print in place).
   Version 4 does not leave that one, so one of the kit's own designs, a shoulder printed in place, loses the
   warnings and the failures nine of them gave: no layer of it starts in mid-air.
+- A boolean of two solids whose faces lie flush seldom leaves a film with no thickness there. Version 3 mostly did. The
+  film adds to the solid's area and not to its volume, so an area or an overlap's depth measured from it can move:
+  cad's depth of an overlap reads deeper, and truly, beside flush faces.
 
 Upgrading: in a workspace that lists manifold-3d, install the new version in the same command as the kit's, `npm install
 @rulecad/cad@latest manifold-3d@4`. A plain `npm install manifold-3d` stays on version 3 where package.json says `^3`. Do
