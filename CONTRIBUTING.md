@@ -310,12 +310,13 @@ in the repository is what runs.
   `packages/flexures/test/lamina-catapult-fixture.mjs` does). The macOS tests are a job of their own that starts
   once both quick jobs have passed (GitHub has few macOS runners, and a pull request that fails a quick job need not
   hold one). When GitHub has no macOS runner for a part, it cancels the part after a wait in the queue (15 to 70
-  minutes as a rule, up to four and a half hours, in the month to 28 December 2026); the `tests` check then passes if everything else passed, and says "macOS did not run: GitHub had no runner" in its log and
-  in the run's summary (`scripts/ci-verdict.mjs` reads the run's jobs to tell such a part from one that ran and failed,
-  which still fails the check). On a pull request, rerun the cancelled parts (`gh run rerun <run id> --failed`) when your
-  change could behave differently on macOS; the nightly slow tests are the backstop. On `main` they are run again for
-  you (`.github/workflows/ci-rerun.yml`): when every job that did not pass is a macOS part no runner took, up to five
-  times. A run in which any job ran and failed, or one that a person cancelled, is never run again by itself.
+  minutes as a rule, up to four and a half hours, in the month to 28 December 2026); the `tests` check then passes if
+  everything else passed, and says "macOS did not run: GitHub had no runner" in its log and in the run's summary
+  (`scripts/ci-verdict.mjs` reads the run's jobs to tell such a part from one that ran and failed, which still fails the
+  check). On a pull request, rerun the cancelled parts (`gh run rerun <run id> --failed`) when your change could behave
+  differently on macOS; the nightly slow tests are the backstop. On `main` they are run again for you
+  (`.github/workflows/ci-rerun.yml`): when every job that did not pass is a macOS part no runner took, up to five times.
+  A run in which any job ran and failed, or one that a person cancelled, is never run again by itself.
 - **macOS and Windows on a pull request.** A pull request runs only the quick files there, in one job each: GitHub runs
   20 of this account's jobs at once, five of them on macOS, and with several pull requests open the full spread kept
   every one waiting. What is lost: a fault that shows only on macOS or Windows, in a file of the table (`MINUTES`), is
@@ -546,9 +547,11 @@ A **blocked release** starts again in one of these ways:
   publishing follows on its own.
 - The tests passed but GitHub had no macOS machine for some parts, so the run shows as failed: there is nothing to do at
   first. `ci-rerun.yml` runs those parts again, up to five times, and when they pass it makes sure that a publish run
-  follows. It looks every half hour (GitHub can start a schedule late), at runs of the last 24 hours only. When it gives
-  up, it leaves a warning on its own run ("macOS not tested", in the Actions tab under "run main's tests again"): choose
-  "Re-run failed jobs" on the test run yourself, when GitHub has machines again. Re-runs by hand count towards the five.
+  follows. It looks every half hour (GitHub can start a schedule late), at runs of the last 24 hours only. One look
+  starts one publish run at most, the oldest commit's first, and none while another is under way, so that none is
+  cancelled in the queue. When it gives up, it leaves a warning on its own run ("macOS not tested", in the Actions tab
+  under "run main's tests again"): choose "Re-run failed jobs" on the test run yourself, when GitHub has machines again.
+  Re-runs by hand count towards the five.
 - The publish run stopped part way (a time limit, npm unavailable) or was cancelled: open the release commit's run in
   the Actions tab and choose "Re-run all jobs" (or `gh run rerun <run>`). It publishes the release commit again,
   whatever has merged since. Or start one by hand: `gh workflow run publish.yml` from `main` publishes `main`'s latest

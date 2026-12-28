@@ -316,3 +316,34 @@ test("a look at main's runs acts on those that need it and no others, and one re
   assert.equal(busy.did.length, 2, 'and the others are still run again');
   assert.ok(said.includes('::error::test run 1 (c441f2ee, attempt 1): This workflow is already running'));
 });
+
+test('a look starts one publish run at most, the oldest commit first, and none while another is under way', () => {
+  // publish.yml has one queue, in which GitHub keeps one run waiting and cancels it when another arrives: three started
+  // at once would lose the second, which could be the release's
+  const now = Date.parse('2026-12-28T09:13:00Z');
+  const passed = (letter, created_at) => release(6, { id: letter, head_sha: letter.repeat(40), created_at });
+  // newest first, as GitHub lists them
+  const tests = [
+    passed('c', '2026-12-28T06:46:00Z'),
+    passed('b', '2026-12-28T06:45:00Z'),
+    passed('a', '2026-12-28T06:44:00Z'),
+  ];
+  const start = (letter) => `workflows/publish.yml/dispatches -f ref=main -f inputs[sha]=${letter.repeat(40)}`;
+  const publish = [];
+  const next = () => {
+    const hub = github({ tests, publish });
+    assert.equal(look({ repo: REPO, now, gh: hub.gh, say: () => {} }), true);
+    return hub.did;
+  };
+  for (const letter of ['a', 'b', 'c']) {
+    assert.deepEqual(next(), [start(letter)], `one look, one publish run: ${letter}`);
+    const its = publishRun('2026-12-28T09:12:00Z', { display_title: `publish ${letter.repeat(40)}` });
+    for (const status of ['queued', 'in_progress', 'waiting', 'pending']) {
+      publish[0] = { ...its, status, conclusion: null };
+      assert.deepEqual(next(), [], `none while the one for ${letter} is ${status}`);
+    }
+    // it has ended: keep it, behind the place the next one takes
+    publish.splice(0, 1, its, its);
+  }
+  assert.deepEqual(next(), [], 'every commit has had its own');
+});

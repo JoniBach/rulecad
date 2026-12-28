@@ -1,8 +1,8 @@
 // The workflows' own guards, read from the YAML as text: each commit is tested once, a newer push stops the run it
 // replaces, publishing has a time limit, and the Pages deploy is a job of its own that tries twice. Then the test job
 // in parts (scripts/test.mjs shares the files out), macOS's parts in a job of their own so that a part GitHub had no
-// runner for does not fail the tests check (scripts/ci-verdict.mjs) and is run again on main (ci-rerun.yml), two quick jobs that share the quick files, and the
-// slowest tests nightly and on release pull requests (slow-tests.yml).
+// runner for does not fail the tests check (scripts/ci-verdict.mjs) and is run again on main (ci-rerun.yml), two quick
+// jobs that share the quick files, and the slowest tests nightly and on release pull requests (slow-tests.yml).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

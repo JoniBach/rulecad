@@ -7,7 +7,8 @@
 # It looks when a test run on main ends failed, and every half hour. The half-hourly look is what follows the later
 # attempts: GitHub's documentation says that what a workflow does with its own token starts no other workflow, bar a
 # start by hand, so the end of a re-run asked for here may start neither this workflow nor publish.yml. For the same
-# reason a look starts publish.yml, for the tested commit, when a later attempt has passed and no publish run came.
+# reason a look starts publish.yml, for the tested commit, when a later attempt has passed and no publish run came: one
+# a look, and none while a publish run is under way, as GitHub cancels a waiting publish run when another arrives.
 # A look starts no other look: it asks GitHub for main's runs of the last day, acts on what it finds and ends, holding
 # no runner while it waits.
 name: run main's tests again

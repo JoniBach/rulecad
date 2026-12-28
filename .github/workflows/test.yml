@@ -7,10 +7,11 @@
 # else did, saying in its log and the run's summary that macOS did not run (a macOS part that ran and failed still fails
 # it). The nightly slow tests run on macOS too, as the backstop. GitHub does not count a run with cancelled parts as
 # passed, so publish.yml, which follows only a run that passed as a whole, waits until the macOS parts of a release's
-# run are run again and pass: ci-rerun.yml asks for that on main, up to five times. A branch is tested through its pull request, so each commit runs once (a push
-# to a branch with no pull request is not tested). A newer push to a pull request cancels the run it replaces, which
-# then shows as cancelled. On main each commit has a group of its own, so its run is neither cancelled nor queued behind
-# the last merge's (a shared group would hold one run waiting and drop any older one still waiting).
+# run are run again and pass: ci-rerun.yml asks for that on main, up to five times. A branch is tested through its pull
+# request, so each commit runs once (a push to a branch with no pull request is not tested). A newer push to a pull
+# request cancels the run it replaces, which then shows as cancelled. On main each commit has a group of its own, so its
+# run is neither cancelled nor queued behind the last merge's (a shared group would hold one run waiting and drop any
+# older one still waiting).
 name: test
 on:
   push:

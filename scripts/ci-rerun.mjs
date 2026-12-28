@@ -16,6 +16,9 @@
 //      GitHub's documentation says that what a workflow does with its own token starts no other workflow, bar a start
 //      by hand (workflow_dispatch), and does not say whether the end of a re-run asked for with that token counts. So
 //      nothing here rests on it: either publish.yml has started by itself, and nothing is done, or it is started here.
+//      One look starts one publish run at most, for the oldest commit owed one, and none while any publish run is under
+//      way: publish.yml has one queue, in which GitHub keeps one run waiting and cancels it when another arrives, and
+//      the one cancelled could be the release's. The next look starts the next.
 // Pull requests are left alone: their `tests` check passes without macOS.
 import { execFileSync } from 'node:child_process';
 import { noRunner } from './ci-verdict.mjs';
@@ -111,8 +114,12 @@ export function look({ repo, now = Date.now(), dryRun = false, gh, say = console
     say(dryRun ? `  would ${what}` : `  ${what}`);
     if (!dryRun) gh(['api', '--method', 'POST', ...args]);
   };
-  const tests = runs('test.yml', 'event=push&branch=main&').filter((r) => onMain(r, repo));
+  // Oldest first, as main took them: a release is published before the commits merged after it
+  const tests = runs('test.yml', 'event=push&branch=main&')
+    .filter((r) => onMain(r, repo))
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   const published = runs('publish.yml', '');
+  let publishing = published.some((p) => p.status !== 'completed');
   say(`${tests.length} test runs on main since ${since}`);
   for (const run of tests) {
     const name = `test run ${run.id} (${run.head_sha.slice(0, 8)}, attempt ${run.run_attempt})`;
@@ -133,7 +140,9 @@ export function look({ repo, now = Date.now(), dryRun = false, gh, say = console
       } else if (run.conclusion === 'success' && run.run_attempt > 1) {
         const d = publishOwed(run, published, now);
         say(`${name}: ${d.why}`);
-        if (d.act)
+        if (d.act && publishing) say('  another publish run comes first: a later look starts this one');
+        else if (d.act) {
+          publishing = true; // (before asking: a request that seems to fail may still have started one)
           act('start the publish workflow for its commit', [
             `${api}/workflows/publish.yml/dispatches`,
             '-f',
@@ -141,6 +150,7 @@ export function look({ repo, now = Date.now(), dryRun = false, gh, say = console
             '-f',
             `inputs[sha]=${run.head_sha}`,
           ]);
+        }
       }
     } catch (e) {
       // (someone chose "Re-run" a moment earlier, say: the other runs are still looked at)
