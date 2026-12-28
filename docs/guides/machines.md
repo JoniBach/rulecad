@@ -75,15 +75,15 @@ screw through the parts as drawn and chooses the shortest sold length that reach
 | 4 | M2x10 cap | The two home switches, each on its post |
 | 1 | M3x3 set | The pen's clamp screw, down through the shuttle's wall |
 | 4 | M3x6 cap | The shoulder motor (m1) on the housing |
-| 3 | M3x8 cap | The housing on the base's three columns |
+| 6 | M3x8 cap | The housing on the base's three columns, and the three clips on their posts |
 | 4 | M3x8 countersunk | The spindle on the output's flange, the heads flush under the bridge |
-| 6 | M3x10 cap | The bridge on the housing's posts, and the three clips on their posts |
+| 3 | M3x10 cap | The bridge on the housing's posts |
 | 8 | M3x12 cap | The forearm on the elbow's output, and the elbow motor (m2) on the upper arm |
 | 1 | M3x16 cap | The upper arm clamped down on the spindle's hexagon |
 | 2 | M3x30 cap | The pen holder in the forearm's yoke |
 | 2 | M3 hex nut | The ends of the two yoke screws |
 
-That is 33 screws and 2 nuts, 30.4 g of fixings, bought in packs of 10 (one pack of each size covers it). The servo's own
+That is 33 screws and 2 nuts, 30.1 g of fixings, bought in packs of 10 (one pack of each size covers it). The servo's own
 screws come in its bag and are not listed. Every line in the list says which joint it is for, so a length you do not have
 in the drawer can be checked against the joint before you substitute one: give that joint's `fasten` entry a `"length"` and run
 `npx cad check arm/arm` again, and the check says whether that screw still reaches, still engages and stops short of the
