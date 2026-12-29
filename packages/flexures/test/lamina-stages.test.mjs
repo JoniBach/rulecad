@@ -4,7 +4,11 @@
 // them), and this file runs each one alone on a small mechanism. The split changes no finding and no mesh: the last
 // test builds five mechanisms (a latch, a pin, a shot, a flooded frame and one moved by the physics alone) and holds
 // every finding, the print's volume, box and mesh, the energy and the frames to a snapshot made before the split
-// (lamina-stages.snapshot.json). A change to what lamina() finds is then a change to the snapshot, on purpose:
+// (lamina-stages.snapshot.json). It was written afresh once since, for version 4 of manifold-3d (issue #1049): the
+// same findings at the same levels, a rounded corner cut into steps at other places round the same arc (the latch's
+// strain peak 0.81% for 0.83%; both versions give 0.80% as the steps are made finer), and equal answers in another
+// order (two thin arms, two corners as far from what holds them). A change to what lamina() finds is then a change to
+// the snapshot, on purpose:
 // LAMINA_SNAPSHOT=write node --test packages/flexures/test/lamina-stages.test.mjs writes it afresh.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, NODE_ONLY, smallPackages, entries, packageJson } from '../test/browser-promise.mjs';
 import { startedDirectly } from './started.mjs';
+import { satisfies, rangeFloors } from './release.mjs';
 
 /** Where jsDelivr serves npm's packages, file by file, as they were published. */
 export const JSDELIVR = 'https://cdn.jsdelivr.net/npm/';
@@ -35,10 +36,31 @@ const installed = (name) =>
   JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules', name, 'package.json'), 'utf8')).version;
 
 /**
+ * The Manifold for the packages as they were last released. The version in the repository can be a major ahead of them:
+ * a pull request that takes a new one is on the docs site from its merge, and on npm only from the next release, and
+ * the released packages miss faults on a major they were not made for (issue #1049). So the installed version is given
+ * only where the bench's package.json allows it: that file lists what a copy of the bench installs from npm, and the
+ * release raises its ranges with the packages'. Where it does not, the lowest version its range names.
+ * @param {string} [range] @param {string} [here] the version installed for the repository
+ * @returns {string}
+ */
+export function releasedManifold(
+  range = JSON.parse(fs.readFileSync(path.join(ROOT, 'examples/bench/package.json'), 'utf8')).devDependencies[
+    'manifold-3d'
+  ],
+  here = installed('manifold-3d'),
+) {
+  const floor = satisfies(here, range) ? here : rangeFloors(range)[0];
+  if (!floor)
+    throw new Error(`examples/bench/package.json gives manifold-3d the range ${range}, which names no version`);
+  return floor;
+}
+
+/**
  * The map the docs site publishes: every package from a CDN that serves npm's files as published (jsDelivr by
  * default), at the version in the repository, which is the last one released; JSCAD as the CDN's own module build
- * (`+esm`, since JSCAD ships only CommonJS and a script for browsers) and Manifold at the versions the kit is tested
- * with.
+ * (`+esm`, since JSCAD ships only CommonJS and a script for browsers) at the version the kit is tested with, and
+ * Manifold at the version for the packages released (releasedManifold).
  * @param {string} [base] the CDN's address for npm packages, ending in "/"
  * @returns {{ imports: Record<string, string> }}
  */
@@ -51,7 +73,7 @@ export function publishedImportMap(base = JSDELIVR) {
     },
     rules: at('@rulecad/rules', packageJson('rules').version),
     jscad: at('@jscad/modeling', installed('@jscad/modeling'), '+esm'),
-    manifold: at('manifold-3d', installed('manifold-3d'), 'manifold.js'),
+    manifold: at('manifold-3d', releasedManifold(), 'manifold.js'),
   });
 }
 

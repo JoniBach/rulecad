@@ -1912,7 +1912,7 @@ const SEAM_SMALL = 0.5;
 const seamAdvice = () =>
   solid
     ? 'Manifold couldn\'t read one part of each such pair as a closed solid (JSCAD\'s unions and cuts leave seams): "engine": "manifold" in that part\'s .json, or in cad.config.json, builds it with Manifold'
-    : 'To measure exactly, install Manifold (npm install manifold-3d) and set "engine": "manifold" in cad.config.json';
+    : 'To measure exactly, install Manifold (npm install manifold-3d@4) and set "engine": "manifold" in cad.config.json';
 // Where an overlap is: the box round the solid two parts share, { lo, hi } in mm (rounded to the µm), or null where
 // it has no faces. The box comes from the shared solid itself (Manifold's, or JSCAD's), so it is the overlap's, not the
 // parts'; fit's overlapAt says only that, and at one point where, the surfaces cross (issue #526).
@@ -2074,11 +2074,19 @@ export function overlapDepth(ga, gb) {
   const { measureArea, measureBoundingBox } = jscad.measurements,
     [lo, hi] = measureBoundingBox(both),
     thin = Math.min(...[0, 1, 2].map((k) => hi[k] - lo[k]));
-  const aLessB = (solid ? solid.subtract : jscad.booleans.subtract)(ga, gb);
-  const shared = measureArea(both),
-    aInside = Math.max(0, (measureArea(ga) + shared - measureArea(aLessB)) / 2),
-    meet = Math.min(aInside, Math.max(0, shared - aInside));
-  return meet > 1e-9 ? Math.min(v / meet, thin) : thin;
+  const less = solid ? solid.subtract : jscad.booleans.subtract,
+    shared = measureArea(both);
+  // (how deep, from how much of one part's surface lies inside the other)
+  const by = (one, other) => {
+    const within = Math.max(0, (measureArea(one) + shared - measureArea(less(one, other))) / 2),
+      meet = Math.min(within, Math.max(0, shared - within));
+    return meet > 1e-9 ? Math.min(v / meet, thin) : thin;
+  };
+  const deep = by(ga, gb);
+  // No overlap reads shallower than its volume over half its surface, and a thin one reads about that. One that reads
+  // deeper is measured from the other part's side too, and the shallower kept: they agree, but where a less b keeps a
+  // film with no thickness (over the mouth of a pocket whose part ends flush with it), whose area makes it read deeper
+  return deep > (1.1 * 2 * v) / shared ? Math.min(deep, by(gb, ga)) : deep;
 }
 // How overlaps are measured: whether the surfaces cross, exactly (fit), and then how much, with Manifold where it's
 // installed. JSCAD's intersection misreads faces that come near without touching: two gears 0.07 mm apart (their
@@ -2149,9 +2157,15 @@ function pairOverlap(pa, pb) {
   return { volume, seam: seam || false, ...(rough ? { rough: true } : {}), ...(box ? { box } : {}) };
 }
 // How deep two placed parts run into each other (mm: overlapDepth), remembered as their overlap is
-// (under the words it had before boxes came in, #526: a depth is measured as it was, so one kept stays good)
+// (under words of its own: they change when the way a depth is measured does. From both sides: #1049)
 const pairDepth = (pa, pb) =>
-  recalled(pa, pb, 'flush+crossing+tracks+films+on-surface+depth', (kept) => typeof kept === 'number', overlapDepth);
+  recalled(
+    pa,
+    pb,
+    'flush+crossing+tracks+films+on-surface+depth-from-both-sides',
+    (kept) => typeof kept === 'number',
+    overlapDepth,
+  );
 function saveOverlaps() {
   const m = memo();
   if (!m.fresh) return;

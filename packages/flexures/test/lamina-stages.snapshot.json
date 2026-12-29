@@ -10,20 +10,20 @@
    {
     "level": "warn",
     "code": "lamina.rigid",
-    "text": "the ground has an arm narrower than 3 mm tied on at one end only, near (8.5, 20.1): it bends under load. Fill it in, or tie its other end back",
-    "values": "ea4b9b65412fcddc9d3d86ca7a49c0971eb94f1ac9bc8015c81db5452bef7420"
-   },
-   {
-    "level": "warn",
-    "code": "lamina.rigid",
     "text": "the ground has an arm narrower than 3 mm tied on at one end only, near (-14.8, 23.6): it bends under load. Fill it in, or tie its other end back",
     "values": "e5699347ec965f38887d5f22b5b7d441d7d90b93031fb4481f4211288a925452"
    },
    {
     "level": "warn",
     "code": "lamina.rigid",
+    "text": "the ground has an arm narrower than 3 mm tied on at one end only, near (8.5, 20.1): it bends under load. Fill it in, or tie its other end back",
+    "values": "ea4b9b65412fcddc9d3d86ca7a49c0971eb94f1ac9bc8015c81db5452bef7420"
+   },
+   {
+    "level": "warn",
+    "code": "lamina.rigid",
     "text": "pusher has an arm narrower than 3 mm tied on at one end only, near (34.2, 44.7): it bends under load. Fill it in, or tie its other end back",
-    "values": "4389d281d0b3dcd06f22e013d9de6528dba71be1e70e52ccba5ef844ba6b493a"
+    "values": "5ca49d2c74beda18d46c12a0d9071eb5936331c7c8203085f960394e3f32fbd4"
    },
    {
     "level": "pass",
@@ -107,13 +107,13 @@
     "level": "pass",
     "code": "lamina.peak",
     "text": "spring: finite elements give a peak of 0.98% at (-4.0, 44.4) (1.19 × beam theory), within the limit of 1.25%",
-    "values": "303d0b864434f71170319779b08bf6621d2252a50f92e17e1dbc0cce69ddff3f"
+    "values": "14b590fa8f323626f6ecd0ac608a725b6f8694a7927b20a711d0f16203fbbc6c"
    },
    {
     "level": "pass",
     "code": "lamina.stop",
-    "text": "spring: stopped by the ground at 7.19 mm, before its limit of 8.41 mm (by its finite-element peak)",
-    "values": "4940d0711d41d7f988a53dd13cc281fc9a0d7c3368e9bfdd38dee066022e4604"
+    "text": "spring: stopped by the ground at 7.22 mm, before its limit of 8.44 mm (by its finite-element peak)",
+    "values": "a60f1af0d8792237fda786b630a466efcdfc51d0ca76b72b5a78220d5ec308cd"
    },
    {
     "level": "pass",
@@ -130,14 +130,14 @@
    {
     "level": "pass",
     "code": "lamina.peak",
-    "text": "latch: finite elements give a peak of 0.83% at (10.9, 39.5) (1.20 × beam theory), within the limit of 1.25%",
-    "values": "414c6e469bf9db4a9d37cc2afb74759d4098c96a657b0953af2a47be9d749474"
+    "text": "latch: finite elements give a peak of 0.81% at (11.1, 39.6) (1.17 × beam theory), within the limit of 1.25%",
+    "values": "a1f70681424998cadb69ee378564c82f6281d0dfae598922f02b39c5e610a293"
    },
    {
     "level": "pass",
     "code": "lamina.stop",
-    "text": "latch: stopped by the ground at 2.87 mm, before its limit of 3.9 mm (by its finite-element peak)",
-    "values": "4318ca058047c243b7b07e0ded4880f2d7ade19b4afe1c737d27c4f929a804f3"
+    "text": "latch: stopped by the ground at 2.96 mm, before its limit of 4.01 mm (by its finite-element peak)",
+    "values": "ddc18964e33cb0a14d31f22f4ac90a334f4bf914f091b6398af52790a3809b48"
    },
    {
     "level": "info",
@@ -164,7 +164,7 @@
     "values": "3a7c245b3fc76afda66baac7301f0d700933c38c9d8e455bf3effa34682ea04e"
    }
   ],
-  "volume": 7415.04612,
+  "volume": 7414.88129,
   "box": [
    [
     -20,
@@ -177,7 +177,7 @@
     6
    ]
   ],
-  "mesh": "9a305c904737c6929c37c50de6be7f41e3eeb0f7db7ad8f0c8bc23225ea4b9ca",
+  "mesh": "1f60fa4dd0c8c71f1ae5c5e80355687aea00503a5d131a66525183767b11a153",
   "energy": {
    "rest": 0,
    "drawn": 0.00324,
@@ -185,8 +185,8 @@
    "released": 0.00326,
    "fired": 0.00055
   },
-  "frames": "7b6fb7eb29194f700c48e4999bbbcb8f8afa6c629567fca446cdb224e5207741",
-  "planned": "7b6fb7eb29194f700c48e4999bbbcb8f8afa6c629567fca446cdb224e5207741",
+  "frames": "ef5dc1f69c4b3b05b64d450c4a25541bbad5f01c2aebac716516ef0c6befbdaa",
+  "planned": "ef5dc1f69c4b3b05b64d450c4a25541bbad5f01c2aebac716516ef0c6befbdaa",
   "mechanism": "6637c7e8d2bf15536e5dcfee9ea19d3c02185905c06614e08c02d3e092d16fb2"
  },
  "pin": {
@@ -294,7 +294,7 @@
     "values": "30da092295b56be72ae098fae5d0890331721033c016d363799f40bd67be236e"
    }
   ],
-  "volume": 10170.37834,
+  "volume": 10170.37735,
   "box": [
    [
     -8,
@@ -307,13 +307,13 @@
     8
    ]
   ],
-  "mesh": "3d2186d19a43c80b0bee48446e78766191e9b079fcfd84dde518a6e0aeebc8bf",
+  "mesh": "68cb7392861068ce12ed5e4ded90d46ad396af3adc62effa8918f92718b555be",
   "energy": {
    "rest": 0,
    "up": 0
   },
-  "frames": "c9e4c263e69685ed7d209dddbec30f9735b5bc36c5b5f5b45da5e6e7f0512da1",
-  "planned": "30416322a220421c416353b87f828a2207bffedb8a71178f18bd8513d111e7ec",
+  "frames": "e315d1faab8fbc00c2bcd25facddcc72af6002221d41c338df59d5117feb56d1",
+  "planned": "2a3f02d8082164921604a595f3ceb431fea42bc59d36b9f585660f77effd7940",
   "mechanism": "99831184aa3de003879bfc11f37e7c74d8c73da0c576f9595900c6c763dbddae"
  },
  "shot": {
@@ -328,7 +328,7 @@
     "level": "warn",
     "code": "lamina.rigid",
     "text": "the ground has an arm narrower than 3 mm tied on at one end only, near (13.7, 16.0): it bends under load. Fill it in, or tie its other end back",
-    "values": "c72114dd1e8213c7a4f4d5e36379077b6c88ee2247dc42abb30d0ced73c90478"
+    "values": "70b58fc0f190bfdddc7345c9ba435db406d771711f38c1131bf78121bd419f9e"
    },
    {
     "level": "pass",
@@ -409,7 +409,7 @@
     "values": "40611bf47c9ea5d3d8b8e9051d08ebeed3f0f95f383da388d503bb7adb5730a8"
    }
   ],
-  "volume": 4299.96482,
+  "volume": 4299.92581,
   "box": [
    [
     -8,
@@ -422,13 +422,13 @@
     6
    ]
   ],
-  "mesh": "5426edbdc0fca91bee50cc81f6d011dc77c6fb0e6d05c216bd1e03a1fe8a44fd",
+  "mesh": "0b7bf2ff3af92d4a12088fa3c8056de861ec81e469395db728335ce371207f80",
   "energy": {
    "rest": 0,
    "drawn": 0.00661
   },
-  "frames": "c6a952ba7c7fb8e3be9f764cd8d754a1d53330ddc7670b4eee196aaa6fd26252",
-  "planned": "048a39c6f720ac5369c0313496a585234143eaa58cc2ec1196bcc89f7c71d738",
+  "frames": "26c46c7b7a706b80357d78388f393e0d1731d1a8771a046982667b8494525684",
+  "planned": "d0a4169a6d726a3ae092b3f09cb405ab11d1e9a43a97e426610be558112befc8",
   "mechanism": "8e42034b89b886e5ef9d52fd85424597ee0f839c22a112c2e120e31c7eb90152"
  },
  "flooded": {
@@ -506,7 +506,7 @@
     "values": "b44984a8d36380bf51cfbb6ca36712433e374a54ac12ae14d723aeffdb4f79a6"
    }
   ],
-  "volume": 7241.5044,
+  "volume": 7241.60562,
   "box": [
    [
     -8,
@@ -519,13 +519,13 @@
     6
    ]
   ],
-  "mesh": "b126fe34c38d7cd3bc73543337e98bed1cf329c9ce700bf01a2be64e5cdbd000",
+  "mesh": "2b7bcabfebe2bb8fbe93783977f0043647dbe2ce48d7ac116c21ff634ba9416b",
   "energy": {
    "rest": 0,
    "bent": 0.00013
   },
-  "frames": "daac537c3585d4597bdb11981bc6c6475a74873c2cb77684d82a492183de4d6b",
-  "planned": "daac537c3585d4597bdb11981bc6c6475a74873c2cb77684d82a492183de4d6b",
+  "frames": "f3efd8ea3d4d370d260d18d1ffde7139f345f5c4779adf8b9465d47a3b21363b",
+  "planned": "f3efd8ea3d4d370d260d18d1ffde7139f345f5c4779adf8b9465d47a3b21363b",
   "mechanism": "8c020f716554dbee682f14bf24afea9cfa57254de07c31335ce1b66ad9ae07ad"
  },
  "moved": {
@@ -605,11 +605,11 @@
    {
     "level": "fail",
     "code": "lamina.across",
-    "text": "tip: pushed 128.3 N across the plane at (37.0, 2.0) (the hand's pull 15° off the plane), it moves 98.48 mm out of the plane, its guides' play included: it flexes out of the plane, far. Trap it across the plane (a guide or a bridge), or stiffen what holds it",
-    "values": "91a1ce462617545403e5d23a3032ba5a086e0b62f14d7d6c94ff89416e6991d3"
+    "text": "tip: pushed 128.3 N across the plane at (37.0, -2.0) (the hand's pull 15° off the plane), it moves 98.48 mm out of the plane, its guides' play included: it flexes out of the plane, far. Trap it across the plane (a guide or a bridge), or stiffen what holds it",
+    "values": "05bdc3aa9f06292107ee284f60a653cca58623b2909dd022f76e92f7ec3afbd8"
    }
   ],
-  "volume": 1211.68361,
+  "volume": 1211.63674,
   "box": [
    [
     -8,
@@ -622,13 +622,13 @@
     6
    ]
   ],
-  "mesh": "fc03115c554cbd3b38e278c85cd1350adf329d5776e769a88b3a523a3b5997bd",
+  "mesh": "e829554b49cbd4c013e40aa1274c5e39875272d30f7e614d1a167491c2c17b8a",
   "energy": {
    "rest": 0,
    "bent": 0.00013
   },
-  "frames": "09d24806c81f3be6c3c1dfca5d4aa74e6f28fb00658f58a3a250f760b9d755e2",
-  "planned": "5b359dd4628c0ede307a8e3adb2996982c98cf4a53ff73b416e26b175085c64e",
+  "frames": "fab18de110286c6ec1cfabfbd62f58c5277cc51b05a1a594b66627a12e234c2c",
+  "planned": "20bf67a6edf5d62dd5524b3c1f2aafeb0ea8e6272e3eab3082079c1d509e3b46",
   "mechanism": "be2052ee6d04449824d15bad9497f6aac8c7d9f42eee457b076cdabcc52f398d"
  }
 }
