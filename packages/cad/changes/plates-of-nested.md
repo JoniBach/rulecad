@@ -15,8 +15,8 @@ bump: minor
 
 - **`cad plates` and `cad kit` lay out the printed fittings and printed beams of an assembly inside another**, at any
   depth and for each copy, those that a guide, a join, a frame, a panel or a mount makes too. They left them out without
-  a word, though `cad list` counted them. An assembly that held only such ones gave `has nothing printed to put on a
-  plate`, and its kit had no plate (#1158).
+  a word, though `cad list` counted them. An assembly that held only such ones was refused as having nothing printed
+  (`plates.empty`), and its kit had no plate (#1158).
 - The copies of a printed beam placed with `repeat` go on a plate. They were left out the same way.
 - The pad of a levelling foot inside another assembly is counted, by `cad list` and `cad check` (`mass.parts`), and laid
   out beside its foot. A frame's kit says when to screw it in.

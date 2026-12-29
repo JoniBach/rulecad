@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { workspace, object, write, runNode, BOX, CAD } from './helpers.mjs';
+import { fileURLToPath } from 'node:url';
+import { workspace, object, write, runNode, BOX, CAD, SLOW } from './helpers.mjs';
 import { validate, schema } from '../lib/schema.mjs';
 
 const mm = (value, rule) => ({ value, unit: 'mm', rule, tweak: { min: 1, max: 900 } });
@@ -116,8 +117,37 @@ const MADE = {
   rail: ['g1-nuts'],
   belt: ['g2-plate'],
   services: ['psu-mount', 'w1-clip-2'],
-  frame: ['foot-1-pad'],
+  frame: ['foot-z1-pad'],
 };
+
+// What cad list counts as printed of each assembly named, and the plates cad plates makes of it, in a process of its own
+// (a file, not node -e: a worker thread a design's finite elements start takes its parent's -e as its own)
+function laidOut(ws, refs, options = {}) {
+  fs.writeFileSync(
+    path.join(ws, 'probe.mjs'),
+    `
+    const lib = (f) => import(${JSON.stringify(new URL('./lib/', CAD).href)} + f);
+    const { buildAssembly } = await lib('assembly.mjs'), { platesOf } = await lib('plates.mjs'),
+      { shoppingList } = await lib('list.mjs');
+    const out = {};
+    for (const ref of ${JSON.stringify(refs)}) {
+      const s = await buildAssembly(ref),
+        r = await platesOf(s, ${JSON.stringify(options)}).catch((e) => {
+          if (e.code !== 'plates.empty') throw e;
+          return { plates: [], left: e.left };
+        });
+      out[ref] = { printed: shoppingList(s).printed, plates: r.plates, left: r.left };
+    }
+    console.log(JSON.stringify(out));
+    `,
+  );
+  return JSON.parse(
+    runNode('list and lay out each', [path.join(ws, 'probe.mjs')], {
+      cwd: ws,
+      env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') },
+    }),
+  );
+}
 
 test('every part cad list counts as printed is on a plate, at any depth and for each thing that makes one, under a name of its own', () => {
   const { ws, done } = workspace();
@@ -135,40 +165,22 @@ test('every part cad list counts as printed is on a plate, at any depth and for 
         ],
       });
     }
-    fs.writeFileSync(
-      path.join(ws, 'probe.mjs'),
-      `
-      const lib = (f) => import(${JSON.stringify(new URL('./lib/', CAD).href)} + f);
-      const { buildAssembly } = await lib('assembly.mjs'), { platesOf } = await lib('plates.mjs'),
-        { shoppingList } = await lib('list.mjs');
-      const out = {};
-      for (const name of ${JSON.stringify(Object.keys(MAKERS))})
-        for (const ref of [name, name + '-twice']) {
-          const s = await buildAssembly('home/' + ref),
-            r = await platesOf(s, { write: true }).catch((e) => ({ plates: [], left: e.left, error: e.message }));
-          out[ref] = { printed: shoppingList(s).printed, plates: r.plates, left: r.left, error: r.error };
-        }
-      console.log(JSON.stringify(out));
-      `,
-    );
-    const seen = JSON.parse(
-      runNode('list and lay out each', [path.join(ws, 'probe.mjs')], {
-        cwd: ws,
-        env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') },
-      }),
+    const seen = laidOut(
+      ws,
+      Object.keys(MAKERS).flatMap((name) => [`home/${name}`, `home/${name}-twice`]),
+      { write: true },
     );
     const parts = (r) => r.plates.flatMap((p) => p.parts),
       sum = (list) => list.reduce((t, x) => t + x.grams, 0);
     for (const name of Object.keys(MAKERS)) {
-      const own = seen[name],
-        twice = seen[`${name}-twice`];
+      const own = seen[`home/${name}`],
+        twice = seen[`home/${name}-twice`];
       for (const id of MADE[name])
         assert.ok(
           own.printed.some((x) => x.id === id),
           `${name} has ${id}`,
         );
       for (const [ref, r] of Object.entries({ [name]: own, [`${name}-twice`]: twice })) {
-        assert.equal(r.error, undefined, ref);
         assert.deepEqual(
           parts(r)
             .map((p) => p.from ?? p.id)
@@ -176,7 +188,6 @@ test('every part cad list counts as printed is on a plate, at any depth and for 
           r.printed.map((x) => x.id).sort(),
           `${ref}: what is listed as printed is what the plates hold, each once`,
         );
-        assert.deepEqual(r.left, [], ref);
         const ids = parts(r).map((p) => p.id);
         assert.equal(new Set(ids).size, ids.length, `${ref}: no two parts share a name`);
         assert.ok(Math.abs(sum(r.plates) - sum(r.printed)) < 0.01, `${ref}: the plates weigh what the list does`);
@@ -200,6 +211,7 @@ test('every part cad list counts as printed is on a plate, at any depth and for 
           validate(readPlate(ws, p.name), schema('assembly')).map((x) => x.path.replace(/^items\[\d+\]\./, '')),
         );
       assert.deepEqual([...new Set(refused(twice))], [...new Set(refused(own))], `${name}: by its schema`);
+      assert.deepEqual([own.left, twice.left], [[], []], `${name}: none is left off`);
     }
   } finally {
     done();
@@ -264,7 +276,6 @@ test('cad plates: parts whose names on a plate would be one are told apart, and 
     assembly(ws, 'outer', { items });
     const heights = () => {
       const r = cad.json('plates', 'home/outer', '--json');
-      assert.deepEqual(r.left, []);
       return Object.fromEntries(r.plates.flatMap((p) => readPlate(ws, p.name).items.map((it) => [it.id, it.set.h])));
     };
     // (a.b_c and a_b.c are both a_b_c, and a_b_c-2 is an item's own)
@@ -387,3 +398,40 @@ test('cad plates and cad kit name each printed part that goes on no plate, with 
     done();
   }
 });
+
+// (it builds every assembly of the repository, the arm and the legs among them: nightly)
+test(
+  'every example, starting machine and template: each part cad list counts as printed is on a plate or named as left off',
+  SLOW,
+  () => {
+    const kit = (f) => fileURLToPath(new URL(`../../${f}`, CAD)),
+      machine = (name) => ({ from: `packages/create-rulecad/machines/${name}` });
+    for (const { from, to = '.' } of [
+      { from: 'examples/bench' },
+      { from: 'examples/thin-picro' },
+      ...['arm', 'frame', 'leg'].map(machine),
+      { from: 'packages/create-rulecad/template/projects', to: 'projects' },
+      { from: 'packages/cad/templates/coupons', to: 'projects/coupons' },
+    ]) {
+      const { ws, done } = workspace();
+      try {
+        const own = (f) => !/(^|[\\/])(node_modules|\.cache|exports)$/.test(f);
+        fs.cpSync(kit(from), path.join(ws, to), { recursive: true, filter: own });
+        const projects = path.join(ws, 'projects'),
+          refs = fs.readdirSync(projects).flatMap((p) => {
+            const dir = path.join(projects, p, 'assemblies');
+            return fs.existsSync(dir) ? fs.readdirSync(dir).map((f) => `${p}/${path.basename(f, '.json')}`) : [];
+          });
+        assert.ok(refs.length, from);
+        for (const [ref, r] of Object.entries(laidOut(ws, refs)))
+          assert.deepEqual(
+            [...r.plates.flatMap((p) => p.parts.map((x) => x.from ?? x.id)), ...r.left.map((x) => x.part)].sort(),
+            r.printed.flatMap((x) => x.inPlace ?? [x.id]).sort(),
+            `${from}, ${ref}`,
+          );
+      } finally {
+        done();
+      }
+    }
+  },
+);
