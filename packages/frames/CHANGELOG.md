@@ -2,6 +2,97 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.12.0: A frame's sag, stress and buckling take each joint's load in its worst sense; PLA's printed fittings are sized on the newest edition of its maker's sheet; frame.tip finds joints' loads that tip a frame in opposite senses
+
+### Added
+
+- `worstOf(result, read)` of `@rulecad/frames/check` gives the largest a figure can be in a pose, over every mix of the
+  ways its joints' loads may act, with the mix in words and its joints. Each of `results` with loads on joints has
+  `senses` for it: the weights and each load, solved by themselves.
+- The model `structuralModel` gives has `mixes` and `lastingMixes`: its load cases with every mix of the joints' loads,
+  up to 16 a pose, for a program that solves a design anew. `mixesLeftOut` says, in words, where there were too many.
+- The findings of `frame.deflection`, `frame.stress` and `frame.buckling` name the joints whose loads make the figure
+  worst (`refs.joints`, and in words: "with the loads on a and b each the way that sags it most").
+- `frame.buckling` for the whole frame gives `values.least` where its search stopped after 150 solves: the least factor
+  any mix it did not solve could have. Where nothing bounds those mixes, it is for information and says so.
+
+- The model `structuralModel` gives has `jointPushes(case)`: each joint's load of a load case by itself, as
+  `{ on, load }`, brief or not. `briefPushes(case)` still gives the brief ones. Each case made of a joint's load says its
+  pose by itself (`pose`), without the `joint loads +` or `-` of its label.
+- `frame.tip` names the joints whose loads turn the frame over (`refs.joints`), and gives `values.lift` in N where the
+  loads pull up with more than the frame weighs.
+
+### Changed
+
+- **A design can newly fail or be warned.** A joint's load (`onJoints`) may act either way, and the checks took them in
+  the sense each joint's axis is written in, all one way and then all the other. So two loads on joints written in
+  opposite senses cancelled, and a frame that they overload together passed. Now each sag, stress, push along a beam,
+  join's moment and buckling factor takes every such load the way that makes it worst. `frame.tip` did so already.
+- **One load on a joint is enough to newly fail `frame.buckling`.** The whole frame's factor took the loads only the way
+  their axes are written, never the other way. A load written to pull on a post now also presses on it.
+- Turning a joint's axis round changes no figure of the check, to the last digit. `frame.tip` sums the loads put on the
+  frame in place of the solve's reactions, so that it holds there too.
+- The reactions of one motor on several joints (the same `motor`) are not added up: the motor gives its most torque to
+  one of them or shares it, so the largest is taken. Such a frame's figures may be smaller than before.
+- `refs.pose` of these findings is the pose alone, where it had `, joint loads +` or `-`.
+- `frame.solve` says that each load on a joint acts either way, and no longer counts the cases in words. `posesClause`
+  takes the poses and the joints swept together alone.
+
+Upgrading: a frame with loads on its joints may newly fail or be warned. Take a deeper profile, a shorter span or a
+brace. A program that reads `refs.pose` gets the pose's label. A frame with no load on a joint keeps every figure. A
+frame with many such loads takes longer to check: its buckling is solved for up to 8 mixes, or searched for past that,
+or solved for up to 256 where a load by itself would tip the frame over. No printed size moves.
+
+- **A design can newly fail or be warned.** A joint's load (`onJoints`) may act either way, and `frame.tip` now takes
+  each the way that tips the frame, over each edge of its feet. It took them in the sense each joint's axis is written
+  in, all one way and then all the other. So two loads on joints written in opposite senses, that tip the frame only
+  together, passed. Now loads that last fail it, and a brief push that tips it is warned of. Turning an axis round no
+  longer changes a finding of `frame.tip`. A frame with a load on one joint alone gets the same verdict as before.
+- Two brief pushes written in opposite senses are now taken together and both named. One was taken by itself, and the
+  other left out as steadying the frame.
+- The reactions of one motor on several joints (the same `motor`) are not added up: the motor gives its most torque to
+  one of them or shares it, so the largest is taken. A frame that only their sum tipped is no longer warned.
+- A finding of `frame.tip` names its case by the pose, and says which joints' loads turn the frame ("as drawn, with the
+  loads on a and b each the way that tips it"). `refs.case` is the pose alone, where it had `, joint loads +` or `-`.
+- Where a brief push lifts the whole frame off its feet, that is the warning, and the side push over any other feet is
+  read under the loads that last. The warning's advice no longer says to widen the base, which would not help.
+- Two poses that differ only by the solve's rounding are a tie, and the first is named. Rounding is judged beside the
+  moments on the frame, not beside the small difference left near its balance.
+- `tipOf`'s cases give their readings in `over` alone, each with `joints`, `slack` (what is only rounding in its figure),
+  and `up` where the net load is upward; `last` and `brief` are gone from each case.
+
+Upgrading: a frame standing free with loads on two or more joints may newly fail or be warned. Widen its base, carry the
+weight lower, or bolt it down and say so with its `supports`. A program that reads `refs.case` of a `frame.tip` finding
+gets the pose's label. A frame with no load on a joint keeps every verdict. Its words differ only where two poses tip it
+(the worst is given), or where two edges tip at the same push, as in a symmetrical box (the first is named). No printed
+size moves.
+
+- **A printed fitting in PLA near its limit may newly fail or be warned.** The `pla` set is 10% to 11% weaker and 4% to
+  5% softer (see the note of `@rulecad/rules`), so a fitting's margin falls by as much. In PLA, the levelling foot under
+  987 N holds 1.4 times where it held 1.56, a printed bracket on 2020 holds 2.7 times its 100 N where it held 3.1, and the
+  torque each screw is tightened to on plastic falls with it (0.45 to 0.4 N m under an M5 cap head) (#1101).
+
+### Printed sizes that moved
+
+Where a fitting's size is worked out from its load, a PLA one comes out thicker:
+
+- A castor plate on 2020 with M6 holes 100 by 40 mm apart: 11.4 mm thick (it was 11).
+- An MGN12 rail jig on 2020: 41 mm long (it was 37).
+- A bracket on 2020 sized for 300 N: 14.4 mm thick (it was 10.4). The default bracket, for 100 N, stays as it was.
+- A hinge sized for 1,300 N, and a splice lap for a solid bar (56.8 mm, it was 56.4), grow a little.
+
+Fittings in PETG, and those whose size comes from a screw, a nut or the slot, stay as they were.
+
+Upgrading: check your frames again once you have taken the new `pla` set (`npx cad rules update pla`). If a fitting's
+size moved and you already have it printed, compare the two before you print more: a matched set wants one size. If a
+fitting newly fails, give it a lighter load, more screws where it takes them, or PETG.
+
+### Fixed
+
+- A failure of `frame.tip` gives the worst case over each edge of the feet. It gave the first that tipped the frame.
+- Where the loads pull up with more than the frame weighs, `frame.tip` says by how much, and that nothing presses on the
+  feet, in place of "0 N in all".
+
 ## 0.11.1: follows @rulecad/fixings 0.10.0
 
 ### Changed
