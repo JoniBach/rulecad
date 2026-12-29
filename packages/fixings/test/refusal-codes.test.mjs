@@ -8,14 +8,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as fixings from '../fixings.mjs';
-import { refuse, reason, passOn, materialClass } from '../util.mjs';
+import { refuse, reason, passOn, materialClass, ruleCatalogue } from '../util.mjs';
 import { load as loadFixings } from '@rulecad/fixings';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFixings();
 
 const README = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 // the codes the README's table lists, `fixings.<what>` at the start of a row
-// (fixings' own codes, and the load step's, rules.not-loaded and rules.unknown: issue #509)
+// (fixings' own codes, and the load step's, rules.not-loaded, rules.unknown and rules.damaged: issues #509, #1002)
 const LISTED = new Set([...README.matchAll(/^\| `((?:fixings|rules)\.[a-z-]+)` \|/gm)].map((m) => m[1]));
 
 const caught = (f) => {
@@ -37,6 +37,7 @@ test('the README lists the codes, each once', () => {
       'fixings.name',
       'fixings.pull',
       'fixings.rule',
+      'rules.damaged',
       'rules.not-loaded',
       'rules.unknown',
     ].sort(),
@@ -66,6 +67,27 @@ test('one refusal of each code, with the field refused, the value got and the wo
     new Set([...LISTED].filter((c) => !c.startsWith('rules.'))),
     'every listed code is pinned here',
   );
+});
+
+test('a rule set whose module holds another set, or none, is refused with rules.damaged: the install is broken', async () => {
+  // (a stand-in for a damaged @rulecad/rules: m3's module holds m4, m5's holds nothing)
+  const index = {
+    m3: { part: 'thread', load: async () => ({ default: { name: 'm4', rules: {} } }) },
+    m5: { part: 'thread', load: async () => ({ default: undefined }) },
+  };
+  const { load } = ruleCatalogue({ pkg: 'fixings', index: /** @type {any} */ (index) });
+  for (const [name, holds] of [
+    ['m3', 'm4'],
+    ['m5', 'no rule set'],
+  ])
+    await assert.rejects(load(name), (e) => {
+      assert.deepEqual([e.code, e.field, e.got], ['rules.damaged', 'name', name], e.message);
+      assert.equal(
+        e.message,
+        `@rulecad/fixings: the module for the rule set ${name} holds ${holds}: reinstall @rulecad/rules`,
+      );
+      return true;
+    });
 });
 
 // What is wrong with each argument in turn: nothing, null, a name where an object goes and the other way round, a

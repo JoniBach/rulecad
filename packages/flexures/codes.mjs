@@ -1136,6 +1136,12 @@ export const codes = {
     meaning: "The pivot's stiffness at its output.",
     fix: 'Nothing to do: a figure to read.',
   },
+  'shapes.input': {
+    levels: ['refused'],
+    meaning:
+      'seal() was given something that is not a JSCAD solid, or a distance to join corners within that is not above 0.',
+    fix: 'Give it a JSCAD solid (a geom3), and the distance in mm.',
+  },
   'stage.mass': {
     levels: ['pass'],
     meaning: "The stage's printed mass.",

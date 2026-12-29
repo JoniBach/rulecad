@@ -8,6 +8,7 @@
 import { spurProfile, gearModel, phase, rackPhase } from './core.mjs';
 import { mesh } from './mesh.mjs';
 import { gearKind } from './kinds.mjs';
+import { handed } from './checks.mjs';
 
 const DEG = Math.PI / 180;
 const fmt = (x, d = 3) => String(+x.toFixed(d));
@@ -71,7 +72,9 @@ const edgesWhere = (pts, by) => {
  * @param {object} a @param {object & { kind?: 'external' | 'internal' | 'rack' }} b
  * @param {{ centre?: number, steps?: number }} [o] centre: the axes' distance (default: what they need)
  */
-export function contact(a, b, { centre, steps = 24 } = {}) {
+export function contact(a, b, o = {}) {
+  const { centre, steps = 24 } = handed('contact', 'o', o);
+  handed('contact', 'b', b, "give each gear's parameters as an object ({ module, teeth, … })");
   const K = gearKind('contact', b.kind ?? 'external'),
     rack = K.rack;
   const ga = gearModel(a),
