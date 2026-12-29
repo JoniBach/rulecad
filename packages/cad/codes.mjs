@@ -838,6 +838,12 @@ export const codes = {
     meaning: "A part is bigger than the printer's bed (printer.bed), so it has no plate.",
     fix: 'Split it or turn it.',
   },
+  'plate.near': {
+    levels: ['warn'],
+    meaning:
+      "Two parts of a plate are nearer each other on the first layer than the printer's print_gap and twice its foot, so they print as one.",
+    fix: 'Move the parts apart on the plate.',
+  },
   'plate.reference': {
     levels: ['fail'],
     meaning: 'A plate names references, which are not printed.',
