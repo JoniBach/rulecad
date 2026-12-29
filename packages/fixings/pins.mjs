@@ -298,18 +298,21 @@ export function snapPinModel(p, m) {
 }
 
 // The strain a snap pin's halves may take in its plastic: in pla what printed pins have taken, as a strain, so it does
-// not move with the maker's data sheet; in any other plastic, where none was tried, a multiple of its yield strain
+// not move with the maker's data sheet; in any other plastic, where none was tried, a multiple of its yield strain. A
+// pla somebody measured to be weaker than the pins that were tried is held to that multiple too
 /** @param {any} m the pin's material, as materialOf reads it */
 function pinTakes(m) {
-  if (m.name === 'pla')
+  const tried = DEFAULTS.snap_pin_pla.value / 100,
+    yields = (DEFAULTS.snap_pin_brief.value * m.strength.value) / m.modulus.value;
+  if (m.name === 'pla' && !(m.strength.kind === 'measured' && yields < tried))
     return {
       rule: 'snap_pin_pla',
-      e: DEFAULTS.snap_pin_pla.value / 100,
+      e: tried,
       why: `(fixings.snap_pin_pla, as the kit's printed pins have taken)`,
     };
   return {
     rule: 'snap_pin_brief',
-    e: (DEFAULTS.snap_pin_brief.value * m.strength.value) / m.modulus.value,
+    e: yields,
     why:
       `(fixings.snap_pin_brief, ${mm(DEFAULTS.snap_pin_brief.value)} times its yield strain, ${m.strength.name} ` +
       `${mm(m.strength.value)} MPa over ${m.modulus.name} ${mm(m.modulus.value)} MPa, as the kit's pins have taken ` +

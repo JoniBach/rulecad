@@ -777,8 +777,9 @@ only by the foot's rim, is refused). The halves bend inward as the barb goes thr
 root to the barb's widest point, where the hole's edge pushes it in: the arm is the slot less the barb's lead (for
 `snap pin 4x6`, from 3 mm up to 8.4 mm, 5.4 mm), and `pin.snap` and `pin.strain` say how long it is. The strain at
 the root is 3 t y / 2L² (t each half's thickness, y the barb, L the arm). It is held to the strain the kit's printed
-pins have taken: 3.2% in PLA (`fixings.snap_pin_pla`, a strain of its own, so a new data sheet does not move it), and in
-any other plastic, where none was tried, 2.2 times its yield strain taken as strength over modulus
+pins have taken: 3.2% in PLA (`fixings.snap_pin_pla`, a strain of its own, so a new data sheet does not move it; a
+`pla` strength you measured yourself lowers it, where 2.2 times the yield strain is less), and in any other plastic,
+where none was tried, 2.2 times its yield strain taken as strength over modulus
 (`fixings.snap_pin_brief`: 4.13% for PETG). That is past the 70% an annular snap is held to (`fixings.snap_brief`), because the launcher's fit test pins,
 4 mm across with 0.4 and 0.6 mm barbs, bent 1.95% and 3.10% by this sum and clicked through their sockets whole; it
 stays an estimate until the holds coupon's six loose snap pins (row 40) show which barbs break. Over it the pin breaks

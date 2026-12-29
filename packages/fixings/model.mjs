@@ -312,7 +312,8 @@ export const DEFAULTS = {
     rule:
       "What a snap pin's two halves may strain at their roots in pla, by the same sum as fixings.snap_pin_brief: the " +
       "strain the kit's printed pins have taken, itself, so that it stays what was tried when pla's data sheet " +
-      'gives another strength or modulus',
+      'gives another strength or modulus. A strength measured by whoever prints it lowers it, where ' +
+      'fixings.snap_pin_brief gives less',
     kind: 'estimate',
     source:
       "The launcher's fit test plate, as for fixings.snap_pin_brief: its pins B and C bent 3.10% and clicked through " +

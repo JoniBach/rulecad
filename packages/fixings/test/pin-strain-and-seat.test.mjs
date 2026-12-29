@@ -96,6 +96,23 @@ test("what a PLA snap pin may strain is what was tried, whatever edition of PLA'
   }
 });
 
+test('a PLA measured to be weaker than the pins that were tried is held to its own strain, and a stronger one gains nothing', () => {
+  const pla = (strength, kind) => ({
+    name: 'pla',
+    rules: { ...PLA_SET.rules, strength: { value: strength, kind }, modulus: { value: 2580 } },
+  });
+  const f = (strength, kind) => strainOf(pinModel('snap pin 4x6', { pinMaterial: pla(strength, kind) }));
+  // 25 MPa over 2580: 2.2 × 25 / 2580 = 2.13%, under the 3.09% the default pin bends
+  const weak = f(25, 'measured');
+  relClose(weak.values.permissible, (2.2 * 25) / 2580, 0.005, 'a weak print');
+  assert.equal(weak.level, 'fail');
+  assert.match(weak.text, /fixings\.snap_pin_brief, 2\.2 times its yield strain/);
+  // 45 MPa would give 3.84%: no pin was tried past 3.1%, so the limit stays
+  assert.equal(f(45, 'measured').values.permissible, 0.032);
+  // and a figure off a sheet, or a guess, moves nothing
+  for (const kind of ['spec', 'estimate']) assert.equal(f(25, kind).values.permissible, 0.032, kind);
+});
+
 test('an M3 hexagon head at 500 N on PLA bears on its 4.57 mm face and fails, by a hand sum', () => {
   // ISO 4017's dw, min, 4.57 mm, round the 3.4 mm clearance hole drawn 3.5 mm: A = π/4 (4.57² - 3.5²) = 6.78 mm²,
   // so 500 N is 73.7 MPa where PLA bears 31. Read across its 5.5 mm flats it was 14.14 mm² and 35.4 MPa, which
