@@ -7,14 +7,18 @@
 //   node scripts/ci-red.mjs             one look at main's latest test runs (GITHUB_REPOSITORY, GH_TOKEN)
 //   node scripts/ci-red.mjs --dry-run   the same look, saying what it would write and writing nothing
 //
-// A look reads the state of main from GitHub's own lists, so nothing is kept between looks and a look that is lost does
-// no harm:
+// A look starts when any test run of main ends, a second attempt's end too, and reads the state of main from GitHub's
+// own lists. So nothing is kept between looks: one that fails (a request GitHub refused, say) is made good by the next,
+// but only when another test run ends.
 //   - A job truly failed when it ran and failed, or was stopped once started (its time limit, say). A macOS part GitHub
 //     had no machine for did not fail: scripts/ci-rerun.mjs runs it again. Nor did a job a person cancelled.
 //   - macOS is judged apart from the rest, as its parts often do not run. Each of the two is as the newest run says that
 //     tells: a run whose macOS parts got no machine says nothing of macOS, and the run before it is asked.
+//   - The jobs of a run still under way count too: one that has failed is told then, if another run ends first. The
+//     issue names the jobs that had failed by that time, and more may fail after.
 //   - Main fails when either does. Then one issue is opened, unless the last one is still open: nothing is added to it,
-//     however many runs fail. When neither does, the open issue is closed.
+//     however many runs fail. It is closed when both are known to pass, never while either is not known.
+//   - The dimensions job is left out: test.yml lets it fail without failing the run.
 // Who wrote an issue tells ours from others: the workflow's own account, and a mark in the text.
 // (The other choice in #1125 was to run the longer files of the packages a pull request touches on Windows, before the
 // merge. By the last twenty merged by 29 December 2026 that adds about 48 minutes or more there to 16 of them, as cad's
@@ -26,6 +30,8 @@ import { startedDirectly } from './started.mjs';
 
 /** How many of main's latest runs are read, at most, to learn how macOS and the rest stand. */
 const RUNS = 30;
+/** The job whose failure does not fail a run (continue-on-error in test.yml): it is left out. */
+export const NOT_JUDGED = 'dimensions';
 /** The account GitHub gives what a workflow writes. */
 const AUTHOR = 'github-actions[bot]';
 /** What marks the issue as this script's (GitHub does not show it). */
@@ -47,10 +53,11 @@ const SIGNED = '_Written by a workflow, `.github/workflows/ci-red.yml`, and not 
  *   jobs that truly failed
  */
 export function judge(jobs) {
+  const judged = jobs.filter((j) => j.name !== NOT_JUDGED);
   // When a person cancels a run its `tests` job never runs. When a job reaches its time limit GitHub calls the job
   // cancelled, and the run too (run 51370343386), but `tests` runs, and fails.
-  const nobodyStopped = jobs.some((j) => j.name === 'tests' && ['success', 'failure'].includes(String(j.conclusion)));
-  const failing = jobs.filter(
+  const nobodyStopped = judged.some((j) => j.name === 'tests' && ['success', 'failure'].includes(String(j.conclusion)));
+  const failing = judged.filter(
     (j) =>
       ['failure', 'timed_out'].includes(String(j.conclusion)) ||
       (j.conclusion === 'cancelled' && nobodyStopped && !noRunner(j)),
@@ -67,10 +74,10 @@ export function judge(jobs) {
   return {
     // (a job left out of a push by its own `if` is skipped, and holds nothing up)
     others: state(
-      jobs.filter((j) => !isMac(j) && !(echo && j.name === 'tests')),
+      judged.filter((j) => !isMac(j) && !(echo && j.name === 'tests')),
       ['success', 'skipped'],
     ),
-    mac: state(jobs.filter(isMac), ['success']),
+    mac: state(judged.filter(isMac), ['success']),
     failed,
   };
 }
@@ -120,11 +127,11 @@ function issueFor(repo, run, failed, first) {
     title: `main's tests fail: ${plain(failed[0].name)}${more}`,
     body: [
       MARK,
-      `The [test run](${run.html_url}) of this commit on \`main\` failed:`,
+      `Tests failed in the [test run](${run.html_url}) of this commit on \`main\`:`,
       '',
       `[\`${run.head_sha}\`](https://github.com/${repo}/commit/${run.head_sha}) \`${plain(run.display_title)}\``,
       '',
-      'The jobs that failed:',
+      'The jobs that had failed when this was written:',
       '',
       ...jobs,
       '',
@@ -134,7 +141,7 @@ function issueFor(repo, run, failed, first) {
       '',
       'Nothing is published from a commit whose tests failed. Put the fault right in a pull request, labelled ' +
         '`every platform` if it shows only on Windows or macOS. If the test failed by chance, choose "Re-run failed ' +
-        'jobs" on the run. Later runs that fail add nothing here, and this issue is closed when `main` passes again.',
+        'jobs" on the run once it has ended. Later runs that fail add nothing here, and this issue is closed when `main` passes again.',
       '',
       SIGNED,
     ].join('\n'),
@@ -177,8 +184,10 @@ export function tell({ repo, gh, dryRun = false, say = console.log }) {
   const now = { others: null, mac: null };
   /** @type {{ run: Run, failed: Job[] } | null} the newest failure that still stands */
   let red = null;
-  /** @type {Run | null} the newest run in which every job but macOS's passed */
+  /** @type {{ run: Run, mac: State } | null} the newest run in which every job but macOS's passed, and macOS in it */
   let green = null;
+  /** @type {Run | null} the newest run in which macOS passed */
+  let macPassed = null;
   for (const run of runs) {
     // (an attempt under way, or stopped, may not tell: the one before it is asked then, before any older commit)
     for (let attempt = run.run_attempt; attempt > 0 && !(now.others && now.mac); attempt--) {
@@ -191,7 +200,8 @@ export function tell({ repo, gh, dryRun = false, say = console.log }) {
       // (a job that failed here counts for nothing where a newer run has passed since)
       const failed = said.failed.filter((j) => !(isMac(j) ? now.mac : now.others));
       if (failed.length && !red) red = { run, failed };
-      if (!now.others && said.others === 'pass') green = run;
+      if (!now.others && said.others === 'pass') green = { run, mac: said.mac };
+      if (!now.mac && said.mac === 'pass') macPassed = run;
       now.others ??= said.others;
       now.mac ??= said.mac;
     }
@@ -215,16 +225,21 @@ export function tell({ repo, gh, dryRun = false, say = console.log }) {
     }
     return write('POST', 'issues', issueFor(repo, red.run, red.failed, first));
   }
-  if (!green) return say('no run says how main stands');
+  if (!green || !macPassed)
+    return say(`no run read says how ${green ? 'macOS stands' : 'main stands'}: an open issue is left open`);
   say('main does not fail');
+  const linkTo = (/** @type {Run} */ r) =>
+    `[test run](${r.html_url}) of [\`${r.head_sha}\`](https://github.com/${repo}/commit/${r.head_sha})`;
+  // (GitHub shows such a run as failed or not finished: say why it counts)
+  const elsewhere =
+    green.mac === 'pass' || macPassed === green.run
+      ? ''
+      : ` Linux and Windows passed there. macOS last passed in the ${linkTo(macPassed)}.`;
   for (const { number } of open) {
-    const body = [
-      `\`main\` passes again: the [test run](${green.html_url}) of [\`${green.head_sha}\`](https://github.com/${repo}/commit/${green.head_sha}).`,
-      '',
-      SIGNED,
-    ].join('\n');
-    write('POST', `issues/${number}/comments`, { body });
+    // Closed first: were the comment refused after it, nothing is said twice
     write('PATCH', `issues/${number}`, { state: 'closed', state_reason: 'completed' });
+    const body = [`\`main\` passes again: the ${linkTo(green.run)}.${elsewhere}`, '', SIGNED].join('\n');
+    write('POST', `issues/${number}/comments`, { body });
   }
 }
 

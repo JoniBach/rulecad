@@ -125,9 +125,9 @@ jobs:
     # and not on the pull request. In that week 15 pull request runs failed on Windows or macOS alone, and at least 13
     # of them would have failed in the quick files as well. To run here the longer files of the packages a pull request
     # touches would have added about 48 minutes or more to 16 of the last 20 merged by 29 December 2026 (issue #1125),
-    # where the quick files take 13. A pull request labelled "every platform" runs every file on both, as main does: for a change to how
-    # processes, paths or files are handled that a slower test covers, or one that mends such a fault. The labels are
-    # read when the run starts, and adding one starts no run: add it, then push again.
+    # where the quick files take 13. A pull request labelled "every platform" runs every file on both, as main does: for
+    # a change to how processes, paths or files are handled that a slower test covers, or one that mends such a fault.
+    # The labels are read when the run starts, and adding one starts no run: add it, then push again.
     name: test (windows-latest, 24, ${{ matrix.part.name }})
     strategy:
       fail-fast: false

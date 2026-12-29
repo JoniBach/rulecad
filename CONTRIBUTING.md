@@ -328,10 +328,11 @@ in the repository is what runs.
   every one waiting. What is lost: a fault that shows only on macOS or Windows, in a file of the table (`MINUTES`), is
   found by `main`'s run after the merge, not before it. Publishing waits for that run to pass, so such a fault never
   reaches npm, but it is the next thing to put right. `.github/workflows/ci-red.yml` then opens one issue, when that run
-  ends: it names the commit, the jobs that failed and the first failing test. Nothing is added to it while it is open,
-  and it is closed when `main` passes again (after a macOS failure, when macOS has passed too). A macOS part that got no
-  machine opens nothing. (The run ends when its last job does, so the issue can come an hour or more after a Windows
-  failure, while macOS parts wait for a machine.) When your change could behave differently there (how a process is
+  ends, or sooner if another test run of `main` ends first: it names the commit, the jobs that had failed by then and
+  the first failing test. Nothing is added to it while it is open, and it is closed when `main` passes again (after a
+  macOS failure, when macOS has passed too). A macOS part that got no machine opens nothing, and is no pass either. (A
+  run ends when its last job does, and macOS parts may wait long for a machine: with no other run ending, the issue can
+  come an hour or more after a Windows failure.) When your change could behave differently there (how a process is
   started, a path, a file's line ends) and a slower test covers it, or it mends such a fault, label the pull request
   `every platform` and push again: the run then tests every file on both, as `main`'s does. A quick file can take
   longer on these machines: only the Linux quick jobs warn of one grown slow, and a file slow only on them stays out of

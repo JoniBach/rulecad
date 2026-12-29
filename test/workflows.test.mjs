@@ -11,6 +11,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { RERUNS, HOURS } from '../scripts/ci-rerun.mjs';
+import { NOT_JUDGED } from '../scripts/ci-red.mjs';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.github', 'workflows');
 const read = (name) => fs.readFileSync(path.join(DIR, name), 'utf8').replace(/\r\n/g, '\n');
@@ -183,6 +184,7 @@ test("an issue says when main's tests fail: from main's own runs alone, with the
   // It holds a right to write, so it runs main's own script and nothing from the run it looks at
   assert.equal((job.match(/uses: actions\/checkout@/g) || []).length, 1);
   assert.match(job, /ref: main\n/);
+  assert.match(job, /persist-credentials: false\n/);
   assert.doesNotMatch(job, /head_sha|head_branch|display_title|npm (ci|install)|secrets\./);
   assert.deepEqual(
     [...job.matchAll(/^ +(?:- )?run: (.+)$/gm)].map((m) => m[1]),
@@ -190,6 +192,13 @@ test("an issue says when main's tests fail: from main's own runs alone, with the
     'the script decides, and nothing is left to shell',
   );
   assert.doesNotMatch(read('test.yml'), /ci-red\.mjs/, 'no check waits for it');
+  // The one job it does not judge is the one that fails without failing the run, by the name GitHub gives it
+  const tests = block(read('test.yml'), 'jobs');
+  const lenient = [...tests.matchAll(/^ {2}([\w-]+):/gm)]
+    .map((m) => m[1])
+    .filter((j) => /^ {4}continue-on-error:/m.test(block(tests, j, 2)));
+  assert.deepEqual(lenient, [NOT_JUDGED]);
+  assert.doesNotMatch(block(tests, NOT_JUDGED, 2), /^ {4}name:/m);
   const page = fs.readFileSync(path.join(DIR, '..', '..', 'CONTRIBUTING.md'), 'utf8').replace(/\s+/g, ' ');
   assert.match(page, /`\.github\/workflows\/ci-red\.yml` then opens one issue/);
 });

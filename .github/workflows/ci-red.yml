@@ -4,9 +4,9 @@
 # GitHub's own lists of jobs. A macOS part that got no machine did not fail and opens nothing: ci-rerun.yml sees to
 # those. While the issue is open nothing is added to it. It says which commit, which jobs and the first failing test,
 # and names nobody.
-# It looks when a test run of main ends, however it ends: a pass closes the issue, and GitHub calls a run cancelled when
-# a job reached its time limit too. It is no part of any check: no pull request waits for it, it starts no run and it
-# stops none.
+# It looks when any test run of main ends, however it ends: a pass closes the issue, and GitHub calls a run cancelled
+# when a job reached its time limit too. Such a look also reads the jobs of runs still under way. It is no part
+# of any check: no pull request waits for it, it starts no run and it stops none.
 name: say when main's tests fail
 on:
   workflow_run:
