@@ -149,6 +149,23 @@ function issueFor(repo, run, failed, first) {
 }
 
 /**
+ * The comment on the issue closed when main passes again.
+ * @param {string} repo
+ * @param {{ run: Run, mac: State }} green  the newest run in which every job but macOS's passed, and macOS in it
+ * @param {Run} macPassed  the newest run in which macOS passed
+ */
+function closingFor(repo, green, macPassed) {
+  const linkTo = (/** @type {Run} */ r) =>
+    `[test run](${r.html_url}) of [\`${r.head_sha}\`](https://github.com/${repo}/commit/${r.head_sha})`;
+  // (GitHub shows such a run as failed or not finished: say why it counts)
+  const elsewhere =
+    green.mac === 'pass' || macPassed === green.run
+      ? ''
+      : ` Linux and Windows passed there. macOS last passed in the ${linkTo(macPassed)}.`;
+  return [`\`main\` passes again: the ${linkTo(green.run)}.${elsewhere}`, '', SIGNED].join('\n');
+}
+
+/**
  * One look at how main stands: opens the issue, closes it, or leaves things as they are.
  * @param {{ repo: string, gh: (args: string[]) => string, dryRun?: boolean, say?: (line: string) => void }} o
  *   gh: runs `gh` with these arguments and gives back what it printed
@@ -226,20 +243,12 @@ export function tell({ repo, gh, dryRun = false, say = console.log }) {
     return write('POST', 'issues', issueFor(repo, red.run, red.failed, first));
   }
   if (!green || !macPassed)
-    return say(`no run read says how ${green ? 'macOS stands' : 'main stands'}: an open issue is left open`);
+    return say('the runs read do not say how both macOS and the rest stand: nothing is opened or closed');
   say('main does not fail');
-  const linkTo = (/** @type {Run} */ r) =>
-    `[test run](${r.html_url}) of [\`${r.head_sha}\`](https://github.com/${repo}/commit/${r.head_sha})`;
-  // (GitHub shows such a run as failed or not finished: say why it counts)
-  const elsewhere =
-    green.mac === 'pass' || macPassed === green.run
-      ? ''
-      : ` Linux and Windows passed there. macOS last passed in the ${linkTo(macPassed)}.`;
   for (const { number } of open) {
     // Closed first: were the comment refused after it, nothing is said twice
     write('PATCH', `issues/${number}`, { state: 'closed', state_reason: 'completed' });
-    const body = [`\`main\` passes again: the ${linkTo(green.run)}.${elsewhere}`, '', SIGNED].join('\n');
-    write('POST', `issues/${number}/comments`, { body });
+    write('POST', `issues/${number}/comments`, { body: closingFor(repo, green, macPassed) });
   }
 }
 

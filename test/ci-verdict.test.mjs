@@ -672,9 +672,9 @@ test("main's run is judged from its jobs: what truly failed, and never a macOS p
   assert.equal(macs({ ...ran('ubuntu', 1, 'skipped'), name: 'sizes' }).others, 'pass');
   // test.yml lets dimensions fail without failing the run, so it says nothing here, whatever became of it
   for (const conclusion of ['failure', 'cancelled', null]) {
-    const beside = [...RED.jobs[`${DROPPED}/1`].filter((j) => j.name !== NOT_JUDGED)];
-    assert.ok(beside.length < RED.jobs[`${DROPPED}/1`].length);
-    const said = judge([...beside, { ...ran('ubuntu', 1, conclusion), name: NOT_JUDGED }]);
+    const without = RED.jobs[`${DROPPED}/1`].filter((j) => j.name !== NOT_JUDGED);
+    assert.ok(without.length < RED.jobs[`${DROPPED}/1`].length);
+    const said = judge([...without, { ...ran('ubuntu', 1, conclusion), name: NOT_JUDGED }]);
     assert.deepEqual([said.others, said.mac, said.failed], ['pass', null, []], `dimensions: ${conclusion}`);
   }
   assert.deepEqual(judge([]), { others: null, mac: null, failed: [] });
