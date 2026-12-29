@@ -120,14 +120,27 @@ it.
   `--gap` for your own). A part of a metal goes on no plate.
 
   They're written as `kind: "plate"` assemblies called `<assembly>-<filament>-<n>` and checked as prints; `cad export`
-  makes each one's 3MF. Each plate remembers what's on it by its build's hash (`"packed"` in its file): a changed part
-  re-packs only its plate, so the other plates keep their files untouched, and a part too big for the bed is said by
-  name (`plate.bed`).
+  makes each one's 3MF. Each plate remembers what each part on it was (`"packed"` in its file: its shape, its filament
+  and how the assembly names it): a changed part re-packs only its plate, so the other plates keep their files
+  untouched, and a part too big for the bed is said by name (`plate.bed`). Another file in the project, or a new cad,
+  packs nothing again.
 
   A name in use is passed over: where an object, an assembly of your own or another assembly's plate has it, the plate
   takes the next free number, and that file is left as it is. `cad plates` and `cad kit` write over or remove only the
-  plates they made for this assembly: the files with such a name whose `"packed"` names it. To keep a plate as you
-  edited it, copy it to a name of your own.
+  plates they made for this assembly: the files with such a name whose `"packed"` names it.
+
+  You can edit a plate by hand: move or turn a part, add a copy, or take one off (`cad plates` then says it is on no
+  plate, and so does a kit's README). An edited plate stands until a part on it changes, or the printer's bed no longer
+  takes it, or you ask for another `--gap`. With another printer whose bed does take it, it is checked again, and a
+  warning names any two parts nearer each other than that printer needs (`plate.near`).
+
+  A plate left with nothing on it goes, and a part that is then on no plate is packed anew. A part of the assembly you
+  put on a plate yourself has to name the same variant and values as the assembly does.
+
+  An edited plate that does have to be packed again is kept first, as it was, in `assemblies/edited/`, under a name
+  nothing has yet (`<plate>-edited-<n>.json`). The output names both, and so does `--json`: `kept`, with the plate, the
+  file and why. What is in that folder is no assembly of the project, so nothing on it is checked or counted. To use
+  one again, move it up into `assemblies/`: under that name it is yours, and `cad plates` leaves it alone.
 
   A frame's printed fittings (a join's bracket, a guide's holders and plate, a foot or an end cap) go on as their
   item's `fitting` with `"pose": "print"`, laid as each prints, and a levelling foot's pad beside its body. A frame's
