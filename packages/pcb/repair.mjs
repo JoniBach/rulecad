@@ -1,5 +1,6 @@
 // After routing: tracks finished and pulled tight, then repairs where a routed track runs too close to a via's hole or
 // to another track (viaHoleGaps, viaHoleRepair, gapRepair), and stubs left by a repair taken away.
+import { circuitGiven, leftOut, optionsGiven } from './given.mjs';
 import { nearestOnSegment, toSegment, traceNets } from './geometry.mjs';
 
 // The design-rule errors tscircuit's checks find on a board, each as its kind and the elements in it, not its
@@ -141,7 +142,19 @@ export async function smoothRouted(out, board) {
  * via and the track both a source's own copper), trace, seg (the segment's index) }: the nearest track for each via,
  * or (all) every track segment closer than under
  */
-export function viaHoleGaps(json, { all = false, under = Infinity } = {}) {
+export function viaHoleGaps(json, o = {}) {
+  circuitGiven('viaHoleGaps', json, { board: false });
+  optionsGiven('viaHoleGaps', o, {
+    under: leftOut({ is: 'a number', ok: (v) => typeof v === 'number' && !Number.isNaN(v) }),
+  });
+  return holeGaps(json, o);
+}
+/**
+ * The same with nothing checked, for the repairs and the checks, which measure a board they have built or checked.
+ * @param {object[]} json @param {{ all?: boolean, under?: number }} [o]
+ * @returns {{ via: object, gap: number, at: { x: number, y: number }, kept: boolean, trace: object, seg: number }[]}
+ */
+export function holeGaps(json, { all = false, under = Infinity } = {}) {
   const nets = traceNets(json);
   const traceOf = new Map(json.filter((e) => e.type === 'pcb_trace').map((t) => [t.pcb_trace_id, t]));
   const netOf = (t) => (t?.source_trace_id && nets.has(t.source_trace_id) ? nets.find(t.source_trace_id) : null);
@@ -187,7 +200,7 @@ export function viaHoleGaps(json, { all = false, under = Infinity } = {}) {
 export async function viaHoleRepair(out, gapMin, neck = 0) {
   const before = new Set(await designErrors(out)),
     tried = new Set();
-  const short = () => viaHoleGaps(out, { all: true, under: gapMin - 1e-6 }).filter((g) => g.trace.rulecad_routed);
+  const short = () => holeGaps(out, { all: true, under: gapMin - 1e-6 }).filter((g) => g.trace.rulecad_routed);
   const width = (g) => Math.max(g.trace.route[g.seg].width ?? 0, g.trace.route[g.seg + 1].width ?? 0);
   const necked = (r, i) =>
     r.map((q, k) => (k === i || k === i + 1 ? { ...q, width: Math.min(q.width ?? neck, neck) } : q));
@@ -265,7 +278,7 @@ export async function viaHoleRepair(out, gapMin, neck = 0) {
     const worst = () =>
       Math.min(
         gapMin,
-        ...viaHoleGaps(out, { all: true, under: gapMin })
+        ...holeGaps(out, { all: true, under: gapMin })
           .filter((h) => h.via === v)
           .map((h) => h.gap),
       );

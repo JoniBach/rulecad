@@ -3,11 +3,41 @@
 import { r4, toSegment, turnOf, unionFind } from './geometry.mjs';
 import { slideClear } from './kept.mjs';
 import { finding, measured, mm } from './board-finding.mjs';
+import {
+  PLACEMENT,
+  ROUTING,
+  above0,
+  circuitWith,
+  given,
+  listOf,
+  mapOf,
+  leftOut,
+  maybe,
+  named,
+  num,
+  object,
+  optionsGiven,
+} from './given.mjs';
+import { pointOrPoints, refuse, shown, text, word } from './given.mjs';
 
 /**
  * A part's pads on the board (the circuit's frame), as render places them: turned, and mirrored in x on the back
  */
 export function padsOnBoard(part) {
+  given('padsOnBoard', 'part', part, PLACED);
+  return onBoard(part);
+}
+// What padsOnBoard reads of a part
+const PLACED = object(
+  { x: num, y: num, rotation: num, pads: listOf(object({ x: num, y: num }, 'a pad, { x, y }'), 'a list of pads') },
+  "a circuit's part",
+);
+/**
+ * The same with nothing checked, for a part of a circuit that has been.
+ * @param {{ x: number, y: number, rotation: number, layer?: string, pads: { x: number, y: number }[] }} part
+ * @returns {{ x: number, y: number, bx: number, by: number }[]}
+ */
+export function onBoard(part) {
   const m = part.layer === 'bottom' ? -1 : 1,
     t = (part.rotation * Math.PI) / 180,
     c = Math.cos(t),
@@ -19,6 +49,34 @@ export function padsOnBoard(part) {
   }));
 }
 
+// A circuit's part by its name, refused where it has none of that name
+function partOf(what, circuit, ref, all = 'parts') {
+  given(what, 'circuit', circuit, circuitWith({ pad: 'pin', all }));
+  return (
+    circuit.parts.find((p) => p.ref === ref) ??
+    refuse('pcb.name', `${what}: no part ${ref && typeof ref === 'object' ? shown(ref) : String(ref)} in the circuit`, {
+      field: 'ref',
+      got: ref,
+    })
+  );
+}
+// The pads given for a part: each with a pin and a place at least
+const NEW_PADS = listOf(
+  object(
+    {
+      pin: named,
+      x: maybe(num),
+      y: maybe(num),
+      w: maybe(num),
+      h: maybe(num),
+      angle: maybe(num),
+      joins: maybe(listOf(word)),
+    },
+    'a pad, { pin, x, y, ... }',
+  ),
+  'a list of pads',
+);
+
 /**
  * The circuit with one part on a new footprint: the same pins, so the same nets, with pads where you put them (each
  * { pin, x, y, w, h, angle, smd, hole, ... } as fromKicadPcb gives them, in the part's frame). Every pin the part had must
@@ -26,15 +84,17 @@ export function padsOnBoard(part) {
  * @param {object} circuit @param {string} ref @param {object[]} pads
  */
 export function withFootprint(circuit, ref, pads) {
-  const part = circuit.parts.find((p) => p.ref === ref);
-  if (!part) throw new Error(`withFootprint: no part ${ref} in the circuit`);
+  const part = partOf('withFootprint', circuit, ref);
+  given('withFootprint', 'pads', pads, NEW_PADS);
   const had = new Map(part.pads.map((q) => [q.pin, q.net])),
-    given = new Set(pads.map((q) => q.pin));
-  const missing = [...had.keys()].filter((n) => !given.has(n)),
-    extra = [...given].filter((n) => !had.has(n));
+    now = new Set(pads.map((q) => q.pin));
+  const missing = [...had.keys()].filter((n) => !now.has(n)),
+    extra = [...now].filter((n) => !had.has(n));
   if (missing.length || extra.length)
-    throw new Error(
+    refuse(
+      'pcb.fit',
       `withFootprint: ${ref}'s new pads must have the same pins as before${missing.length ? `; missing ${missing.join(', ')}` : ''}${extra.length ? `; not on ${ref}: ${extra.join(', ')}` : ''}`,
+      { field: 'pads', got: pads },
     );
   return {
     ...circuit,
@@ -57,19 +117,25 @@ export function withFootprint(circuit, ref, pads) {
  * checks the rest is unchanged and names each one. @param {object} circuit @param {string} ref @param {object[]} pads
  */
 export function addPins(circuit, ref, pads) {
-  const part = circuit.parts.find((p) => p.ref === ref);
-  if (!part) throw new Error(`addPins: no part ${ref} in the circuit`);
+  const part = partOf('addPins', circuit, ref, 'parts nets');
+  given('addPins', 'pads', pads, NEW_PADS);
   const have = new Set(part.pads.map((q) => q.pin)),
     nets = { ...circuit.nets },
     added = [...(circuit.added || [])];
-  for (const q of pads) {
-    if (have.has(q.pin)) throw new Error(`addPins: ${ref} already has a pin ${q.pin}`);
-    if (!q.joins && !nets[q.net])
-      throw new Error(`addPins: no net ${q.net} in the source (give joins: [...] for a new net)`);
+  for (const [i, q] of pads.entries()) {
+    if (have.has(q.pin))
+      refuse('pcb.fit', `addPins: ${ref} already has a pin ${q.pin}`, { field: `pads[${i}].pin`, got: q.pin });
+    if (!q.joins && !(typeof q.net === 'string' && Object.hasOwn(nets, q.net)))
+      refuse(
+        'pcb.name',
+        `addPins: no net ${q.net === undefined || typeof q.net === 'string' ? q.net : shown(q.net)} in the source (give joins: [...] for a new net)`,
+        { field: `pads[${i}].net`, got: q.net },
+      );
+    given('addPins', `pads[${i}].net`, q.net, word);
     if (q.joins)
       for (const x of q.joins) {
         const owner = Object.entries(nets).find(([, n]) => n.includes(x));
-        if (owner) throw new Error(`addPins: ${x} is already on ${owner[0]}`);
+        if (owner) refuse('pcb.fit', `addPins: ${x} is already on ${owner[0]}`, { field: `pads[${i}].joins`, got: x });
       }
     nets[q.net] = [...(nets[q.net] || q.joins), `${ref}.${q.pin}`];
     added.push({ pin: `${ref}.${q.pin}`, net: q.net, ...(q.joins ? { joins: q.joins } : {}) });
@@ -83,6 +149,21 @@ export function addPins(circuit, ref, pads) {
   };
 }
 
+// The labels clearLabels moves: { text, x, y, size } each, and what a label points at (to: a point or a list of them)
+const SILK = listOf(
+  object(
+    {
+      text,
+      x: num,
+      y: num,
+      size: num,
+      rotation: maybe(num),
+      to: maybe(pointOrPoints),
+    },
+    'a label, { text, x, y, size }',
+  ),
+  'a list of labels',
+);
 /**
  * Silkscreen labels moved clear of copper and of each other: each slides across its reading direction (a level label up
  * or down, a turned one left or right), a step at a time up to reach, to the nearest place clear of every pad by gap. A
@@ -95,19 +176,28 @@ export function addPins(circuit, ref, pads) {
  * @param {object[]} silk { text, x, y, size, rotation, to } @param {object} circuit
  * @param {{ reach?: number, step?: number, gap?: number, char?: number, area?: { minX: number, maxX: number, minY: number, maxY: number } | null, near?: number }} [o]
  */
-export function clearLabels(
-  silk,
-  circuit,
-  { reach = 1.5, step = 0.1, gap = 0.15, char = 0.75, area = null, near = 6 } = {},
-) {
+export function clearLabels(silk, circuit, o = {}) {
+  given('clearLabels', 'silk', silk, SILK);
+  given(
+    'clearLabels',
+    'circuit',
+    circuit,
+    circuitWith({ part: 'x y rotation', pad: 'x y w h', all: 'parts', drills: true }),
+  );
+  optionsGiven('clearLabels', o, {
+    ...Object.fromEntries(['reach', 'gap', 'char', 'near'].map((k) => [k, leftOut(num)])),
+    step: leftOut(above0),
+    area: maybe(object({ minX: num, maxX: num, minY: num, maxY: num }, 'a box, { minX, maxX, minY, maxY }')),
+  });
+  const { reach = 1.5, step = 0.1, gap = 0.15, char = 0.75, area = null, near = 6 } = o;
   const padBoxes = (p) =>
-    padsOnBoard(p).map((q) => {
+    onBoard(p).map((q) => {
       const t = turnOf(p.rotation + q.angle) % 180 === 90;
       return { x: q.bx, y: q.by, w: t ? q.h : q.w, h: t ? q.w : q.h };
     });
   const copper = circuit.parts.flatMap((p) => [
     ...padBoxes(p),
-    ...padsOnBoard({ ...p, pads: (p.holes || []).map((h) => ({ ...h, w: h.d, h: h.d, angle: 0 })) }).map((h) => ({
+    ...onBoard({ ...p, pads: (p.holes || []).map((h) => ({ ...h, w: h.d, h: h.d, angle: 0 })) }).map((h) => ({
       x: h.bx,
       y: h.by,
       w: h.w,
@@ -137,17 +227,19 @@ export function clearLabels(
  * @param {object} circuit @param {{ anchor?: number }} [o] @returns {object[]}
  */
 export function learnPlacement(circuit, o = {}) {
+  given('learnPlacement', 'circuit', circuit, circuitWith({ part: 'x y rotation', pad: 'x y', all: 'parts nets' }));
+  optionsGiven('learnPlacement', o, { anchor: maybe(num) });
   const min = o.anchor ?? 4,
     anchors = circuit.parts.filter((p) => p.pads.length >= min),
     rules = [];
   const anchorPads = anchors.flatMap((a) =>
-    padsOnBoard(a)
+    onBoard(a)
       .filter((q) => q.net)
       .map((q) => ({ ...q, ref: a.ref })),
   );
   for (const p of circuit.parts.filter((x) => x.pads.length < min)) {
     let best = null; // on its most particular net (the fewest pins: a crystal's pin before GND), then the nearest pad
-    for (const q of padsOnBoard(p))
+    for (const q of onBoard(p))
       for (const a of anchorPads) {
         if (!q.net || a.net !== q.net) continue;
         const d = Math.hypot(a.bx - q.bx, a.by - q.by),
@@ -167,16 +259,25 @@ export function learnPlacement(circuit, o = {}) {
   return rules;
 }
 
+const MOVE = object({ x: maybe(num), y: maybe(num), rotation: maybe(num) }, 'a move, { x, y, rotation }');
+// The placement rules given, or the circuit's own, or those learnt from it
+const rulesOf = (what, circuit, rules = circuit.placement || learnPlacement(circuit)) =>
+  given(what, 'rules', rules, PLACEMENT);
 /**
  * The circuit with some parts moved, each small part going with the anchor its placement rule names (turned with it,
  * kept the same way round): moves { U3: { x, y, rotation } } (any of the three; rotation in quarter turns from above).
  * Parts not moved, and not following a moved anchor, stay where the source put them. Returns a new circuit.
  * @param {object} circuit @param {Record<string, { x?: number, y?: number, rotation?: number }>} moves @param {object[]} [rules]
  */
-export function arrange(circuit, moves, rules = circuit.placement || learnPlacement(circuit)) {
+export function arrange(circuit, moves, rules) {
+  given('arrange', 'circuit', circuit, circuitWith({ part: 'x y rotation', all: 'parts' }));
+  given('arrange', 'moves', moves, mapOf(MOVE, 'the parts to move by name, { U3: { x, y, rotation } }'));
+  rules = rulesOf('arrange', circuit, rules);
   const byRef = new Map(circuit.parts.map((p) => [p.ref, p])),
     follow = new Map(rules.map((r) => [r.part, r.anchor]));
-  for (const ref of Object.keys(moves)) if (!byRef.has(ref)) throw new Error(`arrange: no part ${ref} in the circuit`);
+  for (const ref of Object.keys(moves))
+    if (!byRef.has(ref))
+      refuse('pcb.name', `arrange: no part ${ref} in the circuit`, { field: `moves.${ref}`, got: moves[ref] });
   const moved = (p) => {
     const to = moves[p.ref];
     if (to) {
@@ -229,11 +330,32 @@ export function arrange(circuit, moves, rules = circuit.placement || learnPlacem
  * that area's routing is the source's, proven, and only the connections leaving it are routed. Returns a new circuit.
  * @param {object} circuit @param {string[]} refs @param {{ turn?: number, dx?: number, dy?: number }} move @param {{ keep?: boolean }} [o]
  */
-export function moveGroup(circuit, refs, { turn = 0, dx = 0, dy = 0 } = {}, { keep = false } = {}) {
+export function moveGroup(circuit, refs, move = {}, o = {}) {
+  given('moveGroup', 'refs', refs, listOf(named, "a list of parts by name (['U3', 'C4'])"));
+  given(
+    'moveGroup',
+    'move',
+    move,
+    object({ turn: leftOut(num), dx: leftOut(num), dy: leftOut(num) }, 'a move, { turn, dx, dy }'),
+  );
+  optionsGiven('moveGroup', o);
+  const { turn = 0, dx = 0, dy = 0 } = move,
+    { keep = false } = o;
+  given(
+    'moveGroup',
+    'circuit',
+    circuit,
+    circuitWith({ part: 'x y rotation', pad: keep ? 'pin x y w h' : '', all: 'parts', kept: '' }),
+  );
   const set = new Set(refs),
     missing = refs.filter((r) => !circuit.parts.some((p) => p.ref === r));
-  if (missing.length) throw new Error(`moveGroup: no part ${missing.join(', ')} in the circuit`);
-  if (turn % 90) throw new Error(`moveGroup: turn in quarter turns (0, 90, 180, 270), not ${turn}`);
+  if (missing.length)
+    refuse('pcb.name', `moveGroup: no part ${missing.join(', ')} in the circuit`, { field: 'refs', got: missing[0] });
+  if (turn % 90)
+    refuse('pcb.input', `moveGroup: turn in quarter turns (0, 90, 180, 270), not ${turn}`, {
+      field: 'move.turn',
+      got: turn,
+    });
   const t = (turn * Math.PI) / 180,
     c = Math.round(Math.cos(t)),
     s = Math.round(Math.sin(t));
@@ -242,7 +364,11 @@ export function moveGroup(circuit, refs, { turn = 0, dx = 0, dy = 0 } = {}, { ke
   if (keep) {
     // the source's copper wholly within the group, moved with it
     if (!circuit.routing)
-      throw new Error("moveGroup: keep needs the source's tracks (circuit.routing, from fromKicadPcb)");
+      refuse('pcb.fit', "moveGroup: keep needs the source's tracks (circuit.routing, from fromKicadPcb)", {
+        field: 'circuit.routing',
+        got: circuit.routing,
+      });
+    given('moveGroup', 'circuit.routing', circuit.routing, ROUTING);
     const k = islands(circuit, set);
     kept = {
       tracks: [...(kept?.tracks || []), ...k.tracks.map((g) => ({ ...g, a: at(g.a), b: at(g.b) }))],
@@ -273,7 +399,7 @@ function islands(circuit, refs) {
   const { tracks, vias } = circuit.routing,
     near = 0.01;
   const pads = circuit.parts.flatMap((p) =>
-    padsOnBoard(p).map((q) => {
+    onBoard(p).map((q) => {
       const turned = turnOf(p.rotation + q.angle) % 180 === 90;
       return {
         ref: p.ref,
@@ -469,7 +595,9 @@ function islands(circuit, refs) {
  * a pass (pcb.placement).
  * @param {object} circuit @param {object[]} [rules]
  */
-export function placementChecks(circuit, rules = circuit.placement || learnPlacement(circuit)) {
+export function placementChecks(circuit, rules) {
+  given('placementChecks', 'circuit', circuit, circuitWith({ part: 'x y rotation', pad: 'pin x y', all: 'parts' }));
+  rules = rulesOf('placementChecks', circuit, rules);
   const byRef = new Map(circuit.parts.map((p) => [p.ref, p])),
     out = [];
   for (const r of rules) {
@@ -483,8 +611,8 @@ export function placementChecks(circuit, rules = circuit.placement || learnPlace
       );
       continue;
     }
-    const pin = padsOnBoard(a).filter((q) => q.pin === r.pin),
-      mine = padsOnBoard(p).filter((q) => q.net === r.net);
+    const pin = onBoard(a).filter((q) => q.pin === r.pin),
+      mine = onBoard(p).filter((q) => q.net === r.net);
     const d = Math.min(...mine.flatMap((q) => pin.map((x) => Math.hypot(x.bx - q.bx, x.by - q.by))));
     if (!(d <= r.max + 1e-6))
       out.push(

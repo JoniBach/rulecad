@@ -38,3 +38,12 @@ test("fixings' refuse, variables' and fea's give the same error", () => {
     }
   }
 });
+
+// cad names the line of a design that is refused, which it reads from the error's stack. A stack keeps ten calls, so a
+// helper that is not a design's own call takes no room in it
+test("a refusal's stack starts at what refused, not in the helper", () => {
+  for (const refuse of [feaRefuse, fixingsRefuse, variablesRefuse]) {
+    const asked = () => refuse('fea.input', 'no', { field: 'x' });
+    assert.match(caught(asked).stack.split('\n')[1], /at asked /);
+  }
+});

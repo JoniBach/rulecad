@@ -297,6 +297,20 @@ npx cad export macropad/board     # <name>-fab.zip for JLCPCB, KiCad files, the 
   | | `pcb.placement.missing` | a part a placement rule names that isn't on the board |
   | `tscircuitNotes` | `pcb.notes` | tscircuit's warnings, none about the copper (`kinds`): info |
 
+- What a function can't take it refuses, in words that name it. For a program, every refusal carries a `code`, the
+  `field` refused (`board.parts[0].pads[1].x`, `circuit.nets.GND`) and the value it `got`. Branch on the code and the
+  field, never on the words, which may change between releases:
+
+  ```js
+  import { render } from '@rulecad/pcb';
+
+  await render({ center: { x: 0, y: 0 }, width: 'wide', height: 30, parts: [] }).catch((e) => {
+    console.log(e.code, e.field, e.got); // pcb.input board.width wide
+  });
+  ```
+
+  The codes a refusal carries, and what to do about each, are in `codes`, from `@rulecad/pcb/codes`, and on the kit's
+  page of finding codes.
 - The board is also a solid, so it takes part in fit checks: switches on the board, plate over it, board in the case.
 - A Pico under the board has its connections autorouted. That takes minutes; then the build cache keeps it.
   Everything else is drawn by rule.

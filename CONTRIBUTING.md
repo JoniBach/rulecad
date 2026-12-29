@@ -135,14 +135,14 @@ in the repository is what runs.
   `test/findings-shape.test.mjs` fails when a copy differs from the source. A test or filter that looks for faults
   reads `warn` and `fail`, not "anything but `pass`", which would count the notes.
 - Input a library cannot take is refused in one way: `refuse(code, text, { field, got })`, written once in
-  `packages/fea/refuse.mjs` (issue #481). It throws an Error whose message is `text`, in plain words, and which
-  carries for programs the `code` (`'<package>.<what>'`, as `fea.grid`), the `field` refused and the value it `got`. A
-  program branches on the code and the field, never on the words. The lint fails a plain `throw new Error(...)` in every
-  library, and names the helper to use there (`REFUSES` in `eslint.config.mjs`). fea, flexures, topopt, frames and gears
-  throw through fea's own; a library that does not depend on fea has a nearer one, held to the same shape by
-  `test/refusal-shape.test.mjs`: fixings' is in `packages/fixings/util.mjs`, and variables' (`refuse`, from
-  `@rulecad/variables`) serves shapes too. `cad` throws its `CadError` (`packages/cad/lib/errors.mjs`), which carries a
-  code the same way. motors, pcb, model-link, printcheck and smooth still throw plain Errors, each recorded in
+  `packages/fea/refuse.mjs` (issue #481). It throws an Error whose message is `text`, in plain words, and which carries
+  for programs the `code` (`'<package>.<what>'`, as `fea.grid`), the `field` refused and the value it `got`. A program
+  branches on the code and the field, never on the words. The lint fails a plain `throw new Error(...)` in every
+  library, and names the helper to use there (`REFUSES` in `eslint.config.mjs`). fea, flexures, topopt, frames, gears
+  and pcb throw through fea's own; a library that does not depend on fea has a nearer one, held to the same shape by
+  `test/refusal-shape.test.mjs`: fixings' is in `packages/fixings/util.mjs` and serves motors too, and variables'
+  (`refuse`, from `@rulecad/variables`) serves shapes. `cad` throws its `CadError` (`packages/cad/lib/errors.mjs`),
+  which carries a code the same way. model-link, printcheck and smooth still throw plain Errors, each recorded in
   `eslint-suppressions.json`: a package of these moves onto a code when it is next changed.
 - Every code, a finding's or a refusal's, is listed in its package's `codes.mjs` with what it means and what to do
   about it (issue #503). `node scripts/codes.mjs` fails on a code the source gives that the list lacks, or one the
@@ -320,7 +320,9 @@ in the repository is what runs.
   check). On a pull request, rerun the cancelled parts (`gh run rerun <run id> --failed`) when your change could behave
   differently on macOS; the nightly slow tests are the backstop. On `main` they are run again for you
   (`.github/workflows/ci-rerun.yml`): when every job that did not pass is a macOS part no runner took, up to five times.
-  A run in which any job ran and failed, or one that a person cancelled, is never run again by itself.
+  A run in which any job ran and failed, or one that a person cancelled, is never run again by itself. Nor is an old
+  commit's: only `main`'s newest commit is run again, and a commit with a version to publish that npm does not have
+  yet, so that the few macOS machines go to those. For any other, choose "Re-run failed jobs" yourself.
 - **macOS and Windows on a pull request.** A pull request runs only the quick files there, in one job each: GitHub runs
   20 of this account's jobs at once, five of them on macOS, and with several pull requests open the full spread kept
   every one waiting. What is lost: a fault that shows only on macOS or Windows, in a file of the table (`MINUTES`), is
@@ -551,10 +553,13 @@ A **blocked release** starts again in one of these ways:
   publishing follows on its own.
 - The tests passed but GitHub had no macOS machine for some parts, so the run shows as failed: there is nothing to do at
   first. `ci-rerun.yml` runs those parts again, up to five times, and when they pass it makes sure that a publish run
-  follows. It looks every half hour (GitHub can start a schedule late), at runs of the last 24 hours only. One look
-  starts one publish run at most, the oldest commit's first, and none while another is under way, so that none is
-  cancelled in the queue. When it gives up, it leaves a warning on its own run ("macOS not tested", in the Actions tab
-  under "run main's tests again"): choose "Re-run failed jobs" on the test run yourself, when GitHub has machines again.
+  follows. It does so for a release commit until its versions are on npm, whatever has merged since. If the release's
+  own run can no longer publish a version, it runs a later commit that still can (the package's files unchanged since).
+  It looks when a test run or a publish run on `main` ends without passing, and every half hour (GitHub can start a
+  schedule late), at runs of the last 24 hours only. One look starts one publish run at most, the oldest commit's
+  first, and none while another is under way, so that none is cancelled in the queue. When it gives up, it leaves a
+  warning on its own run ("macOS not tested", in the Actions tab under "run main's tests again"): choose "Re-run failed
+  jobs" on the test run yourself, when GitHub has machines again.
   Re-runs by hand count towards the five.
 - The publish run stopped part way (a time limit, npm unavailable) or was cancelled: open the release commit's run in
   the Actions tab and choose "Re-run all jobs" (or `gh run rerun <run>`). It publishes the release commit again,

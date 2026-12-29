@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import { fixingModel } from '@rulecad/fixings';
 import { adoptRuleSets, fixingsRuleSets, passOn, reason } from '@rulecad/fixings/internal';
+import { count, figures, given, isNum, leftOut, maybe, num, oneOf, optionsGiven, refuse, whole } from './given.mjs';
 // The published rule sets a footprint's pins come from (a Pico's GPIO, a XIAO's labels): read from @rulecad/rules as
 // published, not through @rulecad/cad, which pcb would then depend on (and cad names pcb: a loop), and which copies a
 // set into the current folder when it reads one
@@ -15,6 +16,10 @@ adoptRuleSets(fixingsRuleSets.names('thread').map(loadRuleSet));
 // at the back (+y)
 /** @param {number} rows @param {number} cols @param {number} pitch mm @returns {{ r: number, c: number, n: number, x: number, y: number }[]} */
 export function keyGrid(rows, cols, pitch) {
+  const whole0 = { is: 'a whole number, 0 or more', ok: (v) => Number.isInteger(v) && v >= 0 };
+  given('keyGrid', 'rows', rows, whole0);
+  given('keyGrid', 'cols', cols, whole0);
+  given('keyGrid', 'pitch', pitch, num);
   const keys = [];
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++)
@@ -36,8 +41,6 @@ export const hole = (x, y, d) => ({ x, y, d });
 // ---------- mounting holes, by thread ----------
 // Which figure of a thread's rule set each fit of hole is: ISO 273's close, normal and loose clearance holes
 const MOUNT_FITS = { clearance: 'clearance', close: 'clearance_close', loose: 'clearance_loose' };
-const shown = (x) =>
-  x === undefined ? 'nothing' : typeof x === 'number' ? String(x) : (JSON.stringify(x) ?? String(x)); // (NaN as NaN)
 
 /**
  * A board's mounting hole, named by its screw's thread and sized from the thread's rule set (@rulecad/fixings reads
@@ -56,26 +59,44 @@ export function mountHole(thread, x, y, o = {}) {
   const what = 'mountHole',
     example = "mountHole('M2', 10, 5) or mountHole('M2', 10, 5, { fit: 'close' })";
   if (o == null || typeof o !== 'object' || Array.isArray(o))
-    throw new Error(`${what}: the options are an object ({ fit, d, keepout }), not ${shown(o)}: ${example}`);
+    refuse('pcb.input', `${what}: the options are an object ({ fit, d, keepout }), not ${whole(o)}: ${example}`, {
+      field: 'o',
+      got: o,
+    });
   const known = ['fit', 'd', 'keepout', 'set', 'sets'],
     odd = Object.keys(o).filter((k) => !known.includes(k));
   if (odd.length)
-    throw new Error(
+    refuse(
+      'pcb.name',
       `${what}: no option ${odd.map((k) => `"${k}"`).join(', ')} (there are ${known.join(', ')}): ${example}`,
+      { field: odd[0], got: o[odd[0]] },
     );
   for (const [k, n] of [
     ['x', x],
     ['y', y],
   ])
-    if (typeof n !== 'number' || !Number.isFinite(n))
-      throw new Error(`${what}: ${k} is a number, in mm in the board's frame (got ${shown(n)}): ${example}`);
+    if (!isNum(n))
+      refuse('pcb.input', `${what}: ${k} is a number, in mm in the board's frame (got ${whole(n)}): ${example}`, {
+        field: k,
+        got: n,
+      });
   const fit = o.fit ?? 'clearance';
-  if (!(fit in MOUNT_FITS))
-    throw new Error(`${what}: fit is ${Object.keys(MOUNT_FITS).join(', ')} (got ${shown(fit)})`);
-  if (o.keepout != null && !(typeof o.keepout === 'number' && o.keepout > 0))
-    throw new Error(`${what}: keepout is a radius above 0, in mm from the hole's centre (got ${shown(o.keepout)})`);
+  if (!Object.keys(MOUNT_FITS).includes(fit))
+    refuse('pcb.input', `${what}: fit is ${Object.keys(MOUNT_FITS).join(', ')} (got ${whole(fit)})`, {
+      field: 'fit',
+      got: fit,
+    });
+  if (o.keepout != null && !(isNum(o.keepout) && o.keepout > 0))
+    refuse(
+      'pcb.input',
+      `${what}: keepout is a radius above 0, in mm from the hole's centre (got ${whole(o.keepout)})`,
+      { field: 'keepout', got: o.keepout },
+    );
   if (o.set != null && (typeof o.set !== 'object' || Array.isArray(o.set)))
-    throw new Error(`${what}: set is the thread's figures as a design reads them (v.m2), not ${shown(o.set)}`);
+    refuse('pcb.input', `${what}: set is the thread's figures as a design reads them (v.m2), not ${whole(o.set)}`, {
+      field: 'set',
+      got: o.set,
+    });
   let m;
   try {
     m = fixingModel(thread, {}, { sets: o.sets });
@@ -83,27 +104,46 @@ export function mountHole(thread, x, y, o = {}) {
     passOn(e, `${what}: ${reason(e, 'fixingModel')}`);
   } // (a name that is no thread, a thread with no rule set)
   if (m.item !== 'thread')
-    throw new Error(
-      `${what}: name the thread alone ('${m.thread}'), not ${shown(thread)}: the hole is for any screw on it`,
+    refuse(
+      'pcb.input',
+      `${what}: name the thread alone ('${m.thread}'), not ${whole(thread)}: the hole is for any screw on it`,
+      { field: 'thread', got: thread },
     );
   if (o.set?.thread != null && String(o.set.thread) !== m.thread)
-    throw new Error(`${what}: set is ${shown(o.set.thread)}'s figures, and the hole is for ${m.thread}`);
+    refuse('pcb.fit', `${what}: set is ${whole(o.set.thread)}'s figures, and the hole is for ${m.thread}`, {
+      field: 'set',
+      got: o.set,
+    });
   const figure = MOUNT_FITS[fit],
     own = o.set?.[figure],
     ruled = m.figures[figure]?.value;
+  if (own != null && !(isNum(own) && own > 0))
+    refuse(
+      'pcb.input',
+      `${what}: set.${figure} is the hole's diameter for ${m.thread}, in mm, above 0 (got ${whole(own)})`,
+      { field: `set.${figure}`, got: own },
+    );
   let d;
   if (o.d != null) {
-    if (!(typeof o.d === 'number' && o.d > 0))
-      throw new Error(`${what}: d is the hole's diameter, in mm, above 0 (got ${shown(o.d)})`);
+    if (!(isNum(o.d) && o.d > 0))
+      refuse('pcb.input', `${what}: d is the hole's diameter, in mm, above 0 (got ${whole(o.d)})`, {
+        field: 'd',
+        got: o.d,
+      });
     if (o.d <= m.major)
-      throw new Error(
+      refuse(
+        'pcb.fit',
         `${what}: a ${o.d} mm hole is no wider than ${m.thread}'s ${m.major} mm thread (${m.set}.major_diameter): the screw would not pass. ${m.thread}'s clearance hole is ${ruled ?? 'not in its rule set'}${ruled != null ? ' mm' : ''}`,
+        { field: 'd', got: o.d },
       );
     d = o.d;
   } else {
-    d = typeof own === 'number' ? own : ruled;
+    d = own ?? ruled;
     if (typeof d !== 'number')
-      throw new Error(`${what}: ${m.thread} has no ${figure} in its rule set (${m.set}): give the hole as d`);
+      refuse('pcb.name', `${what}: ${m.thread} has no ${figure} in its rule set (${m.set}): give the hole as d`, {
+        field: 'fit',
+        got: fit,
+      });
   }
   return {
     ...hole(x, y, d),
@@ -120,8 +160,12 @@ export function mountHole(thread, x, y, o = {}) {
  */
 export const mount = mountHole;
 
+// The figures of a switch's rule set (mx, choc) that its footprint is drawn from
+export const SWITCH =
+  'pcb_pin1_x pcb_pin1_y pcb_pin2_x pcb_pin2_y pcb_pin_drill pcb_pin_pad pcb_centre_hole pcb_peg_x pcb_peg_hole pcb_body';
 // An MX switch, PCB mount: two pins, the centre post and the two fixing pegs
 export function mx(name, x, y, m, sch = {}) {
+  figures(`mx ${name}`, 'm', m, SWITCH);
   return {
     name,
     ftype: 'simple_switch',
@@ -140,10 +184,13 @@ export function mx(name, x, y, m, sch = {}) {
   }; // the housing's footprint on the board
 }
 
+// The figures of the pico rule set its pins are placed by
+export const PICO = 'pin_rows pin_pitch pin_hole pin_pad width length';
 /**
  * A Raspberry Pi Pico on header pins, USB at the back (+y): pins 1 to 20 down its left edge, 21 to 40 up its right
  */
 export function pico(name, x, y, p, sch = {}) {
+  figures(`pico ${name}`, 'p', p, PICO);
   const pins = [];
   for (let n = 1; n <= 40; n++) {
     const left = n <= 20,
@@ -168,6 +215,8 @@ export function pico(name, x, y, p, sch = {}) {
  * Where a Pico's pin is, from its centre: pins 1 to 20 down its left edge, 21 to 40 up its right.
  */
 export const picoPin = (n, p) => {
+  given('picoPin', 'n', n, num);
+  figures('picoPin', 'p', p, 'pin_rows pin_pitch');
   const left = n <= 20,
     i = left ? n - 1 : 40 - n;
   return { x: ((left ? -1 : 1) * p.pin_rows) / 2, y: (19 / 2 - i) * p.pin_pitch };
@@ -175,14 +224,20 @@ export const picoPin = (n, p) => {
 /**
  * The Pico's GPIO pins down one edge: [{ pin, gpio }]
  */
-export const picoGpio = (side) =>
-  Object.entries(loadRuleSet('pico').rules[`gpio_${side}`].pins).map(([pin, gpio]) => ({ pin: Number(pin), gpio }));
+export const picoGpio = (side) => {
+  given('picoGpio', 'side', side, oneOf('left', 'right'));
+  return Object.entries(loadRuleSet('pico').rules[`gpio_${side}`].pins).map(([pin, gpio]) => ({
+    pin: Number(pin),
+    gpio,
+  }));
+};
 
 // ---------- any board ----------
 // Parts for any board, not only keyboards. Each returns a part as circuit.mjs describes it: put them in board.parts, join
 // their pins with board.nets, and set board.autoroute. o (all optional): { rotation: 0 | 90 | 180 | 270, layer,
 // mpn, labels: { pin1: 'GND', ... }, sch: { x, y }, model: { boxes: [{ min, max }] } (its 3D body in its own frame, z up
 // from the board's face, mm) }. Pin labels name the pins in nets ('U1.GND') and on the schematic.
+const halved = (n) => (isNum(n) ? n / 2 : NaN); // (a place that is no number is refused by name when the board is built)
 export const chip = (name, x, y, o, more) => ({
   name,
   ftype: 'simple_chip',
@@ -193,7 +248,7 @@ export const chip = (name, x, y, o, more) => ({
   mpn: o.mpn,
   ...(o.package ? { package: o.package } : {}),
   courtyard: o.courtyard ?? null,
-  sch: { x: o.sch?.x ?? x / 2, y: o.sch?.y ?? y / 2, pinLabels: o.labels ?? {} },
+  sch: { x: o.sch?.x ?? halved(x), y: o.sch?.y ?? halved(y), pinLabels: o.labels ?? {} },
   ...(o.model ? { model: o.model } : {}),
   ...more,
 });
@@ -207,7 +262,10 @@ const labelsFrom = (set, rule) =>
  * (SMD and through-hole). Pins are numbered as the footprint numbers them.
  * @param {string} name @param {string} footprint @param {number} x @param {number} y @param {object} [o]
  */
-export const part = (name, footprint, x, y, o = {}) => chip(name, x, y, o, { footprint });
+export const part = (name, footprint, x, y, o = {}) => {
+  optionsGiven(`part ${name}`, o);
+  return chip(name, x, y, o, { footprint });
+};
 
 /**
  * A pin header from rules (r: pitch, drill, pad; row_spacing for two rows): o.pins pins per row, o.rows 1 or 2.
@@ -218,6 +276,8 @@ export const part = (name, footprint, x, y, o = {}) => chip(name, x, y, o, { foo
 // apart, share one hole round both of theirs. Each switch's two pins keep their own holes: pin1 is MX's pin 1 and
 // Choc's pin 1 (2.7 mm apart, behind the centre), pin2 MX's pin 2 and Choc's pin 2, each pair one pin, joined by a track
 export function hybridSwitch(name, x, y, m, c, sch = {}) {
+  figures(`hybridSwitch ${name}`, 'm', m, SWITCH);
+  figures(`hybridSwitch ${name}`, 'c', c, SWITCH);
   const pegX = (m.pcb_peg_x + c.pcb_peg_x) / 2,
     pegD = Math.abs(m.pcb_peg_x - c.pcb_peg_x) + Math.max(m.pcb_peg_hole, c.pcb_peg_hole); // round both pegs' holes
   return {
@@ -243,8 +303,13 @@ export function hybridSwitch(name, x, y, m, c, sch = {}) {
  * A DO-35 axial diode (a 1N4148: d, the do35 rules) lying flat between its two leads, bent down 0.3 in apart: cathode
  * on the left (a square pad, and the band on its body), anode on the right, turned by rotation. Its 3D model is the
  * body and the leads, through the board (thickness) and trimmed below it
+ * @param {string} name @param {number} x @param {number} y @param {any} d the do35 rules
+ * @param {{ rotation?: number, thickness?: number, sch?: object, mpn?: string, layer?: string }} [o]
  */
-export function do35(name, x, y, d, { rotation = 0, thickness = 1.6, sch = {}, mpn = '1N4148', layer = 'top' } = {}) {
+export function do35(name, x, y, d, o = {}) {
+  figures(`do35 ${name}`, 'd', d, 'pitch body_length body_d lead_d lead_out drill pad');
+  optionsGiven(`do35 ${name}`, o, { thickness: leftOut(num) });
+  const { rotation = 0, thickness = 1.6, sch = {}, mpn = '1N4148', layer = 'top' } = o;
   const h = d.pitch / 2,
     bl = d.body_length / 2,
     r = d.body_d / 2,
@@ -286,10 +351,15 @@ export function do35(name, x, y, d, { rotation = 0, thickness = 1.6, sch = {}, m
  * A single-row 0.1 in strip's 3D model, for header() parts (its pins along the part's y, as header() lays them): kind
  * 'socket', a female socket's body (height tall) on the board; 'pins', a male header's spacer on the board and its
  * pins above it (pin_above past the spacer) and through it
+ * @param {number} n how many pins
+ * @param {{ pitch?: number, kind?: string, height?: number, spacer?: number, pin?: number, pin_above?: number, thickness?: number, below?: number }} [o] mm
+ * @returns {{ boxes: { min: number[], max: number[] }[] }}
  */
-export function stripModel(
-  n,
-  {
+export function stripModel(n, o = {}) {
+  given('stripModel', 'n', n, count);
+  const sizes = ['pitch', 'height', 'spacer', 'pin', 'pin_above', 'thickness', 'below'];
+  optionsGiven('stripModel', o, Object.fromEntries(sizes.map((k) => [k, leftOut(num)])));
+  const {
     pitch = 2.54,
     kind = 'socket',
     height = 8.5,
@@ -298,8 +368,7 @@ export function stripModel(
     pin_above = 6,
     thickness = 1.6,
     below = 3,
-  } = {},
-) {
+  } = o;
   const half = (n * pitch) / 2,
     ys = Array.from({ length: n }, (_, i) => ((n - 1) / 2 - i) * pitch);
   if (kind === 'socket')
@@ -321,13 +390,17 @@ export function stripModel(
 }
 
 export function header(name, x, y, r, o = {}) {
+  optionsGiven(`header ${name}`, o);
   if (!(Number.isInteger(o.pins) && o.pins > 0))
-    throw new Error(
-      `header ${name}: how many pins? pins is ${shown(o.pins)}, and it must be a whole number above 0: header('${name}', x, y, r, { pins: 4 })`,
+    refuse(
+      'pcb.input',
+      `header ${name}: how many pins? pins is ${whole(o.pins)}, and it must be a whole number above 0: header('${name}', x, y, r, { pins: 4 })`,
+      { field: 'pins', got: o.pins },
     );
   const n = o.pins,
-    two = (o.rows ?? 1) === 2,
-    pads = [];
+    two = (o.rows ?? 1) === 2;
+  figures(`header ${name}`, 'r', r, `pitch drill pad${two ? ' row_spacing' : ''}`);
+  const pads = [];
   for (let i = 0; i < n; i++) {
     const py = ((n - 1) / 2 - i) * r.pitch;
     pads.push(pad(`pin${i + 1}`, two ? -r.row_spacing / 2 : 0, py, r.drill, r.pad));
@@ -343,8 +416,10 @@ export function header(name, x, y, r, o = {}) {
 }
 
 /** A Seeed Studio XIAO module (any of the family) on header pins, USB at +y, from the xiao rules; pins labelled D0..D10, 5V, GND, 3V3. */
-export const xiao = (name, x, y, r, o = {}) =>
-  header(name, x, y, r, {
+export const xiao = (name, x, y, r, o = {}) => {
+  figures(`xiao ${name}`, 'r', r, 'pins width length');
+  optionsGiven(`xiao ${name}`, o);
+  return header(name, x, y, r, {
     pins: r.pins / 2,
     rows: 2,
     mpn: 'Seeed Studio XIAO',
@@ -353,9 +428,13 @@ export const xiao = (name, x, y, r, o = {}) =>
     labels: labelsFrom('xiao', 'pins'),
     ...o,
   });
+};
 
 /** A Qwiic / STEMMA QT socket (JST SH, 4 pins, side entry), from the qwiic rules: the plug goes in from +y, the tabs' side. */
 export function qwiic(name, x, y, r, o = {}) {
+  figures(`qwiic ${name}`, 'r', r, 'pitch pad_y pad_w pad_h tab_x tab_y tab_w tab_h');
+  given(`qwiic ${name}`, 'r.pins', r.pins, count);
+  optionsGiven(`qwiic ${name}`, o);
   const n = r.pins,
     smd = (k, x, y, w, h) => ({ pin: `pin${k}`, smd: true, hint: String(k), x, y, w, h });
   const pads = Array.from({ length: n }, (_, i) =>
@@ -377,6 +456,8 @@ export function qwiic(name, x, y, r, o = {}) {
 
 /** A JST PH socket (2.0 mm, through-hole), from the jstph rules: o.pins pins in a row along x (default 2). */
 export function jstph(name, x, y, r, o = {}) {
+  figures(`jstph ${name}`, 'r', r, 'pitch drill pad');
+  optionsGiven(`jstph ${name}`, o, { pins: maybe(count) });
   const n = o.pins ?? 2;
   return chip(
     name,

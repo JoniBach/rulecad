@@ -1,7 +1,8 @@
 // Parts from KiCad footprints (.kicad_mod): pads of any shape, turned and with their holes, as circuit.mjs takes them.
 import { shape } from './board-shape.mjs';
 import { r4, turnOf } from './geometry.mjs';
-import { notTooLong } from './kicad-board.mjs';
+import { notTooLong, opening } from './kicad-board.mjs';
+import { given, listOf, maybe, named, num, object, optionsGiven, pair, refuse } from './given.mjs';
 import { chip, hole, pad } from './parts.mjs';
 
 // A pad's copper turned by deg (counter-clockwise, y up) about its centre (x, y): its outline as points relative to the
@@ -17,6 +18,9 @@ function turnedPad(x, y, w, h, deg, r) {
     return q[0] !== n[0] || q[1] !== n[1];
   }); // (a stadium's arcs meet: one point where they do)
 }
+
+// A footprint's text that can't be read as one: why, and the piece of it that is at fault
+const unread = (why, got) => refuse('pcb.file', `fromKicad: ${why}`, { field: 'text', got });
 
 // One KiCad pad (the text from its name to its layers) as fromKicad gives it, or null for a pad with nothing to place
 function kicadPad(name, kind, shape_, rest, holes) {
@@ -39,6 +43,8 @@ function kicadPad(name, kind, shape_, rest, holes) {
     y: r4(-Number(at[2])),
     drill: rest.match(/\(drill\s+(oval\s+)?([-\d.]+)(?:\s+([-\d.]+))?/),
   };
+  const sizes = [p.x, p.y, p.w, p.h, p.deg, Number(p.drill?.[2] ?? 0)];
+  if (!sizes.every(Number.isFinite)) unread(`pad "${name}"'s place, size or drill is not a number`, rest.trim());
   if (kind === 'np_thru_hole') {
     if (p.drill) holes.push({ x: p.x, y: p.y, d: Number(p.drill[2]) });
     return null;
@@ -52,6 +58,7 @@ function kicadPad(name, kind, shape_, rest, holes) {
 function kicadSmdPad({ name, shape, rest, deg, quarter, size, w, h, x, y }) {
   const round = shape === 'circle' || (shape === 'oval' && w === h); // (the same however it's turned)
   if (quarter || round) return { pin: name, smd: true, x, y, w, h };
+  if (!(w > 0 && h > 0)) unread(`pad "${name}" is turned ${deg}°, and its size is ${size.join(' x ')} mm`, rest.trim());
   const ratio = rest.match(/\(roundrect_rratio\s+([\d.]+)\)/),
     short = Math.min(...size);
   const r = shape === 'oval' ? short / 2 : shape === 'roundrect' ? (ratio ? Number(ratio[1]) : 0.25) * short : 0;
@@ -60,7 +67,7 @@ function kicadSmdPad({ name, shape, rest, deg, quarter, size, w, h, x, y }) {
 
 // A plated pad: round, or with rect for oval, rectangular or square copper, a slotted hole or a hole off its centre
 function kicadPlatedPad({ name, shape, rest, deg, turn, quarter, w, h, x, y, drill }) {
-  if (!drill) throw new Error(`fromKicad: pad "${name}" is a through-hole pad with no drill`);
+  if (!drill) unread(`pad "${name}" is a through-hole pad with no drill`, rest.trim());
   // A hole set off the pad's centre: KiCad drills at the pad's place and moves its copper by the offset, turned with
   // the pad. Here a pad sits at its copper, with the hole's offset from it
   const off = rest.match(/\(offset\s+([-\d.]+)\s+([-\d.]+)\)/),
@@ -81,8 +88,9 @@ function kicadPlatedPad({ name, shape, rest, deg, turn, quarter, w, h, x, y, dri
     corner =
       shape === 'rect' ? 0 : shape === 'roundrect' ? r4((ratio ? Number(ratio[1]) : 0.25) * Math.min(w, h)) : null;
   if (!quarter && (oval || slot))
-    throw new Error(
-      `fromKicad: pad "${name}" is turned ${deg}°, and a through-hole pad that isn't round can turn only by quarter turns here: turn it in KiCad to 0°, 90°, 180° or 270° and turn the part instead`,
+    unread(
+      `pad "${name}" is turned ${deg}°, and a through-hole pad that isn't round can turn only by quarter turns here: turn it in KiCad to 0°, 90°, 180° or 270° and turn the part instead`,
+      rest.trim(),
     );
   return {
     pin: name,
@@ -123,11 +131,12 @@ function kicadPlatedPad({ name, shape, rest, deg, turn, quarter, w, h, x, y, dri
 export function fromKicad(text) {
   notTooLong(text, 'fromKicad: the KiCad footprint');
   if (typeof text === 'string' && /^\s*\(module\s/.test(text))
-    throw new Error(
-      'fromKicad: this is a KiCad 5 footprint (it starts with "(module"): open it in KiCad 6 or later, save it, and import the saved file',
+    unread(
+      'this is a KiCad 5 footprint (it starts with "(module"): open it in KiCad 6 or later, save it, and import the saved file',
+      opening(text),
     );
   if (typeof text !== 'string' || !/^\s*\(footprint\s/.test(text))
-    throw new Error('fromKicad: not a KiCad footprint (a .kicad_mod starts with "(footprint")');
+    unread('not a KiCad footprint (a .kicad_mod starts with "(footprint")', opening(text));
   const pads = [],
     holes = [];
   // Each pad's start, then all up to the "(layers" that follows it. (As one pattern, every pad with no "(layers" after
@@ -140,7 +149,7 @@ export function fromKicad(text) {
     if (p) pads.push(p);
     start.lastIndex = end + '(layers'.length;
   }
-  if (!pads.length && !holes.length) throw new Error('fromKicad: the footprint has no pads');
+  if (!pads.length && !holes.length) unread('the footprint has no pads', opening(text));
   // The courtyard's corners, measured as they are read. (Kept as a list and spread as arguments to find the largest,
   // a courtyard of a hundred thousand corners overflowed the stack.)
   const min = [Infinity, Infinity],
@@ -179,6 +188,18 @@ function* kicadElements(text) {
   yield text.slice(from);
 }
 
+// What footprint() reads of a footprint's data
+const FOOTPRINT = object(
+  {
+    pads: listOf(
+      object({ pin: named, x: num, y: num, rect: maybe(object({})), points: maybe(listOf(pair)) }, 'a pad'),
+      "a list of the footprint's pads",
+    ),
+    holes: maybe(listOf(object({ x: num, y: num, d: num }, 'a hole, { x, y, d }'))),
+    courtyard: maybe(object({ w: num, h: num }, 'a size, { w, h }')),
+  },
+  "a footprint's data, as fromKicad gives it",
+);
 /**
  * A part from footprint data (fromKicad's, kept in a rule set): pads as given, pins named by pad name (GND pads
  * alike are joined in the part); data.labels ({ pin1: 'GND' }) and data.mpn name them. o: as part() (rotation,
@@ -186,6 +207,9 @@ function* kicadElements(text) {
  * the slot moved into rect (slot beside it, no offset) is read the same.
  */
 export function footprint(name, data, x, y, o = {}) {
+  const what = `footprint ${name}`;
+  given(what, 'data', data, FOOTPRINT);
+  optionsGiven(what, o);
   const pads = data.pads.map((p) => {
     const hint = String(p.pin);
     if (p.smd && p.points) return { pin: `pin${p.pin}`, smd: true, hint, x: p.x, y: p.y, points: p.points };

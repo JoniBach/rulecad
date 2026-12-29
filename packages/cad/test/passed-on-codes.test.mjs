@@ -2,7 +2,7 @@
 // under the item, the join or the guide it was asked for. It used to do that with a regular expression over the words
 // and a new error with no code, so `cad check --json` answered `cad.refused` whatever was wrong. Now the code is the
 // refusing package's, listed on the page of finding codes, and the words are the ones cad always said. A design that
-// calls gears, shapes or variables is answered in the same way (issue #1002): it was `design.run`.
+// calls gears, shapes, variables, motors or pcb is answered in the same way (issue #1002): it was `design.run`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { object, workspace, write } from './helpers.mjs';
@@ -159,6 +159,18 @@ const DESIGNS = [
     /shell: walls 5 mm thick leave no room/,
   ],
   [
+    'motors, a rule set that gives no type',
+    calling('@rulecad/motors', "kit.motorModel({ name: 'mine', rules: {} })"),
+    'motors.input',
+    /motorModel: mine: type is stepper, dc, servo or brushless/,
+  ],
+  [
+    'motors, not a motor',
+    calling('@rulecad/motors', "kit.motor({ kind: 'gear' })"),
+    'motors.kind',
+    /motor: give a motor's model \(motorModel\) or its name in the catalogue, not/,
+  ],
+  [
     'variables, an expression a design works out itself',
     calling('@rulecad/variables', "kit.evaluate('w +', () => 1)"),
     'var.expression',
@@ -172,13 +184,40 @@ const DESIGNS = [
   ],
 ];
 
-test("cad check --json gives a design's refusal its package's own code, gears, shapes and variables as fixings", () => {
+// A board's design is handed pcb as v.pcb. What it is refused for, the board's holes and parts (on the design's third
+// line), the code, the words, and the line, where it is the design's own call that is refused
+const board = (more) =>
+  `export function main (v) {\n  const at = { center: { x: 0, y: 0 }, width: v.w, height: 20, traces: [], silk: [], parts: [] }\n  return { ...at, ${more} }\n}\n`;
+const BOARDS = [
+  [
+    'pcb, a fit there is none of',
+    board("holes: [v.pcb.mountHole('M2', 0, 0, { fit: 'snug' })]"),
+    'pcb.input',
+    /fit is .*\(got "snug"\)/,
+    3,
+  ],
+  [
+    'pcb, a figure that is a word',
+    board("parts: [v.pcb.mx('K1', 0, 0, { pcb_pin1_x: 'left' })]"),
+    'pcb.input',
+    /mx K1: m\.pcb_pin1_x is a number \(got "left"\)/,
+    3,
+  ],
+  [
+    'pcb, a place that is a word, refused as the board is built',
+    board("holes: [{ x: 'left', y: 0, d: 2 }]"),
+    'pcb.input',
+    /the board's hole 1: x is "left", and it must be a number, in mm/,
+  ],
+];
+
+test("cad check --json gives a design's refusal its package's own code, gears, shapes, motors and pcb as fixings", () => {
   const { ws, cad, done } = workspace();
   try {
     write(ws, 'projects/home/project.json', { name: 'home', material: 'PLA', objects: ['part'] });
     const w = { value: 20, unit: 'mm', rule: 'width' };
-    const answers = (what, variables, js, code, words) => {
-      object(ws, 'home/part', { title: 'Part', material: 'PLA', variables }, js);
+    const answers = (what, variables, js, code, words, more = { material: 'PLA' }) => {
+      object(ws, 'home/part', { title: 'Part', variables, ...more }, js);
       const r = cad.run('check', 'home/part', '--json'),
         e = r.json?.error;
       assert.equal(r.status, 1, `${what}: ${r.out}`);
@@ -188,6 +227,9 @@ test("cad check --json gives a design's refusal its package's own code, gears, s
     };
     // (the call is on the design's third line, and the answer says so)
     for (const [what, js, code, words] of DESIGNS) assert.equal(answers(what, { w }, js, code, words).line, 3, what);
+    const made = { engine: 'pcb', role: 'board', uses: ['jlcpcb'], parts: { board: { label: 'PCB' } } };
+    for (const [what, js, code, words, line] of BOARDS)
+      assert.equal(answers(what, { w }, js, code, words, made).line, line, what);
     // a variable refused before the design runs (it was `var`, which says only that the variables gave an error)
     const fit = { value: 'loose', choice: ['press', 'slip'], rule: 'fit' };
     const e = answers(
