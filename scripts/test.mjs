@@ -140,7 +140,7 @@ export const MINUTES = {
   'packages/cad/test/join-drop.test.mjs': 0.4,
   'packages/cad/test/machine-accel.test.mjs': 0.4,
   'packages/cad/test/own-part-guide.test.mjs': 0.4,
-  'packages/cad/test/plates-names.test.mjs': 2.7, // (an estimate, longer with issue #1106: 163 s here, beside other work)
+  'packages/cad/test/plates-names.test.mjs': 3.1, // (an estimate, longer with issues #1106 and #1147: 401 s here, beside much other work, 42 of it the last's)
   'packages/cad/test/rules-draft-printer.test.mjs': 0.4,
   'packages/cad/test/sandbox-linked-design.test.mjs': 0.4,
   'packages/cad/test/sandbox-reply.test.mjs': 0.4,
