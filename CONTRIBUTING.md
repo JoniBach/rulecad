@@ -320,7 +320,9 @@ in the repository is what runs.
   check). On a pull request, rerun the cancelled parts (`gh run rerun <run id> --failed`) when your change could behave
   differently on macOS; the nightly slow tests are the backstop. On `main` they are run again for you
   (`.github/workflows/ci-rerun.yml`): when every job that did not pass is a macOS part no runner took, up to five times.
-  A run in which any job ran and failed, or one that a person cancelled, is never run again by itself.
+  A run in which any job ran and failed, or one that a person cancelled, is never run again by itself. Nor is an old
+  commit's: only `main`'s newest commit is run again, and a commit with a version to publish that npm does not have
+  yet, so that the few macOS machines go to those. For any other, choose "Re-run failed jobs" yourself.
 - **macOS and Windows on a pull request.** A pull request runs only the quick files there, in one job each: GitHub runs
   20 of this account's jobs at once, five of them on macOS, and with several pull requests open the full spread kept
   every one waiting. What is lost: a fault that shows only on macOS or Windows, in a file of the table (`MINUTES`), is
@@ -551,10 +553,13 @@ A **blocked release** starts again in one of these ways:
   publishing follows on its own.
 - The tests passed but GitHub had no macOS machine for some parts, so the run shows as failed: there is nothing to do at
   first. `ci-rerun.yml` runs those parts again, up to five times, and when they pass it makes sure that a publish run
-  follows. It looks every half hour (GitHub can start a schedule late), at runs of the last 24 hours only. One look
-  starts one publish run at most, the oldest commit's first, and none while another is under way, so that none is
-  cancelled in the queue. When it gives up, it leaves a warning on its own run ("macOS not tested", in the Actions tab
-  under "run main's tests again"): choose "Re-run failed jobs" on the test run yourself, when GitHub has machines again.
+  follows. It does so for a release commit until its versions are on npm, whatever has merged since. If the release's
+  own run can no longer publish a version, it runs a later commit that still can (the package's files unchanged since).
+  It looks when a test run or a publish run on `main` ends without passing, and every half hour (GitHub can start a
+  schedule late), at runs of the last 24 hours only. One look starts one publish run at most, the oldest commit's
+  first, and none while another is under way, so that none is cancelled in the queue. When it gives up, it leaves a
+  warning on its own run ("macOS not tested", in the Actions tab under "run main's tests again"): choose "Re-run failed
+  jobs" on the test run yourself, when GitHub has machines again.
   Re-runs by hand count towards the five.
 - The publish run stopped part way (a time limit, npm unavailable) or was cancelled: open the release commit's run in
   the Actions tab and choose "Re-run all jobs" (or `gh run rerun <run>`). It publishes the release commit again,
