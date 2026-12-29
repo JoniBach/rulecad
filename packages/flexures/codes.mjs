@@ -842,8 +842,8 @@ export const codes = {
   },
   'lamina.manifold': {
     levels: ['refused'],
-    meaning: 'Lamina mechanisms need manifold-3d: its 2D geometry is what the checks trust.',
-    fix: 'npm install manifold-3d in the workspace.',
+    meaning: 'Lamina mechanisms need manifold-3d, version 4: its 2D geometry is what the checks trust.',
+    fix: 'npm install manifold-3d@4 in the workspace.',
   },
   'lamina.model': {
     levels: ['info'],
@@ -914,7 +914,8 @@ export const codes = {
   },
   'lamina.shape': {
     levels: ['refused'],
-    meaning: 'A shape is not a 2D shape, a prism standing on the bed, or a loop of [x, y].',
+    meaning:
+      'A shape is not a 2D shape, a prism standing on the bed, or a loop of [x, y], or a corner of it is not a finite number.',
     fix: 'Give the shape as the message says.',
   },
   'lamina.solver': {

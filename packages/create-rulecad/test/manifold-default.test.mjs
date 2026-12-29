@@ -34,7 +34,7 @@ test('a new workspace lists manifold-3d, asks for the Manifold engine, and build
       env: { ...process.env, RULECAD_LOCAL: '' },
     });
     const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
-    assert.match(pkg.dependencies['manifold-3d'] ?? '', /^\^3\./, JSON.stringify(pkg.dependencies));
+    assert.match(pkg.dependencies['manifold-3d'] ?? '', /^\^4\./, JSON.stringify(pkg.dependencies));
     assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'cad.config.json'), 'utf8')).engine, 'manifold');
     fs.symlinkSync(MODULES, path.join(dir, 'node_modules'), 'junction'); // stands in for npm install
 

@@ -229,8 +229,8 @@ figures or estimates until measured, so measure your own cables.
 what they mean and the workspace picks the engine: JSCAD's own (the default, exactly as before) or
 [Manifold](https://github.com/elalish/manifold) (much faster, always watertight), with `"engine": "manifold"` in an
 object's JSON, the same in the workspace's cad.config.json for every design that names none (a new workspace has it),
-or `CAD_ENGINE=manifold` for one run. Manifold needs `npm install manifold-3d` in the workspace (a new workspace
-lists it).
+or `CAD_ENGINE=manifold` for one run. Manifold needs manifold-3d, version 4, in the workspace:
+`npm install manifold-3d@4` (a new workspace lists it).
 
 ```js
 export function main (v) {

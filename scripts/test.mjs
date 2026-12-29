@@ -150,6 +150,7 @@ export const MINUTES = {
   'packages/fixings/test.mjs': 0.4,
   'packages/flexures/test/lamina-frame-push-loads.test.mjs': 0.4,
   'packages/flexures/test/lamina-stages.test.mjs': 0.4,
+  'packages/flexures/test/plane-memory.test.mjs': 0.4,
   'packages/gears/test.mjs': 0.4,
   'packages/cad/test/check-output.test.mjs': 0.3,
   'packages/cad/test/commands-lib.test.mjs': 0.3,
