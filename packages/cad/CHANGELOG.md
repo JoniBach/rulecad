@@ -5,6 +5,262 @@ print (a hole's diameter, a seat's depth, a part's outline). Each release lists 
 its reason. A **fasten** is an entry in an assembly's `"fasten"` list: one screwed joint, naming the screw by thread
 and head, the parts it passes through and the part it ends in.
 
+## 0.24.0: a plate edited by hand is packed again only when a part on it changes, and is kept when it is; the checks of a shaft, a bearing's seat and a joint's running gap read the printer the project names; cad check --json gives the code of what gears, shapes and variables refuse; The frame checks take each joint's load in its worst sense; overlaps measured with manifold-3d 4, which the kit's packages now need; cad optimise says which cell joins a mechanism in pieces, and never calls one within its limit; supports drawn too near, and ledges over walls in many pieces; an overlap's place and size are those of what the two parts share; cad leaves files it did not make alone, holds project.json to its schema, and sees every reader of a variable; the guides and the test coupons follow the newest edition of PLA's data sheet; three 0.188; frame.tip finds joints' loads that tip a frame in opposite senses; a hub's stress that is not a number is never passed, and hardware on a large part no longer overlaps it by a hair
+
+### Changed
+
+- **`cad plates` and `cad kit` pack a plate again only when a part on it changes.** Any other change to the project's
+  files, such as an assembly added, an object removed, a note written or a new title, had every plate packed again, and
+  an edit made to one by hand was lost with nothing said. So did each new version of cad. A plate now goes by its
+  parts: each one's shape, its filament and plastic, and how the assembly names it (its object, variant and values)
+  (#1106).
+- A plate you edited stands with another printer too, while the new bed takes it, and it is checked again for that
+  printer. One you have not edited is laid out again for a new bed or gap, also where you change them in the rule set,
+  and only checked again where the printer has the same bed and gap.
+- A part you take off a plate by hand stays off, and `cad plates` and the kit's README say it is on no plate. A part
+  you move from one plate to another stays where you put it.
+
+Upgrading: nothing to do. Your plates are not all packed again on the first run. A plate from an earlier cad has no
+record of its parts' shapes, so it stands where cad would pack it the same today, or where its parts are the assembly's,
+still fit it and are far enough apart to print apart. The run then checks it, writes the new record in its `"packed"`,
+and touches nothing else in the file. If you turn back to an earlier cad, that one packs the plates again, and its
+`cad check` refuses the new record.
+
+- **A fit can newly fail or be warned.** Three checks hold a drawn gap against what the printer does to a hole: a motor's
+  shaft in a hub (`shaft.hoop`, `shaft.slide`), a bearing in its seat (`fit.seat`) and a joint that turns on a pin
+  (`joint.running`). They read the kit's X1C whatever printer the project named, and your own `rules/x1c.json` only where
+  the assembly listed `x1c` in its `uses`. They now read the printer in `project.json`, else the one in
+  `cad.config.json`, as the screw checks do, and your own `rules/<printer>.json` before the kit's set (#1095).
+- Each names the figure it read (`mk4.hole_comp 0.1 mm`) and carries the printer and the rules in `refs.printer` and
+  `refs.rules`. A figure your printer's set leaves out is the X1C's, and named as that. Where there is no rule set of the
+  name the project gives, the finding says so and that the X1C's figures stand in.
+- **A printed beam is held to the project's printer too.** `beam.printable` and the frame's `printed` option read the
+  X1C's bed (256 mm) for every project. A 230 mm beam in a project that prints on the `mk4` (210 mm) passed, and now
+  fails. The beam's stiffness, and that of a join that holds it, are worked out with that printer's line width, and a
+  standing beam with a captive nut in its end is drawn for it (below).
+- A printer's rule set that cannot be read, or one with a rule that does not work out for a printed beam, stops the check
+  and says why, as the screw checks do.
+
+Upgrading: if a fit newly fails, the finding names the printer and the figure it read. Draw the hole to the size it gives,
+measure the figure (`cad measured printer.hole_comp=<mm>`), or name the printer you print on. A project that names no
+printer, or the X1C, and has not changed its figures gets the verdicts it had.
+
+- `cad check --json`, and every command that answers in JSON, gives a design refused by `@rulecad/gears`,
+  `@rulecad/shapes` or `@rulecad/variables` that package's own code, as it does for `@rulecad/fixings`: `gears.input`,
+  `gears.fit`, `shapes.input`, `shapes.fit` or `var.expression`, where it gave `design.run`. The words are the same.
+  An error of the design's own still gives `design.run` (#1002).
+- A variable given a value that is none of its names gives `var.choice`, and an expression that uses a list as a number
+  `var.list`. Both gave `var` from `cad check`; `cad set` gave `cad.refused` for a wrong choice. Where the wrong choice is
+  in the design's own JSON, the answer's `path` says where (`variables.fit.value`).
+- An expression in an assembly that cannot be read or worked out (`"at": ["1 +", 0, 0]`) gives `var.expression`. It gave
+  `cad.refused`.
+
+Upgrading: if your program looks for `design.run`, `var` or `cad.refused` in cad's JSON to catch these, look for the new
+codes too. They are listed in docs/guides/finding-codes.md.
+
+- **A design can newly fail or be warned.** `cad check` takes each load on a joint (one `"loads"` says, a belt's push, a
+  motor's reaction) the way that makes each figure worst, as nothing says which way it acts: in `frame.deflection`,
+  `frame.stress`, `frame.buckling`, `beam.creep`, and the load each foot is judged at (`fitting.margin`). It took them
+  in the sense each joint's axis is written in, all one way and then all the other, so two loads written in opposite
+  senses cancelled. Turning a joint's axis round no longer changes what these checks say.
+- **One load on a joint is enough to newly fail `frame.buckling`.** The whole frame's factor took the loads only the way
+  their axes are written.
+- `cad frame --size` and `beam.printable` try each design under every mix of the loads on joints, up to 16 mixes a pose
+  (four loads), so they may choose a deeper profile, or say that a beam cannot be printed. With more loads than that
+  they still solve them all one way and all the other. Both then say so (`refs.mixesLeftOut`), and `beam.printable`
+  is for information, never a pass.
+- Sizing a frame with several loads on its joints takes longer: three to six times as long with four.
+- The reactions of one motor that turns several hinges are not added up: the largest is taken.
+- The findings name the joints whose loads make the figure worst (`refs.joints`), and `refs.pose` is the pose, without
+  the `, joint loads +` or `-` it had. The reference and the notes for agents say so.
+
+Upgrading: a frame with loads on its joints may newly fail or be warned. Take a deeper profile, a shorter span or a
+brace, or a foot that carries more. A frame with no load on a joint keeps every figure. No printed size moves.
+
+- **A design built with Manifold is refused on manifold-3d 3**, as `@rulecad/shapes` and `@rulecad/flexures` now need
+  version 4. Where cad says to install it, it says `npm install manifold-3d@4`: a plain `npm install manifold-3d` stays
+  on version 3 in a workspace whose package.json says `^3`. No printed size moves.
+- **An overlap beside flush faces reads as deep as it is, which is deeper than before.** On version 3 a boolean left
+  films with no thickness where faces of the two parts lie flush, and their area made the overlap read shallower: 0.015
+  to 0.1 mm for a tongue 0.1 mm too long for its pocket. In the kit's own arm, a servo in its palm reads 1.4 mm, and
+  read 1.014 and 1.089 mm. So a press fit (a fit whose `min` is negative) that passed can now fail, as deeper than its
+  `min` allows.
+
+Upgrading: in a workspace that lists manifold-3d, run `npm install @rulecad/cad@latest manifold-3d@4`. If version 3 is
+left in place, a design built with Manifold is refused with that advice, and in a workspace on JSCAD's engine overlaps
+are measured as they are with no manifold-3d installed. Where a press fit newly fails, the depth it gives is the real
+one: draw the part smaller, or give the fit the `min` you mean.
+
+- **A mechanism in pieces as drawn is no longer within its limit.** `cad optimise --json` gives `stress.within: false`
+  for one whose drawn shape comes apart or has a loose piece beside it, however low its stress reads. The warning says
+  which `"cell"` to give the problem. The command still ends with exit 0 (#1082).
+- A flat mechanism with `"robust": true` and a stress or strain limit, on cells of a third of its filter or less, is
+  optimised a second time without holding the limit where holding it left the part in pieces. `cad optimise` says so,
+  and the line printed before a run gives the steps and the time of both. Such a run takes about half as long again, and
+  the layout is a new one (#1082).
+- A mechanism is said to barely move when its output moves less than 4 times as far as the optimiser's first step moved
+  it, and the warning says how many times. It was said only of one that moved less than the first step did (#1004).
+- A robust mechanism under a limit whose steps ran out is told that more steps may not settle it. It was told only to raise
+  them, and on some of these the travel falls as the steps rise. Every other run is still told to raise them (#1031).
+
+Upgrading: a program that reads `stress.within` of a mechanism should read `mechanism.joined` too. Where that is false, give
+the problem the `"cell"` in `mechanism.finer` and run it again.
+
+- `cad check` warns of a support drawn nearer than half the printer's `support_gap` under a part (`print.breakaway`):
+  the two print joined. It passed as a support to snip off. It also warns of a ledge it took for a bridge because the
+  wall under it was drawn in many short pieces (`print.ledge`), as a brought-in or optimised mesh often is.
+- A shelf across the corner of two walls no longer warns when its free edge is short enough for the printer to bridge.
+- Parts printed in place fail for resting on one another (`inplace.support`) however near they are drawn, as before.
+
+Upgrading: an object that was all ticks can gain a warning, and one printed in place can fail for a ledge it passed. No
+printed size moves. Each warning says how far apart to draw the support, or how to mend the ledge.
+
+- **`cad check` fails a `project.json` that does not match its schema.** It read the filaments alone, so a misspelt
+  `"materal"` or `"printr"` was passed over, and every part was judged for the default plastic or printer. What newly
+  fails, in the check of any object or assembly of the project: a key the schema does not list, a value of the wrong
+  kind (`"objects"` as text), a `version` that is no version, a file with no `name`, and an object listed
+  under a name `cad new` refuses (`nestedCase`: it takes lower case, digits and hyphens). `cad release` and `cad kit`,
+  which need a passing check, are refused with it, and so is the check of an old release that holds such a file
+  (#999).
+- **`cad remove <project>/<object> <variable>` refuses a variable the code reads in more ways than `v.<name>`.** It now
+  sees one read in a file the design imports, one unpacked into a name of its own (`const { h } = v`, `main ({ h })`),
+  and one another object reads from a copy (`{ ...v.pip }`). Removing that last kind could change the other part's shape
+  with every check passing. The refusal names each file and line, with `--dry-run` too. It also refuses where the code
+  hands its values on past what cad can follow, and says which line (#1000).
+- `cad remove` no longer refuses for a `v.<name>` that is only in a comment or a text, or where `v` is another
+  function's own name.
+
+Upgrading: where `cad check` newly fails your `project.json`, correct the key it names. Move a note of your own to
+`"description"`, or to a file beside it. To put an object's name right, rename its folder, its entry in
+`project.json`, and the `"object"` that names it in each assembly. Nothing else has to change.
+
+- The worked examples and the pages on frames give PLA's figures as the `pla` set now has them: 35 MPa along its layers
+  and 31 across them (they were 39 and 35), and 2,580 MPa of stiffness (it was 2,680) (#1101).
+- The coupons `cad coupons` writes say what to expect of PLA by the same figures: the pull bolt breaks at about 30 kg (it
+  said 38), and a press stretches a magnet pocket's wall to 23.7 or 31.6 MPa against 35 (it said 24.6 and 32.8 against
+  39).
+
+No printed size moves in the coupons.
+
+Upgrading: nothing to change in cad. The new figures reach a workspace when you take the new set, with `npx cad rules
+update pla`: PLA parts near their limit may then newly fail, as the note of `@rulecad/rules` says.
+
+- **A design can newly fail or be warned.** `cad check`'s `frame.tip` takes each load on a joint (one `"loads"` says, a
+  belt's push, a motor's reaction) the way that tips the frame, as nothing says which way it acts. It took them in the
+  sense each joint's axis is written in, so two that tip the frame only when they act in opposite senses passed. Loads
+  given in `"loads"` are taken to last, so they fail a frame they tip; a belt's or a motor's push is warned of. Turning a
+  joint's axis round no longer changes what `frame.tip` says.
+- The reactions of one motor that turns several hinges are not added up: the largest is taken.
+- The finding names the joints whose loads turn the frame (`refs.joints`), and `refs.case` is the pose, without the
+  `, joint loads +` or `-` it had.
+- The reference and the notes for agents say so, and no longer give the limit that such loads were not found.
+
+Upgrading: a frame standing free with loads on two or more joints may newly fail or be warned. Widen its base, carry the
+weight lower, or bolt it down and say so with `"frame": { "supports" }`. No printed size moves.
+
+- Uses `three` 0.188, from 0.187. No printed size changes.
+
+### Added
+
+- **An edited plate that has to be packed again is kept.** It goes, as it was, into the project's `assemblies/edited/`
+  folder, as `<plate>-edited-<n>.json`. No file there is ever written over, and none is counted as an assembly of the
+  project. The output names the plate, the file and the reason, and `--json` has them under `kept`. For a plate from
+  an earlier cad that cannot stand, cad cannot tell whether you edited it, so it is kept too, and the output says so.
+- `cad plates --json` and `cad kit --json` give `kept`, `renamed` (an edited plate moved to a free name, as an object
+  now has its own) and `off` (parts on no plate). A plate has `edited` where you edited it, `recheck` where it stood and
+  was checked again, and `gap` where it was laid out with another gap than this run's.
+- **Two parts of a plate too near each other are warned of** (`plate.near`), by `cad kit`, and by `cad plates`
+  where it packs or checks a plate. The warning names both parts, how far apart they are and what the printer needs.
+  Each part was looked at alone before, so two parts 0.04 mm apart passed. `cad check` of a plate still does that.
+
+- `mechanism.joined` and `mechanism.finer` in `cad optimise --json`, for a mechanism with a limit or without, and a
+  warning when one without a limit is joined only at corners or comes apart.
+- `mechanism.loose` in `--json`: each loose piece drawn beside a mechanism, with its size and place. A warning names
+  small ones, to be cut out of the part before it is made.
+
+### Printed sizes that moved
+
+- None.
+
+- A beam printed standing up with a captive nut in its bore's place (`"end": "nut"`) takes the largest nut that leaves a
+  line of plastic round its corners, and that line is now your printer's. On a printer whose `line` is 0.46 mm or wider
+  (a 0.6 mm nozzle's 0.62 mm, say), a `2020-generic` beam that was drawn for an M4 nut is drawn for an M3 one. 13 of the
+  kit's 75 profiles take another nut at some width from 0.42 to 1.2 mm. The `beam.end` finding names the nut: check it
+  before you print, and buy the screw it names. At the widths of the kit's printers (0.42 and 0.45 mm) no beam changes.
+- Nothing else. Brackets, gussets and the kit's other printed frame fittings are still drawn for the X1C's figures.
+
+- None.
+
+- Only a flat robust mechanism under a limit that came out in pieces on fine cells, where the second layout is joined:
+  it is a new layout. No other part moves.
+
+- None.
+
+- None.
+
+- None.
+
+### Fixed
+
+- A printer's set whose `name` is not its file's (`rules/mine.json` copied from the X1C's and still named `x1c` inside) is
+  cited by its file, `mine.hole_comp`, and a figure in it written as a sum (`line / 2`) is worked out. The screw and pin
+  checks said `x1c`, and refused the sum.
+- `cad plates` packs a plate again when a new line width changes a printed beam on it.
+- A bearing's seat whose printer gives no number for `hole_comp`, `press` or `slip` is a warning that names the rule. It
+  stopped `cad check`.
+
+- An overlap finding gave the place and size of the whole face two parts also met on. A nut seated on a face, with a pad
+  0.05 mm into it at one side, was said to overlap in a space 10 × 11.254 × 0.05 mm, which is the nut. It now says 1.3 ×
+  6 × 0.05 mm, which is the pad, and where that is. What the parts share that has next to no thickness (under about
+  0.0005 mm) is left out of the place and size. The verdict and the volume are as they were (#1096).
+
+- **`cad plates` and `cad kit` never write over an assembly they did not make.** An assembly of your own, or another
+  assembly's plate, with the next plate's name was replaced with nothing said. The plate now takes the next free number
+  (#998).
+- A plate you copied or renamed to a name of your own is yours: `cad plates` no longer writes over it or removes it
+  when a part changes, nor counts it as a plate.
+- After a change of the project's material, `cad plates` and `cad kit` wrote a plate and then removed it, and stopped on
+  the missing file. The plate is there now.
+- `cad plates` no longer stops with a JavaScript error on a plate that has an item added by hand.
+
+- A failure of `frame.tip` gives the worst case over each edge of the feet, not the first.
+- Where the loads pull a frame up with more than it weighs, `frame.tip` says by how much (`values.lift`), in place of
+  "0 N in all". Where only a brief push does so, that is the warning, and the side push is read without it.
+
+- **A hub pressed on a motor's shaft that passed may now fail, or may warn.** The check measures the hub's wall along
+  rays. A ray through a corner of the bore read a wall of 0 mm, the stress came to NaN, and `shaft.hoop` passed it: "NaN
+  MPa (PLA takes 39 MPa)". A corner is now met once, and the stress is worked out. If yours now fails, give the hub a
+  thicker wall or draw a slide fit (#1080).
+- The same hub gives the same finding however it is turned on the shaft. A D-shaped bore drawn 2.5° round from one of the
+  check's directions read 0.06 mm tighter than it is, and a hub that holds could fail as splitting. Now it does not. The
+  play `shaft.grip` gives is now the play drawn: on the bench's leg it read 0.05 to 0.09 mm, and is 0.1 mm.
+- **A narrow groove or slit in the hub is found on every turn.** The check looked every 5°, so a groove 0.15 mm wide that
+  leaves 0.3 mm of wall failed on some turns and passed on others. It now looks beside every corner of the hub's outline
+  too. A hub with a slit right through its wall now fails `shaft.bore` on every turn, not some: draw it closed. A hub
+  slit to be clamped on is not a press or a slide, so leave its `shaft` fit out (#1080).
+- **A bore a flatted shaft can spin in now fails `shaft.flat`, whatever its shape.** A square or hexagonal bore on a D-shaft
+  passed, and so did a round one with a narrow slot in it, on some turns. Draw the bore with `bore()` in
+  `@rulecad/motors`, or add a grub screw (#1080).
+- A stress that still cannot be worked out is a warning that says why, never a pass.
+- A printer's rule written as a sum (`"hole_comp": { "value": "fit / 2" }` in your own `rules/x1c.json`, where the
+  assembly reads it with `"uses": ["x1c"]`) is worked out in the checks of a shaft's fit, a bearing's seat and a joint's
+  running gap. It was read as text: a press passed at NaN MPa, and a slide fit stopped `cad check` with "x.toFixed is
+  not a function". Where it does not come to a number, `shaft.hoop`, `shaft.slide` and `joint.running` warn and name the
+  rule.
+- `joint.moment` holds two bearings named at one place to their rating where nothing tips them. It passed them at "NaN
+  times over", whatever they were rated for.
+- **A screw's head, a washer or a nut seated on a large part no longer overlaps it by a hair.** With Manifold, a nut on
+  the face of a plate 150 mm wide failed "no parts overlap" by 0.017 mm³, over a depth of about 0.0002
+  mm. The hardware was placed from a copy of the part rounded to a grid that grows with the part, and the overlap
+  check reads the part as it was drawn. Both now read the part as drawn. Nothing is let pass that was not before: a
+  nut drawn 0.02 mm into its part still fails. The hardware's place moves by about a thousandth of a millimetre at
+  most on a plate of 400 mm (#1001).
+- **The screw chosen for a joint no longer depends on how large the part is.** An M5 screw through a 20 mm beam into
+  another's end is an M5x30. On a beam 300 or 500 mm long the same rounding read 20.002 mm and chose an M5x35, and on
+  one 200 or 400 mm long an M5x30. Look at your order list if a screw is chosen for you: a length may move by one step
+  sold, and a figure such as a hole's size by 0.001 mm.
+- `shaft.hoop` gives its stress, the strength and the wall in `values` when it passes too.
+
 ## 0.23.0: a mechanism's push to its limit rests on its surface stress, and one over it is warned of; a part is judged and weighed in its own material
 
 ### Fixed
