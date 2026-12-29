@@ -4,6 +4,9 @@
 // with each value in them given wrong in turn: whatever is thrown must carry a listed code, never a raw JavaScript error.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import mx from '@rulecad/rules/mx.mjs';
 import pico from '@rulecad/rules/pico.mjs';
 import do35 from '@rulecad/rules/do35.mjs';
@@ -29,6 +32,7 @@ const values = (set) => Object.fromEntries(Object.entries(set.rules).map(([key, 
 const chip = (name, x, more = {}) => ({
   name,
   ftype: 'simple_chip',
+  layer: 'top',
   x,
   y: 0,
   pads: [
@@ -523,4 +527,29 @@ test('a sound call with one value in it given wrong is answered, or refused with
   }
   assert.ok(refusals > 3000, `the wrong values are refused (${refusals})`);
   assert.deepEqual(uncoded, []);
+});
+
+test("a picture that can't be drawn leaves no folder behind, and says why", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rulecad-picture-'));
+  try {
+    const json = (await pcb.render(board(), { route })).map((e) => (e.type === 'pcb_smtpad' ? { ...e, layer: -1 } : e));
+    const e = await caught(() => pcb.png(json, path.join(dir, 'made', 'board.png')));
+    assert.deepEqual([e.code, e.field, e.got], ['pcb.input', 'json', json]);
+    assert.match(e.message, /^png: json is a board's Circuit JSON, and what draws it can't read this one: /);
+    assert.ok(e.cause instanceof Error);
+    assert.deepEqual(fs.readdirSync(dir), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a way of routing that can't take the board gives way to the next", async () => {
+  // (one of the autorouter's functions, which is no way of routing: it stopped the build with a JavaScript error)
+  const router = await import('@tscircuit/capacity-autorouter');
+  const pipeline = Object.keys(router).find((k) => typeof router[k] === 'function' && !router[k].prototype);
+  assert.ok(pipeline);
+  const json = await pcb.render(
+    board({ traces: [], nets: { A: ['U1.pin2', 'U2.pin2'] }, autoroute: true, clearance: 0.2, via_pad: 0.8, via_hole: 0.3, pipeline }), // prettier-ignore
+  );
+  assert.ok(json.some((e) => e.type === 'pcb_trace' && e.rulecad_routed));
 });

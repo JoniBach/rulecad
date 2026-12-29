@@ -1,8 +1,9 @@
 // The small helpers @rulecad/fixings, @rulecad/frames and @rulecad/motors share: how a number or a value is said in a
 // message, a finding and a rule in the kit's one shape, a step rounded up to, the printer's and a material's rule sets
-// from what a function was handed. Internal: the three packages import it as @rulecad/fixings/internal, and it may
-// change in any release. Each package keeps the precision its messages always had: mm says three decimals, as
-// fixings and motors always have; frames imports mm2 as its mm, two decimals; fixed says as many as asked.
+// from what a function was handed. Internal: the three packages, and @rulecad/pcb (isNum and shown), import it as
+// @rulecad/fixings/internal, and it may change in any release. Each package keeps the precision its messages always
+// had: mm says three decimals, as fixings and motors always have; frames imports mm2 as its mm, two decimals; fixed
+// says as many as asked.
 import x1c from '@rulecad/rules/x1c.mjs';
 import pla from '@rulecad/rules/pla.mjs';
 import petg from '@rulecad/rules/petg.mjs';
