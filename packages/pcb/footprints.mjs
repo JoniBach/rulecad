@@ -2,7 +2,7 @@
 // A pad is read as a whole board's are (kicad-board.mjs) and made as a clone's are (kicad-pads.mjs), so that one
 // footprint gives the same pads and holes on its own and on a board.
 import { kidOf, kidsOf, notTooLong, opening, padsOf, pegOf, sexpr } from './kicad-board.mjs';
-import { isRing, platedPad, surfacePad } from './kicad-pads.mjs';
+import { bareAsGiven, isRing, platedPad, surfacePad } from './kicad-pads.mjs';
 import { given, listOf, maybe, named, num, object, optionsGiven, pair, refuse } from './given.mjs';
 import { chip, hole, pad } from './parts.mjs';
 
@@ -163,7 +163,7 @@ export function footprint(name, data, x, y, o = {}) {
   optionsGiven(what, o);
   const pads = data.pads.map((p) => {
     const hint = String(p.pin);
-    const bare = { ...(p.paste === false ? { paste: false } : {}), ...(p.other_side ? { other_side: true } : {}) };
+    const bare = bareAsGiven(p);
     if (p.smd && p.points) return { pin: `pin${p.pin}`, smd: true, hint, x: p.x, y: p.y, points: p.points, ...bare };
     if (p.smd) {
       const shape = { ...(p.circle ? { circle: true } : {}), ...(p.corner ? { corner: p.corner } : {}) };

@@ -483,6 +483,32 @@ test('a contact is on its own side read alone too, and on a part on the back', a
   assert.equal(ofType(json, 'pcb_solder_paste').length, 0);
 });
 
+test('a pad whose paste or other_side is neither true nor false is refused by name, from a footprint and from a clone', async () => {
+  const words = /pad pin1: board\.parts\[0\]\.pads\[0\]\.(\w+) is true or false \(got /;
+  // (a rule set is edited by hand: "false" in quotes laid paste on a bare contact, or put it on the other side)
+  for (const [field, value] of [
+    ['paste', 'false'],
+    ['paste', 0],
+    ['other_side', 'false'],
+    ['other_side', 0],
+  ])
+    for (const deg of [0, 30]) {
+      const data = fromKicad(EDGE().replace('(at 0 0)', `(at 0 0 ${deg})`)),
+        circuit = fromKicadPcb(PCB(EDGE().replace('(at 0 0)', `(at 0 0 ${deg})`)));
+      data.pads[0][field] = value;
+      circuit.parts[0].pads[0][field] = value;
+      for (const [from, design] of [
+        ['footprint', board([footprint('J1', data, 0, 0)])],
+        ['clone', { thickness: 1.6, track: 0.25, ...clone(circuit) }],
+      ])
+        await assert.rejects(
+          () => render(design),
+          (e) => e.code === 'pcb.input' && words.exec(e.message)?.[1] === field,
+          `${from}, ${field}: ${JSON.stringify(value)}, turned ${deg}`,
+        );
+    }
+});
+
 test('one pin with bare copper on each side of the board, and no hole, is not one pad: its two sides must be joined', async () => {
   const data = fromKicad(mod('  (pad "1" connect rect (at 0 0) (size 2 2) (layers "*.Cu" "*.Mask"))'));
   const parts = [footprint('J1', data, -6, 0), footprint('R1', data, 6, 0)];

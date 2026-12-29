@@ -24,7 +24,7 @@ and none of it moves. No copper or mask opening moves on any board.
 ### Added
 
 - A pad of a part can say `paste: false` (copper with no solder paste) and `other_side: true` (on the side of the board
-  its part isn't on).
+  its part isn't on). Any other value than true or false is refused, naming the pad.
 
 ### Changed
 
@@ -34,6 +34,10 @@ and none of it moves. No copper or mask opening moves on any board.
   44 more, edge connectors and a card slot, were refused as having no pads, and are now read. The land of a mounting
   hole is one pad with its plated hole, so nothing new has to be joined.
 - The KiCad files write a pad with `paste: false` as a `connect` pad, off the paste layer.
+- The autorouter can't yet be relied on for a contact with another behind it on the other side of the board, whatever net
+  each is on. Most edge connectors have such contacts. `render` may then refuse the board with `pcb.unrouted`, naming
+  the pad. Draw that track yourself (a `path` in the board's `traces`), or keep the source's (`moveGroup` with
+  `{ keep: true }`).
 - One pin with bare copper on both sides of the board and no hole to join them is two pads. On a net, `cad check` fails
   such a board, naming the connection, as the router can't join two pads at one place.
 

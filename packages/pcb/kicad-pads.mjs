@@ -53,13 +53,17 @@ function turnedCopper({ x, y }, w, h, deg, r) {
  *   other_side?: boolean }}
  */
 export function surfacePad(q, turn, at) {
-  const { paste, other_side } = q;
-  return {
-    ...surfaceCopper(q, turn, at),
-    ...(paste === false ? { paste } : {}),
-    ...(other_side ? { other_side } : {}),
-  };
+  return { ...surfaceCopper(q, turn, at), ...bareAsGiven(q) };
 }
+/**
+ * A surface pad's paste and other_side, where its data gives them. They go on as given, right or wrong, so that render
+ * refuses a value that is not true or false (a rule set is edited by hand), and paste is not laid on a bare contact.
+ * @param {{ paste?: boolean, other_side?: boolean }} q
+ */
+export const bareAsGiven = ({ paste, other_side }) => ({
+  ...(paste !== undefined ? { paste } : {}),
+  ...(other_side !== undefined ? { other_side } : {}),
+});
 function surfaceCopper(q, turn, at) {
   if (isRound(q)) return { ...at, w: q.w, h: q.h, circle: true };
   const corner = q.corner ?? (q.shape === 'oval' ? Math.min(q.w, q.h) / 2 : rounded(q));
