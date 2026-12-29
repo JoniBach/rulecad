@@ -36,7 +36,7 @@ export const leastDrill = (e) =>
   e.hole_diameter ??
   (e.hole_width != null && e.hole_height != null ? Math.min(e.hole_width, e.hole_height) : e.hole_width);
 
-// Solder paste: each side of an SMD pad's opening this share of the pad's (an aperture about 10% smaller than its pad, as
+// Solder paste: each side of an SMD pad's opening (of the pad's own shape: paste.mjs) this share of the pad's (an aperture about 10% smaller than its pad, as
 // stencil guides give for ordinary pads: 81% of the area; 0.7, tscircuit's, left 49%)
 export const PASTE = 0.9;
 // Quarter turns, counter-clockwise, as exact cosines and sines (no rounding error in pad positions)
@@ -174,6 +174,7 @@ const RECT = object({
   corner: maybe(from0),
   turn: maybe(num),
 });
+const yesNo = { is: 'true or false', ok: (v) => typeof v === 'boolean' };
 const padShape = (p) => ({
   pin: word,
   hint: maybe(named),
@@ -182,6 +183,7 @@ const padShape = (p) => ({
     : p?.smd
       ? { w: above0, h: above0, corner: maybe(from0) }
       : { hole: above0, rect: maybe(RECT) }),
+  ...(p?.points || p?.smd ? { paste: maybe(yesNo), other_side: maybe(yesNo) } : {}),
 });
 const PINS = listOf(word, "a list of pins (['U1.GND', 'J1.1'])"),
   sizes = (shape, ...keys) => Object.fromEntries(keys.map((k) => [k, maybe(shape)]));

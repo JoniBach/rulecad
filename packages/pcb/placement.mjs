@@ -409,7 +409,7 @@ function islands(circuit, refs) {
         y: q.by,
         w: turned ? q.h : q.w,
         h: turned ? q.w : q.h,
-        layer: q.smd ? p.layer : null,
+        layer: !q.smd ? null : q.other_side ? (p.layer === 'bottom' ? 'top' : 'bottom') : p.layer,
       };
     }),
   );
