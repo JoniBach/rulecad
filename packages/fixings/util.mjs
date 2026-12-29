@@ -1,8 +1,9 @@
 // The small helpers @rulecad/fixings, @rulecad/frames and @rulecad/motors share: how a number or a value is said in a
 // message, a finding and a rule in the kit's one shape, a step rounded up to, the printer's and a material's rule sets
-// from what a function was handed. Internal: the three packages import it as @rulecad/fixings/internal, and it may
-// change in any release. Each package keeps the precision its messages always had: mm says three decimals, as
-// fixings and motors always have; frames imports mm2 as its mm, two decimals; fixed says as many as asked.
+// from what a function was handed. Internal: the three packages, and @rulecad/pcb (isNum and shown), import it as
+// @rulecad/fixings/internal, and it may change in any release. Each package keeps the precision its messages always
+// had: mm says three decimals, as fixings and motors always have; frames imports mm2 as its mm, two decimals; fixed
+// says as many as asked.
 import x1c from '@rulecad/rules/x1c.mjs';
 import pla from '@rulecad/rules/pla.mjs';
 import petg from '@rulecad/rules/petg.mjs';
@@ -55,6 +56,14 @@ export const mm2 = (x) => fixed(x, 2);
  * @param {unknown} x @returns {x is number} whether x is a finite number
  */
 export const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+// A value as JSON, or undefined where it cannot be (a function, a loop of objects)
+const inJson = (v) => {
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return undefined;
+  }
+};
 /**
  * What a function was handed, as a message shows it: undefined as "nothing", NaN and Infinity as themselves (JSON
  * writes them as null), anything else as JSON, cut to 80 characters so a whole rule set handed in by mistake is not
@@ -65,9 +74,9 @@ export const shown = (v) => {
   const s =
     v === undefined
       ? 'nothing'
-      : typeof v === 'number' && !Number.isFinite(v)
+      : typeof v === 'bigint' || (typeof v === 'number' && !Number.isFinite(v))
         ? String(v)
-        : (JSON.stringify(v) ?? String(v));
+        : (inJson(v) ?? (v && typeof v === 'object' ? 'an object it cannot show' : String(v)));
   return s.length > 80 ? `${s.slice(0, 77)}...` : s;
 };
 /**
@@ -88,7 +97,10 @@ export const shown = (v) => {
  * @returns {never}
  */
 export function refuse(code, text, { field, got, ...more }) {
-  throw Object.assign(new Error(text), { code, field, got, ...more });
+  const e = Object.assign(new Error(text), { code, field, got, ...more });
+  // (a stack keeps ten calls: this one is left out, so there is room for the line of the design that asked)
+  Error.captureStackTrace?.(e, refuse);
+  throw e;
 }
 /**
  * A caught refusal's words without the name of the function that refused ("hole: ..." is "..."), for a caller that

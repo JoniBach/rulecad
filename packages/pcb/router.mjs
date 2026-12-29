@@ -3,6 +3,7 @@
 import { SUB, holeSize, smtBounds } from './board-basics.mjs';
 import { layerChanges, routeInput } from './route-input.mjs';
 import { insidePoints, toSegment } from './geometry.mjs';
+import { func, given, maybe, object, reason, refuse } from './given.mjs';
 
 // The autorouter, then repair: its tracks sometimes run too close to, or over, others. Those connections are pulled up and
 // routed again together with every good track fixed in place, up to three rounds, keeping the best (on a board too tight
@@ -239,6 +240,7 @@ let routes = null;
  * @param {{ get: (key: string) => string | undefined, put: (key: string, text: string) => void } | null} store
  */
 export function routeStore(store) {
+  given('routeStore', 'store', store, maybe(object({ get: func, put: func }, 'an object, { get, put }, or null')));
   routes = store;
 }
 async function routeCache(input) {
@@ -358,15 +360,18 @@ export async function loadRouter(
   } catch (e) {
     // (only the router itself missing: a router that is there but fails to load says why, as it is)
     if (e?.code !== 'ERR_MODULE_NOT_FOUND' || !String(e.message).includes(`'${ROUTER}'`)) throw e;
-    throw new Error(
+    refuse(
+      'pcb.router',
       `this board has connections left for the autorouter to draw, and the autorouter isn't installed (it comes separately from @rulecad/pcb): run  ${line}`,
-      { cause: e },
+      { field: ROUTER, got: undefined, cause: e },
     );
   }
   const have = await installed();
   if (have !== want)
-    throw new Error(
+    refuse(
+      'pcb.router',
       `this board has connections left for the autorouter to draw, and the autorouter installed is ${have ? `version ${have}` : 'of a version that cannot be read'}, where @rulecad/pcb draws with version ${want}, the one its boards are checked with: run  ${line}`,
+      { field: ROUTER, got: have },
     );
   return router;
 }
@@ -403,11 +408,10 @@ async function routeOnce(json, toRoute, board, work = null) {
   // (noRouter, on either refusal: a repair must not take it for a connection too tight to route, and carry on
   // without saying)
   if (Number(process.versions.node.split('.')[0]) < 22)
-    throw Object.assign(
-      new Error(
-        `routing a board's remaining connections needs Node 24 or newer, which @rulecad/pcb asks for (this is Node ${process.versions.node}): install a newer Node and build again`,
-      ),
-      { noRouter: true },
+    refuse(
+      'pcb.router',
+      `routing a board's remaining connections needs Node 24 or newer, which @rulecad/pcb asks for (this is Node ${process.versions.node}): install a newer Node and build again`,
+      { field: 'node', got: process.versions.node, noRouter: true },
     );
   const router = await loadRouter().catch((e) => {
     throw Object.assign(e, { noRouter: true });
@@ -415,7 +419,14 @@ async function routeOnce(json, toRoute, board, work = null) {
   const until = work && repairLimits.now() + repairLimits.seconds * 1000; // the safety stop
   for (const name of pipelines) {
     if (!router[name]) continue;
-    const solver = new router[name](srj, { cacheProvider: null, ...(board.effort ? { effort: board.effort } : {}) }); // effort: how hard it searches (1, the router's own)
+    let solver;
+    try {
+      // (effort: how hard it searches: 1, the router's own)
+      solver = new router[name](srj, { cacheProvider: null, ...(board.effort ? { effort: board.effort } : {}) });
+    } catch (e) {
+      tried.push(`${name}: ${reason(e)}`); // (it can't take this board: the next one may)
+      continue;
+    }
     solve(solver, work, until);
     if (solver.failed) {
       tried.push(`${name}: ${solver.error || 'no reason given'}`);
@@ -426,13 +437,15 @@ async function routeOnce(json, toRoute, board, work = null) {
       cache?.write(solver.getOutputSimplifiedPcbTraces());
       return done;
     } catch (e) {
-      tried.push(`${name}: ${e.message}`);
+      tried.push(`${name}: ${reason(e)}`);
     }
   }
-  throw new Error(
+  refuse(
+    'pcb.unrouted',
     tried.length > 1
       ? `the autorouter couldn't route every connection, with any of its pipelines (${tried.join('; ')})`
       : tried[0]?.replace(/^\w+: /, '') || 'the autorouter has none of its pipelines',
+    { field: 'board.nets', got: board.nets },
   );
 }
 
@@ -544,6 +557,10 @@ function routedTraces(solver, srj, json) {
     .flatMap((c) => c.pointsToConnect)
     .filter((p) => !reached.has(pinOf.get(p.pcb_port_id)));
   if (missing.length)
-    throw new Error(`the autorouter left ${missing.length} pads without a track (first: ${missing[0].port_selector})`);
+    refuse(
+      'pcb.unrouted',
+      `the autorouter left ${missing.length} pads without a track (first: ${missing[0].port_selector})`,
+      { field: 'board.nets', got: missing[0].port_selector },
+    );
   return { traces };
 }

@@ -135,14 +135,14 @@ in the repository is what runs.
   `test/findings-shape.test.mjs` fails when a copy differs from the source. A test or filter that looks for faults
   reads `warn` and `fail`, not "anything but `pass`", which would count the notes.
 - Input a library cannot take is refused in one way: `refuse(code, text, { field, got })`, written once in
-  `packages/fea/refuse.mjs` (issue #481). It throws an Error whose message is `text`, in plain words, and which
-  carries for programs the `code` (`'<package>.<what>'`, as `fea.grid`), the `field` refused and the value it `got`. A
-  program branches on the code and the field, never on the words. The lint fails a plain `throw new Error(...)` in every
-  library, and names the helper to use there (`REFUSES` in `eslint.config.mjs`). fea, flexures, topopt, frames and gears
-  throw through fea's own; a library that does not depend on fea has a nearer one, held to the same shape by
-  `test/refusal-shape.test.mjs`: fixings' is in `packages/fixings/util.mjs`, and variables' (`refuse`, from
-  `@rulecad/variables`) serves shapes too. `cad` throws its `CadError` (`packages/cad/lib/errors.mjs`), which carries a
-  code the same way. motors, pcb, model-link, printcheck and smooth still throw plain Errors, each recorded in
+  `packages/fea/refuse.mjs` (issue #481). It throws an Error whose message is `text`, in plain words, and which carries
+  for programs the `code` (`'<package>.<what>'`, as `fea.grid`), the `field` refused and the value it `got`. A program
+  branches on the code and the field, never on the words. The lint fails a plain `throw new Error(...)` in every
+  library, and names the helper to use there (`REFUSES` in `eslint.config.mjs`). fea, flexures, topopt, frames, gears
+  and pcb throw through fea's own; a library that does not depend on fea has a nearer one, held to the same shape by
+  `test/refusal-shape.test.mjs`: fixings' is in `packages/fixings/util.mjs` and serves motors too, and variables'
+  (`refuse`, from `@rulecad/variables`) serves shapes. `cad` throws its `CadError` (`packages/cad/lib/errors.mjs`),
+  which carries a code the same way. model-link, printcheck and smooth still throw plain Errors, each recorded in
   `eslint-suppressions.json`: a package of these moves onto a code when it is next changed.
 - Every code, a finding's or a refusal's, is listed in its package's `codes.mjs` with what it means and what to do
   about it (issue #503). `node scripts/codes.mjs` fails on a code the source gives that the list lacks, or one the

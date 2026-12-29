@@ -2,6 +2,7 @@
 // moved is still the source's circuit (sameCircuit).
 import { r4, turnOf, unionFind } from './geometry.mjs';
 import { finding } from './board-finding.mjs';
+import { circuitGiven, circuitWith, given, listOf, maybe, num, object, optionsGiven, word } from './given.mjs';
 
 // A cloned through-hole pad's rectangle round its hole ({ outer, rect }), turned by turn (degrees, the pad's own and,
 // for a part at another angle, the part's): a quarter turn swaps its sides (and its slot's); any other angle is kept
@@ -25,6 +26,16 @@ function clonedRect(q, corner, turn, offset) {
   };
 }
 
+// What clone reads of a circuit: a pad's turn too, but for a round one on its hole, and clone's options
+const CLONE = circuitWith({
+  part: 'x y rotation',
+  pad: (q) =>
+    !q.smd && (q.castellated || (q.w === q.h && !q.hole_offset && !q.hole_size && !/rect$/.test(q.shape)))
+      ? 'pin x y w h'
+      : 'pin x y w h angle',
+  all: 'parts nets',
+});
+const CLONED = { planes: maybe(listOf(word, "a list of nets (['GND'])")), layers: maybe(num) };
 /**
  * A circuit's parts and nets (fromKicadPcb's, kept in a rule set) for a board, each part where the source put it: put
  * them in board.parts and board.nets. o.planes: nets left out of the routing, for planes to join (default: the nets
@@ -38,6 +49,12 @@ function clonedRect(q, corner, turn, offset) {
  * @param {object} circuit @param {{ planes?: string[], layers?: number }} [o]
  */
 export function clone(circuit, o = {}) {
+  given('clone', 'circuit', circuit, CLONE);
+  optionsGiven('clone', o, CLONED);
+  return cloned(circuit, o);
+}
+// The same with nothing checked, for sameCircuit, which reads its nets
+function cloned(circuit, o) {
   const inner = (l) => /^In\d+\.Cu$/.test(l),
     layers = o.layers ?? circuit.layers ?? 2;
   const planes =
@@ -195,6 +212,15 @@ export function clone(circuit, o = {}) {
     notes.push(
       `castellated pads on ${plural(castellated, 'part', 'parts')}: half holes on the board's edge, which the fab cuts through (an option when ordering)`,
     );
+  // (its hole is round here, wide enough for the whole slot)
+  const slots = [
+    ...circuit.parts.flatMap((p) => (p.holes || []).map((h) => ({ of: p.ref, ...h }))),
+    ...(circuit.holes || []).map((h) => ({ of: 'the board', ...h })),
+  ].filter((h) => h.slot);
+  if (slots.length)
+    notes.push(
+      `unplated slots are drilled here as round holes as wide as the slot is long: ${slots.map((h) => `${h.of}'s ${h.slot.join(' x ')} mm as ${h.d} mm`).join(', ')}`,
+    );
   if (dropped.size)
     notes.push(
       `${dropped.size} pins with no pad left on this board are out of their nets: ${[...dropped].slice(0, 5).join(', ')}`,
@@ -233,6 +259,7 @@ export function clone(circuit, o = {}) {
   };
 }
 
+const IDS = listOf(word, 'a list of ports');
 /**
  * Does the board join exactly the pins the circuit joins? Each of the circuit's nets (but planes) must be one group of
  * pins on the board, with no other net's pins in it. Findings as checks() gives them ({ level, text, code, values }):
@@ -240,8 +267,26 @@ export function clone(circuit, o = {}) {
  * @param {object[]} json Circuit JSON (render's) @param {object} circuit @param {{ planes?: string[] }} [o]
  */
 export function sameCircuit(json, circuit, o = {}, added = []) {
+  const what = 'sameCircuit';
+  circuitGiven(what, json, { board: false });
+  given(what, 'circuit', circuit, circuitWith({ pad: 'pin', all: 'parts nets' }));
+  optionsGiven(what, o, CLONED);
+  given(
+    what,
+    'added',
+    added,
+    listOf(object({ pin: word, net: word, joins: maybe(listOf(word)) }), 'a list of the pins added'),
+  );
+  added.forEach((a, i) => {
+    const known = circuit.nets[a.net] || added.slice(0, i).some((b) => b.net === a.net);
+    if (!known) given(what, `added[${i}].joins`, a.joins, listOf(word, 'a list of the pins its new net joins'));
+  });
+  json.forEach((e, i) => {
+    if (e.type === 'source_trace')
+      given(what, `json[${i}].connected_source_port_ids`, e.connected_source_port_ids, IDS);
+  });
   const onBoard = new Set(json.filter((e) => e.type === 'source_net').map((e) => e.name)); // nets the board has planes for
-  const left = { ...clone(circuit, o).nets },
+  const left = { ...cloned(circuit, o).nets },
     all = { ...circuit.nets };
   for (const a of added) {
     if (!all[a.net]) left[a.net] = true;

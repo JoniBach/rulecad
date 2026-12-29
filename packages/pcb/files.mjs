@@ -3,6 +3,40 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { kicadRules, kicadSourceEdge, sourceErrors } from './check-context.mjs';
+import {
+  above0,
+  circuitGiven,
+  given,
+  listOf,
+  maybe,
+  num,
+  object,
+  optionsGiven,
+  reason,
+  refuse,
+  sourceGiven,
+  word,
+} from './given.mjs';
+
+// The files' writers (tscircuit's) read more of a board's Circuit JSON than pcb does: one that stops on an element is
+// said as the board's, with what the writer said, and is the refusal's cause. (An error with a code of its own, such as
+// a package that isn't installed or a file that can't be written, is passed on as it is)
+async function written(what, json, write) {
+  try {
+    return await write();
+  } catch (e) {
+    if (e?.code) throw e;
+    refuse(
+      'pcb.input',
+      `${what}: json is a board's Circuit JSON, and what draws it can't read this one: ${reason(e)}`,
+      {
+        field: 'json',
+        got: json,
+        cause: e,
+      },
+    );
+  }
+}
 
 // The fab files: Gerbers (KiCad's Protel names, which JLCPCB reads), drill files, BOM and placement -> { name: text }
 const PROTEL = {
@@ -23,7 +57,13 @@ const PROTEL = {
  *   from, whose own design-rule errors are said, not failed
  * @returns {Promise<Record<string, string>>} file name to text
  */
-export async function fabFiles(json, name, { source } = {}) {
+export async function fabFiles(json, name, o = {}) {
+  circuitGiven('fabFiles', json);
+  given('fabFiles', 'name', name, word);
+  sourceGiven('fabFiles', optionsGiven('fabFiles', o)?.source);
+  return written('fabFiles', json, () => fab(json, name, o.source));
+}
+async function fab(json, name, source) {
   // Rounded pads and slots are more than the Gerber writer draws: it plots a rounded pad square, so its corners reach
   // into a plane cut round the true shape, and it can't drill a slot. KiCad plots those boards, and checks the very copper
   // it plots first; without KiCad they aren't made at all
@@ -34,8 +74,10 @@ export async function fabFiles(json, name, { source } = {}) {
       allow: kicadSourceEdge(json, source),
     });
     if (!made)
-      throw new Error(
+      refuse(
+        'pcb.fab',
         'this board has slotted holes, or rounded pads beside a copper plane: its fab files need KiCad (install it, or name kicad-cli in KICAD_CLI)',
+        { field: 'json', got: json },
       );
     const { convertCircuitJsonToPickAndPlaceCsv } = await import('circuit-json-to-pnp-csv');
     return { ...made, [`${name}-bom.csv`]: bom(json), [`${name}-cpl.csv`]: convertCircuitJsonToPickAndPlaceCsv(json) };
@@ -94,7 +136,15 @@ function bom(json) {
  *   as the source has them; source: the board a clone was made from
  * @returns {Promise<Record<string, string>>} file name to text
  */
-export async function kicadFiles(json, name, { clearance, track, edgeExempt: exempt, source } = {}) {
+export async function kicadFiles(json, name, o = {}) {
+  circuitGiven('kicadFiles', json);
+  given('kicadFiles', 'name', name, word);
+  const exempt = maybe(listOf(object({ ref: word, edge: num }, 'a part and its edge, { ref, edge }')));
+  optionsGiven('kicadFiles', o, { clearance: maybe(num), track: maybe(num), edgeExempt: exempt });
+  sourceGiven('kicadFiles', o.source);
+  return written('kicadFiles', json, () => kicad(json, name, o));
+}
+async function kicad(json, name, { clearance, track, edgeExempt: exempt, source }) {
   const edgeExempt = exempt ?? kicadRules(json, await sourceErrors(json, source)).edgeExempt;
   const { CircuitJsonToKicadPcbConverter, CircuitJsonToKicadSchConverter } = await import('circuit-json-to-kicad');
   const { kicadNets, patchKicadPcb, kicadProject } = await import('./kicad.mjs');
@@ -117,11 +167,13 @@ export async function kicadFiles(json, name, { clearance, track, edgeExempt: exe
  * choice inside it (Board: both sides, front, back).
  */
 export async function views(json) {
+  circuitGiven('views', json);
   const { convertCircuitJsonToPcbSvg, convertCircuitJsonToSchematicSvg } = await import('circuit-to-svg');
-  return [
+  const drawn = await written('views', json, () => [
     ['Board: both sides', convertCircuitJsonToPcbSvg(json)], // the model page makes front and back from its layers
     ['Schematic', convertCircuitJsonToSchematicSvg(json)],
-  ].map(([name, svg]) => [name, light(svg)]);
+  ]);
+  return drawn.map(([name, svg]) => [name, light(svg)]);
 }
 
 /**
@@ -132,6 +184,7 @@ export async function views(json) {
  * @param {string} svg @returns {string}
  */
 export function light(svg) {
+  given('light', 'svg', svg, { is: "a drawing's text", ok: (v) => typeof v === 'string' });
   const round = (v) => v.replace(/-?\d+\.\d{3,}/g, (n) => String(Math.round(Number(n) * 100) / 100));
   return svg
     .replace(/ data-(?!pcb-layer=)[\w-]+="[^"]*"/g, '')
@@ -144,13 +197,19 @@ export function light(svg) {
  * The schematic drawn as a PNG image, width pixels wide, written to the file out.
  */
 export async function schematicPng(json, out, width = 1600) {
-  const { convertCircuitJsonToSchematicSvg } = await import('circuit-to-svg'),
-    { Resvg } = await import('@resvg/resvg-js');
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(
-    out,
-    new Resvg(convertCircuitJsonToSchematicSvg(json), { fitTo: { mode: 'width', value: width } }).render().asPng(),
+  const { convertCircuitJsonToSchematicSvg } = await import('circuit-to-svg');
+  return picture('schematicPng', json, out, width, convertCircuitJsonToSchematicSvg);
+}
+async function picture(what, json, out, width, svg) {
+  circuitGiven(what, json);
+  given(what, 'out', out, { is: "a file's name", ok: word.ok });
+  given(what, 'width', width, above0);
+  const { Resvg } = await import('@resvg/resvg-js');
+  const image = await written(what, json, () =>
+    new Resvg(svg(json), { fitTo: { mode: 'width', value: width } }).render().asPng(),
   );
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, image);
   return out;
 }
 
@@ -160,12 +219,6 @@ export async function schematicPng(json, out, width = 1600) {
  * written to the file out.
  */
 export async function png(json, out, width = 1600) {
-  const { convertCircuitJsonToPcbSvg } = await import('circuit-to-svg'),
-    { Resvg } = await import('@resvg/resvg-js');
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(
-    out,
-    new Resvg(convertCircuitJsonToPcbSvg(json), { fitTo: { mode: 'width', value: width } }).render().asPng(),
-  );
-  return out;
+  const { convertCircuitJsonToPcbSvg } = await import('circuit-to-svg');
+  return picture('png', json, out, width, convertCircuitJsonToPcbSvg);
 }

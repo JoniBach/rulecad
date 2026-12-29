@@ -1,7 +1,7 @@
-// How the kit's libraries refuse what they are given, written once (issue #481): @rulecad/fea, @rulecad/flexures and
-// @rulecad/topopt all throw through refuse(), so a program can tell what was refused and why without reading the
-// words. fea.mjs offers both functions; flexures and topopt import them from '@rulecad/fea'. It imports nothing, so it
-// runs anywhere.
+// How the kit's libraries refuse what they are given, written once (issue #481): @rulecad/fea, @rulecad/flexures,
+// @rulecad/topopt, @rulecad/frames, @rulecad/gears and @rulecad/pcb all throw through refuse(), so a program can tell
+// what was refused and why without reading the words. fea.mjs offers both functions; the others import them from
+// '@rulecad/fea'. It imports nothing, so it runs anywhere.
 
 // The most of a value a message shows, in characters: a grid or a system handed in wrong is thousands
 const SHOWN = 200;
@@ -46,5 +46,8 @@ export function said(v) {
  * @returns {never}
  */
 export function refuse(code, text, { field, got, ...more }) {
-  throw Object.assign(new Error(text), { code, field, got, ...more });
+  const e = Object.assign(new Error(text), { code, field, got, ...more });
+  // (a stack keeps ten calls: this one is left out, so there is room for the line of the design that asked)
+  Error.captureStackTrace?.(e, refuse);
+  throw e;
 }

@@ -1,5 +1,6 @@
 // The board as the autorouter is given it (routeInput): obstacles, the connections to route and the room to route them
 // in; and where a routed track changes layer (layerChanges).
+import { refuse } from './given.mjs';
 import { holeSize, smtBounds, strips } from './board-basics.mjs';
 
 // The connections the rules don't draw, routed by tscircuit's capacity autorouter around everything already on the
@@ -252,8 +253,10 @@ export function layerChanges(route, holes) {
       return inSquare(at, h, r) && inSquare(p.end, h, r);
     });
     if (!hole)
-      throw new Error(
+      refuse(
+        'pcb.unrouted',
         `the autorouter ran a track through a part at (${at.x.toFixed(2)}, ${at.y.toFixed(2)}) mm: move the parts apart or give it more room`,
+        { field: 'board.parts', got: { x: at.x, y: at.y } },
       );
     const width = p.width ?? pieces.at(-1).at(-1)?.width;
     pieces

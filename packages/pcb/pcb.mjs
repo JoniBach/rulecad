@@ -17,6 +17,7 @@
 //   checks-make.mjs   the checks on silkscreen, drills, the board's shape, price, wiring, KiCad and a clone's source
 //   checks.mjs        the board checks in the order they run (BOARD_CHECKS), and checks()
 //   files.mjs         the files a fab needs, KiCad's files, and pictures of the board
+//   given.mjs         what each function is handed, checked before it is read: a refusal's code, field and value
 //   geometry.mjs      the board's own small geometry (the shared helpers come from @rulecad/fea/geom)
 // circuit.mjs builds a board's Circuit JSON, over board-basics, kept, planes, schematic, route-input, router and repair.
 // grid and mount are keyGrid's and mountHole's old names, kept for one release (#490)

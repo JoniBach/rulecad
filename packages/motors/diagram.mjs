@@ -1,6 +1,6 @@
 // A motor's curve as a drawing: torque against speed, what it does at each speed, and where an assembly works it.
 import { motorModel, performance } from './motors.mjs';
-import { mm2 as mm } from '@rulecad/fixings/internal';
+import { isNum, mm2 as mm, refuse, shown } from '@rulecad/fixings/internal';
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
@@ -13,7 +13,20 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
  */
 export function torqueCurve(m, o = {}) {
   if (typeof m === 'string') m = motorModel(m); // a name in the catalogue, as every motors function takes one (#490)
+  if (o === null)
+    refuse('motors.input', 'torqueCurve: its options are an object, { ratio, at, ... }, or left out (got null)', {
+      field: 'o',
+      got: o,
+    });
   const { supply, ratio = 1, efficiency = 1, at, width = 640, height = 380 } = o;
+  for (const [k, v] of Object.entries({ width, height }))
+    if (!(isNum(v) && v > 0))
+      refuse('motors.input', `torqueCurve: ${k} is a number of pixels above 0 (got ${shown(v)})`, { field: k, got: v });
+  if (at?.load != null && !(isNum(at.load) && at.load >= 0))
+    refuse('motors.input', `torqueCurve: at.load is a torque in N m, 0 or more (got ${shown(at.load)})`, {
+      field: 'at.load',
+      got: at.load,
+    });
   const ask = (speed) => performance(m, { speed, ratio, efficiency, ...(supply != null ? { supply } : {}) });
   const first = ask(0),
     limit = first.limit,

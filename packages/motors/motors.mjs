@@ -27,6 +27,7 @@ import {
   OUT as LIP,
   passOn,
   reason,
+  refuse,
   rethrowUnloaded,
 } from '@rulecad/fixings/internal';
 
@@ -99,36 +100,81 @@ const D = (k) => DEFAULTS[k].value;
 export const MOTOR_TYPES = Object.freeze(['stepper', 'dc', 'servo', 'brushless']);
 const typesSaid = `${MOTOR_TYPES.slice(0, -1).join(', ')} or ${MOTOR_TYPES.at(-1)}`;
 
-function positive(what, k, v) {
-  if (!(isNum(v) && v > 0)) throw new Error(`${what}: ${k} is a number above 0 (got ${shown(v)})`);
+// (field: the input's own name, where the words call it something else)
+function positive(what, k, v, field = k) {
+  if (!(isNum(v) && v > 0))
+    refuse('motors.input', `${what}: ${k} is a number above 0 (got ${shown(v)})`, { field, got: v });
   return v;
 }
 // A changed figure, held to what its rule is: a number in a unit is a number above 0 (a length may be 0: a part that
 // is not there), a count with no unit is a whole number of 0 or more, and a word is one of the words the rule takes
 function figureFits(what, n, f) {
   const v = f.value,
+    at = { field: n, got: v },
     // (type's words are checked once the model is built: the vocabulary's list holds bearings' types too)
     choice = n === 'type' ? null : vocabulary.fields[n]?.choice;
   if (f.unit != null && f.unit !== '') {
     const zero = f.unit === 'mm';
     if (!(isNum(v) && (v > 0 || (zero && v === 0))))
-      throw new Error(`${what}: ${n} is a number ${zero ? '0 or above' : 'above 0'} ${f.unit} (got ${shown(v)})`);
+      refuse(
+        'motors.input',
+        `${what}: ${n} is a number ${zero ? '0 or above' : 'above 0'} ${f.unit} (got ${shown(v)})`,
+        at,
+      );
   } else if (f.unit === '') {
     if (!(Number.isInteger(v) && v >= 0))
-      throw new Error(`${what}: ${n} is a whole number, 0 or more (got ${shown(v)})`);
-  } else if (typeof v !== 'string' || !v.trim()) throw new Error(`${what}: ${n} is a word (got ${shown(v)})`);
+      refuse('motors.input', `${what}: ${n} is a whole number, 0 or more (got ${shown(v)})`, at);
+  } else if (typeof v !== 'string' || !v.trim())
+    refuse('motors.input', `${what}: ${n} is a word (got ${shown(v)})`, at);
   else if (choice && !choice.includes(v))
-    throw new Error(`${what}: ${n} is one of ${choice.join(', ')} (got ${shown(v)})`);
+    refuse('motors.input', `${what}: ${n} is one of ${choice.join(', ')} (got ${shown(v)})`, at);
   else if (/_(thread|screw)$/.test(n) && !threads().includes(v))
-    throw new Error(`${what}: ${n} is a thread, one of ${threads().join(', ')} (got ${shown(v)})`);
+    refuse('motors.input', `${what}: ${n} is a thread, one of ${threads().join(', ')} (got ${shown(v)})`, at);
 }
 // A motor's model, or one from the catalogue by name, as fixings takes a thread by name: mountModel('nema17', ...)
 // reads the same as mountModel(motorModel('nema17'), ...). A name not in the catalogue is refused as motorModel refuses it
 function isModel(what, m) {
   if (typeof m === 'string') return motorModel(m);
   if (!m || m.kind !== 'motor')
-    throw new Error(`${what}: give a motor's model (motorModel) or its name in the catalogue, not ${shown(m)}`);
+    refuse('motors.kind', `${what}: give a motor's model (motorModel) or its name in the catalogue, not ${shown(m)}`, {
+      field: 'm',
+      got: m,
+    });
   return m;
+}
+// The numbers of a model that a function is about to read, by part: { shaft: ['diameter'] }. A model changed by hand, or
+// made from a rule set of your own with a figure left out, is refused by the first that is no number. Only what is
+// read is asked for: a rule set that gives the mounting alone still makes a mount
+const isPoint = (p) => Array.isArray(p) && p.length >= 2 && isNum(p[0]) && isNum(p[1]);
+function reads(what, m, parts) {
+  const wants = (ok, k, want, got) => {
+    if (!ok)
+      refuse('motors.input', `${what}: the model's ${k} is ${want}, as motorModel gives it (got ${shown(got)})`, {
+        field: `m.${k}`,
+        got,
+      });
+  };
+  for (const [part, keys] of Object.entries(parts)) {
+    const has = m[part];
+    wants(has && typeof has === 'object', part, 'an object', has);
+    for (const k of keys)
+      if (k === 'centre') wants(isPoint(has.centre), 'body.centre', 'a point, [x, y]', has.centre);
+      else if (k === 'holes') {
+        wants(Array.isArray(has.holes), 'mount.holes', 'a list of points, [x, y]', has.holes);
+        has.holes.forEach((p, i) => wants(isPoint(p), `mount.holes[${i}]`, 'a point, [x, y]', p));
+      } else if (part === 'shaft' && (k === 'diameter' || (k === 'across' && has.flats)))
+        wants(isNum(has[k]) && has[k] > 0, `shaft.${k}`, 'a number above 0', has[k]);
+      else wants(isNum(has[k]) && has[k] >= 0, `${part}.${k}`, 'a number, 0 or more', has[k]);
+  }
+}
+// The boolean operations a solid is drawn with: JSCAD's, or a design's own (v.ops)
+function isOps(what, ops, ...names) {
+  for (const k of names)
+    if (typeof ops?.[k] !== 'function')
+      refuse('motors.input', `${what}: ops is the design's v.ops, with its ${names.join(' and ')}, or left out`, {
+        field: 'ops',
+        got: ops,
+      });
 }
 
 /** @returns {string[]} the names of the motors in the catalogue */
@@ -160,16 +206,21 @@ function setAndVariant(what, which) {
       name = ALIASES[k];
     if (!name) {
       const guess = nearest(k, Object.keys(ALIASES));
-      throw new Error(
+      refuse(
+        'motors.name',
         `${what}: no motor "${which}"${didYouMean(guess, ALIASES[guess?.[1]])}. There are: ${motors().join(', ')}. ` +
           'For another motor, hand in a rule set of your own in the same names',
+        { field: 'which', got: which },
       );
     }
     set = catalogue.SETS[name]; // (refused with rules.not-loaded until it is loaded: await motors.load([name]))
     variant = Object.entries(set.variants || {}).find(([v]) => key(v) === k)?.[1] ?? null;
   }
   if (!set || typeof set !== 'object' || !set.rules)
-    throw new Error(`${what}: give a motor's name (${motors().join(', ')}) or a rule set, not ${shown(which)}`);
+    refuse('motors.input', `${what}: give a motor's name (${motors().join(', ')}) or a rule set, not ${shown(which)}`, {
+      field: 'which',
+      got: which,
+    });
   return { set, variant };
 }
 
@@ -181,16 +232,43 @@ function figuresOf(what, set, variant, change) {
   for (const [n, c] of Object.entries(change)) {
     if (!figures[n]) {
       const guess = nearest(n, Object.keys(figures));
-      throw new Error(`${what}: ${set.name} has no figure "${n}"${didYouMean(guess, guess?.[1])}`);
+      refuse('motors.name', `${what}: ${set.name} has no figure "${n}"${didYouMean(guess, guess?.[1])}`, {
+        field: n,
+        got: c,
+      });
     }
     figures[n] =
       typeof c === 'object' && c
         ? { ...figures[n], ...c }
         : { ...figures[n], value: c, kind: 'given', source: 'given to motorModel' };
-    if (figures[n].value == null) throw new Error(`${what}: ${n} needs a value (got ${shown(c)})`);
+    if (figures[n].value == null)
+      refuse('motors.input', `${what}: ${n} needs a value (got ${shown(c)})`, { field: n, got: c });
     figureFits(`${what}: ${set.name}`, n, figures[n]);
   }
   return figures;
+}
+
+// The figures a model is worked out from as numbers. The ones changed are held to their rules above; a rule set of your
+// own is held to this: what it gives for one of them is a number, and none but the boss's offset is below 0. (The body's
+// width and depth and the shaft's diameter have to be there and above 0: motorModel asks for those itself)
+const MEASURED = [
+  ...['body_length', 'body_top', 'body_corner'],
+  ...['boss_diameter', 'boss_height', 'boss_offset'],
+  ...['shaft_length', 'shaft_flats', 'shaft_flat_across', 'shaft_flat_length'],
+  ...['mount_hole_spacing', 'mount_hole_depth', 'mount_hole_diameter', 'mount_ear_radius', 'mount_ear_thickness'],
+  ...['mount_tab_length', 'mount_tab_thickness', 'cable_width', 'cable_reach'],
+  ...['mass', 'ratio', 'range', 'step_angle'],
+];
+function measuredFigures(what, set, figures) {
+  for (const n of MEASURED) {
+    const v = figures[n]?.value;
+    if (v != null && !(isNum(v) && (v >= 0 || n === 'boss_offset')))
+      refuse(
+        'motors.input',
+        `${what}: ${set.name}: ${n} is a number${n === 'boss_offset' ? '' : ', 0 or more'} (got ${shown(v)})`,
+        { field: n, got: v },
+      );
+  }
 }
 
 // A gear motor with another gearbox: torque goes up with the ratio and speed down, unless you've given them too
@@ -231,22 +309,32 @@ const mountHoles = (pattern, [cx, cy], spacing) =>
  */
 export function motorModel(which, change = {}) {
   const what = 'motorModel';
+  if (change === null)
+    refuse('motors.input', `${what}: change is an object, { figure: value }, or left out (got null)`, {
+      field: 'change',
+      got: change,
+    });
   const { set, variant } = setAndVariant(what, which),
     figures = figuresOf(what, set, variant, change);
+  measuredFigures(what, set, figures);
   otherGearbox(figures, set, change);
   const v = (n, fallback) => figures[n]?.value ?? fallback;
   const type = v('type');
-  if (!MOTOR_TYPES.includes(type)) throw new Error(`${what}: ${set.name}: type is ${typesSaid} (got ${shown(type)})`);
+  if (!MOTOR_TYPES.includes(type))
+    refuse('motors.input', `${what}: ${set.name}: type is ${typesSaid} (got ${shown(type)})`, {
+      field: 'type',
+      got: type,
+    });
   const shape = v('body_shape'),
     round = shape === 'round',
     width = round ? v('body_diameter') : v('body_width'),
     depth = round || shape === 'square' ? width : v('body_depth', width);
-  for (const [k, x] of [
-    ["the body's width", width],
-    ["the body's depth", depth],
-    ["the shaft's diameter", v('shaft_diameter')],
+  for (const [k, x, rule] of [
+    ["the body's width", width, round ? 'body_diameter' : 'body_width'],
+    ["the body's depth", depth, 'body_depth'],
+    ["the shaft's diameter", v('shaft_diameter'), 'shaft_diameter'],
   ])
-    positive(`${what}: ${set.name}`, k, x);
+    positive(`${what}: ${set.name}`, k, x, rule);
   const tab = v('mount_tab_length', 0),
     off = v('boss_offset', 0),
     centre = tab ? [-off, 0] : [0, -off];
@@ -408,7 +496,6 @@ function steppedBore(d, flats, across, z0, z1, z2) {
  * @returns {object} a JSCAD solid
  */
 export function motor(m, ops = booleans) {
-  m = isModel('motor', m);
   const { body, shaft } = motorParts(m, ops);
   return shaft ? closed(ops.union(body, shaft)) : body;
 }
@@ -420,6 +507,15 @@ export function motor(m, ops = booleans) {
  */
 export function motorParts(m, ops = booleans) {
   m = isModel('motor', m);
+  reads('motor', m, {
+    body: ['width', 'depth', 'length', 'top', 'corner', 'centre'],
+    boss: ['diameter', 'height'],
+    shaft: ['diameter'],
+    mount: ['ear', 'earThickness', 'tab', 'tabThickness', 'diameter', 'holes'],
+  });
+  // (a rule set with no shaft_length is drawn with no shaft)
+  if (m.shaft.length) reads('motor', m, { shaft: ['length', 'flats', 'across', 'flatLength', 'base', 'tip'] });
+  isOps('motor', ops, 'union', 'subtract');
   const { body, boss, shaft, mount: h } = m,
     [cx, cy] = body.centre,
     parts = [];
@@ -454,6 +550,12 @@ export function motorParts(m, ops = booleans) {
     rod = null;
   if (m.type === 'brushless') solid = ops.subtract(solid, disc(shaft.diameter, low - 1, high + 1));
   else if (shaft.length) {
+    if (shaft.flats && shaft.across > shaft.diameter)
+      refuse(
+        'motors.fit',
+        `motor: ${m.name}'s shaft is ${shaft.diameter} mm across (shaft_diameter), and ${shaft.across} mm across its flat (shaft_flat_across), which is cut from it, so is no more than that: give both`,
+        { field: 'm.shaft.across', got: shaft.across },
+      );
     const flatFrom = shaft.flats ? shaft.tip - shaft.flatLength : shaft.tip,
       rods = [];
     if (flatFrom > shaft.base) rods.push(disc(shaft.diameter, shaft.base, flatFrom));
@@ -483,6 +585,15 @@ function printerOf(p) {
     line: p?.line ?? x1c.rules.line.value,
   };
 }
+// Its clearances are numbers, where it gives them
+function soundPrinter(what, p) {
+  for (const k of ['fit', 'hole_comp', 'layer', 'line'])
+    if (p?.[k] != null && !isNum(p[k]))
+      refuse('motors.input', `${what}: the printer's ${k} is a number, in mm (got ${shown(p[k])})`, {
+        field: `printer.${k}`,
+        got: p[k],
+      });
+}
 const an = (thread) => `${/^(M|8-)/.test(thread) ? 'an' : 'a'} ${thread}`;
 // The screw that holds a motor, from @rulecad/fixings: on the thread its holes are tapped (a stepper's face), else the
 // one asked for, else the size its plain holes take. A screw asked for by its whole name ('M3x8 cap') brings its length
@@ -498,20 +609,30 @@ function screwOf(what, m, said) {
       }
     };
   if (said != null && (typeof said !== 'string' || !said.trim()))
-    throw new Error(
+    refuse(
+      'motors.input',
       `${what}: screw is a screw's name ('M3', or 'M3x8 cap' with its length and head), not ${shown(said)}`,
+      { field: 'screw', got: said },
     );
   const asked = said == null ? null : made(said);
   if (asked && asked.item !== 'thread' && asked.item !== 'screw')
-    throw new Error(
+    refuse(
+      'motors.input',
       `${what}: screw is a screw's name ('M3', or 'M3x8 cap' with its length and head), and "${said}" is ${asked.item === 'insert' ? 'an' : 'a'} ${asked.item}`,
+      { field: 'screw', got: said },
     );
   const thread = h.thread ?? asked?.thread ?? (h.diameter >= 4 ? 'M4' : h.diameter >= 3 ? 'M3' : 'M2');
   if (h.thread && asked && asked.thread !== h.thread)
-    throw new Error(
+    refuse(
+      'motors.fit',
       `${what}: ${m.name}'s holes are tapped ${h.thread} (${m.name}.mount_hole_thread), so ${an(asked.thread)} screw does not go in them: give ${h.thread}, or leave screw out`,
+      { field: 'screw', got: said },
     );
-  if (!threads().includes(thread)) throw new Error(`${what}: no screw "${thread}" (${threads().join(', ')})`);
+  if (!threads().includes(thread))
+    refuse('motors.name', `${what}: no screw "${thread}" (${threads().join(', ')})`, {
+      field: 'mount_hole_thread',
+      got: thread,
+    });
   return asked?.item === 'screw' ? asked : made(`${thread} cap`);
 }
 // The engagement rule a screw in a motor's tapped hole is held to: the least any metal is given, as the motor's own
@@ -521,7 +642,7 @@ const LEAST = engagementSet.rules.steel;
 // How the mount prints (mount.printable): the pose it is drawn for, and whether anything in it needs supports there.
 // sunk: the screw heads are counterbored; pocket: the boss's pocket, where the motor has a boss; seat: outer face
 // down, how deep a counterbore goes with its 45° cone, and the plate it has to fit in
-function printPose(f, m, { pose, roof, recess, sunk, pocket, plate, seat }) {
+function printPose(f, m, { pose, roof, recess, sunk, pocket, inShaft, plate, seat }) {
   const { body } = m;
   if (m.mount.side === -1) {
     f(
@@ -565,7 +686,9 @@ function printPose(f, m, { pose, roof, recess, sunk, pocket, plate, seat }) {
       ? `the boss's pocket ends in a 45° cone ${roof.rise} mm high, ` +
         (roof.through ? `running out of the far face ${roof.top} mm across` : 'closing on the shaft hole')
       : pocket
-        ? "the boss's pocket goes right through the plate, so nothing is over it"
+        ? inShaft
+          ? "the shaft's hole is as wide as the boss's pocket, so nothing is over it"
+          : "the boss's pocket goes right through the plate, so nothing is over it"
         : 'there is no boss pocket to roof') +
     (sunk ? ", and the screw heads' counterbores open upward" : '');
   if (recess) {
@@ -650,9 +773,13 @@ function cutSizes(m, pr, clear, seat) {
 
 // Printed motor face down, the boss's pocket opens onto the bed: its roof is a 45° cone in to the shaft hole, or
 // out of the far face where the plate is thinner than that, never a flat ring with nothing under it. A plate no
-// thicker than the pocket is deep has no roof to cone: the pocket is a hole right through it (mount.plate fails)
-function roofOf({ pocket, pocketDepth, shaftHole }, plate, pose, side) {
+// thicker than the pocket is deep has no roof to cone: the pocket is a hole right through it (mount.plate fails). Nor
+// has a pocket no wider than the shaft's hole (inShaftHole), which goes on through the plate over all of it
+const inShaftHole = ({ pocket, shaftHole }) => pocket - shaftHole < 1e-3;
+function roofOf(cuts, plate, pose, side) {
+  const { pocket, pocketDepth, shaftHole } = cuts;
   if (!pocket || !pocketDepth || pose !== 'motor' || side !== 1 || !(plate > pocketDepth + 1e-9)) return null;
+  if (inShaftHole(cuts)) return null;
   return {
     rise: r3(Math.min((pocket - shaftHole) / 2, plate - pocketDepth)),
     top: r3(Math.max(shaftHole, pocket - 2 * (plate - pocketDepth))),
@@ -707,15 +834,19 @@ function engagedIn(f, m, fx, { under, thickest, screwLength, sunk }) {
  *   side: which side of the mounting face the plate is on, +1 above it (a motor's face against the part), -1 below it
  *   (a servo through it); roof: printed motor face down, the 45° cone over the boss's pocket: how high it rises over
  *   the pocket, and how wide it is where it stops: the shaft hole, or the plate's far face where it runs out of it
- *   (through); null where there is none to draw (no boss, the other pose, or a plate no thicker than the pocket is
- *   deep, which the pocket goes right through);
+ *   (through); null where there is none to draw (no boss, the other pose, a plate no thicker than the pocket is
+ *   deep, which the pocket goes right through, or a pocket no wider than the shaft's hole);
  *   screw.model: the fixing (fixingModel); engaged: the thread engaged in the motor (mm), where its holes are tapped
  */
 export function mountModel(m, p) {
   const what = 'mount';
   m = isModel(what, m);
+  reads(what, m, { mount: [] });
   if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the part's { plate } (its thickness at the mount, mm), not ${shown(p)}`);
+    refuse('motors.input', `${what}: give the part's { plate } (its thickness at the mount, mm), not ${shown(p)}`, {
+      field: 'p',
+      got: p,
+    });
   const plate = positive(what, 'plate', p.plate),
     pose = p.pose ?? 'motor',
     pr = printerOf(p.printer),
@@ -726,6 +857,19 @@ export function mountModel(m, p) {
     thread = fx.thread,
     d = fx.major,
     values = { fit: pr.fit, hole_comp: pr.holeComp, layer: pr.layer };
+  reads(what, m, {
+    boss: ['diameter', 'height'],
+    shaft: ['diameter'],
+    mount: ['depth', 'diameter', 'earThickness', 'tabThickness', 'holes'],
+  });
+  soundPrinter(what, p.printer);
+  if (p.recess && !(isNum(p.recess) && p.recess > 0))
+    refuse(
+      'motors.input',
+      `${what}: recess is how far the body goes into the part, 0 mm or more (got ${shown(p.recess)})`,
+      { field: 'recess', got: p.recess },
+    );
+  if (p.recess) reads(what, m, { body: ['width', 'depth'] });
   const clear = holeModel(fx, { kind: 'clearance', printer: values }),
     seat = p.counterbore ? counterboreModel(fx, { printer: values }) : null;
   const screw = {
@@ -738,10 +882,17 @@ export function mountModel(m, p) {
   };
   const cuts = cutSizes(m, pr, clear, seat),
     { pocket, pocketDepth } = cuts;
+  if (!(cuts.holeD > 0))
+    refuse('motors.input', `${what}: ${m.name}'s holes are ${h.diameter} mm across, too small for a screw's pilot`, {
+      field: 'm.mount.diameter',
+      got: h.diameter,
+    });
   if (!['motor', 'outside'].includes(pose))
-    throw new Error(
+    refuse(
+      'motors.input',
       `${what}: pose is the face the part prints on: 'motor' (the face the motor bolts to, on the bed) or 'outside' ` +
         `(the face the screw heads are on) (got ${shown(p.pose)})`,
+      { field: 'pose', got: p.pose },
     );
   const roof = roofOf(cuts, plate, pose, h.side);
   // Printed outer face down, a counterbore goes up from the bed and ends in a 45° cone (fixings' counterbore into
@@ -754,6 +905,7 @@ export function mountModel(m, p) {
     recess: p.recess ?? 0,
     sunk: !!seat,
     pocket: pocketDepth ? pocket : 0,
+    inShaft: plate > pocketDepth && inShaftHole(cuts),
     plate,
     seat: cone ? { head: screw.headHeight, cone: r3(cone), deep: r3(screw.headHeight + cone) } : null,
   });
@@ -802,8 +954,12 @@ export function mountModel(m, p) {
  */
 export function mount(m, p, ops = booleans) {
   m = isModel('mount', m);
-  const g = mountModel(m, p),
-    { plate, pocket, pocketDepth, shaftHole, holes, recess, printer: pr } = g,
+  isOps('mount', ops, 'union');
+  const g = mountModel(m, p);
+  reads('mount', m, { body: ['centre'] });
+  if (m.type === 'servo' || g.recess) reads('mount', m, { body: ['width', 'depth'] });
+  if (g.recess) reads('mount', m, { cable: ['width', 'reach'] });
+  const { plate, pocket, pocketDepth, shaftHole, holes, recess, printer: pr } = g,
     { body } = m,
     [cx, cy] = body.centre,
     cuts = [],
@@ -825,7 +981,7 @@ export function mount(m, p, ops = booleans) {
   }
   // outer face down, counterbores that with their cones are deeper than the plate cannot be cut: said as mountModel says it
   const stops = g.findings.find((x) => x.code === 'mount.printable' && x.level === 'fail');
-  if (stops) throw new Error(`mount: ${stops.text}`);
+  if (stops) refuse('motors.fit', `mount: ${stops.text}`, { field: 'plate', got: p.plate });
   if (pocket && pocketDepth) cuts.push(disc(pocket, -over, pocketDepth));
   if (g.roof) {
     // the pocket's 45° roof, a cone in from its rim: to the shaft hole, or out past the far face where the plate is thinner
@@ -847,6 +1003,12 @@ export function mount(m, p, ops = booleans) {
     top = plate + over - LIP,
     length = plate + 2 * (over - LIP),
     fx = g.screw.model;
+  if (g.head && g.screw.headHeight + over - LIP > length + 1e-9)
+    refuse(
+      'motors.fit',
+      `mount: the plate is ${plate} mm thick, and its counterbores for ${an(g.screw.thread)} screw's head go ${g.screw.headHeight} mm deep: make the plate thicker at the screws, or leave the counterbores out`,
+      { field: 'plate', got: p.plate },
+    );
   for (const x of holes) {
     const at = [x.at[0], x.at[1], top],
       depth = g.screw.headHeight + over - LIP;
@@ -905,23 +1067,36 @@ export function mount(m, p, ops = booleans) {
  *   flatFrom: the height in the bore where the flat starts (the shaft's tip end is at depth); below it the bore is round, so the round root of the shaft can pass
  */
 export function boreModel(m, p) {
-  const what = 'bore';
+  const what = 'bore',
+    given = m;
   m = isModel(what, m);
-  if (!p || typeof p !== 'object') throw new Error(`${what}: give the bore's { depth } in mm, not ${shown(p)}`);
+  if (!p || typeof p !== 'object')
+    refuse('motors.input', `${what}: give the bore's { depth } in mm, not ${shown(p)}`, { field: 'p', got: p });
   const depth = positive(what, 'depth', p.depth),
     fit = p.fit ?? 'slide';
-  if (!['slide', 'press'].includes(fit)) throw new Error(`${what}: fit is slide or press (got ${shown(fit)})`);
+  if (!['slide', 'press'].includes(fit))
+    refuse('motors.input', `${what}: fit is slide or press (got ${shown(fit)})`, { field: 'fit', got: fit });
   if (m.type === 'servo' || m.type === 'brushless')
-    throw new Error(
+    refuse(
+      'motors.kind',
       `${what}: a ${m.type}'s output is ${m.type === 'servo' ? 'a spline finer than a printer draws: drive it through its horn' : 'its bell: bolt to that'}, not a bore`,
+      { field: 'm', got: given },
     );
   const tip = p.tip ?? depth;
   if (!(isNum(tip) && tip > 0))
-    throw new Error(
+    refuse(
+      'motors.input',
       `${what}: tip is how far from the bore's mouth the shaft's tip sits, above 0 (got ${shown(p.tip)})`,
+      { field: 'tip', got: p.tip },
     );
+  reads(what, m, { shaft: ['length', 'flats', 'flatLength', ...(m.shaft?.across == null ? ['across'] : [])] });
+  const { shaft } = m;
+  if (!(isNum(shaft.diameter) && shaft.diameter > 0))
+    refuse('motors.input', `${what}: shaft is a size above 0 mm (got ${shaft.diameter})`, {
+      field: 'm.shaft.diameter',
+      got: shaft.diameter,
+    });
   const pr = printerOf(p.printer),
-    { shaft } = m,
     b = shaftBore(shaft.diameter, {
       fit,
       across: shaft.across,
@@ -988,7 +1163,11 @@ export function bore(m, p) {
 export function printable(m, printer) {
   m = isModel('printable', m);
   if (printer != null && typeof printer !== 'object')
-    throw new Error(`printable: the printer is its figures ({ line, layer, ... }) or nothing, not ${shown(printer)}`);
+    refuse(
+      'motors.input',
+      `printable: the printer is its figures ({ line, layer, ... }) or nothing, not ${shown(printer)}`,
+      { field: 'printer', got: printer },
+    );
   return [
     { level: 'fail', text: `${m.name} is a motor: it's bought and fitted, not printed`, code: 'motor.printable' },
   ];
@@ -999,7 +1178,13 @@ export function printable(m, printer) {
 function used(m, names, rests) {
   return names.map((n) => {
     const f = m.figures[n];
-    if (f == null) throw new Error(`performance: ${m.name} has no ${n}: give it to motorModel`);
+    if (f == null)
+      refuse('motors.figure', `performance: ${m.name} has no ${n}: give it to motorModel`, { field: n, got: f });
+    if (!isNum(f.value))
+      refuse('motors.input', `performance: ${m.name}'s ${n} is a number (got ${shown(f.value)})`, {
+        field: n,
+        got: f.value,
+      });
     rests.add(f.kind);
     return f.value;
   });
@@ -1072,7 +1257,7 @@ function steppingCurve(m, n, { what, p, rests }) {
   const [hold, L, I] = used(m, ['holding_torque', 'inductance', 'rated_current'], rests),
     [step] = used(m, ['step_angle'], rests),
     V = p.supply ?? p.volts ?? D('supply');
-  positive(what, 'supply', V);
+  positive(what, 'supply', V, p.supply == null && p.volts != null ? 'volts' : 'supply');
   rests.add(DEFAULTS.running.kind);
   const fullSteps = 360 / step,
     corner = (60 * V) / (2 * (L / 1000) * I * fullSteps),
@@ -1097,23 +1282,40 @@ function steppingCurve(m, n, { what, p, rests }) {
 export function performance(m, p = {}) {
   const what = 'performance';
   m = isModel(what, m);
+  reads(what, m, { figures: [] });
+  if (p === null)
+    refuse('motors.input', `${what}: its options are an object, { speed, ratio, ... }, or left out (got null)`, {
+      field: 'p',
+      got: p,
+    });
   const speed = p.speed ?? 0,
     ratio = p.ratio ?? 1,
     efficiency = p.efficiency ?? 1;
   if (!(isNum(speed) && speed >= 0))
-    throw new Error(`${what}: speed is the output's, in rpm, 0 or more (got ${shown(speed)})`);
+    refuse('motors.input', `${what}: speed is the output's, in rpm, 0 or more (got ${shown(speed)})`, {
+      field: 'speed',
+      got: speed,
+    });
   if (!(isNum(ratio) && ratio > 0))
-    throw new Error(`${what}: ratio is input turns per output turn, above 0 (got ${shown(ratio)})`);
+    refuse('motors.input', `${what}: ratio is input turns per output turn, above 0 (got ${shown(ratio)})`, {
+      field: 'ratio',
+      got: ratio,
+    });
   if (!(isNum(efficiency) && efficiency > 0 && efficiency <= 1))
-    throw new Error(`${what}: efficiency is from 0 to 1 (got ${shown(efficiency)})`);
+    refuse('motors.input', `${what}: efficiency is from 0 to 1 (got ${shown(efficiency)})`, {
+      field: 'efficiency',
+      got: efficiency,
+    });
   const n = speed * ratio,
     rests = new Set(),
     out = [],
     f = (level, text, code) => out.push({ level, text, code });
   const curve = Object.hasOwn(TORQUE_CURVES, m.type) ? TORQUE_CURVES[m.type] : null;
   if (!curve)
-    throw new Error(
+    refuse(
+      'motors.kind',
       `${what}: ${m.name} is a ${shown(m.type)} motor, and there is no torque curve for one: give its type as ${typesSaid}`,
+      { field: 'm.type', got: m.type },
     );
   const { torque, limit, how } = curve(m, n, { what, p, rests });
   if (n > limit)

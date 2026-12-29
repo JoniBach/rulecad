@@ -75,6 +75,11 @@ test('shown says what came: nothing, NaN and Infinity as themselves, JSON cut at
   assert.equal(shown(NaN), 'NaN');
   assert.equal(shown(Infinity), 'Infinity');
   assert.equal(shown(-Infinity), '-Infinity');
+  // (what JSON can't hold: a refusal that shows it is still the refusal, not JSON's own error)
+  assert.equal(shown(7n), '7');
+  const loop = {};
+  loop.self = loop;
+  assert.equal(shown(loop), 'an object it cannot show');
   assert.equal(shown(3), '3');
   assert.equal(shown('pla'), '"pla"');
   assert.equal(shown({ a: 1 }), '{"a":1}');

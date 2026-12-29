@@ -2,6 +2,28 @@
 // pads, the fab's least sizes, and checkBoard, which refuses a board described wrongly before anything is built.
 import { rowCrossings } from '@rulecad/fea/geom';
 import { turnOf } from './geometry.mjs';
+import {
+  above0,
+  from0,
+  given,
+  isNum,
+  keptWith,
+  listOf,
+  mapOf,
+  maybe,
+  MODEL,
+  named,
+  num,
+  object,
+  oneOf,
+  pair,
+  point,
+  pointOrPoints,
+  refuse,
+  text,
+  whole,
+  word,
+} from './given.mjs';
 
 export const SUB = 'subcircuit_source_group_0';
 /**
@@ -19,9 +41,14 @@ export const leastDrill = (e) =>
 export const PASTE = 0.9;
 // Quarter turns, counter-clockwise, as exact cosines and sines (no rounding error in pad positions)
 const QUARTER = { 0: [1, 0], 90: [0, 1], 180: [-1, 0], 270: [0, -1] };
-export function quarter(r = 0) {
-  const t = QUARTER[((r % 360) + 360) % 360];
-  if (!t) throw new Error(`a part's rotation is ${r}°: boards take 0, 90, 180 or 270`);
+export function quarter(r = 0, field = 'rotation') {
+  const t = QUARTER[((Number(r) % 360) + 360) % 360];
+  if (!t)
+    refuse(
+      'pcb.input',
+      `a part's rotation is ${typeof r === 'object' ? whole(r) : String(r)}°: boards take 0, 90, 180 or 270`,
+      { field, got: r },
+    );
   return t;
 }
 // The board's manufacturing minimums (mm): tscircuit's defaults, within what common fabs make. The router keeps to them.
@@ -42,6 +69,7 @@ export const FAB_MINIMUMS = {
  * @param {{ x: number, y: number }[]} points the outline @returns {{ center: { x: number, y: number }, width: number, height: number }}
  */
 export function outlineBox(points) {
+  given('outlineBox', 'points', points, listOf(point, 'a list of points ({ x, y }, in mm)', 1));
   const xs = points.map((p) => p.x),
     ys = points.map((p) => p.y),
     x0 = Math.min(...xs),
@@ -94,77 +122,233 @@ export function smtBounds(e) {
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
 }
 
-// A number as a message shows it: NaN and Infinity as themselves (JSON writes them null), nothing as nothing
-const shownNumber = (n) =>
-  n === undefined ? 'nothing' : typeof n === 'number' ? String(n) : (JSON.stringify(n) ?? String(n));
-const isPlace = (n) => typeof n === 'number' && Number.isFinite(n);
+// ---- what is read further on, held to its kind by checkBoard, so that a wrong value is refused by its name and not
+// met as a JavaScript error half way through building. (checkBoard's own refusals come first, in the words they always
+// had)
+const PIN = {
+  is: "a part and its pin, ['U1', 'pin1']",
+  ok: (v) => Array.isArray(v) && v.length === 2 && v.every(named.ok),
+};
+const TRACE = object(
+  {
+    from: PIN,
+    to: PIN,
+    width: above0,
+    layer: maybe(word),
+    path: maybe({ is: 'a list of points', ok: Array.isArray }),
+  },
+  'a track, { from, to, width, path }',
+);
+const BAR = object({ rect: object({ x: num, y: num, w: num, h: num }) }, 'a bar, { rect }, or a label');
+const LABEL = object(
+  {
+    text: { is: 'text', ok: (v) => typeof v === 'string' || isNum(v) },
+    x: num,
+    y: num,
+    size: maybe(num),
+    rotation: maybe(num),
+    to: maybe(pointOrPoints),
+  },
+  'a label, { text, x, y, size }, or a bar, { rect }',
+);
+const PART = object({
+  name: maybe({ is: 'a name', ok: (v) => typeof v === 'string' || isNum(v) }),
+  layer: maybe(oneOf('top', 'bottom')),
+  footprint: maybe({ is: "a standard footprint's name ('0603', 'soic8')", ok: (v) => typeof v === 'string' }),
+  courtyard: maybe(object({ w: above0, h: above0 })),
+  sch: maybe(object({ pinLabels: maybe(mapOf(maybe(text), 'the labels by pin, { pin1: label }')) })),
+  model: maybe(MODEL),
+});
+// a pad's copper by its points, [x, y]: three or more, round some copper
+const COPPER = {
+  is: 'a list of points, [x, y], round its copper',
+  ok: (v) => Array.isArray(v) && v.length > 2 && v.every(pair.ok) && round(v) > 1e-9,
+};
+const round = (v) => {
+  const next = (i) => v[(i + 1) % v.length];
+  return Math.abs(v.reduce((sum, [x, y], i) => sum + x * next(i)[1] - next(i)[0] * y, 0)) / 2;
+};
+const RECT = object({
+  offset: maybe(pair),
+  slot: maybe({ is: "a slot's size, [w, h], each above 0", ok: (v) => pair.ok(v) && v[0] > 0 && v[1] > 0 }),
+  corner: maybe(from0),
+  turn: maybe(num),
+});
+const padShape = (p) => ({
+  pin: word,
+  hint: maybe(named),
+  ...(p?.points
+    ? { points: COPPER }
+    : p?.smd
+      ? { w: above0, h: above0, corner: maybe(from0) }
+      : { hole: above0, rect: maybe(RECT) }),
+});
+const PINS = listOf(word, "a list of pins (['U1.GND', 'J1.1'])"),
+  sizes = (shape, ...keys) => Object.fromEntries(keys.map((k) => [k, maybe(shape)]));
+// a hole goes through: its diameter is above 0
+const HOLES = maybe(listOf(object({ d: above0 })));
+const REST = object({
+  // (true or false: no nets here, as a board without them)
+  nets: maybe({
+    ...mapOf({ is: 'a list of pins, or { pins, width }', ok: (v) => v != null && typeof v === 'object' }),
+    ok: (v) => typeof v === 'boolean' || (typeof v === 'object' && !Array.isArray(v)),
+  }),
+  planes: maybe(mapOf(object({ layer: word, pins: PINS }, 'a plane, { layer, pins }'))),
+  copper: maybe(keptWith()),
+  holes: HOLES,
+  route_via: maybe(object({ pad: above0, hole: above0 })),
+  fab: maybe(object(sizes(num, 'track_min', 'gap_min'))),
+  pipeline: maybe(word),
+  ...sizes(num, 'thickness', 'track', 'clearance', 'effort', 'neck', 'track_gap', 'via_hole_gap'),
+  ...sizes(num, 'plane_clearance', 'plane_edge', 'silk_line', 'silk_text'),
+  ...sizes(above0, 'via_pad', 'via_hole', 'plane_track'),
+});
+const LISTS = {
+  parts: 'a list of parts',
+  holes: 'a list of holes ({ x, y, d })',
+  traces: 'a list of tracks ({ from, to, width, path })',
+  silk: 'a list of silkscreen ({ rect } or { text, x, y, size }), or an empty one',
+};
+// a part's own values, and its pads', where a standard footprint does not give them
+function partGiven(who, field, part) {
+  given(who, field, part, PART);
+  given(who, `${field}.holes`, part.holes, HOLES);
+  if (part.footprint) return;
+  if (!part.pads)
+    refuse('pcb.input', `${who}: give it pads, or a standard footprint's name (footprint: '0603')`, {
+      field: `${field}.pads`,
+      got: part.pads,
+    });
+  part.pads.forEach((p, i) =>
+    given(`${who}, pad ${p?.pin ?? i + 1}`, `${field}.pads[${i}]`, p, object(padShape(p), 'a pad, { pin, x, y, ... }')),
+  );
+}
+// a board's nets and planes, and its sizes
+function restGiven(board) {
+  // (left out, a board has none of them)
+  for (const k of ['parts', 'silk'])
+    if (k in board) given('the board', `board.${k}`, board[k], { is: LISTS[k], ok: Array.isArray });
+  given('the board', 'board', board, REST);
+  for (const [net, spec] of Object.entries(board.nets ?? {}))
+    given(
+      `net ${net}`,
+      `board.nets.${net}`,
+      spec,
+      Array.isArray(spec) ? PINS : object({ pins: PINS, width: maybe(num) }, 'a list of pins, or { pins, width }'),
+    );
+}
 
 // A board refused before anything is built, in plain words, where it has no size or a place that isn't a number (a
 // mistake that would otherwise surface far away, as "reading toFixed" or "Illegal Parameters")
 export function checkBoard(board) {
   if (board == null || typeof board !== 'object' || Array.isArray(board))
-    throw new Error(
-      `the board is an object ({ center, width, height, thickness, parts, ... }), not ${shownNumber(board)}`,
+    refuse(
+      'pcb.input',
+      `the board is an object ({ center, width, height, thickness, parts, ... }), not ${whole(board)}`,
+      { field: 'board', got: board },
     );
-  const place = (what, at) => {
+  // (what: the thing in words; field: where the board has it)
+  const place = (what, field, at) => {
     for (const [k, n] of Object.entries(at))
-      if (!isPlace(n)) throw new Error(`${what}: ${k} is ${shownNumber(n)}, and it must be a number, in mm`);
+      if (!isNum(n))
+        refuse('pcb.input', `${what}: ${k} is ${whole(n)}, and it must be a number, in mm`, {
+          field: `${field}.${k}`,
+          got: n,
+        });
   };
+  // the lists a board holds, each a list where it gives one
+  const listed = (k, is) => given('the board', `board.${k}`, board[k], maybe({ is, ok: Array.isArray }));
   // a plated pad's copper: a round pad's outer, or a rectangle or oval (rect: { w, h }), or both; with neither, or one
   // not a size, the part's place on the board would be NaN (issue #805)
-  const size = (n) => isPlace(n) && n > 0;
-  const copperSize = (what, p) => {
+  const size = (n) => isNum(n) && n > 0;
+  const copperSize = (what, field, p) => {
+    const outer = { field: `${field}.outer`, got: p.outer };
     if (p.rect == null && p.outer == null)
-      throw new Error(
+      refuse(
+        'pcb.input',
         `${what}: a plated pad needs the size of its copper: outer (a round pad's diameter, in mm) or rect: { w, h } (a rectangular or oval pad)`,
+        outer,
       );
     if (p.castellated && p.outer == null)
-      throw new Error(
+      refuse(
+        'pcb.input',
         `${what}: a castellated pad (a half hole on the board's edge) needs outer, its round copper's diameter in mm, which says where tracks join it`,
+        outer,
       );
     if (p.outer != null && !size(p.outer))
-      throw new Error(`${what}: its outer is ${shownNumber(p.outer)}, and it must be a number above 0, in mm`);
+      refuse('pcb.input', `${what}: its outer is ${whole(p.outer)}, and it must be a number above 0, in mm`, outer);
     if (p.rect != null)
       for (const k of ['w', 'h'])
         if (!size(p.rect?.[k]))
-          throw new Error(
-            `${what}: its rect's ${k} is ${shownNumber(p.rect?.[k])}, and it must be a number above 0, in mm (rect: { w, h } is the pad's copper)`,
+          refuse(
+            'pcb.input',
+            `${what}: its rect's ${k} is ${whole(p.rect?.[k])}, and it must be a number above 0, in mm (rect: { w, h } is the pad's copper)`,
+            { field: `${field}.rect.${k}`, got: p.rect?.[k] },
           );
   };
   if (board.outline) {
-    if (!Array.isArray(board.outline)) throw new Error('the board outline is a list of points ({ x, y }, in mm)');
-    board.outline.forEach((q, i) => place(`the board outline's point ${i + 1}`, { x: q?.x, y: q?.y }));
+    if (!Array.isArray(board.outline))
+      refuse('pcb.input', 'the board outline is a list of points ({ x, y }, in mm)', {
+        field: 'board.outline',
+        got: board.outline,
+      });
+    board.outline.forEach((q, i) =>
+      place(`the board outline's point ${i + 1}`, `board.outline[${i}]`, { x: q?.x, y: q?.y }),
+    );
   } else {
     for (const k of ['width', 'height'])
-      if (!(isPlace(board[k]) && board[k] > 0))
-        throw new Error(
-          `the board needs a size: its ${k} is ${shownNumber(board[k])}, and it must be a number above 0, in mm (or give an outline, a list of points)`,
+      if (!(isNum(board[k]) && board[k] > 0))
+        refuse(
+          'pcb.input',
+          `the board needs a size: its ${k} is ${whole(board[k])}, and it must be a number above 0, in mm (or give an outline, a list of points)`,
+          { field: `board.${k}`, got: board[k] },
         );
     if (board.center == null || typeof board.center !== 'object')
-      throw new Error(`the board needs its centre: center is ${shownNumber(board.center)}, and it is { x, y }, in mm`);
-    place("the board's centre", { x: board.center.x, y: board.center.y });
+      refuse('pcb.input', `the board needs its centre: center is ${whole(board.center)}, and it is { x, y }, in mm`, {
+        field: 'board.center',
+        got: board.center,
+      });
+    place("the board's centre", 'board.center', { x: board.center.x, y: board.center.y });
   }
-  for (const part of board.parts || []) {
-    const who = `part ${part?.name ?? '(no name)'}`;
-    place(who, { x: part?.x, y: part?.y });
-    (part.pads || []).forEach((p, i) => {
-      place(`${who}, pad ${p?.pin ?? i + 1}`, { x: p?.x, y: p?.y });
-      if (p && !p.smd && !p.points) copperSize(`${who}, pad ${p?.pin ?? i + 1}`, p);
+  for (const [k, is] of Object.entries(LISTS)) listed(k, is);
+  (board.parts || []).forEach((part, i) => {
+    const who = `part ${part?.name ?? '(no name)'}`,
+      at = `board.parts[${i}]`;
+    place(who, at, { x: part?.x, y: part?.y });
+    for (const k of ['pads', 'holes'])
+      given(who, `${at}.${k}`, part[k], maybe({ is: `a list of ${k}`, ok: Array.isArray }));
+    (part.pads || []).forEach((p, j) => {
+      const what = `${who}, pad ${p?.pin ?? j + 1}`,
+        field = `${at}.pads[${j}]`;
+      place(what, field, { x: p?.x, y: p?.y });
+      if (p && !p.smd && !p.points) copperSize(what, field, p);
     });
-    (part.holes || []).forEach((h, i) => place(`${who}, hole ${i + 1}`, { x: h?.x, y: h?.y, d: h?.d }));
-  }
-  (board.holes || []).forEach((h, i) => place(`the board's hole ${i + 1}`, { x: h?.x, y: h?.y, d: h?.d }));
-  (board.traces || []).forEach((t, i) =>
-    (t?.path || []).forEach((q, j) => place(`trace ${i + 1}, its point ${j + 1}`, { x: q?.x, y: q?.y })),
+    (part.holes || []).forEach((h, j) =>
+      place(`${who}, hole ${j + 1}`, `${at}.holes[${j}]`, { x: h?.x, y: h?.y, d: h?.d }),
+    );
+  });
+  (board.holes || []).forEach((h, i) =>
+    place(`the board's hole ${i + 1}`, `board.holes[${i}]`, { x: h?.x, y: h?.y, d: h?.d }),
   );
+  (board.traces || []).forEach((t, i) => {
+    given(`trace ${i + 1}`, `board.traces[${i}]`, t, TRACE);
+    (t.path || []).forEach((q, j) =>
+      place(`trace ${i + 1}, its point ${j + 1}`, `board.traces[${i}].path[${j}]`, { x: q?.x, y: q?.y }),
+    );
+  });
   // silkscreen goes on the top or the bottom (unset: the top); any other layer is plotted by no Gerber, so the label
   // would pass the checks and be missing from the board the fab makes (issue #858)
   (board.silk || []).forEach((s, i) => {
     if (s?.layer != null && s.layer !== 'top' && s.layer !== 'bottom')
-      throw new Error(
-        `the board's silkscreen ${i + 1} (${s.rect ? 'a bar' : JSON.stringify(String(s.text))}): its layer is ${JSON.stringify(s.layer)}, and it must be 'top' or 'bottom' (or left out, for the top)`,
+      refuse(
+        'pcb.input',
+        `the board's silkscreen ${i + 1} (${s.rect ? 'a bar' : typeof s.text === 'string' ? whole(s.text) : JSON.stringify(whole(s.text))}): its layer is ${whole(s.layer)}, and it must be 'top' or 'bottom' (or left out, for the top)`,
+        { field: `board.silk[${i}].layer`, got: s.layer },
       );
+    given(`the board's silkscreen ${i + 1}`, `board.silk[${i}]`, s, s?.rect ? BAR : LABEL);
   });
+  (board.parts || []).forEach((part, i) => partGiven(`part ${part.name ?? '(no name)'}`, `board.parts[${i}]`, part));
+  restGiven(board);
 }
 
 // A plated pad turned on its part (rect.turn, degrees: not a quarter turn, as a clone's part at 45° has them), as Circuit
