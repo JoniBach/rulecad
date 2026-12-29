@@ -9,7 +9,6 @@
 // Files are read through the host (lib/host.mjs), as the rest of the core reads them; the analyses write their
 // reports next to the previews, as cad check always has, and name them in their findings.
 import path from '#path';
-import { check as printCheck } from '@rulecad/printcheck';
 import { host, readJson } from './host.mjs';
 import { wsRoot, withWorkspace, paths, ruleSetOf } from './workspace.mjs';
 import { fmt, evaluate, isName } from './rules.mjs';
@@ -22,7 +21,7 @@ import { rawNumbers, rawFindings } from './raw-numbers.mjs';
 import { problemFile } from './optimise.mjs';
 import { checkAssembly as assemblyChecks, sweep } from './assembly.mjs';
 import { analyses } from './analyses.mjs';
-import { nearFindings, printerRules, tooNear } from './plate-near.mjs';
+import { plateFindings } from './plate-near.mjs';
 import { readMaterial, projectMaterial, anyPlastic } from './materials.mjs';
 import { MATERIALS, MATERIAL_CLASSES } from '@rulecad/fixings';
 
@@ -417,31 +416,8 @@ export function assemblyFindings(s, { pose, raw, progress } = {}) {
 }
 
 /**
- * What a plate is checked for as a print, by cad check, cad plates and cad kit alike: printcheck's findings over the
- * whole bed (a surface with holes failing: openFails), and each two parts that stand too near each other on the first
- * layer (plate-near.mjs), which printcheck cannot see, as it looks at each part alone. Its word that nothing stands too
- * near is of each part alone too, so it is left out beside one of those.
- * @param {object} s the plate built (lib/assembly.mjs buildAssembly)
- * @returns {Finding[]}
- */
-export function plateFindings(s) {
-  const printed = s.parts.filter((p) => p.role !== 'reference'),
-    near = nearFindings(tooNear(s));
-  return [
-    ...printCheck(
-      printed.flatMap((p) => p.triangles),
-      printerRules(s),
-      { parts: printed },
-    )
-      .map(openFails)
-      .filter((f) => !(near.length && f.code === 'print.first-layer' && f.level === 'pass')),
-    ...near,
-  ];
-}
-
-/**
  * An assembly's findings, as `cad check <project>/<assembly>` gives them: assemblyFindings, then with `sweep` each
- * joint swept through its travel, and for a plate (kind: plate) the print checks of its parts together (plateFindings).
+ * joint swept through its travel, and for a plate (kind: plate) the print checks of its parts together (plate-near.mjs).
  * `about` is what they are about: the assembly, its title (with the pose and the values set), its kind and the pose.
  * @param {any} s the assembly built (lib/assembly.mjs buildAssembly)
  * @param {{ ref?: string, pose?: string, set?: Record<string, string>, sweep?: boolean | string, steps?: number,
@@ -460,7 +436,7 @@ async function checkAssemblyHere(s, { ref, pose, set = {}, sweep: joint, steps =
     title = `${a.title || s.name}${pose ? ` (${pose})` : ''}${setTag ? ` (${setTag.slice(1)})` : ''}`;
   const findings = assemblyFindings(s, { pose, progress });
   if (joint) findings.push(...sweep(s, { joint: typeof joint === 'string' ? joint : undefined, steps, progress }));
-  if (a.kind === 'plate') findings.push(...plateFindings(s));
+  if (a.kind === 'plate') findings.push(...plateFindings(s).map(openFails));
   return {
     about: { assembly: ref ?? `${s.project}/${s.name}`, title, kind: a.kind || 'fit', ...(pose ? { pose } : {}) },
     findings,

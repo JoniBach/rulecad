@@ -7,7 +7,7 @@
 // object's own bodies are one thing, whose print check and in-place check judge them; an assembly that is no plate has
 // its parts where they go together, and its fits judge those, also where a plate takes that assembly as one item; and a
 // plate can say itself that two of its items meet. cad check, cad plates and cad kit all ask here (issue #1128).
-import { bounds } from '@rulecad/printcheck';
+import { bounds, check as printCheck } from '@rulecad/printcheck';
 import { printerOf } from './workspace.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { mm2 as mm } from './helpers.mjs';
@@ -108,7 +108,7 @@ export function nearParts(parts, { print_gap = 0.3, foot = 0.15, layer = 0.2 }, 
 }
 
 /** The project's printer's rules, as numbers. @param {object} s a built plate @returns {Record<string, any>} */
-export function printerRules(s) {
+function printerRules(s) {
   const printer = printerOf(s.project);
   return Object.fromEntries(Object.keys(peekRuleSet(printer).rules).map((k) => [k, s.num(`${printer}.${k}`)]));
 }
@@ -162,13 +162,29 @@ function meant(s, a, b, need) {
 export const tooNear = (s, options) =>
   nearParts(facesBy(s, 'leaf'), printerRules(s), options).filter(({ a, b, need }) => !meant(s, a, b, need));
 
-/** What tooNear found on the first layer, as findings. @param {ReturnType<typeof nearParts>} near */
-export const nearFindings = (near) =>
-  near.map(({ a, b, gap, need, at }) => ({
-    level: 'warn',
-    text: `on the first layer, ${a} and ${b} are ${mm(gap)} mm apart at (${mm(at[0])}, ${mm(at[1])}), and this printer needs ${mm(need)} mm: nearer than that they print as one. Move them apart on the plate`,
-    code: 'plate.near',
-    refs: { items: [a, b] },
-    at,
-    values: { gap, need },
-  }));
+/**
+ * What a plate is checked for as a print, by cad check, cad plates and cad kit alike: printcheck's findings over the
+ * whole bed, and each two parts that stand too near each other on the first layer, which printcheck cannot see, as it
+ * looks at each part alone. Its word that nothing stands too near is of each part alone too, so it is left out beside
+ * one of those.
+ * @param {object} s a built plate @returns {import('../finding-type.mjs').Finding[]}
+ */
+export function plateFindings(s) {
+  const printed = s.parts.filter((p) => p.role !== 'reference'),
+    near = tooNear(s);
+  return [
+    ...printCheck(
+      printed.flatMap((p) => p.triangles),
+      printerRules(s),
+      { parts: printed },
+    ).filter((f) => !(near.length && f.code === 'print.first-layer' && f.level === 'pass')),
+    ...near.map(({ a, b, gap, need, at }) => ({
+      level: 'warn',
+      text: `on the first layer, ${a} and ${b} are ${mm(gap)} mm apart at (${mm(at[0])}, ${mm(at[1])}), and this printer needs ${mm(need)} mm: nearer than that they print as one. Move them apart on the plate`,
+      code: 'plate.near',
+      refs: { items: [a, b] },
+      at,
+      values: { gap, need },
+    })),
+  ];
+}

@@ -16,11 +16,11 @@ import { partMaterials, projectMaterial } from './materials.mjs';
 import { fittingBuilt, plasticOf, companions } from './fittings.mjs';
 import { framesContext, beamBuilt, beamContext, laidSpec } from './beams.mjs';
 import { checkDesign, writeDesign, removeDesign } from './own-files.mjs';
-import { plateFindings } from './check.mjs';
+import { openFails } from './check.mjs';
 import { newNameClash } from './name-clash.mjs';
 import { setAt } from './jsonedit.mjs';
 import { shapeOf, isShape, namedAs, madeOf, OFF } from './plate-record.mjs';
-import { facesBy, tooNear } from './plate-near.mjs';
+import { facesBy, plateFindings, tooNear } from './plate-near.mjs';
 
 const n3 = (x) => +x.toFixed(3);
 
@@ -597,10 +597,10 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
 }
 
 /**
- * Each plate's checks: what check says of a plate, the print check over the whole bed included, and where two of its
- * parts stand too near each other (check.mjs plateFindings).
+ * Each plate's checks: what check says of a plate, the print check over the whole bed included (a surface with holes
+ * failing, as cad check fails it: check.mjs openFails, issue #526), and where two of its parts stand too near each other.
  */
 export async function checkPlate(ref) {
   const s = await buildAssembly(ref);
-  return [...checkAssembly(s), ...plateFindings(s)];
+  return [...checkAssembly(s), ...plateFindings(s).map(openFails)];
 }
