@@ -202,6 +202,203 @@ test("the assembly file's schema lists model-link's joint types, the one table o
   );
 });
 
+// What a file may hold is said twice: by the code that builds each thing, which refuses a field it has not and lists
+// those it takes, and by the file's schema, which cad check reads first. A field in the one and not the other is either
+// written by cad and then refused (a belt clamp's carriageDepth, issue #1147) or listed and never read. So each builder
+// is given a field it cannot have, and the list in its refusal is held to the schema, both ways: a field added to a
+// builder tomorrow fails here until the schema says what it means.
+test('every field a builder of an assembly takes is in its schema, and every field in the schema is one a builder takes', async () => {
+  const lib = (f) => import(new URL(`./lib/${f}`, CAD).href);
+  const [{ schema }, { FITTING_KINDS, fittingModel }, { beamOf, framesContext }, { frameOptions }, { FRAME_KINDS }] =
+    await Promise.all(
+      ['schema.mjs', 'fittings.mjs', 'beams.mjs', 'framecheck.mjs'].map(lib).concat(import('@rulecad/frames')),
+    );
+  const [{ expandJoins }, { expandGuides }, { expandPanels }, { expandServices }, { pinOfFit }, { magnetOfFit }] =
+    await Promise.all(['joins.mjs', 'guides.mjs', 'panels.mjs', 'services.mjs', 'pins.mjs', 'magnets.mjs'].map(lib));
+  const { frameModel, OPS } = await import('@rulecad/frames');
+  const file = schema('assembly'),
+    item = file.$defs.item.properties,
+    guide = file.properties.guides.items.properties,
+    frame = file.properties.frame.properties;
+  const none = { zzz: 1 }, // (a field nothing has)
+    num = Number,
+    profile = '2020-misumi-hfs5',
+    beam = (id, from, to) => ({ id, beam: { profile }, from, to }),
+    tee = [beam('x1', [0, 0, 0], [400, 0, 0]), beam('y1', [150, 0, 10], [150, 0, 210])],
+    bay = [
+      beam('x1', [0, 0, 0], [400, 0, 0]),
+      beam('x2', [0, 0, 300], [400, 0, 300]),
+      beam('z1', [10, 0, 10], [10, 0, 290]),
+      beam('z2', [390, 0, 10], [390, 0, 290]),
+    ],
+    sheet = { sheet: 'acrylic', thickness: 3, bay: ['x1', 'z2', 'x2', 'z1'], out: [0, -1, 0] },
+    box = (more) => frameModel('box', { inside: [300, 300, 300], profile, join: 'blind', ...more });
+  // what a builder says it takes, from its refusal
+  const takes = (what, build) => {
+    let said = 'it took the field';
+    try {
+      build();
+    } catch (e) {
+      said = e.message;
+    }
+    const list = /\btakes ([\w$]+(?:(?:, | and )[\w$]+)*)/.exec(said);
+    assert.ok(/zzz/.test(said) && list, `${what} refuses a field it has not and lists those it takes: ${said}`);
+    return list[1].split(/, | and /);
+  };
+  const noProfile = ['handle', 'gasket-strip', 'belt-clamp'];
+  /** @type {[string, Record<string, any>, string[], string[]][]} what, the schema's fields, those taken, those known of beside */
+  const held = [
+    [
+      'fitting',
+      item.fitting.properties,
+      FITTING_KINDS.flatMap((kind) =>
+        takes(`fitting ${kind}`, () =>
+          fittingModel(
+            {
+              kind,
+              ...(noProfile.includes(kind) ? {} : { profile }),
+              ...(kind === 'device-mount' ? { device: 'supply-24v' } : {}),
+              ...none,
+            },
+            framesContext(),
+          ),
+        ),
+      ),
+      ['kind', 'profile', 'part', 'pose'], // (read before the kind's own model is given the rest)
+    ],
+    [
+      'join',
+      file.$defs.join.properties,
+      takes('join', () =>
+        expandJoins({ items: tee, joins: [{ kind: 'blind', a: 'y1.a', b: 'x1.top@150', ...none }] }, num),
+      ),
+      [],
+    ],
+    [
+      'guide',
+      guide,
+      guide.kind.enum.flatMap((kind) =>
+        takes(`guide ${kind}`, () => expandGuides({ items: tee, guides: [{ kind, ...none }] }, num)),
+      ),
+      [],
+    ],
+    [
+      'panel',
+      item.panel.properties,
+      takes('panel', () => expandPanels({ items: [...bay, { id: 'p', panel: { ...sheet, ...none } }] }, num)),
+      [],
+    ],
+    [
+      'door',
+      item.panel.properties.door.properties,
+      takes('door', () =>
+        expandPanels({ items: [...bay, { id: 'p', panel: { ...sheet, door: { hinge: 'z1', ...none } } }] }, num),
+      ),
+      [],
+    ],
+    [
+      'mount',
+      item.mount.properties,
+      takes('mount', () =>
+        expandServices(
+          { items: [...tee, { id: 'psu', bought: 'supply-24v', mount: { on: 'x1.top@90', ...none } }] },
+          num,
+        ),
+      ),
+      [],
+    ],
+    [
+      'run of a wire',
+      file.properties.wires.items.properties.via.items.anyOf[1].properties,
+      takes('run', () =>
+        expandServices(
+          { items: tee, wires: [{ from: 'x1.a', to: 'x1.b', via: [{ along: 'x1.top', from: 1, to: 9, ...none }] }] },
+          num,
+        ),
+      ),
+      [],
+    ],
+    [
+      'beam',
+      item.beam.properties,
+      takes('beam', () => beamOf({ id: 'x1', beam: { profile, length: 100, ...none } }, num)),
+      [],
+    ],
+    [
+      'printed beam',
+      item.beam.properties.printed.oneOf[1].properties,
+      takes('printed beam', () => beamOf({ id: 'x1', beam: { profile, length: 100, printed: { ...none } } }, num)),
+      [],
+    ],
+    ['beam op', file.$defs.beamOp.properties, Object.values(OPS).flatMap((o) => o.keys), ['op', 'at']],
+    [
+      'pins',
+      file.$defs.pins.properties,
+      takes('pins', () => pinOfFit({ a: 'a', b: 'b', fastener: { pin: 'snap pin 4x6', ...none } })),
+      [],
+    ],
+    [
+      'magnets',
+      file.$defs.magnets.properties,
+      takes('magnets', () => magnetOfFit({ a: 'a', b: 'b', fastener: { magnet: 'disc magnet 8x3', ...none } }, {})),
+      [],
+    ],
+    [
+      'frame',
+      frame,
+      [...takes('frame', () => frameOptions({ a: { frame: none } })), ...takes('generated frame', () => box(none))],
+      ['kind'],
+    ],
+    [
+      "generated frame's join",
+      frame.join.oneOf[1].properties,
+      takes("a frame's join", () => box({ join: { kind: 'blind', ...none } })),
+      [],
+    ],
+    [
+      "generated frame's castor feet",
+      frame.feet.oneOf[1].properties,
+      takes("a frame's feet", () => box({ feet: { kind: 'castor', ...none } })),
+      ['kind'],
+    ],
+    [
+      "generated frame's panels",
+      frame.panels.properties,
+      takes("a frame's panels", () => box({ panels: { sheet: 'acrylic', thickness: 3, ...none } })),
+      [],
+    ],
+  ];
+  assert.deepEqual(frame.kind.enum, Object.keys(FRAME_KINDS));
+  assert.deepEqual([...item.fitting.properties.kind.enum].sort(), [...FITTING_KINDS].sort());
+  assert.deepEqual(file.$defs.beamOp.properties.op.enum, Object.keys(OPS));
+  // whole rule sets, which a program hands a model and a file only ever names (profiles, a printer, thread sets)
+  const programs = ['given', 'printer', 'sets'];
+  const wrong = held.flatMap(([what, fields, taken, known]) => {
+    const all = new Set([...taken, ...known]);
+    return [
+      ...[...all]
+        .filter((k) => !Object.hasOwn(fields, k) && !programs.includes(k))
+        .map((k) => `${what}.${k}: taken, and not in the schema`),
+      ...Object.keys(fields)
+        .filter((k) => !all.has(k))
+        .map((k) => `${what}.${k}: in the schema, and nothing takes it`),
+    ];
+  });
+  assert.deepEqual(wrong, []);
+  // and a name misspelt by a person is still refused, with the one meant
+  const { validate } = await lib('schema.mjs');
+  const spelt = (key, value) =>
+    validate(
+      { title: 'a', items: [{ id: 'c', fitting: { kind: 'belt-clamp', thread: 'M3', [key]: value } }] },
+      file,
+    ).map((x) => `${x.path}: ${x.message}`);
+  assert.deepEqual(spelt('carriageDepth', 3.5), []);
+  assert.deepEqual(spelt('cariageDepth', 3.5), [
+    'items[0].fitting.cariageDepth: not allowed here (did you mean "carriageDepth"?)',
+  ]);
+  assert.match(spelt('carriageDepth', 0)[0], /should be more than 0/);
+});
+
 test('no comparison in cad decides what a joint does by the name of its type', () => {
   // A joint's freedoms, its unit, whether it slides or turns, and its transform are read from model-link's JOINTS
   // through lib/joint-kinds.mjs. What may stay are requirements on a type a check names in its words (a wire runs

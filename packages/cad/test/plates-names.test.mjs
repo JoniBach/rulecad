@@ -1,14 +1,16 @@
 // cad's tests of two small edits that wrote what the next cad check refuses, or what a printer cannot use (issue
 // #868): cad plates named a plate without looking for an object of that name, and a filament could be given AMS slot
 // 99 or 0. And cad plates wrote over, or removed, an assembly it had not made (issue #998), and packed a plate edited
-// by hand again whenever any file of the project changed (issue #1106). The shared helpers are in ./helpers.mjs.
+// by hand again whenever any file of the project changed (issue #1106), and wrote fields the plate's own schema did not
+// have (issue #1147). The shared helpers are in ./helpers.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { shapeOf } from '../lib/plate-record.mjs';
 import { nearParts } from '../lib/plate-near.mjs';
-import { workspace, object, write, BOX } from './helpers.mjs';
+import { fileURLToPath } from 'node:url';
+import { workspace, object, write, BOX, CAD } from './helpers.mjs';
 
 // A project, home, with a block, an assembly of it (box) and two filaments
 const mm = (value, rule) => ({ value, unit: 'mm', rule, tweak: { min: 1, max: 200 } });
@@ -1111,6 +1113,54 @@ test('what a plate remembers a part by: its shape, whatever order it is built in
     ['the variant', { ...part, variant: 'tall' }, { triangles: faces }],
   ])
     assert.notEqual(shapeOf(p, [body]), was, what);
+});
+
+test("cad check takes the plates cad plates writes of the bench's belt axis and of each guide's printed parts, and still refuses a name misspelt in one", () => {
+  const { ws, cad, done } = workspace({ printer: 'x1c' });
+  try {
+    const bench = fileURLToPath(new URL('../../examples/bench/projects/axes', CAD));
+    fs.cpSync(bench, path.join(ws, 'projects/axes'), { recursive: true });
+    const beam = (id, y, profile) => ({ id, beam: { profile }, from: [0, y, 0], to: [400, y, 0] });
+    write(ws, 'projects/axes/assemblies/guides.json', {
+      title: 'Guides',
+      kind: 'fit',
+      items: [
+        beam('x1', 0, '2020-misumi-hfs5'),
+        beam('x2', 200, '2040-openbuilds'),
+        // (as guide.jig says to write it, for the rail)
+        { id: 'jig', fitting: { kind: 'rail-jig', profile: '2020-misumi-hfs5', rail: 'rail-mgn7' }, at: 'x1.top@375' },
+        { id: 'shoe', fitting: { kind: 'slider', profile: '2020-misumi-hfs5', mode: 'in' }, at: 'x1.bottom@100' },
+      ],
+      fits: [{ a: ['jig', 'shoe'], b: 'x1', fastens: true, overlap: 'allowed' }],
+      guides: [
+        { kind: 'rail', rail: 'rail-mgn7', on: 'x1.top', from: 100, length: 200, nut: 'printed' },
+        { kind: 'wheels', wheel: 'v-wheel-solid', on: 'x2.top', from: 50, length: 300 },
+      ],
+    });
+    const fails = (ref) => cad.findings('check', ref, '--json').filter((x) => x.level === 'fail');
+    const kinds = [];
+    for (const name of ['x-belt', 'guides'])
+      for (const p of cad.json('plates', `axes/${name}`, '--json').plates) {
+        assert.deepEqual(fails(`axes/${p.name}`), [], `${p.name} checks clean`);
+        const file = JSON.parse(fs.readFileSync(path.join(ws, `projects/axes/assemblies/${p.name}.json`), 'utf8'));
+        kinds.push(...file.items.map((it) => it.fitting.kind));
+      }
+    assert.deepEqual(kinds.sort(), [
+      'belt-clamp',
+      'belt-idler',
+      'belt-plate',
+      'nut-carrier',
+      'rail-jig',
+      'slider',
+      'wheel-plate',
+    ]);
+    // a name misspelt by hand is refused, saying those there are
+    const plate = path.join(ws, 'projects/axes/assemblies/x-belt-base-1.json');
+    fs.writeFileSync(plate, fs.readFileSync(plate, 'utf8').replace('"carriageDepth"', '"cariageDepth"'));
+    cad.refused(/g2-clamp: no option "cariageDepth": it takes .*carriageDepth/, 'check', 'axes/x-belt-base-1');
+  } finally {
+    done();
+  }
 });
 
 test("a filament's AMS slot is a whole number from 1 to 16: cad set refuses 99 and 0, and cad check fails a file that holds one", () => {
