@@ -429,8 +429,8 @@ test(
         /--size 50x50x600 in 2020-misumi-hfs5 would tip over: 600 mm tall on a 50 mm side[^]*so no height offered stands on a 50 mm side; or make the narrower side at least 360 mm/,
       );
       assert.throws(
-        () => make('a', '--size', '800x100x300', '--profile', '3030-misumi-hfs6'),
-        /--size 800x100x300 in 3030-misumi-hfs6 would tip over: 300 mm tall on a 100 mm side[^]*here 150 mm/,
+        () => make('a', '--size', '800x100x290', '--profile', '3030-misumi-hfs6'),
+        /--size 800x100x290 in 3030-misumi-hfs6 would tip over: 290 mm tall on a 100 mm side[^]*here 150 mm/,
       );
       assert.throws(
         () => make('b', '--profile', '4040-item-8'),
