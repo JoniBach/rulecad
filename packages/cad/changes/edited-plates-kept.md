@@ -33,7 +33,7 @@ and touches nothing else in the file. If you turn back to an earlier cad, that o
   was checked again, and `gap` where it was laid out with another gap than this run's.
 - **Two parts of a plate too near each other are warned of** (`plate.near`), by `cad kit`, and by `cad plates`
   where it packs or checks a plate. The warning names both parts, how far apart they are and what the printer needs.
-  Each part was looked at alone before, so two parts 0.04 mm apart passed. `cad check` of a plate says it too (#1128).
+  Each part was looked at alone before, so two parts 0.04 mm apart passed. `cad check` of a plate still does that.
 
 ### Printed sizes that moved
 
