@@ -1,7 +1,8 @@
 // How two gears mesh, as numbers (mesh): the centre distance they need, the ratio, the contact ratio, the room under the
 // tips and the backlash, each with a finding. What differs from one kind of gear to the next (an outer gear, a ring, a
 // rack) is read from the second gear's entry in GEAR_KINDS (kinds.mjs); what is here holds for any of them.
-import { isNum, shown, fmt } from './checks.mjs';
+import { refuse } from '@rulecad/fea';
+import { isNum, shown, fmt, handed, whole } from './checks.mjs';
 import { gearModel, bevelModel } from './core.mjs';
 import { kindOf } from './kinds.mjs';
 
@@ -220,16 +221,24 @@ function judgeCentre(pair, centre, angle) {
  * @param {GearModel} a @param {GearModel} b @param {{ centre?: number, width?: number }} [o]
  * @returns {MeshResult}
  */
-export function mesh(a, b, { centre, width } = {}) {
+export function mesh(a, b, o = {}) {
+  const { centre, width } = handed('mesh', 'o', o);
   const A = kindOf(a),
     K = kindOf(b);
   for (const [k, g, kind] of [
     ['a', a, A],
     ['b', b, K],
   ])
-    if (!kind) throw new Error(`mesh: ${k} is a gear's model (gearModel, internalModel or rackModel), not ${shown(g)}`);
+    if (!kind)
+      refuse('gears.kind', `mesh: ${k} is a gear's model (gearModel, internalModel or rackModel), not ${shown(g)}`, {
+        field: k,
+        got: g,
+      });
   if (!A.drives && !K.drives)
-    throw new Error(`mesh: a ${a.kind} and a ${b.kind} don't mesh: one of them is an outer gear`);
+    refuse('gears.kind', `mesh: a ${a.kind} and a ${b.kind} don't mesh: one of them is an outer gear`, {
+      field: 'b',
+      got: b,
+    });
   if (!A.drives) {
     // the outer gear first, and the ratio turned back
     const r = mesh(b, a, { centre, width });
@@ -239,7 +248,7 @@ export function mesh(a, b, { centre, width } = {}) {
     f = (level, text, code, values) => out.push({ level, text, code, ...(values ? { values } : {}) });
   teethDiffer({ a, b, K, f });
   if (centre !== undefined && !isNum(centre))
-    throw new Error(`mesh: centre is a distance in mm (got ${shown(centre)})`);
+    refuse('gears.input', `mesh: centre is a distance in mm (got ${shown(centre)})`, { field: 'centre', got: centre });
   const { need, ratio, angle } = K.meets(a, b);
   // Everything from here is judged where the axes are: at the centre given, or else at the one they need. Apart from
   // their nominal place the gears roll on new pitch circles at a new working pressure angle, cos αw = (rb1 ± rb2) / a
@@ -277,6 +286,9 @@ export function mesh(a, b, { centre, width } = {}) {
  * ratio of their back cones' equivalent spur gears (Tredgold). @param {object} a @param {object} b the gears' parameters
  */
 export function bevelMesh(a, b) {
+  handed('bevelMesh', 'a', a, "give each gear's parameters as an object ({ module, teeth, … })");
+  handed('bevelMesh', 'b', b, "give each gear's parameters as an object ({ module, teeth, … })");
+  whole('bevelModel', 'teeth', b.teeth, 6); // (else a's model would refuse it as its mate, a name nobody gave)
   const ga = bevelModel({ ...a, mate: b.teeth }),
     gb = bevelModel({ ...b, mate: a.teeth });
   const out = [],

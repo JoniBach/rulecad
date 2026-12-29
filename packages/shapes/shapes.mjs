@@ -10,7 +10,8 @@
 //   anchor({ width, depth }, size, at) -> [x, y]: where something size wide and deep goes on a face width ×
 //     depth (centred on 0, y to the back) at one of 9 anchors: tl tc tr / ml mc mr / bl bc br
 import jscad from '@jscad/modeling';
-import { ANCHORS } from '@rulecad/variables';
+import { ANCHORS, refuse } from '@rulecad/variables';
+import { byJscad, optionsOf, shown } from './sizes.mjs';
 /**
  * @typedef {import('@jscad/modeling').geometries.geom3.Geom3} Solid a JSCAD solid (geom3), as @jscad/modeling's types name it
  */
@@ -53,21 +54,28 @@ function arrow(char, height) {
  * @param {{ text: string | number, height: number, stroke: number, segments?: number }} options
  * @returns {Outline} a JSCAD geom2
  */
-export function text({ text: input, height, stroke, segments = 8 }) {
-  if (typeof input === 'number' && Number.isFinite(input)) input = String(input);
-  else if (input != null && typeof input !== 'string')
-    throw new Error(
-      `text: text is words or a number to write (got ${typeof input === 'number' ? input : JSON.stringify(input)})`,
+export function text(options) {
+  const { text: given, height, stroke, segments = 8 } = optionsOf('text', options);
+  const input = typeof given === 'number' && Number.isFinite(given) ? String(given) : given;
+  if (input != null && typeof input !== 'string')
+    refuse('shapes.input', `text: text is words or a number to write (got ${shown(input)})`, {
+      field: 'text',
+      got: given,
+    });
+  if (!input) refuse('shapes.input', 'text: nothing to write', { field: 'text', got: given });
+  const isSize = (v) => v > 0 && v < Infinity && typeof v !== 'bigint';
+  if (!isSize(height) || !isSize(stroke))
+    refuse(
+      'shapes.input',
+      `text: height and stroke are sizes above 0 mm (got ${height} and ${stroke})`,
+      isSize(height) ? { field: 'stroke', got: stroke } : { field: 'height', got: height },
     );
-  if (!input) throw new Error('text: nothing to write');
-  if (!(height > 0) || !(stroke > 0))
-    throw new Error(`text: height and stroke are sizes above 0 mm (got ${height} and ${stroke})`);
-  if (Object.hasOwn(ARROWS, input))
-    return union(
-      ...arrow(input, height).map((l) =>
-        expand({ delta: stroke / 2, corners: 'round', segments }, path2.fromPoints({}, l)),
-      ),
+  // A line of points as wide as the stroke, its ends round
+  const thick = (l) =>
+    byJscad('segments', segments, () =>
+      expand({ delta: stroke / 2, corners: 'round', segments }, path2.fromPoints({}, l)),
     );
+  if (Object.hasOwn(ARROWS, input)) return union(...arrow(input, height).map(thick));
   // One scale for every legend: a capital H is height tall, so a dash or a full stop stays small. Then centre the text
   // on its own outline, and thicken the lines (after scaling, so the stroke is exactly as wide as asked)
   const capital = measureBoundingBox(path2.fromPoints({}, vectorText({ height, input: 'H' }).flat()));
@@ -96,7 +104,7 @@ export function text({ text: input, height, stroke, segments = 8 }) {
     lines.push(...drawn.map((l) => l.map(([lx, ly]) => [lx + at, ly])));
     x = at + hi[0] + gap + run.match(/ *$/)[0].length * gap * 2;
   }
-  if (!lines.length) throw new Error(`text: the font has none of "${input}"`);
+  if (!lines.length) refuse('shapes.input', `text: the font has none of "${input}"`, { field: 'text', got: given });
   const [lo, hi] = measureBoundingBox(path2.fromPoints({}, lines.flat()));
   const cx = (lo[0] + hi[0]) / 2,
     cy = (lo[1] + hi[1]) / 2;
@@ -113,13 +121,12 @@ export function text({ text: input, height, stroke, segments = 8 }) {
       );
       if (kept.length < 2 || span < stroke) {
         const c = [0, 1].map((i) => (Math.max(...pts.map((p) => p[i])) + Math.min(...pts.map((p) => p[i]))) / 2);
-        return circle({ center: c, radius: Math.max(stroke * 0.75, (span + stroke) / 2), segments: segments * 2 });
+        const radius = Math.max(stroke * 0.75, (span + stroke) / 2);
+        return byJscad('segments', segments, () => circle({ center: c, radius, segments: segments * 2 }));
       }
       // Each straight piece thickened on its own, then joined: thickening a whole line folds over itself at sharp turns
       // (the point of an M), which leaves holes
-      return kept
-        .slice(1)
-        .map((p, i) => expand({ delta: stroke / 2, corners: 'round', segments }, path2.fromPoints({}, [kept[i], p])));
+      return kept.slice(1).map((p, i) => thick([kept[i], p]));
     })
     .flat();
   return strokes.length > 1 ? union(...strokes) : strokes[0];
@@ -131,8 +138,16 @@ export function text({ text: input, height, stroke, segments = 8 }) {
  * @param {'tl'|'tc'|'tr'|'ml'|'mc'|'mr'|'bl'|'bc'|'br'} [at]
  * @returns {[number, number]}
  */
-export function anchor({ width, depth }, [w, d], at = 'mc') {
-  if (!ANCHORS.includes(at)) throw new Error(`anchor: one of ${ANCHORS.join(', ')} (got "${at}")`);
+export function anchor(face, size, at = 'mc') {
+  const { width, depth } = optionsOf('anchor', face, 'face');
+  if (typeof size?.[Symbol.iterator] !== 'function')
+    refuse('shapes.input', `anchor: size is what goes on the face, [width, depth] in mm (got ${shown(size)})`, {
+      field: 'size',
+      got: size,
+    });
+  const [w, d] = size;
+  if (!ANCHORS.includes(at))
+    refuse('shapes.input', `anchor: one of ${ANCHORS.join(', ')} (got "${at}")`, { field: 'at', got: at });
   const col = { l: -1, c: 0, r: 1 }[at[1]],
     row = { t: 1, m: 0, b: -1 }[at[0]];
   return [(col * Math.max(width - w, 0)) / 2, (row * Math.max(depth - d, 0)) / 2];
@@ -144,7 +159,11 @@ export function anchor({ width, depth }, [w, d], at = 'mc') {
 /** a with b taken out, cutting only a's faces near b. @param {Solid} a JSCAD geom3 @param {Solid} b JSCAD geom3 @param {number} [margin] @returns {Solid} */
 export function cut(a, b, margin = 0.05) {
   const { geom3 } = jscad.geometries,
-    [lo, hi] = measureBoundingBox(b);
+    solid = (field, g, given) =>
+      geom3.isA(g) || refuse('shapes.input', `cut: ${field} is a JSCAD solid (a geom3)`, { field, got: given });
+  solid('a', a, a);
+  solid('b', Array.isArray(b) ? b.flat(Infinity)[0] : b, b);
+  const [lo, hi] = measureBoundingBox(b);
   const near = [],
     far = [];
   for (const p of geom3.toPolygons(a)) {
@@ -167,7 +186,7 @@ export function cut(a, b, margin = 0.05) {
  * @param {object} g a JSCAD geom2 or geom3 @returns {number[]}
  */
 export const planSize = (g) => {
-  const [lo, hi] = measureBoundingBox(g);
+  const [lo, hi] = byJscad('g', g, () => measureBoundingBox(g));
   return [hi[0] - lo[0], hi[1] - lo[1]];
 };
 /**

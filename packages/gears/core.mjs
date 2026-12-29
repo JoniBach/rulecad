@@ -11,7 +11,8 @@
 // worm.mjs and diagram.mjs build on (what a kind of gear is, how two mesh and how one prints are the first three). They
 // import it, and gears.mjs gathers them all, so no module imports one that imports it back (a loop that a loader
 // without cycle support, such as the JSCAD web app's, goes round until the stack runs out: issue #278). The checks on
-// what it is given are in checks.mjs, which imports nothing, so planetary.mjs and worm.mjs make the same ones.
+// what it is given are in checks.mjs, which imports only fea's refuse, so planetary.mjs and worm.mjs make the same ones.
+import { refuse } from '@rulecad/fea';
 import jscad from '@jscad/modeling';
 import { torqueNmm, saysTorque } from './torque.mjs';
 import {
@@ -20,6 +21,7 @@ import {
   size,
   whole,
   between,
+  handed,
   common as checkCommon,
   fmt,
   involute as inv,
@@ -158,8 +160,10 @@ export function gearModel(p) {
   // slack, so 17 teeth at 20° pass, as tables have it)
   const need = c.addendum - (teeth * Math.sin(a) ** 2) / 2;
   if (x < need - 0.01) {
-    throw new Error(
+    refuse(
+      'gears.fit',
       `${what}: ${teeth} teeth at ${pressureAngle}° are undercut (the mate's tip would cut under the base circle, or the tooth be cut away there): give a profile shift of at least ${(Math.ceil(need * 100) / 100).toFixed(2)} (shift: ${(Math.ceil(need * 100) / 100).toFixed(2)}), or ${Math.ceil((2 * (c.addendum - x)) / Math.sin(a) ** 2 - 0.1)} teeth or more`,
+      { field: 'shift', got: x },
     );
   }
   const r = (m * teeth) / 2,
@@ -168,13 +172,17 @@ export function gearModel(p) {
     rf = r - m * (c.dedendum - x);
   const s = m * (Math.PI / 2 + 2 * x * Math.tan(a)) - backlash / 2;
   if (!(s > 0))
-    throw new Error(
+    refuse(
+      'gears.fit',
       `${what}: a backlash of ${backlash} mm leaves no tooth (at most ${(2 * m * (Math.PI / 2 + 2 * x * Math.tan(a))).toFixed(2)} mm)`,
+      { field: 'backlash', got: backlash },
     );
   const tipHalf = halfAt(s, r, rb, ra);
   if (!(tipHalf > 0))
-    throw new Error(
+    refuse(
+      'gears.fit',
       `${what}: the teeth come to a point before the tip circle: ${pointCause(x, backlash, x > 0)}, or a smaller addendum`,
+      backlash > D('backlash') ? { field: 'backlash', got: backlash } : { field: 'shift', got: x },
     );
   const rootHalf = halfAt(s, r, rb, Math.max(rf, rb));
   return {
@@ -221,16 +229,23 @@ export function internalModel(p) {
   // the space on the pitch circle: π m minus the tooth (m (π/2 − 2x tan α)), widened by this gear's half of the backlash
   const e = m * (Math.PI / 2 + 2 * x * Math.tan(a)) + backlash / 2,
     s = Math.PI * m - e;
-  if (!(s > 0)) throw new Error(`${what}: a backlash of ${backlash} mm leaves no tooth`);
+  if (!(s > 0))
+    refuse('gears.fit', `${what}: a backlash of ${backlash} mm leaves no tooth`, { field: 'backlash', got: backlash });
   const rim = p.rim ?? 2 * rf + 6 * m;
   if (!(isNum(rim) && rim > 2 * rf + 2 * m))
-    throw new Error(
+    refuse(
+      'gears.fit',
       `${what}: rim is the ring's outer diameter, more than the root diameter and two modules (${(2 * rf + 2 * m).toFixed(2)} mm; got ${shown(p.rim)})`,
+      { field: 'rim', got: p.rim },
     );
   // An internal tooth's width at a radius is the pitch angle less the space's
   const toothHalf = (rho) => Math.PI / teeth - halfAt(e, r, rb, rho);
   if (!(toothHalf(ra) > 0))
-    throw new Error(`${what}: the teeth come to a point at the tip circle: ${pointCause(x, backlash, x < 0)}`);
+    refuse(
+      'gears.fit',
+      `${what}: the teeth come to a point at the tip circle: ${pointCause(x, backlash, x < 0)}`,
+      backlash > D('backlash') ? { field: 'backlash', got: backlash } : { field: 'shift', got: x },
+    );
   return {
     kind: 'internal',
     module: m,
@@ -270,12 +285,20 @@ export function rackModel(p) {
   const { module: m, pressureAngle, backlash } = c,
     a = pressureAngle * DEG;
   if (p.shift)
-    throw new Error(`${what}: a rack has no profile shift (shift the pinion instead; got ${shown(p.shift)})`);
+    refuse('gears.input', `${what}: a rack has no profile shift (shift the pinion instead; got ${shown(p.shift)})`, {
+      field: 'shift',
+      got: p.shift,
+    });
   const height = p.height === undefined ? 3 * m : size(what, 'height', p.height);
   const s = (Math.PI * m) / 2 - backlash / 2;
-  if (!(s > 0)) throw new Error(`${what}: a backlash of ${backlash} mm leaves no tooth`);
+  if (!(s > 0))
+    refuse('gears.fit', `${what}: a backlash of ${backlash} mm leaves no tooth`, { field: 'backlash', got: backlash });
   const tipHalf = s / 2 - m * c.addendum * Math.tan(a);
-  if (!(tipHalf > 0)) throw new Error(`${what}: the teeth come to a point: a smaller addendum or pressure angle`);
+  if (!(tipHalf > 0))
+    refuse('gears.fit', `${what}: the teeth come to a point: a smaller addendum or pressure angle`, {
+      field: 'addendum',
+      got: c.addendum,
+    });
   return {
     kind: 'rack',
     module: m,
@@ -575,11 +598,16 @@ function spurOutline(p, grow, tol, counts = null) {
   if (p.bore != null) {
     size('spur', 'bore', p.bore);
     if (p.bore > g.root - 4 * m)
-      throw new Error(
+      refuse(
+        'gears.fit',
         `spur: a bore of ${p.bore} mm leaves under two modules of web under the teeth (at most ${(g.root - 4 * m).toFixed(2)} mm)`,
+        { field: 'bore', got: p.bore },
       );
     if (p.flat != null && !(size('spur', 'flat', p.flat) < p.bore / 2))
-      throw new Error(`spur: flat is how deep the bore's flat cuts, under half the bore (got ${p.flat})`);
+      refuse('gears.fit', `spur: flat is how deep the bore's flat cuts, under half the bore (got ${p.flat})`, {
+        field: 'flat',
+        got: p.flat,
+      });
     loops.push(reversed(bore(p.bore, p.flat, -grow)));
   }
   return { loops, counts: l.counts, fillet: l.fillet, round: l.round, model: g };
@@ -693,7 +721,10 @@ function rackOutline(p, grow, tol, counts = null) {
 function loft(profile, width, { chamfer, twist, slide, apex = false, scale, tol = TOLERANCE }) {
   const [bottom, top] = Array.isArray(chamfer) ? chamfer : [chamfer, 0];
   if (bottom + top >= width)
-    throw new Error(`the chamfers (${bottom} and ${top} mm) are as tall as the gear (${width} mm)`);
+    refuse('gears.fit', `the chamfers (${bottom} and ${top} mm) are as tall as the gear (${width} mm)`, {
+      field: 'chamfer',
+      got: chamfer,
+    });
   // heights: the chamfers' ends, and for a twist enough between that each slice keeps within tol
   const zs = [0, ...(bottom > 0 ? [bottom] : []), ...(top > 0 ? [width - top] : []), width];
   if (twist) {
@@ -755,7 +786,10 @@ function twistOf(g, width) {
 /** A helical gear: a spur gear's profile turned along its width by the helix angle. Meshes with one of the opposite hand. @param {GearSpec & Solid & { helix: number, hand?: 'right' | 'left' }} p */
 export function helical(p) {
   if (!(p?.helix > 0))
-    throw new Error(`helical: give a helix angle above 0° (got ${shown(p?.helix)}); 15° to 30° print well`);
+    refuse('gears.input', `helical: give a helix angle above 0° (got ${shown(p?.helix)}); 15° to 30° print well`, {
+      field: 'helix',
+      got: p?.helix,
+    });
   return spur({ ...p, herringbone: false });
 }
 
@@ -795,17 +829,31 @@ function chamfers(what, p, width) {
   const most = 0.25 * p.module,
     c = p.chamfer ?? Math.min(D('chamfer'), most),
     pair = Array.isArray(c) ? c : [c, 0]; // (the default: no more than the teeth can lose)
-  if (pair.length !== 2 || !pair.every((x) => isNum(x) && x >= 0))
-    throw new Error(`${what}: chamfer is a size in mm (0 or more), or [bed face, top face] (got ${shown(c)})`);
+  const sound = pair.length === 2 && pair.every((x) => isNum(x) && x >= 0);
+  // (the default and the most are a share of the module: where it is at fault, it is refused, and not the chamfer)
+  if ((!sound && p.chamfer == null) || (sound && pair.some((x) => x > most))) size(what, 'module', p.module);
+  if (!sound)
+    refuse('gears.input', `${what}: chamfer is a size in mm (0 or more), or [bed face, top face] (got ${shown(c)})`, {
+      field: 'chamfer',
+      got: c,
+    });
   if (pair.some((x) => x > most))
-    throw new Error(`${what}: a chamfer over a quarter module (${most.toFixed(2)} mm) eats the tips: at most that`);
+    refuse(
+      'gears.fit',
+      `${what}: a chamfer over a quarter module (${most.toFixed(2)} mm) eats the tips: at most that`,
+      { field: 'chamfer', got: c },
+    );
   if (pair[0] + pair[1] >= width)
-    throw new Error(`${what}: the chamfers (${pair.join(' and ')} mm) are as tall as the gear (${width} mm)`);
+    refuse('gears.fit', `${what}: the chamfers (${pair.join(' and ')} mm) are as tall as the gear (${width} mm)`, {
+      field: 'chamfer',
+      got: c,
+    });
   return pair;
 }
 
 // ---------- meshing ----------
 
+const A_MODEL = "give a gear's model, as gearModel gives it";
 /**
  * The phase that puts a tooth in a gap: b's angle is ratio × a's angle + phase. Both gears have their first tooth at
  * their own angle 0; `angle` is the direction from a's centre to b's, in degrees, in the frame both angles are measured in.
@@ -813,6 +861,8 @@ function chamfers(what, p, width) {
  * @param {GearModel} a @param {GearModel} b @param {number} [angle]
  */
 export function phase(a, b, angle = 0) {
+  handed('phase', 'a', a, A_MODEL);
+  handed('phase', 'b', b, A_MODEL);
   const z1 = a.teeth,
     z2 = b.teeth,
     beta = angle * DEG,
@@ -824,7 +874,12 @@ export function phase(a, b, angle = 0) {
     const g = beta + Math.PI;
     p = g - Math.PI / z2 - (z1 / z2) * g;
   } // the pinion's tooth outward, along ring to pinion
-  else throw new Error('phase: give an outer gear and an outer or ring gear (for a rack, rackPhase)');
+  else
+    refuse(
+      'gears.kind',
+      'phase: give an outer gear and an outer or ring gear (for a rack, rackPhase)',
+      a.kind === 'external' ? { field: 'b', got: b } : { field: 'a', got: a },
+    );
   p = ((p % pitch2) + pitch2) % pitch2;
   return p / DEG;
 }
@@ -836,6 +891,7 @@ export function phase(a, b, angle = 0) {
  * @param {GearModel} pinion @param {number} [at] @returns {number} mm, in [0, the circular pitch)
  */
 export function rackPhase(pinion, at = 0) {
+  handed('rackPhase', 'pinion', pinion, A_MODEL);
   const r = pinion.pitch / 2,
     p = Math.PI * pinion.module;
   // at angle −90° the pinion's first tooth points down at the rack, and must sit over a space (spaces at x = kp): the
@@ -854,20 +910,28 @@ export function rackPhase(pinion, at = 0) {
  * @returns {number} from 0 to 1
  */
 export function stageEfficiency(kind, o = {}) {
+  handed('stageEfficiency', 'o', o);
   const each = o.efficiency ?? D('efficiency');
   if (!(typeof each === 'number' && each > 0 && each <= 1))
-    throw new Error(`stageEfficiency: efficiency is from 0 to 1 (got ${shown(o.efficiency)})`);
+    refuse('gears.input', `stageEfficiency: efficiency is from 0 to 1 (got ${shown(o.efficiency)})`, {
+      field: 'efficiency',
+      got: o.efficiency,
+    });
   if (kind === 'worm') {
     if (!o.worm || !(o.worm.efficiency > 0))
-      throw new Error(
+      refuse(
+        'gears.input',
         'stageEfficiency: a worm needs its model ({ worm: wormModel(…) }), for its lead angle and friction',
+        { field: 'worm', got: o.worm },
       );
     return o.worm.efficiency;
   }
   if (['spur', 'helical', 'herringbone', 'rack', 'internal', 'bevel'].includes(kind)) return each;
   if (kind === 'planetary') return each ** 2;
-  throw new Error(
+  refuse(
+    'gears.kind',
     `stageEfficiency: no kind of stage ${shown(kind)} (spur, helical, herringbone, rack, internal, bevel, planetary or worm)`,
+    { field: 'kind', got: kind },
   );
 }
 
@@ -904,6 +968,8 @@ const LEWIS = [
 ];
 /** The Lewis form factor Y for z teeth (20° full depth); Infinity for a rack. @param {number} z */
 export function lewisFactor(z) {
+  if (!(z <= 0 || z > 0))
+    refuse('gears.input', `lewisFactor: z is a number of teeth (got ${shown(z)})`, { field: 'z', got: z });
   if (z === Infinity) return 0.485;
   if (z <= LEWIS[0][0]) return LEWIS[0][1];
   if (z >= LEWIS.at(-1)[0]) return LEWIS.at(-1)[1] + (0.485 - LEWIS.at(-1)[1]) * (1 - 400 / z);
@@ -930,11 +996,15 @@ export function lewisFactor(z) {
  */
 export function strength(g, o = {}) {
   if (!g || !['external', 'internal', 'rack'].includes(g.kind))
-    throw new Error(`strength: give a gear's model, not ${shown(g)}`);
+    refuse('gears.kind', `strength: give a gear's model, not ${shown(g)}`, { field: 'g', got: g });
+  handed('strength', 'o', o);
   const width = size('strength', 'width', o.width),
     sigma = o.material?.strength;
   if (!(isNum(sigma) && sigma > 0))
-    throw new Error(`strength: the material needs a strength above 0 MPa (got ${shown(sigma)})`);
+    refuse('gears.input', `strength: the material needs a strength above 0 MPa (got ${shown(sigma)})`, {
+      field: 'material',
+      got: o.material,
+    });
   if (o.torque !== undefined) torqueNmm('strength', o.torque);
   const safety = o.safety === undefined ? 2 : size('strength', 'safety', o.safety);
   const beta = (g.helix ?? 0) * DEG,
@@ -957,7 +1027,11 @@ export function strength(g, o = {}) {
     findings: out,
   };
   if (o.torque !== undefined) {
-    if (!r) throw new Error("strength: a rack takes a force, not a torque (the torque is its pinion's)");
+    if (!r)
+      refuse('gears.kind', "strength: a rack takes a force, not a torque (the torque is its pinion's)", {
+        field: 'torque',
+        got: o.torque,
+      });
     const F = o.torque / r,
       stress = F * perNewton,
       n = sigma / stress;
@@ -1000,13 +1074,17 @@ export function bevelModel(p) {
   const virtual = z / Math.cos(delta);
   const need = c.addendum - (virtual * Math.sin(a) ** 2) / 2;
   if (c.shift < need - 0.01)
-    throw new Error(
+    refuse(
+      'gears.fit',
       `${what}: ${z} teeth on a ${(delta / DEG).toFixed(1)}° cone are undercut (as ${virtual.toFixed(1)} on their back cone): give a profile shift of at least ${(Math.ceil(need * 100) / 100).toFixed(2)}, or more teeth`,
+      { field: 'shift', got: c.shift },
     );
   const width = p.width === undefined ? R / 3 : size(what, 'width', p.width);
   if (width > R / 3 + 1e-9)
-    throw new Error(
+    refuse(
+      'gears.fit',
       `${what}: a face width of ${width} mm is over a third of the cone distance (${(R / 3).toFixed(2)} mm): the small end's teeth get too small to carry anything`,
+      { field: 'width', got: width },
     );
   const g = gearModel({ ...p, teeth: z, helix: 0 });
   return {
@@ -1038,7 +1116,10 @@ export function bevel(p) {
     tol = toleranceOf('bevel', p),
     { counts } = bevelSection(g, 0, tol); // (every slice with the points of the first)
   if (p.bore != null && !(size('bevel', 'bore', p.bore) < g.root * g.smallEnd - 4 * g.module * g.smallEnd))
-    throw new Error(`bevel: a bore of ${p.bore} mm leaves under two modules of web under the small end's teeth`);
+    refuse('gears.fit', `bevel: a bore of ${p.bore} mm leaves under two modules of web under the small end's teeth`, {
+      field: 'bore',
+      got: p.bore,
+    });
   return loft(
     (grow, z) => [
       bevelSection(g, grow, tol, counts).points,

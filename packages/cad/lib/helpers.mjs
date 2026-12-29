@@ -12,11 +12,11 @@ import { passOn as passOnCoded } from '@rulecad/fixings/internal';
 export { mm, mm2, fixed, reason } from '@rulecad/fixings/internal';
 
 /**
- * Refuses again, under cad's own words, what a function cad called refused (issue #482): @rulecad/fixings' and
- * @rulecad/frames' refusals carry a code, the field refused and the value got, and the new error keeps them, so a
- * program reading cad's answer (--json) sees `frames.name` rather than `cad.refused`. An error with no code (an
- * expression cad could not read, say) is refused in the same words with none. The words without the refusing
- * function's name are `reason(e, 'beamModel')`.
+ * Refuses again, under cad's own words, what a function cad called refused (issue #482): the refusals of the kit's
+ * libraries (@rulecad/fixings, @rulecad/frames, @rulecad/variables, @rulecad/gears) carry a code, the field refused and
+ * the value got, and the new error keeps them, so a program reading cad's answer (--json) sees `frames.name` rather
+ * than `cad.refused`. An error with no code (one of cad's own with none yet) is refused in the same words with none.
+ * The words without the refusing function's name are `reason(e, 'beamModel')`.
  * @param {unknown} e the error caught @param {string} text the new words
  * @returns {never}
  */
