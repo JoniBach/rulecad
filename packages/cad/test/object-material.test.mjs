@@ -61,12 +61,12 @@ test('a snap pin a PLA object of a PETG project draws is held to the strain PLA 
     const own = strain(cad, 'demo/own'),
       plain = strain(cad, 'demo/plain');
     // (the strain lies between what the two plastics take, or the test tells nothing)
-    assert.ok(plain.values.strain > 0.0312 && plain.values.strain < 0.0432, plain.text);
+    assert.ok(plain.values.strain > 0.032 && plain.values.strain < 0.0413, plain.text);
     assert.equal(own.level, 'fail', own.text);
-    assert.equal(own.values.permissible, 0.0312);
-    assert.match(own.text, /pla may take 3\.12%/);
+    assert.equal(own.values.permissible, 0.032);
+    assert.match(own.text, /pla may take 3\.2%/);
     assert.equal(plain.level, 'pass', plain.text);
-    assert.match(plain.text, /petg may take 4\.32%/);
+    assert.match(plain.text, /petg may take 4\.13%/);
   } finally {
     done();
   }
@@ -132,7 +132,7 @@ test("a material v.fixings cannot read is said, and the project's plastic stands
     const plus = cad.findings('check', 'demo/read', '--json');
     assert.equal(firstByCode(plus, 'object.material').level, 'info');
     assert.match(firstByCode(plus, 'object.material').text, /"PLA\+ \(black\)", read as pla: the rest of the name/);
-    assert.match(firstByCode(plus, 'pin.strain').text, /pla may take 3\.12%/);
+    assert.match(firstByCode(plus, 'pin.strain').text, /pla may take 3\.2%/);
   } finally {
     done();
   }
@@ -174,14 +174,14 @@ test('a part of "plastic" is of the project\'s plastic, and a project of "plasti
       assert.match(of('magnet.wall').text, /petg\.strength 34 MPa/);
       assert.match(of('bolt.strength').text, /printed bolt in petg/);
       assert.equal(of('pin.strain').level, 'pass', of('pin.strain').text);
-      assert.match(of('pin.strain').text, /petg may take 4\.32%/);
+      assert.match(of('pin.strain').text, /petg may take 4\.13%/);
     }
     laid(ws, 'demo', ['a']);
     assert.equal(printed(cad.json('list', 'demo/all', '--json')).a.material, 'petg');
     project(ws, 'demo', 'plastic', ['a']);
     const of = checked();
     assert.match(of('pin.strength').text, /pla\.strength_z/);
-    assert.match(of('pin.strain').text, /pla may take 3\.12%/);
+    assert.match(of('pin.strain').text, /pla may take 3\.2%/);
   } finally {
     done();
   }

@@ -1,5 +1,5 @@
 ---
-title: PLA's snap pins, seats and threads follow the newest edition of its maker's sheet
+title: PLA's seats, threads and snaps follow the newest edition of its maker's sheet
 bump: minor
 ---
 
@@ -9,11 +9,11 @@ bump: minor
   `@rulecad/rules`), so what a seat, a pilot's thread, a printed bolt or a pin takes in PLA falls by the same share. An
   M3 cap head on PLA is now tightened to 0.09 N m at most (it was 0.11), and an M3 screw in 5 mm of PLA pilot to
   0.08 N m (it was 0.09) (#1101).
-- **A split snap pin in PLA may bend 3.12%, where it could 3.2%.** `fixings.snap_pin_brief` is 2.3 times the plastic's
-  yield strain (it was 2.2). It is worked out from pins that were printed in PLA and held at 3.10%. PLA's yield strain is
-  now 1.36%, so that is 2.28 times it. The kit's default pin, `snap pin 4x6`, bends 3.09% and still passes.
-- For any other plastic the same rule now allows a little more: PETG 4.32%, where it was 4.13%. No PETG pin has been
-  tried at either strain, and the finding still says the figure is an estimate.
+- **What a split snap pin may bend does not move.** In PLA it is still 3.2%, now a figure of its own,
+  `fixings.snap_pin_pla`: the kit's printed pins held at 3.10%, and a new data sheet does not change what they did. It was
+  2.2 times PLA's yield strain, which with the new sheet would have failed the kit's own default pin. Any other plastic is
+  still held to `fixings.snap_pin_brief`, 2.2 times its yield strain. A PLA of another name, such as `pla-prusament`, goes
+  by that rule too, as it did.
 
 ### Printed sizes that moved
 
@@ -23,5 +23,4 @@ bump: minor
 - No hole, thread, pin, magnet pocket or nut trap moved.
 
 Upgrading: check your PLA designs again once you have taken the new `pla` set (`npx cad rules update pla`). Tighten screws
-to the new torque the finding gives. A snap pin that newly fails needs a barb a little shorter or a slot a little longer:
-the finding names both. A snapped lid you print again may click more softly than the last one.
+to the new torque the finding gives. A snapped lid you print again may click more softly than the last one.

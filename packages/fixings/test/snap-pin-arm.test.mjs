@@ -90,9 +90,9 @@ test("a split pin is held to the strain the kit's printed pins took, and the fit
     [c, 'C'],
   ])
     assert.equal(strainOf(p).level, 'pass', `pin ${name}: ${strainOf(p).text}`);
-  // PLA's split pin limit: 2.3 × 35 / 2580 = 3.12%, past the 0.95% an annular snap may take
-  relClose(strainOf(a).values.permissible, (2.3 * 35) / 2580, 0.005, 'the limit');
-  assert.match(strainOf(a).text, /fixings\.snap_pin_brief/);
+  // PLA's split pin limit: 3.2%, past the 0.95% an annular snap may take
+  relClose(strainOf(a).values.permissible, 0.032, 1e-9, 'the limit');
+  assert.match(strainOf(a).text, /fixings\.snap_pin_pla/);
   // and a pin bent past it fails: the holds coupon's 0.5 mm barb on the default pin, 3 × 1.5 × 0.5 / (2 × 5.5²) = 3.72%
   assert.equal(strainOf(pinModel('snap pin 4x6 barb 0.5')).level, 'fail');
 });
@@ -119,18 +119,18 @@ test('a slot that runs into the foot is refused by name: the halves would be joi
 
 test("a pin whose given slot ends at the foot's top is checked, not refused, whether it passes or fails", () => {
   // 'snap pin 4x6 barb 0.6' is 11.2 mm tall: a 9.2 mm slot ends at the foot's top, and the halves bend over 6.6 mm,
-  // 3 × 1.5 × 0.6 / (2 × 6.6²) = 3.10%, within PLA's 3.12%
-  const flush = pinModel('snap pin 4x6 barb 0.6', { slot: 9.2 });
+  // 3 × 1.5 × 0.6 / (2 × 6.6²) = 3.10%, within PLA's 3.2%
+  const flush = pinModel('snap pin 4x6 barb 0.62', { slot: 9.24 });
   assert.equal(strainOf(flush).level, 'pass', strainOf(flush).text);
   assert.match(strainOf(flush).text, /at the foot's top/);
   // 'snap pin 4x6 barb 0.8' on a 9.6 mm slot, also down to the foot's top: 6.8 mm arms bend 3.89% and fail. A smaller
   // barb makes a shorter pin, which the same slot would run into the foot of, so the barb it names comes with the slot
-  // that then reaches the foot's top: barb 0.6 on 9.2 mm, 3 × 1.5 × 0.6 / (2 × 6.6²) = 3.10%
+  // that then reaches the foot's top: barb 0.62 on 9.24 mm, 3 × 1.5 × 0.62 / (2 × 6.62²) = 3.18%
   const over = strainOf(pinModel('snap pin 4x6 barb 0.8', { slot: 9.6 }));
   assert.equal(over.level, 'fail', over.text);
-  assert.equal(over.values.barb, 0.6);
-  assert.match(over.text, /'snap pin 4x6 barb 0\.6', with the slot down to the foot's top, slot: 9\.2\b/);
-  const named = strainOf(pinModel('snap pin 4x6 barb 0.6', { slot: 9.2 }));
+  assert.equal(over.values.barb, 0.62);
+  assert.match(over.text, /'snap pin 4x6 barb 0\.62', with the slot down to the foot's top, slot: 9\.24/);
+  const named = strainOf(pinModel('snap pin 4x6 barb 0.62', { slot: 9.24 }));
   assert.equal(named.level, 'pass', named.text);
 });
 

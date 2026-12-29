@@ -297,6 +297,25 @@ export function snapPinModel(p, m) {
   };
 }
 
+// The strain a snap pin's halves may take in its plastic: in pla what printed pins have taken, as a strain, so it does
+// not move with the maker's data sheet; in any other plastic, where none was tried, a multiple of its yield strain
+/** @param {any} m the pin's material, as materialOf reads it */
+function pinTakes(m) {
+  if (m.name === 'pla')
+    return {
+      rule: 'snap_pin_pla',
+      e: DEFAULTS.snap_pin_pla.value / 100,
+      why: `(fixings.snap_pin_pla, as the kit's printed pins have taken)`,
+    };
+  return {
+    rule: 'snap_pin_brief',
+    e: (DEFAULTS.snap_pin_brief.value * m.strength.value) / m.modulus.value,
+    why:
+      `(fixings.snap_pin_brief, ${mm(DEFAULTS.snap_pin_brief.value)} times its yield strain, ${m.strength.name} ` +
+      `${mm(m.strength.value)} MPa over ${m.modulus.name} ${mm(m.modulus.value)} MPa, as the kit's pins have taken ` +
+      'in PLA)',
+  };
+}
 // A snap pin's halves held to the strain the kit's printed pins have taken (fixings.snap_pin_brief, a share of the
 // pin's plastic's yield strain; the 70% an annular snap is held to is under what printed pins have been seen to
 // take). Each half is an arm from the slot's end to the barb's widest point, and its root strain 3 t y / 2L² is near
@@ -306,7 +325,7 @@ export function snapPinModel(p, m) {
 // where that slot still ends above the foot. A barb no wider than the socket's clearance never catches, so where the
 // longest barb that passes is that small, only a longer slot (or a tougher plastic) will do.
 function snapStrain(n, sp, sm, strain, m, clearance, given) {
-  const e = (DEFAULTS.snap_pin_brief.value * m.strength.value) / m.modulus.value,
+  const { e, why } = pinTakes(m),
     t = (sp.diameter - sp.gap) / 2,
     ok = strain <= e * (1 + 1e-9),
     pc = (x) => `${mm(n2(x * 100))}%`,
@@ -334,9 +353,7 @@ function snapStrain(n, sp, sm, strain, m, clearance, given) {
   const says =
     `${pinName(n)}'s halves bend ${pc(strain)} at their roots as the ${mm(sp.lip)} mm barb closes them, each half ` +
     `an arm ${mm(n2(sm.arm))} mm from where the halves are joined, ${root}, to the barb's widest point, where ` +
-    `${m.name} may take ${pc(e)} (fixings.snap_pin_brief, ${mm(DEFAULTS.snap_pin_brief.value)} times its yield ` +
-    `strain, ${m.strength.name} ${mm(m.strength.value)} MPa over ${m.modulus.name} ${mm(m.modulus.value)} MPa, ` +
-    `as the kit's printed pins have taken)`;
+    `${m.name} may take ${pc(e)} ${why}`;
   return finding(
     ok ? 'pass' : 'fail',
     ok
@@ -698,7 +715,7 @@ export function pinModel(p, o = {}) {
     rests.push(
       rest(pinMat.strength.name, pinMat.strength),
       rest(pinMat.modulus.name, pinMat.modulus),
-      rest('fixings.snap_pin_brief', DEFAULTS.snap_pin_brief),
+      rest(`fixings.${pinTakes(pinMat).rule}`, DEFAULTS[pinTakes(pinMat).rule]),
     );
     solid = snapPin(sp);
   }

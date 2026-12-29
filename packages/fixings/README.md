@@ -777,13 +777,14 @@ only by the foot's rim, is refused). The halves bend inward as the barb goes thr
 root to the barb's widest point, where the hole's edge pushes it in: the arm is the slot less the barb's lead (for
 `snap pin 4x6`, from 3 mm up to 8.4 mm, 5.4 mm), and `pin.snap` and `pin.strain` say how long it is. The strain at
 the root is 3 t y / 2L² (t each half's thickness, y the barb, L the arm). It is held to the strain the kit's printed
-pins have taken: `fixings.snap_pin_brief`, 2.3 times the plastic's yield strain taken as strength over modulus (3.12%
-for PLA). That is past the 70% an annular snap is held to (`fixings.snap_brief`), because the launcher's fit test pins,
+pins have taken: 3.2% in PLA (`fixings.snap_pin_pla`, a strain of its own, so a new data sheet does not move it), and in
+any other plastic, where none was tried, 2.2 times its yield strain taken as strength over modulus
+(`fixings.snap_pin_brief`: 4.13% for PETG). That is past the 70% an annular snap is held to (`fixings.snap_brief`), because the launcher's fit test pins,
 4 mm across with 0.4 and 0.6 mm barbs, bent 1.95% and 3.10% by this sum and clicked through their sockets whole; it
 stays an estimate until the holds coupon's six loose snap pins (row 40) show which barbs break. Over it the pin breaks
 as it goes in, so `pin.strain` fails and names the longest barb that passes on that slot and the shortest slot that
 keeps the barb, or says that no slot on that shaft does. The default `snap pin 4x6` bends 3.09% and passes; a short
-pin with the default barb does not (`snap pin 3x4` bends 5.19%, and passes with `barb 0.21`), nor does a tall barb
+pin with the default barb does not (`snap pin 3x4` bends 5.19%, and passes with `barb 0.22`), nor does a tall barb
 (`snap pin 4x6 barb 0.8` bends 5.35%).
 
 A pin's name is read by this grammar:
@@ -1283,8 +1284,8 @@ hole: depth is a number above 0, in mm (got -2)
   or of crush ribs on a magnet, the three layers under a magnet's pocket, and every strength of a printed bolt; the layers and line a printed thread needs; the layer left over a nut put in mid-print;
   an annular snap's friction (`snap_friction`, 0.5), least undercut (`snap_least`) and slot width (`snap_slot`, 1 mm), a slotted skirt's fingers clamped at their roots with radial sides, its stiffness between a free end
   and a remote joint, a closed end taken as fully closed, the skirt's full thickness at its groove, and its plastic's yield strain (strength over modulus) and modulus in place of the guide's secant modulus;
-  the strain a snap pin's halves may take (`snap_pin_brief`, 2.3 times the yield strain, from the launcher's fit
-  test pins until the holds coupon measures it);
+  the strain a snap pin's halves may take (`snap_pin_pla`, 3.2%, from the launcher's fit test pins until the holds
+  coupon measures it; `snap_pin_brief`, 2.2 times the yield strain, for any other plastic);
   a material's shear strength (its tensile strength over √3) and what it bears under a head (its strength); the nut
   factor K (0.2); the diameter of thread asked in an insert; the millimetre kept at a screw's tip; and every mass.
   A mass comes from the part's outline, with no socket and no knurls, and an insert's alloy is assumed.

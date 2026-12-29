@@ -209,7 +209,7 @@ the insert is drawn squeezed in its column while `magazine` itself is printed op
   that, 1.00%. The project's plastic, in `project.json`, is PETG for it.
 - The pinned-cartridge pistol was sized for PLA, and its objects still name PLA: its `strain_limit` in
   `rules/launcher.json` is 2%, the working guess until the flexure bench's plates are measured. The in-line action does
-  not read it. Its snap pins are judged in the plastic their objects name, PLA, which may take 3.12%: the pin bends
+  not read it. Its snap pins are judged in the plastic their objects name, PLA, which may take 3.2%: the pin bends
   1.95% (`cad check launcher/pin`) and the fit test plate's pins (`fittest`) 3.1% at most, so they pass.
 - Don't leave the pistol cocked: PLA creeps.
 
