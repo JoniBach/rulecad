@@ -33,7 +33,7 @@ export function loadsClause(loads) {
 
 /**
  * A joint's load (a force on a slide, a torque on a hinge, a belt's push, a motor's reaction), each carried into the
- * beam its joint is mounted on, one way and then the other.
+ * beam its joint is mounted on, whichever way is worse for each figure.
  * @param {{ value: number, unit: string, joint: { id: string }, belt?: object | null, motor?: string, note?: string | null,
  *   mount: { beam: { id: string } } }[]} onJoints
  */
@@ -44,7 +44,7 @@ export function jointLoadsClause(onJoints) {
     ),
     into = [...new Set(onJoints.map((x) => x.mount.beam.id))],
     through = onJoints.length > 1 ? 'their joints, each' : 'its joint,';
-  return `, with ${each.join(', ')} carried into ${into.join(', ')} through ${through} one way and then the other`;
+  return `, with ${each.join(', ')} carried into ${into.join(', ')} through ${through} either way, whichever is worse for each figure`;
 }
 
 /**
@@ -64,13 +64,12 @@ export function stallsClause(stalls) {
 }
 
 /**
- * The poses it is solved in, the joints swept together and how, and the cases where joint loads or stalls add them.
- * @param {{ poses: number, cases: number, together: { joints: string[], how: string | null }, both: boolean }} x
- *   `both`: whether there are joint loads or stalls, which make cases of the poses
+ * The poses it is solved in, and the joints swept together and how.
+ * @param {{ poses: number, together: { joints: string[], how: string | null } }} x
  */
-export function posesClause({ poses, cases, together, both }) {
+export function posesClause({ poses, together }) {
   const swept = together.how ? ` (${together.joints.join(', ')} each swept and then together: ${together.how})` : '';
-  return `, in ${poses} pose${plural(poses)}${swept}${both ? ` (${cases} cases)` : ''}`;
+  return `, in ${poses} pose${plural(poses)}${swept}`;
 }
 
 /**
@@ -188,12 +187,7 @@ export function solveText(fm, said) {
     loadsClause(fm.loads.length),
     jointLoadsClause(fm.onJoints),
     stallsClause(fm.stalls),
-    posesClause({
-      poses: fm.poses.length,
-      cases: fm.cases.length,
-      together: fm.together,
-      both: fm.onJoints.length > 0 || fm.stalls.length > 0,
-    }),
+    posesClause({ poses: fm.poses.length, together: fm.together }),
     joinsClause(said.restsJoins, said.estimates),
     ridingClause(fm.riding),
     websClause(fm.webs),

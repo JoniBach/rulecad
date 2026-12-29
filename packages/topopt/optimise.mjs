@@ -17,15 +17,25 @@ const ERODE = 0.7,
   DILATE_EVERY = 10,
   ETA_MADE = 0.5; // the robust formulation: the eroded and dilated copies' thresholds (the design as made at 0.5), and how often a mechanism's dilated volume target follows
 const VENT = 10; // voids prevented: the virtual temperature's cap, in the even spread's
-// A mechanism that barely moves: its output, as made, travels less than this share of the first step's travel (either
-// way; the even block it starts from moves its output the way it is pushed). A choice: on the tests' inverters the
-// first step moves 0.05 to 0.2 mm, a working layout 7 to 34 times as far, and a robust PLA inverter that held still
-// under a strain limit (before a mechanism's steps were halved, below) 0.17 times as far
-const MOVES = 1;
+// A mechanism that barely moves: its output, as made, travels less than this many times the first step's travel (either
+// way; the even block it starts from moves its output the way it is pushed). A choice between the failures seen and the
+// working layouts. The failures, on Linux: the tests' robust PLA inverter under a 0.15% strain limit, 0.17 times as far
+// in one run and 1.4 in another (0.071 mm for 0.051, issue #1004), and a plain one held to its last step, 2.0 times.
+// The working layouts: the tests' inverters without a limit, 7 to 34 times (the first step moves 0.05 to 0.2 mm), one
+// against springs of 5 N/mm, 5.7 times, and the first one again, given 700 steps, 5.0 times. The margin above 4 is small:
+// the two that came nearest to it, both robust on 0.5 mm cells under a 1% limit, moved 4.5 times (with a filter of
+// 2.5 mm) and 4.6 times (against springs of 5 N/mm)
+const MOVES = 4;
 // How many more runs a stress-limited optimisation may take, its cells' centres held to a lower limit each time, while
 // its part as drawn reads over the limit at its surface (the tests' cantilever at 30 MPa on 2 mm cells: 3.9% over
 // after one more run, within after two)
 const CORRECT = 2;
+// A robust mechanism under a limit is optimised again without holding it, where it came out in pieces on cells this many
+// times smaller than its filter's radius (the thinnest hinge the three copies leave is about that radius). Measured on
+// the 40 × 20 mm PLA inverter (issue #1082): on 1 mm cells (1.5 to the filter) every run of 13 was in pieces, and what
+// was tried on those cells joined one at most. Without the limit it was still in pieces on 0.8 mm (1.9), and on
+// 0.625 mm (2.4) five times of six, and in one piece on 0.5 mm (3 to 5) each time, over eight problems
+const HINGE_CELLS = 3;
 const INNER = 5; // the stress limits' multipliers are raised every INNER steps
 // How far a step may move a cell's density (MOVE), and the change in a step under which the design counts as still
 // (STILL, a twentieth of it), where optimise's options give neither. A mechanism takes steps half as long. At 0.2 the
@@ -50,26 +60,37 @@ const MOVE = { mechanism: 0.1, other: 0.2 },
  *   (0.01; 0.005 for a mechanism)
  * @returns {{ density: Float64Array, compliance: number, cases: { name: string, compliance: number, deflection: number, stiffness: number }[], volume: number, grey: number, warnings?: string[], steps: number, converged: boolean, history: number[], seconds: number }}
  *   grey: the share of the design cells neither empty nor solid (see grey); under a stress limit, stress also has drawn:
- *   { peak, surface, at, beside?, away?, judged, travel?, apart?, corners?, outline? }, the peak of the part as drawn
+ *   { peak, surface, at, beside?, away?, judged, travel?, apart?, corners?, outline?, loose? }, the peak of the part as drawn
  *   (each cell solid at half density or more, else empty) at the cells' centres and at its surface (MPa), where the
  *   surface peak is (mm), and when it is beside a support or load (within 3 mm, where stress on a few cells reads
  *   higher the smaller they are), which, and the surface peak away from them ({ stress, at }, null if every cell is
  *   beside one); for a mechanism, travel, how far the output of the part as drawn moves (mm); judged, the figure the
  *   limit is judged by (the surface peak, or away from supports and loads when it is beside one), and within (judged
- *   and the optimiser's own peak no more than 2% over the limit; a mechanism's at its input force); for the lightest
- *   layout, runs (how many times it was optimised: more than once when a run's surface read over the limit) and held
+ *   and the optimiser's own peak no more than 2% over the limit; a mechanism's at its input force, and never when any
+ *   piece of it is loose as drawn); for the lightest layout, runs (how many times it was optimised: more than once
+ *   when a run's surface read over the limit) and held
  *   (the limit the kept run held at the cells' centres: lower than the limit when it is one of those later runs); steps
- *   counts every run's; for a mechanism, force and travel, the input force that takes it to the limit (N) and how far
+ *   counts every run's. A flat robust mechanism that came out in pieces under its limit, on cells of a third of its
+ *   filter or less, was optimised again without holding it: runs is then 2, and held null when that second layout,
+ *   joined, or at least not apart where the first was, is the one given (warnings says so, and when it is in pieces too). For a mechanism, force and travel, the input force that takes it
+ *   to the limit (N) and how far
  *   its output moves then (mm), worked out from the larger of peak and drawn.judged, whichever reaches the limit first,
  *   and from the lesser of mechanism.travel and drawn.travel. Both are null, and within false, when drawn.apart is
  *   there: the solid cells do not join the push to the output or to a support, as it says ('output' or 'support', or
  *   'push' when nothing solid takes the push). drawn.corners is true when they join only where cells meet at a corner,
- *   and drawn.outline 'apart' when the shape drawn at half density comes apart between them: the force is then of the
- *   cells, not of that shape; warnings says when the result ends more than a tenth grey, or over its limit, or in
+ *   and drawn.outline 'apart' when the shape drawn at half density comes apart between them, or an arm of it is loose:
+ *   the force is then of the cells, not of that shape. drawn.loose lists every loose piece of that shape, the largest
+ *   first: { size (mm², mm³ for a solid), at (mm), support? (true when it holds one) }; warnings says when the result ends more than a tenth grey, or over its limit, or in
  *   pieces as drawn, or joined only at corners;
- *   mechanism (a problem with an output): { travel, input, advantage, copies?, firstTravel, barelyMoves }, the output's
+ *   mechanism (a problem with an output): { travel, input, advantage, copies?, firstTravel, barelyMoves, joined, apart?,
+ *   corners?, outline?, loose?, finer? }, the output's
  *   travel along its direction and the input's along the push (mm), firstTravel how far the first step moved the output
- *   (mm, either way), and barelyMoves true when the output as made travels less than that, which warnings also says;
+ *   (mm, either way), and barelyMoves true when the output as made travels less than 4 times that, which
+ *   warnings also says;
+ *   joined, with a limit or without, true when whole cells join its push to its output and a support, so does the shape
+ *   drawn from them, and what is loose of that shape (loose, as drawn's above) is only chips: pieces that hold no support
+ *   and are smaller than a bar as wide as the filter's radius and four times as long; false when a part made from it would not
+ *   hold together, with apart, corners and outline as drawn's above (what is wrong) and finer, the cells to try (mm);
  *   unsupported: with a build direction, the share of the kept regions' material nothing holds up (0: all held up);
  *   each case's deflection is along its load (mm, compliance over the load's size), stiffness the load over that (N/mm);
  *   a twist (forces adding to nothing) has instead its moment (N·mm), the angle it turns (radians) and torsion (N·mm a radian)
@@ -86,6 +107,7 @@ export function optimise(spec, options = {}) {
     limit = spec.stress,
     lightest = limit > 0 && !spec.output,
     first = optimiseOnce(spec, options);
+  if (first.stress && first.mechanism && !first.mechanism.joined && spec.robust) return unheld(spec, options, first);
   if (!lightest || !first.stress) return first;
   // The limit is held at the cells' centres (each limit's gradient comes from its own cell), but the part breaks at
   // its surface, which in a bending member reads higher by about a cell's share, and that is the figure cad check's
@@ -136,6 +158,41 @@ export function optimise(spec, options = {}) {
   };
 }
 
+// A robust mechanism that came out in pieces under its limit, on cells small enough to hold a real hinge: optimised
+// again without holding the limit, which then only decides the force it may be pushed with, and that layout kept if it is
+// joined, or if its push at least reaches its output and a support where the first's did not. Else the first is kept, and
+// says that a looser limit will not help. A tight limit is what broke it: the cheapest way to keep the cells' stress down is to leave the hinges
+// grey, and nothing solid then joins the part. On coarser cells the first run stands, and says which cells to give. A
+// solid is not run twice: that would take hours, and only flat ones were measured
+function unheld(spec, options, first) {
+  if (spec.grid.nz || !spansHinge(spec)) return first;
+  const { onStep } = options,
+    done = first.steps,
+    again = optimiseOnce(spec, {
+      ...options,
+      hold: false,
+      ...(onStep ? { onStep: (st) => onStep({ ...st, step: done + st.step, steps: done + st.steps }) } : {}),
+    }),
+    { joined, apart } = again.mechanism,
+    kept = joined || (first.mechanism.apart && !apart) ? again : first,
+    warnings = [
+      kept === first
+        ? 'Held to its limit this mechanism came out in pieces. It was optimised again without holding it, and that layout is in pieces too, so a looser limit will not join it. The layout given is the first'
+        : `Held to its limit this mechanism came out in pieces, so it was optimised again without it. ${joined ? '' : 'That layout is in pieces too, so a looser limit will not join it, but its push reaches its output and a support, so it is the one given. '}The layout given is not shaped by the limit, which only decides the force it may be pushed with`,
+      // (nor will a looser limit make the first move further)
+      ...(kept.warnings ?? []).map((w) => w.replace(LOOSER, '')),
+    ];
+  return {
+    ...kept,
+    stress: { ...kept.stress, held: kept === again ? null : spec.stress, runs: 2 },
+    warnings,
+    steps: done + again.steps,
+    seconds: first.seconds + again.seconds,
+  };
+}
+
+const LOOSER = ', or with a looser stress or strain limit'; // what one that barely moves is told, where a limit shaped it
+
 // Whether a part keeps to its limit, to 2%: the optimiser's own peak at the cells' centres, and the part as drawn's at
 // its surface, away from supports and loads
 const keeps = (peak, drawn, limit) => peak <= limit * 1.02 && drawn.judged <= limit * 1.02;
@@ -151,7 +208,8 @@ function surfacePeak(d) {
 // One run of the optimisation (optimise, above, may run a stress-limited one up to three times); asked, the limit the
 // result is reported against, where the run holds a lower one. The run is one loop over a strategy's steps (STRATEGIES,
 // below): the strategy analyses the design and moves it, and the loop keeps count, tells onStep and stops
-function optimiseOnce(spec, { onStep, method, backend = jsBackend, tol, move } = {}, asked = spec.stress) {
+// (hold false: a robust mechanism's limit is reported against, not optimised under: unheld, above)
+function optimiseOnce(spec, { onStep, method, backend = jsBackend, tol, move, hold = true } = {}, asked = spec.stress) {
   spec = { ...spec, material: asMaterial(spec.material) }; // (as model() reads it)
   const started = Date.now(),
     m = model(spec, { method, backend }),
@@ -159,7 +217,7 @@ function optimiseOnce(spec, { onStep, method, backend = jsBackend, tol, move } =
     problem = problemOf(spec, passive),
     // (a mechanism's steps are half as long, and it counts as still at half the change: MOVE, above)
     stride = spec.output ? 'mechanism' : 'other',
-    ctx = { ...problem, spec, m, cells, passive, move: move ?? MOVE[stride], tol: tol ?? STILL[stride] },
+    ctx = { ...problem, spec, m, cells, passive, hold, move: move ?? MOVE[stride], tol: tol ?? STILL[stride] },
     strategy = STRATEGIES[ctx.kind](ctx);
   const x = new Float64Array(cells);
   for (let e = 0; e < cells; e++) x[e] = passive[e] ? fixedValue(passive[e]) : strategy.initial;
@@ -265,7 +323,12 @@ function problemOf(spec, passive) {
 
 // The result of a run: its final design (x at sharpness beta) analysed as it is, with its copies, how grey it is, the
 // part as drawn under a stress limit, and what to warn of; start is a mechanism's first travel (0 for the rest)
-function result({ spec, m, passive, inSpace, kind }, x, beta, { asked, start, steps, converged, history, started }) {
+function result(
+  { spec, m, passive, inSpace, kind, hold },
+  x,
+  beta,
+  { asked, start, steps, converged, history, started },
+) {
   const final = m.evaluate(x, beta, { all: true }),
     phys = m.physical(x, beta);
   // (the eroded and dilated copies' travels and, under a limit, peaks too, each on its own cells: what the design does
@@ -291,19 +354,20 @@ function result({ spec, m, passive, inSpace, kind }, x, beta, { asked, start, st
           `${fmt(greyShare * 100)}% of the design is grey (neither empty nor solid), so its peak stress is a blurred part's: the part drawn from it peaks at ${fmt(drawn.peak)} MPa at the cells' centres and ${fmt(drawn.surface)} MPa at its surface, against the limit of ${fmt(asked)} MPa. Check it again on smaller cells${converged ? '' : ', with more steps'}`,
         ]
       : [];
-  // A mechanism that barely moves: its output, as made, travels less than MOVES times what the first step's did (the
-  // even block the run starts from). Such a layout keeps any stress limit, so it can look like a good result
+  // A mechanism that barely moves: its output, as made, travels less than MOVES times as far as the first step's did
+  // (the even block the run starts from). Such a layout keeps any stress limit, so it can look like a good result
   const still = !!final.mechanism && final.mechanism.travel < MOVES * start;
   // (the volume a hair either side, as the warning suggests: kept within 0 to 1)
   const hair = [spec.volume + 1e-4, spec.volume - 1e-4].filter((v) => v > 0 && v <= 1).map((v) => Number(v.toFixed(6)));
   if (still)
     warnings.push(
-      `This mechanism barely moves: its output ${final.mechanism.travel < 0 ? `goes ${fmtTravel(-final.mechanism.travel)} mm the wrong way` : `travels ${fmtTravel(final.mechanism.travel)} mm`}, less than the ${fmtTravel(start)} mm the even block the optimiser started from moved it, so it does not do the job asked. Where a mechanism's optimisation ends is that sensitive: run it again with the volume a hair either side (say ${hair.join(' or ')} in place of ${spec.volume})${spec.stress > 0 ? ', or with a looser stress or strain limit' : ''}, and check the output's travel before making it`,
+      `This mechanism barely moves: its output ${final.mechanism.travel < 0 ? `goes ${fmtTravel(-final.mechanism.travel)} mm the wrong way` : `travels ${fmtTravel(final.mechanism.travel)} mm, only ${fmtTravel(final.mechanism.travel / start)} times the ${fmtTravel(start)} mm the even block the optimiser started from moved it`}, so it does not do the job asked. Where a mechanism's optimisation ends is that sensitive: run it again with the volume a hair either side (say ${hair.join(' or ')} in place of ${spec.volume})${spec.stress > 0 && hold ? LOOSER : ''}, and check the output's travel before making it`,
     );
-  const over = final.mechanism && report ? overAtItsPush(spec, report) : null;
-  if (over) warnings.push(over);
-  const hinges = final.mechanism && report ? hingesOfNoWidth(drawn) : null;
-  if (hinges) warnings.push(hinges);
+  const joints = final.mechanism ? jointsOf(spec, drawn ?? m.joined(x, beta)) : null,
+    over = joints && report ? overAtItsPush(spec, report) : null,
+    apart = joints && notJoined(spec, joints, !!report),
+    chips = joints && looseChips(joints, !!report);
+  for (const said of [over, apart, chips]) if (said) warnings.push(said);
   return {
     density: phys,
     compliance: final.compliance,
@@ -318,6 +382,7 @@ function result({ spec, m, passive, inSpace, kind }, x, beta, { asked, start, st
             ...(final.mechanism.copies ? { copies: final.mechanism.copies } : {}),
             firstTravel: start,
             barelyMoves: still,
+            ...joints,
           },
         }
       : {}),
@@ -560,7 +625,7 @@ function mechanismTravel(ctx) {
 // Under a stress limit (da Silva, Beck and Sigmund 2019): each copy's limits on every cell, kept by an augmented
 // Lagrangian added to z, as the lightest layout's are, its multipliers raised every INNER steps
 function worstOfThree(ctx) {
-  const { spec, m, cells, target, kept, free, move } = ctx,
+  const { spec, m, cells, target, kept, free, move, hold } = ctx,
     n = ctx.freeCells.length,
     pick = picker(ctx),
     place = placer(ctx),
@@ -573,7 +638,7 @@ function worstOfThree(ctx) {
       xmax: Float64Array.from({ length: n + 1 }, (_, k) => (k < n ? 1 : Z)),
     }),
     xz = new Float64Array(n + 1);
-  const synth = spec.stress > 0,
+  const synth = hold && spec.stress > 0,
     synthM = synth ? [0, 1, 2].map(() => ({ lam: [new Float64Array(m.limits)], mu: 1 })) : null;
   let scaleT = 0,
     start = 0;
@@ -782,7 +847,9 @@ function stressReport(spec, final, drawn) {
     peak,
     limit,
     ...strain,
-    within: read && keeps(peak, drawn, limit),
+    // (in pieces as drawn, no part made from it keeps to anything, whatever its cells read; a loose chip counts too, as
+    // the part drawn is not the one piece that was analysed until it is taken out)
+    within: read && !drawn.outline && !drawn.loose && keeps(peak, drawn, limit),
     force: read ? spec.loads[0].size * k : null,
     travel: read ? travel * k : null,
     ...(final.stress.copies ? { copies: final.stress.copies } : {}),
@@ -791,11 +858,11 @@ function stressReport(spec, final, drawn) {
 
 // What a mechanism's result warns of its strength at its input force: that its surface cannot be read, or that it is
 // over its limit there, by how much and where, and the force it may be pushed with (null when it keeps to the limit)
-function overAtItsPush(spec, { peak, limit, within, force, travel, drawn }) {
-  if (within) return null;
+function overAtItsPush(spec, { peak, limit, force, travel, drawn }) {
+  if (force != null && keeps(peak, drawn, limit)) return null;
   const push = fmtForce(spec.loads[0].size);
   if (force == null)
-    return `The force this mechanism can take cannot be given: as drawn (each cell solid at half density or more, else empty) ${APART[drawn.apart] ?? 'it has no stress to read'}. Give it more steps, more volume or smaller cells, and do not judge its strength by the peak at its cells' centres`;
+    return `The force this mechanism can take cannot be given: as drawn (each cell solid at half density or more, else empty) ${APART[drawn.apart] ?? 'it has no stress to read'}. Give it more steps, more volume or smaller cells (${finerCells(spec)} mm${spansHinge(spec) ? ', with a smaller filter' : ''}), and do not judge its strength by the peak at its cells' centres`;
   const surface = drawn.judged > limit * 1.02,
     said = surface
       ? `as drawn, its surface peaks at ${surfacePeak(drawn)}, ${overBy(drawn.judged, limit)}${peak > drawn.judged ? ` (and its cells' centres, as optimised, at ${fmt(peak)} MPa)` : ''}`
@@ -807,14 +874,60 @@ const APART = {
   output: 'it comes apart, with no solid cells joining its push to its output, so its surface stress says nothing',
   support: 'no solid cells join its push to a support, so only its springs hold it',
 };
-// What a mechanism's result warns of how its part as drawn is joined, whether it keeps to its limit or not: the force
-// is read on cells that can hold together by one node, which the part made from them does not
-function hingesOfNoWidth({ apart, corners, outline }) {
-  if (apart || !(corners || outline)) return null;
-  return outline
-    ? `The shape drawn from this mechanism (at half density) comes apart: ${corners ? 'its push, output and supports are joined only where cells meet at a corner, a hinge of no width' : 'a bar one cell thick joins them, which is drawn thinner than its cells or not at all'}. The force it can take is read on the cells, held together there, and not on that shape. Give it smaller cells, look for loose pieces, and do not trust the force for a part made from it`
-    : 'This mechanism is joined only where cells meet at a corner, a hinge of no width: the shape drawn from it is hardly joined there, and the stress there grows as the cells shrink, so it may take much less than the force given. Give it smaller cells, and check the part on finer cells before making it';
+// The cells to try where a mechanism is not joined: half the size, or as many as a hinge takes across the filter where that
+// is smaller still, in mm to two figures (never rounded up, which would leave a hinge short of them)
+function finerCells({ grid: { h }, filter }) {
+  const size = Math.min(h / 2, filter / HINGE_CELLS),
+    unit = 10 ** (Math.floor(Math.log10(size)) - 1);
+  return Number((Math.floor(size / unit + 1e-9) * unit).toPrecision(2));
 }
+// Whether a filter already spans the cells a hinge needs: then cells too large are not what keeps the part apart. Three
+// cells across a filter of 3 mm did not join the 40 × 20 mm inverter in 3 runs of 4 at a volume of 0.3, where 0.5 mm
+// cells and one of 1.5 to 2.5 mm did: a hinge that wide is stiff for a part that size
+const spansHinge = ({ grid: { h }, filter }) => filter / h >= HINGE_CELLS - 1e-9;
+// What to give a mechanism that is not joined, as its warnings say it
+const wider = (spec, finer) =>
+  spansHinge(spec)
+    ? `Its filter's radius is already ${fmt(spec.filter / spec.grid.h)} cells, so its hinges may be too wide for a part this size: give it a smaller filter and smaller cells with it (${finer} mm), or more volume`
+    : `Give it smaller cells, so that a hinge is three or more across: ${finer} mm`;
+// How a mechanism's part as drawn is joined, as its result gives it: joined, or what is wrong (model.mjs, joints) and the
+// cells to try, with the pieces that are loose either way
+const jointsOf = (spec, { apart, corners, outline, loose }) => ({
+  joined: !(apart || corners || outline),
+  ...(apart ? { apart } : {}),
+  ...(corners ? { corners } : {}),
+  ...(outline ? { outline } : {}),
+  ...(loose ? { loose } : {}),
+  ...(apart || corners || outline ? { finer: finerCells(spec) } : {}),
+});
+// A loose piece as a warning says it: its size, where it is, and that it holds a support when it does
+const pieceOf = ({ size, at, support }) =>
+  `about ${fmt(size)} ${at.length === 3 ? 'mm³' : 'mm²'} at (${at.map(fmt).join(', ')})${support ? ', which holds a support' : ''}`;
+// What a mechanism's result warns of how its part as drawn is joined, whether it has a limit, and keeps to it, or not:
+// its cells can hold together by one node, which the part made from them does not
+function notJoined(spec, { joined, apart, corners, outline, loose, finer }, limited) {
+  if (joined) return null;
+  // (under a limit, overAtItsPush has said so)
+  if (apart)
+    return limited
+      ? null
+      : `This mechanism cannot be made as drawn (each cell solid at half density or more, else empty): ${LOOSE[apart]}. Give it more steps, more volume or smaller cells (${finer} mm${spansHinge(spec) ? ', with a smaller filter' : ''})`;
+  return outline
+    ? `The shape drawn from this mechanism (at half density) comes apart: ${corners ? 'its push, output and supports are joined only where cells meet at a corner, a hinge of no width' : `${loose ? `its largest loose piece is ${pieceOf(loose[0])}, joined` : 'it is joined'} to the rest by a bar one cell thick, which is drawn thinner than its cells or not at all, or by nothing`}. ${limited ? 'So it does not count as within its limit, and the force given is read on the cells, not on that shape: do not trust it for a part made from it. ' : ''}${wider(spec, finer)}`
+    : `This mechanism is joined only where cells meet at a corner, a hinge of no width: the shape drawn from it is hardly joined there, and the stress there grows as the cells shrink${limited ? ', so it may take much less than the force given' : ''}. ${wider(spec, finer)}`;
+}
+// What it warns of loose chips beside a shape that otherwise holds together (in pieces, notJoined has said so)
+function looseChips({ outline, loose }, limited) {
+  if (outline || !loose) return null;
+  const one = loose.length === 1,
+    named = loose.slice(0, 3).map(pieceOf).join('; ');
+  return `The shape drawn from this mechanism (at half density) has ${one ? 'a loose chip' : `${loose.length} loose chips`} beside it: ${named}${loose.length > 3 ? `; and ${loose.length - 3} smaller` : ''}. ${one ? 'It carries' : 'They carry'} nothing. Take ${one ? 'it' : 'them'} out of the part before making it${limited ? `: it does not count as within its limit with ${one ? 'it' : 'them'} there, and the force given is for the part without ${one ? 'it' : 'them'}` : ''}`;
+}
+const LOOSE = {
+  push: 'nothing is solid where it is pushed',
+  output: 'no solid cells join its push to its output',
+  support: 'no solid cells join its push to a support, so only its springs hold it',
+};
 
 /**
  * How grey a result is: the share of its design cells (free, inside the space) that are neither empty nor solid,

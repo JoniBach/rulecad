@@ -466,7 +466,8 @@ const spec = discretise({
 });
 const result = optimise(spec);
 result.mechanism;  // { travel (mm, the output along its direction), input (mm, the input along the push), advantage (travel / input),
-                   //   firstTravel (mm, how far the first step moved the output, either way), barelyMoves (true or false) }
+                   //   firstTravel (mm, how far the first step moved the output, either way), barelyMoves (true or false),
+                   //   joined (true or false: false when a part made from it would not hold together), ... }
 ```
 
 **Time and memory.** 40 × 20 cells: about 200 steps, 4 seconds, 70 MB (measured on a laptop, in Node).
@@ -480,16 +481,28 @@ direction as the load) agrees with finite differences.
 without `robust`, a small change in the volume can turn a layout that moves its output well into one that hardly moves
 ([The same run on every machine](#the-same-run-on-every-machine)). A layout that does not move keeps any stress limit,
 so it can look like a good result. The run starts from an even block, whose output
-moves a little the way it is pushed; if the output of the design as made travels less than that first step's
-(`firstTravel`), the wrong way or hardly at all, `result.mechanism.barelyMoves` is true and `result.warnings` says
-so. Run it again with the volume a hair either side (0.3001 or 0.2999 in place of 0.3), or a looser limit. A working
-inverter's output moves 7 to 34 times as far as the first step's; the PLA inverter below, optimised under a strain
-limit, once ended moving a sixth as far.
+moves a little the way it is pushed. If the output of the design as made travels less than 4 times as far as that first
+step moved it (`firstTravel`), or the wrong way, `result.mechanism.barelyMoves` is true and `result.warnings` says so,
+with both travels. Run it again with the volume a hair either side (0.3001 or 0.2999 in place of 0.3), or a looser
+limit. Why 4: the working inverters tried moved 4.5 times as far as their first step or more, and those that did not do
+the job 0.2 to 2 times. The margin is small: the two nearest to 4 were robust ones on 0.5 mm cells under a 1% limit, one
+with a 2.5 mm filter (4.5 times) and one against springs of 5 N/mm (4.6 times).
+
+**Check that it is in one piece.** `result.mechanism.joined` is true when whole cells join the push to the output and to
+a support, and the shape drawn from them does too, with nothing loose beside it but chips. When it is false, a part made
+from the result would not hold together. `result.warnings` says why, and `result.mechanism.finer` is the cell size to
+try, in mm. The usual cause is cells too large for the filter ([below](#a-mechanism-in-one-piece)).
+
+**Take out loose chips.** `result.mechanism.loose` lists every piece of the drawn shape that is not joined to the push,
+the largest first: its `size` (about, in mm², or mm³ for a solid), `at` (its middle, in mm) and `support` when it holds
+one. A piece that holds a support, or is as large as a bar the filter's radius wide and four times as long, counts as an
+arm the part lacks, so `joined` is then false. A smaller one is a chip: it carries nothing, but it would print as a
+stray bit. A warning gives its place. Take it out of the part. Until then `result.stress.within` is false.
 
 Left to itself, mechanism synthesis makes point hinges: a joint one cell wide and half empty is the most compliant
 there is, and no printer makes it. So a mechanism is optimised robustly (Wang, Lazarov and Sigmund 2011): its travel
 on an eroded copy of the design (projected at a threshold of 0.7), its volume on a dilated one (0.3), the design as
-made between them. A hinge that survives erosion has real width, and the result is one piece, cell to cell. The
+made between them. A hinge that survives erosion has real width, if the cells are fine enough to show it. The
 price: the design as made is stiffer than the eroded copy it was optimised on, by a hinge width's worth of
 stiffness (which goes as the width cubed), so `result.mechanism` reports what the design as made does, and it moves
 less than the run's progress figures suggested. `result.mechanism.copies` gives the eroded and dilated copies' travels.
@@ -510,9 +523,53 @@ edge survives erosion and the copies cheat there; and so the cells at the suppor
 The worst copy moves about 120 times as far. (Made a little thin, the default layout's hinges all but part, so it
 moves far and weakly.) The robust layout leaves some of its volume unused (more material would not move the worst copy
 further). On these cells, with a 1.5 mm filter, it still has joints where cells meet only at a corner: a hinge a node
-wide. A wider filter is the cure in principle; at 2.5 mm on 1 mm cells the inverter's worst copy moved 0.02 mm, so on
-cells this coarse the robust inverter is a layout to read, not a part to print: some of its members are one and two
-cells wide, and the smoothed outline (`outlines`) loses them, drawing it in pieces.
+wide. Some of its members are one and two cells wide, and the smoothed outline (`outlines`) loses them, drawing it in
+pieces. So on cells this coarse it is a layout to read, not a part to print, and `result.mechanism.joined` is false.
+
+### A mechanism in one piece
+
+**Make the cells a third of the filter's radius or less.** A hinge comes out about as wide as the filter's radius. On 1
+mm cells a 1.5 mm hinge cannot be drawn, so the optimiser joins the bars at the corners of cells, where they turn
+freely. On 0.5 mm cells it is a real hinge. The robust inverter above on 0.5 mm cells is joined, with one loose chip of
+about 1.5 mm² at (4.5, 15.75) to take out. Its output moves 0.57 mm as made, and 0.087 mm made a little thin or a little
+thick (342 steps, about a minute, with Node 24; Node 22's sums give a chip of 3.25 mm² elsewhere). It moves less than on
+1 mm cells because its hinges have width and are stiff, as a print's are.
+
+**Get there with smaller cells, not a wider filter.** What was measured is 0.5 mm cells with filters of 1.5 to 2.5 mm on
+this 40 × 20 mm part. A 3 mm filter on 1 mm cells is three cells too, and at a volume of 0.3 it was not joined in 3 runs
+of 4, and barely moved in the fourth. A hinge that wide is stiff for a part this size. Where the filter already spans
+three cells, the warning says to try a smaller filter with smaller cells, or more volume.
+
+This was measured on 18 robust runs of that inverter under a stress or strain limit, 13 on 1 mm cells and 5 on 0.5 mm:
+limits from 0.15% to 5%, volumes from 0.25 to 0.45, filters of 1.5, 2 and 2.5 mm, and stiffer springs (Linux, Node 24;
+the time is the processor's for the middle run). As they were, 2 of the 18 were joined.
+
+| Tried on the 13 runs with 1 mm cells | Joined | Time |
+|---|---|---|
+| Nothing | 0 of 13 | 7 s |
+| A limit on cells that meet at a corner, in the copy made thin | 0 of 13 | 7 s |
+| The same, in the copy made thin and as made | 0 of 13 (6 come apart altogether) | 16 s |
+| The same, in a second run from the finished layout | 0 of 13 (8 come apart altogether) | 12 s |
+| A filter of 2 cells | 1 of 13, and it barely moves | 14 s |
+| A second run on 0.5 mm cells, from the coarse layout | 2 of 13 | 41 s |
+| **0.5 mm cells from the start, as now** | **13 of 13** | **65 to 230 s** |
+
+Joined is not always a single piece. Of the 13, 6 are, and 7 have a loose chip of 1.5 to 4.5 mm² to take out. Of all 18
+on 0.5 mm cells, 8 are a single piece and 10 have chips. With no limit held, cells of 0.8 mm gave none of six joined,
+0.625 mm one of six, and 0.5 mm seven of eight (the other, at a volume of 0.45, has a loose piece of 9.5 mm²).
+
+**Where the limit breaks it, it is optimised again without the limit.** On cells this fine a tight limit can still leave
+a mechanism in pieces: the cheapest way to keep the stress in the cells down is to leave the hinges grey, and then
+nothing solid joins the part. So a flat robust mechanism under a limit that comes out so is run once more without
+holding the limit, and that layout is given if it is joined. The limit then only decides the force. `result.stress.runs`
+is 2, `result.stress.held` is null, and a warning says so. If the second layout is in pieces too, the first is given,
+unless only the second's push reaches its output, and the warning says that a looser limit will not join it. (`held` is
+then the limit when the first is given, and null when the second is.) Of the 18 runs on 0.5 mm cells, 7 were joined at
+the first run and 11 at the second. A solid is not run twice, as that would take hours: it says that it is in pieces.
+
+On coarser cells nothing is run again, as nothing tried there helps. The result says it is not joined and which cells to
+try. The grid is yours to choose: it sets the time and memory a run takes, and the densities are given on it. Without
+`robust`, finer cells join the inverter too, but on 0.5 mm it barely moves (0.072 mm), so use `robust`.
 
 ### The same run on every machine
 
@@ -639,7 +696,7 @@ const inverter = {                                                  // the force
   output: { at: [39.5, 10], size: [1, 2], direction: [-1, 0], spring: 0.268 },
 };
 const result = optimise(discretise({ ...inverter, material: { E: 2680, nu: 0.36 }, strain: 0.003 })); // PLA, 0.3%
-result.stress; // { peak, limit, strain, strainLimit, within, force, travel, copies, drawn: { peak, surface, at, beside, away, judged, travel, apart, corners, outline } }
+result.stress; // { peak, limit, strain, strainLimit, within, force, travel, copies, drawn: { peak, surface, at, beside, away, judged, travel, apart, corners, outline, loose } }
 ```
 
 **Time and memory.** The inverter above with its strength checked: about 220 steps, 8 seconds, 75 MB.
@@ -656,9 +713,10 @@ over that reading. `travel` is scaled the same way from the lesser of two travel
 far is not over its limit either. A result that ends partly grey can move much further as designed: 0.26 mm against
 0.049 mm for the robust run at 0.15% below, with Node 24.
 
-`within` is true when both readings are no more than 2% over the limit at the input force. When it is false,
-`result.warnings` says by how much, where on the surface when it is the surface that is over, and the force it may be
-pushed with.
+`within` is true when both readings are no more than 2% over the limit at the input force, and the part as drawn is not
+in pieces and has no loose chip. When it is false, `result.warnings` says why: by how much it is over, where on the
+surface when it is the surface that is over, and the force it may be pushed with, or that it is in pieces and which
+cells to try, or where the chip is.
 
 For the PLA inverter above (40 by 20 mm, 4 mm thick, pushed with 10 N against springs of 0.268 N/mm), `peak` is 17.9
 MPa, the surface reads 15.0 MPa and the output moves 1.54 mm. So at 0.3% (8.04 MPa) it may be pushed with only 10 × 8.04
@@ -666,11 +724,15 @@ MPa, the surface reads 15.0 MPa and the output moves 1.54 mm. So at 0.3% (8.04 M
 volume (nine from 0.2999 to 0.3001) peaked it at 9 to 21 MPa at the centres and 14 to 41 MPa at the surface, and in some
 of those runs the surface reads higher and decides the force.
 
-With `robust: true` added to that call, `peak` is 8.32 MPa, 3.5% over the limit, but the surface reads 43.5 MPa, at
-(5.5, 19.5), on the top edge 5 mm from the held corner. The output moves 2.51 mm at 10 N, and 2.42 mm as drawn. So it
-may be pushed with only 10 × 8.04 / 43.5 = 1.85 N, its output then 0.45 mm along. By the centres alone, as it was worked
-out before, it was given 9.66 N and 2.42 mm: 5.2 times too much. (Linux, Node 24. With Node 22 the run ends in another
-layout, whose surface reads 48.1 MPa: 1.67 N and 0.27 mm.)
+With `robust: true` added to that call, the part is in pieces as drawn. `within` is false, and `mechanism.finer` says to
+try 0.5 mm cells. Its cells, held together at their corners, read 8.32 MPa at their centres and 43.5 MPa at the
+surface, at (5.5, 19.5), on the top edge 5 mm from the held corner. By those it is given 10 × 8.04 / 43.5 = 1.85 N, but
+no part made from its outline can be pushed with that.
+
+With `robust: true` and `cell: 0.5` it is joined, with the one chip to take out. `peak` is 20.3 MPa, the surface reads
+21.4 MPa, and the output moves 0.57 mm at 10 N, 0.47 mm as drawn. So it may be pushed with 10 × 8.04 / 21.4 = 3.76 N,
+its output then 0.17 mm along. It is stiffer than the one on 1 mm cells, because its hinges have width. (Linux, Node 24:
+1,042 steps in two runs, about 3 minutes. [A mechanism in one piece](#a-mechanism-in-one-piece) says why there are two.)
 
 **The force can still be too high, so leave room.** It is read on the run's own cells, and the same shape reads higher
 on finer ones:
@@ -678,12 +740,15 @@ on finer ones:
 | Surface as drawn at 10 N, on cells of | 1 mm | 0.5 mm | 0.25 mm | 0.125 mm |
 |---|---|---|---|---|
 | The inverter above | 15.0 MPa | 31.6 MPa | 42.9 MPa | 57.9 MPa |
-| The same, `robust` | 43.5 MPa | 53.4 MPa | 56.3 MPa | 56.8 MPa |
+| The same, `robust` (in pieces) | 43.5 MPa | 53.4 MPa | 56.3 MPa | 56.8 MPa |
+| `robust`, made on 0.5 mm cells (joined) | | 21.4 MPa | 29.7 MPa | 43.7 MPa |
 
-The robust one settles. The other does not: its peak is at a sharp corner of the stepped shape, where stress grows as
-the cells shrink. So its 4.5 N, which rests on 17.9 MPa, is 1.8 times too high by cells half the size and 3.2 times by
-the finest. Over nine shapes tried, the force was 1.1 to 1.8 times too high by cells half the size, and 1.3 to 3.2 times
-by the finest. Check the part on finer cells before making it.
+Only the robust one made on 1 mm cells settles, and that is the one in pieces. The other two do not: their peak is at a
+sharp corner of the stepped shape, where stress grows as the cells shrink. So the first's 4.5 N, which rests on 17.9
+MPa, is 1.8 times too high by cells half the size and 3.2 times by the finest. The joined one's 3.76 N is 1.4 times too
+high by 0.25 mm cells and 2 times by 0.125 mm: by those, push it with no more than 1.8 N. Over nine shapes tried, the
+force was 1.1 to 1.8 times too high by cells half the size, and 1.3 to 3.2 times by the finest. Check the part on finer
+cells before making it.
 
 A hinge within 3 mm of a support, the input or the output is not counted, and a mechanism often bends most there. So
 read `drawn.surface` as well: beside its held corner the inverter above reads 43 MPa at 10 N, and nothing in `within`
@@ -692,13 +757,13 @@ says so.
 **A part can be joined only at corners.** `drawn` takes each cell as solid at half density or more, else empty, and
 cells that meet only at a corner carry a force through that one point. It is a hinge of no width. `drawn.corners` is
 true when nothing better joins the push to the output and a support. `drawn.outline` is `'apart'` when the shape drawn
-at half density (`outlines`, or `surface` for a solid) comes apart between them. The force is then of the cells, not of
-the part made from that shape, and a warning says so even when `within` is true.
+at half density (`outlines`, or `surface` for a solid) comes apart between them, or when an arm of it is loose: on a
+support of its own, say, with the push joined to another. The force is then of the cells, not of the part made from that
+shape, so `within` is false, and a warning says so.
 
-Both hold for the robust inverter above: its 1.85 N is for cells that meet at corners, and `outlines` draws it in ten
-pieces. The plain one is joined at corners too, but its outline just holds together. Of the robust inverters tried on
-1 mm cells, all 13 that were given a force have an outline in pieces. On 0.5 mm cells, two of five were joined by whole
-cells, and the other three were given no force. So give a mechanism you mean to make smaller cells, and look at its
+Both hold for the robust inverter above on 1 mm cells: `outlines` draws it in ten pieces. The plain one is joined at
+corners too, but its outline just holds together, so `within` still goes by its stress. `mechanism.joined` is false for
+both, and a warning says so. Give a mechanism you mean to make the cells `mechanism.finer` names, and look at its
 outline.
 
 **When the solid cells do not join the push to the output, there is no force.** A run stopped early, or one whose hinges
@@ -728,7 +793,8 @@ first step did, and the fifth moved a tenth as far as it had and did not settle.
 
 **Experimental: the figures above are one machine's.** A mechanism optimised under a limit is still sensitive to a
 hair's difference, in the volume or in the sums of the machine it runs on: shorter steps settle a mechanism without a
-limit (above), not this one. The run in the table ends well under the limit but moves little, and its 400 steps ran
+limit (above), not this one. The run in the table ends well under the limit but moves little (1.4 times as far as its
+first step moved it, so `barelyMoves` is true), and its 400 steps ran
 out with its travel still changing (a tenth over the last 10); with a volume of 0.300001 or 0.29999 in place of 0.3 its
 output moves 0.55 or 0.12 mm (0.57 and 0.93 mm with the longer steps).
 More steps do not settle it: given 1,200 it ran them all, the travel of its copy that moves least never within 1.4%

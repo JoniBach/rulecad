@@ -41,7 +41,7 @@ test('--machine=arm makes the arm, with the arm as its check script and manifold
     assert.match(r.out, /A4 sheet/);
     assert.ok(fs.existsSync(path.join(root, 'my-arm/projects/arm/assemblies/arm.json')), r.out);
     assert.equal(pkg(path.join(root, 'my-arm')).scripts.check, 'cad check arm/arm');
-    assert.match(pkg(path.join(root, 'my-arm')).dependencies['manifold-3d'] ?? '', /^\^3\./);
+    assert.match(pkg(path.join(root, 'my-arm')).dependencies['manifold-3d'] ?? '', /^\^4\./);
   }));
 
 test('the leg and the frame list manifold-3d and check their own start', () =>
@@ -54,7 +54,7 @@ test('the leg and the frame list manifold-3d and check their own start', () =>
       assert.equal(r.status, 0, r.out);
       const p = pkg(path.join(root, machine));
       assert.equal(p.scripts.check, `cad check ${start}`);
-      assert.match(p.dependencies['manifold-3d'] ?? '', /^\^3\./, machine);
+      assert.match(p.dependencies['manifold-3d'] ?? '', /^\^4\./, machine);
     }
     const r = create(root, ['plain', '--no-install']);
     assert.equal(pkg(path.join(root, 'plain')).scripts.check, 'cad check home/soap-tray', r.out);

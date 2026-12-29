@@ -5,6 +5,7 @@
 // Object.prototype that notes it was asked: none is. And the .wasm file is read once, however many times ops is called.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import jscad from '@jscad/modeling';
 import { ops } from '@rulecad/shapes';
 
@@ -60,4 +61,20 @@ test("ops('manifold') asks nothing of Object.prototype, and loads its WASM once"
   assert.equal(b.stats.fallbacks, 0, "and works: the union is Manifold's");
   assert.ok(jscad.measurements.measureVolume(u) > 11.9);
   assert.equal(a.stats.ops, 0, 'each ops() keeps its own count');
+});
+
+test('version 3 of manifold-3d is refused by name, not run (issue #1049)', () => {
+  // (a stand-in for version 3: its CrossSection has no nonZero)
+  const old = `data:text/javascript,${encodeURIComponent('export default async () => ({ setup() {}, CrossSection: class {} });')}`,
+    hooks = `data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, next) => s === 'manifold-3d' ? { url: ${JSON.stringify(old)}, shortCircuit: true } : next(s, c);`)}`;
+  const code = `
+    import { register } from 'node:module';
+    register(${JSON.stringify(hooks)});
+    const { ops } = await import(${JSON.stringify(new URL('../ops.mjs', import.meta.url).href)});
+    await ops('manifold').then(
+      () => console.log('taken'),
+      (e) => console.log(e.code, e.message),
+    );`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 60_000 });
+  assert.match(r.stdout, /^engine\.missing .*needs manifold-3d 4.*npm install manifold-3d@4/, r.stdout + r.stderr);
 });

@@ -7,12 +7,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { builtinModules, createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { checkFrame, structuralModel, FRAME_CHECK } from '@rulecad/frames/check';
+import * as checks from '@rulecad/frames/check';
+import { frame as solveFrame, subdivide } from '@rulecad/fea/frame';
 import { joinStiffness } from '@rulecad/frames';
 import { load as loadFrames } from '@rulecad/frames';
 import { absClose, byCode } from '../../../test/assert.mjs';
 // (every rule set these tests read, loaded first: the packages load their sets when asked, issue #509)
 await loadFrames();
+const { checkFrame, structuralModel, worstOf, FRAME_CHECK } = checks;
 
 // A 20 x 20 aluminium extrusion's figures (about a Misumi HFS5-2020's), as a frame's input takes them
 const ALU = {
@@ -406,8 +408,8 @@ const sameSaid = (got, want) => {
   });
 };
 const WRITTEN = [
-  [1, 1],
   [1, -1],
+  [1, 1],
   [-1, 1],
   [-1, -1],
 ];
@@ -655,6 +657,436 @@ test('a stalled motor pushes on its stop and back on its own mount: frame.tip re
   assert.deepEqual(levels(stalled), ['pass', 'pass']);
   for (const name of ['along x', 'along y'])
     absClose(way(stalled, name).values.tips, way(bare, name).values.tips, 0.001, `the push that tips it ${name}`);
+});
+
+// ---- Loads on joints in any mix of senses (issue #1094) ----
+// A joint's load may act either way, and each figure is given with every such load the way that makes that figure worst.
+// Strong is ALU with its furthest fibres, so that a stress is read in it
+const STRONG = { ...ALU, section: { ...ALU.section, cy: 10, cz: 10 } },
+  EI = ALU.E * ALU.section.Iy;
+// a load on a joint `on`, on a beam at z
+const jointLoad = (on, held, z, value, more = {}) => ({
+  joint: { id: on },
+  unit: 'N',
+  value,
+  mount: { beam: held, z },
+  ...more,
+});
+// one 600 mm beam held fixed at its end a, level, with two slides up and down at its free end, written as `signs` say
+const arm = (signs, onJoints, more = {}) => ({
+  beams: [{ ...beam('x1', [0, 0, 300], [600, 0, 300]), ...STRONG }],
+  supports: [{ beam: 'x1', z: 0, how: 'fixed' }],
+  points: [{ beam: 'x1', z: 600, where: 'its end' }],
+  poses: [
+    {
+      label: 'as drawn',
+      values: {},
+      axes: Object.fromEntries(['a', 'b'].map((id, i) => [id, { O: [600, 0, 300], Z: [0, 0, signs[i]] }])),
+    },
+  ],
+  onJoints,
+  ...more,
+});
+const OWN = 0.3 * 9.80665; // the arm's weight, N
+const sagAtEnd = ({ findings }) => byCode(findings, 'frame.deflection').find((x) => x.refs.where === 'its end');
+
+test('two loads that sag and stress a beam only when they act together fail it, whichever way their axes are written', () => {
+  // by hand, 100 N each at the end of the arm: 200 L³ / 3 E I and its own weight's w L⁴ / 8 E I; the stress at its root
+  // (200 L + W L / 2) c / I. Written opposite ways they cancelled in both cases solved, and only the weight was left
+  const loads = [jointLoad('a', 'x1', 600, 100), jointLoad('b', 'x1', 600, 100)],
+    sag = (200 * 600 ** 3) / (3 * EI) + (OWN * 600 ** 3) / (8 * EI),
+    stress = ((200 * 600 + (OWN * 600) / 2) * 10) / ALU.section.Iy;
+  for (const signs of WRITTEN) {
+    const got = checkFrame(arm(signs, loads), { limit: 20 }),
+      end = sagAtEnd(got),
+      [worst] = byCode(got.findings, 'frame.stress');
+    assert.equal(end.level, 'fail', end.text);
+    absClose(end.values.sag, sag, 0.01, 'its end sags under both');
+    assert.deepEqual([end.refs.pose, end.refs.joints], ['as drawn', ['a', 'b']]);
+    assert.match(end.text, /worst as drawn, with the loads on a and b each the way that sags it most/);
+    assert.equal(worst.level, 'fail', worst.text);
+    absClose(worst.values.stress, stress, 0.01, 'its root is stressed under both');
+    assert.deepEqual([worst.refs.pose, worst.refs.joints], ['as drawn', ['a', 'b']]);
+    assert.match(worst.text, /as drawn, with the loads on a and b each the way that stresses it most/);
+  }
+});
+
+test('two loads that buckle a post only when both press on it fail it, by itself and as the whole frame', () => {
+  // a post 1000 mm tall, fixed at its foot, 2500 N each on two slides at its top. By hand: Euler's load with both ends
+  // pinned is π² E I / L² = 4699 N, under the 5000 N of both; with its top free to sway, as the whole frame has it, a
+  // quarter of that, so it buckles at 0.235 times them
+  const post = (signs, value = 2500) => ({
+    ...arm(signs, [jointLoad('a', 'z1', 1000, value), jointLoad('b', 'z1', 1000, value)]),
+    beams: [{ ...beam('z1', [0, 0, 0], [0, 0, 1000]), ...STRONG }],
+    supports: [{ beam: 'z1', z: 0, how: 'fixed' }],
+    points: [],
+  });
+  const euler = (Math.PI ** 2 * EI) / 1000 ** 2;
+  const buckles = (input) => byCode(checkFrame(input).findings, 'frame.buckling');
+  for (const signs of WRITTEN) {
+    const [alone, whole] = buckles(post(signs));
+    assert.deepEqual([alone.level, whole.level], ['fail', 'fail'], `${alone.text}\n${whole.text}`);
+    absClose(alone.values.compression, 5000 + 0.25 * 9.80665, 0.01, 'both press on it, and half its own weight');
+    assert.deepEqual(alone.refs.joints, ['a', 'b']);
+    absClose(whole.values.factor, euler / 4 / 5000, 0.002, 'the whole frame, its top free');
+    assert.deepEqual(whole.refs.joints, ['a', 'b']);
+    assert.match(
+      whole.text,
+      /its load as drawn, with the loads on a and b each the way that buckles it soonest, z1 moving/,
+    );
+  }
+  // one load alone, written pulling: the frame was judged only with the load as its axis is written
+  const one = { ...post([1, 1], 5000) };
+  one.onJoints = [one.onJoints[0]];
+  assert.equal(buckles(one).at(-1).level, 'fail');
+});
+
+test('two poses of one label are each judged, whichever is worse', () => {
+  // 300 N up or down on a slide 50 mm from the wall, and at the arm's end: there 300 L³ / 3 E I and its own weight's sag
+  const at = (x, label) => ({ label, values: { a: [x] }, axes: { a: { O: [x, 0, 300], Z: [0, 0, 1] } } }),
+    along = { id: 'a', slides: true, a: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] },
+    sag = (300 * 600 ** 3) / (3 * EI) + (OWN * 600 ** 3) / (8 * EI);
+  for (const [first, second] of [
+    [50, 600],
+    [600, 50],
+  ]) {
+    const input = arm([1, 1], [{ ...jointLoad('a', 'x1', 0, 300), mount: { beam: 'x1', joint: along } }]);
+    input.poses = [at(first, 'drawn'), at(second, 'drawn')];
+    const got = checkFrame(input, { limit: 20 }),
+      end = sagAtEnd(got),
+      [stress] = byCode(got.findings, 'frame.stress');
+    absClose(end.values.sag, sag, 0.01, `the slide at ${first} and then ${second} mm`);
+    assert.deepEqual([end.level, stress.level], ['fail', 'fail'], `${end.text}\n${stress.text}`);
+  }
+});
+
+test('a load that lasts and a brief one of the other sense: the sag has both, the sag after creep the one that lasts', () => {
+  // printed at half its modulus after creep: under the 40 N that lasts, twice its first sag; the brief 30 N creeps nothing
+  const loads = [jointLoad('a', 'x1', 600, 40), jointLoad('b', 'x1', 600, 30, { brief: true })],
+    tip = (P) => (P * 600 ** 3) / (3 * EI) + (OWN * 600 ** 3) / (8 * EI);
+  for (const signs of WRITTEN) {
+    const input = arm(signs, loads);
+    input.beams[0].creep = 0.5;
+    const end = sagAtEnd(checkFrame(input, { limit: 50 }));
+    absClose(end.values.sag, tip(70), 0.01, 'under both');
+    absClose(end.values.creep, 2 * tip(40), 0.01, 'after creep under the one that lasts');
+    assert.match(
+      end.text,
+      /after creep \(estimate\): [\d.]+ mm, worst as drawn, with the load on a the way that sags it most/,
+    );
+  }
+});
+
+test('one motor turning two hinges sags the beam by the larger of its two torques, not by both', () => {
+  // 10 N·m and 8 N·m about y at the end: T L² / 2 E I each. One motor gives its most torque to one of them; two may give both
+  const turn = (T) => (T * 1000 * 600 ** 2) / (2 * EI) + (OWN * 600 ** 3) / (8 * EI);
+  const about = (signs, m2) => {
+    const input = arm(signs, [
+      jointLoad('a', 'x1', 600, 10, { unit: 'N m', brief: true, motor: 'm1' }),
+      jointLoad('b', 'x1', 600, 8, { unit: 'N m', brief: true, motor: m2 }),
+    ]);
+    for (const [i, id] of ['a', 'b'].entries()) input.poses[0].axes[id].Z = [0, signs[i], 0];
+    return sagAtEnd(checkFrame(input));
+  };
+  for (const signs of WRITTEN) {
+    const one = about(signs, 'm1');
+    absClose(one.values.sag, turn(10), 0.01, 'one motor');
+    assert.deepEqual(one.refs.joints, ['a']);
+    absClose(about(signs, 'm2').values.sag, turn(18), 0.01, 'two motors');
+  }
+});
+
+test("turning a joint's axis round changes no figure and no word of the frame check", () => {
+  // the box, a brief push, a lasting one and one across it, the box's beams with a stress to read: every finding is the
+  // same, to the last digit, however the three axes are written
+  const said = [
+    [1, 1, 1],
+    [1, -1, 1],
+    [-1, 1, -1],
+    [-1, -1, 1],
+  ].map((signs) => {
+    const onto = (axis, k) => ({ ...axis, Z: axis.Z.map((c) => c * k) });
+    const input = pushed(
+      [
+        { on: 'a', value: 30 },
+        { on: 'b', value: 20, brief: true },
+        { on: 'across', value: 25 },
+      ],
+      {
+        points: [{ beam: 'x1', z: 100 }],
+        guides: [{ id: 'g', beam: 'x2', from: 40, length: 200 }],
+        poses: [
+          {
+            ...pose,
+            axes: {
+              a: onto(alongY, signs[0]),
+              b: onto({ O: [0, 150, UP], Z: [0.6, 0, 0.8] }, signs[1]),
+              across: onto(pose.axes.across, signs[2]),
+            },
+          },
+        ],
+      },
+    );
+    input.beams = input.beams.map((b) => ({ ...b, ...STRONG }));
+    return checkFrame(input, { limit: 0.001 }).findings;
+  });
+  for (const code of ['frame.deflection', 'frame.stress', 'frame.buckling', 'frame.tip', 'frame.rack'])
+    assert.ok(byCode(said[0], code).length, code);
+  for (const got of said.slice(1)) assert.deepEqual(got, said[0]);
+});
+
+// A frame of two posts and a rail with 1 to 6 loads on its joints, all from a seed: places, ways, sizes, some brief,
+// some of one motor
+function seeded(seed) {
+  let s = seed * 7919;
+  const rnd = () => (s = (s * 16807 + 11) % 2147483647) / 2147483647,
+    u = (a, b) => a + (b - a) * rnd();
+  for (let i = 0; i < 5; i++) rnd();
+  const W = u(250, 600),
+    H = u(300, 700),
+    lean = u(-60, 60),
+    at = Math.hypot(H, lean),
+    spring = () => ({ bending: 10 ** u(6, 8), twist: 10 ** u(5, 7) });
+  const beams = [
+    { ...beam('z1', [0, 0, 0], [lean, 0, H]), ...STRONG },
+    { ...beam('z2', [W, 0, 0], [W + lean, 0, H]), ...STRONG },
+    { ...beam('x1', [lean + 10, 0, H], [W + lean - 10, 0, H]), ...STRONG },
+  ];
+  const joins = ['a', 'b'].map((end, i) => ({ beams: ['x1', `z${i + 1}`], end, at, stiffness: spring() }));
+  const lengths = { z1: at, z2: at, x1: W - 20 },
+    axes = {};
+  const onJoints = Array.from({ length: 1 + (seed % 6) }, (_, j) => {
+    const along = [u(-1, 1), u(-1, 1), u(-1, 1)],
+      on = ['x1', 'z1', 'z2'][Math.floor(u(0, 3))],
+      turns = rnd() < 0.4;
+    axes[`j${j}`] = { O: [u(0, W), u(-100, 100), u(0, H)], Z: along.map((c) => c / Math.hypot(...along)) };
+    return jointLoad(`j${j}`, on, u(0, lengths[on]), turns ? u(1, 25) : u(10, 300), {
+      ...(turns ? { unit: 'N m' } : {}),
+      ...(rnd() < 0.3 ? { brief: true } : {}),
+      ...(rnd() < 0.3 ? { motor: 'm1' } : {}),
+    });
+  });
+  return {
+    beams,
+    joins,
+    onJoints,
+    poses: [{ label: 'as drawn', values: {}, axes }],
+    supports: ['z1', 'z2'].map((b) => ({ beam: b, z: 0, how: 'fixed' })),
+    loads: [{ kg: u(1, 20), beam: 'x1', z: u(0.2, 0.8) * lengths.x1, where: 'a mass' }],
+    guides: [{ id: 'g', beam: 'x1', from: 0.1 * lengths.x1, length: 0.7 * lengths.x1 }],
+  };
+}
+
+// 1 over the frame's first buckling factor under these loads: 0 where they squeeze nothing, Infinity where it tips over
+function closenessOf(solver, loads) {
+  try {
+    const { tipped, factors } = solver.buckling({ loads, count: 1 });
+    return tipped ? Infinity : 1 / factors[0];
+  } catch (e) {
+    if (e.code !== 'fea.frame.compression') throw e;
+    return 0;
+  }
+}
+
+// The worst of each figure over every mix of the joints' loads, each mix solved by itself: what the check sums from one
+// solve a load is held against. Along a beam each solve is read at 101 places an element
+function everyMixSolved(input) {
+  const fm = structuralModel(input),
+    solvers = [solveFrame(fm.model), solveFrame(fm.rigid)],
+    fine = solveFrame(subdivide(fm.model, 4)),
+    each = fm.jointPushes({ values: {}, push: 1 }),
+    weights = fm.nodeLoads({}, null, 0),
+    motors = Map.groupBy(each, (x) => x.on.motor ?? x.on);
+  let mixes = [[]];
+  for (const loads of motors.values())
+    mixes = mixes.flatMap((m) =>
+      loads.flatMap(({ load }) =>
+        [1, -1].map((k) => [
+          ...m,
+          { ...load, force: load.force.map((c) => c * k), moment: load.moment.map((c) => c * k) },
+        ]),
+      ),
+    );
+  const worst = { mass: -Infinity, guide: -Infinity, moment: 0, stress: {}, squeeze: {}, feet: {}, closeness: 0 },
+    larger = (o, k, v) => (o[k] = Math.max(o[k] ?? -Infinity, v));
+  const x1 = fm.beams.get('x1'),
+    { from, length } = input.guides[0],
+    massAt = fm.nodeAt(x1, input.loads[0].z);
+  for (const mix of mixes) {
+    const loads = [...weights, ...mix],
+      solves = solvers.map((s) => s.statics({ loads, samples: 101 })),
+      [spring] = solves;
+    larger(worst, 'mass', -spring.displacements[massAt][2]);
+    for (const e of spring.elements.filter((q) => q.of === 'x1')) {
+      const start = fm.nodes[fm.model.elements.find((q) => q.id === e.id).a][0] - x1.A[0];
+      e.along.x.forEach((x, i) => {
+        if (start + x >= from - 1e-6 && start + x <= from + length + 1e-6) larger(worst, 'guide', -e.along.d[i][2]);
+      });
+    }
+    for (const r of solves) {
+      for (const e of r.elements.filter((q) => q.stress)) {
+        larger(worst.stress, e.of, e.stress.peak);
+        larger(worst.squeeze, e.of, -e.axial);
+      }
+      for (const [end, i] of [
+        ['a', 0],
+        ['b', -1],
+      ]) {
+        const six = r.elements.filter((q) => q.of === 'x1').at(i).ends[end];
+        larger(worst, 'moment', Math.hypot(six[4], six[5]));
+      }
+    }
+    for (const [n, six] of Object.entries(spring.reactions)) larger(worst.feet, n, six[2]);
+    larger(worst, 'closeness', closenessOf(fine, loads));
+  }
+  return { worst, mixes: mixes.length };
+}
+
+test('on seeded frames of 1 to 6 joints every figure is the worst of all mixes of their loads, each mix solved by itself', () => {
+  let most = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const input = seeded(seed),
+      { worst, mixes } = everyMixSolved(input),
+      { findings, results } = checkFrame(input, { limit: 1e-6 });
+    most = Math.max(most, mixes);
+    const sagOf = (where) => byCode(findings, 'frame.deflection').find((x) => x.refs.where === where).values.sag,
+      stress = byCode(findings, 'frame.stress'),
+      buckling = byCode(findings, 'frame.buckling');
+    // never less than any mix gives, and no more than the worst of them but for the places between the 101 read
+    const same = (got, want, what) => {
+      const rounding = 0.00051 + 1e-6 * Math.abs(want);
+      assert.ok(got >= want - rounding, `seed ${seed}: ${what} ${got}, and a mix gives ${want}`);
+      assert.ok(got <= want * 1.0005 + rounding, `seed ${seed}: ${what} ${got}, and the worst mix gives ${want}`);
+    };
+    same(sagOf('a mass'), worst.mass, 'the sag at the mass');
+    same(sagOf('g'), worst.guide, 'the sag under the guide');
+    same(
+      Math.max(...stress.map((x) => x.values.stress ?? 0)),
+      Math.max(...Object.values(worst.stress)),
+      'the largest stress',
+    );
+    for (const x of stress.filter((q) => q.refs.pose)) same(x.values.stress, worst.stress[x.refs.beam], x.refs.beam);
+    same(Math.max(...stress.map((x) => x.values.moment ?? 0)), worst.moment, 'the moment at a join');
+    for (const x of buckling.filter((q) => q.values.compression))
+      same(x.values.compression, worst.squeeze[x.refs.beam], `the push along ${x.refs.beam}`);
+    for (const [node, N] of Object.entries(worst.feet))
+      same(worstOf(results[0], (res) => res.reactions[node][2]).value, N, `the load on ${node}`);
+    // (a factor is smaller where it is worse)
+    const { factor } = buckling.at(-1).values;
+    absClose(factor, 1 / worst.closeness, 0.00051 + 1e-6 / worst.closeness, `seed ${seed}: the buckling factor`);
+  }
+  assert.equal(most, 64, 'six loads that act apart are among them');
+});
+
+// two posts hung from pinned supports, a rail between their feet with 20 kg on it, and this many slides along the rail,
+// each pushing up or down it aslant. One pushing up with no weight on the frame tips it over
+const hung = (count) => {
+  const [W, H] = [400, 400],
+    ids = Array.from({ length: count }, (_, i) => i);
+  return {
+    beams: [
+      { ...beam('z1', [0, 0, 0], [0, 0, H]), ...STRONG },
+      { ...beam('z2', [W, 0, 0], [W, 0, H]), ...STRONG },
+      { ...beam('x1', [10, 0, 10], [W - 10, 0, 10]), ...STRONG },
+    ],
+    joins: ['a', 'b'].map((end, i) => ({
+      beams: ['x1', `z${i + 1}`],
+      end,
+      at: 10,
+      stiffness: { bending: 1e7, twist: 1e6 },
+    })),
+    supports: ['z1', 'z2'].map((b) => ({ beam: b, z: H, how: 'pinned' })),
+    loads: [{ kg: 20, beam: 'x1', z: 190, where: 'a mass' }],
+    guides: [{ id: 'g', beam: 'x1', from: 40, length: 300 }],
+    onJoints: ids.map((i) => jointLoad(`j${i}`, 'x1', 50 + 40 * i, 10 + i)),
+    poses: [
+      {
+        label: 'as drawn',
+        values: {},
+        axes: Object.fromEntries(ids.map((i) => [`j${i}`, { O: [60 + 40 * i, 0, 10], Z: [0.8, 0, 0.6] }])),
+      },
+    ],
+  };
+};
+
+test('a hung frame, which each load by itself tips over, has the worst buckling of every mix, or is said not to be bounded', () => {
+  const whole = (input) => byCode(checkFrame(input).findings, 'frame.buckling').at(-1);
+  // seven loads: every mix is solved, and its factor is far from 1, so it passes with nothing left to say of others
+  const seven = whole(hung(7)),
+    { worst, mixes } = everyMixSolved(hung(7));
+  assert.equal(mixes, 128);
+  absClose(seven.values.factor, 1 / worst.closeness, 0.00051 + 1e-6 / worst.closeness, 'the worst of them');
+  assert.deepEqual([seven.level, seven.values.least], ['pass', undefined], seven.text);
+  assert.match(seven.text, /far from it/);
+  // nine loads are 512 mixes: the worst found is given, for information, as nothing bounds the rest
+  const nine = whole(hung(9));
+  assert.deepEqual([nine.level, 'least' in nine.values, nine.card ?? null], ['info', false, null], nine.text);
+  assert.match(nine.text, /far from it .*the worst found, and the others could not be bounded/);
+  assert.doesNotMatch(nine.text, /too near it|than 0 times/);
+});
+
+test('the search for the mix that buckles a frame soonest gives the worst of them all, or a bound no mix passes', async () => {
+  const { worstMix, everyMix } = await import('../check-senses.mjs');
+  // a frame's closeness to buckling is the largest, over its shapes, of a sum over its loads: here over 5 made-up shapes
+  let s = 5;
+  const rnd = () => (s = (s * 16807 + 11) % 2147483647) / 2147483647 - 0.5;
+  for (let n = 0; n < 40; n++) {
+    const count = 4 + (n % 5),
+      shapes = Array.from({ length: 5 }, () => ({ base: rnd(), loads: Array.from({ length: count }, rnd) })),
+      groups =
+        n % 3
+          ? Array.from({ length: count }, (_, i) => [i])
+          : [[0, 1], ...Array.from({ length: count - 2 }, (_, i) => [i + 2])];
+    const close = (mix, weights = 1) =>
+        Math.max(0, ...shapes.map((v) => mix.reduce((t, { i, k }) => t + k * v.loads[i], weights * v.base))),
+      search = (most) =>
+        worstMix(
+          groups,
+          (mix) => ({ closeness: close(mix) }),
+          (i, k) => close([{ i, k }], 0),
+          most,
+        );
+    const worst = Math.max(...everyMix(groups).map((mix) => close(mix))),
+      found = search();
+    absClose(found.closeness, worst, 1e-12, `${count} loads`);
+    absClose(close(found.mix), worst, 1e-12, 'and that is what the mix it names gives');
+    assert.equal(found.bound, found.closeness);
+    // with too few solves to rule every other mix out, what it found is a real mix and the bound holds
+    const short = search(2 * count + 3);
+    assert.equal(close(short.mix), short.closeness);
+    assert.ok(short.closeness <= worst + 1e-12 && short.bound >= worst - 1e-12, `${short.bound} against ${worst}`);
+    // a load that alone tips the frame over bounds nothing: every mix is solved, however few solves the search may take
+    const alone = (i) => (i ? close([{ i, k: 1 }], 0) : Infinity),
+      every = worstMix(groups, (mix) => ({ closeness: close(mix) }), alone, 2 * count + 3);
+    absClose(every.closeness, worst, 1e-12, `${count} loads, one of them bounding nothing`);
+    assert.equal(every.bound, every.closeness);
+  }
+});
+
+test("the cases a design is sized in have every mix of the joints' loads, one of a motor's at a time", () => {
+  const cases = (onJoints) => structuralModel(arm([1, 1], onJoints)).mixes.map((c) => c.label),
+    [a, b] = [jointLoad('a', 'x1', 600, 100), jointLoad('b', 'x1', 600, 50)];
+  assert.deepEqual(cases([a]), ['as drawn, joint loads +', 'as drawn, joint loads -']);
+  assert.deepEqual(cases([a, b]), [
+    'as drawn, joint loads +',
+    'as drawn, joint loads a +, b -',
+    'as drawn, joint loads a -, b +',
+    'as drawn, joint loads -',
+  ]);
+  assert.deepEqual(cases([a, b].map((x) => ({ ...x, motor: 'm1' }))), [
+    'as drawn, joint loads a +',
+    'as drawn, joint loads b +',
+    'as drawn, joint loads a -',
+    'as drawn, joint loads b -',
+  ]);
+  // past 16 mixes a pose keeps its two cases; and what a case puts on the frame is its own mix
+  const five = Array.from({ length: 5 }, () => a);
+  assert.equal(cases(five).length, 2);
+  assert.match(structuralModel(arm([1, 1], five)).mixesLeftOut, /too many loads to try every mix/);
+  assert.equal(structuralModel(arm([1, 1], five.slice(1))).mixesLeftOut, '');
+  const fm = structuralModel(arm([1, 1], [a, b])),
+    up = (c) => fm.nodeLoads(c.values, null, c.push).reduce((t, l) => t + l.force[2], 0);
+  assert.deepEqual(fm.mixes.map(up), [150, 50, -50, -150]);
 });
 
 test('a frame held to a sway it cannot meet is warned for racking, with the change that would stiffen it', () => {

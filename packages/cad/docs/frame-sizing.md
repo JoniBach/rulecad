@@ -191,6 +191,10 @@ joins' springs, the loads and mounted items):
     times over, and the frame's first buckling factor and each grouped beam's Euler load (K 1) the same;
   - and the lowest mode at twice the task's moves, where it has a task.
 
+  Loads on joints may act either way, so each design is solved under every mix of them, up to 16 mixes a pose. Past
+  that (five such loads or more) it is sized with them all one way and all the other, and says so (`not checked`,
+  `refs.mixesLeftOut`). The frame checks of the design it chose still take each load its worst way.
+
   `"deflection"` (mm, at every load, point and guide), `"stress"` and `"buckling"` (margins), `"frequency"` (Hz) and
   `"rack"` (the sway allowed at the top, mm) replace them.
 - `"by"`: `mass`. No profile set in the kit gives a price per metre yet, so `cost` is refused by name.

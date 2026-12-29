@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { satisfies } from '../scripts/release.mjs';
+import { peerRaises, satisfies } from '../scripts/release.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SLOW = {
@@ -185,7 +185,13 @@ test(
         // the kit as this repository has it, packed: the example's own ranges on it are replaced by the tarballs
         const packs = path.join(work, `${name}-packs`);
         fs.mkdirSync(packs);
-        const tarballs = closure(Object.keys(declared(pkgOf(name)))).map((n) =>
+        const packages = closure(Object.keys(declared(pkgOf(name))));
+        // and its range on what they need beside them, as their release raises it (manifold-3d 4 came so, issue #1049)
+        const json = pkgOf(name);
+        for (const n of packages)
+          for (const x of peerRaises(json, kit.get(n).json)) if (!kit.has(x.name)) json[x.section][x.name] = x.to;
+        fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(json, null, 2)}\n`);
+        const tarballs = packages.map((n) =>
           path.join(
             packs,
             run(`pack ${n}`, 'npm', ['pack', '-s', kit.get(n).dir, '--pack-destination', packs], ROOT)

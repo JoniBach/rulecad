@@ -1809,9 +1809,16 @@ places, axes }`), a mount a joint moves (`{ beam, joint, sign?, shift? }`), an i
 `places`, and `onJoints` and `stalls` (a joint's load, and a motor stalled at a stop). A joint's load that lasts a
 moment, as a belt's push while its carriage speeds up, says `brief: true`: a printed beam's sag after creep is solved
 without it, and without a stall, as creep takes months, and `frame.tip` warns, and does not fail, where the frame tips
-only while it acts. A joint's load may act either way: `frame.tip` takes each the way that tips the frame, whichever way
-its axis is written, and never counts on one to steady it. A load that is a motor's reaction gives the motor's name as
-`motor`: of one motor's reactions on several joints only the largest is taken, as they share its torque. A program of its own can leave them out: the frame is then solved as drawn.
+only while it acts. A load that is a motor's reaction gives the motor's name as `motor`: of one motor's reactions on
+several joints only the largest is taken, as they share its torque. A program of its own can leave them out: the frame
+is then solved as drawn.
+
+A joint's load may act either way. Each figure takes every such load the way that makes it worst, whichever way its
+joint's axis is written: the sag, the stress, the push along a beam, the whole frame's buckling factor, and the tipping,
+where one is never counted on to steady the frame. The finding names those joints in `refs.joints` and in words. Each
+load is solved once by itself in each pose and the parts are added up, so no mix is missed. Only the whole frame's
+buckling factor is searched for, as it is no sum. Where that search stops after 150 solves, `values.least` is the least
+factor any mix left could have; where nothing bounds them, the finding says so and is for information.
 
 The options: `limit` (the sag allowed at every load, point and beam, mm, in place of a beam's span over `frame.sag`),
 `accuracy` (the sag and sway allowed where no limit is given, as a task's accuracy), `rack: { load, limit }` (the side
@@ -1819,7 +1826,10 @@ push at the top in N, `frame.push` where not given, and the sway allowed in mm, 
 where not given) and `excites` (what a machine shakes the frame at, `{ kind: 'step' | 'move', what, Hz, from }` each).
 
 It gives `findings` in the kit's finding shape (`level`, `text`, `code`, `values`, `refs`, `at`, `between`, and `card`,
-the name of the card a fault goes on), the `model` and each case's solve (`results`):
+the name of the card a fault goes on), the `model` and each case's solve (`results`). With loads on joints a pose has
+two cases, all of them one way and all the other, and neither need be the worst. `worstOf(result, read)` gives the
+largest a figure can be in the pose of one of those results: `read` takes a solve and gives a figure that is a plain
+sum of the loads' parts, as a foot's reaction is.
 
 | Code | What it checks |
 |---|---|
@@ -1839,7 +1849,7 @@ beam, a guide whose travel is not above 0 long, a support that says neither pinn
 its joins. The
 finer pieces are there too: `structuralModel` (the model alone, which `@rulecad/fea/frame` solves), its steps
 (`frameBeams`, `frameLoads`, `frameSupports`, `frameJoins`, `frameMesh`, `guessSupports`), `frameChecks(model, f,
-options)` (the checks, each finding said through `f(level, text, card, extra)`), `solveAll`, `rackOf`, `tipOf`,
+options)` (the checks, each finding said through `f(level, text, card, extra)`), `solveAll`, `worstOf`, `rackOf`, `tipOf`,
 `frameMode` and `frameShape` (the lowest mode and the deflected shape for a picture, with `frameModeSvg` and
 `frameShapeSvg`), `baysOf` (the bays four joined beams make), and `FRAME_CHECK` and `SHEET_STIFFNESS` (the working
 figures the checks rest on, each with its source). Heat, sizing a frame's profiles, the order of building it and the
