@@ -76,8 +76,12 @@ function* kicadWords(text) {
   }
 }
 
-// KiCad's files are S-expressions: (name value (child ...) ...) as nested arrays, strings unquoted
-function sexpr(text) {
+/** One of KiCad's lists as read: its name, then its values and the lists in it @typedef {any[]} List */
+/**
+ * KiCad's files are S-expressions: (name value (child ...) ...) as nested arrays, strings unquoted.
+ * @param {string} text @returns {List}
+ */
+export function sexpr(text) {
   // What is read and not yet in a closed list, and where in it each list still open starts. A list is cut out of it
   // when it closes, at exactly its size: an array added to an item at a time keeps room for many more than it holds.
   const read = [],
@@ -101,12 +105,15 @@ function sexpr(text) {
   if (open.length) notKicad('not a KiCad file: a "(" is never closed', text);
   return read[0];
 }
-const kidsOf = (l, name) => l.filter((c) => Array.isArray(c) && c[0] === name);
-const kidOf = (l, name) => kidsOf(l, name)[0];
+/** The lists in a list that have a name. @param {List} l @param {string} name @returns {List[]} */
+export const kidsOf = (l, name) => l.filter((c) => Array.isArray(c) && c[0] === name);
+/** The first of them, or nothing. @param {List} l @param {string} name @returns {List | undefined} */
+export const kidOf = (l, name) => kidsOf(l, name)[0];
 
 // Text that is no KiCad board, or one with something missing that KiCad always writes
 const notKicad = (why, text) => refuse('pcb.file', why, { field: 'text', got: opening(text) });
-// A list's own item of that name, as KiCad writes it (what: '(at x y)'), refused where it is missing
+// A list's own item of that name, as KiCad writes it (what: '(at x y)'), refused where it is missing. whose: the file
+// and the thing in it that has the list, as a refusal starts ('the KiCad board: via 1')
 function need(l, whose, what) {
   const item = kidOf(l, what.match(/\w+/)[0]);
   if (!item || item.length < 2) fault(whose, what, item);
@@ -121,7 +128,7 @@ function sizes(l, whose, what, n) {
 }
 const fault = (whose, what, item) => {
   const has = item && `(${item.map((x) => (Array.isArray(x) ? `(${x[0]} ...)` : x)).join(' ')})`;
-  refuse('pcb.file', `the KiCad board: ${whose} has no ${what}${has ? `: it says ${has}` : ''}`, {
+  refuse('pcb.file', `${whose} has no ${what}${has ? `: it says ${has}` : ''}`, {
     field: 'text',
     got: has,
   });
@@ -175,7 +182,7 @@ function sourceCopper(root, to) {
     };
   return {
     tracks: kidsOf(root, 'segment').map((g, i) => {
-      const whose = `track ${i + 1}`;
+      const whose = `the KiCad board: track ${i + 1}`;
       return {
         a: pt(sizes(g, whose, '(start x y)', 2)),
         b: pt(sizes(g, whose, '(end x y)', 2)),
@@ -184,12 +191,15 @@ function sourceCopper(root, to) {
         net: netOf(g),
       };
     }),
-    vias: kidsOf(root, 'via').map((v, i) => ({
-      ...pt(sizes(v, `via ${i + 1}`, '(at x y)', 2)),
-      pad: sizes(v, `via ${i + 1}`, '(size d)', 1)[0],
-      hole: sizes(v, `via ${i + 1}`, '(drill d)', 1)[0],
-      net: netOf(v),
-    })),
+    vias: kidsOf(root, 'via').map((v, i) => {
+      const whose = `the KiCad board: via ${i + 1}`;
+      return {
+        ...pt(sizes(v, whose, '(at x y)', 2)),
+        pad: sizes(v, whose, '(size d)', 1)[0],
+        hole: sizes(v, whose, '(drill d)', 1)[0],
+        net: netOf(v),
+      };
+    }),
   };
 }
 
@@ -252,7 +262,7 @@ function arcPieces(a, m, b) {
 // is none of the outline
 function edgePieces(l, place) {
   if (!onEdge(l)) return [];
-  const pt = (k) => kidOf(l, k) && place(...sizes(l, 'a line on Edge.Cuts', `(${k} x y)`, 2));
+  const pt = (k) => kidOf(l, k) && place(...sizes(l, 'the KiCad board: a line on Edge.Cuts', `(${k} x y)`, 2));
   const a = pt('start'),
     b = pt('end'),
     m = pt('mid');
@@ -267,8 +277,8 @@ function boardEdges(root) {
   return [
     ...lines.flatMap((g) => edgePieces(g, (x, y) => ({ x, y }))),
     ...rects.flatMap((g) => {
-      const [x0, y0] = sizes(g, 'a rectangle on Edge.Cuts', '(start x y)', 2),
-        [x1, y1] = sizes(g, 'a rectangle on Edge.Cuts', '(end x y)', 2);
+      const [x0, y0] = sizes(g, 'the KiCad board: a rectangle on Edge.Cuts', '(start x y)', 2),
+        [x1, y1] = sizes(g, 'the KiCad board: a rectangle on Edge.Cuts', '(end x y)', 2);
       return [
         { a: { x: x0, y: y0 }, b: { x: x1, y: y0 } },
         { a: { x: x1, y: y0 }, b: { x: x1, y: y1 } },
@@ -282,7 +292,7 @@ function boardEdges(root) {
 // Where a footprint stands: its place, its turn (deg), the side it is on, and place(), its own points in the board's
 // frame. KiCad's frame: y down, angles counter-clockwise on screen
 function standOf(f) {
-  const [x, y] = sizes(f, `footprint ${whole(f[1])}`, '(at x y)', 2),
+  const [x, y] = sizes(f, `the KiCad board: footprint ${whole(f[1])}`, '(at x y)', 2),
     deg = num(kidOf(f, 'at')[3] || 0),
     t = (deg * Math.PI) / 180,
     c = Math.cos(t),
@@ -325,14 +335,27 @@ function drillPad(pad, drill, turn, bottom, whose) {
   }
 }
 
-// A pad with a net to join, in its part's frame, y up, seen from the side the part is on: (x, -y) on top; a part on the
-// back is stored mirrored by KiCad, and turned the other way, so (-x, -y) with the turn negated (see partOf's rotation)
-function padOf(p, { deg, bottom }, whose) {
+/**
+ * Where a footprint stands, as its pads are read by it: its turn, in degrees, whether it is on the back, and its own
+ * points in the board's frame.
+ * @typedef {{ deg: number, bottom: boolean, place: (x: number, y: number) => { x: number, y: number } }} Stand
+ */
+/**
+ * A pad with a net to join, in its part's frame, y up, seen from the side the part is on: (x, -y) on top; a part on the
+ * back is stored mirrored by KiCad, and turned the other way, so (-x, -y) with the turn negated (see footprintOf's
+ * rotation). fromKicad reads the pads of a footprint on its own with this too, and its holes with pegOf.
+ * @param {List} p @param {Stand} stand @param {string} whose the pad, as a refusal starts
+ * @returns {{ pin: string, x: number, y: number, w: number, h: number, angle: number, smd: boolean, shape: string,
+ *   net: string | null, corner?: number, hole?: number, hole_size?: number[], hole_offset?: number[],
+ *   castellated?: boolean }}
+ */
+export function padOf(p, { deg, bottom }, whose) {
   const [, name, kind, shape] = p,
     [px, py] = sizes(p, whose, '(at x y)', 2),
     [w, h] = sizes(p, whose, '(size w h)', 2),
     drill = kidOf(p, 'drill'),
     turn = num(kidOf(p, 'at')[3] || 0) - deg;
+  if (!Number.isFinite(turn)) fault(whose, '(at x y)', kidOf(p, 'at'));
   const pad = {
     pin: name,
     x: r4(bottom ? -px : px),
@@ -354,9 +377,13 @@ function padOf(p, { deg, bottom }, whose) {
   return pad;
 }
 
-// A footprint's unplated hole (a socket's locating peg), in its frame, and at: where it is on the board. A slot is the
-// round hole that takes all of it, as wide as the slot is long, its own two sizes kept (slot): clone's notes say so
-function pegOf(p, { bottom, place }, whose) {
+/**
+ * A footprint's unplated hole (a socket's locating peg), in its frame, and at: where it is on the board. A slot is the
+ * round hole that takes all of it, as wide as the slot is long, its own two sizes kept (slot): clone's notes say so.
+ * @param {List} p @param {Stand} stand @param {string} whose the pad, as a refusal starts
+ * @returns {{ x: number, y: number, d: number, slot?: number[], at: { x: number, y: number } }}
+ */
+export function pegOf(p, { bottom, place }, whose) {
   const [x, y] = sizes(p, whose, '(at x y)', 2),
     drill = need(p, whose, '(drill d)'),
     ds = drilled(drill, whose);
@@ -390,7 +417,7 @@ function footprintOf(f) {
     edges = [...kidsOf(f, 'fp_line'), ...kidsOf(f, 'fp_arc')].flatMap((l) => edgePieces(l, stand.place));
   const unplated = (p) => p[2] === 'np_thru_hole',
     all = kidsOf(f, 'pad'),
-    whose = (p) => `footprint ${whole(f[1])}'s pad ${whole(p[1])}`,
+    whose = (p) => `the KiCad board: footprint ${whole(f[1])}'s pad ${whole(p[1])}`,
     own = all.filter(unplated).map((p) => pegOf(p, stand, whose(p))),
     // (unnamed pads are mechanical: no net)
     pads = all.filter((p) => !unplated(p) && p[1]).map((p) => padOf(p, stand, whose(p)));
@@ -481,7 +508,7 @@ export function fromKicadPcb(text) {
       'no footprints in this board: KiCad 6 or later is needed (older files call them "module": open and save it in KiCad 6+)',
       text,
     );
-  const copper = need(root, 'it', '(layers ...)')
+  const copper = need(root, 'the KiCad board: it', '(layers ...)')
     .slice(1)
     .filter((l) => l[2] === 'signal')
     .map((l) => l[1]);

@@ -4,6 +4,77 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a leaf's thickness, a pin's diameter, a part's outline). Each release says whether any printed size moved, and
 why. Releases before this file was started are described in their pull requests on GitHub.
 
+## 0.17.0: lamina mechanisms and folded sheets run on manifold-3d 4; the README's PLA figures follow the newest edition of its maker's sheet; splitToothGear passes on the code of what the gear refused; snapPinModel refuses a friction that is not a number
+
+### Changed
+
+- **`lamina`, `foldSheet` and `foldCheck` need manifold-3d 4.** The package's optional peer is `^4.0.0`, no longer
+  `^3.5.0`, and version 3 is refused by name (`lamina.manifold`), with the command that puts it right.
+- An outline comes back with its true corners only. Some straight sides kept corners along them where two shapes met,
+  which made more triangles in the print and nothing else.
+- A round on an outline is cut into equal steps of at most 24°, each round from its own start. They were steps of 22.5°
+  and what was left over. A square corner still has four steps of 22.5°.
+- **A shape with a corner that is not a finite number is refused** (`lamina.shape`). Infinity stopped the build with
+  the library's own error, and NaN was read as 0. Version 4 would leave the whole outline out of the checks and the
+  print, and say nothing.
+- Where inside corners are rounded (`round`, and a flexure's `fillet`), a crack or a film under 0.02 mm thick is closed
+  or taken off. Version 4 can leave one, some tenths of a mm long, where a round runs into a side or another round. A
+  film that thin drawn in a shape that is rounded goes too: it could not be printed.
+
+Upgrading: in a workspace that lists manifold-3d, install the new version in the same command as the kit's, `npm install
+@rulecad/cad@latest manifold-3d@4`. A plain `npm install manifold-3d` stays on version 3 where package.json says `^3`. Do
+not put version 4 under an earlier version of this package: npm lets you, and its checks then miss faults, as an outline
+drawn clockwise reads as nothing. A print made before still fits: make none again for this.
+
+- The README's examples are worked out again with PLA at 2,580 MPa and 35 MPa (they were 2,680 and 39). PLA's strain limit
+  as `flexureMaterial` gives it is now 0.90%, where it was 0.97%. So a flexure in PLA moves 7% less before its limit, and
+  is 4% softer. The models themselves are the same (#1101).
+- A part `size` works out from PLA can come out longer, or have no size left. The README's constant-force trigger did at
+  5 N, so its example now asks for 4.5 N: that leaf is 105 mm long, where the old figures made it 100.
+- The refusal of a modulus in GPa names PLA's new modulus: "E is in MPa: 2580 for PLA, not 2.58".
+
+Upgrading: nothing to change in the library. A flexure whose material is read from the `pla` set may newly fail its
+strain once you take the new set. Make its leaf longer or thinner, or let it move less. No size moves unless you size it
+from the set: a size worked out from PLA's modulus or strain limit then follows it.
+
+- `splitToothGear` and `splitToothGearModel` draw their teeth with `@rulecad/gears`. What gears refuses in them (too few
+  teeth, a pressure angle out of range) now comes with gears' own `code`, `field` and value `got`: `gears.input` or
+  `gears.fit`. It came as `gear.input`, with no value, and with the first word of the message as its field. The words are
+  the same (#1002).
+- What the package's own `seal` refuses carries a code, `shapes.input`, as `@rulecad/shapes`' does: the two are the same
+  file.
+
+Upgrading: if your code looks for `gear.input` from a split tooth gear, look for `gears.input` and `gears.fit` too.
+
+- `snapPinModel`, passed on from `@rulecad/fixings`, refuses a friction that is not a number of 0 or more. NaN gave forces
+  of NaN and a pin said to hold for good. If yours is refused, give a number, or leave it out for 0.3 (#1003).
+
+### Fixed
+
+- A solid made from an outline holds no memory once it is made. Each left some kilobytes behind, in lists of points that
+  version 3 never freed. The package no longer reaches into manifold-3d's own names to free such lists.
+
+### Printed sizes that moved
+
+- The rounds where a flexure meets its bodies, by at most 0.03 mm on a round of 1 mm: the same arc, its flat steps at
+  other places along it. A mechanism's volume moves by less than one part in ten thousand, and its size not at all.
+
+- None.
+
+- None.
+
+### Figures that moved
+
+- A strain peak read at such a round can move a few hundredths. In one of the package's tests it is 0.81%, and was 0.83%;
+  it is 0.80% when the steps are made very fine.
+- `lamina.across` pushes a body at its corner farthest from what holds it. Where two corners are as far, the order of the
+  outline's points decides which is pushed, and that order can change, so the figure can move to the other corner's: on
+  the kit's key, one of them gives 0.56 mm and the other 0.70 mm.
+- A mechanism that snaps, or one that fails its checks badly, can move further, as a small change in a round decides
+  which step it lets go at. Two of the kit's own unfinished designs do. The push-push latch loses a warning that the
+  solver did not settle, because it now does. The in-line launcher has one more such warning, and other figures for its
+  shot. With rounds of very fine steps, versions 3 and 4 give each of the two the same findings at the same levels.
+
 ## 0.16.1: follows @rulecad/fixings 0.10.0
 
 ### Changed

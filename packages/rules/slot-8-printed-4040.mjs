@@ -16,7 +16,7 @@ export default {
     "lip_thickness": {
       "value": 2,
       "unit": "mm",
-      "rule": "slot-8-misumi's lip in whole layers, thicker where a nut's pull of 100 N needs it: its lips and side walls hold 3404.81 N in pla, 34.05 times that pull, the side walls the weaker: the lips lie in the layers and bend along them at 39 MPa, the walls stand through the layers and bend across them at 35 MPa (an estimate: one lip's spread each side of the nut)",
+      "rule": "slot-8-misumi's lip in whole layers, thicker where a nut's pull of 100 N needs it: its lips and side walls hold 3015.69 N in pla, 30.16 times that pull, the side walls the weaker: the lips lie in the layers and bend along them at 35 MPa, the walls stand through the layers and bend across them at 31 MPa (an estimate: one lip's spread each side of the nut)",
       "kind": "derived",
       "source": "worked out by @rulecad/frames printedProfile from slot-8-misumi.lip_thickness, x1c.layer, pla.strength, pla.strength_z and PRINTED_DEFAULTS pull, spread and margin",
       "checked": "2026-11-17"

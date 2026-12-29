@@ -1676,7 +1676,7 @@ twice its width, so the first layer is no bigger for it.
 
 Ten times over is more margin than the job needs, but the gearbox is the size it is for what the motor could do to it, not
 the arm: stalled against a stop, the 7.44 N m at the output puts 33 MPa on the planets' top teeth (`strength`, the Lewis
-equation, for teeth 8 mm wide), against PLA's 39. Give that a home switch, or a smaller current.
+equation, for teeth 8 mm wide), against PLA's 35. Give that a home switch, or a smaller current.
 
 ## 12. A machine from its task: a SCARA arm that draws
 
@@ -2782,7 +2782,7 @@ volts from the supply item. At the 300 rpm the task runs at, that is 0.2694 N m 
 The shoulder needs 0.012 N m at the motor's shaft (0.22 N m through 38:1 at 47%), seven times under that; the elbow
 0.0045 N m, twenty times under. More current would only heat the motor and the PLA it is bolted to. It also sets the
 worst the arm can do to itself: stalled against something, 0.5 A puts about 2.4 N m on the shoulder's output, and that
-is 12 MPa of shear in the spindle's printed 10 mm shaft, against PLA's 22, about twice over (at the current the shoulder
+is 12 MPa of shear in the spindle's printed 10 mm shaft, against PLA's 20, about 1.7 times over (at the current the shoulder
 could take, the shaft would break first). A DRV8825 runs 0.5 A with no heat sink. The machine draws 0.5 A from the
 12 V supply: set the bench supply's current limit to 1.5 A, which is three times that and still under 2 A.
 
@@ -2873,13 +2873,13 @@ The task is a box of points in front of the arm, 80 mm deep and 120 mm tall, wit
 | Load on the shoulder | 0.22 N m of pen drag, inertia and bias, no gravity | 0.99 N m, the arm's own weight and 100 g, at the worst of its range |
 | Shoulder motor at 0.5 A, 12 V | 7.3 times over | 1.6 times over: under the 2 times the check asks for |
 | Current | 0.5 A a coil | 0.8 A a coil for the shoulder, 2.6 times over; the elbow stays at 0.5 A |
-| What the links do | 0.3 N of drag sideways, about 0.02 mm | 6.6 N of weight in their plane: the tool drops 2.1 mm, the biggest term in the budget |
+| What the links do | 0.3 N of drag sideways, about 0.02 mm | 6.6 N of weight in their plane: the tool drops 2.2 mm, the biggest term in the budget |
 | What the 6800 sees | The pen's drag | 0.189 N m of tipping and 6.6 N across it: 33 N equivalent, against 925 N |
 | The budget | 0.3 mm | 2.5 mm: a gripper, not a pen |
 
 The shoulder has to hold the arm up, and the way to read that is the worst pose: the arm stretched forward with its elbow up, the tool at the box's far side, the masses all as far out as they get. `motor.torque` looks at each loaded joint with its motor run through its range, and at each pose of the assembly. The assembly is drawn in that far pose (named `reach`), so that sweep passes through it. The shoulder needs 0.993 N m and has 2.56 N m at 0.8 A on 12 V through the 38:1 gearbox: 2.58 times over. The kit's other torque figure, `motor.accel`, is worked out across all the box's sampled points: at the worst of them there is still 0.089 N m left at the motor to accelerate with.
 
-Why 0.8 A and not more. Chapter 12 set the current from what the arm has to do, and the same reasoning sets it here: the shoulder gives 3.2 N m an amp at 300 rpm on 12 V, so 0.62 A is the least that keeps it over the check's 2 times, and 0.8 A leaves room over that for the gearbox parts the check cannot weigh (below). It also sets what the arm can do to itself when it stalls: at 0.8 A the shoulder can give about 3.8 N m stalled, and that is 19 MPa of shear in the spindle's printed 10 mm shaft, against PLA's 22. At 1 A the torque would be 3.2 times over, but stalled it would put about 4.8 N m on the output, 24 MPa, past PLA's 22: the shaft would break before the motor slipped. Set the shoulder's trimmer to 0.4 V (0.8 A) and the elbow's to 0.25 V, the way chapter 12 says. The machine draws 0.64 A from the 12 V supply, so the same 1.5 A limit covers it. A person running this arm at 0.8 A should print the spindle in PETG or put a steel shaft through it. That is the first thing that changes in the parts, and it's the sort of number a check can't fix for you.
+Why 0.8 A and not more. Chapter 12 set the current from what the arm has to do, and the same reasoning sets it here: the shoulder gives 3.2 N m an amp at 300 rpm on 12 V, so 0.62 A is the least that keeps it over the check's 2 times, and 0.8 A leaves room over that for the gearbox parts the check cannot weigh (below). It also sets what the arm can do to itself when it stalls: at 0.8 A the shoulder can give about 3.8 N m stalled, and that is 19 MPa of shear in the spindle's printed 10 mm shaft, against PLA's 20: almost no margin. At 1 A the torque would be 3.2 times over, but stalled it would put about 4.8 N m on the output, 24 MPa, past PLA's 20: the shaft would break before the motor slipped. Set the shoulder's trimmer to 0.4 V (0.8 A) and the elbow's to 0.25 V, the way chapter 12 says. The machine draws 0.64 A from the 12 V supply, so the same 1.5 A limit covers it. A person running this arm at 0.8 A should print the spindle in PETG or put a steel shaft through it. That is the first thing that changes in the parts, and it's the sort of number a check can't fix for you.
 
 The motor checks weigh the arm as it is drawn, so the assembly declares no masses of its own: the printed parts by their volume and PLA's density, and the bought parts (the elbow's 17HS4401 among them) by the mass their rule sets give, 574 g beyond the shoulder and 107 g beyond the elbow, with the task's 100 g payload at the tool. Each motor finding says what it counted (`counted: the parts' own 574 g, 100 g of payload, gravity along [0, 0, -1]`). The gearbox parts whose rule sets give no mass (`joint.moment.mass` names them) weigh nothing there, so the figures are a little under the real arm's: that is what the margin over 2 times is for. The masses in `rules/lift.json` (`lift.upper_mass`, `lift.fore_mass`, `lift.tool_mass`) are the same weights worked out by hand, kept to compare against; declaring them in `"loads"` as well would count the arm twice.
 
@@ -3589,7 +3589,7 @@ The project lists the new objects:
 
 The shoulder's bearing is the same `support` with the 6800 named; the elbow's three printed clips are named too, as they are in chapter 12. `joint.moment` puts 0.134 N m of tipping and 5.72 N across the shoulder bearing (24 N equivalent, against its 925 N static rating), and 0.038 N m through the elbow's clips, which FE reads at 1.1 MPa. Neither is close. The moment is small because the tool is held out in the plane the arm turns in: gravity does its work as torque on the motors, not as tipping on the bearing. A person who put an object out in front of the plate instead (the wrist 100 mm further from the wall) would see this moment grow, and the 6800 and the clips are what would need looking at again.
 
-`link.deflection` reads the links as drawn, by finite elements: the upper arm with everything bolted to it, as one piece from its joint's axis out, held at the joint and loaded at its far end with the weight it carries, then the forearm the same way. This is a coarse model: 4 mm cubes through a 12 mm arm, and printed parts bolted together treated as one solid. It says the tool drops 1.8 mm at full stretch, nearly all of it from the upper arm bending in its plane with its own motor at its end. It's an `estimate`, and a generous one: a hand formula on the bare 22 × 12 mm upper arm gives about 0.6 mm at the tool; finer cells (`"linkCell": 2.5` on the joint's `support`) and a real measurement are both worth doing before believing either. Bench test 17 measures the tool's actual position. It is the largest term in the budget (the arm's own sag under its own weight and motor): the budget here, 2.5 mm, is a gripper's, and a gripper tolerates being a millimetre low. To draw upright, the arm would need its elbow motor off the far end of the upper arm, or a thicker link: that's the second thing a person would change.
+`link.deflection` reads the links as drawn, by finite elements: the upper arm with everything bolted to it, as one piece from its joint's axis out, held at the joint and loaded at its far end with the weight it carries, then the forearm the same way. This is a coarse model: 4 mm cubes through a 12 mm arm, and printed parts bolted together treated as one solid. It says the tool drops 2.2 mm at full stretch, nearly all of it from the upper arm bending in its plane with its own motor at its end. It's an `estimate`, and a generous one: a hand formula on the bare 22 × 12 mm upper arm gives about 0.6 mm at the tool; finer cells (`"linkCell": 2.5` on the joint's `support`) and a real measurement are both worth doing before believing either. Bench test 17 measures the tool's actual position. It is the largest term in the budget (the arm's own sag under its own weight and motor): the budget here, 2.5 mm, is a gripper's, and a gripper tolerates being a millimetre low. To draw upright, the arm would need its elbow motor off the far end of the upper arm, or a thicker link: that's the second thing a person would change.
 
 `assembly.frequency` puts the lowest mode at about 12 Hz at full stretch, from the same FE stiffness and the mass it carries: slow enough to see, and worth moving gently at the start and end of a motion. The FE's coarseness is why this is said to one significant figure.
 
@@ -4355,7 +4355,7 @@ What it says:
 - `motor.torque` passes at 2.58 and 8.18 times over at the worst of each joint's range, on 12 V, counting the arm's parts as drawn and the 100 g payload; the shoulder needs 0.8 A here, not chapter 12's 0.5, and both figures rest on the catalogue's community motor figures, an estimate until measured.
 - `motor.holds` passes both joints with the power off, on the gears' 47% (an estimate): the table above says how much that figure can rise before it stops being true, and the detent torque carries it by a wide margin.
 - `joint.moment` gives the shoulder's 6800 28 times over (38 with the lighter NEMA 14), the elbow's clips 35. They aren't the limits; the arm's sag is.
-- `link.deflection` gives 2.1 mm at full stretch from coarse FE on the whole link, an `estimate` (see above), 1.8 mm with the NEMA 14: the elbow motor's 90 g more bends the upper arm. It's the largest error in the stack, and `task.accuracy` warns at 2.36 mm worst case against the 2.5 mm budget (2.08 before).
+- `link.deflection` gives 2.2 mm at full stretch from coarse FE on the whole link, an `estimate` (see above), about 0.3 mm more than with the NEMA 14: the elbow motor's 90 g more bends the upper arm. It's the largest error in the stack, and `task.accuracy` warns at 2.44 mm worst case against the 2.5 mm budget.
 - `task.reach` passes with 48.9 mm in hand.
 - `tool.grip` warns at 100 g (1.2 times over) on `arm-upright` and passes on `gripper-check` at 50 g (2.3 times over). `tool.strain` passes at 10% of PETG's strength at full close, in the leaf the check reads as a plain cantilever (`leafModel`).
 - The Z axis gives 512 steps a mm, 15.9 N of force at 4.98 times over the 3.2 N it lifts (the 250 g load and the carriage's own 76 g), and holds with the power off because of the motor's gearbox. The belt gives 102.4 steps a mm and 5.1 N against the same 3.2 N, 1.6 times over: under the 2 times the check asks for, so `motor.torque` warns, and the screw is the axis to build. Its 0.07 mm of stretch is in the budget. Both warn in `motor.accel` too, giving the carriage's acceleration only as a ceiling: the 28BYJ-48's rule set has no rotor inertia, as the SG90's has none for the gripper.
@@ -4366,7 +4366,7 @@ What it says:
 
 ### What a person would change
 
-Read the check's output and the table at the top together, and three things stand out: the current (0.8 A against the shaft, and PETG or steel in the spindle if the arm will ever stall); the upper arm's in-plane stiffness (the 2.1 mm figure, which a person would refine by measuring, and fix by moving the elbow motor back along the arm or thickening the link across its 22 mm); the gripper's friction and grip, which rate the arm for 50 g reliably and 100 g with a pad on the jaws; and the elbow's home switch, which sits at 160° of fold, past the new 140° limit. As drawn, this arm can't home its elbow on that switch with the gripper on: a person would move the switch post and the forearm's flag to about 130°, or home the elbow against the opposite end of its travel. It's left unchanged here so that the arm's parts stay chapter 12's, and it's the one thing that stops this arm being built as it stands.
+Read the check's output and the table at the top together, and three things stand out: the current (0.8 A against the shaft, and PETG or steel in the spindle if the arm will ever stall); the upper arm's in-plane stiffness (the 2.2 mm figure, which a person would refine by measuring, and fix by moving the elbow motor back along the arm or thickening the link across its 22 mm); the gripper's friction and grip, which rate the arm for 50 g reliably and 100 g with a pad on the jaws; and the elbow's home switch, which sits at 160° of fold, past the new 140° limit. As drawn, this arm can't home its elbow on that switch with the gripper on: a person would move the switch post and the forearm's flag to about 130°, or home the elbow against the opposite end of its travel. It's left unchanged here so that the arm's parts stay chapter 12's, and it's the one thing that stops this arm being built as it stands.
 
 ### What waits on the bench
 
@@ -5396,7 +5396,7 @@ The check runs with `--json` here because the stand's warnings, that its figures
 - The gears' overlap is zero: the second ring is put in phase at the joint's own zero, wherever its range starts. (A range that left out zero once put the ring 30° out, and every planet into its teeth.)
 - `fasten` chooses every screw and passes each: the housing's three M3x8 caps into the carriage, the bridge's three M3x10, the spindle's four M3x8 countersunk, the thigh's M3x16 into the hexagon, the clips' three M3x8 and the shin's four M3x12. It warns that the shin's first and third screws are reached only by a ball-end key tilted up to 25°: in the standing pose rod1, and for one of them collar1, stands over the straight line. That is true on the bench, so the shin goes on the knee before the leg goes on the stand. The collar's clamp screw is not a `fasten` yet: its head and nut would sit on the collar's round outside, and the collar needs flats for them first.
 - `cad list` gives 471 g of printing and about 8.6 hours, and buys those screws with the motors' own (4 M3x6 and 4 M3x12 from their mounts): 24 g of fixings. Per part, printed and bought, the leg (without the stand) is the sum above; the heaviest prints are the thigh (98 g), the carriage (92 g), the tie (43 g) and the shin (43 g).
-- Margin per part, by hand (`estimate`, PLA at 39 MPa, bending at the worst stance load): the thigh 59 times, the shin 21 times at the groove over the knee clips' screw heads, where its bar is 4.5 mm thick (33 times where it is whole), the carriage's arms 97 times. These were 80, 45 (the whole bar) and 130 times at the robot's 0.75 kg share; the stance load is now the 1.01 kg that rides the rods, and bending stress follows the load, so each is 0.75 / 1.01 of what it was. The motors' margins above are the small ones.
+- Margin per part, by hand (`estimate`, PLA at 35 MPa, bending at the worst stance load): the thigh 53 times, the shin 19 times at the groove over the knee clips' screw heads, where its bar is 4.5 mm thick (30 times where it is whole), the carriage's arms 87 times. These were 72, 40 (the whole bar) and 117 times at the robot's 0.75 kg share; the stance load is now the 1.01 kg that rides the rods, and bending stress follows the load, so each is 0.75 / 1.01 of what it was. The motors' margins above are the small ones.
 - `cad animate leg/stand` writes `.preview/leg/stand-gait.svg`: the leg's sticks in side view, the foot's stance in blue and swing in orange. The model page plays the same cycle in the Motion panel of a link: `cad link leg/stand` carries it.
 
 To run the leg on the bench: tare the scale with the carriage resting on its stops and the foot just off it, command the stance, and read the scale, which reads the foot's push. A known mass hung on the carriage is the test of whether the leg holds and what the torque margin really is.
@@ -6430,15 +6430,15 @@ What the check says, screw by screw:
 - `fasten.engagement`: 6.6 mm of thread in PLA where `m3.pilot_depth` asks 5 mm; 4.6 mm in the insert, where
   `fixings.insert_engagement` asks a diameter or the whole insert; the nut's whole 2.4 mm.
 - `fasten.seat`: the cap heads sit flat, 3 mm down their counterbores, and PLA under them, out to the head's 5.07 mm
-  bearing face, takes 371 N, a tightening of 0.22 N m, so they are tightened to 0.11 N m at most, half that; the countersunk heads sit in an 89.8° countersink, flush with the back.
+  bearing face, takes 329 N, a tightening of 0.2 N m, so they are tightened to 0.09 N m at most, half that; the countersunk heads sit in an 89.8° countersink, flush with the back.
 - `fasten.access`: a 2.5 mm hex key reaches each cap head along its axis, and a 2 mm key each countersunk head, with
   nothing within the key's corners for its long arm's 58.5 mm or 52 mm (`hexkey`, ISO 2936).
-- `fasten.load`: with the shelf's 2 kg, the front screws are tightened to 0.11 N m, half what the seat under the head
-  takes, and the pilot's thread in PLA holds that preload and the pull 2 times over, just the kit's margin. The thread
+- `fasten.load`: with the shelf's 2 kg, the front screws are tightened to 0.09 N m, half what the seat under the head
+  takes, and the pilot's thread in PLA holds that preload and the pull 2.2 times over, a little past the kit's margin. The thread
   is worked on the pilot as it prints, 2.8 mm (2.9 mm drawn less `printer.hole_comp`): it leaves the screw a tooth about a
-  third as deep as the standard's, so it strips at about 406 N, an estimate until the pilot's strip torque is
+  third as deep as the standard's, so it strips at about 360 N, an estimate until the pilot's strip torque is
   measured. The back screws hold 32.6 times the load, the screw first (the nut's thread is steel and not checked).
-  Each holds its shear by friction 3.2 and 3.6 times over. The torque on the back screws is given (0.3 N m), because the check holds the
+  Each holds its shear by friction 2.6 and 3.6 times over. The torque on the back screws is given (0.3 N m), because the check holds the
   pressure under a flat seat and not yet on a countersink's cone.
 
 Each relation is reckoned as if it held the bracket alone, so the two figures are each the worst case. They rest on
@@ -6451,19 +6451,19 @@ insert and the nuts named with them.
 
 ### Strong enough, and small
 
-The design rule is the smallest part that carries its load about twice over. By hand, PLA at 39 MPa along the layers
+The design rule is the smallest part that carries its load about twice over. By hand, PLA at 35 MPa along the layers
 (`pla.strength`, from its maker's data sheet), 2 kg is 19.6 N:
 
 | Part | Where it is worst | Load | Stress | Margin |
 |---|---|---|---|---|
-| Bracket's web | At the foot, 23.6 mm in from the shelf's weight, a section 44 mm deep and 3 mm thick | 463 N mm | 0.48 MPa | 81 times |
-| Plate | At the lowest post, 19 mm above its bottom edge, which bears on the wall; the top wall screw pulls 780 / 64 = 12.2 N | 232 N mm | 7.7 MPa | 5 times |
-| Front screws | `fasten.load` | 16.3 N of pull and a 266.7 N preload | | 4.3 times |
+| Bracket's web | At the foot, 23.6 mm in from the shelf's weight, a section 44 mm deep and 3 mm thick | 463 N mm | 0.48 MPa | 73 times |
+| Plate | At the lowest post, 19 mm above its bottom edge, which bears on the wall; the top wall screw pulls 780 / 64 = 12.2 N | 232 N mm | 7.7 MPa | 4.5 times |
+| Front screws | `fasten.load` | 16.3 N of pull and a 150 N preload | | 2.2 times |
 | Back screws | `fasten.load` | 65.2 N of pull | | 32.6 times |
 
 The web's section modulus is 3 × 44² / 6 = 968 mm³ and the plate's 20 × 3² / 6 = 30 mm³; each stress is the moment
 over it. The web is stressed along its layers, since it lies flat as it prints. The plate is the part the load sizes:
-its 3 mm is the least that holds the wall screws' countersinks, and carries the shelf five times. The bracket is sized
+its 3 mm is the least that holds the wall screws' countersinks, and carries the shelf four and a half times. The bracket is sized
 by its fixings, not its load: room for a head and its key, a nut's slot with plastic round it, and four screws far
 enough apart to share the pull. A thinner web would still carry the shelf, and would flap.
 
@@ -6747,7 +6747,7 @@ What the check says, piece by piece:
   diameters in aluminium, `engagement.aluminium`), its head bearing on the post's lips from inside: 17.9 mm² of
   aluminium either side of the opening takes 3677 N (3.68 N m), so it is tightened to half that, 1.83 N m at most: the
   clamp a torque gives scatters by a quarter to a third.
-- A bracket: 4.8 mm thick and 4.07 g, 3.06 times under PLA's strength at its 100 N by finite elements, two M4x10 cap
+- A bracket: 4.8 mm thick and 4.07 g, 2.74 times under PLA's strength at its 100 N by finite elements, two M4x10 cap
   screws, each into a drop-in nut with 4 mm of thread.
 - The feet: an M5x16 cap through each foot's 5 mm floor and 11 mm into the post's tapped end.
 - The board plate: each screw over the centre line of `x1`'s top slot (`fasten.slot`), at 105 and 155 mm from its end
@@ -6764,7 +6764,7 @@ What the check says, piece by piece:
   estimate), stacked worst case; 0.65 mm root-sum-square. Once it is squared, the difference measured goes back with
   `cad measured frame/box frame.square.p1-p2-x1-x3=<mm>`.
 - `join.stiffness`: what each join puts at the rail's end when the frame is solved. A blind join is 1.5 N·m/mrad in
-  bending and 0.3 in twist, an estimate; a bracket's bending, 0.099 N·m/mrad, is its own by finite elements, and the
+  bending and 0.3 in twist, an estimate; a bracket's bending, 0.096 N·m/mrad, is its own by finite elements, and the
   slot nuts and lips are in neither. Both stay estimates until the joint rig (issue 264) measures one.
 
 The sweep moves the carriage from one end of its travel to the other, 0 to 99.5 mm in 12 steps: nothing collides.
@@ -6775,19 +6775,19 @@ Each printed part is sized from a named load to about twice the margin, where it
 
 | Part | Grams | Load it is sized for | Margin |
 |---|---|---|---|
-| Corner bracket (× 4) | 4.1 | 100 N across the rail at its screw | 3.06, by finite elements |
-| Carriage | 23.6 | 50 N on its middle, between its bearings | 6.04 |
-| Motor plate | 10.5 | 50 N along the beam at the shaft's height | 4.95 |
-| Rod holder (× 2) | 17.6 | 50 N along the beam at the rods' height | 24.3 |
-| Foot (× 4) | 7.0 | 250 N down the post, on the beam's 182.5 mm² section | 28.5 |
+| Corner bracket (× 4) | 4.1 | 100 N across the rail at its screw | 2.74, by finite elements |
+| Carriage | 23.6 | 50 N on its middle, between its bearings | 5.42 |
+| Motor plate | 10.5 | 50 N along the beam at the shaft's height | 4.44 |
+| Rod holder (× 2) | 17.6 | 50 N along the beam at the rods' height | 21.8 |
+| Foot (× 4) | 7.0 | 250 N down the post, on the beam's 182.5 mm² section | 25.5 |
 | End cap (× 4) | 1.3 | none: pushed on | |
-| Board plate | 5.1 | its screws' seat: 1124 N under each head | |
+| Board plate | 5.1 | its screws' seat: 626 N under each head | |
 
 The bracket is the part its load sizes: thinner, it would bend past its margin. The others are sized by what they hold
 rather than what they carry: the carriage by its two bearings' pockets and the nut's bore, the holder by the 608
 bearing pressed into it, the plate by the motor's boss and its four screws, the foot by the counterbore its screw's
-head sinks into. Each is as small as those allow. The margins under 3.06 come from beam formulas or coarse finite
-elements on PLA's strength (`pla.strength`, 39 MPa along its layers, and `pla.strength_z`, 35 across them), so each is
+head sinks into. Each is as small as those allow. The margins below the bracket's in the table come from beam formulas or coarse finite
+elements on PLA's strength (`pla.strength`, 35 MPa along its layers, and `pla.strength_z`, 31 across them), so each is
 an estimate, and the finding says so.
 
 ### Cut, drilled and tapped

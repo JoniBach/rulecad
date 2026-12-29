@@ -25,7 +25,7 @@ import plaSet from '@rulecad/rules/pla.json' with { type: 'json' };
 await Promise.all(['fixings', 'frames', 'motors'].map(async (p) => (await import(`@rulecad/${p}`)).load()));
 
 const near = (a, b, tol, msg) => assert.ok(Math.abs(a - b) <= tol, `${msg}: ${a} against ${b}`);
-const PLA = { strength: 39, name: 'PLA' };
+const PLA = { strength: 35, name: 'PLA' };
 // PLA's values as @rulecad/rules gives them, in its own spelling
 const rulesPla = Object.fromEntries(
   Object.entries(plaSet.rules)
@@ -41,7 +41,7 @@ test("a motor into a gear: performance gives N·mm beside N·m, and gears' stren
   const g = gearModel({ module: 1, teeth: 18 }),
     T = drive.output.torqueNmm,
     sigma = T / 9 / (6 * 1 * 0.309),
-    n = 39 / sigma;
+    n = 35 / sigma;
   assert.ok(n >= 1 && n < 2, `the hand sum: ${n.toFixed(2)} times under, short of the 2 asked`);
   const s = strength(g, { width: 6, material: PLA, torque: T });
   near(s.stress, sigma, 0.05, 'the stress as by hand');
@@ -57,7 +57,7 @@ test('a torque that shows as 0 in the printed unit is refused, saying the unit: 
     /strength: torque is in N·mm \(newton millimetres\): 0\.4172 N·mm is 0\.000417 N·m, which shows as 0 N·m.*give 417\.2/,
   );
   assert.throws(
-    () => toothStress({ module: 1, teeth: 18 }, { width: 6, torque: 0.4, material: { E: 2680, nu: 0.36 } }),
+    () => toothStress({ module: 1, teeth: 18 }, { width: 6, torque: 0.4, material: { E: 2580, nu: 0.36 } }),
     /toothStress: torque is in N·mm/,
   );
   const crank = { crank: 15, coupler: 35, angle: 100, width: 6, flex: { length: 6, thickness: 0.84 } },
@@ -100,13 +100,13 @@ test("slider-crank and clutch agree on one torque: N·mm, and the slider-crank's
       guide: { length: 25, thickness: 0.84 },
     };
   // 200 N·mm pushes 200 / 13.5595 = 14.75 N at rest (virtual work), and a joint 6 mm long, 0.84 thick and 6 wide
-  // buckles at 4π² E I / l² = 4π² × 2680 × (6 × 0.84³ / 12) / 36 = 871 N
+  // buckles at 4π² E I / l² = 4π² × 2580 × (6 × 0.84³ / 12) / 36 = 838 N
   const m = sliderCrankModel(p, pla, { torque: 200 });
   near(m.force(0, 200), 14.75, 0.01, 'the push at rest, from N·mm');
   const buckle = m.findings.find((x) => x.code === 'linkage.buckle');
   assert.equal(buckle.level, 'pass');
-  near(buckle.values.buckle, (4 * Math.PI ** 2 * 2680 * ((6 * 0.84 ** 3) / 12)) / 36, 0.5, 'Euler on the joint');
-  // the README's 200 given as N·m, 200,000 N·mm: 14,750 N through a joint that buckles at 871 N fails
+  near(buckle.values.buckle, (4 * Math.PI ** 2 * 2580 * ((6 * 0.84 ** 3) / 12)) / 36, 0.5, 'Euler on the joint');
+  // the README's 200 given as N·m, 200,000 N·mm: 14,750 N through a joint that buckles at 838 N fails
   const over = sliderCrankModel(p, pla, { torque: 200000 }).findings.find((x) => x.code === 'linkage.buckle');
   assert.equal(over.level, 'fail');
   assert.match(over.text, /it buckles/);
@@ -134,20 +134,20 @@ test('fixings work in N·mm too: a tightening torque, a moment on a screw group,
 });
 
 test("one material shape: material() reads a rule set's spelling, the rule set itself, or E and nu", () => {
-  assert.deepEqual(material({ modulus: 2680, poisson: 0.36, strength: 39 }), {
-    modulus: 2680,
+  assert.deepEqual(material({ modulus: 2580, poisson: 0.36, strength: 35 }), {
+    modulus: 2580,
     poisson: 0.36,
-    strength: 39,
-    E: 2680,
+    strength: 35,
+    E: 2580,
     nu: 0.36,
   });
   const set = material(plaSet);
-  assert.equal(set.E, 2680);
+  assert.equal(set.E, 2580);
   assert.equal(set.nu, 0.36);
-  assert.equal(set.strength, 39);
+  assert.equal(set.strength, 35);
   assert.equal(set.name, 'pla');
   assert.deepEqual(material({ E: 200000, nu: 0.3 }), { E: 200000, nu: 0.3, modulus: 200000, poisson: 0.3 });
-  assert.throws(() => material({ E: 2680, modulus: 2.68 }), /E and modulus are the same figure.*give one/);
+  assert.throws(() => material({ E: 2580, modulus: 2.58 }), /E and modulus are the same figure.*give one/);
   assert.equal(material(undefined), undefined, 'nothing comes back as it was, for the model to refuse');
 });
 
@@ -161,7 +161,7 @@ test("a rules material goes unchanged into fea's own models and topopt", () => {
   const common = { grid: g, density: new Float64Array(g.cells).fill(1), fixed, loads: [load] };
   const byRules = analyse({ ...common, material: rulesPla }),
     bySet = analyse({ ...common, material: plaSet }),
-    byE = analyse({ ...common, material: { E: 2680, nu: 0.36 } });
+    byE = analyse({ ...common, material: { E: 2580, nu: 0.36 } });
   near(byRules.compliance[0], byE.compliance[0], 1e-12, 'a rules material, as { E, nu }');
   near(bySet.compliance[0], byE.compliance[0], 1e-12, 'the rule set itself');
   // a frame of one beam: the rule set's spelling in an element's material
@@ -172,7 +172,7 @@ test("a rules material goes unchanged into fea's own models and topopt", () => {
       supports: { a: 'fixed' },
       loads: [{ node: 'b', force: [0, 0, -1] }],
     });
-  near(beam(rulesPla).displacements.b[2], beam({ E: 2680, nu: 0.36 }).displacements.b[2], 1e-12, 'frame');
+  near(beam(rulesPla).displacements.b[2], beam({ E: 2580, nu: 0.36 }).displacements.b[2], 1e-12, 'frame');
   // fea's sizing: a column held to Euler buckling, its choice's material and the frame's own spelt either way
   const euler = (mat, own = true) => {
     const square = { A: 400, Iy: 20 ** 4 / 12, Iz: 20 ** 4 / 12, J: 0.141 * 20 ** 4 },
@@ -192,13 +192,13 @@ test("a rules material goes unchanged into fea's own models and topopt", () => {
       );
     return r.checks.find((c) => c.where === 'c (Euler)').ratio;
   };
-  near(euler(rulesPla), euler({ E: 2680, nu: 0.36, density: 1.24 }), 1e-12, 'sizing');
+  near(euler(rulesPla), euler({ E: 2580, nu: 0.36, density: 1.24 }), 1e-12, 'sizing');
   near(euler(rulesPla, false), euler(rulesPla), 1e-12, "sizing, the choice taking the frame's material");
-  near(euler(rulesPla), (2 * 50 * 1000 ** 2) / ((Math.PI ** 2 * 2680 * 20 ** 4) / 12), 1e-6, 'sizing, by hand');
+  near(euler(rulesPla), (2 * 50 * 1000 ** 2) / ((Math.PI ** 2 * 2580 * 20 ** 4) / 12), 1e-6, 'sizing, by hand');
   // flexures' lattice cell, the one model that asked for E before it read the material
   const cell = { slant: 6, upright: 6, angle: 30, thickness: 0.84, depth: 5 };
-  near(latticeCell(cell, rulesPla).E1, latticeCell(cell, { E: 2680 }).E1, 1e-12, 'latticeCell');
-  near(latticeCell(cell, plaSet).E1, latticeCell(cell, { E: 2680 }).E1, 1e-12, 'latticeCell, the rule set itself');
+  near(latticeCell(cell, rulesPla).E1, latticeCell(cell, { E: 2580 }).E1, 1e-12, 'latticeCell');
+  near(latticeCell(cell, plaSet).E1, latticeCell(cell, { E: 2580 }).E1, 1e-12, 'latticeCell, the rule set itself');
   // topopt: the same material spelt either way gives the same part
   const problem = (mat) => ({
     space: { at: [20, 10], size: [40, 20] },
@@ -211,6 +211,6 @@ test("a rules material goes unchanged into fea's own models and topopt", () => {
     loads: [{ at: [39, 10], size: [2, 4], force: [0, -1] }],
   });
   const a = optimise(discretise(problem(rulesPla)), { tol: 0.2 }),
-    b = optimise(discretise(problem({ E: 2680, nu: 0.36 })), { tol: 0.2 });
+    b = optimise(discretise(problem({ E: 2580, nu: 0.36 })), { tol: 0.2 });
   near(a.compliance, b.compliance, 1e-9, 'topopt');
 });

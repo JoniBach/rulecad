@@ -10,15 +10,15 @@ import { workspace, fastened, object } from './helpers.mjs';
 
 // By hand. An M3 thread's standard tooth is (5/8)(√3/2) 0.5 = 0.271 mm deep on the radius (fixings rounds it to the
 // thousandth); a hole D mm across, as printed, leaves (3 - D) / 2 of it. The thread strips at 0.875 π d Le, times that
-// share, at pla.strength_z 35 MPa / √3 = 20.207 MPa. The most torque to tighten to keeps the preload to half that
+// share, at pla.strength_z 31 MPa / √3 = 17.898 MPa. The most torque to tighten to keeps the preload to half that
 // (fixings.load_margin 2), T = K d F with fixings.nut_factor 0.2, rounded down to the hundredth.
-const SHEAR = 35 / Math.sqrt(3),
+const SHEAR = 31 / Math.sqrt(3),
   stripAt = (major, pitch, hole, Le, standard = +((5 / 8) * (Math.sqrt(3) / 2) * pitch).toFixed(3)) =>
     0.875 * Math.PI * major * Le * Math.min(1, +((major - hole) / 2).toFixed(3) / standard) * SHEAR,
   mostFor = (strip) => Math.floor(((0.2 * 3 * strip) / 2 / 1000) * 100 + 1e-9) / 100;
 
 // The base of helpers.mjs' fastened joint with its two holes drawn by hand, `bore` mm across (64 sides, sized so the
-// hole measures about its own size) and 9 mm deep: 2.902 mm is x1c.pilot_m3 near enough, 2.955 mm a pilot drawn 0.053 mm wider and
+// hole measures about its own size) and 9 mm deep: 2.905 mm is x1c.pilot_m3 near enough, 2.94 mm a pilot drawn 0.04 mm wider and
 // still taken for one (FASTEN.size 0.06 mm), and 2.6 mm M3's hole to tap (m3.tap_drill 2.5 mm and x1c.hole_comp)
 const boredBase = (ws) =>
   object(
@@ -65,10 +65,10 @@ test("fasten: a pilot drawn wider leaves a shallower tooth: its thread strips so
       assert.ok(end && torque && load, JSON.stringify(t.findings.filter((x) => /^fasten/.test(x.code))));
       return { end, torque, load };
     };
-    // (not 2.9 mm itself: there the torque to tighten to, rounded down to the hundredth, is 0.08 or 0.09 N·m by whether the
-    // hole measures 2.904 or 2.903 mm, and at 0.09 the margin under a load is 2, the least any screw is given)
-    const narrow = at(2.902),
-      wide = at(2.955);
+    // (not 2.9 mm itself: there the torque to tighten to, rounded down to the hundredth, is 0.07 or 0.08 N·m by whether the
+    // hole measures 2.902 or 2.901 mm, and at 0.08 the margin under a load is 2, the least any screw is given)
+    const narrow = at(2.905),
+      wide = at(2.94);
     // each read as a pilot, 5 mm of thread engaged (M3x10 cap under the bracket's 5 mm)
     for (const x of [narrow, wide]) {
       assert.match(x.end.text, /in a pilot the screw forms its own thread in/);

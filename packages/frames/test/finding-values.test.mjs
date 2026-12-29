@@ -1,7 +1,8 @@
 // A rail's findings work out their numbers, then a verdict, then the sentence (issue #479, review findings
 // cq-hardware-3 and cq-cad-assemblies-frames-5). Their values and codes are held here to hand sums; and every finding
 // of the cases in finding-values.cases.mjs, its level, code, values and text, is held to finding-values.fixture.json,
-// recorded before the checks were cut up, so that no message moved when they were.
+// recorded before the checks were cut up, so that no message moved when they were. (Its PLA figures were recorded
+// again when the pla set took edition V3.0 of the maker's sheet, issue #1101: only they moved.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

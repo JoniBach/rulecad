@@ -4,6 +4,70 @@ What changed in each release, for someone upgrading a workspace. A **printed siz
 print (a hole's diameter, a seat's depth, a part's outline). Each release says whether any printed size moved, and
 why.
 
+## 0.11.0: a damaged install of the rule sets is refused with a code; a hole whose roof comes to a cut point is read as the hole it is; PLA's seats, threads and snaps follow the newest edition of its maker's sheet; a refusal shows any value, and its stack starts at the function that refused; a snap pin's friction is checked before a pull rests on it
+
+### Fixed
+
+- When a rule set's module holds another set, or none, `load` refuses it with the code `rules.damaged`, the field `name`
+  and the set's name. It threw a plain error with no code. The words are the same: reinstall `@rulecad/rules`. The
+  `load` of `@rulecad/frames` and `@rulecad/motors` gives the code too (#1002).
+
+- A teardrop hole's point can be left as three corners under 0.001 mm apart where two shapes were cut. The joint check
+  could then miss the hole, and with it a nut's seat: the nut was drawn turned, and `cad check` said it overlapped the
+  part. manifold-3d 4 leaves more such points than version 3 did. An edge that short now counts as one point (#1049).
+
+- A refusal that shows a value JSON can't hold (a BigInt, an object that holds itself) shows it, or says it can't. It
+  stopped with a JavaScript error instead of the refusal (#1002).
+- A refusal's stack starts at the function that refused, not in the helper that throws it. A stack keeps ten calls, so
+  there is room for one more of the caller's.
+
+- **A pull on a snap pin that passed may now warn.** With a friction of NaN, the pin was said to hold for good with "a
+  square back", and `pin.strength` passed a pull of 100 N on a pin that holds 26.5 N.
+- Where friction alone holds the barb (the friction times the tangent of the back's angle is 1 or more), `pin.snap` says
+  so, and `pin.strength` warns that the pull is not judged. It passed it on the pin's own strength. `pull` in the model
+  is then `null`. Give a friction measured on the print, or a square back (`back: 90`), which passes as it did.
+- A lead that no push clicks in is said to be one, not "Infinity N to push in".
+
+### Printed sizes that moved
+
+- The bead of an annular snap in PLA, where its strain limits it, stands out less: 0.274 mm where it was 0.294, or 0.138
+  where it was 0.148, in the README's examples. Its limit in PLA is 0.57% (it was 0.61%).
+- An annular snap in PLA sized for a holding force has a little more bead: 0.241 mm where it was 0.232, for 1,000 N.
+- No hole, thread, pin, magnet pocket or nut trap moved.
+
+Upgrading: check your PLA designs again once you have taken the new `pla` set (`npx cad rules update pla`). Tighten screws
+to the new torque the finding gives. A snapped lid you print again may click more softly than the last one.
+
+- None.
+
+- None.
+
+- None.
+
+- None.
+
+### Changed
+
+- **A joint in PLA near its limit may newly fail or be warned.** The `pla` set is 10% to 11% weaker (see the note of
+  `@rulecad/rules`), so what a seat, a pilot's thread, a printed bolt or a pin takes in PLA falls by the same share. An
+  M3 cap head on PLA is now tightened to 0.09 N m at most (it was 0.11), and an M3 screw in 5 mm of PLA pilot to
+  0.08 N m (it was 0.09) (#1101).
+- **What a split snap pin may bend does not move.** In PLA it is still 3.2%, now a figure of its own,
+  `fixings.snap_pin_pla`: the kit's printed pins held at 3.10%, and a new data sheet does not change what they did. It was
+  2.2 times PLA's yield strain, which with the new sheet would have failed the kit's own default pin. A strength you measured
+  yourself (`"kind": "measured"` in your own `pla` set) still lowers the limit where it gives less, and no longer raises
+  it. Any other plastic is still held to `fixings.snap_pin_brief`, 2.2 times its yield strain. A PLA of another name, such as `pla-prusament`, goes
+  by that rule too, as it did.
+
+- **`pinModel` and `snapPinModel` refuse a friction that is not a number of 0 or more** (`fixings.input`, field
+  `friction`). NaN, -1 and the text `'0.5'` were taken. If yours is refused, give a number, or leave it out for 0.3. A
+  friction of `null` is now one not given in both; `snapPinModel` took it as 0 (#1003).
+
+### Added
+
+- `pinModel` warns with a new finding, `pin.friction`, when a snap pin's friction is past the 0.6 printed plastic reaches
+  on itself. Its forces may then read high. The limit is the same as a snap hook's in `@rulecad/flexures`.
+
 ## 0.10.0: each side of a joint is held to its own material
 
 ### Added

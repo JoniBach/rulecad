@@ -2,7 +2,8 @@
 // cq-hardware-3 and cq-cad-assemblies-frames-5). Each check's values and code are held here to hand sums, so that a
 // formula is checked without reading the message; and every finding of the cases in finding-values.cases.mjs, its
 // level, code, values and text, is held to finding-values.fixture.json, recorded before the checks were cut up, so
-// that no message moved when they were.
+// that no message moved when they were. (Its PLA figures were recorded again when the pla set took edition V3.0 of the
+// maker's sheet, issue #1101: only figures that rest on PLA's strengths and modulus moved.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,11 +19,11 @@ const codes = (r) => r.findings.map((f) => [f.code, f.level]);
 const valuesOf = (r, code) => r.findings.find((f) => f.code === code)?.values;
 
 // The figures the hand sums read: an M3 screw of class 8.8 (proof stress 580 MPa, stress area π/4 (d - 0.9382 P)²),
-// PLA across its layers (35 MPa), shear at the strength over √3, the nut factor 0.2
+// PLA across its layers (31 MPa), shear at the strength over √3, the nut factor 0.2
 const M3 = { d: 3, P: 0.5, proof: 580 },
   M3area = (Math.PI / 4) * (M3.d - 0.9382 * M3.P) ** 2,
   M3proof = M3area * M3.proof,
-  PLA = 35,
+  PLA = 31,
   SHEAR = DEFAULTS.shear_ratio.value,
   K = DEFAULTS.nut_factor.value;
 
@@ -144,7 +145,7 @@ test("screwLoad: the screw's, the thread's and the slip's margins, by hand", () 
 });
 
 test('printedBoltModel: the breaking load is the least of the three, and the margin on a pull is over it', () => {
-  const b = printedBoltModel('M8x20 hex printed', { load: 1000 }),
+  const b = printedBoltModel('M8x20 hex printed', { load: 800 }),
     s = valuesOf(b, 'bolt.strength'),
     l = valuesOf(b, 'bolt.load');
   assert.equal(s.breaking, Math.min(s.tension, s.strip, s.head));
@@ -152,6 +153,6 @@ test('printedBoltModel: the breaking load is the least of the three, and the mar
     s.governs,
     ['tension', 'strip', 'head'].find((k) => s[k] === s.breaking),
   );
-  absClose(l.margin, s.breaking / 1000, 0.005, 'margin');
+  absClose(l.margin, s.breaking / 800, 0.005, 'margin');
   assert.equal(b.findings.find((f) => f.code === 'bolt.load').level, l.margin >= WANT ? 'pass' : 'warn');
 });

@@ -8,7 +8,7 @@ import { workspace, object, write, testDesign } from './helpers.mjs';
 
 // A PLA plate 100 × 10 × 4 mm (its depth 10 mm in the problem's plane), held along its whole root and pushed across
 // its tip. Beam theory: F L (h / 2) / (t h³ / 12) = F × 100 × 5 / 333.3 = 1.5 F MPa at the root's surface, against
-// PLA's 35 MPa across its layers (pla.strength_z).
+// PLA's 31 MPa across its layers (pla.strength_z).
 function plate(
   ws,
   force,
@@ -47,7 +47,7 @@ const strengthOf = (cad) => cad.findings('check', 'opt/bar', '--json').find((x) 
 test('a plate with no min_safety whose peak stress is over its strength warns that it is predicted to break', () => {
   const { ws, cad, done } = workspace();
   try {
-    // 30 N: about 45 MPa at the root by beam theory, 0.78 times PLA's 35
+    // 30 N: about 45 MPa at the root by beam theory, 0.69 times PLA's 31
     plate(ws, 30);
     const strength = strengthOf(cad);
     assert.ok(strength, 'a strength finding');
@@ -63,10 +63,10 @@ test('a plate with no min_safety whose peak stress is over its strength warns th
 test('the same plate at 1.5 times under its strength, with no min_safety, stays information', () => {
   const { ws, cad, done } = workspace();
   try {
-    // the force that puts its peak at 35 / 1.5 MPa: read off the 30 N run, as stress grows with the force
+    // the force that puts its peak at 31 / 1.5 MPa: read off the 30 N run, as stress grows with the force
     plate(ws, 30);
     const first = strengthOf(cad).values.stress;
-    plate(ws, (30 * 35) / 1.5 / first);
+    plate(ws, (30 * 31) / 1.5 / first);
     const strength = strengthOf(cad);
     assert.ok(Math.abs(strength.values.safety - 1.5) < 0.02, `safety ${strength.values.safety}`);
     assert.equal(strength.level, 'info', strength.text);
@@ -80,7 +80,7 @@ test('a peak over the strength beside a support held at a few points warns on th
   const { ws, cad, done } = workspace();
   try {
     // held at three points at its root: the cells beside them read well over beam theory, the peak away from them near
-    // it. 20 N: away from them about 30 MPa, under the 35, but beside them over it
+    // it. 20 N: away from them about 30 MPa, under the 31, but beside them over it
     plate(ws, 20, [
       { at: [0, -5], r: 0.5 },
       { at: [0, 5], r: 0.5 },
@@ -89,7 +89,7 @@ test('a peak over the strength beside a support held at a few points warns on th
     const strength = strengthOf(cad);
     assert.equal(strength.values.beside, 'support', strength.text);
     assert.ok(strength.values.safety < 1, `safety ${strength.values.safety}`);
-    assert.ok(strength.values.away.stress < 35, `away ${JSON.stringify(strength.values.away)}`);
+    assert.ok(strength.values.away.stress < 31, `away ${JSON.stringify(strength.values.away)}`);
     assert.equal(strength.level, 'warn', strength.text);
     assert.match(strength.text, /judged on the peak beside it/);
   } finally {

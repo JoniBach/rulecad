@@ -126,7 +126,7 @@ test('printed fittings: a bracket join with "fitting": "printed" adds a printed 
     assert.match(check, /y1-x1-bracket: under 100 N across beam a at the upright's screw, 18\.05 mm from the corner, /);
     assert.match(
       check,
-      /the stress peaks at [\d.]+ MPa away from the screws, [\d.]+ times under PLA's 39 MPa \(within the 2× asked\)/,
+      /the stress peaks at [\d.]+ MPa away from the screws, [\d.]+ times under PLA's 35 MPa \(within the 2× asked\)/,
     );
     assert.match(check, /y1-x1-bracket: it weighs [\d.]+ g of pla/);
     assert.match(check, /y1-x1-bracket: M5x12 cap: through 6\.4 mm of fitting/);
@@ -917,12 +917,12 @@ test('a kit of fittings alone for a named profile (examples/bench fittings/kit-2
       r.findings.filter((x) => x.level === 'fail' || x.level === 'warn').map((x) => x.text),
       [],
     );
-    // a carrier for an M3 nut in MISUMI's 6 mm slot: 11 mm long, it holds about 579 N (the 1.35 mm over the nut's
+    // a carrier for an M3 nut in MISUMI's 6 mm slot: 11 mm long, it holds about 520 N (the 1.35 mm over the nut's
     // slot, its roof risen to a 4 mm flat, shears first: @rulecad/frames' README table), over twice the 100 N it is
     // sized for
     assert.match(
       r.findings.find((x) => x.code === 'carrier.hold' && /^carrier-1:/.test(x.text)).text,
-      /each nut holds about 579 N/,
+      /each nut holds about 520 N/,
     );
     assert.equal(r.findings.filter((x) => x.code === 'carrier.printable' && x.level === 'pass').length, 8);
     assert.match(

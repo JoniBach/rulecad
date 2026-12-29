@@ -1,30 +1,9 @@
 // A clone: a board read from KiCad (kicad-board.mjs) made into a design's board, and whether a clone with its parts
 // moved is still the source's circuit (sameCircuit).
-import { r4, turnOf, unionFind } from './geometry.mjs';
+import { turnOf, unionFind } from './geometry.mjs';
+import { platedPad, surfacePad } from './kicad-pads.mjs';
 import { finding } from './board-finding.mjs';
 import { circuitGiven, circuitWith, given, listOf, maybe, num, object, optionsGiven, word } from './given.mjs';
-
-// A cloned through-hole pad's rectangle round its hole ({ outer, rect }), turned by turn (degrees, the pad's own and,
-// for a part at another angle, the part's): a quarter turn swaps its sides (and its slot's); any other angle is kept
-// as rect.turn, its sides, slot and offset as the pad gives them (offset: in its own frame), turned together where it
-// is drawn
-function clonedRect(q, corner, turn, offset) {
-  const keep = turn % 90 !== 0,
-    sw = !keep && turn % 180 === 90,
-    w = sw ? q.h : q.w,
-    h = sw ? q.w : q.h;
-  return {
-    outer: Math.min(w, h),
-    rect: {
-      w,
-      h,
-      offset,
-      ...(keep ? { turn } : {}),
-      ...(q.hole_size ? { slot: sw ? [q.hole_size[1], q.hole_size[0]] : q.hole_size } : {}), // (a slotted hole's sizes)
-      ...(corner != null ? { corner } : {}),
-    },
-  };
-}
 
 // What clone reads of a circuit: a pad's turn too, but for a round one on its hole, and clone's options
 const CLONE = circuitWith({
@@ -71,68 +50,30 @@ function cloned(circuit, o) {
         c = Math.cos(t),
         s = Math.sin(t);
       const pads = p.pads.map((q) => {
-        const pin = `pin${q.pin}`;
-        if (!q.smd) {
-          const at = quarterTurn ? { x: q.x, y: q.y } : { x: q.x * c - q.y * s, y: q.x * s + q.y * c };
-          if (q.castellated) {
-            castellated.add(p.ref);
-            return { pin, hint: q.pin, ...at, hole: q.hole, outer: Math.min(q.w, q.h), castellated: true };
-          }
-          // corners: square for KiCad's rect, its own for roundrect (KiCad's 0.25 of the shorter side when unsaid);
-          // none given for an oval, whose ends are round
-          const corner =
-            q.shape === 'rect' ? 0 : q.shape === 'roundrect' ? (q.corner ?? r4(0.25 * Math.min(q.w, q.h))) : null;
-          if (q.w === q.h && !q.hole_offset && !q.hole_size && corner == null)
-            return { pin, hint: q.pin, ...at, hole: q.hole, outer: q.w };
-          // an oval, rectangular or square pad, or a hole off its centre: a rectangle round the hole. The pad's own
-          // turn, and the part's when that isn't a quarter turn (the part is then laid square, its pads turned here):
-          // a quarter turn swaps the rectangle's sides; any other angle is kept as the pad's turn (rect.turn), its
-          // copper and its slot turned together. A hole's offset (the source's, in the part's frame) turns with the
-          // part, as the pad's place does; for a pad kept turned, it is given in the pad's own frame, as its sides are
-          const turn = turnOf(q.angle + (quarterTurn ? 0 : p.rotation)),
-            off = q.hole_offset || [0, 0],
-            unturn = (-q.angle * Math.PI) / 180,
-            offset =
-              turn % 90 !== 0
-                ? [
-                    off[0] * Math.cos(unturn) - off[1] * Math.sin(unturn),
-                    off[0] * Math.sin(unturn) + off[1] * Math.cos(unturn),
-                  ]
-                : quarterTurn
-                  ? off
-                  : [off[0] * c - off[1] * s, off[0] * s + off[1] * c];
-          return { pin, hint: q.pin, ...at, hole: q.hole, ...clonedRect(q, corner, turn, offset) };
-        }
-        const turn = q.angle + (quarterTurn ? 0 : p.rotation);
-        if (turn % 90 === 0) {
-          // a rectangle, its sides swapped by a quarter turn of its own
-          const sw = turn % 180 !== 0,
-            at = quarterTurn ? { x: q.x, y: q.y } : { x: q.x * c - q.y * s, y: q.x * s + q.y * c };
-          return {
-            pin,
-            smd: true,
-            hint: q.pin,
-            ...at,
-            w: sw ? q.h : q.w,
-            h: sw ? q.w : q.h,
-            ...(q.shape === 'circle' && q.w === q.h ? { circle: true } : {}),
-            ...(q.corner ? { corner: q.corner } : {}),
-          };
-        }
-        const a = (turn * Math.PI) / 180,
-          ca = Math.cos(a),
-          sa = Math.sin(a),
+        const pin = `pin${q.pin}`,
           at = quarterTurn ? { x: q.x, y: q.y } : { x: q.x * c - q.y * s, y: q.x * s + q.y * c };
-        const pts = [
-          [-1, -1],
-          [1, -1],
-          [1, 1],
-          [-1, 1],
-        ].map(([u, v]) => [
-          r4(at.x + ((u * q.w) / 2) * ca - ((v * q.h) / 2) * sa),
-          r4(at.y + ((u * q.w) / 2) * sa + ((v * q.h) / 2) * ca),
-        ]);
-        return { pin, smd: true, hint: q.pin, ...at, points: pts }; // corners relative to the part, as circuit.mjs takes them
+        // the pad's own turn, and the part's when that isn't a quarter turn (the part is then laid square, its pads
+        // turned here)
+        const turn = turnOf(q.angle + (quarterTurn ? 0 : p.rotation));
+        if (q.smd) return { pin, smd: true, hint: q.pin, ...surfacePad(q, turn, at) };
+        if (q.castellated) {
+          castellated.add(p.ref);
+          return { pin, hint: q.pin, ...at, hole: q.hole, outer: Math.min(q.w, q.h), castellated: true };
+        }
+        // A hole's offset (the source's, in the part's frame) turns with the part, as the pad's place does; for a pad
+        // kept turned, it is given in the pad's own frame, as its sides are
+        const off = q.hole_offset || [0, 0],
+          unturn = (-q.angle * Math.PI) / 180,
+          offset =
+            turn % 90 !== 0
+              ? [
+                  off[0] * Math.cos(unturn) - off[1] * Math.sin(unturn),
+                  off[0] * Math.sin(unturn) + off[1] * Math.cos(unturn),
+                ]
+              : quarterTurn
+                ? off
+                : [off[0] * c - off[1] * s, off[0] * s + off[1] * c];
+        return { pin, hint: q.pin, ...platedPad(q, turn, at, offset) };
       });
       const holes = (p.holes || []).map((h) =>
         quarterTurn ? h : { ...h, x: h.x * c - h.y * s, y: h.x * s + h.y * c },

@@ -8,6 +8,12 @@ Where it stands: `closest()`, `closestAt()` and `inside()` measure gaps and over
 ([STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md)): a patch only fixes faults, and a minor may
 change what it offers.
 
+## 0.7.1: follows @rulecad/printcheck 0.11.0
+
+### Changed
+
+- Takes @rulecad/printcheck 0.11.0.
+
 ## 0.7.0: homepage on the docs site; a mesh with no faces is refused; the package ships its CHANGELOG.md; a written stability policy; a Web Worker entry
 
 ### Changed

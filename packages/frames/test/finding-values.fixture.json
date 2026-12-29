@@ -302,7 +302,7 @@
    "values": {
     "thread": "M2"
    },
-   "text": "no M2 slot nut is made for slot-6-misumi: rail-mgn7's holes take M2, and the nuts there take M3, M4, M5. no M2 nut is made for profile-2020-misumi-hfs5's top face (slot-6-misumi, nut family slot-6-misumi). Made for it: M3 drop-in (slot-nut-6-misumi-m3-drop-in), M3 roll-in (slot-nut-6-misumi-m3-roll-in), M3 slide-in (slot-nut-6-misumi-m3-slide-in), M3 square (slot-nut-6-misumi-m3-square), M4 drop-in (slot-nut-6-misumi-m4-drop-in), M4 roll-in (slot-nut-6-misumi-m4-roll-in), M4 slide-in (slot-nut-6-misumi-m4-slide-in), M4 square (slot-nut-6-misumi-m4-square), M5 roll-in (slot-nut-6-misumi-m5-roll-in), M5 slide-in (slot-nut-6-misumi-m5-slide-in), M5 square (slot-nut-6-misumi-m5-square). A rule set of your own (part slot_nut) for a nut in hand goes in given.sets. A printed carrier holding M2 hex nuts fits slot-6-misumi: carrierModel('slot-6-misumi', { thread: 'M2', count: 13, pitch: 15 }), 0.4 g a nut, holding about 905 N each (an estimate); give it as a slot nut set of your own in given.sets, or ask for it with nut: 'printed'"
+   "text": "no M2 slot nut is made for slot-6-misumi: rail-mgn7's holes take M2, and the nuts there take M3, M4, M5. no M2 nut is made for profile-2020-misumi-hfs5's top face (slot-6-misumi, nut family slot-6-misumi). Made for it: M3 drop-in (slot-nut-6-misumi-m3-drop-in), M3 roll-in (slot-nut-6-misumi-m3-roll-in), M3 slide-in (slot-nut-6-misumi-m3-slide-in), M3 square (slot-nut-6-misumi-m3-square), M4 drop-in (slot-nut-6-misumi-m4-drop-in), M4 roll-in (slot-nut-6-misumi-m4-roll-in), M4 slide-in (slot-nut-6-misumi-m4-slide-in), M4 square (slot-nut-6-misumi-m4-square), M5 roll-in (slot-nut-6-misumi-m5-roll-in), M5 slide-in (slot-nut-6-misumi-m5-slide-in), M5 square (slot-nut-6-misumi-m5-square). A rule set of your own (part slot_nut) for a nut in hand goes in given.sets. A printed carrier holding M2 hex nuts fits slot-6-misumi: carrierModel('slot-6-misumi', { thread: 'M2', count: 13, pitch: 15 }), 0.4 g a nut, holding about 812 N each (an estimate); give it as a slot nut set of your own in given.sets, or ask for it with nut: 'printed'"
   }
  ],
  "fit mgn7 2020 printed": [
@@ -323,9 +323,9 @@
     "screws": 13,
     "pitch": 15,
     "grams": 9.138,
-    "hold": 904.814
+    "hold": 811.99
    },
-   "text": "its 13 M2 screws go into hex nuts in a printed carrier strip in slot-6-misumi (carrier-6-misumi-m2-nut-x13), one at each hole 15 mm apart: 189 mm long, 9.14 g, slid in from the beam's end; each nut holds about 905 N straight out of the slot (an estimate)"
+   "text": "its 13 M2 screws go into hex nuts in a printed carrier strip in slot-6-misumi (carrier-6-misumi-m2-nut-x13), one at each hole 15 mm apart: 189 mm long, 9.14 g, slid in from the beam's end; each nut holds about 812 N straight out of the slot (an estimate)"
   },
   {
    "level": "pass",
@@ -395,7 +395,7 @@
    "values": {
     "thread": "M3"
    },
-   "text": "no M3 slot nut is made for slot-10-misumi: rail-mgn15's holes take M3, and the nuts there take M4, M5, M6, M8. no M3 nut is made for profile-4040-misumi-hfs8's top face (slot-10-misumi, nut family slot-10-misumi). Made for it: M4 drop-in (slot-nut-10-misumi-m4-drop-in), M4 slide-in (slot-nut-10-misumi-m4-slide-in), M5 drop-in (slot-nut-10-misumi-m5-drop-in), M5 slide-in (slot-nut-10-misumi-m5-slide-in), M6 drop-in (slot-nut-10-misumi-m6-drop-in), M6 slide-in (slot-nut-10-misumi-m6-slide-in), M8 drop-in (slot-nut-10-misumi-m8-drop-in), M8 slide-in (slot-nut-10-misumi-m8-slide-in). Of other families' nuts, these fit its slot by their sizes, though their makers do not promise it: M3 roll-in (slot-nut-6-bosch-m3-roll-in), M3 drop-in (slot-nut-8-misumi-m3-drop-in), M3 roll-in (slot-nut-8-misumi-m3-roll-in), M3 slide-in (slot-nut-8-misumi-m3-slide-in). A rule set of your own (part slot_nut) for a nut in hand goes in given.sets. A printed carrier holding M3 hex nuts fits slot-10-misumi: carrierModel('slot-10-misumi', { thread: 'M3', count: 5, pitch: 40 }), 1.65 g a nut, holding about 2254 N each (an estimate); give it as a slot nut set of your own in given.sets, or ask for it with nut: 'printed'"
+   "text": "no M3 slot nut is made for slot-10-misumi: rail-mgn15's holes take M3, and the nuts there take M4, M5, M6, M8. no M3 nut is made for profile-4040-misumi-hfs8's top face (slot-10-misumi, nut family slot-10-misumi). Made for it: M4 drop-in (slot-nut-10-misumi-m4-drop-in), M4 slide-in (slot-nut-10-misumi-m4-slide-in), M5 drop-in (slot-nut-10-misumi-m5-drop-in), M5 slide-in (slot-nut-10-misumi-m5-slide-in), M6 drop-in (slot-nut-10-misumi-m6-drop-in), M6 slide-in (slot-nut-10-misumi-m6-slide-in), M8 drop-in (slot-nut-10-misumi-m8-drop-in), M8 slide-in (slot-nut-10-misumi-m8-slide-in). Of other families' nuts, these fit its slot by their sizes, though their makers do not promise it: M3 roll-in (slot-nut-6-bosch-m3-roll-in), M3 drop-in (slot-nut-8-misumi-m3-drop-in), M3 roll-in (slot-nut-8-misumi-m3-roll-in), M3 slide-in (slot-nut-8-misumi-m3-slide-in). A rule set of your own (part slot_nut) for a nut in hand goes in given.sets. A printed carrier holding M3 hex nuts fits slot-10-misumi: carrierModel('slot-10-misumi', { thread: 'M3', count: 5, pitch: 40 }), 1.65 g a nut, holding about 2022 N each (an estimate); give it as a slot nut set of your own in given.sets, or ask for it with nut: 'printed'"
   }
  ],
  "fit mgn15 4040 printed": [
@@ -416,9 +416,9 @@
     "screws": 5,
     "pitch": 40,
     "grams": 32.557,
-    "hold": 2253.501
+    "hold": 2022.317
    },
-   "text": "its 5 M3 screws go into hex nuts in a printed carrier strip in slot-10-misumi (carrier-10-misumi-m3-nut-x5), one at each hole 40 mm apart: 170 mm long, 32.56 g, slid in from the beam's end; each nut holds about 2254 N straight out of the slot (an estimate)"
+   "text": "its 5 M3 screws go into hex nuts in a printed carrier strip in slot-10-misumi (carrier-10-misumi-m3-nut-x5), one at each hole 40 mm apart: 170 mm long, 32.56 g, slid in from the beam's end; each nut holds about 2022 N straight out of the slot (an estimate)"
   }
  ],
  "fit mgn15 2020": [
@@ -501,7 +501,7 @@
    "values": {
     "thread": "M3"
    },
-   "text": "no M3 hammer slot nut is made for slot-6-misumi: rail-mgn12's holes take M3, and the nuts there take M3, M4, M5. no M3 hammer nut is made for profile-2020-misumi-hfs5's top face (slot-6-misumi, nut family slot-6-misumi). Made for it: M3 drop-in (slot-nut-6-misumi-m3-drop-in), M3 roll-in (slot-nut-6-misumi-m3-roll-in), M3 slide-in (slot-nut-6-misumi-m3-slide-in), M3 square (slot-nut-6-misumi-m3-square), M4 drop-in (slot-nut-6-misumi-m4-drop-in), M4 roll-in (slot-nut-6-misumi-m4-roll-in), M4 slide-in (slot-nut-6-misumi-m4-slide-in), M4 square (slot-nut-6-misumi-m4-square), M5 roll-in (slot-nut-6-misumi-m5-roll-in), M5 slide-in (slot-nut-6-misumi-m5-slide-in), M5 square (slot-nut-6-misumi-m5-square). A rule set of your own (part slot_nut) for a nut in hand goes in given.sets. A printed carrier holding M3 hex nuts fits slot-6-misumi: carrierModel('slot-6-misumi', { thread: 'M3', count: 8, pitch: 25 }), 0.36 g a nut, holding about 579 N each (an estimate); give it as a slot nut set of your own in given.sets, or ask for it with nut: 'printed'"
+   "text": "no M3 hammer slot nut is made for slot-6-misumi: rail-mgn12's holes take M3, and the nuts there take M3, M4, M5. no M3 hammer nut is made for profile-2020-misumi-hfs5's top face (slot-6-misumi, nut family slot-6-misumi). Made for it: M3 drop-in (slot-nut-6-misumi-m3-drop-in), M3 roll-in (slot-nut-6-misumi-m3-roll-in), M3 slide-in (slot-nut-6-misumi-m3-slide-in), M3 square (slot-nut-6-misumi-m3-square), M4 drop-in (slot-nut-6-misumi-m4-drop-in), M4 roll-in (slot-nut-6-misumi-m4-roll-in), M4 slide-in (slot-nut-6-misumi-m4-slide-in), M4 square (slot-nut-6-misumi-m4-square), M5 roll-in (slot-nut-6-misumi-m5-roll-in), M5 slide-in (slot-nut-6-misumi-m5-slide-in), M5 square (slot-nut-6-misumi-m5-square). A rule set of your own (part slot_nut) for a nut in hand goes in given.sets. A printed carrier holding M3 hex nuts fits slot-6-misumi: carrierModel('slot-6-misumi', { thread: 'M3', count: 8, pitch: 25 }), 0.36 g a nut, holding about 520 N each (an estimate); give it as a slot nut set of your own in given.sets, or ask for it with nut: 'printed'"
   }
  ],
  "fit mgn12 1515 hammer": [

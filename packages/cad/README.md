@@ -579,8 +579,8 @@ another site unseen.
   flat: bending along y, width up z, so a flexure bends within its layers.
 
   Each snap pin drawn with `v.flexures.snapPin` (or `v.fixings.snapPin`) is kept with the build and held by
-  `cad check` to the strain a pin named in a fit is held to (`pin.strain`, `fixings.snap_pin_brief` of the project's
-  plastic): one whose halves would bend past it fails, naming the barb (`lip`) and the slot that would pass.
+  `cad check` to the strain a pin named in a fit is held to (`pin.strain`: `fixings.snap_pin_pla` in PLA,
+  `fixings.snap_pin_brief` in any other plastic): one whose halves would bend past it fails, naming the barb (`lip`) and the slot that would pass.
 
 - `v.motors`: motors (`@rulecad/motors`): `motorModel`, `mount` and `bore` for the holes a part needs round a motor
   and its shaft, `performance` for its torque and speed. Each takes a motor's model or its name in the catalogue
