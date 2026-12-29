@@ -2,7 +2,15 @@
 // each printed part alone, as an assembly's parts may well touch; two on one plate may not. So the parts are cut at each
 // layer's middle, and the distance between two parts' outlines is held to the gap the printer needs there: print_gap,
 // and on the first layer the spread each side (foot) with it. Two that overlap are checkAssembly's to find.
+//
+// Only what a plate itself lays side by side is looked at (tooNear), as only there is a gap the plate's to choose. An
+// object's own bodies are one thing, whose print check and in-place check judge them; an assembly that is no plate has
+// its parts where they go together, and its fits judge those, also where a plate takes that assembly as one item; and a
+// plate can say itself that two of its items meet. cad check, cad plates and cad kit all ask here (issue #1128).
 import { bounds } from '@rulecad/printcheck';
+import { printerOf } from './workspace.mjs';
+import { peekRuleSet } from './rules.mjs';
+import { mm2 as mm } from './helpers.mjs';
 
 /** @typedef {number[][]} Line two points in the plane */
 
@@ -98,3 +106,69 @@ export function nearParts(parts, { print_gap = 0.3, foot = 0.15, layer = 0.2 }, 
   });
   return out;
 }
+
+/** The project's printer's rules, as numbers. @param {any} s a built plate @returns {Record<string, any>} */
+export function printerRules(s) {
+  const printer = printerOf(s.project);
+  return Object.fromEntries(Object.keys(peekRuleSet(printer).rules).map((k) => [k, s.num(`${printer}.${k}`)]));
+}
+
+/**
+ * The faces printed on a plate, by the item they are of, or by the copy (`leaf`: each object of it on its own).
+ * @param {any} s a built plate @param {'item' | 'leaf'} by @returns {Map<string, number[][][]>}
+ */
+export function facesBy(s, by) {
+  const tris = new Map();
+  for (const p of s.parts) if (p.role !== 'reference') tris.set(p[by], [...(tris.get(p[by]) ?? []), ...p.triangles]);
+  return tris;
+}
+
+// Whether a fit's name is of a thing on the plate: the thing, something in it, or what it is in (an anchor or a place
+// on it aside: "block@pivot")
+const names = (n, id) =>
+  [n].flat().some((x) => {
+    const said = String(x).split('@')[0];
+    return said === id || said.startsWith(`${id}.`) || id.startsWith(`${said}.`);
+  });
+
+// Whether a fit says two things meet: it fastens them, lets one into the other, or wants them nearer than `need`
+const meets = (x, a, b, need) =>
+  (x.overlap === 'allowed' ||
+    x.fastens ||
+    (x.min != null && x.num(x.min) < 0) ||
+    (x.max != null && x.num(x.max) < need)) &&
+  ((names(x.a, a) && names(x.b, b)) || (names(x.a, b) && names(x.b, a)));
+
+// Whether two things on a plate, by their leaves, are meant to be as near as they are: laid out by an assembly on it
+// that is no plate, or said to meet by the plate that lays them out: by a fit, a joint, or as printed in place together
+function meant(s, a, b, need) {
+  const itemOf = (id) => s.items.find((it) => id === it.id || id.startsWith(`${it.id}.`)),
+    [ia, ib] = [itemOf(a), itemOf(b)],
+    ends = [ia?.id, ib?.id];
+  if (s.a.kind !== 'plate' || s.fits.some((x) => meets(x, a, b, need))) return true;
+  // (both in one item of the plate, an assembly: laid out by that)
+  if (ia && ia === ib) return !!ia.sub && meant(ia.sub, a.slice(ia.id.length + 1), b.slice(ib.id.length + 1), need);
+  return (
+    ends.every((id) => s.a.printInPlace?.includes(id)) ||
+    s.motion.joints.some((j) => [j.parent, j.child].every((k) => k >= 0 && ends.includes(s.items[k].id)))
+  );
+}
+
+/**
+ * The parts of a built plate that stand too near each other for the project's printer, as nearParts gives them, but for
+ * those meant to.
+ * @param {any} s @param {{ all?: boolean }} [options] @returns {ReturnType<typeof nearParts>}
+ */
+export const tooNear = (s, options) =>
+  nearParts(facesBy(s, 'leaf'), printerRules(s), options).filter(({ a, b, need }) => !meant(s, a, b, need));
+
+/** What tooNear found on the first layer, as findings. @param {ReturnType<typeof nearParts>} near */
+export const nearFindings = (near) =>
+  near.map(({ a, b, gap, need, at }) => ({
+    level: 'warn',
+    text: `on the first layer, ${a} and ${b} are ${mm(gap)} mm apart at (${mm(at[0])}, ${mm(at[1])}), and this printer needs ${mm(need)} mm: nearer than that they print as one. Move them apart on the plate`,
+    code: 'plate.near',
+    refs: { items: [a, b] },
+    at,
+    values: { gap, need },
+  }));
