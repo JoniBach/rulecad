@@ -248,6 +248,9 @@ export function companions(s) {
       grams: o.fitting.padGrams,
     });
   }
+  // (what an assembly inside this one brings beside its own, under the name its parts have here)
+  for (const it of items)
+    if (it.sub) for (const c of companions(it.sub)) out.push({ ...c, id: `${it.id}.${c.id}`, of: `${it.id}.${c.of}` });
   return out;
 }
 

@@ -2370,6 +2370,7 @@ async function platesCommand(what, ref) {
   } catch (e) {
     if (e.code !== 'plates.empty' || !jigs?.jigs.length) throw e;
     r = { bed: null, gap: null, plates: [], touched: [], removed: [], renamed: [], kept: [], off: [], findings: [] };
+    r.left = e.left ?? [];
   } // (bought fittings only: the jigs are what it prints)
   const results = [];
   // (one that stood though the printer changed is checked again, for the printer there is now)
@@ -2400,6 +2401,7 @@ async function platesCommand(what, ref) {
           renamed: r.renamed,
           kept: keptFiles(r),
           off: r.off,
+          left: r.left,
           findings: r.findings,
           checks: results,
           ...(jigRows ? { jigs: jigRows } : {}),
@@ -2423,7 +2425,8 @@ async function platesCommand(what, ref) {
     );
   const gone = r.removed.filter((n) => !r.renamed.some((x) => x.from === n));
   if (gone.length) say(`  removed ${gone.join(', ')} (nothing is on them now)`);
-  sayEdits(r);
+  const failed = new Set(r.findings.map((x) => x.refs?.item)); // (said above already: too big for the bed)
+  sayEdits({ ...r, left: r.left.filter((x) => !failed.has(x.part)) });
   for (const x of results) {
     const bad = x.findings.filter((y) => (y.level === 'fail' || y.level === 'warn') && y.code !== 'rules.estimate');
     say(`  ${x.name}: ${bad.length ? `${bad.length} to look at` : 'prints clean'}`);
@@ -2441,7 +2444,7 @@ async function platesCommand(what, ref) {
 }
 
 // What a run did with the plates edited by hand (plates.mjs, issue #1106), for cad plates and cad kit: each it had to
-// pack again, with the file the edited one is kept in; each it moved to another name; each part that is on none
+// pack again, with the file the edited one is kept in; each it moved to another name; each part that is on none, and why
 const keptFiles = (r) => r.kept.map((k) => ({ ...k, file: path.relative(wsRoot(), k.file) }));
 function sayEdits(r) {
   for (const k of keptFiles(r))
@@ -2450,6 +2453,7 @@ function sayEdits(r) {
     );
   for (const x of r.renamed) say(`  ${x.from} is now ${x.to}, as it was edited: an object of the project has its name`);
   for (const x of r.off) say(`  ${x.part} is on no plate: it was taken off ${x.plate} by hand`);
+  for (const x of r.left) say(`  ${x.part}${x.count > 1 ? ` (${x.count} of them)` : ''} is on no plate: ${x.why}`);
 }
 
 // cad match --tol <mm>: how far the model may stand off the design, a distance above 0; undefined when not given (the
@@ -2510,6 +2514,7 @@ async function kitCommand(ref) {
     kept: keptFiles(r),
     renamed: r.renamed,
     off: r.off,
+    left: r.left,
     warnings: r.findings.map((f) => f.text),
   };
   if (opt('json')) return console.log(JSON.stringify(shown, null, 2));

@@ -11,7 +11,7 @@ import { readOwnText } from './host.mjs';
 import { peekRuleSet } from './rules.mjs';
 import { CadError } from './errors.mjs';
 import { assemblyPath, buildAssembly, checkAssembly } from './assembly.mjs';
-import { printedParts } from './list.mjs';
+import { printedParts, printedBolts } from './list.mjs';
 import { partMaterials, projectMaterial } from './materials.mjs';
 import { fittingBuilt, plasticOf, companions } from './fittings.mjs';
 import { framesContext, beamBuilt, beamContext, laidSpec } from './beams.mjs';
@@ -38,13 +38,37 @@ function rulesOf(project, gap) {
   return { bed, gap: gap ?? n3(Math.ceil((need - 1e-6) / line) * line), need };
 }
 
-// Every printed thing to go on a plate: built as printed, its filaments, how big
+// The name each part has on its plate, one of its own: a part of an assembly inside another is named by the way to it
+// (clip-1 of the item kit is kit_clip-1, as an item's name holds no dot). Two that come to one name (an item kit_clip-1
+// beside that one) are told apart by a number: the assembly's own item keeps the name, and the order the items are
+// written in moves none
+function plateNames(ids) {
+  const names = ids.map((id) => id.replace(/\./g, '_')),
+    used = new Set(),
+    again = [];
+  const order = ids
+    .map((id, i) => ({ id, i, inside: id.includes('.') ? 1 : 0 }))
+    .sort((a, b) => a.inside - b.inside || (a.id < b.id ? -1 : a.id > b.id ? 1 : a.i - b.i));
+  for (const { i } of order)
+    if (used.has(names[i])) again.push(i);
+    else used.add(names[i]);
+  for (const i of again) {
+    let n = 2;
+    while (used.has(`${names[i]}-${n}`)) n++;
+    names[i] = `${names[i]}-${n}`;
+    used.add(names[i]);
+  }
+  return names;
+}
+
+// Every printed thing to go on a plate: built as printed, its filaments, how big, and its id in the assembly (`from`)
 // (a printed fitting, a join's, a guide's or an item's own, goes on as its item's fitting laid as it prints: "pose": "print")
+// (a fitting's or a beam's item is the one the assembly it stands in has, writtenAs in lib/assembly.mjs: of a repeat's
+// copy the item it repeats, of a part of an assembly inside this one that assembly's own, with that one's numbers)
 // (each with its material, lib/materials.mjs: its own where it names one, else the project's, so a plate is one plastic;
 // a part of a metal is no print, and goes on none)
 async function plateParts(s) {
   const out = [],
-    items = new Map((s.items ?? []).map((it) => [it.id, it])),
     materials = partMaterials(s);
   for (const o of s.objects) {
     if (o.unplaced || o.role !== 'part' || !o.objName) continue;
@@ -52,15 +76,14 @@ async function plateParts(s) {
     if (!mat.printed) continue;
     if (o.beam?.printed) {
       // a printed beam, laid as it prints (lib/beams.mjs)
-      const bi = (s.a.items || []).find((x) => x.id === o.id); // (the item as written: the built one holds the beam's model)
-      if (!bi?.beam?.profile) continue;
-      const beamSpec = laidSpec(bi, s.num, o.beam.length),
-        b = beamBuilt({ id: o.id, beam: beamSpec }, s.num, o.id, beamContext(s.printer)).b,
+      // (its item as written: the built one holds the beam's model)
+      const { item, num } = o.writtenAs,
+        beamSpec = laidSpec(item, num, o.beam.length),
+        b = beamBuilt({ id: o.id, beam: beamSpec }, num, o.id, beamContext(s.printer)).b,
         tris = b.parts.flatMap((p) => p.triangles),
         { lo, hi } = bounds(tris);
       out.push({
-        id: o.id.replace(/\./g, '_'),
-        source: o.id,
+        from: o.id,
         object: o.objName,
         beam: beamSpec,
         set: {},
@@ -73,8 +96,7 @@ async function plateParts(s) {
       });
       continue;
     }
-    const it = o.fitting ? items.get(o.id) : null;
-    if (o.fitting && !it?.fitting) continue;
+    const it = o.fitting ? o.writtenAs.item : null;
     const fitting = it ? { ...it.fitting, pose: 'print' } : null;
     const b = fitting
       ? (await fittingBuilt({ ...it, fitting }, o.id, framesContext(), plasticOf(s.project))).b
@@ -85,8 +107,7 @@ async function plateParts(s) {
       [...new Set(b.parts.filter((p) => p.role !== 'support').map((p) => p.filament || 'base'))].sort().join('+') ||
       'base';
     out.push({
-      id: o.id.replace(/\./g, '_'),
-      source: o.id,
+      from: o.id,
       object: o.objName,
       ...(fitting ? { fitting } : {}),
       variant: o.variant,
@@ -106,8 +127,7 @@ async function plateParts(s) {
       tris = b.parts.flatMap((p) => p.triangles),
       { lo, hi } = bounds(tris);
     out.push({
-      id: c.id.replace(/\./g, '_'),
-      source: c.of,
+      from: c.id,
       object: b.object.name,
       fitting,
       set: {},
@@ -119,7 +139,25 @@ async function plateParts(s) {
       height: hi[2] - lo[2],
     });
   }
-  return out.map(({ bodies, ...p }) => ({ ...p, shape: shapeOf(p, bodies) }));
+  const names = plateNames(out.map((p) => p.from));
+  return out.map(({ bodies, ...p }, i) => ({ id: names[i], ...p, shape: shapeOf(p, bodies) }));
+}
+
+// The printed parts cad list counts that go on no plate, each with why, in words: one bigger than the bed, a printed
+// bolt, and any other there is no way to lay out, so that none is missing without a word (issue #1158)
+function leftOff(s, parts, big, bed) {
+  const laid = new Set(parts.map((p) => p.from));
+  return [
+    ...big.map((p) => ({ part: p.id, why: `it is bigger than the ${bed} mm bed` })),
+    ...printedParts(s)
+      .filter((x) => !laid.has(x.id))
+      .map((x) => ({ part: x.id, why: 'cad plates has no way to lay it out: print it from its own object' })),
+    ...printedBolts(s).map((b) => ({
+      part: b.id,
+      count: b.count,
+      why: 'it is a printed bolt, and a plate takes none: draw it in an object of its own, with printedBolt of @rulecad/fixings, and print that standing on its head',
+    })),
+  ];
 }
 
 // Shelves on a bed, largest first: as many plates as it takes
@@ -451,14 +489,16 @@ function stoodPlate(e, name, material, by, laid) {
 
 // The plates as platesOf answers them: each part's place on the bed, and what the plate weighs and takes to print
 function shownPlates(s, plates, gap) {
-  const made = new Map(printedParts(s).map((x) => [x.id.replace(/\./g, '_'), x])),
-    sum = (p, what) => p.items.reduce((t, { p: q }) => t + (made.get(q.id)?.[what] ?? 0), 0);
+  const made = new Map(printedParts(s).map((x) => [x.id, x])),
+    sum = (p, what) => p.items.reduce((t, { p: q }) => t + (made.get(q.from)?.[what] ?? 0), 0);
   return plates.map((p) => ({
     name: p.name,
     filament: p.filament,
     material: p.material,
     parts: p.items.map(({ p: q, x, y }) => ({
       id: q.id,
+      // (a part of an assembly inside this one: its id as cad list has it)
+      ...(q.from !== q.id ? { from: q.from } : {}),
       object: q.object,
       x: n3(x + gap),
       y: n3(y + gap),
@@ -479,11 +519,11 @@ function shownPlates(s, plates, gap) {
  * The plates of an assembly: a stale plate (a part on it changed or gone) and any new part packed again, every other
  * plate left alone. A plate edited by hand stands while the parts on it are the same and it fits the bed; one that has
  * to be packed again is kept as it was in assemblies/edited/ (`kept`: the plate, the file, and why). `off`: the parts
- * taken off a plate by hand, which are on none.
+ * taken off a plate by hand, which are on none. `left`: every other printed part that is on no plate, and why.
  * @param {object} s a built assembly @param {{ write?: boolean, gap?: number }} [options]
  * @returns {Promise<{ plates: object[], touched: string[], removed: string[], renamed: { from: string, to: string }[],
  *   kept: { plate: string, file: string, why: string, edited: true | null }[], off: { part: string, plate: string }[],
- *   gap: number, bed: number, findings: object[] }>}
+ *   left: { part: string, why: string, count?: number }[], gap: number, bed: number, findings: object[] }>}
  */
 export async function platesOf(s, { write = false, gap: asked } = {}) {
   const parts = await plateParts(s),
@@ -494,7 +534,16 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     renamed = [],
     kept = [],
     own = projectMaterial(s.project).name;
-  if (!parts.length) throw new CadError('plates.empty', `${s.project}/${s.name} has nothing printed to put on a plate`);
+  if (!parts.length) {
+    const left = leftOff(s, parts, [], bed);
+    throw Object.assign(
+      new CadError(
+        'plates.empty',
+        `${s.project}/${s.name} has nothing printed to put on a plate${left.map((x) => `; ${x.part}: ${x.why}`).join('')}`,
+      ),
+      { left }, // (for cad kit, which goes on without a plate)
+    );
+  }
   const big = parts.filter((p) => p.size[0] > bed - 2 * gap || p.size[1] > bed - 2 * gap),
     findings = big.map((p) => tooBig(p, bed));
   const by = new Map(parts.filter((p) => !big.includes(p)).map((p) => [p.id, p])),
@@ -591,6 +640,7 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
     renamed,
     kept,
     off,
+    left: leftOff(s, parts, big, bed),
     findings,
     plates: shownPlates(s, plates, gap),
   };

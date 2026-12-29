@@ -81,6 +81,25 @@ export const printedParts = (s) =>
     .filter((p) => p.printed)
     .map(withoutPrinted);
 
+/**
+ * The printed bolts an assembly's fastens place, one row a name: how many, their grams, and the fastens they are of.
+ * @param {object} s a built assembly
+ * @returns {{ id: string, count: number, grams: number, from: string[] }[]}
+ */
+export function printedBolts(s) {
+  const bolts = new Map();
+  for (const p of s.parts)
+    if (p.hardware?.printed) {
+      const h = p.hardware,
+        b = bolts.get(h.name) ?? { id: h.name, count: 0, grams: 0, from: [] };
+      b.count++;
+      b.grams += h.grams ?? 0;
+      if (!b.from.includes(h.from)) b.from.push(h.from);
+      bolts.set(h.name, b);
+    }
+  return [...bolts.values()];
+}
+
 // The items printed together in place (the assembly's printInPlace) as the one print they are: one row, their grams and
 // the minutes of the whole, in the place of the first of them
 function inPlaceRow(s, printed) {
@@ -170,21 +189,11 @@ export function shoppingList(s) {
     if (!line.from.includes(from)) line.from.push(from);
     fasteners.set(name, line);
   };
-  // (a printed bolt is no bought screw: it goes with the printed parts, by its name, with its grams and minutes)
-  const bolts = new Map();
-  for (const p of s.parts)
-    if (p.hardware?.printed) {
-      const h = p.hardware,
-        b = bolts.get(h.name) ?? { id: h.name, object: null, count: 0, grams: 0, bolt: true, from: [] };
-      b.count++;
-      b.grams += h.grams ?? 0;
-      if (!b.from.includes(h.from)) b.from.push(h.from);
-      bolts.set(h.name, b);
-    }
-  // (a printed bolt names no plastic of its own: it is printed in the project's, as lib/fasten.mjs weighs it)
+  // (a printed bolt is no bought screw: it goes with the printed parts, by its name, with its grams and minutes. It
+  // names no plastic of its own: it is printed in the project's, as lib/fasten.mjs weighs it)
   const printer = flowOf(s.project),
     { flow } = printer;
-  for (const b of bolts.values()) {
+  for (const b of printedBolts(s)) {
     const mm3 = (b.grams / mat.density) * 1000;
     printed.push({
       id: b.id,
