@@ -64,7 +64,7 @@ import { absClose } from '../../test/assert.mjs';
 const { measureVolume, measureBoundingBox } = jscad.measurements;
 const onePiece = (g) => pieces(jscad.geometries.geom3.toPolygons(g).map((p) => p.vertices)).pieces.length === 1;
 const pla = { E: 2680, nu: 0.36, strainLimit: 0.02, name: 'PLA' };
-// the README's PLA: the kit's rule set through flexureMaterial, as the README builds it (a limit of 0.97%)
+// the README's PLA: the kit's rule set through flexureMaterial, as the README builds it (a limit of 0.90%)
 const plaR = flexureMaterial({
   modulus: plaRules.rules.modulus.value,
   strength: plaRules.rules.strength.value,
@@ -515,7 +515,7 @@ test('a snap pin and its socket: a barbed, slotted peg modelled as two hooks; th
     'a flange the diameter again, the barb above the shaft',
   );
   // each half bends from the slot's end, 1 mm above the foot, to the barb's widest point: 5.4 mm, 3.09% under the
-  // 0.4 mm barb, within the 3.2% the kit's printed pins have taken (fixings.snap_pin_brief), about 68 N to push in
+  // 0.4 mm barb, within the 3.2% the kit's printed pins have taken (fixings.snap_pin_pla), about 68 N to push in
   assert.ok(
     m.arm === m.slot - 2.4 && m.strain(0.4) < 0.032 && m.insertion > m.force && m.insertion < 80 && !m.holds,
     `${m.insertion} N to push in, strain ${m.strain(0.4)}`,
@@ -2004,12 +2004,12 @@ test("a placed module takes its curve and its pin with it; the README's first nu
     'its pin turned and moved with it',
   );
   const readme = (await import('node:fs')).readFileSync(new URL('./README.md', import.meta.url), 'utf8');
-  const m = leafModel({ length: 40, thickness: 1.26, width: 8 }, { E: 2680, strainLimit: 0.02 });
+  const m = leafModel({ length: 40, thickness: 1.26, width: 8 }, { E: 2580, strainLimit: 0.02 });
   assert.ok(
     readme.includes(`m.stiffness;              // ${m.stiffness.toFixed(2)} N/mm`),
     `the README's leaf stiffness should read ${m.stiffness.toFixed(2)}`,
   );
-  const e = elastica({ length: 40, thickness: 0.84, width: 8 }, { E: 2680 }, { travel: 20 });
+  const e = elastica({ length: 40, thickness: 0.84, width: 8 }, { E: 2580 }, { travel: 20 });
   assert.ok(
     readme.includes(
       `force: ${e.force.toFixed(2)}, travel: 20, shortening: ${e.shortening.toFixed(1)}, angle: ${e.angle.toFixed(2)}, strain: ${e.strain.toFixed(3)}, stiffness: ${e.stiffness.toFixed(3)}`,
@@ -4507,9 +4507,9 @@ test("the README's Young bistable, tensural bistable and split-tooth gear are th
   const t = tensuralBistableModel({ length: 18, spacing: 12, angle: 7, thickness: 0.84, width: 6 }, mat);
   const g = splitToothGearModel({ module: 2, teeth: 24, width: 6, bore: 5 }, mat);
   const rows = [
-    `| \`youngBistable\`, spacing 46, arms 0.84 | ${n(y.snap.torque)} N·mm turns the coupler, ${n(y.snap.turn, 1)}° on; past ${n(y.middle, 1)}° it turns on by itself and rests ${n(y.second, 1)}° round (the four-bar: ${n(y.prb.second.coupler, 1)}°); ${n(-y.back.torque)} N·mm brings it back; ${n(y.strain * 100)}% on the way, ${n(y.held * 100)}% held over (a margin of ${n(y.margin)} on PLA's 0.97%) | ${n(y.grams.total, 1)} (mover ${n(y.grams.mover, 1)}, ground ${n(y.grams.ground, 1)}, pins) |`,
-    `| \`tensuralBistable\`, segments 18 at 7°, anchors 12 apart | ${n(t.snap.force)} N switches it, ${n(t.snap.push)} mm in; past ${n(t.middle)} mm it snaps on and rests ${n(t.second)} mm along; ${n(-t.back.force)} N brings it back; ${n(t.tension, 1)} N in each thin segment through the middle on a rigid slab, ${n(t.solvedTension, 1)} N as drawn; ${n(t.strain * 100)}% (a margin of ${n(t.margin)} on PLA's 0.97%) | ${n(t.grams, 1)} |`,
-    `| \`splitToothGear\`, module 2, 24 teeth | each half ${n(g.stiffness)} N/mm, pushed back 0.1 mm: ${n(g.force)} N on each flank, ${n(g.strain * 100)}%; no backlash up to ${n(g.hold, 1)} N·mm; a half closes its slit at ${n(g.stop.force)} N (${n(g.stop.strain * 100)}%); at the hold ${n(g.driven.strain * 100)}% (a margin of ${n(g.driven.margin)} on PLA's 0.97%) | ${n(g.grams, 1)} |`,
+    `| \`youngBistable\`, spacing 46, arms 0.84 | ${n(y.snap.torque)} N·mm turns the coupler, ${n(y.snap.turn, 1)}° on; past ${n(y.middle, 1)}° it turns on by itself and rests ${n(y.second, 1)}° round (the four-bar: ${n(y.prb.second.coupler, 1)}°); ${n(-y.back.torque)} N·mm brings it back; ${n(y.strain * 100)}% on the way, ${n(y.held * 100)}% held over (a margin of ${n(y.margin)} on PLA's 0.90%) | ${n(y.grams.total, 1)} (mover ${n(y.grams.mover, 1)}, ground ${n(y.grams.ground, 1)}, pins) |`,
+    `| \`tensuralBistable\`, segments 18 at 7°, anchors 12 apart | ${n(t.snap.force)} N switches it, ${n(t.snap.push)} mm in; past ${n(t.middle)} mm it snaps on and rests ${n(t.second)} mm along; ${n(-t.back.force)} N brings it back; ${n(t.tension, 1)} N in each thin segment through the middle on a rigid slab, ${n(t.solvedTension, 1)} N as drawn; ${n(t.strain * 100)}% (a margin of ${n(t.margin)} on PLA's 0.90%) | ${n(t.grams, 1)} |`,
+    `| \`splitToothGear\`, module 2, 24 teeth | each half ${n(g.stiffness)} N/mm, pushed back 0.1 mm: ${n(g.force)} N on each flank, ${n(g.strain * 100)}%; no backlash up to ${n(g.hold, 1)} N·mm; a half closes its slit at ${n(g.stop.force)} N (${n(g.stop.strain * 100)}%); at the hold ${n(g.driven.strain * 100)}% (a margin of ${n(g.driven.margin)} on PLA's 0.90%) | ${n(g.grams, 1)} |`,
     `y.second;        // ${n(y.second, 1)} degrees`,
     `t.solvedTension; // ${n(t.solvedTension, 1)} N`,
     `g.hold;          // ${n(g.hold, 1)} N·mm`,

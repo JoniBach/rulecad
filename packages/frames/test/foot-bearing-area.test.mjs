@@ -69,7 +69,7 @@ test('footAt judges a part as drawn at another load: its stress scales, its size
   }
   // the review's case: a printed M12 levelling foot on 2020 at 987 N is short of the 2x asked
   const lv = footAt(levellingFootModel('2020-misumi-hfs5'), 987);
-  relClose(lv.margin, 1.56, 0.02, 'levelling foot margin at 987 N');
+  relClose(lv.margin, 1.4, 0.02, 'levelling foot margin at 987 N');
   assert.equal(lv.findings.find((x) => x.code === 'fitting.margin').level, 'fail');
   // a castor plate's bolts: each clamps it with twice its share of the load, or the seat warns
   const cp = castorPlateModel('2020-misumi-hfs5', { holes: [60, 60], thread: 'M6' }),

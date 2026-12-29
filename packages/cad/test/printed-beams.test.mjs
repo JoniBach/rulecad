@@ -582,9 +582,9 @@ test('beam.printable: a free-standing post tried printed buckles as the whole fr
   const { ws, done } = workspace();
   try {
     // A 2020 post 400 mm tall, fixed at its foot, free at its top, 30 kg on it, tried printed in PLA. Printed (lying
-    // down, spliced: longer than the bed) its section gives Euler's load with both ends pinned of about 1257 N. A post
+    // down, spliced: longer than the bed) its section gives Euler's load with both ends pinned of about 1210 N. A post
     // fixed at one end and free at the other buckles at a quarter of that (effective length twice its length, Roark
-    // table 15.1 case 1b): about 314 N, against its 295 N along it. Wanted twice, the margin is 314 / 295 / 2 = 0.53.
+    // table 15.1 case 1b): about 303 N, against its 295 N along it. Wanted twice, the margin is 303 / 295 / 2 = 0.51.
     // Before, it passed at 2.13 on Euler's pinned load.
     const r = printedProbe(ws, 'column', {
       title: 'column',
@@ -602,7 +602,7 @@ test('beam.printable: a free-standing post tried printed buckles as the whole fr
       Math.abs(buckles - euler / 4) / (euler / 4) < 0.03,
       `buckles at ${buckles} N against a quarter of ${euler}`,
     );
-    assert.ok(Math.abs(buckles - 314) < 10, `about 314 N: ${buckles}`);
+    assert.ok(Math.abs(buckles - 303) < 10, `about 303 N: ${buckles}`);
     assert.ok(
       Math.abs(z1.values.margins.buckling - euler / 4 / along / 2) < 0.02,
       `margin ${z1.values.margins.buckling} against ${euler / 4 / along / 2}`,
@@ -616,10 +616,10 @@ test('beam.printable: a free-standing post tried printed buckles as the whole fr
 test('frame.deflection: a beam drawn printed is held to its sag after creep, the worse of the two, said as an estimate (#367)', () => {
   const { ws, done } = workspace();
   try {
-    // A printed 2020 cantilever 150 mm long, fixed at x1.a, 4 kg at its middle. Its short-term sag there is 0.273 mm,
+    // A printed 2020 cantilever 150 mm long, fixed at x1.a, 4 kg at its middle. Its short-term sag there is 0.284 mm,
     // within the 0.417 mm its span allows (150 / 360). Under a load held for months its modulus is taken at 0.5 of the
     // short-term figure (PRINTED_DEFAULTS.creep_modulus), and the frame is all this one beam: the sag doubles to about
-    // 0.546 mm, 1.31 times over. Before, frame.deflection passed on the short-term sag alone.
+    // 0.567 mm, 1.36 times over. Before, frame.deflection passed on the short-term sag alone.
     const r = printedProbe(ws, 'shelf', {
       title: 'beam coupon',
       kind: 'fit',
@@ -630,7 +630,7 @@ test('frame.deflection: a beam drawn printed is held to its sag after creep, the
     const d = r.find((x) => x.code === 'frame.deflection');
     assert.equal(d.level, 'fail', d.text);
     assert.ok(Math.abs(d.values.creep - d.values.sag / 0.5) / d.values.creep < 0.01, JSON.stringify(d.values));
-    assert.ok(Math.abs(d.values.sag - 0.273) < 0.002 && d.values.limit === 0.417, JSON.stringify(d.values));
+    assert.ok(Math.abs(d.values.sag - 0.284) < 0.002 && d.values.limit === 0.417, JSON.stringify(d.values));
     assert.match(d.text, /after creep \(estimate\): [\d.]+ mm, x1 printed bending as if at 0\.5 of its modulus/);
     assert.match(d.text, /under a load held for months \(PRINTED_DEFAULTS\.creep_modulus, a working figure/);
     assert.match(

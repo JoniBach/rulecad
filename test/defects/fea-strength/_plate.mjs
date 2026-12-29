@@ -1,5 +1,5 @@
 // A PLA plate 100 x 10 x 4 mm, held along its whole root and pushed across its tip with `force` newtons, analysed in
-// cad check with no min_safety. Beam theory puts its peak at about 1.5 MPa a newton at the root, against PLA's 35 MPa
+// cad check with no min_safety. Beam theory puts its peak at about 1.5 MPa a newton at the root, against PLA's 31 MPa
 // across its layers.
 export function plate(force) {
   return {

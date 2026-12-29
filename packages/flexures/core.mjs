@@ -146,7 +146,7 @@ const frictionFindings = (mu, worked) =>
 // set it takes is never refused here
 export const STRAIN_CAP = 0.5;
 // The stiffest and softest modulus a printed or machined flexure is made of, in MPa: steel is 210,000 and TPU 9.2.
-// A modulus given in GPa is told by the strain limit with it. A plastic's in GPa is under 20 (PLA's 2680 MPa is 2.68)
+// A modulus given in GPa is told by the strain limit with it. A plastic's in GPa is under 20 (PLA's 2580 MPa is 2.58)
 // with a limit of a few percent, where a material that soft in MPa is a rubber, whose limit is far higher; a metal's in
 // GPa is under 250 (steel's 210) with a limit under 1%, where a material that soft in MPa (a polythene, say, at 200)
 // bends several percent
@@ -204,14 +204,14 @@ export function materialOf(what, m, { optional = false, code = 'flexure.material
   if (E === undefined) return m;
   if (E < E_LEAST || E > E_MOST)
     no(
-      `E is in MPa, between ${E_LEAST} and ${E_MOST.toLocaleString('en-GB')}: 2680 for PLA, 210,000 for steel (got ${E}). flexureMaterial(rules) gives the right one`,
+      `E is in MPa, between ${E_LEAST} and ${E_MOST.toLocaleString('en-GB')}: 2580 for PLA, 210,000 for steel (got ${E}). flexureMaterial(rules) gives the right one`,
       'material.E',
       E,
     );
   const gpa = lim > 0 && GPA.find((g) => E < g.under && lim < g.strain);
   if (gpa)
     no(
-      `E is in MPa: 2680 for PLA, not 2.68 (got ${E} with a strain limit of ${+(lim * 100).toFixed(2)}%, which is ${gpa.as} modulus in GPa: a material that soft in MPa bends further). flexureMaterial(rules) gives the right one`,
+      `E is in MPa: 2580 for PLA, not 2.58 (got ${E} with a strain limit of ${+(lim * 100).toFixed(2)}%, which is ${gpa.as} modulus in GPa: a material that soft in MPa bends further). flexureMaterial(rules) gives the right one`,
       'material.E',
       E,
     );

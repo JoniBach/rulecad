@@ -10,42 +10,42 @@
     "tested": ""
   },
   "predicted": {
-    "_doc": "From cad check, verified on fine cells (levers 0.5 mm, brackets 0.8 mm; rules/pla.json as published: modulus 2680 MPa); N/mm along the load",
+    "_doc": "From cad check, verified on fine cells (levers 0.5 mm, brackets 0.8 mm; rules/pla.json as published: modulus 2580 MPa, from edition V3.0 of its maker's sheet); N/mm along the load",
     "lever-bar": {
-      "down": 28.2,
-      "angled": 55.8
+      "down": 27.1,
+      "angled": 53.7
     },
     "lever-plate": {
-      "down": 3.72,
-      "angled": 7.4
+      "down": 3.58,
+      "angled": 7.12
     },
     "lever": {
-      "down": 100,
-      "angled": 185
+      "down": 96.3,
+      "angled": 178
     },
     "lever:both": {
-      "down": 99.3,
-      "angled": 191
+      "down": 95.6,
+      "angled": 184
     },
     "lever:milled": {
-      "down": 98.9,
-      "angled": 183
+      "down": 95.2,
+      "angled": 176
     },
     "bracket-web": {
-      "down": 95.2,
-      "angled": 24.4
+      "down": 91.8,
+      "angled": 23.4
     },
     "bracket": {
-      "down": 141,
-      "angled": 60.9
+      "down": 135,
+      "angled": 61.6
     },
     "bracket:printable": {
-      "down": 141,
-      "angled": 52.6
+      "down": 109,
+      "angled": 82.4
     },
     "bracket:side": {
-      "down": 127,
-      "angled": 41.0
+      "down": 123,
+      "angled": 52.6
     }
   },
   "measured": {

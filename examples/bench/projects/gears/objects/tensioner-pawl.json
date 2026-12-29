@@ -17,7 +17,7 @@
     "thick": {
       "value": "x1c.line * 9",
       "unit": "mm",
-      "rule": "Nine lines: 35 mm long and 4 mm wide, it buckles at about 97 N free-ended against 50 N held at the rim for a 100 N strap (1.9\u00d7)"
+      "rule": "Nine lines: 35 mm long and 4 mm wide, it buckles at about 94 N free-ended against 50 N held at the rim for a 100 N strap (1.9\u00d7)"
     },
     "width": {
       "value": "x1c.layer * 20",

@@ -10,9 +10,9 @@ import { workspace, object, testDesign } from './helpers.mjs';
 import { relClose } from '../../../test/assert.mjs';
 
 // A PLA plate 60 × 10 × 4 mm lying on the bed, clamped along its left end, pushed 10 N in its own plane at its tip
-// (along -y, across its 10 mm). Beam theory (Euler-Bernoulli): F L³ / (3 E I) = 10 × 60³ / (3 × 2680 × 4 × 10³ / 12)
-// = 0.806 mm, E being PLA's modulus along the layers (packages/rules/pla.json).
-const BEAM = (10 * 60 ** 3) / (3 * 2680 * ((4 * 10 ** 3) / 12));
+// (along -y, across its 10 mm). Beam theory (Euler-Bernoulli): F L³ / (3 E I) = 10 × 60³ / (3 × 2580 × 4 × 10³ / 12)
+// = 0.837 mm, E being PLA's modulus along the layers (packages/rules/pla.json).
+const BEAM = (10 * 60 ** 3) / (3 * 2580 * ((4 * 10 ** 3) / 12));
 const tip = [{ at: [60, 0], r: 1, force: [0, -10], case: 'down' }];
 const box = [{ at: [0.5, 0], size: [1, 10] }];
 

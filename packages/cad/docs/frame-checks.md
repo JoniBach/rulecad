@@ -288,8 +288,8 @@ racking, tipping, vibration.
   as it is drawn, in its own plastic, and stays printed: one that misses says so, and that a deeper section, a shorter
   span or a metal beam would hold.
 
-  A 2020 post 400 mm tall fixed at its foot with 30 kg on its top, tried in PLA, buckles at about 315 N against its
-  295 N, 0.53 of the twice wanted: it misses. It also names the joins that would need changing: a blind, end-tap or
+  A 2020 post 400 mm tall fixed at its foot with 30 kg on its top, tried in PLA, buckles at about 303 N against its
+  295 N, 0.51 of the twice wanted: it misses. It also names the joins that would need changing: a blind, end-tap or
   anchor join screws into the beam's end, where a printed beam has an insert, and a join on a face other than the top
   lands where a printed beam is closed; a bracket or a gusset on its top slot takes either.
 
