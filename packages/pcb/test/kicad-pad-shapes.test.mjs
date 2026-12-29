@@ -629,9 +629,12 @@ const handedBack = async (design, ...tracks) => {
     connection_name: 'source_trace_0',
     route: route.flatMap((p) => (Array.isArray(p) ? wire(p) : [p])),
   }));
-  routeStore({ get: () => JSON.stringify(kept), put: () => assert.fail('the route handed back was not taken') });
+  let asked = 0; // (a route handed back that leaves a pad out is not taken: the router is asked, and its route kept)
+  routeStore({ get: () => JSON.stringify(kept), put: () => asked++ });
   try {
-    return await render(design);
+    const json = await render(design);
+    assert.equal(asked, 0, 'the route handed back is taken');
+    return json;
   } finally {
     routeStore(null);
   }
@@ -656,7 +659,7 @@ test("a track that changes side in a hole does it in its own net's, not in the o
   // looked for in a square as wide as it is long, so the place, in H1's copper, is in both their squares)
   const slot = { hole: 0.6, outer: 3, rect: { w: 1.2, h: 3, slot: [0.6, 2.4] } },
     leg = (name, x) => footprint(name, { pads: [{ pin: '1', x: 0, y: 0, ...slot }] }, x, 0),
-    { parts, ...rest } = FRONT_AND_BACK([1, 4], [1, 4], { nets: { A: ['J1.pinB', 'H1.pin1', 'R1.pin1'] } });
+    { parts, ...rest } = FRONT_AND_BACK([1, 4], [0.7, 3], { nets: { A: ['J1.pinB', 'H1.pin1', 'R1.pin1'] } });
   const json = await handedBack({ ...rest, parts: [leg('H2', 2), leg('H1', 0), ...parts] }, [
     [-8, 0, 'bottom'],
     [-1, 0, 'bottom'],

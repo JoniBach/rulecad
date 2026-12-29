@@ -98,11 +98,11 @@ export function main(v) {
   alone, and get copper and a mask opening and no paste. A pad you write yourself can say `paste: false` too.
   `other_side: true` puts a pad on the side of the board its part isn't on, as an edge connector's back contacts are. A
   bare land over a plated hole of the same pin is one pad with it: more copper round the hole, not a second pad to join
-  or to keep clear of. The autorouter joins a contact that has
-  another behind it on the other side of the board, as most edge connectors have. Where one net is on both, they are
-  joined first, by a short track from one, through a via, to the other. The via stands past the contacts' ends on the
-  way in from the board's edge, or to a side where there is no room there. Where there is no room within 3 mm of them,
-  `render` refuses the board (`pcb.unrouted`) and names the two.
+  or to keep clear of. The autorouter joins a contact that has another behind it on the other side of the board, as
+  most edge connectors have. Where one net is on both, they are joined first, by a short track from one, through a
+  via, to the other. The via stands past the contacts' ends on the way in from the board's edge, or to a side where
+  there is no room there. Where there is no room within 3 mm of them, `render` refuses the board (`pcb.unrouted`) and
+  names the two.
 - **Whole boards from KiCad (clones):** `fromKicadPcb(text)` reads a published board (`.kicad_pcb`, KiCad 6 or later)
   as a circuit: its parts (each with its pads, value and LCSC number, where the source put it), its nets, the nets it
   fills as planes, its outline and holes. `cad clone` keeps it in a rule set's `"circuit"` with its source and licence.
