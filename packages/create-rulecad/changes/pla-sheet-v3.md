@@ -1,6 +1,6 @@
 ---
 title: the tallest box frame of 3030 offered is 290 mm, as its printed brackets are a little less stiff
-bump: patch
+bump: minor
 ---
 
 ### Changed
