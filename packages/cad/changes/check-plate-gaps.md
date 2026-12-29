@@ -12,7 +12,15 @@ bump: minor
 - Parts meant to be that near are left out, by `cad check`, `cad plates` and `cad kit` alike: the bodies of one object;
   the parts of an assembly that is no plate, also where a plate takes it as one item; and two items the plate itself
   says meet. A plate says that with `printInPlace`, a joint between them, or a fit that fastens them, lets them overlap,
-  has a `min` below 0, or a `max` under what the printer needs.
+  has a `min` below 0, or a `max` under what the printer needs. A fit with a `min` above 0 asks for a gap, so its `max`
+  does not count.
+
+### Changed
+
+- `cad check` of a plate no longer says that nothing printed in place stands too near another part
+  (`print.first-layer`) where two parts of the plate do, meant to or not. `cad plates` left it out already.
+- `cad plates --json` no longer gives `rules.estimate` for the printer's own rules on each plate, as `cad check` of the
+  plate does not. The printed text never showed it.
 
 Upgrading: a plate you wrote or edited can gain a warning. It is not a failure, so `cad check` ends as it did. Move the
 two parts apart, or say in the plate that they meet.

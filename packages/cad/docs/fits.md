@@ -61,7 +61,7 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
 
   Two items meant to be that near are left out where the plate says they meet: both named in its `"printInPlace"`, a
   joint between them, or a fit that `fastens` them, has `"overlap": "allowed"`, a `min` below 0, or a `max` under what
-  the printer needs.
+  the printer needs. A `max` beside a `min` above 0 does not say so: that fit asks for a gap, and the two would fuse.
 - **Turning:** `"rotate": [0, 180, 0]` turns an item (degrees about x, y, z, in that order) about its own origin
   before `at` moves it: a pod on a side mount, or a lid modelled face down as it prints.
 - **Components:** an item can be a whole assembly (`"assembly": "keycap-on-switch"`). Its parts, fits and `requires`

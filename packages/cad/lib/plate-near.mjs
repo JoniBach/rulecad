@@ -66,6 +66,13 @@ function apart(s, t) {
   return best;
 }
 
+/** A line with the box round it. @param {Line} line @returns {{ line: Line, lo: number[], hi: number[] }} */
+const boxed = ([a, b]) => ({
+  line: [a, b],
+  lo: [Math.min(a[0], b[0]), Math.min(a[1], b[1])],
+  hi: [Math.max(a[0], b[0]), Math.max(a[1], b[1])],
+});
+
 /**
  * Each two parts of a plate that stand nearer each other than prints apart, at their nearest: on the first layer, or
  * with `all` on any layer.
@@ -94,10 +101,13 @@ export function nearParts(parts, { print_gap = 0.3, foot = 0.15, layer = 0.2 }, 
       for (let n = 0; (n + 0.5) * layer < top; n++) {
         const z = (n + 0.5) * layer,
           need = n ? print_gap : most,
-          other = cutAt(fb, z);
-        for (const s of cutAt(fa, z))
+          other = cutAt(fb, z).map(boxed);
+        for (const s of cutAt(fa, z).map(boxed))
           for (const t of other) {
-            const { gap, at } = apart(s, t);
+            // (two lines whose boxes are further apart than that are too: most pairs, of two finely drawn outlines)
+            if (s.lo[0] - t.hi[0] > need || t.lo[0] - s.hi[0] > need) continue;
+            if (s.lo[1] - t.hi[1] > need || t.lo[1] - s.hi[1] > need) continue;
+            const { gap, at } = apart(s.line, t.line);
             if (gap < need - NEAR && (!worst || gap < worst.gap)) worst = { gap, need, at: [...at, z] };
           }
       }
@@ -131,12 +141,13 @@ const names = (n, id) =>
     return said === id || said.startsWith(`${id}.`) || id.startsWith(`${said}.`);
   });
 
-// Whether a fit says two things meet: it fastens them, lets one into the other, or wants them nearer than `need`
+// Whether a fit says two things meet: it fastens them, lets one into the other, or wants them nearer than `need` and asks
+// for no gap (one that does, however small, says they are to stay apart)
 const meets = (x, a, b, need) =>
   (x.overlap === 'allowed' ||
     x.fastens ||
     (x.min != null && x.num(x.min) < 0) ||
-    (x.max != null && x.num(x.max) < need)) &&
+    (x.max != null && x.num(x.max) < need && !(x.min != null && x.num(x.min) > 0))) &&
   ((names(x.a, a) && names(x.b, b)) || (names(x.a, b) && names(x.b, a)));
 
 // Whether two things on a plate, by their leaves, are meant to be as near as they are: laid out by an assembly on it
@@ -154,31 +165,35 @@ function meant(s, a, b, need) {
   );
 }
 
+// The parts of a built plate that stand too near each other for the project's printer, those meant to among them
+const nearOn = (s, options) => nearParts(facesBy(s, 'leaf'), printerRules(s), options);
+// Those of them that are not meant to
+const unmeant = (s, near) => near.filter(({ a, b, need }) => !meant(s, a, b, need));
+
 /**
  * The parts of a built plate that stand too near each other for the project's printer, as nearParts gives them, but for
  * those meant to.
  * @param {object} s a built plate @param {{ all?: boolean }} [options] @returns {ReturnType<typeof nearParts>}
  */
-export const tooNear = (s, options) =>
-  nearParts(facesBy(s, 'leaf'), printerRules(s), options).filter(({ a, b, need }) => !meant(s, a, b, need));
+export const tooNear = (s, options) => unmeant(s, nearOn(s, options));
 
 /**
  * What a plate is checked for as a print, by cad check, cad plates and cad kit alike: printcheck's findings over the
  * whole bed, and each two parts that stand too near each other on the first layer, which printcheck cannot see, as it
- * looks at each part alone. Its word that nothing stands too near is of each part alone too, so it is left out beside
- * one of those.
+ * looks at each part alone. Its word that nothing stands too near is of each part alone too, so it is left out where any
+ * two do, meant to or not.
  * @param {object} s a built plate @returns {import('../finding-type.mjs').Finding[]}
  */
 export function plateFindings(s) {
   const printed = s.parts.filter((p) => p.role !== 'reference'),
-    near = tooNear(s);
+    near = nearOn(s);
   return [
     ...printCheck(
       printed.flatMap((p) => p.triangles),
       printerRules(s),
       { parts: printed },
     ).filter((f) => !(near.length && f.code === 'print.first-layer' && f.level === 'pass')),
-    ...near.map(({ a, b, gap, need, at }) => ({
+    ...unmeant(s, near).map(({ a, b, gap, need, at }) => ({
       level: 'warn',
       text: `on the first layer, ${a} and ${b} are ${mm(gap)} mm apart at (${mm(at[0])}, ${mm(at[1])}), and this printer needs ${mm(need)} mm: nearer than that they print as one. Move them apart on the plate`,
       code: 'plate.near',

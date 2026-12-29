@@ -926,11 +926,15 @@ test('cad check of a plate: two parts nearer than the printer needs are warned o
     const r = cad.run('check', 'home/box-base-1');
     assert.equal(r.status, 0, 'a warning, as cad plates gives it');
     assert.match(r.out, /block and lid are 0\.04 mm apart .* needs 0\.6 mm/);
-    // the printer the project names, and the same finding from both commands
+    // the printer the project names, and the same from both commands, with nothing else to say of the plate
     rule(ws, 'print_gap', 2);
-    const plates = nearSaid(run(cad).checks[0].findings);
-    assert.equal(plates[0].values.need, 2.3);
-    assert.deepEqual(nearSaid(check()), plates);
+    const wrong = (findings) => findings.filter((f) => f.level !== 'pass'),
+      plates = wrong(run(cad).checks[0].findings);
+    assert.deepEqual(
+      plates.map((f) => [f.code, f.values?.need]),
+      [['plate.near', 2.3]],
+    );
+    assert.deepEqual(wrong(check()), plates);
   } finally {
     done();
   }
@@ -982,8 +986,8 @@ export function main (v) {
     assert.deepEqual(check('one'), ['bed.p-a bed.p-b', 'unit.u-b next']);
     put('one', { ...one, fits: [{ a: 'bed.p-a', b: 'bed.p-b', overlap: 'allowed' }] });
     assert.deepEqual(check('one'), ['unit.u-b next']);
-    // two the plate says meet, by a fit or as printed in place, and two whose fit asks for a gap
-    const pairs = ['press', 'over', 'held', 'near', 'free', 'gap', 'inplace'];
+    // two the plate says meet, by a fit or as printed in place, and two whose fit asks for a gap, be it a small one
+    const pairs = ['press', 'over', 'held', 'near', 'free', 'gap', 'small', 'inplace'];
     put('meets', {
       kind: 'plate',
       items: pairs.flatMap((n, k) =>
@@ -997,9 +1001,14 @@ export function main (v) {
         { a: 'near-a', b: 'near-b', max: 0.1 },
         { a: 'free-a', b: 'free-b', note: 'no range' },
         { a: 'gap-a', b: 'gap-b', min: 0.02, max: 5 },
+        { a: 'small-a', b: 'small-b', min: 0.02, max: 0.5 },
       ],
     });
-    assert.deepEqual(check('meets'), ['free-a free-b', 'gap-a gap-b']);
+    assert.deepEqual(check('meets'), ['free-a free-b', 'gap-a gap-b', 'small-a small-b']);
+    // where two that are meant to be near are the only ones, nothing is warned of, nor is it said that none are near
+    put('fitted', { kind: 'plate', items: two('f'), fits: [{ a: 'f-a', b: 'f-b', max: 0.1 }] });
+    const fitted = cad.findings('check', 'home/fitted', '--json');
+    assert.deepEqual([nearSaid(fitted), firstLayer(fitted)], [[], []]);
     // and two a joint holds together
     put('hinge', {
       kind: 'plate',
@@ -1028,8 +1037,8 @@ export function main (v) {
       p.printInPlace = ['block', 'lid'];
     });
     rule(ws, 'print_gap', 2);
-    assert.deepEqual(nearSaid(run(cad).checks[0].findings), []);
-    assert.deepEqual(check('box-base-1'), []);
+    for (const said of [run(cad).checks[0].findings, cad.findings('check', 'home/box-base-1', '--json')])
+      assert.deepEqual([nearSaid(said), firstLayer(said)], [[], []]);
   } finally {
     done();
   }
