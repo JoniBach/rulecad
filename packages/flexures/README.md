@@ -913,11 +913,13 @@ step is the force curve; the frames are the solved shapes, each flexure's outlin
   frame then, and how hard: for a blow, its impulse, how long it lasted and its peak. `check.frame: false` turns it
   off.
 - Every moving body is pushed across the plane, at its farthest point from what holds it, by the hand's pull 15° off
-  the plane (`check.side` to set it). A lamina's flexures are stiff bending across the plane but soft twisting, so a
-  body on long thin arms tips out of it. The body or the flexures holding it, whichever moves further: over the print
-  gap it warns, over 1 mm it fails. Bridges hold a body from lifting, floors from dropping, guides both ways, each only
-  once the body has moved across its play (the print gap, or the bridge's own): held rigidly, a printed part looked
-  held where it wobbles. `check.across: false` turns it off.
+  the plane (`check.side` to set it). Where several of its corners are as far (within 0.01 mm), it is pushed at each in
+  turn and the worst is what the finding gives, so the figure does not depend on where the outline begins. A
+  lamina's flexures are stiff bending across the plane but soft twisting, so a body on long thin arms tips out of it. The
+  body or the flexures holding it, whichever moves further: over the print gap it warns, over 1 mm it fails. Bridges hold
+  a body from lifting, floors from dropping, guides both ways, each only once the body has moved across its play (the
+  print gap, or the bridge's own): held rigidly, a printed part looked held where it wobbles. `check.across: false` turns
+  it off.
 - A loose part lying in the plane (a disc) needs holding on both faces wherever it goes in the frame: `lamina.carried`
   fails it where its middle isn't over a bridge (`bridges`) and over a floor (a bridge with `side: 'bottom'`), loaded
   or during the shot, until it leaves the frame.
