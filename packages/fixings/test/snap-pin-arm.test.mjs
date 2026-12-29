@@ -120,7 +120,7 @@ test('a slot that runs into the foot is refused by name: the halves would be joi
 test("a pin whose given slot ends at the foot's top is checked, not refused, whether it passes or fails", () => {
   // 'snap pin 4x6 barb 0.6' is 11.2 mm tall: a 9.2 mm slot ends at the foot's top, and the halves bend over 6.6 mm,
   // 3 × 1.5 × 0.6 / (2 × 6.6²) = 3.10%, within PLA's 3.2%
-  const flush = pinModel('snap pin 4x6 barb 0.62', { slot: 9.24 });
+  const flush = pinModel('snap pin 4x6 barb 0.6', { slot: 9.2 });
   assert.equal(strainOf(flush).level, 'pass', strainOf(flush).text);
   assert.match(strainOf(flush).text, /at the foot's top/);
   // 'snap pin 4x6 barb 0.8' on a 9.6 mm slot, also down to the foot's top: 6.8 mm arms bend 3.89% and fail. A smaller

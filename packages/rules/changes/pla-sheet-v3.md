@@ -18,6 +18,7 @@ bump: minor
 
   Its density (1.24 g/cm³) and its softening point (57 °C) are the same in both editions. Each figure names the edition,
   its page, its address and the day it was read (#1101).
+- `pins.filament_diameter` names the same edition, page 1. It is still 1.75 mm.
 - A PLA part's margin on its strength falls by 10% along its layers and 11% across them. It bends or sags 4% to 5% more.
   The strain it may see, its strength over its modulus, falls from 1.46% to 1.36%.
 - The set says what the sheet's specimens were: printed solid, then annealed and dried at 55 °C for 8 hours. A part
@@ -31,6 +32,6 @@ often thicker: the notes of fixings and frames list what moved there. A layout `
 
 Upgrading: a workspace keeps its own copy of the set, so nothing changes in it until you take the new one. `npx cad rules
 check` names the four figures, and `npx cad rules update pla` takes them. Then check your PLA designs again. If one newly
-fails, its margin was under about 12%: make it thicker where the finding says, lighten its load, or print it in a stronger
-plastic. If you have measured your own prints, keep your figures: a rule of kind `measured` is yours. A PLA part you have
+fails, it had less than about 13% to spare: make it thicker where the finding says, lighten its load, or print it in a
+stronger plastic. If you have measured your own prints, keep your figures: a rule of kind `measured` is yours. A PLA part you have
 already printed is no weaker than it was.

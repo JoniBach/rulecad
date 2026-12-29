@@ -343,7 +343,7 @@ the slider's line (the model's `offset`), so the leaf prints straight and the cr
 flexure, so it is pinned: `constantForce` draws the coupler (a slider block, the leaf, a boss at its tip) and
 `constantForceCrank` the crank with a boss at each end, for pins of filament. `constantForceModel` gives
 `force(stroke)`, the `flat` stretch, the leaf's `strain(stroke)` and the stroke a strain allows. The force scales
-with the leaf's thickness cubed: 1.6 N at three lines (1.26 mm) on a 40 mm leaf 8 mm wide in PLA, 13 N at six. The
+with the leaf's thickness cubed: 1.7 N at three lines (1.26 mm) on a 40 mm leaf 8 mm wide in PLA, 13 N at six. The
 `crank` is half the leaf's length unless given, and never longer than the leaf: a leaf shorter than its crank stands on
 end before the stroke is over and the slider jams, so that is refused by name (`flexure.geometry`, field `crank`).
 

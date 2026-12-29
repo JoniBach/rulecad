@@ -69,6 +69,11 @@ test("the README's linkages, amplifiers and bistables table is the code's, each 
   );
 });
 
+test("the README's constant-force leaf pushes as hard as it says, at three lines and at six", () => {
+  const force = (lines) => f.constantForceModel({ leaf: 40, width: 8, thickness: 0.42 * lines }, pla).flat.force;
+  has(`${x1(force(3))} N at three lines (1.26 mm) on a 40 mm leaf 8 mm wide in PLA, ${force(6).toFixed(0)} N at six`);
+});
+
 test("the README's waterbomb weighs what the model says, in TPU", () => {
   const w = f.waterbombModel({ sides: 4, radius: 40, thickness: 1.6, hinge: { flex: 5.2, thickness: 0.4 } }, tpu);
   has(

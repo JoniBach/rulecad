@@ -11,7 +11,8 @@ bump: minor
   0.08 N m (it was 0.09) (#1101).
 - **What a split snap pin may bend does not move.** In PLA it is still 3.2%, now a figure of its own,
   `fixings.snap_pin_pla`: the kit's printed pins held at 3.10%, and a new data sheet does not change what they did. It was
-  2.2 times PLA's yield strain, which with the new sheet would have failed the kit's own default pin. Any other plastic is
+  2.2 times PLA's yield strain, which with the new sheet would have failed the kit's own default pin. A strength or a
+  modulus you write into your own `pla` set no longer moves it either. Any other plastic is
   still held to `fixings.snap_pin_brief`, 2.2 times its yield strain. A PLA of another name, such as `pla-prusament`, goes
   by that rule too, as it did.
 

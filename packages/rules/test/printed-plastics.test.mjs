@@ -57,6 +57,10 @@ test("PLA from its maker's sheet, one edition: 35 ± 4 MPa along the layers, 31 
     );
     assert.equal(cited(k), cited('strength'), `${k} is from the same sheet as the strength`);
   }
+  // the filament's own diameter, which a pin cut from it has, is on page 1 of the same edition
+  const { filament_diameter } = sets.find((s) => s.name === 'pins').rules;
+  assert.equal(filament_diameter.value, 1.75);
+  assert.equal(filament_diameter.source.replace(/ \([^)]*\)/, ''), cited('strength').replace('page 2', 'page 1'));
   // and the set says what the sheet's specimens were, since a part straight off the printer is not
   assert.match(_doc, /annealed and dried at 55 °C for 8 hours before testing/);
 });

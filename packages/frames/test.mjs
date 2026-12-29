@@ -4409,7 +4409,7 @@ test('a 240 mm printed 2020 beam prints lying down with no support, takes a boug
   );
   assert.deepEqual(b.ops, []);
   assert.ok(byCode(b, 'beam.end').every((f) => f.level === 'pass'));
-  // the slot's hold on the beam is the profile's: its walls, upright as it lies, bend across the layers at pla.strength_z 35 MPa
+  // the slot's hold on the beam is the profile's: its walls, upright as it lies, bend across the layers at pla.strength_z 31 MPa
   assert.equal(byCode(b, 'beam.slot')[0].level, 'pass');
   assert.ok(
     Math.abs(b.printed.slots[0].hold - frames.printedProfile(20).values.hold) < 1e-6 &&
@@ -4712,7 +4712,7 @@ test('a 400 mm printed 2020 is spliced in two: a keyed lap that prints lying dow
   // halves of 256 leaves a lap of 2 x 256 - 470 = 42 mm at most; grown from 40 in lines of 0.42, the longest is 41.68.
   // In PETG (petg.strength_z 23 MPa) its screws tear out at 2 x 3.28 x 4.9 x 23 / root 3 = 427.1 N each, and sit
   // 2.5 x 4 = 10 mm in from each end of it, 21.68 apart: 427.1 N x 21.68 = 9.26 N·m, so 4.63 N·m with the margin.
-  // (In PLA, at 35 MPa across its layers, the screws outlast the halves' sections, so the halves govern there.)
+  // (In PLA, at 31 MPa across its layers, the screws outlast the halves' sections, so the halves govern there.)
   assert.throws(
     () =>
       frames.spliceModel(beamModel('2020-printed', { length: 470, printed: true, ends: 'tapped', material: 'petg' }), {
