@@ -62,26 +62,26 @@ every specimen's volume to within 1% of that.
 
 | | Object | What it is | Predicted stiffness, straight down |
 |---|---|---|---|
-| A | `bench/lever-bar` | A plain bar of the same length and mass. Its prediction is the simplest and surest (it's close to beam theory), so it also measures your printed material's stiffness. | 28.2 N/mm |
-| B | `bench/lever-plate` | The whole envelope with a row of four windows: the usual hand-made lightening. | 3.72 N/mm |
-| C | `bench/lever` | The stiffest layout the optimiser finds for the straight-down load (`problems/lever.json`). | 100 N/mm |
-| D | `bench/lever:both` | Optimised for a second load too, 45° from straight down. | 99.3 N/mm (191 N/mm at 45°) |
-| E | `bench/lever:milled` | C's problem, with its profile milled through a 6 mm plate by a 4 mm end mill (`mill` from +z with a `tool` of 2 mm radius): no window narrower than the tool, every inside corner rounded to its radius. | 98.9 N/mm (183 N/mm at 45°) |
+| A | `bench/lever-bar` | A plain bar of the same length and mass. Its prediction is the simplest and surest (it's close to beam theory), so it also measures your printed material's stiffness. | 27.1 N/mm |
+| B | `bench/lever-plate` | The whole envelope with a row of four windows: the usual hand-made lightening. | 3.58 N/mm |
+| C | `bench/lever` | The stiffest layout the optimiser finds for the straight-down load (`problems/lever.json`). | 96.3 N/mm |
+| D | `bench/lever:both` | Optimised for a second load too, 45° from straight down. | 95.6 N/mm (184 N/mm at 45°) |
+| E | `bench/lever:milled` | C's problem, with its profile milled through a 6 mm plate by a 4 mm end mill (`mill` from +z with a `tool` of 2 mm radius): no window narrower than the tool, every inside corner rounded to its radius. | 95.2 N/mm (176 N/mm at 45°) |
 
 E is for a shop with a router or a mill rather than a printer (it prints as well as the others). Its tool's radius
 is a third of the plate's thickness, the inside corner the Protolabs Network machining guide gives for a pocket that
-deep (the kit's `mill-3axis` rule set). Milling costs it 1.1% straight down against C (98.9 against 100 N/mm). `cad optimise
+deep (the kit's `mill-3axis` rule set). Milling costs it 1.1% straight down against C (95.2 against 96.3 N/mm). `cad optimise
 bench/lever:milled` says what is left for the tool: the design has no member narrower than a 4 mm end mill, and the
 bolt holes (16 cells on the 1 mm grid) are, so drill the holes.
 
 The predictions are from `cad check` (the analysis in @rulecad/fea, with Bambu Lab PLA Basic's data sheet modulus,
-2680 MPa), verified: each specimen is analysed on cells smaller than the optimiser's (0.5 mm for the levers, 0.8 mm
-for the brackets) and again on cells a quarter bigger, and its stiffness has settled to within 5% (one exception,
-below). Each specimen's report is in `.preview/bench/` after `cad check`: peak stress and where, safety factor, and
+2580 MPa in its edition V3.0), verified: each specimen is analysed on cells smaller than the optimiser's (0.5 mm for the
+levers, 0.8 mm for the brackets) and again on cells a quarter bigger, and its stiffness has settled to within 5% (one
+exception, below). Each specimen's report is in `.preview/bench/` after `cad check`: peak stress and where, safety factor, and
 the largest movement. They change when the material rule changes.
 
 The lightened plate (B) is the one to watch: under the analysis's full 20 N its peak stress is 38.2 MPa at the corner
-of a window, over PLA's 35 MPa across its layers (0.917 times its strength), so `cad check bench/lever-plate` warns
+of a window, over PLA's 31 MPa across its layers (0.812 times its strength), so `cad check bench/lever-plate` warns
 that it is predicted to break. It is left as it is on purpose: it is the hand-made layout the others are measured
 against, at the same mass, and it is tested far below that load (stop at about 0.3 kg, below). Load it gently: at
 about 2 kg it may crack, which is a result in itself. `cad optimise bench/lever` draws the optimised layout in
