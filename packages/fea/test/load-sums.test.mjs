@@ -143,6 +143,33 @@ test('the mix that buckles a frame soonest is found among 64 with few solves, an
   }
 });
 
+test('every mix that buckles a frame under a limit is found, with its factor, and no other', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const { model, parts, sums } = loaded(seed, 5),
+      f = frame(subdivide(model, 2)),
+      c = f.combine(parts),
+      factors = eachByItself(f, parts, sums),
+      sorted = factors.filter(Number.isFinite).sort((a, b) => a - b),
+      // a limit between two of the factors, so that some are under it (and one that none is under)
+      limit = (sorted[7] + sorted.find((v) => v > sorted[7] * 1.001)) / 2 || sorted[0] * 2,
+      r = c.under(sums, limit);
+    assert.deepEqual(
+      r.found.map((x) => x.at),
+      factors.flatMap((v, i) => (v < limit ? [i] : [])),
+      `seed ${seed}, under ${limit}`,
+    );
+    for (const { at, factor } of r.found) assert.equal(factor, factors[at], `seed ${seed}, mix ${at}`);
+    assert.deepEqual([r.whole, r.tipping], [true, []]);
+    // where none is under it, one test shows it of them all
+    const none = c.under(sums, sorted[0] * 0.2);
+    assert.deepEqual([none.found, none.solves], [[], 0], `seed ${seed}`);
+    // and it stops where it is told to, and says so
+    const some = c.under(sums, limit, { most: 2 });
+    assert.deepEqual([some.whole, some.solves], [false, 2], `seed ${seed}`);
+    assert.throws(() => c.under(sums, 0), { code: 'fea.frame.input', field: 'limit' });
+  }
+});
+
 test('mixes of loads that only bend a frame are solved once, as they squeeze it alike', () => {
   // a post under a weight, and six loads on its top that push it sideways: none changes what squeezes it
   const { section, material } = bar(20),

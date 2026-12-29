@@ -261,9 +261,10 @@ racking, tipping, vibration.
   1. every sag the frame checks (each load's point, each named point, each guide) and the beam along its length,
      against the same limits as `frame.deflection`;
   2. its stress against its strength, with twice the margin;
-  3. the whole frame's buckling with it printed, solved as `frame.buckling`'s second finding is (each beam cut in four,
-     in the case that squeezes it most, and of those that squeeze it alike the one with the least margin), with twice
-     the margin, or within 2% of the frame as drawn where that already buckles under twice its load;
+  3. the whole frame's buckling with it printed, solved as `frame.buckling`'s second finding is (each beam cut in four),
+     with twice the margin, or within 2% of the frame as drawn where that already buckles under twice its load. Every
+     case is judged and the least margin is given, also in a case that squeezes the beam little or pulls it. A beam
+     that no case squeezes is not judged on this;
   4. its stress against the creep limit;
   5. every sag again with the beam's modulus at half (`PRINTED_DEFAULTS.creep_modulus`, an estimate), under the
      loads that last (no belt's or motor's brief push): its sag as it creeps;

@@ -253,8 +253,10 @@ result carries its `axes`, so nothing has to be guessed.
   a sum is how many times it takes each part, `{ weights: 1, push: -1 }`. `statics(sum, { samples })` gives what
   `statics` gives for the sum's loads. `soonest(sums)` gives the sum that buckles the frame soonest: `at`, its place in
   the list, its `factors` and `modes`, and how many `solves` and `tests` that took (`null` where no sum squeezes
-  anything). Buckling is no sum of the parts, so it solves the sums that could be worst, and rules the rest out many at
-  a time (Buckling many load cases, below).
+  anything). Where sums tip the frame over, `tipping` gives their places. Buckling is no sum of the parts, so it solves the sums that could be worst, and rules the rest out many at
+  a time (Buckling many load cases, below). `under(sums, limit, { most })` gives every sum that buckles the frame at a
+  factor under `limit`: `found`, each `{ at, factor }`, one for each way they squeeze it, and apart from them those that
+  tip it over (`tipping`). It stops after `most` solves, and `whole` is false where it did.
 - `sizing(model, o)`: each group of members given the lightest section from a list that meets limits on
   deflection, stress, buckling and frequency (below).
 - `subdivide(model, pieces)` cuts every element into equal pieces. One element cannot bow between its own ends, so
@@ -285,6 +287,11 @@ that tells most, and each half is tested. A sum left by itself is solved. The su
 the most in the shape of the worst so far (Rayleigh's quotient), so the worst is met within a few solves. Sums that
 squeeze every element alike (loads that only bend the frame) are judged once. Two factors within a billionth of each
 other count as the same, and the first in the list is given.
+
+With `loose: 'hold'` a test also reads each way the frame moves unresisted, under the loads it tests. A way the loads
+leave alone may stay held: no factor depends on it. A way they hold up (a frame that hangs from its pins) is not held
+in the test, as the frame can buckle by swinging that way. Loads that lean the frame over rule nothing out: the list is
+split.
 
 **Units.** mm, N, MPa, rad, N·mm; springs in N/mm and N·mm/rad; masses in kg, densities in g/cm³, gravity in N/kg;
 frequencies in Hz. In the modal solve stiffness is N/mm and mass kg. A newton is a kg·m/s² and lengths are mm, so

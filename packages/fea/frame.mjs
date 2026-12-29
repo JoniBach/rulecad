@@ -1087,6 +1087,11 @@ const condensedLoad = (el, fb) => {
  *   sum squeezes anything. tipping: where a sum tips the frame over (a factor of 0), the places of all that do, one
  *   for each way they squeeze it. solves: how many sums were solved for their factor; tests: how many tests of many at once
  *   showed that the rest come to no less. from: the sum to try first (0), a good guess saving work
+ * @property {(sums: Record<string, number>[], limit: number, o?: { most?: number }) => { found: { at: number,
+ *   factor: number }[], tipping: number[], whole: boolean, solves: number, tests: number }} under every sum that buckles
+ *   the frame at a factor under `limit`, in the order of the list, one for each way they squeeze it: its place and its
+ *   factor. tipping: those that tip it over, which are not among `found`. most: stop after so many solves (no bound),
+ *   `whole` then false: some that were not looked at may be under it too
  */
 /**
  * A frame, read, checked and factorised once, ready for its solves. What is wrong with the model is said here, by
@@ -1655,21 +1660,39 @@ export function frame(model, o = {}) {
   // exact. A way the loads hold up (vᵀ B v < 0, a frame hanging from its pins) is stiffer held than it is: the
   // factors are then at most the true ones' upper bound, and the ways are named as `rests`. alone: the pivots of the
   // ways the loads leave alone.
-  function leanedOn(B) {
+  // (B is a sum of the elements' matrices, so what it does to a way is the sum of what each does, worked out once: a frame
+  // is asked this under many load cases)
+  let leans = null;
+  function leaningOf() {
+    const own = (v) =>
+      els.map((el) => {
+        const G = geometric(el);
+        return Float64Array.from({ length: 12 }, (_, i) =>
+          el.dofs[i] < 0 ? 0 : el.dofs.reduce((t, d, j) => (d < 0 ? t : t + G[12 * i + j] * v[d]), 0),
+        );
+      });
+    return ways.map((w) => ({ w, own: own(w.v), vv: w.v.reduce((t, x) => t + x * x, 0) }));
+  }
+  function leanedOn(axial) {
     const tipped = [],
       rests = [],
       alone = [];
     if (!ways.length) return { tipped, rests, alone };
-    let bmax = 0;
-    for (let i = 0; i < n; i++) bmax = Math.max(bmax, Math.abs(B.v[diagonal(B, i)]));
-    for (const w of ways) {
-      const Bv = multiply(B, w.v);
+    leans ??= leaningOf();
+    const added = (of) => {
+      const y = new Float64Array(n);
+      els.forEach((el, e) => {
+        for (let i = 0; i < 12; i++) if (el.dofs[i] >= 0) y[el.dofs[i]] -= axial[e] * of(el, e, i);
+      });
+      return y;
+    };
+    const bmax = added((el, e, i) => geometric(el)[13 * i]).reduce((t, v) => Math.max(t, Math.abs(v)), 0);
+    for (const { w, own, vv } of leans) {
+      const Bv = added((el, e, i) => own[e][i]);
       let g = 0,
-        vv = 0,
         bb = 0;
       for (let q = 0; q < n; q++) {
         g += w.v[q] * Bv[q];
-        vv += w.v[q] * w.v[q];
         bb += Bv[q] * Bv[q];
       }
       const tol = 1e-6 * bmax * vv;
@@ -1717,11 +1740,10 @@ export function frame(model, o = {}) {
 
   // the first `count` factors under these axial forces and their shapes, each vector over the free freedoms too
   function buckled(axial, count) {
-    const B = leaning(axial),
-      { tipped, rests } = leanedOn(B),
+    const { tipped, rests } = leanedOn(axial),
       found = tipped.length
         ? { factors: tipped.slice(0, count).map(() => 0), vectors: tipped.slice(0, count).map((w) => w.v) }
-        : firstFactors(B, count);
+        : firstFactors(leaning(axial), count);
     return {
       factors: found.factors,
       modes: found.factors.map((k, i) => ({ factor: k, shape: shapeOf(found.vectors[i]) })),
@@ -1828,7 +1850,15 @@ export function frame(model, o = {}) {
         const samples = samplesOf(options(c, ['samples'], "a sum's statics"));
         return readSum(refuseUnheld(added(sum)), samples);
       },
-      soonest: (sums, c) => soonestOf(sums, added, options(c, ['from'], 'soonest').from ?? 0),
+      soonest: (sums, c) => judging(sums, added).soonest(options(c, ['from'], 'soonest').from ?? 0),
+      under: (sums, limit, c) => {
+        if (!(Number.isFinite(limit) && limit > 0))
+          refuse('input', `under takes the factor to be under, a number above 0 (got ${said(limit)})`, {
+            field: 'limit',
+            got: limit,
+          });
+        return judging(sums, added).under(limit, options(c, ['most'], 'under').most ?? Infinity);
+      },
     };
   }
 
@@ -1847,6 +1877,7 @@ export function frame(model, o = {}) {
   // - To have a small λ from the start, it climbs first. In the shape x the frame has just been found to buckle into, a
   //   sum's factor is no more than xᵀ K x / xᵀ B x, which is read for every sum at once: the sum with the least is solved
   //   next, for as long as that comes under the least factor so far.
+  // `under`, every sum whose factor is under a limit, is found by the same tests, put at that limit.
   // The sums to judge: those that squeeze something, and of those that squeeze every element alike (loads that only bend
   // the frame, or push where nothing passes them on) the first, as the rest buckle at the same factor. Alike is to a
   // share of the largest force there is, as what a load leaves by rounding is a share of the load
@@ -1861,51 +1892,31 @@ export function frame(model, o = {}) {
       }),
     );
   }
-  function soonestOf(sums, added, from) {
+  function judging(sums, added) {
     const axials = sums.map((sum) => axialOf(refuseUnheld(added(sum)))),
-      left = apart(axials);
-    const tipping = ways.length ? [...left].filter((i) => leanedOn(leaning(axials[i])).tipped.length) : [];
-    if (tipping.length) {
-      const { factors, modes, more } = buckled(axials[tipping[0]], 1);
-      return { at: tipping[0], factors, modes, ...more, tipping, solves: 1, tests: 0 };
-    }
-    let best = null,
-      solves = 0,
-      tests = 0;
-    const telling = new Float64Array(els.length); // (how much each element's squeeze counts, in the shapes found so far)
-    // solve a sum in full; whether it is the soonest so far
+      left = apart(axials),
+      tipping = ways.length ? [...left].filter((i) => leanedOn(axials[i]).tipped.length) : [],
+      telling = new Float64Array(els.length), // (how much each element's squeeze counts, in the shapes found so far)
+      counted = { solves: 0, tests: 0 };
+    // a sum solved in full (its statics solved afresh from its loads, so that its factor is to the last digit what
+    // buckling() gives); null where nothing it squeezes ever buckles
     const solve = (i) => {
       left.delete(i);
-      solves++;
-      // (its statics solved afresh from its loads, so that its factor is to the last digit what buckling() gives)
-      const r = buckled(axialOf(solvedUnder(added(sums[i]))), 1),
-        [least] = r.factors;
-      if (least === undefined) return false; // (nothing it squeezes ever buckles)
-      const so = best?.factors[0] ?? Infinity;
-      // (of two that come to the same, the first in the list)
-      if (!(least < so * (1 - SAME) || (least <= so * (1 + SAME) && i < best.at))) return false;
-      best = { at: i, ...r, squeeze: squeezeWork(r.vectors[0]) };
-      best.squeeze.forEach((w, e) => (telling[e] = Math.max(telling[e], w)));
-      return true;
+      counted.solves++;
+      const r = buckled(axialOf(solvedUnder(added(sums[i]))), 1);
+      if (r.factors[0] === undefined) return null;
+      const squeeze = squeezeWork(r.vectors[0]);
+      squeeze.forEach((w, e) => (telling[e] = Math.max(telling[e], w)));
+      return { at: i, ...r, squeeze };
     };
-    // the sum left that comes to the most (1 over its factor) in the shape of the best so far, and what it comes to
-    const reaches = () => {
-      let top = null;
-      for (const i of left) {
-        const most = best.squeeze.reduce((t, w, e) => t - w * axials[i][e], 0);
-        if (!top || most > top.most * (1 + SAME)) top = { i, most };
-      }
-      return top;
-    };
-    // whether a test rules all of these out
-    const ruledOut = (list) => {
+    // whether a test shows that each of these buckles over this factor
+    const allOver = (list, sigma) => {
       const worst = axials[list[0]].slice();
       for (const i of list) for (let e = 0; e < worst.length; e++) worst[e] = Math.min(worst[e], axials[i][e]);
-      const B = leaning(worst),
-        { tipped, alone } = leanedOn(B);
+      const { tipped, alone } = leanedOn(worst);
       if (tipped.length) return false;
-      tests++;
-      return !!shiftedBy(B, best.factors[0] * (1 - SAME), alone);
+      counted.tests++;
+      return !!shiftedBy(leaning(worst), sigma, alone);
     };
     const split = (list) => {
       let by = { wide: -1, at: 0, e: 0 };
@@ -1924,24 +1935,71 @@ export function frame(model, o = {}) {
         ? [more, less]
         : [list.slice(0, list.length >> 1), list.slice(list.length >> 1)];
     };
-    if (left.has(from)) solve(from);
-    while (left.size) {
-      const top = best ? reaches() : { i: left.values().next().value, most: Infinity };
-      if (!best || top.most > (1 + SAME) / best.factors[0]) {
-        solve(top.i);
-        continue;
+    function soonest(from) {
+      if (tipping.length) {
+        const { factors, modes, more } = buckled(axials[tipping[0]], 1);
+        return { at: tipping[0], factors, modes, ...more, tipping, solves: 1, tests: 0 };
       }
-      const open = [[...left]];
-      while (open.length) {
-        const list = open.pop();
-        if (ruledOut(list)) for (const i of list) left.delete(i);
-        else if (list.length > 1) open.push(...split(list));
-        else if (solve(list[0])) break; // (a smaller factor to rule the rest out with: from the top)
+      let best = null;
+      // solve a sum in full; whether it is the soonest so far
+      const sooner = (i) => {
+        const r = solve(i);
+        if (!r) return false;
+        const [least] = r.factors,
+          so = best?.factors[0] ?? Infinity;
+        // (of two that come to the same, the first in the list)
+        if (!(least < so * (1 - SAME) || (least <= so * (1 + SAME) && i < best.at))) return false;
+        best = r;
+        return true;
+      };
+      // the sum left that comes to the most (1 over its factor) in the shape of the best so far, and what it comes to
+      const reaches = () => {
+        let top = null;
+        for (const i of left) {
+          const most = best.squeeze.reduce((t, w, e) => t - w * axials[i][e], 0);
+          if (!top || most > top.most * (1 + SAME)) top = { i, most };
+        }
+        return top;
+      };
+      if (left.has(from)) sooner(from);
+      while (left.size) {
+        const top = best ? reaches() : { i: left.values().next().value, most: Infinity };
+        if (!best || top.most > (1 + SAME) / best.factors[0]) {
+          sooner(top.i);
+          continue;
+        }
+        const open = [[...left]];
+        while (open.length) {
+          const list = open.pop();
+          if (allOver(list, best.factors[0] * (1 - SAME))) for (const i of list) left.delete(i);
+          else if (list.length > 1) open.push(...split(list));
+          else if (sooner(list[0])) break; // (a smaller factor to rule the rest out with: from the top)
+        }
       }
+      if (!best) return null;
+      const { at, factors, modes, more } = best;
+      return { at, factors, modes, ...more, ...counted };
     }
-    if (!best) return null;
-    const { at, factors, modes, more } = best;
-    return { at, factors, modes, ...more, solves, tests };
+    // every sum that buckles the frame under `limit`, found the same way: lists that a test shows to be over it are left,
+    // the others split down to a sum by itself, solved in full
+    function under(limit, most) {
+      for (const i of tipping) left.delete(i);
+      const found = [],
+        open = left.size ? [[...left]] : [];
+      while (open.length && counted.solves < most) {
+        const list = open.pop().filter((i) => left.has(i));
+        if (!list.length || allOver(list, limit)) continue;
+        // (the first is solved before any list is split, as its shape tells which elements count)
+        if (list.length === 1 || !counted.solves) {
+          const r = solve(list[0]);
+          if (r && r.factors[0] < limit) found.push({ at: r.at, factor: r.factors[0] });
+          if (list.length > 1) open.push(list.slice(1));
+        } else open.push(...split(list));
+      }
+      found.sort((a, b) => a.at - b.at);
+      return { found, tipping, whole: !open.length, ...counted };
+    }
+    return { soonest, under };
   }
   // for a shape: what each element's squeeze, for each newton of it, gives of the energy the frame's stiffness takes
   function squeezeWork(x) {

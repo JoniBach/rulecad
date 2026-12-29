@@ -94,17 +94,18 @@ function casesTried(fm, targets) {
   return { now: distinct(fm.mixes), lasting: distinct(fm.lastingMixes), starts };
 }
 
-// Of these cases, the first of each lot that squeezes and pulls every element alike, in the frame with beams printed
-// (`axial`) and as drawn (`drawn`, by case): they buckle either frame alike. To a share of the largest force, as what a
-// load leaves by rounding in an element it does not reach is a share of the load
-function apart(cases, drawn) {
-  const seen = new Set(),
-    forces = (x) => [x.axial, drawn.get(x.cs)],
-    grain = 1e-8 * Math.max(...cases.flatMap((x) => forces(x).map((a) => Math.max(...a.map(Math.abs)))));
-  return cases.filter((x) => {
-    const key = JSON.stringify(forces(x).map((a) => a.map((v) => Math.round(v / grain))));
-    return !seen.has(key) && !!seen.add(key);
-  });
+// These cases in lots that squeeze and pull every element alike (`forcesOf` a case: every element's force, in each frame
+// that is judged), so that each of a lot buckles the frame alike. To a share of the largest force, as what a load leaves
+// by rounding in an element it does not reach is a share of the load
+function alike(cases, forcesOf) {
+  const lots = new Map(),
+    grain = 1e-8 * Math.max(...cases.flatMap((x) => forcesOf(x).map((a) => Math.max(...a.map(Math.abs)))));
+  for (const x of cases) {
+    const key = JSON.stringify(forcesOf(x).map((a) => a.map((v) => Math.round(v / grain))));
+    if (lots.has(key)) lots.get(key).push(x);
+    else lots.set(key, [x]);
+  }
+  return [...lots.values()];
 }
 
 // each of those cases with its solve in a frame: `read(cs, res, sum)`
@@ -201,7 +202,7 @@ const alongOf = (b, ctx) => ({
   limit: ctx.limitFor(b, null),
 });
 
-// How many cases the frame's buckling is solved in one by one, where as drawn it already buckles under twice its load
+// How many cases the frame as drawn is solved in one by one, where it already buckles under twice its load
 const MOST_SOLVED = 64;
 
 const sagKey = (t, cs) => `${t.what}|${cs.label}${cs.lasting ? '|lasting' : ''}`;
@@ -234,57 +235,73 @@ function drawnSags(fm, ctx, targets, tried) {
 }
 
 // The whole frame's first buckling factor, as frame.buckling's second finding solves it (each element in four, for the
-// bow), in the case of a list that buckles it soonest: `soonest(cases)` gives that case's place in the list, the factor
-// and the beam that moves most. The factor is null where the frame tips over before it buckles, with the places of the
-// cases that tip it (`tipping`), and the whole is null where nothing is found (no compression, or a solve that fails)
+// bow), in the case of a list that buckles it soonest: `soonest(cases, shares)` gives that case, the factor and the beam
+// that moves most, each case taken at its share of its loads (all of them where none is given). `lost` says that some
+// cases have no factor: they tip the frame over before it buckles, and are left out. The factor is null where nothing is
+// found at all (no compression, or a solve that fails)
 function frameBuckling(model, parts) {
   let solver = null;
-  return (cases) => {
-    const w = solvable(() => {
+  const solve = (cases, shares) =>
+    solvable(() => {
       solver ??= solveFrame(subdivide(model, 4)).combine(parts);
-      return solver.soonest(cases.map((x) => x.sum));
+      return solver.soonest(
+        cases.map((x) => {
+          const share = shares?.get(x.cs) ?? 1;
+          return share === 1
+            ? x.sum
+            : Object.fromEntries(Object.entries(x.sum).map(([k, times]) => [k, times * share]));
+        }),
+      );
     });
-    if (!w) return null;
-    if (w.tipped || !(w.factors[0] > 0)) return { at: w.at, factor: null, lead: null, tipping: w.tipping ?? [w.at] };
-    const lead = Object.entries(w.modes[0].shape).reduce((p, q) =>
-      Math.hypot(...q[1].slice(0, 3)) > Math.hypot(...p[1].slice(0, 3)) ? q : p,
-    );
-    return { at: w.at, factor: w.factors[0], lead: lead[0].split(/[.@#/]/)[0] };
+  return (cases, shares) => {
+    let left = cases,
+      lost = false;
+    while (left.length) {
+      const w = solve(left, shares);
+      if (!w) break;
+      if (w.tipping) {
+        const tips = new Set(w.tipping);
+        left = left.filter((_, i) => !tips.has(i));
+        lost = true;
+        continue;
+      }
+      const lead = Object.entries(w.modes[0].shape).reduce((p, q) =>
+        Math.hypot(...q[1].slice(0, 3)) > Math.hypot(...p[1].slice(0, 3)) ? q : p,
+      );
+      return { of: left[w.at], factor: w.factors[0], lead: lead[0].split(/[.@#/]/)[0], lost };
+    }
+    return { of: null, factor: null, lead: null, lost: true };
   };
 }
-// The frame's buckling with beams printed in the case with the least margin: its factor (`soonest`) against `wanted`, or
-// against the frame as drawn (`drawnIn`) in the same case where that already buckles sooner. A margin is never less than
-// the factor over `wanted`. So the cases are taken as they buckle the frame, the soonest first, until the least margin is
-// no more than that: no case left can be worse. After MOST_SOLVED of them those left are held to `wanted`, with the last
-// one's factor, which none of them is under. A case that tips the frame over has no factor, nor has any where the solve
-// fails: `lost` says that there is one
-function worstBuckling(cases, soonest, drawnIn, wanted) {
-  const marginOf = (q) => q.factor / q.held;
-  let left = cases,
-    worst = null,
-    lost = false;
-  const take = (q) => {
-    if (!worst || marginOf(q) < marginOf(worst)) worst = q;
-  };
-  for (let solved = 1; left.length; solved++) {
-    const w = soonest(left);
-    if (!w) return { worst, lost: lost || !worst };
-    if (!w.factor) {
-      lost = true;
-      const tips = new Set(w.tipping);
-      left = left.filter((_, i) => !tips.has(i));
-      continue;
-    }
-    const x = left[w.at],
-      drawn = drawnIn(x),
-      missed = drawn != null && drawn < wanted,
-      whole = { factor: w.factor, lead: w.lead, axial: x.axial, held: wanted, drawn: null };
-    take(missed ? { ...whole, held: drawn / (1 + DRAWN_SLACK), drawn } : whole);
-    if (solved >= MOST_SOLVED) take(whole);
-    if (marginOf(worst) <= marginOf(whole)) break;
-    left = left.filter((_, i) => i !== w.at);
-  }
-  return { worst, lost };
+// The frame as drawn in each case that buckles it under `wanted`: its factor there, for MOST_SOLVED lots of cases at the
+// most. A case past those is not in the list, and a printed beam is held to `wanted` in it, which is the more
+function drawnUnder(model, parts, lots, wanted) {
+  const under = new Map(),
+    r = solvable(() =>
+      solveFrame(subdivide(model, 4))
+        .combine(parts)
+        .under(
+          lots.map(([first]) => first.sum),
+          wanted,
+          { most: MOST_SOLVED },
+        ),
+    );
+  for (const { at, factor } of r?.found ?? []) for (const x of lots[at]) under.set(x.cs, factor);
+  return under;
+}
+// The frame's buckling with beams printed (`soonest`) in the case with the least margin: its factor against `wanted`, or
+// against the frame as drawn in the same case where that already buckles sooner (`under`), within DRAWN_SLACK of it. A
+// factor against less is the factor under so much less of the load, so the least margin is of the case that buckles the
+// frame soonest once each has its share
+function worstBuckling(cases, soonest, under, wanted) {
+  const heldTo = (drawn) => (drawn === undefined ? wanted : drawn / (1 + DRAWN_SLACK)),
+    shares = new Map([...under].map(([cs, drawn]) => [cs, heldTo(drawn) / wanted])),
+    w = soonest(cases, shares);
+  if (!w.factor) return { worst: null, lost: true };
+  const drawn = under.get(w.of.cs),
+    held = heldTo(drawn),
+    worst = { factor: (w.factor * held) / wanted, lead: w.lead, axial: w.of.axial, held, drawn: drawn ?? null };
+  return { worst, lost: w.lost };
 }
 // a solve's result, or null where the frame cannot be solved so
 function solvable(solve) {
@@ -360,7 +377,12 @@ function evaluate(s, fm, ctx, cands, targets, tried, drawn, bk) {
   // the one that squeezes it most: another can squeeze it less, or pull it, and buckle the frame far sooner
   let whole = null;
   const buckled = () =>
-    (whole ??= worstBuckling(apart(every, bk.axial), frameBuckling(model, tried.now.parts), bk.drawn, margin));
+    (whole ??= worstBuckling(
+      alike(every, (x) => [x.axial, bk.axial.get(x.cs)]).map(([first]) => first),
+      frameBuckling(model, tried.now.parts),
+      bk.under(),
+      margin,
+    ));
   // how hard a case squeezes a beam (under 0: it pulls it)
   const squeezeOf = (b, axial) =>
     model.elements.reduce((t, e, i) => (e.of === b.id ? Math.max(t, -axial[i]) : t), -Infinity);
@@ -516,17 +538,19 @@ export function printableCheck(s, fm, f, ctx) {
     cache = new Map(),
     tried = casesTried(fm, targets),
     drawn = drawnSags(fm, ctx, targets, tried);
-  // the frame as drawn, its buckling in a case, solved once each: a printed beam is not blamed for a frame that
-  // already buckles sooner than twice its load
-  const drawnBuckling = new Map(),
-    drawnSoonest = frameBuckling(fm.model, tried.now.parts),
-    bk = {
-      axial: drawn.axial,
-      drawn: (x) => {
-        if (!drawnBuckling.has(x.cs.label)) drawnBuckling.set(x.cs.label, drawnSoonest([x])?.factor);
-        return drawnBuckling.get(x.cs.label);
-      },
-    };
+  // the frame as drawn, in each case that already buckles it sooner than twice its load, solved once: a printed beam is
+  // not blamed for that
+  let under = null;
+  const bk = {
+    axial: drawn.axial,
+    under: () =>
+      (under ??= drawnUnder(
+        fm.model,
+        tried.now.parts,
+        alike(tried.now.list, (x) => [drawn.axial.get(x.cs)]),
+        ctx.margin,
+      )),
+  };
   for (const b of fm.beams.values()) {
     let pick = null,
       why = null;
