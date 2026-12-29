@@ -148,8 +148,8 @@ const STATICS_OPTIONS = ['loads', 'gravity', 'masses', 'samples'],
   BUCKLING_OPTIONS = ['count', 'loads', 'gravity', 'masses'],
   MODES_OPTIONS = ['count', 'masses'],
   PART_OPTIONS = ['loads', 'gravity', 'masses'];
-// two buckling factors this close (as a share) are the same one: the solve itself settles no nearer than some millionths
-const SAME = 1e-6;
+// two buckling factors this close (as a share) are the same one
+const SAME = 1e-9;
 // what rounding leaves of a load in a force it does not reach, as a share of the load (a few billionths, through the
 // stiffest springs a frame's joins have)
 const ROUNDING = 1e-8;

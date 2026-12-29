@@ -283,8 +283,8 @@ sums at once, and for each element the most that any of them squeezes it. Where 
 under every one of them, and one test has ruled them all out. Where it does not, the list is cut in two at the element
 that tells most, and each half is tested. A sum left by itself is solved. The sum to solve next is the one that comes to
 the most in the shape of the worst so far (Rayleigh's quotient), so the worst is met within a few solves. Sums that
-squeeze every element alike (loads that only bend the frame) are judged once. Two factors within a millionth of each
-other count as the same (a solve settles no nearer), and the first in the list is given.
+squeeze every element alike (loads that only bend the frame) are judged once. Two factors within a billionth of each
+other count as the same, and the first in the list is given.
 
 **Units.** mm, N, MPa, rad, N·mm; springs in N/mm and N·mm/rad; masses in kg, densities in g/cm³, gravity in N/kg;
 frequencies in Hz. In the modal solve stiffness is N/mm and mass kg. A newton is a kg·m/s² and lengths are mm, so
