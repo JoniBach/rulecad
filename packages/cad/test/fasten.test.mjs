@@ -543,10 +543,10 @@ test("fasten: seats and ends read from the parts: a counterbore on an insert, a 
       'each nut lies in its slot, flats to the walls',
     );
     // a tightening torque is held against what the head sits on, and the washer that brings it within is named; with it, it passes.
-    // Past half what the thread strips at (0.09 N m for 5 mm of PLA pilot, 2.8 mm as printed) the washer is not named:
+    // Past half what the thread strips at (0.08 N m for 5 mm of PLA pilot, 2.8 mm as printed) the washer is not named:
     // the torque is
-    write({ fasten: { torque: 0.09 } });
-    r = check(); // (0.09 N m clamps with 150 N: 14.2 MPa under the head, on its 5.07 mm bearing face, within PLA's 35)
+    write({ fasten: { torque: 0.08 } });
+    r = check(); // (0.08 N m clamps with 133.3 N: 12.6 MPa under the head, on its 5.07 mm bearing face, within PLA's 31)
     assert.deepEqual(r.fails, []);
     write({ fasten: { torque: 0.45 } });
     r = check();
@@ -557,9 +557,9 @@ test("fasten: seats and ends read from the parts: a counterbore on an insert, a 
       crushed.text,
       /at 0\.45 N m the screw clamps with 750 N: 7\d(\.\d)? MPa under the head on pla, whose strength/,
     );
-    assert.match(crushed.text, /The seat takes 3[67]\d N \(0\.22 N m\)/);
-    assert.match(crushed.text, /strips at about 30[78] N, an estimate: tighten to 0\.09 N m at most, half that$/);
-    // and 750 N is past what the pilot strips at (307.5 N, issue #710): fasten.torque fails
+    assert.match(crushed.text, /The seat takes 3[23]\d N \(0\.2 N m\)/);
+    assert.match(crushed.text, /strips at about 27[23] N, an estimate: tighten to 0\.08 N m at most, half that$/);
+    // and 750 N is past what the pilot strips at (272.3 N, issue #710): fasten.torque fails
     assert.equal(r.of('fasten.torque')[0].level, 'fail', r.of('fasten.torque')[0].text);
     write({ base: { end: 'trap' }, fasten: { torque: 0.45 } });
     r = check(); // (into a steel nut: the seat alone, and the washer brings it within)
@@ -570,7 +570,7 @@ test("fasten: seats and ends read from the parts: a counterbore on an insert, a 
       washered.text,
       /The M3 washer, 7 mm across, brings it to 2\d(\.\d)? MPa, within its strength but more than half/,
     );
-    assert.match(washered.text, /so it still warns: give "washer": true and tighten to 0\.3 N m at most$/);
+    assert.match(washered.text, /so it still warns: give "washer": true and tighten to 0\.26 N m at most$/);
     write({ fasten: { torque: 0.45, washer: true } });
     r = check(); // (the washer brings the seat within; the pilot's thread still strips at that torque)
     assert.deepEqual(r.fails, ['fasten.torque']);

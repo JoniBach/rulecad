@@ -922,7 +922,7 @@ test('a kit of fittings alone for a named profile (examples/bench fittings/kit-2
     // sized for
     assert.match(
       r.findings.find((x) => x.code === 'carrier.hold' && /^carrier-1:/.test(x.text)).text,
-      /each nut holds about 579 N/,
+      /each nut holds about 520 N/,
     );
     assert.equal(r.findings.filter((x) => x.code === 'carrier.printable' && x.level === 'pass').length, 8);
     assert.match(
