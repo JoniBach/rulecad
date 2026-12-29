@@ -284,8 +284,8 @@
    {
     "level": "warn",
     "code": "lamina.across",
-    "text": "pawl: pushed 1.0 N across the plane at (46.0, -4.0) (the hand's pull 15° off the plane), it moves 0.31 mm out of the plane, its guides' play included: it flexes out of the plane, more than the print gap. Trap it across the plane (a guide or a bridge), or stiffen what holds it",
-    "values": "3e940f62423dbffc6bea7081a9db80e08762447389776e71f8bb0bb3f57426cd"
+    "text": "pawl: pushed 1.0 N across the plane at (46.0, 4.0) (the hand's pull 15° off the plane), it moves 0.37 mm out of the plane, its guides' play included: it flexes out of the plane, more than the print gap. Trap it across the plane (a guide or a bridge), or stiffen what holds it",
+    "values": "17bc077f2dc9956f857c386e1d44797ab9ce655f9f091c19ceb93d148b1468ca"
    },
    {
     "level": "pass",

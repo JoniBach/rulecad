@@ -8,7 +8,7 @@ the system on the way to the disc launcher.
   rounded click leaf. Its force rises to 1.48 N, then falls 29% as the bumps pass: the click. Every flexure stays
   within its strain limit, with its real peak checked by finite elements, and is stopped by the frame before it
   breaks. Its check warns of two things still to put right: the stem has an arm narrower than 3 mm tied on at one end
-  only, which bends under load, and pushed 1 N across the plane (a finger 15° off it) the stem moves 0.56 mm out of
+  only, which bends under load, and pushed 1 N across the plane (a finger 15° off it) the stem moves 0.70 mm out of
   the plane, more than the print gap, as nothing traps it across the plane yet. `npx cad check mechanisms/key`,
   `npx cad animate mechanisms/key`.
 - **`wave`: a wave spring.** Legs across, joined by round U-bends, squashed in a channel by a plunger. Pressed 8 mm it
