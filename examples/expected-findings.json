@@ -1083,7 +1083,7 @@
         {
           "code": "lamina.across",
           "level": "warn",
-          "reason": "pushed 1 N across the plane the key's stem moves 0.56 mm out of it, more than the print gap, as nothing traps it across the plane; the mechanisms README says so, still to put right"
+          "reason": "pushed 1 N across the plane the key's stem moves 0.70 mm out of it, more than the print gap, as nothing traps it across the plane; the mechanisms README says so, still to put right"
         },
         {
           "code": "lamina.rigid",

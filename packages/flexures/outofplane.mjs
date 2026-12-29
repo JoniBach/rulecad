@@ -20,6 +20,20 @@ import { solve } from '@rulecad/fea/geom'; // (Gaussian elimination with partial
  * @internal
  */
 export function outOfPlane(sys, { nu = 0.38, loads = [], springs = [] }) {
+  return acrossThePlane(sys, { nu })({ loads, springs });
+}
+
+/**
+ * The same for many pushes of one system: made once, then called with each push's loads and springs. Those act on the
+ * bodies alone, never on a node inside a flexure, so the nodes are solved for once, each by how the bodies move (T), and
+ * what is left (R) is the bodies' own stiffness, three unknowns each. It is the same solve, with nothing left out: a
+ * push then costs a few bodies' worth, not every node's, however many times its contacts are gone round.
+ * @param {ReturnType<import('./beams.mjs').beamSystem>} sys at rest
+ * @param {{ nu?: number }} [o]
+ * @returns {(push: { loads?: { body: string, at: number[], force: number }[], springs?: { body: string, at: number[], k: number, gap?: number, to?: string }[] }) => ReturnType<typeof outOfPlane>}
+ * @internal
+ */
+export function acrossThePlane(sys, { nu = 0.38 } = {}) {
   // The unknowns: [w, rx, ry] for each moving body, then each node inside a flexure
   const index = new Map();
   let n = 0;
@@ -28,12 +42,12 @@ export function outOfPlane(sys, { nu = 0.38, loads = [], springs = [] }) {
       index.set(b, n);
       n += 3;
     }
+  const m = n; // (the bodies' unknowns come first)
   for (const nd of sys.nodes) {
     index.set(nd, n);
     n += 3;
   }
-  const K = new Float64Array(n * n),
-    f = new Float64Array(n);
+  const K = new Float64Array(n * n);
   // An end's rows: its [w, θ along the element, θ across it] in terms of the unknowns, as [dof, coefficient] lists
   const rowsOf = (end, a) => {
     const c = Math.cos(a),
@@ -114,71 +128,101 @@ export function outOfPlane(sys, { nu = 0.38, loads = [], springs = [] }) {
       [i + 2, -ox],
     ];
   };
-  for (const L of loads) {
-    const r = bodyRows(L.body, L.at);
-    if (r) for (const [i, c] of r) f[i] += L.force * c;
-  }
   // A body joined to nothing that holds it across the plane would float: a whisper of stiffness keeps the solve well posed
   const diag = Math.max(1e-12, ...Array.from({ length: n }, (_, i) => Math.abs(K[i * n + i])));
   for (let i = 0; i < n; i++) K[i * n + i] += diag * 1e-12;
-  // What holds a body across the plane (a guide, a bridge) has play: it only pushes back once the body has moved across
-  // its `gap`, and only the way it was pushed (a spring with a gap, one-sided: a contact). Solved for which are touching,
-  // again until that settles
-  // (a spring may hold a body to another, not the frame: a pin's cap and floor hold what turns on it to what it's on)
-  const rows = springs.map((s) => {
-      const a = bodyRows(s.body, s.at),
-        b = s.to ? bodyRows(s.to, s.at) : null;
-      return a && b ? [...a, ...b.map(([i, c]) => [i, -c])] : a || (b && b.map(([i, c]) => [i, -c]));
-    }),
-    side = springs.map(() => 0);
-  const lift = (x, r) => (r ? r.reduce((a, [i, c]) => a + c * x[i], 0) : 0);
-  let x = null;
-  for (let round = 0; round < 30; round++) {
-    const A = Float64Array.from(K),
-      b = Float64Array.from(f);
-    springs.forEach((s, k) => {
-      const r = rows[k];
-      if (!r || (s.gap > 0 && !side[k])) return;
-      const sg = s.gap > 0 ? side[k] : 0;
-      for (const [i, ci] of r) {
-        for (const [j, cj] of r) A[i * n + j] += s.k * ci * cj;
-        b[i] += s.k * sg * (s.gap || 0) * ci;
-      }
-    });
-    x = solve(A, b, n, { overwrite: true }) || new Float64Array(n);
-    let changed = false;
-    springs.forEach((s, k) => {
-      if (!(s.gap > 0) || !rows[k]) return;
-      const w = lift(x, rows[k]);
-      if (side[k] && (w - side[k] * s.gap) * side[k] < 0) {
-        side[k] = 0;
-        changed = true;
-      } // pulled off it: not touching
-      else if (!side[k] && Math.abs(w) > s.gap) {
-        side[k] = Math.sign(w);
-        changed = true;
-      } // across its play: touching
-    });
-    if (!changed) break;
+  // The nodes, by how the bodies move: nothing pushes on a node, so Knn xn = -Knb xb, and xn = T xb. A flexure's nodes
+  // are numbered along it, so Knn is a narrow band. The bodies' own stiffness is then R = Kbb + Kbn T
+  const q = n - m,
+    Knn = new Float64Array(q * q),
+    Knb = new Float64Array(q * m);
+  let band = 0;
+  for (let i = 0; i < q; i++) {
+    for (let j = 0; j < m; j++) Knb[i * m + j] = -K[(m + i) * n + j];
+    for (let j = 0; j < q; j++) {
+      const k = K[(m + i) * n + m + j];
+      if (!k) continue;
+      Knn[i * q + j] = k;
+      band = Math.max(band, Math.abs(i - j));
+    }
   }
-  const bodies = Object.fromEntries(
-    Object.values(sys.body)
-      .filter((b) => !b.fixed)
-      .map((b) => {
-        const i = index.get(b);
-        return [b.name, [x[i], x[i + 1], x[i + 2]]];
+  const T = solve(Knn, Knb, q, { m, band, overwrite: true }),
+    R = new Float64Array(m * m);
+  if (T)
+    for (let i = 0; i < m; i++)
+      for (let j = 0; j < m; j++) {
+        let k = K[i * n + j];
+        for (let l = 0; l < q; l++) k += K[i * n + m + l] * T[l * m + j];
+        R[i * m + j] = k;
+      }
+  return ({ loads = [], springs = [] }) => {
+    const f = new Float64Array(m);
+    for (const L of loads) {
+      const r = bodyRows(L.body, L.at);
+      if (r) for (const [i, c] of r) f[i] += L.force * c;
+    }
+    // What holds a body across the plane (a guide, a bridge) has play: it only pushes back once the body has moved across
+    // its `gap`, and only the way it was pushed (a spring with a gap, one-sided: a contact). Solved for which are touching,
+    // again until that settles
+    // (a spring may hold a body to another, not the frame: a pin's cap and floor hold what turns on it to what it's on)
+    const rows = springs.map((s) => {
+        const a = bodyRows(s.body, s.at),
+          b = s.to ? bodyRows(s.to, s.at) : null;
+        return a && b ? [...a, ...b.map(([i, c]) => [i, -c])] : a || (b && b.map(([i, c]) => [i, -c]));
       }),
-  );
-  const nodes = Object.fromEntries(sys.nodes.map((nd) => [nd.dof, x[index.get(nd)]]));
-  const most = (beam) =>
-    Math.max(0, ...sys.nodes.filter((nd) => !beam || nd.beam === beam).map((nd) => Math.abs(x[index.get(nd)])));
-  return {
-    bodies,
-    nodes,
-    most,
-    lift: (name, p) => {
-      const r = bodyRows(name, p);
-      return r ? r.reduce((a, [i, c]) => a + c * x[i], 0) : 0;
-    },
+      side = springs.map(() => 0);
+    const lift = (x, r) => (r ? r.reduce((a, [i, c]) => a + c * x[i], 0) : 0);
+    let xb = new Float64Array(m);
+    for (let round = 0; round < 30; round++) {
+      const A = Float64Array.from(R),
+        b = Float64Array.from(f);
+      springs.forEach((s, k) => {
+        const r = rows[k];
+        if (!r || (s.gap > 0 && !side[k])) return;
+        const sg = s.gap > 0 ? side[k] : 0;
+        for (const [i, ci] of r) {
+          for (const [j, cj] of r) A[i * m + j] += s.k * ci * cj;
+          b[i] += s.k * sg * (s.gap || 0) * ci;
+        }
+      });
+      xb = (T && solve(A, b, m, { overwrite: true })) || new Float64Array(m);
+      let changed = false;
+      springs.forEach((s, k) => {
+        if (!(s.gap > 0) || !rows[k]) return;
+        const w = lift(xb, rows[k]);
+        if (side[k] && (w - side[k] * s.gap) * side[k] < 0) {
+          side[k] = 0;
+          changed = true;
+        } // pulled off it: not touching
+        else if (!side[k] && Math.abs(w) > s.gap) {
+          side[k] = Math.sign(w);
+          changed = true;
+        } // across its play: touching
+      });
+      if (!changed) break;
+    }
+    const x = new Float64Array(n);
+    x.set(xb);
+    if (T) for (let i = 0; i < q; i++) for (let j = 0; j < m; j++) x[m + i] += T[i * m + j] * xb[j];
+    const bodies = Object.fromEntries(
+      Object.values(sys.body)
+        .filter((b) => !b.fixed)
+        .map((b) => {
+          const i = index.get(b);
+          return [b.name, [x[i], x[i + 1], x[i + 2]]];
+        }),
+    );
+    const nodes = Object.fromEntries(sys.nodes.map((nd) => [nd.dof, x[index.get(nd)]]));
+    const most = (beam) =>
+      Math.max(0, ...sys.nodes.filter((nd) => !beam || nd.beam === beam).map((nd) => Math.abs(x[index.get(nd)])));
+    return {
+      bodies,
+      nodes,
+      most,
+      lift: (name, p) => {
+        const r = bodyRows(name, p);
+        return r ? r.reduce((a, [i, c]) => a + c * x[i], 0) : 0;
+      },
+    };
   };
 }
