@@ -626,11 +626,6 @@
       "count": 1
     }
   },
-  "packages/pcb/footprints.mjs": {
-    "no-shadow": {
-      "count": 2
-    }
-  },
   "packages/pcb/keyboard.mjs": {
     "complexity": {
       "count": 1

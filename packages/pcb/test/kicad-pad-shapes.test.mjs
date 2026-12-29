@@ -10,7 +10,7 @@ import { outputs, sameCircuit, solids } from '@rulecad/pcb';
 const mod = (pads) =>
   `(footprint "Test" (layer "F.Cu")\n${pads}\n  (fp_line (start -4 -4) (end 4 4) (layer "F.CrtYd"))\n)`;
 const board = (parts) => ({ center: { x: 0, y: 0 }, width: 30, height: 30, thickness: 1.6, track: 0.25, parts });
-const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-6, `${what}: ${a}, not ${b}`);
+const near = (a, b, what, tol = 1e-6) => assert.ok(Math.abs(a - b) < tol, `${what}: ${a}, not ${b}`);
 
 test('an SMD pad turned 30 degrees gets a paste opening, in the circuit and in the paste Gerber', async () => {
   const data = fromKicad(mod('  (pad "1" smd rect (at 1 0.5 30) (size 2 1) (layers "F.Cu" "F.Paste" "F.Mask"))'));
@@ -109,6 +109,23 @@ test('clone: a turned SMD pad gets paste, a square header pad stays square', asy
   assert.equal(sq.shape, 'circular_hole_with_rect_pad');
   assert.equal(sq.rect_border_radius, 0);
   assert.equal(holes.find((e) => e.port_hints?.[1] === 'pin2')?.shape, 'circle', 'the round pad stays round');
+});
+
+test('clone: a surface pad on a part at 45 degrees keeps its round copper and its corners', async () => {
+  // (they were squares and rectangles with square corners, turned, their corners out past the copper of the source)
+  const text = KICAD.replace(/\(footprint "R:R_0603"[\s\S]*?\n {2}\(footprint/, (r) =>
+    r
+      .replaceAll(' 30)', ' 45)')
+      .replace('smd rect (at -0.8 0 45) (size 0.8 0.9)', 'smd circle (at -0.8 0 45) (size 0.8 0.8)')
+      .replace('smd rect (at 0.8 0 45) (size 0.8 0.9)', 'smd oval (at 0.8 0 45) (size 0.6 1.4)'),
+  );
+  const k = clone(fromKicadPcb(text)),
+    json = await render({ outline: k.outline, thickness: 1.6, track: 0.2, parts: k.parts, nets: {} });
+  const [round, oval] = json.filter((e) => e.type === 'pcb_smtpad');
+  assert.deepEqual([round.shape, round.radius], ['circle', 0.4]);
+  // the oval's ends are round: no point of it is past half its length, 0.7 mm, from its centre
+  const far = oval.points.map((p) => Math.hypot(p.x - 0.8 * Math.SQRT1_2, p.y - 0.8 * Math.SQRT1_2));
+  near(Math.max(...far), 0.7, "the oval's half length", 1e-3);
 });
 
 // A USB socket as KiCad's library draws some: a surface pad whose copper is set off its place (KiCad writes that as a
