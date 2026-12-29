@@ -201,11 +201,8 @@ const alongOf = (b, ctx) => ({
   limit: ctx.limitFor(b, null),
 });
 
-// Two cases squeeze a beam alike within this share of the squeeze. A load that does not reach the beam still moves its
-// figure by rounding, by millionths where the load is hundreds of times the squeeze
-const ALIKE = 1e-3;
-// How many of them a beam's buckling is solved in, where the frame as drawn already buckles under twice its load
-const MOST_ALIKE = 64;
+// How many cases the frame's buckling is solved in one by one, where as drawn it already buckles under twice its load
+const MOST_SOLVED = 64;
 
 const sagKey = (t, cs) => `${t.what}|${cs.label}${cs.lasting ? '|lasting' : ''}`;
 
@@ -238,8 +235,8 @@ function drawnSags(fm, ctx, targets, tried) {
 
 // The whole frame's first buckling factor, as frame.buckling's second finding solves it (each element in four, for the
 // bow), in the case of a list that buckles it soonest: `soonest(cases)` gives that case's place in the list, the factor
-// and the beam that moves most. The factor is null where the frame tips over before it buckles, and the whole is null
-// where nothing is found (no compression, or a solve that fails)
+// and the beam that moves most. The factor is null where the frame tips over before it buckles, with the places of the
+// cases that tip it (`tipping`), and the whole is null where nothing is found (no compression, or a solve that fails)
 function frameBuckling(model, parts) {
   let solver = null;
   return (cases) => {
@@ -248,40 +245,46 @@ function frameBuckling(model, parts) {
       return solver.soonest(cases.map((x) => x.sum));
     });
     if (!w) return null;
-    if (w.tipped || !(w.factors[0] > 0)) return { at: w.at, factor: null, lead: null };
+    if (w.tipped || !(w.factors[0] > 0)) return { at: w.at, factor: null, lead: null, tipping: w.tipping ?? [w.at] };
     const lead = Object.entries(w.modes[0].shape).reduce((p, q) =>
       Math.hypot(...q[1].slice(0, 3)) > Math.hypot(...p[1].slice(0, 3)) ? q : p,
     );
     return { at: w.at, factor: w.factors[0], lead: lead[0].split(/[.@#/]/)[0] };
   };
 }
-// Of the cases that squeeze a beam alike, its buckling in the one with the least margin: the printed frame's factor
-// (`soonest`) against `wanted`, or against the frame as drawn (`drawnIn`) in the same case where that already buckles
-// sooner. A margin is never less than the factor over `wanted`, so where the case that buckles soonest is held to that,
-// no other is worse. Else each is solved; past MOST_ALIKE of them the soonest is held to `wanted` all the same, which is
-// no more than the least margin. `sway` is what the beam is held to where a factor is not found
-function worstBuckling(alike, soonest, drawnIn, wanted, sway) {
-  const marginOf = (q) => q.factor / q.held,
-    judged = (x, w) => {
-      if (!w?.factor) return { ...sway, case: x.cs.label };
-      const drawn = drawnIn(x),
-        missed = drawn != null && drawn < wanted;
-      return {
-        factor: w.factor,
-        lead: w.lead,
-        held: missed ? drawn / (1 + DRAWN_SLACK) : wanted,
-        drawn: missed ? drawn : null,
-        case: x.cs.label,
-      };
-    };
-  const w = soonest(alike),
-    first = judged(alike[w?.at ?? 0], w);
-  if (!w || (first.held === wanted && !first.sway)) return first;
-  if (alike.length > MOST_ALIKE && w.factor) return { ...first, held: wanted, drawn: null };
-  return alike
-    .slice(0, MOST_ALIKE)
-    .map((x) => judged(x, soonest([x])))
-    .reduce((p, q) => (marginOf(q) < marginOf(p) ? q : p), first);
+// The frame's buckling with beams printed in the case with the least margin: its factor (`soonest`) against `wanted`, or
+// against the frame as drawn (`drawnIn`) in the same case where that already buckles sooner. A margin is never less than
+// the factor over `wanted`. So the cases are taken as they buckle the frame, the soonest first, until the least margin is
+// no more than that: no case left can be worse. After MOST_SOLVED of them those left are held to `wanted`, with the last
+// one's factor, which none of them is under. A case that tips the frame over has no factor, nor has any where the solve
+// fails: `lost` says that there is one
+function worstBuckling(cases, soonest, drawnIn, wanted) {
+  const marginOf = (q) => q.factor / q.held;
+  let left = cases,
+    worst = null,
+    lost = false;
+  const take = (q) => {
+    if (!worst || marginOf(q) < marginOf(worst)) worst = q;
+  };
+  for (let solved = 1; left.length; solved++) {
+    const w = soonest(left);
+    if (!w) return { worst, lost: lost || !worst };
+    if (!w.factor) {
+      lost = true;
+      const tips = new Set(w.tipping);
+      left = left.filter((_, i) => !tips.has(i));
+      continue;
+    }
+    const x = left[w.at],
+      drawn = drawnIn(x),
+      missed = drawn != null && drawn < wanted,
+      whole = { factor: w.factor, lead: w.lead, axial: x.axial, held: wanted, drawn: null };
+    take(missed ? { ...whole, held: drawn / (1 + DRAWN_SLACK), drawn } : whole);
+    if (solved >= MOST_SOLVED) take(whole);
+    if (marginOf(worst) <= marginOf(whole)) break;
+    left = left.filter((_, i) => i !== w.at);
+  }
+  return { worst, lost };
 }
 // a solve's result, or null where the frame cannot be solved so
 function solvable(solve) {
@@ -297,8 +300,8 @@ function solvable(solve) {
 /**
  * Every margin of a frame with these beams printed, each 1 where it just holds: the sags against their limits (and
  * each printed beam along its length), as it creeps too (under the loads that last); per printed beam its stress, the
- * whole frame's buckling factor in the case that squeezes it most, and its sustained stress; and the lowest mode
- * against the task's moves.
+ * whole frame's buckling factor in the case with the least margin, and its sustained stress; and the lowest mode against
+ * the task's moves.
  */
 function evaluate(s, fm, ctx, cands, targets, tried, drawn, bk) {
   const down = fm.down,
@@ -333,13 +336,14 @@ function evaluate(s, fm, ctx, cands, targets, tried, drawn, bk) {
       if (!creepSag || x.margin < creepSag.margin) creepSag = x;
     }
   });
-  const per = new Map(cands.map((c) => [c.b.id, { stress: 0, compression: 0, case: null, squeezed: [] }]));
+  const per = new Map(cands.map((c) => [c.b.id, { stress: 0, compression: 0, case: null }])),
+    every = [];
   eachCase(model, tried.now, tried.starts, (cs, res, sum) => {
     for (const t of all) {
       const x = sagAgainst(t, res, cs);
       if (!def || x.margin < def.margin) def = x;
     }
-    const axial = res.elements.map((e) => e.axial);
+    every.push({ cs, sum, axial: res.elements.map((e) => e.axial) });
     for (const e of res.elements) {
       const p = per.get(e.of);
       if (!p) continue;
@@ -349,15 +353,17 @@ function evaluate(s, fm, ctx, cands, targets, tried, drawn, bk) {
         p.case = cs.label;
       }
       if (-e.axial > p.compression) p.compression = -e.axial;
-      // (only a case that squeezes it about as much as any so far can be among the most)
-      if (!(-e.axial >= p.compression * (1 - ALIKE) && p.compression > 0)) continue;
-      if (p.squeezed.at(-1)?.cs !== cs) p.squeezed.push({ cs, sum, axial, by: -e.axial });
-      else p.squeezed.at(-1).by = Math.max(p.squeezed.at(-1).by, -e.axial);
     }
   });
-  // the whole frame's buckling with these beams printed, in the case that squeezes each most (as frame.buckling's
-  // second finding solves the frame as drawn), against the frame as drawn in the same case
-  const soonest = frameBuckling(model, tried.now.parts);
+  // the whole frame's buckling with these beams printed (as frame.buckling's second finding solves the frame as drawn),
+  // against the frame as drawn in the same case. Every case is judged for each beam that any of them squeezes, not only
+  // the one that squeezes it most: another can squeeze it less, or pull it, and buckle the frame far sooner
+  let whole = null;
+  const buckled = () =>
+    (whole ??= worstBuckling(apart(every, bk.axial), frameBuckling(model, tried.now.parts), bk.drawn, margin));
+  // how hard a case squeezes a beam (under 0: it pulls it)
+  const squeezeOf = (b, axial) =>
+    model.elements.reduce((t, e, i) => (e.of === b.id ? Math.max(t, -axial[i]) : t), -Infinity);
   let freq = null;
   const moves = ctx.excitesOf(s).filter((x) => x.kind === 'move');
   if (moves.length) {
@@ -373,15 +379,16 @@ function evaluate(s, fm, ctx, cands, targets, tried, drawn, bk) {
     const p = per.get(c.b.id),
       I = Math.min(c.section.Iy, c.section.Iz),
       Pcr = (Math.PI ** 2 * c.E * I) / c.b.L ** 2;
-    // the frame's factor where it is found; where it is not (the solve fails, or the frame tips as drawn), Euler's load
-    // with an end free to sway, twice the beam's length: the cautious one
-    const sway = { factor: Pcr / 4 / p.compression, lead: null, held: margin, drawn: null, sway: true };
-    const alike = () =>
-      apart(
-        p.squeezed.filter((x) => x.by >= p.compression * (1 - ALIKE)),
-        bk.axial,
-      );
-    const buckle = p.compression > 1e-9 ? worstBuckling(alike(), soonest, bk.drawn, margin, sway) : null;
+    // the frame's factor where it is found; where a case has none (the solve fails, or the frame tips over), Euler's load
+    // with an end free to sway, twice the beam's length: the cautious one. The least margin of the two
+    const buckledWith = () => {
+      const { worst, lost } = buckled(),
+        sway = { factor: Pcr / 4 / p.compression, by: p.compression, held: margin, drawn: null, sway: true };
+      return lost && !(worst && worst.factor / worst.held <= sway.factor / sway.held)
+        ? sway
+        : { ...worst, by: squeezeOf(c.b, worst.axial) };
+    };
+    const buckle = p.compression > 1e-9 ? buckledWith() : null;
     const m = {
       deflection: def?.margin ?? Infinity,
       creepSag: creepSag?.margin ?? Infinity,
@@ -456,9 +463,12 @@ function sayMargin(r, k) {
     const how = q.sway
       ? `the whole frame's buckling is not found, so it is taken free to sway at one end, at a quarter of Euler's load with both ends pinned`
       : `the whole frame with it printed buckles at ${n3(q.factor, 2)} times its load${q.lead && q.lead !== r.c.b.id ? `, ${q.lead} moving most` : ''}`;
+    const along =
+      q.by >= 0.05
+        ? `: about ${n3(q.factor * q.by, 0)} N along it against its ${n3(q.by, 1)} N`
+        : ', in a case that hardly squeezes it itself, if at all';
     return (
-      `${x(m)} on buckling (${how}: about ${n3(q.factor * r.compression, 0)} N along it against ` +
-      `its ${n3(r.compression, 1)} N, ${wanted}; Euler's load for it alone, both ends pinned, is ` +
+      `${x(m)} on buckling (${how}${along}, ${wanted}; Euler's load for it alone, both ends pinned, is ` +
       `${n3(r.euler, 0)} N)`
     );
   }

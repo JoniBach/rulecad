@@ -77,6 +77,16 @@ const turned = (l, k) => ({
 });
 // a sum's loads, all said at once, as one solve takes them
 const whole = (parts, sum) => Object.entries(sum).flatMap(([p, k]) => parts[p].loads.map((l) => turned(l, k)));
+// the first buckling factor under every sum, each solved by itself (none where nothing is squeezed)
+const eachByItself = (f, parts, sums) =>
+  sums.map((sum) => {
+    try {
+      return f.buckling({ loads: whole(parts, sum) }).factors[0] ?? Infinity;
+    } catch (e) {
+      assert.equal(e.code, 'fea.frame.compression');
+      return Infinity;
+    }
+  });
 
 // two results alike, figure by figure, each to a share of the largest of its kind (so that 0 is asked no more than that)
 function alike(got, want, what) {
@@ -117,15 +127,7 @@ test('the mix that buckles a frame soonest is found among 64 with few solves, an
     const { model, parts, sums } = loaded(seed, seed % 4 ? 4 : 6),
       f = frame(subdivide(model, 2)),
       w = f.combine(parts).soonest(sums);
-    // every mix solved by itself
-    const factors = sums.map((sum) => {
-        try {
-          return f.buckling({ loads: whole(parts, sum) }).factors[0];
-        } catch (e) {
-          assert.equal(e.code, 'fea.frame.compression');
-          return Infinity;
-        }
-      }),
+    const factors = eachByItself(f, parts, sums),
       least = Math.min(...factors);
     relClose(w.factors[0], least, 1e-5, `seed ${seed}: the least of ${sums.length} factors`);
     assert.equal(w.factors[0], factors[w.at], `seed ${seed}: to the last digit what buckling() gives for that mix`);
@@ -179,6 +181,14 @@ test('a mix that tips the frame over is the soonest, and with nothing squeezed t
     { up: 1, push: -1 },
   ]);
   assert.deepEqual([w.at, w.factors, w.tipped.length > 0], [1, [0], true]);
+  // every sum that tips it is named, one for each way they squeeze it
+  const all = c.soonest([
+    { up: -1, push: -1 },
+    { up: 1, push: 1 },
+    { up: 1, push: -1 },
+    { up: -1, push: -1 },
+  ]);
+  assert.deepEqual([all.at, all.tipping], [0, [0, 2]]);
   assert.equal(c.soonest([{ up: 1, push: 1 }]), null);
   assert.equal(c.soonest([]), null);
   // a sum that moves the frame where nothing holds it is refused, as its loads said together are
@@ -187,6 +197,44 @@ test('a mix that tips the frame over is the soonest, and with nothing squeezed t
     () => side.statics({ side: 1 }),
     (e) => e.code === 'fea.frame.mechanism' && e.driven === true,
   );
+});
+
+test('of a frame that hangs from its pins, the mix that buckles it soonest is found too: a way the loads hold up is no way a test may pass over', () => {
+  // two posts pinned at their tops, a thin rail between their feet, weights on it, and three loads that each act either
+  // way. The frame swings about its pins, held up by the weights, and buckles as it swings
+  const post = bar(14, 18),
+    rail = bar(6),
+    el = (id, a, b, { section, material }) => ({ id, a, b, section, material }),
+    f = frame(
+      subdivide(
+        {
+          nodes: { A: [0, 0, 0], D: [400, 0, 0], B: [0, 0, -220], C: [400, 0, -220], m: [160, 0, -220] },
+          elements: [
+            el('z1', 'A', 'B', post),
+            el('x1', 'B', 'm', rail),
+            el('x2', 'm', 'C', rail),
+            el('z2', 'D', 'C', post),
+          ],
+          supports: { A: 'pinned', D: 'pinned' },
+          loose: 'hold',
+        },
+        2,
+      ),
+    ),
+    at = (node, ...force) => ({ node, force });
+  assert.ok(f.loose.length, 'the frame is loose about its pins');
+  for (const push of [27, 50, 100]) {
+    const parts = {
+        weights: { loads: [at('m', 0, 0, -60), at('B', 0, 0, -35)] },
+        p: { loads: [at('C', -push, 0, -11)] },
+        q: { loads: [at('C', -push, 0, -7)] },
+        r: { loads: [at('m', -7, 0, -2)] },
+      },
+      sums = [1, -1].flatMap((p) => [1, -1].flatMap((q) => [1, -1].map((r) => ({ weights: 1, p, q, r })))),
+      w = f.combine(parts).soonest(sums),
+      least = Math.min(...eachByItself(f, parts, sums));
+    relClose(w.factors[0], least, 1e-5, `pushed by ${push} N: mix ${w.at}`);
+  }
 });
 
 const limits = {

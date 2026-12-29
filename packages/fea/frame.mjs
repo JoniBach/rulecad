@@ -1082,9 +1082,10 @@ const condensedLoad = (el, fb) => {
  *   Each figure is worked out when it is first read
  * @property {(sums: Record<string, number>[], o?: { from?: number }) => null | { at: number, factors: number[],
  *   modes: BucklingMode[], tipped?: { node: string, freedom: string }[], rests?: { node: string, freedom: string }[],
- *   solves: number, tests: number }} soonest the sum that buckles the frame soonest (`at`, its place in the list; the
+ *   tipping?: number[], solves: number, tests: number }} soonest the sum that buckles the frame soonest (`at`, its place in the list; the
  *   first of those that come to the same), and its first factor, what buckling() gives for its loads; null where no
- *   sum squeezes anything. solves: how many sums were solved for their factor; tests: how many tests of many at once
+ *   sum squeezes anything. tipping: where a sum tips the frame over (a factor of 0), the places of all that do, one
+ *   for each way they squeeze it. solves: how many sums were solved for their factor; tests: how many tests of many at once
  *   showed that the rest come to no less. from: the sum to try first (0), a good guess saving work
  */
 /**
@@ -1249,7 +1250,7 @@ export function frame(model, o = {}) {
     }
     const s = most > 1e-9 * turn * span0 ? 1 / most : 1 / (turn * span0);
     for (let q = 0; q < n; q++) v[q] *= s;
-    return { ...loose[k], v };
+    return { ...loose[k], v, pivot: i };
   });
   // the loads (as the free freedoms' forces) that move the frame where it is held only by the hold: refused by name
   const driven = (p) => {
@@ -1652,11 +1653,13 @@ export function frame(model, o = {}) {
   // share of its loads, before anything buckles, and the factor is 0. A way the loads leave alone (B v = 0) does not
   // change the factors: each shape has one copy with the held freedom at 0, of the same energies, so the hold is
   // exact. A way the loads hold up (vᵀ B v < 0, a frame hanging from its pins) is stiffer held than it is: the
-  // factors are then at most the true ones' upper bound, and the ways are named as `rests`.
+  // factors are then at most the true ones' upper bound, and the ways are named as `rests`. alone: the pivots of the
+  // ways the loads leave alone.
   function leanedOn(B) {
     const tipped = [],
-      rests = [];
-    if (!ways.length) return { tipped, rests };
+      rests = [],
+      alone = [];
+    if (!ways.length) return { tipped, rests, alone };
     let bmax = 0;
     for (let i = 0; i < n; i++) bmax = Math.max(bmax, Math.abs(B.v[diagonal(B, i)]));
     for (const w of ways) {
@@ -1672,8 +1675,9 @@ export function frame(model, o = {}) {
       const tol = 1e-6 * bmax * vv;
       if (g > tol || (g >= -tol && Math.sqrt(bb) > 1e-6 * bmax * Math.sqrt(vv))) tipped.push(w);
       else if (g < -tol) rests.push({ node: w.node, freedom: w.freedom });
+      else alone.push(w.pivot);
     }
-    return { tipped, rests };
+    return { tipped, rests, alone };
   }
 
   // K φ = λ B φ, B = −Kg, for the smallest λ above 0. B is indefinite: with the loads reversed, whatever is in
@@ -1836,6 +1840,10 @@ export function frame(model, o = {}) {
   //   shape's slope, squared), so more squeeze in any element never makes a frame buckle later. So the test is put to the
   //   most any of them squeezes each element: where that passes, each of them does. Where it does not, they are split in
   //   two by the element that tells them most apart, down to a sum by itself, which is then solved in full.
+  // - Where the frame is held only by the hold (leanedOn), a pivot may fail in the test only at a way these loads leave
+  //   alone: that pivot is 0 at any λ, and holding it changes no factor. At a way the loads hold up, K − λ B has a pivot
+  //   of its own, and its failing is the frame buckling: a frame that hangs from its pins swings as it buckles. Where the
+  //   most of them all leans the frame over, they are split.
   // - To have a small λ from the start, it climbs first. In the shape x the frame has just been found to buckle into, a
   //   sum's factor is no more than xᵀ K x / xᵀ B x, which is read for every sum at once: the sum with the least is solved
   //   next, for as long as that comes under the least factor so far.
@@ -1856,12 +1864,11 @@ export function frame(model, o = {}) {
   function soonestOf(sums, added, from) {
     const axials = sums.map((sum) => axialOf(refuseUnheld(added(sum)))),
       left = apart(axials);
-    if (ways.length)
-      for (const i of left)
-        if (leanedOn(leaning(axials[i])).tipped.length) {
-          const { factors, modes, more } = buckled(axials[i], 1);
-          return { at: i, factors, modes, ...more, solves: 1, tests: 0 };
-        }
+    const tipping = ways.length ? [...left].filter((i) => leanedOn(leaning(axials[i])).tipped.length) : [];
+    if (tipping.length) {
+      const { factors, modes, more } = buckled(axials[tipping[0]], 1);
+      return { at: tipping[0], factors, modes, ...more, tipping, solves: 1, tests: 0 };
+    }
     let best = null,
       solves = 0,
       tests = 0;
@@ -1894,8 +1901,11 @@ export function frame(model, o = {}) {
     const ruledOut = (list) => {
       const worst = axials[list[0]].slice();
       for (const i of list) for (let e = 0; e < worst.length; e++) worst[e] = Math.min(worst[e], axials[i][e]);
+      const B = leaning(worst),
+        { tipped, alone } = leanedOn(B);
+      if (tipped.length) return false;
       tests++;
-      return !!shiftedBy(leaning(worst), best.factors[0] * (1 - SAME), factor.loose);
+      return !!shiftedBy(B, best.factors[0] * (1 - SAME), alone);
     };
     const split = (list) => {
       let by = { wide: -1, at: 0, e: 0 };

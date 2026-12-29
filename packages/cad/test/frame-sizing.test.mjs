@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { workspace, BIN, runNode } from './helpers.mjs';
+import { byCode } from '../../../test/assert.mjs';
+import { workspace, BIN, runNode, write as writeTo } from './helpers.mjs';
 
 test('generated frames: a box asked for by its inside size expands into beams one profile width shorter at each butting end, checks clean with its joins and feet, changes every length with the profile, and writes out to edit by hand', () => {
   const { ws, cad, done } = workspace();
@@ -877,6 +878,69 @@ test('frame sizing: loads on joints that may each act either way are each solved
     assert.ok(solves.loads * 10 <= cases, said);
     assert.ok(solves.buckling <= tried * 8, said);
     assert.ok(solves.buckling + solves.tests <= tried * 80, said);
+  } finally {
+    done();
+  }
+});
+
+test("frame sizing: a frame that hangs from its pins is not called sized where a mix of its joints' loads buckles it under the limit", () => {
+  const { ws, done } = workspace();
+  try {
+    // two short posts pinned at their tops, a rail between them with 10 kg on it, and a slide on each that pushes either
+    // way. The whole frame buckles at 1.6 times its load, swinging about its pins, where twice is asked
+    const beam = { profile: '2020-misumi-hfs5' },
+      slide = (id, item, z, axis) => ({
+        id: `slide-${id}`,
+        type: 'prismatic',
+        parent: { item, at: [0, 0, z], axis },
+        child: { item: id, at: [0, 0, 0], axis: [0, 0, 1] },
+        min: 0,
+        max: 5,
+      });
+    writeTo(ws, 'projects/frame/project.json', { name: 'frame', material: 'PLA', objects: [] });
+    writeTo(ws, 'projects/frame/assemblies/hung.json', {
+      title: 'Hung',
+      kind: 'fit',
+      items: [
+        { id: 'z1', beam, from: [0, 0, 0], to: [0, 0, 131] },
+        { id: 'z2', beam, from: [588, 0, 0], to: [588, 0, 131] },
+        { id: 'x1', beam, from: [10, 0, 35], to: [578, 0, 35] },
+        ...['p', 'q', 'r'].map((id) => ({ id, beam: { ...beam, length: 30 } })),
+      ],
+      joints: [slide('p', 'z2', 33, [1, 0, 0]), slide('q', 'z1', 96, [1, 0, 0]), slide('r', 'x1', 323, [0, 0, 1])],
+      joins: [
+        { kind: 'blind', a: 'x1.a', b: 'z1.back@35' },
+        { kind: 'blind', a: 'x1.b', b: 'z2.front@35' },
+      ],
+      loads: [
+        { joint: 'slide-p', force: 434 },
+        { joint: 'slide-q', force: 103 },
+        { joint: 'slide-r', force: 370 },
+        { mass: 10, at: 'x1.top@50%' },
+      ],
+      frame: {
+        supports: { 'z1.b': 'pinned', 'z2.b': 'pinned' },
+        limit: 60,
+        size: { profiles: ['2020-misumi-hfs5'], limits: { deflection: 60, stress: 1, buckling: 2 } },
+      },
+    });
+    const found = JSON.parse(
+      runNode(
+        'the hung frame checked by the library',
+        [
+          '--input-type=module',
+          '-e',
+          `const { buildAssembly, checkAssembly } = await import(${JSON.stringify(pathToFileURL(path.join(path.dirname(BIN), '../lib/assembly.mjs')).href)});
+          console.log(JSON.stringify(checkAssembly(await buildAssembly('frame/hung')).filter((f) => /^frame[.]/.test(f.code))));`,
+        ],
+        { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+      ),
+    );
+    const [size] = byCode(found, 'frame.size'),
+      [, whole] = byCode(found, 'frame.buckling');
+    assert.ok(whole.values.factor < 1.7, whole.text);
+    assert.equal(size.level, 'warn', size.text);
+    assert.match(size.text, /breaks buckling at frame 1\.2\d* times over/);
   } finally {
     done();
   }

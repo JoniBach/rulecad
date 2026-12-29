@@ -247,3 +247,47 @@ test('a post tried printed has the least margin of the ways a load that does not
     done();
   }
 });
+
+test('a post tried printed is held to the mix of loads that buckles the frame soonest, not to the one that squeezes the post most', () => {
+  const { ws, done } = workspace();
+  try {
+    // a tall post fixed at its foot, an arm joined to its side and pinned at its far end, and two slides on the arm: a
+    // small one that pushes aslant and squeezes the post a little, and a large one along the arm that hardly reaches the
+    // post and buckles the frame when it squeezes the arm
+    const beam = { profile: '2020-misumi-hfs5' },
+      slide = (id, z, axis) => ({
+        id: `slide-${id}`,
+        type: 'prismatic',
+        parent: { item: 'x1', at: [0, 0, z], axis },
+        child: { item: id, at: [0, 0, 0], axis: [0, 0, 1] },
+        min: 0,
+        max: 6,
+      });
+    const r = probed(ws, {
+      arm: {
+        title: 'Post and arm',
+        kind: 'fit',
+        items: [
+          { id: 'z1', beam, from: [0, 0, 0], to: [0, 0, 834] },
+          { id: 'x1', beam, from: [10, 0, 599], to: [540, 0, 599] },
+          { id: 's', beam: { ...beam, length: 30 } },
+          { id: 't', beam: { ...beam, length: 30 } },
+        ],
+        joints: [slide('s', 266, [0.25, -0.6, -0.76]), slide('t', 332, [0, 0, 1])],
+        joins: [{ kind: 'blind', a: 'x1.a', b: 'z1.back@599' }],
+        loads: [
+          { joint: 'slide-s', force: 14 },
+          { joint: 'slide-t', force: 2010 },
+        ],
+        frame: { supports: { 'z1.a': 'fixed', 'x1.b': 'pinned' }, printed: 'pla' },
+      },
+    });
+    const post = byCode(r.arm, 'beam.printable').find((x) => x.refs.beam === 'z1');
+    // with the post printed the frame falls at about a quarter of its load: twice is wanted
+    assert.equal(post.refs.printable, false, post.text);
+    assert.equal(post.refs.governs, 'buckling', post.text);
+    assert.ok(post.values.margins.buckling < 0.2, post.text);
+  } finally {
+    done();
+  }
+});
