@@ -33,14 +33,14 @@ test('a generated box on castor plates for a 100 x 40 mm M6 castor builds and ch
     assert.deepEqual(seats.map((x) => x.refs.item).sort(), ['foot-z1', 'foot-z2', 'foot-z3', 'foot-z4']);
     for (const s of seats) {
       assert.equal(s.level, 'pass', s.text);
-      assert.deepEqual([s.values.count, s.values.length, s.values.washer, s.values.torque], [4, 25, true, 1.63]); // half the washer's seat at PLA's 35 MPa
+      assert.deepEqual([s.values.count, s.values.length, s.values.washer, s.values.torque], [4, 25, true, 1.44]); // half the washer's seat at PLA's 31 MPa
       assert.match(s.text, /four M6x25 cap bolts hold the castor/);
     }
-    // its plate's margin is the long lever's: 40 mm over its 54 mm depth, 11 mm thick (sized for 250 N: 4.59 MPa, 8.49
+    // its plate's margin is the long lever's: 40 mm over its 54 mm depth, 11.4 mm thick (sized for 250 N: 4.27 MPa, 8.19
     // times under PLA's), judged at the frame's reaction at its end, half of it on each pair of bolts (#378)
     const margin = findings.find((x) => x.code === 'fitting.margin' && x.refs?.item === 'foot-z1'),
       F = margin.values.load,
-      want = 39 / ((6 * (F / 2) * 40) / (54 * 11 * 11));
+      want = 35 / ((6 * (F / 2) * 40) / (54 * 11.4 * 11.4));
     assert.ok(F > 0 && F < 250, `the cart's own reaction, well under the default: ${margin.text}`);
     assert.ok(Math.abs(margin.values.margin - want) < 0.05 * want, margin.text);
     // (with frame.rack's 20 N push at the top, the far side's share of its turning on each plate: #641)

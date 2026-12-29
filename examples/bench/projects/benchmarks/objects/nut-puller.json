@@ -11,7 +11,7 @@
   ],
   "engine": "manifold",
   "orientation": "Flat on the bed, either face down: one plain plate. One screw through it into the slot nut under test",
-  "description": "A tab screwed to one slot nut in the joint rig's base beam, with a hole at its end for a luggage scale's hook: pull along the slot until the nut slips, and read the scale. Its screw hole takes M5 and smaller; the plate is sized so the screw's shank bearing on it holds about twice a 50 kg luggage scale's top reading (load_margin, an M4 the smallest screw). MEASURE.md, row 37.",
+  "description": "A tab screwed to one slot nut in the joint rig's base beam, with a hole at its end for a luggage scale's hook: pull along the slot until the nut slips, and read the scale. Its screw hole takes M5 and smaller; the plate is sized so the screw's shank bearing on it holds 1.8 times a 50 kg luggage scale's top reading in PLA (load_margin, an M4 the smallest screw). MEASURE.md, row 37.",
   "variables": {
     "wide": {
       "value": "benchmarks.beam",
@@ -26,7 +26,7 @@
     "thick": {
       "value": "x1c.layer * 32",
       "unit": "mm",
-      "rule": "6.4 mm: what the smallest screw's shank bearing on the plate needs to hold about twice the scale's top reading (load_margin), and the thickness at which a sold M5x12 button screw engages a slot nut fully and stops short of the slot's floor"
+      "rule": "6.4 mm: the smallest screw's shank bearing on the plate holds 1.8 times the scale's top reading (load_margin), and a sold M5x12 button screw engages a slot nut fully and stops short of the slot's floor. Thicker would hold the twice the kit asks, and leave that screw less thread in the nut"
     },
     "hook": {
       "value": 8,
@@ -80,7 +80,7 @@
     },
     "load_margin": {
       "value": "min(pla.strength / bearing, pla.strength / tear, pla.strength * 0.577 / shear)",
-      "rule": "The weakest way the tab fails, over PLA's strength (shear at 0.577 of it, one over the square root of 3, von Mises; bearing taken at the strength itself, on the safe side): the kit asks about twice"
+      "rule": "The weakest way the tab fails, over PLA's strength (shear at 0.577 of it, one over the square root of 3, von Mises; bearing taken at the strength itself, on the safe side): the kit asks about twice, and this is a little under it"
     },
     "segments": {
       "value": "benchmarks.round",

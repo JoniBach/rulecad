@@ -15,14 +15,15 @@ await Promise.all(['fixings', 'frames', 'motors'].map(async (p) => (await import
 const want = DEFAULTS.load_margin.value;
 
 test("frames' seatLimit names the torques it did before seating() kept the margin", () => {
-  // [torque N·m, what the seat takes N, takes a full tightening, clamp N, a full tightening N], as on main before #751
+  // [torque N·m, what the seat takes N, takes a full tightening, clamp N, a full tightening N], as on main before #751; PLA's
+  // are those times 31/35, its strength across its layers by the newer edition of its maker's sheet (#1101)
   const held = {
-    'M3 cap pla': [0.11, 369.9, false, 183.333, 2188.4],
-    'M3 cap pla washer': [0.3, 1010.2, false, 500, 2188.4],
+    'M3 cap pla': [0.09, 327.6, false, 150, 2188.4],
+    'M3 cap pla washer': [0.26, 894.8, false, 433.333, 2188.4],
     'M3 cap petg': [0.07, 243.1, false, 116.667, 2188.4],
-    'M5 cap pla': [0.45, 910.5, false, 450, 6169.4],
-    'M5 cap pla washer': [0.94, 1886.8, false, 940, 6169.4],
-    'M5 button pla': [0.61, 1237.8, false, 610, 6169.4],
+    'M5 cap pla': [0.4, 806.4, false, 400, 6169.4],
+    'M5 cap pla washer': [0.83, 1671.2, false, 830, 6169.4],
+    'M5 button pla': [0.54, 1096.3, false, 540, 6169.4],
     'M5 button petg washer': [0.61, 1239.9, false, 610, 6169.4],
     // aluminium takes a full tightening bare: a castor plate's seat then needs no washer
     'M3 cap al6061': [0.87, 2916.6, true, 1450, 2188.4],
@@ -37,13 +38,13 @@ test("frames' seatLimit names the torques it did before seating() kept the margi
 test("the figures cad's seat check reads from seating() are what the seat takes at full strength", () => {
   // [limit MPa, bearing mm, area mm², force N, most, washer diameter mm]
   const held = {
-    'M3 cap pla': [35, 5.07, 10.57, 2188.4, { force: 369.9, torque: 222, washerForce: 1010.2, washerTorque: 606 }, 7],
+    'M3 cap pla': [31, 5.07, 10.57, 2188.4, { force: 327.6, torque: 197, washerForce: 894.8, washerTorque: 537 }, 7],
     'M5 button pla': [
-      35,
+      31,
       8.74,
       35.36,
       6169.4,
-      { force: 1237.8, torque: 1238, washerForce: 1886.8, washerTorque: 1887 },
+      { force: 1096.3, torque: 1096, washerForce: 1671.2, washerTorque: 1671 },
       10,
     ],
     'M5 cap petg': [

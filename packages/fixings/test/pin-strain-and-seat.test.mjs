@@ -5,6 +5,7 @@
 // chamfered or rounded off underneath.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { pinModel, seating } from '../fixings.mjs';
 import { load as loadFixings } from '@rulecad/fixings';
 import { relClose } from '../../../test/assert.mjs';
@@ -12,15 +13,15 @@ import { relClose } from '../../../test/assert.mjs';
 await loadFixings();
 
 const ring = (D, d) => (Math.PI / 4) * (D * D - d * d);
-// A split pin in PLA may strain 2.2 times its yield strain in one brief snap, the yield strain taken as strength over
-// modulus (fixings.snap_pin_brief, set from the launcher's fit test pins)
-const PLA = (2.2 * 39) / 2680;
+// A split pin in PLA may strain 3.2% in one brief snap (fixings.snap_pin_pla, set from the launcher's fit test pins)
+const PLA = 0.032;
+const PLA_SET = JSON.parse(fs.readFileSync(new URL('../../rules/pla.json', import.meta.url), 'utf8'));
 const strainOf = (p) => p.findings.find((f) => f.code === 'pin.strain');
 
 test('a snap pin bent past what PLA may take fails, naming the longest barb and the shortest slot that pass', () => {
   // By hand: 'snap pin 4x10 barb 0.8' on a 5.8 mm slot. The barb's lead rises 2 + 0.8 = 2.8 mm (45°), so each half is
   // an arm 5.8 - 2.8 = 3 mm long from the slot's end to the barb's widest point, and (4 - 1) / 2 = 1.5 mm thick; the
-  // 0.8 mm barb bends its root 3 × 1.5 × 0.8 / (2 × 3²) = 20%. PLA may take 2.2 × 39 / 2680 = 3.2%. The shortest slot
+  // 0.8 mm barb bends its root 3 × 1.5 × 0.8 / (2 × 3²) = 20%. PLA may take 3.2%. The shortest slot
   // for a 0.8 mm barb: an arm of √(3 × 1.5 × 0.8 / (2 × 0.032)) = 7.5 mm, plus the 2.8 mm lead, 10.3 mm. A smaller
   // barb shortens the arm too (the slot is given, so its end rises with the tip): y on an arm of 3.8 - y passes up to
   // 0.18 mm, 3 × 1.5 × 0.18 / (2 × 3.62²) = 3.09%.
@@ -71,12 +72,51 @@ test("a snap pin's strain is held to the pin's own plastic", () => {
   // PETG may strain 2.2 × 34 / 1810 = 4.13%: a 4x6 pin with a 0.4 mm barb on a 7.4 mm slot, an arm of 7.4 - 2.4 =
   // 5 mm, bends 3 × 1.5 × 0.4 / (2 × 5²) = 3.6%, over PLA's 3.2% and within PETG's
   assert.equal(strainOf(pinModel('snap pin 4x6', { slot: 7.4 })).level, 'fail');
-  assert.equal(strainOf(pinModel('snap pin 4x6', { slot: 7.4, pinMaterial: 'petg' })).level, 'pass');
+  const petg = strainOf(pinModel('snap pin 4x6', { slot: 7.4, pinMaterial: 'petg' }));
+  assert.equal(petg.level, 'pass');
+  relClose(petg.values.permissible, (2.2 * 34) / 1810, 0.005, "PETG's limit");
+  assert.match(petg.text, /fixings\.snap_pin_brief, 2\.2 times its yield strain/);
+});
+
+test("what a PLA snap pin may strain is what was tried, whatever edition of PLA's sheet the set was read from", () => {
+  // (a workspace keeps its own copy of the set: the old edition's 39 MPa over 2680 and the new one's 35 over 2580)
+  const pla = (strength, modulus) => ({
+    name: 'pla',
+    rules: { ...PLA_SET.rules, strength: { value: strength }, modulus: { value: modulus } },
+  });
+  for (const [s, e] of [
+    [39, 2680],
+    [35, 2580],
+    [50, 2000],
+  ]) {
+    // prettier-ignore
+    const f = strainOf(pinModel('snap pin 4x6', { pinMaterial: pla(s, e) }));
+    assert.equal(f.values.permissible, 0.032, `${s} over ${e}`);
+    assert.match(f.text, /fixings\.snap_pin_pla/);
+  }
+});
+
+test('a PLA measured to be weaker than the pins that were tried is held to its own strain, and a stronger one gains nothing', () => {
+  const pla = (strength, kind) => ({
+    name: 'pla',
+    rules: { ...PLA_SET.rules, strength: { value: strength, kind }, modulus: { value: 2580 } },
+  });
+  const f = (strength, kind) => strainOf(pinModel('snap pin 4x6', { pinMaterial: pla(strength, kind) }));
+  // 25 MPa over 2580: 2.2 × 25 / 2580 = 2.13%, under the 3.09% the default pin bends
+  const weak = f(25, 'measured');
+  relClose(weak.values.permissible, (2.2 * 25) / 2580, 0.005, 'a weak print');
+  assert.equal(weak.level, 'fail');
+  assert.match(weak.text, /fixings\.snap_pin_brief, 2\.2 times its yield strain/);
+  // 45 MPa would give 3.84%: no pin was tried past 3.1%, so the limit stays
+  assert.equal(f(45, 'measured').values.permissible, 0.032);
+  // and a figure off a sheet, or a guess, moves nothing
+  for (const kind of ['spec', 'estimate']) assert.equal(f(25, kind).values.permissible, 0.032, kind);
 });
 
 test('an M3 hexagon head at 500 N on PLA bears on its 4.57 mm face and fails, by a hand sum', () => {
   // ISO 4017's dw, min, 4.57 mm, round the 3.4 mm clearance hole drawn 3.5 mm: A = π/4 (4.57² - 3.5²) = 6.78 mm²,
-  // so 500 N is 73.7 MPa where PLA bears 39. Read across its 5.5 mm flats it was 14.14 mm² and 35.4 MPa: a pass.
+  // so 500 N is 73.7 MPa where PLA bears 31. Read across its 5.5 mm flats it was 14.14 mm² and 35.4 MPa, which
+  // passed when PLA was read at 39.
   const s = seating('M3', { head: 'hex', material: 'pla', force: 500 });
   relClose(s.area, ring(4.57, 3.5), 0.005, 'the hexagon seat');
   assert.equal(s.area, 6.78);

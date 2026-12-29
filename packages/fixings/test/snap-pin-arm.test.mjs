@@ -68,7 +68,7 @@ test("the default snap pin's strain by hand, and the pin the holds coupon prints
   );
   // the holds coupon's middle 4 mm pin: shaft 6, barb 0.4, its slot ending 1 mm above the foot (MEASURE.md row 40)
   const coupon = 6 - 1 + 0.4 + (2 + 0.4); // shaft - 1 + lip + rise, as holds-coupon.js draws it
-  relClose(snapPinModel({ diameter: 4, slot: coupon }, { E: 2680 }).arm, m.snap.arm, 1e-9, 'the coupon pin');
+  relClose(snapPinModel({ diameter: 4, slot: coupon }, { E: 2580 }).arm, m.snap.arm, 1e-9, 'the coupon pin');
 });
 
 test("a split pin is held to the strain the kit's printed pins took, and the fit test's pins pass on it", () => {
@@ -90,9 +90,9 @@ test("a split pin is held to the strain the kit's printed pins took, and the fit
     [c, 'C'],
   ])
     assert.equal(strainOf(p).level, 'pass', `pin ${name}: ${strainOf(p).text}`);
-  // PLA's split pin limit: 2.2 × 39 / 2680 = 3.2%, past the 1.02% an annular snap may take
-  relClose(strainOf(a).values.permissible, (2.2 * 39) / 2680, 0.005, 'the limit');
-  assert.match(strainOf(a).text, /fixings\.snap_pin_brief/);
+  // PLA's split pin limit: 3.2%, past the 0.95% an annular snap may take
+  relClose(strainOf(a).values.permissible, 0.032, 1e-9, 'the limit');
+  assert.match(strainOf(a).text, /fixings\.snap_pin_pla/);
   // and a pin bent past it fails: the holds coupon's 0.5 mm barb on the default pin, 3 × 1.5 × 0.5 / (2 × 5.5²) = 3.72%
   assert.equal(strainOf(pinModel('snap pin 4x6 barb 0.5')).level, 'fail');
 });
@@ -105,16 +105,16 @@ test('a slot that runs into the foot is refused by name: the halves would be joi
   );
   assert.throws(() => pinModel('snap pin 4x6', { slot: 12 }), /pinModel: the slot is 12 mm long/);
   assert.throws(
-    () => snapPinModel({ diameter: 4, length: 6, slot: 12 }, { E: 2680 }),
+    () => snapPinModel({ diameter: 4, length: 6, slot: 12 }, { E: 2580 }),
     /snapPinModel: the slot is 12 mm long/,
   );
   // a slot that ends at the foot's top is joined by the whole foot: drawn, its halves bend over the whole shaft
-  const flush = snapPinModel({ diameter: 4, length: 6, slot: 8.8 }, { E: 2680 });
+  const flush = snapPinModel({ diameter: 4, length: 6, slot: 8.8 }, { E: 2580 });
   relClose(flush.arm, 6.4, 1e-6, 'the arm on a slot down to the foot');
   // and one that stops in the barb leaves nothing to bend
-  assert.throws(() => snapPinModel({ diameter: 4, slot: 2 }, { E: 2680 }), /snapPinModel: the slot is 2 mm long/);
+  assert.throws(() => snapPinModel({ diameter: 4, slot: 2 }, { E: 2580 }), /snapPinModel: the slot is 2 mm long/);
   // snapPinModel needs the shaft's length to place the default slot
-  assert.throws(() => snapPinModel({ diameter: 4 }, { E: 2680 }), /snapPinModel: give the shaft's length/);
+  assert.throws(() => snapPinModel({ diameter: 4 }, { E: 2580 }), /snapPinModel: give the shaft's length/);
 });
 
 test("a pin whose given slot ends at the foot's top is checked, not refused, whether it passes or fails", () => {
@@ -141,5 +141,5 @@ test("a snap pin's push and pull rest on the pin's own plastic, not the part's (
     },
     [push, pull] = forces({ material: 'PETG', pinMaterial: 'PLA' });
   assert.deepEqual([push, pull], forces({ material: 'PLA' }), 'a PLA pin is as stiff in a PETG part as in a PLA one');
-  relClose(push / forces({ material: 'PETG' })[0], 2680 / 1810, 0.005, 'and stiffer than a PETG pin, as PLA is');
+  relClose(push / forces({ material: 'PETG' })[0], 2580 / 1810, 0.005, 'and stiffer than a PETG pin, as PLA is');
 });

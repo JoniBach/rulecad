@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { run, ok, replay, templateDesignsClean, CAD, SLOW, remove, runNode } from './helpers.mjs';
+import pla from '@rulecad/rules/pla.json' with { type: 'json' };
 
 test('the tutorial: every file and command in TUTORIAL.md works as written, in a workspace npm create rulecad makes', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tutorial-')),
@@ -456,6 +457,18 @@ test('the worked examples: every file and command in EXAMPLES.md works as writte
     else process.env.CAD_TRUSTED = trustedBefore;
     remove(root);
   }
+});
+
+test("docs: the worked examples hold the arm's printed spindle to PLA's strength in shear as the set gives it", () => {
+  const text = fs.readFileSync(fileURLToPath(new URL('./EXAMPLES.md', CAD)), 'utf8');
+  // by hand, 35 MPa over √3 = 20.2; the stall torque on a 10 mm shaft, 16 T / πd³: 3.8 N·m gives 19 MPa, 4.8 gives 24
+  const shear = String(Math.round(pla.rules.strength.value / Math.sqrt(3)));
+  assert.equal(shear, '20');
+  const held = [
+    ...text.matchAll(/\d+ MPa of shear in the spindle's printed 10 mm shaft, against PLA's (\d+)/g),
+    ...text.matchAll(/\d+ MPa, past PLA's (\d+): the shaft/g),
+  ].map((m) => m[1]);
+  assert.deepEqual(held, [shear, shear, shear]);
 });
 
 test('docs: the key a joint support takes to refine link.deflection is the one the finding names, in the schema, the worked examples and the changelog', () => {

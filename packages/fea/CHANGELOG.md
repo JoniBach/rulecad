@@ -2,6 +2,17 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.10.1: a refusal's stack starts at the function that refused
+
+### Fixed
+
+- The stack of an error made by `refuse` starts at the function that refused, not in `refuse` itself. A stack keeps ten
+  calls, so there is room for one more of the caller's (#1002).
+
+### Printed sizes that moved
+
+- None.
+
 ## 0.10.0: multigrid stays quick on grids that halve only once or twice; every export described; homepage on the docs site; long lines wrapped; the 1 mm defaults are written down; a written stability policy; a stopped worker thread's reason is never lost; a Web Worker entry
 
 ### Fixed

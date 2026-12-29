@@ -622,13 +622,13 @@ counts the inside at the infill's share, on a raster of the outline. Its stiffne
 | `beam.end` | Each end's insert or captive nut, against the room round it |
 
 Standing, a beam bends across its layers: on the material's `strength_z`, or 0.6 of its strength where it gives none
-(every kit plastic gives one: PETG's sheet 0.68 of its strength along the layers, PLA's 0.9).
+(every kit plastic gives one: PETG's sheet 0.68 of its strength along the layers, PLA's 0.89).
 
 A slot's lips and side walls are each checked at the strength the way their bending stress runs. A plate bends with
 its stress running from its root out across it. Lying down, a top slot's lips lie flat in the layers, so they bend
 along them, and its side walls stand up through the layers, so their stress runs up them, across the layers. The
-walls govern the kit's printed slots: `profile-2020-printed` holds 639 N on MISUMI's M4 drop-in in PLA (35 MPa
-across the layers), 6.4 times a 100 N pull.
+walls govern the kit's printed slots: `profile-2020-printed` holds 566 N on MISUMI's M4 drop-in in PLA (31 MPa
+across the layers), 5.7 times a 100 N pull.
 
 ### Creep, and the beam coupon's figures
 
@@ -926,7 +926,7 @@ await loadFrames(['profile-2020-misumi-hfs5', 'm10', 'm8', 'm6', 'm4', 'm3', 'sl
 
 const m = bracketModel('2020-misumi-hfs5')            // 100 N across beam a at its screw, by default
 m.thickness, m.leg, m.screwAt                          // 6.4, 24, 18.05 (mm)
-m.grams, m.margin, m.stiffness.linear                  // 6.71 g, 4.31 times under PLA's strength, 654 N/mm
+m.grams, m.margin, m.stiffness.linear                  // 6.6 g, 4.36 times under PLA's strength, 599 N/mm
 m.load.what                                            // '100 N across beam a at the upright's screw, 18.05 mm from the corner, ...'
 bracket(m)                                             // its solid, laid on its side to print
 bracket(m, { pose: 'fit' })                            // in its fitted frame
@@ -968,8 +968,8 @@ plastic under its head takes (`@rulecad/fixings`' `seating`), since a torque's c
 It is checked against the torque given (`{ torque: 0.4 }`, N·m, or `'seat'` for tightened to that most, as cad's
 fasten check and its build order tighten it, and cad gives), else the slot nut maker's figure where the nut's set
 gives one, and fails past it: MISUMI gives 6.8 N·m for its M5 slide-in nut, a figure for aluminium, which clamps an M5
-cap head on PLA at about 260 MPa, where the plastic takes 39, so the default bracket on a 2020 fails until its torque
-is given (0.45 N·m at most there).
+cap head on PLA at about 260 MPa, where the plastic takes 31, so the default bracket on a 2020 fails until its torque
+is given (0.4 N·m at most there).
 
 A fitting is sized no thicker than it is wide (`FITTING_DEFAULTS.thickest`). A load past what it then carries at twice
 its strength (5000 N on a 2020's bracket, 3000 N on its gusset) is a `fitting.load` failure: no printed fitting carries
@@ -1030,9 +1030,9 @@ await load(['profile-2020-misumi-hfs5', 'm10', 'm8', 'm6', 'm4', 'm3', 'slot_nut
 
 panelModel('acrylic', 3, { size: [367, 287] }).grams   // 376.02
 const c = panelClipModel('2020-misumi-hfs5', { sheet: 3 })
-c.height, c.edge, c.grams, c.margin                    // 4.4 mm, 6.5 mm, 1.53 g, 2.43 at 30 N
+c.height, c.edge, c.grams, c.margin                    // 4.4 mm, 6.5 mm, 1.51 g, 2.18 at 30 N
 const h = hingeModel('2020-misumi-hfs5', { sheet: 3 })
-h.standoff, h.axis, h.grams, h.margin                  // 10.2 mm, [-10, 13.2], 10.16 g for both leaves, 13.9 at 50 N
+h.standoff, h.axis, h.grams, h.margin                  // 10.2 mm, [-10, 13.2], 10 g for both leaves, 12.5 at 50 N
 ```
 
 Each part is sized from a named load by beam formulas (the formulas below) to about twice the margin, then made thick
@@ -1099,7 +1099,7 @@ m.holes.length, m.rail.end, m.travel        // 12 holes 25 mm apart, 12.5 mm fro
 guideFit(m, '2020-misumi-hfs5', { face: 'top', from: 50, beam: 400 }).nut.name   // slot-nut-6-misumi-m3-slide-in
 carriageMargin(m, { force: [0, 0, -20], moment: [0, 40, 0] }).level              // 'fail': 40 N m against MP 36.26
 railTerms(m, '2020-misumi-hfs5', { beam: 400 })   // parallelism, play, the beam's straightness and its sag, in mm
-railJigModel('2020-misumi-hfs5', { rail: 'rail-mgn12' }).grams                    // 7.65 g of PLA
+railJigModel('2020-misumi-hfs5', { rail: 'rail-mgn12' }).grams                    // 8.33 g of PLA
 ```
 
 - **Holes.** A rail cut to a length keeps as many holes as leave each end at least the counterbore's radius and
@@ -1363,7 +1363,7 @@ that starts under the plate, and an idler block that meets the rail or runs past
 Each foot is judged at a named load, `load` in newtons, the force down the beam onto it (`END_DEFAULTS.load`, 250 N,
 a quarter of a 100 kg machine, where none is given). A foot and a stacking foot bear on the smaller of their pad and
 the beam's own section, since the beam's end touches no more of the pad than that: a 2020 foot at 250 N bears on the
-beam's 182.49 mm², 1.37 MPa, 28.5 times under PLA's strength. A levelling foot on a bought stud bears on the stud's
+beam's 182.49 mm², 1.37 MPa, 25.5 times under PLA's strength. A levelling foot on a bought stud bears on the stud's
 nut, its hex seat less the stud's hole. A printed levelling foot's stem is bent by a tenth of the load across it, as
 on uneven ground; a castor plate is bent at the beam's edge, and is the one end part whose thickness is sized from the
 load.
@@ -1373,7 +1373,7 @@ and its `fitting.margin` (and a castor plate's `fitting.seat`) are said again, `
 does this for every printed foot under a frame it solves, at the largest downward reaction at the support it stands
 on over the frame's load cases, each alone and with the side push its racking check pushes the frame with at the top
 (the push its tipping check tips it with), and names the case and the push: a box carrying 400 kg on four printed M12
-levelling feet puts about 987 N on each, where the stem bends to 25 MPa, 1.56 times under PLA's strength, short of
+levelling feet puts about 987 N on each, where the stem bends to 25 MPa, 1.4 times under PLA's strength, short of
 the 2 times asked, and its 20 N push leans about 12 N more onto the feet on the far side. A foot placed by a point
 stands on the support nearest it, within 50 mm. Where no frame is solved, the margin says its load is the default, not
 the frame's. A castor plate under a frame heavier than it was drawn for says to give its fitting that load, so it is
@@ -1386,13 +1386,13 @@ import { load as loadFixings } from '@rulecad/fixings';
 await loadFrames(['profile-2020-misumi-hfs5']);
 await loadFixings(['m12']);
 
-footAt(levellingFootModel('2020-misumi-hfs5'), 987).margin   // 1.56: short of the 2× asked
+footAt(levellingFootModel('2020-misumi-hfs5'), 987).margin   // 1.4: short of the 2× asked
 footModel('2020-misumi-hfs5').bearing                       // { on: 'section', area: 182.488, pad: 505.118, section: 182.488 }
 ```
 
 Each part screwed into the end gives the most torque to tighten its screw to (finding `fitting.torque`): half what
 the plastic under the head takes, by `seating` of @rulecad/fixings, as cad's fasten check gives it (an M5 cap on a PLA
-foot: 0.45 N·m, the head bearing on its 8.03 mm face).
+foot: 0.4 N·m, the head bearing on its 8.03 mm face).
 
 A part screwed into the end says the tap the end needs (`ops`: `{ op: 'tap', at: 'a', thread: 'M5', depth: 18.5 }`,
 as a join's tap) and the screw sold that engages the aluminium and stops inside it. Where the end has several bores
@@ -1414,7 +1414,7 @@ await loadFrames(['profile-2020-misumi-hfs5'])
 const b = beamModel('2020-misumi-hfs5', { length: 300, ops: [{ op: 'access', at: 'front@30', thread: 'M5', through: 'beam' }, { op: 'tap', at: 'a' }] })
 const g = drillGuideModel(b, b.ops.findIndex((x) => x.op === 'access'))
 g.bush             // { drill: 5.3, diameter: 5.5, length: 10.6, at: [0, 30], within: 0.05, lean: 0.54, sheet: 30 }
-g.grams            // 11.96 g of PLA, 6.66 times under its load
+g.grams            // 11.77 g of PLA, 5.97 times under its load
 drillGuide(g, { pose: 'fit' })   // on the beam, in the beam's frame: its bore 30 mm from end a, where the sheet puts the hole
 tapGuideModel(b, b.ops.find((x) => x.op === 'tap')).lean            // 0.57°: the most the tap leans in its 10 mm bore
 lengthStopModel('2020-misumi-hfs5', 300).gauge                       // 2 pieces of 150 mm
@@ -1571,11 +1571,11 @@ printer's whole bridge, and its `nutTrap.printable` finding says so.
 
 | Carrier | Length | Clear of the slot | Holds (estimate) | Grams (PLA) |
 |---|---|---|---|---|
-| M5 nut in MISUMI's 8 mm slot (HFS6-3030) | 13 mm | 0.2 mm | 624 N (the 1 mm over the nut) | 0.94 |
-| M4 nut in Rexroth's 8 mm slot (30x30) | 12 mm | 0.2 mm | 1529 N | 1.02 |
-| M3 nut in MISUMI's 6 mm slot (HFS5-2020), from its end | 11 mm | 0.2 mm | 579 N | 0.37 |
-| M3 insert in MISUMI's 8 mm slot | 12 mm | 0.2 mm | 618 N | 1.51 |
-| Four M5 nuts at 20 mm in MISUMI's 8 mm slot | 73 mm | 0.2 mm | 624 N each | 6.63 |
+| M5 nut in MISUMI's 8 mm slot (HFS6-3030) | 13 mm | 0.2 mm | 560 N (the 1 mm over the nut) | 0.94 |
+| M4 nut in Rexroth's 8 mm slot (30x30) | 12 mm | 0.2 mm | 1372 N | 1.02 |
+| M3 nut in MISUMI's 6 mm slot (HFS5-2020), from its end | 11 mm | 0.2 mm | 520 N | 0.37 |
+| M3 insert in MISUMI's 8 mm slot | 12 mm | 0.2 mm | 555 N | 1.51 |
+| Four M5 nuts at 20 mm in MISUMI's 8 mm slot | 73 mm | 0.2 mm | 560 N each | 6.63 |
 
 An M5 nut does not fit a carrier in a 6 mm slot (8 mm across its flats in a slot 5.6 mm deep once clear of it): it is
 refused, naming a smaller thread, an insert or a larger slot.

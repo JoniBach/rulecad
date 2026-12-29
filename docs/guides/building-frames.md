@@ -265,9 +265,9 @@ npx cad set frame/box frame.join.kind=bracket frame.join.fitting=printed frame.f
 ```
 
 (`"join": "blind"` stands for `{ "kind": "blind" }`, so it becomes `{ "kind": "bracket", "fitting": "printed" }`.) It
-checks, but warns that it racks 3.263 mm under a 20 N push at the top, against 0.95 mm, and works out what each cure
-would do, as a stiffness: one diagonal brace makes it 25 N/mm, four times what it is. The cheapest that brings it
-under the limit is gussets at the corners of one bay, which bring it to 0.925 mm. Then put the blind joins and the
+checks, but warns that it racks 3.391 mm under a 20 N push at the top, against 0.95 mm, and works out what each cure
+would do, as a stiffness: one diagonal brace makes it 24 N/mm, four times what it is. The cheapest that brings it
+under the limit is gussets at the corners of one bay, which bring it to 0.947 mm. Then put the blind joins and the
 levelling feet back, as the rest of this guide is about that box:
 
 ```sh

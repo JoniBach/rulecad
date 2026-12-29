@@ -135,7 +135,7 @@ test('optimising a problem: cad optimise draws it and caches it, a design builds
       }),
     );
     const light = cad('optimise', 'beam/light');
-    const peak = light.match(/peak stress [\d.]+ MPa, the limit 13 MPa(.*)\n/);
+    const peak = light.match(/peak stress [\d.]+ MPa, the limit 11\.7 MPa(.*)\n/);
     assert.ok(peak, light);
     if (peak[1])
       assert.match(
@@ -424,7 +424,7 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
     assert.match(out, /40 × 20 cells of 1 mm/);
     assert.doesNotMatch(out, /barely moves/);
     // A strain limit: the mechanism is checked against it at its push, with the push and travel that reach it
-    // (PLA: 39 MPa over 2680 MPa is 1.46%, so half of it is 0.73%, 19.5 MPa), given the steps to settle: at 40 the
+    // (PLA: 35 MPa over 2580 MPa is 1.36%, so half of it is 0.68%, 17.5 MPa), given the steps to settle: at 40 the
     // part as drawn is still in pieces, below
     const spec = JSON.parse(fs.readFileSync(path.join(project, 'problems', 'inverter.json'), 'utf8'));
     fs.writeFileSync(
@@ -434,7 +434,7 @@ test('a mechanism problem: cad optimise reports how far the output moves its way
     const strained = cad('optimise', 'mech/strained');
     assert.match(
       strained,
-      /peak stress [\d.]+ MPa at its input force \(strain [\d.]+%\), the limit 19\.5 MPa \(0\.728%\)/,
+      /peak stress [\d.]+ MPa at its input force \(strain [\d.]+%\), the limit 17\.5 MPa \(0\.678%\)/,
     );
     assert.match(strained, /: it reaches the limit at [\d.]+ N of push, its output then [\d.e-]+ mm along/);
     // The push and the travel are topopt's, by the larger of the peaks at the cells' centres and at the part's surface
@@ -1089,7 +1089,7 @@ test('a robust problem: cad optimise reports the design made a little thin and a
       input_spring: 0.268,
       output: { at: [39.5, 10], size: [1, 2], direction: [-1, 0], spring: 0.268 },
     };
-    // (PLA: 39 MPa over 2680 MPa is 1.46%; a tenth of it is 0.146%, 3.9 MPa)
+    // (PLA: 35 MPa over 2580 MPa is 1.36%; a tenth of it is 0.136%, 3.5 MPa)
     fs.writeFileSync(
       path.join(project, 'problems', 'robust.json'),
       JSON.stringify({ ...inverter, robust: true, strain: 'pla.strength / pla.modulus / 10' }),

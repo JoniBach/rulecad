@@ -113,7 +113,7 @@ test('a strain limit given as a percent is refused by name in every model', asyn
 
 test('a modulus given in GPa is refused by name in every model', async () => {
   for (const name of Object.keys(MODELS))
-    await refused(name, { E: 2.68, strainLimit: pla.strainLimit }, /E is in MPa: 2680 for PLA, not 2\.68/);
+    await refused(name, { E: 2.68, strainLimit: pla.strainLimit }, /E is in MPa: 2580 for PLA, not 2\.58/);
   // and one far out of range, either way
   await refused('fourBarModel', { E: 0.5, strainLimit: 0.3 }, /E is in MPa/);
   await refused('fourBarModel', { E: 2.68e6, strainLimit: 0.01 }, /E is in MPa/);
@@ -261,7 +261,7 @@ const MORE = {
 test('the sheet, cell, lattice and developable models, their findings and printable refuse the same wrong units', () => {
   for (const [name, run] of Object.entries(MORE)) {
     assert.throws(() => run({ E: 1810, strainLimit: 2 }), /strainLimit is a fraction: 0\.02 for 2%/, name);
-    assert.throws(() => run({ E: 1.81, strainLimit: petg.strainLimit }), /E is in MPa: 2680 for PLA, not 2\.68/, name);
+    assert.throws(() => run({ E: 1.81, strainLimit: petg.strainLimit }), /E is in MPa: 2580 for PLA, not 2\.58/, name);
     assert.doesNotThrow(() => run(petg), name);
   }
   // the findings read only the limit: a material given without E is still taken

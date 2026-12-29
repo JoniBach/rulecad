@@ -10,6 +10,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { workspace, CAD, SLOW, remove } from './helpers.mjs';
+import { load as loadFixings, magnetSeatModel } from '@rulecad/fixings';
+import pla from '@rulecad/rules/pla.json' with { type: 'json' };
 
 const TEMPLATE = fileURLToPath(new URL('../create-rulecad/template/', CAD)),
   COUPONS = fileURLToPath(new URL('./templates/coupons/', CAD)),
@@ -52,6 +54,24 @@ test("the coupons cad coupons adds are the bench's, file for file", () => {
   );
   assert.match(sheet, /cad measured printer\.pilot_m4=<figure>/);
   assert.match(sheet, /cad measured --export/);
+});
+
+test("the coupons' magnet row gives the wall's stress and PLA's strength as cad check does", async () => {
+  await loadFixings();
+  const wall = (magnet) =>
+    magnetSeatModel(magnet, { fit: 'press', material: 'pla' }).findings.find((f) => f.code === 'magnet.wall');
+  // by hand, p = E i / d / (1 + ν): 2580 × 0.1 / 8 / 1.36 = 23.7 MPa, and on 6 mm 2580 × 0.1 / 6 / 1.36 = 31.6
+  const [big, small] = ['disc magnet 8x3', 'disc magnet 6x3'].map((m) => Number(/([\d.]+) MPa/.exec(wall(m).text)[1]));
+  assert.deepEqual([big.toFixed(1), small.toFixed(1)], ['23.7', '31.6']);
+  for (const dir of [COUPONS, BENCH])
+    assert.ok(
+      fs
+        .readFileSync(path.join(dir, 'MEASURE.md'), 'utf8')
+        .includes(
+          `(${big.toFixed(1)} MPa for 8 × 3, ${small.toFixed(1)} MPa for 6 × 3, against ${pla.rules.strength.value})`,
+        ),
+      `${dir}: row 44`,
+    );
 });
 
 test('a fresh workspace adds the coupons, writes a figure back with no assembly, and exports it as a diff of the kit', () => {

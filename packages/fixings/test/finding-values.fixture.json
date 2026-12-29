@@ -4,23 +4,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 999.9,
+    "strip": 885.6,
     "area": 49.48,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": null
    },
-   "text": "an M3 screw 6 mm into pla strips its thread at about 999.9 N: a shear area of 49.48 mm² (0.875 π d Le) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M3 screw 6 mm into pla strips its thread at about 885.6 N: a shear area of 49.48 mm² (0.875 π d Le) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 999.9,
+    "strip": 885.6,
     "proof": 2917.9,
-    "margin": 0.34,
-    "depthFor": 17.5
+    "margin": 0.3,
+    "depthFor": 19.8
    },
-   "text": "the thread strips before the screw yields: 999.9 N is 0.34 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 17.5 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 885.6 N is 0.3 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 19.8 mm of thread would match the screw"
   }
  ],
  "stripping M3 6 mm PLA by its name in capitals": [
@@ -28,23 +28,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 999.9,
+    "strip": 885.6,
     "area": 49.48,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": null
    },
-   "text": "an M3 screw 6 mm into pla strips its thread at about 999.9 N: a shear area of 49.48 mm² (0.875 π d Le) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M3 screw 6 mm into pla strips its thread at about 885.6 N: a shear area of 49.48 mm² (0.875 π d Le) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 999.9,
+    "strip": 885.6,
     "proof": 2917.9,
-    "margin": 0.34,
-    "depthFor": 17.5
+    "margin": 0.3,
+    "depthFor": 19.8
    },
-   "text": "the thread strips before the screw yields: 999.9 N is 0.34 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 17.5 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 885.6 N is 0.3 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 19.8 mm of thread would match the screw"
   }
  ],
  "stripping M3 6 mm petg": [
@@ -172,23 +172,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 333.3,
+    "strip": 295.2,
     "area": 16.49,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": null
    },
-   "text": "an M3 screw 2 mm into pla strips its thread at about 333.3 N: a shear area of 16.49 mm² (0.875 π d Le) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M3 screw 2 mm into pla strips its thread at about 295.2 N: a shear area of 16.49 mm² (0.875 π d Le) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 333.3,
+    "strip": 295.2,
     "proof": 2917.9,
-    "margin": 0.11,
-    "depthFor": 17.5
+    "margin": 0.1,
+    "depthFor": 19.8
    },
-   "text": "the thread strips before the screw yields: 333.3 N is 0.11 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 17.5 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 295.2 N is 0.1 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 19.8 mm of thread would match the screw"
   }
  ],
  "stripping M3 20 mm al6061": [
@@ -220,23 +220,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 999.9,
+    "strip": 885.6,
     "area": 49.48,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": null
    },
-   "text": "an M3 screw 6 mm into pla strips its thread at about 999.9 N: a shear area of 49.48 mm² (0.875 π d Le) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M3 screw 6 mm into pla strips its thread at about 885.6 N: a shear area of 49.48 mm² (0.875 π d Le) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 999.9,
+    "strip": 885.6,
     "proof": 2263.9,
-    "margin": 0.44,
-    "depthFor": 13.6
+    "margin": 0.39,
+    "depthFor": 15.3
    },
-   "text": "the thread strips before the screw yields: 999.9 N is 0.44 of the screw's proof load, 2263.9 N (A2-70, 5.03 mm² at 450 MPa). 13.6 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 885.6 N is 0.39 of the screw's proof load, 2263.9 N (A2-70, 5.03 mm² at 450 MPa). 15.3 mm of thread would match the screw"
   }
  ],
  "stripping M3 proof 830": [
@@ -244,23 +244,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 999.9,
+    "strip": 885.6,
     "area": 49.48,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": null
    },
-   "text": "an M3 screw 6 mm into pla strips its thread at about 999.9 N: a shear area of 49.48 mm² (0.875 π d Le) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M3 screw 6 mm into pla strips its thread at about 885.6 N: a shear area of 49.48 mm² (0.875 π d Le) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 999.9,
+    "strip": 885.6,
     "proof": 4175.6,
-    "margin": 0.24,
-    "depthFor": 25.1
+    "margin": 0.21,
+    "depthFor": 28.3
    },
-   "text": "the thread strips before the screw yields: 999.9 N is 0.24 of the screw's proof load, 4175.6 N (the proof stress given, 5.03 mm² at 830 MPa). 25.1 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 885.6 N is 0.21 of the screw's proof load, 4175.6 N (the proof stress given, 5.03 mm² at 830 MPa). 28.3 mm of thread would match the screw"
   }
  ],
  "stripping M3 hole 2.5": [
@@ -268,23 +268,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 922.4,
+    "strip": 817,
     "area": 45.65,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": 0.92
    },
-   "text": "an M3 screw 6 mm into pla strips its thread at about 922.4 N: a shear area of 45.65 mm² (0.875 π d Le, times 0.92 for the tooth the 2.5 mm hole leaves) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M3 screw 6 mm into pla strips its thread at about 817 N: a shear area of 45.65 mm² (0.875 π d Le, times 0.92 for the tooth the 2.5 mm hole leaves) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 922.4,
+    "strip": 817,
     "proof": 2917.9,
-    "margin": 0.32,
-    "depthFor": 19
+    "margin": 0.28,
+    "depthFor": 21.4
    },
-   "text": "the thread strips before the screw yields: 922.4 N is 0.32 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 19 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 817 N is 0.28 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 21.4 mm of thread would match the screw"
   }
  ],
  "stripping M3 hole 2.9": [
@@ -292,12 +292,12 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 184.5,
+    "strip": 163.4,
     "area": 9.13,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": 0.18
    },
-   "text": "an M3 screw 6 mm into pla strips its thread at about 184.5 N: a shear area of 9.13 mm² (0.875 π d Le, times 0.18 for the tooth the 2.9 mm hole leaves) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M3 screw 6 mm into pla strips its thread at about 163.4 N: a shear area of 9.13 mm² (0.875 π d Le, times 0.18 for the tooth the 2.9 mm hole leaves) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "warn",
@@ -308,18 +308,18 @@
     "standard": 0.271,
     "share": 0.18
    },
-   "text": "the 2.9 mm hole leaves teeth 0.05 mm deep on the radius, 18.5% of the standard's 0.271 mm, under the 50% fixings.thread_overlap asks (an estimate): the thread strips at about 184.5 N and may skip. A smaller hole holds more, so long as the screw still goes in straight without splitting the part; test one that matters"
+   "text": "the 2.9 mm hole leaves teeth 0.05 mm deep on the radius, 18.5% of the standard's 0.271 mm, under the 50% fixings.thread_overlap asks (an estimate): the thread strips at about 163.4 N and may skip. A smaller hole holds more, so long as the screw still goes in straight without splitting the part; test one that matters"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 184.5,
+    "strip": 163.4,
     "proof": 2917.9,
     "margin": 0.06,
-    "depthFor": 94.9
+    "depthFor": 107.1
    },
-   "text": "the thread strips before the screw yields: 184.5 N is 0.06 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 94.9 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 163.4 N is 0.06 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 107.1 mm of thread would match the screw"
   }
  ],
  "stripping M3 hole 2": [
@@ -327,23 +327,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 999.9,
+    "strip": 885.6,
     "area": 49.48,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": 1
    },
-   "text": "an M3 screw 6 mm into pla strips its thread at about 999.9 N: a shear area of 49.48 mm² (0.875 π d Le: the 2 mm hole leaves the standard's full tooth) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M3 screw 6 mm into pla strips its thread at about 885.6 N: a shear area of 49.48 mm² (0.875 π d Le: the 2 mm hole leaves the standard's full tooth) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 999.9,
+    "strip": 885.6,
     "proof": 2917.9,
-    "margin": 0.34,
-    "depthFor": 17.5
+    "margin": 0.3,
+    "depthFor": 19.8
    },
-   "text": "the thread strips before the screw yields: 999.9 N is 0.34 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 17.5 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 885.6 N is 0.3 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 19.8 mm of thread would match the screw"
   }
  ],
  "stripping M3 pilot": [
@@ -351,12 +351,12 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 184.5,
+    "strip": 163.4,
     "area": 9.13,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": 0.18
    },
-   "text": "an M3 screw 6 mm into pla strips its thread at about 184.5 N: a shear area of 9.13 mm² (0.875 π d Le, times 0.18 for the tooth the 2.9 mm pilot leaves) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M3 screw 6 mm into pla strips its thread at about 163.4 N: a shear area of 9.13 mm² (0.875 π d Le, times 0.18 for the tooth the 2.9 mm pilot leaves) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "warn",
@@ -367,18 +367,18 @@
     "standard": 0.271,
     "share": 0.18
    },
-   "text": "the 2.9 mm pilot leaves teeth 0.05 mm deep on the radius, 18.5% of the standard's 0.271 mm, under the 50% fixings.thread_overlap asks (an estimate): the thread strips at about 184.5 N and may skip. A smaller hole holds more, so long as the screw still goes in straight without splitting the part; test one that matters"
+   "text": "the 2.9 mm pilot leaves teeth 0.05 mm deep on the radius, 18.5% of the standard's 0.271 mm, under the 50% fixings.thread_overlap asks (an estimate): the thread strips at about 163.4 N and may skip. A smaller hole holds more, so long as the screw still goes in straight without splitting the part; test one that matters"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 184.5,
+    "strip": 163.4,
     "proof": 2917.9,
     "margin": 0.06,
-    "depthFor": 94.9
+    "depthFor": 107.1
    },
-   "text": "the thread strips before the screw yields: 184.5 N is 0.06 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 94.9 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 163.4 N is 0.06 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 107.1 mm of thread would match the screw"
   }
  ],
  "stripping M3 tap": [
@@ -386,23 +386,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 922.4,
+    "strip": 817,
     "area": 45.65,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": 0.92
    },
-   "text": "an M3 screw 6 mm into pla strips its thread at about 922.4 N: a shear area of 45.65 mm² (0.875 π d Le, times 0.92 for the tooth the 2.5 mm hole to tap leaves) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M3 screw 6 mm into pla strips its thread at about 817 N: a shear area of 45.65 mm² (0.875 π d Le, times 0.92 for the tooth the 2.5 mm hole to tap leaves) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 922.4,
+    "strip": 817,
     "proof": 2917.9,
-    "margin": 0.32,
-    "depthFor": 19
+    "margin": 0.28,
+    "depthFor": 21.4
    },
-   "text": "the thread strips before the screw yields: 922.4 N is 0.32 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 19 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 817 N is 0.28 of the screw's proof load, 2917.9 N (class 8.8, 5.03 mm² at 580 MPa). 21.4 mm of thread would match the screw"
   }
  ],
  "stripping M8 printed thread": [
@@ -410,23 +410,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 3497.3,
+    "strip": 3097.6,
     "area": 173.07,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": 0.66
    },
-   "text": "an M8 screw 12 mm into pla strips its thread at about 3497.3 N: a shear area of 173.07 mm² (0.875 π d Le, times 0.66 for the tooth the M8 thread as drawn leaves) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M8 screw 12 mm into pla strips its thread at about 3097.6 N: a shear area of 173.07 mm² (0.875 π d Le, times 0.66 for the tooth the M8 thread as drawn leaves) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 3497.3,
+    "strip": 3097.6,
     "proof": 21232.9,
-    "margin": 0.16,
-    "depthFor": 72.9
+    "margin": 0.15,
+    "depthFor": 82.3
    },
-   "text": "the thread strips before the screw yields: 3497.3 N is 0.16 of the screw's proof load, 21232.9 N (class 8.8, 36.61 mm² at 580 MPa). 72.9 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 3097.6 N is 0.15 of the screw's proof load, 21232.9 N (class 8.8, 36.61 mm² at 580 MPa). 82.3 mm of thread would match the screw"
   }
  ],
  "stripping M8 thread for a bought screw": [
@@ -434,23 +434,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 2709.6,
+    "strip": 2399.9,
     "area": 134.09,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": 0.51
    },
-   "text": "an M8 screw 12 mm into pla strips its thread at about 2709.6 N: a shear area of 134.09 mm² (0.875 π d Le, times 0.51 for the tooth the M8 thread as drawn leaves) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M8 screw 12 mm into pla strips its thread at about 2399.9 N: a shear area of 134.09 mm² (0.875 π d Le, times 0.51 for the tooth the M8 thread as drawn leaves) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 2709.6,
+    "strip": 2399.9,
     "proof": 21232.9,
-    "margin": 0.13,
-    "depthFor": 94
+    "margin": 0.11,
+    "depthFor": 106.2
    },
-   "text": "the thread strips before the screw yields: 2709.6 N is 0.13 of the screw's proof load, 21232.9 N (class 8.8, 36.61 mm² at 580 MPa). 94 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 2399.9 N is 0.11 of the screw's proof load, 21232.9 N (class 8.8, 36.61 mm² at 580 MPa). 106.2 mm of thread would match the screw"
   }
  ],
  "stripping M8 8 mm pla": [
@@ -458,23 +458,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 3555,
+    "strip": 3148.8,
     "area": 175.93,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": null
    },
-   "text": "an M8 screw 8 mm into pla strips its thread at about 3555 N: a shear area of 175.93 mm² (0.875 π d Le) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M8 screw 8 mm into pla strips its thread at about 3148.8 N: a shear area of 175.93 mm² (0.875 π d Le) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 3555,
+    "strip": 3148.8,
     "proof": 21232.9,
-    "margin": 0.17,
-    "depthFor": 47.8
+    "margin": 0.15,
+    "depthFor": 53.9
    },
-   "text": "the thread strips before the screw yields: 3555 N is 0.17 of the screw's proof load, 21232.9 N (class 8.8, 36.61 mm² at 580 MPa). 47.8 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 3148.8 N is 0.15 of the screw's proof load, 21232.9 N (class 8.8, 36.61 mm² at 580 MPa). 53.9 mm of thread would match the screw"
   }
  ],
  "stripping 1/4-20 10 mm pla": [
@@ -482,23 +482,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 3527.3,
+    "strip": 3124.2,
     "area": 174.55,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": null
    },
-   "text": "a 1/4-20 UNC screw 10 mm into pla strips its thread at about 3527.3 N: a shear area of 174.55 mm² (0.875 π d Le) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "a 1/4-20 UNC screw 10 mm into pla strips its thread at about 3124.2 N: a shear area of 174.55 mm² (0.875 π d Le) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 3527.3,
+    "strip": 3124.2,
     "proof": 19811,
-    "margin": 0.18,
-    "depthFor": 56.2
+    "margin": 0.16,
+    "depthFor": 63.4
    },
-   "text": "the thread strips before the screw yields: 3527.3 N is 0.18 of the screw's proof load, 19811 N (alloy steel, 20.53 mm² at 965 MPa). 56.2 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 3124.2 N is 0.16 of the screw's proof load, 19811 N (alloy steel, 20.53 mm² at 965 MPa). 63.4 mm of thread would match the screw"
   }
  ],
  "stripping M8 nut printed": [
@@ -506,23 +506,23 @@
    "level": "info",
    "code": "stripping.load",
    "values": {
-    "strip": 3555,
+    "strip": 3148.8,
     "area": 175.93,
-    "shear": 20.21,
+    "shear": 17.9,
     "share": null
    },
-   "text": "an M8 screw 8 mm into pla strips its thread at about 3555 N: a shear area of 175.93 mm² (0.875 π d Le) at 20.21 MPa, 35 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
+   "text": "an M8 screw 8 mm into pla strips its thread at about 3148.8 N: a shear area of 175.93 mm² (0.875 π d Le) at 17.9 MPa, 31 MPa over √3 (pla.strength_z, the weaker way of the print). No hole was given, so the standard's full tooth is taken: a wider hole leaves a shallower one, which strips sooner (give { hole }). The shear strength is an estimate from the tensile strength, so halve it for a load that matters, or test it"
   },
   {
    "level": "info",
    "code": "stripping.margin",
    "values": {
-    "strip": 3555,
+    "strip": 3148.8,
     "proof": 21232.9,
-    "margin": 0.17,
-    "depthFor": 47.8
+    "margin": 0.15,
+    "depthFor": 53.9
    },
-   "text": "the thread strips before the screw yields: 3555 N is 0.17 of the screw's proof load, 21232.9 N (class 8.8, 36.61 mm² at 580 MPa). 47.8 mm of thread would match the screw"
+   "text": "the thread strips before the screw yields: 3148.8 N is 0.15 of the screw's proof load, 21232.9 N (class 8.8, 36.61 mm² at 580 MPa). 53.9 mm of thread would match the screw"
   }
  ],
  "stripping M3 petg load 300": [
@@ -898,12 +898,12 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 28.4,
-    "limit": 35,
+    "limit": 31,
     "force": 300,
     "area": 10.57,
     "washer": 10.4
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 300 N, 28.4 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): more than half of it, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the head may crush the part under it as it is done up. The seat takes 369.9 N bare (222 N·mm, 0.222 N·m) and 1010.2 N on the washer (606 N·mm, 0.606 N·m): tighten to 110 N·mm (0.11 N·m) at most, half what it takes bare; or the M3 washer, 7 mm across, brings it to 10.4 MPa, under half"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 300 N, 28.4 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): more than half of it, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the head may crush the part under it as it is done up. The seat takes 327.6 N bare (197 N·mm, 0.197 N·m) and 894.8 N on the washer (537 N·mm, 0.537 N·m): tighten to 98 N·mm (0.098 N·m) at most, half what it takes bare; or the M3 washer, 7 mm across, brings it to 10.4 MPa, under half"
   }
  ],
  "seating M3 pla 150 N": [
@@ -912,11 +912,11 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 14.2,
-    "limit": 35,
+    "limit": 31,
     "force": 150,
     "area": 10.57
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 150 N, 14.2 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): within, at most half of it (fixings.load_margin)"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 150 N, 14.2 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): within, at most half of it (fixings.load_margin)"
   }
  ],
  "seating M3 pla 1 N": [
@@ -925,11 +925,11 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 0.1,
-    "limit": 35,
+    "limit": 31,
     "force": 1,
     "area": 10.57
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 1 N, 0.1 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): within, at most half of it (fixings.load_margin)"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 1 N, 0.1 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): within, at most half of it (fixings.load_margin)"
   }
  ],
  "seating M3 pla 1000 N": [
@@ -938,12 +938,12 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 94.6,
-    "limit": 35,
+    "limit": 31,
     "force": 1000,
     "area": 10.57,
     "washer": 34.6
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 1000 N, 94.6 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 34.6 MPa, more than half of it. The seat takes 369.9 N bare (222 N·mm, 0.222 N·m) and 1010.2 N on the washer (606 N·mm, 0.606 N·m): tighten to 110 N·mm (0.11 N·m) at most, half what it takes bare, or spread the load wider"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 1000 N, 94.6 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 34.6 MPa, too much. The seat takes 327.6 N bare (197 N·mm, 0.197 N·m) and 894.8 N on the washer (537 N·mm, 0.537 N·m): tighten to 98 N·mm (0.098 N·m) at most, half what it takes bare, or spread the load wider"
   }
  ],
  "seating M3 pla 3000 N": [
@@ -952,12 +952,12 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 283.9,
-    "limit": 35,
+    "limit": 31,
     "force": 3000,
     "area": 10.57,
     "washer": 103.9
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 3000 N, 283.9 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 103.9 MPa, too much. The seat takes 369.9 N bare (222 N·mm, 0.222 N·m) and 1010.2 N on the washer (606 N·mm, 0.606 N·m): tighten to 110 N·mm (0.11 N·m) at most, half what it takes bare, or spread the load wider"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 3000 N, 283.9 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 103.9 MPa, too much. The seat takes 327.6 N bare (197 N·mm, 0.197 N·m) and 894.8 N on the washer (537 N·mm, 0.537 N·m): tighten to 98 N·mm (0.098 N·m) at most, half what it takes bare, or spread the load wider"
   }
  ],
  "seating M3 pla fully": [
@@ -966,12 +966,12 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 207.1,
-    "limit": 35,
+    "limit": 31,
     "force": 2188.4,
     "area": 10.57,
     "washer": 75.8
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 2188.4 N, a screw tightened fully (75% of its proof load), 207.1 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 75.8 MPa, too much. The seat takes 369.9 N bare (222 N·mm, 0.222 N·m) and 1010.2 N on the washer (606 N·mm, 0.606 N·m): tighten to 110 N·mm (0.11 N·m) at most, half what it takes bare, or spread the load wider"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 2188.4 N, a screw tightened fully (75% of its proof load), 207.1 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 75.8 MPa, too much. The seat takes 327.6 N bare (197 N·mm, 0.197 N·m) and 894.8 N on the washer (537 N·mm, 0.537 N·m): tighten to 98 N·mm (0.098 N·m) at most, half what it takes bare, or spread the load wider"
   }
  ],
  "seating M3x10 cap pla fully": [
@@ -980,12 +980,12 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 207.1,
-    "limit": 35,
+    "limit": 31,
     "force": 2188.4,
     "area": 10.57,
     "washer": 75.8
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 2188.4 N, a screw tightened fully (75% of its proof load), 207.1 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 75.8 MPa, too much. The seat takes 369.9 N bare (222 N·mm, 0.222 N·m) and 1010.2 N on the washer (606 N·mm, 0.606 N·m): tighten to 110 N·mm (0.11 N·m) at most, half what it takes bare, or spread the load wider"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 2188.4 N, a screw tightened fully (75% of its proof load), 207.1 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 75.8 MPa, too much. The seat takes 327.6 N bare (197 N·mm, 0.197 N·m) and 894.8 N on the washer (537 N·mm, 0.537 N·m): tighten to 98 N·mm (0.098 N·m) at most, half what it takes bare, or spread the load wider"
   }
  ],
  "seating M3 al6061 fully": [
@@ -1008,12 +1008,12 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 39.4,
-    "limit": 35,
+    "limit": 31,
     "force": 416.7,
     "area": 10.57,
     "washer": 14.4
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 416.7 N, 39.4 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): too much, but the M3 washer, 7 mm across, brings it to 14.4 MPa, under half. The seat takes 369.9 N bare (222 N·mm, 0.222 N·m) and 1010.2 N on the washer (606 N·mm, 0.606 N·m): tighten to 110 N·mm (0.11 N·m) at most, half what it takes bare, or spread the load wider"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 416.7 N, 39.4 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): too much, but the M3 washer, 7 mm across, brings it to 14.4 MPa, under half. The seat takes 327.6 N bare (197 N·mm, 0.197 N·m) and 894.8 N on the washer (537 N·mm, 0.537 N·m): tighten to 98 N·mm (0.098 N·m) at most, half what it takes bare, or spread the load wider"
   }
  ],
  "seating M3 pla 500 N·mm": [
@@ -1022,12 +1022,12 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 78.9,
-    "limit": 35,
+    "limit": 31,
     "force": 833.3,
     "area": 10.57,
     "washer": 28.9
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 833.3 N, 78.9 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 28.9 MPa, more than half of it. The seat takes 369.9 N bare (222 N·mm, 0.222 N·m) and 1010.2 N on the washer (606 N·mm, 0.606 N·m): tighten to 110 N·mm (0.11 N·m) at most, half what it takes bare, or spread the load wider"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 833.3 N, 78.9 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 28.9 MPa, more than half of it. The seat takes 327.6 N bare (197 N·mm, 0.197 N·m) and 894.8 N on the washer (537 N·mm, 0.537 N·m): tighten to 98 N·mm (0.098 N·m) at most, half what it takes bare, or spread the load wider"
   }
  ],
  "seating M3 pla 500 N·mm K 0.15": [
@@ -1036,12 +1036,12 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 105.1,
-    "limit": 35,
+    "limit": 31,
     "force": 1111.1,
     "area": 10.57,
     "washer": 38.5
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 1111.1 N, 105.1 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 38.5 MPa, too much. The seat takes 369.9 N bare (166 N·mm, 0.166 N·m) and 1010.2 N on the washer (455 N·mm, 0.455 N·m): tighten to 83 N·mm (0.083 N·m) at most, half what it takes bare, or spread the load wider"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 1111.1 N, 105.1 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 38.5 MPa, too much. The seat takes 327.6 N bare (147 N·mm, 0.147 N·m) and 894.8 N on the washer (403 N·mm, 0.403 N·m): tighten to 73 N·mm (0.073 N·m) at most, half what it takes bare, or spread the load wider"
   }
  ],
  "seating M3 close hole": [
@@ -1050,40 +1050,40 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 25.8,
-    "limit": 35,
+    "limit": 31,
     "force": 300,
     "area": 11.64,
     "washer": 10
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.3 mm hole, bears on 11.64 mm²: at 300 N, 25.8 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): more than half of it, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the head may crush the part under it as it is done up. The seat takes 407.2 N bare (244 N·mm, 0.244 N·m) and 1047.6 N on the washer (629 N·mm, 0.629 N·m): tighten to 122 N·mm (0.122 N·m) at most, half what it takes bare; or the M3 washer, 7 mm across, brings it to 10 MPa, under half"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.3 mm hole, bears on 11.64 mm²: at 300 N, 25.8 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): more than half of it, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the head may crush the part under it as it is done up. The seat takes 360.7 N bare (216 N·mm, 0.216 N·m) and 927.9 N on the washer (557 N·mm, 0.557 N·m): tighten to 108 N·mm (0.108 N·m) at most, half what it takes bare; or the M3 washer, 7 mm across, brings it to 10 MPa, under half"
   }
  ],
  "seating M3 loose hole": [
   {
-   "level": "warn",
+   "level": "fail",
    "code": "seating.pressure",
    "values": {
     "pressure": 31.8,
-    "limit": 35,
+    "limit": 31,
     "force": 300,
     "area": 9.44,
     "washer": 10.8
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.7 mm hole, bears on 9.44 mm²: at 300 N, 31.8 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): more than half of it, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the head may crush the part under it as it is done up. The seat takes 330.3 N bare (198 N·mm, 0.198 N·m) and 970.6 N on the washer (582 N·mm, 0.582 N·m): tighten to 99 N·mm (0.099 N·m) at most, half what it takes bare; or the M3 washer, 7 mm across, brings it to 10.8 MPa, under half"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.7 mm hole, bears on 9.44 mm²: at 300 N, 31.8 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): too much, but the M3 washer, 7 mm across, brings it to 10.8 MPa, under half. The seat takes 292.5 N bare (176 N·mm, 0.176 N·m) and 859.7 N on the washer (516 N·mm, 0.516 N·m): tighten to 87 N·mm (0.087 N·m) at most, half what it takes bare, or spread the load wider"
   }
  ],
  "seating M3 printer hole_comp": [
   {
-   "level": "warn",
+   "level": "fail",
    "code": "seating.pressure",
    "values": {
     "pressure": 31.8,
-    "limit": 35,
+    "limit": 31,
     "force": 300,
     "area": 9.44,
     "washer": 10.8
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.7 mm hole, bears on 9.44 mm²: at 300 N, 31.8 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): more than half of it, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the head may crush the part under it as it is done up. The seat takes 330.3 N bare (198 N·mm, 0.198 N·m) and 970.6 N on the washer (582 N·mm, 0.582 N·m): tighten to 99 N·mm (0.099 N·m) at most, half what it takes bare; or the M3 washer, 7 mm across, brings it to 10.8 MPa, under half"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.7 mm hole, bears on 9.44 mm²: at 300 N, 31.8 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): too much, but the M3 washer, 7 mm across, brings it to 10.8 MPa, under half. The seat takes 292.5 N bare (176 N·mm, 0.176 N·m) and 859.7 N on the washer (516 N·mm, 0.516 N·m): tighten to 87 N·mm (0.087 N·m) at most, half what it takes bare, or spread the load wider"
   }
  ],
  "seating M3 button 300 N": [
@@ -1092,12 +1092,12 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 30,
-    "limit": 35,
+    "limit": 31,
     "force": 300,
     "area": 10.01,
     "washer": 10.4
    },
-   "text": "an M3 button head, its bearing face 5 mm across (m3.button_head_face, dw), on a 3.5 mm hole, bears on 10.01 mm²: at 300 N, 30 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): more than half of it, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the head may crush the part under it as it is done up. The seat takes 350.5 N bare (210 N·mm, 0.21 N·m) and 1010.2 N on the washer (606 N·mm, 0.606 N·m): tighten to 105 N·mm (0.105 N·m) at most, half what it takes bare; or the M3 washer, 7 mm across, brings it to 10.4 MPa, under half"
+   "text": "an M3 button head, its bearing face 5 mm across (m3.button_head_face, dw), on a 3.5 mm hole, bears on 10.01 mm²: at 300 N, 30 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): more than half of it, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the head may crush the part under it as it is done up. The seat takes 310.4 N bare (186 N·mm, 0.186 N·m) and 894.8 N on the washer (537 N·mm, 0.537 N·m): tighten to 93 N·mm (0.093 N·m) at most, half what it takes bare; or the M3 washer, 7 mm across, brings it to 10.4 MPa, under half"
   }
  ],
  "seating M3 cap 300 N": [
@@ -1106,12 +1106,12 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 28.4,
-    "limit": 35,
+    "limit": 31,
     "force": 300,
     "area": 10.57,
     "washer": 10.4
    },
-   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 300 N, 28.4 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): more than half of it, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the head may crush the part under it as it is done up. The seat takes 369.9 N bare (222 N·mm, 0.222 N·m) and 1010.2 N on the washer (606 N·mm, 0.606 N·m): tighten to 110 N·mm (0.11 N·m) at most, half what it takes bare; or the M3 washer, 7 mm across, brings it to 10.4 MPa, under half"
+   "text": "an M3 cap head, its bearing face 5.07 mm across (m3.head_face, dw), on a 3.5 mm hole, bears on 10.57 mm²: at 300 N, 28.4 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): more than half of it, and a torque's clamp scatters by a quarter to a third (fixings.load_margin), so the head may crush the part under it as it is done up. The seat takes 327.6 N bare (197 N·mm, 0.197 N·m) and 894.8 N on the washer (537 N·mm, 0.537 N·m): tighten to 98 N·mm (0.098 N·m) at most, half what it takes bare; or the M3 washer, 7 mm across, brings it to 10.4 MPa, under half"
   }
  ],
  "seating M3 countersunk 300 N": [
@@ -1120,11 +1120,11 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 11.6,
-    "limit": 35,
+    "limit": 31,
     "force": 300,
     "area": 25.85
    },
-   "text": "an M3 countersunk head, 6.72 mm across its cone (a countersunk head bears on its cone: a bearing face, dw, does not apply) on a 3.5 mm hole, bears on 25.85 mm²: at 300 N, 11.6 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): within, at most half of it (fixings.load_margin)"
+   "text": "an M3 countersunk head, 6.72 mm across its cone (a countersunk head bears on its cone: a bearing face, dw, does not apply) on a 3.5 mm hole, bears on 25.85 mm²: at 300 N, 11.6 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): within, at most half of it (fixings.load_margin)"
   }
  ],
  "seating M3 hex 500 N": [
@@ -1133,12 +1133,12 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 73.7,
-    "limit": 35,
+    "limit": 31,
     "force": 500,
     "area": 6.78,
     "washer": 17.3
    },
-   "text": "an M3 hex head, its bearing face 4.57 mm across (m3.hex_head_face, dw), on a 3.5 mm hole, bears on 6.78 mm²: at 500 N, 73.7 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): too much, but the M3 washer, 7 mm across, brings it to 17.3 MPa, under half. The seat takes 237.4 N bare (142 N·mm, 0.142 N·m) and 1010.2 N on the washer (606 N·mm, 0.606 N·m): tighten to 71 N·mm (0.071 N·m) at most, half what it takes bare, or spread the load wider"
+   "text": "an M3 hex head, its bearing face 4.57 mm across (m3.hex_head_face, dw), on a 3.5 mm hole, bears on 6.78 mm²: at 500 N, 73.7 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M3 washer, 7 mm across, only brings it to 17.3 MPa, more than half of it. The seat takes 210.2 N bare (126 N·mm, 0.126 N·m) and 894.8 N on the washer (537 N·mm, 0.537 N·m): tighten to 63 N·mm (0.063 N·m) at most, half what it takes bare, or spread the load wider"
   }
  ],
  "seating M6 hex 300 N": [
@@ -1147,11 +1147,11 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 11.2,
-    "limit": 35,
+    "limit": 31,
     "force": 300,
     "area": 26.68
    },
-   "text": "an M6 hex head, its bearing face 8.88 mm across (m6.hex_head_face, dw), on a 6.7 mm hole, bears on 26.68 mm²: at 300 N, 11.2 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): within, at most half of it (fixings.load_margin)"
+   "text": "an M6 hex head, its bearing face 8.88 mm across (m6.hex_head_face, dw), on a 6.7 mm hole, bears on 26.68 mm²: at 300 N, 11.2 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): within, at most half of it (fixings.load_margin)"
   }
  ],
  "seating 1/4-20 UNC hex 100 N": [
@@ -1160,11 +1160,11 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 1.8,
-    "limit": 35,
+    "limit": 31,
     "force": 100,
     "area": 55.85
    },
-   "text": "a 1/4-20 UNC hex head, 11.113 mm across its flats on a 7.237 mm hole, bears on 55.85 mm²: at 100 N, 1.8 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): within, at most half of it (fixings.load_margin)"
+   "text": "a 1/4-20 UNC hex head, 11.113 mm across its flats on a 7.237 mm hole, bears on 55.85 mm²: at 100 N, 1.8 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): within, at most half of it (fixings.load_margin)"
   },
   {
    "level": "warn",
@@ -1181,11 +1181,11 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 7.4,
-    "limit": 35,
+    "limit": 31,
     "force": 500,
     "area": 67.69
    },
-   "text": "an M8 hex head, 13 mm across its flats as printed on a 9.1 mm hole, bears on 67.69 mm²: at 500 N, 7.4 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): within, at most half of it (fixings.load_margin)"
+   "text": "an M8 hex head, 13 mm across its flats as printed on a 9.1 mm hole, bears on 67.69 mm²: at 500 N, 7.4 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): within, at most half of it (fixings.load_margin)"
   }
  ],
  "seating M8 printed bolt 5000 N": [
@@ -1194,12 +1194,12 @@
    "code": "seating.pressure",
    "values": {
     "pressure": 73.9,
-    "limit": 35,
+    "limit": 31,
     "force": 5000,
     "area": 67.69,
     "washer": 36.8
    },
-   "text": "an M8 hex head, 13 mm across its flats as printed on a 9.1 mm hole, bears on 67.69 mm²: at 5000 N, 73.9 MPa on pla, whose strength is 35 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M8 washer, 16 mm across, only brings it to 36.8 MPa, too much. The seat takes 2369.3 N bare (3791 N·mm, 3.791 N·m) and 4760.8 N on the washer (7617 N·mm, 7.617 N·m): tighten to 1895 N·mm (1.895 N·m) at most, half what it takes bare, or spread the load wider"
+   "text": "an M8 hex head, 13 mm across its flats as printed on a 9.1 mm hole, bears on 67.69 mm²: at 5000 N, 73.9 MPa on pla, whose strength is 31 MPa (pla.strength_z, taken as what it bears: an estimate): too much, and the M8 washer, 16 mm across, only brings it to 36.8 MPa, too much. The seat takes 2098.5 N bare (3358 N·mm, 3.358 N·m) and 4216.7 N on the washer (6747 N·mm, 6.747 N·m): tighten to 1678 N·mm (1.678 N·m) at most, half what it takes bare, or spread the load wider"
   }
  ],
  "screwLoad M3 0 N pull, 30 N shear, pla": [
@@ -1209,24 +1209,24 @@
    "values": {
     "tension": 0,
     "shear": 30,
-    "preload": 483.3,
-    "torque": 290,
+    "preload": 433.3,
+    "torque": 260,
     "proof": 2917.9,
-    "strip": 999.9,
-    "screw": 55.38,
-    "thread": 2.07,
-    "margin": 2.07
+    "strip": 885.6,
+    "screw": 55.53,
+    "thread": 2.04,
+    "margin": 2.04
    },
-   "text": "an M3 screw with 0 N of pull and 30 N of shear, clamped with 483.3 N (290 N·mm, 0.29 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 999.9 N (an estimate: 20.21 MPa in shear, over the standard's full tooth as no hole was given), 2.07 times the preload and this pull together; the screw yields at 55.38 times it (proof load 2917.9 N). It holds 2.07 times the preload and the load, the thread first"
+   "text": "an M3 screw with 0 N of pull and 30 N of shear, clamped with 433.3 N (260 N·mm, 0.26 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 885.6 N (an estimate: 17.9 MPa in shear, over the standard's full tooth as no hole was given), 2.04 times the preload and this pull together; the screw yields at 55.53 times it (proof load 2917.9 N). It holds 2.04 times the preload and the load, the thread first"
   },
   {
    "level": "pass",
    "code": "screwLoad.slip",
    "values": {
-    "slip": 4.83,
+    "slip": 4.33,
     "friction": 0.3
    },
-   "text": "the clamp of 483.3 N, eased by the pull, holds the 30 N of shear by friction 4.83 times over (fixings.clamp_friction 0.3, an estimate)"
+   "text": "the clamp of 433.3 N, eased by the pull, holds the 30 N of shear by friction 4.33 times over (fixings.clamp_friction 0.3, an estimate)"
   }
  ],
  "screwLoad M3 5 N pull, 30 N shear, petg 8 mm": [
@@ -1263,15 +1263,15 @@
    "values": {
     "tension": 350,
     "shear": 0,
-    "preload": 50,
-    "torque": 30,
+    "preload": 16.7,
+    "torque": 10,
     "proof": 2917.9,
-    "strip": 833.2,
-    "screw": 8.19,
-    "thread": 2.08,
-    "margin": 2.08
+    "strip": 738,
+    "screw": 8.29,
+    "thread": 2.01,
+    "margin": 2.01
    },
-   "text": "an M3 screw with 350 N of pull and 0 N of shear, clamped with 50 N (30 N·mm, 0.03 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 833.2 N (an estimate: 20.21 MPa in shear, over the standard's full tooth as no hole was given), 2.08 times the preload and this pull together; the screw yields at 8.19 times it (proof load 2917.9 N). It holds 2.08 times the preload and the load, the thread first"
+   "text": "an M3 screw with 350 N of pull and 0 N of shear, clamped with 16.7 N (10 N·mm, 0.01 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 738 N (an estimate: 17.9 MPa in shear, over the standard's full tooth as no hole was given), 2.01 times the preload and this pull together; the screw yields at 8.29 times it (proof load 2917.9 N). It holds 2.01 times the preload and the load, the thread first"
   }
  ],
  "screwLoad M3 600 N pull, pla": [
@@ -1284,12 +1284,12 @@
     "preload": 0,
     "torque": 0,
     "proof": 2917.9,
-    "strip": 833.2,
+    "strip": 738,
     "screw": 4.86,
-    "thread": 1.39,
-    "margin": 1.39
+    "thread": 1.23,
+    "margin": 1.23
    },
-   "text": "an M3 screw with 600 N of pull and 0 N of shear, clamped with 0 N (0 N·mm, 0 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 833.2 N (an estimate: 20.21 MPa in shear, over the standard's full tooth as no hole was given), 1.39 times the preload and this pull together; the screw yields at 4.86 times it (proof load 2917.9 N). It holds 1.39 times the preload and the load, the thread first, where the kit asks 2 times"
+   "text": "an M3 screw with 600 N of pull and 0 N of shear, clamped with 0 N (0 N·mm, 0 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 738 N (an estimate: 17.9 MPa in shear, over the standard's full tooth as no hole was given), 1.23 times the preload and this pull together; the screw yields at 4.86 times it (proof load 2917.9 N). It holds 1.23 times the preload and the load, the thread first, where the kit asks 2 times"
   }
  ],
  "screwLoad M3 1000 N pull, pla": [
@@ -1302,12 +1302,12 @@
     "preload": 0,
     "torque": 0,
     "proof": 2917.9,
-    "strip": 833.2,
+    "strip": 738,
     "screw": 2.92,
-    "thread": 0.83,
-    "margin": 0.83
+    "thread": 0.74,
+    "margin": 0.74
    },
-   "text": "an M3 screw with 1000 N of pull and 0 N of shear, clamped with 0 N (0 N·mm, 0 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 833.2 N (an estimate: 20.21 MPa in shear, over the standard's full tooth as no hole was given), 0.83 times the preload and this pull together; the screw yields at 2.92 times it (proof load 2917.9 N). It holds 0.83 times the preload and the load, the thread first, where the kit asks 2 times"
+   "text": "an M3 screw with 1000 N of pull and 0 N of shear, clamped with 0 N (0 N·mm, 0 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 738 N (an estimate: 17.9 MPa in shear, over the standard's full tooth as no hole was given), 0.74 times the preload and this pull together; the screw yields at 2.92 times it (proof load 2917.9 N). It holds 0.74 times the preload and the load, the thread first, where the kit asks 2 times"
   }
  ],
  "screwLoad M3 20 N pull, hole 2.9": [
@@ -1317,15 +1317,15 @@
    "values": {
     "tension": 20,
     "shear": 0,
-    "preload": 66.7,
-    "torque": 40,
+    "preload": 50,
+    "torque": 30,
     "proof": 2917.9,
-    "strip": 184.5,
-    "screw": 142.56,
-    "thread": 2.13,
-    "margin": 2.13
+    "strip": 163.4,
+    "screw": 143.4,
+    "thread": 2.33,
+    "margin": 2.33
    },
-   "text": "an M3 screw with 20 N of pull and 0 N of shear, clamped with 66.7 N (40 N·mm, 0.04 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 184.5 N (an estimate: 20.21 MPa in shear), 2.13 times the preload and this pull together; the screw yields at 142.56 times it (proof load 2917.9 N). It holds 2.13 times the preload and the load, the thread first"
+   "text": "an M3 screw with 20 N of pull and 0 N of shear, clamped with 50 N (30 N·mm, 0.03 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 163.4 N (an estimate: 17.9 MPa in shear), 2.33 times the preload and this pull together; the screw yields at 143.4 times it (proof load 2917.9 N). It holds 2.33 times the preload and the load, the thread first"
   },
   {
    "level": "warn",
@@ -1336,7 +1336,7 @@
     "standard": 0.271,
     "share": 0.18
    },
-   "text": "the 2.9 mm hole leaves teeth 0.05 mm deep on the radius, 18.5% of the standard's 0.271 mm, under the 50% fixings.thread_overlap asks (an estimate): the thread strips at about 184.5 N and may skip. A smaller hole holds more, so long as the screw still goes in straight without splitting the part; test one that matters"
+   "text": "the 2.9 mm hole leaves teeth 0.05 mm deep on the radius, 18.5% of the standard's 0.271 mm, under the 50% fixings.thread_overlap asks (an estimate): the thread strips at about 163.4 N and may skip. A smaller hole holds more, so long as the screw still goes in straight without splitting the part; test one that matters"
   }
  ],
  "screwLoad M3 20 N pull, pilot": [
@@ -1346,15 +1346,15 @@
    "values": {
     "tension": 20,
     "shear": 0,
-    "preload": 66.7,
-    "torque": 40,
+    "preload": 50,
+    "torque": 30,
     "proof": 2917.9,
-    "strip": 184.5,
-    "screw": 142.56,
-    "thread": 2.13,
-    "margin": 2.13
+    "strip": 163.4,
+    "screw": 143.4,
+    "thread": 2.33,
+    "margin": 2.33
    },
-   "text": "an M3 screw with 20 N of pull and 0 N of shear, clamped with 66.7 N (40 N·mm, 0.04 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 184.5 N (an estimate: 20.21 MPa in shear), 2.13 times the preload and this pull together; the screw yields at 142.56 times it (proof load 2917.9 N). It holds 2.13 times the preload and the load, the thread first"
+   "text": "an M3 screw with 20 N of pull and 0 N of shear, clamped with 50 N (30 N·mm, 0.03 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 163.4 N (an estimate: 17.9 MPa in shear), 2.33 times the preload and this pull together; the screw yields at 143.4 times it (proof load 2917.9 N). It holds 2.33 times the preload and the load, the thread first"
   },
   {
    "level": "warn",
@@ -1365,52 +1365,52 @@
     "standard": 0.271,
     "share": 0.18
    },
-   "text": "the 2.9 mm pilot leaves teeth 0.05 mm deep on the radius, 18.5% of the standard's 0.271 mm, under the 50% fixings.thread_overlap asks (an estimate): the thread strips at about 184.5 N and may skip. A smaller hole holds more, so long as the screw still goes in straight without splitting the part; test one that matters"
+   "text": "the 2.9 mm pilot leaves teeth 0.05 mm deep on the radius, 18.5% of the standard's 0.271 mm, under the 50% fixings.thread_overlap asks (an estimate): the thread strips at about 163.4 N and may skip. A smaller hole holds more, so long as the screw still goes in straight without splitting the part; test one that matters"
   }
  ],
- "screwLoad M3 0 N, torque 595": [
+ "screwLoad M3 0 N, torque 525": [
   {
    "level": "warn",
    "code": "screwLoad.margin",
    "values": {
     "tension": 0,
     "shear": 0,
-    "preload": 991.7,
-    "torque": 595,
+    "preload": 875,
+    "torque": 525,
     "proof": 2917.9,
-    "strip": 999.9,
+    "strip": 885.6,
     "screw": null,
     "thread": 1.01,
     "margin": 1.01
    },
-   "text": "an M3 screw with 0 N of pull and 0 N of shear, clamped with 991.7 N (595 N·mm, 0.595 N·m, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third): its thread in pla strips at about 999.9 N (an estimate: 20.21 MPa in shear, over the standard's full tooth as no hole was given), 1.01 times the preload and this pull together; the screw yields at any number of times it (proof load 2917.9 N). It holds 1.01 times the preload and the load, the thread first, where the kit asks 2 times"
+   "text": "an M3 screw with 0 N of pull and 0 N of shear, clamped with 875 N (525 N·mm, 0.525 N·m, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third): its thread in pla strips at about 885.6 N (an estimate: 17.9 MPa in shear, over the standard's full tooth as no hole was given), 1.01 times the preload and this pull together; the screw yields at any number of times it (proof load 2917.9 N). It holds 1.01 times the preload and the load, the thread first, where the kit asks 2 times"
   }
  ],
- "screwLoad M3 1 N, 30 N shear, torque 595": [
+ "screwLoad M3 1 N, 30 N shear, torque 525": [
   {
    "level": "warn",
    "code": "screwLoad.margin",
    "values": {
     "tension": 1,
     "shear": 30,
-    "preload": 991.7,
-    "torque": 595,
+    "preload": 875,
+    "torque": 525,
     "proof": 2917.9,
-    "strip": 999.9,
-    "screw": 52.44,
+    "strip": 885.6,
+    "screw": 53.24,
     "thread": 1.01,
     "margin": 1.01
    },
-   "text": "an M3 screw with 1 N of pull and 30 N of shear, clamped with 991.7 N (595 N·mm, 0.595 N·m, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third): its thread in pla strips at about 999.9 N (an estimate: 20.21 MPa in shear, over the standard's full tooth as no hole was given), 1.01 times the preload and this pull together; the screw yields at 52.44 times it (proof load 2917.9 N). It holds 1.01 times the preload and the load, the thread first, where the kit asks 2 times"
+   "text": "an M3 screw with 1 N of pull and 30 N of shear, clamped with 875 N (525 N·mm, 0.525 N·m, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third): its thread in pla strips at about 885.6 N (an estimate: 17.9 MPa in shear, over the standard's full tooth as no hole was given), 1.01 times the preload and this pull together; the screw yields at 53.24 times it (proof load 2917.9 N). It holds 1.01 times the preload and the load, the thread first, where the kit asks 2 times"
   },
   {
    "level": "pass",
    "code": "screwLoad.slip",
    "values": {
-    "slip": 9.82,
+    "slip": 8.66,
     "friction": 0.3
    },
-   "text": "the clamp of 991.7 N, eased by the pull, holds the 30 N of shear by friction 9.82 times over (fixings.clamp_friction 0.3, an estimate)"
+   "text": "the clamp of 875 N, eased by the pull, holds the 30 N of shear by friction 8.66 times over (fixings.clamp_friction 0.3, an estimate)"
   }
  ],
  "screwLoad M3 0 N on a nut, most 600": [
@@ -1513,12 +1513,12 @@
     "preload": 333.3,
     "torque": 200,
     "proof": 2917.9,
-    "strip": 833.2,
+    "strip": 738,
     "screw": 131.78,
-    "thread": 2.36,
-    "margin": 2.36
+    "thread": 2.09,
+    "margin": 2.09
    },
-   "text": "an M3 screw with 19.6 N of pull and 0 N of shear, clamped with 333.3 N (200 N·mm, 0.2 N·m, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third): its thread in pla strips at about 833.2 N (an estimate: 20.21 MPa in shear, over the standard's full tooth as no hole was given), 2.36 times the preload and this pull together; the screw yields at 131.78 times it (proof load 2917.9 N). It holds 2.36 times the preload and the load, the thread first"
+   "text": "an M3 screw with 19.6 N of pull and 0 N of shear, clamped with 333.3 N (200 N·mm, 0.2 N·m, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third): its thread in pla strips at about 738 N (an estimate: 17.9 MPa in shear, over the standard's full tooth as no hole was given), 2.09 times the preload and this pull together; the screw yields at 131.78 times it (proof load 2917.9 N). It holds 2.09 times the preload and the load, the thread first"
   }
  ],
  "screwLoad M3 2 kg, 5 N shear, most 553": [
@@ -1531,12 +1531,12 @@
     "preload": 266.7,
     "torque": 160,
     "proof": 2917.9,
-    "strip": 833.2,
+    "strip": 738,
     "screw": 124.62,
-    "thread": 2.91,
-    "margin": 2.91
+    "thread": 2.58,
+    "margin": 2.58
    },
-   "text": "an M3 screw with 19.6 N of pull and 5 N of shear, clamped with 266.7 N (160 N·mm, 0.16 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 833.2 N (an estimate: 20.21 MPa in shear, over the standard's full tooth as no hole was given), 2.91 times the preload and this pull together; the screw yields at 124.62 times it (proof load 2917.9 N). It holds 2.91 times the preload and the load, the thread first"
+   "text": "an M3 screw with 19.6 N of pull and 5 N of shear, clamped with 266.7 N (160 N·mm, 0.16 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 738 N (an estimate: 17.9 MPa in shear, over the standard's full tooth as no hole was given), 2.58 times the preload and this pull together; the screw yields at 124.62 times it (proof load 2917.9 N). It holds 2.58 times the preload and the load, the thread first"
   },
   {
    "level": "pass",
@@ -1555,24 +1555,24 @@
    "values": {
     "tension": 10,
     "shear": 30,
-    "preload": 483.3,
-    "torque": 290,
+    "preload": 416.7,
+    "torque": 250,
     "proof": 2917.9,
-    "strip": 999.9,
-    "screw": 52.68,
-    "thread": 2.03,
-    "margin": 2.03
+    "strip": 885.6,
+    "screw": 53.11,
+    "thread": 2.08,
+    "margin": 2.08
    },
-   "text": "an M3 screw with 10 N of pull and 30 N of shear, clamped with 483.3 N (290 N·mm, 0.29 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 999.9 N (an estimate: 20.21 MPa in shear, over the standard's full tooth as no hole was given), 2.03 times the preload and this pull together; the screw yields at 52.68 times it (proof load 2917.9 N). It holds 2.03 times the preload and the load, the thread first"
+   "text": "an M3 screw with 10 N of pull and 30 N of shear, clamped with 416.7 N (250 N·mm, 0.25 N·m, the torque to tighten to, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 885.6 N (an estimate: 17.9 MPa in shear, over the standard's full tooth as no hole was given), 2.08 times the preload and this pull together; the screw yields at 53.11 times it (proof load 2917.9 N). It holds 2.08 times the preload and the load, the thread first"
   },
   {
    "level": "pass",
    "code": "screwLoad.slip",
    "values": {
-    "slip": 6.9,
+    "slip": 5.95,
     "friction": 0.5
    },
-   "text": "the clamp of 483.3 N, eased by the pull, holds the 30 N of shear by friction 6.9 times over (fixings.clamp_friction 0.5, an estimate)"
+   "text": "the clamp of 416.7 N, eased by the pull, holds the 30 N of shear by friction 5.95 times over (fixings.clamp_friction 0.5, an estimate)"
   }
  ],
  "screwLoad M3 K 0.15": [
@@ -1582,24 +1582,24 @@
    "values": {
     "tension": 10,
     "shear": 30,
-    "preload": 488.9,
-    "torque": 220,
+    "preload": 422.2,
+    "torque": 190,
     "proof": 2917.9,
-    "strip": 999.9,
-    "screw": 52.65,
-    "thread": 2,
-    "margin": 2
+    "strip": 885.6,
+    "screw": 53.08,
+    "thread": 2.05,
+    "margin": 2.05
    },
-   "text": "an M3 screw with 10 N of pull and 30 N of shear, clamped with 488.9 N (220 N·mm, 0.22 N·m, the torque to tighten to, T = K d F with K = 0.15; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 999.9 N (an estimate: 20.21 MPa in shear, over the standard's full tooth as no hole was given), 2 times the preload and this pull together; the screw yields at 52.65 times it (proof load 2917.9 N). It holds 2 times the preload and the load, the thread first"
+   "text": "an M3 screw with 10 N of pull and 30 N of shear, clamped with 422.2 N (190 N·mm, 0.19 N·m, the torque to tighten to, T = K d F with K = 0.15; the clamp a torque gives scatters by a quarter to a third, so the preload is held to at most the thread's stripping load over fixings.load_margin): its thread in pla strips at about 885.6 N (an estimate: 17.9 MPa in shear, over the standard's full tooth as no hole was given), 2.05 times the preload and this pull together; the screw yields at 53.08 times it (proof load 2917.9 N). It holds 2.05 times the preload and the load, the thread first"
   },
   {
    "level": "pass",
    "code": "screwLoad.slip",
    "values": {
-    "slip": 4.44,
+    "slip": 3.84,
     "friction": 0.3
    },
-   "text": "the clamp of 488.9 N, eased by the pull, holds the 30 N of shear by friction 4.44 times over (fixings.clamp_friction 0.3, an estimate)"
+   "text": "the clamp of 422.2 N, eased by the pull, holds the 30 N of shear by friction 3.84 times over (fixings.clamp_friction 0.3, an estimate)"
   }
  ],
  "screwLoad M3 preload past the strip": [
@@ -1612,12 +1612,12 @@
     "preload": 2166.7,
     "torque": 1300,
     "proof": 2917.9,
-    "strip": 333.3,
+    "strip": 295.2,
     "screw": 75.12,
-    "thread": 0.15,
-    "margin": 0.15
+    "thread": 0.14,
+    "margin": 0.14
    },
-   "text": "an M3 screw with 10 N of pull and 0 N of shear, clamped with 2166.7 N (1300 N·mm, 1.3 N·m, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third): its thread in pla strips at about 333.3 N (an estimate: 20.21 MPa in shear, over the standard's full tooth as no hole was given), under the preload alone; the screw yields at 75.12 times it (proof load 2917.9 N). It holds 0.15 times the preload and the load, the thread first, where the kit asks 2 times"
+   "text": "an M3 screw with 10 N of pull and 0 N of shear, clamped with 2166.7 N (1300 N·mm, 1.3 N·m, T = K d F with K = 0.2, an estimate; the clamp a torque gives scatters by a quarter to a third): its thread in pla strips at about 295.2 N (an estimate: 17.9 MPa in shear, over the standard's full tooth as no hole was given), under the preload alone; the screw yields at 75.12 times it (proof load 2917.9 N). It holds 0.14 times the preload and the load, the thread first, where the kit asks 2 times"
   }
  ],
  "screwLoad M3 nothing pulls": [
@@ -1717,10 +1717,10 @@
    "level": "info",
    "code": "bolt.strength",
    "values": {
-    "breaking": 206.5,
-    "tension": 425.4,
-    "strip": 206.5,
-    "head": 1111,
+    "breaking": 182.9,
+    "tension": 376.8,
+    "strip": 182.9,
+    "head": 984,
     "governs": "strip",
     "stripArea": 10.22,
     "boltArea": 10.22,
@@ -1730,7 +1730,7 @@
     "plane": 4.539,
     "area": "π D Le w / P on the drawn teeth"
    },
-   "text": "an M5 printed bolt in pla breaks at about 206.5 N, its teeth sheared off in the nut: its 3.934 mm root, 12.16 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 35 MPa, 425.4 N; 4.7 mm of thread in a printed nut shears its weaker teeth over 10.22 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.122 mm wide on the 4.539 mm cylinder through the nut's tips, where the flanks overlap 0.014 mm) at 20.21 MPa, 206.5 N; its 3.5 mm head shears off at 1111 N. Every strength is an estimate: test one that matters"
+   "text": "an M5 printed bolt in pla breaks at about 182.9 N, its teeth sheared off in the nut: its 3.934 mm root, 12.16 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 31 MPa, 376.8 N; 4.7 mm of thread in a printed nut shears its weaker teeth over 10.22 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.122 mm wide on the 4.539 mm cylinder through the nut's tips, where the flanks overlap 0.014 mm) at 17.9 MPa, 182.9 N; its 3.5 mm head shears off at 984 N. Every strength is an estimate: test one that matters"
   },
   {
    "level": "info",
@@ -1794,10 +1794,10 @@
    "level": "info",
    "code": "bolt.strength",
    "values": {
-    "breaking": 443.2,
-    "tension": 611.9,
-    "strip": 443.2,
-    "head": 1523.6,
+    "breaking": 392.6,
+    "tension": 542,
+    "strip": 392.6,
+    "head": 1349.5,
     "governs": "strip",
     "stripArea": 21.93,
     "boltArea": 21.93,
@@ -1807,7 +1807,7 @@
     "plane": 5.349,
     "area": "π D Le w / P on the drawn teeth"
    },
-   "text": "an M6 printed bolt in pla breaks at about 443.2 N, its teeth sheared off in the nut: its 4.718 mm root, 17.48 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 35 MPa, 611.9 N; 5.2 mm of thread in a printed nut shears its weaker teeth over 21.93 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.251 mm wide on the 5.349 mm cylinder through the nut's tips, where the flanks overlap 0.08 mm) at 20.21 MPa, 443.2 N; its 4 mm head shears off at 1523.6 N. Every strength is an estimate: test one that matters"
+   "text": "an M6 printed bolt in pla breaks at about 392.6 N, its teeth sheared off in the nut: its 4.718 mm root, 17.48 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 31 MPa, 542 N; 5.2 mm of thread in a printed nut shears its weaker teeth over 21.93 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.251 mm wide on the 5.349 mm cylinder through the nut's tips, where the flanks overlap 0.08 mm) at 17.9 MPa, 392.6 N; its 4 mm head shears off at 1349.5 N. Every strength is an estimate: test one that matters"
   },
   {
    "level": "info",
@@ -1871,10 +1871,10 @@
    "level": "info",
    "code": "bolt.strength",
    "values": {
-    "breaking": 1014.2,
-    "tension": 1142.2,
-    "strip": 1014.2,
-    "head": 2691.7,
+    "breaking": 898.3,
+    "tension": 1011.7,
+    "strip": 898.3,
+    "head": 2384.1,
     "governs": "strip",
     "stripArea": 50.19,
     "boltArea": 50.19,
@@ -1884,7 +1884,7 @@
     "plane": 7.111,
     "area": "π D Le w / P on the drawn teeth"
    },
-   "text": "an M8 printed bolt in pla breaks at about 1014.2 N, its teeth sheared off in the nut: its 6.446 mm root, 32.63 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 35 MPa, 1142.2 N; 6.8 mm of thread in a printed nut shears its weaker teeth over 50.19 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.413 mm wide on the 7.111 mm cylinder through the nut's tips, where the flanks overlap 0.163 mm) at 20.21 MPa, 1014.2 N; its 5.3 mm head shears off at 2691.7 N. Every strength is an estimate: test one that matters"
+   "text": "an M8 printed bolt in pla breaks at about 898.3 N, its teeth sheared off in the nut: its 6.446 mm root, 32.63 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 31 MPa, 1011.7 N; 6.8 mm of thread in a printed nut shears its weaker teeth over 50.19 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.413 mm wide on the 7.111 mm cylinder through the nut's tips, where the flanks overlap 0.163 mm) at 17.9 MPa, 898.3 N; its 5.3 mm head shears off at 2384.1 N. Every strength is an estimate: test one that matters"
   },
   {
    "level": "info",
@@ -1948,10 +1948,10 @@
    "level": "info",
    "code": "bolt.strength",
    "values": {
-    "breaking": 1014.2,
-    "tension": 1142.2,
-    "strip": 1014.2,
-    "head": 2691.7,
+    "breaking": 898.3,
+    "tension": 1011.7,
+    "strip": 898.3,
+    "head": 2384.1,
     "governs": "strip",
     "stripArea": 50.19,
     "boltArea": 50.19,
@@ -1961,17 +1961,17 @@
     "plane": 7.111,
     "area": "π D Le w / P on the drawn teeth"
    },
-   "text": "an M8 printed bolt in pla breaks at about 1014.2 N, its teeth sheared off in the nut: its 6.446 mm root, 32.63 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 35 MPa, 1142.2 N; 6.8 mm of thread in a printed nut shears its weaker teeth over 50.19 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.413 mm wide on the 7.111 mm cylinder through the nut's tips, where the flanks overlap 0.163 mm) at 20.21 MPa, 1014.2 N; its 5.3 mm head shears off at 2691.7 N. Every strength is an estimate: test one that matters"
+   "text": "an M8 printed bolt in pla breaks at about 898.3 N, its teeth sheared off in the nut: its 6.446 mm root, 32.63 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 31 MPa, 1011.7 N; 6.8 mm of thread in a printed nut shears its weaker teeth over 50.19 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.413 mm wide on the 7.111 mm cylinder through the nut's tips, where the flanks overlap 0.163 mm) at 17.9 MPa, 898.3 N; its 5.3 mm head shears off at 2384.1 N. Every strength is an estimate: test one that matters"
   },
   {
    "level": "pass",
    "code": "bolt.load",
    "values": {
     "load": 200,
-    "margin": 5.07,
-    "breaking": 1014.2
+    "margin": 4.49,
+    "breaking": 898.3
    },
-   "text": "a pull of 200 N on the printed bolt is held 5.07 times over (strip first). Do it up by hand: a printed thread takes no wrench's torque"
+   "text": "a pull of 200 N on the printed bolt is held 4.49 times over (strip first). Do it up by hand: a printed thread takes no wrench's torque"
   },
   {
    "level": "info",
@@ -1982,7 +1982,7 @@
    "text": "M8x20 hex printed weighs 1.968 g of pla, an estimate from its outline"
   }
  ],
- "printedBoltModel M8 load 1000": [
+ "printedBoltModel M8 load 800": [
   {
    "level": "info",
    "code": "thread.drawn",
@@ -2035,10 +2035,10 @@
    "level": "info",
    "code": "bolt.strength",
    "values": {
-    "breaking": 1014.2,
-    "tension": 1142.2,
-    "strip": 1014.2,
-    "head": 2691.7,
+    "breaking": 898.3,
+    "tension": 1011.7,
+    "strip": 898.3,
+    "head": 2384.1,
     "governs": "strip",
     "stripArea": 50.19,
     "boltArea": 50.19,
@@ -2048,17 +2048,17 @@
     "plane": 7.111,
     "area": "π D Le w / P on the drawn teeth"
    },
-   "text": "an M8 printed bolt in pla breaks at about 1014.2 N, its teeth sheared off in the nut: its 6.446 mm root, 32.63 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 35 MPa, 1142.2 N; 6.8 mm of thread in a printed nut shears its weaker teeth over 50.19 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.413 mm wide on the 7.111 mm cylinder through the nut's tips, where the flanks overlap 0.163 mm) at 20.21 MPa, 1014.2 N; its 5.3 mm head shears off at 2691.7 N. Every strength is an estimate: test one that matters"
+   "text": "an M8 printed bolt in pla breaks at about 898.3 N, its teeth sheared off in the nut: its 6.446 mm root, 32.63 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 31 MPa, 1011.7 N; 6.8 mm of thread in a printed nut shears its weaker teeth over 50.19 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.413 mm wide on the 7.111 mm cylinder through the nut's tips, where the flanks overlap 0.163 mm) at 17.9 MPa, 898.3 N; its 5.3 mm head shears off at 2384.1 N. Every strength is an estimate: test one that matters"
   },
   {
    "level": "warn",
    "code": "bolt.load",
    "values": {
-    "load": 1000,
-    "margin": 1.01,
-    "breaking": 1014.2
+    "load": 800,
+    "margin": 1.12,
+    "breaking": 898.3
    },
-   "text": "a pull of 1000 N on the printed bolt is held 1.01 times over, under the 2 times fixings.load_margin asks (strip first). Do it up by hand: a printed thread takes no wrench's torque"
+   "text": "a pull of 800 N on the printed bolt is held 1.12 times over, under the 2 times fixings.load_margin asks (strip first). Do it up by hand: a printed thread takes no wrench's torque"
   },
   {
    "level": "info",
@@ -2122,10 +2122,10 @@
    "level": "info",
    "code": "bolt.strength",
    "values": {
-    "breaking": 1014.2,
-    "tension": 1142.2,
-    "strip": 1014.2,
-    "head": 2691.7,
+    "breaking": 898.3,
+    "tension": 1011.7,
+    "strip": 898.3,
+    "head": 2384.1,
     "governs": "strip",
     "stripArea": 50.19,
     "boltArea": 50.19,
@@ -2135,17 +2135,17 @@
     "plane": 7.111,
     "area": "π D Le w / P on the drawn teeth"
    },
-   "text": "an M8 printed bolt in pla breaks at about 1014.2 N, its teeth sheared off in the nut: its 6.446 mm root, 32.63 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 35 MPa, 1142.2 N; 6.8 mm of thread in a printed nut shears its weaker teeth over 50.19 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.413 mm wide on the 7.111 mm cylinder through the nut's tips, where the flanks overlap 0.163 mm) at 20.21 MPa, 1014.2 N; its 5.3 mm head shears off at 2691.7 N. Every strength is an estimate: test one that matters"
+   "text": "an M8 printed bolt in pla breaks at about 898.3 N, its teeth sheared off in the nut: its 6.446 mm root, 32.63 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 31 MPa, 1011.7 N; 6.8 mm of thread in a printed nut shears its weaker teeth over 50.19 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.413 mm wide on the 7.111 mm cylinder through the nut's tips, where the flanks overlap 0.163 mm) at 17.9 MPa, 898.3 N; its 5.3 mm head shears off at 2384.1 N. Every strength is an estimate: test one that matters"
   },
   {
    "level": "fail",
    "code": "bolt.load",
    "values": {
     "load": 1500,
-    "margin": 0.68,
-    "breaking": 1014.2
+    "margin": 0.6,
+    "breaking": 898.3
    },
-   "text": "a pull of 1500 N on the printed bolt is held 0.68 times over: it breaks (strip first). Do it up by hand: a printed thread takes no wrench's torque"
+   "text": "a pull of 1500 N on the printed bolt is held 0.6 times over: it breaks (strip first). Do it up by hand: a printed thread takes no wrench's torque"
   },
   {
    "level": "info",
@@ -2360,10 +2360,10 @@
    "level": "info",
    "code": "bolt.strength",
    "values": {
-    "breaking": 1072.4,
-    "tension": 1072.4,
-    "strip": 1427.8,
-    "head": 2691.7,
+    "breaking": 949.9,
+    "tension": 949.9,
+    "strip": 1264.6,
+    "head": 2384.1,
     "governs": "tension",
     "stripArea": 70.66,
     "boltArea": 70.66,
@@ -2373,7 +2373,7 @@
     "plane": 6.647,
     "area": "π D Le w / P on the drawn teeth"
    },
-   "text": "an M8 printed bolt in pla breaks at about 1072.4 N, pulled apart across its root: its 6.246 mm root, 30.64 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 35 MPa, 1072.4 N; 6.8 mm of thread in a steel nut shears its teeth over 70.66 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.622 mm wide on the 6.647 mm cylinder through the nut's tips, where the flanks overlap 0.295 mm) at 20.21 MPa, 1427.8 N; its 5.3 mm head shears off at 2691.7 N. Every strength is an estimate: test one that matters"
+   "text": "an M8 printed bolt in pla breaks at about 949.9 N, pulled apart across its root: its 6.246 mm root, 30.64 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 31 MPa, 949.9 N; 6.8 mm of thread in a steel nut shears its teeth over 70.66 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.622 mm wide on the 6.647 mm cylinder through the nut's tips, where the flanks overlap 0.295 mm) at 17.9 MPa, 1264.6 N; its 5.3 mm head shears off at 2384.1 N. Every strength is an estimate: test one that matters"
   },
   {
    "level": "info",
@@ -2445,9 +2445,9 @@
    "level": "info",
    "code": "bolt.strength",
    "values": {
-    "breaking": 1014.2,
-    "tension": 1142.2,
-    "strip": 1014.2,
+    "breaking": 898.3,
+    "tension": 1011.7,
+    "strip": 898.3,
     "head": null,
     "governs": "strip",
     "stripArea": 50.19,
@@ -2458,7 +2458,7 @@
     "plane": 7.111,
     "area": "π D Le w / P on the drawn teeth"
    },
-   "text": "an M8 printed bolt in pla breaks at about 1014.2 N, its teeth sheared off in the nut: its 6.446 mm root, 32.63 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 35 MPa, 1142.2 N; 6.8 mm of thread in a printed nut shears its weaker teeth over 50.19 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.413 mm wide on the 7.111 mm cylinder through the nut's tips, where the flanks overlap 0.163 mm) at 20.21 MPa, 1014.2 N. Every strength is an estimate: test one that matters"
+   "text": "an M8 printed bolt in pla breaks at about 898.3 N, its teeth sheared off in the nut: its 6.446 mm root, 32.63 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 31 MPa, 1011.7 N; 6.8 mm of thread in a printed nut shears its weaker teeth over 50.19 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.413 mm wide on the 7.111 mm cylinder through the nut's tips, where the flanks overlap 0.163 mm) at 17.9 MPa, 898.3 N. Every strength is an estimate: test one that matters"
   },
   {
    "level": "info",
@@ -2522,10 +2522,10 @@
    "level": "info",
    "code": "bolt.strength",
    "values": {
-    "breaking": 1014.2,
-    "tension": 1142.2,
-    "strip": 1014.2,
-    "head": 2691.7,
+    "breaking": 898.3,
+    "tension": 1011.7,
+    "strip": 898.3,
+    "head": 2384.1,
     "governs": "strip",
     "stripArea": 50.19,
     "boltArea": 50.19,
@@ -2535,7 +2535,7 @@
     "plane": 7.111,
     "area": "π D Le w / P on the drawn teeth"
    },
-   "text": "an M8 printed bolt in pla breaks at about 1014.2 N, its teeth sheared off in the nut: its 6.446 mm root, 32.63 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 35 MPa, 1142.2 N; 6.8 mm of thread in a printed nut shears its weaker teeth over 50.19 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.413 mm wide on the 7.111 mm cylinder through the nut's tips, where the flanks overlap 0.163 mm) at 20.21 MPa, 1014.2 N; its 5.3 mm head shears off at 2691.7 N. Every strength is an estimate: test one that matters"
+   "text": "an M8 printed bolt in pla breaks at about 898.3 N, its teeth sheared off in the nut: its 6.446 mm root, 32.63 mm², pulled across its layers (it prints standing on its head) (pla.strength_z, the weaker way of the print) at pla.strength_z 31 MPa, 1011.7 N; 6.8 mm of thread in a printed nut shears its weaker teeth over 50.19 mm² (π D Le w / P, the teeth as drawn: the bolt's 0.413 mm wide on the 7.111 mm cylinder through the nut's tips, where the flanks overlap 0.163 mm) at 17.9 MPa, 898.3 N; its 5.3 mm head shears off at 2384.1 N. Every strength is an estimate: test one that matters"
   },
   {
    "level": "info",

@@ -66,7 +66,7 @@ on a fresh install, and the sizes it checks clean in:
 |---|---|---|---|---|---|
 | `2020-misumi-hfs5` (the default) | blind: a screw in each butting beam's end, its head in the upright's slot | printed levelling feet | 50 to 1400 mm | 50 to 600 mm | twice the narrower side less 120 mm |
 | `2020-openbuilds` | blind | printed levelling feet | 50 to 1400 mm | 50 to 600 mm | twice the narrower side less 120 mm |
-| `3030-misumi-hfs6` | printed corner brackets on drop-in slot nuts | printed feet | 100 to 800 mm | 100 to 300 mm | twice the narrower side less 50 mm |
+| `3030-misumi-hfs6` | printed corner brackets on drop-in slot nuts | printed feet | 100 to 800 mm | 100 to 290 mm | twice the narrower side less 50 mm |
 
 What limits each end, as measured by `cad check`:
 
@@ -79,8 +79,8 @@ What limits each end, as measured by `cad check`:
   a 300 x 300 x 350 box tips forward at 8 N. Move it where your box carries its load, and `cad check` says whether it
   still stands.
 - **Taller, it sways.** A 20 N push at the top sways it past its height over 400 (`frame.rack`): the most offered,
-  2020 at 1400 x 1400 x 600, sways 1.33 mm against 1.62, and 3030 at 800 x 800 x 300 sways 0.81 mm against 0.86 (the
-  printed brackets of the 3030 box give more than the blind joins of the 2020 ones: at 600 x 600 x 350 it sways 1.04 mm
+  2020 at 1400 x 1400 x 600, sways 1.33 mm against 1.62, and 3030 at 800 x 800 x 290 sways 0.83 mm against 0.84 (the
+  printed brackets of the 3030 box give more than the blind joins of the 2020 ones: at 600 x 600 x 350 it sways 1.13 mm
   against 0.99). A 2020 box 1400 x 1400 x 700 still sways within its limit (1.82 mm against 1.87), so 600 mm is the
   most offered rather than where its checks stop.
 - **Wider, its top beams sag.** A top beam may sag by its width over 360 under its load (`frame.deflection`): at

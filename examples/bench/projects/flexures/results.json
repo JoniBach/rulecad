@@ -11,11 +11,11 @@
     "tested": ""
   },
   "predicted": {
-    "_doc": "From @rulecad/flexures' models with the modulus along the layers (PLA 2,680 MPa, PETG 1,810) and 2% strain; beam theory, good to a few times the thickness of travel",
+    "_doc": "From @rulecad/flexures' models with the modulus along the layers (PLA 2,580 MPa, the figure of its data sheet's edition V3.0; PETG 1,810) and 2% strain; beam theory, good to a few times the thickness of travel",
     "leaf-two": {
       "what": "Leaf spring, 40 mm, two lines (0.84 mm); hang weights at the eye",
       "PLA": {
-        "stiffness_N_mm": 0.0496,
+        "stiffness_N_mm": 0.0478,
         "travel_mm_at_2pc": 25.4
       },
       "PETG": {
@@ -26,7 +26,7 @@
     "leaf-three": {
       "what": "Leaf spring, 40 mm, three lines (1.26 mm); hang weights at the eye",
       "PLA": {
-        "stiffness_N_mm": 0.168,
+        "stiffness_N_mm": 0.161,
         "travel_mm_at_2pc": 16.9
       },
       "PETG": {
@@ -37,7 +37,7 @@
     "leaf-four": {
       "what": "Leaf spring, 40 mm, four lines (1.68 mm); hang weights at the eye",
       "PLA": {
-        "stiffness_N_mm": 0.397,
+        "stiffness_N_mm": 0.382,
         "travel_mm_at_2pc": 12.7
       },
       "PETG": {
@@ -48,7 +48,7 @@
     "parallel-guide": {
       "what": "Parallel guide, 30 mm leaves of three lines, 12 mm apart; push the shuttle",
       "PLA": {
-        "stiffness_N_mm": 3.18,
+        "stiffness_N_mm": 3.06,
         "travel_mm_at_2pc": 4.76,
         "drop_mm_at_travel": 0.454
       },
@@ -61,7 +61,7 @@
     "serpentine": {
       "what": "Serpentine, five leaves of 20 mm, three lines; hang weights at the eye",
       "PLA": {
-        "stiffness_N_mm": 1.07,
+        "stiffness_N_mm": 1.03,
         "travel_mm_at_2pc": 10.6
       },
       "PETG": {
@@ -72,7 +72,7 @@
     "notch-hinge-two": {
       "what": "Notch hinge, 3 mm notches, two-line neck; push the arm's end (20 mm)",
       "PLA": {
-        "stiffness_Nmm_rad": 566,
+        "stiffness_Nmm_rad": 545,
         "angle_deg_at_2pc": 4.25,
         "travel_mm_at_arm_end": 1.48
       },
@@ -85,7 +85,7 @@
     "notch-hinge-three": {
       "what": "Notch hinge, 3 mm notches, three-line neck; push the arm's end (20 mm)",
       "PLA": {
-        "stiffness_Nmm_rad": 1560,
+        "stiffness_Nmm_rad": 1500,
         "angle_deg_at_2pc": 3.47,
         "travel_mm_at_arm_end": 1.21
       },
@@ -98,7 +98,7 @@
     "bistable": {
       "what": "Bistable beam, 60 mm, 3 mm rise, two lines; push the middle, note the snap force",
       "PLA": {
-        "stiffness_N_mm_at_start": 1.88,
+        "stiffness_N_mm_at_start": 1.81,
         "snap_travel_mm": 6,
         "strain_pc_on_the_way": 1.38
       },
@@ -111,7 +111,7 @@
     "living-hinge-2mm": {
       "what": "Living hinge, 2 mm strip of two lines; push the arm's end (14 mm)",
       "PLA": {
-        "stiffness_Nmm_rad": 529,
+        "stiffness_Nmm_rad": 510,
         "angle_deg_at_2pc": 5.46
       },
       "PETG": {
@@ -122,7 +122,7 @@
     "living-hinge-4mm": {
       "what": "Living hinge, 4 mm strip of two lines; push the arm's end (14 mm)",
       "PLA": {
-        "stiffness_Nmm_rad": 265,
+        "stiffness_Nmm_rad": 255,
         "angle_deg_at_2pc": 10.9
       },
       "PETG": {
@@ -133,7 +133,7 @@
     "compound-guide": {
       "what": "Compound guide (plate 2), 30 mm leaves of three lines; push the shuttle, watch for drop",
       "PLA": {
-        "stiffness_N_mm": 1.59,
+        "stiffness_N_mm": 1.53,
         "travel_mm_at_2pc": 9.52,
         "drop_mm": 0
       },
@@ -146,7 +146,7 @@
     "constant-force": {
       "what": "Constant-force mechanism (plate 2), pinned; push the slider block along its line, read the force every 2 mm",
       "PLA": {
-        "force_N": 1.72,
+        "force_N": 1.66,
         "flat_from_mm": 0.82,
         "flat_to_mm": 9.72,
         "travel_mm_at_2pc": 23.3
@@ -161,7 +161,7 @@
     "let-joint": {
       "what": "LET joint (plate 2), six layers; fold the outer panel up, note where it whitens",
       "PLA": {
-        "stiffness_Nmm_rad": 65.9,
+        "stiffness_Nmm_rad": 63.4,
         "angle_deg_at_2pc": 40.4
       },
       "PETG": {
@@ -172,7 +172,7 @@
     "folded-guide": {
       "what": "Folded-beam guide (plate 3), 25 mm beams of three lines; push the shuttle toward the rail",
       "PLA": {
-        "stiffness_N_mm": 2.74,
+        "stiffness_N_mm": 2.64,
         "travel_mm_at_2pc": 6.61,
         "drift_mm": 0
       },
@@ -185,7 +185,7 @@
     "cartwheel": {
       "what": "Cartwheel pivot (plate 3), 10 mm spokes of two lines; push the arm's end sideways (30 mm from the hub)",
       "PLA": {
-        "stiffness_Nmm_rad": 2200,
+        "stiffness_Nmm_rad": 2120,
         "angle_deg_at_2pc": 5.25,
         "travel_mm_at_arm_end": 2.75
       },
@@ -198,7 +198,7 @@
     "elliptical-hinge": {
       "what": "Elliptical hinge (plate 3), notches 6 along by 3 deep, two-line neck; push the arm's end (20 mm); compare the circular notch",
       "PLA": {
-        "stiffness_Nmm_rad": 294,
+        "stiffness_Nmm_rad": 283,
         "angle_deg_at_2pc": 8.2,
         "travel_mm_at_arm_end": 2.86
       },
@@ -211,9 +211,9 @@
     "snap-hook-square": {
       "what": "Snap hook (plate 3), 15 mm beam of three lines, 1.5 mm undercut, square back; push the tip 0.8 mm from the lip to free it",
       "PLA": {
-        "force_N_to_free": 2.54,
-        "deflection_force_N": 4.77,
-        "insertion_N": 5.06,
+        "force_N_to_free": 2.45,
+        "deflection_force_N": 4.59,
+        "insertion_N": 4.87,
         "removal_N": "holds",
         "strain_pc_at_undercut": 1.26
       },
@@ -228,10 +228,10 @@
     "snap-hook-sloped": {
       "what": "Snap hook (plate 3), 15 mm beam of three lines, 1.5 mm undercut, sloped back; push the tip 0.8 mm from the lip to free it",
       "PLA": {
-        "force_N_to_free": 2.54,
-        "deflection_force_N": 4.77,
-        "insertion_N": 5.06,
-        "removal_N": 20.2,
+        "force_N_to_free": 2.45,
+        "deflection_force_N": 4.59,
+        "insertion_N": 4.87,
+        "removal_N": 19.4,
         "strain_pc_at_undercut": 1.26
       },
       "PETG": {
@@ -245,8 +245,8 @@
     "ratchet": {
       "what": "Ratchet (plate 3), 24 teeth of 1.2 mm on a 12 mm wheel, a 20 mm pawl of two lines; turn the wheel by its rim with the gauge",
       "PLA": {
-        "lift_N": 0.953,
-        "click_N_at_rim": 0.734,
+        "lift_N": 0.918,
+        "click_N_at_rim": 0.707,
         "ramp_deg": 20.9,
         "strain_pc": 0.378
       },
@@ -260,7 +260,7 @@
     "leaf-stopped": {
       "what": "Leaf with travel stops (plate 4), 40 mm of two lines; push to the post, look for whitening",
       "PLA": {
-        "stiffness_N_mm": 0.0496,
+        "stiffness_N_mm": 0.0478,
         "stop_at_mm": 20.3,
         "limit_mm": 25.4
       },
@@ -273,8 +273,8 @@
     "contact-leaf": {
       "what": "Contact-aided leaf (plate 4), stop bar to 20 mm, 2 mm off; hang weights, note where the rate changes",
       "PLA": {
-        "first_N_mm": 0.0496,
-        "second_N_mm": 0.397,
+        "first_N_mm": 0.0478,
+        "second_N_mm": 0.382,
         "contact_mm": 6.4,
         "travel_mm_at_2pc": 12.7
       },
@@ -288,7 +288,7 @@
     "parallelogram": {
       "what": "Parallelogram (plate 4), 30 mm links on two-line notch hinges; push the coupler sideways, watch it stay level",
       "PLA": {
-        "stiffness_N_mm": 2.52,
+        "stiffness_N_mm": 2.42,
         "travel_mm_at_2pc": 2.22,
         "rise_mm_at_travel": 0.083
       },
@@ -301,7 +301,7 @@
     "tweezers": {
       "what": "Tweezers (plate 4), 40 mm two-line spring, 50 mm arms, jaws 10 mm apart; squeeze shut with the gauge",
       "PLA": {
-        "stiffness_N_mm": 0.199,
+        "stiffness_N_mm": 0.191,
         "close_mm": 10,
         "strain_pc_closed": 1.57
       },

@@ -1,6 +1,6 @@
 {
   "check": "seating",
-  "about": "the same head at 166 N, 0.45 of what its seat takes: 15.7 MPa, under half PLA's 35 (fixings.load_margin)",
+  "about": "the same head at 147 N, 0.45 of what its seat takes: 13.9 MPa, under half PLA's 31 (fixings.load_margin)",
   "code": "seating.pressure",
   "level": "pass",
   "text": "at most half of it"
