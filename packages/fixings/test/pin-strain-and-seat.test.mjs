@@ -76,7 +76,8 @@ test("a snap pin's strain is held to the pin's own plastic", () => {
 
 test('an M3 hexagon head at 500 N on PLA bears on its 4.57 mm face and fails, by a hand sum', () => {
   // ISO 4017's dw, min, 4.57 mm, round the 3.4 mm clearance hole drawn 3.5 mm: A = π/4 (4.57² - 3.5²) = 6.78 mm²,
-  // so 500 N is 73.7 MPa where PLA bears 31. Read across its 5.5 mm flats it was 14.14 mm² and 35.4 MPa, which passed when PLA was read at 39.
+  // so 500 N is 73.7 MPa where PLA bears 31. Read across its 5.5 mm flats it was 14.14 mm² and 35.4 MPa, which
+  // passed when PLA was read at 39.
   const s = seating('M3', { head: 'hex', material: 'pla', force: 500 });
   relClose(s.area, ring(4.57, 3.5), 0.005, 'the hexagon seat');
   assert.equal(s.area, 6.78);
