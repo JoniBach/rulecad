@@ -4187,11 +4187,11 @@ test("annular snap, a slotted skirt: the bead bears on each finger at the groove
 });
 
 test('annular snap, a slotted skirt: the most undercut a failing bead names is worked at its own arm, so a bead that size passes', () => {
-  // The pot's figures in 8 fingers reaching 4 mm, with a 0.9 mm bead: far too big, so the lid's strain fails and names
-  //   the most undercut the strain allows. Taken at the 0.9 mm bead's 7.259 mm arm that would be 0.075 mm, but a
-  //   0.275 mm bead has a shorter groove, so a 5.551 mm arm: stiffer fingers (k goes as 1 / L³) and more root strain per mm (3 c y / L²),
-  //   0.68% against the 0.57% allowed, a fail of its own. Worked down to an undercut that passes at its own arm, it is
-  //   0.062 mm, and a thousandth more fails: the most, rounded down, as the sized path finds it
+  // The pot's figures in 8 fingers reaching 4 mm, with a 0.9 mm bead: far too big, so the lid's strain fails and
+  // names the most undercut the strain allows. Taken at the 0.9 mm bead's 7.259 mm arm that would be 0.075 mm, but a
+  // 0.275 mm bead has a shorter groove, so a 5.551 mm arm: stiffer fingers (k goes as 1 / L³) and more root strain
+  // per mm (3 c y / L²), 0.68% against the 0.57% allowed, a fail of its own. Worked down to an undercut that passes
+  // at its own arm, it is 0.062 mm, and a thousandth more fails: the most, rounded down, as the sized path finds it
   const p = { diameter: 60, wall: 1.68, skirt: 1.26, boxEnd: 14, lidEnd: 1.5, lidTop: 16 },
     slots = { count: 8, reach: 4 };
   const lid = (m) => m.findings.find((x) => x.code === 'snap.strain' && x.refs?.part === 'lid').level;
