@@ -215,3 +215,19 @@ test('the models whose print checks were separate give their findings, the print
   assert.deepEqual(four.findings, f.tubeFourBarFindings(tube, printer, pla, four));
   assert.ok(Array.isArray(f.tubeFourBarModel(tube, pla).findings));
 });
+
+test("what gears refuses in a split tooth gear comes through with gears' own code, field and value", async () => {
+  const gear = { module: 2, teeth: 24, width: 6 };
+  const few = await refused('4 teeth', () => f.splitToothGearModel({ ...gear, teeth: 4 }, pla), {
+    code: 'gears.input',
+    field: 'teeth',
+  });
+  assert.equal(few.got, 4);
+  assert.equal(few.message, 'splitToothGearModel: teeth is a whole number of 6 or more (got 4)');
+  // (its field was the first word of the message, "8")
+  const undercut = await refused('8 teeth', () => f.splitToothGearModel({ ...gear, teeth: 8 }, pla), {
+    code: 'gears.fit',
+    field: 'shift',
+  });
+  assert.match(undercut.message, /^splitToothGearModel: 8 teeth at 20° are undercut/);
+});

@@ -103,11 +103,13 @@ in the repository is what runs.
   runs (the docs site's, the viewer's, the packages' Web Worker entries) and one for everything else, which Node runs. A
   new one is added there with the code that first needs it. In `packages/cad/lib`, a function named as one of cad's
   shared helpers (`mm`, `mm2`, `top`, `isNamed` and the vector sums, written once in `lib/helpers.mjs`) fails too:
-  import it from there. Faults that were there before the lint came in are listed per file and rule in
-  `eslint-suppressions.json`, so only new code is held to the rules (it lists only shadowed names and complexity: there
-  are no old unused names, empty blocks or repeated keys left, and none may be listed, nor may an undefined name). Never
-  add to that list by hand; when you fix one of its faults the lint says so, and `npm run lint -- --prune-suppressions`
-  takes it off. The one exception: when you move or rename a listed file, rename its entry in the list to match, as its
+  import it from there. In every library a plain `throw new Error(...)` fails, as a refusal carries a code (below).
+  Faults that were there before a rule came in are listed per file and rule in `eslint-suppressions.json`, so only new
+  code is held to the rules. It lists shadowed names, complexity, and the plain throws of the libraries that have not
+  moved onto a code yet. There are no old unused names, empty blocks or repeated keys left, and none may be listed, nor
+  may an undefined name, nor a plain throw in a library that has moved (`test/lint-clean.test.mjs`). Never add to that
+  list by hand; when you fix one of its faults the lint says so, and `npm run lint -- --prune-suppressions` takes it
+  off. The one exception: when you move or rename a listed file, rename its entry in the list to match, as its
   old faults are not new. In `@rulecad/fixings`, and in fea's `fea.mjs` and `layout.mjs`, no line may run past 120
   columns, comments and texts included: write a long finding in pieces joined by `+` (a test's title may run on, as the
   formatter keeps it on its line).
@@ -135,11 +137,13 @@ in the repository is what runs.
 - Input a library cannot take is refused in one way: `refuse(code, text, { field, got })`, written once in
   `packages/fea/refuse.mjs` (issue #481). It throws an Error whose message is `text`, in plain words, and which
   carries for programs the `code` (`'<package>.<what>'`, as `fea.grid`), the `field` refused and the value it `got`. A
-  program branches on the code and the field, never on the words. fea, flexures, topopt and frames throw through it
-  (the lint fails a plain `throw new Error(...)` in fea, flexures and topopt); fixings, which does not depend on fea,
-  keeps a copy in `packages/fixings/util.mjs`, held to the same shape by `test/refusal-shape.test.mjs`; `cad` throws
-  its `CadError` (`packages/cad/lib/errors.mjs`), which carries a code the same way. A package that still throws a
-  plain Error moves onto `refuse` when it is next changed.
+  program branches on the code and the field, never on the words. The lint fails a plain `throw new Error(...)` in every
+  library, and names the helper to use there (`REFUSES` in `eslint.config.mjs`). fea, flexures, topopt, frames and gears
+  throw through fea's own; a library that does not depend on fea has a nearer one, held to the same shape by
+  `test/refusal-shape.test.mjs`: fixings' is in `packages/fixings/util.mjs`, and variables' (`refuse`, from
+  `@rulecad/variables`) serves shapes too. `cad` throws its `CadError` (`packages/cad/lib/errors.mjs`), which carries a
+  code the same way. motors, pcb, model-link, printcheck and smooth still throw plain Errors, each recorded in
+  `eslint-suppressions.json`: a package of these moves onto a code when it is next changed.
 - Every code, a finding's or a refusal's, is listed in its package's `codes.mjs` with what it means and what to do
   about it (issue #503). `node scripts/codes.mjs` fails on a code the source gives that the list lacks, or one the
   list holds that nothing gives any more; `node scripts/codes.mjs --write` then writes the page of every code,

@@ -5,6 +5,7 @@
 //   const o = await ops('manifold'); o.union(a, b); o.subtract(a, b, c); o.intersect(a, b); o.stats
 // and with Manifold, the least distance between two solids: o.gap(a, b, within)
 import jscad from '@jscad/modeling';
+import { refuse } from '@rulecad/variables';
 
 const { geom3, poly3 } = jscad.geometries;
 const flat = (args) => args.flat(Infinity).filter((g) => g != null);
@@ -62,8 +63,9 @@ export async function ops(engine = 'jscad') {
   const { union, subtract, intersect } = jscad.booleans;
   // (the gap between two solids needs Manifold: JSCAD has no distance query, so it says so by name)
   const noGap = () => {
-    throw Object.assign(new Error("gap needs the manifold engine: ops('manifold'), with manifold-3d installed"), {
-      code: 'engine.gap',
+    refuse('engine.gap', "gap needs the manifold engine: ops('manifold'), with manifold-3d installed", {
+      field: 'engine',
+      got: engine,
     });
   };
   if (engine === 'jscad')
@@ -75,7 +77,8 @@ export async function ops(engine = 'jscad') {
       intersect: (...a) => (stats.ops++, intersect(...flat(a))),
       gap: noGap,
     };
-  if (engine !== 'manifold') throw new Error(`no boolean engine "${engine}" (jscad or manifold)`);
+  if (engine !== 'manifold')
+    refuse('shapes.input', `no boolean engine "${engine}" (jscad or manifold)`, { field: 'engine', got: engine });
   const { Manifold, Mesh } = await loadManifold();
   // JSCAD → Manifold: the shape's faces as triangles, corners shared where they meet
   const toManifold = (g) => {
@@ -99,7 +102,7 @@ export async function ops(engine = 'jscad') {
     const m = new Manifold(mesh.merge());
     if (m.status() !== 'NoError') {
       m.delete();
-      throw new Error(`not a closed solid (${m.status()})`);
+      refuse('shapes.input', `not a closed solid (${m.status()})`, { field: 'solid', got: g });
     }
     return m;
   };
@@ -142,7 +145,10 @@ export async function ops(engine = 'jscad') {
   // returned: nothing nearer). 0 when they touch or cross.
   const gap = (a, b, within = 1) => {
     if (!(typeof within === 'number' && within > 0))
-      throw new Error(`gap: within is how far to look, in mm above 0 (got ${JSON.stringify(within)})`);
+      refuse('shapes.input', `gap: within is how far to look, in mm above 0 (got ${JSON.stringify(within)})`, {
+        field: 'within',
+        got: within,
+      });
     let ma = null,
       mb = null;
     try {

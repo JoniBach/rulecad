@@ -3,9 +3,10 @@
 // −R / S). planetary() finds the teeth for a wanted ratio that also put together: the ring is the sun and two planets
 // across (R = S + 2P), the planets go in evenly spaced ((S + R) a whole number of times the planets), and they clear
 // each other. It lays the gearbox out with every planet in phase with the sun and the ring.
+import { refuse } from '@rulecad/fea';
 import { gearModel, internalModel, phase, DEFAULTS } from './core.mjs';
 import { mesh } from './mesh.mjs';
-import { shown, size, whole } from './checks.mjs';
+import { shown, size, whole, handed } from './checks.mjs';
 
 const DEG = Math.PI / 180;
 const MEMBERS = ['sun', 'carrier', 'ring'];
@@ -18,10 +19,13 @@ function members(what, held, input, output) {
     ['input', input],
     ['output', output],
   ])
-    if (!MEMBERS.includes(v)) throw new Error(`${what}: ${k} is one of ${MEMBERS.join(', ')} (got ${shown(v)})`);
+    if (!MEMBERS.includes(v))
+      refuse('gears.input', `${what}: ${k} is one of ${MEMBERS.join(', ')} (got ${shown(v)})`, { field: k, got: v });
   if (new Set([held, input, output]).size !== 3)
-    throw new Error(
+    refuse(
+      'gears.input',
       `${what}: held, input and output are the sun, the carrier and the ring, one each (got ${held}, ${input}, ${output})`,
+      { field: 'output', got: output },
     );
 }
 
@@ -29,8 +33,10 @@ function members(what, held, input, output) {
 function toleranceOf(what, spec) {
   if (spec.tolerance == null) return 0.015;
   if (!(typeof spec.tolerance === 'number' && spec.tolerance >= 0 && spec.tolerance <= 10))
-    throw new Error(
+    refuse(
+      'gears.input',
       `${what}: tolerance is how far from the ratio asked counts as the same, in percent from 0 to 10 (got ${shown(spec.tolerance)})`,
+      { field: 'tolerance', got: spec.tolerance },
     );
   return spec.tolerance / 100;
 }
@@ -73,8 +79,10 @@ export function planetaryRatio(teeth, how) {
   const S = size(what, 'sun', teeth?.sun),
     R = size(what, 'ring', teeth?.ring);
   if (!(R > S))
-    throw new Error(
+    refuse(
+      'gears.fit',
       `${what}: the ring has more teeth than the sun (the sun and two planets across; got ${S} and ${R})`,
+      { field: 'ring', got: R },
     );
   const { held, input, output } = how ?? {};
   members(what, held, input, output);
@@ -105,21 +113,33 @@ function willis(S, R, held, input, output) {
 export function planetary(spec) {
   const what = 'planetary';
   if (!spec || typeof spec !== 'object')
-    throw new Error(`${what}: give it { module, ratio, planets, held, input, output }`);
+    refuse('gears.input', `${what}: give it { module, ratio, planets, held, input, output }`, {
+      field: 'spec',
+      got: spec,
+    });
   const { module: m, ratio } = spec,
     n = spec.planets ?? 3,
     held = spec.held ?? 'ring',
     input = spec.input ?? 'sun';
-  if (!(typeof m === 'number' && m > 0)) throw new Error(`${what}: module is a size above 0 (got ${shown(m)})`);
+  if (!(typeof m === 'number' && m > 0))
+    refuse('gears.input', `${what}: module is a size above 0 (got ${shown(m)})`, { field: 'module', got: m });
   if (!(typeof ratio === 'number' && Number.isFinite(ratio) && ratio !== 0))
-    throw new Error(`${what}: ratio is turns of the input for one of the output, a number (got ${shown(ratio)})`);
+    refuse(
+      'gears.input',
+      `${what}: ratio is turns of the input for one of the output, a number (got ${shown(ratio)})`,
+      { field: 'ratio', got: ratio },
+    );
   if (!(Number.isInteger(n) && n >= 2 && n <= 8))
-    throw new Error(`${what}: planets is a whole number from 2 to 8 (got ${shown(n)})`);
+    refuse('gears.input', `${what}: planets is a whole number from 2 to 8 (got ${shown(n)})`, {
+      field: 'planets',
+      got: n,
+    });
   for (const [k, v] of [
     ['held', held],
     ['input', input],
   ])
-    if (!MEMBERS.includes(v)) throw new Error(`${what}: ${k} is one of ${MEMBERS.join(', ')} (got ${shown(v)})`);
+    if (!MEMBERS.includes(v))
+      refuse('gears.input', `${what}: ${k} is one of ${MEMBERS.join(', ')} (got ${shown(v)})`, { field: k, got: v });
   const output = spec.output ?? MEMBERS.find((x) => x !== held && x !== input);
   members(what, held, input, output);
   const tol = toleranceOf(what, spec);
@@ -131,8 +151,10 @@ export function planetary(spec) {
     simpleSets({ m, n: planets, least, most, size: rimSize, held, input, output, ratio });
   const sets = search(n, spec.size);
   if (!sets.length)
-    throw new Error(
+    refuse(
+      'gears.fit',
       `${what}: no teeth put together${spec.size != null ? ` within a rim of ${spec.size} mm` : ''} with ${n} planets of ${least} teeth or more: a larger size, fewer planets, or a smaller module`,
+      spec.size != null ? { field: 'size', got: spec.size } : { field: 'least', got: least },
     );
   const pick = choose(sets, tol),
     b = pick.best;
@@ -245,8 +267,10 @@ export function compoundRatio(t) {
 function compoundTeeth(what, t, names = ['sun', 'planet', 'planet2', 'ring', 'ring2']) {
   const x = Object.fromEntries(names.map((name) => [name, whole(what, name, t?.[name], 1)]));
   if (x.ring * x.planet2 === x.planet * x.ring2)
-    throw new Error(
+    refuse(
+      'gears.fit',
       `${what}: the two rings turn together with these teeth (ring ${x.ring} over planet ${x.planet} is ring2 ${x.ring2} over planet2 ${x.planet2}), so the output can't turn: give rings a few teeth apart, and planet steps that differ by as many`,
+      { field: 'ring2', got: x.ring2 },
     );
   return x;
 }
@@ -262,8 +286,10 @@ export function compoundEfficiency(t, each = 0.95) {
   const what = 'compoundEfficiency',
     { planet: P1, planet2: P2, ring: R1, ring2: R2 } = compoundTeeth(what, t, ['planet', 'planet2', 'ring', 'ring2']);
   if (!(typeof each === 'number' && each > 0 && each <= 1))
-    throw new Error(
+    refuse(
+      'gears.input',
       `${what}: each is the share of the power one mesh passes on, above 0 and at most 1 (got ${shown(each)})`,
+      { field: 'each', got: each },
     );
   const rho = (R1 * P2) / (P1 * R2),
     lost = 1 - each ** 2;
@@ -291,16 +317,23 @@ export function compoundEfficiency(t, each = 0.95) {
  */
 export function compoundPlanetary(spec) {
   const what = 'compoundPlanetary';
-  if (!spec || typeof spec !== 'object') throw new Error(`${what}: give it { module, ratio, planets, size }`);
+  if (!spec || typeof spec !== 'object')
+    refuse('gears.input', `${what}: give it { module, ratio, planets, size }`, { field: 'spec', got: spec });
   const { module: m, ratio } = spec,
     n = spec.planets ?? 3;
-  if (!(typeof m === 'number' && m > 0)) throw new Error(`${what}: module is a size above 0 (got ${shown(m)})`);
+  if (!(typeof m === 'number' && m > 0))
+    refuse('gears.input', `${what}: module is a size above 0 (got ${shown(m)})`, { field: 'module', got: m });
   if (!(typeof ratio === 'number' && Number.isFinite(ratio) && Math.abs(ratio) > 1))
-    throw new Error(
+    refuse(
+      'gears.input',
       `${what}: ratio is turns of the sun for one of the output, more than 1 either way (got ${shown(ratio)})`,
+      { field: 'ratio', got: ratio },
     );
   if (!(Number.isInteger(n) && n >= 2 && n <= 6))
-    throw new Error(`${what}: planets is a whole number from 2 to 6 (got ${shown(n)})`);
+    refuse('gears.input', `${what}: planets is a whole number from 2 to 6 (got ${shown(n)})`, {
+      field: 'planets',
+      got: n,
+    });
   const least = spec.least ?? 17,
     most = spec.most ?? 90,
     pa = spec.pressureAngle ?? 20,
@@ -342,8 +375,10 @@ export function compoundPlanetary(spec) {
       }
     }
   if (!sets.length)
-    throw new Error(
+    refuse(
+      'gears.fit',
       `${what}: no teeth put together${spec.size != null ? ` within a rim of ${spec.size} mm` : ''} with ${n} planets of ${least} teeth or more: a larger size, or a smaller module`,
+      spec.size != null ? { field: 'size', got: spec.size } : { field: 'least', got: least },
     );
   const pick = choose(sets, tol);
   // (helical teeth: two outer gears in mesh are of opposite hands, a ring and its pinion of the same)
@@ -458,23 +493,37 @@ function printedInPlace(what, spec, m, pa) {
   if (spec.printInPlace == null || spec.printInPlace === false) {
     for (const k of ['gap', 'helix'])
       if (spec[k] != null)
-        throw new Error(`${what}: ${k} is for a gearbox printed in place: add printInPlace: true, or leave ${k} out`);
+        refuse(
+          'gears.input',
+          `${what}: ${k} is for a gearbox printed in place: add printInPlace: true, or leave ${k} out`,
+          { field: k, got: spec[k] },
+        );
     return null;
   }
   if (spec.printInPlace !== true)
-    throw new Error(`${what}: printInPlace is true or false (got ${shown(spec.printInPlace)})`);
+    refuse('gears.input', `${what}: printInPlace is true or false (got ${shown(spec.printInPlace)})`, {
+      field: 'printInPlace',
+      got: spec.printInPlace,
+    });
   if (spec.backlash != null)
-    throw new Error(
+    refuse(
+      'gears.input',
       `${what}: printed in place, the backlash comes from the gap (2 gap / (cos α cos β_b)): give gap, the print gap each side in mm, not backlash`,
+      { field: 'backlash', got: spec.backlash },
     );
   const gap = spec.gap ?? DEFAULTS.printGap.value,
     helix = spec.helix ?? DEFAULTS.helix.value;
   if (!(typeof gap === 'number' && gap > 0 && gap < m / 2))
-    throw new Error(
+    refuse(
+      'gears.input',
       `${what}: gap is the print gap each side, above 0 and under half the module (${fmt(m / 2)} mm) (got ${shown(spec.gap)})`,
+      { field: 'gap', got: spec.gap },
     );
   if (!(typeof helix === 'number' && helix >= 10 && helix <= 45))
-    throw new Error(`${what}: helix is the herringbone's angle, from 10 to 45° (got ${shown(spec.helix)})`);
+    refuse('gears.input', `${what}: helix is the herringbone's angle, from 10 to 45° (got ${shown(spec.helix)})`, {
+      field: 'helix',
+      got: spec.helix,
+    });
   // The gap normal to a flank: the transverse backlash j_t at the pitch circle, times cos α_t across the involute,
   // times cos β_b along the helix (ISO/TR 10064-2: j_bn = j_t cos α_t cos β_b), shared by the two flanks of a space
   const a = pa * DEG,
@@ -495,13 +544,18 @@ function printedInPlace(what, spec, m, pa) {
  * @param {{ sun: number, ring: number, ring2: number }} backlash each mesh's, mm at the pitch circle
  * @returns {{ mm: number, degrees: number, radians: number }} mm at the output ring's pitch circle
  */
-export function compoundPlay({ planet: P1, planet2: P2, ring2: R2, module: m }, backlash) {
+export function compoundPlay(t, backlash) {
+  const TEETH = 'give the teeth and the module as an object ({ sun, planet, planet2, ring, ring2, module })';
+  const { planet: P1, planet2: P2, ring2: R2, module: m } = handed('compoundPlay', 't', t, TEETH);
   for (const k of ['sun', 'ring', 'ring2'])
     if (!(typeof backlash?.[k] === 'number' && backlash[k] >= 0))
-      throw new Error(
+      refuse(
+        'gears.input',
         `compoundPlay: backlash.${k} is the ${k === 'sun' ? "sun's" : k === 'ring' ? "held ring's" : "output ring's"} mesh's, 0 or more mm (got ${shown(backlash?.[k])})`,
+        { field: `backlash.${k}`, got: backlash?.[k] },
       );
-  if (!(typeof m === 'number' && m > 0)) throw new Error(`compoundPlay: module is a size above 0 (got ${shown(m)})`);
+  if (!(typeof m === 'number' && m > 0))
+    refuse('gears.input', `compoundPlay: module is a size above 0 (got ${shown(m)})`, { field: 'module', got: m });
   const k = P2 / P1,
     mm = (backlash.sun * Math.abs(1 - k)) / 2 + (backlash.ring * (1 + k)) / 2 + backlash.ring2,
     radians = mm / ((m * R2) / 2);

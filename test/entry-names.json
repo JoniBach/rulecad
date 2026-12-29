@@ -1469,6 +1469,7 @@
     "isName",
     "lint",
     "options",
+    "refuse",
     "resolve",
     "unitsOf"
   ],

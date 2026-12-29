@@ -437,6 +437,13 @@ export const codes = {
     meaning: 'Whether a joint clamped by its preload slips under the load across it.',
     fix: 'More preload, more screws, or a pin to take the load across.',
   },
+  'rules.damaged': {
+    levels: ['refused'],
+    meaning:
+      'load read a rule set whose module holds another set, or none: the installed @rulecad/rules is damaged. ' +
+      'fixings, frames and motors give it.',
+    fix: 'Reinstall @rulecad/rules (npm install), then load again.',
+  },
   'rules.not-loaded': {
     levels: ['refused'],
     meaning:

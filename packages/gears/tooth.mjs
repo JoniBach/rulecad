@@ -1,8 +1,9 @@
 // One tooth analysed: the tooth and a slice of rim under it as a flat part of finite elements (@rulecad/fea, plane
 // stress), the rim's cut edges held, the load at the tip along the line of action. The peak stress at the root, with
 // the fillet and the printed shape as they are, against Lewis's number, which leaves the fillet's concentration out.
-import { grid, analyse, positions, material as asMaterial } from '@rulecad/fea';
+import { grid, analyse, positions, material as asMaterial, refuse } from '@rulecad/fea';
 import { pointInPolygon, pointSegmentDistance } from '@rulecad/fea/geom';
+import { handed } from './checks.mjs';
 import { torqueNmm } from './torque.mjs';
 import { gearModel, spurProfile, lewisFactor } from './core.mjs';
 
@@ -16,8 +17,9 @@ const fmt = (x, d = 1) => String(+x.toFixed(d));
  *   material: { E, nu } in MPa, or a rule set's { modulus, poisson }, or the rule set itself (@rulecad/fea's
  *   material()); cells: across a module (32)
  */
-export function toothStress(p, { width, torque, material, cells = 32 } = {}) {
-  material = asMaterial(material);
+export function toothStress(p, o = {}) {
+  const { width, torque, cells = 32, material: spec } = handed('toothStress', 'o', o),
+    material = asMaterial(spec);
   if (torque !== undefined) torqueNmm('toothStress', torque);
   const fine = solveTooth(p, { width, torque, material, cells }),
     coarse = solveTooth(p, { width, torque, material, cells: Math.round(cells * 0.75) });
@@ -49,8 +51,16 @@ function solveTooth(p, { width, torque, material, cells }) {
     z = g.teeth,
     a = (g.pressureAngle * Math.PI) / 180;
   if (!(width > 0) || !(torque > 0))
-    throw new Error(`toothStress: width and torque are sizes above 0 (got ${width} and ${torque})`);
-  if (!(material?.E > 0)) throw new Error("toothStress: the material needs a modulus E (MPa) and a Poisson's ratio nu");
+    refuse(
+      'gears.input',
+      `toothStress: width and torque are sizes above 0 (got ${width} and ${torque})`,
+      width > 0 ? { field: 'torque', got: torque } : { field: 'width', got: width },
+    );
+  if (!(material?.E > 0))
+    refuse('gears.input', "toothStress: the material needs a modulus E (MPa) and a Poisson's ratio nu", {
+      field: 'material',
+      got: material,
+    });
   // the tooth on +x between the middles of its spaces, and the rim under it two and a half modules deep
   const loop = spurProfile(p).loops[0],
     half = Math.PI / z,
@@ -115,7 +125,8 @@ function solveTooth(p, { width, torque, material, cells }) {
   const load = new Float64Array(G.dofs),
     touch = [];
   for (let n = 0; n < G.nodes; n++) if (Math.hypot(at[n][0] - P[0], at[n][1] - P[1]) < 0.15 * m) touch.push(n);
-  if (!touch.length) throw new Error('toothStress: no node near the load: more cells');
+  if (!touch.length)
+    refuse('gears.grid', 'toothStress: no node near the load: more cells', { field: 'cells', got: cells });
   for (const n of touch) {
     load[2 * n] = (Fn * nIn[0]) / touch.length;
     load[2 * n + 1] = (Fn * nIn[1]) / touch.length;

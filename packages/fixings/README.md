@@ -1196,6 +1196,7 @@ have.
 | `fixings.pull` | A magnet whose maker's pull the kit does not hold: give it as `{ pull }`, in N | `magnetModel('disc magnet 7x3')` |
 | `rules.not-loaded` | A rule set the call reads is not loaded yet: run the load the message names first (`await load(['m4'])`). `@rulecad/frames` and `@rulecad/motors` give it too | `holeModel('M4')` before `load(['m4'])` |
 | `rules.unknown` | `load` was given a name the package reads no rule set by: a set of another package, a path, an address, or no name at all. Nothing is fetched | `load(['../m3'])` |
+| `rules.damaged` | A rule set's module holds another set, or none: the installed `@rulecad/rules` is damaged. Reinstall it. `@rulecad/frames` and `@rulecad/motors` give it too | (none: no input brings it) |
 
 A refusal one function passes on from another (a material read for a seat, say) keeps the first refusal's code, field
 and value: only its words are the caller's. The screwed-joint check (`checkJoint`, on `@rulecad/fixings/check`) refuses

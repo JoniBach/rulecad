@@ -8,6 +8,8 @@
 //                                           cut (boxes, cylinders and balls; a part kept is the design's to add). The
 //                                           mesh is big: pass v.ops, with the object's engine set to manifold
 import jscad from '@jscad/modeling';
+import { refuse } from '@rulecad/variables';
+import { byJscad, optionsOf } from './sizes.mjs';
 
 const { geom2 } = jscad.geometries,
   { circle, rectangle, polygon, polyhedron, cuboid, cylinder, sphere } = jscad.primitives,
@@ -15,11 +17,30 @@ const { geom2 } = jscad.geometries,
 const { rotateX, rotateY, rotateZ, translate } = jscad.transforms,
   { hull } = jscad.hulls;
 
+// Anything a loop can go through, but a text
+const isList = (l) => l != null && typeof l === 'object' && typeof l[Symbol.iterator] === 'function';
+// An optimised result as cad optimise gives it: its regions are two lists, and its outlines (or its mesh) are there
+function resultOf(what, result, part) {
+  const { keep, avoid } = result?.regions ?? {};
+  if (!result?.[part] || !Array.isArray(keep) || !Array.isArray(avoid))
+    refuse(
+      'shapes.input',
+      `${what}: give an optimised result, as cad optimise writes it: its ${part}, and its regions, { keep, avoid }`,
+      { field: 'result', got: result },
+    );
+  return result;
+}
+
 /**
  * Closed loops (solid on the left) as one JSCAD 2D shape.
  * @param {[number, number][][]} loops
  */
 export function fromOutlines(loops) {
+  if (!isList(loops) || [...loops].some((l) => l == null))
+    refuse('shapes.input', 'fromOutlines: give the outlines as a list of closed loops, [[[x, y], …], …]', {
+      field: 'loops',
+      got: loops,
+    });
   const sides = [];
   for (const l of loops) for (let i = 0; i < l.length; i++) sides.push([l[i], l[(i + 1) % l.length]]);
   return geom2.create(sides);
@@ -33,11 +54,14 @@ export function fromOutlines(loops) {
  * @param {number} [segments]
  */
 export function regionShape(r, segments = 48) {
+  optionsOf('regionShape', r, 'r');
   if (r.part || r.triangles) return null;
   if (r.rings) return fromOutlines(r.rings); // a section of several outlines (a part swept past, its holes open), each solid on its left
-  if (r.points) return polygon({ points: r.points });
-  if (r.size) return rectangle({ center: r.at, size: r.size });
-  return circle({ center: r.at, radius: r.r, segments });
+  return byJscad('r', r, () => {
+    if (r.points) return polygon({ points: r.points });
+    if (r.size) return rectangle({ center: r.at, size: r.size });
+    return circle({ center: r.at, radius: r.r, segments });
+  });
 }
 
 /**
@@ -45,7 +69,9 @@ export function regionShape(r, segments = 48) {
  * @param {{ outlines: [number, number][][], regions: { keep: object[], avoid: object[] } }} result
  * @param {{ segments?: number }} [options]
  */
-export function optimisedOutline(result, { segments = 48 } = {}) {
+export function optimisedOutline(result, options = {}) {
+  const { segments = 48 } = optionsOf('optimisedOutline', options);
+  resultOf('optimisedOutline', result, 'outlines');
   let shape = fromOutlines(result.outlines);
   const keep = result.regions.keep.map((r) => regionShape(r, segments)).filter(Boolean),
     avoid = result.regions.avoid.map((r) => regionShape(r, segments)).filter(Boolean);
@@ -61,6 +87,10 @@ export function optimisedOutline(result, { segments = 48 } = {}) {
  * @param {number} [segments]
  */
 export function solidRegion(r, segments = 48) {
+  optionsOf('solidRegion', r, 'r');
+  return byJscad('r', r, () => drawRegion(r, segments));
+}
+function drawRegion(r, segments) {
   if (r.part || r.triangles) return null;
   if (r.size) return cuboid({ center: r.at, size: r.size });
   if (r.length != null) {
@@ -99,7 +129,9 @@ export function solidRegion(r, segments = 48) {
  * @param {{ mesh: { vertices: number[][], faces: number[][] }, regions: { keep: object[], avoid: object[] } }} result
  * @param {{ ops?: { union: Function, subtract: Function }, segments?: number }} [options] ops: v.ops (Manifold, ideally)
  */
-export function optimisedSolid(result, { ops, segments = 48 } = {}) {
+export function optimisedSolid(result, options = {}) {
+  const { ops, segments = 48 } = optionsOf('optimisedSolid', options);
+  resultOf('optimisedSolid', result, 'mesh');
   const o = ops || { union, subtract };
   let solid = polyhedron({ points: result.mesh.vertices, faces: result.mesh.faces, orientation: 'outward' });
   const keep = result.regions.keep.map((r) => solidRegion(r, segments)).filter(Boolean),

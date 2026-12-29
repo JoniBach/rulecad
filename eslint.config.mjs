@@ -2,17 +2,17 @@
 // and never used, empty blocks (an empty catch hides a failure: say in a comment why it is safe to ignore), an object
 // with the same key twice (the first value is silently lost), a name that hides one from an outer scope, and a cap on
 // how many paths a function can take (complexity 30), so new functions stay small enough to read and test. In cad's
-// lib, a copy of one of its shared helpers (lib/helpers.mjs: mm, top, isNamed, the vector sums) fails too. In fea,
-// flexures and topopt, a refusal thrown as a plain Error, without refuse's code, fails. And a name used that nothing
+// lib, a copy of one of its shared helpers (lib/helpers.mjs: mm, top, isNamed, the vector sums) fails too. In every
+// library, a refusal thrown as a plain Error, with no code for a program to read, fails. And a name used that nothing
 // defines fails (no-undef, issue #875): a removed import left seven names undefined in one module, and only the tests
 // caught it, so code no test reaches would have shipped broken. The names a program is given without defining them
 // are listed below, for the pages and workers a browser runs and for everything else, which Node runs.
 //
 // Code that broke these rules before they came in is listed, per file and rule, in eslint-suppressions.json, so only
-// new code is held to them. The list holds only shadowed names and complexity: the unused names, empty blocks and
-// repeated keys were all put right (#489), and test/lint-clean.test.mjs fails if one is listed again. When you fix one
-// of those, `npm run lint` says so: run `npm run lint -- --prune-suppressions` to take it off the list. Never add to
-// that list by hand.
+// new code is held to them. The list holds only shadowed names, complexity, and the plain throws of the libraries that
+// have still to move onto a code (#1002): the unused names, empty blocks and repeated keys were all put right (#489),
+// and test/lint-clean.test.mjs fails if one is listed again. When you fix one of those, `npm run lint` says so: run
+// `npm run lint -- --prune-suppressions` to take it off the list. Never add to that list by hand.
 //
 // The files linted are the ones the formatter lays out (.mjs and .js under packages, test, scripts and docs), less
 // what .prettierignore leaves out: the designs copied into workspaces and made files. The examples (examples/) are
@@ -66,15 +66,35 @@ const SHARED_HELPERS = [
 ];
 
 // A refusal thrown as a plain Error, with no code for a program to read: `throw new Error(..)`, `throw Error(..)`, and
-// the same of TypeError and RangeError
-const UNCODED = '[callee.name=/^(Error|TypeError|RangeError)$/]',
-  uncoded =
-    "throw through refuse(code, text, { field, got }) from '@rulecad/fea', so the refusal carries a code, the field " +
-    'at fault and what it got, not a plain Error';
-const UNCODED_THROWS = [
-  { selector: `ThrowStatement > NewExpression${UNCODED}`, message: uncoded },
-  { selector: `ThrowStatement > CallExpression${UNCODED}`, message: uncoded },
-];
+// the same of TypeError and RangeError. The message names the helper of the package it is in.
+const UNCODED = '[callee.name=/^(Error|TypeError|RangeError)$/]';
+const uncodedThrows = (helper) => {
+  const message =
+    `throw through ${helper}, so the refusal carries a code, the field at fault and what it got, ` +
+    'not a plain Error';
+  return [
+    { selector: `ThrowStatement > NewExpression${UNCODED}`, message },
+    { selector: `ThrowStatement > CallExpression${UNCODED}`, message },
+  ];
+};
+
+// How each library refuses, by its folder: the helper it throws through. fea's is the first, and most take it; a library
+// that does not depend on fea takes a nearer one or keeps its own, all of one shape (test/refusal-shape.test.mjs)
+const REFUSE = 'refuse(code, text, { field, got })',
+  REFUSES = {
+    [`${REFUSE} from '@rulecad/fea'`]: ['fea', 'flexures', 'topopt', 'frames', 'gears', 'smooth', 'pcb'],
+    [`${REFUSE} in util.mjs (refused in rule-sets.mjs)`]: ['fixings'],
+    [`${REFUSE} from '@rulecad/fixings/internal'`]: ['motors'],
+    [`${REFUSE} from '@rulecad/variables'`]: ['shapes'],
+    [`${REFUSE} in variables.mjs`]: ['variables'],
+    [`${REFUSE} in fit.mjs`]: ['fit'],
+    [`${REFUSE} in versions.mjs`]: ['versions'],
+    [`${REFUSE} in keyboard-layout.mjs`]: ['keyboard-layout'],
+    [`${REFUSE} in refuse.mjs`]: ['model-link'],
+    'refusal(code, text) in kinematics.mjs': ['robots'],
+    // (printcheck has none yet: it gets one when it is next changed)
+    'a refuse of its own (Object.assign(new Error(text), { code, field, got }), as fit.mjs has)': ['printcheck'],
+  };
 
 // The examples' designs and scripts, and what cad makes in an example's workspace when it is run there (each
 // workspace's .gitignore leaves the same folders out; .cache is in .prettierignore already)
@@ -216,21 +236,19 @@ export default [
     ignores: ['packages/cad/lib/helpers.mjs'],
     rules: { 'no-restricted-syntax': ['error', ...SHARED_HELPERS] },
   },
-  {
-    // In @rulecad/fea, @rulecad/flexures and @rulecad/topopt every refusal goes through fea's one helper, refuse(code,
-    // text, { field, got }), so a program can tell what was refused and why without matching the words (issue #481):
-    // a plain `throw new Error(..)` in their shipped modules fails. Their tests, and the cases and suite only the tests
-    // read, may throw as they like; refuse.mjs itself makes the error. flexures' seal.mjs is @rulecad/shapes' own, kept
-    // line for line (shapes does not depend on fea), and refuses only a solid the package built itself.
-    files: ['packages/fea/**/*.mjs', 'packages/flexures/**/*.mjs', 'packages/topopt/**/*.mjs'],
+  // In every library a refusal goes through its one helper, refuse(code, text, { field, got }), so a program can tell what
+  // was refused and why without matching the words (issues #481, #1002): a plain `throw new Error(..)` in a shipped
+  // module fails. Their tests, and the cases and suite only the tests read, may throw as they like; a refuse.mjs itself
+  // makes the error. Of the others, cad throws its CadError, the viewer is a page and create-rulecad a command.
+  ...Object.entries(REFUSES).map(([helper, names]) => ({
+    files: names.map((name) => `packages/${name}/**/*.mjs`),
     ignores: [
       'packages/*/test.mjs',
       'packages/*/test/**',
+      'packages/*/refuse.mjs',
       'packages/fea/backend-suite.mjs',
       'packages/fea/*-cases.mjs',
-      'packages/fea/refuse.mjs',
-      'packages/flexures/seal.mjs',
     ],
-    rules: { 'no-restricted-syntax': ['error', ...UNCODED_THROWS] },
-  },
+    rules: { 'no-restricted-syntax': ['error', ...uncodedThrows(helper)] },
+  })),
 ];

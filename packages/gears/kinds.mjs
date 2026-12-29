@@ -2,6 +2,7 @@
 // meshes against the driver, and where its tips and roots are. mesh(), printable(), contact() and diagram() read a gear
 // through this table, so a kind with no entry is refused by name rather than taken for an outer gear, and a new kind is
 // one entry here.
+import { refuse } from '@rulecad/fea';
 import { gearModel, internalModel, rackModel, spurProfile, internalProfile, rackProfile } from './core.mjs';
 import { fmt, involute as inv } from './checks.mjs';
 
@@ -139,7 +140,11 @@ export const GEAR_KINDS = Object.freeze({
     reaches: (g, O, spare) => (p) => d2(p, O) > (g.tip / 2 - spare) ** 2,
     called: (g) => `${g.teeth} (a ring)`,
     meets: (a, b) => {
-      if (b.teeth <= a.teeth) throw new Error(`mesh: a ring of ${b.teeth} teeth can't hold a pinion of ${a.teeth}`);
+      if (b.teeth <= a.teeth)
+        refuse('gears.fit', `mesh: a ring of ${b.teeth} teeth can't hold a pinion of ${a.teeth}`, {
+          field: 'b.teeth',
+          got: b.teeth,
+        });
       return { ...meetsAt(a, b.shift - a.shift, b.teeth - a.teeth), ratio: a.teeth / b.teeth };
     },
     rolls: (a, b, at) => {
@@ -220,10 +225,12 @@ export const kindOf = (g) =>
  */
 export function gearKind(what, kind = 'external') {
   if (typeof kind !== 'string' || !Object.hasOwn(GEAR_KINDS, kind))
-    throw new Error(
+    refuse(
+      'gears.kind',
       `${what}: b.kind is the driven gear's kind: ${Object.entries(GEAR_KINDS)
         .map(([k, v]) => `${k} (${v.says})`)
         .join(', ')}, or left out for an outer gear (got ${JSON.stringify(kind) ?? String(kind)})`,
+      { field: 'b.kind', got: kind },
     );
   return { kind, ...GEAR_KINDS[kind] };
 }

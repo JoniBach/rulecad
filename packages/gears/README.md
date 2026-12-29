@@ -302,6 +302,30 @@ A model or a solid refuses what isn't a gear, by name, before any maths: `gearMo
 more (got 4.5)`. It refuses a gear whose teeth would be undercut, naming the shift that fixes it, and teeth that come to
 a point.
 
+For a program, every refusal carries a `code`, the `field` refused and the value it `got`. Branch on `code` and `field`,
+never on the words, which may change between releases.
+
+```js
+import { gearModel } from '@rulecad/gears';
+
+for (const teeth of [4.5, 8])
+  try {
+    gearModel({ module: 1, teeth });
+  } catch (e) {
+    console.log(e.code, e.field, e.got);
+  }
+```
+
+```text
+gears.input teeth 4.5
+gears.fit shift 0
+```
+
+`gears.input` is one parameter given wrong. `gears.fit` is sound parameters that make no gear or pair together: here, 8
+teeth with no profile shift. `gears.kind` is not a gear's model, or a gear of a kind the function does not take.
+`gears.grid` is `toothStress` given too few cells. `codes`, from `@rulecad/gears/codes`, lists them with the findings'
+codes.
+
 ## The formulas
 
 | Quantity | Formula | Source |
