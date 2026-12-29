@@ -390,7 +390,14 @@ const CASES = [
     '(at 0 0) (size 2 2)',
     'fromKicad: pad "1" is a through-hole pad with no drill',
   ],
-  // (a pad or a hole with something missing was left out without a word)
+  // (a contact, and a pad or a hole with something missing, were left out without a word)
+  [
+    mod('(pad "1" connect rect (at 0 0) (size 1 2) (layers "F.Cu"))'),
+    'pcb.file',
+    'text',
+    'connect',
+    /^fromKicad: pad "1" is of KiCad's kind "connect"/,
+  ],
   [
     mod('(pad "1" smd rect (at 0 0) (size wide 2) (layers "F.Cu"))'),
     'pcb.file',

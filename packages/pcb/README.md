@@ -78,8 +78,12 @@ export function main(v) {
   `footprint(name, data, x, y, o)`: a design reads rule sets, never files or the network. Oval pads, slotted holes
   (a USB-C socket's shell legs, a barrel jack's pins), square and rectangular pads (`rect.corner`: 0 for square
   corners) and holes set off a pad's centre come through as KiCad draws them, and an SMD pad turned by any angle
-  keeps its turn and gets its solder paste. A through-hole pad that isn't round can turn only by quarter turns: one at
-  another angle is refused by name. A slide switch's oval pad, as `fromKicad` gives it:
+  keeps its turn and gets its solder paste. An SMD pad's copper set off its place is where KiCad draws it. An unplated
+  slot (a socket's locating peg) is a round hole as wide as the slot is long, with the slot's own sizes in `slot`. These
+  are the pads and holes the same footprint gives on a whole board (below), but for a castellated pad, which is a whole
+  one here. A through-hole pad that isn't round can turn only by quarter turns: one at another angle is refused by
+  name. So is an edge connector's contact (KiCad's `connect` pad), which takes no paste. A slide switch's oval pad, as
+  `fromKicad` gives it:
 
   <!-- no-run: the pad data fromKicad gives, written out to read, not code to run -->
   ```js
@@ -191,8 +195,8 @@ export function main(v) {
   `stepBounds`) take text of up to 64 MB. More is refused, with what it is and the limit said ("the KiCad board is more
   than 64 MB of text, the most @rulecad/pcb reads"): a large board is a few MB, and so are KiCad's largest models.
   Text within that size can be written to unfold into far more than its size, so what it unfolds into is limited too:
-  `fromKicadPcb` refuses a file of more than 4 million bracketed lists (a large board has a few hundred thousand), and
-  `wrlMesh` a model of more than 2 million triangles, or of three times as many points in one shape ("the VRML model
+  `fromKicad` and `fromKicadPcb` refuse a file of more than 4 million bracketed lists (a large board has a few hundred
+  thousand), and `wrlMesh` a model of more than 2 million triangles, or of three times as many points in one shape ("the VRML model
   has more than 2,000,000 triangles, the most @rulecad/pcb reads"). `wrlMesh(text, unit, { triangles })` reads with
   another limit. Each of the four takes time in proportion to its text, whatever is in it.
 - **Pad shapes:** round SMD pads stay round, and rounded pads keep their corner radius, so clearances are measured to
