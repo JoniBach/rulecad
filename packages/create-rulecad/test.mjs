@@ -416,7 +416,7 @@ test(
       );
       assert.throws(
         () => make('a', '--size', '800x600x1000', '--profile', '3030-misumi-hfs6'),
-        /--size in 3030-misumi-hfs6 is width and depth 100 to 800 mm, height 100 to 300 mm/,
+        /--size in 3030-misumi-hfs6 is width and depth 100 to 800 mm, height 100 to 290 mm/,
       );
       assert.throws(
         () => make('a', '--size', '50x50x50', '--profile', '3030-misumi-hfs6'),
@@ -472,12 +472,12 @@ test(
       // is where fittings crowd, or (2020) the least that stands. Hand for the largest 2020 corner, 1400 x 1400 x 600: sway
       // limit the frame's height, as cad check measures it 648.5 mm (the inside and the rings and feet), over 400 = 1.62 mm;
       // it sways 1.33 (blind joins); sag limit 1400 / 360 = 3.89 mm, under the 3.35 it sagged with all 5 kg on x3 (half of
-      // it is on x4 now). For 3030 at 800 x 800 x 300: 0.81 mm against 0.86. Whether each corner along the standing bound
+      // it is on x4 now). For 3030 at 800 x 800 x 290: 0.83 mm against 0.84. Whether each corner along the standing bound
       // stands is test/sizes-stand.test.mjs's
       const sizes = {
         '2020-misumi-hfs5': ['1400x1400x600', '85x85x50'],
         '2020-openbuilds': ['1400x1400x600', '85x85x50'],
-        '3030-misumi-hfs6': ['800x800x300', '100x100x100'],
+        '3030-misumi-hfs6': ['800x800x290', '100x100x100'],
       };
       // and the closest lengths it takes, exactly 1 mm apart (frame.cut warns under 2 x 0.5 mm): 2020 at 357.5 wide beside
       // its 358.5 mm uprights, 300.5 deep beside 299.5 wide; 3030 at 261 wide beside its 260 mm uprights
