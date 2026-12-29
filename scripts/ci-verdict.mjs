@@ -36,7 +36,7 @@ import { startedDirectly } from './started.mjs';
 const MAC_RESULTS = new Set(['success', 'abandoned', 'cancelled']);
 
 /** Whether a job ran, or was to run, on macOS. */
-const isMac = (/** @type {Job} */ job) =>
+export const isMac = (/** @type {Job} */ job) =>
   (job.labels || []).some((l) => /^macos/i.test(l)) || /\bmacos/i.test(job.name);
 
 /** A macOS job that GitHub cancelled before any runner took it: no runner, no step started. */

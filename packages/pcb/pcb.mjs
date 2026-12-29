@@ -8,6 +8,7 @@
 //   keyboard.mjs      a keyboard: keys in a matrix, a diode each, a controller beside them, every track drawn by rule
 //   footprints.mjs    parts from KiCad footprints (.kicad_mod)
 //   kicad-board.mjs   whole boards read from KiCad (.kicad_pcb), for clones
+//   kicad-pads.mjs    a pad read from KiCad as a board takes it, for both
 //   clone.mjs         a clone: a KiCad board as a design, and whether a clone is still the same circuit
 //   placement.mjs     moving a clone's parts: placement rules learnt from it, arranging and moving groups, and checks
 //   board-shape.mjs   board outlines, and the shapes of pads and holes the edge checks measure

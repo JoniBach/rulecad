@@ -5,6 +5,8 @@
 // Then what is run again on main when that is all a run lacks (scripts/ci-rerun.mjs, issue #1008), held to the attempts
 // of run 52241872173, a release's, which was run again by hand five times on 28 December 2026. And which of those runs
 // are worth the machines (issue #1110), held to what the look of run 52308469872 was given (test/ci-rerun-look.json).
+// Then when an issue says that main's tests fail (scripts/ci-red.mjs, issue #1125), held to the lists of the five runs
+// in which the fault of pull request #1103 failed on Windows alone, and of others (test/ci-red-runs.json).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,6 +15,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { verdict, readJobs } from '../scripts/ci-verdict.mjs';
 import { again, dueFrom, publishOwed, look, RERUNS, HOURS } from '../scripts/ci-rerun.mjs';
+import { judge, firstFailing, tell, NOT_JUDGED } from '../scripts/ci-red.mjs';
 
 const ran = (os, part, conclusion = 'success') => ({
   name: `test (${os}-latest, 24, part ${part} of 3)`,
@@ -618,4 +621,340 @@ test('what a commit has yet to publish is read from its own files and its parent
   for (const sha of [released, after]) assert.throws(() => hung(sha), /did not answer/);
   assert.equal(questions, 1);
   assert.throws(() => due('f'.repeat(40)));
+});
+
+// ---------- an issue says when main's own tests fail (scripts/ci-red.mjs, issue #1125) ----------
+
+const RED = JSON.parse(fs.readFileSync(new URL('./ci-red-runs.json', import.meta.url), 'utf8'));
+const BROKE = 52317675236, // the run of pull request #1103's merge, its fault on Windows alone
+  MENDED = 52407525206, // the run of the merge that mended it
+  DROPPED = 52272860845, // a run that lacked only macOS machines
+  LIMIT = 51370343386, // a quick job stopped at its time limit, and a Windows part that failed
+  BOTH = 51077511963, // failed on Linux and Windows
+  STOPPED = 51826414576; // a person cancelled it
+const names = (jobs) => jobs.map((j) => j.name);
+const windows = (part) => `test (windows-latest, 24, part ${part} of 3)`;
+
+test("main's run is judged from its jobs: what truly failed, and never a macOS part that got no machine", () => {
+  const of = (id) => judge(RED.jobs[`${id}/1`]);
+  const broke = of(BROKE);
+  assert.deepEqual([broke.others, broke.mac, names(broke.failed)], ['fail', null, [windows(2)]]);
+  const dropped = of(DROPPED);
+  assert.deepEqual([dropped.others, dropped.mac, dropped.failed], ['pass', null, []], 'no test failed');
+  // GitHub calls this run cancelled, as it does one a person stopped: here the tests job ran, so nobody did
+  const limit = of(LIMIT);
+  assert.deepEqual([limit.others, limit.mac, names(limit.failed)], ['fail', null, ['quick', windows(2)]]);
+  const both = of(BOTH);
+  assert.equal(both.others, 'fail');
+  assert.deepEqual(names(both.failed), [
+    'test (ubuntu-latest, 24, part 1 of 3)',
+    'test (ubuntu-latest, 22.13.0, part 1 of 3)',
+    windows(1),
+  ]);
+  const stopped = of(STOPPED);
+  assert.deepEqual([stopped.others, stopped.mac, stopped.failed], [null, null, []], 'a person cancelled it: no word');
+
+  const macs = (...jobs) => judge([...rest(), ...jobs]);
+  assert.deepEqual(macs(ran('macos', 1), ran('macos', 2)), { others: 'pass', mac: 'pass', failed: [] });
+  const mac = macs(ran('macos', 1, 'failure'), noRunner('macos', 2));
+  assert.deepEqual(
+    [mac.others, mac.mac, names(mac.failed)],
+    ['pass', 'fail', ['test (macos-latest, 24, part 1 of 3)']],
+  );
+  // the tests job says only that another failed; alone, the fault is its own
+  const tests = { ...ran('ubuntu', 1, 'failure'), name: 'tests' };
+  const beside = judge([...others(), ran('macos', 1, 'failure'), tests]);
+  assert.deepEqual([beside.others, beside.mac, beside.failed.length], ['pass', 'fail', 1]);
+  assert.deepEqual(names(judge([...others(), ran('macos', 1), tests]).failed), ['tests']);
+  assert.equal(judge([...others(), { ...ran('ubuntu', 1), conclusion: null }]).others, null, 'not finished');
+  // a job that ran out of time failed; one its own `if` left out holds nothing up
+  assert.deepEqual(names(macs({ ...ran('windows', 1, 'timed_out') }).failed), [windows(1)]);
+  assert.equal(macs({ ...ran('ubuntu', 1, 'skipped'), name: 'sizes' }).others, 'pass');
+  // test.yml lets dimensions fail without failing the run, so it says nothing here, whatever became of it
+  for (const conclusion of ['failure', 'cancelled', null]) {
+    const without = RED.jobs[`${DROPPED}/1`].filter((j) => j.name !== NOT_JUDGED);
+    assert.ok(without.length < RED.jobs[`${DROPPED}/1`].length);
+    const said = judge([...without, { ...ran('ubuntu', 1, conclusion), name: NOT_JUDGED }]);
+    assert.deepEqual([said.others, said.mac, said.failed], ['pass', null, []], `dimensions: ${conclusion}`);
+  }
+  assert.deepEqual(judge([]), { others: null, mac: null, failed: [] });
+});
+
+test("the first failing test is read from a job's log, past a test marked todo, whose failure fails nothing", () => {
+  const jobs = Object.fromEntries(
+    Object.values(RED.jobs)
+      .flat()
+      .map((j) => [j.id, j.name]),
+  );
+  const first = Object.fromEntries(Object.entries(RED.logs).map(([id, log]) => [jobs[id], firstFailing(log)]));
+  assert.deepEqual(first, {
+    [windows(2)]: {
+      at: 'packages/cad/test/check-project-file.test.mjs:29',
+      name: 'cad check fails a misspelt key of project.json for an object and an assembly, naming the file, the key and the one meant',
+    },
+    'test (ubuntu-latest, 22.13.0, part 1 of 3)': {
+      at: 'test/codes.test.mjs:14',
+      name: 'every package that gives codes registers each, with a meaning and a fix, and the documents are current',
+    },
+    [windows(1)]: {
+      at: 'test/codes.test.mjs:14',
+      name: 'every package that gives codes registers each, with a meaning and a fix, and the documents are current',
+    },
+  });
+  assert.equal(firstFailing('2026-12-23T15:44:52.9024124Z ##[error]The operation was canceled.'), null);
+});
+
+/** GitHub as it stood at some moments: the runs and attempts ended by then, and the issues opened so far. */
+function standing({ runs = RED.runs, jobs = RED.jobs, logs = RED.logs, issues = [] } = {}) {
+  const did = [];
+  const world = { ended: runs.map((r) => [r.id, r.run_attempt]), issues, did, asked: [] };
+  world.gh = (args) => {
+    const url = args.find((a) => a.startsWith('repos/')).replace(`repos/${REPO}/`, '');
+    const field = (name) => args[args.findIndex((a) => a.startsWith(`${name}=`))]?.slice(name.length + 1);
+    if (args.includes('--method')) {
+      did.push(`${args[args.indexOf('--method') + 1]} ${url}`);
+      if (url === 'issues')
+        issues.push({
+          number: 2000 + issues.length,
+          state: 'open',
+          user: { login: 'github-actions[bot]' },
+          title: field('title'),
+          body: field('body'),
+        });
+      const its = issues.find((i) => url === `issues/${i.number}`);
+      if (its) its.state = field('state');
+      const comment = issues.find((i) => url === `issues/${i.number}/comments`);
+      if (comment) comment.last = field('body');
+      return '';
+    }
+    world.asked.push(url);
+    const every = args.includes('--paginate');
+    const log = /^actions\/jobs\/(\d+)\/logs$/.exec(url);
+    if (log) {
+      if (!logs[log[1]]) throw Object.assign(new Error('gh failed'), { stderr: 'gh: HTTP 404' });
+      return logs[log[1]];
+    }
+    const of = /^actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs/.exec(url);
+    if (of) {
+      const all = jobs[`${of[1]}/${of[2]}`];
+      return [all.slice(0, 9), all.slice(9)]
+        .slice(0, every ? 2 : 1)
+        .map((p) => JSON.stringify({ total_count: all.length, jobs: p }))
+        .join('\n');
+    }
+    const size = Number(/per_page=(\d+)/.exec(url)[1]);
+    if (url.startsWith('issues?'))
+      return issues
+        .filter((i) => i.state === 'open')
+        .slice(0, every ? undefined : size)
+        .map((i) => JSON.stringify(i))
+        .join('\n');
+    const seen = runs.flatMap((r) => {
+      const attempts = world.ended.filter(([id]) => id === r.id).map(([, a]) => a);
+      if (!attempts.length) return [];
+      const last = Math.max(...attempts);
+      return [{ ...r, run_attempt: last, conclusion: last === r.run_attempt ? r.conclusion : 'failure' }];
+    });
+    return seen
+      .reverse()
+      .slice(0, size)
+      .map((r) => JSON.stringify(r))
+      .join('\n');
+  };
+  world.look = (more = {}) => {
+    did.length = 0;
+    tell({ repo: REPO, gh: world.gh, say: () => {}, ...more });
+    return [...did];
+  };
+  return world;
+}
+
+test('the five runs of 28 December open one issue at the first, add nothing to it, and close it at the mend', () => {
+  const at = standing();
+  at.ended = [];
+  const steps = RED.ends.map(([id, attempt]) => {
+    at.ended.push([id, attempt]);
+    return [id, attempt, at.look().join(', ')];
+  });
+  assert.deepEqual(steps, [
+    [52305486710, 1, ''], // it lacked a macOS machine
+    [52305486710, 2, ''], // it passed
+    [BROKE, 1, 'POST issues'],
+    [52326904989, 1, ''],
+    [52365886830, 1, ''], // (the fault had moved to another part of the tests)
+    [52377039655, 1, ''],
+    [52388375421, 1, ''],
+    [MENDED, 1, 'PATCH issues/2000, POST issues/2000/comments'], // (it lacked a macOS machine: that alone holds nothing up)
+    [MENDED, 2, ''],
+  ]);
+  assert.equal(at.issues.length, 1);
+  const [{ title, body, state, last }] = at.issues;
+  assert.equal(state, 'closed');
+  assert.equal(title, `main's tests fail: ${windows(2)}`);
+  for (const part of [
+    '6ab9c718fed8bf88ecba86d8c9fdad920c59d4fd', // the commit
+    `actions/runs/${BROKE}`,
+    windows(2),
+    'Run npm test -- --shard 2/3', // the step
+    'packages/cad/test/check-project-file.test.mjs:29',
+    'cad check fails a misspelt key of project.json',
+  ])
+    assert.ok(body.includes(part), `the issue names ${part}:\n${body}`);
+  assert.doesNotMatch(body, /macos-latest/, 'and no part that only lacked a machine');
+  for (const text of [body, last])
+    assert.match(text.split('\n').at(-1), /workflow.*ci-red\.yml/, 'its last line says who wrote it');
+  // It says so of macOS, which the run that closed it had no machine for, and where macOS did pass
+  assert.match(last, new RegExp(`actions/runs/${MENDED}\\).*macOS last passed in .*actions/runs/52305486710\\)`));
+  // closed by a run in which macOS passed too, it has nothing to add
+  const whole = standing({ issues: [{ ...at.issues[0], state: 'open' }] });
+  assert.equal(whole.look().length, 2);
+  assert.match(whole.issues[0].last, new RegExp(`actions/runs/${MENDED}`));
+  assert.doesNotMatch(whole.issues[0].last, /macOS/);
+});
+
+test('a run that lacked only macOS machines, or that a person cancelled, opens no issue', () => {
+  for (const id of [DROPPED, STOPPED]) {
+    const its = { ...RED.others.find((r) => r.id === id), run_attempt: 1 };
+    assert.deepEqual(standing({ runs: [RED.runs[0], its] }).look(), [], its.conclusion);
+  }
+  const limit = standing({ runs: [RED.others.find((r) => r.id === LIMIT)] });
+  assert.deepEqual(
+    limit.look(),
+    ['POST issues'],
+    'one stopped at its time limit does, though GitHub calls it cancelled',
+  );
+  assert.match(limit.issues[0].body, /could not be read/, 'and with no log to read it still says which jobs');
+});
+
+test("an issue stays open until the platform that failed passes: a newer run without macOS machines doesn't show it", () => {
+  const runOf = (id, conclusion) => release(1, { id, conclusion, created_at: `2026-12-28T0${id}:00:00Z` });
+  const macFailed = [...rest(), ran('macos', 1, 'failure'), ran('macos', 2)],
+    macDropped = [...rest(), noRunner('macos', 1), ran('macos', 2)];
+  const jobs = { '1/1': macFailed, '2/1': macDropped, '2/2': [...rest(), ran('macos', 1), ran('macos', 2)] };
+  const runs = [runOf(1, 'failure')];
+  const at = standing({ runs, jobs });
+  assert.deepEqual(at.look(), ['POST issues']);
+  runs.push(runOf(2, 'failure'));
+  at.ended.push([2, 1]);
+  assert.deepEqual(at.look(), [], 'macOS was not tested since');
+  // with no issue there, one is opened for macOS alone: what else failed in commit 1 has passed in commit 2
+  const later = standing({ runs, jobs: { ...jobs, '1/1': [...macFailed, { ...ran('windows', 1, 'failure') }] } });
+  later.ended = [...at.ended];
+  assert.deepEqual(later.look(), ['POST issues']);
+  assert.match(later.issues[0].body, /macos-latest/);
+  assert.doesNotMatch(later.issues[0].body, /windows-latest/);
+  // its missing part is under way again: the attempt before it still says nothing of macOS, and commit 1 does
+  jobs['2/2'].at(-2).conclusion = null;
+  runs[1].run_attempt = 2;
+  at.ended.push([2, 2]);
+  runs[1].conclusion = null;
+  assert.deepEqual(at.look(), []);
+  runs[1].conclusion = 'success';
+  assert.equal(at.look().length, 2, 'macOS passed: closed');
+});
+
+test('an issue about macOS stays open when none of the runs read tells of macOS, however many there are', () => {
+  const macFailed = [...rest(), ran('macos', 1, 'failure'), ran('macos', 2)];
+  const runs = Array.from({ length: 31 }, (_, i) =>
+    release(1, { id: i + 1, conclusion: 'failure', created_at: new Date(Date.UTC(2026, 11, 25, i)).toISOString() }),
+  );
+  const jobs = Object.fromEntries(runs.map((r) => [`${r.id}/1`, r.id === 1 ? macFailed : RED.jobs[`${DROPPED}/1`]]));
+  const at = standing({ runs, jobs });
+  at.ended = [[1, 1]];
+  assert.deepEqual(at.look(), ['POST issues']);
+  at.ended = runs.map((r) => [r.id, 1]);
+  assert.deepEqual(at.look(), [], 'the run that failed is no longer among those read, and macOS has not passed');
+  // nor does a list in which every run was cancelled say anything
+  const its = { ...RED.others.find((r) => r.id === STOPPED), run_attempt: 1 };
+  assert.deepEqual(standing({ runs: [its], issues: at.issues }).look(), []);
+  // nor one in which macOS passed and the rest has not ended
+  const half = [...others().map((j) => ({ ...j, conclusion: null })), ran('macos', 1)];
+  assert.deepEqual(standing({ runs: [runs[0]], jobs: { '1/1': half }, issues: at.issues }).look(), []);
+  assert.equal(at.issues[0].state, 'open');
+});
+
+test('a job that failed is told while its run is still under way, when another run of main ends', () => {
+  // As at 15:08:52 on 28 December: an older run's second attempt ended, and part 2 on Windows had failed at 15:00:10
+  const full = RED.jobs[`${BROKE}/1`];
+  const under = full
+    .filter((j) => j.name !== 'tests')
+    .map((j) => (/macos|windows.*part 1/.test(j.name) ? { ...j, conclusion: null, steps: [] } : j));
+  const runs = [RED.runs[0], { ...RED.runs[1], status: 'in_progress', conclusion: null }];
+  const jobs = { ...RED.jobs, [`${BROKE}/1`]: under };
+  const at = standing({ runs, jobs });
+  assert.deepEqual(at.look(), ['POST issues']);
+  assert.equal(at.issues[0].title, `main's tests fail: ${windows(2)}`);
+  assert.match(at.issues[0].body, /check-project-file\.test\.mjs:29/);
+  assert.match(at.issues[0].body, /The jobs that had failed when this was written:/, 'more may fail yet');
+  jobs[`${BROKE}/1`] = full;
+  Object.assign(runs[1], { status: 'completed', conclusion: 'failure' });
+  assert.deepEqual(at.look(), [], 'and its own end adds nothing');
+});
+
+test('where two runs failed in different ways, the issue names the newest', () => {
+  const runs = [1, 2].map((id) =>
+    release(1, { id, conclusion: 'failure', html_url: `runs/${id}`, created_at: `2026-12-28T0${id}:00:00Z` }),
+  );
+  const jobs = {
+    '1/1': [...rest(), ran('windows', 1, 'failure'), ran('macos', 1)],
+    '2/1': [...others().map((j) => ({ ...j, conclusion: null })), ran('macos', 1, 'failure')],
+  };
+  const at = standing({ runs, jobs });
+  assert.deepEqual(at.look(), ['POST issues']);
+  assert.match(at.issues[0].body, /\[test run\]\(runs\/2\)/);
+  assert.match(at.issues[0].title, /macos-latest/);
+});
+
+test('a second attempt that is still running does not close the issue its first one opened', () => {
+  const jobs = {
+    ...RED.jobs,
+    [`${BROKE}/2`]: RED.jobs[`${BROKE}/1`].map((j) => ({
+      ...j,
+      conclusion: j.conclusion === 'success' ? 'success' : null,
+    })),
+  };
+  const runs = RED.runs.slice(0, 2).map((r) => ({ ...r }));
+  const at = standing({ runs, jobs });
+  assert.deepEqual(at.look(), ['POST issues']);
+  Object.assign(runs[1], { run_attempt: 2, status: 'in_progress', conclusion: null });
+  at.ended.push([BROKE, 2]);
+  assert.deepEqual(at.look(), [], "the commit before it passed, which says nothing of this one's fault");
+});
+
+test("only main's own runs count, only the workflow's own issue is closed, and names cannot call anyone", () => {
+  const [passed, broke] = RED.runs;
+  for (const more of [{ event: 'pull_request' }, { head_repository: { full_name: 'someone/rulecad' } }])
+    assert.deepEqual(standing({ runs: [passed, { ...broke, ...more }] }).look(), [], JSON.stringify(more));
+  const real = standing({ runs: [passed, broke] });
+  real.look();
+  const { body } = real.issues[0];
+  // the same words from anyone else, and an issue of the bot's own about something else
+  const lookalikes = [
+    { number: 1, state: 'open', user: { login: 'someone' }, body },
+    { number: 2, state: 'open', user: { login: 'github-actions[bot]' }, body: 'another matter' },
+    { number: 3, state: 'open', user: { login: 'github-actions[bot]' }, body, pull_request: {} },
+  ];
+  assert.deepEqual(standing({ runs: [passed], issues: structuredClone(lookalikes) }).look(), []);
+  assert.deepEqual(standing({ runs: [passed, broke], issues: structuredClone(lookalikes) }).look(), ['POST issues']);
+  // its own is found behind a hundred others that are open
+  const many = [...Array.from({ length: 100 }, (_, i) => ({ ...lookalikes[1], number: 100 + i })), real.issues[0]];
+  assert.deepEqual(standing({ runs: [passed, broke], issues: structuredClone(many) }).look(), []);
+  assert.deepEqual(standing({ runs: [passed, broke] }).look({ dryRun: true }), [], '--dry-run writes nothing');
+
+  // a test's name or a commit's title may hold a name GitHub would notify, a number it would link, or markup
+  const id = RED.jobs[`${BROKE}/1`].find((j) => j.conclusion === 'failure').id;
+  const log = RED.logs[id].replace(/✖ cad check fails/, '✖ ```` @someone @rulecad/cad <!-- fails #12');
+  const sly = standing({ runs: [passed, { ...broke, display_title: 'Bump `@types/node` (#7)' }], logs: { [id]: log } });
+  sly.look();
+  const outside = sly.issues[0].body.replace(/^```\n[^`]*\n```$/m, '').replace(/`[^`\n]*`/g, '');
+  assert.doesNotMatch(outside, /@|#\d/, 'all of it is inside code, where GitHub reads none of it');
+  assert.match(sly.issues[0].body, /@someone/);
+
+  const cut = standing({ runs: [broke], jobs: { [`${BROKE}/1`]: [] } });
+  cut.gh = (
+    (gh) => (args) =>
+      gh(args).replace('"total_count":0', '"total_count":23')
+  )(cut.gh);
+  assert.throws(() => cut.look(), /0 of its 23 jobs/, 'a list cut short is not judged');
+  assert.deepEqual(cut.did, []);
 });
