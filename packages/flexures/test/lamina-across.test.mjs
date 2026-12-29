@@ -2,7 +2,9 @@
 // body is pushed at its corner farthest from what holds it, and where two were as far the first in the list was taken:
 // the examples' key read 0.56 mm at one end of its pad and 0.70 mm at the other, by a last bit of rounding. It is now
 // pushed at every corner that ties, and the worst is what is said. Three shapes, each drawn as it is, mirrored, and
-// turned by 90°, and in each the outline begun at every one of its points and run both ways round.
+// turned by 90°, and in each the outline begun at every one of its points and run both ways round. And the many pushes a
+// round part takes are solved with the flexures' own nodes taken out once: held to the solve with every node in it, and
+// the work counted.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,6 +14,7 @@ import { resolve } from '@rulecad/variables';
 import { relClose } from '../../../test/assert.mjs';
 import * as stages from '../lamina.mjs';
 import * as checks from '../checks.mjs';
+import { acrossThePlane, outOfPlane } from '../outofplane.mjs';
 import { ready } from '../plane.mjs';
 
 const { polygon } = jscad.primitives,
@@ -144,6 +147,16 @@ function* listed([loop, ...holes]) {
   }
 }
 
+// The middle of what holds a body: the mean of its flexures' ends on it, as the check has it
+function holdOf(mech, body) {
+  const b = mech.sim.sys.body[body],
+    ends = mech.sim.sys.elements
+      .flatMap((e) => [e.a, e.b])
+      .filter((x) => x.body === b)
+      .map((x) => [b.at[0] + x.o[0], b.at[1] + x.o[1]]);
+  return [0, 1].map((k) => ends.reduce((a, p) => a + p[k], 0) / ends.length);
+}
+
 // Each shape in each place and each listing gives the one figure, `want` (mm, within a share `near` of it), and is pushed
 // at `tied` corners in turn, those as far as the farthest
 async function sameEverywhere(spec, body, want, near, tied) {
@@ -164,13 +177,8 @@ async function sameEverywhere(spec, body, want, near, tied) {
     }
     assert.equal(listings, 2 * shape[0].length);
     assert.ok(shape[0].length >= 8, `${body} has ${shape[0].length} points`);
-    const hold = mech.sim.sys.body[body],
-      ends = mech.sim.sys.elements
-        .flatMap((e) => [e.a, e.b])
-        .filter((x) => x.body === hold)
-        .map((x) => [hold.at[0] + x.o[0], hold.at[1] + x.o[1]]),
-      c = [0, 1].map((k) => ends.reduce((a, p) => a + p[k], 0) / ends.length);
-    assert.equal(checks.farthestCorners(shape.flat(), c).length, tied, `${body} ${place}: the corners that tie`);
+    const far = checks.farthestCorners(shape.flat(), holdOf(mech, body));
+    assert.equal(far.length, tied, `${body} ${place}: the corners that tie`);
   }
 }
 
@@ -229,4 +237,83 @@ test('the corners that tie: within a hundredth of a mm of the farthest, left to 
     [4.995, 0],
   ];
   for (const [l] of listed([all])) assert.deepEqual(checks.farthestCorners(l, [0, 0]), want);
+});
+
+test('a round part, pushed at each of its corners: the beams are gone through no more often than for a part with two', async () => {
+  const mech = await solved(onLeaf(polygon({ points: TEE }))),
+    c = holdOf(mech, 'tip'),
+    disc = Array.from({ length: 64 }, (_, i) => [
+      c[0] + 12 * Math.cos((i * Math.PI) / 32),
+      c[1] + 12 * Math.sin((i * Math.PI) / 32),
+    ]);
+  assert.equal(checks.farthestCorners(disc, c).length, 64, 'every corner of the disc ties');
+  // how often the check asks for the system's beams, for an outline
+  const asked = async (loop) => {
+    let n = 0;
+    const sys = {
+      ...mech.sim.sys,
+      get elements() {
+        n++;
+        return mech.sim.sys.elements;
+      },
+    };
+    const said = await across({ ...mech, sim: { ...mech.sim, sys } }, 'tip', [loop]);
+    assert.ok(said.most > 0.3, said.text);
+    return n;
+  };
+  assert.equal(await asked(disc), await asked(TEE));
+});
+
+test("across the plane, the flexures' nodes taken out first: the same as the solve with every node in it", () => {
+  // Two bodies in turn on a leaf, a folded leaf and a pair, and one leaf with a free end
+  const beam = (name, from, to, ...path) => ({ name, path, thickness: 0.8, width: 6, E: 1810, from, to });
+  const sys = flexures.beamSystem({
+    bodies: { ground: { at: [0, 0], fixed: true }, near: { at: [30, 0] }, far: { at: [55, 8] } },
+    beams: [
+      beam('leaf', 'ground', 'near', [0, 0], [30, 0]),
+      beam('fold', 'ground', 'near', [0, 10], [25, 10], [25, 16], [30, 16]),
+      beam('pair a', 'near', 'far', [34, 2], [55, 2]),
+      beam('pair b', 'near', 'far', [34, 14], [52, 20]),
+      beam('loose', 'far', undefined, [60, 8], [75, 8]),
+    ],
+  });
+  // The same system with each node a body of its own, so none is taken out: one solve of every unknown
+  const own = new Map(sys.nodes.map((nd) => [nd, { name: `node ${nd.dof}`, at: nd.at, fixed: false }])),
+    end = (x) => (own.has(x) ? { body: own.get(x), o: [0, 0] } : x),
+    whole = {
+      ...sys,
+      body: { ...sys.body, ...Object.fromEntries([...own.values()].map((b) => [b.name, b])) },
+      nodes: [],
+      elements: sys.elements.map((e) => ({ ...e, a: end(e.a), b: end(e.b) })),
+    };
+  assert.ok(sys.nodes.length > 60, `${sys.nodes.length} nodes`);
+  const guide = [
+      { body: 'near', at: [32, 6], k: 1e3, gap: 0.3 },
+      { body: 'far', at: [60, 20], k: 1e3, gap: 0.3 },
+    ],
+    pushes = {
+      free: {},
+      'held, no play': { springs: [{ body: 'near', at: [32, 6], k: 1e3 }] },
+      'held with play': { springs: guide },
+      'one held to the other': { springs: [...guide, { body: 'far', to: 'near', at: [44, 8], k: 1e4, gap: 0.1 }] },
+    },
+    push = acrossThePlane(sys);
+  for (const [name, o] of Object.entries(pushes))
+    for (const force of [3, -3]) {
+      const loads = [{ body: 'far', at: [70, -4], force }],
+        got = push({ ...o, loads }),
+        want = outOfPlane(whole, { ...o, loads }),
+        near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-7, `${name}, ${force} N, ${what}: ${a}, not ${b}`);
+      for (const p of [
+        [30, 0],
+        [55, 8],
+        [70, -4],
+      ])
+        for (const b of ['near', 'far']) near(got.lift(b, p), want.lift(b, p), `${b} at ${p}`);
+      for (const b of ['near', 'far']) got.bodies[b].forEach((x, k) => near(x, want.bodies[b][k], `${b}, ${k}`));
+      for (const nd of sys.nodes) near(got.nodes[nd.dof], want.bodies[`node ${nd.dof}`][0], `node ${nd.dof}`);
+      assert.deepEqual(outOfPlane(sys, { ...o, loads }).nodes, got.nodes, `${name}: made for one push or for many`);
+      const free = push({ loads });
+      if (name !== 'free') assert.ok(Math.abs(got.most() - free.most()) > 0.1, `${name}: the springs bear`);
+    }
 });

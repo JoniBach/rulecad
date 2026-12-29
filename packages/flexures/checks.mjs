@@ -19,7 +19,7 @@ import {
 import { split, coverage } from './bent.mjs';
 import { fixedLoads } from './beams.mjs';
 import { CLUSTER, TURN } from './physics.mjs';
-import { outOfPlane } from './outofplane.mjs';
+import { acrossThePlane } from './outofplane.mjs';
 import { stage } from './cache.mjs';
 import { grid as feaGrid, solve as feaSolve, cellStiffness } from '@rulecad/fea';
 import { pointInPolygon, pointSegmentDistance } from '@rulecad/fea/geom';
@@ -1049,6 +1049,8 @@ export async function checksStage({
         };
       }),
     );
+    // (the flexures between the bodies are solved for once here, not again for each push: a round part has many corners)
+    const pushed = acrossThePlane(sim.sys);
     for (const b of new Set(Object.values(joints).map((j) => j.to))) {
       if (!sim.sys.body[b] || sim.sys.body[b].fixed) continue;
       const ends = sim.sys.elements
@@ -1082,7 +1084,7 @@ export async function checksStage({
       let worst = null;
       for (const at of farthestCorners(pts, c))
         for (const up of [true, false]) {
-          const r = outOfPlane(sim.sys, {
+          const r = pushed({
             loads: [{ body: b, at, force: up ? push : -push }],
             springs: [...holds(up), ...pinHolds],
           });

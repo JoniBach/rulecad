@@ -12,6 +12,8 @@ bump: minor
 - **A mechanism that passed this check can now warn or fail**, where the corner left out was the softer one. The figure
   never goes down. A round part has many corners that tie: one tried read 1.65 to 2.95 mm by how finely it was drawn,
   and reads 2.95 mm each time now. Trap the part across the plane with a guide or a bridge, or stiffen what holds it.
+- The flexures between the bodies are now solved for once in the check, not again for each push, so the corners it adds
+  cost little. On the bench's designs the check takes less time than it did.
 - `at`, in the finding, is the corner that gave the figure. Where two give the same, it is the one to the left, then the
   lower.
 
