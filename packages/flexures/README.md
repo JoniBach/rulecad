@@ -525,7 +525,7 @@ c.torque;        // { forward: 128.6, back: 48.8 } N·mm: past these it slips, e
 |---|---|---|
 | `tiltedTristable`, leaves 45 and 32 at 7° | rises 5.48 and 3.90 mm; 2.72 N takes it to its middle rest, 7.93 mm down, and 4.89 N to its last, 13.31 mm down; 0.53 N and 0.41 N bring it back; 1.84% on the way | 42.6 |
 | `forceGauge`, leaves 40 by 0.8, to 1.5 N | 0.266 N/mm (24EI / L³ without the rounds: 0.248); 5.59 mm and 0.96% at 1.5 N; ticks 1.84 mm apart; the needle drops 0.48 mm | 7.5 |
-| `slipClutch`, bore 15, three arms 1.2 thick | each arm 1.501 N/mm (the curved cantilever: 1.502); a 1 mm lift takes 2.61 N turned forward and 0.99 N back, so it slips at 128.6 and 48.8 N·mm; 0.65%; 12 clicks a turn | 7.9 (hub and ring) |
+| `slipClutch`, bore 15, three arms 1.2 thick | each arm 1.501 N/mm (the curved cantilever: 1.50); a 1 mm lift takes 2.61 N turned forward and 0.99 N back, so it slips at 128.6 and 48.8 N·mm; 0.65%; 12 clicks a turn | 7.9 (hub and ring) |
 
 In the kit's PLA the tristable and the gauge fail `flexure.strain` (1.84% and 0.96% against 0.90%), so the gauge wants a
 smaller range (1.4 N is just within it). The clutch warns: it is within the limit, but under the twice it asks. It warns
