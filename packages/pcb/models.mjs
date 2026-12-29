@@ -178,7 +178,11 @@ function boxMesh({ min: [x0, y0, z0], max: [x1, y1, z1] }) {
   ].map((f) => f.map((i) => v[i]));
 }
 
-const MESHES = mapOf({ is: 'a list of triangles', ok: Array.isArray }, 'the meshes by file, { file: triangles }');
+// (null for a file that is not there or may not be read, as cad hands it: that part is drawn without its model)
+const MESHES = mapOf(
+  maybe({ is: 'a list of triangles', ok: Array.isArray }),
+  'the meshes by file, { file: triangles }',
+);
 /**
  * Each part's 3D model on the board, as triangles in the board's frame (board bottom at z = 0, top at thickness): the
  * model's own scale, turn and offset as KiCad applies them, then the part's place; a part on the back hangs below,
