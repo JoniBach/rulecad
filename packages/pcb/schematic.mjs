@@ -2,10 +2,11 @@
 // between neighbours.
 import { symbols } from 'schematic-symbols';
 import { SUB } from './board-basics.mjs';
+import { refuse } from './given.mjs';
 
 // A part's port names, in pad order: a switch's pin1 and pin2, a diode's cathode and anode by its pads (diodePorts), a chip's pins by label
-export function portNames(part, pads) {
-  if (part.ftype === 'simple_diode') return diodePorts(part, pads);
+export function portNames(part, pads, field) {
+  if (part.ftype === 'simple_diode') return diodePorts(part, pads, field);
   return (part.pads || pads).map((p) => {
     const n = Number(p.pin.replace(/\D/g, '')),
       label = part.sch?.pinLabels?.[p.pin];
@@ -17,9 +18,12 @@ export function portNames(part, pads) {
 // 'cathode' and 'anode') is that end; otherwise pad 1 is the cathode (K) and pad 2 the anode (A), as KiCad's diode
 // footprints and assemblers number them. The cathode is port 1 and the anode port 2, whatever order the pads come in,
 // so a KiCad export and a placement file give pad 1 as the cathode, and the band goes at that end.
-function diodePorts(part, pads) {
+function diodePorts(part, pads, field) {
   if (pads.length !== 2)
-    throw new Error(`${part.name}: a diode has two pads, one for each end, and this one has ${pads.length}`);
+    refuse('pcb.fit', `${part.name}: a diode has two pads, one for each end, and this one has ${pads.length}`, {
+      field: `${field}.${part.footprint ? 'footprint' : 'pads'}`,
+      got: part.footprint ?? part.pads,
+    });
   const said = pads.map((p) =>
     /^(anode|a)$/i.test(p.pin) ? 'anode' : /^(cathode|k)$/i.test(p.pin) ? 'cathode' : null,
   );
@@ -27,8 +31,10 @@ function diodePorts(part, pads) {
   const byNumber = (p) => (Number(String(p.hint ?? p.pin).replace(/\D/g, '')) === 1 ? 'cathode' : 'anode');
   const ends = said.map((s, i) => s ?? (said[1 - i] ? other(said[1 - i]) : byNumber(pads[i])));
   if (ends[0] === ends[1])
-    throw new Error(
+    refuse(
+      'pcb.fit',
       `${part.name}: both of the diode's pads are its ${ends[0]}. Name one pad 'cathode' and the other 'anode', or number them 1 (cathode) and 2 (anode)`,
+      { field: `${field}.${part.footprint ? 'footprint' : 'pads'}`, got: part.footprint ?? part.pads },
     );
   return ends.map((end) =>
     end === 'cathode'
@@ -42,27 +48,32 @@ function diodePorts(part, pads) {
 export function netTraces(board, port, joined = new Map()) {
   const diodes = (board.parts || []).filter((q) => q.ftype === 'simple_diode').map((q) => q.name);
   return Object.entries(board.nets || {}).flatMap(([net, spec]) => {
+    const field = `board.nets.${net}`;
     const list = Array.isArray(spec) ? spec : spec.pins,
       width = (Array.isArray(spec) ? undefined : spec.width) ?? board.track;
     if (!width)
-      throw new Error(
+      refuse(
+        'pcb.input',
         `net ${net}: no track width. Give the board a track width (board.track) or the net one ({ pins, width })`,
+        { field: 'board.track', got: board.track },
       );
     const pins = list.map((p) => {
       const i = String(p).indexOf('.');
-      if (i < 1) throw new Error(`net ${net}: "${p}" should name a part and a pin, like U1.GND`);
+      if (i < 1) refuse('pcb.input', `net ${net}: "${p}" should name a part and a pin, like U1.GND`, { field, got: p });
       return [p.slice(0, i), p.slice(i + 1)];
     });
     // Pins the source's kept copper already joins come in together: only the joins between them are routed
-    const at = pins.map((p) => port(...p)),
+    const at = pins.map((p) => port(...p, field)),
       group = pins.map((p) => joined.get(p.join('.'))),
       links = [];
     // a net on both ends of one diode joins its cathode to its anode: the diode is shorted, and does nothing
     for (const d of diodes) {
       const ends = new Set(pins.flatMap((p, i) => (p[0] === d ? [at[i].source.name] : [])));
       if (ends.size > 1)
-        throw new Error(
+        refuse(
+          'pcb.fit',
           `net ${net}: it joins both ends of diode ${d} (its cathode and its anode), which shorts the diode: take one of them off the net`,
+          { field, got: spec },
         );
     }
     const linked = [],

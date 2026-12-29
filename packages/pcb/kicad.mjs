@@ -20,6 +20,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { leastDrill } from './board-basics.mjs'; // (a hole's narrowest drill: a slot's narrow side)
 import { unionFind } from './geometry.mjs';
+import { refuse } from './given.mjs';
 
 const KICAD_CENTRE = 100; // where the converter puts the design's (0, 0) on KiCad's page (mm)
 
@@ -490,8 +491,10 @@ export function drillMismatches(json, pth, npth) {
 export function unmirroredBackText(warnings) {
   const found = warnings.filter((x) => x.type === 'nonmirrored_text_on_back_layer');
   if (found.length)
-    throw new Error(
+    refuse(
+      'pcb.fab',
       `no fab files: ${found.length} texts on the back of the board aren't mirrored, so they would read backwards from below (first: ${found[0].items?.[0]?.description ?? found[0].description})`,
+      { field: 'json', got: found[0] },
     );
 }
 
@@ -508,8 +511,10 @@ export async function kicadFab(json, name, o = {}) {
     const drc = runDrc(cli, dir, board, ['--save-board']),
       errors = drc.errors.filter((x) => !o.allow?.(x));
     if (errors.length)
-      throw new Error(
+      refuse(
+        'pcb.fab',
         `no fab files: KiCad's design-rule check found ${errors.length} errors on the board it would plot (first: ${errors[0].description})`,
+        { field: 'json', got: errors[0] },
       );
     unmirroredBackText(drc.warnings);
     const copper = json.find((e) => e.type === 'pcb_board')?.num_layers ?? 2,
@@ -587,17 +592,22 @@ export async function kicadFab(json, name, o = {}) {
       const layer = f.replace(/^board-/, '').replace(/\.[^.]+$/, ''),
         inn = layer.match(/^In(\d+)_Cu$/),
         e = inn ? `G${inn[1]}` : ext[layer];
-      if (!e) throw new Error(`no fab files: KiCad plotted a layer we can't name (${f})`);
+      if (!e) refuse('pcb.fab', `no fab files: KiCad plotted a layer we can't name (${f})`, { field: 'json', got: f });
       out[`${name}.${e}`] = fs.readFileSync(path.join(plots, f), 'utf8');
     }
     if (Object.keys(out).length !== layers.length)
-      throw new Error(`no fab files: KiCad plotted ${Object.keys(out).length} of ${layers.length} layers`);
+      refuse('pcb.fab', `no fab files: KiCad plotted ${Object.keys(out).length} of ${layers.length} layers`, {
+        field: 'json',
+        got: Object.keys(out),
+      });
     const pth = fs.readFileSync(path.join(drills, 'board-PTH.drl'), 'utf8'),
       npth = fs.readFileSync(path.join(drills, 'board-NPTH.drl'), 'utf8');
     const wrong = drillMismatches(json, pth, npth);
     if (wrong.length)
-      throw new Error(
+      refuse(
+        'pcb.fab',
         `no fab files: KiCad's drill files aren't the design's holes (${wrong.length}; first: ${wrong[0]})`,
+        { field: 'json', got: wrong },
       );
     return { ...out, [`${name}-PTH.DRL`]: pth, [`${name}-NPTH.DRL`]: npth };
   });

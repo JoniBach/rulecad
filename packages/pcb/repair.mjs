@@ -1,5 +1,6 @@
 // After routing: tracks finished and pulled tight, then repairs where a routed track runs too close to a via's hole or
 // to another track (viaHoleGaps, viaHoleRepair, gapRepair), and stubs left by a repair taken away.
+import { circuitGiven, maybe, optionsGiven } from './given.mjs';
 import { nearestOnSegment, toSegment, traceNets } from './geometry.mjs';
 
 // The design-rule errors tscircuit's checks find on a board, each as its kind and the elements in it, not its
@@ -141,7 +142,12 @@ export async function smoothRouted(out, board) {
  * via and the track both a source's own copper), trace, seg (the segment's index) }: the nearest track for each via,
  * or (all) every track segment closer than under
  */
-export function viaHoleGaps(json, { all = false, under = Infinity } = {}) {
+export function viaHoleGaps(json, o = {}) {
+  circuitGiven('viaHoleGaps', json, { board: false });
+  optionsGiven('viaHoleGaps', o, {
+    under: maybe({ is: 'a number', ok: (v) => typeof v === 'number' && !Number.isNaN(v) }),
+  });
+  const { all = false, under = Infinity } = o;
   const nets = traceNets(json);
   const traceOf = new Map(json.filter((e) => e.type === 'pcb_trace').map((t) => [t.pcb_trace_id, t]));
   const netOf = (t) => (t?.source_trace_id && nets.has(t.source_trace_id) ? nets.find(t.source_trace_id) : null);

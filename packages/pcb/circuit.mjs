@@ -55,6 +55,7 @@
 //            the turn)
 // All positions are in mm, in the board's own frame. A part on the bottom is seen from above: mirrored in x.
 import { fp } from '@tscircuit/footprinter';
+import { func, maybe, optionsGiven, reason, refuse } from './given.mjs';
 import { defaultRouter } from './router.mjs';
 import {
   FAB_MINIMUMS,
@@ -79,11 +80,26 @@ export { planesReady } from './planes.mjs';
 export { layerChanges, routeInput } from './route-input.mjs';
 export { ROUTER, loadRouter, neckDown, repairLimits, routeStore } from './router.mjs';
 
-export async function circuitJson(board, { route = defaultRouter } = {}) {
+// A standard footprint's pads and marks, by its footprinter name ('0603', 'jst4_sh')
+function standard(part, i) {
+  try {
+    return fp.string(part.footprint).circuitJson();
+  } catch (e) {
+    refuse(
+      'pcb.name',
+      `part ${part.name}: "${part.footprint}" is no footprint @tscircuit/footprinter makes ('0603', 'soic8', 'jst4_sh'): ${reason(e)}`,
+      { field: `board.parts[${i}].footprint`, got: part.footprint, cause: e },
+    );
+  }
+}
+
+export async function circuitJson(board, o = {}) {
+  const { route = defaultRouter } = optionsGiven('render', o, { route: maybe(func) }) ?? {};
   checkBoard(board);
   board = { parts: [], traces: [], silk: [], ...board }; // the lists are optional
   if (board.outline) {
-    if (board.outline.length < 3) throw new Error('a board outline needs at least 3 points');
+    if (board.outline.length < 3)
+      refuse('pcb.input', 'a board outline needs at least 3 points', { field: 'board.outline', got: board.outline });
     board = { ...outlineBox(board.outline), ...board };
   }
   const out = [],
@@ -104,7 +120,7 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
   const ports = new Map(); // `${part}.${port name or hint}` -> { source, pcb, x, y, layers }
   const pinPads = new Map(); // `${part}.${pin name}` -> each of its pads: { key (in ports), x, y, reach (its copper's half size) }
   const placed = [];
-  for (const part of board.parts) {
+  for (const [nth, part] of board.parts.entries()) {
     const comp = add('source_component', {
       ftype: part.ftype,
       name: part.name,
@@ -119,9 +135,9 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
         ? { rulecad_package: part.package ?? part.footprint }
         : {}),
     }); // (for the BOM's footprint column)
-    const fpEls = part.footprint ? fp.string(part.footprint).circuitJson() : [];
+    const fpEls = part.footprint ? standard(part, nth) : [];
     const mirror = part.layer === 'bottom' ? -1 : 1;
-    const [cos, sin] = quarter(part.rotation),
+    const [cos, sin] = quarter(part.rotation, `board.parts[${nth}].rotation`),
       swap = sin !== 0;
     const at = (x, y) => ({ x: part.x + mirror * (cos * x - sin * y), y: part.y + (sin * x + cos * y) });
     const size = (w, h) => (swap ? { w: h, h: w } : { w, h }); // a rectangle turned a quarter swaps its sides
@@ -163,7 +179,7 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
             cy: (Math.max(...ys) + Math.min(...ys)) / 2,
           };
         });
-    const names = portNames(part, pads);
+    const names = portNames(part, pads, `board.parts[${nth}]`);
     const sourcePorts = pads.map((p, i) =>
       add('source_port', {
         name: names[i].name,
@@ -432,13 +448,18 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
 
   // ---- planes: each plane net's pads reach its inner layer, through their own holes or a via each ----
   if (board.planes && copper.length < 4)
-    throw new Error('planes need a board of 4 layers or more (board.layers): the outer two carry the tracks');
+    refuse('pcb.fit', 'planes need a board of 4 layers or more (board.layers): the outer two carry the tracks', {
+      field: 'board.layers',
+      got: board.layers,
+    });
   const netOf = new Map(); // `${part}.${pin}` -> net, for the pours
   for (const [net, spec] of Object.entries(board.nets || {}))
     for (const pin of Array.isArray(spec) ? spec : spec.pins) {
       if (netOf.has(pin) && netOf.get(pin) !== net)
-        throw new Error(
+        refuse(
+          'pcb.fit',
           `${pin} is in two nets, ${netOf.get(pin)} and ${net}: a pin is on one net (join the nets, or take it out of one)`,
+          { field: `board.nets.${net}`, got: pin },
         );
       netOf.set(pin, net);
     }
@@ -447,9 +468,10 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
   if (board.copper) keptCopper(out, add, board, copper, planeNets || {});
 
   // ---- traces: drawn by rule, or left to the autorouter ----
-  const port = (part, name) => {
+  // (field: what names the pin, for the refusal: a net, or a track's end)
+  const port = (part, name, field = 'board.nets') => {
     const p = ports.get(`${part}.${name}`);
-    if (!p) throw new Error(`no port ${part}.${name}`);
+    if (!p) refuse('pcb.name', `no port ${part}.${name}`, { field, got: `${part}.${name}` });
     return p;
   };
   const joined = new Map(); // `${part}.${pin}` -> its group: kept islands sharing a pin (meeting at a pad) are one group
@@ -522,9 +544,9 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
   });
   const toRoute = [],
     traces = [...(board.traces || []), ...netTraces(board, port, joined), ...links, ...samePin];
-  for (const t of traces) {
-    const a = port(...t.from),
-      b = port(...t.to);
+  for (const [nth, t] of traces.entries()) {
+    const a = port(...t.from, `board.traces[${nth}].from`),
+      b = port(...t.to, `board.traces[${nth}].to`);
     const st = add('source_trace', {
       connected_source_port_ids: [a.source.source_port_id, b.source.source_port_id],
       connected_source_net_ids: [],
@@ -603,7 +625,11 @@ export async function circuitJson(board, { route = defaultRouter } = {}) {
 
   // ---- the autorouter: what the rules don't draw ----
   if (toRoute.length) {
-    if (!board.autoroute) throw new Error(`${toRoute.length} connections have no track and the board isn't autorouted`);
+    if (!board.autoroute)
+      refuse('pcb.unrouted', `${toRoute.length} connections have no track and the board isn't autorouted`, {
+        field: 'board.autoroute',
+        got: board.autoroute,
+      });
     const routed = await route(out, toRoute, board);
     // what the repair after routing did (defaultRouter): its attempts, the most router steps one took (none counted for
     // one read back from the route cache), and how many the safety clock stopped, which the checks warn of

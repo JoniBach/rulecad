@@ -1,6 +1,7 @@
 // Whole boards read from KiCad (.kicad_pcb, KiCad 6 or later), for clones: a size-limited reader of KiCad's text, then
 // the board's parts, pads, nets, planes, outline and its own routing.
 import { r4, turnOf } from './geometry.mjs';
+import { refuse, shown, whole } from './given.mjs';
 
 // A published board (a .kicad_pcb, KiCad 6 or later) read as a circuit: its parts with their pads, its nets, its planes and
 // its outline. Keep the result in a rule set's "circuit" (cad clone writes it, with the source and its licence), and
@@ -13,7 +14,18 @@ import { r4, turnOf } from './geometry.mjs';
 const KICAD_TEXT_MB = 64;
 export function notTooLong(text, what) {
   if (typeof text === 'string' && text.length > KICAD_TEXT_MB * 1024 * 1024)
-    throw new Error(`${what} is more than ${KICAD_TEXT_MB} MB of text, the most @rulecad/pcb reads`);
+    refuse('pcb.limit', `${what} is more than ${KICAD_TEXT_MB} MB of text, the most @rulecad/pcb reads`, {
+      field: 'text',
+      got: opening(text),
+    });
+}
+// The start of a file's text: what a refusal carries of it, which may be a file of many megabytes
+export const opening = (text) => (typeof text === 'string' ? text.slice(0, 80) : text);
+// The same limit, and that it is text at all, for a reader whose own refusals do not say so
+export function isText(text, what) {
+  if (typeof text !== 'string')
+    refuse('pcb.input', `${what} is text (got ${shown(text)})`, { field: 'text', got: text });
+  notTooLong(text, what);
 }
 
 // Text within that size can still be made to unfold: every bracketed list takes 60 bytes or more once read, however
@@ -69,20 +81,45 @@ function sexpr(text) {
   for (const t of kicadWords(text)) {
     if (t === '(') {
       if (++lists > KICAD_LISTS)
-        throw new Error(
+        refuse(
+          'pcb.limit',
           `the KiCad file has more than ${counted(KICAD_LISTS)} bracketed lists, the most @rulecad/pcb reads`,
+          { field: 'text', got: opening(text) },
         );
       open.push(read.length);
     } else if (t === ')') {
-      if (!open.length) throw new Error('not a KiCad file: a ")" closes nothing');
+      if (!open.length) notKicad('not a KiCad file: a ")" closes nothing', text);
       read.push(read.splice(open.pop()));
     } else read.push(t[0] === '"' ? t.slice(1, -1).replace(/\\(.)/g, '$1') : t);
   }
-  if (open.length) throw new Error('not a KiCad file: a "(" is never closed');
+  if (open.length) notKicad('not a KiCad file: a "(" is never closed', text);
   return read[0];
 }
 const kidsOf = (l, name) => l.filter((c) => Array.isArray(c) && c[0] === name);
 const kidOf = (l, name) => kidsOf(l, name)[0];
+
+// Text that is no KiCad board, or one with something missing that KiCad always writes
+const notKicad = (why, text) => refuse('pcb.file', why, { field: 'text', got: opening(text) });
+// A list's own item of that name, as KiCad writes it (what: '(at x y)'), refused where it is missing
+function need(l, whose, what) {
+  const item = kidOf(l, what.match(/\w+/)[0]);
+  if (!item || item.length < 2) fault(whose, what, item);
+  return item;
+}
+// Its numbers, n of them
+function sizes(l, whose, what, n) {
+  const item = need(l, whose, what),
+    all = item.slice(1, n + 1).map(Number);
+  if (all.length < n || !all.every(Number.isFinite)) fault(whose, what, item);
+  return all;
+}
+const fault = (whose, what, item) => {
+  const has = item && `(${item.map((x) => (Array.isArray(x) ? `(${x[0]} ...)` : x)).join(' ')})`;
+  refuse('pcb.file', `the KiCad board: ${whose} has no ${what}${has ? `: it says ${has}` : ''}`, {
+    field: 'text',
+    got: has,
+  });
+};
 
 // Edge.Cuts pieces ({ a, b } lines, arcs already cut into lines) joined end to end into closed loops
 function loops(pieces, tol = 0.005) {
@@ -121,23 +158,30 @@ const area = (pts) =>
 function sourceCopper(root, to) {
   const names = new Map(kidsOf(root, 'net').map((n) => [n[1], n[2]])),
     layer = (l) => (l === 'F.Cu' ? 'top' : l === 'B.Cu' ? 'bottom' : `inner${l.match(/\d+/)[0]}`);
-  const pt = (l) => to({ x: Number(l[1]), y: Number(l[2]) }),
+  const copperLayer = (g, whose) => {
+    const l = need(g, whose, '(layer "F.Cu")')[1];
+    return /^([FB]|In\d+)\.Cu$/.test(l) ? layer(l) : fault(whose, 'copper layer', kidOf(g, 'layer'));
+  };
+  const pt = ([x, y]) => to({ x, y }),
     netOf = (e) => {
       const n = kidOf(e, 'net');
       return n ? (n[2] ?? names.get(n[1]) ?? null) : null;
     };
   return {
-    tracks: kidsOf(root, 'segment').map((g) => ({
-      a: pt(kidOf(g, 'start')),
-      b: pt(kidOf(g, 'end')),
-      width: Number(kidOf(g, 'width')[1]),
-      layer: layer(kidOf(g, 'layer')[1]),
-      net: netOf(g),
-    })),
-    vias: kidsOf(root, 'via').map((v) => ({
-      ...pt(kidOf(v, 'at')),
-      pad: Number(kidOf(v, 'size')[1]),
-      hole: Number(kidOf(v, 'drill')[1]),
+    tracks: kidsOf(root, 'segment').map((g, i) => {
+      const whose = `track ${i + 1}`;
+      return {
+        a: pt(sizes(g, whose, '(start x y)', 2)),
+        b: pt(sizes(g, whose, '(end x y)', 2)),
+        width: sizes(g, whose, '(width w)', 1)[0],
+        layer: copperLayer(g, whose),
+        net: netOf(g),
+      };
+    }),
+    vias: kidsOf(root, 'via').map((v, i) => ({
+      ...pt(sizes(v, `via ${i + 1}`, '(at x y)', 2)),
+      pad: sizes(v, `via ${i + 1}`, '(size d)', 1)[0],
+      hole: sizes(v, `via ${i + 1}`, '(drill d)', 1)[0],
       net: netOf(v),
     })),
   };
@@ -202,10 +246,7 @@ function arcPieces(a, m, b) {
 // is none of the outline
 function edgePieces(l, place) {
   if (!onEdge(l)) return [];
-  const pt = (k) => {
-    const p = kidOf(l, k);
-    return p && place(num(p[1]), num(p[2]));
-  };
+  const pt = (k) => kidOf(l, k) && place(...sizes(l, 'a line on Edge.Cuts', `(${k} x y)`, 2));
   const a = pt('start'),
     b = pt('end'),
     m = pt('mid');
@@ -220,9 +261,8 @@ function boardEdges(root) {
   return [
     ...lines.flatMap((g) => edgePieces(g, (x, y) => ({ x, y }))),
     ...rects.flatMap((g) => {
-      const s = kidOf(g, 'start'),
-        e = kidOf(g, 'end'),
-        [x0, y0, x1, y1] = [s[1], s[2], e[1], e[2]].map(num);
+      const [x0, y0] = sizes(g, 'a rectangle on Edge.Cuts', '(start x y)', 2),
+        [x1, y1] = sizes(g, 'a rectangle on Edge.Cuts', '(end x y)', 2);
       return [
         { a: { x: x0, y: y0 }, b: { x: x1, y: y0 } },
         { a: { x: x1, y: y0 }, b: { x: x1, y: y1 } },
@@ -236,10 +276,8 @@ function boardEdges(root) {
 // Where a footprint stands: its place, its turn (deg), the side it is on, and place(), its own points in the board's
 // frame. KiCad's frame: y down, angles counter-clockwise on screen
 function standOf(f) {
-  const at = kidOf(f, 'at'),
-    x = num(at[1]),
-    y = num(at[2]),
-    deg = num(at[3] || 0),
+  const [x, y] = sizes(f, `footprint ${whole(f[1])}`, '(at x y)', 2),
+    deg = num(kidOf(f, 'at')[3] || 0),
     t = (deg * Math.PI) / 180,
     c = Math.cos(t),
     s = Math.sin(t);
@@ -253,11 +291,13 @@ function standOf(f) {
 }
 
 // A pad's hole, put on the pad: its size, a slot's two sizes, and where it is when it is off the copper's centre
-function drillPad(pad, drill, turn, bottom) {
+function drillPad(pad, drill, turn, bottom, whose) {
   const d = drill.slice(1),
     oval = d[0] === 'oval',
     ds = d.filter((x) => !Array.isArray(x) && x !== 'oval').map(num),
     off = kidOf(drill, 'offset');
+  if (!ds.length || !ds.every(Number.isFinite)) fault(whose, '(drill d)', drill);
+  if (off) sizes(drill, whose, '(offset x y)', 2);
   pad.hole = Math.min(...ds);
   if (oval && ds.length > 1 && ds[0] !== ds[1]) pad.hole_size = [ds[0], ds[1]];
   if (off && (num(off[1]) || num(off[2]))) {
@@ -274,39 +314,37 @@ function drillPad(pad, drill, turn, bottom) {
 
 // A pad with a net to join, in its part's frame, y up, seen from the side the part is on: (x, -y) on top; a part on the
 // back is stored mirrored by KiCad, and turned the other way, so (-x, -y) with the turn negated (see partOf's rotation)
-function padOf(p, { deg, bottom }) {
+function padOf(p, { deg, bottom }, whose) {
   const [, name, kind, shape] = p,
-    at = kidOf(p, 'at'),
-    sz = kidOf(p, 'size'),
+    [px, py] = sizes(p, whose, '(at x y)', 2),
+    [w, h] = sizes(p, whose, '(size w h)', 2),
     drill = kidOf(p, 'drill'),
-    px = num(at[1]),
-    turn = num(at[3] || 0) - deg;
+    turn = num(kidOf(p, 'at')[3] || 0) - deg;
   const pad = {
     pin: name,
     x: r4(bottom ? -px : px),
-    y: r4(-num(at[2])),
-    w: num(sz[1]),
-    h: num(sz[2]),
+    y: r4(-py),
+    w,
+    h,
     angle: turnOf(turn * (bottom ? -1 : 1)),
     smd: kind === 'smd',
     shape,
     net: kidOf(p, 'net')?.[2] || null,
   };
   const ratio = kidOf(p, 'roundrect_rratio'); // rounded corners, as a share of the shorter side
-  if (shape === 'roundrect' && ratio) pad.corner = r4(num(ratio[1]) * Math.min(pad.w, pad.h));
+  if (shape === 'roundrect' && ratio)
+    pad.corner = r4(sizes(p, whose, '(roundrect_rratio r)', 1)[0] * Math.min(pad.w, pad.h));
   // an oval: round ends, a rectangle's corners rounded all the way
   if (shape === 'oval' && pad.w !== pad.h) pad.corner = r4(Math.min(pad.w, pad.h) / 2);
-  if (drill) drillPad(pad, drill, turn, bottom);
+  if (drill) drillPad(pad, drill, turn, bottom, whose);
   if (kidsOf(p, 'property').some((x) => x[1] === 'pad_prop_castellated')) pad.castellated = true;
   return pad;
 }
 
 // A footprint's unplated hole (a socket's locating peg), in its frame, and at: where it is on the board
-function pegOf(p, { bottom, place }) {
-  const at = kidOf(p, 'at'),
-    x = num(at[1]),
-    y = num(at[2]);
-  return { x: r4(bottom ? -x : x), y: r4(-y), d: num(kidOf(p, 'drill')[1]), at: place(x, y) };
+function pegOf(p, { bottom, place }, whose) {
+  const [x, y] = sizes(p, whose, '(at x y)', 2);
+  return { x: r4(bottom ? -x : x), y: r4(-y), d: num(need(p, whose, '(drill d)')[1]), at: place(x, y) };
 }
 
 // A footprint's 3D model, as KiCad finds it: { model }, or nothing where it has none
@@ -334,9 +372,10 @@ function footprintOf(f) {
     edges = [...kidsOf(f, 'fp_line'), ...kidsOf(f, 'fp_arc')].flatMap((l) => edgePieces(l, stand.place));
   const unplated = (p) => p[2] === 'np_thru_hole',
     all = kidsOf(f, 'pad'),
-    own = all.filter(unplated).map((p) => pegOf(p, stand)),
+    whose = (p) => `footprint ${whole(f[1])}'s pad ${whole(p[1])}`,
+    own = all.filter(unplated).map((p) => pegOf(p, stand, whose(p))),
     // (unnamed pads are mechanical: no net)
-    pads = all.filter((p) => !unplated(p) && p[1]).map((p) => padOf(p, stand));
+    pads = all.filter((p) => !unplated(p) && p[1]).map((p) => padOf(p, stand, whose(p)));
   if (!pads.length) return { edges, part: null, holes: own.map((h) => ({ ...h.at, d: h.d })) };
   const props = Object.fromEntries(kidsOf(f, 'property').map((p) => [String(p[1]).trim(), p[2]])),
     attr = kidOf(f, 'attr') || []; // parts the source keeps off its BOM and placement files (edge pads, test points)
@@ -364,7 +403,8 @@ function footprintOf(f) {
 // outline, only the bounds
 function outlineOf(pieces) {
   const all = pieces.flatMap((p) => [p.a, p.b]);
-  if (!all.length) throw new Error('no board outline: nothing is drawn on Edge.Cuts');
+  if (!all.length)
+    refuse('pcb.file', 'no board outline: nothing is drawn on Edge.Cuts', { field: 'text', got: undefined });
   const xs = all.map((p) => p.x),
     ys = all.map((p) => p.y),
     cx = (Math.min(...xs) + Math.max(...xs)) / 2,
@@ -415,14 +455,15 @@ function planesOf(root) {
  * @param {string} text @returns {object}
  */
 export function fromKicadPcb(text) {
-  notTooLong(text, 'the KiCad board');
+  isText(text, 'the KiCad board');
   const root = sexpr(text);
-  if (root?.[0] !== 'kicad_pcb') throw new Error('not a KiCad board: a .kicad_pcb starts with (kicad_pcb');
+  if (root?.[0] !== 'kicad_pcb') notKicad('not a KiCad board: a .kicad_pcb starts with (kicad_pcb', text);
   if (!kidOf(root, 'footprint'))
-    throw new Error(
+    notKicad(
       'no footprints in this board: KiCad 6 or later is needed (older files call them "module": open and save it in KiCad 6+)',
+      text,
     );
-  const copper = kidOf(root, 'layers')
+  const copper = need(root, 'it', '(layers ...)')
     .slice(1)
     .filter((l) => l[2] === 'signal')
     .map((l) => l[1]);

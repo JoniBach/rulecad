@@ -1,14 +1,16 @@
 // The context the board checks read (boardContext), measured from the board once, and what it takes from a clone's
 // source: its own design-rule errors and its tracks by the edge, which the checks then say rather than fail.
-import { copperShape, copperSized, holeShape, inside, reachPast, toEdge } from './board-shape.mjs';
+import { copperShape, copperSized, holeShape, reachPast, toEdge, within } from './board-shape.mjs';
 import { leastDrill, smtBounds } from './board-basics.mjs';
-import { padsOnBoard } from './placement.mjs';
+import { onBoard } from './placement.mjs';
+import { circuitGiven, circuitWith, func, given, maybe, num, object, optionsGiven, sourceGiven } from './given.mjs';
 import { toSegment } from './geometry.mjs';
 
 /**
  * A source board's nearest track to its edge, copper to edge (mm): what its own layout allows there
  */
 export function sourceEdgeGap(circuit) {
+  given('sourceEdgeGap', 'circuit', circuit, circuitWith({}));
   const edges = [circuit.outline, ...(circuit.cutouts || [])]
     .filter((o) => o?.length)
     .flatMap((o) => o.map((p, i) => [p, o[(i + 1) % o.length]]));
@@ -83,6 +85,19 @@ export async function sourceErrors(json, source) {
  *   run; its errors the source has too are taken out into inherited
  */
 
+// The design's values and the keys' matrix, as the checks read them
+const LIMITS =
+  'annular castellated_drill_min? castellated_gap_min? cheap_size drill_min gap_min silk_line silk_text track_min via_hole via_hole_track via_pad'
+    .split(' ')
+    .map((k) => (k.endsWith('?') ? [k.slice(0, -1), maybe(num)] : [k, num]));
+const VALUES = object(
+  { jlcpcb: object(Object.fromEntries(LIMITS), "the fab's limits, a rule set's figures") },
+  "the design's values, { jlcpcb }",
+);
+const WIRED = maybe(object({}, 'the GPIO by name'));
+const MATRIX = {
+  ...object({ direct: WIRED }, "the keys' matrix, { keys, rows, cols }, or { direct }"),
+};
 /**
  * The context the board checks read (see BoardContext), for running a check alone.
  * @param {object[]} json @param {{ jlcpcb: object }} v @param {object} [matrix]
@@ -91,7 +106,14 @@ export async function sourceErrors(json, source) {
  *   of kicad.mjs's (a test's, to run without KiCad)
  * @returns {Promise<BoardContext>}
  */
-export async function boardContext(json, v, matrix, source, { kicadDrc } = {}) {
+export async function boardContext(json, v, matrix, source, o = {}) {
+  const what = 'checks';
+  circuitGiven(what, json);
+  given(what, 'v', v, VALUES);
+  given(what, 'matrix', matrix, maybe(MATRIX));
+  sourceGiven(what, source);
+  optionsGiven(what, o, { kicadDrc: maybe(func) });
+  const { kicadDrc } = o;
   const board = json.find((e) => e.type === 'pcb_board');
   // Castellated pads sit on the edge by design: half holes the fab cuts through. They're checked against its rules for
   // them (castellatedHoles), with the other pads of their pins: a header pad beside a half hole runs into it, as on a Pico
@@ -157,7 +179,7 @@ async function designRuleErrors(json, source, board, halves, same) {
         !halves.has(e.pcb_plated_hole_id),
     );
   const fits = (id) =>
-    board.outline && padsOf(id).every((e) => (e.points || [e]).every((q) => inside(board.outline, q.x, q.y)));
+    board.outline && padsOf(id).every((e) => (e.points || [e]).every((q) => within(board.outline, q.x, q.y)));
   const onEdge = (e) => {
     const t = JSON.stringify(e);
     return [...halves].some((id) => new RegExp(`${id}(?!\\d)`).test(t));
@@ -231,7 +253,7 @@ function holesThroughEdge(json, edge, halves, reaching) {
       const copper = e.shape === 'circle' && e.outer_diameter != null,
         s = copper ? { ...copperShape(e), kind: 'circle', w: e.outer_diameter } : holeShape(e);
       // outside: every part of it beyond the edge (each point of its core at least its radius out)
-      const outside = s.pts.every((q) => !inside(edge, q.x, q.y) && toEdge(edge, q.x, q.y) >= s.r - 1e-6);
+      const outside = s.pts.every((q) => !within(edge, q.x, q.y) && toEdge(edge, q.x, q.y) >= s.r - 1e-6);
       return {
         e,
         s,
@@ -279,11 +301,11 @@ function asSource(json, circuit, kept) {
     so = circuit.outline;
   if (!so) return null;
   for (const p of circuit.parts) {
-    for (const q of padsOnBoard(p)) {
+    for (const q of onBoard(p)) {
       src.set(`${p.ref}.pin${q.pin}`, toEdge(so, q.bx, q.by));
-      if (!inside(so, q.bx, q.by)) past.add(p.ref);
+      if (!within(so, q.bx, q.by)) past.add(p.ref);
     }
-    for (const h of padsOnBoard({ ...p, pads: p.holes || [] })) if (!inside(so, h.bx, h.by)) past.add(p.ref); // its unplated holes too
+    for (const h of onBoard({ ...p, pads: p.holes || [] })) if (!within(so, h.bx, h.by)) past.add(p.ref); // its unplated holes too
   }
   const b = json.find((e) => e.type === 'pcb_board'),
     bo = b.outline;

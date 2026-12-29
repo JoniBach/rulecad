@@ -7,7 +7,8 @@
 //   rows     on the back copper: cathode to cathode under each row of switches, then right and up or down a lane
 //            beside the Pico to its pin
 // Diodes point from the switch to the row (COL2ROW in QMK's terms).
-import { loadRuleSet, mountHole, mx, pad, picoGpio, picoPin } from './parts.mjs';
+import { PICO, SWITCH, loadRuleSet, mountHole, mx, pad, picoGpio, picoPin } from './parts.mjs';
+import { figures, given, listOf, maybe, named, num, object, refuse } from './given.mjs';
 
 /**
  * Keys from a layout file (lib/layout.mjs keys, in key units) -> [{ r, c, x, y, u, n, label }] in mm. The matrix row
@@ -15,8 +16,15 @@ import { loadRuleSet, mountHole, mx, pad, picoGpio, picoPin } from './parts.mjs'
  * order, the columns whose positions they are closest to (so a row with fewer keys leaves the columns it has no key
  * for).
  */
-export function fromLayout(list, pitch) {
-  const ks = list.map((k, i) => ({ label: k.label, u: k.u, n: i + 1, r: k.index, x: k.x * pitch, y: k.y * pitch }));
+export function fromLayout(layout, pitch) {
+  given(
+    'fromLayout',
+    'layout',
+    layout,
+    listOf(object({ index: num, x: num, y: num }, 'a key'), "a layout's list of keys"),
+  );
+  given('fromLayout', 'pitch', pitch, num);
+  const ks = layout.map((k, i) => ({ label: k.label, u: k.u, n: i + 1, r: k.index, x: k.x * pitch, y: k.y * pitch }));
   const rows = [...new Set(ks.map((k) => k.r))].sort((a, b) => a - b),
     inRow = (r) => ks.filter((k) => k.r === r).sort((a, b) => a.x - b.x);
   const anchors = inRow(rows.reduce((best, r) => (inRow(r).length > inRow(best).length ? r : best), rows[0])).map(
@@ -75,6 +83,7 @@ export function fromLayout(list, pitch) {
  * checks say)
  */
 export function laneOrder(lanes) {
+  given('laneOrder', 'lanes', lanes, listOf(object({ id: named, from: num, to: num }, 'a lane'), 'a list of lanes'));
   const out = {},
     left = [...lanes],
     covers = (l, y) => y > Math.min(l.from, l.to) - 1e-9 && y < Math.max(l.from, l.to) + 1e-9;
@@ -88,7 +97,21 @@ export function laneOrder(lanes) {
   return out;
 }
 
+// What keyboard reads of the design's variables and rule sets, and of its keys
+function keyboardGiven(v, keys) {
+  const what = 'keyboard',
+    under = v?.controller === 'under';
+  figures(what, 'v', v, `track clear margin ${under ? 'mcu_row' : 'mcu_gap'}`);
+  figures(what, 'v.mx', v.mx, `${SWITCH} pitch`);
+  figures(what, 'v.pico', v.pico, `${PICO}${under ? ' usb_overhang' : ''}`);
+  figures(what, 'v.sod123', v.sod123, 'pad_x pad_w pad_h');
+  figures(what, 'v.jlcpcb', v.jlcpcb, 'silk_line silk_text annular');
+  const key = object({ r: num, c: num, x: num, y: num, n: named, u: maybe(num) }, 'a key, { r, c, x, y, n }');
+  given(what, 'keys', keys, listOf(key, 'a list of keys, as keyGrid and fromLayout give them', 1));
+}
+
 export function keyboard(v, keys) {
+  keyboardGiven(v, keys);
   const m = v.mx,
     p = v.pico,
     d = v.sod123,
@@ -103,7 +126,14 @@ export function keyboard(v, keys) {
     top: Math.max(...keys.map((k) => k.y)) + half,
     bottom: Math.min(...keys.map((k) => k.y)) - half,
   };
-  const rowY = (r) => keys.find((k) => k.r === r).y;
+  const rowY = (r) =>
+    (
+      keys.find((k) => k.r === r) ??
+      refuse('pcb.input', `keyboard: no key in row ${r}: the rows are numbered one after another`, {
+        field: 'keys',
+        got: keys,
+      })
+    ).y;
 
   // Around each switch (from its centre): the diode on the back below the post, its anode lane right of the right peg,
   // the row line below the diodes; the column lane on the front between the post and the left peg
@@ -142,8 +172,10 @@ export function keyboard(v, keys) {
       r1 = rows[v.mcu_row + 1],
       r2 = rows[v.mcu_row + 2];
     if (r2 == null)
-      throw new Error(
+      refuse(
+        'pcb.fit',
         `mcu_row ${v.mcu_row}: the Pico's pins need the two gaps below it, and there are ${rows.length} rows`,
+        { field: 'v.mcu_row', got: v.mcu_row },
       );
     const keep = p.pin_pad / 2 + v.clear + v.track / 2;
     const bodyKeep = m.pcb_body / 2 + v.clear + p.pin_pad / 2; // header joints stay out from under the switch housings
@@ -152,7 +184,8 @@ export function keyboard(v, keys) {
         Math.max(rowY(r + 1) + m.pcb_pin1_y + m.pcb_pin_pad / 2 + v.clear + p.pin_pad / 2, rowY(r + 1) + bodyKeep);
     const top = Math.min(hi(r0), hi(r1) + p.pin_rows),
       bottom = Math.max(lo(r0), lo(r1) + p.pin_rows);
-    if (top < bottom) throw new Error("the Pico's pin rows don't fit between the key rows");
+    if (top < bottom)
+      refuse('pcb.fit', "the Pico's pin rows don't fit between the key rows", { field: 'keys', got: keys });
     const ya = (top + bottom) / 2,
       cy = ya - p.pin_rows / 2,
       toLeft = v.mcu_side !== 'right';
@@ -315,7 +348,11 @@ export function keyboard(v, keys) {
     const dist = (e, g) => Math.min(...e.at.map((q) => Math.hypot(q.x - pinAt(g.pin).x, q.y - pinAt(g.pin).y)));
     const left_ = [...ends];
     while (left_.length) {
-      if (!free.length) throw new Error(`the Pico has ${gpio.length} GPIO; this matrix needs ${ends.length}`);
+      if (!free.length)
+        refuse('pcb.fit', `the Pico has ${gpio.length} GPIO; this matrix needs ${ends.length}`, {
+          field: 'keys',
+          got: keys,
+        });
       let best = null;
       for (const e of left_)
         for (const g of free) {
@@ -350,7 +387,7 @@ export function keyboard(v, keys) {
       const best = free
         .filter((g) => pinAt(g.pin).y < above && free.filter((o) => pinAt(o.pin).y < pinAt(g.pin).y).length >= rest)
         .sort((a, b) => Math.abs(pinAt(a.pin).y - y) - Math.abs(pinAt(b.pin).y - y))[0];
-      if (!best) throw new Error(`the Pico's left edge has no GPIO left for row ${r}`);
+      if (!best) refuse('pcb.fit', `the Pico's left edge has no GPIO left for row ${r}`, { field: 'keys', got: keys });
       rowPin[r] = take(best.pin);
       above = pinAt(best.pin).y;
     });
@@ -363,8 +400,10 @@ export function keyboard(v, keys) {
       belowLine = free.filter((g) => pinAt(g.pin).y <= depthLine);
     const nearDepth = byDepth(over.length >= cols.length ? over : belowLine.length >= cols.length ? belowLine : free);
     if (nearDepth.length < cols.length)
-      throw new Error(
+      refuse(
+        'pcb.fit',
         `${cols.length} columns need ${cols.length} more GPIO on the Pico's left edge; ${nearDepth.length} are left`,
+        { field: 'keys', got: keys },
       );
     cols.forEach((c, i) => {
       colPin[c] = nearDepth[i];

@@ -1,10 +1,15 @@
 // Copper layers and planes: each plane pin's via or a track to one, then the pours that fill the inner layers.
 import { SUB, holeSize, padsByPin, smtBounds } from './board-basics.mjs';
 import { insidePoints, toSegment } from './geometry.mjs';
+import { refuse, whole } from './given.mjs';
 
 // Copper layers, top to bottom: 2, 4 or 6
 export function copperLayers(n) {
-  if (![2, 4, 6].includes(n)) throw new Error(`a board has 2, 4 or 6 copper layers, not ${n}`);
+  if (![2, 4, 6].includes(n))
+    refuse('pcb.input', `a board has 2, 4 or 6 copper layers, not ${typeof n === 'number' ? n : whole(n)}`, {
+      field: 'board.layers',
+      got: n,
+    });
   return ['top', ...Array.from({ length: n - 2 }, (_, i) => `inner${i + 1}`), 'bottom'];
 }
 
@@ -78,8 +83,10 @@ export function planeVias(out, add, board, copper) {
   const comps = new Map(out.filter((e) => e.type === 'pcb_component').map((e) => [e.pcb_component_id, e.center]));
   for (const [name, spec] of Object.entries(board.planes)) {
     if (!copper.includes(spec.layer) || /^(top|bottom)$/.test(spec.layer))
-      throw new Error(
+      refuse(
+        'pcb.name',
         `plane ${name}: "${spec.layer}" isn't an inner layer of this board (${copper.slice(1, -1).join(', ')})`,
+        { field: `board.planes.${name}.layer`, got: spec.layer },
       );
     const net = add('source_net', {
       name,
@@ -92,7 +99,7 @@ export function planeVias(out, add, board, copper) {
     for (const pin of spec.pins) {
       if (reachedBy.has(pin)) continue; // the source's own via, kept, takes it to the plane (keptCopper records it)
       const found = pins.get(pin);
-      if (!found) throw new Error(`plane ${name}: no pin ${pin}`);
+      if (!found) refuse('pcb.name', `plane ${name}: no pin ${pin}`, { field: `board.planes.${name}.pins`, got: pin });
       for (const { e, sp } of found) {
         const st = add('source_trace', {
           connected_source_port_ids: [sp.source_port_id],
@@ -212,8 +219,10 @@ export function planeVias(out, add, board, copper) {
       .filter((r) => r.pin && r.pin !== s.pin)
       .sort((a, c) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(c.x - s.x, c.y - s.y))[0];
     if (!to)
-      throw new Error(
+      refuse(
+        'pcb.fit',
         `no way for ${s.pin} to reach the ${s.name} plane: no room for a via, and no other pad of ${s.name} reaches it`,
+        { field: `board.planes.${s.name}.pins`, got: s.pin },
       );
     const i = out.findIndex((x) => x.type === 'source_trace' && x.display_name === `${s.pin} to ${s.name}`);
     if (i >= 0) out.splice(i, 1);
@@ -367,7 +376,11 @@ export async function pours(out, add, board, nets, netOf) {
       ],
     });
     solver.solve();
-    if (solver.failed) throw new Error(`the ${name} plane couldn't be drawn: ${solver.error || 'no reason given'}`);
+    if (solver.failed)
+      refuse('pcb.fit', `the ${name} plane couldn't be drawn: ${solver.error || 'no reason given'}`, {
+        field: `board.planes.${name}`,
+        got: board.planes[name],
+      });
     for (const shape of solver.getOutput().brep_shapes)
       add('pcb_copper_pour', {
         layer,

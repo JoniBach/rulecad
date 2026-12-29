@@ -1,7 +1,21 @@
 // 3D models of parts (VRML meshes, STEP bounds, pin headers, boxes), and what a board gives a design: its Circuit JSON
 // (render), the board and its parts as solids, its outputs, parts and holes.
 import jscad from '@jscad/modeling';
-import { counted, notTooLong } from './kicad-board.mjs';
+import { counted, isText, opening } from './kicad-board.mjs';
+import {
+  above0,
+  circuitGiven,
+  from0,
+  given,
+  listOf,
+  mapOf,
+  maybe,
+  num,
+  object,
+  optionsGiven,
+  point,
+  refuse,
+} from './given.mjs';
 import { r4 } from './geometry.mjs';
 import { circuitJson } from './circuit.mjs';
 import { holeShape } from './board-shape.mjs';
@@ -30,10 +44,17 @@ function* listed(list) {
  * @param {{ triangles?: number }} [limits] the most triangles to read, if not 2 million
  * @returns {number[][][]}
  */
-export function wrlMesh(text, unit = 2.54, { triangles: most = WRL_TRIANGLES } = {}) {
-  notTooLong(text, 'the VRML model');
-  const out = [],
-    tooMany = (n, what) => new Error(`the VRML model has more than ${counted(n)} ${what}, the most @rulecad/pcb reads`);
+export function wrlMesh(text, unit = 2.54, limits = {}) {
+  isText(text, 'the VRML model');
+  given('wrlMesh', 'unit', unit, num);
+  given('wrlMesh', 'limits', limits, object({ triangles: maybe(from0) }, 'an object, { triangles }'));
+  const { triangles: most = WRL_TRIANGLES } = limits,
+    out = [],
+    tooMany = (n, what) =>
+      refuse('pcb.limit', `the VRML model has more than ${counted(n)} ${what}, the most @rulecad/pcb reads`, {
+        field: 'text',
+        got: opening(text),
+      });
   // Each "coordIndex [ ... ]" with the "point [ ... ]" that follows it, found by walking the text once. (As one pattern
   // for the pair, every "coordIndex [" with no "]" or no points after it read on to the text's end: a model of 256 KB
   // of them took ten seconds, and one of the most that is read a week.)
@@ -61,16 +82,16 @@ export function wrlMesh(text, unit = 2.54, { triangles: most = WRL_TRIANGLES } =
         .split(/\s+/, 4)
         .map((n) => Number(n) * unit);
       if (xyz.length === 3 && xyz.every(Number.isFinite) && pts.push(xyz) > 3 * most)
-        throw tooMany(3 * most, 'points in one shape');
+        tooMany(3 * most, 'points in one shape');
     }
     let face = [];
     for (const x of listed(text.slice(corners, cornersEnd))) {
       const n = Number(x.trim());
       if (n === -1) {
-        if (out.length + face.length - 2 > most) throw tooMany(most, 'triangles');
+        if (out.length + face.length - 2 > most) tooMany(most, 'triangles');
         for (let i = 1; i + 1 < face.length; i++) out.push([pts[face[0]], pts[face[i]], pts[face[i + 1]]]);
         face = [];
-      } else if (Number.isInteger(n) && pts[n] && face.push(n) - 2 > most) throw tooMany(most, 'triangles in one face');
+      } else if (Number.isInteger(n) && pts[n] && face.push(n) - 2 > most) tooMany(most, 'triangles in one face');
     }
   }
   return out;
@@ -83,7 +104,7 @@ export function wrlMesh(text, unit = 2.54, { triangles: most = WRL_TRIANGLES } =
  * @param {string} text @returns {{ min: number[], max: number[] } | null}
  */
 export function stepBounds(text) {
-  notTooLong(text, 'the STEP model');
+  isText(text, 'the STEP model');
   const k = /SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)/i.test(text)
     ? 1
     : /INCH/i.test(text)
@@ -113,10 +134,11 @@ export function stepBounds(text) {
  * @param {{ thickness?: number, pitch?: number, pin?: number, spacer?: number, below?: number, above?: number }} [o]
  *   in mm: { thickness = 1.6, pitch = 2.54, pin = 0.64, spacer = 2.5, below = 6, above = 3 }
  */
-export function pinHeaders(
-  holes,
-  { thickness = 1.6, pitch = 2.54, pin = 0.64, spacer = 2.5, below = 6, above = 3 } = {},
-) {
+export function pinHeaders(holes, o = {}) {
+  given('pinHeaders', 'holes', holes, listOf(point, 'a list of points, { x, y }'));
+  const named = ['thickness', 'pitch', 'pin', 'spacer', 'below', 'above'];
+  optionsGiven('pinHeaders', o, Object.fromEntries(named.map((k) => [k, maybe(num)])));
+  const { thickness = 1.6, pitch = 2.54, pin = 0.64, spacer = 2.5, below = 6, above = 3 } = o;
   const bottom = -thickness - spacer; // the spacer's underside, from the board's top
   return {
     boxes: holes.flatMap(({ x, y }) => [
@@ -153,6 +175,7 @@ function boxMesh({ min: [x0, y0, z0], max: [x1, y1, z1] }) {
   ].map((f) => f.map((i) => v[i]));
 }
 
+const MESHES = mapOf({ is: 'a list of triangles', ok: Array.isArray }, 'the meshes by file, { file: triangles }');
 /**
  * Each part's 3D model on the board, as triangles in the board's frame (board bottom at z = 0, top at thickness): the
  * model's own scale, turn and offset as KiCad applies them, then the part's place; a part on the back hangs below,
@@ -160,7 +183,13 @@ function boxMesh({ min: [x0, y0, z0], max: [x1, y1, z1] }) {
  * one with boxes (pinHeaders) as those.
  * @param {object[]} json render's @param {{ thickness: number, meshes?: object }} o @returns {number[][][]}
  */
-export function partModels(json, { thickness, meshes = {} }) {
+export function partModels(json, o) {
+  circuitGiven('partModels', json, { board: false });
+  given('partModels', 'o', o, object({ thickness: num, meshes: maybe(MESHES) }, 'an object, { thickness, meshes }'));
+  return modelsPlaced(json, o);
+}
+// The same, for what has been checked already
+function modelsPlaced(json, { thickness, meshes = {} }) {
   const rad = Math.PI / 180,
     out = [];
   for (const c of json.filter((e) => e.type === 'cad_component' && e.rulecad_model)) {
@@ -208,12 +237,26 @@ export function partModels(json, { thickness, meshes = {} }) {
  */
 export const render = (board, options) => circuitJson(board, options);
 
+const SOLID = object(
+  {
+    thickness: above0,
+    smooth: maybe({ is: 'a whole number, 3 or more', ok: (v) => Number.isInteger(v) && v > 2 }),
+    models: maybe(MESHES),
+  },
+  'an object, { thickness, smooth, models }',
+);
 /**
  * The board as a solid (previews, fits, the on-screen copy, the model page): the bare board, drilled, bottom at z =
  * 0. Its copper is drawn in the 2D views (views), not in 3D. The board is a 2D outline with its holes, extruded: its
  * faces triangulate cleanly (cylinders subtracted from a block leave long slivers).
+ * @param {object[]} json render's
+ * @param {{ thickness: number, smooth?: number, models?: Record<string, number[][][]> }} o
+ * @returns {{ board: any, components?: any }}
  */
-export function solids(json, { thickness, smooth = 16, models }) {
+export function solids(json, o) {
+  circuitGiven('solids', json);
+  given('solids', 'o', o, SOLID);
+  const { thickness, smooth = 16, models } = o;
   // models: { file: triangles }, the parts' meshes (cad loads them) // smooth: segments per hole (a board without the variable gets 16)
   const { rectangle, circle, polygon } = jscad.primitives,
     { subtract } = jscad.booleans,
@@ -237,7 +280,7 @@ export function solids(json, { thickness, smooth = 16, models }) {
     ? polygon({ points: b.outline.map((p) => [p.x, p.y]) })
     : rectangle({ center: [b.center.x, b.center.y], size: [b.width, b.height] });
   const board = extrudeLinear({ height: thickness }, drills.length ? subtract(outline, ...drills) : outline);
-  const parts = models ? partModels(json, { thickness, meshes: models }) : [];
+  const parts = models ? modelsPlaced(json, { thickness, meshes: models }) : [];
   return { board, ...(parts.length ? { components: jscad.geometries.geom3.fromPoints(parts) } : {}) }; // the parts' 3D models, where there are any
 }
 
@@ -246,6 +289,13 @@ export function solids(json, { thickness, smooth = 16, models }) {
  * and size, mm, in the layout's frame) and, with the Pico under it, the Pico's centre
  */
 export function outputs(json, matrix) {
+  circuitGiven('outputs', json);
+  given(
+    'outputs',
+    'matrix',
+    matrix,
+    maybe(object({ pico: maybe(point), place: maybe(object({}, 'the places by name')) }, "the keys' matrix")),
+  );
   const b = json.find((e) => e.type === 'pcb_board');
   return {
     board_x: b.center.x,
@@ -267,6 +317,7 @@ export function outputs(json, matrix) {
  * so a turned part's are swapped). A case reads them to put openings over a USB socket, a light or a button.
  */
 export function parts(json) {
+  circuitGiven('parts', json, { board: false });
   const names = Object.fromEntries(
     json.filter((e) => e.type === 'source_component').map((e) => [e.source_component_id, e.name]),
   );
@@ -281,4 +332,6 @@ export function parts(json) {
 }
 
 export const holes = (json) =>
-  json.filter((e) => e.type === 'pcb_hole' && !e.pcb_component_id).map((e) => ({ x: e.x, y: e.y, d: e.hole_diameter }));
+  circuitGiven('holes', json, { board: false })
+    .filter((e) => e.type === 'pcb_hole' && !e.pcb_component_id)
+    .map((e) => ({ x: e.x, y: e.y, d: e.hole_diameter }));

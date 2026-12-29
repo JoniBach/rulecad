@@ -4,7 +4,7 @@
 import { finding, measured, mm } from './board-finding.mjs';
 import { r4, segmentsGap, traceNets } from './geometry.mjs';
 import { leastDrill } from './board-basics.mjs';
-import { inside, leastCopper, ringOf } from './board-shape.mjs';
+import { leastCopper, ringOf, within } from './board-shape.mjs';
 import { viaHoleGaps } from './repair.mjs';
 
 // tscircuit's own design checks: every error on the board or found by them, once each (but those judged in their
@@ -472,7 +472,7 @@ function planeChecks(json) {
   const nets = json.filter((e) => e.type === 'source_net'),
     out = [];
   if (!nets.length) return out;
-  const inRing = (ring, p) => inside(ring.vertices, p.x, p.y);
+  const inRing = (ring, p) => within(ring.vertices, p.x, p.y);
   const covered = (pours, p) =>
     pours.some((q) => inRing(q.brep_shape.outer_ring, p) && !q.brep_shape.inner_rings.some((r) => inRing(r, p)));
   const port = new Map(json.filter((e) => e.type === 'pcb_port').map((e) => [e.source_port_id, e.pcb_port_id]));

@@ -2,6 +2,7 @@
 // measure them against the outline.
 import { leastDrill } from './board-basics.mjs';
 import { insidePoints, segmentsGap, toSegment } from './geometry.mjs';
+import { above0, count, from0, given, listOf, maybe, num, optionsGiven, pair, point, refuse } from './given.mjs';
 
 // Outlines for board.outline: closed polygons, counter-clockwise, centred on at (default the origin). Curves are cut
 // into segments (default 8 per quarter circle: fine for a router and a fab, which mills them as arcs anyway).
@@ -10,9 +11,18 @@ const arc = (cx, cy, r, a0, n) =>
     const a = a0 + (Math.PI / 2) * (i / n);
     return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
   });
+// An outline's sizes, each { name: value }, and its options (at, and how many segments)
+function outlineGiven(what, sizes, o) {
+  for (const [k, v] of Object.entries(sizes)) given(what, k, v, ['r', 'b', 'r0'].includes(k) ? from0 : above0);
+  optionsGiven(what, o, { at: maybe(pair), segments: maybe(count) });
+}
+/** @typedef {{ x: number, y: number }[]} Outline a closed list of points, in mm */
 export const shape = {
-  rect: (w, h, { at = [0, 0] } = {}) =>
-    shape.polygon(
+  /** @param {number} w @param {number} h @param {{ at?: number[] }} [o] @returns {Outline} */
+  rect: (w, h, o = {}) => {
+    outlineGiven('shape.rect', { w, h }, o);
+    const { at = [0, 0] } = o;
+    return shape.polygon(
       [
         [-w / 2, -h / 2],
         [w / 2, -h / 2],
@@ -20,12 +30,18 @@ export const shape = {
         [-w / 2, h / 2],
       ],
       { at },
-    ),
+    );
+  },
   // corners rounded to radius r
-  rounded: (w, h, r, { at = [0, 0], segments = 8 } = {}) => {
+  /** @param {number} w @param {number} h @param {number} r @param {{ at?: number[], segments?: number }} [o] @returns {Outline} */
+  rounded: (w, h, r, o = {}) => {
+    outlineGiven('shape.rounded', { w, h, r }, o);
+    const { at = [0, 0], segments = 8 } = o;
     if (r > Math.min(w, h) / 2)
-      throw new Error(
+      refuse(
+        'pcb.fit',
         `shape.rounded: a corner radius of ${r} mm is more than half the shorter side (${Math.min(w, h) / 2} mm of ${w} x ${h}), so the outline would cross itself: make it ${Math.min(w, h) / 2} or less`,
+        { field: 'r', got: r },
       );
     if (r <= 0) return shape.rect(w, h, { at });
     const x = w / 2 - r,
@@ -38,8 +54,11 @@ export const shape = {
     ].map((p) => ({ x: p.x + at[0], y: p.y + at[1] }));
   },
   // corners cut at 45 degrees, b along each side
-  bevelled: (w, h, b, { at = [0, 0] } = {}) =>
-    shape.polygon(
+  /** @param {number} w @param {number} h @param {number} b @param {{ at?: number[] }} [o] @returns {Outline} */
+  bevelled: (w, h, b, o = {}) => {
+    outlineGiven('shape.bevelled', { w, h, b }, o);
+    const { at = [0, 0] } = o;
+    return shape.polygon(
       [
         [-w / 2 + b, -h / 2],
         [w / 2 - b, -h / 2],
@@ -51,9 +70,14 @@ export const shape = {
         [-w / 2, -h / 2 + b],
       ],
       { at },
-    ),
+    );
+  },
   // a ring from radius r0 to r1, open by gap at angle (radians) so it is one outline: for a contact ring's copper
-  ring: (r0, r1, { gap = 0.3, angle = 0, segments = 48, at = [0, 0] } = {}) => {
+  /** @param {number} r0 @param {number} r1 @param {{ gap?: number, angle?: number, segments?: number, at?: number[] }} [o] @returns {number[][]} */
+  ring: (r0, r1, o = {}) => {
+    outlineGiven('shape.ring', { r0, r1 }, o);
+    optionsGiven('shape.ring', o, { gap: maybe(num), angle: maybe(num) });
+    const { gap = 0.3, angle = 0, segments = 48, at = [0, 0] } = o;
     const a0 = angle + gap / r1 / 2,
       a1 = angle + Math.PI * 2 - gap / r1 / 2,
       b0 = angle + gap / r0 / 2,
@@ -65,19 +89,36 @@ export const shape = {
       });
     return [...arcAt(r1, a0, a1), ...arcAt(r0, b1, b0)];
   },
-  circle: (d, { at = [0, 0], segments = 32 } = {}) =>
-    Array.from({ length: segments }, (_, i) => ({
+  /** @param {number} d @param {{ at?: number[], segments?: number }} [o] @returns {Outline} */
+  circle: (d, o = {}) => {
+    outlineGiven('shape.circle', { d }, o);
+    const { at = [0, 0], segments = 32 } = o;
+    return Array.from({ length: segments }, (_, i) => ({
       x: at[0] + (d / 2) * Math.cos((Math.PI * 2 * i) / segments),
       y: at[1] + (d / 2) * Math.sin((Math.PI * 2 * i) / segments),
-    })),
-  polygon: (points, { at = [0, 0] } = {}) => points.map(([x, y]) => ({ x: x + at[0], y: y + at[1] })),
+    }));
+  },
+  /** @param {number[][]} points @param {{ at?: number[] }} [o] @returns {Outline} */
+  polygon: (points, o = {}) => {
+    given('shape.polygon', 'points', points, listOf(pair, 'a list of points, [x, y]'));
+    optionsGiven('shape.polygon', o, { at: maybe(pair) });
+    const { at = [0, 0] } = o;
+    return points.map(([x, y]) => ({ x: x + at[0], y: y + at[1] }));
+  },
 };
 /**
  * Whether the point (x, y) is inside the polygon, by the even-odd rule (@rulecad/fea/geom's pointInPolygon). A point on
  * an edge may read either way.
  * @param {{ x: number, y: number }[]} points @param {number} x @param {number} y @returns {boolean}
  */
-export const inside = (points, x, y) => insidePoints(points, { x, y });
+export function inside(points, x, y) {
+  given('inside', 'points', points, listOf(point, 'a list of points, { x, y }'));
+  given('inside', 'x', x, num);
+  given('inside', 'y', y, num);
+  return insidePoints(points, { x, y });
+}
+// The same with nothing checked, for the board checks, which ask it of every corner of every pad
+export const within = (points, x, y) => insidePoints(points, { x, y });
 // How far the point is from the nearest side of the outline (a closed list of points), in mm
 export function toEdge(points, x, y) {
   let d = Infinity;
@@ -249,7 +290,7 @@ export function ringOf(e) {
     n = copper.pts.length;
   // how far a point lies inside the copper: its rounding less the point's distance from the copper's core (a point,
   // a slot's middle line or a polygon; inside a polygon, the distance to its nearest side counts the other way)
-  const depth = (q) => copper.r - (n >= 3 && inside(copper.pts, q.x, q.y) ? -1 : 1) * toEdge(copper.pts, q.x, q.y);
+  const depth = (q) => copper.r - (n >= 3 && within(copper.pts, q.x, q.y) ? -1 : 1) * toEdge(copper.pts, q.x, q.y);
   const atPoints = Math.min(...bore.pts.map(depth)),
     dented = n >= 3 && bore.pts.length >= 2 && !convex(copper.pts);
   const between = dented ? sidesDepth(bore.pts, copper.pts, depth) : Infinity;
@@ -258,7 +299,7 @@ export function ringOf(e) {
 // How far a shape (coreShape's) reaches past the edge of an outline (a closed list of points), in mm: above 0, it
 // crosses the edge by that much; 0 or below, it is inside, that far clear of the edge
 export function reachPast(outline, s) {
-  const from = s.pts.map((q) => (inside(outline, q.x, q.y) ? 1 : -1) * toEdge(outline, q.x, q.y)); // inward
+  const from = s.pts.map((q) => (within(outline, q.x, q.y) ? 1 : -1) * toEdge(outline, q.x, q.y)); // inward
   if (from.some((f) => f < 0)) return s.r - Math.min(...from); // a corner outside: the farthest out, and its rounding
   let near = Infinity, // every corner inside: how near the outline's sides come to the core's (0 where they cross)
     crossed = false;
@@ -274,7 +315,7 @@ export function reachPast(outline, s) {
   // The outline cuts into the core (a notch in the board poking into a pad between its corners): the shape crosses the
   // edge even with square corners (r 0), by as deep as the outline's corners reach into it
   const deep =
-    n < 3 ? 0 : Math.max(0, ...outline.filter((q) => inside(s.pts, q.x, q.y)).map((q) => toEdge(s.pts, q.x, q.y)));
+    n < 3 ? 0 : Math.max(0, ...outline.filter((q) => within(s.pts, q.x, q.y)).map((q) => toEdge(s.pts, q.x, q.y)));
   if (crossed || deep > 1e-9) return s.r + Math.max(deep, 1e-3);
   return s.r - near;
 }
