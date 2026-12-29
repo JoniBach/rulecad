@@ -2,7 +2,8 @@
 // replaces, publishing has a time limit, and the Pages deploy is a job of its own that tries twice. Then the test job
 // in parts (scripts/test.mjs shares the files out), macOS's parts in a job of their own so that a part GitHub had no
 // runner for does not fail the tests check (scripts/ci-verdict.mjs) and is run again on main (ci-rerun.yml), two quick
-// jobs that share the quick files, and the slowest tests nightly and on release pull requests (slow-tests.yml).
+// jobs that share the quick files, and the slowest tests nightly and on release pull requests (slow-tests.yml). And the
+// issue that says when main's own run fails (ci-red.yml).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,6 +11,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { RERUNS, HOURS } from '../scripts/ci-rerun.mjs';
+import { NOT_JUDGED } from '../scripts/ci-red.mjs';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.github', 'workflows');
 const read = (name) => fs.readFileSync(path.join(DIR, name), 'utf8').replace(/\r\n/g, '\n');
@@ -134,6 +136,71 @@ test("main's runs that lack only macOS machines are looked at with the least rig
   assert.match(page, /runs those parts again, up to five times/);
   assert.match(page, /only `main`'s newest commit is run again, and a commit with a version to publish/);
   assert.ok(page.includes(`runs of the last ${HOURS} hours only`));
+});
+
+test("an issue says when main's tests fail: from main's own runs alone, with the least rights, and it starts nothing", () => {
+  const yml = read('ci-red.yml');
+  const on = block(yml, 'on');
+  const follows = block(on, 'workflow_run', 2);
+  assert.match(follows, /workflows:\s*\[test\]/);
+  assert.match(follows, /types:\s*\[completed\]/);
+  assert.match(follows, /branches:\s*\[main\]/);
+  // No event a stranger can cause: a pull request's own events, an issue or a comment
+  assert.deepEqual(
+    [...on.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]),
+    ['workflow_run'],
+  );
+  assert.match(yml, /^permissions: \{\}/m, 'nothing by default');
+  const jobs = block(yml, 'jobs');
+  assert.equal((jobs.match(/^ {2}\S/gm) || []).length, 1, 'one job');
+  const job = block(jobs, 'look', 2);
+  const rights = block(job, 'permissions', 4)
+    .split('\n')
+    .slice(1)
+    .map((l) => l.trim().replace(/\s+#.*/, ''));
+  assert.deepEqual(rights.sort(), ['actions: read', 'contents: read', 'issues: write']);
+  // When it looks, worked out as GitHub does (the operators mean the same in JavaScript)
+  const worked = (/** @type {string} */ expression, github) => new Function('github', `return ${expression}`)(github);
+  const looks = job.match(/^ {4}if: (.+)$/m)[1];
+  const queue = yml.match(/^concurrency: \$\{\{ (.+) \}\}$/m)[1];
+  const at = (event, conclusion, from = 'JoniBach/rulecad') => ({
+    repository: 'JoniBach/rulecad',
+    run_id: 7,
+    event: { workflow_run: { event, conclusion, head_repository: { full_name: from } } },
+  });
+  // (GitHub calls a run cancelled when a job reached its time limit, too)
+  for (const conclusion of ['success', 'failure', 'cancelled', 'timed_out']) {
+    assert.equal(worked(looks, at('push', conclusion)), true, `the end of main's run: ${conclusion}`);
+    assert.equal(worked(queue, at('push', conclusion)), 'ci-red', 'one look at a time');
+  }
+  for (const github of [
+    at('pull_request', 'failure'),
+    at('pull_request', 'failure', 'someone/rulecad'),
+    at('push', 'failure', 'someone/rulecad'),
+  ]) {
+    assert.equal(worked(looks, github), false, 'never for a pull request or a fork, a branch called main included');
+    assert.equal(worked(queue, github), 7, 'and it pushes no look out of the queue');
+  }
+  // It holds a right to write, so it runs main's own script and nothing from the run it looks at
+  assert.equal((job.match(/uses: actions\/checkout@/g) || []).length, 1);
+  assert.match(job, /ref: main\n/);
+  assert.match(job, /persist-credentials: false\n/);
+  assert.doesNotMatch(job, /head_sha|head_branch|display_title|npm (ci|install)|secrets\./);
+  assert.deepEqual(
+    [...job.matchAll(/^ +(?:- )?run: (.+)$/gm)].map((m) => m[1]),
+    ['node scripts/ci-red.mjs'],
+    'the script decides, and nothing is left to shell',
+  );
+  assert.doesNotMatch(read('test.yml'), /ci-red\.mjs/, 'no check waits for it');
+  // The one job it does not judge is the one that fails without failing the run, by the name GitHub gives it
+  const tests = block(read('test.yml'), 'jobs');
+  const lenient = [...tests.matchAll(/^ {2}([\w-]+):/gm)]
+    .map((m) => m[1])
+    .filter((j) => /^ {4}continue-on-error:/m.test(block(tests, j, 2)));
+  assert.deepEqual(lenient, [NOT_JUDGED]);
+  assert.doesNotMatch(block(tests, NOT_JUDGED, 2), /^ {4}name:/m);
+  const page = fs.readFileSync(path.join(DIR, '..', '..', 'CONTRIBUTING.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(page, /`\.github\/workflows\/ci-red\.yml` then opens one issue/);
 });
 
 test('Pages is built in one job and deployed in another that needs it, and the deploy is tried twice', () => {

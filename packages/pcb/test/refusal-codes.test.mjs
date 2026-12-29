@@ -390,6 +390,42 @@ const CASES = [
     '(at 0 0) (size 2 2)',
     'fromKicad: pad "1" is a through-hole pad with no drill',
   ],
+  // (a pad of no kind KiCad has, and a pad or a hole with something missing, were left out without a word)
+  [
+    mod('(pad "1" contact rect (at 0 0) (size 1 2) (layers "F.Cu"))'),
+    'pcb.file',
+    'text',
+    'contact',
+    /^fromKicad: pad "1" is of kind "contact"/,
+  ],
+  [
+    mod('(pad "1" smd rect (at 0 0) (size wide 2) (layers "F.Cu"))'),
+    'pcb.file',
+    'text',
+    '(size wide 2)',
+    'fromKicad: pad "1" has no (size w h): it says (size wide 2)',
+  ],
+  [
+    mod('(pad "1" smd rect (at 0 0 round) (size 1 2) (layers "F.Cu"))'),
+    'pcb.file',
+    'text',
+    '(at 0 0 round)',
+    'fromKicad: pad "1" has no (at x y): it says (at 0 0 round)',
+  ],
+  [
+    mod('(pad "" np_thru_hole circle (at 0 0) (size 2 2) (layers "*.Cu"))'),
+    'pcb.file',
+    'text',
+    undefined,
+    'fromKicad: pad "" has no (drill d)',
+  ],
+  [
+    mod('(pad "1" smd rect (at 0 0) (size 1 2) (layers "F.Cu")'),
+    'pcb.file',
+    'text',
+    '(footprint "X" (pad "1" smd rect (at 0 0) (size 1 2) (layers "F.Cu"))',
+    'not a KiCad file: a "(" is never closed',
+  ],
   [mod(''), 'pcb.file', 'text', '(footprint "X" )', 'fromKicad: the footprint has no pads'],
   // more than is read
   [

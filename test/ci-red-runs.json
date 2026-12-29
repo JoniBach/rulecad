@@ -1,0 +1,1849 @@
+{
+  "note": "What GitHub listed of main's test runs (issue #1125), read on 29 December 2026. runs: the seven of 28 December from the last pass before the fault of pull request #1103 (Windows alone, five runs) to the first pass after it, oldest first; ends: when each attempt of theirs ended, in order. others: a run that lacked only macOS machines, one whose quick job was stopped at its time limit (GitHub calls that run cancelled), one that failed on Linux and Windows, and one a person cancelled. jobs: every job of each, by run/attempt: of one that passed its name and result, of another the fields scripts/ci-red.mjs reads, with its first step and those that did not pass. logs: the end of three failed jobs' logs, by job, long lines cut. test/ci-verdict.test.mjs reads it.",
+  "runs": [
+    {
+      "id": 52305486710,
+      "head_sha": "01a6fc0d45a6a3e216ad3466450a3fbf4f9ff47e",
+      "head_branch": "main",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 2,
+      "created_at": "2026-12-28T13:31:40Z",
+      "display_title": "Hardening 10.135, 10.139, 10.141: A ledge reads the same however its …",
+      "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52305486710",
+      "head_repository": {
+        "full_name": "JoniBach/rulecad"
+      }
+    },
+    {
+      "id": 52317675236,
+      "head_sha": "6ab9c718fed8bf88ecba86d8c9fdad920c59d4fd",
+      "head_branch": "main",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 1,
+      "created_at": "2026-12-28T14:41:30Z",
+      "display_title": "Hardening 10.128, 10.129, 10.130: cad plates writes only over its own…",
+      "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52317675236",
+      "head_repository": {
+        "full_name": "JoniBach/rulecad"
+      }
+    },
+    {
+      "id": 52326904989,
+      "head_sha": "eecdc4a13b49677099f3e50638bc1ede7412d99d",
+      "head_branch": "main",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 1,
+      "created_at": "2026-12-28T15:32:40Z",
+      "display_title": "Bump sharp (#1105)",
+      "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52326904989",
+      "head_repository": {
+        "full_name": "JoniBach/rulecad"
+      }
+    },
+    {
+      "id": 52365886830,
+      "head_sha": "1a16b2fbbc306813a3b0e31e50e620a14b892fe6",
+      "head_branch": "main",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 1,
+      "created_at": "2026-12-28T19:11:55Z",
+      "display_title": "Hardening 10.213, 10.214: a printed fit is judged on the printer the …",
+      "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52365886830",
+      "head_repository": {
+        "full_name": "JoniBach/rulecad"
+      }
+    },
+    {
+      "id": 52377039655,
+      "head_sha": "1d3562595b7d01eec43440974440271b7c7b1be4",
+      "head_branch": "main",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 1,
+      "created_at": "2026-12-28T20:15:57Z",
+      "display_title": "Hardening 10.212: A frame's sag, stress, buckling and foot loads are …",
+      "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52377039655",
+      "head_repository": {
+        "full_name": "JoniBach/rulecad"
+      }
+    },
+    {
+      "id": 52388375421,
+      "head_sha": "3d66946b57bdde35a52421fe6a75460d125c7660",
+      "head_branch": "main",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 1,
+      "created_at": "2026-12-28T21:22:38Z",
+      "display_title": "Hardening 10.134, 10.161, 10.204: A mechanism in pieces is never call…",
+      "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52388375421",
+      "head_repository": {
+        "full_name": "JoniBach/rulecad"
+      }
+    },
+    {
+      "id": 52407525206,
+      "head_sha": "e95b20aff4a3c7fdb2eed5af511fbb68b2841dfc",
+      "head_branch": "main",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "run_attempt": 2,
+      "created_at": "2026-12-28T23:21:59Z",
+      "display_title": "The machine sender's dry run always ends with its summary line, and a…",
+      "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52407525206",
+      "head_repository": {
+        "full_name": "JoniBach/rulecad"
+      }
+    }
+  ],
+  "ends": [
+    [52305486710, 1, "2026-12-28T14:46:39Z"],
+    [52305486710, 2, "2026-12-28T15:59:46Z"],
+    [52317675236, 1, "2026-12-28T16:10:40Z"],
+    [52326904989, 1, "2026-12-28T17:29:28Z"],
+    [52365886830, 1, "2026-12-28T20:11:54Z"],
+    [52377039655, 1, "2026-12-28T21:17:58Z"],
+    [52388375421, 1, "2026-12-28T23:45:47Z"],
+    [52407525206, 1, "2026-12-29T00:32:14Z"],
+    [52407525206, 2, "2026-12-29T01:24:37Z"]
+  ],
+  "others": [
+    {
+      "id": 52272860845,
+      "head_sha": "8ca3fe6fe5aa3e52d1e348fa9984180c926bacc6",
+      "head_branch": "main",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 6,
+      "created_at": "2026-12-28T10:09:24Z",
+      "display_title": "Hardening 10.202, 10.131, 10.133: Motor and snap pin checks no longer…",
+      "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52272860845",
+      "head_repository": {
+        "full_name": "JoniBach/rulecad"
+      }
+    },
+    {
+      "id": 51370343386,
+      "head_sha": "94f23ba21fe99d3a29d2d70f410b80e05ee30ea2",
+      "head_branch": "main",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "created_at": "2026-12-23T15:34:32Z",
+      "display_title": "Hardening 4.12: pictures of real results on the front pages, and a ga…",
+      "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51370343386",
+      "head_repository": {
+        "full_name": "JoniBach/rulecad"
+      }
+    },
+    {
+      "id": 51077511963,
+      "head_sha": "00edd7de9d78d5546e076f454ac991bd0b8ef3d8",
+      "head_branch": "main",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "failure",
+      "run_attempt": 1,
+      "created_at": "2026-12-22T14:06:19Z",
+      "display_title": "Hardening 8.9: the showcase ships its optimisation results, and an op…",
+      "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51077511963",
+      "head_repository": {
+        "full_name": "JoniBach/rulecad"
+      }
+    },
+    {
+      "id": 51826414576,
+      "head_sha": "98aacd85df78b3a9380f91d1605a6f4844dd5b57",
+      "head_branch": "main",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "run_attempt": 1,
+      "created_at": "2026-12-25T18:05:10Z",
+      "display_title": "Hardening 10.42, 10.89, 10.90, 10.115: the test script knows how long…",
+      "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576",
+      "head_repository": {
+        "full_name": "JoniBach/rulecad"
+      }
+    }
+  ],
+  "jobs": {
+    "52305486710/1": [
+      {
+        "name": "quick (half 2 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "firmware",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 1 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "lockfile",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimensions",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 24)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 161765425851,
+        "name": "test (macos-latest, 24, part 1 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52305486710/job/161765425851",
+        "steps": []
+      },
+      {
+        "name": "test (macos-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (macos-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "tests",
+        "conclusion": "success"
+      }
+    ],
+    "52305486710/2": [
+      {
+        "name": "dimensions",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (macos-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (macos-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (macos-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 24)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "firmware",
+        "conclusion": "success"
+      },
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "lockfile",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 2 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 1 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "tests",
+        "conclusion": "success"
+      }
+    ],
+    "52317675236/1": [
+      {
+        "name": "quick (half 1 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "firmware",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 161804051619,
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "failure",
+        "labels": ["windows-latest"],
+        "runner_id": 1000033554,
+        "runner_name": "GitHub Actions 1000033554",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52317675236/job/161804051619",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --shard 2/3",
+            "conclusion": "failure"
+          }
+        ]
+      },
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimensions",
+        "conclusion": "success"
+      },
+      {
+        "name": "lockfile",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 2 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 24)",
+        "conclusion": "success"
+      },
+      {
+        "id": 161807142998,
+        "name": "test (macos-latest, 24, part 1 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52317675236/job/161807142998",
+        "steps": []
+      },
+      {
+        "id": 161807143094,
+        "name": "test (macos-latest, 24, part 3 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52317675236/job/161807143094",
+        "steps": []
+      },
+      {
+        "id": 161807143120,
+        "name": "test (macos-latest, 24, part 2 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52317675236/job/161807143120",
+        "steps": []
+      },
+      {
+        "id": 161858966460,
+        "name": "tests",
+        "conclusion": "failure",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000033734,
+        "runner_name": "GitHub Actions 1000033734",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52317675236/job/161858966460",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run gh api --paginate \"repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs\" --jq '.jobs[]' > jobs.jsonl",
+            "conclusion": "failure"
+          }
+        ]
+      }
+    ],
+    "52326904989/1": [
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 2 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "lockfile",
+        "conclusion": "success"
+      },
+      {
+        "name": "firmware",
+        "conclusion": "success"
+      },
+      {
+        "id": 161835659109,
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "failure",
+        "labels": ["windows-latest"],
+        "runner_id": 1000033680,
+        "runner_name": "GitHub Actions 1000033680",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52326904989/job/161835659109",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --shard 2/3",
+            "conclusion": "failure"
+          }
+        ]
+      },
+      {
+        "name": "quick (half 1 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 24)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimensions",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (macos-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (macos-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 161843214357,
+        "name": "test (macos-latest, 24, part 1 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52326904989/job/161843214357",
+        "steps": []
+      },
+      {
+        "id": 161907496085,
+        "name": "tests",
+        "conclusion": "failure",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000033867,
+        "runner_name": "GitHub Actions 1000033867",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52326904989/job/161907496085",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run gh api --paginate \"repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs\" --jq '.jobs[]' > jobs.jsonl",
+            "conclusion": "failure"
+          }
+        ]
+      }
+    ],
+    "52365886830/1": [
+      {
+        "name": "lockfile",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 1 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimensions",
+        "conclusion": "success"
+      },
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 2 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "id": 161969318398,
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "failure",
+        "labels": ["windows-latest"],
+        "runner_id": 1000033999,
+        "runner_name": "GitHub Actions 1000033999",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52365886830/job/161969318398",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --shard 1/3",
+            "conclusion": "failure"
+          }
+        ]
+      },
+      {
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "firmware",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 24)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 161972468102,
+        "name": "test (macos-latest, 24, part 1 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52365886830/job/161972468102",
+        "steps": []
+      },
+      {
+        "id": 161972468150,
+        "name": "test (macos-latest, 24, part 3 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52365886830/job/161972468150",
+        "steps": []
+      },
+      {
+        "name": "test (macos-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 162004242132,
+        "name": "tests",
+        "conclusion": "failure",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000034112,
+        "runner_name": "GitHub Actions 1000034112",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52365886830/job/162004242132",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run gh api --paginate \"repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs\" --jq '.jobs[]' > jobs.jsonl",
+            "conclusion": "failure"
+          }
+        ]
+      }
+    ],
+    "52377039655/1": [
+      {
+        "name": "quick (half 1 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 2 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "firmware",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 162007607383,
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "failure",
+        "labels": ["windows-latest"],
+        "runner_id": 1000034133,
+        "runner_name": "GitHub Actions 1000034133",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52377039655/job/162007607383",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --shard 1/3",
+            "conclusion": "failure"
+          }
+        ]
+      },
+      {
+        "name": "lockfile",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimensions",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 24)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (macos-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 162012695870,
+        "name": "test (macos-latest, 24, part 3 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52377039655/job/162012695870",
+        "steps": []
+      },
+      {
+        "id": 162012695900,
+        "name": "test (macos-latest, 24, part 2 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52377039655/job/162012695900",
+        "steps": []
+      },
+      {
+        "id": 162038950895,
+        "name": "tests",
+        "conclusion": "failure",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000034225,
+        "runner_name": "GitHub Actions 1000034225",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52377039655/job/162038950895",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run gh api --paginate \"repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs\" --jq '.jobs[]' > jobs.jsonl",
+            "conclusion": "failure"
+          }
+        ]
+      }
+    ],
+    "52388375421/1": [
+      {
+        "name": "dimensions",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 2 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "firmware",
+        "conclusion": "success"
+      },
+      {
+        "name": "lockfile",
+        "conclusion": "success"
+      },
+      {
+        "id": 162046333145,
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "failure",
+        "labels": ["windows-latest"],
+        "runner_id": 1000034259,
+        "runner_name": "GitHub Actions 1000034259",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52388375421/job/162046333145",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --shard 1/3",
+            "conclusion": "failure"
+          }
+        ]
+      },
+      {
+        "name": "quick (half 1 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 24)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "id": 162080461471,
+        "name": "test (macos-latest, 24, part 1 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52388375421/job/162080461471",
+        "steps": []
+      },
+      {
+        "name": "test (macos-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 162080461507,
+        "name": "test (macos-latest, 24, part 3 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52388375421/job/162080461507",
+        "steps": []
+      },
+      {
+        "id": 162117981892,
+        "name": "tests",
+        "conclusion": "failure",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000034491,
+        "runner_name": "GitHub Actions 1000034491",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52388375421/job/162117981892",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run gh api --paginate \"repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs\" --jq '.jobs[]' > jobs.jsonl",
+            "conclusion": "failure"
+          }
+        ]
+      }
+    ],
+    "52407525206/1": [
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "name": "firmware",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 2 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 24)",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 1 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimensions",
+        "conclusion": "success"
+      },
+      {
+        "name": "lockfile",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 162119616819,
+        "name": "test (macos-latest, 24, part 1 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52407525206/job/162119616819",
+        "steps": []
+      },
+      {
+        "name": "test (macos-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (macos-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "tests",
+        "conclusion": "success"
+      }
+    ],
+    "52407525206/2": [
+      {
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (macos-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 2 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 24)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (macos-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (macos-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimensions",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "name": "lockfile",
+        "conclusion": "success"
+      },
+      {
+        "name": "firmware",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 1 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "name": "tests",
+        "conclusion": "success"
+      }
+    ],
+    "52272860845/1": [
+      {
+        "name": "firmware",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimensions",
+        "conclusion": "success"
+      },
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 2 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 24)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick (half 1 of 2)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "lockfile",
+        "conclusion": "success"
+      },
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 161657676911,
+        "name": "test (macos-latest, 24, part 3 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52272860845/job/161657676911",
+        "steps": []
+      },
+      {
+        "id": 161657677010,
+        "name": "test (macos-latest, 24, part 1 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52272860845/job/161657677010",
+        "steps": []
+      },
+      {
+        "id": 161657677022,
+        "name": "test (macos-latest, 24, part 2 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/52272860845/job/161657677022",
+        "steps": []
+      },
+      {
+        "name": "tests",
+        "conclusion": "success"
+      }
+    ],
+    "51370343386/1": [
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "id": 158713259654,
+        "name": "quick",
+        "conclusion": "cancelled",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000028855,
+        "runner_name": "GitHub Actions 1000028855",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51370343386/job/158713259654",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --quick",
+            "conclusion": "cancelled"
+          }
+        ]
+      },
+      {
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 24)",
+        "conclusion": "success"
+      },
+      {
+        "name": "firmware",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimensions",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 158713260324,
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "failure",
+        "labels": ["windows-latest"],
+        "runner_id": 1000028864,
+        "runner_name": "GitHub Actions 1000028864",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51370343386/job/158713260324",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --shard 2/3",
+            "conclusion": "failure"
+          }
+        ]
+      },
+      {
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 158721038744,
+        "name": "test (macos-latest, 24, part ${{ matrix.shard }} of 3)",
+        "conclusion": "skipped",
+        "labels": ["macos-latest"],
+        "runner_id": null,
+        "runner_name": null,
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51370343386/job/158721038744",
+        "steps": []
+      },
+      {
+        "id": 158734645852,
+        "name": "tests",
+        "conclusion": "failure",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000028921,
+        "runner_name": "GitHub Actions 1000028921",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51370343386/job/158734645852",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run gh api --paginate \"repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs\" --jq '.jobs[]' > jobs.jsonl",
+            "conclusion": "failure"
+          }
+        ]
+      }
+    ],
+    "51077511963/1": [
+      {
+        "name": "dimensions",
+        "conclusion": "success"
+      },
+      {
+        "name": "firmware",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "quick",
+        "conclusion": "success"
+      },
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 24)",
+        "conclusion": "success"
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "id": 157713699358,
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "failure",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000026990,
+        "runner_name": "GitHub Actions 1000026990",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51077511963/job/157713699358",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --shard 1/3",
+            "conclusion": "failure"
+          }
+        ]
+      },
+      {
+        "id": 157713699367,
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "failure",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000026989,
+        "runner_name": "GitHub Actions 1000026989",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51077511963/job/157713699367",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --shard 1/3",
+            "conclusion": "failure"
+          }
+        ]
+      },
+      {
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 157713699658,
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "failure",
+        "labels": ["windows-latest"],
+        "runner_id": 1000026992,
+        "runner_name": "GitHub Actions 1000026992",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51077511963/job/157713699658",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --shard 1/3",
+            "conclusion": "failure"
+          }
+        ]
+      },
+      {
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 157721292968,
+        "name": "test (macos-latest, 24, part 1 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51077511963/job/157721292968",
+        "steps": []
+      },
+      {
+        "id": 157721292971,
+        "name": "test (macos-latest, 24, part 2 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51077511963/job/157721292971",
+        "steps": []
+      },
+      {
+        "name": "test (macos-latest, 24, part 3 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 157741822359,
+        "name": "tests",
+        "conclusion": "failure",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000027010,
+        "runner_name": "GitHub Actions 1000027010",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51077511963/job/157741822359",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run gh api --paginate \"repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs\" --jq '.jobs[]' > jobs.jsonl",
+            "conclusion": "failure"
+          }
+        ]
+      }
+    ],
+    "51826414576/1": [
+      {
+        "name": "dimension-guards",
+        "conclusion": "success"
+      },
+      {
+        "name": "change-notes",
+        "conclusion": "success"
+      },
+      {
+        "id": 160224923982,
+        "name": "fresh-install (node 24)",
+        "conclusion": "cancelled",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160224923982",
+        "steps": []
+      },
+      {
+        "name": "fresh-install (node 22.13.0)",
+        "conclusion": "success"
+      },
+      {
+        "id": 160224924063,
+        "name": "test (ubuntu-latest, 24, part 1 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160224924063",
+        "steps": []
+      },
+      {
+        "id": 160224924074,
+        "name": "dimensions",
+        "conclusion": "cancelled",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160224924074",
+        "steps": []
+      },
+      {
+        "id": 160224924093,
+        "name": "quick",
+        "conclusion": "cancelled",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000031071,
+        "runner_name": "GitHub Actions 1000031071",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160224924093",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --quick",
+            "conclusion": "cancelled"
+          }
+        ]
+      },
+      {
+        "name": "browser",
+        "conclusion": "success"
+      },
+      {
+        "id": 160224924129,
+        "name": "firmware",
+        "conclusion": "cancelled",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000031086,
+        "runner_name": "GitHub Actions 1000031086",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160224924129",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run node --test test/firmware-disable.test.mjs",
+            "conclusion": "cancelled"
+          }
+        ]
+      },
+      {
+        "name": "test (windows-latest, 24, part 1 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 160224924177,
+        "name": "test (ubuntu-latest, 22.13.0, part 1 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160224924177",
+        "steps": []
+      },
+      {
+        "id": 160224924190,
+        "name": "test (ubuntu-latest, 22.13.0, part 3 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160224924190",
+        "steps": []
+      },
+      {
+        "id": 160224924219,
+        "name": "test (ubuntu-latest, 24, part 2 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 1000031064,
+        "runner_name": "GitHub Actions 1000031064",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160224924219",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --shard 2/3",
+            "conclusion": "cancelled"
+          }
+        ]
+      },
+      {
+        "id": 160224924264,
+        "name": "test (ubuntu-latest, 24, part 3 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160224924264",
+        "steps": []
+      },
+      {
+        "id": 160224924300,
+        "name": "test (ubuntu-latest, 22.13.0, part 2 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["ubuntu-latest"],
+        "runner_id": 0,
+        "runner_name": "",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160224924300",
+        "steps": []
+      },
+      {
+        "name": "test (windows-latest, 24, part 2 of 3)",
+        "conclusion": "success"
+      },
+      {
+        "id": 160224924340,
+        "name": "test (windows-latest, 24, part 3 of 3)",
+        "conclusion": "cancelled",
+        "labels": ["windows-latest"],
+        "runner_id": 1000031043,
+        "runner_name": "GitHub Actions 1000031043",
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160224924340",
+        "steps": [
+          {
+            "name": "Set up job",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run npm test -- --shard 3/3",
+            "conclusion": "cancelled"
+          }
+        ]
+      },
+      {
+        "id": 160249692189,
+        "name": "test (macos-latest, 24, part ${{ matrix.shard }} of 3)",
+        "conclusion": "cancelled",
+        "labels": ["macos-latest"],
+        "runner_id": null,
+        "runner_name": null,
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160249692189",
+        "steps": []
+      },
+      {
+        "id": 160249701555,
+        "name": "tests",
+        "conclusion": "cancelled",
+        "labels": ["ubuntu-latest"],
+        "runner_id": null,
+        "runner_name": null,
+        "html_url": "https://github.com/JoniBach/rulecad/actions/runs/51826414576/job/160249701555",
+        "steps": []
+      }
+    ]
+  },
+  "logs": {
+    "161804051619": "2026-12-28T15:00:07.2739388Z ℹ fail 1\r\n2026-12-28T15:00:07.2739697Z ℹ cancelled 0\r\n2026-12-28T15:00:07.2739844Z ℹ skipped 25\r\n2026-12-28T15:00:07.2739963Z ℹ todo 0\r\n2026-12-28T15:00:07.2740104Z ℹ duration_ms 1084975.6688\r\n2026-12-28T15:00:07.2740530Z test at packages\\cad\\test\\check-project-file.test.mjs:29:1\r\n2026-12-28T15:00:07.2740994Z ✖ cad check fails a misspelt key of project.json for an object and an assembly, naming the file, the key and the one meant (641.1347ms)\r\n2026-12-28T15:00:07.2741492Z   AssertionError [ERR_ASSERTION]: The input did not match the regular expression /^projects\\/home\\/project\\.json: /. Input:\r\n2026-12-28T15:00:07.2741831Z   \r\n2026-12-28T15:00:07.2742297Z   'projects\\\\home\\\\project.json: materal: not allowed here (did you mean \"material\"?). If it is your own, cad reads nothing from it: take it out, keeping words in \"description\" or in a file of your own beside project.json'\r\n2026-12-28T15:00:07.3298487Z ##[error]Process completed with exit code 1.\r",
+    "157713699367": "2026-12-22T14:23:25.7018958Z ℹ fail 1\n2026-12-22T14:23:25.7019210Z ℹ cancelled 0\n2026-12-22T14:23:25.7019556Z ℹ skipped 11\n2026-12-22T14:23:25.7019831Z ℹ todo 1\n2026-12-22T14:23:25.7020146Z ℹ duration_ms 990439.456085\n2026-12-22T14:23:25.7020385Z \n2026-12-22T14:23:25.7020728Z \n2026-12-22T14:23:25.7020946Z test at packages/topopt/test.mjs:1551:1\n2026-12-22T14:23:25.7022271Z ✖ a robust mechanism under a strain limit still moves: at least 0.2 mm, the right way, in one piece, within the limit (3.215254ms) # fails on some machines: on macOS here (2026-12-06) it ends 0.0085 mm, barely moving; see the note above\n2026-12-22T14:23:25.7024068Z   AssertionError [ERR_ASSERTION]: the output moves 0.02158478860607216 mm, under the 0.2 mm asked: {\"travel\":0.02158478860607216,\"input\":91.29153146856608,\"advantage\":0.00023643801630717886,\"copies\":{\"eroded\":-0.0005293885510430366,\"dilated\":0.27991938723191845},\"firstTr\n2026-12-22T14:23:25.7026930Z       at works (file:///home/runner/work/rulecad/rulecad/packages/topopt/test.mjs:824:10)\n2026-12-22T14:23:25.7027481Z       at TestContext.<anonymous> (file:///home/runner/work/rulecad/rulecad/packages/topopt/test.mjs:1558:5)\n2026-12-22T14:23:25.7031900Z \n2026-12-22T14:23:25.7032042Z test at test/codes.test.mjs:14:1\n2026-12-22T14:23:25.7032676Z ✖ every package that gives codes registers each, with a meaning and a fix, and the documents are current (3377.135678ms)\n2026-12-22T14:23:25.7033243Z   AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n2026-12-22T14:23:25.7033598Z   + actual - expected\n2026-12-22T14:23:25.7034006Z   \n2026-12-22T14:23:25.7098628Z ##[error]Process completed with exit code 1.",
+    "157713699658": "2026-12-22T14:22:23.7670982Z ℹ fail 1\r\n2026-12-22T14:22:23.7671092Z ℹ cancelled 0\r\n2026-12-22T14:22:23.7671216Z ℹ skipped 15\r\n2026-12-22T14:22:23.7671329Z ℹ todo 1\r\n2026-12-22T14:22:23.7671456Z ℹ duration_ms 894321.7759\r\n2026-12-22T14:22:23.7671773Z test at packages\\topopt\\test.mjs:1551:1\r\n2026-12-22T14:22:23.7672638Z ⚠ a robust mechanism under a strain limit still moves: at least 0.2 mm, the right way, in one piece, within the limit (1.8368ms) # fails on some machines: on macOS here (2026-12-06) it ends 0.0085 mm, barely moving; see the note above\r\n2026-12-22T14:22:23.7673754Z   AssertionError [ERR_ASSERTION]: more than one piece: {\"travel\":1.0231602686565764,\"input\":48.64722736554225,\"advantage\":0.02103224220711292,\"copies\":{\"eroded\":0.9757037533888011,\"dilated\":0.9765992377479791},\"firstTravel\":0.05126112248742401,\"barelyMoves\":false,\"peak\":\n2026-12-22T14:22:23.7674443Z       at works (file:///D:/a/rulecad/rulecad/packages/topopt/test.mjs:827:10)\r\n2026-12-22T14:22:23.7674752Z       at TestContext.<anonymous> (file:///D:/a/rulecad/rulecad/packages/topopt/test.mjs:1558:5)\r\n2026-12-22T14:22:23.7677303Z test at test\\codes.test.mjs:14:1\r\n2026-12-22T14:22:23.7677670Z ✖ every package that gives codes registers each, with a meaning and a fix, and the documents are current (3254.5764ms)\r\n2026-12-22T14:22:23.7678023Z   AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\r\n2026-12-22T14:22:23.7678238Z   + actual - expected\r\n2026-12-22T14:22:23.7678387Z   \r\n2026-12-22T14:22:23.8249663Z ##[error]Process completed with exit code 1.\r"
+  }
+}

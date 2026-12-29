@@ -895,6 +895,155 @@ test('cad plates: a plate from an earlier cad stands on the first run, edited or
   }
 });
 
+// ---------- cad check of a plate (issue #1128) ----------
+const nearSaid = (findings) => findings.filter((f) => f.code === 'plate.near');
+const firstLayer = (findings) => findings.filter((f) => f.code === 'print.first-layer').map((f) => f.level);
+
+test('cad check of a plate: two parts nearer than the printer needs are warned of, as cad plates says it', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws);
+    run(cad);
+    const check = () => cad.findings('check', 'home/box-base-1', '--json'),
+      apart = (gap) =>
+        edit(ws, 'box-base-1', (p) => {
+          item(p, 'block').at = [-10, 0, 0];
+          item(p, 'lid').at = [10 + gap, 0, 0];
+        });
+    let said = check();
+    assert.deepEqual([nearSaid(said), firstLayer(said)], [[], ['pass', 'pass']], 'as cad packed it');
+    // at the printer's gap (0.6 mm: print_gap, and the spread each side), then nearer
+    apart(0.6);
+    assert.deepEqual(nearSaid(check()), []);
+    apart(0.04);
+    assert.deepEqual(run(cad).checks, [], 'cad plates looks at an edited plate only where something else has changed');
+    said = check();
+    assert.deepEqual(
+      nearSaid(said).map((f) => [f.level, f.refs.items, f.values.need, +f.values.gap.toFixed(3)]),
+      [['warn', ['block', 'lid'], 0.6, 0.04]],
+    );
+    assert.deepEqual(firstLayer(said), [], 'the word that nothing stands too near is not given beside it');
+    const r = cad.run('check', 'home/box-base-1');
+    assert.equal(r.status, 0, 'a warning, as cad plates gives it');
+    assert.match(r.out, /block and lid are 0\.04 mm apart .* needs 0\.6 mm/);
+    // the printer the project names, and the same from both commands, with nothing else to say of the plate
+    rule(ws, 'print_gap', 2);
+    const wrong = (findings) => findings.filter((f) => f.level !== 'pass'),
+      plates = wrong(run(cad).checks[0].findings);
+    assert.deepEqual(
+      plates.map((f) => [f.code, f.values?.need]),
+      [['plate.near', 2.3]],
+    );
+    assert.deepEqual(wrong(check()), plates);
+  } finally {
+    done();
+  }
+});
+
+test('cad check and cad plates: parts meant to touch, or printed as one, are not said to be too near', () => {
+  const { ws, cad, done } = workspace();
+  try {
+    pair(ws);
+    // one object of two bodies, 0.04 mm apart
+    object(
+      ws,
+      'home/twin',
+      block,
+      `import jscad from '@jscad/modeling'
+export function main (v) {
+  const half = (x) => jscad.primitives.cuboid({ size: [v.w, v.d, v.h], center: [x, 0, v.h / 2] })
+  return { left: half(0), right: half(v.w + 0.04) }
+}
+`,
+    );
+    // two blocks side by side, by 0.04 mm: `a` on the left
+    const two = (n, more = {}) => [
+        { id: `${n}-a`, object: 'block', at: [-100, 0, 0], ...more },
+        { id: `${n}-b`, object: 'block', at: [-79.96, 0, 0], ...more },
+      ],
+      put = (name, a) => write(ws, `projects/home/assemblies/${name}.json`, { title: name, ...a }),
+      check = (name) =>
+        nearSaid(cad.findings('check', `home/${name}`, '--json'))
+          .map((f) => f.refs.items.join(' '))
+          .sort();
+    // an assembly that is not a plate: its gaps are its fits' to judge
+    put('unit', { kind: 'fit', items: two('u') });
+    assert.deepEqual(check('unit'), []);
+    put('bed', { kind: 'plate', items: two('p') });
+    assert.deepEqual(check('bed'), ['p-a p-b']);
+    // what is put on a plate as one thing keeps its own gaps; what the plate itself lays beside it is looked at
+    const row = (y) => ({ at: [0, y, 0] });
+    const one = {
+      kind: 'plate',
+      items: [
+        { id: 'twin', object: 'twin', ...row(-90) },
+        { id: 'unit', assembly: 'unit', ...row(-40) },
+        { id: 'bed', assembly: 'bed', ...row(10) },
+        { id: 'next', object: 'block', at: [-59.92, -40, 0] },
+      ],
+    };
+    put('one', one);
+    assert.deepEqual(check('one'), ['bed.p-a bed.p-b', 'unit.u-b next']);
+    put('one', { ...one, fits: [{ a: 'bed.p-a', b: 'bed.p-b', overlap: 'allowed' }] });
+    assert.deepEqual(check('one'), ['unit.u-b next']);
+    // two the plate says meet, by a fit or as printed in place, and two whose fit asks for a gap, be it a small one
+    const pairs = ['press', 'over', 'held', 'near', 'free', 'gap', 'small', 'inplace'];
+    put('meets', {
+      kind: 'plate',
+      items: pairs.flatMap((n, k) =>
+        two(n).map((x) => ({ ...x, at: [x.at[0] + 60 * (k % 3), -90 + 45 * Math.floor(k / 3), 0] })),
+      ),
+      printInPlace: ['inplace-a', 'inplace-b'],
+      fits: [
+        { a: 'press-a', b: 'press-b.body', min: -0.1 },
+        { a: 'over-b', b: 'over-a', overlap: 'allowed' },
+        { a: 'held-a', b: 'held-b', fastens: true, fastener: 'glue' },
+        { a: 'near-a', b: 'near-b', max: 0.1 },
+        { a: 'free-a', b: 'free-b', note: 'no range' },
+        { a: 'gap-a', b: 'gap-b', min: 0.02, max: 5 },
+        { a: 'small-a', b: 'small-b', min: 0.02, max: 0.5 },
+      ],
+    });
+    assert.deepEqual(check('meets'), ['free-a free-b', 'gap-a gap-b', 'small-a small-b']);
+    // where two that are meant to be near are the only ones, nothing is warned of, nor is it said that none are near
+    put('fitted', { kind: 'plate', items: two('f'), fits: [{ a: 'f-a', b: 'f-b', max: 0.1 }] });
+    const fitted = cad.findings('check', 'home/fitted', '--json');
+    assert.deepEqual([nearSaid(fitted), firstLayer(fitted)], [[], []]);
+    // and two a joint holds together
+    put('hinge', {
+      kind: 'plate',
+      items: [
+        { id: 'leaf', object: 'block', at: [0, 0, 0] },
+        { id: 'pin', object: 'block' },
+        { id: 'other', object: 'block', at: [0, 20.04, 0] },
+      ],
+      joints: [
+        {
+          id: 'turn',
+          type: 'revolute',
+          parent: { item: 'leaf', at: [10.04, 0, 0] },
+          child: { item: 'pin', at: [-10, 0, 0] },
+          min: 0,
+          max: 90,
+        },
+      ],
+    });
+    assert.deepEqual(check('hinge'), ['leaf other', 'pin other']);
+    // cad plates, of a plate edited to say so: the same
+    run(cad);
+    edit(ws, 'box-base-1', (p) => {
+      item(p, 'block').at = [-10, 0, 0];
+      item(p, 'lid').at = [10.04, 0, 0];
+      p.printInPlace = ['block', 'lid'];
+    });
+    rule(ws, 'print_gap', 2);
+    for (const said of [run(cad).checks[0].findings, cad.findings('check', 'home/box-base-1', '--json')])
+      assert.deepEqual([nearSaid(said), firstLayer(said)], [[], []]);
+  } finally {
+    done();
+  }
+});
+
 test('two parts of a plate too near to print apart: measured between their outlines, on the first layer and further up', () => {
   // a box from x0 to x1, 10 mm deep, from z0 to z1, as triangles
   const box = (x0, x1, z0 = 0, z1 = 4, y0 = 0, y1 = 10) => {

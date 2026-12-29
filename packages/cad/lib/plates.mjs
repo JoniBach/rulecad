@@ -4,7 +4,7 @@
 // plate edited by hand stands through anything else, and one that has to be packed again is kept first (issue #1106).
 import fs from '#fs';
 import path from '#path';
-import { bounds, check as printCheck } from '@rulecad/printcheck';
+import { bounds } from '@rulecad/printcheck';
 import { locateIn, build } from './design.mjs';
 import { paths, printerOf } from './workspace.mjs';
 import { readOwnText } from './host.mjs';
@@ -19,9 +19,8 @@ import { checkDesign, writeDesign, removeDesign } from './own-files.mjs';
 import { openFails } from './check.mjs';
 import { newNameClash } from './name-clash.mjs';
 import { setAt } from './jsonedit.mjs';
-import { mm2 as mm } from './helpers.mjs';
 import { shapeOf, isShape, namedAs, madeOf, OFF } from './plate-record.mjs';
-import { nearParts } from './plate-near.mjs';
+import { facesBy, plateFindings, tooNear } from './plate-near.mjs';
 
 const n3 = (x) => +x.toFixed(3);
 
@@ -285,13 +284,6 @@ function asPacked(s, e, by, { bed }) {
   );
 }
 
-// The faces printed on a plate, by the item they are of, or by the copy (`leaf`: a repeated item is one for each)
-function facesBy(s, by) {
-  const tris = new Map();
-  for (const p of s.parts) if (p.role !== 'reference') tris.set(p[by], [...(tris.get(p[by]) ?? []), ...p.triangles]);
-  return tris;
-}
-
 // Why a plate cannot be printed as it is laid out, in words; null where it can: something on it past the bed's edge.
 // With `whole`, also a part that does not lie on the bed, or parts that overlap or stand too near each other: asked of
 // a plate that has no record of what its parts were
@@ -310,8 +302,7 @@ async function misfit(ref, bed, { whole = false } = {}) {
   }
   if (!whole) return null;
   const near =
-    nearParts(facesBy(s, 'leaf'), rulesFor(s), { all: true }).length > 0 ||
-    checkAssembly(s).some((f) => f.code === 'overlap' && f.level === 'fail');
+    tooNear(s, { all: true }).length > 0 || checkAssembly(s).some((f) => f.code === 'overlap' && f.level === 'fail');
   return near ? 'its parts are now too near each other' : null;
 }
 
@@ -605,39 +596,11 @@ export async function platesOf(s, { write = false, gap: asked } = {}) {
   };
 }
 
-// The printer's rules, as numbers
-function rulesFor(s) {
-  const printer = printerOf(s.project);
-  return Object.fromEntries(Object.keys(peekRuleSet(printer).rules).map((k) => [k, s.num(`${printer}.${k}`)]));
-}
-
 /**
  * Each plate's checks: what check says of a plate, the print check over the whole bed included (a surface with holes
- * failing, as cad check fails it: check.mjs openFails, issue #526), and where two of its parts stand too near each other
- * on the first layer (the print check looks at each part apart, so it can't see that).
+ * failing, as cad check fails it: check.mjs openFails, issue #526), and where two of its parts stand too near each other.
  */
 export async function checkPlate(ref) {
-  const s = await buildAssembly(ref),
-    rules = rulesFor(s),
-    printed = s.parts.filter((p) => p.role !== 'reference'),
-    near = nearParts(facesBy(s, 'leaf'), rules);
-  return [
-    ...checkAssembly(s),
-    ...printCheck(
-      printed.flatMap((p) => p.triangles),
-      rules,
-      { parts: printed },
-    )
-      .map(openFails)
-      // (its word that nothing stands too near is of each part alone)
-      .filter((f) => !(near.length && f.code === 'print.first-layer' && f.level === 'pass')),
-    ...near.map(({ a, b, gap, need, at }) => ({
-      level: 'warn',
-      text: `on the first layer, ${a} and ${b} are ${mm(gap)} mm apart at (${mm(at[0])}, ${mm(at[1])}), and this printer needs ${mm(need)} mm: nearer than that they print as one. Move them apart on the plate`,
-      code: 'plate.near',
-      refs: { items: [a, b] },
-      at,
-      values: { gap, need },
-    })),
-  ];
+  const s = await buildAssembly(ref);
+  return [...checkAssembly(s), ...plateFindings(s).map(openFails)];
 }
