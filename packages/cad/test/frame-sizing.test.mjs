@@ -810,3 +810,74 @@ test('frame sizing: racking is a limit where the frame asks it, set by a hand fi
     done();
   }
 });
+
+test('frame sizing: loads on joints that may each act either way are each solved once a pose, not once for every mix of them', () => {
+  const { ws, done } = workspace();
+  try {
+    fs.mkdirSync(path.join(ws, 'projects/frame/assemblies'), { recursive: true });
+    fs.writeFileSync(
+      path.join(ws, 'projects/frame/project.json'),
+      JSON.stringify({ name: 'frame', material: 'PLA', objects: [] }),
+    );
+    // a box 300 x 300 x 350 mm inside in 2020, 20 kg on it, and six slides on its rails, each pushing on its own
+    const slides = [
+      ['x1', [0, -1, 0]],
+      ['x2', [0, 1, 0]],
+      ['x3', [1, 0, 0]],
+      ['x4', [0, 1, 0]],
+      ['x1', [0, 0, 1]],
+      ['x2', [0, 0, 1]],
+    ];
+    fs.writeFileSync(
+      path.join(ws, 'projects/frame/assemblies/box.json'),
+      JSON.stringify({
+        title: 'box',
+        kind: 'fit',
+        frame: {
+          kind: 'box',
+          inside: [300, 300, 350],
+          profile: '2020-misumi-hfs5',
+          join: 'blind',
+          feet: 'levelling',
+          size: { profiles: ['2020-misumi-hfs5', '2040-misumi-hfs5'] },
+        },
+        items: slides.map((_, i) => ({ id: `p${i}`, beam: { profile: '2020-misumi-hfs5', length: 20 } })),
+        joints: slides.map(([item, axis], i) => ({
+          id: `s${i}`,
+          type: 'prismatic',
+          parent: { item, at: [0, 0, 150], axis },
+          child: { item: `p${i}`, at: [0, 0, 10], axis: [0, 0, 1] },
+          min: 0,
+          max: 10,
+        })),
+        loads: [{ mass: 20, at: 'x1.top@50%' }, ...slides.map((_, i) => ({ joint: `s${i}`, force: 50 + 3 * i }))],
+      }),
+    );
+    const lib = (f) => JSON.stringify(pathToFileURL(path.join(path.dirname(BIN), '..', f)).href);
+    const said = runNode(
+      'the box sized by the library',
+      [
+        '--input-type=module',
+        '-e',
+        `const { buildAssembly } = await import(${lib('lib/assembly.mjs')});
+        const { frameSizing } = await import(${lib('lib/framesize.mjs')});
+        const helpers = { ...(await import(${lib('../model-link/matrix.mjs')})), ...(await import(${lib('../model-link/model-link.mjs')})) };
+        const { ok, tried, solves, mixesLeftOut, fm } = frameSizing(await buildAssembly('frame/box'), helpers);
+        const poses = new Set(fm.mixes.map((c) => c.values)).size;
+        console.log(JSON.stringify({ ok, tried, solves, left: mixesLeftOut, cases: fm.mixes.length, poses }));`,
+      ],
+      { cwd: ws, env: { ...process.env, CAD_TRUSTED: path.join(ws, '.trusted.json') } },
+    ).trim();
+    const { ok, tried, solves, left, cases, poses } = JSON.parse(said);
+    // every one of the 64 mixes is judged in every pose, and none is left out
+    assert.deepEqual([ok, left, cases], [true, '', poses * 64], said);
+    // three frames a design (as joined, its joins rigid, and in pieces), each solved at the most once for every pose's
+    // weights and once for each load in each pose; and a few of the mixes buckled in full
+    assert.ok(solves.loads <= tried * 3 * poses * 7, said);
+    assert.ok(solves.loads * 10 <= cases, said);
+    assert.ok(solves.buckling <= tried * 8, said);
+    assert.ok(solves.buckling + solves.tests <= tried * 80, said);
+  } finally {
+    done();
+  }
+});

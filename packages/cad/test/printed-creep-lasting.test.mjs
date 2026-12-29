@@ -178,33 +178,71 @@ test('two loads on slides written opposite ways creep a beam, rule out printing 
 test('with too many loads on joints to try every mix, no beam is passed as printable, and it and the sizing say so', () => {
   const { ws, done } = workspace();
   try {
-    // six slides written up and down by turns, 24 N in all: tried all one way and all the other they cancel, and all
+    // ten slides written up and down by turns, 24 N in all: tried all one way and all the other they cancel, and all
     // down they would sag a printed beam far past its 3 mm
-    const names = ['p', 'q', 'r', 's', 't', 'u'];
-    const r = probed(ws, {
-      six: slides(-1, {
-        force: 4,
-        names,
+    const names = ['p', 'q', 'r', 's', 't', 'u', 'v', 'w', 'x', 'y'];
+    const many = (count) =>
+      slides(-1, {
+        force: 24 / count,
+        names: names.slice(0, count),
         frame: { limit: 3, printed: 'petg', size: { profiles: ['2020-misumi-hfs5'] } },
-      }),
-      four: slides(-1, {
-        force: 6,
-        names: names.slice(2),
-        frame: { limit: 3, printed: 'petg', size: { profiles: ['2020-misumi-hfs5'] } },
-      }),
-    });
-    const printable = byCode(r.six, 'beam.printable'),
-      [size] = byCode(r.six, 'frame.size');
+      });
+    const r = probed(ws, { ten: many(10), six: many(6), four: many(4) });
+    const printable = byCode(r.ten, 'beam.printable'),
+      [size] = byCode(r.ten, 'frame.size');
     assert.equal(printable.length, 2, 'the beam, and the frame');
     for (const x of [...printable, size]) {
       assert.equal(x.level, 'info', x.text);
       assert.match(x.text, /its joints carry too many loads to try every mix/);
       assert.equal(x.refs.mixesLeftOut, true);
     }
-    // four loads are few enough: every mix is tried, the beam does not hold, and nothing is said to be left out
-    const all = [...byCode(r.four, 'beam.printable'), ...byCode(r.four, 'frame.size')];
-    assert.equal(all[0].refs.printable, false, all[0].text);
-    for (const x of all) assert.ok(!('mixesLeftOut' in x.refs) && !/every mix/.test(x.text), x.text);
+    // four loads are few enough, and so are six: every mix is tried, the beam does not hold, and nothing is said to be
+    // left out
+    for (const found of [r.four, r.six]) {
+      const all = [...byCode(found, 'beam.printable'), ...byCode(found, 'frame.size')];
+      assert.equal(all[0].refs.printable, false, all[0].text);
+      for (const x of all) assert.ok(!('mixesLeftOut' in x.refs) && !/every mix/.test(x.text), x.text);
+    }
+  } finally {
+    done();
+  }
+});
+
+test('a post tried printed has the least margin of the ways a load that does not reach it can act, however its axis is written', () => {
+  const { ws, done } = workspace();
+  try {
+    // a post fixed at its foot, an arm joined to its side, and a slide at the arm's end that pushes along the arm: the
+    // arm is squeezed or pulled, and the post's own squeeze (the weights) is the same either way
+    const tee = (way) => ({
+      title: 'Tee',
+      kind: 'fit',
+      items: [
+        { id: 'z1', beam: { profile: '2020-misumi-hfs5' }, from: [0, 0, 0], to: [0, 0, 400] },
+        { id: 'x1', beam: { profile: '2020-misumi-hfs5' }, from: [10, 0, 200], to: [410, 0, 200] },
+        { id: 's', beam: { profile: '2020-misumi-hfs5', length: 30 } },
+      ],
+      joins: [{ kind: 'blind', a: 'x1.a', b: 'z1.back@200' }],
+      joints: [
+        {
+          id: 'slide',
+          type: 'prismatic',
+          parent: { item: 'x1', at: [0, 0, 390], axis: [0, 0, way] },
+          child: { item: 's', at: [0, 0, 0], axis: [0, 0, way] },
+          min: -5,
+          max: 5,
+        },
+      ],
+      loads: [{ joint: 'slide', force: 2000 }],
+      frame: { supports: { 'z1.a': 'fixed' }, printed: 'petg' },
+    });
+    const r = probed(ws, { one: tee(1), other: tee(-1) }),
+      post = (n) => byCode(r[n], 'beam.printable').find((x) => x.refs.beam === 'z1').values.margins.buckling;
+    relClose(post('one'), post('other'), 0.001, 'the post, the axis written one way and the other');
+    // with the arm squeezed the frame buckles far under its load, printed or as drawn, and the post is held to that; with
+    // the arm pulled it stands thousands of times it
+    const [, whole] = byCode(r.one, 'frame.buckling');
+    assert.ok(whole.values.factor < 0.2, whole.text);
+    for (const n of ['one', 'other']) assert.ok(post(n) < 1.03, `${n}: ${post(n)}`);
   } finally {
     done();
   }
