@@ -15,23 +15,28 @@ bump: minor
     than a quarter turn.
   - KiCad's own corner radius (`roundrect_rratio`) was not read where KiCad writes it, after the pad's layers. A quarter
     of the shorter side was taken.
-  - A footprint cut out of a board's file kept the turn it had there in each pad, and one on the back was mirrored.
-- `clone` keeps the corners of a rounded or oval surface pad on a part turned by other than a quarter turn, and a round
-  one round. They were drawn with square corners. An oval surface pad as wide as it is long is round too.
+  - A footprint cut out of a board's file kept the turn it had there in each pad, and one on the back was mirrored. One
+    cut from the back now comes out turned half a turn from the library's, as `fromKicadPcb` gives it.
+- `clone` keeps the corners of a rounded or oval surface pad, and a round one round, where the pad or its part is turned
+  by other than a quarter turn. They were drawn with square corners. An oval surface pad as wide as it is long is round
+  too.
 
 Upgrading: a footprint kept in a rule set stays as it was read. If one came from `fromKicad` and has surface pads,
-rounded pads or an unplated slot, read its file again, and compare the board with the maker's drawing before you order
-it. A board from `clone` with parts at 45° and the like can have rounder pads: build it again.
+rounded pads or an unplated slot, or was cut out of a board's file, whatever its pads, read its file again, and compare
+the board with the maker's drawing before you order it. A board from `clone` with pads or parts at 45° and the like can
+have rounder pads: build it again.
 
 ### Changed
 
 - `fromKicad` refuses, by name, what it left out before: a named pad or an unplated hole with no place, size or drill,
-  or one that is not a number, and an edge connector's contact (KiCad's `connect` pad), whose copper was missing.
+  or one that is not a number, and a pad of a kind KiCad does not have. KiCad's `connect` pads (an edge connector's
+  contacts, the bare land round a mounting hole) are still left out, and the README now says so.
 - It also refuses text with a bracket never closed, and text of more than 4 million bracketed lists, as `fromKicadPcb`
   does.
+- A footprint read on its own now has round or rounded copper where KiCad does, but its solder paste is still a
+  rectangle, 90% of the pad's size, as on a board. The corners of the paste can pass the copper.
 
-Upgrading: nothing to do for a file that KiCad saved, unless it has `connect` pads: change them to surface pads (`smd`)
-in KiCad, and note that they then get solder paste.
+Upgrading: nothing to do for a file that KiCad saved.
 
 ### Printed sizes that moved
 

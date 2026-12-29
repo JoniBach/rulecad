@@ -128,6 +128,18 @@ test('a through-hole pad that is not round, turned 45 degrees, is refused by nam
     () => fromKicad(mod('  (pad "7" thru_hole oval (at 0 0 45) (size 1.2 2) (drill 0.8) (layers "*.Cu" "*.Mask"))')),
     /pad "7".*45/,
   );
+  // but one of KiCad's custom shapes, as wide as it is long, is read by its size as a ring, as a board's is
+  const custom =
+    '(pad "8" thru_hole custom (at 0 0 45) (size 1.5 1.5) (drill 0.8) (layers "*.Cu") (options (clearance outline) (anchor circle)))';
+  assert.deepEqual(fromKicad(mod(custom)).pads, [{ pin: '8', x: 0, y: 0, hole: 0.8, outer: 1.5 }]);
+});
+
+test("a mounting hole's bare lands, KiCad's connect pads, are left out, and its plated hole is read", () => {
+  const land = (side) => `  (pad "1" connect circle (at 0 0) (size 6.4 6.4) (layers "${side}.Cu" "${side}.Mask"))`,
+    hole = '  (pad "1" thru_hole circle (at 0 0) (size 3.6 3.6) (drill 3.2) (layers "*.Cu" "*.Mask"))';
+  const { pads } = fromKicad(mod([hole, land('F'), land('B')].join('\n')));
+  assert.deepEqual(pads, [{ pin: '1', x: 0, y: 0, hole: 3.2, outer: 3.6 }]);
+  assert.throws(() => fromKicad(mod(land('F'))), /the footprint has no pads/);
 });
 
 test("a surface pad's copper set off its place, and an unplated slot: where KiCad has them, at 0 and 90 degrees", async () => {
@@ -199,11 +211,12 @@ const COURT = (side) => `(fp_rect (start -4 -5) (end 11 9) (layer "${side}.CrtYd
 const ALONE = `(footprint "T:All" (layer "F.Cu")
 ${PADS.map(([what, x, y, turn, rest]) => `  (pad ${what} (at ${x} ${y} ${turn}) ${rest})`).join('\n')}
   ${COURT('F')}\n)`;
-// The same standing on a board: KiCad adds the part's turn to each pad's, and stores a part on the back mirrored
+// The same standing on a board: KiCad adds the part's turn to each pad's, and stores a part on the back flipped over
+// top to bottom: each pad's y, its turn and its offset's y the other way
 const standing = (deg, back) => {
   const pads = PADS.map(([what, x, y, turn, rest]) => {
-    const offset = back ? rest.replace(/\(offset (\S+) /, '(offset -$1 ') : rest;
-    return `  (pad ${what} (at ${back ? -x : x} ${y} ${deg + (back ? -turn : turn)}) ${offset})`;
+    const offset = back ? rest.replace(/\(offset (\S+) /, '(offset $1 -') : rest;
+    return `  (pad ${what} (at ${x} ${back ? -y : y} ${deg + (back ? -turn : turn)}) ${offset})`;
   });
   const side = back ? 'B' : 'F';
   return `(footprint "T:All" (layer "${side}.Cu") (at 15 15 ${deg}) (property "Reference" "U1")
@@ -214,13 +227,32 @@ const copperOf = (json) =>
   json
     .filter((e) => ['pcb_smtpad', 'pcb_solder_paste', 'pcb_plated_hole', 'pcb_hole'].includes(e.type))
     .map((e) => Object.fromEntries(Object.entries(e).filter(([k]) => !/_id$|port_hints/.test(k))));
+// (a turned pad's outline may start at another of its corners: b's is read from the one nearest a's first)
+const xy = (q) => (Array.isArray(q) ? q : [q.x, q.y]);
+const from = (first, pts) => {
+  const off = pts.map((q) => Math.hypot(xy(q)[0] - xy(first)[0], xy(q)[1] - xy(first)[1])),
+    i = off.indexOf(Math.min(...off));
+  return [...pts.slice(i), ...pts.slice(0, i)];
+};
 const alike = (a, b, what) => {
   if (typeof a === 'number' && typeof b === 'number') near(a, b, what);
   else if (a && b && typeof a === 'object' && typeof b === 'object') {
     assert.deepEqual(Object.keys(a).sort(), Object.keys(b).sort(), what);
-    for (const k of Object.keys(a)) alike(a[k], b[k], `${what}.${k}`);
+    for (const k of Object.keys(a)) alike(a[k], k === 'points' ? from(a[k][0], b[k]) : b[k], `${what}.${k}`);
   } else assert.equal(a, b, what);
 };
+// A footprint's data turned half a turn: each place, and each hole's offset, the other way
+const halfTurned = ({ pads, holes, courtyard }) => ({
+  pads: pads.map((p) => ({
+    ...p,
+    x: -p.x,
+    y: -p.y,
+    ...(p.points ? { points: p.points.map(([x, y]) => [-x, -y]) } : {}),
+    ...(p.rect ? { rect: { ...p.rect, offset: p.rect.offset.map((o) => -o) } } : {}),
+  })),
+  holes: holes.map((h) => ({ ...h, x: -h.x, y: -h.y })),
+  courtyard,
+});
 
 test('one footprint read alone and on a board gives the same pads and holes, turned and on the back', async () => {
   const data = fromKicad(ALONE);
@@ -235,13 +267,14 @@ test('one footprint read alone and on a board gives the same pads and holes, tur
         fromKicadPcb(`(kicad_pcb (version 20221018) (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
 ${text}\n(gr_rect (start 0 0) (end 30 30) (layer "Edge.Cuts")))`),
       ),
-      part = footprint('U1', data, 0, 0, { rotation: back ? (360 - deg) % 360 : deg, layer: back ? 'bottom' : 'top' });
+      part = footprint('U1', data, 0, 0, { rotation: back ? (540 - deg) % 360 : deg, layer: back ? 'bottom' : 'top' });
     const alone = copperOf(await render({ ...board(data), parts: [part] })),
       whole = copperOf(await render({ ...board(data), parts: k.parts }));
     assert.equal(alone.length, 9 + 9 + 5 + 2, what);
     alike(alone, whole, what);
-    // and the footprint cut out of that board is the footprint: the turn and the side it had there are not its own
-    alike(fromKicad(text), data, `cut out of a board, ${what}`);
+    // and the footprint cut out of that board is the footprint, without the turn it had there: half a turn round for one
+    // on the back, never mirrored
+    alike(fromKicad(text), back ? halfTurned(data) : data, `cut out of a board, ${what}`);
   }
 });
 

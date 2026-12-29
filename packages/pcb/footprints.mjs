@@ -2,7 +2,7 @@
 // A pad is read as a whole board's are (kicad-board.mjs) and made as a clone's are (kicad-pads.mjs), so that one
 // footprint gives the same pads and holes on its own and on a board.
 import { kidOf, kidsOf, notTooLong, opening, padOf, pegOf, sexpr } from './kicad-board.mjs';
-import { isRound, platedPad, surfacePad } from './kicad-pads.mjs';
+import { isRing, platedPad, surfacePad } from './kicad-pads.mjs';
 import { given, listOf, maybe, named, num, object, optionsGiven, pair, refuse } from './given.mjs';
 import { chip, hole, pad } from './parts.mjs';
 
@@ -23,7 +23,7 @@ const wordsOf = (p) =>
 function kicadPad(p, stand) {
   if (!['smd', 'thru_hole'].includes(p[2]))
     unread(
-      `pad "${p[1]}" is of KiCad's kind "${p[2]}" (an edge connector's contact, which takes no solder paste), and only surface pads (smd) and through-hole pads are read here`,
+      `pad "${p[1]}" is of kind "${p[2]}", and a KiCad pad is of kind smd, thru_hole, np_thru_hole or connect`,
       p[2],
     );
   const q = padOf(p, stand, `fromKicad: pad "${p[1]}"`),
@@ -35,7 +35,7 @@ function kicadPad(p, stand) {
     return { pin, smd: true, ...surfacePad(q, angle, at) };
   }
   if (q.hole == null) unread(`pad "${pin}" is a through-hole pad with no drill`, wordsOf(p));
-  const round = isRound(q) && !q.hole_size; // (the same however it's turned: only its hole's place turns with it)
+  const round = isRing(q); // (the same however it's turned: only its hole's place turns with it)
   if (angle % 90 !== 0 && !round)
     unread(
       `${turned}, and a through-hole pad that isn't round can turn only by quarter turns here: turn it in KiCad to 0°, 90°, 180° or 270° and turn the part instead`,
@@ -60,10 +60,13 @@ function kicadPad(p, stand) {
  * shorter side for roundrect; none for an oval, whose ends are round).
  * Unplated holes in holes: [{ x, y, d }]; an unplated slot is a round hole as wide as the slot is long, with its own
  * sizes in slot: [w, h].
- * Pads named alike (several GND pads) keep their name; unnamed pads (mechanical) are left out. Text that isn't a
- * footprint, a KiCad 5 footprint ("(module"), one with nothing on it, a pad with no place, size or drill, one of KiCad's
- * kind "connect", and a through-hole pad that isn't round turned by other than a quarter turn are refused; so is text
- * of more than 64 MB, or of more than 4 million bracketed lists, the most that is read.
+ * Pads named alike (several GND pads) keep their name. Left out: unnamed pads (mechanical), and KiCad's "connect" pads,
+ * copper that takes no solder paste (an edge connector's contacts, the bare land round a mounting hole).
+ * A footprint cut out of a board's file is read without the turn it had there. One cut from the back comes out turned
+ * half a turn from the library's, as fromKicadPcb gives it.
+ * Text that isn't a footprint, a KiCad 5 footprint ("(module"), one with nothing on it, a pad with no place, size or
+ * drill, and a through-hole pad that isn't round turned by other than a quarter turn are refused; so is text of more
+ * than 64 MB, or of more than 4 million bracketed lists, the most that is read.
  * @param {string} text @returns {{ pads: object[], holes?: object[], courtyard: { w: number, h: number } | null }}
  */
 export function fromKicad(text) {
@@ -87,7 +90,7 @@ export function fromKicad(text) {
     holes = [];
   for (const p of kidsOf(root, 'pad')) {
     const [, name, kind] = p;
-    if (!kidOf(p, 'layers')) continue;
+    if (!kidOf(p, 'layers') || kind === 'connect') continue; // (connect: copper that takes no paste)
     if (kind === 'np_thru_hole') {
       const { at, ...peg } = pegOf(p, stand, `fromKicad: pad "${name}"`);
       holes.push(peg); // a locating peg's hole: unplated, nothing to connect

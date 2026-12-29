@@ -82,8 +82,8 @@ export function main(v) {
   slot (a socket's locating peg) is a round hole as wide as the slot is long, with the slot's own sizes in `slot`. These
   are the pads and holes the same footprint gives on a whole board (below), but for a castellated pad, which is a whole
   one here. A through-hole pad that isn't round can turn only by quarter turns: one at another angle is refused by
-  name. So is an edge connector's contact (KiCad's `connect` pad), which takes no paste. A slide switch's oval pad, as
-  `fromKicad` gives it:
+  name. KiCad's `connect` pads, which take no solder paste, are left out: an edge connector's contacts, and the bare
+  land round a mounting hole. A slide switch's oval pad, as `fromKicad` gives it:
 
   <!-- no-run: the pad data fromKicad gives, written out to read, not code to run -->
   ```js

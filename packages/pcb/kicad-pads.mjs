@@ -11,6 +11,13 @@ import { r4 } from './geometry.mjs';
 /** Is its copper the same however it is turned? (a circle, or an oval as wide as it is long) @param {ReadPad} q */
 export const isRound = (q) => ['circle', 'oval'].includes(q.shape) && q.w === q.h;
 
+/**
+ * Is a plated pad a ring, the same however it is turned? (Its hole is round, and its copper as wide as it is long and
+ * not KiCad's rect or roundrect. One of KiCad's custom shapes is read by its size alone, so it can be a ring.)
+ * @param {ReadPad} q
+ */
+export const isRing = (q) => q.w === q.h && !q.hole_size && !/rect$/.test(q.shape);
+
 /** @typedef {{ x: number, y: number }} At a pad's centre, in its part's frame, y up */
 
 // A pad's corners: none for KiCad's rect, its own for roundrect (KiCad's 0.25 of the shorter side when unsaid)
@@ -60,9 +67,9 @@ export function surfacePad(q, turn, at) {
  *   slot?: number[], corner?: number } }}
  */
 export function platedPad(q, turn, at, offset) {
+  if (isRing(q) && !q.hole_offset) return { ...at, hole: q.hole, outer: q.w };
   // no corner given for an oval, whose ends are round
   const corner = /rect$/.test(q.shape) ? rounded(q) : null;
-  if (q.w === q.h && !q.hole_offset && !q.hole_size && corner == null) return { ...at, hole: q.hole, outer: q.w };
   const keep = turn % 90 !== 0,
     swap = !keep && turn % 180 !== 0,
     w = swap ? q.h : q.w,
