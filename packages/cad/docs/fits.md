@@ -54,6 +54,14 @@ other items' variables, so a keycap can sit exactly where its slot meets the swi
   is (`at` in `--json`) and which anchor that's nearest (`… 0.4 mm from link@mount`).
 - **plate** assemblies lay objects out on the bed: they're checked as one print and `export` writes one 3MF with an
   object per part. Supports are kept.
+
+  Two parts of a plate nearer each other on the first layer than the printer needs (its `print_gap` and twice its
+  `foot`) print as one, and `cad check` warns of them (`plate.near`), as `cad plates` does. An object's own bodies are
+  left out, and so are the parts of an assembly that is no plate, put on the plate as one item.
+
+  Two items meant to be that near are left out where the plate says they meet: both named in its `"printInPlace"`, a
+  joint between them, or a fit that `fastens` them, has `"overlap": "allowed"`, a `min` below 0, or a `max` under what
+  the printer needs.
 - **Turning:** `"rotate": [0, 180, 0]` turns an item (degrees about x, y, z, in that order) about its own origin
   before `at` moves it: a pod on a side mount, or a lid modelled face down as it prints.
 - **Components:** an item can be a whole assembly (`"assembly": "keycap-on-switch"`). Its parts, fits and `requires`

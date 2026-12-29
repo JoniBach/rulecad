@@ -107,7 +107,7 @@ export function nearParts(parts, { print_gap = 0.3, foot = 0.15, layer = 0.2 }, 
   return out;
 }
 
-/** The project's printer's rules, as numbers. @param {any} s a built plate @returns {Record<string, any>} */
+/** The project's printer's rules, as numbers. @param {object} s a built plate @returns {Record<string, any>} */
 export function printerRules(s) {
   const printer = printerOf(s.project);
   return Object.fromEntries(Object.keys(peekRuleSet(printer).rules).map((k) => [k, s.num(`${printer}.${k}`)]));
@@ -115,7 +115,7 @@ export function printerRules(s) {
 
 /**
  * The faces printed on a plate, by the item they are of, or by the copy (`leaf`: each object of it on its own).
- * @param {any} s a built plate @param {'item' | 'leaf'} by @returns {Map<string, number[][][]>}
+ * @param {object} s a built plate @param {'item' | 'leaf'} by @returns {Map<string, number[][][]>}
  */
 export function facesBy(s, by) {
   const tris = new Map();
@@ -157,7 +157,7 @@ function meant(s, a, b, need) {
 /**
  * The parts of a built plate that stand too near each other for the project's printer, as nearParts gives them, but for
  * those meant to.
- * @param {any} s @param {{ all?: boolean }} [options] @returns {ReturnType<typeof nearParts>}
+ * @param {object} s a built plate @param {{ all?: boolean }} [options] @returns {ReturnType<typeof nearParts>}
  */
 export const tooNear = (s, options) =>
   nearParts(facesBy(s, 'leaf'), printerRules(s), options).filter(({ a, b, need }) => !meant(s, a, b, need));

@@ -421,7 +421,7 @@ export function assemblyFindings(s, { pose, raw, progress } = {}) {
  * whole bed (a surface with holes failing: openFails), and each two parts that stand too near each other on the first
  * layer (plate-near.mjs), which printcheck cannot see, as it looks at each part alone. Its word that nothing stands too
  * near is of each part alone too, so it is left out beside one of those.
- * @param {any} s the plate built (lib/assembly.mjs buildAssembly)
+ * @param {object} s the plate built (lib/assembly.mjs buildAssembly)
  * @returns {Finding[]}
  */
 export function plateFindings(s) {
