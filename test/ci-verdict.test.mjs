@@ -695,7 +695,7 @@ test("the first failing test is read from a job's log, past a test marked todo, 
 });
 
 /** GitHub as it stood at some moments: the runs and attempts ended by then, and the issues opened so far. */
-function hub({ runs = RED.runs, jobs = RED.jobs, logs = RED.logs, issues = [] } = {}) {
+function standing({ runs = RED.runs, jobs = RED.jobs, logs = RED.logs, issues = [] } = {}) {
   const did = [];
   const world = { ended: runs.map((r) => [r.id, r.run_attempt]), issues, did, asked: [] };
   world.gh = (args) => {
@@ -755,7 +755,7 @@ function hub({ runs = RED.runs, jobs = RED.jobs, logs = RED.logs, issues = [] } 
 }
 
 test('the five runs of 28 December open one issue at the first, add nothing to it, and close it at the mend', () => {
-  const at = hub();
+  const at = standing();
   at.ended = [];
   const steps = RED.ends.map(([id, attempt]) => {
     at.ended.push([id, attempt]);
@@ -793,10 +793,10 @@ test('the five runs of 28 December open one issue at the first, add nothing to i
 
 test('a run that lacked only macOS machines, or that a person cancelled, opens no issue', () => {
   for (const id of [DROPPED, STOPPED]) {
-    const run = { ...RED.others.find((r) => r.id === id), run_attempt: 1 };
-    assert.deepEqual(hub({ runs: [RED.runs[0], run] }).look(), [], run.conclusion);
+    const its = { ...RED.others.find((r) => r.id === id), run_attempt: 1 };
+    assert.deepEqual(standing({ runs: [RED.runs[0], its] }).look(), [], its.conclusion);
   }
-  const limit = hub({ runs: [RED.others.find((r) => r.id === LIMIT)] });
+  const limit = standing({ runs: [RED.others.find((r) => r.id === LIMIT)] });
   assert.deepEqual(
     limit.look(),
     ['POST issues'],
@@ -806,18 +806,18 @@ test('a run that lacked only macOS machines, or that a person cancelled, opens n
 });
 
 test("an issue stays open until the platform that failed passes: a newer run without macOS machines doesn't show it", () => {
-  const run = (id, conclusion) => release(1, { id, conclusion, created_at: `2026-12-28T0${id}:00:00Z` });
+  const runOf = (id, conclusion) => release(1, { id, conclusion, created_at: `2026-12-28T0${id}:00:00Z` });
   const macFailed = [...rest(), ran('macos', 1, 'failure'), ran('macos', 2)],
     macDropped = [...rest(), noRunner('macos', 1), ran('macos', 2)];
   const jobs = { '1/1': macFailed, '2/1': macDropped, '2/2': [...rest(), ran('macos', 1), ran('macos', 2)] };
-  const runs = [run(1, 'failure')];
-  const at = hub({ runs, jobs });
+  const runs = [runOf(1, 'failure')];
+  const at = standing({ runs, jobs });
   assert.deepEqual(at.look(), ['POST issues']);
-  runs.push(run(2, 'failure'));
+  runs.push(runOf(2, 'failure'));
   at.ended.push([2, 1]);
   assert.deepEqual(at.look(), [], 'macOS was not tested since');
   // with no issue there, one is opened for macOS alone: what else failed in commit 1 has passed in commit 2
-  const later = hub({ runs, jobs: { ...jobs, '1/1': [...macFailed, { ...ran('windows', 1, 'failure') }] } });
+  const later = standing({ runs, jobs: { ...jobs, '1/1': [...macFailed, { ...ran('windows', 1, 'failure') }] } });
   later.ended = [...at.ended];
   assert.deepEqual(later.look(), ['POST issues']);
   assert.match(later.issues[0].body, /macos-latest/);
@@ -841,7 +841,7 @@ test('a second attempt that is still running does not close the issue its first 
     })),
   };
   const runs = RED.runs.slice(0, 2).map((r) => ({ ...r }));
-  const at = hub({ runs, jobs });
+  const at = standing({ runs, jobs });
   assert.deepEqual(at.look(), ['POST issues']);
   Object.assign(runs[1], { run_attempt: 2, status: 'in_progress', conclusion: null });
   at.ended.push([BROKE, 2]);
@@ -851,30 +851,30 @@ test('a second attempt that is still running does not close the issue its first 
 test("only main's own runs count, only the workflow's own issue is closed, and names cannot call anyone", () => {
   const [passed, broke] = RED.runs;
   for (const more of [{ event: 'pull_request' }, { head_repository: { full_name: 'someone/rulecad' } }])
-    assert.deepEqual(hub({ runs: [passed, { ...broke, ...more }] }).look(), [], JSON.stringify(more));
-  const real = hub({ runs: [passed, broke] });
+    assert.deepEqual(standing({ runs: [passed, { ...broke, ...more }] }).look(), [], JSON.stringify(more));
+  const real = standing({ runs: [passed, broke] });
   real.look();
   const { body } = real.issues[0];
   // the same words from anyone else, and an issue of the bot's own about something else
-  const others = [
+  const lookalikes = [
     { number: 1, state: 'open', user: { login: 'someone' }, body },
     { number: 2, state: 'open', user: { login: 'github-actions[bot]' }, body: 'another matter' },
     { number: 3, state: 'open', user: { login: 'github-actions[bot]' }, body, pull_request: {} },
   ];
-  assert.deepEqual(hub({ runs: [passed], issues: structuredClone(others) }).look(), []);
-  assert.deepEqual(hub({ runs: [passed, broke], issues: structuredClone(others) }).look(), ['POST issues']);
-  assert.deepEqual(hub({ runs: [passed, broke] }).look({ dryRun: true }), [], '--dry-run writes nothing');
+  assert.deepEqual(standing({ runs: [passed], issues: structuredClone(lookalikes) }).look(), []);
+  assert.deepEqual(standing({ runs: [passed, broke], issues: structuredClone(lookalikes) }).look(), ['POST issues']);
+  assert.deepEqual(standing({ runs: [passed, broke] }).look({ dryRun: true }), [], '--dry-run writes nothing');
 
   // a test's name or a commit's title may hold a name GitHub would notify, a number it would link, or markup
   const id = RED.jobs[`${BROKE}/1`].find((j) => j.conclusion === 'failure').id;
   const log = RED.logs[id].replace(/✖ cad check fails/, '✖ ```` @someone @rulecad/cad <!-- fails #12');
-  const sly = hub({ runs: [passed, { ...broke, display_title: 'Bump `@types/node` (#7)' }], logs: { [id]: log } });
+  const sly = standing({ runs: [passed, { ...broke, display_title: 'Bump `@types/node` (#7)' }], logs: { [id]: log } });
   sly.look();
   const outside = sly.issues[0].body.replace(/^```\n[^`]*\n```$/m, '').replace(/`[^`\n]*`/g, '');
   assert.doesNotMatch(outside, /@|#\d/, 'all of it is inside code, where GitHub reads none of it');
   assert.match(sly.issues[0].body, /@someone/);
 
-  const cut = hub({ runs: [broke], jobs: { [`${BROKE}/1`]: [] } });
+  const cut = standing({ runs: [broke], jobs: { [`${BROKE}/1`]: [] } });
   cut.gh = (
     (gh) => (args) =>
       gh(args).replace('"total_count":0', '"total_count":23')

@@ -177,7 +177,7 @@ export function tell({ repo, gh, dryRun = false, say = console.log }) {
   const now = { others: null, mac: null };
   /** @type {{ run: Run, failed: Job[] } | null} the newest failure that still stands */
   let red = null;
-  /** @type {Run | null} the newest run that says the rest than macOS passes */
+  /** @type {Run | null} the newest run in which every job but macOS's passed */
   let green = null;
   for (const run of runs) {
     // (an attempt under way, or stopped, may not tell: the one before it is asked then, before any older commit)
