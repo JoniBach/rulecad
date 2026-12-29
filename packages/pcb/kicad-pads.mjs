@@ -5,7 +5,8 @@ import { r4 } from './geometry.mjs';
 
 /**
  * @typedef {{ shape: string, w: number, h: number, corner?: number, hole?: number, hole_size?: number[],
- *   hole_offset?: number[] }} ReadPad what is read here of a pad as padOf gives it
+ *   hole_offset?: number[], paste?: boolean, other_side?: boolean }} ReadPad what is read here of a pad as padsOf gives
+ *   it
  */
 
 /** Is its copper the same however it is turned? (a circle, or an oval as wide as it is long) @param {ReadPad} q */
@@ -45,11 +46,21 @@ function turnedCopper({ x, y }, w, h, deg, r) {
 
 /**
  * A surface pad's copper: a rectangle (corner: its corners' radius) or a circle, its sides swapped by a quarter turn,
- * or, turned by any other angle, its outline as points.
+ * or, turned by any other angle, its outline as points. Bare copper stays bare (paste: false), and on its own side of
+ * the board (other_side: not its part's).
  * @param {ReadPad} q @param {number} turn degrees, counter-clockwise @param {At} at
- * @returns {At & { w?: number, h?: number, circle?: boolean, corner?: number, points?: number[][] }}
+ * @returns {At & { w?: number, h?: number, circle?: boolean, corner?: number, points?: number[][], paste?: boolean,
+ *   other_side?: boolean }}
  */
 export function surfacePad(q, turn, at) {
+  const { paste, other_side } = q;
+  return {
+    ...surfaceCopper(q, turn, at),
+    ...(paste === false ? { paste } : {}),
+    ...(other_side ? { other_side } : {}),
+  };
+}
+function surfaceCopper(q, turn, at) {
   if (isRound(q)) return { ...at, w: q.w, h: q.h, circle: true };
   const corner = q.corner ?? (q.shape === 'oval' ? Math.min(q.w, q.h) / 2 : rounded(q));
   if (turn % 90 !== 0) return { ...at, points: turnedCopper(at, q.w, q.h, turn, corner) };

@@ -1,7 +1,7 @@
 // Parts from KiCad footprints (.kicad_mod): pads of any shape, turned and with their holes, as circuit.mjs takes them.
 // A pad is read as a whole board's are (kicad-board.mjs) and made as a clone's are (kicad-pads.mjs), so that one
 // footprint gives the same pads and holes on its own and on a board.
-import { kidOf, kidsOf, notTooLong, opening, padOf, pegOf, sexpr } from './kicad-board.mjs';
+import { kidOf, kidsOf, notTooLong, opening, padsOf, pegOf, sexpr } from './kicad-board.mjs';
 import { isRing, platedPad, surfacePad } from './kicad-pads.mjs';
 import { given, listOf, maybe, named, num, object, optionsGiven, pair, refuse } from './given.mjs';
 import { chip, hole, pad } from './parts.mjs';
@@ -19,15 +19,17 @@ const wordsOf = (p) =>
     .map(written)
     .join(' ');
 
-// A surface or plated pad (KiCad's lists) as fromKicad gives it
-function kicadPad(p, stand) {
-  if (!['smd', 'thru_hole'].includes(p[2]))
+// A surface or plated pad (KiCad's lists) as fromKicad gives it: one, or bare copper on both sides as two
+function kicadPads(p, stand) {
+  if (!['smd', 'thru_hole', 'connect'].includes(p[2]))
     unread(
       `pad "${p[1]}" is of kind "${p[2]}", and a KiCad pad is of kind smd, thru_hole, np_thru_hole or connect`,
       p[2],
     );
-  const q = padOf(p, stand, `fromKicad: pad "${p[1]}"`),
-    { pin, angle } = q,
+  return padsOf(p, stand, `fromKicad: pad "${p[1]}"`).map((q) => kicadPad(p, q));
+}
+function kicadPad(p, q) {
+  const { pin, angle } = q,
     at = { x: q.x, y: q.y },
     turned = `pad "${pin}" is turned ${angle}°`;
   if (q.smd) {
@@ -53,15 +55,16 @@ function kicadPad(p, stand) {
  * SMD pads: { pin, smd: true, x, y, w, h, circle?, corner? } (a pad turned a quarter: its w and h swapped; circle: true
  * for a round one, corner: its corners' radius; copper set off the pad's place is where KiCad draws it), or, turned by
  * any other angle, { pin, smd: true, x, y, points: [[x, y], ...] } (its copper's outline, rounded as KiCad's oval and
- * rounded pads are; its solder paste is the outline drawn in, as a plain pad's). Plated holes:
+ * rounded pads are). KiCad's "connect" pads, copper that takes no solder paste (an edge connector's contacts, the bare
+ * land round a mounting hole), have paste: false, and other_side: true where they are on the side of the board the part
+ * isn't. Plated holes:
  * { pin, x, y, hole, outer }; one that isn't round (oval, rectangular or square copper, a slotted hole, a hole off its
  * pad's centre) has rect: { w, h, offset: [x, y], slot?: [w, h], corner? }: its copper's size, the hole's place from
  * the copper's centre (x, y), a slotted hole's size, and its corners' radius (0 for KiCad's rect, its share of the
  * shorter side for roundrect; none for an oval, whose ends are round).
  * Unplated holes in holes: [{ x, y, d }]; an unplated slot is a round hole as wide as the slot is long, with its own
  * sizes in slot: [w, h].
- * Pads named alike (several GND pads) keep their name. Left out: unnamed pads (mechanical), and KiCad's "connect" pads,
- * copper that takes no solder paste (an edge connector's contacts, the bare land round a mounting hole).
+ * Pads named alike (several GND pads) keep their name. Left out: unnamed pads (mechanical).
  * A footprint cut out of a board's file is read without the turn it had there. One cut from the back comes out turned
  * half a turn from the library's, as fromKicadPcb gives it.
  * Text that isn't a footprint, a KiCad 5 footprint ("(module"), one with nothing on it, a pad with no place, size or
@@ -90,11 +93,11 @@ export function fromKicad(text) {
     holes = [];
   for (const p of kidsOf(root, 'pad')) {
     const [, name, kind] = p;
-    if (!kidOf(p, 'layers') || kind === 'connect') continue; // (connect: copper that takes no paste)
+    if (!kidOf(p, 'layers')) continue;
     if (kind === 'np_thru_hole') {
       const { at, ...peg } = pegOf(p, stand, `fromKicad: pad "${name}"`);
       holes.push(peg); // a locating peg's hole: unplated, nothing to connect
-    } else if (name) pads.push(kicadPad(p, stand)); // (unnamed: mechanical)
+    } else if (name) pads.push(...kicadPads(p, stand)); // (unnamed: mechanical)
   }
   if (!pads.length && !holes.length) unread('the footprint has no pads', opening(text));
   // The courtyard's corners, measured as they are read. (Kept as a list and spread as arguments to find the largest,
@@ -160,10 +163,11 @@ export function footprint(name, data, x, y, o = {}) {
   optionsGiven(what, o);
   const pads = data.pads.map((p) => {
     const hint = String(p.pin);
-    if (p.smd && p.points) return { pin: `pin${p.pin}`, smd: true, hint, x: p.x, y: p.y, points: p.points };
+    const bare = { ...(p.paste === false ? { paste: false } : {}), ...(p.other_side ? { other_side: true } : {}) };
+    if (p.smd && p.points) return { pin: `pin${p.pin}`, smd: true, hint, x: p.x, y: p.y, points: p.points, ...bare };
     if (p.smd) {
       const shape = { ...(p.circle ? { circle: true } : {}), ...(p.corner ? { corner: p.corner } : {}) };
-      return { pin: `pin${p.pin}`, smd: true, hint, x: p.x, y: p.y, w: p.w, h: p.h, ...shape };
+      return { pin: `pin${p.pin}`, smd: true, hint, x: p.x, y: p.y, w: p.w, h: p.h, ...shape, ...bare };
     }
     const slot = p.rect?.slot ?? p.slot;
     const rect =
