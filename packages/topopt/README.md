@@ -695,7 +695,7 @@ const inverter = {                                                  // the force
   loads: [{ at: [0.5, 10], size: [1, 2], force: [10, 0] }], input_spring: 0.268,
   output: { at: [39.5, 10], size: [1, 2], direction: [-1, 0], spring: 0.268 },
 };
-const result = optimise(discretise({ ...inverter, material: { E: 2680, nu: 0.36 }, strain: 0.003 })); // PLA, 0.3%
+const result = optimise(discretise({ ...inverter, material: { E: 2680, nu: 0.36 }, strain: 0.003 })); // PLA by its sheet's edition V2.0, 0.3%
 result.stress; // { peak, limit, strain, strainLimit, within, force, travel, copies, drawn: { peak, surface, at, beside, away, judged, travel, apart, corners, outline, loose } }
 ```
 

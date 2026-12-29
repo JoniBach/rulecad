@@ -155,7 +155,7 @@ import { performance, motorModel, load } from '@rulecad/motors';
 await load(['nema17']);
 
 const drive = performance(motorModel('nema17'), { speed: 300 });
-strength(gearModel({ module: 1, teeth: 18 }), { width: 6, material: { strength: 39, name: 'PLA' }, torque: drive.output.torqueNmm });
+strength(gearModel({ module: 1, teeth: 18 }), { width: 6, material: { strength: 35, name: 'PLA' }, torque: drive.output.torqueNmm });
 ```
 
 | What | Formula | Source |

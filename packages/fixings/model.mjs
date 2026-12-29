@@ -293,8 +293,9 @@ export const DEFAULTS = {
       'barb closes them, in one brief snap: each half reckoned as a springy arm from the end of its slot to the ' +
       "barb's widest point, bent by the whole barb (3 t y / 2L²), the yield strain taken as strength over modulus. " +
       "Past the 70% an annular snap may take (fixings.snap_brief), because the kit's printed pins have taken it: " +
-      "by this sum the fit test's pins A, B and C bent 1.95%, 3.10% and 3.10% in PLA, up to 2.13 times its 1.46%, " +
-      'and clicked through their sockets whole. It is applied to other plastics unchecked',
+      "by this sum the fit test's pins A, B and C bent 1.95%, 3.10% and 3.10% in PLA, up to 2.13 times the " +
+      '1.46% its set gave then, and clicked through their sockets whole. It is applied to other plastics unchecked; ' +
+      'pla has the strain itself (fixings.snap_pin_pla)',
     kind: 'estimate',
     source:
       "The launcher's fit test plate (examples/bench/projects/launcher/objects/fittest, PR #99): 4 mm pins, shaft " +
@@ -304,6 +305,21 @@ export const DEFAULTS = {
       '(examples/bench/projects/benchmarks/MEASURE.md row 40) show which barbs click through without breaking: ' +
       'its 4 mm pins, the default snap pin 4x6 with barbs 0.3, 0.4 and 0.5 mm, bend 2.4%, 3.1% and 3.7%',
     checked: '2026-12-05',
+  },
+  snap_pin_pla: {
+    value: 3.2,
+    unit: '%',
+    rule:
+      "What a snap pin's two halves may strain at their roots in pla, by the same sum as fixings.snap_pin_brief: the " +
+      "strain the kit's printed pins have taken, itself, so that it stays what was tried when pla's data sheet " +
+      'gives another strength or modulus. A strength measured by whoever prints it lowers it, where ' +
+      'fixings.snap_pin_brief gives less',
+    kind: 'estimate',
+    source:
+      "The launcher's fit test plate, as for fixings.snap_pin_brief: its pins B and C bent 3.10% and clicked through " +
+      "whole. The limit is that rule's 2.2 times the yield strain of the sheet pla was read from when they were " +
+      'printed (39 MPa over 2680 MPa, edition V2.0)',
+    checked: '2026-12-29',
   },
   snap_often: {
     value: 0.6,

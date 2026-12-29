@@ -13,8 +13,8 @@
 //
 // A box only gets worse elsewhere as a side grows (the top front beam sags with the width, and the push racks it more
 // as it gets taller), so the largest sizes offered are the largest checked clean, by the create-rulecad test: 2020 at
-// 1400 x 1400 x 600 sways 1.33 mm against 1.62 (its height, 648.5 mm, over 400), 3030 at 800 x 800 x 300 sways 0.81
-// against 0.86. The least are set by the fittings (a 3030 box under 100 mm crowds its brackets) and by standing.
+// 1400 x 1400 x 600 sways 1.33 mm against 1.62 (its height, 648.5 mm, over 400), 3030 at 800 x 800 x 290 sways 0.83
+// against 0.84, its brackets printed in PLA (at 300 mm tall it sways 0.88 against 0.86). The least are set by the fittings (a 3030 box under 100 mm crowds its brackets) and by standing.
 // rise: how much longer an upright is than the inside height (two profile widths, and with blind joins the 18.5 mm
 // the bottom ring rises to clear the feet's tapped ends); its cut length beside the width's and the depth's must be one
 // length or 1 mm apart or more (two cuts at the profile's ±0.5 mm, cad check's frame.cut)
@@ -43,7 +43,7 @@ export const FRAME_PROFILES = {
     join: { kind: 'bracket', fitting: 'printed' },
     feet: 'foot',
     sides: [100, 800],
-    height: [100, 300],
+    height: [100, 290],
     stand: 50,
     rise: 60,
     why: 'printed corner brackets on drop-in nuts, printed feet',

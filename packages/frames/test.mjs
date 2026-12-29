@@ -2500,7 +2500,10 @@ test('a bracket is sized from its load, a brace makes it stiffer, and its finite
   assert.ok(heavy.sized > light.sized && heavy.thickness > light.thickness, 'a heavier load, a thicker leg');
   assert.ok(heavy.margin >= 2, `margin ${heavy.margin}`);
   assert.match(byCode(heavy, 'fitting.size')[0].text, /sized from the load/);
-  assert.match(byCode(light, 'fitting.size')[0].text, /as thin as M5 lets it be, 5 mm/);
+  assert.match(
+    byCode(light, 'fitting.size')[0].text,
+    /sized from the load, 5\.4 mm, then thickened so a length sold fits/,
+  );
   const braced = bracketModel('2020-misumi-hfs5', { brace: true });
   assert.equal(braced.screwAt, light.screwAt, 'the brace keeps the screws where they were');
   assert.ok(braced.pocket > 0);
@@ -3702,12 +3705,12 @@ test("belts: a belt drive's layout on a rail's carriage, its plate, clamp and id
   // the plate: thick enough for the belt 2 mm over the clamp's floor over the carriage (13 + 2 + 3 + 0.25), then a sold
   // M5 length in its slot nuts: 6.4 mm, the belt's middle at 6.4 + 1 + 16 - 1 - 3 = 19.4 mm over the face. Bent at the
   // beam's end by 2 × 25 N at 6.4 / 2 + 13 = 16.2 mm and 0.39 kg × 9.80665 at 22.15 mm: M = 810 + 84.7 = 894.7 N mm over
-  // 40.5 × 6.4² / 6, 3.24 MPa, 12.05 times under PLA's 39 MPa
-  assert.deepEqual([L.plate.thickness, L.height, L.plate.stress, L.plate.margin], [6.4, 19.4, 3.236, 12.052]);
+  // 40.5 × 6.4² / 6, 3.24 MPa, 10.82 times under PLA's 35 MPa
+  assert.deepEqual([L.plate.thickness, L.height, L.plate.stress, L.plate.margin], [6.4, 19.4, 3.236, 10.816]);
   // the clamp: two M3x8 into the carriage's tapped holes, 3.2 mm in (steel's least 3 mm and a 0.2 mm layer more, so a
   // counterbore floor printed to the nearest layer never leaves it short; within their 3.5 mm): 8 - 3.2 = 4.8 mm under
   // each head, at least the 3 mm thread's diameter. 7 teeth each end; its teeth shear at 25 / (7 × 1 × 6) = 0.595 MPa
-  // against half PLA's 39 MPa, 32.8 times over
+  // against half PLA's 35 MPa, 29.4 times over
   assert.deepEqual(
     [
       L.clamp.mesh,
@@ -3716,7 +3719,7 @@ test("belts: a belt drive's layout on a rail's carriage, its plate, clamp and id
       L.clamp.stress,
       L.clamp.margin,
     ],
-    [7, [8, 8], [4.8, 4.8], 0.595, 32.76],
+    [7, [8, 8], [4.8, 4.8], 0.595, 29.4],
   );
   // and with an MGN12C on a 16-tooth pulley, where steel's least exactly was what the fasten check read as just short
   {
@@ -4275,10 +4278,10 @@ test("printable profiles: each worked out from its slot family's nuts and the pr
   //   ends: an M5 insert needs 6.5 + 2 x 2.6 + 2 x 0.42 = 12.54 > 12.15; M4 needs 5.7 + 2 x 2.1 + 0.84 = 10.74: M4, at 0, -7.85 / 2
   //   hold at 100 N: along the slot 6 + 2 x 2 = 10; the wall pushed out by 50 N, 7.85 - 3.95 = 3.9 below the seat:
   //   6 x 50 x 3.9 / (10 x 4.62^2) = 5.482 MPa; the lip's root 2 + 2.33 = 4.33 thick, 0.38 out: 6 x 50 x 0.38 / (10 x 4.33^2) = 0.608 MPa
-  //   lying down, the lips lie in the layers and bend along them (PLA 39 MPa); the walls stand up through the layers and
-  //   their bending stress runs up them, across the layers: pla.strength_z, 35 MPa (Bambu's sheet)
-  //   lips 39 / 0.608 = 64 times; walls 35 / 5.482 = 6.38 times: the wall governs, 638 N (at 39 MPa it would read 711 N;
-  //   a plastic with no strength_z would take PRINTED_DEFAULTS.across of its strength, 0.6 x 39 = 23.4 MPa, 427 N)
+  //   lying down, the lips lie in the layers and bend along them (PLA 35 MPa); the walls stand up through the layers and
+  //   their bending stress runs up them, across the layers: pla.strength_z, 31 MPa (Bambu's sheet)
+  //   lips 35 / 0.608 = 58 times; walls 31 / 5.482 = 5.66 times: the wall governs, 566 N (at 35 MPa it would read 638 N;
+  //   a plastic with no strength_z would take PRINTED_DEFAULTS.across of its strength, 0.6 x 35 = 21 MPa, 383 N)
   //   PETG gives 23 MPa across its layers (strength_z): 23 / 5.482 = 4.20 times, 420 N
   const { slot, profile, values } = printedProfile(20),
     r = (k) => slot.rules[k].value;
@@ -4300,16 +4303,16 @@ test("printable profiles: each worked out from its slot family's nuts and the pr
     [11, 4.62, 12.15, 'M4', [0, -3.925]],
   );
   const wallStress = (6 * 50 * 3.9) / (10 * 4.62 ** 2);
-  assert.ok(Math.abs(values.hold - (100 * 35) / wallStress) < 0.5, `hold ${values.hold}`);
+  assert.ok(Math.abs(values.hold - (100 * 31) / wallStress) < 0.5, `hold ${values.hold}`);
   assert.ok(
     Math.abs(printedProfile(20, { material: 'petg' }).values.hold - (100 * 23) / wallStress) < 0.5,
     'PETG: its own strength across its layers',
   );
   assert.match(
     slot.rules.lip_thickness.rule,
-    /hold 638\.51 N in pla, 6\.38 times that pull, the side walls the weaker: /,
+    /hold 565\.53 N in pla, 5\.66 times that pull, the side walls the weaker: /,
   );
-  assert.match(slot.rules.lip_thickness.rule, /bend across them at 35 MPa/);
+  assert.match(slot.rules.lip_thickness.rule, /bend across them at 31 MPa/);
   assert.deepEqual(
     [
       profile.rules.slot_top.value,
@@ -4393,9 +4396,9 @@ test('a 240 mm printed 2020 beam prints lying down with no support, takes a boug
   assert.ok(b.mass > 50 && b.mass < 70, `${b.mass} g`);
   assert.equal(byCode(b, 'beam.mass')[0].refs.kind, 'estimate');
   assert.equal(b.figures.inertiaX.kind, 'estimate');
-  assert.equal(b.material.modulus, 2680);
-  // designed to carry the strength along its layers over the margin: 39 / 2 x I / c
-  assert.ok(Math.abs(b.printed.design - (19.5 * sec.inertiaX) / sec.reach[0]) < 0.01);
+  assert.equal(b.material.modulus, 2580);
+  // designed to carry the strength along its layers over the margin: 35 / 2 x I / c
+  assert.ok(Math.abs(b.printed.design - (17.5 * sec.inertiaX) / sec.reach[0]) < 0.01);
   // tapped ends become M4 heat-set inserts, the cut list's square cuts no operation of a print
   assert.deepEqual(
     [b.ends.a, b.ends.b],
@@ -4406,13 +4409,13 @@ test('a 240 mm printed 2020 beam prints lying down with no support, takes a boug
   );
   assert.deepEqual(b.ops, []);
   assert.ok(byCode(b, 'beam.end').every((f) => f.level === 'pass'));
-  // the slot's hold on the beam is the profile's: its walls, upright as it lies, bend across the layers at pla.strength_z 35 MPa
+  // the slot's hold on the beam is the profile's: its walls, upright as it lies, bend across the layers at pla.strength_z 31 MPa
   assert.equal(byCode(b, 'beam.slot')[0].level, 'pass');
   assert.ok(
     Math.abs(b.printed.slots[0].hold - frames.printedProfile(20).values.hold) < 1e-6 &&
       b.printed.slots[0].governs === 'wall',
   );
-  assert.deepEqual([byCode(b, 'beam.slot')[0].values.lip, byCode(b, 'beam.slot')[0].values.wall], [39, 35]);
+  assert.deepEqual([byCode(b, 'beam.slot')[0].values.lip, byCode(b, 'beam.slot')[0].values.wall], [35, 31]);
   // as it prints: on its bottom face along x, the slot on top (a 1 mm slab across the top at mid-length is 20 x 10 less the 6.1 opening)
   const g = frames.printedBeam(b),
     bb = jscad.measurements.measureBoundingBox(g);
@@ -4446,21 +4449,21 @@ test('a printed beam stands or lies as it says, and is refused by name where it 
     printable(al).map((f) => `${f.level} ${f.rule}`),
     ['fail slot_front', 'fail slot_back', 'fail lip_angle', 'fail floor_width'],
   );
-  // standing up it prints, exact, and bends across its layers: at pla.strength_z, 35 MPa, its maker's sheet's figure
+  // standing up it prints, exact, and bends across its layers: at pla.strength_z, 31 MPa, its maker's sheet's figure
   const st = beamModel('2020-misumi-hfs5', { length: 200, printed: { pose: 'standing' } });
   assert.deepEqual(
     printable(st).map((f) => f.level),
     ['pass'],
   );
-  assert.equal(st.printed.strength, 35);
+  assert.equal(st.printed.strength, 31);
   assert.equal(st.printed.strengthKind, 'spec');
-  assert.equal(st.material.modulus, 2160);
-  // its lips, standing up, bend in the section, which is the layer: along the layers, at 39 MPa, not across them at 35.
-  // A 100 N pull stresses each lip's root 15 MPa, so they hold 39 / 15 = 2.6 times it, 260 N
+  assert.equal(st.material.modulus, 2060);
+  // its lips, standing up, bend in the section, which is the layer: along the layers, at 35 MPa, not across them at 31.
+  // A 100 N pull stresses each lip's root 15 MPa, so they hold 35 / 15 = 2.333 times it, 233 N
   for (const f of byCode(st, 'beam.slot')) {
     assert.deepEqual(
       [f.level, f.values.lip, f.values.wall, f.values.stress, f.values.margin],
-      ['pass', 39, 39, 15, 2.6],
+      ['pass', 35, 35, 15, 2.333],
     );
     assert.match(f.text, /along its layers, standing up: the section is the layer/);
   }
@@ -4628,15 +4631,15 @@ test('a 400 mm printed 2020 is spliced in two: a keyed lap that prints lying dow
   // its axis; under the slot's floor (y 2.15) less two lines: y = min((2.15 - 10) / 2, 2.15 - 0.84 - 5.73) = -4.42, its
   // seat's foot 4.42 + 4.05 = 8.47 down, 1.53 over the bed (M5's 10 mm seat would reach under the bed's two lines).
   // An M4 x 16 from the seat (2.2 deep) reaches 2.2 + 16 = 18.2 of the 20, so the nut's pocket is 20 - 18.2 + 3.2 = 5 deep.
-  // One screw across the cut, the thinner half 10 - 0.1 - 5 = 4.9 mm thick, plastic at pla.strength_z 35 MPa across its
-  //   layers: bearing 4 x 4.9 x 35 = 686 N; torn out to the bed, e = 10 - 4.42 - 4.6 / 2 = 3.28 mm, two planes at
-  //   35 / root 3: 2 x 3.28 x 4.9 x 20.21 = 649.9 N, the least
+  // One screw across the cut, the thinner half 10 - 0.1 - 5 = 4.9 mm thick, plastic at pla.strength_z 31 MPa across its
+  //   layers: bearing 4 x 4.9 x 31 = 607.6 N; torn out to the bed, e = 10 - 4.42 - 4.6 / 2 = 3.28 mm, two planes at
+  //   31 / root 3: 2 x 3.28 x 4.9 x 17.9 = 575.7 N, the least
   const [sc] = s.screws,
     st = s.findings[2].values,
     e = 10 - 4.418 - 2.3;
   assert.deepEqual([sc.thread, sc.length, sc.head, sc.pocket], ['M4', 16, 'button', 5]);
   assert.ok(
-    Math.abs(st.bearing - 4 * 4.9 * 35) < 0.05 && Math.abs(st.per - (2 * e * 4.9 * 35) / Math.sqrt(3)) < 0.5,
+    Math.abs(st.bearing - 4 * 4.9 * 31) < 0.05 && Math.abs(st.per - (2 * e * 4.9 * 31) / Math.sqrt(3)) < 0.5,
     `per screw ${st.per}`,
   );
   // the couple: per x arm; the joint carries the least of it and each half's section, and passes twice the moment given
@@ -4679,7 +4682,7 @@ test('a 400 mm printed 2020 is spliced in two: a keyed lap that prints lying dow
   assert.ok(full.capacity < 0.55 * full.need);
   assert.match(
     f.text,
-    /a splice carries about half what the beam does: give the moment the frame puts there \(moment\), up to 6\.\d+ N·m/,
+    /a splice carries about half what the beam does: give the moment the frame puts there \(moment\), up to 5\.\d+ N·m/,
   );
   // a smaller moment: the shortest lap does, placed the same way
   const easy = frames.spliceModel(b, { moment: 2000 });
@@ -4709,7 +4712,7 @@ test('a 400 mm printed 2020 is spliced in two: a keyed lap that prints lying dow
   // halves of 256 leaves a lap of 2 x 256 - 470 = 42 mm at most; grown from 40 in lines of 0.42, the longest is 41.68.
   // In PETG (petg.strength_z 23 MPa) its screws tear out at 2 x 3.28 x 4.9 x 23 / root 3 = 427.1 N each, and sit
   // 2.5 x 4 = 10 mm in from each end of it, 21.68 apart: 427.1 N x 21.68 = 9.26 N·m, so 4.63 N·m with the margin.
-  // (In PLA, at 35 MPa across its layers, the screws outlast the halves' sections, so the halves govern there.)
+  // (In PLA, at 31 MPa across its layers, the screws outlast the halves' sections, so the halves govern there.)
   assert.throws(
     () =>
       frames.spliceModel(beamModel('2020-printed', { length: 470, printed: true, ends: 'tapped', material: 'petg' }), {
@@ -4725,8 +4728,8 @@ test('a 400 mm printed 2020 is spliced in two: a keyed lap that prints lying dow
 });
 
 test("a splice's strength is the least of its halves' sections and its screws: a solid bar by the textbook", () => {
-  // a solid 20 x 20 PLA bar (infill 1), 400 mm: whole, Z = b h^2 / 6 = 20 x 20^2 / 6 = 1333 mm^3, 52 N·m at 39 MPa.
-  // Over the lap each half is 10 less half the 0.2 fit wide: Z = 9.9 x 20^2 / 6 = 660 mm^3, 25.74 N·m. At each end of
+  // a solid 20 x 20 PLA bar (infill 1), 400 mm: whole, Z = b h^2 / 6 = 20 x 20^2 / 6 = 1333 mm^3, 46.7 N·m at 35 MPa.
+  // Over the lap each half is 10 less half the 0.2 fit wide: Z = 9.9 x 20^2 / 6 = 660 mm^3, 23.1 N·m. At each end of
   // the lap that half carries the whole moment alone, so the joint can carry no more than that, however many screws
   const bar = beamModel(profileModel('profile-bar', { width: 20, height: 20 }), {
     length: 400,
@@ -4741,19 +4744,19 @@ test("a splice's strength is the least of its halves' sections and its screws: a
   // 2.8 x root 2 = 3.96 right across the half. Half a: its head's seat, 10 across and 2.8 deep from its face, a teardrop
   // from -5 to 7.07, so 9.9 - 2.8 = 7.1 wide from -5 to -2.8 and from 3.96 to 7.07, 9.9 wide beyond. By rectangles:
   //   A = 9.9 x 5 + 7.1 x 2.2 + 7.1 x 3.11 + 9.9 x 2.93 = 116.2 mm², centroid -0.54, I = 5920 mm⁴,
-  //   Z = 5920 / (10 + 0.54) = 561.7 mm³ (against 660 between the screws), 21.9 N·m at 39 MPa.
+  //   Z = 5920 / (10 + 0.54) = 561.7 mm³ (against 660 between the screws), 19.7 N·m at 35 MPa.
   // Half b: its nut's pocket 5.9 deep and 9.35 across the corners, -4.68 to 4.68: 9.9 - 5.9 = 4 wide there, Z = 600.2 mm³
   relClose(s.halves.a.net, 561.7, 0.01, 'half a at its first screw');
   relClose(s.halves.b.net, 600.2, 0.01, 'half b at its first screw');
-  relClose(st.a, 39 * 561.7, 0.01, 'half a carries');
+  relClose(st.a, 35 * 561.7, 0.01, 'half a carries');
   // the screws were made to carry what the halves do (the less of that and what is asked); the halves govern
   assert.ok(s.couple >= Math.min(st.a, st.b) - 1e-6);
   assert.equal(s.capacity, Math.min(st.a, st.b));
   assert.equal(s.findings[2].level, 'fail');
   assert.ok(Math.abs(s.capacity / s.need - 561.7 / 1333) < 0.03, `${s.capacity} of ${s.need}`);
-  // a moment within half of it passes: 10 N·m given, 20 N·m with the margin, under 21.9
-  assert.equal(frames.spliceModel(bar, { moment: 10000 }).findings[2].level, 'pass');
-  assert.equal(frames.spliceModel(bar, { moment: 13000 }).findings[2].level, 'fail');
+  // a moment within half of it passes: 9 N·m given, 18 N·m with the margin, under 19.7
+  assert.equal(frames.spliceModel(bar, { moment: 9000 }).findings[2].level, 'pass');
+  assert.equal(frames.spliceModel(bar, { moment: 12000 }).findings[2].level, 'fail');
   assert.throws(
     () => frames.printedSection(bar.profile, { holes: [[0, 1, 2]] }),
     /holes is a list of \[x0, x1, y0, y1\] boxes taken out of the section in mm/,
@@ -5553,10 +5556,10 @@ test("slot nuts for a 10 mm slot from a second maker (#308): Motedis' B-type rol
   assert.equal(bracketModel('4040-bosch-l').thread, 'M8');
   // An MGN7's M2 screws on a 2020: no M2 slot nut is sold, so the rail asks for the printed carrier strip by name. A nut
   // a hole, 13 at its 15 mm pitch: 189 mm long. Each nut holds what the plastic over it takes in shear before it punches
-  // through: PLA's 39 MPa over √3 = 22.517 MPa, round the nut's 4 mm flats (perimeter 2√3 × 4 = 13.856 mm), 2.9 mm deep
-  // (the slot's roof at 3.2, less its 0.1 mm rise to a 4 mm flat, #393, less the carrier's top 0.2): 22.517 × 13.856 ×
-  // 2.9 = 904.8 N. An MGN7C pulled off at its whole 1240 N static rating hangs on the two screws under its 22.5 mm
-  // length (15 mm apart): 620 N each, 1.46 times under that
+  // through: PLA's 35 MPa over √3 = 20.207 MPa, round the nut's 4 mm flats (perimeter 2√3 × 4 = 13.856 mm), 2.9 mm deep
+  // (the slot's roof at 3.2, less its 0.1 mm rise to a 4 mm flat, #393, less the carrier's top 0.2): 20.207 × 13.856 ×
+  // 2.9 = 812.0 N. An MGN7C pulled off at its whole 1240 N static rating hangs on the two screws under its 22.5 mm
+  // length (15 mm apart): 620 N each, 1.31 times under that
   const m7 = railModel('rail-mgn7', { length: 200 }),
     g7 = guideFit(m7, '2020-misumi-hfs5', { from: 100, beam: 400, nut: 'printed' });
   assert.deepEqual(
@@ -5569,11 +5572,11 @@ test("slot nuts for a 10 mm slot from a second maker (#308): Motedis' B-type rol
   const hold = g7.findings[1].values.hold;
   relClose(
     hold,
-    (39 / Math.sqrt(3)) * 2 * Math.sqrt(3) * 4 * 2.9,
+    (35 / Math.sqrt(3)) * 2 * Math.sqrt(3) * 4 * 2.9,
     0.001,
     'each nut punches through 2.9 mm of PLA round its flats',
   );
-  assert.ok(Math.abs(hold / (1240 / 2) - 1.46) < 0.01);
+  assert.ok(Math.abs(hold / (1240 / 2) - 1.31) < 0.01);
   const strip = g7.findings[1];
   assert.equal(strip.code, 'guide.fit');
   assert.deepEqual(
@@ -5582,7 +5585,7 @@ test("slot nuts for a 10 mm slot from a second maker (#308): Motedis' B-type rol
   );
   relClose(strip.values.grams, 9.14, 0.001, "the carrier strip's grams");
   assert.match(strip.text, /^its 13 M2 screws go into hex nuts in a printed carrier strip in slot-6-misumi/);
-  assert.match(strip.text, /189 mm long, 9\.14 g, slid in from the beam's end; each nut holds about 905 N/);
+  assert.match(strip.text, /189 mm long, 9\.14 g, slid in from the beam's end; each nut holds about 812 N/);
   relClose(g7.carrier.grams, (g7.carrier.volume * 1.24) / 1000, 0.001, "grams from its volume at PLA's 1.24 g/cm³");
   // an MGN15's M3 on MISUMI's 4040 the same way; and where no carrier fits the slot, it fails by name with why
   assert.equal(

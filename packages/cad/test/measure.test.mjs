@@ -840,7 +840,7 @@ export function main (v) {
         fs.existsSync(own(n)) &&
         JSON.stringify(JSON.parse(fs.readFileSync(own(n), 'utf8')).rules[k]) !== JSON.stringify(kitRule(n, k));
     // refused by name, with what would be accepted, and nothing written: a diameter given for a clearance, and a strength
-    // across the layers above PLA's 39 MPa along them
+    // across the layers above PLA's 35 MPa along them
     cad.refused(
       /x1c\.pin_press is from 0 to 0\.3 mm: how much smaller a hole is drawn than the pin it grips, .* \(got 3\)/,
       'measured',
@@ -855,7 +855,7 @@ export function main (v) {
       'x1c.snap_clearance=0',
     );
     cad.refused(
-      /pla\.strength_z is above 0 and no more than pla\.strength, 39 MPa: a print holds less across its layers than along them/,
+      /pla\.strength_z is above 0 and no more than pla\.strength, 35 MPa: a print holds less across its layers than along them/,
       'measured',
       'home/coupon',
       'pla.strength_z=45',
@@ -881,7 +881,7 @@ export function main (v) {
     assert.match(out, /x1c\.magnet_glue: measured 0\.15 mm, predicted 0\.1/);
     assert.match(out, /x1c\.magnet_crush: measured 0\.3 mm, predicted 0\.2/);
     assert.match(out, /x1c\.snap_barb: measured 0\.5 mm, predicted 0\.4 \(barb 0\.4, the default\)/);
-    assert.match(out, /pla\.strength_z: measured 21\.5 MPa, predicted 35 \(spec\)/);
+    assert.match(out, /pla\.strength_z: measured 21\.5 MPa, predicted 31 \(spec\)/);
     // in the workspace's copies of the printer's and the plastic's sets, each measured, dated, from the coupon
     const x1c = JSON.parse(fs.readFileSync(own('x1c'), 'utf8')).rules,
       pla = JSON.parse(fs.readFileSync(own('pla'), 'utf8')).rules,
@@ -901,7 +901,7 @@ export function main (v) {
     }
     assert.deepEqual([pla.strength_z.value, pla.strength_z.unit, pla.strength_z.kind], [21.5, 'MPa', 'measured']);
     assert.match(pla.strength_z.rule, /across its printed layers: the pull bolt/);
-    assert.equal(pla.strength.value, 39, 'the strength along the layers is untouched');
+    assert.equal(pla.strength.value, 35, 'the strength along the layers is untouched');
     // and the plate is drawn from them: the dowel's press hole 3 + 0.1 - 0.1 = 3 mm, the magnet's pocket 8 + 0.1 - 0.05 = 8.05 mm
     const after = drawn();
     assert.equal(hole(after), 3);
@@ -1173,22 +1173,22 @@ test("cad measured from the beam coupon: its sag becomes the modulus a printed b
       f.find((x) => x.code === 'beam.coupon' && x.refs.beam === id && x.predict.name === `${id}.${what}`);
     const before = check();
     // Hand calculation: a beam on two bars 220 mm apart, 2 kg at its middle: sag = F L³ / (48 E I), F = 2 x 9.80665 = 19.613 N.
-    // k1 printed lying down in PLA: E 2680 MPa (pla.modulus), I its printed section's (2805.31 mm⁴ from 3 walls and 40%
-    // infill): 19.613 x 220³ / (48 x 2680 x 2805.31) = 0.5787 mm. It breaks where M = S Z: the stress a kilogram at the
+    // k1 printed lying down in PLA: E 2580 MPa (pla.modulus), I its printed section's (2805.31 mm⁴ from 3 walls and 40%
+    // infill): 19.613 x 220³ / (48 x 2580 x 2805.31) = 0.6011 mm. It breaks where M = S Z: the stress a kilogram at the
     // middle causes is (9.80665 x 220 / 4) / Z = 539.4 / 364.3 = 1.48 MPa (Z = I / 7.7 mm to its furthest fibre); so at
-    // (39 - its own weight's 0.027) / 1.48 = 26.3 kg. k2 stands, so across its layers: E 2160, S 35 (pla.strength_z),
-    // (35 - 0.027) / 1.48 = 23.6 kg.
+    // (35 - its own weight's 0.027) / 1.48 = 23.6 kg. k2 stands, so across its layers: E 2060, S 31 (pla.strength_z),
+    // (31 - 0.027) / 1.48 = 20.9 kg.
     const s1 = coupon(before, 'k1', 'sag'),
       b1 = coupon(before, 'k1', 'break'),
       s2 = coupon(before, 'k2', 'sag'),
       b2 = coupon(before, 'k2', 'break');
     const I = s1.values.inertia,
-      hand = (19.613 * 220 ** 3) / (48 * 2680 * I);
+      hand = (19.613 * 220 ** 3) / (48 * 2580 * I);
     assert.ok(Math.abs(I - 2805.31) < 1, `I ${I}`);
     assert.ok(Math.abs(s1.predict.value - hand) < 0.002, `${s1.predict.value} against ${hand}`);
-    assert.ok(Math.abs(s2.predict.value - (19.613 * 220 ** 3) / (48 * 2160 * I)) < 0.002);
+    assert.ok(Math.abs(s2.predict.value - (19.613 * 220 ** 3) / (48 * 2060 * I)) < 0.002);
     assert.ok(
-      Math.abs(b1.predict.value - 26.33) < 0.1 && Math.abs(b2.predict.value - (35 - 0.027) / 1.48) < 0.1,
+      Math.abs(b1.predict.value - (35 - 0.027) / 1.48) < 0.1 && Math.abs(b2.predict.value - (31 - 0.027) / 1.48) < 0.1,
       `${b1.predict.value} ${b2.predict.value}`,
     );
     assert.deepEqual(
@@ -1199,7 +1199,7 @@ test("cad measured from the beam coupon: its sag becomes the modulus a printed b
       s1.text,
       /^k1 is the beam coupon, printed lying down, across 220 mm between k1\.bottom@10 and k1\.bottom@230/,
     );
-    assert.match(s1.text, /: 2 kg at k1\.bottom@50% sags it 0\.579 mm, /);
+    assert.match(s1.text, /: 2 kg at k1\.bottom@50% sags it 0\.601 mm, /);
     assert.match(
       s1.text,
       /cad measured benchmarks\/beam-test k1\.sag=<mm>, and the modulus goes to pla\.beam_modulus$/,
@@ -1207,11 +1207,11 @@ test("cad measured from the beam coupon: its sag becomes the modulus a printed b
     assert.ok(!before.some((x) => x.level === 'fail'), JSON.stringify(before.filter((x) => x.level === 'fail')));
     // written back: a sag of 0.7 mm on k1 and a break at 12 kg on k2
     const out = cad('measured', 'benchmarks/beam-test', 'k1.sag=0.7', 'k2.break=12');
-    assert.match(out, /k1\.sag: measured 0\.7 mm, predicted 0\.579/);
+    assert.match(out, /k1\.sag: measured 0\.7 mm, predicted 0\.601/);
     const rules = JSON.parse(fs.readFileSync(path.join(ws, 'rules/pla.json'), 'utf8')).rules,
       today = new Date().toISOString().slice(0, 10);
-    // the modulus scales as the sag: 2680 x 0.5787 / 0.7; the strength is its stress at 12 kg: 0.027 + 1.48 x 12
-    assert.equal(rules.beam_modulus.value, Number(((2680 * s1.predict.coupon.sag) / 0.7).toPrecision(4)));
+    // the modulus scales as the sag: 2580 x 0.6011 / 0.7; the strength is its stress at 12 kg: 0.027 + 1.48 x 12
+    assert.equal(rules.beam_modulus.value, Number(((2580 * s1.predict.coupon.sag) / 0.7).toPrecision(4)));
     assert.equal(
       rules.beam_strength_z.value,
       Number((b2.predict.coupon.self + b2.predict.coupon.perKg * 12).toPrecision(4)),
@@ -1224,7 +1224,7 @@ test("cad measured from the beam coupon: its sag becomes the modulus a printed b
     assert.match(rules.beam_modulus.rule, /^The modulus a printed beam of PLA bends at, printed lying down/);
     assert.match(
       rules.beam_modulus.source,
-      /0\.7 mm sag of k1 under 2 kg at k1\.bottom@50%, across 220 mm, against 0\.579 mm at 2680 MPa/,
+      /0\.7 mm sag of k1 under 2 kg at k1\.bottom@50%, across 220 mm, against 0\.601 mm at 2580 MPa/,
     );
     assert.match(
       rules.beam_strength_z.rule,
@@ -1250,7 +1250,7 @@ test("cad measured from the beam coupon: its sag becomes the modulus a printed b
     );
     // refused by name: a sag of nothing
     cad.refused(/k1\.sag: a sag is above 0/, 'measured', 'benchmarks/beam-test', 'k1.sag=0');
-    assert.match(cad('history', 'benchmarks/beam-test'), /k1\.sag: measured 0\.7 mm, predicted 0\.579/);
+    assert.match(cad('history', 'benchmarks/beam-test'), /k1\.sag: measured 0\.7 mm, predicted 0\.601/);
   } finally {
     done();
   }

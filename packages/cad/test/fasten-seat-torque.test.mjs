@@ -15,16 +15,16 @@ test('fasten.seat: a cap screw on PLA given 0.45, 0.6, 0.9 and 1.1 times what it
   const { ws, done } = workspace();
   try {
     const { write, check } = fastened(ws);
-    // By hand: an M3 cap head on PLA (35 MPa, pla.strength_z) bears on its 5.07 mm face round its 3.5 mm hole,
-    // 10.57 mm², taking about 370 N; T = K d F = 0.2 × 3 mm × 370 N is 0.222 N m, and half that 0.11 N m rounded down.
+    // By hand: an M3 cap head on PLA (31 MPa, pla.strength_z) bears on its 5.07 mm face round its 3.5 mm hole,
+    // 10.57 mm², taking about 328 N; T = K d F = 0.2 × 3 mm × 328 N is 0.197 N m, and half that 0.09 N m rounded down.
     // Into a steel nut (a trap) nothing else holds the torque lower.
     write({ base: { end: 'trap' } });
     let r = check();
     const free = r.of('fasten.seat')[0];
     assert.equal(free.level, 'pass', free.text);
     const takes = free.values.torque;
-    assert.ok(Math.abs(takes - 0.222) < 0.002, `the seat takes ${takes} N m`);
-    // each share of what the seat takes, to the hundredth of a N m: 0.1, 0.13, 0.2 and 0.25 N m
+    assert.ok(Math.abs(takes - 0.197) < 0.002, `the seat takes ${takes} N m`);
+    // each share of what the seat takes, to the hundredth of a N m: 0.09, 0.12, 0.18 and 0.22 N m
     // and at each, fixings' seating() of the same head on the same plastic gives the same verdict (issue #751: it
     // keeps the margin cad keeps, so a caller of the library is told what cad check tells)
     const at = (share) => {
@@ -50,22 +50,22 @@ test('fasten.seat: a cap screw on PLA given 0.45, 0.6, 0.9 and 1.1 times what it
       ['warn'],
       seat.map((x) => x.text).join('\n'),
     );
-    assert.match(seat[0].text, /tighten to 0\.11 N m at most/);
+    assert.match(seat[0].text, /tighten to 0\.09 N m at most/);
     seat = at(0.9);
     assert.deepEqual(
       seat.map((x) => x.level),
       ['warn'],
       seat.map((x) => x.text).join('\n'),
     );
-    assert.deepEqual([seat[0].code, seat[0].level, seat[0].values.limit], ['fasten.seat', 'warn', 35]);
-    relClose(seat[0].values.pressure, 31.4, 0.02, 'the pressure under the head');
-    assert.match(seat[0].text, /at 0\.2 N m the screw clamps with 333\.3 N, 31\.\d MPa under the head on pla/);
+    assert.deepEqual([seat[0].code, seat[0].level, seat[0].values.limit], ['fasten.seat', 'warn', 31]);
+    relClose(seat[0].values.pressure, 28.3, 0.02, 'the pressure under the head');
+    assert.match(seat[0].text, /at 0\.18 N m the screw clamps with 300 N, 28\.\d MPa under the head on pla/);
     assert.match(seat[0].text, /so the head may crush the plastic under it as it is done up\./);
     assert.match(
       seat[0].text,
-      /The seat takes 3[67]\d N, a tightening of 0\.22 N m, so tighten to 0\.11 N m at most, half that/,
+      /The seat takes 3[23]\d N, a tightening of 0\.2 N m, so tighten to 0\.09 N m at most, half that/,
     );
-    assert.equal(seat[0].values.most, 0.11);
+    assert.equal(seat[0].values.most, 0.09);
     // the washer brings it under half its strength, and is named
     assert.match(
       seat[0].text,
@@ -77,14 +77,14 @@ test('fasten.seat: a cap screw on PLA given 0.45, 0.6, 0.9 and 1.1 times what it
       ['fail'],
       seat.map((x) => x.text).join('\n'),
     );
-    // the washer brings 1.1 times under half its strength, and is named as such (by hand: 417 N on the M3 washer's
-    // 28.9 mm², 14.4 MPa)
+    // the washer brings 1.1 times under half its strength, and is named as such (by hand: 367 N on the M3 washer's
+    // 28.9 mm², 12.7 MPa)
     assert.match(
       seat[0].text,
-      /The M3 washer, 7 mm across, brings it to 14\.\d MPa, under half its strength: give "washer": true$/,
+      /The M3 washer, 7 mm across, brings it to 12\.\d MPa, under half its strength: give "washer": true$/,
     );
     // the most it names passes its own check
-    write({ base: { end: 'trap' }, fasten: { torque: 0.11 } });
+    write({ base: { end: 'trap' }, fasten: { torque: 0.09 } });
     r = check();
     assert.deepEqual(
       r.of('fasten.seat').map((x) => x.level),

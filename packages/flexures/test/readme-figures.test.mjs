@@ -14,7 +14,7 @@ import plaRules from '@rulecad/rules/pla.json' with { type: 'json' };
 
 const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n'),
   has = (s) => assert.ok(readme.includes(s), `the README should read: ${s}`);
-// the README's PLA: the kit's rule set through flexureMaterial, as the README builds it (a limit of 0.97%)
+// the README's PLA: the kit's rule set through flexureMaterial, as the README builds it (a limit of 0.90%)
 const pla = f.flexureMaterial({
   modulus: plaRules.rules.modulus.value,
   strength: plaRules.rules.strength.value,
@@ -67,6 +67,11 @@ test("the README's linkages, amplifiers and bistables table is the code's, each 
   has(
     `with \`base: 10\` the frame gives ${shallow.give.toFixed(3)} mm, the strip bows\n${x2(shallow.rise)} mm and ${x2(shallow.snap.force)} N switches it, at ${x2(shallow.strain * 100)}% and ${x1(shallow.grams)} g.`,
   );
+});
+
+test("the README's constant-force leaf pushes as hard as it says, at three lines and at six", () => {
+  const force = (lines) => f.constantForceModel({ leaf: 40, width: 8, thickness: 0.42 * lines }, pla).flat.force;
+  has(`${x1(force(3))} N at three lines (1.26 mm) on a 40 mm leaf 8 mm wide in PLA, ${force(6).toFixed(0)} N at six`);
 });
 
 test("the README's waterbomb weighs what the model says, in TPU", () => {

@@ -198,7 +198,8 @@ test('a hub pressed on a shaft gives the same finding, wall and stress however i
   for (const [level, wall, { motor, ...drawn }] of [
     ['fail', 0.54, { ...round, outside: 2.9 }],
     ['fail', 0.54, { ...round, outside: 2.9, sides: 36, bore: 4.73 }],
-    ['pass', 5.64, round],
+    // (0.17 mm of press: PLA takes 35 MPa, and the 0.18 mm of the first would stretch even this wall to 35.6)
+    ['pass', 5.64, { ...round, bore: 4.73 }],
     ['pass', 5.47, { ...flatted, bore: 5.06, flat: 2.03 }],
     ['fail', 1.01, { ...flatted, bore: 4.98, flat: 1.99, outside: 3.5 }],
   ]) {
