@@ -10,16 +10,16 @@ bump: minor
   figures and the softer corner could go unsaid. It now pushes at every corner that ties, to 0.01 mm, and gives the
   worst. The figure is the same wherever the outline begins, whichever way round it runs, mirrored or turned (#1127).
 - **A mechanism that passed this check can now warn or fail**, where the corner left out was the softer one. The figure
-  never goes down. A part with two such corners reads some tenths more, and a round one can read nearly twice as much.
-  Trap the part across the plane with a guide or a bridge, or stiffen what holds it.
+  never goes down. A round part has many corners that tie: one tried read 1.65 to 2.95 mm by how finely it was drawn,
+  and reads 2.95 mm each time now. Trap the part across the plane with a guide or a bridge, or stiffen what holds it.
 - `at`, in the finding, is the corner that gave the figure. Where two give the same, it is the one to the left, then the
   lower.
 
 ### Figures that moved
 
 - The kit's own key (`mechanisms/key` in the bench): 0.70 mm out of the plane, and was 0.56 mm. It warned before and
-  warns still. Four parts of the bench's unfinished designs, which
-  failed before and fail still, read up to 0.03 mm more.
+  warns still. Four parts of the bench's unfinished designs, which failed before and fail still, read up to 0.03 mm
+  more.
 
 ### Printed sizes that moved
 
