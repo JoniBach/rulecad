@@ -579,18 +579,7 @@
     },
     "bench/benchmarks/shoulder-pip": {
       "slow": true,
-      "findings": [
-        {
-          "code": "inplace.support",
-          "level": "fail",
-          "reason": "nine tips start in mid-air at z 8.3 mm, in the stepped planets, and printed in place no support can come out from between the parts: the one-print shoulder is not printable as drawn until those undersides are slanted (a follow-up)"
-        },
-        {
-          "code": "print.island",
-          "level": "warn",
-          "reason": "the same nine tips starting in mid-air at z 8.3 mm, in the stepped planets (see its inplace.support failure)"
-        }
-      ]
+      "findings": []
     },
     "bench/benchmarks/shoulder-pip-housing": {
       "findings": []
@@ -599,13 +588,7 @@
       "findings": []
     },
     "bench/benchmarks/shoulder-pip-planet": {
-      "findings": [
-        {
-          "code": "print.island",
-          "level": "warn",
-          "reason": "twelve tips start in mid-air at z 8.3 mm in the stepped planet, the part the print-in-place shoulder's failure comes from; not yet slanted"
-        }
-      ]
+      "findings": []
     },
     "bench/benchmarks/shoulder-pip-sun": {
       "findings": []
@@ -951,7 +934,7 @@
         {
           "code": "lamina.solver",
           "level": "warn",
-          "reason": "the beam solver doesn't settle at one of 25 steps from rest to drawn: the in-line springs' shapes are hard on it; the launcher is marked in progress (launcher README) and redrawing it is the next version's work"
+          "reason": "the beam solver doesn't settle at two of 25 steps from rest to drawn and one of 25 from drawn to cocked: the in-line springs' shapes are hard on it; the launcher is marked in progress (launcher README) and redrawing it is the next version's work"
         },
         {
           "code": "print.bridge",
@@ -1151,11 +1134,6 @@
           "code": "lamina.rigid",
           "level": "warn",
           "reason": "the latch's frame has an arm under 3 mm tied on at one end; the latch doesn't work yet (mechanisms README)"
-        },
-        {
-          "code": "lamina.solver",
-          "level": "warn",
-          "reason": "the beam solver doesn't settle at one of 25 steps from rest to pressed; the latch doesn't work yet (mechanisms README)"
         },
         {
           "code": "print.pieces",

@@ -781,7 +781,7 @@ The findings, each with its code, the levels it is given at, and what to do when
 | `lamina.jam` | fail | A driver jams on a follower: it meets a face too steep to push aside. | A gentler face, or less friction. |
 | `lamina.joint` | refused | A joint is given wrong: a kind it does not know, a body that is not there. | Give the joint as the message says. |
 | `lamina.limit` | info | The strain limit is for a flexure bent and held: fatigue and creep are not modelled. | For many cycles or a steady load, keep the strain well under the limit. |
-| `lamina.manifold` | refused | Lamina mechanisms need manifold-3d: its 2D geometry is what the checks trust. | npm install manifold-3d in the workspace. |
+| `lamina.manifold` | refused | Lamina mechanisms need manifold-3d, version 4: its 2D geometry is what the checks trust. | npm install manifold-3d@4 in the workspace. |
 | `lamina.model` | info | A flexure whose strain is not from its own model: one that turns on a pin (its strain from the physics), or one of your own (not checked). | Nothing to do; give a kind the kit has to have it checked. |
 | `lamina.module` | refused | A module to place is not given as { ground, bodies, joints, ports }. | Give the module as the message says. |
 | `lamina.peak` | pass, info, fail | Each flexure's real peak strain, by finite elements: the flexure and a band of each body it meets, laid on a grid of squares, held beyond the band at its root and pushed at its tip to the travel it reaches. A peak at a square inside corner fails: the strain there has no bound, and it is where a print yields. A spiral spring's hub, or a body turning about its own middle, is not a push along a line: it says so (info), and its strain is the model's. | Round the inside corner, or thin the flexure. |
@@ -794,7 +794,7 @@ The findings, each with its code, the levels it is given at, and what to do when
 | `lamina.room` | pass, info, warn, fail | In every frame, planned and as the physics moved it, the shot included, nothing that moves runs into the frame deeper than half the gap (a flexure where it is anchored aside). With the physics off, each flexure is checked in the planned frames, bent as the kinematic model draws it: what it runs into there is a warning, and a clear run is information, since that bend is an estimate. | Cut more room in the frame where the finding says. |
 | `lamina.seat` | pass, info, fail | Each curve's end flare and run on lie inside its body (a seat added where they would not); one hanging out of a frame drawn as it is fails. | Fill the body out there, or move the end in. |
 | `lamina.sequence` | pass, fail | Nothing runs into anything in any state or on the way through the sequence. | Move the parts apart, or change the states. |
-| `lamina.shape` | refused | A shape is not a 2D shape, a prism standing on the bed, or a loop of [x, y]. | Give the shape as the message says. |
+| `lamina.shape` | refused | A shape is not a 2D shape, a prism standing on the bed, or a loop of [x, y], or a corner of it is not a finite number. | Give the shape as the message says. |
 | `lamina.solver` | warn, fail | A step of the physics the beam solver did not settle, even taken again in smaller steps, warns: the force and shapes there are its best try. Where a hold (`lamina.held`), a flexure's most strain (`lamina.beams`) or the start of the shot (`lamina.fire`) rests on such a step, it fails. | Smaller steps, or a stiffer design that settles. |
 | `lamina.state` | refused | A state gives a joint something that is not a number, or names a joint that is not there. | Give each joint in a state as mm or degrees. |
 | `lamina.stop` | pass, fail | Something hard stops each flexure before its strain limit, scaled by its finite-element peak (swept from rest, so a stop that is jumped over does not count). | Add a stop before the limit. |
@@ -805,7 +805,7 @@ The findings, each with its code, the levels it is given at, and what to do when
 It returns the printed `parts` (`body`, the drawing extruded, after an optional `finish` for 3D work such as holes
 through it, and any `loose` parts), the `findings`, the `energy` in each state, and `frames` along the sequence with
 the flexures drawn bent, for an animation. A design that returns it is checked by `cad check`, and `cad animate`
-plays its sequence. The plane's geometry is manifold-3d's (Clipper2): JSCAD's 2D booleans are not robust enough for
+plays its sequence. The plane's geometry is manifold-3d's (version 4): JSCAD's 2D booleans are not robust enough for
 clearance checks a tenth of a millimetre fine.
 
 The launcher's flat action is a worked example (examples/bench/projects/launcher/objects/flat.js): a pusher on a

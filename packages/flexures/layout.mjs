@@ -19,6 +19,7 @@ import {
   subtract,
   grow,
   shrink,
+  rounded,
   area,
   apart,
   moved,
@@ -56,7 +57,7 @@ function placed(n, j, place, height, material) {
   let shape = moved(place, flat(KINDS[kind].shape(params)));
   // A flexure given rounds has every inside corner rounded to that radius, wherever its parts meet (a round meeting
   // a tapered beam, a beam meeting a block): grown by it, then shrunk
-  if (params.fillet > 0 && kind !== 'curve') shape = shrink(grow(shape, params.fillet), params.fillet, 'Round'); // (a curve has no corners of its own, and rounding it whole would close the gaps between its loops)
+  if (params.fillet > 0 && kind !== 'curve') shape = rounded(shape, params.fillet); // (a curve has no corners of its own, and rounding it whole would close the gaps between its loops)
   let model = models[kind](params, material);
   const p = ports(kind, params);
   let leafy = KINDS[kind].leafLike;
@@ -133,7 +134,7 @@ function roundsInto({ parts, joints, spec }) {
         touch = intersect(F, grow(B, TOUCH)),
         near = intersect(B, grow(F, r * 3));
       if (area(touch) <= AREA) continue;
-      F = union([F, intersect(subtract(shrink(grow(union([F, near]), r), r, 'Round'), B), grow(touch, r * 1.2))]);
+      F = union([F, intersect(subtract(rounded(union([F, near]), r), B), grow(touch, r * 1.2))]);
     }
     parts[n].shape = F;
   }
@@ -164,9 +165,9 @@ function seatEnd({ parts, spec, gap }, n, j, [end, b, t], { p, r, into }) {
   const S = union([B, seat]),
     fill =
       blend > 0
-        ? apart(
-            intersect(subtract(shrink(grow(S, blend), blend, 'Round'), S), intersect(grow(seat, blend * 2), behind)),
-          ).filter((a) => area(intersect(a, grow(seat, 0.05))) > AREA)
+        ? apart(intersect(subtract(rounded(S, blend), S), intersect(grow(seat, blend * 2), behind))).filter(
+            (a) => area(intersect(a, grow(seat, 0.05))) > AREA,
+          )
         : []; // (only the rounds against the seat: not what rounding the whole body would fill elsewhere)
   parts[b].shape = shrink(grow(union([S, ...fill]), 0.01), 0.01); // (closed by a hair: where the seat and its rounds meet edge on, no crack between them)
   return { end: theEnd, seat: { joint: n, end, body: b, at: c, added: area(out) } };
@@ -275,15 +276,14 @@ function treeOf({ spec, parts, joints }) {
  */
 export function layOut(mech) {
   const { spec } = mech;
-  // round: the inside corners of the frame and the bodies rounded to this radius (grown by it, then shrunk), so no thin
-  // arm meets its body at a square corner
-  const rounded = (a) => (spec.round > 0 ? shrink(grow(a, spec.round), spec.round, 'Round') : a);
+  // round: the inside corners of the frame and the bodies rounded to this radius, so no thin arm meets its body at a
+  // square corner
   const parts = {
-    ground: { kind: 'ground', shape: spec.groundRounded ? all(spec.ground) : rounded(all(spec.ground)) },
+    ground: { kind: 'ground', shape: spec.groundRounded ? all(spec.ground) : rounded(all(spec.ground), spec.round) },
   }; // (a flooded frame isn't rounded again: its pockets are the moving parts' room, rounded already by the clearance)
   for (const [n, s] of Object.entries(spec.bodies || {})) {
     if (parts[n]) refuse('lamina.body', `"${n}" is used twice`, { field: `bodies.${n}`, got: n });
-    parts[n] = { kind: 'body', shape: rounded(all(s)) };
+    parts[n] = { kind: 'body', shape: rounded(all(s), spec.round) };
   }
   mech.parts = parts;
   mech.joints = jointsOf(mech);

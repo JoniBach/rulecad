@@ -163,7 +163,7 @@ console.log(faults.map((f) => `${f.code ?? ''} ${f.text}`).join('\n'));
 
 ## Engines
 
-Designs get `v.ops` (union, subtract, intersect). They are Manifold's (faster, watertight; `npm install manifold-3d`)
+Designs get `v.ops` (union, subtract, intersect). They are Manifold's (faster, watertight; `npm install manifold-3d@4`)
 with `"engine": "manifold"` in the object's JSON, `CAD_ENGINE=manifold` for one run, or `"engine": "manifold"` in
 cad.config.json for the workspace (a new workspace has it, and manifold-3d in its package.json); JSCAD's otherwise.
 
