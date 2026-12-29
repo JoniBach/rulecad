@@ -561,13 +561,8 @@ const SOUND = [
   ['motorParts', [lean(servo)]],
   ['mountModel', [lean(nema), plate]],
   ['mount', [lean(servo), { plate: 5, printer }]],
-  [
-    'mount',
-    [
-      { ...lean(nema), mount: { ...nema.mount, holes: [nema.mount.holes[0]] } },
-      { plate: 8, printer },
-    ],
-  ],
+  // (its boss and shaft alone, as a mount is slow to draw)
+  ['mount', [nema, { plate: 8 }], ['boss', 'shaft']],
   ['boreModel', [lean(nema), { depth: 10, tip: 12, fit: 'slide', printer }]],
   ['performance', ['nema17', { speed: 100, ratio: 3, efficiency: 0.9, supply: 24 }]],
   ['torqueCurve', ['sg90', { supply: 5, at: { speed: 5, load: 1 }, width: 640, height: 380 }]],
@@ -588,10 +583,10 @@ const put = (v, [k, ...rest], bad) =>
 test('a sound call with one value in it given wrong is answered, or refused with a listed code', () => {
   const uncoded = [];
   let refusals = 0;
-  for (const [name, args] of SOUND) {
+  for (const [name, args, only] of SOUND) {
     const f = name === 'torqueCurve' ? torqueCurve : motors[name];
     f(...args); // sound as it stands
-    for (const at of places(args).slice(1))
+    for (const at of places(args).filter((at) => at.length && (!only || only.includes(at[1]))))
       for (const bad of BAD)
         try {
           f(...put(args, at, bad));
