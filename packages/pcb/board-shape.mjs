@@ -117,7 +117,10 @@ export function inside(points, x, y) {
   given('inside', 'y', y, num);
   return insidePoints(points, { x, y });
 }
-// The same with nothing checked, for the board checks, which ask it of every corner of every pad
+/**
+ * The same with nothing checked, for the board checks, which ask it of every corner of every pad.
+ * @param {{ x: number, y: number }[]} points @param {number} x @param {number} y @returns {boolean}
+ */
 export const within = (points, x, y) => insidePoints(points, { x, y });
 // How far the point is from the nearest side of the outline (a closed list of points), in mm
 export function toEdge(points, x, y) {

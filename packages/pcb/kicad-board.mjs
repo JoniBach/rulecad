@@ -19,9 +19,15 @@ export function notTooLong(text, what) {
       got: opening(text),
     });
 }
-// The start of a file's text: what a refusal carries of it, which may be a file of many megabytes
+/**
+ * The start of a file's text: what a refusal carries of it, which may be a file of many megabytes.
+ * @template T @param {T} text @returns {T | string}
+ */
 export const opening = (text) => (typeof text === 'string' ? text.slice(0, 80) : text);
-// The same limit, and that it is text at all, for a reader whose own refusals do not say so
+/**
+ * The same limit, and that it is text at all, for a reader whose own refusals do not say so.
+ * @param {unknown} text @param {string} what what the text is, in words
+ */
 export function isText(text, what) {
   if (typeof text !== 'string')
     refuse('pcb.input', `${what} is text (got ${shown(text)})`, { field: 'text', got: text });

@@ -6,7 +6,7 @@ import { refuse } from '@rulecad/fea';
 import { isNum, shown } from '@rulecad/fixings/internal';
 export { refuse, isNum, shown };
 
-/** What an error says, whatever was thrown. @param {any} e @returns {string} */
+/** What an error says, whatever was thrown. @param {unknown} e @returns {string} */
 export const reason = (e) => String(e?.message ?? e);
 
 /**
@@ -73,7 +73,7 @@ export const triple = {
 };
 /** A point, { x, y }. @type {Shape} */
 export const point = object({ x: num, y: num }, 'a point, { x, y }');
-/** @param {any} v @returns {boolean} */
+/** @param {unknown} v @returns {boolean} */
 export const isPoint = (v) => isObject(v) && isNum(v.x) && isNum(v.y);
 /** A point, or a list of them. @type {Shape} */
 export const pointOrPoints = { is: 'a point, { x, y }, or a list of them', ok: (v) => [v].flat().every(isPoint) };
@@ -103,9 +103,10 @@ function wrong(field, v, shape) {
 /**
  * Refuses an argument, or a value inside it, that is not what the function reads there. (It looks first and refuses
  * after, however deep the value was: a stack keeps ten calls, and the design's own line is to be among them)
+ * @template T
  * @param {string} what the function, or what the message starts with
- * @param {string} field the argument's name @param {any} v what it was given @param {Shape} shape
- * @returns {any} v
+ * @param {string} field the argument's name @param {T} v what it was given @param {Shape} shape
+ * @returns {T} v
  */
 export function given(what, field, v, shape) {
   const bad = wrong(field, v, shape);
@@ -118,11 +119,15 @@ export function given(what, field, v, shape) {
 }
 /**
  * A rule set's figures as a function reads them: each named one a number.
- * @param {string} what @param {string} field @param {any} v the rule set's values @param {string} names in one string
+ * @template T @param {string} what @param {string} field @param {T} v the rule set's values
+ * @param {string} names in one string @returns {T} v
  */
 export const figures = (what, field, v, names) =>
   given(what, field, v, object(Object.fromEntries(names.split(' ').map((n) => [n, num])), "a rule set's figures"));
-/** Options: an object, or left out. @param {string} what @param {any} o @param {Record<string, Shape>} [fields] */
+/**
+ * Options: an object, or left out.
+ * @template T @param {string} what @param {T} o @param {Record<string, Shape>} [fields] @returns {T} o
+ */
 export const optionsGiven = (what, o, fields = {}) => given(what, 'o', o, object(fields, 'an object of options'));
 
 // ---------- the shapes the functions share ----------
@@ -289,7 +294,7 @@ const smtpad = (e) =>
 /**
  * Refuses what is not a board's Circuit JSON (render's): a list of elements, a pcb_board among them where the function
  * reads one (board: false where it does not), each element with what pcb reads of its type.
- * @param {string} what @param {any} json @param {{ board?: boolean, field?: string }} [o] @returns {object[]} json
+ * @param {string} what @param {object[]} json @param {{ board?: boolean, field?: string }} [o] @returns {object[]} json
  */
 export function circuitGiven(what, json, { board = true, field = 'json' } = {}) {
   given(
@@ -309,7 +314,7 @@ export function circuitGiven(what, json, { board = true, field = 'json' } = {}) 
   });
   return json;
 }
-/** A clone's source, { circuit, arranged }, or nothing. @param {string} what @param {any} source */
+/** A clone's source, { circuit, arranged }, or nothing. @template T @param {string} what @param {T} source @returns {T} */
 export const sourceGiven = (what, source) => given(what, 'source', source, maybe(SOURCE));
 // (its parts are read where it has an outline to hold them against)
 const SOURCE = object(

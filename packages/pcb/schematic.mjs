@@ -4,7 +4,13 @@ import { symbols } from 'schematic-symbols';
 import { SUB } from './board-basics.mjs';
 import { refuse, whole } from './given.mjs';
 
-// A part's port names, in pad order: a switch's pin1 and pin2, a diode's cathode and anode by its pads (diodePorts), a chip's pins by label
+/**
+ * A part's port names, in pad order: a switch's pin1 and pin2, a diode's cathode and anode by its pads (diodePorts), a
+ * chip's pins by label.
+ * @param {{ ftype: string, pads?: object[], sch?: object }} part @param {object[]} pads its pads
+ * @param {string} field where the board has the part, for a refusal: board.parts[0]
+ * @returns {{ name: string, n: number, hints: string[] }[]}
+ */
 export function portNames(part, pads, field) {
   if (part.ftype === 'simple_diode') return diodePorts(part, pads, field);
   return (part.pads || pads).map((p) => {

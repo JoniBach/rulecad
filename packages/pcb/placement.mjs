@@ -32,7 +32,11 @@ const PLACED = object(
   { x: num, y: num, rotation: num, pads: listOf(object({ x: num, y: num }, 'a pad, { x, y }'), 'a list of pads') },
   "a circuit's part",
 );
-// The same with nothing checked, for a part of a circuit that has been
+/**
+ * The same with nothing checked, for a part of a circuit that has been.
+ * @param {{ x: number, y: number, rotation: number, layer?: string, pads: { x: number, y: number }[] }} part
+ * @returns {{ x: number, y: number, bx: number, by: number }[]}
+ */
 export function onBoard(part) {
   const m = part.layer === 'bottom' ? -1 : 1,
     t = (part.rotation * Math.PI) / 180,

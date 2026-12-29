@@ -15,6 +15,9 @@ import { figures, given, listOf, maybe, named, num, object, refuse } from './giv
  * is the layout row; the matrix column comes from lining every row up with the widest one: each row's keys take, in
  * order, the columns whose positions they are closest to (so a row with fewer keys leaves the columns it has no key
  * for).
+ * @param {{ index: number, x: number, y: number, u?: number, label?: string }[]} layout the keys
+ * @param {number} pitch the width of a key of 1 unit, in mm
+ * @returns {{ r: number, c: number, x: number, y: number, u: number, n: number, label: string }[]}
  */
 export function fromLayout(layout, pitch) {
   given(

@@ -149,7 +149,11 @@ export function viaHoleGaps(json, o = {}) {
   });
   return holeGaps(json, o);
 }
-// The same with nothing checked, for the repairs and the checks, which measure a board they have built or checked
+/**
+ * The same with nothing checked, for the repairs and the checks, which measure a board they have built or checked.
+ * @param {object[]} json @param {{ all?: boolean, under?: number }} [o]
+ * @returns {{ via: object, gap: number, at: { x: number, y: number }, kept: boolean, trace: object, seg: number }[]}
+ */
 export function holeGaps(json, { all = false, under = Infinity } = {}) {
   const nets = traceNets(json);
   const traceOf = new Map(json.filter((e) => e.type === 'pcb_trace').map((t) => [t.pcb_trace_id, t]));
