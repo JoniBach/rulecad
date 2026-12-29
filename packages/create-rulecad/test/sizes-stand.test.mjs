@@ -28,7 +28,8 @@ test('the standing bound refuses a box that would tip, by name, and offers the d
     refusal([200, 900, 281], '2020-misumi-hfs5'),
     /^--size 200x900x281 in 2020-misumi-hfs5 would tip over: 281 mm tall on a 200 mm side, a 20 N push at its top tips it over its feet \(cad check fails frame\.tip\)\. Its height may be at most twice the narrower side less 120 mm, here 280 mm; or make the narrower side at least 200\.5 mm$/,
   );
-  // the review's boxes that tipped: 2020 50 x 50 x 600 (at 1.0 N empty), 3030 100 x 100 x 290 (about 13.5 N with its load)
+  // the review's boxes that tipped: 2020 50 x 50 x 600 (at 1.0 N empty), 3030 100 x 100 x 300 (13.5 N
+  // with its load; asked for here at 290, the tallest offered)
   assert.match(refusal([50, 50, 600], '2020-misumi-hfs5'), /would tip over/);
   assert.match(refusal([100, 100, 290], '3030-misumi-hfs6'), /would tip over/);
   // every corner offered is offered
