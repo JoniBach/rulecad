@@ -247,9 +247,9 @@ are here (a test holds this table to them):
 |---|---|---|
 | Force on the 40 mm crank | 4.6 N (95% a stage) | the ratio |
 | Teeth, worst stage (the second's pinion, module 1.25, 6 mm wide) | 13.9 MPa by Lewis, 2.5× under PLA's 35 MPa; 20.6 MPa by finite elements (1.7×) | `strength`, `toothStress` |
-| The pawl's click over each tooth | 5.1 N to lift it, 3.2 N at the rim | `ratchetModel` |
-| The pawl's strain at a tooth's height | 0.69%, under the 0.97% a PLA flexure may see | `ratchetModel` |
-| The pawl holding | 50 N end-on; it buckles at 97 N free-ended (1.9×) | Euler |
+| The pawl's click over each tooth | 4.9 N to lift it, 3.1 N at the rim | `ratchetModel` |
+| The pawl's strain at a tooth's height | 0.69%, under the 0.90% a PLA flexure may see | `ratchetModel` |
+| The pawl holding | 50 N end-on; it buckles at 94 N free-ended (1.9×) | Euler |
 | The pawl's post | 2 MPa at its foot under that 50 N | bending, 12 × 16 mm |
 | Material | 88 g of PLA: frame 23.7, spool shaft 41.4, middle shaft 12.9, crank 3.1 and arm 5.8, pawl 1.1 | `cad check gears/tensioner` |
 

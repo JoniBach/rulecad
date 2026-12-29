@@ -25,8 +25,9 @@ bump: minor
 - What the printed slots' lips hold in PLA is worked out again: `slot-3-printed-1515` 702 N (it was 793),
   `slot-6-printed-2020` 566 N (639), `slot-8-printed-3030` 1036 N (1170) and `slot-8-printed-4040` 3016 N (3405).
 
-No size in a rule set moves. A part whose size is worked out from PLA's strength or stiffness can come out thicker: the
-notes of fixings and frames list what moved there.
+No size in a rule set moves. A part whose size is worked out from PLA's strength or stiffness can come out different, most
+often thicker: the notes of fixings and frames list what moved there. A layout `cad optimise` finds under a limit such as
+`pla.strength / 3` comes out a little heavier. One found for a set volume keeps its shape.
 
 Upgrading: a workspace keeps its own copy of the set, so nothing changes in it until you take the new one. `npx cad rules
 check` names the four figures, and `npx cad rules update pla` takes them. Then check your PLA designs again. If one newly

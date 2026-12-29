@@ -135,7 +135,7 @@ test('optimising a problem: cad optimise draws it and caches it, a design builds
       }),
     );
     const light = cad('optimise', 'beam/light');
-    const peak = light.match(/peak stress [\d.]+ MPa, the limit 13 MPa(.*)\n/);
+    const peak = light.match(/peak stress [\d.]+ MPa, the limit 11\.7 MPa(.*)\n/);
     assert.ok(peak, light);
     if (peak[1])
       assert.match(
