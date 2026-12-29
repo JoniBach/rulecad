@@ -17,6 +17,9 @@ bump: minor
   - `rail`, a rail jig's: the rail it centres, which `guide.jig` told you to write.
 - A generated frame's `join` takes `nut`, the slot nuts of its printed fittings, as its page said and as the frame
   always read it. `cad check` refused it.
+- A drag chain's end (`"kind": "drag-chain-end"`) can be written in an assembly at all. Its `holes` are pairs,
+  `[[x, y], ...]` in mm from the bracket's middle, but the file's form took only plain numbers, so every one was
+  refused. A castor plate's `holes` are still its two spacings, `[x, y]`.
 
 A misspelt field is still refused, by its name. Upgrading: nothing to change. If you took one of these fields out of a
 plate to have it checked, run `cad plates` again.

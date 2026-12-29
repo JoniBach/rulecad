@@ -1130,8 +1130,21 @@ test("cad check takes the plates cad plates writes of the bench's belt axis and 
         // (as guide.jig says to write it, for the rail)
         { id: 'jig', fitting: { kind: 'rail-jig', profile: '2020-misumi-hfs5', rail: 'rail-mgn7' }, at: 'x1.top@375' },
         { id: 'shoe', fitting: { kind: 'slider', profile: '2020-misumi-hfs5', mode: 'in' }, at: 'x1.bottom@100' },
+        {
+          id: 'chain',
+          fitting: {
+            kind: 'drag-chain-end',
+            profile: '2020-misumi-hfs5',
+            holes: [
+              [-6, 0],
+              [6, 0],
+            ],
+            screw: 'M3',
+          },
+          at: 'x1.front@200',
+        },
       ],
-      fits: [{ a: ['jig', 'shoe'], b: 'x1', fastens: true, overlap: 'allowed' }],
+      fits: [{ a: ['jig', 'shoe', 'chain'], b: 'x1', fastens: true, overlap: 'allowed' }],
       guides: [
         { kind: 'rail', rail: 'rail-mgn7', on: 'x1.top', from: 100, length: 200, nut: 'printed' },
         { kind: 'wheels', wheel: 'v-wheel-solid', on: 'x2.top', from: 50, length: 300 },
@@ -1149,6 +1162,7 @@ test("cad check takes the plates cad plates writes of the bench's belt axis and 
       'belt-clamp',
       'belt-idler',
       'belt-plate',
+      'drag-chain-end',
       'nut-carrier',
       'rail-jig',
       'slider',
