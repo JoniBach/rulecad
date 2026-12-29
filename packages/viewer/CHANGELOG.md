@@ -2,6 +2,12 @@
 
 What changed in each release, for someone upgrading a workspace.
 
+## 0.9.1: three 0.188
+
+### Changed
+
+- Uses `three` 0.188, from 0.187. No printed size changes.
+
 ## 0.9.0: the build page lists each plastic apart, and what is not printed
 
 ### Added

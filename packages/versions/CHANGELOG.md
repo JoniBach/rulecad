@@ -8,6 +8,12 @@ this package). That rule is for printed parts; the package's own version follows
 every rulecad package is for now ([STABILITY.md](https://github.com/JoniBach/rulecad/blob/main/STABILITY.md)): a patch
 only fixes faults, and a minor may change what it offers.
 
+## 0.5.1: follows @rulecad/variables 0.10.0
+
+### Changed
+
+- Takes @rulecad/variables 0.10.0.
+
 ## 0.5.0: homepage on the docs site; compare names what a snapshot lacks; the package ships its CHANGELOG.md; a written stability policy
 
 ### Changed
