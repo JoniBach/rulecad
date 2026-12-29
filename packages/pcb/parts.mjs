@@ -117,6 +117,12 @@ export function mountHole(thread, x, y, o = {}) {
   const figure = MOUNT_FITS[fit],
     own = o.set?.[figure],
     ruled = m.figures[figure]?.value;
+  if (own != null && !(isNum(own) && own > 0))
+    refuse(
+      'pcb.input',
+      `${what}: set.${figure} is the hole's diameter for ${m.thread}, in mm, above 0 (got ${whole(own)})`,
+      { field: `set.${figure}`, got: own },
+    );
   let d;
   if (o.d != null) {
     if (!(isNum(o.d) && o.d > 0))
@@ -132,7 +138,7 @@ export function mountHole(thread, x, y, o = {}) {
       );
     d = o.d;
   } else {
-    d = isNum(own) ? own : ruled;
+    d = own ?? ruled;
     if (typeof d !== 'number')
       refuse('pcb.name', `${what}: ${m.thread} has no ${figure} in its rule set (${m.set}): give the hole as d`, {
         field: 'fit',

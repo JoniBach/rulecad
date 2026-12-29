@@ -146,7 +146,8 @@ export const MODEL = object(
   "a part's 3D model",
 );
 
-const HOLE = object({ x: num, y: num, d: num }, 'a hole, { x, y, d }');
+// (d is held where the function reads it: a rule set cad clone wrote before may hold an unplated slot with none)
+const HOLE = (reads) => object({ x: num, y: num, ...(reads ? { d: num } : {}) }, 'a hole, { x, y, d }');
 const PINS = listOf(word, "a list of pins (['U1.3', 'C4.1'])");
 const TRACK = object({ a: point, b: point, width: num, layer: word }, 'a track');
 const VIA = object({ x: num, y: num, pad: num, hole: num }, 'a via');
@@ -183,10 +184,11 @@ export const PLACEMENT = listOf(
 /**
  * A circuit, as fromKicadPcb reads one: each value held to its kind where it is given, and given where the function
  * reads it. part, pad and all: what the function reads of each part, of each pad and of the circuit itself, by name.
- * @param {{ part?: string, pad?: string | ((pad: any) => string), all?: string, kept?: string }} reads
+ * @param {{ part?: string, pad?: string | ((pad: any) => string), all?: string, kept?: string, drills?: boolean }} reads
+ *   drills: whether it reads the size of the unplated holes
  * @returns {Shape}
  */
-export function circuitWith({ part = '', pad = '', all = '', kept }) {
+export function circuitWith({ part = '', pad = '', all = '', kept, drills = false }) {
   const pads = {
     pin: named,
     x: num,
@@ -208,7 +210,7 @@ export function circuitWith({ part = '', pad = '', all = '', kept }) {
     y: num,
     rotation: num,
     pads: listOf(padShape, 'a list of pads'),
-    holes: listOf(HOLE),
+    holes: listOf(HOLE(drills)),
     model: object({}, 'a model'),
   };
   const fields = {
@@ -217,7 +219,7 @@ export function circuitWith({ part = '', pad = '', all = '', kept }) {
     planes: mapOf(listOf(word), 'the planes by net, { GND: [layers] }'),
     outline: POINTS,
     cutouts: listOf(POINTS),
-    holes: listOf(HOLE),
+    holes: listOf(HOLE(drills)),
     placement: PLACEMENT,
     routing: object({
       tracks: maybe(listOf(object({ a: point, b: point, width: num, layer: maybe(word) }, 'a track'))),
@@ -231,6 +233,38 @@ export function circuitWith({ part = '', pad = '', all = '', kept }) {
   };
   return object(needing(fields, all), 'a circuit, as fromKicadPcb reads one');
 }
+
+// A point of a routed track: on a layer, as wide as the track is there, or where a via takes it to another
+/** @type {Shape} */
+const STEP = {
+  ...object({}, "a track's point, { route_type, x, y, width, layer }"),
+  fields: (q) => ({
+    x: num,
+    y: num,
+    route_type: oneOf('wire', 'via'),
+    ...(q.route_type === 'wire' ? { width: above0, layer: word } : {}),
+  }),
+};
+/** What a route function gives back: each connection's track, its points in turn, and its vias. @type {Shape} */
+export const ROUTED = object(
+  {
+    traces: listOf(
+      object(
+        {
+          route: listOf(STEP, 'a list of points'),
+          source_trace_id: maybe(named),
+          vias: listOf(
+            object({ x: num, y: num, hole_diameter: above0, outer_diameter: above0 }, 'a via'),
+            'a list of vias',
+          ),
+        },
+        'a track, { route, source_trace_id, vias }',
+      ),
+      'a list of tracks',
+    ),
+  },
+  'an object, { traces }',
+);
 
 // The elements of a board's Circuit JSON that pcb reads, each by its type, with what it reads of them. (A hole or a pad
 // with no size, or one that is NaN, is not refused: the checks find it, and say so)
@@ -263,6 +297,8 @@ export const POUR = object(
   },
   "a plane's copper",
 );
+// (a part's model, and where render puts it)
+const PLACED_MODEL = { ...MODEL, fields: { ...MODEL.fields, x: SIZE, y: SIZE, rotation: SIZE } };
 const ELEMENTS = {
   pcb_board: { center: at, width: real, height: real, outline: maybe(listOf(at, 'a list of points', 3)) },
   pcb_component: { center: at, width: real, height: real },
@@ -279,7 +315,7 @@ const ELEMENTS = {
     connected_source_net_ids: maybe(listOf(word)),
   },
   source_net: { name: maybe(named) },
-  cad_component: { rulecad_model: maybe(MODEL) },
+  cad_component: { rulecad_model: maybe(PLACED_MODEL) },
 };
 // (a pad's copper: a polygon by its points, a circle by its radius, any other by its sides)
 const smtpad = (e) =>

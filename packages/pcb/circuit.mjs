@@ -55,7 +55,7 @@
 //            the turn)
 // All positions are in mm, in the board's own frame. A part on the bottom is seen from above: mirrored in x.
 import { fp } from '@tscircuit/footprinter';
-import { func, leftOut, optionsGiven, reason, refuse } from './given.mjs';
+import { ROUTED, func, given, leftOut, optionsGiven, reason, refuse } from './given.mjs';
 import { defaultRouter } from './router.mjs';
 import {
   FAB_MINIMUMS,
@@ -91,6 +91,27 @@ function standard(part, i) {
       { field: `board.parts[${i}].footprint`, got: part.footprint, cause: e },
     );
   }
+}
+
+// Copper of any shape, by its corners on the board: them, the box round them and its centre
+function copperOf(poly) {
+  const xs = poly.map((q) => q.x),
+    ys = poly.map((q) => q.y);
+  return {
+    poly,
+    w: Math.max(...xs) - Math.min(...xs),
+    h: Math.max(...ys) - Math.min(...ys),
+    cx: (Math.max(...xs) + Math.min(...xs)) / 2,
+    cy: (Math.max(...ys) + Math.min(...ys)) / 2,
+  };
+}
+// A standard footprint's surface pad where its part is (at, size: the part's): a rectangle, a circle (a ball grid's) or
+// copper of any shape (sot89's tab), which gives its corners alone, so its tracks join it at the middle of its box
+function surface(e, at, size) {
+  if (e.shape === 'circle') return { ...at(e.x, e.y), circle: true, w: 2 * e.radius, h: 2 * e.radius };
+  if (e.shape !== 'polygon') return { ...at(e.x, e.y), ...size(e.width, e.height) };
+  const copper = copperOf(e.points.map((q) => at(q.x, q.y)));
+  return { x: copper.cx, y: copper.cy, ...copper };
 }
 
 export async function circuitJson(board, o = {}) {
@@ -147,13 +168,7 @@ export async function circuitJson(board, o = {}) {
           .filter((e) => e.type === 'pcb_smtpad' || e.type === 'pcb_plated_hole')
           .map((e) =>
             e.type === 'pcb_smtpad'
-              ? {
-                  smd: true,
-                  pin: `pin${e.port_hints[0]}`,
-                  hint: e.port_hints[0],
-                  ...at(e.x, e.y),
-                  ...size(e.width, e.height),
-                }
+              ? { smd: true, pin: `pin${e.port_hints[0]}`, hint: e.port_hints[0], ...surface(e, at, size) }
               : {
                   pin: `pin${e.port_hints[0]}`,
                   hint: e.port_hints[0],
@@ -164,21 +179,11 @@ export async function circuitJson(board, o = {}) {
                     Math.max(e.rect_pad_width ?? e.outer_width ?? 0, e.rect_pad_height ?? e.outer_height ?? 0),
                 },
           )
-      : part.pads.map((p) => {
-          if (!p.points) return { ...p, ...at(p.x, p.y), ...(p.smd ? size(p.w, p.h) : {}) };
-          const poly = p.points.map(([x, y]) => at(x, y)),
-            xs = poly.map((q) => q.x),
-            ys = poly.map((q) => q.y);
-          return {
-            ...p,
-            ...at(p.x, p.y),
-            poly,
-            w: Math.max(...xs) - Math.min(...xs),
-            h: Math.max(...ys) - Math.min(...ys),
-            cx: (Math.max(...xs) + Math.min(...xs)) / 2,
-            cy: (Math.max(...ys) + Math.min(...ys)) / 2,
-          };
-        });
+      : part.pads.map((p) =>
+          p.points
+            ? { ...p, ...at(p.x, p.y), ...copperOf(p.points.map(([x, y]) => at(x, y))) }
+            : { ...p, ...at(p.x, p.y), ...(p.smd ? size(p.w, p.h) : {}) },
+        );
     const names = portNames(part, pads, `board.parts[${nth}]`);
     const sourcePorts = pads.map((p, i) =>
       add('source_port', {
@@ -630,7 +635,12 @@ export async function circuitJson(board, o = {}) {
         field: 'board.autoroute',
         got: board.autoroute,
       });
-    const routed = await route(out, toRoute, board);
+    const routed = given(
+      'render, what its route function gave back',
+      'o.route',
+      await route(out, toRoute, board),
+      ROUTED,
+    );
     // what the repair after routing did (defaultRouter): its attempts, the most router steps one took (none counted for
     // one read back from the route cache), and how many the safety clock stopped, which the checks warn of
     if (routed.repair) out.find((e) => e.type === 'pcb_board').rulecad_repair = routed.repair;

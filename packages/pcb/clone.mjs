@@ -212,6 +212,15 @@ function cloned(circuit, o) {
     notes.push(
       `castellated pads on ${plural(castellated, 'part', 'parts')}: half holes on the board's edge, which the fab cuts through (an option when ordering)`,
     );
+  // (its hole is round here, wide enough for the whole slot)
+  const slots = [
+    ...circuit.parts.flatMap((p) => (p.holes || []).map((h) => ({ of: p.ref, ...h }))),
+    ...(circuit.holes || []).map((h) => ({ of: 'the board', ...h })),
+  ].filter((h) => h.slot);
+  if (slots.length)
+    notes.push(
+      `unplated slots are drilled here as round holes as wide as the slot is long: ${slots.map((h) => `${h.of}'s ${h.slot.join(' x ')} mm as ${h.d} mm`).join(', ')}`,
+    );
   if (dropped.size)
     notes.push(
       `${dropped.size} pins with no pad left on this board are out of their nets: ${[...dropped].slice(0, 5).join(', ')}`,

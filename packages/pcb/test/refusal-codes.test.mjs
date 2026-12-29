@@ -14,6 +14,7 @@ import jlcpcb from '@rulecad/rules/jlcpcb.mjs';
 import * as pcb from '@rulecad/pcb';
 import { codes } from '@rulecad/pcb/codes';
 import { codes as fixingsCodes } from '@rulecad/fixings/codes';
+import { keyboard } from '../keyboard.mjs';
 import { layerChanges } from '../route-input.mjs';
 import { loadRouter } from '../router.mjs';
 import { unmirroredBackText } from '../kicad.mjs';
@@ -86,6 +87,14 @@ const kicad = (from, to) => () => pcb.fromKicadPcb(KICAD.replace(from, to));
 const circuit = pcb.fromKicadPcb(KICAD);
 const mod = (pad) => () => pcb.fromKicad(`(footprint "X" ${pad})`);
 const m = values(mx);
+const NET = { traces: [], nets: { A: ['U1.pin2', 'U2.pin2'] }, clearance: 0.2, via_pad: 0.8, via_hole: 0.3 };
+const PLAIN = { type: 'pcb_board', center: { x: 0, y: 0 }, width: 20, height: 10 };
+// (a keyboard's values, sound but for the row its controller is under)
+const KEYS = pcb.keyGrid(4, 6, 19.05),
+  UNDER = {
+    ...{ track: 0.3, clear: 0.3, margin: 4, controller: 'under', mcu_row: -1, mcu_side: 'left' },
+    ...{ mx: m, pico: values(pico), sod123: { pad_x: 1.6, pad_w: 1, pad_h: 1.2 }, jlcpcb: values(jlcpcb) },
+  };
 
 const CASES = [
   // [the call, code, field, got, the whole message, or where it is long how it starts]
@@ -211,7 +220,50 @@ const CASES = [
     [{ type: 'pcb_trace', route: [{ x: 0, y: 0 }] }],
     "outputs: json is a board's Circuit JSON, and this has no pcb_board in it",
   ],
+  [
+    () => pcb.mountHole('M2', 0, 0, { set: { clearance: NaN } }),
+    'pcb.input',
+    'set.clearance',
+    NaN,
+    "mountHole: set.clearance is the hole's diameter for M2, in mm, above 0 (got NaN)",
+  ],
+  [
+    () => keyboard(UNDER, KEYS),
+    'pcb.input',
+    'v.mcu_row',
+    -1,
+    'keyboard: v.mcu_row is a whole number, 0 or more (got -1)',
+  ],
+  [
+    () => pcb.solids([PLAIN, { type: 'pcb_hole', x: 0, y: 0, hole_diameter: Infinity }], { thickness: 1.6 }),
+    'pcb.input',
+    'json[1].hole_diameter',
+    Infinity,
+    'solids: json[1].hole_diameter is a finite size (got Infinity)',
+  ],
+  [
+    () => pcb.partModels([{ type: 'cad_component', rulecad_model: { boxes: [], x: 7n, y: 0 } }], { thickness: 1.6 }),
+    'pcb.input',
+    'json[0].rulecad_model.x',
+    7n,
+    'partModels: json[0].rulecad_model.x is a number (got 7)',
+  ],
+  // what a route function of the caller's gives back
+  [
+    () => render({ ...NET, autoroute: true }, { route: async () => ({}) }),
+    'pcb.input',
+    'o.route.traces',
+    undefined,
+    'render, what its route function gave back: o.route.traces is a list of tracks (got nothing)',
+  ],
   // a name there is none of
+  [
+    () => pcb.withFootprint(circuit, undefined, []),
+    'pcb.name',
+    'ref',
+    undefined,
+    'withFootprint: no part undefined in the circuit',
+  ],
   [() => render({ nets: { A: ['U1.pin1', 'U9.pin1'] } }), 'pcb.name', 'board.nets.A', 'U9.pin1', 'no port U9.pin1'],
   [
     () => render({ ...planes, planes: { GND: { layer: 'top', pins: [] } } }),
@@ -287,6 +339,13 @@ const CASES = [
     undefined,
     "moveGroup: keep needs the source's tracks (circuit.routing, from fromKicadPcb)",
   ],
+  [
+    () => pcb.solids([PLAIN, { type: 'pcb_hole', x: 0, y: 0, hole_diameter: 1000 }], { thickness: 1.6 }),
+    'pcb.fit',
+    'json',
+    [PLAIN, { type: 'pcb_hole', x: 0, y: 0, hole_diameter: 1000 }],
+    'solids: the holes take away all of the board: a hole is larger than it',
+  ],
   // text that is no KiCad file, or has something missing
   [
     () => pcb.fromKicadPcb('hello'),
@@ -301,6 +360,20 @@ const CASES = [
     'text',
     '(kicad_pcb (a)',
     'not a KiCad file: a "(" is never closed',
+  ],
+  [
+    kicad('(layer "Edge.Cuts")', '(layer "F.Fab")'),
+    'pcb.file',
+    'text',
+    KICAD.slice(0, 80),
+    'no board outline: nothing is drawn on Edge.Cuts',
+  ],
+  [
+    kicad('(drill oval 1.2 0.6)', '(drill (offset 0.2 0))'),
+    'pcb.file',
+    'text',
+    '(drill (offset ...))',
+    'the KiCad board: footprint "J:IC"\'s pad "2" has no (drill d): it says (drill (offset ...))',
   ],
   [kicad('(at 20 16)', ''), 'pcb.file', 'text', undefined, 'the KiCad board: footprint "R:R" has no (at x y)'],
   [
@@ -509,6 +582,24 @@ test('a sound call with one value in it given wrong is answered, or refused with
       (q) => pcb.solids(json.map((o) => (o === e ? q : o)), { thickness: 1.6, models: {} }), // prettier-ignore
       [e],
     ]),
+    [
+      'render, a route given back',
+      (routed) => pcb.render(board({ ...NET, autoroute: true, smooth: true }), { route: async () => routed }),
+      [
+        {
+          traces: [
+            {
+              source_trace_id: 'source_trace_0',
+              route: [
+                { route_type: 'wire', x: -5, y: 0, width: 0.3, layer: 'top' },
+                { route_type: 'wire', x: 8, y: 0, width: 0.3, layer: 'top' },
+              ],
+              vias: [{ x: 2, y: 3, hole_diameter: 0.3, outer_diameter: 0.8, from_layer: 'top', to_layer: 'bottom' }],
+            },
+          ],
+        },
+      ],
+    ],
     ['checks', (v, matrix) => pcb.checks(json, v, matrix), [limits, { keys: [{ row: 0, col: 0 }], rows: { 0: 1 }, cols: { 0: 2 } }]], // prettier-ignore
   ];
   const uncoded = [];

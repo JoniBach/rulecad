@@ -4,7 +4,8 @@
 // often marks pin 1) was made round.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromKicad, fromKicadPcb, clone, footprint, render, fabFiles } from '@rulecad/pcb';
+import { fromKicad, fromKicadPcb, clone, footprint, learnPlacement, part, render, fabFiles } from '@rulecad/pcb';
+import { outputs, sameCircuit, solids } from '@rulecad/pcb';
 
 const mod = (pads) =>
   `(footprint "Test" (layer "F.Cu")\n${pads}\n  (fp_line (start -4 -4) (end 4 4) (layer "F.CrtYd"))\n)`;
@@ -108,4 +109,83 @@ test('clone: a turned SMD pad gets paste, a square header pad stays square', asy
   assert.equal(sq.shape, 'circular_hole_with_rect_pad');
   assert.equal(sq.rect_border_radius, 0);
   assert.equal(holes.find((e) => e.port_hints?.[1] === 'pin2')?.shape, 'circle', 'the round pad stays round');
+});
+
+// A USB socket as KiCad's library draws some: a surface pad whose copper is set off its place (KiCad writes that as a
+// drill with an offset and no size), and an unplated slot for a locating peg
+const SOCKET = (turn, peg) => `(kicad_pcb (version 20221018) (general (thickness 1.6))
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal)) (net 1 "V") (net 2 "G")
+  (footprint "C:USB" (layer "F.Cu") (at 10 10 ${turn}) (property "Reference" "J1")
+    (pad "1" smd rect (at 0 0 ${turn}) (size 1 2) (drill (offset 0.2 0)) (layers "F.Cu") (net 1 "V"))
+    (pad "2" smd rect (at 3 0 ${turn}) (size 1 2) (layers "F.Cu") (net 2 "G"))
+    (pad "" np_thru_hole oval (at 6 0 ${turn}) (size 0.6 1.7) (drill ${peg}) (layers "*.Cu")))
+  (footprint "H:Slot" (layer "F.Cu") (at 25 25) (pad "" np_thru_hole oval (at 0 0) (size 2 4) (drill oval 2 4) (layers "*.Cu")))
+  (gr_rect (start 0 0) (end 30 30) (layer "Edge.Cuts")))`;
+
+test('a KiCad board with a surface pad off its place and an unplated slot is read, cloned and drawn', async () => {
+  for (const [turn, pad, hole] of [
+    [0, [-4.8, 5], [1, 5]],
+    [90, [-5, 5.2], [-5, 11]],
+  ]) {
+    const circuit = fromKicadPcb(SOCKET(turn, 'oval 0.6 1.7')),
+      [j1] = circuit.parts;
+    assert.deepEqual([j1.pads[0].x, j1.pads[0].y], [0.2, 0], 'the copper is moved');
+    assert.ok(!('hole' in j1.pads[0]) && !('hole_offset' in j1.pads[0]), 'and no hole is made of it');
+    // a round hole that takes all of the slot, and the slot's own sizes
+    assert.deepEqual(j1.holes, [{ x: 6, y: 0, d: 1.7, slot: [0.6, 1.7] }]);
+    assert.deepEqual(circuit.holes, [{ x: 10, y: -10, d: 4, slot: [2, 4] }]);
+    assert.deepEqual(learnPlacement(circuit), []);
+    const k = clone(circuit);
+    assert.match(
+      k.notes.join('\n'),
+      /as wide as the slot is long: J1's 0\.6 x 1\.7 mm as 1\.7 mm, the board's 2 x 4 mm/,
+    );
+    const json = await render({ thickness: 1.6, track: 0.25, ...k });
+    const [p] = json.filter((e) => e.type === 'pcb_smtpad'),
+      [peg, own] = json.filter((e) => e.type === 'pcb_hole');
+    near(p.x, pad[0], 'the pad, x');
+    near(p.y, pad[1], 'the pad, y');
+    near(peg.x, hole[0], 'the peg, x');
+    near(peg.y, hole[1], 'the peg, y');
+    assert.deepEqual([peg.hole_diameter, own.hole_diameter], [1.7, 4]);
+    assert.ok(solids(json, { thickness: 1.6 }).board);
+    assert.deepEqual(
+      sameCircuit(json, circuit).map((f) => f.level),
+      ['pass'],
+    );
+  }
+  assert.throws(() => fromKicadPcb(SOCKET(0, '(offset 1 0)')), {
+    code: 'pcb.file',
+    message: /"C:USB"'s pad "" has no/,
+  });
+});
+
+test('a rule set cloned before slots were read, its hole with no size, is still cloned; render names the hole', async () => {
+  const circuit = JSON.parse(JSON.stringify(fromKicadPcb(SOCKET(0, 'oval 0.6 1.7')), (k, v) => (k === 'd' ? null : v)));
+  assert.deepEqual(learnPlacement(circuit), []);
+  const k = clone(circuit);
+  assert.equal(k.parts.length, 1);
+  await assert.rejects(render({ thickness: 1.6, track: 0.25, ...k, holes: [] }), {
+    code: 'pcb.input',
+    field: 'board.parts[0].holes[0].d',
+    message: 'part J1, hole 1: d is null, and it must be a number, in mm',
+  });
+});
+
+test("a standard footprint's round pads and its pad of any shape have their size, and the board is made", async () => {
+  // (they had no width: the check and the fab files stopped at them)
+  const made = async (name, layer) => {
+    const json = await render(board([{ ...part('U1', name, 2, 1, { rotation: 90, layer }), ftype: 'simple_chip' }]));
+    const { center, width, height } = json.find((e) => e.type === 'pcb_component');
+    for (const n of [center.x, center.y, width, height]) assert.ok(Number.isFinite(n), `${name}: ${n}`);
+    assert.equal(outputs(json).board_w, 30);
+    assert.ok(Object.keys(await fabFiles(json, 't')).length > 5);
+    return json.filter((e) => e.type === 'pcb_smtpad');
+  };
+  for (const layer of ['top', 'bottom']) {
+    const [ball, ...rest] = await made('bga64', layer);
+    assert.deepEqual([ball.shape, ball.radius, rest.length], ['circle', 0.2, 63]);
+    const tab = (await made('sot89', layer)).find((e) => e.shape === 'polygon');
+    assert.equal(tab.points.length, 8);
+  }
 });

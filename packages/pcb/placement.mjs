@@ -54,7 +54,7 @@ function partOf(what, circuit, ref, all = 'parts') {
   given(what, 'circuit', circuit, circuitWith({ pad: 'pin', all }));
   return (
     circuit.parts.find((p) => p.ref === ref) ??
-    refuse('pcb.name', `${what}: no part ${typeof ref === 'string' ? ref : shown(ref)} in the circuit`, {
+    refuse('pcb.name', `${what}: no part ${ref && typeof ref === 'object' ? shown(ref) : String(ref)} in the circuit`, {
       field: 'ref',
       got: ref,
     })
@@ -178,7 +178,12 @@ const SILK = listOf(
  */
 export function clearLabels(silk, circuit, o = {}) {
   given('clearLabels', 'silk', silk, SILK);
-  given('clearLabels', 'circuit', circuit, circuitWith({ part: 'x y rotation', pad: 'x y w h', all: 'parts' }));
+  given(
+    'clearLabels',
+    'circuit',
+    circuit,
+    circuitWith({ part: 'x y rotation', pad: 'x y w h', all: 'parts', drills: true }),
+  );
   optionsGiven('clearLabels', o, {
     ...Object.fromEntries(['reach', 'gap', 'char', 'near'].map((k) => [k, leftOut(num)])),
     step: leftOut(above0),

@@ -105,6 +105,11 @@ function keyboardGiven(v, keys) {
   const what = 'keyboard',
     under = v?.controller === 'under';
   figures(what, 'v', v, `track clear margin ${under ? 'mcu_row' : 'mcu_gap'}`);
+  if (under && !(Number.isInteger(v.mcu_row) && v.mcu_row >= 0))
+    refuse('pcb.input', `keyboard: v.mcu_row is a whole number, 0 or more (got ${v.mcu_row})`, {
+      field: 'v.mcu_row',
+      got: v.mcu_row,
+    });
   figures(what, 'v.mx', v.mx, `${SWITCH} pitch`);
   figures(what, 'v.pico', v.pico, `${PICO}${under ? ' usb_overhang' : ''}`);
   figures(what, 'v.sod123', v.sod123, 'pad_x pad_w pad_h');

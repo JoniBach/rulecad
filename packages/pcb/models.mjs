@@ -246,6 +246,8 @@ export const render = (board, options) => circuitJson(board, options);
 
 // the board and its holes as a solid needs them: real sizes, where the checks say what is wrong with any other
 const FLAT = object({ center: point, width: above0, height: above0 });
+// (one with no size, or none that is a number, is refused below in its own words)
+const ENDS = { is: 'a finite size', ok: (v) => Math.abs(v) !== Infinity };
 const DRILL = object({
   x: num,
   y: num,
@@ -253,6 +255,7 @@ const DRILL = object({
   hole_offset_y: maybe(num),
   hole_ccw_rotation: maybe(num),
   rect_ccw_rotation: maybe(num),
+  ...Object.fromEntries(['hole_diameter', 'hole_width', 'hole_height'].map((k) => [k, ENDS])),
 });
 const DRILLS = ['pcb_hole', 'pcb_plated_hole', 'pcb_via'];
 const SOLID = object(
@@ -307,7 +310,13 @@ export function solids(json, o) {
   const outline = b.outline
     ? polygon({ points: b.outline.map((p) => [p.x, p.y]) })
     : rectangle({ center: [b.center.x, b.center.y], size: [b.width, b.height] });
-  const board = extrudeLinear({ height: thickness }, drills.length ? subtract(outline, ...drills) : outline);
+  const flat = drills.length ? subtract(outline, ...drills) : outline;
+  if (!jscad.geometries.geom2.toSides(flat).length)
+    refuse('pcb.fit', 'solids: the holes take away all of the board: a hole is larger than it', {
+      field: 'json',
+      got: json,
+    });
+  const board = extrudeLinear({ height: thickness }, flat);
   const parts = models ? modelsPlaced(json, { thickness, meshes: models }) : [];
   return { board, ...(parts.length ? { components: jscad.geometries.geom3.fromPoints(parts) } : {}) }; // the parts' 3D models, where there are any
 }

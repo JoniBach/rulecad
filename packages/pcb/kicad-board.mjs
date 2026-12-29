@@ -296,16 +296,23 @@ function standOf(f) {
   };
 }
 
-// A pad's hole, put on the pad: its size, a slot's two sizes, and where it is when it is off the copper's centre
+// A drill's sizes, as numbers: a round hole's one, a slot's two (oval w h), or none where it gives only an offset
+function drilled(drill, whose) {
+  const ds = drill.slice(1).filter((x) => !Array.isArray(x) && x !== 'oval');
+  if (!ds.map(num).every(Number.isFinite)) fault(whose, '(drill d)', drill);
+  return ds.map(num);
+}
+const isSlot = (drill, ds) => drill[1] === 'oval' && ds.length > 1 && ds[0] !== ds[1];
+
+// A pad's hole, put on the pad: its size, a slot's two sizes, and where it is when it is off the copper's centre. (A
+// surface pad has a drill with no size where its copper is set off its place: the copper is moved, and there is no hole)
 function drillPad(pad, drill, turn, bottom, whose) {
-  const d = drill.slice(1),
-    oval = d[0] === 'oval',
-    ds = d.filter((x) => !Array.isArray(x) && x !== 'oval').map(num),
+  const ds = drilled(drill, whose),
     off = kidOf(drill, 'offset');
-  if (!ds.length || !ds.every(Number.isFinite)) fault(whose, '(drill d)', drill);
+  if (!ds.length && !(pad.smd && off)) fault(whose, '(drill d)', drill);
   if (off) sizes(drill, whose, '(offset x y)', 2);
-  pad.hole = Math.min(...ds);
-  if (oval && ds.length > 1 && ds[0] !== ds[1]) pad.hole_size = [ds[0], ds[1]];
+  if (ds.length) pad.hole = Math.min(...ds);
+  if (isSlot(drill, ds)) pad.hole_size = [ds[0], ds[1]];
   if (off && (num(off[1]) || num(off[2]))) {
     // KiCad drills at the pad's position and moves its copper by the offset (turned with the pad)
     const t = (turn * Math.PI) / 180,
@@ -314,7 +321,7 @@ function drillPad(pad, drill, turn, bottom, whose) {
     const o = [(ox * Math.cos(t) - oy * Math.sin(t)) * (bottom ? -1 : 1), ox * Math.sin(t) + oy * Math.cos(t)];
     pad.x = r4(pad.x + o[0]);
     pad.y = r4(pad.y + o[1]);
-    pad.hole_offset = [r4(-o[0]), r4(-o[1])]; // the copper's centre, and the hole from it
+    if (ds.length) pad.hole_offset = [r4(-o[0]), r4(-o[1])]; // the copper's centre, and the hole from it
   }
 }
 
@@ -347,10 +354,15 @@ function padOf(p, { deg, bottom }, whose) {
   return pad;
 }
 
-// A footprint's unplated hole (a socket's locating peg), in its frame, and at: where it is on the board
+// A footprint's unplated hole (a socket's locating peg), in its frame, and at: where it is on the board. A slot is the
+// round hole that takes all of it, as wide as the slot is long, its own two sizes kept (slot): clone's notes say so
 function pegOf(p, { bottom, place }, whose) {
-  const [x, y] = sizes(p, whose, '(at x y)', 2);
-  return { x: r4(bottom ? -x : x), y: r4(-y), d: num(need(p, whose, '(drill d)')[1]), at: place(x, y) };
+  const [x, y] = sizes(p, whose, '(at x y)', 2),
+    drill = need(p, whose, '(drill d)'),
+    ds = drilled(drill, whose);
+  if (!ds.length) fault(whose, '(drill d)', drill);
+  const cut = { d: Math.max(...ds), ...(isSlot(drill, ds) ? { slot: [ds[0], ds[1]] } : {}) };
+  return { x: r4(bottom ? -x : x), y: r4(-y), ...cut, at: place(x, y) };
 }
 
 // A footprint's 3D model, as KiCad finds it: { model }, or nothing where it has none
@@ -382,7 +394,7 @@ function footprintOf(f) {
     own = all.filter(unplated).map((p) => pegOf(p, stand, whose(p))),
     // (unnamed pads are mechanical: no net)
     pads = all.filter((p) => !unplated(p) && p[1]).map((p) => padOf(p, stand, whose(p)));
-  if (!pads.length) return { edges, part: null, holes: own.map((h) => ({ ...h.at, d: h.d })) };
+  if (!pads.length) return { edges, part: null, holes: own.map(({ at, x, y, ...cut }) => ({ ...at, ...cut })) };
   const props = Object.fromEntries(kidsOf(f, 'property').map((p) => [String(p[1]).trim(), p[2]])),
     attr = kidOf(f, 'attr') || []; // parts the source keeps off its BOM and placement files (edge pads, test points)
   const part = {
@@ -407,10 +419,9 @@ function footprintOf(f) {
 // The board's outline from the pieces on Edge.Cuts: its size, to() (a point taken into the circuit's frame: centred, y
 // up), and the closed loops, the biggest outside (counter-clockwise), the rest cut-outs; with an open edge there is no
 // outline, only the bounds
-function outlineOf(pieces) {
+function outlineOf(pieces, text) {
   const all = pieces.flatMap((p) => [p.a, p.b]);
-  if (!all.length)
-    refuse('pcb.file', 'no board outline: nothing is drawn on Edge.Cuts', { field: 'text', got: undefined });
+  if (!all.length) notKicad('no board outline: nothing is drawn on Edge.Cuts', text);
   const xs = all.map((p) => p.x),
     ys = all.map((p) => p.y),
     cx = (Math.min(...xs) + Math.max(...xs)) / 2,
@@ -452,7 +463,8 @@ function planesOf(root) {
  * { layers, width, height, outline, parts, nets, planes, holes, source }. Each part keeps its place on the source
  * board ({ ref, footprint, value, mpn, lcsc, x, y, rotation, layer }) and its pads in its own frame, as seen from
  * the side it's on ({ pin, x, y, w, h, angle, smd, shape, net } and, for holes, hole, hole_offset, castellated), and its
- * unplated holes (holes: [{ x, y, d }], a socket's locating pegs). The board's own holes (a mounting hole) are in holes.
+ * unplated holes (holes: [{ x, y, d }], a socket's locating pegs; an unplated slot is a round hole as wide as the slot
+ * is long, with its own sizes in slot: [w, h]). The board's own holes (a mounting hole) are in holes.
  * nets: { name: ['U1.3', 'C4.1'] }, part and pad, for nets joining two pads or more. planes: nets the source fills on
  * whole layers ({ GND: ['In1.Cu', 'B.Cu'] }). routing: the source's own tracks and vias (for keeping its layout of an
  * area: moveGroup with keep). source: what the file says beyond the circuit (counts, its commonest via and clearance).
@@ -475,9 +487,9 @@ export function fromKicadPcb(text) {
     .map((l) => l[1]);
   const footprints = kidsOf(root, 'footprint').map(footprintOf),
     edges = [...boardEdges(root), ...footprints.flatMap((f) => f.edges)],
-    { to, width, height, outline, cutouts } = outlineOf(edges);
+    { to, width, height, outline, cutouts } = outlineOf(edges, text);
   const parts = footprints.flatMap((f) => (f.part ? [{ ...f.part, ...to(f.part) }] : [])),
-    holes = footprints.flatMap((f) => f.holes.map((h) => ({ ...to(h), d: h.d })));
+    holes = footprints.flatMap((f) => f.holes.map((h) => ({ ...h, ...to(h) })));
   return {
     layers: copper.length,
     copper,
