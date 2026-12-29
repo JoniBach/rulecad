@@ -211,7 +211,7 @@ refused and the value it `got`. Branch on `code` and `field`, never on the words
 
 ```js
 import { mount, motorModel, load } from '@rulecad/motors';
-await load(['nema17']);
+await load(['nema17', 'm4']);
 
 for (const part of [{ plate: 'thin' }, { plate: 5, screw: 'M4' }])
   try {
