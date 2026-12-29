@@ -139,9 +139,12 @@ export function ruleCatalogue({ pkg, index, preloaded = [], follows = [] }) {
             (m) => {
               const set = m?.default;
               if (!set || typeof set !== 'object' || set.name !== name)
-                throw new Error(
+                throw refused(
+                  'rules.damaged',
                   `@rulecad/${pkg}: the module for the rule set ${name} holds ${set?.name ?? 'no rule set'}: ` +
                     'reinstall @rulecad/rules',
+                  'name',
+                  name,
                 );
               // (a set handed in while this one was fetched is kept: the two are one file's)
               if (!has(loaded, name)) loaded[name] = set;

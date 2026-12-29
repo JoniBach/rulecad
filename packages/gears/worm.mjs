@@ -2,6 +2,7 @@
 // a helical gear at the worm's lead angle, the usual printable wheel (not throated: the two touch at a point, which
 // printed teeth, a little soft, spread). One turn of a worm of s starts moves its wheel s teeth. With a lead angle
 // under the friction angle it locks: the wheel can't turn the worm.
+import { refuse } from '@rulecad/fea';
 import jscad from '@jscad/modeling';
 import { rackProfile, helical, gearModel, DEFAULTS } from './core.mjs';
 import { isNum, shown, size, between, common, toleranceOf } from './checks.mjs';
@@ -96,7 +97,8 @@ function threadSection(m, starts, pressureAngle, backlash, laid, limit, tol = nu
  */
 export function wormModel(p) {
   const what = 'wormModel';
-  if (!p || typeof p !== 'object') throw new Error(`${what}: give it { module, starts, diameter }`);
+  if (!p || typeof p !== 'object')
+    refuse('gears.input', `${what}: give it { module, starts, diameter }`, { field: 'p', got: p });
   // the module, pressure angle, backlash and hand, checked as every gear's are
   const c = common(
       what,
@@ -106,23 +108,32 @@ export function wormModel(p) {
     m = c.module,
     starts = p.starts ?? 1;
   if (!(Number.isInteger(starts) && starts >= 1 && starts <= 4))
-    throw new Error(`${what}: starts is a whole number from 1 to 4 (got ${shown(p.starts)})`);
+    refuse('gears.input', `${what}: starts is a whole number from 1 to 4 (got ${shown(p.starts)})`, {
+      field: 'starts',
+      got: p.starts,
+    });
   const d = p.diameter === undefined ? 10 * m : size(what, 'diameter', p.diameter);
   if (d < 2 * 1.25 * m + 4 * m)
-    throw new Error(
+    refuse(
+      'gears.fit',
       `${what}: a pitch diameter of ${d} mm leaves under two modules of core under the threads (at least ${fmt(6.5 * m)} mm)`,
+      { field: 'diameter', got: d },
     );
   const flanks = p.flanks ?? 'printed';
   if (!['printed', 'standard'].includes(flanks))
-    throw new Error(
+    refuse(
+      'gears.input',
       `${what}: flanks is 'printed' (the flank facing down laid back, to print standing with no supports) or ` +
         `'standard' (got ${shown(p.flanks)})`,
+      { field: 'flanks', got: p.flanks },
     );
   const limit = p.overhang ?? 45;
   if (!(isNum(limit) && limit >= 20 && limit <= 70))
-    throw new Error(
+    refuse(
+      'gears.input',
       `${what}: overhang is the steepest a flank may lean from upright and still print, in degrees from 20 to 70 ` +
         `(got ${shown(p.overhang)})`,
+      { field: 'overhang', got: p.overhang },
     );
   const mu =
       p.friction === undefined
@@ -190,7 +201,10 @@ export function worm(p) {
     m = w.module,
     r = w.pitch / 2;
   if (bore && !(bore < w.root - 2 * m))
-    throw new Error(`worm: a bore of ${bore} mm leaves under a module of wall under the threads`);
+    refuse('gears.fit', `worm: a bore of ${bore} mm leaves under a module of wall under the threads`, {
+      field: 'bore',
+      got: bore,
+    });
   // the thread's axial section: the basic rack's tooth, its pitch line on the pitch radius (heights above it outward)
   const tol = toleranceOf('worm', p),
     laid = w.flanks === 'printed',
@@ -294,9 +308,15 @@ function standing(levels, hole, length, sense) {
 // The wheel's parameters, as an object, before anything reads them
 function wheelGiven(what, p, form) {
   if (!p || typeof p !== 'object')
-    throw new Error(`${what}: give the wheel as ${form}, after the worm's parameters (got ${shown(p)})`);
+    refuse('gears.input', `${what}: give the wheel as ${form}, after the worm's parameters (got ${shown(p)})`, {
+      field: 'wheel',
+      got: p,
+    });
   if (!(Number.isInteger(p.teeth) && p.teeth >= 1))
-    throw new Error(`${what}: the wheel's teeth is a whole number (got ${shown(p.teeth)})`);
+    refuse('gears.input', `${what}: the wheel's teeth is a whole number (got ${shown(p.teeth)})`, {
+      field: 'teeth',
+      got: p.teeth,
+    });
 }
 
 /**

@@ -100,6 +100,29 @@ export const codes = {
     meaning: "The teeth's tips are narrower than a line: they print as one bead, rounded off.",
     fix: 'Fine for meshing; use a larger module if the tip must carry load.',
   },
+  'gears.fit': {
+    levels: ['refused'],
+    meaning:
+      'The parameters are sound one by one and make no gear, pair or gearbox together: teeth undercut or drawn to a point, a bore with no web left, no teeth for the ratio.',
+    fix: 'Change the parameter the refusal names, as its message says.',
+  },
+  'gears.grid': {
+    levels: ['refused'],
+    meaning: "toothStress was given so few cells that none is near the load at the tooth's tip.",
+    fix: 'Give more cells across a module.',
+  },
+  'gears.input': {
+    levels: ['refused'],
+    meaning:
+      'A parameter is missing, not a number, out of its range or not one of its names, or the wrong kind of thing was given.',
+    fix: 'Give what the message asks, in the field it names.',
+  },
+  'gears.kind': {
+    levels: ['refused'],
+    meaning:
+      "What was given is not a gear's model, or is a gear of a kind the function does not take: two racks in mesh, a torque on a rack.",
+    fix: 'Give a gear of a kind the message names, as gearModel, internalModel or rackModel makes it.',
+  },
   'mesh.backlash': {
     levels: ['pass', 'warn'],
     meaning:

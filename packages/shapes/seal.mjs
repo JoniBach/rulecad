@@ -14,6 +14,8 @@ import jscad from '@jscad/modeling';
  */
 
 const { geom3, poly3 } = jscad.geometries;
+// (its own few lines, and not another package's refuse(): the two packages that keep this file share none that has it)
+const refused = (text, field, got) => Object.assign(new Error(text), { code: 'shapes.input', field, got });
 
 /**
  * A JSCAD solid with its seams joined, so that every edge of every face has exactly one edge running back along it:
@@ -24,10 +26,12 @@ const { geom3, poly3 } = jscad.geometries;
  * @param {{ within?: number }} [o] within: how near two corners, or a corner and an edge, must be to be joined (mm)
  * @returns {Solid} a JSCAD geom3
  */
-export function seal(solid, { within = 1e-5 } = {}) {
-  if (!geom3.isA(solid)) throw new Error('seal: give a JSCAD solid (a geom3)');
+export function seal(solid, o = {}) {
+  if (o === null) throw refused('seal: its options are an object, { within }, or left out (got null)', 'o', o);
+  const { within = 1e-5 } = o;
+  if (!geom3.isA(solid)) throw refused('seal: give a JSCAD solid (a geom3)', 'solid', solid);
   if (!(typeof within === 'number' && Number.isFinite(within) && within > 0))
-    throw new Error(`seal: within is a distance above 0 mm, a number (got ${within})`);
+    throw refused(`seal: within is a distance above 0 mm, a number (got ${within})`, 'within', within);
   // JSCAD's booleans leave corners that should be one up to a few hundred-thousandths of a mm apart: joined at
   // `within` first, then a little further each time while edges are still left unpaired, up to 30 times as far. What
   // one pass leaves (the triangles it cut a face into can line up with a seam it could not reach) a second may join

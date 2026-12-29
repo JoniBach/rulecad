@@ -5,6 +5,7 @@
 import { gearModel, spurProfile, phase, rackPhase } from './core.mjs';
 import { mesh } from './mesh.mjs';
 import { gearKind } from './kinds.mjs';
+import { handed } from './checks.mjs';
 
 const DEG = Math.PI / 180;
 const C = {
@@ -49,7 +50,9 @@ function cross(p, d, centre, r) {
  * @param {object} a @param {object & { kind?: 'external' | 'internal' | 'rack' }} b @param {{ title?: string }} [o]
  * @returns {string} SVG
  */
-export function diagram(a, b, { title } = {}) {
+export function diagram(a, b, o = {}) {
+  const { title } = handed('diagram', 'o', o);
+  handed('diagram', 'b', b, "give each gear's parameters as an object ({ module, teeth, … })");
   const K = gearKind('diagram', b.kind ?? 'external'),
     rack = K.rack,
     ga = gearModel(a),

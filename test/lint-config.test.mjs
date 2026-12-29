@@ -1,7 +1,7 @@
 // The lint (eslint.config.mjs, scripts/lint.mjs): the config loads with its rules, the list of old faults it lets pass
 // (eslint-suppressions.json) names only files that exist and are linted, and new code is held to the rules: an unused
 // name, a function over complexity 30, a line in @rulecad/fixings over the formatter's width, a refusal thrown without a
-// code in fea, flexures or topopt.
+// code in any of the libraries.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -171,7 +171,28 @@ test("a copy of cad's shared helpers in cad's lib fails; helpers.mjs itself, a p
   assert.deepEqual(await rules(copies[0], 'packages/frames/new.mjs'), []);
 });
 
-test('a plain throw new Error in fea, flexures or topopt fails; refuse, their tests and other packages pass', async () => {
+// The libraries whose refusals the lint holds, each with the helper its message names (issues #481, #1002)
+const HELPERS = {
+  fea: /refuse\(code, text, \{ field, got \}\) from '@rulecad\/fea'/,
+  flexures: /from '@rulecad\/fea'/,
+  topopt: /from '@rulecad\/fea'/,
+  frames: /from '@rulecad\/fea'/,
+  gears: /from '@rulecad\/fea'/,
+  smooth: /from '@rulecad\/fea'/,
+  pcb: /from '@rulecad\/fea'/,
+  fixings: /in util\.mjs/,
+  motors: /from '@rulecad\/fixings\/internal'/,
+  shapes: /from '@rulecad\/variables'/,
+  variables: /in variables\.mjs/,
+  fit: /in fit\.mjs/,
+  versions: /in versions\.mjs/,
+  'keyboard-layout': /in keyboard-layout\.mjs/,
+  'model-link': /in refuse\.mjs/,
+  robots: /refusal\(code, text\) in kinematics\.mjs/,
+  printcheck: /\{ code, field, got \}/,
+};
+
+test('a plain throw new Error in any library fails, and the message names its helper; refuse and the tests pass', async () => {
   const rules = async (code, file) => (await lint(code, file)).map((m) => m.ruleId);
   const plain = [
     "export function f(a) {\n  if (!(a > 0)) throw new Error('a is above 0');\n  return a;\n}\n",
@@ -179,10 +200,12 @@ test('a plain throw new Error in fea, flexures or topopt fails; refuse, their te
     "export function f(a) {\n  if (typeof a !== 'number') throw new TypeError('a is a number');\n}\n",
     "export function f(a) {\n  if (a < 0) throw new RangeError('a is 0 or more');\n}\n",
   ];
-  for (const file of ['packages/fea/new.mjs', 'packages/flexures/new.mjs', 'packages/topopt/new.mjs'])
+  for (const [name, helper] of Object.entries(HELPERS)) {
+    const file = `packages/${name}/new.mjs`;
     for (const code of plain) assert.deepEqual(await rules(code, file), ['no-restricted-syntax'], `${file}:\n${code}`);
-  const [message] = await lint(plain[0], 'packages/flexures/new.mjs');
-  assert.match(message.message, /refuse\(code, text, \{ field, got \}\) from '@rulecad\/fea'/);
+    const [message] = await lint(plain[0], file);
+    assert.match(message.message, helper, `${file}: the message names the helper`);
+  }
   const coded =
     "import { refuse } from '@rulecad/fea';\nexport function f(a) {\n" +
     "  if (!(a > 0)) refuse('flexure.size', 'a is above 0', { field: 'a', got: a });\n  return a;\n}\n";
@@ -200,10 +223,21 @@ test('a plain throw new Error in fea, flexures or topopt fails; refuse, their te
     'packages/fea/test.mjs',
     'packages/flexures/test/new.test.mjs',
     'packages/topopt/test/new.test.mjs',
+    'packages/gears/test.mjs',
+    'packages/shapes/test/new.test.mjs',
     'packages/fea/frame-cases.mjs',
     'packages/fea/backend-suite.mjs',
-    'packages/frames/new.mjs',
     'packages/cad/lib/new.mjs',
+    'packages/create-rulecad/new.mjs',
   ])
     assert.deepEqual(await rules(plain[0], file), [], file);
+});
+
+test('every library is under the rule against a plain throw, but cad, the viewer, the rule sets and create-rulecad', async () => {
+  // (cad throws its own CadError; the viewer is a page; the rule sets are data; create-rulecad is a command)
+  const others = ['cad', 'create-rulecad', 'rules', 'viewer'],
+    packages = fs
+      .readdirSync(path.join(root, 'packages'))
+      .filter((d) => fs.existsSync(path.join(root, 'packages', d, 'package.json')));
+  assert.deepEqual(packages.filter((d) => !others.includes(d)).sort(), Object.keys(HELPERS).sort());
 });

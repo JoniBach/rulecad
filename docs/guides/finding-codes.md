@@ -374,6 +374,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `preload.force` | info | The clamp force a torque gives a screw, by its nut factor K. | Nothing to do: a figure to read. |
 | `preload.proof` | pass, warn, fail | A screw's preload against its proof load. | Tighten to less, or use a stronger class of screw. |
 | `printer.figure` | warn | A figure of the printer's is past what a printer plausibly has (a hole_comp over 1 mm): likelier a slip of the decimal point or a figure in another unit. It is used as it was given. | Check the figure in the printer's rule set, or the values handed in, and give it in the unit its rule names. |
+| `rules.damaged` | refused | load read a rule set whose module holds another set, or none: the installed @rulecad/rules is damaged. fixings, frames and motors give it. | Reinstall @rulecad/rules (npm install), then load again. |
 | `rules.not-loaded` | refused | A call reads a rule set that is not loaded yet. fixings, frames and motors load their rule sets when asked, so a page fetches only those it uses; the message names the set and the load to make. | Run the load the message gives first (await fixings.load(["m4"]), or load() for every set), then the call. |
 | `rules.unknown` | refused | load was given a name that is no set of the package's index (a path, an address, a set the package does not read, or a mistyped name): nothing is fetched. | Name the set as ruleSets() lists it, or the part it is of (thread, slot_nut). |
 | `screwLoad.margin` | pass, warn, fail | A screw's load against what it carries, with the margin asked. | A larger thread, more screws, or less load. |
@@ -625,6 +626,7 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `miura.web` | refused | The web is not thinner than the panels. | Give a thinner web. |
 | `pivot.mass` | pass | The pivot's printed mass. | Nothing to do: a figure to read. |
 | `pivot.stiffness` | info | The pivot's stiffness at its output. | Nothing to do: a figure to read. |
+| `shapes.input` | refused | seal() was given something that is not a JSCAD solid, or a distance to join corners within that is not above 0. | Give it a JSCAD solid (a geom3), and the distance in mm. |
 | `stage.mass` | pass | The stage's printed mass. | Nothing to do: a figure to read. |
 | `stage.stiffness` | info | The stage's stiffness along x, y and in turn. | Nothing to do: figures to read. |
 | `stage.travel` | info | How far the stage travels and turns at the strain limit. | Nothing to do: figures to read. |
@@ -778,6 +780,10 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `gear.strength` | info, pass, warn, fail | The stress at the teeth's roots at the torque given (Lewis), against the material's strength and the safety asked; or, with no torque, the torque the teeth carry. | A larger module, a wider face, a stronger material, or less torque. |
 | `gear.thrust` | info | A helical gear pushes along its axis as it drives: how much for each newton. | Hold the gear on its shaft against the push, or make it a herringbone. |
 | `gear.tip` | warn | The teeth's tips are narrower than a line: they print as one bead, rounded off. | Fine for meshing; use a larger module if the tip must carry load. |
+| `gears.fit` | refused | The parameters are sound one by one and make no gear, pair or gearbox together: teeth undercut or drawn to a point, a bore with no web left, no teeth for the ratio. | Change the parameter the refusal names, as its message says. |
+| `gears.grid` | refused | toothStress was given so few cells that none is near the load at the tooth's tip. | Give more cells across a module. |
+| `gears.input` | refused | A parameter is missing, not a number, out of its range or not one of its names, or the wrong kind of thing was given. | Give what the message asks, in the field it names. |
+| `gears.kind` | refused | What was given is not a gear's model, or is a gear of a kind the function does not take: two racks in mesh, a torque on a rack. | Give a gear of a kind the message names, as gearModel, internalModel or rackModel makes it. |
 | `mesh.backlash` | pass, warn | The play between two meshed gears at the pitch circle, as drawn: too little and teeth printed a little fat bind. | Give more backlash, or open the centre distance a little. |
 | `mesh.bevel` | fail | Two bevel gears' shaft angles differ, so they cannot mesh. | Draw both with the same shaft angle. |
 | `mesh.centre` | pass, warn, fail | The centre distance against the gears: too close and the teeth jam or bind; too far and they knock. | Set the centre distance to the one the gears give (their pitch radii and the backlash). |
@@ -1007,6 +1013,8 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 |---|---|---|---|
 | `engine.gap` | refused | gap() was asked of the JSCAD engine: it needs the manifold engine's offsets. | Use ops('manifold'), with manifold-3d installed in the workspace. |
 | `engine.missing` | refused | The manifold engine was asked for, and manifold-3d is not installed, or is older than version 4. | Run npm install manifold-3d@4 in the workspace, or use the JSCAD engine. |
+| `shapes.fit` | refused | The sizes are sound one by one and do not go together: walls that leave no room, a head no wider than its hole. | Change the size the refusal names, or the one the message sets it against. |
+| `shapes.input` | refused | A size, name or option is missing, not a number, out of its range or not one of its names, or the wrong kind of thing was given. | Give what the message asks, in the field it names. |
 
 ## @rulecad/topopt
 
@@ -1057,10 +1065,12 @@ A code written with `*` is built from parts: `gait.*` is `gait.` and the name of
 | `set.fixed` | refused | A variable was set that its rule fixes: only variables with a tweak range can be set. | Give the variable a tweak range, or change the rule it reads. |
 | `set.range` | refused | A variable was set outside its tweak range, or to something that is not a number. | Give a number in figures within the range the message names. |
 | `set.unknown` | refused | A variable was set that the design does not have. | Use one of the variables the message lists. |
+| `var.choice` | refused | A name or text variable is given a value it may not hold: none of its names, or a text too long for it. | Give one of the names the message lists, or a shorter text. |
 | `var.clash` | refused | A name is both a rule set in uses and a variable. | Rename the variable, so each name means one thing. |
 | `var.cycle` | refused | A variable refers back to itself, through others or directly. | Break the loop: work one of them out from rules alone. |
-| `var.expression` | refused | A variable's expression cannot be read. | Correct the expression the message quotes. |
-| `var.list` | refused | A variable holds a list: only a rule in a rule set holds a list. | Put the list in a rule set, and read it in the design as v.<set>.<rule>. |
+| `var.expression` | refused | An expression cannot be read, or comes to no number (a division by 0). | Correct the expression the message quotes. |
+| `var.input` | refused | One of the package's functions was called with nothing, or the wrong kind of thing, where it reads one. | Give what the message asks. |
+| `var.list` | refused | A variable holds a list, which only a rule in a rule set may, or an expression uses a list as if it were a number. | Put the list in a rule set, and read it in the design as v.<set>.<rule>; in an expression, take its min or max. |
 | `var.name` | refused | A variable, rule or rule set has a name every object already carries, so its value would be lost. | Give it another name (or rename the rule set's file). |
 | `var.range` | refused | An expression reads a rule's low or high, and the rule gives no range. | Read the rule's value instead, or give the rule a range. |
 | `var.text` | refused | A variable is text, not a number, so it cannot be worked out with. | Give a number, or read the text where text is wanted. |
