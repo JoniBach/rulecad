@@ -126,6 +126,7 @@ export const MINUTES = {
   'packages/flexures/test/lamina-body-shot.test.mjs': 0.5,
   'packages/topopt/test/readme.test.mjs': 0.5,
   'test/docs-output-cut.test.mjs': 0.5, // (an estimate, new with issue #883: builds the docs site too)
+  'packages/cad/test/edit-generated-names.test.mjs': 0.5, // (an estimate, its plates new with issue #1147: 49 s here beside other work, 37 before)
   'test/dimension-diff-cli.test.mjs': 0.45, // (0.3 on Linux, up to 1.2 on Windows, where starting git and node takes longer)
   'packages/cad/test/assembly-fits-defects.test.mjs': 0.4,
   'packages/cad/test/belt-tension-spans.test.mjs': 0.4,
